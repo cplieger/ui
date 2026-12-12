@@ -1,9 +1,8 @@
 /**
- * load-more.ts — `enhanceLoadMore()` adds a list's next page at one edge:
- * after its last row from the list's foot, or before a feed's first entry
- * from its head. A press turns the button busy, puts the page in, focuses
- * the first item it added and says how many came; a page that fails is
- * said and the button reads Retry.
+ * load-more.ts — `enhanceLoadMore()` adds a list's next page after its
+ * last row, from the list's foot. A press turns the button busy, puts the
+ * page in, focuses the first item it added and says how many came; a page
+ * that fails is said and the button reads Retry.
  * @module
  */
 
@@ -15,8 +14,8 @@ import { glyph } from "../../foundations/icons/glyph.js";
 import { focusOn, landing } from "../list-row/row.js";
 
 export interface LoadMorePage {
-  /** The items to add, in their order: rows and a group's heading items,
-   *  a feed's entries and its day separators, or a table's rows or bodies.
+  /** The items to add, in their order: rows and a group's heading items, or
+   *  a table's rows or bodies.
    *  An item already in the list, such as a row a keyed list drew, stays
    *  where it is. */
   readonly items: Iterable<Element>;
@@ -29,8 +28,7 @@ export interface LoadMorePage {
 
 export interface LoadMoreWords {
   /** Said once a page is in, for its `n` rows or entries. Default "1 more
-   *  row", "20 more rows" at the end; "1 older message", "20 older
-   *  messages" at the start. */
+   *  row", "20 more rows". */
   readonly count?: (n: number) => string;
   /** The button's words while a page loads. Default "Loading…". */
   readonly busy?: string;
@@ -41,36 +39,27 @@ export interface LoadMoreWords {
   readonly retry?: string;
 }
 
-/** `"end"` adds a page after the last row; `"start"` before the first. */
-export type LoadMoreEdge = "start" | "end";
-
 export interface LoadMoreOptions {
   /** Loads the next page. Its signal aborts with the module's, and a page
    *  that comes after that is dropped. */
   readonly load: (signal: AbortSignal) => Promise<LoadMorePage>;
-  /** Where the items go. Default: at `"end"`, the list the button's
-   *  `li.cp-list-foot` ends, or what its `div.cp-list-foot` follows: a
-   *  list, a table, or a panel holding one; at `"start"`, the element after
-   *  its `.cp-feed-head`. A table takes rows in its body at the edge and
-   *  bodies beside it. */
+  /** Where the items go. Default: the list the button's `li.cp-list-foot`
+   *  ends, or what its `div.cp-list-foot` follows: a list, a table, or a
+   *  panel holding one. A table takes rows in its last body and bodies
+   *  after it. */
   readonly list?: Element;
-  /** Default `"end"`. */
-  readonly edge?: LoadMoreEdge;
   readonly words?: LoadMoreWords;
   /** Ends a load under way and the button's wiring, and puts it at rest. */
   readonly signal?: AbortSignal;
 }
 
 /** Items that mark a place in a list rather than stand for a thing. */
-const MARKS = ".cp-feed-day, .cp-since, .cp-list-foot";
+const MARKS = ".cp-since, .cp-list-foot";
 
 /** A group's heading item, which a page may start with but is no row. */
 const HEADING = "li:has(> .cp-list-heading)";
 
-const counts: Record<LoadMoreEdge, (n: number) => string> = {
-  end: (n) => (n === 1 ? "1 more row" : `${String(n)} more rows`),
-  start: (n) => (n === 1 ? "1 older message" : `${String(n)} older messages`),
-};
+const more = (n: number): string => (n === 1 ? "1 more row" : `${String(n)} more rows`);
 
 const isBody = (el: Element): el is HTMLTableSectionElement =>
   el instanceof HTMLTableSectionElement && el.tagName === "TBODY";
@@ -98,107 +87,84 @@ function rowsIn(items: readonly Element[]): number {
   return items.reduce((n, el) => n + rowsOf(el).length, 0);
 }
 
-/** Where a page goes: `put` adds its items at the edge, in their order,
- *  but those already in the list; `edgeRow` is the row at that edge. */
+/** Where a page goes: `put` adds its items at the end, in their order,
+ *  but those already in the list; `lastRow` is the row at the end. */
 interface Place {
   readonly put: (items: readonly Element[]) => void;
-  readonly edgeRow: () => Element;
+  readonly lastRow: () => Element;
 }
 
-/** The row at `edge` of `list`. */
-function edgeOf(list: Element, edge: LoadMoreEdge): Element {
-  const rows = rowsOf(list);
-  return (edge === "start" ? rows[0] : rows.at(-1)) ?? list;
-}
-
-function inList(list: Element, edge: LoadMoreEdge): Place {
+function inList(list: Element): Place {
   return {
     put(items) {
       const fresh = items.filter((el) => !list.contains(el));
       const foot = list.querySelector(":scope > .cp-list-foot");
-      if (edge === "start") {
-        list.prepend(...fresh);
-      } else if (foot === null) {
+      if (foot === null) {
         list.append(...fresh);
       } else {
         foot.before(...fresh);
       }
     },
-    edgeRow: () => edgeOf(list, edge),
+    lastRow: () => rowsOf(list).at(-1) ?? list,
   };
 }
 
-/** A page's rows go in the table's body at `edge`, made when it has only
- *  its head, and its bodies beside that body. A made body goes before the
+/** A page's rows go in the table's last body, made when it has only its
+ *  head, and its bodies after that body. A made body goes before the
  *  `tfoot`, where `createTBody()` would not: it appends after the foot
  *  (https://html.spec.whatwg.org/multipage/tables.html#dom-table-createtbody). */
-function inTable(table: HTMLTableElement, edge: LoadMoreEdge): Place {
-  const edgeBody = (): HTMLTableSectionElement | undefined => {
-    const bodies = table.tBodies;
-    return edge === "start" ? bodies[0] : bodies[bodies.length - 1];
-  };
+function inTable(table: HTMLTableElement): Place {
+  const lastBody = (): HTMLTableSectionElement | undefined =>
+    table.tBodies[table.tBodies.length - 1];
   const addBody = (body: HTMLTableSectionElement): void => {
-    const at = edgeBody();
+    const at = lastBody();
     if (at === undefined) {
       table.insertBefore(body, table.tFoot);
-    } else if (edge === "start") {
-      at.before(body);
     } else {
       at.after(body);
     }
   };
   return {
     put(items) {
-      const fresh = items.filter((el) => !table.contains(el));
-      // At the start each item goes first, so the page goes in from its end.
-      for (const el of edge === "start" ? fresh.toReversed() : fresh) {
+      for (const el of items.filter((item) => !table.contains(item))) {
         if (isBody(el)) {
           addBody(el);
           continue;
         }
-        let body = edgeBody();
+        let body = lastBody();
         if (body === undefined) {
           body = document.createElement("tbody");
           addBody(body);
         }
-        if (edge === "start") {
-          body.prepend(el);
-        } else {
-          body.append(el);
-        }
+        body.append(el);
       }
     },
-    edgeRow: () => {
-      const body = edgeBody();
-      const rows = body?.rows;
-      return (edge === "start" ? rows?.[0] : rows?.[rows.length - 1]) ?? body ?? table;
+    lastRow: () => {
+      const body = lastBody();
+      return body?.rows[body.rows.length - 1] ?? body ?? table;
     },
   };
 }
 
-function placeIn(list: Element, edge: LoadMoreEdge): Place {
-  return list instanceof HTMLTableElement ? inTable(list, edge) : inList(list, edge);
+function placeIn(list: Element): Place {
+  return list instanceof HTMLTableElement ? inTable(list) : inList(list);
 }
 
-function placeOf(button: HTMLButtonElement, edge: LoadMoreEdge): Place | null {
-  if (edge === "start") {
-    const feed = button.closest(".cp-feed-head")?.nextElementSibling;
-    return feed === null || feed === undefined ? null : inList(feed, edge);
-  }
+function placeOf(button: HTMLButtonElement): Place | null {
   const foot = button.closest(".cp-list-foot");
   if (foot instanceof HTMLLIElement) {
-    return foot.parentElement === null ? null : inList(foot.parentElement, edge);
+    return foot.parentElement === null ? null : inList(foot.parentElement);
   }
   const before = foot?.previousElementSibling ?? null;
   if (foot === null || before === null) {
     return null;
   }
   if (before.matches("ul, ol")) {
-    return inList(before, edge);
+    return inList(before);
   }
   const table =
     before instanceof HTMLTableElement ? before : before.querySelector(":scope > table");
-  return table instanceof HTMLTableElement ? inTable(table, edge) : null;
+  return table instanceof HTMLTableElement ? inTable(table) : null;
 }
 
 /** Gives `button` the `.cp-roll` its words roll in and the busy spinner,
@@ -226,28 +192,27 @@ function prepare(button: HTMLButtonElement): void {
 }
 
 /**
- * Wires `button`, in a list's `.cp-list-foot` or a feed's `.cp-feed-head`,
- * to add the pages `load` gives at the list's `edge`. Focus moves to the
- * first item a page added while it is still on the button or on the page,
- * and to the edge's row when a last, empty page takes the button away.
- * Throws a TypeError when there is no list to add to.
+ * Wires `button`, in a list's `.cp-list-foot`, to add the pages `load`
+ * gives at the list's end. Focus moves to the first item a page added
+ * while it is still on the button or on the page, and to the last row
+ * when a last, empty page takes the button away. Throws a TypeError when
+ * there is no list to add to.
  */
 export function enhanceLoadMore(button: HTMLButtonElement, options: LoadMoreOptions): void {
   const { load, signal } = options;
-  const edge = options.edge ?? "end";
-  const place = options.list === undefined ? placeOf(button, edge) : placeIn(options.list, edge);
+  const place = options.list === undefined ? placeOf(button) : placeIn(options.list);
   if (place === null) {
-    throw new TypeError("enhanceLoadMore: the button is in no list's foot or feed's head");
+    throw new TypeError("enhanceLoadMore: the button is in no list's foot");
   }
   if (signal?.aborted === true) {
     return;
   }
-  const count = options.words?.count ?? counts[edge];
+  const count = options.words?.count ?? more;
   const retry = options.words?.retry ?? "Retry";
   const failed = options.words?.failed ?? "The next page did not load.";
-  const part = button.closest(".cp-list-foot, .cp-feed-head") ?? button;
+  const part = button.closest(".cp-list-foot") ?? button;
   prepare(button);
-  button.dataset["cpLoadMore"] = edge;
+  button.dataset["cpLoadMore"] = "";
   const cycle = enhanceConfirm(button, {
     busy: options.words?.busy ?? "Loading…",
     done: false,
@@ -284,10 +249,6 @@ export function enhanceLoadMore(button: HTMLButtonElement, options: LoadMoreOpti
     label = next.label ?? label;
     cycle.setRest(label);
     const first = items.find((el) => !el.matches(MARKS) && el.isConnected);
-    // A feed puts the reader's place back in its mutation observer's
-    // microtask; focus moves after it, so the scroll focus makes is the one
-    // that stays, and the feed takes it as the reader's new place.
-    await Promise.resolve();
     if (focus && first !== undefined) {
       focusOn(first.querySelector(`:scope:is(${HEADING}) > .cp-list-heading`) ?? landing(first));
     }
@@ -311,7 +272,7 @@ export function enhanceLoadMore(button: HTMLButtonElement, options: LoadMoreOpti
             if (!ran || more || life.signal.aborted) {
               return;
             }
-            const to = button.contains(document.activeElement) ? place.edgeRow() : undefined;
+            const to = button.contains(document.activeElement) ? place.lastRow() : undefined;
             part.remove();
             if (to !== undefined) {
               focusOn(landing(to));

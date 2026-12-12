@@ -76,7 +76,7 @@ They are constants generated from the stylesheet and sources of each release, so
 
 ## Tabs of a live screen
 
-These helpers run in a browser test, in Chromium, Firefox and WebKit, and drive a screen that a live feed keeps current, opened in several tabs at once. They suit a page built on [feed](../data/feed.md), whose stream runs in one SharedWorker per browser:
+These helpers run in a browser test, in Chromium, Firefox and WebKit, and drive a screen that a live feed keeps current, opened in several tabs at once. They suit a page built on `@cplieger/sse/feed`, whose stream runs in one SharedWorker per browser:
 
 ```ts
 import { expectRowsEqualFreshRead, heldRead, missFrame, openTabs, settle } from "@cplieger/ui/testing";

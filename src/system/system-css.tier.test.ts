@@ -191,29 +191,6 @@ it(`gives a reorder handle ${coarse ? "the 44px hit floor" : "28px"} under a ${T
   expect([r.width, r.height]).toEqual(coarse ? [44, 44] : [28, 28]);
 });
 
-it.each([1440, 390])(
-  `draws a loading readers panel at the loaded one's height, at %ipx under a ${TIER} pointer`,
-  async (width) => {
-    await page.viewport(width, 900);
-    onTestFinished(async () => {
-      await page.viewport(1280, 720);
-    });
-    const names = (n: number) => '<li><a href="#a">@kiro</a></li>'.repeat(n);
-    const panel = build(
-      `<div class="cp-popover cp-feed-readers" data-variant="panel" popover="manual"><section><h4>Read</h4><ul>${names(3)}</ul></section><section><h4>Not read yet</h4><ul>${names(1)}</ul></section></div>`,
-    ).querySelector(".cp-feed-readers") as HTMLElement;
-    panel.showPopover();
-    const loaded = panel.getBoundingClientRect().height;
-    for (const link of panel.querySelectorAll("li > a")) {
-      const bar = document.createElement("span");
-      bar.className = "cp-skeleton";
-      link.replaceWith(bar);
-    }
-    expect(panel.querySelectorAll("li > .cp-skeleton")).toHaveLength(4);
-    expect(panel.getBoundingClientRect().height).toBe(loaded);
-  },
-);
-
 it(`makes every popup's rows its ${TIER} height, the menu's compact one under a mouse`, () => {
   const reached = popupRows(build);
   expect(reached).toHaveLength(4);
@@ -546,12 +523,12 @@ it.runIf(coarse)(
   },
 );
 
-it.runIf(coarse)("keeps a feed entry's author link in ink under a finger's hover", async () => {
+it.runIf(coarse)("keeps a message's author link in ink under a finger's hover", async () => {
   const a = q(
     build(
-      '<ol class="cp-feed"><li class="cp-feed-entry"><header><a href="#a">@kiro</a><time datetime="2026-11-11T10:00">4 min ago</time></header><h3>Feed scroll</h3><p class="cp-feed-text">The reservation is yours.</p></li></ol>',
+      '<ol class="cp-list" data-surface="card" data-lines="wrap"><li><div class="cp-list-row" tabindex="-1"><div class="cp-cell-stack"><p><a href="#a">kiro</a></p><div class="cp-prose"><p>The reservation is yours.</p></div></div></div></li></ol>',
     ),
-    ".cp-feed-entry > header > a",
+    ".cp-cell-stack > p > a",
   );
   a.style.transition = "none";
   await userEvent.hover(a);
@@ -559,10 +536,10 @@ it.runIf(coarse)("keeps a feed entry's author link in ink under a finger's hover
   await userEvent.unhover(a);
 });
 
-it(`gives the context panel's summary a hit height of ${String(TARGET)}px or more under a ${TIER} pointer`, () => {
+it(`gives an accordion of one's summary a hit height of ${String(TARGET)}px or more under a ${TIER} pointer`, () => {
   const summary = q(
     build(
-      '<details class="cp-context-panel"><summary>Reservations, queue and followers</summary><section><h3>Reservations</h3><ul><li><a href="#k">@kiro</a></li></ul></section></details>',
+      '<div class="cp-accordion"><details><summary>1 reservation, 4 followers</summary><div><section><h3>Reservations</h3><ul class="cp-stack" data-gap="tight"><li><a href="#k">kiro</a> holds internal/feed</li></ul></section></div></details></div>',
     ),
     "summary",
   );
@@ -1273,12 +1250,6 @@ const ends = [
       '<div class="cp-panel" data-flush><table class="cp-table"><tbody><tr><td>Mushishi</td></tr></tbody></table></div><div class="cp-list-foot"><button class="cp-button" data-variant="quiet" data-size="sm" type="button">Show 2 more</button></div>',
     line: "none",
   },
-  {
-    form: "a feed's head",
-    markup:
-      '<div class="cp-feed-head"><button class="cp-button" data-size="sm" type="button">Show older</button></div><ol class="cp-feed"><li class="cp-feed-entry">Hi</li></ol>',
-    line: "end",
-  },
 ] as const;
 
 for (const { form, markup, line } of ends) {
@@ -1286,7 +1257,7 @@ for (const { form, markup, line } of ends) {
     it(`draws ${form} as a row the button fills, one control tall, under a ${TIER} pointer`, async () => {
       const el = build(markup);
       el.style.inlineSize = "30rem";
-      const part = el.querySelector(".cp-list-foot, .cp-feed-head") as HTMLElement;
+      const part = el.querySelector(".cp-list-foot") as HTMLElement;
       const button = part.querySelector(".cp-button") as HTMLElement;
       const box = button.getBoundingClientRect();
       const span = (part.parentElement === el ? el : part).getBoundingClientRect();
@@ -1302,11 +1273,10 @@ for (const { form, markup, line } of ends) {
       const edges = { start: cs.borderTopWidth, end: cs.borderBottomWidth };
       expect([edges.start, edges.end], "divided from the rows").toEqual([
         line === "start" ? "1px" : "0px",
-        line === "end" ? "1px" : "0px",
+        "0px",
       ]);
-      if (line !== "none") {
-        const colour = line === "start" ? cs.borderTopColor : cs.borderBottomColor;
-        expect(colour).toBe(resolve("color", "var(--cp-line)"));
+      if (line === "start") {
+        expect(cs.borderTopColor).toBe(resolve("color", "var(--cp-line)"));
       }
       // A boxed list's rounded corner clips the row's corner pixels too, so
       // the corners are probed one surface radius in.
@@ -1348,9 +1318,9 @@ for (const { form, markup, line } of ends) {
 // WCAG 2.5.8's spacing exception: a target under 24px passes when a 24px
 // circle on its centre meets no other target's, so centres sit 24px apart.
 // https://www.w3.org/TR/WCAG22/#target-size-minimum
-it(`spaces the links alone on a context panel list's lines ${String(TARGET)}px apart under a ${TIER} pointer`, () => {
+it(`spaces the links alone on an accordion's tight stack lines ${String(TARGET)}px apart under a ${TIER} pointer`, () => {
   const el = build(
-    `<details class="cp-context-panel" open><summary>Followers</summary><section><h3>Followers</h3><ul>${["kiro", "codex", "gpt"].map((n) => `<li><a href="#${n}">@${n}</a></li>`).join("")}</ul></section></details>`,
+    `<div class="cp-accordion"><details open><summary>4 followers</summary><div><section><h3>Followers</h3><ul class="cp-stack" data-gap="tight">${["kiro", "codex", "gpt"].map((n) => `<li><a href="#${n}">${n}</a></li>`).join("")}</ul></section></div></details></div>`,
   );
   const centres = [...el.querySelectorAll("a")].map((a) => {
     const r = a.getBoundingClientRect();

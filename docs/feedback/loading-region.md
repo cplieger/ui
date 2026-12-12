@@ -34,7 +34,7 @@ const readers = enhanceLoadingRegion(popover, {
   render: (list) => popover.replaceChildren(...readerSections(list)),
   words: { loading: "Loading who read it…", failed: "The readers could not be loaded." },
 });
-popover.addEventListener("beforetoggle", (e) => {
+popover.addEventListener("toggle", (e) => {
   if (e.newState === "open") void readers.load();
 });
 ```

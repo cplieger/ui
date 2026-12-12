@@ -1,9 +1,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { rollText } from "../../core/roll/roll.js";
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceKeyedList } from "../keyed-list/keyed-list.js";
+import { enhanceBatchBar } from "../table/table.js";
 import { enhanceHeldList, type HeldListOptions } from "./held-list.js";
 
 let life = new AbortController();
@@ -149,6 +149,35 @@ describe("enhanceHeldList", () => {
     expect(ul.firstElementChild).toBe(fresh);
     expect(line()).toBeNull();
     expect(held.held).toBe(0);
+  });
+
+  it("glides the rows a change pushed down, and those Show puts in push down", async () => {
+    const ul = list(3);
+    const held = enhance(ul);
+    const [first] = [...ul.children];
+    const was = first?.getBoundingClientRect().top ?? 0;
+    held.change(() => {
+      ul.prepend(item());
+      return undefined;
+    });
+    const [glide] = first?.getAnimations() ?? [];
+    expect(glide).toBeDefined();
+    glide?.pause();
+    expect(first?.getBoundingClientRect().top).toBeCloseTo(was, 0);
+    glide?.finish();
+    (ul.querySelector("a") as HTMLElement).focus();
+    held.change(() => {
+      ul.prepend(item());
+      return undefined;
+    });
+    const top = ul.children[0];
+    const at = top?.getBoundingClientRect().top ?? 0;
+    showButton()?.click();
+    // Read before a loaded host's frames could run the glide out. Its
+    // glide; the stylesheet's arrival fade on the rows put in is CSS.
+    expect(top?.getAnimations().filter((a) => !(a instanceof CSSAnimation))).toHaveLength(1);
+    await settle();
+    expect(at).not.toBe(top?.getBoundingClientRect().top);
   });
 
   it("holds a change while focus is in the list, and offers it before the list", () => {
@@ -528,42 +557,7 @@ describe("enhanceHeldList", () => {
     });
     expect(ran).toBe(true);
   });
-
-  it("holds behind the host's own button at the start edge, and its press puts the rows in", async () => {
-    const ul = list();
-    const jump = hostJump();
-    const held = enhance(ul, { jump });
-    expect(jump.hidden).toBe(true);
-    ul.querySelector("a")?.focus();
-    const fresh = item("Fresh");
-    held.change(() => {
-      ul.prepend(fresh);
-      return [fresh];
-    }, 2);
-    expect(line()).toBeNull();
-    expect(jump.hidden).toBe(false);
-    expect(jump.textContent).toBe("2 newer rows");
-    await userEvent.click(jump);
-    expect(ul.firstElementChild).toBe(fresh);
-    expect(jump.hidden).toBe(true);
-    expect(document.activeElement).toBe(fresh.querySelector("a"));
-  });
 });
-
-/** A hidden button after the body, as a host's own offer. */
-function hostJump(roll = false): HTMLButtonElement {
-  const jump = document.createElement("button");
-  jump.type = "button";
-  jump.className = "cp-button";
-  jump.hidden = true;
-  if (roll) {
-    const host = document.createElement("span");
-    host.className = "cp-roll";
-    jump.append(host);
-  }
-  document.body.append(jump);
-  return jump;
-}
 
 /** Appends a row to `ul` and returns it, as an end edge's change does. */
 const grow = (ul: HTMLUListElement, title?: string) => () => {
@@ -632,6 +626,21 @@ describe("enhanceHeldList at the end edge", () => {
     expect(document.activeElement).toBe(newest.querySelector("a"));
   });
 
+  it("aims Show at an arriving row's resting place, not where its fade-in draws it", async () => {
+    const { box, ul } = scrolling();
+    const held = enhance(ul, { edge: "end" });
+    held.change(grow(ul, "Fresh"));
+    const fresh = ul.lastElementChild as HTMLLIElement;
+    const arrival = fresh.getAnimations()[0];
+    expect(arrival).toBeDefined();
+    arrival?.pause();
+    const ended = scrollEnd(box);
+    await userEvent.click(showButton() as HTMLButtonElement);
+    await ended;
+    arrival?.cancel();
+    expect(Math.abs(past(fresh, box))).toBeLessThanOrEqual(1);
+  });
+
   it("drops the count once the reader scrolls to the newest row, moving focus there from Show", async () => {
     const { box, ul } = scrolling();
     const held = enhance(ul, { edge: "end" });
@@ -662,7 +671,7 @@ describe("enhanceHeldList at the end edge", () => {
     expect(held.held).toBe(0);
   });
 
-  it("counts a row its end scroll margin leaves under a pinned foot, as a feed's entries have", () => {
+  it("counts a row its end scroll margin leaves under a pinned foot", () => {
     const { box, ul } = scrolling();
     const foot = document.createElement("div");
     foot.style.position = "sticky";
@@ -702,7 +711,7 @@ describe("enhanceHeldList at the end edge", () => {
     expect(past(late as Element, box)).toBeLessThanOrEqual(1);
   });
 
-  it("counts a row under the scroller's end padding, and pins the line above it", async () => {
+  it("follows a row into view clear of the scroller's end padding, and pins the line above it", async () => {
     const { box, ul } = scrolling();
     box.style.scrollPaddingBlockEnd = "3rem";
     const tail = document.createElement("div");
@@ -710,20 +719,25 @@ describe("enhanceHeldList at the end edge", () => {
     box.append(tail);
     const held = enhance(ul, { edge: "end" });
     await scrollTo(box, box.scrollHeight);
-    // The newest row's end 2rem above the box's end, under its 3rem padding.
-    await scrollTo(box, box.scrollTop - 32);
-    held.change(() => []);
+    let ended = scrollEnd(box);
+    held.change(grow(ul, "Fresh"));
+    expect(held.held).toBe(0);
+    await ended;
+    // Clear of the 3rem padding, less the 0.25rem settle WebKit scrolls by.
+    expect(past(ul.lastElementChild as Element, box)).toBeLessThanOrEqual(-43);
+    await scrollTo(box, 0);
+    held.change(grow(ul));
     expect(held.held).toBe(1);
     const offer = line() as HTMLElement;
     expect(box.getBoundingClientRect().bottom - offer.getBoundingClientRect().bottom).toBeCloseTo(
       48,
       0,
     );
-    const ended = scrollEnd(box);
+    ended = scrollEnd(box);
     await userEvent.click(showButton() as HTMLButtonElement);
     const newest = ul.lastElementChild as Element;
     await ended;
-    expect(Math.round(past(newest, box))).toBe(-48);
+    expect(Math.abs(past(newest, box) + 48)).toBeLessThanOrEqual(1);
     expect(line()).toBeNull();
   });
 
@@ -742,59 +756,29 @@ describe("enhanceHeldList at the end edge", () => {
     expect(innerHeight - offer.getBoundingClientRect().bottom).toBeCloseTo(30, 0);
   });
 
-  it("counts on the host's own button, rolling its words, and its press goes to the newest", async () => {
-    const { box, ul } = scrolling();
-    const jump = hostJump(true);
-    const host = jump.querySelector(".cp-roll") as HTMLElement;
-    const held = enhance(ul, {
-      edge: "end",
-      jump,
-      words: { count: (n) => `${String(n)} nouvelles lignes` },
-    });
-    held.change(grow(ul));
-    expect(line()).toBeNull();
-    expect(jump.hidden).toBe(false);
-    expect(rollText(host)).toBe("1 nouvelles lignes");
-    const add = grow(ul, "Newest");
-    let newest: Element | undefined;
-    held.change(() => {
-      [newest] = add();
-      return newest === undefined ? [] : [newest];
-    });
-    expect(rollText(host)).toBe("2 nouvelles lignes");
-    expect(jump.contains(host)).toBe(true);
-    const ended = scrollEnd(box);
-    await userEvent.click(jump);
-    expect(jump.hidden).toBe(true);
-    await ended;
-    expect(past(newest as Element, box)).toBeLessThanOrEqual(1);
-    expect(document.activeElement).toBe(newest?.querySelector("a"));
-  });
-
-  it("on abort hides the button, removes the tabindex it gave and counts no later change", async () => {
+  it("on abort removes the line and the tabindex it gave, and counts no later change", async () => {
     const { box, ul } = scrolling();
     const own = new AbortController();
-    const jump = hostJump();
-    const held = enhanceHeldList(ul, { edge: "end", jump, signal: own.signal });
+    const held = enhanceHeldList(ul, { edge: "end", signal: own.signal });
     held.change(() => {
       const li = plain();
       ul.append(li);
       return [li];
     });
     const ended = scrollEnd(box);
-    await userEvent.click(jump);
+    await userEvent.click(showButton() as HTMLButtonElement);
     const row = document.activeElement as HTMLElement;
     expect(row.getAttribute("tabindex")).toBe("-1");
     await ended;
     expect(past(row, box)).toBeLessThanOrEqual(1);
-    await settle();
+    await scrollTo(box, 0);
     held.change(grow(ul));
-    expect(jump.hidden).toBe(false);
+    expect(line()).not.toBeNull();
     own.abort();
-    expect(jump.hidden).toBe(true);
+    expect(line()).toBeNull();
     expect(row.hasAttribute("tabindex")).toBe(false);
     held.change(grow(ul));
-    expect(jump.hidden).toBe(true);
+    expect(line()).toBeNull();
     expect(held.held).toBe(0);
   });
 });
@@ -846,5 +830,312 @@ describe("enhanceHeldList over a keyed list", () => {
     const box = (row as HTMLElement).getBoundingClientRect();
     expect(box.top).toBeGreaterThanOrEqual(-1);
     expect(box.bottom).toBeLessThanOrEqual(innerHeight + 1);
+  });
+});
+
+describe("enhanceHeldList inserting, and its patch, show and leave", () => {
+  /** Where `box` must scroll for `el`'s top to sit `at` px below its top. */
+  const scrollFor = (box: Element, el: Element, at: number): number =>
+    el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - at;
+  const tiny = (title: string): HTMLLIElement => {
+    const li = plain(title);
+    li.style.blockSize = "1.25rem";
+    li.style.overflow = "hidden";
+    return li;
+  };
+
+  it("puts an arrival at the start in view when the reader is at the top, and counts it from older rows", async () => {
+    const { box, ul } = scrolling();
+    const held = enhance(ul, { arrive: "insert" });
+    const fresh = item("Fresh");
+    held.change(() => {
+      ul.prepend(fresh);
+      return [fresh];
+    });
+    expect(held.held).toBe(0);
+    expect(line()).toBeNull();
+    expect(fresh.getBoundingClientRect().top).toBeLessThan(box.getBoundingClientRect().bottom);
+    await scrollTo(box, 600);
+    const reading = rowAt(ul, box.getBoundingClientRect().top + 60);
+    const was = reading.getBoundingClientRect().top;
+    const older = item("Older");
+    held.change(() => {
+      ul.prepend(older);
+      return [older];
+    });
+    expect(held.held).toBe(1);
+    expect(line()?.dataset["edge"]).toBe("start");
+    expect(drift(reading, was)).toBeLessThanOrEqual(1);
+  });
+
+  it("measures the insert edge from the list's top, a form above it in the same scroller", async () => {
+    const { box, ul } = scrolling();
+    const held = enhance(ul, { arrive: "insert" });
+    const add = (): void => {
+      held.change(() => {
+        const li = item();
+        ul.prepend(li);
+        return [li];
+      });
+    };
+    add();
+    expect(held.held).toBe(0);
+    // The 4rem form just scrolled off: the list's top at the scroller's.
+    await scrollTo(box, 64);
+    add();
+    expect(held.held).toBe(0);
+    // The list's top 3rem past the scroller's top.
+    await scrollTo(box, scrollFor(box, ul, -48));
+    add();
+    expect(held.held).toBe(1);
+    held.discard();
+    // 1rem above it: at the edge with no padding, away under a 2rem one.
+    await scrollTo(box, scrollFor(box, ul, -16));
+    add();
+    expect(held.held).toBe(0);
+    box.style.scrollPaddingBlockStart = "2rem";
+    await scrollTo(box, scrollFor(box, ul, -16));
+    add();
+    expect(held.held).toBe(1);
+    held.discard();
+    // Level with the padding's edge: at the edge.
+    await scrollTo(box, scrollFor(box, ul, 32));
+    add();
+    expect(held.held).toBe(0);
+  });
+
+  it("drops the count one by one as the reader scrolls back up, saying it once", async () => {
+    const { box, ul } = scrolling();
+    const held = enhance(ul, { arrive: "insert", settle: 0 });
+    await scrollTo(box, 900);
+    const came = [item("N3"), item("N2"), item("N1")];
+    // Taller than the edge's 2rem, so one row seen leaves the rest away.
+    for (const li of came) {
+      li.style.blockSize = "6rem";
+    }
+    held.change(() => {
+      ul.prepend(...came);
+      return came;
+    }, 3);
+    expect(held.held).toBe(3);
+    await expect.poll(polite).toBe("3 newer rows");
+    const offer = line() as HTMLElement;
+    const under = offer.getBoundingClientRect().height;
+    await scrollTo(box, scrollFor(box, came[2] as Element, under + 2));
+    expect(held.held).toBe(2);
+    expect(offer.querySelector("span")?.textContent).toBe("2 newer rows");
+    await scrollTo(box, scrollFor(box, came[1] as Element, under + 2));
+    expect(held.held).toBe(1);
+    await scrollTo(box, 0);
+    expect(held.held).toBe(0);
+    expect(line()).toBeNull();
+    await settle();
+    expect(polite()).toBe("3 newer rows");
+  });
+
+  it("keeps a row wholly under the sticky line counted until it clears the line", async () => {
+    const { box, ul } = scrolling();
+    const held = enhance(ul, { arrive: "insert" });
+    await scrollTo(box, 900);
+    const tall = item("Tall");
+    tall.style.blockSize = "8rem";
+    const small = tiny("Small");
+    held.change(() => {
+      ul.prepend(tall, small);
+      return [tall, small];
+    });
+    expect(held.held).toBe(2);
+    const offer = line() as HTMLElement;
+    const h = offer.getBoundingClientRect().height;
+    expect(h).toBeGreaterThan(small.getBoundingClientRect().height);
+    await scrollTo(box, scrollFor(box, small, 1));
+    expect(held.held).toBe(2);
+    await scrollTo(box, scrollFor(box, small, h + 2));
+    expect(held.held).toBe(1);
+  });
+
+  it("drops the count as the reader scrolls down to rows counted at the end, and at the end", async () => {
+    const { box, ul } = scrolling();
+    const held = enhance(ul, { edge: "end" });
+    const came = [item("E1"), item("E2"), item("E3")];
+    held.change(() => {
+      ul.append(...came);
+      return came;
+    }, 3);
+    expect(held.held).toBe(3);
+    const offer = line() as HTMLElement;
+    const view = box.getBoundingClientRect().height - offer.getBoundingClientRect().height;
+    const first = came[0] as Element;
+    await scrollTo(box, scrollFor(box, first, view - first.getBoundingClientRect().height - 2));
+    expect(held.held).toBe(2);
+    await scrollTo(box, box.scrollHeight);
+    expect(held.held).toBe(0);
+    expect(line()).toBeNull();
+  });
+
+  it("lowers the count when a counted row leaves unseen", async () => {
+    const { box, ul } = scrolling();
+    const held = enhance(ul, { arrive: "insert" });
+    await scrollTo(box, 900);
+    const came = [item("A"), item("B")];
+    held.change(() => {
+      ul.prepend(...came);
+      return came;
+    });
+    expect(held.held).toBe(2);
+    held.change((go) => {
+      go(came[0] as Element);
+      return [];
+    });
+    expect(held.held).toBe(1);
+    expect(line()?.querySelector("span")?.textContent).toBe("1 newer row");
+  });
+
+  it("runs a patch at once while a change is held, the count unchanged", () => {
+    const ul = list();
+    const held = enhance(ul);
+    ul.querySelector("a")?.focus();
+    held.change(() => {
+      ul.prepend(item("Held"));
+      return undefined;
+    });
+    expect(held.held).toBe(1);
+    const row = ul.children[1] as HTMLElement;
+    held.patch(() => {
+      row.querySelector("small")?.replaceChildren("Checks passed");
+    });
+    expect(row.textContent).toContain("Checks passed");
+    expect(held.held).toBe(1);
+    expect(ul.textContent).not.toContain("Held");
+  });
+
+  it("focuses the first new row on Show, past a heading item, a since line and a foot", async () => {
+    const ul = list();
+    const held = enhance(ul);
+    ul.querySelector("a")?.focus();
+    const heading = document.createElement("li");
+    const h = document.createElement("h3");
+    h.className = "cp-list-heading";
+    h.tabIndex = -1;
+    h.textContent = "Today";
+    heading.append(h);
+    const since = document.createElement("li");
+    since.className = "cp-since";
+    since.tabIndex = -1;
+    since.textContent = "New since your last visit";
+    const fresh = item("Fresh");
+    const foot = document.createElement("li");
+    foot.className = "cp-list-foot";
+    held.change(() => {
+      ul.prepend(heading, since, fresh);
+      ul.append(foot);
+      return [foot, heading, since, fresh];
+    });
+    await userEvent.click(showButton() as HTMLButtonElement);
+    expect(document.activeElement).toBe(fresh.querySelector("a"));
+  });
+
+  it("puts what is held in on show(), leaving focus where it was", () => {
+    const ul = list();
+    const held = enhance(ul);
+    const link = ul.querySelector("a") as HTMLAnchorElement;
+    link.focus();
+    const fresh = item("Fresh");
+    held.change(() => {
+      ul.prepend(fresh);
+      return [fresh];
+    });
+    held.show();
+    expect(ul.firstElementChild).toBe(fresh);
+    expect(held.held).toBe(0);
+    expect(line()).toBeNull();
+    expect(document.activeElement).toBe(link);
+  });
+
+  it("fades out a row the app lets go of, which Show's focus passes over", async () => {
+    const ul = list();
+    const held = enhance(ul);
+    ul.querySelector("a")?.focus();
+    const x = item("X");
+    const y = item("Y");
+    held.change(() => {
+      ul.prepend(x, y);
+      return [x, y];
+    }, 2);
+    held.change((go) => {
+      go(x);
+      return [];
+    });
+    // A synchronous press, so the 120ms fade is read before it can end.
+    showButton()?.click();
+    expect(x.hasAttribute("data-cp-leaving")).toBe(true);
+    expect(document.activeElement).toBe(y.querySelector("a"));
+    const fade = x
+      .getAnimations()
+      .find((a) => a instanceof CSSAnimation && a.animationName === "cp-row-out");
+    expect(fade).toBeDefined();
+    await fade?.finished;
+    await settle();
+    expect(x.isConnected).toBe(false);
+  });
+});
+
+describe("the offer line and the batch bar", () => {
+  it("are one drawing, stacked in one sticky region over a selectable held table", async () => {
+    const box = document.createElement("div");
+    box.style.blockSize = "16rem";
+    box.style.overflowY = "auto";
+    const bar = document.createElement("section");
+    bar.className = "cp-batchbar";
+    bar.setAttribute("aria-label", "Selected entries");
+    const count = document.createElement("span");
+    count.className = "cp-batch-count";
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "cp-button";
+    clear.dataset["batchClear"] = "";
+    clear.textContent = "Clear";
+    bar.append(count, clear);
+    const table = document.createElement("table");
+    table.className = "cp-table";
+    const body = table.createTBody();
+    const boxes: HTMLInputElement[] = [];
+    for (let i = 0; i < 40; i += 1) {
+      const tr = body.insertRow();
+      const pick = document.createElement("input");
+      pick.type = "checkbox";
+      boxes.push(pick);
+      const cell = tr.insertCell();
+      cell.dataset["col"] = "select";
+      cell.append(pick);
+      tr.insertCell().textContent = `Row ${String(i)}`;
+    }
+    box.append(bar, table);
+    document.body.append(box);
+    enhanceBatchBar(bar, { boxes: () => boxes, signal: life.signal });
+    const held = enhance(body, { arrive: "insert" });
+    (boxes[30] as HTMLInputElement).click();
+    box.scrollTop = 600;
+    await settle();
+    held.change(() => {
+      const tr = body.insertRow(0);
+      tr.insertCell();
+      tr.insertCell().textContent = "New";
+      return [tr];
+    });
+    // The bar glides in; its holder takes its height a frame after.
+    await Promise.all(bar.getAnimations({ subtree: true }).map(async (a) => a.finished));
+    await settle();
+    const offer = line() as HTMLElement;
+    expect(bar.hidden).toBe(false);
+    const a = bar.getBoundingClientRect();
+    const b = offer.getBoundingClientRect();
+    expect(Math.round(a.top)).toBe(Math.round(box.getBoundingClientRect().top));
+    expect(b.top).toBeGreaterThanOrEqual(a.bottom);
+    const barStyle = getComputedStyle(bar);
+    const lineStyle = getComputedStyle(offer);
+    for (const name of ["background-color", "color", "padding-top", "border-radius"]) {
+      expect(lineStyle.getPropertyValue(name)).toBe(barStyle.getPropertyValue(name));
+    }
   });
 });

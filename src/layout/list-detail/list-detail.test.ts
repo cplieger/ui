@@ -282,20 +282,6 @@ describe("enhanceListDetail", () => {
     expect(gap(detailHeader, detail.querySelector(".cp-detail-body"))).toBeCloseTo(formGap, 0);
   });
 
-  it("starts a context's content in the sheet where a body's starts", () => {
-    const { detail, heading, api } = mount(400);
-    api.show("entry", { still: true });
-    const body = detail.querySelector(".cp-detail-body");
-    const line = document.createElement("p");
-    line.textContent = "First";
-    body?.replaceChildren(line);
-    const top = (): number =>
-      line.getBoundingClientRect().top - heading.getBoundingClientRect().bottom;
-    const inBody = top();
-    body?.setAttribute("class", "cp-context");
-    expect(top()).toBeCloseTo(inBody, 0);
-  });
-
   it("moves an open detail when the box crosses the docking width, keeping focus in it and playing no motion", async () => {
     const { root, detail, close, dialog, api } = mount(1000);
     api.show("entry");
@@ -2424,7 +2410,7 @@ describe("enhanceListDetail", () => {
   });
 });
 
-describe("the open entry's table row", () => {
+describe("the open entry's wash", () => {
   const paint = (value: string): string => {
     const probe = document.createElement("span");
     probe.style.color = value;
@@ -2440,14 +2426,14 @@ describe("the open entry's table row", () => {
     );
 
   it.each([
-    ["a .cp-table", ' class="cp-table"'],
-    ["a plain table", ""],
-  ])("fills its cells, row header too, in %s, and follows aria-current", (_, attrs) => {
+    ["in a list and detail", "cp-list-detail"],
+    ["on its own", ""],
+  ])("fills a .cp-table's open row, row header too, %s, and follows aria-current", (_, cls) => {
     const root = document.createElement("div");
-    root.className = "cp-list-detail";
+    root.className = cls;
     // Static test markup, never caller text.
     root.setHTMLUnsafe(
-      `<table${attrs}><tbody><tr><th scope="row"><a href="#a" aria-current="true">A</a></th><td>1</td></tr><tr><th scope="row"><a href="#b">B</a></th><td>2</td></tr></tbody></table>`,
+      '<table class="cp-table"><tbody><tr><th scope="row"><a href="#a" aria-current="true">A</a></th><td>1</td></tr><tr><th scope="row"><a href="#b">B</a></th><td>2</td></tr></tbody></table>',
     );
     document.body.append(root);
     const s = paint("var(--cp-selected)");
@@ -2468,5 +2454,34 @@ describe("the open entry's table row", () => {
       [CLEAR, CLEAR],
       [CLEAR, CLEAR],
     ]);
+    root.remove();
+  });
+
+  it("paints no wash of its own: the open list row takes the list's, and a table or link outside both takes none", () => {
+    const root = document.createElement("div");
+    root.className = "cp-list-detail";
+    // Static test markup, never caller text.
+    root.setHTMLUnsafe(
+      '<ul class="cp-list"><li><a class="cp-list-row" href="#a" aria-current="true"><span class="cp-cell-stack">A</span></a></li></ul>' +
+        '<table><tbody><tr><td><a href="#b" aria-current="true">B</a></td></tr></tbody></table>' +
+        '<p><a href="#c" aria-current="true">C</a></p>',
+    );
+    document.body.append(root);
+    const row = root.querySelector(".cp-list-row") as HTMLElement;
+    const lone = document.createElement("ul");
+    lone.className = "cp-list";
+    lone.setHTMLUnsafe(
+      '<li><a class="cp-list-row" href="#a" aria-current="true"><span class="cp-cell-stack">A</span></a></li>',
+    );
+    document.body.append(lone);
+    expect(getComputedStyle(row).backgroundColor).toBe(
+      getComputedStyle(lone.querySelector(".cp-list-row") as Element).backgroundColor,
+    );
+    expect(fills(root)).toEqual([[CLEAR]]);
+    expect(getComputedStyle(root.querySelector('[href="#c"]') as Element).backgroundColor).toBe(
+      CLEAR,
+    );
+    root.remove();
+    lone.remove();
   });
 });

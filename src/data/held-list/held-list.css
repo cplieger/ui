@@ -1,14 +1,17 @@
-/* The rows a list holds back while the reader is in it, or at its end edge
- * those that went in below the reader: their count and the Show button. */
-.cp-list-pending {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cp-space-2);
-  padding: var(--cp-space-2) var(--cp-space-4);
-  background: var(--cp-selected);
-  color: var(--cp-accent-12);
-  font-size: var(--cp-text-sm);
+/* The rows a list holds back while the reader is in it, or those it put
+ * in away from the reader: their count and the Show button, drawn as the
+ * batch bar (table.css). */
+.cp-list-pending > :first-child {
+  margin-inline-end: auto;
+}
+
+/* Inserting at the start edge, the line stays at the scroller's top while
+ * the rows it counts are above the reader, under a batch bar showing in
+ * the same holder, which writes its height in --cp-batch-h. */
+.cp-list-pending[data-edge="start"] {
+  position: sticky;
+  inset-block-start: calc(var(--cp-sticky-top, 0px) + var(--cp-batch-h, 0px));
+  z-index: var(--cp-z-sticky);
 }
 
 /* At the end edge the line follows the list, pinned to its scroller's end
@@ -17,11 +20,5 @@
 .cp-list-pending[data-edge="end"] {
   position: sticky;
   inset-block-end: 0;
-  z-index: 1;
-}
-
-@media (forced-colors: active) {
-  .cp-list-pending {
-    border: var(--cp-line-w) solid CanvasText;
-  }
+  z-index: var(--cp-z-sticky);
 }

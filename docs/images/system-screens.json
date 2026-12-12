@@ -1,5 +1,5 @@
 {
-  "sources": "69ae211d95908870cd8541183cbcc78dd875ba4af3f629107639508982126f72",
+  "sources": "d7ae061293dd2f6acb1b710a94a20d6c824a570b1ef0174f431959ca7a154fb7",
   "images": {
     "system-library-dark": {
       "page": "library",
@@ -21,7 +21,7 @@
       "pointer": "fine",
       "size": [1280, 900],
       "full": true,
-      "sha256": "c5607a1360951cdff67282f48bcbf54dea167fca2e3513937580e7de638b3562"
+      "sha256": "a80123c0d7ae90a8e06249eeeea7d55129d623011f2454f152335bae477e6ea3"
     },
     "system-parts-dark": {
       "page": "parts",
@@ -29,7 +29,7 @@
       "pointer": "fine",
       "size": [1280, 900],
       "full": true,
-      "sha256": "07e5ee4024d187e2078130d8f719b4c06cb591446f2ec1b84e7fd6e11caed3a0"
+      "sha256": "b92d930d77fa75944d9c9a166fa5b138f392f5e16ec558c0e7b8bdabb793afcb"
     },
     "system-library-phone": {
       "page": "library",
@@ -66,7 +66,7 @@
       "theme": "light",
       "pointer": "fine",
       "size": [1440, 900],
-      "sha256": "f6d9652f1e8099dea05e48df364ddae877660534f84d699a42b873049e4748bd"
+      "sha256": "ba3e7cf4b58919c15359f505c4f000ca30754301634d8cbe23d9f8f4aa66871a"
     },
     "system-security-dark": {
       "page": "security",

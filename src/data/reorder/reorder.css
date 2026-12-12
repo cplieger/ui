@@ -6,9 +6,9 @@
   list-style: none;
 }
 
-/* The script sets each item's translate from where it showed and clears
- * it, so the item slides to its new place. */
-.cp-reorder > li {
+/* During a drag the script shifts each item the lifted one passes, and
+ * the shift slides on the row curve. */
+.cp-reorder[data-cp-dragging] > li {
   transition: translate var(--cp-dur-medium) var(--cp-ease-move);
 }
 
@@ -66,7 +66,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cp-reorder > li {
+  .cp-reorder[data-cp-dragging] > li {
     transition: none;
   }
 }

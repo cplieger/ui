@@ -65,6 +65,10 @@
   --cp-icon-image: url("../icons/svg/check.svg");
 }
 
+:where(.cp) .cp-icon:where([data-cp-icon="check-check"]) {
+  --cp-icon-image: url("../icons/svg/check-check.svg");
+}
+
 :where(.cp) .cp-icon:where([data-cp-icon="chevron-down"]) {
   --cp-icon-image: url("../icons/svg/chevron-down.svg");
 }

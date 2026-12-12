@@ -1,7 +1,8 @@
 /**
  * outcome.ts — `enhanceOutcome()` runs a row's action, such as Download,
- * and settles its cell into the result: a link to what it made, or the
- * failure above Retry. While the app's own record says the act was sent and
+ * and settles its cell into the result: its words, linked to what it made
+ * and followed by Undo where the app can take it back, or the failure
+ * above Retry. While the app's own record says the act was sent and
  * nothing shows it yet, the cell holds a waiting line instead.
  * @module
  */
@@ -13,11 +14,17 @@ import { safely } from "../../core/safely/safely.js";
 import { glyph, toneGlyph } from "../../foundations/icons/glyph.js";
 import { announce, type Politeness } from "../announce/announce.js";
 
-/** What the action made: a link to it and its words, such as
- *  "Downloaded · Pinned". */
+/** What the action did, in words such as "Downloaded · Pinned". */
 export interface OutcomeResult {
-  readonly href: string;
   readonly words: string;
+  /** Links the words to what the action made. Without it they are plain
+   *  text in the success tone. */
+  readonly href?: string;
+  /** Takes the action back, such as unmuting. The cell offers a quiet Undo
+   *  after the words, run through its busy cycle; once it resolves, the
+   *  action's button is back. Its signal aborts with the module's. A
+   *  rejection's sentence shows above Undo, offered again. */
+  readonly undo?: (signal: AbortSignal) => Promise<void>;
 }
 
 /** An act the app sent whose answer it has not seen, from its own record of
@@ -89,6 +96,14 @@ export interface OutcomeWords {
   /** The words of the control that runs `check` again. Default "Check
    *  status". */
   readonly check?: string;
+  /** Undo's words, such as "Unmute". Default "Undo". */
+  readonly undo?: string;
+  /** Undo's words while it runs. Default "Undoing…". */
+  readonly undoing?: string;
+  /** The sentence for an undo that failed, shown above Undo and said
+   *  assertively. Default what `undo` rejected with, when it is an Error
+   *  with a message, else "Couldn't undo. The action still holds." */
+  readonly undoFailed?: (reason: unknown) => string;
 }
 
 export interface OutcomeOptions {
@@ -135,8 +150,10 @@ export interface Outcome {
   check(): void;
 }
 
-const sentenceOf = (reason: unknown): string =>
-  reason instanceof Error && reason.message !== "" ? reason.message : "The action failed.";
+const sentenceOf = (reason: unknown, fallback = "The action failed."): string =>
+  reason instanceof Error && reason.message !== "" ? reason.message : fallback;
+
+const UNDO_FAILED = "Couldn't undo. The action still holds.";
 
 const near = (at: Date): string => date(at, "near");
 const nextOf = (at: Date | undefined): string =>
@@ -259,12 +276,16 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
       ? undefined
       : control(words.check ?? "Check status", glyph("refresh-cw"));
   const runs = again === button ? [button, retry] : [button, again, retry];
-  const controls = checker === undefined ? runs : [...runs, checker];
+  const controls = checker === undefined ? [...runs] : [...runs, checker];
 
   const state = document.createElement("span");
   state.className = "cp-state";
   state.id = `cp-outcome-state-${String(++lines)}`;
   let link: HTMLAnchorElement | undefined;
+  // Made by the first result that can be taken back, and the `undo` of the
+  // result on show.
+  let undoer: HTMLButtonElement | undefined;
+  let undoing: OutcomeResult["undo"];
   // Bumped by each call on the handle: a press answers only while it is
   // the one it started under, and `gone` ends its busy cycle.
   let moved = 0;
@@ -329,20 +350,30 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
   };
 
   const succeed = (result: OutcomeResult): void => {
-    const own = owned();
     held = undefined;
-    const left = link;
-    link = document.createElement("a");
-    link.href = result.href;
-    link.append(glyph(toneGlyph("success")), result.words);
-    outcome.append(link);
-    const spoke = land(link, own, false);
-    left?.remove();
-    state.remove();
+    undoing = result.undo;
+    const offer = result.undo === undefined ? undefined : undoControl();
     const said = safely(
       () => words.said?.(result) ?? result.words,
       () => result.words,
     );
+    if (result.href === undefined) {
+      show("done", result.words, offer, said);
+      return;
+    }
+    const own = owned();
+    const left = link;
+    link = document.createElement("a");
+    link.href = result.href;
+    link.append(glyph(toneGlyph("success")), result.words);
+    // First in the cell, so the words read before an Undo made later.
+    outcome.prepend(link);
+    const spoke = land(link, own, false);
+    if (offer !== undefined) {
+      offer.inert = false;
+    }
+    left?.remove();
+    state.remove();
     if (!(spoke && said === result.words)) {
       announce(said);
     }
@@ -350,20 +381,26 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
 
   // The line above `offer`, or alone in the button's place, where it holds
   // focus in the cell. `said` is not announced when focus moving onto the
-  // line or `offer` speaks the same words.
+  // line or `offer` speaks the same words. `keep` leaves the result's link
+  // above the line, as a failed undo leaves the act standing.
   const show = (
     tone: string,
     text: string,
     offer: HTMLButtonElement | undefined,
     said: string | undefined,
     politeness: Politeness = "polite",
+    keep = false,
   ): void => {
     const own = owned();
     state.dataset["cpState"] = tone;
     state.textContent = text;
     // Re-seating a focused line would blur it.
     if (state.parentElement !== outcome) {
-      outcome.prepend(state);
+      if (keep && link !== undefined) {
+        link.after(state);
+      } else {
+        outcome.prepend(state);
+      }
     }
     if (offer === undefined) {
       state.tabIndex = -1;
@@ -371,11 +408,78 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
       state.removeAttribute("tabindex");
     }
     const spoke = land(offer ?? state, own, offer !== undefined);
-    link?.remove();
-    link = undefined;
+    if (!keep) {
+      link?.remove();
+      link = undefined;
+    }
     if (said !== undefined && !(spoke && said === text)) {
       announce(said, politeness);
     }
+  };
+
+  const toRest = (): void => {
+    known = undefined;
+    held = undefined;
+    land(button, owned(), false);
+    link?.remove();
+    link = undefined;
+    state.remove();
+  };
+
+  const undoControl = (): HTMLButtonElement => {
+    if (undoer !== undefined) {
+      return undoer;
+    }
+    const made = control(words.undo ?? "Undo", null);
+    made.dataset["variant"] = "quiet";
+    controls.push(made);
+    const cycle = enhanceConfirm(made, {
+      busy: words.undoing ?? "Undoing…",
+      done: false,
+      width: "fixed",
+      signal: life.signal,
+      ...(options.onRest !== undefined && { onRest: options.onRest }),
+    });
+    made.addEventListener(
+      "click",
+      () => {
+        const undo = undoing;
+        if (made.inert || undo === undefined) {
+          return;
+        }
+        const at = moved;
+        const left = gone.promise;
+        const current = (): boolean => at === moved && !life.signal.aborted;
+        cycle
+          .run(async () => {
+            pressed = true;
+            await Promise.race([undo(life.signal), left]);
+          })
+          .then(
+            (ran) => {
+              if (ran && current()) {
+                pressed = true;
+                undoing = undefined;
+                toRest();
+              }
+            },
+            (reason: unknown) => {
+              if (!current()) {
+                return;
+              }
+              pressed = true;
+              const sentence = safely(
+                () => words.undoFailed?.(reason) ?? sentenceOf(reason, UNDO_FAILED),
+                () => sentenceOf(reason, UNDO_FAILED),
+              );
+              show("failed", sentence, made, sentence, "assertive", true);
+            },
+          );
+      },
+      until(life.signal),
+    );
+    undoer = made;
+    return made;
   };
 
   const draw = (line: Held, say: boolean): void => {
@@ -568,6 +672,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
       moved++;
       gone.resolve(undefined);
       gone = Promise.withResolvers();
+      undoing = undefined;
       quiet();
       to();
     }
@@ -596,14 +701,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
       });
     },
     rest: () => {
-      move(() => {
-        known = undefined;
-        held = undefined;
-        land(button, owned(), false);
-        link?.remove();
-        link = undefined;
-        state.remove();
-      });
+      move(toRest);
     },
     succeed: (result) => {
       move(() => {

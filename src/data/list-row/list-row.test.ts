@@ -115,7 +115,7 @@ describe("markKept", () => {
     expect(getComputedStyle(li.querySelector("a") as HTMLElement).color).toBe(muted());
     expect(second.hidden).toBe(true);
     const kept = row.querySelector(".cp-cell-stack > small.cp-kept") as HTMLElement;
-    expect(kept.textContent).toBe("Kept from 03:00: Sonarr walk partial");
+    expect(kept.textContent).toBe("As of 03:00: Sonarr walk partial");
     const clock = getComputedStyle(kept, "::before");
     expect(clock.maskImage).toMatch(/^url\(/);
     // A two-line row's kept line is trimmed, so its clock is at most the
@@ -136,19 +136,131 @@ describe("markKept", () => {
     );
     const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" }).format(from);
     expect(ul.querySelector(".cp-kept")?.textContent).toBe(
-      `Kept from ${day}, 14:02: Radarr is not answering`,
+      `As of ${day}, 14:02: Radarr is not answering`,
     );
   });
 
   it("takes the app's words, and a second mark rewrites the one line", () => {
     const ul = list();
     const row = ul.querySelector(".cp-list-row") as HTMLElement;
-    const words = (time: string, reason: string) => `${reason}, since ${time}`;
+    const words = (time: string, reason = "") => `${reason}, since ${time}`;
     markKept(row, { from: today(3, 0), reason: "Partial" }, { words, locale: "en-GB" });
     markKept(row, { from: today(4, 30), reason: "Partial" }, { words, locale: "en-GB" });
     const lines = row.querySelectorAll(".cp-kept");
     expect(lines).toHaveLength(1);
     expect(lines[0]?.textContent).toBe("Partial, since 04:30");
+  });
+
+  it("says the time alone with no reason", () => {
+    const ul = list();
+    markKept(ul.firstElementChild as Element, { from: today(14, 2) }, { locale: "en-GB" });
+    expect(ul.querySelector(".cp-kept")?.textContent).toBe("As of 14:02");
+  });
+
+  describe("on a block", () => {
+    const block = (html: string): HTMLElement => {
+      const host = document.createElement("div");
+      host.innerHTML = html;
+      document.body.append(host);
+      return host.firstElementChild as HTMLElement;
+    };
+    const cases = [
+      [
+        "a track",
+        '<ol class="cp-track" role="list"><li data-state="done">Grabbed</li><li aria-current="step">Downloading</li></ol>',
+        "next",
+      ],
+      [
+        "a compact track",
+        '<button class="cp-track-compact" type="button">Downloading</button>',
+        "next",
+      ],
+      ["a facts list", '<dl class="cp-facts"><dt>Disk</dt><dd>1.2 TB free</dd></dl>', "next"],
+      [
+        "a meter group",
+        '<div><div class="cp-meter"><span data-part="label">Disk</span><div data-part="bar"><meter value="0.4"></meter></div></div><div class="cp-meter"><span data-part="label">Memory</span><div data-part="bar"><meter value="0.6"></meter></div></div></div>',
+        "next",
+      ],
+      [
+        "a figure",
+        '<div class="cp-figure"><span data-part="label">Open issues</span><span data-part="value">33</span></div>',
+        "last",
+      ],
+    ] as const;
+    for (const [name, html, place] of cases) {
+      it(`gives ${name} data-kept and one small.cp-kept in its place, rewritten and taken away`, () => {
+        const el = block(html);
+        const markup = el.outerHTML;
+        markKept(
+          el,
+          { from: today(14, 2), reason: "Netdata is not answering" },
+          { locale: "en-GB" },
+        );
+        expect(el.hasAttribute("data-kept")).toBe(true);
+        const line = place === "last" ? el.lastElementChild : el.nextElementSibling;
+        expect(line?.matches("small.cp-kept")).toBe(true);
+        expect(line?.textContent).toBe("As of 14:02: Netdata is not answering");
+        markKept(el, { from: today(15, 30) }, { locale: "en-GB" });
+        expect(document.querySelectorAll(".cp-kept")).toHaveLength(1);
+        expect(document.querySelector(".cp-kept")?.textContent).toBe("As of 15:30");
+        markKept(el, null);
+        expect(document.querySelector(".cp-kept")).toBeNull();
+        expect(el.outerHTML).toBe(markup);
+      });
+    }
+
+    it("takes over the line a page wrote for a block, rewriting it and taking it away", () => {
+      const host = document.createElement("div");
+      host.innerHTML =
+        '<dl class="cp-facts" data-kept><dt>Disk</dt><dd>1.2 TB</dd></dl><small class="cp-kept">As of 14:02</small>';
+      document.body.append(host);
+      const facts = host.firstElementChild as Element;
+      markKept(
+        facts,
+        { from: today(15, 30), reason: "Netdata is not answering" },
+        { locale: "en-GB" },
+      );
+      expect(host.querySelectorAll(".cp-kept")).toHaveLength(1);
+      expect(facts.nextElementSibling?.textContent).toBe("As of 15:30: Netdata is not answering");
+      markKept(facts, null);
+      expect(host.querySelector(".cp-kept")).toBeNull();
+      expect(facts.hasAttribute("data-kept")).toBe(false);
+    });
+
+    it("mutes a kept block's words and keeps its marks drawn", () => {
+      const facts = block('<dl class="cp-facts"><dt>Disk</dt><dd>1.2 TB free</dd></dl>');
+      const figure = block(
+        '<div class="cp-figure" data-tone="success"><span data-part="label">Checks</span><span data-part="value">12</span></div>',
+      );
+      const meters = block(
+        '<div><div class="cp-meter"><span data-part="label">Disk</span><div data-part="bar"><meter value="0.4"></meter></div></div></div>',
+      );
+      const meter = meters.querySelector("meter") as HTMLElement;
+      const fill = getComputedStyle(meter).color;
+      for (const el of [facts, figure, meters]) {
+        markKept(el, { from: today(14, 2) });
+      }
+      expect(getComputedStyle(facts.querySelector("dd") as Element).color).toBe(muted());
+      expect(getComputedStyle(figure.querySelector('[data-part="value"]') as Element).color).toBe(
+        muted(),
+      );
+      expect(getComputedStyle(meters.querySelector('[data-part="label"]') as Element).color).toBe(
+        muted(),
+      );
+      expect(getComputedStyle(meter).color).toBe(fill);
+    });
+
+    it("words a partial figure as the app asks", () => {
+      const figure = block(
+        '<div class="cp-figure"><span data-part="label">Open issues</span><span data-part="value">33</span></div>',
+      );
+      markKept(
+        figure,
+        { from: today(14, 2), reason: "two repos unread" },
+        { words: (time) => `Partial, as of ${time}`, locale: "en-GB" },
+      );
+      expect(figure.lastElementChild?.textContent).toBe("Partial, as of 14:02");
+    });
   });
 
   it("marks the row fresh again with null, showing only the lines it hid", () => {
@@ -194,12 +306,10 @@ describe("markKept", () => {
     expect(stack.children).toHaveLength(2);
     expect(stack.firstElementChild?.textContent).toBe("Frieren 2023");
     expect(stack.lastElementChild?.matches("small.cp-kept")).toBe(true);
-    expect(stack.lastElementChild?.textContent).toBe("Kept from 03:00: Sonarr walk partial");
+    expect(stack.lastElementChild?.textContent).toBe("As of 03:00: Sonarr walk partial");
     markKept(row, { from: today(4, 30), reason: "Radarr is not answering" }, { locale: "en-GB" });
     expect(row.querySelectorAll(".cp-kept")).toHaveLength(1);
-    expect(row.querySelector(".cp-kept")?.textContent).toBe(
-      "Kept from 04:30: Radarr is not answering",
-    );
+    expect(row.querySelector(".cp-kept")?.textContent).toBe("As of 04:30: Radarr is not answering");
     markKept(row, null);
     expect(row.hasAttribute("data-kept")).toBe(false);
     expect(row.innerHTML).toBe(markup);
@@ -360,7 +470,7 @@ describe("markKept", () => {
       const stack = kids[1] as HTMLElement;
       expect(stack.tagName).toBe("SPAN");
       expect(stack.firstElementChild?.textContent?.trim()).toBe("Frieren S01");
-      expect(stack.lastElementChild?.textContent).toBe("Kept from 03:00: Sonarr walk partial");
+      expect(stack.lastElementChild?.textContent).toBe("As of 03:00: Sonarr walk partial");
       const bones = skeletonListRow(ul, li);
       ul.append(bones);
       // The rows, since the second item draws the line between them.
@@ -397,11 +507,11 @@ describe("markKept", () => {
     cell.append(stack);
     markKept(row, { from: today(3, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
     const line = row.querySelector(".cp-kept") as HTMLElement;
-    expect(line.dataset["cpTip"]).toBe("Kept from 03:00: Sonarr walk partial");
+    expect(line.dataset["cpTip"]).toBe("As of 03:00: Sonarr walk partial");
     expect(line.matches('button[type="button"]:not([tabindex], [role], [aria-label])')).toBe(true);
     expect(line.hasAttribute("data-cp-tip-toggle")).toBe(true);
     markKept(row, { from: today(4, 30), reason: "Radarr is not answering" }, { locale: "en-GB" });
-    expect(line.dataset["cpTip"]).toBe("Kept from 04:30: Radarr is not answering");
+    expect(line.dataset["cpTip"]).toBe("As of 04:30: Radarr is not answering");
     markKept(row, null);
     expect(row.querySelector(".cp-kept")).toBeNull();
   });
@@ -421,7 +531,7 @@ describe("markKept", () => {
     markKept(row, { from: today(3, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
     expect(meta.hidden).toBe(true);
     expect(stack.lastElementChild?.matches("small.cp-kept")).toBe(true);
-    expect(stack.lastElementChild?.textContent).toBe("Kept from 03:00: Sonarr walk partial");
+    expect(stack.lastElementChild?.textContent).toBe("As of 03:00: Sonarr walk partial");
     markKept(row, null);
     expect(meta.hidden).toBe(false);
     expect(stack.querySelector(".cp-kept")).toBeNull();
@@ -865,22 +975,19 @@ describe("installRowActions", () => {
   const toggle =
     '<button class="cp-track-compact" type="button" data-cp-tip-toggle data-cp-tip="Step 2 of 4: Found, Sent, Downloading, Imported">Sent</button>';
   /** A row of `family` holding a title link and `parts` after it. */
-  function rowOf(family: "list" | "table" | "feed", ...parts: string[]): HTMLElement {
+  function rowOf(family: "list" | "table", ...parts: string[]): HTMLElement {
     const title = '<a href="#dungeon">Delicious in Dungeon</a>';
     if (family === "list") {
       return row(title, ...parts);
     }
     const host = document.createElement("div");
     host.style.inlineSize = "40rem";
-    host.innerHTML =
-      family === "table"
-        ? `<table class="cp-table"><tbody><tr><td><div class="cp-cell-stack">${title}<span class="cp-meta">Sonarr, TV, 2024</span></div></td><td>${parts.join("")}</td></tr></tbody></table>`
-        : `<ol class="cp-feed"><li class="cp-feed-entry"><header>${title}</header><p>Grabbed.</p>${parts.join("")}</li></ol>`;
+    host.innerHTML = `<table class="cp-table"><tbody><tr><td><div class="cp-cell-stack">${title}<span class="cp-meta">Sonarr, TV, 2024</span></div></td><td>${parts.join("")}</td></tr></tbody></table>`;
     document.body.append(host);
-    return host.querySelector("tr, .cp-feed-entry") as HTMLElement;
+    return host.querySelector("tr") as HTMLElement;
   }
 
-  for (const family of ["list", "table", "feed"] as const) {
+  for (const family of ["list", "table"] as const) {
     it(`keeps a ${family} row's title link its one action beside a tip toggle, which keeps its own target`, async () => {
       const r = rowOf(family, toggle);
       await settle();

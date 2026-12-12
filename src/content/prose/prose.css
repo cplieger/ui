@@ -9,8 +9,10 @@
   margin-block: 0;
 }
 
+/* One em at least, so two paragraphs sit 2.5 times the text size apart top
+ * to top at the body leading (https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation). */
 .cp-prose > :not(:first-child) {
-  margin-block-start: var(--cp-space-3);
+  margin-block-start: max(var(--cp-space-3), 1em);
 }
 
 .cp-prose :where(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
@@ -182,54 +184,6 @@
 
 .cp-prose :where(del) {
   text-decoration-thickness: 1px;
-}
-
-.cp-prose :where(table) {
-  font-size: var(--cp-text-ui);
-  line-height: var(--cp-leading-ui);
-}
-
-.cp-prose :where(th, td) {
-  padding: var(--cp-space-2) var(--cp-space-3);
-  border-block-end: var(--cp-line-w) solid var(--cp-line);
-  text-align: start;
-  vertical-align: middle;
-}
-
-.cp-prose :where(th) {
-  font-weight: var(--cp-weight-medium);
-  color: var(--cp-ink-muted);
-  white-space: nowrap;
-}
-
-.cp-prose :where(tbody tr:last-child) > :where(td) {
-  border-block-end: 0;
-}
-
-/* A cell of running text keeps a readable width: without a floor a table
- * wider than its box sits at its min-content, a word a line. */
-.cp-prose :where(td[data-cp-wrap]) {
-  min-inline-size: 12em;
-}
-
-/* A short cell, such as a size or a date, never breaks from its unit or at
- * its hyphens; the region scrolls instead. */
-.cp-prose :where(td[data-cp-line]) {
-  white-space: nowrap;
-}
-
-/* anywhere counts every character toward a cell's min-content, which would
- * crush a short column to one letter; the region scrolls instead. */
-.cp-prose :where(th, td) :where(code) {
-  overflow-wrap: normal;
-}
-
-.cp-prose [data-align="center"] {
-  text-align: center;
-}
-
-.cp-prose [data-align="end"] {
-  text-align: end;
 }
 
 .cp-prose [data-cp-truncated] {

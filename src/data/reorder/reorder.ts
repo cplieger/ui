@@ -6,9 +6,10 @@
  * @module
  */
 
-import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { endGlides, flipRows } from "../../core/flip-rows/flip-rows.js";
+import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
-import { scrollerOf, seenOf } from "../list-row/scroller.js";
+import { scrollerOf, seenOf } from "../../core/scroller/scroller.js";
 
 export interface ReorderOptions {
   /** An item's name in what is said. Default: its `data-name`, else its
@@ -26,6 +27,7 @@ export interface ReorderOptions {
 }
 
 const LIFTED = "data-cp-lifted";
+const DRAGGING = "data-cp-dragging";
 /** How near the edge of what the reader sees of the list, in rem, a drag
  *  starts scrolling its scroller. */
 const EDGE_REM = 2;
@@ -126,7 +128,6 @@ export function enhanceReorder(
 
   const unslide = (all: readonly HTMLLIElement[]): void => {
     for (const el of all) {
-      el.style.removeProperty("transition");
       el.style.removeProperty("translate");
     }
   };
@@ -145,6 +146,7 @@ export function enhanceReorder(
     if (handle.hasPointerCapture(id)) {
       handle.releasePointerCapture(id);
     }
+    list.removeAttribute(DRAGGING);
     unslide(boxes.map((b) => b.el));
   };
 
@@ -178,40 +180,23 @@ export function enhanceReorder(
     });
   };
 
-  // Puts `item` at index `to` by moving its neighbours across it, then
-  // slides every item from where it showed to its new place.
+  // Puts `item` at index `to` by moving its neighbours across it, so it
+  // keeps focus, and glides every item from where it showed.
   const place = (item: HTMLLIElement, to: number): void => {
     const all = items();
     const from = all.indexOf(item);
-    const shown = all.map((el) => el.getBoundingClientRect().top);
-    if (to > from) {
-      item.before(...all.slice(from + 1, to + 1));
-    } else if (to < from) {
-      item.after(...all.slice(to, from));
-    }
-    // Without a transition, so the scroll and the measure below see each
-    // item's new place.
-    for (const el of all) {
-      el.style.transition = "none";
-      el.style.translate = "";
-    }
-    if (item.contains(document.activeElement)) {
-      item.scrollIntoView({ block: "nearest", behavior: "instant" });
-    }
-    if (reducedMotion()) {
+    flipRows(list, () => {
+      if (to > from) {
+        item.before(...all.slice(from + 1, to + 1));
+      } else if (to < from) {
+        item.after(...all.slice(to, from));
+      }
+      list.removeAttribute(DRAGGING);
       unslide(all);
-      return;
-    }
-    const shifts = all.map((el, i) => (shown[i] ?? 0) - el.getBoundingClientRect().top);
-    all.forEach((el, i) => {
-      if (shifts[i] !== 0) {
-        el.style.translate = `0 ${String(shifts[i])}px`;
+      if (item.contains(document.activeElement)) {
+        item.scrollIntoView({ block: "nearest", behavior: "instant" });
       }
     });
-    // The style must be computed with the shift before it is cleared, or no
-    // transition starts from it.
-    list.getBoundingClientRect();
-    unslide(all);
   };
 
   const move = (item: HTMLLIElement, to: number): void => {
@@ -358,16 +343,13 @@ export function enhanceReorder(
       e.preventDefault();
       handle.setPointerCapture(e.pointerId);
       const all = items();
-      for (const el of all) {
-        el.style.transition = "none";
-        el.style.translate = "";
-      }
+      endGlides(list);
+      unslide(all);
       const listTop = list.getBoundingClientRect().top;
       const boxes = all.map((el) => {
         const r = el.getBoundingClientRect();
         return { el, top: r.top - listTop, h: r.height };
       });
-      unslide(all);
       const from = all.indexOf(item);
       const me = boxes[from];
       const next = boxes[from + 1] ?? boxes[from - 1];
@@ -389,6 +371,7 @@ export function enhanceReorder(
         frame: 0,
       };
       item.setAttribute(LIFTED, "");
+      list.setAttribute(DRAGGING, "");
       drag.frame = requestAnimationFrame(edge);
     },
     until(signal),
@@ -422,6 +405,7 @@ export function enhanceReorder(
     } else {
       unslide(items());
     }
+    list.removeAttribute(DRAGGING);
   };
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
     box.addEventListener(type, drop, until(signal));

@@ -4,6 +4,7 @@
 .cp-table {
   inline-size: 100%;
   font-size: var(--cp-text-ui);
+  line-height: var(--cp-leading-ui);
 }
 
 .cp-table th {
@@ -250,6 +251,37 @@ th[aria-sort="descending"] > .cp-sort::after {
   white-space: nowrap;
 }
 
+/* A column's alignment as markdown writes it, over the number column's. */
+.cp-table [data-align="start"] {
+  text-align: start;
+}
+
+.cp-table [data-align="center"] {
+  text-align: center;
+}
+
+.cp-table [data-align="end"] {
+  text-align: end;
+}
+
+/* A cell of running text keeps a readable width: without a floor a table
+ * wider than its box sits at its min-content, a word a line. */
+.cp-table td[data-cp-wrap] {
+  min-inline-size: 12em;
+}
+
+/* A short cell, such as a size or a date, never breaks from its unit or at
+ * its hyphens; the scroll region scrolls instead. */
+.cp-table td[data-cp-line] {
+  white-space: nowrap;
+}
+
+/* Prose breaks code anywhere, which counts every character toward a cell's
+ * min-content and would crush a short column to one letter. */
+.cp-table :is(td, th) :where(code) {
+  overflow-wrap: normal;
+}
+
 /* Row selection: a native checkbox in a label that fills its cell, drawn
  * by list-row.css's select label. A cell's row height holds its line, so
  * the label is the row less the line, or the row grows by it. */
@@ -267,18 +299,20 @@ th[aria-sort="descending"] > .cp-sort::after {
   margin: 0;
 }
 
-/* A header row's select-all box is a th, so only a body row takes the fill. */
-.cp-table tr:has(> td[data-col="select"] input:checked) > :is(td, th) {
+/* A header row's select-all box is a th, so only a body row takes the fill.
+ * The open row, whose link carries aria-current="true", such as beside its
+ * detail, takes it too. */
+.cp-table tr:has(> td[data-col="select"] input:checked) > :is(td, th),
+.cp-table tr:has([aria-current="true"]) > :is(td, th) {
   background: var(--cp-selected);
 }
 
-/* The actions for the selected rows, above the table, with their count. */
-.cp-batchbar {
+/* The actions for the selected rows, above the table, with their count,
+ * and a held list's offer line: one drawing. */
+.cp-batchbar,
+.cp-list-pending {
   --cp-chart-surface: var(--cp-accent-wash);
 
-  position: sticky;
-  inset-block-start: var(--cp-sticky-top, 0);
-  z-index: var(--cp-z-sticky);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -289,8 +323,15 @@ th[aria-sort="descending"] > .cp-sort::after {
   color: var(--cp-accent-12);
 }
 
+.cp-batchbar {
+  position: sticky;
+  inset-block-start: var(--cp-sticky-top, 0);
+  z-index: var(--cp-z-sticky);
+}
+
 @media (forced-colors: active) {
-  .cp-batchbar {
+  .cp-batchbar,
+  .cp-list-pending {
     border: var(--cp-line-w) solid CanvasText;
   }
 }
@@ -315,6 +356,18 @@ th[aria-sort="descending"] > .cp-sort::after {
 .cp-table [data-col="actions"] > .cp-toolbar {
   flex-wrap: nowrap;
   justify-content: end;
+}
+
+/* A row's primary beside its ⋯ goes under 30rem of the table's panel, and
+ * the ⋯ menu draws it (enhanceMenu); away from rest it shows, as list-row.css's. */
+@container cp-table (width < 30rem) {
+  /* stylelint-disable-next-line selector-max-attribute -- the part and its run's state, on it or a button in it, are each an attribute */
+  .cp-table
+    [data-col="actions"]
+    > .cp-toolbar
+    > [data-part="primary"]:where(:not([data-cp-state], :has([data-cp-state]))) {
+    display: none;
+  }
 }
 
 /* A row that opens its detail does so from a chevron in its own first

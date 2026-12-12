@@ -21,16 +21,38 @@ The [menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/)
 ```ts
 import { enhanceMenu } from "@cplieger/ui/menu";
 
-enhanceMenu(menu, { onSelect: (item) => run(item), signal: page.signal });
+enhanceMenu(menu, { onSelect: (item, opener) => run(item, opener), signal: page.signal });
 ```
 
 - `enhanceMenu` is called once per menu, however many buttons open it. Every element whose `popovertarget` or `commandfor` names the menu is an opener, including rows added later, so one menu can serve every row of a list. The menu sits by the opener pressed, and only that opener reads as expanded.
 - The menu opens with focus on its first item, and ArrowDown and ArrowUp on an opener open it at the first or the last item. Choosing an item and Escape give focus back to the opener, even in Safari, where a click focuses no button.
 - The arrow keys wrap through the items, Home and End go to the ends, and typed letters jump to the item they start. The same letter again steps through the items it starts.
-- A `menuitem` that is chosen closes the menu and calls `onSelect`. A `menuitemcheckbox` toggles its `aria-checked`, and a `menuitemradio` checks itself and unchecks the others in its `role="group"`. Both keep the menu open and then call `onSelect`.
+- A `menuitem` that is chosen closes the menu and calls `onSelect(item, opener)`. A `menuitemcheckbox` toggles its `aria-checked`, and a `menuitemradio` checks itself and unchecks the others in its `role="group"`. Both keep the menu open and then call `onSelect`. `opener` is the button that opened the menu, so a menu every row shares runs a choice for the row it was opened from; it is null for a menu a script opened.
+- `onOpen(opener)` runs with the button pressed before the menu shows, so the host can fill it or set each item's `hidden` for that row. The menu is one element, so a flag one row set stays until the next `onOpen` writes it: set every item both ways, `hidden` true where the row disallows it and false where it allows it.
 - An item with `aria-disabled="true"` takes focus but cannot be chosen.
 - A `popover="manual"` menu closes on Escape and on a press outside it and its openers, as an automatic popover does by itself.
 - Aborting `signal` removes the listeners and the openers' ARIA, and closes the menu if this call opened it.
+
+## A row's primary beside its menu
+
+A row whose item has one decision to press at once, such as Merge or Re-run, and several lesser ones gives that one `data-part="primary"` beside its ⋯ button, which comes last: a worded small `.cp-button` (a `button`, or an `a[href]` such as Open on GitHub with `rel="external"`) or a `.cp-split`, whose caret menu holds Merge as. Every other action is in the menu. A `div.cp-list-row` holds the pair as its direct children, or a table row's `td[data-col="actions"] > .cp-toolbar`.
+
+```html
+<li><div class="cp-list-row">
+  <span class="cp-cell-stack"><a href="/pull/482">Fix the subtitle offset</a><small>#482</small></span>
+  <div class="cp-split" data-part="primary">
+    <button class="cp-button" data-size="sm" type="button" aria-label="Merge #482">Merge</button>
+    <button class="cp-button" data-size="sm" type="button" popovertarget="merge-as" aria-label="Merge as, #482">…</button>
+  </div>
+  <button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="more" aria-label="More for #482">…</button>
+</div></li>
+```
+
+- Under 30rem of the list, or of a table's flush `.cp-panel`, the primary is hidden and leaves the tab order. A primary away from rest, its [confirm](../buttons/confirm.md) cycle busy or done (`data-cp-state` on it or a button in it), shows at every width, so a run chosen from the menu draws where the person sees it. A list whose rows hold a primary is that size container, `cp-actions`, sized as if empty, so in a shrink-to-fit host such as a popover it asks for 24rem, or the window less 2rem. A list with no primary is no container.
+- The app writes nothing in the menu for it. Opened from a row that hides its primary, by its ⋯ button, the arrow keys or [the context menu](#context-menu), the menu draws first an item standing for it, then an `hr`, and takes them away when it closes. A row that shows its primary gets no copy, so a wide row never offers it twice.
+- A button primary's item is a `button.cp-list-row[role="menuitem"]`, a link's an `a.cp-list-row[role="menuitem"]` with its `href`, `rel` and `target`. A split gives its main button's item, then an `hr` and a `role="group"` named as its caret menu, holding an item for each of that menu's items left shown after its `onOpen` ran with that row's caret; with none left, or a caret menu `enhanceMenu` never enhanced, the main button's item stands alone. Each item takes its source's name and lead glyph, and `aria-disabled="true"` while its source is disabled.
+- Choosing a copied button or split item presses its source in that row, the row's primary or the caret menu's item, before `onSelect` hears the copy, so the app's one handler on the row's own controls runs for that row. For a split item the row's caret becomes the caret menu's opener first, so the caret menu's `onSelect` hears `(item, caret)` for that row. A copied link follows its `href`.
+- One ⋯ menu and one caret menu serve every row, at either width. An action that is also an ordinary ⋯ item, such as Merge on someone else's pull request whose primary is Open on GitHub, stays where the app wrote it, once.
 
 ## The option row
 
@@ -51,6 +73,6 @@ A menu's items and the options of a [combobox](../forms/combobox.md), a [select 
 
 ## Context menu
 
-`enhanceContextMenu(zone, menu, { onOpen, onSelect, hold, signal })` opens a `popover="manual"` menu at the pointer on a right click inside `zone`, or on a finger held still for `hold` ms (500 by default). `onOpen` gets the element pressed, so the menu can be filled for that row. A press outside or Escape closes it. The hold selects no text and opens no browser menu, and the lift that ends it clicks nothing. The call marks `zone` with `data-cp-context`, so at the coarse tier the stylesheet turns off text selection and iOS's link callout there, the root included. At the fine tier it still selects. Aborting `signal` removes the mark.
+`enhanceContextMenu(zone, menu, { onOpen, onSelect, hold, signal })` opens a `popover="manual"` menu at the pointer on a right click inside `zone`, or on a finger held still for `hold` ms (500 by default). `onOpen` gets the element pressed, so the menu can be filled for that row, and `onSelect` gets it as its opener. The menu draws the pressed row's hidden primary first, as above. A press outside or Escape closes it. The hold selects no text and opens no browser menu, and the lift that ends it clicks nothing. The call marks `zone` with `data-cp-context`, so at the coarse tier the stylesheet turns off text selection and iOS's link callout there, the root included. At the fine tier it still selects. Aborting `signal` removes the mark.
 
 One `popover="manual"` menu can take both calls, so a row's ⋯ button and a right click on the row open the same menu. The menu keeps one set of item listeners, so a key moves once and a check toggles once, and the call that opened it last closes it and gets `onSelect`.

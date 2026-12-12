@@ -639,6 +639,25 @@ describe("the panel's sections", () => {
     away.abort();
   });
 
+  it("returns focus to its button at Escape from inside the panel a press opened", async () => {
+    vi.useRealTimers();
+    const { button, panel, status } = mount();
+    panel.id = "status-panel";
+    button.setAttribute("popovertarget", panel.id);
+    status.update(full());
+    const search = document.createElement("input");
+    search.type = "search";
+    search.setAttribute("aria-label", "Search");
+    document.body.append(search);
+    search.focus();
+    // A click that focuses no button, as WebKit's mouse press does.
+    button.click();
+    await expect.poll(() => document.activeElement?.tagName).toBe("H2");
+    await userEvent.keyboard("{Escape}");
+    expect(panel.matches(":popover-open")).toBe(false);
+    expect(document.activeElement).toBe(button);
+  });
+
   it("writes notices with the info glyph, and five recent events at most", () => {
     const { panel, status } = mount();
     const at = Date.now();

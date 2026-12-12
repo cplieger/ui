@@ -135,3 +135,27 @@
     translate: 0 -0.25rem;
   }
 }
+
+/* A row a live list or table body lets go of fades where it stands, and
+ * the rows after it close up once it has gone. Opacity alone, so reduced
+ * motion plays it too. */
+@keyframes cp-row-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* The rows flipRows adds and leave() lets go of. */
+:where(.cp-list, .cp-stack, tbody) > [data-cp-added] {
+  animation: cp-row-in var(--cp-dur-medium) var(--cp-ease-out);
+}
+
+:where(.cp-list, .cp-stack, tbody) > [data-cp-leaving] {
+  animation: cp-row-out var(--cp-dur-exit) var(--cp-ease-in) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.cp-list, .cp-stack, tbody) > [data-cp-added] {
+    animation-name: cp-fade-in;
+  }
+}

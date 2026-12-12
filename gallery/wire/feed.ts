@@ -1,13 +1,14 @@
 /**
- * feed.ts — the gallery's lists, feeds and times, on the library.
+ * feed.ts — the gallery's lists, conversations and times, on the library.
  */
 
 import { announce, installAnnouncer } from "@cplieger/ui/announce";
 import { enhanceConfirm } from "@cplieger/ui/confirm";
 import { enhanceConnectionTest } from "@cplieger/ui/connection-test";
-import { enhanceContextPanel } from "@cplieger/ui/context-panel";
-import { type Feed, enhanceFeed } from "@cplieger/ui/feed";
 import { type FieldError, reportErrors } from "@cplieger/ui/form";
+import { type HeldList, enhanceHeldList } from "@cplieger/ui/held-list";
+import { enhanceLoadMore } from "@cplieger/ui/load-more";
+import { renderMarkdown } from "@cplieger/ui/markdown";
 import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
 import { enhanceReorder } from "@cplieger/ui/reorder";
 import { enhanceTextarea, utf8Length } from "@cplieger/ui/textarea";
@@ -71,15 +72,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-p
   });
 }
 
-const AGENTS = ["@kiro", "@codex", "@gpt", "@claude"];
-
-function icon(name: string): HTMLSpanElement {
-  const glyph = document.createElement("span");
-  glyph.className = "cp-icon";
-  glyph.dataset["cpIcon"] = name;
-  glyph.setAttribute("aria-hidden", "true");
-  return glyph;
-}
+const AGENTS = ["kiro", "codex", "gpt", "claude"];
 
 function smallButton(words: string): HTMLButtonElement {
   const button = document.createElement("button");
@@ -90,52 +83,57 @@ function smallButton(words: string): HTMLButtonElement {
   return button;
 }
 
-function inlineLoad(words: string): HTMLSpanElement {
-  const square = document.createElement("span");
-  square.className = "cp-loader";
-  square.setAttribute("aria-hidden", "true");
-  square.append(document.createElement("span"));
-  const load = document.createElement("span");
-  load.className = "cp-inline-load";
-  load.append(square, words);
-  return load;
+function state(kind: "busy" | "failed", words: string): HTMLSpanElement {
+  const el = document.createElement("span");
+  el.className = "cp-state";
+  el.dataset["cpState"] = kind;
+  el.textContent = words;
+  return el;
+}
+
+// A message's body is its author's markdown, which the markup holds in data-md.
+for (const prose of document.querySelectorAll<HTMLElement>(".cp-prose[data-md]")) {
+  renderMarkdown(prose, prose.dataset["md"] ?? "", { headingLevel: 5 });
+  delete prose.dataset["md"];
 }
 
 interface Post {
   readonly author: string;
   readonly subject: string;
   readonly body: string;
+  /** Seconds before now. */
+  readonly ago?: number;
 }
 
-function entry(post: Post, own: boolean): HTMLLIElement {
+/** A message's item: its author, subject and body, and its time in the end. */
+function message(post: Post, own: boolean): HTMLLIElement {
   const author = document.createElement("a");
-  author.href = own ? "#agent-user" : `#agent-${post.author.slice(1)}`;
+  author.href = own ? "#agent-user" : `#agent-${post.author}`;
   author.textContent = own ? "You" : post.author;
-  const time = document.createElement("time");
-  time.dateTime = new Date().toISOString();
-  enhanceRelativeTime(time);
-  const header = document.createElement("header");
-  header.append(author, time);
-  const subject = document.createElement("h3");
+  const line = document.createElement("p");
+  line.append(author);
+  const subject = document.createElement("h4");
   subject.textContent = post.subject;
-  const text = document.createElement("p");
-  text.className = "cp-feed-text";
-  text.textContent = post.body;
+  const prose = document.createElement("div");
+  prose.className = "cp-prose";
+  renderMarkdown(prose, post.body, { headingLevel: 5 });
+  const stack = document.createElement("div");
+  stack.className = "cp-cell-stack";
+  stack.append(line, subject, prose);
+  const time = document.createElement("time");
+  time.dateTime = new Date(Date.now() - (post.ago ?? 0) * 1000).toISOString();
+  enhanceRelativeTime(time);
+  const end = document.createElement("span");
+  end.dataset["part"] = "end";
+  end.append(time);
+  const row = document.createElement("div");
+  row.className = "cp-list-row";
+  row.tabIndex = -1;
+  row.toggleAttribute("data-own", own);
+  row.append(stack, end);
   const item = document.createElement("li");
-  item.className = "cp-feed-entry";
-  item.toggleAttribute("data-own", own);
-  item.append(header, subject, text, document.createElement("footer"));
+  item.append(row);
   return item;
-}
-
-/** The Messages card's feed, which the conversation list opens at its newest. */
-export let messageFeed: Feed | undefined;
-
-const msgFeed = document.getElementById("msg-feed");
-const compose = document.getElementById("msg-compose");
-
-for (const context of document.querySelectorAll<HTMLElement>(".cp-context")) {
-  enhanceContextPanel(context);
 }
 
 const dayWords = new Intl.DateTimeFormat(document.documentElement.lang, {
@@ -143,57 +141,88 @@ const dayWords = new Intl.DateTimeFormat(document.documentElement.lang, {
   day: "numeric",
   month: "long",
 });
-/** Writes `day`, a local day, into a day separator's `time`. */
-export function markDay(time: HTMLTimeElement, day: Date): void {
+/** Writes `day`, a local day, into a day heading's `time`. */
+function markDay(time: HTMLTimeElement, day: Date): void {
   const pad = (n: number) => String(n).padStart(2, "0");
   time.dateTime = `${String(day.getFullYear())}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
   time.textContent = dayWords.format(day);
 }
-// Each day separator names the day of the entry after it.
-for (const time of document.querySelectorAll<HTMLTimeElement>(".cp-feed-day > time[data-day]")) {
-  const next = time.parentElement?.nextElementSibling?.querySelector("header > time");
+/** A day heading's item, naming the local day of `at`. */
+export function dayItem(at: Date): HTMLLIElement {
+  const time = document.createElement("time");
+  markDay(time, at);
+  const heading = document.createElement("h3");
+  heading.className = "cp-list-heading";
+  heading.append(time);
+  const item = document.createElement("li");
+  item.append(heading);
+  return item;
+}
+// Each day heading names the day of the message after it.
+for (const time of document.querySelectorAll<HTMLTimeElement>(
+  ".cp-list-heading > time[data-day]",
+)) {
+  const next = time.closest("li")?.nextElementSibling?.querySelector("[data-part='end'] > time");
   markDay(time, next instanceof HTMLTimeElement ? new Date(next.dateTime) : new Date());
 }
 
-if (msgFeed instanceof HTMLOListElement && compose instanceof HTMLFormElement) {
-  const foot = msgFeed.nextElementSibling;
-  const jump = foot?.querySelector(".cp-feed-jump");
-  const feed = enhanceFeed(msgFeed, {
-    ...(foot instanceof HTMLElement ? { foot } : {}),
-    ...(jump instanceof HTMLButtonElement ? { jump } : {}),
+/** The open conversation's arrivals, which the conversation list shows anew on each open. */
+export let messageThread: HeldList | undefined;
+
+const thread = document.getElementById("msg-thread");
+const compose = document.getElementById("msg-compose");
+
+if (thread instanceof HTMLOListElement && compose instanceof HTMLFormElement) {
+  const held = enhanceHeldList(thread, {
+    edge: "start",
+    arrive: "insert",
+    words: { count: (n) => (n === 1 ? "1 new message" : `${String(n)} new messages`) },
   });
-  messageFeed = feed;
-  for (const button of msgFeed.querySelectorAll<HTMLButtonElement>("button[data-read]")) {
+  messageThread = held;
+  for (const button of thread.querySelectorAll<HTMLButtonElement>("button[data-read]")) {
     readSummary(button);
   }
+
+  /** Puts `items` at the top, under today's heading, which it adds when the top is another day. */
+  const atTop = (items: readonly HTMLLIElement[]): HTMLLIElement[] => {
+    const first = thread.firstElementChild;
+    const today = dayItem(new Date());
+    const heading =
+      first?.querySelector(".cp-list-heading > time")?.getAttribute("datetime") ===
+      today.querySelector("time")?.getAttribute("datetime")
+        ? first
+        : null;
+    if (heading === null) {
+      thread.prepend(today, ...items);
+      return [today, ...items];
+    }
+    heading.after(...items);
+    return [...items];
+  };
 
   const failNext = document.querySelector<HTMLButtonElement>("[data-msg-fail]");
   failNext?.addEventListener("click", () => {
     failNext.setAttribute("aria-pressed", String(failNext.getAttribute("aria-pressed") !== "true"));
   });
 
+  const endOf = (item: HTMLLIElement) => item.querySelector<HTMLElement>("[data-part='end']");
   function sending(item: HTMLLIElement): void {
-    item.dataset["state"] = "sending";
-    item.setAttribute("aria-busy", "true");
-    item.querySelector("footer")?.replaceChildren(inlineLoad("Sending…"));
+    item.querySelector("[data-retry]")?.remove();
+    endOf(item)?.replaceChildren(state("busy", "Sending…"));
   }
   function sent(item: HTMLLIElement): void {
-    delete item.dataset["state"];
-    item.removeAttribute("aria-busy");
+    const time = document.createElement("time");
+    time.dateTime = new Date().toISOString();
+    enhanceRelativeTime(time);
     const read = readButton([], AGENTS);
-    item.querySelector("footer")?.replaceChildren(read);
+    endOf(item)?.replaceChildren(time, read);
     readSummary(read);
   }
   function failed(item: HTMLLIElement): void {
-    item.dataset["state"] = "failed";
-    item.removeAttribute("aria-busy");
-    const words = document.createElement("span");
-    words.className = "cp-state";
-    words.dataset["tone"] = "danger";
-    words.append(icon("circle-x"), "Not sent.");
+    endOf(item)?.replaceChildren(state("failed", "Not sent"));
     const retry = smallButton("Retry");
     retry.dataset["retry"] = "";
-    item.querySelector("footer")?.replaceChildren(words, retry);
+    item.querySelector(".cp-list-row")?.append(retry);
   }
   // A send takes 900 ms, and fails when "Make the next send fail" is on.
   function deliver(item: HTMLLIElement): Promise<void> {
@@ -238,12 +267,12 @@ if (msgFeed instanceof HTMLOListElement && compose instanceof HTMLFormElement) {
         heading: (n) => `${String(n)} fields need a fix before the message sends`,
       });
     };
-    // The failed entry whose text the composer still holds: sending that
-    // text again retries the entry rather than adding a second one.
+    // The failed message whose text the composer still holds: sending that
+    // text again retries the message rather than adding a second one.
     let kept: HTMLLIElement | null = null;
+    const texts = new WeakMap<HTMLLIElement, string>();
     const holds = (item: HTMLLIElement) =>
-      item.querySelector("h3")?.textContent === subject.value &&
-      item.querySelector(".cp-feed-text")?.textContent === body.value;
+      item.querySelector("h4")?.textContent === subject.value && texts.get(item) === body.value;
     const clear = () => {
       kept = null;
       subject.value = "";
@@ -270,26 +299,26 @@ if (msgFeed instanceof HTMLOListElement && compose instanceof HTMLFormElement) {
       if (errors.length > 0) {
         return;
       }
-      const item =
-        kept?.isConnected === true && holds(kept)
-          ? kept
-          : entry({ author: "You", subject: subject.value, body: body.value }, true);
-      if (item.dataset["state"] === "sending") {
-        return;
+      let item = kept?.isConnected === true && holds(kept) ? kept : null;
+      if (item === null) {
+        const made = message({ author: "You", subject: subject.value, body: body.value }, true);
+        texts.set(made, body.value);
+        held.change(() => atTop([made]));
+        item = made;
       }
-      if (!item.isConnected) {
-        msgFeed.append(item);
-      }
+      // The reader sees their own message go in, the caret left in the composer.
+      held.show();
+      const sending = item;
       busy = true;
       void send
-        .run(() => deliver(item))
+        .run(() => deliver(sending))
         .then(
           () => {
             clear();
             body.focus();
           },
           () => {
-            kept = item;
+            kept = sending;
             report([
               { field: body, message: "The server did not answer, so your message is kept." },
             ]);
@@ -299,15 +328,15 @@ if (msgFeed instanceof HTMLOListElement && compose instanceof HTMLFormElement) {
           busy = false;
         });
     });
-    // Retry leaves with the failed state, so focus waits on its entry.
-    msgFeed.addEventListener("click", (e) => {
+    // Retry leaves with the failed state, so focus waits on its message.
+    thread.addEventListener("click", (e) => {
       const retry = e.target instanceof Element ? e.target.closest("[data-retry]") : null;
-      const item = retry?.closest<HTMLLIElement>(".cp-feed-entry");
-      if (item == null) {
+      const item = retry?.closest<HTMLLIElement>("#msg-thread > li");
+      const row = item?.querySelector<HTMLElement>(".cp-list-row");
+      if (item == null || row == null) {
         return;
       }
-      item.tabIndex = -1;
-      item.focus({ preventScroll: true });
+      row.focus({ preventScroll: true });
       void deliver(item).then(
         () => {
           if (item !== kept) {
@@ -325,14 +354,14 @@ if (msgFeed instanceof HTMLOListElement && compose instanceof HTMLFormElement) {
     });
   }
 
-  const arrivals = [
+  const arrivals: readonly Post[] = [
     {
-      author: "@codex",
+      author: "codex",
       subject: "Queue",
-      body: "The scroll fix merged, so internal/feed is mine now.",
+      body: "The scroll fix merged, so `internal/feed` is mine now.",
     },
     {
-      author: "@gpt",
+      author: "gpt",
       subject: "Phone check",
       body: "On a phone the composer stays above the keyboard.",
     },
@@ -340,21 +369,50 @@ if (msgFeed instanceof HTMLOListElement && compose instanceof HTMLFormElement) {
   let round = 0;
   document.querySelector("[data-msg-arrive]")?.addEventListener("click", () => {
     round += 1;
-    const items = arrivals.map((post) =>
-      entry({ ...post, subject: `${post.subject} ${String(round)}` }, false),
-    );
+    // Newest first, so the later arrival goes in above the earlier one.
+    const items = arrivals
+      .map((post) => message({ ...post, subject: `${post.subject} ${String(round)}` }, false))
+      .toReversed();
     for (const item of items) {
-      const read = readButton(["@kiro"], ["You", "@claude"]);
-      item.querySelector("footer")?.append(read);
-      msgFeed.append(item);
+      const read = readButton(["kiro"], ["You", "claude"]);
+      endOf(item)?.append(read);
       readSummary(read);
     }
-    // The jump says what arrived while the reader is scrolled up; at the
-    // end, the arrivals are said here.
+    held.change(() => atTop(items), items.length);
+    // The offer line says what arrived while the reader is in older
+    // messages; at the top, the arrivals are said here.
     setTimeout(() => {
-      if (feed.unseen === 0) {
-        announce("New messages from @codex and @gpt");
+      if (held.held === 0) {
+        announce("New messages from codex and gpt");
       }
     });
   });
+
+  const OLDER: readonly Post[] = [
+    {
+      author: "claude",
+      subject: "Reservation",
+      body: "Who holds `internal/feed` this week?",
+      ago: 260_000,
+    },
+    { author: "kiro", subject: "Scroll keeping", body: "I take it from Monday.", ago: 270_000 },
+  ];
+  const older = thread.querySelector<HTMLButtonElement>("[data-msg-older]");
+  if (older !== null) {
+    enhanceLoadMore(older, {
+      load: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        const [first] = OLDER;
+        const items = OLDER.map((post) => message(post, false));
+        return {
+          items:
+            first === undefined
+              ? items
+              : [dayItem(new Date(Date.now() - (first.ago ?? 0) * 1000)), ...items],
+          more: false,
+        };
+      },
+      words: { count: (n) => (n === 1 ? "1 older message" : `${String(n)} older messages`) },
+    });
+  }
 }

@@ -1,8 +1,8 @@
 /* A row action and what it turned into (@cplieger/ui/outcome), stacked in
- * one cell: the button, the act offered again, Retry and the link to the
- * result. A control that is not on show stays laid out, hidden, so the cell
- * holds the widest button state's width throughout. The link and the line
- * add no width: they wrap inside it, at the cell's end, the line above the
+ * one cell: the button, the act offered again, Retry, Undo and the result's
+ * link or line. A control that is not on show stays laid out, hidden, so
+ * the cell holds the widest button state's width throughout. The link and
+ * the line add no width: they wrap inside it, at the cell's end, above the
  * control on show, or in the button's place when none is left on show. */
 .cp-outcome {
   display: inline-grid;
@@ -19,7 +19,7 @@
   visibility: hidden;
 }
 
-.cp-outcome > .cp-state {
+.cp-outcome > :is(a, .cp-state) {
   grid-area: 1 / 1;
   margin-block-end: var(--cp-space-1);
 }
@@ -27,9 +27,18 @@
 /* A shown button is found among the sentence's siblings, as a :has() on the
  * outcome would make every write in it restyle each row's outcome. */
 /* stylelint-disable-next-line selector-max-pseudo-class -- an inert button is one not on show */
-.cp-outcome > .cp-state:not(button:not([inert]) ~ *, :has(~ button:not([inert]))) {
+.cp-outcome > :is(a, .cp-state):not(button:not([inert]) ~ *, :has(~ button:not([inert]))) {
   grid-area: 2 / 1;
   margin-block-end: 0;
+}
+
+/* A failed undo's sentence comes between the result's link and Undo. */
+.cp-outcome > a + .cp-state {
+  grid-area: 2 / 1;
+}
+
+.cp-outcome > a + .cp-state ~ * {
+  grid-area: 3 / 1;
 }
 
 .cp-outcome > :is(a, .cp-state) {

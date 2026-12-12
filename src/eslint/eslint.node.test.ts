@@ -78,7 +78,7 @@ tester.run("known-class", rule("known-class"), {
     'const v = <div className={on ? "cp-app" : undefined} />;',
     "const v = <div className={cls} {...props} />;",
     'if (node.className === "cp-chip") {}',
-    'node.classList.add("cp-feed", "cp-list-row");',
+    'node.classList.add("cp-prose", "cp-list-row");',
     'node.classList.toggle("cp-mono", kind === "path");',
     'node.classList.replace("cp-chip", "cp-badge");',
     'node.classList?.toggle("cp-mono", on);',

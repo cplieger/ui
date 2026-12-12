@@ -133,7 +133,6 @@ describe("checkDOM, inline styles", () => {
     const li = box.querySelector("li");
     li?.style.setProperty("--cp-track-at", "60%");
     li?.style.setProperty("inset", "0");
-    li?.style.setProperty("transition", "opacity 1s");
     box.append(icons.icon("circle-x"));
     expect(check(box)).toEqual([]);
   });

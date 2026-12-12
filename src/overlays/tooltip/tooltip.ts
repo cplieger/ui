@@ -147,6 +147,55 @@ function trees(el: HTMLElement): Set<Node> {
   return new Set(Array.from(lineage(el), (n) => n.getRootNode()));
 }
 
+/** How long a mouse rests before a tip or a hover panel opens: the
+ *  installed delay while the tips are installed. */
+let restDelay = 500;
+// The page's one rest timer, so a mouse rests on one control at a time.
+let restingOn: Element | null = null;
+let restTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * @internal Calls `rested` once a mouse has rested on `el` for the tips'
+ * delay, the one installTooltips was given, else 500ms, unless endRest or
+ * a rest on another control, a tipped one included, ends it first. A rest
+ * already waiting on `el` keeps its start. The caller hears the mouse.
+ */
+export function restOn(el: Element, rested: () => void): void {
+  if (el === restingOn) {
+    return;
+  }
+  clearTimeout(restTimer);
+  restingOn = el;
+  restTimer = setTimeout(() => {
+    restingOn = null;
+    rested();
+  }, restDelay);
+}
+
+/** @internal Ends the rest waiting on `el`, or on any control without one. */
+export function endRest(el?: Element): void {
+  if (el === undefined || el === restingOn) {
+    clearTimeout(restTimer);
+    restingOn = null;
+  }
+}
+
+/** @internal The grace token's wait in ms: how long a mouse may be off a
+ *  control and the overlay it rested open before the overlay closes. A
+ *  probe's transition-duration resolves the token, a calc() or var() in it
+ *  included, which the custom property's own text does not. It is
+ *  important so a page's reduced-motion reset that zeroes every transition
+ *  leaves the wait. */
+export function graceMs(): number {
+  const probe = document.createElement("div");
+  probe.hidden = true;
+  probe.style.setProperty("transition-duration", "var(--cp-dur-grace)", "important");
+  document.body.append(probe);
+  const wait = ms(getComputedStyle(probe).transitionDuration);
+  probe.remove();
+  return wait;
+}
+
 /** How a tip opened, which decides what closes it besides Escape: the
  *  mouse leaving the control and the tip, the focus leaving the control,
  *  a second press on the control or a press elsewhere, or its caller
@@ -156,24 +205,15 @@ type Opened = "mouse" | "keys" | "press" | "caller";
 let anchored: ((anchor: HTMLElement, words: string) => void) | undefined;
 
 function listen(signal: AbortSignal, delay: number): void {
+  restDelay = delay;
   const tip = document.createElement("div");
   tip.className = "cp-tooltip";
   tip.id = "cp-tooltip";
   tip.popover = "manual";
   tip.setAttribute("role", "tooltip");
-  // Its transition-duration resolves the grace token, a calc() or var()
-  // in it included, which the custom property's own text does not. It is
-  // important so a page's reduced-motion reset that zeroes every
-  // transition leaves the wait.
-  const grace = document.createElement("div");
-  grace.hidden = true;
-  grace.style.setProperty("transition-duration", "var(--cp-dur-grace)", "important");
-  document.body.append(tip, grace);
+  document.body.append(tip);
   let shownFor: HTMLElement | null = null;
   let opened: Opened = "mouse";
-  // The control a mouse rests on, waiting out `delay` before its tip shows.
-  let resting: HTMLElement | null = null;
-  let restTimer: ReturnType<typeof setTimeout> | undefined;
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
   // Where the mouse last was in the window, null once it left the window.
   let mouseAt: { readonly x: number; readonly y: number } | null = null;
@@ -254,8 +294,7 @@ function listen(signal: AbortSignal, delay: number): void {
     }
   };
   const unrest = (): void => {
-    clearTimeout(restTimer);
-    resting = null;
+    endRest();
   };
   const hide = (): void => {
     unrest();
@@ -309,10 +348,9 @@ function listen(signal: AbortSignal, delay: number): void {
       tip.hidePopover();
     }
     // The tips outlive a page replacing its body's children, which takes
-    // the tip and the grace probe with them; showPopover throws on a
-    // disconnected popover.
-    if (!tip.isConnected || !grace.isConnected) {
-      document.body.append(tip, grace);
+    // the tip with them; showPopover throws on a disconnected popover.
+    if (!tip.isConnected) {
+      document.body.append(tip);
     }
     tip.showPopover();
   };
@@ -320,15 +358,13 @@ function listen(signal: AbortSignal, delay: number): void {
   // tip the keys or a press showed stays until blur, a press or Escape, so
   // no rest replaces it.
   const rest = (el: HTMLElement): void => {
-    if (el === resting || (shownFor !== null && opened !== "mouse")) {
+    if (el === restingOn || (shownFor !== null && opened !== "mouse")) {
       return;
     }
-    clearTimeout(restTimer);
-    resting = el;
     hear(el);
-    restTimer = setTimeout(() => {
+    restOn(el, () => {
       show(el, "mouse");
-    }, delay);
+    });
   };
   /** The mouse is over the shown control or the tip: the tip stays, and no
    *  control the mouse crossed on the way takes it over. */
@@ -357,16 +393,13 @@ function listen(signal: AbortSignal, delay: number): void {
   const left = (): void => {
     if (shownFor !== null && opened === "mouse") {
       clearTimeout(leaveTimer);
-      leaveTimer = setTimeout(
-        () => {
-          if (shownFor !== null && between(shownFor)) {
-            left();
-          } else {
-            close();
-          }
-        },
-        ms(getComputedStyle(grace).transitionDuration),
-      );
+      leaveTimer = setTimeout(() => {
+        if (shownFor !== null && between(shownFor)) {
+          left();
+        } else {
+          close();
+        }
+      }, graceMs());
     }
   };
   const gone = (): void => {
@@ -397,7 +430,7 @@ function listen(signal: AbortSignal, delay: number): void {
     }
     if (aimed !== null && aimed === shownFor) {
       left();
-    } else if (aimed !== null && aimed === resting) {
+    } else if (aimed !== null && aimed === restingOn) {
       unrest();
     }
     aimed = el;
@@ -462,7 +495,7 @@ function listen(signal: AbortSignal, delay: number): void {
     }
     const t = at(e);
     mouseAt = t === document.documentElement ? null : { x: e.clientX, y: e.clientY };
-    if (t === resting) {
+    if (t === restingOn) {
       unrest();
     }
     if (shownFor !== null && (t === shownFor || t === tip)) {
@@ -671,8 +704,8 @@ function listen(signal: AbortSignal, delay: number): void {
     () => {
       hide();
       tip.remove();
-      grace.remove();
       anchored = undefined;
+      restDelay = 500;
     },
     { once: true },
   );

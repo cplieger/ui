@@ -106,10 +106,14 @@ function enhance(
   });
 }
 
-/** The keyed rows in the document, in order. */
+/** The live keyed rows in the document, in order: a row fading out is
+ *  marked `data-cp-leaving`. */
 const rows = (container: Element): HTMLElement[] =>
   [...container.children].filter(
-    (el): el is HTMLElement => el instanceof HTMLElement && el.dataset["key"] !== undefined,
+    (el): el is HTMLElement =>
+      el instanceof HTMLElement &&
+      el.dataset["key"] !== undefined &&
+      !el.hasAttribute("data-cp-leaving"),
   );
 
 const keysIn = (container: Element): string[] =>
@@ -327,6 +331,23 @@ describe("enhanceKeyedList", () => {
     expect(keysIn(ul)[0]).toBe("new");
   });
 
+  it("glides the rows an update pushed down from where they showed, and lands a reset at once", () => {
+    const ul = virtualList();
+    const list = enhance(ul, { keys: keysOf(20) });
+    const [first] = rows(ul);
+    const was = first?.getBoundingClientRect().top ?? 0;
+    list.update(["new", ...keysOf(20)]);
+    expect(keysIn(ul)[0]).toBe("new");
+    const glides = first?.getAnimations() ?? [];
+    expect(glides).toHaveLength(1);
+    glides[0]?.pause();
+    expect(first?.getBoundingClientRect().top).toBeCloseTo(was, 0);
+    glides[0]?.finish();
+    const [second] = rows(ul).slice(1);
+    list.reset(["other", ...keysOf(20)]);
+    expect(second?.getAnimations()).toEqual([]);
+  });
+
   it("moves a reordered row around the focused one, which keeps its element and focus", () => {
     const ul = virtualList();
     const keys = keysOf(50);
@@ -355,9 +376,10 @@ describe("enhanceKeyedList", () => {
     const gone = list.rowOf("t4") as HTMLElement;
     gone.querySelector("a")?.focus();
     list.update(keysOf(20).filter((k) => k !== "t4"));
-    expect(gone.isConnected).toBe(false);
+    expect(gone.hasAttribute("data-cp-leaving")).toBe(true);
     expect(document.activeElement).toBe(list.rowOf("t5")?.querySelector("a"));
     list.update([]);
+    expect(gone.isConnected).toBe(false);
     expect(document.activeElement).toBe(ul);
   });
 
@@ -867,7 +889,7 @@ describe("enhanceKeyedList", () => {
       expect(list.rowOf("c")).toBeUndefined();
       expect(twin.isConnected).toBe(false);
       expect(document.activeElement).toBe(link);
-      expect(count.textContent).toBe("1 of 1 titles");
+      expect(count.textContent).toBe("1 of 1\u00a0title");
       share = false;
       list.update(["b", "c"]);
       expect(keysIn(ul)).toEqual(["b", "c"]);
@@ -875,7 +897,7 @@ describe("enhanceKeyedList", () => {
       expect(list.rowOf("a")).toBeUndefined();
       expect(list.rowOf("b")?.isConnected).toBe(true);
       expect(list.rowOf("c")?.isConnected).toBe(true);
-      expect(count.textContent).toBe("2 of 2 titles");
+      expect(count.textContent).toBe("2 of 2\u00a0titles");
     },
   );
 
@@ -953,7 +975,7 @@ describe("enhanceKeyedList", () => {
           expect(list.rowOf(key)).toBe(el);
         }
         expect(list.rowOf("n0")).toBeUndefined();
-        expect(count.textContent).toBe("300 of 300 titles");
+        expect(count.textContent).toBe("300 of 300\u00a0titles");
       };
       expect(() => {
         list[call](next);
@@ -1299,10 +1321,23 @@ describe("enhanceKeyedList", () => {
     const count = document.createElement("span");
     document.body.append(count);
     const list = enhance(ul, { keys: keysOf(640), count, settle: 50 });
-    expect(count.textContent).toBe("640 of 640 titles");
+    expect(count.textContent).toBe("640 of 640\u00a0titles");
     list.reset(keysOf(5), 640);
-    expect(count.textContent).toBe("5 of 640 titles");
-    await expect.poll(polite).toBe("5 of 640 titles");
+    expect(count.textContent).toBe("5 of 640\u00a0titles");
+    await expect.poll(polite).toBe("5 of 640\u00a0titles");
+  });
+
+  it("writes the default count in the list's language, its noun bound to the number and singular for one", () => {
+    const box = document.createElement("div");
+    box.lang = "de";
+    const ul = virtualList();
+    const count = document.createElement("span");
+    box.append(ul, count);
+    document.body.append(box);
+    const list = enhance(ul, { keys: keysOf(1_234), count });
+    expect(count.textContent).toBe("1.234 of 1.234\u00a0titles");
+    list.reset(keysOf(1), 1);
+    expect(count.textContent).toBe("1 of 1\u00a0title");
   });
 
   it("says only the last of counts settling 20ms apart, after another source's words", async () => {
@@ -1324,7 +1359,7 @@ describe("enhanceKeyedList", () => {
     list.reset(keysOf(6), 640);
     await new Promise((resolve) => setTimeout(resolve, 250));
     watch.disconnect();
-    expect(heard).toEqual(["Export finished. 6 of 640 titles"]);
+    expect(heard).toEqual(["Export finished. 6 of 640\u00a0titles"]);
   });
 
   it("writes a live update's count without saying it", async () => {
@@ -2280,5 +2315,383 @@ describe("enhanceKeyedList", () => {
     ul.scrollTop = 5000 * pitchOf(ul);
     await frames();
     expect(keysIn(ul)).toEqual(first);
+  });
+});
+
+describe("enhanceKeyedList, a row whose key leaves", () => {
+  /** Every child's key, a leaving row's included, or its part. */
+  const allIn = (container: Element): string[] =>
+    [...container.children].map((el) => {
+      const h = el as HTMLElement;
+      return h.dataset["key"] ?? h.dataset["part"] ?? h.tagName;
+    });
+  const fadeOf = (el: Element): CSSAnimation | undefined =>
+    el
+      .getAnimations()
+      .find(
+        (a): a is CSSAnimation => a instanceof CSSAnimation && a.animationName === "cp-row-out",
+      );
+  const whole = (keys: string[]) => {
+    const ul = virtualList();
+    return { ul, list: enhance(ul, { keys, window: false }) };
+  };
+  /** The nodes a mutation re-inserted or removed while `run` ran. */
+  const moved = (ul: Element, run: () => void): Set<Node> => {
+    const seen = new MutationObserver(() => undefined);
+    seen.observe(ul, { childList: true });
+    run();
+    const out = new Set<Node>();
+    for (const r of seen.takeRecords()) {
+      for (const n of [...r.addedNodes, ...r.removedNodes]) {
+        out.add(n);
+      }
+    }
+    seen.disconnect();
+    return out;
+  };
+
+  it("fades out of view of the count, then goes", async () => {
+    const ul = virtualList();
+    const list = enhance(ul, { keys: keysOf(20) });
+    const gone = list.rowOf("t2") as HTMLElement;
+    list.update(keysOf(20).filter((k) => k !== "t2"));
+    expect(gone.isConnected).toBe(true);
+    expect(gone.hasAttribute("data-cp-leaving")).toBe(true);
+    expect(gone.inert).toBe(true);
+    expect(list.length).toBe(19);
+    const live = rows(ul);
+    expect(live.map((el) => el.getAttribute("aria-setsize"))).toEqual(live.map(() => "19"));
+    expect(live.map((el) => el.getAttribute("aria-posinset"))).toEqual(
+      live.map((_, i) => String(i + 1)),
+    );
+    // A second update during the fade draws it once and drops no row.
+    const drawnNow = keysIn(ul);
+    list.update(keysOf(20).filter((k) => k !== "t2"));
+    expect(allIn(ul).filter((k) => k === "t2")).toHaveLength(1);
+    expect(keysIn(ul)).toEqual(drawnNow);
+    await fadeOf(gone)?.finished;
+    await settle();
+    expect(gone.isConnected).toBe(false);
+  });
+
+  it("goes at once when out of view", () => {
+    const ul = virtualList();
+    const box = document.createElement("div");
+    box.style.overflowY = "auto";
+    box.style.blockSize = "120px";
+    ul.before(box);
+    box.append(ul);
+    const list = enhance(ul, { keys: keysOf(20), window: false });
+    const below = list.rowOf("t15") as HTMLElement;
+    list.update(keysOf(20).filter((k) => k !== "t15"));
+    expect(below.isConnected).toBe(false);
+  });
+
+  it("goes at once on a busy update and on reset", () => {
+    const { ul, list } = whole(["a", "b", "c"]);
+    ul.setAttribute("aria-busy", "true");
+    const b = list.rowOf("b") as HTMLElement;
+    list.update(["a", "c"]);
+    expect(b.isConnected).toBe(false);
+    ul.removeAttribute("aria-busy");
+    const c = list.rowOf("c") as HTMLElement;
+    list.update(["a"]);
+    expect(c.hasAttribute("data-cp-leaving")).toBe(true);
+    list.reset(["x"]);
+    expect(c.isConnected).toBe(false);
+    expect(allIn(ul)).toEqual(["x"]);
+  });
+
+  it("keeps the focused row's leaver through a later layout round", () => {
+    const ul = virtualList();
+    const list = enhance(ul, { keys: keysOf(20) });
+    const gone = list.rowOf("t4") as HTMLElement;
+    gone.querySelector("a")?.focus();
+    list.update(keysOf(20).filter((k) => k !== "t4"));
+    expect(gone.hasAttribute("data-cp-leaving")).toBe(true);
+    expect(document.activeElement).toBe(list.rowOf("t5")?.querySelector("a"));
+    list.reveal("t6", { scroll: false });
+    expect(gone.isConnected).toBe(true);
+    expect(allIn(ul).indexOf("t4")).toBe(allIn(ul).indexOf("t5") - 1);
+  });
+
+  it("stays before its follower through a swap, never re-inserted", () => {
+    const { ul, list } = whole(["A", "L", "B"]);
+    const l = list.rowOf("L") as HTMLElement;
+    list.update(["A", "B"]);
+    const fade = fadeOf(l);
+    expect(fade).toBeDefined();
+    const touched = moved(ul, () => {
+      list.update(["B", "A"]);
+    });
+    expect(allIn(ul)).toEqual(["L", "B", "A"]);
+    expect([...touched].map((n) => (n as HTMLElement).dataset["key"])).toEqual(["A"]);
+    expect(fadeOf(l)).toBe(fade);
+    expect(fade?.playState).toBe("running");
+  });
+
+  it("stays before its follower in a windowed list, the spacers kept", async () => {
+    const ul = virtualList();
+    const list = enhance(ul, { keys: keysOf(200) });
+    ul.scrollTop = pitchOf(ul) * 50;
+    await frames();
+    const top = ul.getBoundingClientRect().top;
+    const [, a, l, b] = rows(ul).filter((el) => el.getBoundingClientRect().top >= top);
+    const head = ul.firstElementChild as HTMLElement;
+    const tail = ul.querySelector(':scope > [data-part="spacer"]:last-child');
+    expect(head.dataset["part"]).toBe("spacer");
+    const ka = a?.dataset["key"] ?? "";
+    const kl = l?.dataset["key"] ?? "";
+    const kb = b?.dataset["key"] ?? "";
+    const height = head.getBoundingClientRect().height;
+    const less = keysOf(200).filter((k) => k !== kl);
+    list.update(less);
+    const fade = l === undefined ? undefined : fadeOf(l);
+    const swapped = less.map((k) => (k === ka ? kb : k === kb ? ka : k));
+    const touched = moved(ul, () => {
+      list.update(swapped);
+    });
+    const order = allIn(ul);
+    expect(order.slice(order.indexOf(kl), order.indexOf(kl) + 3)).toEqual([kl, kb, ka]);
+    expect(ul.firstElementChild).toBe(head);
+    expect(ul.querySelector(':scope > [data-part="spacer"]:last-child')).toBe(tail);
+    expect(head.getBoundingClientRect().height).toBe(height);
+    expect(touched.has(l as Node)).toBe(false);
+    expect(touched.has(head)).toBe(false);
+    expect(l === undefined ? undefined : fadeOf(l)).toBe(fade);
+  });
+
+  it("keeps its side of the focused row through a swap", () => {
+    for (const [focus, want] of [
+      ["B", ["L", "B", "A"]],
+      ["A", ["B", "A", "L"]],
+    ] as const) {
+      const { ul, list } = whole(["A", "L", "B"]);
+      list.update(["A", "B"]);
+      const held = list.rowOf(focus)?.querySelector("a") as HTMLAnchorElement;
+      held.focus();
+      const l = [...ul.children].find((el) => el.hasAttribute("data-cp-leaving")) as Node;
+      const touched = moved(ul, () => {
+        list.update(["B", "A"]);
+      });
+      expect(allIn(ul)).toEqual(want);
+      expect(document.activeElement).toBe(held);
+      expect(touched.has(l)).toBe(false);
+      expect(touched.has(held.closest("li") as Node)).toBe(false);
+      life.abort();
+      life = new AbortController();
+      document.body.replaceChildren();
+    }
+  });
+
+  it("gives a key that comes back during the fade a new row beside the leaver", async () => {
+    const { ul, list } = whole(["a", "b", "c"]);
+    const b = list.rowOf("b") as HTMLElement;
+    list.update(["a", "c"]);
+    list.update(["a", "b", "c"]);
+    const back = list.rowOf("b");
+    expect(back).not.toBe(b);
+    expect(allIn(ul).filter((k) => k === "b")).toHaveLength(2);
+    expect(b.hasAttribute("data-cp-leaving")).toBe(true);
+    await fadeOf(b)?.finished;
+    await settle();
+    expect(b.isConnected).toBe(false);
+    expect(allIn(ul)).toEqual(["a", "b", "c"]);
+  });
+
+  it("takes back the fading row row() gives again for a key that comes back, and keeps it", async () => {
+    const ul = virtualList();
+    const made = new Map<string, HTMLLIElement>();
+    const list = enhanceKeyedList(ul, {
+      keys: ["a", "b", "c"],
+      window: false,
+      row: (key) => {
+        const el = made.get(key) ?? titleItem(key);
+        made.set(key, el);
+        return el;
+      },
+      signal: life.signal,
+    });
+    const b = list.rowOf("b") as HTMLElement;
+    list.update(["a", "c"]);
+    // A cancel gives the animation a new `finished`, so the fade's is read now.
+    const faded = fadeOf(b)?.finished.catch(() => undefined);
+    expect(faded).toBeDefined();
+    expect(b.hasAttribute("data-cp-leaving")).toBe(true);
+    list.update(["a", "b", "c"]);
+    expect(list.rowOf("b")).toBe(b);
+    expect([b.hasAttribute("data-cp-leaving"), b.inert]).toEqual([false, false]);
+    expect(allIn(ul)).toEqual(["a", "b", "c"]);
+    await faded;
+    await new Promise((ok) => setTimeout(ok, 200));
+    expect(b.isConnected).toBe(true);
+    expect(allIn(ul)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("enhanceKeyedList, pinned rows", () => {
+  const live = (container: Element): string[] => keysIn(container);
+
+  it("keeps a pinned key at its place through an update that omits it", () => {
+    const counter = document.createElement("p");
+    document.body.append(counter);
+    const ul = virtualList();
+    const list = enhance(ul, { keys: ["a", "b", "c", "d"], count: counter });
+    list.pin("c", true);
+    list.update(["d", "a", "e"]);
+    expect(live(ul)).toEqual(["d", "a", "c", "e"]);
+    expect(list.length).toBe(4);
+    const c = list.rowOf("c");
+    expect(c?.getAttribute("aria-setsize")).toBe("4");
+    expect(c?.getAttribute("aria-posinset")).toBe("3");
+    expect(counter.textContent).toBe("3 of 3\u00a0titles");
+  });
+
+  it("puts an omitted pin after the latest of its predecessors", () => {
+    const ul = virtualList();
+    const list = enhance(ul, { keys: ["a", "b", "c", "d"] });
+    list.pin("b", true);
+    list.pin("d", true);
+    list.update(["c", "b"]);
+    expect(live(ul)).toEqual(["c", "b", "d"]);
+    expect(list.rowOf("b")?.getAttribute("aria-posinset")).toBe("2");
+    expect(list.rowOf("d")?.getAttribute("aria-posinset")).toBe("3");
+  });
+
+  it("leaves a key not in the list unpinned, and reset() drops every pin", () => {
+    const ul = virtualList();
+    const list = enhance(ul, { keys: ["a", "b"] });
+    list.pin("z", true);
+    list.update(["a", "b", "z"]);
+    list.update(["a", "b"]);
+    expect(live(ul)).toEqual(["a", "b"]);
+    list.pin("b", true);
+    list.reset(["a", "b"]);
+    list.update(["a"]);
+    expect(live(ul)).toEqual(["a"]);
+  });
+
+  it("keeps a pinned row's element across an undraw in a windowed table", async () => {
+    const table = document.createElement("table");
+    table.className = "cp-table";
+    const body = table.createTBody();
+    const box = document.createElement("div");
+    box.style.overflowY = "auto";
+    box.style.blockSize = "200px";
+    box.append(table);
+    document.body.append(box);
+    const made: string[] = [];
+    const keys = keysOf(500);
+    const list = enhance(body, {
+      keys,
+      row: (key) => {
+        made.push(key);
+        return copyRow(key);
+      },
+    });
+    const outcome = list.rowOf("t1") as HTMLTableRowElement;
+    list.pin("t1", true);
+    (outcome.cells[1] as HTMLTableCellElement).textContent = "Merged";
+    list.update(keys.filter((k) => k !== "t1"));
+    box.scrollTop = 300 * outcome.getBoundingClientRect().height;
+    await frames();
+    expect(outcome.isConnected).toBe(false);
+    expect(list.rowOf("t1")).toBe(outcome);
+    made.length = 0;
+    box.scrollTop = 0;
+    await frames();
+    expect(body.rows[0]?.nextElementSibling).toBeDefined();
+    expect(list.rowOf("t1")).toBe(outcome);
+    expect(outcome.isConnected).toBe(true);
+    expect(outcome.cells[1]?.textContent).toBe("Merged");
+    expect(made).not.toContain("t1");
+  });
+
+  it("drops an unpinned row that is out of view", async () => {
+    const ul = virtualList();
+    const keys = keysOf(500);
+    const list = enhance(ul, { keys });
+    const p = list.rowOf("t1") as HTMLElement;
+    list.pin("t1", true);
+    list.update(keys.filter((k) => k !== "t1"));
+    ul.scrollTop = 300 * pitchOf(ul);
+    await frames();
+    list.pin("t1", false);
+    expect(list.rowOf("t1")).toBeUndefined();
+    expect(list.length).toBe(499);
+    ul.scrollTop = 0;
+    await frames();
+    expect(p.isConnected).toBe(false);
+    expect(keysIn(ul)).not.toContain("t1");
+  });
+
+  it("asks need() for the app's own indices, past the pins merged before them", () => {
+    const ul = virtualList();
+    const asked: [number, number][] = [];
+    const keys: (string | undefined)[] = [
+      "a",
+      "b",
+      "c",
+      ...Array.from({ length: 30 }, () => undefined),
+    ];
+    const list = enhance(ul, {
+      keys,
+      need: (start, end) => {
+        asked.push([start, end]);
+      },
+    });
+    list.pin("a", true);
+    list.pin("b", true);
+    asked.length = 0;
+    list.update(["c", ...Array.from({ length: 30 }, () => undefined)]);
+    const first = asked.at(-1)?.[0];
+    expect(first).toBe(1);
+  });
+});
+
+describe("focus inside a windowed list's clip", () => {
+  it("keeps the ring of the row a Tab scrolls to the list's end wholly inside the list", async () => {
+    const ul = virtualList();
+    installRowActions({ signal: life.signal });
+    enhance(ul, { keys: keysOf(40) });
+    await new Promise((r) => requestAnimationFrame(r));
+    const first = ul.querySelector<HTMLElement>("a") as HTMLElement;
+    first.focus();
+    for (let i = 0; i < 9; i++) {
+      await userEvent.tab();
+      const link = document.activeElement as HTMLElement;
+      // The row's one link draws its ring round the whole row.
+      const ring = (link.closest(".cp-list-row") as HTMLElement).getBoundingClientRect();
+      const top = ul.getBoundingClientRect().top + ul.clientTop;
+      expect(ring.top, link.textContent).toBeGreaterThanOrEqual(top - 0.01);
+      expect(ring.bottom, link.textContent).toBeLessThanOrEqual(top + ul.clientHeight + 0.01);
+    }
+  });
+
+  it("scrolls nothing for a focus the app places after a Tab whose keyup never came", async () => {
+    const ul = virtualList();
+    enhance(ul, { keys: keysOf(40) });
+    await new Promise((r) => requestAnimationFrame(r));
+    const bottom = ul.getBoundingClientRect().top + ul.clientTop + ul.clientHeight;
+    const cut = () =>
+      rows(ul).find((el) => {
+        const box = el.getBoundingClientRect();
+        return box.top < bottom - 1 && box.bottom > bottom + 1;
+      });
+    expect(cut()).toBeDefined();
+    const tab = () => {
+      dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+    };
+    // The Tab's keyup went to the browser's own chrome.
+    tab();
+    dispatchEvent(new Event("blur"));
+    const at = ul.scrollTop;
+    cut()?.querySelector("a")?.focus({ preventScroll: true });
+    expect(ul.scrollTop).toBe(at);
+    // A Tab's focus is served once; the app's next focus moves nothing.
+    tab();
+    rows(ul)[0]?.querySelector("a")?.focus({ preventScroll: true });
+    cut()?.querySelector("a")?.focus({ preventScroll: true });
+    expect(ul.scrollTop).toBe(at);
   });
 });

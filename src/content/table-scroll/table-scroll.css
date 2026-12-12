@@ -10,6 +10,23 @@
   scrollbar-width: thin;
 }
 
+/* A table in the region is as wide as its columns, so a short one leaves
+ * the region short too; a column's 1% hug would stretch such a table to
+ * the box, since a table with no width of its own grows to honour it. */
+.cp-table-scroll > .cp-table {
+  inline-size: auto;
+}
+
+.cp-table-scroll > .cp-table :is(td, th) {
+  inline-size: auto;
+}
+
+/* A cell of text someone wrote may run to lines past the row's height;
+ * they keep a little room from the lines between rows. */
+.cp-table-scroll > .cp-table td {
+  padding-block: var(--cp-space-1);
+}
+
 .cp-table-scroll:focus-visible {
   outline-offset: calc(-1 * var(--cp-focus-w));
 }

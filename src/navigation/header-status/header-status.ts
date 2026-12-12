@@ -895,7 +895,7 @@ export function createHeaderStatus(
         for (const li of s?.querySelectorAll("li[data-cp-key]") ?? []) {
           markKept(
             li,
-            { from: lostAt, reason: "" },
+            { from: lostAt },
             {
               words: (t) => w.asOf(t),
               ...(locale === undefined ? {} : { locale }),

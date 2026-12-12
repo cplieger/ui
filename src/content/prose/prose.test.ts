@@ -104,6 +104,22 @@ describe(".cp-prose", () => {
     expect(cells.map((c) => css(c).textAlign)).toEqual(["start", "center", "end"]);
   });
 
+  it("sets two paragraphs at least 2.5 times the text size apart, top to top", () => {
+    for (const size of ["14px", "20px"]) {
+      const el = prose("one line\n\nthe next paragraph");
+      el.style.fontSize = size;
+      const [a, b] = [...el.querySelectorAll("p")];
+      const top = (p: Element | undefined, last: boolean) => {
+        const words = document.createRange();
+        words.selectNodeContents(p as Element);
+        const rects = [...words.getClientRects()];
+        return (last ? rects.at(-1) : rects[0])?.top ?? 0;
+      };
+      const font = Number.parseFloat(css(a as Element).fontSize);
+      expect(top(b, false) - top(a, true), size).toBeGreaterThanOrEqual(2.5 * font);
+    }
+  });
+
   it("widens an ordered list's gutter to fit a nine-digit start", () => {
     const el = prose("123456789. x\n");
     el.style.overflow = "clip";
@@ -362,6 +378,33 @@ describe(".cp-table-scroll", () => {
         1,
       );
     }
+  });
+
+  it("draws a markdown table as the one table: its header size, row height and cell inset", () => {
+    const el = prose("| a | b |\n| --- | --- |\n| 1 | 2 |\n");
+    const plain = document.createElement("table");
+    plain.className = "cp-table";
+    plain.innerHTML =
+      "<thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody>";
+    document.body.append(plain);
+    hosts.push(plain);
+    for (const sel of ["th", "td"]) {
+      const [md, own] = [q(el, sel), q(plain, sel)];
+      for (const prop of ["fontSize", "paddingInlineStart", "color"] as const) {
+        expect(css(md)[prop], `${sel} ${prop}`).toBe(css(own)[prop]);
+      }
+      expect(md.getBoundingClientRect().height, sel).toBeCloseTo(
+        own.getBoundingClientRect().height,
+        0,
+      );
+    }
+  });
+
+  it("keeps a code span in a cell whole, the region scrolling instead", async () => {
+    const el = prose("| Command | Effect |\n| --- | --- |\n| `npm run build` | builds it |\n", 160);
+    await frame();
+    const code = q(el, "td code");
+    expect(new Set([...code.getClientRects()].map((r) => Math.round(r.top))).size).toBe(1);
   });
 
   it("is as wide as a table that fits", () => {

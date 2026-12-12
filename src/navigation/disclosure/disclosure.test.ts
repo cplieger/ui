@@ -293,8 +293,8 @@ describe("with the stylesheet", () => {
       `<div class="cp-accordion"><details><summary style="margin-block-end: 8px">Season 1</summary>${words}</details></div>`,
     ],
     [
-      "a context panel above its main column",
-      `<div class="cp-context" style="inline-size: 20rem"><details class="cp-context-panel"><summary>Reservations</summary><section><h3>Queue</h3>${words}</section></details><div class="cp-context-main"></div></div>`,
+      "a conversation's accordion of one, its body two sections",
+      `<div class="cp-accordion" style="inline-size: 20rem"><details><summary>1 reservation, 4 followers</summary><div><section><h3>Reservations</h3>${words}</section><section><h3>Followers</h3>${words}</section></div></details></div>`,
     ],
   ];
 

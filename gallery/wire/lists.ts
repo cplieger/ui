@@ -11,6 +11,8 @@ import { createIcons } from "@cplieger/ui/icons";
 import { enhanceKeyedList } from "@cplieger/ui/keyed-list";
 import { markKept } from "@cplieger/ui/list-row";
 import { enhanceLoadMore, type LoadMorePage } from "@cplieger/ui/load-more";
+import { enhanceMenu } from "@cplieger/ui/menu";
+import { enhanceOutcome } from "@cplieger/ui/outcome";
 import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
 import { enhanceBatchBar } from "@cplieger/ui/table";
 import { toast } from "@cplieger/ui/toast";
@@ -352,7 +354,7 @@ if (log instanceof HTMLUListElement) {
     if (arrival === undefined) {
       return;
     }
-    held.change(() => {
+    held.change((leave) => {
       const item = activityRow(arrival);
       const since = log.querySelector(":scope > .cp-since");
       if (since === null) {
@@ -360,8 +362,9 @@ if (log instanceof HTMLUListElement) {
       } else {
         since.after(item);
       }
-      while (log.querySelectorAll(":scope > li:not(.cp-since)").length > 6) {
-        log.lastElementChild?.remove();
+      const rows = log.querySelectorAll(":scope > li:not(.cp-since, [data-cp-leaving])");
+      for (const old of [...rows].slice(6)) {
+        leave(old);
       }
       return [item];
     });
@@ -464,8 +467,8 @@ const title = (row: HTMLTableRowElement): string => row.cells[0]?.textContent ??
 const before = (a: HTMLTableRowElement, b: HTMLTableRowElement): boolean =>
   rank(a) < rank(b) || (rank(a) === rank(b) && title(a).localeCompare(title(b)) < 0);
 
-/** Repaints `row`'s verdict and moves it to its sorted place, worst first. */
-function setVerdict(body: HTMLTableSectionElement, row: HTMLTableRowElement, v: Verdict): void {
+/** Repaints `row`'s verdict. */
+function setVerdict(row: HTMLTableRowElement, v: Verdict): void {
   const { tone, glyph, words } = VERDICTS[v];
   const chip = document.createElement("span");
   chip.className = "cp-chip";
@@ -474,31 +477,74 @@ function setVerdict(body: HTMLTableSectionElement, row: HTMLTableRowElement, v: 
   row.cells[1]?.replaceChildren(chip);
   row.dataset["verdict"] = v;
   markKept(row, null);
-  const after = [...body.rows].find((r) => r !== row && before(row, r));
-  body.insertBefore(row, after ?? null);
 }
 
 const library = document.getElementById("hold-library");
 if (library instanceof HTMLTableSectionElement) {
+  // The copies keyed, worst first; a copy the person grabbed is pinned,
+  // and the app's reads leave it out, as a merged pull request leaves a
+  // forge's open list.
+  const rowsOf = new Map([...library.rows].map((row) => [row.dataset["copy"] ?? "", row] as const));
+  const grabbed = new Set<string>();
+  const order = (): string[] =>
+    [...rowsOf.values()]
+      .filter((row) => !grabbed.has(row.dataset["copy"] ?? ""))
+      .sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0))
+      .map((row) => row.dataset["copy"] ?? "");
+  const keyed = enhanceKeyedList(library, {
+    keys: order(),
+    row: (key) => rowsOf.get(key) ?? copyRow(key, key, ""),
+    window: false,
+  });
   const held = enhanceHeldList(library, {
     words: { count: (n) => (n === 1 ? "1 row changed" : `${String(n)} rows changed`) },
   });
-  const copy = (key: string) =>
-    library.querySelector<HTMLTableRowElement>(`tr[data-copy="${CSS.escape(key)}"]`);
+  const copy = (key: string) => keyed.rowOf(key) as HTMLTableRowElement | undefined;
   let next = 0;
   live(library.id, () => {
     const [key, verdict] = CHANGES[next++ % CHANGES.length] ?? [];
-    if (key === undefined || verdict === undefined) {
+    if (key === undefined || verdict === undefined || grabbed.has(key)) {
       return;
     }
     held.change(() => {
       const row = copy(key);
-      if (row === null) {
+      if (row === undefined) {
         return undefined;
       }
-      setVerdict(library, row, verdict);
+      setVerdict(row, verdict);
+      keyed.update(order());
       return [row];
     });
+  });
+  const grab = library.querySelector<HTMLButtonElement>("button[data-hold-grab]");
+  if (grab !== null) {
+    const key = grab.dataset["holdGrab"] ?? "";
+    enhanceOutcome(grab, {
+      run: async () => {
+        await new Promise((ok) => setTimeout(ok, 1200));
+        held.patch(() => {
+          keyed.pin(key, true);
+          grabbed.add(key);
+        });
+        held.change(() => {
+          keyed.update(order());
+          return [];
+        });
+        return { href: "#lists", words: "Grabbed · Sent to Sonarr" };
+      },
+      words: { busy: "Grabbing…", said: () => "Grabbed and sent to Sonarr." },
+    });
+  }
+  const importer = document.querySelector<HTMLButtonElement>(`[data-hold-import="${library.id}"]`);
+  importer?.addEventListener("click", () => {
+    held.patch(() => {
+      const cell = copy("mushishi")?.cells[2];
+      const done = document.createElement("span");
+      done.className = "cp-meta";
+      done.textContent = "Imported";
+      cell?.replaceChildren(done);
+    });
+    importer.disabled = true;
   });
   const partial = document.querySelector<HTMLButtonElement>(`[data-hold-partial="${library.id}"]`);
   partial?.addEventListener("click", () => {
@@ -507,7 +553,7 @@ if (library instanceof HTMLTableSectionElement) {
     from.setHours(3, 0, 0, 0);
     for (const key of MISSED) {
       const row = copy(key);
-      if (row !== null) {
+      if (row !== undefined) {
         markKept(row, end ? { from, reason: "Sonarr walk partial" } : null);
       }
     }
@@ -517,13 +563,19 @@ if (library instanceof HTMLTableSectionElement) {
   if (more !== null) {
     enhanceLoadMore(more, {
       load: pager([
-        () => ({
-          items: [
+        () => {
+          // The page's copies join the keyed rows, which place them; load
+          // more then counts and focuses them where they stand.
+          const page = [
             copyRow("vinland", "Vinland Saga", "Sonarr, TV, 2019"),
             copyRow("your-name", "Your Name", "Radarr, film, 2016"),
-          ],
-          more: false,
-        }),
+          ];
+          for (const row of page) {
+            rowsOf.set(row.dataset["copy"] ?? "", row);
+          }
+          keyed.update(order());
+          return { items: page, more: false };
+        },
       ]),
       words: { count: (n) => (n === 1 ? "1 more copy" : `${String(n)} more copies`) },
     });
@@ -743,60 +795,6 @@ if (older !== null) {
   });
 }
 
-const POSTS = [
-  { author: "@kiro", subject: "Feed scroll", body: "Who holds internal/feed this week?" },
-  { author: "@codex", subject: "Reservation queue", body: "I can take it after the jump lands." },
-  { author: "@gpt", subject: "Phone check", body: "The composer keeps clear of the keyboard." },
-];
-
-function olderPost(post: (typeof POSTS)[number], at: Date): HTMLLIElement {
-  const author = document.createElement("a");
-  author.href = `#agent-${post.author.slice(1)}`;
-  author.textContent = post.author;
-  const time = document.createElement("time");
-  time.dateTime = at.toISOString();
-  enhanceRelativeTime(time);
-  const header = document.createElement("header");
-  header.append(author, time);
-  const subject = document.createElement("h3");
-  subject.textContent = post.subject;
-  const text = document.createElement("p");
-  text.className = "cp-feed-text";
-  text.textContent = post.body;
-  const item = document.createElement("li");
-  item.className = "cp-feed-entry";
-  item.append(header, subject, text, document.createElement("footer"));
-  return item;
-}
-
-const dayWords = new Intl.DateTimeFormat(document.documentElement.lang, {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-});
-
-/** A day of older posts, `days` before the conversation's first. */
-function olderDay(days: number, more: boolean): LoadMorePage {
-  const at = new Date(Date.now() - (days + 2) * 86_400_000);
-  const day = document.createElement("li");
-  day.className = "cp-feed-day";
-  const time = document.createElement("time");
-  time.dateTime = at.toISOString().slice(0, 10);
-  time.textContent = dayWords.format(at);
-  day.append(time);
-  const posts = POSTS.map((post, i) => olderPost(post, new Date(at.getTime() + i * 1_800_000)));
-  return { items: [day, ...posts], more };
-}
-
-const showOlder = document.querySelector<HTMLButtonElement>("button[data-msg-older]");
-if (showOlder !== null) {
-  enhanceLoadMore(showOlder, {
-    edge: "start",
-    load: pager([() => olderDay(1, true), () => olderDay(2, false)]),
-    words: { failed: "The older messages did not load." },
-  });
-}
-
 // The provider's key is still refused, so each test ends in the same failure.
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-status-test]")) {
   const test = enhanceConfirm(button, { busy: "Testing…", done: "Passed" });
@@ -814,5 +812,38 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-s
       .catch(() => {
         toast({ kind: "danger", title: `${name} still refuses the API key` });
       });
+  });
+}
+
+// Each pull request's primary is the app's own control; one Merge as menu
+// serves every row, and #483's repository allows no rebase.
+const mergeAs = document.getElementById("pr-merge-as");
+if (mergeAs !== null) {
+  const rebase = [...mergeAs.querySelectorAll<HTMLElement>("[role=menuitem]")].at(-1);
+  const pull = (opener: Element | null) =>
+    /#(\d+)/.exec(opener?.getAttribute("aria-label") ?? "")?.[1];
+  enhanceMenu(mergeAs, {
+    onOpen: (opener) => {
+      if (rebase !== undefined) {
+        rebase.hidden = pull(opener) === "483";
+      }
+    },
+    onSelect: (item, opener) => {
+      toast({ kind: "success", title: `${item.dataset["done"] ?? ""} #${pull(opener) ?? ""}` });
+    },
+  });
+}
+for (const button of document.querySelectorAll<HTMLButtonElement>(
+  "[data-pr-merge], [data-pr-rerun]",
+)) {
+  button.addEventListener("click", () => {
+    const { prMerge, prRerun } = button.dataset;
+    toast({
+      kind: "success",
+      title:
+        prMerge === undefined
+          ? `Re-running the failed jobs of #${prRerun ?? ""}`
+          : `Merged #${prMerge}`,
+    });
   });
 }

@@ -1,7 +1,7 @@
 /**
  * feedback.ts — the gallery's wiring for the feedback lane's cards that run
- * on the library: the region refreshing over its old content, the message
- * feed's read summaries, which load on first open, announcements that
+ * on the library: the region refreshing over its old content, a
+ * message's read summaries, which load on first open, announcements that
  * reach a dialog, the proposals shown before they apply, the batched
  * action, the running jobs, and a row's action settling into its outcome
  * or waiting for an act still on its way.
@@ -74,72 +74,143 @@ function people(list: string | undefined): string[] {
   return (list ?? "").split(" ").filter((name) => name !== "");
 }
 
-function readers(title: string, names: readonly string[], loading = false): HTMLElement {
-  const heading = document.createElement("h4");
-  heading.textContent = title;
-  const section = document.createElement("section");
-  section.append(heading);
+/** One group of a receipt's panel: its heading item, then a row per
+ *  name, each read name with when it was read in the row's end; skeleton
+ *  bars in their place while `loading`. */
+function readers(
+  title: string,
+  names: readonly string[],
+  at: Date | null,
+  loading: boolean,
+): HTMLLIElement[] {
   if (names.length === 0) {
-    const none = document.createElement("p");
-    none.className = "cp-meta";
-    none.textContent = "No one yet.";
-    section.append(none);
-    return section;
+    return [];
   }
-  const list = document.createElement("ul");
-  list.setAttribute("role", "list");
-  for (const name of names) {
-    const item = document.createElement("li");
-    if (loading) {
-      const bar = document.createElement("span");
-      bar.className = "cp-skeleton";
-      item.append(bar);
-    } else {
-      const link = document.createElement("a");
-      link.href = `#agent-${name === "You" ? "user" : name.slice(1)}`;
-      link.textContent = name;
-      item.append(link);
+  const heading = document.createElement("h3");
+  heading.className = "cp-list-heading";
+  heading.textContent = title;
+  const head = document.createElement("li");
+  head.append(heading);
+  const items = names.map((name, i) => {
+    const row = document.createElement("div");
+    row.className = "cp-list-row";
+    const stack = document.createElement("div");
+    stack.className = "cp-cell-stack";
+    const line = document.createElement("p");
+    const bar = () => {
+      const el = document.createElement("span");
+      el.className = "cp-skeleton";
+      return el;
+    };
+    line.append(loading ? bar() : name);
+    stack.append(line);
+    row.append(stack);
+    if (at !== null) {
+      const end = document.createElement("span");
+      end.dataset["part"] = "end";
+      if (loading) {
+        end.append(bar());
+      } else {
+        const time = document.createElement("time");
+        time.dateTime = new Date(
+          Math.min(Date.now(), at.getTime() + (i + 1) * 120_000),
+        ).toISOString();
+        enhanceRelativeTime(time);
+        end.append(time);
+      }
+      row.append(end);
     }
-    list.append(item);
-  }
-  section.append(list);
-  return section;
+    const item = document.createElement("li");
+    item.append(row);
+    return item;
+  });
+  return [head, ...items];
+}
+
+/** The receipt's list: "Read", then "Not read yet". */
+function readersList(
+  button: HTMLButtonElement,
+  sent: Date | null,
+  loading = false,
+): HTMLUListElement {
+  const list = document.createElement("ul");
+  list.className = "cp-list";
+  list.dataset["surface"] = "plain";
+  list.dataset["density"] = "control";
+  list.setAttribute("role", "list");
+  list.append(
+    ...readers("Read", people(button.dataset["readers"]), sent ?? new Date(), loading),
+    ...readers("Not read yet", people(button.dataset["waiting"]), null, loading),
+  );
+  return list;
 }
 
 let readSeq = 0;
 const LOADING_READERS = "Loading who read it…";
 
-/** A read summary's button, "Read by 1 of 3", holding the names its panel lists. */
+/** Writes a receipt's state, name and glyph from the names it holds: one
+ *  check while no one has read it, two while some have, two in the
+ *  accent's mark once all have. */
+function markRead(button: HTMLButtonElement): void {
+  const read = people(button.dataset["readers"]).length;
+  const all = read + people(button.dataset["waiting"]).length;
+  const state = read === 0 ? "none" : read === all ? "all" : "some";
+  button.dataset["read"] = state;
+  button.setAttribute("aria-label", `Read by ${String(read)} of ${String(all)}`);
+  const icon = document.createElement("span");
+  icon.className = "cp-icon";
+  icon.dataset["cpIcon"] = state === "none" ? "check" : "check-check";
+  icon.setAttribute("aria-hidden", "true");
+  if (state === "all") {
+    const mark = document.createElement("span");
+    mark.dataset["part"] = "mark";
+    mark.append(icon);
+    button.replaceChildren(mark);
+  } else {
+    button.replaceChildren(icon);
+  }
+}
+
+/** A message's read receipt, "Read by 1 of 3", holding the names its panel lists. */
 export function readButton(read: readonly string[], waiting: readonly string[]): HTMLButtonElement {
   const button = document.createElement("button");
   button.className = "cp-button";
   button.dataset["variant"] = "quiet";
   button.dataset["size"] = "sm";
   button.type = "button";
-  button.textContent = `Read by ${String(read.length)} of ${String(read.length + waiting.length)}`;
-  button.dataset["read"] = read.join(" ");
+  button.dataset["part"] = "read";
+  button.dataset["readers"] = read.join(" ");
   button.dataset["waiting"] = waiting.join(" ");
+  markRead(button);
   return button;
 }
 
 /**
- * Gives a read summary's button its panel, which loads the names on each
- * open after 600 ms. A button marked data-read-fails fails its first load,
- * so the panel shows its Retry.
+ * Gives a receipt its panel after the message's row, opened by a press or
+ * a mouse's rest, which loads the names on each open after 600 ms. A
+ * button marked data-read-fails fails its first load, so the panel shows
+ * its Retry.
  */
 export function readSummary(button: HTMLButtonElement): void {
   const panel = document.createElement("div");
-  panel.className = "cp-popover cp-feed-readers";
+  panel.className = "cp-popover";
   panel.dataset["variant"] = "panel";
   panel.popover = "auto";
   panel.id = `msg-readers-${String(++readSeq)}`;
-  panel.setAttribute("aria-label", "Who read this message");
+  const heading = document.createElement("h2");
+  heading.textContent = button.getAttribute("aria-label");
+  const region = document.createElement("div");
+  panel.append(heading, region);
   button.setAttribute("popovertarget", panel.id);
-  button.after(panel);
+  (button.closest("li") ?? button.parentElement)?.append(panel);
   anchorTo(panel, button);
-  enhancePanel(panel);
+  enhancePanel(panel, { hover: true });
+  const sent = (): Date | null => {
+    const time = button.closest("[data-part='end']")?.querySelector("time");
+    return time?.dateTime ? new Date(time.dateTime) : null;
+  };
   let fails = button.hasAttribute("data-read-fails");
-  const names = enhanceLoadingRegion(panel, {
+  const names = enhanceLoadingRegion(region, {
     load: (signal) =>
       new Promise<void>((done, refuse) => {
         const timer = setTimeout(() => {
@@ -155,32 +226,24 @@ export function readSummary(button: HTMLButtonElement): void {
           refuse(signal.reason);
         });
       }),
-    // The button holds the names, so the placeholder has the panel's shape,
+    // The button holds the names, so the placeholder has the list's shape,
     // hidden from a screen reader, which hears the loading words once.
     placeholder: () => {
       const said = document.createElement("span");
       said.className = "cp-visually-hidden";
       said.textContent = LOADING_READERS;
-      const shape = [
-        readers("Read", people(button.dataset["read"]), true),
-        readers("Not read yet", people(button.dataset["waiting"]), true),
-      ];
-      for (const section of shape) {
-        section.setAttribute("aria-hidden", "true");
-      }
+      const shape = readersList(button, sent(), true);
+      shape.setAttribute("aria-hidden", "true");
       const placeholder = document.createDocumentFragment();
-      placeholder.append(said, ...shape);
+      placeholder.append(said, shape);
       return placeholder;
     },
     render: () => {
-      panel.replaceChildren(
-        readers("Read", people(button.dataset["read"])),
-        readers("Not read yet", people(button.dataset["waiting"])),
-      );
+      region.replaceChildren(readersList(button, sent()));
     },
     words: { loading: LOADING_READERS, failed: "The readers could not be loaded." },
   });
-  panel.addEventListener("beforetoggle", (e) => {
+  panel.addEventListener("toggle", (e) => {
     if (e.newState === "open") {
       void names.load();
     }
@@ -289,7 +352,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-b
 // Once Run the jobs is pressed, each job gains a step every 700 ms and
 // finishes at its end: a job's end is said, so it never starts on view.
 // Stop takes 600 ms, and the foot adds the three other running jobs.
-for (const list of document.querySelectorAll<HTMLElement>("[data-jobs]")) {
+function wireJobs(list: HTMLElement): void {
   const template = list.querySelector("li:has(> .cp-list-row)")?.cloneNode(true);
   const jobs = enhanceJobs(list, { stop: (_row, signal) => after(600, signal) });
   const step = (): void => {
@@ -322,7 +385,7 @@ for (const list of document.querySelectorAll<HTMLElement>("[data-jobs]")) {
   });
   const more = list.querySelector<HTMLButtonElement>(".cp-list-foot > button");
   if (more === null || !(template instanceof HTMLElement)) {
-    continue;
+    return;
   }
   enhanceLoadMore(more, {
     load: async (signal) => {
@@ -335,6 +398,10 @@ for (const list of document.querySelectorAll<HTMLElement>("[data-jobs]")) {
     },
     words: { count: (n) => (n === 1 ? "1 more job" : `${String(n)} more jobs`) },
   });
+}
+const jobList = document.getElementById("jobs");
+if (jobList !== null) {
+  wireJobs(jobList);
 }
 
 // A row's Download settles into its result; the one marked
@@ -368,6 +435,29 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-o
   });
 }
 
+// Mute and Add triage settle into words with Undo; Add triage's first Undo
+// is refused once, so its failure shows above Undo.
+for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-outcome-undo]")) {
+  const triage = button.dataset["outcomeUndo"] === "triage";
+  let refuse = triage;
+  enhanceOutcome(button, {
+    run: async (signal) => {
+      await after(900, signal);
+      const undo = async (undoSignal: AbortSignal): Promise<void> => {
+        await after(700, undoSignal);
+        if (refuse) {
+          refuse = false;
+          throw new Error("GitHub refused the change. Try again.");
+        }
+      };
+      return triage
+        ? { href: "#cards", words: "Added triage", undo }
+        : { words: "Muted until a new push", undo };
+    },
+    words: { busy: triage ? "Adding…" : "Muting…" },
+  });
+}
+
 /** httpwire's refusal of a press while the act's first press is unseen,
  *  sent two minutes ago under a 30-minute bound. */
 class Unresolved extends Error {
@@ -398,7 +488,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-o
   const draw = (): void => {
     if (record === undefined) {
       outcome.rest();
-    } else if ("href" in record) {
+    } else if ("words" in record) {
       outcome.succeed(record);
     } else {
       outcome.wait(record);

@@ -48,7 +48,7 @@ describe("facts", () => {
     for (const li of lines) {
       expect(box(li).left).toBe(box(dd).left);
     }
-    expect(Math.round(box(lines[1] as Element).top - box(lines[0] as Element).bottom)).toBe(4);
+    expect(Math.round(box(lines[1] as Element).top - box(lines[0] as Element).bottom)).toBe(0);
     const long = q(lines[1] as Element, "code");
     expect(long.getClientRects().length).toBeGreaterThan(1);
     // Each folder's name sits on one line: the path breaks only at a <wbr>.

@@ -40,7 +40,7 @@ const ALLOWED = new Map([
     ".cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover) .cp-button:not([data-variant], [data-cp-state])",
     LIST_ROW,
   ],
-  ['.cp-list-detail tr:has([aria-current="true"]) > :is(td, th)', ROW],
+  ['.cp-table tr:has([aria-current="true"]) > :is(td, th)', ROW],
   [".cp-notice:has(> ul) > strong > .cp-icon", NOTICE],
   [
     ':where(.cp-list:is([data-density="compact"], [data-density="control"]) > li) > .cp-list-row:not([data-skeleton]) > .cp-cell-stack > :where( :is(.cp-cell-stack > *):not( :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])), :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden])) ) ):where(:has(.cp-info:not(.cp-truncate *))):where( :has(+ * .cp-info, + small:not(.cp-truncate) > a), :is(:has(.cp-info), small:has(> a)) + * )',
@@ -213,7 +213,11 @@ describe("the :has() lint", () => {
 
   it("finds no :has() outside a subject in any shipped or gallery stylesheet but the measured ones", async () => {
     const files = await Array.fromAsync(
-      glob(["css/**/*.css", "gallery/**/*.css", "docs/**/*.css"], { cwd: ROOT }),
+      // gallery/dist is the gallery's ignored build, copies of these sheets.
+      glob(["css/**/*.css", "gallery/**/*.css", "docs/**/*.css"], {
+        cwd: ROOT,
+        exclude: ["gallery/dist/**"],
+      }),
     );
     expect(files.toSorted()).toEqual([
       "css/system.css",

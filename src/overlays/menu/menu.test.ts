@@ -450,3 +450,287 @@ describe("enhanceContextMenu", () => {
     expect(open(panel)).toBe(false);
   });
 });
+
+describe("a row's primary, copied into its menu while the row hides it", () => {
+  type Primary = "split" | "button" | "link" | "none";
+
+  /** Two pull request rows sharing one ⋯ menu and one caret menu. */
+  function pulls(kind: Primary = "split") {
+    const pressed: string[] = [];
+    const list = document.createElement("ul");
+    list.className = "cp-list";
+    const row = (n: number) => {
+      const li = document.createElement("li");
+      const r = document.createElement("div");
+      r.className = "cp-list-row";
+      r.innerHTML = `<span class="cp-cell-stack">Fix #${String(n)}</span>`;
+      let primary: HTMLElement | null = null;
+      if (kind === "split") {
+        primary = document.createElement("div");
+        primary.className = "cp-split";
+        primary.innerHTML = `<button class="cp-button" type="button">Merge #${String(n)}</button><button class="cp-button" type="button" popovertarget="merge-as" aria-label="Merge as, #${String(n)}">v</button>`;
+      } else if (kind === "button") {
+        primary = document.createElement("button");
+        primary.className = "cp-button";
+        primary.textContent = "Re-run failed jobs";
+      } else if (kind === "link") {
+        const a = document.createElement("a");
+        a.className = "cp-button";
+        a.href = `https://example.test/pull/${String(n)}`;
+        a.rel = "external";
+        a.textContent = "Open on GitHub";
+        primary = a;
+      }
+      if (primary !== null) {
+        primary.dataset["part"] = "primary";
+        r.append(primary);
+      }
+      const more = document.createElement("button");
+      more.type = "button";
+      more.setAttribute("popovertarget", "more");
+      more.setAttribute("aria-label", `More for #${String(n)}`);
+      r.append(more);
+      r.addEventListener("click", (e) => {
+        const b = e.target instanceof Element ? e.target.closest("button, a") : null;
+        if (b !== null && b !== more && b.getAttribute("popovertarget") === null) {
+          pressed.push(`${b.textContent.trim()} on #${String(n)}`);
+        }
+      });
+      li.append(r);
+      list.append(li);
+      return { li, row: r, more, primary };
+    };
+    const a = row(482);
+    const b = row(483);
+    const more = document.createElement("div");
+    more.id = "more";
+    more.popover = "auto";
+    more.setAttribute("role", "menu");
+    more.className = "cp-popover cp-menu";
+    more.append(item("Merge"), item("Close"), item("Mute"));
+    const caretMenu = document.createElement("div");
+    caretMenu.id = "merge-as";
+    caretMenu.popover = "auto";
+    caretMenu.setAttribute("role", "menu");
+    caretMenu.setAttribute("aria-label", "Merge as");
+    caretMenu.className = "cp-popover cp-menu";
+    caretMenu.append(item("Squash and merge"), item("Rebase and merge"));
+    document.body.append(list, more, caretMenu);
+    return { a, b, more, caretMenu, pressed };
+  }
+
+  const narrow = (row: { primary: HTMLElement | null }) => {
+    if (row.primary !== null) {
+      row.primary.style.display = "none";
+    }
+  };
+  const words = (menu: HTMLElement) =>
+    [...menu.querySelectorAll(":scope > *, :scope > [role=group] > *")].map((n) =>
+      n.tagName === "HR"
+        ? "—"
+        : n.getAttribute("role") === "group"
+          ? `[${n.getAttribute("aria-label") ?? ""}]`
+          : n.textContent.trim(),
+    );
+
+  it("draws a narrow row's primary first and presses that row's primary when chosen", async () => {
+    const { a, b, more, pressed } = pulls();
+    narrow(a);
+    narrow(b);
+    enhanceMenu(more, { signal: life.signal });
+    await userEvent.click(a.more);
+    expect(words(more).slice(0, 2)).toEqual(["Merge #482", "—"]);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(b.more);
+    expect((more.querySelector("[role=menuitem]") as HTMLElement).textContent).toBe("Merge #483");
+    await userEvent.click(more.querySelector("[role=menuitem]") as HTMLElement);
+    expect(pressed).toEqual(["Merge #483 on #483"]);
+    expect(open(more)).toBe(false);
+    await expect.poll(() => more.querySelectorAll("[role=menuitem]").length).toBe(3);
+  });
+
+  it("adds a split's caret items in a group named as its menu, chosen for that row's caret", async () => {
+    const { a, b, more, caretMenu } = pulls();
+    narrow(b);
+    const heard: [string, string][] = [];
+    enhanceMenu(more, { signal: life.signal });
+    enhanceMenu(caretMenu, {
+      signal: life.signal,
+      onSelect: (i, opener) =>
+        heard.push([i.textContent, opener?.getAttribute("aria-label") ?? ""]),
+    });
+    await userEvent.click(b.more);
+    expect(words(more)).toEqual([
+      "Merge #483",
+      "—",
+      "[Merge as]",
+      "Squash and merge",
+      "Rebase and merge",
+      "—",
+      "Merge",
+      "Close",
+      "Mute",
+    ]);
+    const squash = [...more.querySelectorAll<HTMLElement>("[role=group] > *")][0] as HTMLElement;
+    await userEvent.click(squash);
+    expect(heard).toEqual([["Squash and merge", "Merge as, #483"]]);
+    expect(open(caretMenu)).toBe(false);
+    const caretA = a.primary?.lastElementChild as HTMLElement;
+    await userEvent.click(caretA);
+    await userEvent.click(caretMenu.querySelector("[role=menuitem]") as HTMLElement);
+    expect(heard.at(-1)).toEqual(["Squash and merge", "Merge as, #482"]);
+  });
+
+  it("copies only the caret items that row's onOpen leaves shown, set both ways each open", async () => {
+    const { a, b, more, caretMenu } = pulls();
+    const rebase = caretMenu.lastElementChild as HTMLElement;
+    enhanceMenu(more, { signal: life.signal });
+    enhanceMenu(caretMenu, {
+      signal: life.signal,
+      onOpen: (opener) => {
+        rebase.hidden = opener.getAttribute("aria-label") === "Merge as, #483";
+      },
+    });
+    narrow(a);
+    narrow(b);
+    const copied = () => [...more.querySelectorAll("[role=group] > *")].map((n) => n.textContent);
+    await userEvent.click(a.more);
+    expect(copied()).toEqual(["Squash and merge", "Rebase and merge"]);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(b.more);
+    expect(copied()).toEqual(["Squash and merge"]);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(a.more);
+    expect(copied()).toEqual(["Squash and merge", "Rebase and merge"]);
+    await userEvent.keyboard("{Escape}");
+    for (const r of [a, b]) {
+      (r.primary as HTMLElement).style.display = "";
+    }
+    await userEvent.click(b.primary?.lastElementChild as HTMLElement);
+    expect(rebase.hidden).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(a.primary?.lastElementChild as HTMLElement);
+    expect(rebase.hidden).toBe(false);
+    expect(open(caretMenu)).toBe(true);
+  });
+
+  it("gives the main button's item alone for a caret menu never enhanced or left empty", async () => {
+    const { a, b, more, caretMenu } = pulls();
+    narrow(a);
+    enhanceMenu(more, { signal: life.signal });
+    await userEvent.click(a.more);
+    expect(words(more).slice(0, 3)).toEqual(["Merge #482", "—", "Merge"]);
+    await userEvent.keyboard("{Escape}");
+    enhanceMenu(caretMenu, {
+      signal: life.signal,
+      onOpen: () => {
+        for (const i of caretMenu.children) {
+          (i as HTMLElement).hidden = true;
+        }
+      },
+    });
+    narrow(b);
+    await userEvent.click(b.more);
+    expect(words(more).slice(0, 3)).toEqual(["Merge #483", "—", "Merge"]);
+  });
+
+  it("tells a shared ⋯ menu's onSelect which row's button opened it", async () => {
+    const { a, b, more } = pulls();
+    const heard: string[] = [];
+    enhanceMenu(more, {
+      signal: life.signal,
+      onSelect: (i, opener) =>
+        heard.push(`${i.textContent} ${opener?.getAttribute("aria-label") ?? ""}`),
+    });
+    for (const r of [a, b]) {
+      await userEvent.click(r.more);
+      await userEvent.click(more.querySelector("[role=menuitem]:nth-child(2)") as HTMLElement);
+    }
+    expect(heard).toEqual(["Close More for #482", "Close More for #483"]);
+  });
+
+  it("passes the pressed element to a context menu's onSelect, and draws the copy first", async () => {
+    const { a, caretMenu, pressed } = pulls();
+    narrow(a);
+    const { panel } = menu(["Pin", "Remove"], "manual");
+    const heard: (Element | null)[] = [];
+    enhanceMenu(caretMenu, { signal: life.signal });
+    enhanceContextMenu(a.li.parentElement as HTMLElement, panel, {
+      signal: life.signal,
+      onSelect: (_i, opener) => heard.push(opener),
+    });
+    const words_ = a.row.querySelector(".cp-cell-stack") as HTMLElement;
+    words_.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+    );
+    expect(document.activeElement?.textContent).toBe("Merge #482");
+    await userEvent.keyboard("{Enter}");
+    expect(pressed).toEqual(["Merge #482 on #482"]);
+    expect(heard).toEqual([words_]);
+  });
+
+  it("copies a button primary as a button item and a link primary as a link, never twice", async () => {
+    const buttons = pulls("button");
+    narrow(buttons.a);
+    enhanceMenu(buttons.more, { signal: life.signal });
+    await userEvent.click(buttons.a.more);
+    const first = buttons.more.firstElementChild as HTMLElement;
+    expect([first.tagName, first.textContent]).toEqual(["BUTTON", "Re-run failed jobs"]);
+    expect(buttons.more.querySelector("[role=group]")).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    document.body.replaceChildren();
+    const links = pulls("link");
+    narrow(links.a);
+    enhanceMenu(links.more, { signal: life.signal });
+    await userEvent.click(links.a.more);
+    const link = links.more.firstElementChild as HTMLAnchorElement;
+    expect([link.tagName, link.getAttribute("role"), link.href, link.rel]).toEqual([
+      "A",
+      "menuitem",
+      "https://example.test/pull/482",
+      "external",
+    ]);
+    expect(words(links.more)).toEqual(["Open on GitHub", "—", "Merge", "Close", "Mute"]);
+  });
+
+  it("copies a disabled primary as an item that cannot be chosen", async () => {
+    const { a, more, pressed } = pulls("button");
+    narrow(a);
+    (a.primary as HTMLButtonElement).disabled = true;
+    enhanceMenu(more, { signal: life.signal });
+    await userEvent.click(a.more);
+    const copy = more.firstElementChild as HTMLElement;
+    expect(copy.getAttribute("aria-disabled")).toBe("true");
+    copy.click();
+    expect(open(more)).toBe(true);
+    expect(pressed).toEqual([]);
+  });
+
+  it("draws no copy for a row with no primary or one it shows, and takes it away on close", async () => {
+    const none = pulls("none");
+    enhanceMenu(none.more, { signal: life.signal });
+    await userEvent.click(none.a.more);
+    expect(words(none.more)).toEqual(["Merge", "Close", "Mute"]);
+    await userEvent.keyboard("{Escape}");
+    document.body.replaceChildren();
+    const { a, b, more } = pulls("button");
+    narrow(b);
+    enhanceMenu(more, { signal: life.signal });
+    await userEvent.click(a.more);
+    expect(words(more)).toEqual(["Merge", "Close", "Mute"]);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(b.more);
+    expect(more.children).toHaveLength(5);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => more.children.length).toBe(3);
+  });
+
+  it("focuses the copy first when ArrowDown opens a narrow row's menu", async () => {
+    const { a, more } = pulls("button");
+    narrow(a);
+    enhanceMenu(more, { signal: life.signal });
+    a.more.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(document.activeElement?.textContent).toBe("Re-run failed jobs");
+  });
+});

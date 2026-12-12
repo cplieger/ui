@@ -6,12 +6,16 @@
  * @module
  */
 
+import { count, number } from "../../core/format/format.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { localeOf } from "../../core/locale/locale.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { skeletonListRow } from "../list-row/list-row.js";
 import { focusOn, holdFocus, landing } from "../list-row/row.js";
-import { scrollerOf, seenOf, viewOf } from "../list-row/scroller.js";
+import { flipRows, leave } from "../../core/flip-rows/flip-rows.js";
+import { scrollerOf, seenOf, viewOf } from "../../core/scroller/scroller.js";
 import { bodySkeleton, fitStands } from "../table/skeleton-row.js";
+import { mergePins } from "./pins.js";
 
 /** A row's key, or `undefined` for a row not loaded yet. */
 export type KeyedListKeys = readonly (string | undefined)[];
@@ -56,18 +60,27 @@ export interface KeyedListRevealOptions {
 export interface KeyedList {
   /** A live change: the keys in their new order. A drawn row keeps its
    *  element, the row at the top of the view stays where it was, focus
-   *  stays, and the count is written without being said. */
+   *  stays, and the count is written without being said. A row in view
+   *  whose key left fades out through `leave`, marked `data-cp-leaving`;
+   *  while the list is `aria-busy="true"` it goes at once. */
   update(keys: KeyedListKeys, of?: number): void;
   /** A new set of rows, such as after a filter: back to the list's start,
-   *  and the count written and said once it settles. */
+   *  and the count written and said once it settles. Rows still fading
+   *  out go at once. */
   reset(keys: KeyedListKeys, of?: number): void;
-  /** The drawn row of `key`, where the host patches a live change. */
+  /** The row of `key`, where the host patches a live change: drawn, or a
+   *  pinned row out of view. */
   rowOf(key: string): HTMLElement | undefined;
+  /** Pins `key`, a row the person acted on, at its place through every
+   *  update that omits it, keeping its element while it is out of view,
+   *  or unpins it, so the next such update lets it go. A key not in the
+   *  list is left alone; `reset()` drops every pin. */
+  pin(key: string, pinned: boolean): void;
   /** Draws `key`'s row at its place, scrolls it into view unless `scroll`
    *  is false, and returns it. A held change takes it with `scroll: false`,
    *  so nothing moves before the reader's Show focuses it. */
   reveal(key: string, options?: KeyedListRevealOptions): HTMLElement | undefined;
-  /** How many rows the list has, drawn or not. */
+  /** How many rows the list has, drawn or not, the pinned ones included. */
   readonly length: number;
 }
 
@@ -92,10 +105,15 @@ interface Pass {
   readonly keep?: string;
 }
 
-const numbers = new Intl.NumberFormat();
+const TITLES = { one: "title", other: "titles" } as const;
 
-const defaultCount = (n: number, of: number): string =>
-  `${numbers.format(n)} of ${numbers.format(of)} titles`;
+/** The default count, "5 of 640 titles", in the language of `el`. */
+const countIn =
+  (el: Element) =>
+  (n: number, of: number): string => {
+    const locale = localeOf(el);
+    return `${number(n, undefined, locale)} of ${count(of, TITLES, locale)}`;
+  };
 
 const clamp = (n: number, low: number, high: number): number => Math.min(Math.max(n, low), high);
 
@@ -116,15 +134,38 @@ function past(sums: Float64Array, y: number): number {
 }
 
 /** The rows a reconcile can leave where they are: a longest increasing
- *  subsequence of `seq`, through `must` when `must` is in it. */
-function steady(seq: readonly number[], must: number | undefined): Set<number> {
-  if (must === undefined || !seq.includes(must)) {
-    return new Set(rising(seq));
+ *  subsequence of `seq` through the members of `must` that rise in it. */
+function steady(seq: readonly number[], must: ReadonlySet<number>): Set<number> {
+  const out = new Set<number>();
+  let low = -1;
+  let run: number[] = [];
+  for (const v of seq) {
+    if (must.has(v) && v > low) {
+      for (const r of rising(run.filter((x) => x > low && x < v))) {
+        out.add(r);
+      }
+      out.add(v);
+      low = v;
+      run = [];
+    } else {
+      run.push(v);
+    }
   }
-  const at = seq.indexOf(must);
-  const left = seq.slice(0, at).filter((v) => v < must);
-  const right = seq.slice(at + 1).filter((v) => v > must);
-  return new Set([...rising(left), must, ...rising(right)]);
+  for (const r of rising(run.filter((x) => x > low))) {
+    out.add(r);
+  }
+  return out;
+}
+
+/** The followers of a leaving row past the last drawn one: the tail
+ *  spacer, the foot or the list's end. */
+const FOOT = Symbol("foot");
+
+/** A row fading out, its key and its neighbours' keys when it began. */
+interface Leaver {
+  readonly key: string;
+  readonly next: string | typeof FOOT | undefined;
+  readonly prev: string | undefined;
 }
 
 /** A longest strictly increasing subsequence of `seq`. */
@@ -162,7 +203,8 @@ function putBack(container: Node, nodes: readonly Node[], hold: Node | undefined
     }
   }
   const present = [...container.childNodes].map((n) => order.get(n) ?? -1);
-  const keep = steady(present, hold === undefined ? undefined : order.get(hold));
+  const at = hold === undefined ? undefined : order.get(hold);
+  const keep = steady(present, new Set(at === undefined ? [] : [at]));
   let next: Node | null = null;
   for (let i = nodes.length - 1; i >= 0; i -= 1) {
     const n = nodes[i];
@@ -196,10 +238,18 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   if (!table && signal?.aborted !== true && !container.hasAttribute("role")) {
     container.setAttribute("role", "list");
   }
-  const words = options.words?.count ?? defaultCount;
+  const words = options.words?.count ?? countIn(container);
   const counter = options.count;
 
+  // `keys` is the order drawn: the app's keys, `given`, with the pins they
+  // omit merged in.
   let keys: KeyedListKeys = [];
+  let given: KeyedListKeys = [];
+  const pins = new Set<string>();
+  // A pinned row's element while it is out of view.
+  const pinned = new Map<string, HTMLElement>();
+  // The pins the app's keys omit, which the list merged in.
+  let merged = new Set<string>();
   let at = new Map<string, number>();
   let of: number | undefined;
   const drawn = new Map<string, HTMLElement>();
@@ -261,6 +311,13 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   };
   const head = spacer();
   const tail = spacer();
+
+  // Rows fading out, kept in place by their neighbours until `leave` takes
+  // them out; `starting` those this change lets go of, which `leave` gets
+  // once the change has drawn whole. Only a live update fades.
+  const leavers = new Map<Element, Leaver>();
+  const starting = new Set<Element>();
+  let fading = false;
 
   // The attributes a change wrote, each one's value before it, kept until
   // the change is drawn whole so a throw can put them back.
@@ -332,17 +389,30 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     stale = true;
   };
 
-  const setKeys = (next: KeyedListKeys, total: number | undefined): void => {
-    const index = new Map<string, number>();
-    next.forEach((key, i) => {
-      if (key === undefined) {
-        return;
-      }
-      if (index.has(key)) {
+  const setKeys = (app: KeyedListKeys, total: number | undefined): void => {
+    const seen = new Set<string>();
+    for (const key of app) {
+      if (key !== undefined && seen.has(key)) {
         throw new TypeError(`enhanceKeyedList: the key "${key}" is given twice`);
       }
-      index.set(key, i);
+      if (key !== undefined) {
+        seen.add(key);
+      }
+    }
+    const next = mergePins(keys, app, pins);
+    const index = new Map<string, number>();
+    next.forEach((key, i) => {
+      if (key !== undefined) {
+        index.set(key, i);
+      }
     });
+    for (const key of pinned.keys()) {
+      if (!index.has(key)) {
+        pinned.delete(key);
+      }
+    }
+    given = app;
+    merged = new Set([...pins].filter((key) => !seen.has(key)));
     keys = next;
     at = index;
     of = total ?? of;
@@ -380,7 +450,13 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   };
 
   const rowFor = (key: string, i: number): HTMLElement => {
-    let el = drawn.get(key);
+    let el = drawn.get(key) ?? pinned.get(key);
+    if (el !== undefined && !drawn.has(key)) {
+      pinned.delete(key);
+      drawn.set(key, el);
+      keyOf.set(el, key);
+      sizes?.observe(el);
+    }
     if (el === undefined) {
       el = row(key, i);
       if (!(table ? el instanceof HTMLTableRowElement : el instanceof HTMLLIElement)) {
@@ -391,6 +467,13 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       const other = keyOf.get(el);
       if (other !== undefined && drawn.get(other) === el) {
         throw new TypeError(`enhanceKeyedList: row() gave the row of "${other}" for "${key}"`);
+      }
+      // A fading row given back for its key that came back stays: ending
+      // its leave cancels the fade, and leave() then removes nothing.
+      if (leavers.delete(el)) {
+        starting.delete(el);
+        el.removeAttribute("data-cp-leaving");
+        el.inert = false;
       }
       drawn.set(key, el);
       keyOf.set(el, key);
@@ -539,23 +622,116 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     return seen.find((s) => tally.get(s.shift) === most);
   };
 
+  /** Lets go of `el`, the row of `key`, whose key left: fading out when a
+   *  live update finds it in view, else at once. */
+  const letGo = (el: Element, key: string, left: ReadonlyMap<Element, string>): void => {
+    const band = fading && shown() ? seenOf(container, true) : undefined;
+    const box = el.getBoundingClientRect();
+    if (band === undefined || box.bottom <= band.top || box.top >= band.bottom) {
+      el.remove();
+      return;
+    }
+    const keyAt = (sib: Element | null): string | undefined =>
+      sib === null ? undefined : (keyOf.get(sib) ?? leavers.get(sib)?.key ?? left.get(sib));
+    const after = el.nextElementSibling;
+    leavers.set(el, {
+      key,
+      next: after === null || after === tail || after === foot() ? FOOT : keyAt(after),
+      prev: keyAt(el.previousElementSibling),
+    });
+    starting.add(el);
+  };
+
+  /** `want` with each leaving row put back by its neighbours: before the
+   *  row that followed it, else after the row before it, on its side of
+   *  the focused row; one with neither drawn goes at once. */
+  const withLeavers = (want: readonly HTMLElement[], hold: Element | undefined): Element[] => {
+    const target: Element[] = [...want];
+    const placed = new Set<Element>(want);
+    for (const child of [...container.children]) {
+      const leaver = leavers.get(child);
+      if (leaver === undefined) {
+        continue;
+      }
+      const follower =
+        leaver.next === FOOT || leaver.next === undefined ? leaver.next : drawn.get(leaver.next);
+      let at: number | undefined;
+      if (follower === FOOT) {
+        at = placed.has(tail) ? target.indexOf(tail) : target.length;
+      } else if (follower !== undefined && placed.has(follower)) {
+        at = target.indexOf(follower);
+      } else {
+        const prev = target.findLastIndex(
+          (el) =>
+            leaver.prev !== undefined && (keyOf.get(el) ?? leavers.get(el)?.key) === leaver.prev,
+        );
+        if (prev !== -1) {
+          at = prev + 1;
+          for (let el = target[at]; el !== undefined && leavers.has(el); el = target[at]) {
+            at += 1;
+          }
+        }
+      }
+      if (at === undefined) {
+        leavers.delete(child);
+        starting.delete(child);
+        child.remove();
+        continue;
+      }
+      target.splice(at, 0, child);
+      placed.add(child);
+    }
+    if (hold === undefined || !placed.has(hold)) {
+      return target;
+    }
+    // A swap never carries the focused row past a leaver.
+    for (const el of [...target]) {
+      if (!leavers.has(el)) {
+        continue;
+      }
+      const before = (el.compareDocumentPosition(hold) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      if (before !== target.indexOf(el) < target.indexOf(hold)) {
+        target.splice(target.indexOf(el), 1);
+        target.splice(target.indexOf(hold) + (before ? 0 : 1), 0, el);
+      }
+    }
+    return target;
+  };
+
   /**
    * Puts `want` in the container in order, before the foot, moving the
-   * fewest children and never `hold`, since a re-inserted node loses focus
-   * and hover. `linger` stays until the caller removes it.
+   * fewest children and never `hold` or a leaving row, since a re-inserted
+   * node loses focus and hover and restarts its fade. `linger` stays until
+   * the caller lets go of it. A row of `left`, whose key left, fades out
+   * on a live update while in view, else goes at once.
    */
   const place = (
     want: readonly HTMLElement[],
     hold: Element | undefined,
     linger: Element | undefined,
+    left: ReadonlyMap<Element, string>,
   ): void => {
-    const order = new Map<Element, number>(want.map((el, i) => [el, i]));
-    const end = foot();
-    for (const child of [...container.children]) {
-      if (!order.has(child) && child !== end && child !== linger) {
-        child.remove();
+    for (const el of leavers.keys()) {
+      if (el.parentElement !== container) {
+        leavers.delete(el);
+        starting.delete(el);
       }
     }
+    const wanted = new Set<Element>(want);
+    const end = foot();
+    for (const child of [...container.children]) {
+      if (wanted.has(child) || child === end || child === linger || leavers.has(child)) {
+        continue;
+      }
+      const key = left.get(child);
+      if (key === undefined) {
+        child.remove();
+      } else {
+        letGo(child, key, left);
+      }
+    }
+    const target = withLeavers(want, hold);
+    const order = new Map<Element, number>(target.map((el, i) => [el, i]));
     const present: number[] = [];
     for (const child of container.children) {
       const i = order.get(child);
@@ -563,10 +739,17 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
         present.push(i);
       }
     }
-    const keep = steady(present, hold === undefined ? undefined : order.get(hold));
+    const fixed = new Set<number>();
+    for (const el of [hold, ...leavers.keys()]) {
+      const i = el === undefined ? undefined : order.get(el);
+      if (i !== undefined) {
+        fixed.add(i);
+      }
+    }
+    const keep = steady(present, fixed);
     let next: Node | null = end;
-    for (let i = want.length - 1; i >= 0; i -= 1) {
-      const el = want[i];
+    for (let i = target.length - 1; i >= 0; i -= 1) {
+      const el = target[i];
       if (el === undefined) {
         continue;
       }
@@ -595,11 +778,18 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
         wanted.add(i);
       }
     }
+    const left = new Map<Element, string>();
     for (const [key, el] of drawn) {
       const i = at.get(key);
+      if (i === undefined) {
+        left.set(el, key);
+      }
       if (i === undefined || !wanted.has(i)) {
         if (model?.el === el) {
           copy = el.cloneNode(true) as HTMLElement;
+        }
+        if (i !== undefined && pins.has(key)) {
+          pinned.set(key, el);
         }
         drawn.delete(key);
         keyOf.delete(el);
@@ -685,7 +875,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       next = i + 1;
     }
     fill(next, n);
-    place(want, focused(), linger);
+    place(want, focused(), linger, left);
     if (container instanceof HTMLTableSectionElement && loading.size > 0) {
       const template = shape ?? shaped();
       if (template instanceof HTMLTableRowElement) {
@@ -755,10 +945,16 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       asked = "";
       return;
     }
-    const span = `${String(first)}-${String(last + 1)}`;
+    // The host pages its own keys, so the pins merged before a row are
+    // taken off its index.
+    const own = (i: number): number =>
+      i - [...merged].filter((key) => (at.get(key) ?? i) < i).length;
+    const start = own(first);
+    const end = own(last) + 1;
+    const span = `${String(start)}-${String(end)}`;
     if (span !== asked) {
       asked = span;
-      need?.(first, last + 1);
+      need?.(start, end);
     }
   };
 
@@ -899,7 +1095,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     if (counter === undefined) {
       return;
     }
-    const text = words(keys.length, of ?? keys.length);
+    const text = words(given.length, of ?? given.length);
     if (counter.textContent !== text) {
       counter.textContent = text;
     }
@@ -908,7 +1104,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     }
     clearTimeout(timer);
     timer = setTimeout(() => {
-      const now = words(keys.length, of ?? keys.length);
+      const now = words(given.length, of ?? given.length);
       if (now !== said) {
         said = now;
         announce(now, "polite", { from: container });
@@ -936,6 +1132,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   const atomically = (change: () => void): void => {
     const was = {
       keys,
+      given,
+      merged,
+      pinned: [...pinned],
       at,
       of,
       drawn: [...drawn],
@@ -984,7 +1183,8 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
           map.set(k, v);
         }
       };
-      ({ keys, at, of, sum, blank, gap, asked, last } = was);
+      ({ keys, given, merged, at, of, sum, blank, gap, asked, last } = was);
+      refill(pinned, was.pinned);
       ({ model, shape, shapedAt, unmeasured, copy } = was);
       refill(drawn, was.drawn);
       refill(keyOf, was.keyOf);
@@ -1031,6 +1231,13 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   };
 
   const apply = (next: KeyedListKeys, total: number | undefined, fresh: boolean): void => {
+    fading = !fresh && container.closest('[aria-busy="true"]') === null;
+    if (!fading) {
+      for (const el of leavers.keys()) {
+        el.remove();
+      }
+      leavers.clear();
+    }
     const before = at;
     const child = focused();
     const key = child === undefined ? undefined : keyOf.get(child);
@@ -1051,7 +1258,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
         k === undefined ? container : landing(rowFor(k, target ?? 0)),
         fresh ? { preventScroll: true } : undefined,
       );
-      child?.remove();
+      if (child !== undefined && key !== undefined) {
+        letGo(child, key, new Map());
+      }
     };
     if (fresh) {
       // A new set's rows are new spans, asked for even where an earlier
@@ -1133,6 +1342,40 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     }
     return el;
   };
+  // A Tab into a row the list cuts scrolls only the control into view,
+  // which may leave the ring drawn round the row cut at the clip, so the
+  // whole row comes in; a focus the list or the app places moves nothing.
+  let tabbing = false;
+  for (const type of ["keydown", "keyup"] as const) {
+    addEventListener(
+      type,
+      (e) => {
+        tabbing = type === "keydown" && e.key === "Tab";
+      },
+      until(signal, true),
+    );
+  }
+  // A Tab whose keyup went to the browser's own chrome ends with the window.
+  addEventListener(
+    "blur",
+    (e) => {
+      if (e.target === window) {
+        tabbing = false;
+      }
+    },
+    until(signal),
+  );
+  container.addEventListener(
+    "focusin",
+    (e) => {
+      const el = rowAt(e.target);
+      if (tabbing && el !== undefined && keyOf.has(el)) {
+        el.scrollIntoView({ block: "nearest", behavior: "instant" });
+      }
+      tabbing = false;
+    },
+    until(signal),
+  );
   addEventListener(
     "pointerdown",
     (e) => {
@@ -1195,22 +1438,64 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   return {
     update(next, total) {
       change(() => {
-        atomically(() => {
-          apply(next, total, false);
+        flipRows(container, () => {
+          try {
+            atomically(() => {
+              apply(next, total, false);
+            });
+          } catch (error) {
+            for (const el of starting) {
+              leavers.delete(el);
+            }
+            starting.clear();
+            throw error;
+          } finally {
+            fading = false;
+          }
+          // Inside the glide's measure, so a leaver is never glided.
+          for (const el of [...starting]) {
+            starting.delete(el);
+            leave(el);
+          }
         });
         writeCount(false);
       });
     },
     reset(next, total) {
       change(() => {
-        atomically(() => {
-          apply(next, total, true);
-        });
+        pins.clear();
+        pinned.clear();
+        try {
+          atomically(() => {
+            apply(next, total, true);
+          });
+        } finally {
+          fading = false;
+        }
         writeCount(true);
       });
     },
     rowOf(key) {
-      return drawn.get(key);
+      return drawn.get(key) ?? pinned.get(key);
+    },
+    pin(key, on) {
+      if (!on) {
+        pins.delete(key);
+        if (pinned.delete(key) && merged.has(key)) {
+          // Out of view, it has nothing to fade: it leaves the order now.
+          change(() => {
+            try {
+              atomically(() => {
+                apply(given, of, false);
+              });
+            } finally {
+              fading = false;
+            }
+          });
+        }
+      } else if (at.has(key)) {
+        pins.add(key);
+      }
     },
     reveal(key, how) {
       const i = at.get(key);

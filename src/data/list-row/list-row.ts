@@ -16,7 +16,7 @@ export interface RowActionsOptions {
   readonly signal?: AbortSignal;
 }
 
-const ROWS = "div.cp-list-row, .cp-table tbody tr, .cp-feed-entry";
+const ROWS = "div.cp-list-row, .cp-table tbody tr";
 const ACTIONS =
   'a[href], button, input:not([type="hidden"]), select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="radio"], [role="tab"], [role="slider"], [role="combobox"], [role="menuitem"], [role="option"]';
 const ROW = "data-cp-row-action";
@@ -155,7 +155,7 @@ const page = shared((signal) => {
 });
 
 /**
- * Makes each list row, table body row and feed entry holding exactly one
+ * Makes each list row and table body row holding exactly one
  * link or button that action whole, with the row hover and its focus ring:
  * the row takes `data-cp-row-action`, the action `data-cp-stretch`, over the
  * row, and each element round it `data-cp-stretch-line`, read on a cut line.
@@ -167,9 +167,10 @@ export function installRowActions(options: RowActionsOptions = {}): void {
 }
 
 export interface KeptOptions {
-  /** The kept line's words for the time the row is from and the reason.
-   *  Default "Kept from 03:00: Sonarr walk partial". */
-  readonly words?: (time: string, reason: string) => string;
+  /** The kept line's words for the time the block is from and the reason,
+   *  when there is one. Default "As of 14:02: Sonarr walk partial", and
+   *  "As of 14:02" with no reason. */
+  readonly words?: (time: string, reason?: string) => string;
   /** A BCP 47 language tag for the time. Default: the browser's. */
   readonly locale?: string;
 }
@@ -178,10 +179,15 @@ export interface Kept {
   /** When the row's content is from. */
   readonly from: Date | number;
   /** Why it could not be refreshed, such as "Sonarr walk partial". */
-  readonly reason: string;
+  readonly reason?: string;
 }
 
-const defaultKept = (time: string, reason: string): string => `Kept from ${time}: ${reason}`;
+const defaultKept = (time: string, reason?: string): string =>
+  reason === undefined || reason === "" ? `As of ${time}` : `As of ${time}: ${reason}`;
+
+/** What markKept treats as a row, whose own lines give way to the kept line;
+ *  any other element is a block, which keeps all it shows. */
+const ROW_LIKE = "li, .cp-list-row, tr";
 
 interface Marked {
   readonly line: HTMLElement;
@@ -279,23 +285,34 @@ function keptLine(stack: Element, text: string): HTMLElement {
   return line;
 }
 
+/** The kept line a page wrote with no script for `block`, in its place. */
+function written(block: Element): Marked | undefined {
+  if (block.matches(ROW_LIKE) || !block.hasAttribute("data-kept")) {
+    return undefined;
+  }
+  const line = block.matches(".cp-figure") ? block.lastElementChild : block.nextElementSibling;
+  return line instanceof HTMLElement && line.matches(".cp-kept")
+    ? { line, hid: [], made: null }
+    : undefined;
+}
+
 /**
- * Marks `row`, an item, a `.cp-list-row` or a `tr`, kept since `kept.from`
- * beside `kept.reason`, in muted ink: the `small` and `.cp-meta` lines of
- * its first `.cp-cell-stack` give way to a `.cp-kept` line, whose clock
- * the stylesheet draws; a row with no stack takes one round its title. The
- * time is the time of day when it is today's, else the date and time. Null
- * marks it fresh again. Throws a TypeError for an invalid date.
+ * Marks `el` kept since `kept.from`, with `kept.reason` if any, in muted ink
+ * and one `.cp-kept` line. A row (an item, a `.cp-list-row` or a `tr`) gives
+ * its first stack's `small` and `.cp-meta` lines to the line, making a stack
+ * round its title when it has none; any other block keeps all it shows and
+ * takes the line as its next sibling, a `.cp-figure` as its last child.
+ * Null marks it fresh. Throws a TypeError for an invalid date.
  */
-export function markKept(row: Element, kept: Kept | null, options: KeptOptions = {}): void {
-  const target = rowOf(row);
-  const prior = marked.get(target);
+export function markKept(el: Element, kept: Kept | null, options: KeptOptions = {}): void {
+  const target = rowOf(el);
+  const prior = marked.get(target) ?? written(target);
   if (kept === null) {
     target.removeAttribute("data-kept");
     if (prior !== undefined) {
       prior.line.remove();
-      for (const el of prior.hid) {
-        el.hidden = false;
+      for (const line of prior.hid) {
+        line.hidden = false;
       }
       if (prior.made !== null) {
         const { stack, title } = prior.made;
@@ -321,6 +338,19 @@ export function markKept(row: Element, kept: Kept | null, options: KeptOptions =
     if (prior.line.dataset["cpTip"] !== undefined) {
       prior.line.dataset["cpTip"] = text;
     }
+    marked.set(target, prior);
+    return;
+  }
+  if (!target.matches(ROW_LIKE)) {
+    const line = document.createElement("small");
+    line.className = "cp-kept";
+    line.textContent = text;
+    if (target.matches(".cp-figure")) {
+      target.append(line);
+    } else {
+      target.after(line);
+    }
+    marked.set(target, { line, hid: [], made: null });
     return;
   }
   const found = target.querySelector<HTMLElement>(".cp-cell-stack");

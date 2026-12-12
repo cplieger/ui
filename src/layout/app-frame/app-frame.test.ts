@@ -239,8 +239,7 @@ const FOOT = `
   <form class="cp-settings"><div class="cp-savebar"><span>Unsaved changes</span></div></form>
   <div class="cp-list-detail" data-variant="wide" data-cp-docked>
     <ul class="cp-list"></ul><section class="cp-detail">Detail</section>
-  </div>
-  <div class="cp-context" data-cp-docked><details class="cp-context-panel" open></details></div>`;
+  </div>`;
 
 describe("at the window's foot", () => {
   it.each([
@@ -265,12 +264,9 @@ describe("at the window's foot", () => {
     expect(px(root, "scroll-padding-bottom")).toBe(30);
   });
 
-  it("keeps a docked detail and context panel short of the bottom inset", () => {
+  it("keeps a docked detail short of the bottom inset", () => {
     insets("0px", "0px", "30px");
-    const host = build(FOOT);
-    for (const selector of [".cp-detail", ".cp-context-panel"]) {
-      expect(px(q(host, selector), "max-height"), selector).toBeCloseTo(innerHeight - 30, 1);
-    }
+    expect(px(q(build(FOOT), ".cp-detail"), "max-height")).toBeCloseTo(innerHeight - 30, 1);
   });
 
   it("pads the gate's and the rail's foot with the larger of their gap and the inset", () => {
@@ -338,9 +334,7 @@ describe.each([
     tokens();
     const host = build(FRAME + FOOT);
     expect(px(q(host, ".cp-savebar"), "bottom")).toBe(12);
-    for (const selector of [".cp-detail", ".cp-context-panel"]) {
-      expect(px(q(host, selector), "max-height"), selector).toBeCloseTo(innerHeight, 1);
-    }
+    expect(px(q(host, ".cp-detail"), "max-height")).toBeCloseTo(innerHeight, 1);
     expect(px(root, "scroll-padding-bottom") || 0).toBe(0);
   });
 

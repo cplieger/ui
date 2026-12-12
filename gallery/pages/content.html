@@ -67,10 +67,10 @@
   <section class="g-section" id="tables">
     <h2>Tables</h2>
     <div class="g-grid">
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>A wide table in its region</h2>
         <div class="cp-prose" data-markdown="table"></div>
-        <footer>A table wider than its box scrolls inside its own outlined region, never the page. While it overflows the region is a tab stop named Table; once it fits, it is neither. Each column keeps the alignment the text gave it.</footer>
+        <footer>The one table, as a data table draws it: its header, row heights and number columns. A table wider than its box scrolls inside its own outlined region, never the page. While it overflows the region is a tab stop named Table; once it fits, it is neither. Each column keeps the alignment the text gave it, a column of numbers sets its figures to one width and never breaks, and a column of sentences keeps a readable width.</footer>
       </div>
     </div>
   </section>
@@ -102,22 +102,22 @@
         <div class="cp-prose" data-markdown="safety-withheld"></div>
         <footer>An address that could carry data out, here a long encoded query, renders without <code>href</code> and shows where it leads, so a person can read it and copy it on purpose.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>An image in its link form</h2>
         <div class="cp-prose" data-markdown="safety-image"></div>
         <footer>An image is a link to its source, named by its alt text, so nothing is fetched until a person asks for it.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Raw HTML as text</h2>
         <div class="cp-prose" data-markdown="safety-html"></div>
         <footer>Tags in the text are shown as the characters they are; nothing in the text becomes markup.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>A cut text</h2>
         <div class="cp-prose" data-markdown="cut"></div>
         <footer>Past <code>maxBytes</code>, here 640 bytes, the text stops where it was cut, what was open is closed, and one line says so.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>An image the app loads</h2>
         <div class="cp-prose" data-markdown="image-load"></div>
         <footer>With <code>images: "load"</code> an image is fetched with no referrer and lazily, and fits the column with the prose's corner radius.</footer>

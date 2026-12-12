@@ -1,10 +1,9 @@
 /* The disclosure look: a native <details> in one of two forms with one
  * chevron, drawn pointing down and turned by the form. Inline, here: the
  * summary is an accent line with the chevron before its words. Boxed: the
- * sections of a .cp-accordion (accordion.css) and the context panel
- * (context-panel.css), the chevron at the summary's end. disclosure.ts
- * keeps a closing section open, marked data-cp-closing, so the chevron
- * turns back as the press lands. */
+ * sections of a .cp-accordion (accordion.css), the chevron at the
+ * summary's end. disclosure.ts keeps a closing section open, marked
+ * data-cp-closing, so the chevron turns back as the press lands. */
 :where(.cp details) {
   --cp-disclosure-chevron: 0.875rem;
   --cp-disclosure-gap: 0.25rem;
@@ -36,7 +35,7 @@
     }
   }
 
-  &:where(:not(:is(.cp-accordion, .cp-accordion-section) > details, .cp-context-panel)) {
+  &:where(:not(:is(.cp-accordion, .cp-accordion-section) > details)) {
     /* Its own formatting context, so an ancestor's text-box trim (the
      * timeline entry's) stops at it: WebKit trims the reopened body's first
      * line otherwise, and the section ends shorter than it opened. */

@@ -77,6 +77,47 @@ describe("enhanceSort", () => {
     await expect.poll(polite).toBe("Sorted by Size, descending");
   });
 
+  it("glides each row the sort moved from where it showed, on translate alone", () => {
+    const table = sortable();
+    enhanceSort(table, { signal: life.signal });
+    const rows = [...table.tBodies[0]!.rows];
+    const before = rows.map((r) => r.getBoundingClientRect().top);
+    table.querySelectorAll<HTMLButtonElement>(".cp-sort")[1]!.click();
+    expect(ids(table)).toEqual(["c", "a", "a-why", "b"]);
+    for (const [i, r] of rows.entries()) {
+      const glides = r.getAnimations();
+      expect(glides, r.id).toHaveLength(1);
+      const glide = glides[0] as Animation;
+      expect((glide.effect as KeyframeEffect).getKeyframes().some((f) => "opacity" in f)).toBe(
+        false,
+      );
+      glide.pause();
+      expect(r.getBoundingClientRect().top).toBeCloseTo(before[i] ?? 0, 0);
+    }
+  });
+
+  it("starts a second sort's glide from where each row is drawn mid-glide", () => {
+    const table = sortable();
+    enhanceSort(table, { signal: life.signal });
+    const rows = [...table.tBodies[0]!.rows];
+    const size = table.querySelectorAll<HTMLButtonElement>(".cp-sort")[1]!;
+    size.click();
+    for (const a of rows.flatMap((r) => r.getAnimations())) {
+      a.pause();
+      a.currentTime = 100;
+    }
+    const drawn = rows.map((r) => r.getBoundingClientRect().top);
+    size.click();
+    expect(ids(table)).toEqual(["b", "a", "a-why", "c"]);
+    for (const a of rows.flatMap((r) => r.getAnimations())) {
+      a.pause();
+      a.currentTime = 0;
+    }
+    expect(rows.map((r) => Math.round(r.getBoundingClientRect().top))).toEqual(
+      drawn.map(Math.round),
+    );
+  });
+
   it("says only the last order of a held press on a header", async () => {
     installAnnouncer({ signal: life.signal });
     const table = sortable();
@@ -238,11 +279,10 @@ describe("enhanceRowDetail", () => {
     const open = gliding(box);
     await open.finished;
     await expect.poll(() => box.getAnimations().length).toBe(0);
-    const full = `${String(box.getBoundingClientRect().height)}px`;
-    expect(frames(open)).toEqual([
-      ["0px", "0px", "0px"],
-      [full, "8px", "8px"],
-    ]);
+    const [from, to] = frames(open);
+    expect(from).toEqual(["0px", "0px", "0px"]);
+    expect(to?.slice(1)).toEqual(["8px", "8px"]);
+    expect(Number.parseFloat(String(to?.[0]))).toBeCloseTo(box.getBoundingClientRect().height, 2);
     opener(table, 0).click();
     expect(opener(table, 0).getAttribute("aria-expanded")).toBe("false");
     expect(detail.hidden).toBe(false);

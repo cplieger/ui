@@ -1,9 +1,10 @@
 /**
  * data-figures.ts — the gallery wiring for the series colours, figures,
- * sparklines, meters, share bars, card links and media cards on the Data
- * page.
+ * sparklines, meters, share bars, card links, media cards and kept blocks
+ * on the Data page.
  */
 
+import { markKept } from "@cplieger/ui/list-row";
 import { enhanceMeter } from "@cplieger/ui/meter";
 import { enhanceRankedBars } from "@cplieger/ui/ranked-bars";
 import { roll } from "@cplieger/ui/roll";
@@ -276,5 +277,24 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-roll-fi
     const n = String(Number(figure.value) + 1 + Math.floor(Math.random() * 37));
     figure.value = n;
     roll(figure, n);
+  });
+}
+
+// A kept block the page wrote: Read again marks it fresh, a second press
+// keeps it again from now, in the card's own words.
+for (const button of document.querySelectorAll<HTMLButtonElement>("[data-kept-toggle]")) {
+  const block = document.getElementById(button.dataset["keptToggle"] ?? "");
+  if (block === null) {
+    continue;
+  }
+  const { keptReason: reason, keptWords: words } = button.dataset;
+  button.addEventListener("click", () => {
+    const fresh = block.hasAttribute("data-kept");
+    markKept(
+      block,
+      fresh ? null : { from: Date.now(), ...(reason === undefined ? {} : { reason }) },
+      words === undefined ? {} : { words: (time) => `${words} ${time}` },
+    );
+    button.textContent = fresh ? "Lose the source" : "Read again";
   });
 }

@@ -14,6 +14,13 @@
   font-weight: var(--cp-weight-medium);
 }
 
+/* A meter, or a group of them, kept past its source (markKept): its words
+ * in muted ink, its bar drawn as it was, a .cp-kept line after it. */
+.cp-meter[data-kept] > [data-part="label"],
+[data-kept] > .cp-meter > [data-part="label"] {
+  color: var(--cp-ink-muted);
+}
+
 .cp-meter > [data-part="bar"] {
   display: flex;
   gap: var(--cp-meter-gap);
