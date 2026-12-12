@@ -9,7 +9,9 @@
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { announce } from "../../feedback/announce/announce.js";
+import { bytes } from "../../core/format/format.js";
 import { until } from "../../core/lifetime/lifetime.js";
+import { localeOf } from "../../core/locale/locale.js";
 import { clearError, showError } from "../form/field-error.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 
@@ -43,17 +45,8 @@ export interface Files {
 const OVER = "data-cp-over";
 let seq = 0;
 
-/** A size as people read it, "12 KB" or "4.2 MB", in binary units. */
-export function fileSize(bytes: number): string {
-  const n = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-  if (bytes < 1024 * 1024) {
-    return `${n.format(Math.max(1, Math.round(bytes / 1024)))}\u00a0KB`;
-  }
-  if (bytes < 1024 ** 3) {
-    return `${n.format(bytes / 1024 ** 2)}\u00a0MB`;
-  }
-  return `${n.format(bytes / 1024 ** 3)}\u00a0GB`;
-}
+/** `n` bytes in binary units, in the language of the page around `at`. */
+const sizeAt = (n: number, at: Element): string => bytes(n, "binary", localeOf(at));
 
 /** Whether `file` matches an `accept` list of extensions and MIME types. */
 function accepts(accept: readonly string[], file: File): boolean {
@@ -71,8 +64,11 @@ function accepts(accept: readonly string[], file: File): boolean {
   );
 }
 
-/** A file's list item: its glyph, its name and its size. */
-function fileRow(file: File): {
+/** A file's list item in `list`: its glyph, its name and its size. */
+function fileRow(
+  file: File,
+  list: Element,
+): {
   item: HTMLLIElement;
   row: HTMLDivElement;
   body: HTMLSpanElement;
@@ -83,7 +79,7 @@ function fileRow(file: File): {
   name.textContent = file.name;
   const end = document.createElement("span");
   end.dataset["part"] = "end";
-  end.textContent = fileSize(file.size);
+  end.textContent = sizeAt(file.size, list);
   const row = document.createElement("div");
   row.className = "cp-list-row";
   row.append(glyph("file-text"), name, end);
@@ -128,7 +124,7 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
         return false;
       }
       if (f.size > maxSize) {
-        refusal ||= words.tooBig(fileSize(maxSize), f);
+        refusal ||= words.tooBig(sizeAt(maxSize, input), f);
         return false;
       }
       return true;
@@ -148,7 +144,7 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
       clearError(input, "file");
     }
     if (list !== undefined) {
-      list.replaceChildren(...kept.map((f) => fileRow(f).item));
+      list.replaceChildren(...kept.map((f) => fileRow(f, list).item));
     }
     if (kept.length > 0 || refusal !== "") {
       announce(
@@ -295,7 +291,7 @@ export function uploadFile(
     saidFailed: w?.saidFailed ?? ((name: string, why: string) => `${name} not uploaded. ${why}`),
   };
   const signal = options.signal ?? new AbortController().signal;
-  const { item, row, body, end } = fileRow(file);
+  const { item, row, body, end } = fileRow(file, list);
   // Focus lands on the row when its Retry leaves, so it never falls to the
   // page, and the row is named by its file and state so that stop is heard.
   row.tabIndex = -1;
@@ -306,7 +302,7 @@ export function uploadFile(
   // The size moves under the name, so the end holds the state alone and a
   // failed row's Retry still leaves the name room at a phone's width.
   const line = document.createElement("small");
-  line.textContent = fileSize(file.size);
+  line.textContent = sizeAt(file.size, list);
   body.replaceChildren(name, line);
   const state = document.createElement("span");
   state.className = "cp-state";
@@ -372,7 +368,7 @@ export function uploadFile(
 
   const settle = (result: UploadResult): void => {
     if (result.ok) {
-      line.textContent = fileSize(file.size);
+      line.textContent = sizeAt(file.size, list);
       show("done", words.uploaded);
       dropRetry();
       announce(words.saidUploaded(file.name));

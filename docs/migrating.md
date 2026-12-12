@@ -4,6 +4,19 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Every size is written by `bytes`
+
+### `fileSize` is gone: a file field and the markdown cut line write sizes with `bytes`
+
+- **Before and now.** `fileSize(n)` from `@cplieger/ui/file` wrote a size as "12 KB" or "4.2 MB", counting 1,024 bytes a kilobyte, in the browser's language, and the markdown renderer's cut line wrote its limit as "1 MB" by its own formatter. Now both write through [`bytes`](core/format.md) from `@cplieger/ui/format` in binary units and the page's language: a file row reads "12.0 KiB", the refusal "Files over 4.0 MiB cannot be added.", and the cut line "The text stops here, after its first 1.0 MiB." `bytes` itself now writes whole bytes in the locale's full word, "999 bytes" where it wrote "999 byte".
+- **Why.** One writer names a size one way across the kit: the file field wrote "KB" where the markdown line wrote "kB" for the same 1,024 bytes, and neither followed the page's `lang`.
+- **Search for.** `fileSize` in TypeScript, JavaScript and tests; tests or snapshots that read a file row's size, a file field's refusal or a `[data-cp-truncated]` line's text; a test of `bytes` under 1,000 bytes.
+- **Write instead.** `bytes(n, "binary")` from `@cplieger/ui/format` for a size shown beside a file field, so it reads as the field's rows do.
+- **Left alone.** An import of `fileSize` fails to resolve. A test pinned to "KB", "MB" or "999 byte" fails.
+- **Apps affected.** None known: no local clone outside ui imports `fileSize` or `@cplieger/ui/format`, or reads the cut line's text.
+- **Check.** Choose a file in a file field: its size reads "KiB" or "MiB" with one decimal.
+- **Page templates.** None.
+
 ## A confirmation's icon is red only when its question is dangerous
 
 ### A confirmation's icon takes the dialog's `data-tone`

@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { showError } from "../form/form.js";
-import { enhanceFiles, fileSize, uploadFile, type UploadResult } from "./file.js";
+import { enhanceFiles, uploadFile, type UploadResult } from "./file.js";
 
 let life = new AbortController();
 
@@ -60,17 +60,6 @@ function drag(target: HTMLElement, type: string, files: readonly File[]): DragEv
   return e;
 }
 
-describe("fileSize", () => {
-  it("words a size in binary units", () => {
-    expect([
-      fileSize(10),
-      fileSize(2048),
-      fileSize(4.2 * 1024 * 1024),
-      fileSize(3 * 1024 ** 3),
-    ]).toEqual(["1\u00a0KB", "2\u00a0KB", "4.2\u00a0MB", "3\u00a0GB"]);
-  });
-});
-
 describe("enhanceFiles", () => {
   it("lists the files a choice takes, says how many, and tells the host", () => {
     installAnnouncer({ signal: life.signal });
@@ -87,8 +76,8 @@ describe("enhanceFiles", () => {
         [...row.children].map((part) => part.textContent),
       ),
     ).toEqual([
-      ["", "a.ass", "2\u00a0KB"],
-      ["", "b.SRT", "5\u00a0KB"],
+      ["", "a.ass", "2.0\u00a0KiB"],
+      ["", "b.SRT", "4.9\u00a0KiB"],
     ]);
     const [glyph, name, size] = [...(list.querySelector(".cp-list-row")?.children ?? [])];
     expect([
@@ -114,12 +103,30 @@ describe("enhanceFiles", () => {
     ]);
     expect(input.getAttribute("aria-describedby")).toBe(error?.id);
     choose(input, [file("c.srt", 9000)]);
-    expect(error?.textContent).toBe("Files over 4\u00a0KB cannot be added.");
+    expect(error?.textContent).toBe("Files over 4.0\u00a0KiB cannot be added.");
     choose(input, [file("d.srt")]);
     expect([input.hasAttribute("aria-invalid"), (error as HTMLElement).hidden]).toEqual([
       false,
       true,
     ]);
+  });
+
+  it("writes sizes and the limit in binary units, in the field's language", () => {
+    const { field, input, list } = zone();
+    field.lang = "de";
+    enhanceFiles(input, { list, maxSize: 4.5 * 1024, signal: life.signal });
+    choose(input, [file("a.ass", 10), file("b.srt", 1536), file("c.srt", 9000)]);
+    expect([...list.querySelectorAll("[data-part='end']")].map((end) => end.textContent)).toEqual([
+      "10\u00a0Byte",
+      "1,5\u00a0KiB",
+    ]);
+    expect(field.querySelector(".cp-field-error")?.textContent).toBe(
+      "Files over 4,5\u00a0KiB cannot be added.",
+    );
+    const row = uploadFile(list, file("d.srt", 1536), () => new Promise(() => undefined), {
+      signal: life.signal,
+    });
+    expect(row.querySelector("small")?.textContent).toBe("1,5\u00a0KiB");
   });
 
   it("takes only the first file without multiple", () => {
@@ -274,14 +281,14 @@ describe("uploadFile", () => {
       state.dataset["cpState"],
       state.textContent,
       calls.length,
-    ]).toEqual([list, -1, "Frieren.S01E05.en.ass", "2\u00a0KB", 1, "busy", "Uploading…", 1]);
+    ]).toEqual([list, -1, "Frieren.S01E05.en.ass", "2.0\u00a0KiB", 1, "busy", "Uploading…", 1]);
     answer({ ok: true });
     await expect.poll(() => state.dataset["cpState"]).toBe("done");
     expect([
       state.textContent,
       row.querySelector("button"),
       row.querySelector("small")?.textContent,
-    ]).toEqual(["Uploaded", null, "2\u00a0KB"]);
+    ]).toEqual(["Uploaded", null, "2.0\u00a0KiB"]);
     await expect.poll(said("polite")).toBe("Frieren.S01E05.en.ass uploaded");
   });
 
@@ -319,7 +326,7 @@ describe("uploadFile", () => {
       row.contains(retry),
       document.activeElement,
       row.querySelector("small")?.textContent,
-    ]).toEqual([false, row, "2\u00a0KB"]);
+    ]).toEqual([false, row, "2.0\u00a0KiB"]);
   });
 
   it("names the row a group of its file and its state, so the focus a retried upload leaves on it is heard", async () => {

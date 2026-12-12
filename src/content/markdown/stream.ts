@@ -124,7 +124,7 @@ export function createMarkdownStream(host: Element, options: StreamOptions = {})
         signal?.removeEventListener("abort", stop);
         sink.end();
         if (budget.cut) {
-          host.append(truncationLine(host.ownerDocument, max));
+          host.append(truncationLine(host, max));
         }
       }
     }

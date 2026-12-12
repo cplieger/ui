@@ -32,7 +32,7 @@ events.addEventListener("done", () => stream.end());
 | `withhold` | `payloadShaped` | Which links that leave the page's origin render without `href`, as [Withheld links](#withheld-links) describes. `false` turns it off. |
 | `images` | `"link"` | `"link"` renders an image as a link to its source. `"load"` renders an `img`. |
 | `hooks` | none | The app's own elements, as [Hooks](#hooks) describes. |
-| `maxBytes` | 1 MiB | The text read, in UTF-8 bytes, across every write of a stream. Past it the text is cut at a code point, and one line at the cut says so. |
+| `maxBytes` | 1 MiB | The text read, in UTF-8 bytes, across every write of a stream. Past it the text is cut at a code point, and one line at the cut says so, naming the limit in binary units in the host's language: "The text stops here, after its first 1.0 MiB." |
 | `signal` | none | Aborting it ends the watch on each code block's `pre` and table region, which then carry no tab stop. In a stream it also drops its queue, runs no further hook and ignores a later write. |
 | `highlight` | on | `false` leaves code blocks uncoloured. |
 | `headingLevel` | `1` | The element `#` renders as, 1 to 6. Deeper headings shift by the same amount and stop at `h6`, so text inside a page's own `h3` can start at `h4`. |

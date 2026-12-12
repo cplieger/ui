@@ -7,6 +7,8 @@
  * @module
  */
 
+import { bytes } from "../../core/format/format.js";
+import { localeOf } from "../../core/locale/locale.js";
 import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
 import { enhanceCopy } from "../../forms/copy/copy.js";
 import { glyph } from "../../foundations/icons/glyph.js";
@@ -845,19 +847,11 @@ export function byteBudget(max: number): ByteBudget {
   };
 }
 
-/** The line shown once where `maxBytes` cut the text. */
-export function truncationLine(doc: Document, maxBytes: number): HTMLParagraphElement {
-  const line = doc.createElement("p");
+/** The line shown once in `host` where `maxBytes` cut the text. */
+export function truncationLine(host: Element, maxBytes: number): HTMLParagraphElement {
+  const line = host.ownerDocument.createElement("p");
   line.setAttribute("data-cp-truncated", "");
-  const unit = maxBytes >= MIB ? "megabyte" : maxBytes >= 1024 ? "kilobyte" : "byte";
-  const size = new Intl.NumberFormat(undefined, {
-    style: "unit",
-    unit,
-    // CLDR's short English byte is "byte" whatever the count; the long form is plural.
-    unitDisplay: unit === "byte" ? "long" : "short",
-    maximumFractionDigits: 1,
-  }).format(maxBytes >= MIB ? maxBytes / MIB : maxBytes >= 1024 ? maxBytes / 1024 : maxBytes);
-  line.textContent = `The text stops here, after its first ${size}.`;
+  line.textContent = `The text stops here, after its first ${bytes(maxBytes, "binary", localeOf(host))}.`;
   return line;
 }
 
@@ -885,6 +879,6 @@ export function renderMarkdown(host: Element, text: string, options: RenderOptio
   parser.end();
   sink.end();
   if (budget.cut && options.signal?.aborted !== true) {
-    host.append(truncationLine(host.ownerDocument, max));
+    host.append(truncationLine(host, max));
   }
 }

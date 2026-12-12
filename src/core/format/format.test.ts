@@ -20,7 +20,8 @@ afterEach(() => {
 describe("bytes", () => {
   // The unit is picked after rounding, so a value never reads 1,000 of a unit below another.
   it.each([
-    [999, "999 byte"],
+    [1, "1 byte"],
+    [999, "999 bytes"],
     [1_000, "1.0 kB"],
     [999_949, "999.9 kB"],
     [999_950, "1.0 MB"],
@@ -38,20 +39,21 @@ describe("bytes", () => {
   });
 
   it("rounds whole bytes at no fraction digit under the same rule", () => {
-    expect(bytes(999.4, "decimal", "en")).toBe(`999${NB}byte`);
+    expect(bytes(999.4, "decimal", "en")).toBe(`999${NB}bytes`);
     expect(bytes(999.5, "decimal", "en")).toBe(`1.0${NB}kB`);
   });
 
   it("writes zero unsigned, and a negative size by its magnitude", () => {
-    expect(bytes(0, "decimal", "en")).toBe(`0${NB}byte`);
-    expect(bytes(-0, "decimal", "en")).toBe(`0${NB}byte`);
-    expect(bytes(-0.4, "decimal", "en")).toBe(`0${NB}byte`);
+    expect(bytes(0, "decimal", "en")).toBe(`0${NB}bytes`);
+    expect(bytes(-0, "decimal", "en")).toBe(`0${NB}bytes`);
+    expect(bytes(-0.4, "decimal", "en")).toBe(`0${NB}bytes`);
     expect(bytes(-999_950, "decimal", "en")).toBe(`-1.0${NB}MB`);
   });
 
   it("takes its unit words from the platform, in the locale", () => {
     expect(bytes(999_950, "decimal", "de")).toBe(`1,0${NB}MB`);
     expect(bytes(1_000, "decimal", "fr")).toBe("1,0\u202Fko");
+    expect(bytes(512, "decimal", "fr")).toBe(`512${NB}octets`);
   });
 
   it("writes a value that is not finite without throwing", () => {
@@ -67,7 +69,7 @@ describe("bytes", () => {
 describe("bytes in binary units", () => {
   // IEC 80000-13: a kibibyte is 1,024 bytes; the same pick-after-rounding rule.
   it.each([
-    [1_023, "1,023 byte"],
+    [1_023, "1,023 bytes"],
     [1_024, "1.0 KiB"],
     [1_048_524, "1,023.9 KiB"],
     [1_048_525, "1.0 MiB"],
@@ -83,12 +85,12 @@ describe("bytes in binary units", () => {
   });
 
   it("rounds whole bytes at no fraction digit under the same rule", () => {
-    expect(bytes(1_023.4, "binary", "en")).toBe(`1,023${NB}byte`);
+    expect(bytes(1_023.4, "binary", "en")).toBe(`1,023${NB}bytes`);
     expect(bytes(1_023.5, "binary", "en")).toBe(`1.0${NB}KiB`);
   });
 
   it("writes zero unsigned, and a negative size by its magnitude", () => {
-    expect(bytes(-0, "binary", "en")).toBe(`0${NB}byte`);
+    expect(bytes(-0, "binary", "en")).toBe(`0${NB}bytes`);
     expect(bytes(-1_048_525, "binary", "en")).toBe(`-1.0${NB}MiB`);
   });
 

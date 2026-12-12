@@ -1375,7 +1375,18 @@ describe("maxBytes", () => {
 
   it("names a limit under a kilobyte in bytes", () => {
     const line = render("a".repeat(30), { maxBytes: 20 }).querySelector("[data-cp-truncated]");
-    expect(line?.textContent).toBe("The text stops here, after its first 20 bytes.");
+    expect(line?.textContent).toBe("The text stops here, after its first 20\u00a0bytes.");
+  });
+
+  it("names a larger limit in binary units, in the host's language", () => {
+    const line = render("a".repeat(2000), { maxBytes: 1536 }).querySelector("[data-cp-truncated]");
+    expect(line?.textContent).toBe("The text stops here, after its first 1.5\u00a0KiB.");
+    const el = host();
+    el.lang = "de";
+    renderMarkdown(el, "a".repeat(2000), { maxBytes: 1536 });
+    expect(el.querySelector("[data-cp-truncated]")?.textContent).toBe(
+      "The text stops here, after its first 1,5\u00a0KiB.",
+    );
   });
 
   it("counts UTF-8 bytes and never splits a code point", () => {
@@ -1433,7 +1444,7 @@ describe("maxBytes", () => {
     expect(under.querySelector("[data-cp-truncated]")).toBeNull();
     const over = render(`${exact}a`);
     expect(over.querySelector("[data-cp-truncated]")?.textContent).toBe(
-      "The text stops here, after its first 1 MB.",
+      "The text stops here, after its first 1.0\u00a0MiB.",
     );
     expect(over.firstElementChild?.textContent).toBe(exact);
   });
