@@ -13,7 +13,7 @@ interface Band {
 }
 
 /** The page's own scroller. */
-function pageScroller(): HTMLElement {
+export function pageScroller(): HTMLElement {
   const root = document.scrollingElement;
   return root instanceof HTMLElement ? root : document.documentElement;
 }
@@ -82,6 +82,12 @@ function padOf(scroller: Element, side: "start" | "end"): number {
   return used(value, document.documentElement.clientHeight / zoom) * zoom;
 }
 
+/** The part of `scroller`'s start its `scroll-padding-block-start` covers,
+ *  as a sticky header does. */
+export function coveredStart(scroller: Element): number {
+  return padOf(scroller, "start");
+}
+
 /** The part of `scroller`'s end its `scroll-padding-block-end` covers, as
  *  a bar fixed at the window's foot does. */
 export function coveredEnd(scroller: Element): number {
@@ -96,17 +102,18 @@ function parentBox(el: Element): Element | null {
 }
 
 /** Every box whose scroll moves `el`, innermost first, then the page's
- *  scroller; past a fixed box the page is left out, since its scroll does
- *  not move it. */
+ *  scroller; past a fixed box, `el` itself included, the page is left out,
+ *  since its scroll does not move it. */
 export function scrollersOf(el: Element): HTMLElement[] {
   const out: HTMLElement[] = [];
   const page = pageScroller();
   const html = document.documentElement;
   // The body's overflow is the viewport's while the root's is visible.
   const bodyScrolls = getComputedStyle(html).overflowY !== "visible";
-  for (let at = parentBox(el); at !== null && at !== html && at !== page; at = parentBox(at)) {
+  for (let at: Element | null = el; at !== null && at !== html && at !== page; at = parentBox(at)) {
     const { overflowY, position } = getComputedStyle(at);
     if (
+      at !== el &&
       at instanceof HTMLElement &&
       overflowY !== "visible" &&
       overflowY !== "clip" &&

@@ -68,4 +68,10 @@ describe("scroller", () => {
     fixed.append(row);
     expect(scrollersOf(row)).toEqual([fixed]);
   });
+
+  it("lists no scroller for a fixed element, not even itself", () => {
+    const fixed = box(100);
+    fixed.style.position = "fixed";
+    expect(scrollersOf(fixed)).toEqual([]);
+  });
 });

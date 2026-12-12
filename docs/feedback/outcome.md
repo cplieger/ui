@@ -72,7 +72,7 @@ enhanceOutcome(button, {
 <td data-col="actions">
   <span class="cp-outcome">
     <span class="cp-state" data-cp-state="done" id="cp-outcome-state-4">Muted until a new push</span>
-    <button class="cp-button" … inert>…<span class="cp-roll">Mute</span></button>
+    <button class="cp-button" type="button" … inert>…<span class="cp-roll">Mute</span></button>
     <button class="cp-button" data-size="sm" type="button" inert>…<span class="cp-roll">Retry</span></button>
     <button class="cp-button" data-size="sm" type="button" data-variant="quiet" aria-describedby="cp-outcome-state-4">…<span class="cp-roll">Undo</span></button>
   </span>
