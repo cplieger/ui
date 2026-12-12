@@ -68,6 +68,19 @@ export interface ThreadWords {
    *  undefined when the re-read lacks the ballot. Default "Could not cast
    *  your ballot. Try again." */
   readonly castFailed?: string | ((reason: unknown) => string);
+  /** A root view's comments list's name, with the root's. Default
+   *  "Comments on Feed scroll". */
+  readonly commentsList?: (name: string) => string;
+  /** Its foot's button, and what is said once an older page is in.
+   *  Default "Show older", and "1 older comment", "20 older comments". */
+  readonly older?: string;
+  readonly olderCount?: (count: number) => string;
+  /** Said when an older page fails, built from what it rejected with.
+   *  Default "Older comments did not load." */
+  readonly olderFailed?: string | ((reason: unknown) => string);
+  /** The count of comments that came while the reader was in older ones.
+   *  Default "1 new comment", "3 new comments". */
+  readonly newComments?: (count: number) => string;
 }
 
 import { safely } from "../../core/safely/safely.js";
@@ -79,7 +92,14 @@ const failed = (_: unknown, name: string): string => `Could not follow ${name}. 
 
 const CAST_FAILED = "Could not cast your ballot. Try again.";
 
-const DEFAULTS: Required<ThreadWords> = {
+export const OLDER_FAILED = "Older comments did not load.";
+
+const counted =
+  (one: string) =>
+  (n: number): string =>
+    n === 1 ? `1 ${one} comment` : `${String(n)} ${one} comments`;
+
+export const DEFAULTS: Required<ThreadWords> = {
   replaced: "Replaced",
   comments,
   commentsOn: (n, name) => `${comments(n)} on ${name}`,
@@ -106,6 +126,11 @@ const DEFAULTS: Required<ThreadWords> = {
   reasonLong: "Shorten your reason to send it.",
   castFix: (n) => `${String(n)} fields need a fix before your ballot is cast`,
   castFailed: CAST_FAILED,
+  commentsList: (name) => `Comments on ${name}`,
+  older: "Show older",
+  olderCount: counted("older"),
+  olderFailed: OLDER_FAILED,
+  newComments: counted("new"),
 };
 
 /** `words` over the defaults, key by key. */

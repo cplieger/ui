@@ -25,4 +25,5 @@ export {
 } from "./poll.js";
 export { markReplaced, type ReplacedOptions } from "./replaced.js";
 export { enhanceRootRow, type RootOptions, type RootState } from "./root.js";
+export { rootView, type RootView, type RootViewOptions } from "./view.js";
 export type { ThreadWords } from "./words.js";

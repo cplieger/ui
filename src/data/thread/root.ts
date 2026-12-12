@@ -23,8 +23,9 @@ export interface RootState {
   readonly name: string;
   /** Its comments, a whole number from 0. */
   readonly comments: number;
-  /** The address of the root's view. */
-  readonly href: string;
+  /** The address of the root's view; absent in that view itself, where
+   *  the count is plain words. */
+  readonly href?: string;
   readonly following: boolean;
 }
 
@@ -47,7 +48,14 @@ function followingWord(w: Required<ThreadWords>): HTMLSpanElement {
   return word;
 }
 
-function commentsLink(state: RootState, w: Required<ThreadWords>): HTMLAnchorElement {
+function commentsCount(state: RootState, w: Required<ThreadWords>): HTMLElement {
+  if (state.href === undefined) {
+    const count = document.createElement("span");
+    count.className = "cp-meta";
+    count.dataset["part"] = "comments";
+    count.append(glyph("message-square"), w.comments(state.comments));
+    return count;
+  }
   const a = document.createElement("a");
   a.className = "cp-button";
   a.dataset["variant"] = "quiet";
@@ -129,8 +137,9 @@ function followButton(
 }
 
 /**
- * Writes the root's comment count and follow state in a `.cp-cluster` at
- * the end of the row's `[data-part="end"]`. A second call on the same row
+ * Writes the root's comment count, a link to its view or, with no `href`,
+ * a `.cp-meta`, and its follow state in a `.cp-cluster` at the end of the
+ * row's `[data-part="end"]`. A second call on the same row
  * rewrites that cluster and ends the first's wiring. `el` is the row or its
  * `li`.
  * @throws {TypeError} for a row with no end, and a RangeError for a count
@@ -153,7 +162,7 @@ export function enhanceRootRow(el: Element, state: RootState, options: RootOptio
     cluster.dataset["cpRoot"] = "";
     end.append(cluster);
   }
-  cluster.replaceChildren(commentsLink(state, w));
+  cluster.replaceChildren(commentsCount(state, w));
   if (state.following) {
     cluster.append(followingWord(w));
   } else if (options.follow !== undefined) {

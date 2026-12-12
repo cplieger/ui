@@ -131,6 +131,17 @@ describe("enhanceRootRow", () => {
     expect(a.getAttribute("aria-label")).toBe("3 comments on Feed scroll");
   });
 
+  it("writes the count as plain words in the root's own view, with no href", () => {
+    const row = rootRow();
+    const { href: _, ...here } = state(post);
+    enhanceRootRow(row, here, { signal: life.signal });
+    expect(link(row)).toBeNull();
+    const count = row.querySelector('[data-part="end"] [data-part="comments"]');
+    expect(count?.matches("span.cp-meta")).toBe(true);
+    expect(count?.querySelector('.cp-icon[data-cp-icon="message-square"]')).not.toBeNull();
+    expect(count?.textContent).toBe("3 comments");
+  });
+
   it("words a count of none and of one", () => {
     const row = rootRow();
     enhanceRootRow(row, state(post, { comments: 0 }), { signal: life.signal });
