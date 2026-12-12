@@ -1,0 +1,9 @@
+/**
+ * thread.ts — the parts of a thread of messages with comments, polls and
+ * status posts, on the base list's message rows.
+ * @module
+ */
+
+export { markReplaced, type ReplacedOptions } from "./replaced.js";
+export { enhanceRootRow, type RootOptions, type RootState } from "./root.js";
+export type { ThreadWords } from "./words.js";

@@ -76,6 +76,7 @@
     "./testing": "./src/testing/testing.ts",
     "./textarea": "./src/forms/textarea/textarea.ts",
     "./theme": "./src/core/theme/theme.ts",
+    "./thread": "./src/data/thread/thread.ts",
     "./toast": "./src/feedback/toast/toast.ts",
     "./toggle": "./src/buttons/toggle/toggle.ts",
     "./tokens": "./src/forms/tokens/tokens.ts",
