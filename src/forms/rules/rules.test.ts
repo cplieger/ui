@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { guardChanges } from "../form/form.js";
 import { enhanceRules, type RulesOptions } from "./rules.js";
 
 let life = new AbortController();
@@ -243,5 +244,78 @@ describe("the glyphs the stylesheet draws", () => {
     expect(glyph(q(added, "[data-remove-target]"))).toBe(remove);
     expect(glyph(q(added, "[data-add-target]"))).toMatch(/^url\(/);
     expect(glyph(q(added, "[data-add-target]"))).not.toBe(remove);
+  });
+});
+
+describe("enhanceRules in a guarded form", () => {
+  it("counts a removed rule, an added target and a changed picker as one unsaved change each time, and a discard puts them back", async () => {
+    const { box, list } = rules();
+    const form = document.createElement("form");
+    form.append(box);
+    document.body.append(form);
+    // A removable rule the page drew, one rule() does not make.
+    const french = document.createElement("li");
+    french.dataset["when"] = "when the audio is French";
+    const targets = document.createElement("span");
+    targets.dataset["part"] = "targets";
+    const t = document.createElement("span");
+    t.className = "cp-rule-target";
+    t.append(picker("German"));
+    targets.append(t);
+    french.append(targets);
+    list.append(french);
+    const changes = make(box);
+    const guard = guardChanges(form, { signal: life.signal });
+    const picks = (): string[][] =>
+      [...list.querySelectorAll(":scope > li")].map((r) =>
+        [...r.querySelectorAll("select")].map((s) => s.value),
+      );
+    expect(guard.count).toBe(0);
+    await userEvent.click(q<HTMLButtonElement>(french, "[data-remove-rule]"));
+    expect(guard.count).toBe(1);
+    expect(guard.changes()).toEqual([box]);
+    guard.discard();
+    await expect.poll(picks).toEqual([["English"], ["German"]]);
+    expect(guard.count).toBe(0);
+    expect(
+      q<HTMLButtonElement>(list.lastElementChild as Element, "[data-remove-rule]").getAttribute(
+        "aria-label",
+      ),
+    ).toBe("Remove the rule when the audio is French");
+    await userEvent.click(q<HTMLButtonElement>(list, "[data-add-target]"));
+    expect(guard.count).toBe(1);
+    await userEvent.selectOptions(
+      q<HTMLSelectElement>(list, ".cp-rule-target:last-child select"),
+      "German",
+    );
+    expect(guard.count).toBe(1);
+    guard.discard();
+    await expect.poll(picks).toEqual([["English"], ["German"]]);
+    expect(q<HTMLButtonElement>(list, "[data-remove-target]").hidden).toBe(true);
+    expect(guard.count).toBe(0);
+    expect(changes.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("takes the rules it holds as saved once the form is saved", async () => {
+    const { box, list, addRule } = rules();
+    const form = document.createElement("form");
+    form.append(box);
+    document.body.append(form);
+    make(box);
+    const guard = guardChanges(form, { signal: life.signal });
+    await userEvent.click(addRule);
+    expect(guard.count).toBe(1);
+    guard.saved();
+    expect(guard.count).toBe(0);
+    await userEvent.click(
+      q<HTMLButtonElement>(list.lastElementChild as Element, "[data-remove-rule]"),
+    );
+    expect(guard.count).toBe(1);
+    guard.discard();
+    await expect.poll(() => list.querySelectorAll(":scope > li").length).toBe(2);
+    expect((list.lastElementChild as HTMLElement).dataset["when"]).toBe(
+      "when the audio is Japanese",
+    );
+    expect(guard.count).toBe(0);
   });
 });

@@ -145,17 +145,21 @@
   }
 }
 
-/* The rows flipRows adds and leave() lets go of. */
-:where(.cp-list, .cp-stack, tbody) > [data-cp-added] {
+/* The rows flipRows adds and leave() lets go of, a row editor's rules,
+ * targets and pairs among them. */
+:where(.cp-list, .cp-stack, tbody, .cp-pairs, .cp-rules > ol, .cp-rules [data-part="targets"])
+  > [data-cp-added] {
   animation: cp-row-in var(--cp-dur-medium) var(--cp-ease-out);
 }
 
-:where(.cp-list, .cp-stack, tbody) > [data-cp-leaving] {
+:where(.cp-list, .cp-stack, tbody, .cp-pairs, .cp-rules > ol, .cp-rules [data-part="targets"])
+  > [data-cp-leaving] {
   animation: cp-row-out var(--cp-dur-exit) var(--cp-ease-in) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(.cp-list, .cp-stack, tbody) > [data-cp-added] {
+  :where(.cp-list, .cp-stack, tbody, .cp-pairs, .cp-rules > ol, .cp-rules [data-part="targets"])
+    > [data-cp-added] {
     animation-name: cp-fade-in;
   }
 }

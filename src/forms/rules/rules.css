@@ -66,14 +66,3 @@
     gap: var(--cp-space-2);
   }
 }
-
-/* A rule or a target the person adds fades in and settles 4px. */
-.cp-rules [data-cp-added] {
-  animation: cp-row-in 200ms var(--cp-ease-out);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-rules [data-cp-added] {
-    animation-name: cp-fade-in;
-  }
-}

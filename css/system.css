@@ -2671,17 +2671,21 @@
   }
 }
 
-/* The rows flipRows adds and leave() lets go of. */
-:where(.cp-list, .cp-stack, tbody) > [data-cp-added] {
+/* The rows flipRows adds and leave() lets go of, a row editor's rules,
+ * targets and pairs among them. */
+:where(.cp-list, .cp-stack, tbody, .cp-pairs, .cp-rules > ol, .cp-rules [data-part="targets"])
+  > [data-cp-added] {
   animation: cp-row-in var(--cp-dur-medium) var(--cp-ease-out);
 }
 
-:where(.cp-list, .cp-stack, tbody) > [data-cp-leaving] {
+:where(.cp-list, .cp-stack, tbody, .cp-pairs, .cp-rules > ol, .cp-rules [data-part="targets"])
+  > [data-cp-leaving] {
   animation: cp-row-out var(--cp-dur-exit) var(--cp-ease-in) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(.cp-list, .cp-stack, tbody) > [data-cp-added] {
+  :where(.cp-list, .cp-stack, tbody, .cp-pairs, .cp-rules > ol, .cp-rules [data-part="targets"])
+    > [data-cp-added] {
     animation-name: cp-fade-in;
   }
 }
@@ -5440,17 +5444,6 @@ textarea.cp-input {
   }
 }
 
-/* A rule or a target the person adds fades in and settles 4px. */
-.cp-rules [data-cp-added] {
-  animation: cp-row-in 200ms var(--cp-ease-out);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-rules [data-cp-added] {
-    animation-name: cp-fade-in;
-  }
-}
-
 /* Pairs of fields, such as path mappings: each row the first field, an
  * arrow, the second field and the row's remove, each field with its own
  * error under it. Under 40rem the fields stack and the arrow goes. */
@@ -5476,10 +5469,6 @@ textarea.cp-input {
   color: var(--cp-ink-muted);
 }
 
-.cp-pairs > li[data-cp-added] {
-  animation: cp-row-in 200ms var(--cp-ease-out);
-}
-
 @media (width < 40rem) {
   .cp-pairs > li {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -5495,12 +5484,6 @@ textarea.cp-input {
 
   .cp-pairs > li > .cp-button {
     grid-area: 1 / 2;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-pairs > li[data-cp-added] {
-    animation-name: cp-fade-in;
   }
 }
 
