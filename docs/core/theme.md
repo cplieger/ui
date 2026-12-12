@@ -56,7 +56,7 @@ webbundle writes two `<meta name="theme-color">` elements into the head of every
 
 Before the first repaint, each meta's `content` is copied into `data-cp-colour`, and every repaint reads that record. A second `applyTheme`, a controller after the prepaint script, or a later document of the page therefore starts from the build's colours, and a `content` changed after the first repaint is put back on the next.
 
-- The prepaint script must come after webbundle's head block, which is where webbundle places it. Loaded before the metas, it repaints nothing until the controller first applies.
+- The prepaint script must come after webbundle's head block. webbundle writes the block right after `<meta charset>`, so a prepaint script anywhere after `<meta charset>` follows it. Loaded before the metas, it repaints nothing until the controller first applies.
 - A page without exactly the two metas, such as a test page, the gallery or a page built another way, is left alone: a missing meta, a third `theme-color` meta or a `media` that differs by one character means no meta is written.
 - Under `prefers-contrast: more` the header takes darker lightnesses, while webbundle's head block carries one colour per theme, so the bar shows the normal-contrast colour beside a darker header. This is a known limit: `theme-color` paints the browser's own chrome, which WCAG 2.2's contrast criteria do not cover, and the header beside it meets contrast.
 

@@ -42,7 +42,7 @@ The insets are physical sides: `--cp-safe-left` is the left edge in a right-to-l
 - A modal sheet pads the side and the foot it meets; under 40rem every modal dialog pads both sides and its foot.
 - The status line's foot clears `--cp-safe-bottom`, except over the bottom bar, whose height already holds it.
 
-An app's own element fixed to a side of the window spends the same tokens, never `env()`:
+An app's own element fixed to the left, right or bottom of the window spends the same tokens for those sides, never `env()`:
 
 ```css
 .app-dock {
