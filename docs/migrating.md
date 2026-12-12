@@ -6,7 +6,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 ## The theme repaints the browser's bar, and the frame clears a notch
 
-webbundle's next dev tag, the brand block's, writes the head block into every shell: two `theme-color` metas, one per colour scheme, and a viewport meta with `viewport-fit=cover`. These steps fit an app to that head block. A page without webbundle's two metas, such as a page built another way, needs only the safe-area step.
+webbundle `v1.0.0-dev.45` writes the head block into every shell: two `theme-color` metas, one per colour scheme, and a viewport meta with `viewport-fit=cover`. These steps fit an app to that head block. A page without webbundle's two metas, such as a page built another way, needs only the safe-area step.
 
 ### `applyTheme` writes the `theme-color` metas
 
@@ -23,7 +23,7 @@ webbundle's next dev tag, the brand block's, writes the head block into every sh
 - **Before and now.** An app on webbundle had no way to get its header and page colours as hex from ui, so it wrote them by hand or read ui's CSS with its own code. ui now ships the `cp-shell-colours` command, which computes them from the app's seeds file with the same maths that draws the CSS. Add `cp-shell-colours <seeds.css> <theme-color.gen.json>` to the app's `system:sync` script, commit the file it writes, run `cp-shell-colours --check <seeds.css> <theme-color.gen.json>` in CI, and decode the file into `webbundle.Config.ThemeColor` in the bundle program. [The shell colours outside CSS](design-colour.md#the-shell-colours-outside-css) gives the seeds rules and the exit codes, and [App conventions](app-conventions.md#shell-colours) the lines.
 - **Why.** The colours depend on the app's own brand and neutral seeds, which ui's own build never sees, and a second copy of the colour maths drifts from ui's CSS on every ladder change.
 - **Search for.** In Go, a bundle program that computes or hard-codes the theme colours, such as marotte's `cmd/bundle/themecolor.go`, and its tests; delete them. In TypeScript and JavaScript, a build define that carries a theme colour, such as marotte's `__THEME_COLOR_DARK__` and `__THEME_COLOR_LIGHT__`. The app's seeds: every `--cp-brand-*`, `--cp-accent-*` and `--cp-neutral-*` declaration goes in the one seeds file, directly under `:root`, which the command refuses otherwise with the file and line.
-- **Left alone.** From webbundle's next dev tag, the brand block's, a build whose `Config.ThemeColor` holds a value that is not `#rrggbb` fails, naming the field. Without `--check` in CI, a seed changed without a sync leaves the bar a colour off the header.
+- **Left alone.** From webbundle `v1.0.0-dev.45`, a build whose `Config.ThemeColor` holds a value that is not `#rrggbb` fails, naming the field. Without `--check` in CI, a seed changed without a sync leaves the bar a colour off the header.
 - **Apps affected.** Every app on webbundle. None builds with webbundle yet; marotte deletes `cmd/bundle/themecolor.go` when it moves.
 - **Check.** `cp-shell-colours --check` exits 0 in CI, and the browser's bar under Light and Dark matches the header beside it.
 - **Page templates.** None changed.
