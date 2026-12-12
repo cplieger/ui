@@ -38,9 +38,9 @@ const active = enhanceActiveFilters(row, {
 });
 ```
 
-- A press on a chip's Remove ends its filter, and focus moves to the next chip, or to Clear filters while a filter is left, or to `rest` once none is. `rest` is the count by default, which then takes `tabindex="-1"`. Clear filters ends them all and sends focus to `rest`.
+- A press on a chip's Remove, or Backspace or Delete while it has focus, ends its filter, and focus moves to the next chip, or to Clear filters while a filter is left, or to `rest` once none is. `rest` is the count by default, which then takes `tabindex="-1"`. Clear filters ends them all and sends focus to `rest`.
 - Clear filters shows only while a filter is on.
-- `onChange(values)` runs after each press with the `data-value` of each filter left, in order. The app applies them, such as by writing the URL, and the row keeps no filters of its own.
+- `onChange(values)` runs after each filter ended this way with the `data-value` of each filter left, in order. The app applies them, such as by writing the URL, and the row keeps no filters of its own.
 - `setCount(text)` writes the count at once and announces it politely once it has stayed the same for `settle` ms, 500 by default, so removing three filters in a row is one announcement. A count that reads as the last one announced is not said again.
 - `sync()` names the Remove buttons and shows or hides Clear filters after the app adds or replaces chips, and `values` reads the filters in force.
 - A Remove button with an `aria-label` keeps it. Otherwise it is named "Remove Kind: TV", and `words.remove(filter)` gives that name in another language.

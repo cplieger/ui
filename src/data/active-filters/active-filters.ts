@@ -1,14 +1,15 @@
 /**
  * active-filters.ts — `enhanceActiveFilters()` runs a `.cp-active-filters`
  * row of `.cp-token` chips and its Clear filters. The app owns the filters
- * and the count. A removed filter moves focus to the next chip, and the count
- * written through `setCount()` is announced once it stops changing.
+ * and the count. A press, Backspace or Delete on a chip's Remove ends its
+ * filter and moves focus to the next chip, and the count written through
+ * `setCount()` is announced once it stops changing.
  * @module
  */
 
 import { announce } from "../../feedback/announce/announce.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
-import { dressGlyph } from "../../foundations/icons/glyph.js";
+import { chipsOf, dressRemove, removeChip, removesChip } from "../../forms/tokens/chip.js";
 
 /** The words the row writes, each given the filter's words. */
 export interface ActiveFiltersWords {
@@ -45,8 +46,6 @@ export interface ActiveFilters {
   sync(): void;
 }
 
-const LEAVING = "data-cp-leaving";
-
 /**
  * `row` holds a `.cp-token` for each filter, with its `data-value`, its
  * words in a `<span>` and a Remove `<button>`, then a `data-filters-clear`
@@ -64,22 +63,12 @@ export function enhanceActiveFilters(
     count.tabIndex = -1;
   }
   const clearButton = row.querySelector<HTMLButtonElement>("[data-filters-clear]");
-  const chips = (): HTMLElement[] =>
-    [...row.querySelectorAll<HTMLElement>(":scope > .cp-token")].filter(
-      (c) => !c.hasAttribute(LEAVING),
-    );
+  const chips = (): HTMLElement[] => chipsOf(row);
   const values = (): string[] => chips().map((c) => c.dataset["value"] ?? "");
 
   const sync = (): void => {
     for (const chip of chips()) {
-      const button = chip.querySelector("button");
-      if (button !== null) {
-        button.type = "button";
-        dressGlyph(button, "x");
-        if (!button.hasAttribute("aria-label")) {
-          button.setAttribute("aria-label", removeWords(chip.textContent.trim()));
-        }
-      }
+      dressRemove(chip, removeWords(chip.textContent.trim()));
     }
     if (clearButton !== null) {
       clearButton.hidden = chips().length === 0;
@@ -102,12 +91,19 @@ export function enhanceActiveFilters(
     }, settle);
   };
 
-  const leave = (chip: HTMLElement): void => {
-    chip.setAttribute(LEAVING, "");
-    const gone = (): void => {
-      chip.remove();
-    };
-    void Promise.all(chip.getAnimations({ subtree: true }).map((a) => a.finished)).then(gone, gone);
+  /** The chip in force whose Remove `target` is in, if any. */
+  const chipOf = (target: EventTarget | null): HTMLElement | undefined => {
+    const chip =
+      target instanceof Element ? target.closest(".cp-token > button")?.parentElement : null;
+    return chips().find((c) => c === chip);
+  };
+  const end = (chip: HTMLElement): void => {
+    const all = chips();
+    const next = all[all.indexOf(chip) + 1]?.querySelector("button");
+    removeChip(chip);
+    sync();
+    (next ?? (all.length > 1 ? clearButton : null) ?? rest).focus();
+    onChange?.(values());
   };
 
   const controller: ActiveFilters = {
@@ -126,25 +122,27 @@ export function enhanceActiveFilters(
     "click",
     (e) => {
       const t = e.target instanceof Element ? e.target : null;
-      const chip = t?.closest(".cp-token > button")?.parentElement;
-      if (
-        chip instanceof HTMLElement &&
-        chip.parentElement === row &&
-        !chip.hasAttribute(LEAVING)
-      ) {
-        const all = chips();
-        const next = all[all.indexOf(chip) + 1]?.querySelector("button");
-        leave(chip);
-        sync();
-        (next ?? (all.length > 1 ? clearButton : null) ?? rest).focus();
-        onChange?.(values());
+      const chip = chipOf(t);
+      if (chip !== undefined) {
+        end(chip);
       } else if (clearButton !== null && t?.closest("[data-filters-clear]") === clearButton) {
         for (const c of chips()) {
-          leave(c);
+          removeChip(c);
         }
         sync();
         rest.focus();
         onChange?.([]);
+      }
+    },
+    until(signal),
+  );
+  row.addEventListener(
+    "keydown",
+    (e) => {
+      const chip = chipOf(e.target);
+      if (chip !== undefined && removesChip(e)) {
+        e.preventDefault();
+        end(chip);
       }
     },
     until(signal),
