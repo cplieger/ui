@@ -452,7 +452,11 @@ A route change sets `<title>` to the screen's name ([Navigation and the URL](des
 
 Level A. Adopted, partly met, owed by `navigation/tabs` and `data/keyed-list`. Met by ui. [Understanding 2.4.3](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
 
-Focus follows the DOM. A modal dialog returns focus to its opener. A route change focuses the new screen's `h1`. A repaint that hides the focused control, such as a save bar's Discard once nothing waits, moves focus to the first field that held a change, never to the page. An item whose Retry leaves takes focus itself, so focus never falls to the page. A toast that leaves while it holds focus hands focus to the next toast's button, else back to the control focused before. The header status panel stays open over Stop's question, and focus comes back to Stop at either answer, or to the next row's control when its row left meanwhile. A tab panel that holds no control is not a Tab stop, so Tab from its tab passes its words. In a long list that draws only the rows in view, a Tab from a row scrolled out of view skips the rows between it and the view. [Where ui falls short](#where-ui-falls-short) has both.
+Focus follows the DOM. A modal dialog returns focus to its opener. A route change focuses the new screen's `h1`.
+
+A repaint that hides the focused control, such as a save bar's Discard once nothing waits, moves focus to the first field that held a change, never to the page. An item whose Retry leaves takes focus itself, so focus never falls to the page. A toast that leaves while it holds focus hands focus to the next toast's button, else back to the control focused before. The header status panel stays open over Stop's question, and focus comes back to Stop at either answer, or to the next row's control when its row left meanwhile.
+
+A tab panel that holds no control is not a Tab stop, so Tab from its tab passes its words. In a long list that draws only the rows in view, a Tab from a row scrolled out of view skips the rows between it and the view. [Where ui falls short](#where-ui-falls-short) has both.
 
 - axe: `tabindex`.
 - Unit: Stop's question over the open panel and focus back on Stop at either answer, src/navigation/header-status/header-status.test.ts.
@@ -1992,7 +1996,9 @@ axe cannot judge everything, so each element is also checked by hand against thi
 
 ### Screen reader checks
 
-No screen reader runs in CI or on the machine that builds ui, so no test hears what a reader says. What runs on every pull request is what a reader reads. The browser tests in `src/` assert each element's role, name, description and states, such as `aria-expanded`, `aria-pressed`, `aria-invalid` and a live region's words, in Chromium, Firefox and WebKit. `src/system/system-css.test.ts` also reads Chromium's own accessibility tree for a figure link and button. The [checks by hand](#checks-by-hand) read each engine's platform tree and its events through AT-SPI on Linux. Both show that a reader gets the right tree and events, never what it speaks.
+No screen reader runs in CI or on the machine that builds ui, so no test hears what a reader says. What runs on every pull request is what a reader reads. The browser tests in `src/` assert each element's role, name, description and states, such as `aria-expanded`, `aria-pressed`, `aria-invalid` and a live region's words, in Chromium, Firefox and WebKit.
+
+`src/system/system-css.test.ts` also reads Chromium's own accessibility tree for a figure link and button. The [checks by hand](#checks-by-hand) read each engine's platform tree and its events through AT-SPI on Linux. Both show that a reader gets the right tree and events, never what it speaks.
 
 The flows below depend on what is spoken, so only the owner can check them, by ear, with the reader and browser each row names. A flow passes when the reader says what its row expects, once. A flow that fails becomes an item of [Where ui falls short](#where-ui-falls-short).
 
