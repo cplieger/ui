@@ -102,9 +102,10 @@ export function resolved(colour: string): string {
   return getComputedStyle(el).color;
 }
 
-// The rendered sRGB of an opaque CSS colour, read back through a canvas pixel;
-// a transparent one (an unresolved token) throws instead of reading as black.
-function rgb(colour: string): [number, number, number] {
+/** The rendered sRGB of an opaque CSS colour, read back through a canvas
+ *  pixel; a transparent one (an unresolved token) throws instead of reading
+ *  as black. */
+export function rgb(colour: string): [number, number, number] {
   const ctx = new OffscreenCanvas(1, 1).getContext("2d");
   if (ctx === null) {
     throw new Error("no 2d context");
