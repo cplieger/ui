@@ -8425,6 +8425,23 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
+/* An event among messages, such as a task taken: one short line between
+ * the cards, in no card of its own, its words at the card's inset. */
+.cp-list-row[data-variant="event"] {
+  align-items: center;
+  min-block-size: 0;
+  padding-block: var(--cp-space-1);
+  background: transparent;
+  color: var(--cp-ink-muted);
+  font-size: var(--cp-text-xs);
+}
+
+@media (forced-colors: active) {
+  .cp-list-row[data-variant="event"]:not(:focus-visible) {
+    outline: none;
+  }
+}
+
 /* The lead takes its list's size, in a table's title cell too. */
 .cp-list-row > .cp-cover {
   flex: none;

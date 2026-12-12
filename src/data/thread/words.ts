@@ -28,6 +28,8 @@ export interface ThreadWords {
    *  undefined when the re-read says not followed. Default "Could not
    *  follow Feed scroll. Try again." */
   readonly followFailed?: string | ((reason: unknown, name: string) => string);
+  /** A status post whose code the app's table lacks. Default "Updated". */
+  readonly otherEvent?: string;
 }
 
 import { safely } from "../../core/safely/safely.js";
@@ -46,6 +48,7 @@ const DEFAULTS: Required<ThreadWords> = {
   following: "Following",
   followed: (name) => `Following ${name}`,
   followFailed: failed,
+  otherEvent: "Updated",
 };
 
 /** `words` over the defaults, key by key. */

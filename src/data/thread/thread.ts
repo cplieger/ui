@@ -4,6 +4,13 @@
  * @module
  */
 
+export {
+  eventRow,
+  type EventRowOptions,
+  type EventWord,
+  type EventWords,
+  type ThreadEvent,
+} from "./event.js";
 export { markReplaced, type ReplacedOptions } from "./replaced.js";
 export { enhanceRootRow, type RootOptions, type RootState } from "./root.js";
 export type { ThreadWords } from "./words.js";
