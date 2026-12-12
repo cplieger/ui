@@ -1,5 +1,5 @@
 /* A table wider than its box scrolls inside this region; while it overflows
- * the renderer makes the region a named tab stop. */
+ * enhanceScrollRegion makes the region a named tab stop. */
 .cp-table-scroll {
   inline-size: fit-content;
   max-inline-size: 100%;

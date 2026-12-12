@@ -33,7 +33,7 @@ events.addEventListener("done", () => stream.end());
 | `images` | `"link"` | `"link"` renders an image as a link to its source. `"load"` renders an `img`. |
 | `hooks` | none | The app's own elements, as [Hooks](#hooks) describes. |
 | `maxBytes` | 1 MiB | The text read, in UTF-8 bytes, across every write of a stream. Past it the text is cut at a code point, and one line at the cut says so. |
-| `signal` | none | Aborting it lets go of the overflow observers. In a stream it also drops its queue, runs no further hook and ignores a later write. |
+| `signal` | none | Aborting it ends the watch on each code block's `pre` and table region, which then carry no tab stop. In a stream it also drops its queue, runs no further hook and ignores a later write. |
 | `highlight` | on | `false` leaves code blocks uncoloured. |
 | `headingLevel` | `1` | The element `#` renders as, 1 to 6. Deeper headings shift by the same amount and stop at `h6`, so text inside a page's own `h3` can start at `h4`. |
 
@@ -72,12 +72,12 @@ Raw HTML in the text is shown as text, with two exceptions: `<br>`, `<br/>` and 
 - The fence's language is the first word of its info string, kept only if it matches `[A-Za-z0-9_+.#-]{1,32}`. The label is the language's name, such as "TypeScript" for `ts`, or the tag as written when the highlighter does not know it. A fence with no tag is coloured and labelled by [`detectLanguage`](highlight.md#detection), and stays plain when detection is unsure.
 - Copy is [copy](../forms/copy.md) on the block's code. Its hint is inside the block, so a hook that replaces the block takes it too.
 - Add an app's buttons to `[data-part="actions"]`, each a `.cp-button` with `data-variant="quiet"` and `data-size="sm"`, from the `code` hook.
-- Long lines scroll instead of wrapping, since a wrapped command reads as two. The `pre` takes a tab stop only while it overflows.
+- Long lines scroll instead of wrapping, since a wrapped command reads as two. While they overflow, the `pre` carries `role="region"`, `aria-label="Code"` and `tabindex="0"`, as the table region does.
 - Written by hand with no bar, the block is its `pre` alone, as on a page that runs no script and so has no Copy: one click selects the whole code, so the platform's copy takes all of it. Give that `pre` `tabindex="0"`, since no script adds the tab stop when it overflows.
 
 ### The table region
 
-A table sits in a `div.cp-table-scroll` that scrolls it inside its own box. While the table overflows, the region carries `role="region"`, `aria-label="Table"` and `tabindex="0"`, since Safari makes no scroller focusable on its own. All three come off when the table fits.
+A table sits in a `div.cp-table-scroll` that scrolls it inside its own box. While the table overflows, the region carries `role="region"`, `aria-label="Table"` and `tabindex="0"`, since Safari makes no scroller focusable on its own. All three come off when the table fits and focus is off the region. This is [table](../data/table.md#scroll-panel)'s `enhanceScrollRegion`, the watch every scroller in the library takes; a page that writes a `.cp-table-scroll` round its own table calls `enhanceScrollRegion(region)` from `@cplieger/ui/table` for the same stop.
 
 ## Safety
 
