@@ -85,7 +85,8 @@
   gap: var(--cp-space-1) var(--cp-space-4);
   min-block-size: 1.875rem;
   padding: var(--cp-space-1) max(var(--cp-page-gutter), var(--cp-safe-right))
-    max(var(--cp-space-1), var(--cp-safe-bottom)) max(var(--cp-page-gutter), var(--cp-safe-left));
+    max(var(--cp-space-1), var(--cp-status-foot, var(--cp-safe-bottom)))
+    max(var(--cp-page-gutter), var(--cp-safe-left));
   font-size: var(--cp-text-xs);
   color: var(--cp-ink-muted);
   background: var(--cp-surface-raised);

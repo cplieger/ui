@@ -100,13 +100,14 @@
     color: var(--cp-ink-muted);
   }
 
+  /* --cp-nav-inset already holds the bottom inset under the bar, so the
+   * status line's foot drops it. Set here, a :has() on its subject restyles
+   * this element alone, where one left of `> .cp-status` would restyle the
+   * frame's children on every write (has.node.test.ts). */
   .cp-app:has(> .cp-header > .cp-nav) {
-    padding-block-end: var(--cp-nav-inset);
-  }
+    --cp-status-foot: 0px;
 
-  /* --cp-nav-inset already holds the bottom inset under the bar. */
-  .cp-app:has(> .cp-header > .cp-nav) > .cp-status {
-    padding-block-end: var(--cp-space-1);
+    padding-block-end: var(--cp-nav-inset);
   }
 
   .cp-header > .cp-nav > .cp-nav-item {
