@@ -214,6 +214,8 @@ describe("the docs' examples", () => {
     expect(broken).toEqual([]);
   });
 
+  // theme's localStorage key and the shell colours command, which are no class.
+  const NOT_CLASSES = new Set(["cp-theme", "cp-shell-colours"]);
   it("name only the cp- classes css/system.css draws", async () => {
     const drawn = new Set(
       (await readFile(join(ROOT, "css/system.css"), "utf8")).match(
@@ -237,7 +239,7 @@ describe("the docs' examples", () => {
             /(?<![-\w$])cp-[a-z0-9]+(?:-[a-z0-9]+)*(?![-\w$])/g;
       return [...b.code.matchAll(pattern)]
         .map((m): [string, number] => [m[0], m.index])
-        .filter(([c]) => c !== "cp-theme"); // theme's localStorage key, not a class
+        .filter(([c]) => !NOT_CLASSES.has(c));
     };
     const missing = all.flatMap((b) =>
       named(b)

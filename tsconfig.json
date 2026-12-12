@@ -27,6 +27,7 @@
   "include": ["src/**/*.ts", "src/**/*.js"],
   "exclude": [
     "src/**/*.test.ts",
+    "src/foundations/colour/shell-colours.cli.ts",
     "src/testing/test-helpers/**",
     "src/foundations/icons/test-helpers/**"
   ]

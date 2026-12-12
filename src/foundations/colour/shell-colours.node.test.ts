@@ -1,7 +1,8 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { headerFailures, ladderFailures } from "./contrast.js";
 import {
@@ -12,6 +13,7 @@ import {
   type Seeds,
   shellColours,
 } from "./shell-colours.js";
+import { main } from "./shell-colours.cli.js";
 
 // ui's default seeds' colours, the values webbundle's ThemeColor takes for an
 // app that sets none of its own.
@@ -187,6 +189,163 @@ describe("envelopeFailures", () => {
   it("refuses a neutral chroma outside the ladder's envelope in ladderFailures' words", () => {
     const words = ladderFailures("neutral", 260, 0.3);
     expect(words.length).toBeGreaterThan(0);
-    expect(envelopeFailures({ ...DEFAULT_SEEDS, neutralC: 0.3 })).toEqual(words);
+    expect(envelopeFailures({ ...DEFAULT_SEEDS, neutralC: 0.3 })).toEqual(
+      words.map((w) => `neutral ${w}`),
+    );
+  });
+});
+
+// The file an app commits: two-space indented, one line a theme, a final newline.
+const WRITTEN =
+  '{\n  "light": { "shell": "#3672bb", "page": "#f5f7fa" },\n  "dark": { "shell": "#113866", "page": "#111316" }\n}\n';
+const stale = (file: string) => `${file} is stale: run npm run system:sync\n`;
+const MiB = 1024 * 1024;
+
+describe("cp-shell-colours", () => {
+  let dir = "";
+  let seeds = "";
+  let out = "";
+  let err = "";
+  const io = {
+    stderr: {
+      write: (s: string) => {
+        err += s;
+        return true;
+      },
+    },
+  };
+  const run = (...argv: string[]) => main(argv, io);
+  // A failure is reported, never thrown: no stack reaches the terminal.
+  const noStack = () => {
+    expect(err).not.toMatch(/\n\s+at /);
+  };
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "cp-shell-colours-"));
+    seeds = join(dir, "seeds.css");
+    out = join(dir, "theme-color.gen.json");
+    err = "";
+    await writeFile(seeds, "");
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("writes the golden file for ui's default seeds and exits 0", async () => {
+    expect(await run(seeds, out)).toBe(0);
+    expect(await readFile(out, "utf8")).toBe(WRITTEN);
+    expect(err).toBe("");
+  });
+
+  it("writes the app's seeds' colours", async () => {
+    await writeFile(seeds, ":root {\n  --cp-brand-h: 29;\n  --cp-brand-c: 0.15;\n}\n");
+    expect(await run(seeds, out)).toBe(0);
+    const want = shellColours({ ...DEFAULT_SEEDS, brandH: 29, brandC: 0.15 });
+    expect(JSON.parse(await readFile(out, "utf8"))).toEqual(want);
+  });
+
+  it("replaces the file through a renamed temporary file, leaving none behind", async () => {
+    await writeFile(out, "old");
+    expect(await run(seeds, out)).toBe(0);
+    expect(await readFile(out, "utf8")).toBe(WRITTEN);
+    expect((await readdir(dir)).toSorted()).toEqual(["seeds.css", "theme-color.gen.json"]);
+  });
+
+  it("--check exits 0 on the current file and writes nothing", async () => {
+    await writeFile(out, WRITTEN);
+    expect(await run("--check", seeds, out)).toBe(0);
+    expect(err).toBe("");
+    expect((await readdir(dir)).toSorted()).toEqual(["seeds.css", "theme-color.gen.json"]);
+  });
+
+  it("--check exits 1 on a missing file and writes none", async () => {
+    expect(await run("--check", seeds, out)).toBe(1);
+    expect(err).toBe(stale(out));
+    expect(await readdir(dir)).toEqual(["seeds.css"]);
+  });
+
+  it.each([
+    ["an edited file", WRITTEN.replace("#3672bb", "#3672bc")],
+    ["a file without its final newline", WRITTEN.trimEnd()],
+    ["a file the seeds no longer give", WRITTEN.replace("#3672bb", "#c0392b")],
+  ])("--check exits 1 on %s and leaves it", async (_, text) => {
+    await writeFile(out, text);
+    expect(await run("--check", seeds, out)).toBe(1);
+    expect(err).toBe(stale(out));
+    expect(await readFile(out, "utf8")).toBe(text);
+  });
+
+  it("--check exits 1 when the seeds changed since the file was written", async () => {
+    expect(await run(seeds, out)).toBe(0);
+    await writeFile(seeds, ":root { --cp-accent-h: 140 }");
+    expect(await run("--check", seeds, out)).toBe(1);
+  });
+
+  it.each([
+    [[]],
+    [["a.css"]],
+    [["a.css", "b.json", "c"]],
+    [["--check", "a.css"]],
+    [["--force", "a.css", "b.json"]],
+    [["a.css", "--check", "b.json"]],
+  ])("exits 2 with the usage on %j", async (argv) => {
+    expect(await run(...argv)).toBe(2);
+    expect(err).toBe("usage: cp-shell-colours [--check] <seeds.css> <out.json>\n");
+  });
+
+  it.each([[[]], [["--check"]]])(
+    "exits 2 naming a seeds file it cannot read, with %j",
+    async (flags) => {
+      await rm(seeds);
+      expect(await run(...flags, seeds, out)).toBe(2);
+      expect(err).toContain(`cannot read ${seeds}`);
+      noStack();
+      expect(await readdir(dir)).toEqual([]);
+    },
+  );
+
+  it("reads a seeds file of 1 MiB and refuses one a byte longer", async () => {
+    await writeFile(seeds, `:root { --cp-brand-h: 29 }${" ".repeat(MiB - 26)}`);
+    expect(await run(seeds, out)).toBe(0);
+    await writeFile(seeds, " ".repeat(MiB + 1));
+    expect(await run(seeds, out)).toBe(2);
+    expect(err).toBe(`${seeds} is over 1 MiB\n`);
+    noStack();
+  });
+
+  it("exits 2 with the file, the line and the declaration of a seed it refuses", async () => {
+    await writeFile(out, WRITTEN);
+    await writeFile(seeds, ":root {}\n.cp {\n  --cp-brand-h: 29;\n}\n");
+    expect(await run(seeds, out)).toBe(2);
+    expect(err).toMatch(new RegExp(`^${seeds}:3: --cp-brand-h: 29 is under \\.cp`));
+    noStack();
+    expect(await readFile(out, "utf8")).toBe(WRITTEN);
+    expect(await run("--check", seeds, out)).toBe(2);
+  });
+
+  it("exits 2 with the envelope's words and writes nothing for a brand chroma of 0.4", async () => {
+    await writeFile(seeds, ":root { --cp-brand-c: 0.4 }");
+    expect(await run(seeds, out)).toBe(2);
+    const words = envelopeFailures({ ...DEFAULT_SEEDS, brandC: 0.4 });
+    expect(err).toBe(
+      `${seeds}: the seeds draw colours outside ui's envelope:\n${words.map((w) => `  ${w}\n`).join("")}`,
+    );
+    noStack();
+    expect(await readdir(dir)).toEqual(["seeds.css"]);
+  });
+
+  it("exits 2 naming a file it cannot write", async () => {
+    const into = join(dir, "missing", "theme-color.gen.json");
+    expect(await run(seeds, into)).toBe(2);
+    expect(err).toContain(`cannot write ${into}`);
+    noStack();
+  });
+
+  it("exits 2 naming a file --check cannot read", async () => {
+    await mkdir(out);
+    expect(await run("--check", seeds, out)).toBe(2);
+    expect(err).toContain(`cannot read ${out}`);
+    noStack();
   });
 });

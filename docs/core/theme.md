@@ -46,7 +46,7 @@ Where the page allows an inline script, `themeInitSnippet` gives the same as a s
 
 ## The theme-color metas
 
-webbundle writes two `<meta name="theme-color">` elements into the head of every page it builds, one with `media="(prefers-color-scheme: light)"` and one with `media="(prefers-color-scheme: dark)"`, each carrying that theme's header colour. The browser paints its own bar, a phone's status bar or an installed app's title bar, in the colour of the meta whose media matches the OS. `applyTheme`, every apply of a controller and the snippet repaint these metas so the bar shows the theme the page shows:
+webbundle writes two `<meta name="theme-color">` elements into the head of every page it builds, one with `media="(prefers-color-scheme: light)"` and one with `media="(prefers-color-scheme: dark)"`, each carrying that theme's header colour, which the app computes from its seeds with [`cp-shell-colours`](../design-colour.md#the-shell-colours-outside-css). The browser paints its own bar, a phone's status bar or an installed app's title bar, in the colour of the meta whose media matches the OS. `applyTheme`, every apply of a controller and the snippet repaint these metas so the bar shows the theme the page shows:
 
 | Choice | Light meta's `content` | Dark meta's `content` |
 | --- | --- | --- |

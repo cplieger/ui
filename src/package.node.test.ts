@@ -212,6 +212,21 @@ describe("the published package", () => {
     expect(Number(stdout)).toBeGreaterThan(0);
   });
 
+  // From node_modules, as an app's system:sync runs it.
+  it("runs cp-shell-colours from the installed package", async () => {
+    await writeFile(join(app, "seeds.css"), "");
+    const out = await run(
+      join(app, "node_modules", ".bin", "cp-shell-colours"),
+      ["seeds.css", "theme-color.gen.json"],
+      { cwd: app },
+    );
+    expect(out).toEqual({ stdout: "", stderr: "" });
+    expect(JSON.parse(await readFile(join(app, "theme-color.gen.json"), "utf8"))).toEqual({
+      light: { shell: "#3672bb", page: "#f5f7fa" },
+      dark: { shell: "#113866", page: "#111316" },
+    });
+  });
+
   it(
     "type-checks every module subpath and a live menu and toast under an app's compiler options",
     async () => {

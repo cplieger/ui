@@ -45,6 +45,16 @@ A person's own display name, passkeys and sessions are on `/account`, never in S
 
 The theme choice is stored under one key that ui names, `cp-theme`, in `localStorage`, so each browser keeps one choice for each origin, and apps served from one origin share it. No app chooses the key or stores the theme anywhere else. [theme](core/theme.md) reads and writes it. An app that stored the theme under a key of its own copies that choice to `cp-theme` once, as [Upgrading](migrating.md#copying-a-choice-stored-under-the-old-key) shows.
 
+## Shell colours
+
+An app whose pages webbundle builds keeps its seeds in one file, such as `web/src/seeds.css`, and runs `cp-shell-colours` from its own `system:sync` script, so a seed change rewrites the colours the browser's bar takes ([The shell colours outside CSS](design-colour.md#the-shell-colours-outside-css)):
+
+```json
+"scripts": { "system:sync": "cp-shell-colours web/src/seeds.css web/theme-color.gen.json" }
+```
+
+The app commits `web/theme-color.gen.json` and decodes it into webbundle's `ThemeColor` in its bundle program. Its CI runs `cp-shell-colours --check web/src/seeds.css web/theme-color.gen.json` beside its other staleness checks, so a seed changed without the sync fails the build.
+
 ## Words
 
 An app changes the words of ui's controls only through the inputs ui documents for them. No app rewrites, in its own markup or script, the words ui writes into a control.

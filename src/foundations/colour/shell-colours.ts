@@ -207,12 +207,13 @@ function newlines(s: string): number {
 }
 
 /** What leaves sRGB or under its contrast floor in the header and the neutral
- *  ladder the seeds draw, in contrast.ts's words; empty when the seeds are
- *  inside the envelope the hex is exact for. */
+ *  ladder the seeds draw, in contrast.ts's words, each ladder line led by
+ *  "neutral"; empty when the seeds are inside the envelope the hex is exact
+ *  for. */
 export function envelopeFailures(seeds: Seeds): string[] {
   return [
     ...headerFailures(seeds.brandH, seeds.brandC),
-    ...ladderFailures("neutral", seeds.neutralH, seeds.neutralC),
+    ...ladderFailures("neutral", seeds.neutralH, seeds.neutralC).map((f) => `neutral ${f}`),
   ];
 }
 

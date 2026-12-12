@@ -92,13 +92,16 @@
     "./css/system": "./css/system.css",
     "./templates/*": "./templates/*"
   },
+  "bin": {
+    "cp-shell-colours": "./bin/cp-shell-colours.js"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p gallery/tsconfig.json && tsc -p scripts/tsconfig.json",
     "typecheck:tests": "tsc -p tsconfig.test.json",
     "icons:sync": "node scripts/sync-icons.mjs",
     "frames:sync": "vitest --run --project node src/data/frame/frame.node.test.ts",
     "cases:sync": "vitest --run --project node src/data/keyed-list/reconcile-cases.node.test.ts",
-    "system:sync": "vitest --run --project node src/system/system-css.node.test.ts",
+    "system:sync": "vitest --run --project node src/system/system-css.node.test.ts src/foundations/colour/shell-colours.bin.node.test.ts",
     "testing:sync": "vitest --run --project node src/testing/lists.node.test.ts",
     "system:screens": "vitest --run --project node src/system/system-screens.node.test.ts",
     "gallery": "node gallery/build.ts",
@@ -157,6 +160,7 @@
     "minimatch": "^11.0.1"
   },
   "files": [
+    "bin/",
     "src/",
     "css/",
     "icons/",
