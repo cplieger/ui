@@ -1066,6 +1066,14 @@ describe("css/system.css", () => {
     expect(css.match(/cursor\s*:\s*(?:[^;}]*url\(|none\b)[^;}]*/g) ?? []).toEqual([]);
   });
 
+  it("paints the harmony fill of an avatar and a cover in one rule per colour", async () => {
+    const css = await readFile(CSS, "utf8");
+    for (const n of ["1", "2", "3", "4"]) {
+      const inks = css.match(new RegExp(`[^-]color:\\s*var\\(--cp-harmony-${n}-on\\)`, "g"));
+      expect(inks?.length, `--cp-harmony-${n}-on`).toBe(1);
+    }
+  });
+
   it("is built from the element files the manifest lists, in its order", async () => {
     if (SYNC) {
       await writeFile(CSS, await built());

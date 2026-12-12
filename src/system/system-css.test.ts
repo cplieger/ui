@@ -2176,18 +2176,23 @@ describe("css/system.css", () => {
   it("colours an avatar by its harmony colour, the first by default", () => {
     theme("light");
     const el = build(
-      '<span class="cp-avatar">AB</span><span class="cp-avatar" data-harmony="3">CD</span>',
+      '<span class="cp-avatar">AB</span>' +
+        [2, 3, 4]
+          .map((n) => `<span class="cp-avatar" data-harmony="${String(n)}">CD</span>`)
+          .join(""),
     );
-    const [first, third] = [...el.querySelectorAll(".cp-avatar")] as [Element, Element];
+    const avatars = [...el.querySelectorAll(".cp-avatar")];
+    expect(avatars).toHaveLength(4);
     const harmony = (n: number) => {
       const probe = host("");
       probe.style.color = `var(--cp-harmony-${String(n)})`;
       return getComputedStyle(probe).color;
     };
-    expect(getComputedStyle(first).backgroundColor).toBe(harmony(1));
-    expect(getComputedStyle(third).backgroundColor).toBe(harmony(3));
-    const cs = getComputedStyle(third);
-    expect(contrast(cs.color, cs.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    avatars.forEach((avatar, i) => {
+      const cs = getComputedStyle(avatar);
+      expect(cs.backgroundColor, String(i + 1)).toBe(harmony(i + 1));
+      expect(contrast(cs.color, cs.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    });
   });
 
   it("lays the status panel's sections edge to edge over the panel's own padding", () => {

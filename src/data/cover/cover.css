@@ -1,6 +1,6 @@
-/* An entry's cover at 2:3: its art in an <img> over a glyph on one flat
- * harmony colour that data-harmony picks from 1 to 4, as on .cp-avatar. The
- * glyph shows until the image has loaded, or while there is none. */
+/* An entry's cover at 2:3: its art in an <img> over a glyph on a harmony
+ * fill (harmony.css). The glyph shows until the image has loaded, or while
+ * there is none. */
 .cp-cover {
   position: relative;
   isolation: isolate;
@@ -8,24 +8,7 @@
   place-items: center;
   aspect-ratio: 2 / 3;
   border-radius: var(--cp-radius-control);
-  background: var(--cp-harmony-1);
-  color: var(--cp-harmony-1-on);
   overflow: hidden;
-}
-
-.cp-cover[data-harmony="2"] {
-  background: var(--cp-harmony-2);
-  color: var(--cp-harmony-2-on);
-}
-
-.cp-cover[data-harmony="3"] {
-  background: var(--cp-harmony-3);
-  color: var(--cp-harmony-3-on);
-}
-
-.cp-cover[data-harmony="4"] {
-  background: var(--cp-harmony-4);
-  color: var(--cp-harmony-4-on);
 }
 
 /* The glyph's mask makes it a stacking context, which would paint it over
