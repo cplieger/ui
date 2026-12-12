@@ -8753,6 +8753,10 @@ describe("css/system.css at 320px", () => {
       `<div class="cp-accordion"><details open><summary>${word}</summary><div><section><h3>Paths</h3><p>${word}</p></section></div></details></div>`,
     ],
     [
+      "an accordion section with its menu",
+      `<div class="cp-accordion"><div class="cp-accordion-section"><details open><summary>${word}</summary><div><p>${word}</p></div></details><button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-label="Actions"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div></div>`,
+    ],
+    [
       "a dialog body",
       `<div class="cp-dialog-body"><div><h2>${word}</h2><p>${word}</p></div></div>`,
     ],
