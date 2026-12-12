@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
-import { server } from "vitest/browser";
+import { cdp, server } from "vitest/browser";
 
 import { applyTheme, createTheme, themeInitSnippet } from "./theme.js";
 import type { ThemeStorage } from "./theme.js";
@@ -625,4 +625,281 @@ describe("createTheme's signal", () => {
     }
     expect(seen).toEqual([]);
   });
+});
+
+describe("the theme-color metas", () => {
+  const KEY = "cp-theme";
+  const LIGHT = "#3672bb";
+  const DARK = "#113866";
+  const LIGHT_MEDIA = "(prefers-color-scheme: light)";
+  const DARK_MEDIA = "(prefers-color-scheme: dark)";
+  let added: HTMLMetaElement[] = [];
+
+  function addMeta(media: string | null, content: string): HTMLMetaElement {
+    const meta = document.createElement("meta");
+    meta.name = "theme-color";
+    if (media !== null) {
+      meta.media = media;
+    }
+    meta.content = content;
+    document.head.prepend(meta);
+    added.push(meta);
+    return meta;
+  }
+
+  /** webbundle's head block: the light meta, then the dark one, first in the head. */
+  function shell(): [HTMLMetaElement, HTMLMetaElement] {
+    const dark = addMeta(DARK_MEDIA, DARK);
+    const light = addMeta(LIGHT_MEDIA, LIGHT);
+    return [light, dark];
+  }
+
+  const read = (metas: readonly HTMLMetaElement[]): (string | null)[][] =>
+    metas.map((m) => [m.getAttribute("content"), m.getAttribute("data-cp-colour")]);
+
+  beforeEach(() => {
+    added = [];
+  });
+
+  afterEach(() => {
+    for (const meta of added) {
+      meta.remove();
+    }
+    localStorage.removeItem(KEY);
+  });
+
+  it.each([
+    ["dark", false, [DARK, DARK]],
+    ["dark", true, [DARK, DARK]],
+    ["light", true, [LIGHT, LIGHT]],
+    ["light", false, [LIGHT, LIGHT]],
+    ["system", true, [LIGHT, DARK]],
+    [null, false, [LIGHT, DARK]],
+  ])("applyTheme with %s stored and a dark OS %s paints %j", (stored, dark, painted) => {
+    if (stored !== null) {
+      localStorage.setItem(KEY, stored);
+    }
+    media.matches = dark;
+    const metas = shell();
+    applyTheme();
+    expect(read(metas)).toEqual([
+      [painted[0], LIGHT],
+      [painted[1], DARK],
+    ]);
+  });
+
+  it("never loses a colour across dark, light, system and dark", () => {
+    const metas = shell();
+    const theme = createTheme({ storage: memoryStorage() });
+    const seen: (string | null)[][][] = [];
+    for (const choice of ["dark", "light", "system", "dark"] as const) {
+      theme.set(choice);
+      seen.push(read(metas));
+    }
+    theme.dispose();
+    expect(seen).toEqual([
+      [
+        [DARK, LIGHT],
+        [DARK, DARK],
+      ],
+      [
+        [LIGHT, LIGHT],
+        [LIGHT, DARK],
+      ],
+      [
+        [LIGHT, LIGHT],
+        [DARK, DARK],
+      ],
+      [
+        [DARK, LIGHT],
+        [DARK, DARK],
+      ],
+    ]);
+  });
+
+  it("keeps the build's colours from applyTheme to a later controller", () => {
+    localStorage.setItem(KEY, "dark");
+    const metas = shell();
+    applyTheme();
+    localStorage.setItem(KEY, "light");
+    const theme = createTheme();
+    const pinned = read(metas);
+    theme.set("system");
+    expect([pinned, read(metas)]).toEqual([
+      [
+        [LIGHT, LIGHT],
+        [LIGHT, DARK],
+      ],
+      [
+        [LIGHT, LIGHT],
+        [DARK, DARK],
+      ],
+    ]);
+    theme.dispose();
+  });
+
+  it("repaints for a choice another tab stored", () => {
+    const metas = shell();
+    const theme = createTheme();
+    localStorage.setItem(KEY, "dark");
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: KEY, newValue: "dark", storageArea: localStorage }),
+    );
+    expect(read(metas).map(([content]) => content)).toEqual([DARK, DARK]);
+    theme.dispose();
+  });
+
+  it("repaints when the OS changes under system", () => {
+    const metas = shell();
+    const theme = createTheme({ storage: memoryStorage() });
+    metas[0].content = "#ff0000";
+    fireSystemChange(true);
+    expect(read(metas).map(([content]) => content)).toEqual([LIGHT, DARK]);
+    theme.dispose();
+  });
+
+  it.each([
+    ["one meta", () => [addMeta(LIGHT_MEDIA, LIGHT)]],
+    ["three metas", () => [...shell(), addMeta(null, "#000000")]],
+    ["two light metas", () => [addMeta(LIGHT_MEDIA, LIGHT), addMeta(LIGHT_MEDIA, "#ffffff")]],
+    [
+      "a media one character off",
+      () => [addMeta(LIGHT_MEDIA, LIGHT), addMeta("(prefers-color-scheme:dark)", DARK)],
+    ],
+    ["metas with no media", () => [addMeta(null, LIGHT), addMeta(null, DARK)]],
+  ])("leaves %s untouched", (_name, build) => {
+    localStorage.setItem(KEY, "dark");
+    const metas = build();
+    const before = read(metas);
+    applyTheme();
+    (0, eval)(themeInitSnippet());
+    const theme = createTheme();
+    theme.set("light");
+    theme.dispose();
+    expect(read(metas)).toEqual(before);
+    expect(before.every(([, record]) => record === null)).toBe(true);
+  });
+
+  it("paints a head with no theme-color meta without throwing", () => {
+    localStorage.setItem(KEY, "dark");
+    expect(applyTheme()).toBe("dark");
+    expect(() => {
+      (0, eval)(themeInitSnippet());
+    }).not.toThrow();
+    expect(document.head.querySelector('meta[name="theme-color"]')).toBeNull();
+  });
+
+  it("repaints before onChange runs", () => {
+    const metas = shell();
+    const seen: (string | null)[] = [];
+    const theme = createTheme({
+      storage: memoryStorage(),
+      onChange: () => seen.push(metas[0].content),
+    });
+    theme.set("dark");
+    theme.dispose();
+    expect(seen).toEqual([LIGHT, DARK]);
+  });
+
+  it("repaints nothing under a signal that has already aborted", () => {
+    const metas = shell();
+    const storage = memoryStorage();
+    storage.set("dark");
+    const theme = createTheme({ storage, signal: AbortSignal.abort() });
+    theme.set("dark");
+    fireSystemChange(true);
+    expect(read(metas)).toEqual([
+      [LIGHT, null],
+      [DARK, null],
+    ]);
+  });
+
+  it("restores a content the app changed from the build's record", () => {
+    const metas = shell();
+    applyTheme();
+    metas[0].content = "#ff0000";
+    metas[1].content = "#00ff00";
+    applyTheme();
+    expect(read(metas)).toEqual([
+      [LIGHT, LIGHT],
+      [DARK, DARK],
+    ]);
+  });
+
+  it.each([
+    ["light", false],
+    ["dark", true],
+    ["system", true],
+    ["system", false],
+    [null, true],
+    ["garbage", false],
+  ])(
+    "themeInitSnippet paints as applyTheme does with %s stored and a dark OS %s",
+    (stored, dark) => {
+      if (stored !== null) {
+        localStorage.setItem(KEY, stored);
+      }
+      media.matches = dark;
+      const paint = (run: () => void): (string | null)[][] => {
+        const metas = shell();
+        run();
+        const painted = read(metas);
+        for (const meta of metas) {
+          meta.remove();
+        }
+        return painted;
+      };
+      const fromModule = paint(() => applyTheme());
+      const fromSnippet = paint(() => (0, eval)(themeInitSnippet()));
+      expect(fromSnippet).toEqual(fromModule);
+    },
+  );
+
+  it("themeInitSnippet keeps the attribute when the repaint throws", () => {
+    localStorage.setItem(KEY, "dark");
+    media.matches = false;
+    const spy = vi.spyOn(Document.prototype, "head", "get").mockImplementation(() => {
+      throw new Error("no head");
+    });
+    try {
+      (0, eval)(themeInitSnippet());
+      applyTheme({ attribute: "data-mode" });
+    } finally {
+      spy.mockRestore();
+    }
+    expect([
+      document.documentElement.getAttribute("data-theme"),
+      document.documentElement.getAttribute("data-mode"),
+    ]).toEqual(["dark", "dark"]);
+  });
+
+  const emulates = server.browser === "chromium";
+  // Captured at import: vi.stubGlobal's restore can leave originalMatchMedia
+  // holding an earlier test's fake.
+  const nativeMatchMedia = window.matchMedia;
+  it.skipIf(!emulates)(
+    "leaves the media to pick the colour as the OS changes under system",
+    async () => {
+      window.matchMedia = nativeMatchMedia;
+      const metas = shell();
+      const theme = createTheme({ storage: memoryStorage() });
+      try {
+        await cdp().send("Emulation.setEmulatedMedia", {
+          features: [{ name: "prefers-color-scheme", value: "dark" }],
+        });
+        await expect.poll(() => theme.resolved()).toBe("dark");
+        await new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame)));
+        expect([theme.resolved(), read(metas)]).toEqual([
+          "dark",
+          [
+            [LIGHT, LIGHT],
+            [DARK, DARK],
+          ],
+        ]);
+      } finally {
+        await cdp().send("Emulation.setEmulatedMedia", { features: [] });
+        theme.dispose();
+      }
+    },
+  );
 });
