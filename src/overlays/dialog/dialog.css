@@ -220,6 +220,16 @@
   block-size: 100%;
 }
 
+/* A modal sheet meets the window's end side and its foot, so it clears
+ * those insets; its padding paints, so its surface still runs under them. */
+.cp-dialog[data-variant="sheet"]:modal {
+  padding: 0 var(--cp-safe-right) var(--cp-safe-bottom) 0;
+}
+
+.cp-dialog[data-variant="sheet"]:modal:dir(rtl) {
+  padding: 0 0 var(--cp-safe-bottom) var(--cp-safe-left);
+}
+
 /* A dialog opened without showModal() is drawn in the page's flow, so the
  * variants' modal widths, the phone's square corners and the sheet's slide
  * are restated or undone. */
@@ -305,6 +315,12 @@
 
   .cp-dialog[data-variant="sheet"] {
     inline-size: 100vw;
+  }
+
+  /* Every modal dialog here meets both sides and the foot. The :is() lifts
+   * this past the right-to-left sheet's padding. */
+  .cp-dialog:modal:is(*, [data-variant="sheet"]:dir(rtl)) {
+    padding: 0 var(--cp-safe-right) var(--cp-safe-bottom) var(--cp-safe-left);
   }
 }
 

@@ -5,10 +5,10 @@
  * toast is its dismiss under a pointer. */
 .cp-toaster {
   position: fixed;
-  inset: auto var(--cp-space-4) calc(var(--cp-space-3) + max(3.25rem, var(--cp-nav-inset, 0px)))
-    auto;
+  inset: auto calc(var(--cp-space-4) + var(--cp-safe-right))
+    calc(var(--cp-space-3) + max(3.25rem, var(--cp-nav-inset, 0px))) auto;
   display: grid;
-  inline-size: min(24rem, calc(100vw - 2rem));
+  inline-size: min(24rem, calc(100vw - 2rem - var(--cp-safe-left) - var(--cp-safe-right)));
   margin: 0;
   padding: 0;
   border: 0;
@@ -18,7 +18,8 @@
 }
 
 .cp-toaster:dir(rtl) {
-  inset-inline: auto var(--cp-space-4);
+  right: auto;
+  left: calc(var(--cp-space-4) + var(--cp-safe-left));
 }
 
 /* Each toast sits in a slot whose row closes when it leaves, so the ones
@@ -160,8 +161,9 @@
 }
 
 @media (width < 40rem) {
-  .cp-toaster {
-    inset-inline: var(--cp-space-3);
+  .cp-toaster:is(*, :dir(rtl)) {
+    right: calc(var(--cp-space-3) + var(--cp-safe-right));
+    left: calc(var(--cp-space-3) + var(--cp-safe-left));
     inline-size: auto;
   }
 }

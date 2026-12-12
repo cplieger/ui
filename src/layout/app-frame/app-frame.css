@@ -15,7 +15,8 @@
   gap: var(--cp-space-4);
   min-inline-size: 0;
   min-block-size: 3.25rem;
-  padding-inline: var(--cp-page-gutter);
+  padding-right: max(var(--cp-page-gutter), var(--cp-safe-right));
+  padding-left: max(var(--cp-page-gutter), var(--cp-safe-left));
   background: var(--cp-shell-bg);
   color: var(--cp-shell-ink);
   /* The accent ring is the shell's own fill in light (1:1); its ink clears 3:1. */
@@ -41,6 +42,15 @@
   overflow-y: auto;
 }
 
+/* The side the rail meets the window clears that side's inset. */
+.cp-rail:dir(ltr) {
+  padding-left: max(var(--cp-space-3), var(--cp-safe-left));
+}
+
+.cp-rail:dir(rtl) {
+  padding-right: max(var(--cp-space-3), var(--cp-safe-right));
+}
+
 /* Main's content keeps a measure on a wide window, centred, so a screen
  * never stretches across a 1920px window; data-width="full" lets a screen
  * that needs the window, such as a wide table, take it. */
@@ -50,8 +60,10 @@
   grid-area: main;
   min-inline-size: 0;
   container-type: inline-size;
-  padding: var(--cp-space-6) max(var(--cp-page-gutter), (100% - var(--cp-main-max)) / 2)
-    var(--cp-space-10);
+  padding: var(--cp-space-6)
+    max(var(--cp-page-gutter), var(--cp-safe-right), (100% - var(--cp-main-max)) / 2)
+    var(--cp-space-10)
+    max(var(--cp-page-gutter), var(--cp-safe-left), (100% - var(--cp-main-max)) / 2);
 }
 
 .cp-main[data-width="full"] {
@@ -72,7 +84,8 @@
   align-items: center;
   gap: var(--cp-space-1) var(--cp-space-4);
   min-block-size: 1.875rem;
-  padding: var(--cp-space-1) var(--cp-page-gutter);
+  padding: var(--cp-space-1) max(var(--cp-page-gutter), var(--cp-safe-right))
+    max(var(--cp-space-1), var(--cp-safe-bottom)) max(var(--cp-page-gutter), var(--cp-safe-left));
   font-size: var(--cp-text-xs);
   color: var(--cp-ink-muted);
   background: var(--cp-surface-raised);
