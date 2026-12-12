@@ -11446,9 +11446,15 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   --cp-chart-surface: var(--cp-surface-raised);
 
   display: grid;
+
+  /* Held to its column: anywhere lets a summary's flex item shrink below
+   * its longest word, which break-word does not, and the zero track keeps
+   * a body with a fixed min-content (a code block) from widening the box. */
+  grid-template-columns: minmax(0, 1fr);
   border: var(--cp-line-w) solid var(--cp-line);
   border-radius: var(--cp-radius-surface);
   background: var(--cp-surface-raised);
+  overflow-wrap: anywhere;
 }
 
 .cp-accordion > :not(:first-child) {

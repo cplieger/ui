@@ -8753,6 +8753,18 @@ describe("css/system.css at 320px", () => {
       `<div class="cp-accordion"><details open><summary>${word}</summary><div><section><h3>Paths</h3><p>${word}</p></section></div></details></div>`,
     ],
     [
+      "an accordion of one unbroken word",
+      `<div class="cp-accordion"><details><summary>${"relay".repeat(20)}.example</summary><div></div></details></div>`,
+    ],
+    [
+      "an accordion holding a code block",
+      `<div class="cp-accordion"><details open><summary>Request</summary><div>${code}</div></details></div>`,
+    ],
+    [
+      "an accordion section with its menu",
+      `<div class="cp-accordion"><div class="cp-accordion-section"><details open><summary>${word}</summary><div><p>${word}</p></div></details><button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-label="Actions"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div></div>`,
+    ],
+    [
       "a dialog body",
       `<div class="cp-dialog-body"><div><h2>${word}</h2><p>${word}</p></div></div>`,
     ],
@@ -8775,6 +8787,11 @@ describe("css/system.css at 320px", () => {
     const el = build(`<div style="inline-size: 20rem">${markup}</div>`);
     const column = el.firstElementChild as HTMLElement;
     const right = column.getBoundingClientRect().right;
+    for (const summary of column.querySelectorAll("summary")) {
+      expect(summary.scrollWidth, "a summary's words run past its edge").toBeLessThanOrEqual(
+        summary.clientWidth,
+      );
+    }
     expect(column.scrollWidth, "something is wider than the column").toBeLessThanOrEqual(
       column.clientWidth,
     );
