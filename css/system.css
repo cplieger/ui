@@ -2685,6 +2685,12 @@
   margin: 0;
 }
 
+/* The home indicator covers the page's end, so focus scrolls clear of it and
+ * a pinned end (a held list's line, a feed's foot) rests above it. */
+:where(html.cp) {
+  scroll-padding-block-end: var(--cp-safe-bottom);
+}
+
 :where(.cp),
 :where(.cp) *,
 :where(.cp) ::before,
@@ -2933,7 +2939,7 @@
   gap: var(--cp-space-6);
   inline-size: var(--cp-rail-w);
   /* The same top as main's, so the rail's first line meets main's. */
-  padding: var(--cp-space-6) var(--cp-space-3) var(--cp-space-4);
+  padding: var(--cp-space-6) var(--cp-space-3) max(var(--cp-space-4), var(--cp-safe-bottom));
   background: light-dark(var(--cp-accent-2), var(--cp-accent-1));
   border-inline-end: var(--cp-line-w) solid var(--cp-line);
   overflow-y: auto;
@@ -3045,7 +3051,7 @@
   gap: var(--cp-space-5);
   min-block-size: 100dvh;
   padding: clamp(var(--cp-space-6), 12vh, 8rem) max(var(--cp-page-gutter), var(--cp-safe-right))
-    var(--cp-space-8) max(var(--cp-page-gutter), var(--cp-safe-left));
+    max(var(--cp-space-8), var(--cp-safe-bottom)) max(var(--cp-page-gutter), var(--cp-safe-left));
 }
 
 .cp-gate > .cp-wordmark {
@@ -3345,12 +3351,12 @@
 }
 
 /* Unsaved changes: a bar that stays in view at the bottom of the form while
- * any change waits. */
+ * any change waits, clear of the bottom bar or, with none, the bottom inset. */
 .cp-savebar {
   --cp-chart-surface: var(--cp-surface-overlay);
 
   position: sticky;
-  inset-block-end: calc(var(--cp-nav-inset, 0px) + var(--cp-space-3));
+  inset-block-end: calc(max(var(--cp-nav-inset, 0px), var(--cp-safe-bottom)) + var(--cp-space-3));
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
@@ -11217,7 +11223,8 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 /* Wide: the detail is the work, such as an open conversation, and takes
  * the room left by a list of 30% of the box, kept within 16rem and 22rem.
  * Docked, it sticks under any sticky header and is at most the window's
- * height less that header, so the list and the detail scroll apart; its
+ * height less that header and the bottom bar or inset, so the list and the
+ * detail scroll apart; its
  * second child fills the rest and scrolls inside it. */
 .cp-list-detail[data-variant="wide"][data-cp-docked] {
   grid-template-columns: clamp(16rem, 30%, 22rem) minmax(0, 1fr);
@@ -11227,7 +11234,9 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   position: sticky;
   inset-block-start: var(--cp-sticky-top, 0);
   grid-template-rows: auto minmax(0, 1fr);
-  max-block-size: calc(100dvb - var(--cp-sticky-top, 0px));
+  max-block-size: calc(
+    100dvb - var(--cp-sticky-top, 0px) - max(var(--cp-nav-inset, 0px), var(--cp-safe-bottom))
+  );
   overflow-y: auto;
 }
 
@@ -11434,7 +11443,9 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 .cp-context[data-cp-docked] > .cp-context-panel {
   position: sticky;
   inset-block-start: var(--cp-sticky-top, 0);
-  max-block-size: calc(100dvb - var(--cp-sticky-top, 0px));
+  max-block-size: calc(
+    100dvb - var(--cp-sticky-top, 0px) - max(var(--cp-nav-inset, 0px), var(--cp-safe-bottom))
+  );
   overflow-y: auto;
   margin-inline-start: calc(-1 * var(--cp-space-1));
   padding-inline: var(--cp-space-1) var(--cp-space-4);

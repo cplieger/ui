@@ -233,6 +233,53 @@ it("leaves a dialog drawn in the page's flow unpadded", () => {
   expect(getComputedStyle(sheet).padding).toBe("0px");
 });
 
+// What rests on the window's foot with no bottom bar under it clears the
+// bottom inset; over the bar, the bar's height already holds it.
+const FOOT = `
+  <form class="cp-settings"><div class="cp-savebar"><span>Unsaved changes</span></div></form>
+  <div class="cp-list-detail" data-variant="wide" data-cp-docked>
+    <ul class="cp-list"></ul><section class="cp-detail">Detail</section>
+  </div>
+  <div class="cp-context" data-cp-docked><details class="cp-context-panel" open></details></div>`;
+
+describe("at the window's foot", () => {
+  it.each([
+    ["a 30 px bottom inset", "30px", 42],
+    ["no inset", "0px", 12],
+  ])("lifts the save bar 12 px past %s", (_, bottom, lift) => {
+    insets("0px", "0px", bottom);
+    expect(px(q(build(FOOT), ".cp-savebar"), "bottom")).toBe(lift);
+  });
+
+  it("lifts the save bar 12 px past the bottom bar, whose height holds the inset", async () => {
+    await page.viewport(390, 844);
+    insets("0px", "0px", "30px");
+    const host = build(FRAME + FOOT);
+    const line = px(q(host, ".cp-header > .cp-nav"), "border-top-width");
+    expect(px(q(host, ".cp-savebar"), "bottom")).toBeCloseTo(56 + line + 30 + 12, 1);
+  });
+
+  it("pads the page's scroll end by the bottom inset, so focus stops clear of it", () => {
+    insets("0px", "0px", "30px");
+    build(FRAME);
+    expect(px(root, "scroll-padding-bottom")).toBe(30);
+  });
+
+  it("keeps a docked detail and context panel short of the bottom inset", () => {
+    insets("0px", "0px", "30px");
+    const host = build(FOOT);
+    for (const selector of [".cp-detail", ".cp-context-panel"]) {
+      expect(px(q(host, selector), "max-height"), selector).toBeCloseTo(innerHeight - 30, 1);
+    }
+  });
+
+  it("pads the gate's and the rail's foot with the larger of their gap and the inset", () => {
+    insets("0px", "0px", "40px");
+    expect(px(q(build(GATE), ".cp-gate"), "padding-bottom")).toBe(40);
+    expect(px(q(build(FRAME), ".cp-rail"), "padding-bottom")).toBe(40);
+  });
+});
+
 // The frame with no inset, as on a desktop browser, written from the rules'
 // gutters: 32 px at 1280 px (the cap), 16 px at 390 px (the floor), and 12vh
 // of 720 px is 86.4 px.
@@ -285,6 +332,16 @@ describe.each([
     const end = dir === "ltr" ? "right" : "left";
     expect(getComputedStyle(q(host, ".cp-skip")).getPropertyValue(start)).toBe("8px");
     expect(getComputedStyle(q(host, ".cp-toaster")).getPropertyValue(end)).toBe("16px");
+  });
+
+  it("draws the save bar, the docked panes and the page's scroll end as before", () => {
+    tokens();
+    const host = build(FRAME + FOOT);
+    expect(px(q(host, ".cp-savebar"), "bottom")).toBe(12);
+    for (const selector of [".cp-detail", ".cp-context-panel"]) {
+      expect(px(q(host, selector), "max-height"), selector).toBeCloseTo(innerHeight, 1);
+    }
+    expect(px(root, "scroll-padding-bottom") || 0).toBe(0);
   });
 
   it("draws the gate as before", () => {

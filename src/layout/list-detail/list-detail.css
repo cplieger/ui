@@ -20,7 +20,8 @@
 /* Wide: the detail is the work, such as an open conversation, and takes
  * the room left by a list of 30% of the box, kept within 16rem and 22rem.
  * Docked, it sticks under any sticky header and is at most the window's
- * height less that header, so the list and the detail scroll apart; its
+ * height less that header and the bottom bar or inset, so the list and the
+ * detail scroll apart; its
  * second child fills the rest and scrolls inside it. */
 .cp-list-detail[data-variant="wide"][data-cp-docked] {
   grid-template-columns: clamp(16rem, 30%, 22rem) minmax(0, 1fr);
@@ -30,7 +31,9 @@
   position: sticky;
   inset-block-start: var(--cp-sticky-top, 0);
   grid-template-rows: auto minmax(0, 1fr);
-  max-block-size: calc(100dvb - var(--cp-sticky-top, 0px));
+  max-block-size: calc(
+    100dvb - var(--cp-sticky-top, 0px) - max(var(--cp-nav-inset, 0px), var(--cp-safe-bottom))
+  );
   overflow-y: auto;
 }
 

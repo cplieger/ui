@@ -28,6 +28,12 @@
   margin: 0;
 }
 
+/* The home indicator covers the page's end, so focus scrolls clear of it and
+ * a pinned end (a held list's line, a feed's foot) rests above it. */
+:where(html.cp) {
+  scroll-padding-block-end: var(--cp-safe-bottom);
+}
+
 :where(.cp),
 :where(.cp) *,
 :where(.cp) ::before,

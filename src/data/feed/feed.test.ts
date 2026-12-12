@@ -36,6 +36,7 @@ afterEach(() => {
   sheet.remove();
   document.documentElement.classList.remove("cp");
   document.body.replaceChildren();
+  document.documentElement.style.removeProperty("--cp-safe-bottom");
   document.documentElement.scrollTop = 0;
 });
 
@@ -769,6 +770,49 @@ describe("enhanceFeed", () => {
     // The foot rests on the inner edge, innerHeight - 140; the keyboard
     // starts at innerHeight - 200.
     expect(c.foot.style.getPropertyValue("--cp-keyboard-inset")).toBe("60px");
+    document.body.style.removeProperty("margin");
+  });
+
+  it("pins the foot clear of what covers its scroller's end, which its end padding names", async () => {
+    const c = conversation();
+    c.box.style.scrollPaddingBlockEnd = "3rem";
+    c.box.append(block("4rem"));
+    enhance(c);
+    await settle();
+    await scrollTo(c.box, 0);
+    expect(
+      c.box.getBoundingClientRect().bottom - c.foot.getBoundingClientRect().bottom,
+    ).toBeCloseTo(48, 0);
+    life.abort();
+    expect(c.foot.style.insetBlockEnd).toBe("");
+  });
+
+  it("pins the foot on the page clear of the bottom inset", async () => {
+    document.documentElement.style.setProperty("--cp-safe-bottom", "30px");
+    const c = conversation(60, "auto");
+    c.box.style.overflowY = "visible";
+    document.body.append(block("50vh"));
+    enhance(c);
+    await settle();
+    await scrollTo(document.documentElement, 0);
+    expect(innerHeight - c.foot.getBoundingClientRect().bottom).toBeCloseTo(30, 0);
+  });
+
+  it("measures what the keyboard covers from the foot's pinned edge", async () => {
+    const keyboard = new EventTarget() as EventTarget & {
+      height: number;
+      offsetTop: number;
+      scale: number;
+    };
+    Object.assign(keyboard, { height: innerHeight - 200, offsetTop: 0, scale: 1 });
+    Object.defineProperty(window, "visualViewport", { value: keyboard, configurable: true });
+    document.body.style.margin = "0";
+    const c = conversation(30, `${String(innerHeight)}px`);
+    c.box.style.scrollPaddingBlockEnd = "3rem";
+    enhance(c);
+    await settle();
+    // Pinned 48 px above the box's end, the foot meets the keyboard 152 px up.
+    expect(c.foot.style.getPropertyValue("--cp-keyboard-inset")).toBe("152px");
     document.body.style.removeProperty("margin");
   });
 

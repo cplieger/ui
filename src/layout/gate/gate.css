@@ -8,7 +8,7 @@
   gap: var(--cp-space-5);
   min-block-size: 100dvh;
   padding: clamp(var(--cp-space-6), 12vh, 8rem) max(var(--cp-page-gutter), var(--cp-safe-right))
-    var(--cp-space-8) max(var(--cp-page-gutter), var(--cp-safe-left));
+    max(var(--cp-space-8), var(--cp-safe-bottom)) max(var(--cp-page-gutter), var(--cp-safe-left));
 }
 
 .cp-gate > .cp-wordmark {

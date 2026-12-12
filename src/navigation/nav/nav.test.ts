@@ -159,9 +159,9 @@ describe("the bottom bar and focus", () => {
     expect(document.scrollingElement?.scrollTop).toBeGreaterThan(0);
   });
 
-  it("leaves the page's end unpadded at full width, where no bar shows", async () => {
+  it("pads the page's end by the bottom inset alone at full width, where no bar shows", async () => {
     await page.viewport(1280, 720);
     header();
-    expect(getComputedStyle(document.documentElement).scrollPaddingBlockEnd).toBe("auto");
+    expect(getComputedStyle(document.documentElement).scrollPaddingBlockEnd).toBe("0px");
   });
 });
