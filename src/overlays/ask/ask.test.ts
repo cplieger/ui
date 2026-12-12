@@ -72,6 +72,17 @@ describe("ask", () => {
     await expect(reply).resolves.toBe(false);
   });
 
+  it("carries a danger question's tone on the dialog, and no tone otherwise", async () => {
+    const danger = ask("Remove the key?", { tone: "danger", confirmLabel: "Remove" });
+    expect(open().dataset["tone"]).toBe("danger");
+    await userEvent.keyboard("{Escape}");
+    await expect(danger).resolves.toBe(false);
+    const plain = ask("Apply anyway?", { focus: "decline" });
+    expect(open().dataset["tone"]).toBeUndefined();
+    await userEvent.keyboard("{Escape}");
+    await expect(plain).resolves.toBe(false);
+  });
+
   it("takes focus from focus, apart from the tone", async () => {
     const unchecked = ask("Apply an unchecked change?", {
       focus: "decline",

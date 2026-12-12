@@ -37,7 +37,7 @@ export interface AskOptions {
   readonly confirmLabel?: string | ((count: number) => string);
   /** The declining button's words. Default "Cancel". */
   readonly cancelLabel?: string;
-  /** `"danger"` paints the answer in the danger tone. Default none. */
+  /** `"danger"` paints the answer and the icon in the danger tone. Default none. */
   readonly tone?: "danger";
   /** What takes focus as the question opens: the answer (the first choice,
    *  when there are choices) or the declining button. Default `"decline"`
@@ -190,6 +190,9 @@ export function ask(
   const input = opts.input === true ? {} : opts.input;
   const dialog = node("dialog", "cp-dialog");
   dialog.dataset["variant"] = "confirm";
+  if (opts.tone === "danger") {
+    dialog.dataset["tone"] = "danger";
+  }
   const id = `cp-ask-${String(++seq)}`;
   const titleId = `${id}-title`;
   dialog.setAttribute("aria-labelledby", titleId);

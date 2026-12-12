@@ -4,6 +4,19 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A confirmation's icon is red only when its question is dangerous
+
+### A confirmation's icon takes the dialog's `data-tone`
+
+- **Before and now.** A `.cp-dialog[data-variant="confirm"]` drew its leading icon in the danger red whatever it asked. Now the icon is muted ink, and takes the dialog's `data-tone` when it has one. [ask](overlays/ask.md) with `tone: "danger"` writes `data-tone="danger"` on its dialog.
+- **Why.** A question that is not dangerous, such as applying an unchecked change, no longer leads with a red warning while its answer is the plain primary.
+- **Search for.** `data-variant="confirm"` on a `<dialog>` in the app's page markup and templates.
+- **Write instead.** Add `data-tone="danger"` to the `<dialog>` of a confirmation that removes something or cannot be undone, beside its answer button's.
+- **Left alone.** A page-written danger confirmation's icon turns muted ink; its red answer button is unchanged. Questions asked through `ask()` need nothing.
+- **Apps affected.** None known: no local clone outside ui writes a confirmation dialog in its markup.
+- **Check.** Open a removal's confirmation: its icon is red. Open an unchecked change's: its icon is grey.
+- **Page templates.** None.
+
 ## A conversation is a list of cards, and the feed and the context panel are gone
 
 ### `@cplieger/ui/feed` and every `.cp-feed` class are gone: a conversation is a card list, newest first

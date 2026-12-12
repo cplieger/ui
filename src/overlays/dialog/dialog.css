@@ -159,7 +159,12 @@
 .cp-dialog[data-variant="confirm"] .cp-dialog-body > .cp-icon {
   --cp-icon-size: 1.5rem;
 
-  color: var(--cp-danger-9);
+  color: var(--cp-ink-muted);
+}
+
+/* Specificity equal to the rule above: it wins by coming after it. */
+.cp-dialog[data-variant="confirm"]:where([data-tone]) .cp-dialog-body > .cp-icon {
+  color: var(--cp-tone-9);
 }
 
 .cp-dialog[data-variant="confirm"] .cp-dialog-body :is(h2, h3) {

@@ -35,7 +35,7 @@ if (groups !== null) {
 | --- | --- | --- |
 | `title` | none | A heading over the message. Without it the message is the heading. |
 | `confirmLabel`, `cancelLabel` | "OK", "Cancel" | The two buttons' words. With `choices`, `confirmLabel` may be a function of the chosen groups' count, called with 0 while none is chosen. |
-| `tone` | none | `"danger"` paints the answer in the danger tone, for an action that removes or cannot be undone. |
+| `tone` | none | `"danger"` paints the answer and the icon in the danger tone, for an action that removes or cannot be undone. Without it the icon is muted ink. |
 | `focus` | `"decline"` with `tone: "danger"`, else `"answer"` | What takes focus as the question opens: the answer, or the first group when there are `choices`, or the declining button. A change nobody checked, such as an unverified proposal, is neither danger nor safe: give it `focus: "decline"` and no tone. |
 | `icon` | none | A drawing from `@cplieger/ui/icons` to lead with. |
 | `details` | none | Facts to see before answering, as `{ label, value }` pairs, in order, in a `.cp-facts`. |
