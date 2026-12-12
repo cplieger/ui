@@ -2,7 +2,7 @@
 
 `@cplieger/ui/outcome`
 
-An action whose result is worth keeping in view, such as Download in a table of releases. The button turns busy while the action runs, then its cell holds the result: a link to what it made, in the success tone, or the failure above Retry, or alone when it is final. When the app sent the act to another system and has not yet seen it land, the cell holds a waiting line instead until there is evidence, and never reads as unknown. Focus moves with it, so it never drops to the page. The cell keeps one width through every state, so no column beside it moves.
+An action whose result is worth keeping in view, such as Download in a table of releases. The button turns busy while the action runs, then its cell holds the result in the success tone: its words, a link to what it made when there is one, and Undo when the app can take the action back. Or it holds the failure above Retry, or alone when it is final. When the app sent the act to another system and has not yet seen it land, the cell holds a waiting line instead until there is evidence, and never reads as unknown. Focus moves with it, so it never drops to the page. The cell keeps one width through every state, so no column beside it moves.
 
 The button sits in a `.cp-outcome`, the cell's content in every state:
 
@@ -37,9 +37,9 @@ Settled, the cell reads as below. The controls that are not on show stay in plac
 ```html
 <td data-col="actions">
   <span class="cp-outcome">
+    <a href="/releases/arid-04"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>Downloaded · Pinned</a>
     <button class="cp-button" type="button" … inert>…<span class="cp-roll">Download</span></button>
     <button class="cp-button" data-size="sm" type="button" inert>…<span class="cp-roll">Retry</span></button>
-    <a href="/releases/arid-04"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>Downloaded · Pinned</a>
   </span>
 </td>
 
@@ -51,6 +51,35 @@ Settled, the cell reads as below. The controls that are not on show stay in plac
   </span>
 </td>
 ```
+
+## An action that can be taken back
+
+A row action such as Mute or Add triage can be undone. `run` resolves with `undo`, and the cell offers a quiet Undo under the result's words, in the button's place. Words with no `href` are plain text in the success tone:
+
+```ts
+enhanceOutcome(button, {
+  run: (signal) =>
+    api.mute(pull, { signal }).then(() => ({
+      words: "Muted until a new push",
+      undo: (undoSignal) => api.unmute(pull, { signal: undoSignal }),
+    })),
+  words: { busy: "Muting…" },
+  signal: view.signal,
+});
+```
+
+```html
+<td data-col="actions">
+  <span class="cp-outcome">
+    <span class="cp-state" data-cp-state="done" id="cp-outcome-state-4">Muted until a new push</span>
+    <button class="cp-button" type="button" … inert>…<span class="cp-roll">Mute</span></button>
+    <button class="cp-button" data-size="sm" type="button" inert>…<span class="cp-roll">Retry</span></button>
+    <button class="cp-button" data-size="sm" type="button" data-variant="quiet" aria-describedby="cp-outcome-state-4">…<span class="cp-roll">Undo</span></button>
+  </span>
+</td>
+```
+
+Undo runs `undo` through its own busy cycle, "Undoing…". Once it resolves, the cell is back at rest with the action's button on show, as `rest` leaves it. A rejection shows its sentence above Undo, in the danger tone, and Undo is offered again. A result with `href` links its words above Undo the same way, and keeps the link above a failed undo's sentence, since the act still holds. The app's own `succeed` takes `undo` too, such as for a row its record shows muted.
 
 ## An act still on its way
 
@@ -119,7 +148,7 @@ feed.addEventListener("reconnect", () => {
 </td>
 ```
 
-**Evidence.** When the app's record shows the act landed or failed, `succeed` or `fail` replaces the line with the settled states above: the link, or the failure above Retry.
+**Evidence.** When the app's record shows the act landed or failed, `succeed` or `fail` replaces the line with the settled states above: the result, or the failure above Retry.
 
 The same `.cp-outcome` works wherever the act sits. In a detail panel, it sits where the act's button would, and the line wraps inside the button's width, so the panel's other actions keep their places:
 
@@ -156,8 +185,8 @@ In a batch bar, it holds a bulk action, and the facts name the act on the select
 
 - `enhanceOutcome(button, opts)` wires `button`, which holds a `.cp-roll` with its words and its `spinner-arc` busy span and sits in a `.cp-outcome`, and answers its `Outcome`. It throws a `TypeError` without the `.cp-roll`, or when its parent is not a `.cp-outcome`, as when it sits directly in its cell. That error names the wrapper. The button may be enhanced before its `.cp-outcome` is in its cell.
 - `OutcomeOptions` = `{ run, words, retryable?, mayHaveRun?, check?, onRest?, signal? }`.
-  - `run(signal)` runs the action and resolves with `{ href, words }`, the link to the result and its words. A rejection is the failure, or the not-sent line when it carries `code: "action_unresolved"`.
-  - `words` = `{ busy, said?, failed?, failedSaid?, retry?, waiting?, overdue?, notSent?, again?, checking?, unchecked?, check? }`. A word function that throws is reported to the page as an uncaught error, and its default takes its place, so the cell still settles.
+  - `run(signal)` runs the action and resolves with an `OutcomeResult`. A rejection is the failure, or the not-sent line when it carries `code: "action_unresolved"`.
+  - `words` = `{ busy, said?, failed?, failedSaid?, retry?, waiting?, overdue?, notSent?, again?, checking?, unchecked?, check?, undo?, undoing?, undoFailed? }`. A word function that throws is reported to the page as an uncaught error, and its default takes its place, so the cell still settles.
     - `busy` is the button's words while the action runs, such as "Downloading…", and is required.
     - `said(result)` is said politely once the action succeeded, by default the result's words.
     - `failed(reason)` is the failure's sentence, by default the message of the `Error` `run` rejected with, else "The action failed.".
@@ -170,6 +199,9 @@ In a batch bar, it holds a bulk action, and the facts name the act on the select
     - `checking` is the line while the cell checks whether a press that may have run was sent, by default "Checking whether it was sent".
     - `unchecked` is that line once `check` failed, by default "Couldn't check whether it was sent".
     - `check` is the words of the control that runs `check` again, by default "Check status". The control is laid out from the start only when `check` is set.
+    - `undo` is Undo's words, such as "Unmute", by default "Undo". The control is laid out, `inert` and hidden, by the first result that carries `undo`.
+    - `undoing` is Undo's words while it runs, by default "Undoing…".
+    - `undoFailed(reason)` is the sentence for an undo that failed, shown above Undo and said assertively, by default the message of the `Error` `undo` rejected with, else "Couldn't undo. The action still holds.".
   - `retryable(reason)` says whether Retry may follow what `run` rejected with, by default true. A failure it answers `false` for is final, such as a job that failed and spent the handle it ran on: running it again could not succeed, so the person starts over elsewhere, such as by searching again. A `retryable` that throws is reported to the page, and Retry is offered.
   - `mayHaveRun(reason)` says whether what `run` rejected with means the act may have been sent, such as no answer or `outcome_unknown`, by default false. The cell then shows the checking line and runs `check`, never the failure. A `mayHaveRun` that throws is reported to the page, and the failure is shown.
   - `check(signal)` is the app's one read of its record of the act, which it draws on the handle, `rest` for no record. Its signal aborts when the cell next moves.
@@ -178,9 +210,10 @@ In a batch bar, it holds a bulk action, and the facts name the act on the select
 - `Outcome` = `{ wait, rest, succeed, fail, check }`, the cell moved by the app from its own record of the act. Each move ends a press under way and drops its answer, since the record owns the cell from then on, except a refusal for the act on its way on show. After `signal` ends, a call does nothing.
   - `wait(facts)` shows the waiting line, or the line after the bound when `facts.overdue` is true. A not-sent line on show stays, with these facts, for the same act. It throws Intl's `RangeError` for an invalid date its default words write, and then changes nothing, a press under way included.
   - `rest()` puts the act back at rest: the line or the link leaves, the button is on show, and nothing is said.
-  - `succeed(result)` shows the link, as a press's success does.
+  - `succeed(result)` shows the result, as a press's success does.
   - `fail(reason)` shows the failure as a press's does, or the not-sent line for an `action_unresolved` reason.
   - `check()` runs `check` while an act on its way is on show, and otherwise does nothing.
+- `OutcomeResult` = `{ words, href?, undo? }`: what the action did, such as "Downloaded · Pinned"; the address that links those words to what it made, without which they are plain text in the success tone; and `undo(signal)`, which takes the action back and adds Undo. Its signal aborts with the module's.
 - `OutcomeWait` = `{ act, by, since, waitingFor, nextCheck?, boundEnds?, overdue? }`: what was pressed, such as "Re-run", who pressed it, such as "you", when, as a `Date`, what the app waits to see, such as "GitHub to show it", when it checks next, when its bound ends, and whether the bound has passed. Two waits with the same act, by and since are the same act. Times are written as the short time today, else with the day.
 - `OutcomeUnresolved` = `{ reason, since?, boundEnds? }`, what `notSent` gets: the refusal, the first press's time from its `detail.since`, an RFC 3339 instant, and when the block ends, now plus its `retryAfterMs`. A value that does not read as a time is left out.
 
@@ -188,11 +221,11 @@ In a batch bar, it holds a bulk action, and the facts name the act on the select
 
 - A press runs the action through [confirm](../buttons/confirm.md)'s cycle with `done: false` and its `"fixed"` width: the button turns busy, carries `aria-busy` and stays focusable. A second press while it runs does nothing.
 - Enhancing adds Retry, and the act offered again when `words.again` is set, to the `.cp-outcome`, `inert` and hidden. The cell is as wide as the widest of its controls, at rest and busy, from the start.
-- A success shows the link at the cell's end, and every control goes `inert` and hidden. The link's words wrap inside the cell's width, centred in a press area at least as tall as the button's.
+- A success shows the link at the cell's end, and every control goes `inert` and hidden. The link's words wrap inside the cell's width, centred in a press area at least as tall as the button's. Words with no `href` are a `.cp-state[data-cp-state="done"]` in the same place. A result with `undo` puts its words above Undo, which takes the button's place; its press ends with the button alone, or with its failure's sentence above Undo.
 - A failure shows a `.cp-state[data-cp-state="failed"]` with the sentence above Retry, both at the cell's end, and the button goes `inert` and hidden. The sentence wraps inside the cell's width, so the row may grow taller while it shows, and no column moves. Retry runs the same action through the same cycle: a success replaces the failure with the link, and a second failure puts its sentence in place of the first.
 - A final failure shows its sentence alone, in the button's place at the cell's end, and the button and Retry go `inert` and hidden, so the cell keeps its width. Nothing in the cell runs the action again.
 - The checking, waiting and not-sent lines show alone in the button's place, like a final failure, and wrap the same way. The line after the bound sits above the act offered again, which runs the same action through the same cycle, and a failed check's line above Check status. `rest` returns the cell to the button alone.
-- Focus moves to the link, to Retry, Check status or the act offered again, or to a line shown alone (`tabindex="-1"`, out of the tab order) when it was in the cell before the change, or was on the page after a press. A reader who moved on keeps their place, and a line the app draws on load takes no focus.
+- Focus moves to the link, to Retry, Check status, Undo or the act offered again, or to a line shown alone (`tabindex="-1"`, out of the tab order) when it was in the cell before the change, or was on the page after a press. A reader who moved on keeps their place, and a line the app draws on load takes no focus.
 
 ## Accessibility
 

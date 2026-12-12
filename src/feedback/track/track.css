@@ -77,7 +77,8 @@
   overflow-wrap: anywhere;
 }
 
-.cp-track + .cp-kept {
+/* After any block markKept kept: a track, facts, a meter or a group. */
+[data-kept] + .cp-kept {
   margin-block-start: var(--cp-space-2);
 }
 

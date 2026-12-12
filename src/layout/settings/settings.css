@@ -8,19 +8,6 @@
   align-items: start;
 }
 
-/* The categories keep the page's control height and a wider inset than a
- * rail's filters, beside a form of controls that tall. This file comes
- * before the list's in the cascade, so the gap names the list's element to
- * outrank its divider rule. */
-.cp-settings-nav > :is(ul, ol).cp-list {
-  gap: var(--cp-space-1);
-}
-
-.cp-settings-nav > .cp-list > li > .cp-list-row {
-  min-block-size: var(--cp-control-h);
-  padding-inline: var(--cp-space-3);
-}
-
 .cp-settings-nav > .cp-field {
   display: none;
 }

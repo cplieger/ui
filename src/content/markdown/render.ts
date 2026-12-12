@@ -174,7 +174,7 @@ function fitMarkers(ol: Element): void {
 /** Running text this long, about 12em, wraps in a narrow column. */
 const PROSE_CELL = 24;
 
-/** Marks a cell of running text `data-cp-wrap`, which `.cp-prose` keeps at
+/** Marks a cell of running text `data-cp-wrap`, which `.cp-table` keeps at
  *  a readable width once the table is wider than its box and scrolls, and a
  *  short one, such as a size or a date, `data-cp-line`, which it keeps on
  *  one line. */
@@ -184,6 +184,43 @@ function markProse(cell: Element): void {
     cell.setAttribute("data-cp-line", "");
   } else if (/\s/.test(text)) {
     cell.setAttribute("data-cp-wrap", "");
+  }
+}
+
+/** A cell that reads as one number: a sign, digits grouped in threes by a
+ *  comma or a space, one decimal mark, and an optional percent. A version
+ *  or an address, dotted more than once, is words. */
+const NUMBER = /^[+\-\u2212]?(?:\d{1,3}(?:[,\u00a0\u202f ]\d{3})+|\d+)(?:[.,]\d+)?%?$/;
+
+/** The columns of each table that a body cell of words has ruled out. */
+const worded = new WeakMap<Element, Set<number>>();
+
+/** Marks `cell`'s column `data-col="num"`, header included, while every body
+ *  cell in it that holds anything is a number; one that holds words takes
+ *  the mark off the whole column for good, rows streamed later included. */
+function markNumber(cell: Element): void {
+  const row = cell.parentElement;
+  const table = row?.closest("table");
+  const text = cell.textContent.trim();
+  if (row?.parentElement?.tagName !== "TBODY" || table == null || text === "") {
+    return;
+  }
+  const column = [...row.children].indexOf(cell);
+  const ruled = worded.get(table) ?? new Set<number>();
+  worded.set(table, ruled);
+  if (ruled.has(column)) {
+    return;
+  }
+  if (NUMBER.test(text)) {
+    cell.setAttribute("data-col", "num");
+    table
+      .querySelector(`thead > tr > :nth-child(${String(column + 1)})`)
+      ?.setAttribute("data-col", "num");
+    return;
+  }
+  ruled.add(column);
+  for (const c of table.querySelectorAll(`tr > :nth-child(${String(column + 1)})`)) {
+    c.removeAttribute("data-col");
   }
 }
 
@@ -341,6 +378,7 @@ export function domSink(
     const region = el("div");
     region.className = "cp-table-scroll";
     const table = el("table");
+    table.className = "cp-table";
     region.append(table);
     parent.into.append(region);
     push("table", table, region);
@@ -693,6 +731,7 @@ export function domSink(
         return node;
       case "table-cell":
         markProse(frame.into);
+        markNumber(frame.into);
         return node;
       case "emphasis":
       case "strong":

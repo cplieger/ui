@@ -28,3 +28,4 @@ enhanceMeter(store);
 - The bar is 8px tall and follows every later change to a meter's value or bounds, and to the meters in it. Nothing moves on its own.
 - Without the script, the bar still shows each value, its meters at one width and in one colour, with no marks and no tones.
 - `signal` removes the marks and the levels when it aborts.
+- A meter, or a group of them, that the app keeps showing after its source stopped takes [list-row](list-row.md)'s `markKept(el, { from, reason? })`: its labels go to muted ink, its bars stay as they were last read, and a `small.cp-kept` line after it says when, such as "As of 14:02".

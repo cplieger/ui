@@ -7,6 +7,7 @@
  */
 
 import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { coveredStart, pageScroller, scrollersOf } from "../../core/scroller/scroller.js";
 import { holdsFocus, refocus } from "../../forms/form/refocus.js";
 
 export interface SettingsWords {
@@ -110,12 +111,6 @@ function byFragment(root: Document | ShadowRoot, fragment: string): Element | nu
   return root.getElementById(fragment) ?? root.getElementById(percentDecode(fragment));
 }
 
-/** The element `el` lays out in: its slot when slotted, a shadow root's host. */
-function parentBox(el: Element): Element | null {
-  const up = el.assignedSlot ?? el.parentNode;
-  return up instanceof ShadowRoot ? up.host : up instanceof Element ? up : null;
-}
-
 /** Presses `link` with each scroller holding `target` set to glide, or to
  *  jump under reduced motion: the press scrolls by each box's
  *  scroll-behavior, which a page rarely sets, read as the scroll starts. An
@@ -130,17 +125,7 @@ function pressScrolling(
   signal: AbortSignal | undefined,
 ): void {
   const html = document.documentElement;
-  const boxes: HTMLElement[] = [html];
-  for (
-    let at = target === undefined ? null : parentBox(target);
-    at !== null && at !== html;
-    at = parentBox(at)
-  ) {
-    const { overflowY } = getComputedStyle(at);
-    if (at instanceof HTMLElement && overflowY !== "visible" && overflowY !== "clip") {
-      boxes.push(at);
-    }
-  }
+  const boxes = [...new Set([html, ...(target === undefined ? [] : scrollersOf(target))])];
   const was = boxes.map((b) => ({
     box: b,
     styled: b.hasAttribute("style"),
@@ -198,38 +183,6 @@ function pressScrolling(
   link.click();
 }
 
-/** `scroll-padding-top` at its used length in `styled`'s own pixels, for a
- *  scrollport `port` of them tall. Engines return a percentage unresolved,
- *  alone or inside calc(), min() or max(), so such a value is measured as
- *  the height of a box in a block as tall as the scrollport, its basis
- *  (https://drafts.csswg.org/css-scroll-snap-1/#scroll-padding). */
-function paddingTop(styled: Element, port: number): number {
-  const value = getComputedStyle(styled).scrollPaddingTop;
-  if (value === "auto") {
-    return 0;
-  }
-  if (/^[\d.]+px$/.test(value)) {
-    return parseFloat(value);
-  }
-  const block = document.createElement("div");
-  const probe = document.createElement("div");
-  // The page's own rules must not pad or bound either box.
-  block.style.all = "initial";
-  block.style.position = "fixed";
-  block.style.visibility = "hidden";
-  block.style.blockSize = `${String(port)}px`;
-  probe.style.all = "initial";
-  probe.style.display = "block";
-  probe.style.blockSize = value;
-  block.append(probe);
-  document.documentElement.append(block);
-  const used = probe.getBoundingClientRect().height;
-  const full = block.getBoundingClientRect().height;
-  block.remove();
-  // The ratio leaves out a zoom on the root, which scales both boxes.
-  return full > 0 ? (used / full) * port : used;
-}
-
 /** Screen pixels per CSS pixel of `el`'s contents, after every zoom and
  *  transform on it and above it. A rectangle is in screen pixels; its
  *  `scrollTop` and computed lengths are in its own. */
@@ -285,39 +238,23 @@ function plan(section: Element): Map<EventTarget, Leg> {
     legs.set(key, { box, from, to, reach: to, seen: from, gap: to - from });
     top -= (to - from) * scale;
   };
-  const html = document.documentElement;
-  // The body's overflow is the viewport's while the root's is visible.
-  const bodyScrolls = getComputedStyle(html).overflowY !== "visible";
-  for (let at: Element | null = section; at !== null && at !== html; at = parentBox(at)) {
-    const { overflowY, position } = getComputedStyle(at);
-    if (
-      at !== section &&
-      overflowY !== "visible" &&
-      overflowY !== "clip" &&
-      (at !== document.body || bodyScrolls)
-    ) {
-      take(at, at, {
-        edge: at.getBoundingClientRect().top,
-        inset: at.clientTop,
-        pad: paddingTop(at, at.clientHeight),
-        scale: scaleOf(at),
-      });
-    }
-    if (position === "fixed") {
-      return legs;
-    }
+  const page = pageScroller();
+  for (const box of scrollersOf(section)) {
+    // The viewport's offsets and a rectangle are in screen pixels, and
+    // `coveredStart` gives the root's padding in them too.
+    take(
+      box === page ? document : box,
+      box,
+      box === page
+        ? { edge: 0, inset: 0, pad: coveredStart(box), scale: 1 }
+        : {
+            edge: box.getBoundingClientRect().top,
+            inset: box.clientTop,
+            pad: coveredStart(box),
+            scale: scaleOf(box),
+          },
+    );
   }
-  // The viewport's offsets and a rectangle are in screen pixels, the root's
-  // lengths in its own, its computed zoom apart. A transform on the root
-  // does not move where the browser rests a section, so `scaleOf` is wrong here.
-  const raw = Number.parseFloat(getComputedStyle(html).zoom);
-  const zoom = Number.isFinite(raw) && raw > 0 ? raw : 1;
-  take(document, document.scrollingElement ?? html, {
-    edge: 0,
-    inset: 0,
-    pad: paddingTop(html, html.clientHeight / zoom) * zoom,
-    scale: 1,
-  });
   return legs;
 }
 

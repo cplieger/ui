@@ -97,7 +97,7 @@
   mask-image: url("../icons/svg/external-link.svg");
 }
 
-/* A link with a data-tone, such as a feed entry's origin, takes the tone's
+/* A link with a data-tone, such as a message's origin, takes the tone's
  * wash and ink in place of the outline, and keeps its mark. */
 :where(a).cp-filter-chip[data-tone] {
   border-color: transparent;

@@ -442,12 +442,16 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
     return outside(stop) ? { el: stop, how: "control" } : null;
   };
 
-  /** The one place focus moves after a hide, then `detailclose` fires. */
-  const focusOnHide = (h: Hidden): void => {
+  /** The one place focus moves after a hide, then `detailclose` fires.
+   *  `settle` puts the detail away when nothing animates it out. */
+  const focusOnHide = (h: Hidden, settle: () => void): void => {
     const to = focusTarget(h);
     if (to?.how === "top") {
       toTop();
     } else if (to?.how === "part") {
+      // Undocked, the detail stands in the page's flow until it is put
+      // away, so the part is measured only once it is gone.
+      settle();
       reach(to.el);
     } else if (to !== null) {
       const { el } = to;
@@ -492,12 +496,19 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
     } else if (dialog.open) {
       dialog.close();
     }
-    focusOnHide(h);
     // getAnimations() flushes style, so it holds the exit Chromium has
     // just started in CSS.
     const exit = was === "dialog" && animate ? dialog.getAnimations() : [];
+    let stowed = false;
+    const settle = (): void => {
+      if (exit.length === 0 && !stowed) {
+        stowed = true;
+        stow();
+      }
+    };
+    focusOnHide(h, settle);
     if (exit.length === 0) {
-      stow();
+      settle();
       return;
     }
     const mine = turn;

@@ -326,6 +326,15 @@
   color: var(--cp-tone-11);
 }
 
+/* In the end, as a read receipt's "all", the mark is its glyph alone at
+ * the end's icon size, in its tone's ink. */
+.cp-list-row > [data-part="end"] [data-part="mark"] {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--cp-tone-11);
+}
+
 /* Registered, so 1lh and 1cap resolve in a stack line's font rather than
  * in the font of the mark inside it that reads them. */
 @property --cp-stack-line {
@@ -1057,7 +1066,8 @@
   max-inline-size: none;
 }
 
-.cp-list-row time {
+/* The row's own time, never one inside a message's prose. */
+.cp-list-row time:where(:not(.cp-prose *)) {
   color: var(--cp-ink-muted);
   font-size: var(--cp-text-xs);
 }
@@ -1077,21 +1087,38 @@
  * end and action would leave the words under 4rem, they wrap under the
  * words, the action at the row's end, and the action never shrinks under
  * its words. */
-.cp-list-row:has(> .cp-button) {
+.cp-list-row:has(> :is(.cp-button, [data-part="primary"])) {
   flex-wrap: wrap;
 }
 
-.cp-list-row > .cp-cell-stack:has(~ .cp-button),
-.cp-list-row > .cp-button ~ .cp-cell-stack {
+.cp-list-row > .cp-cell-stack:has(~ :is(.cp-button, [data-part="primary"])),
+.cp-list-row > :is(.cp-button, [data-part="primary"]) ~ .cp-cell-stack {
   flex: 1 1 4rem;
 }
 
-.cp-list-row > :nth-child(1 of .cp-button) {
+.cp-list-row > :nth-child(1 of :is(.cp-button, [data-part="primary"])) {
   margin-inline-start: auto;
 }
 
-.cp-list-row > .cp-button {
+.cp-list-row > :is(.cp-button, [data-part="primary"]) {
   flex-shrink: 0;
+}
+
+/* A list whose rows hold a primary beside their ⋯ is the box that hides it:
+ * under 30rem the ⋯ menu draws it (enhanceMenu), and a primary away from
+ * rest (enhanceConfirm's data-cp-state) shows, as its run draws there. Containment sizes the list
+ * as if empty, so a shrink-to-fit host, such as a popover, gets 24rem from
+ * it, or the window less 2rem. */
+.cp-list:has(> li > .cp-list-row > [data-part="primary"]) {
+  container: cp-actions / inline-size;
+  contain-intrinsic-inline-size: min(24rem, calc(100vw - 2rem));
+}
+
+@container cp-actions (width < 30rem) {
+  /* stylelint-disable-next-line selector-max-attribute -- the part and its run's state, on it or a button in it, are each an attribute */
+  .cp-list-row > [data-part="primary"]:where(:not([data-cp-state], :has([data-cp-state]))) {
+    display: none;
+  }
 }
 
 /* The trailing column: the time on the title's line, then the counts,
@@ -1112,14 +1139,32 @@
 }
 
 /* A link in the text column names what the row is about, in ink until it
- * is pointed at, wherever it sits in the column. */
+ * is pointed at, wherever it sits in the column, as a sentence row's
+ * author leading its title line does. */
 .cp-list-row > .cp-cell-stack > a {
   color: var(--cp-ink);
   font-weight: var(--cp-weight-medium);
   text-decoration-color: transparent;
 }
 
+/* stylelint-disable-next-line selector-max-combinators, selector-max-compound-selectors -- a sentence row's title line, its first link the author */
+:where(.cp-list[data-lines="wrap"] > li > .cp-list-row > .cp-cell-stack)
+  > p:first-child
+  > a:first-child {
+  color: var(--cp-ink);
+  font-weight: var(--cp-weight-medium);
+  text-decoration-color: transparent;
+}
+
 .cp-list-row > .cp-cell-stack > a:focus-visible {
+  color: var(--cp-accent-ink);
+  text-decoration-color: currentcolor;
+}
+
+/* stylelint-disable-next-line selector-max-combinators, selector-max-compound-selectors, selector-max-pseudo-class -- a sentence row's title line, its first link the author */
+:where(.cp-list[data-lines="wrap"] > li > .cp-list-row > .cp-cell-stack)
+  > p:first-child
+  > a:first-child:focus-visible {
   color: var(--cp-accent-ink);
   text-decoration-color: currentcolor;
 }
@@ -1210,12 +1255,19 @@
 }
 
 /* A sentence row's words take the room its lead and end leave. Its own
- * parts only: the scope stops at a list nested in the row, and at a
- * details, whose opened words keep the disclosure's spacing. */
-@scope (.cp-list[data-lines="wrap"] > li > .cp-list-row) to (.cp-list, details) {
+ * parts only: the scope stops at a list nested in the row, at a details,
+ * whose opened words keep the disclosure's spacing, and at a message's
+ * prose, whose paragraphs keep the prose's spacing. */
+@scope (.cp-list[data-lines="wrap"] > li > .cp-list-row) to (.cp-list, details, .cp-prose) {
   :scope > :has(> p) {
     flex: 1;
     min-inline-size: 0;
+  }
+
+  /* A message's code block or table scrolls in its own box, so it never
+   * widens the column past the row. */
+  :scope > .cp-cell-stack {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   p {
@@ -1392,12 +1444,12 @@
  * row's positioned parts, so a press anywhere follows it, and the action's
  * focus ring is drawn round the row. The row is its own stacking context,
  * so its lifted parts below do not rise over a sticky bar. */
-:is(.cp-list-row, .cp-table tbody tr, .cp-feed-entry)[data-cp-row-action] {
+:is(.cp-list-row, .cp-table tbody tr)[data-cp-row-action] {
   position: relative;
   isolation: isolate;
 }
 
-:is(.cp-list-row, .cp-table tbody tr, .cp-feed-entry)[data-cp-row-action] [data-cp-stretch]::after {
+:is(.cp-list-row, .cp-table tbody tr)[data-cp-row-action] [data-cp-stretch]::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -1408,7 +1460,7 @@
 /* The row's own focusable parts, such as a step track or an info glyph,
  * sit over the action's box, so they keep their hover, press and tap. */
 /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- a focusable part is a tabindex or a tip toggle, and the action itself stays under */
-:is(.cp-list-row, .cp-table tbody tr, .cp-feed-entry)[data-cp-row-action]
+:is(.cp-list-row, .cp-table tbody tr)[data-cp-row-action]
   :where([tabindex]:not([tabindex="-1"]), [data-cp-tip-toggle]):not(
     [data-cp-stretch],
     :has([data-cp-stretch])
@@ -1420,23 +1472,21 @@
 /* A positioned or transformed action, such as a confirming button or a
  * pressed one, would be the box its ::after is placed in, shrinking the
  * hit area to the action and losing a release on the row mid-press. */
-:is(.cp-list-row, .cp-table tbody tr, .cp-feed-entry)[data-cp-row-action] [data-cp-stretch] {
+:is(.cp-list-row, .cp-table tbody tr)[data-cp-row-action] [data-cp-stretch] {
   position: static;
 }
 
 /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity -- it must outrank the button's own press scale */
-:is(.cp-list-row, .cp-table tbody tr, .cp-feed-entry)[data-cp-row-action]
+:is(.cp-list-row, .cp-table tbody tr)[data-cp-row-action]
   .cp-button[data-cp-stretch]:is(:active, [data-cp-pressed]) {
   transform: none;
 }
 
-:is(.cp-list-row, .cp-table tbody tr, .cp-feed-entry)[data-cp-row-action]
-  [data-cp-stretch]:focus-visible {
+:is(.cp-list-row, .cp-table tbody tr)[data-cp-row-action] [data-cp-stretch]:focus-visible {
   outline: none;
 }
 
-:is(.cp-list-row, .cp-table tbody tr, .cp-feed-entry)[data-cp-row-action]
-  [data-cp-stretch]:focus-visible::after {
+:is(.cp-list-row, .cp-table tbody tr)[data-cp-row-action] [data-cp-stretch]:focus-visible::after {
   outline: var(--cp-focus-w) solid var(--cp-focus-ring);
   outline-offset: -2px;
 }
@@ -1444,7 +1494,7 @@
 /* The row's fills key on its action, not the row: a press or a rest on a
  * lifted part is that part's own and follows nothing. */
 /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- a mouse's :active and a finger's data-cp-pressed on the action */
-:is(.cp-list-row, .cp-feed-entry)[data-cp-row-action]:has(
+.cp-list-row[data-cp-row-action]:has(
     :where([data-cp-stretch]):active,
     :where([data-cp-stretch][data-cp-pressed])
   ) {
@@ -1473,6 +1523,13 @@
     }
 
     .cp-list-row > .cp-cell-stack > a:hover {
+      color: var(--cp-accent-ink);
+    }
+
+    /* stylelint-disable-next-line selector-max-combinators, selector-max-compound-selectors, selector-max-pseudo-class -- a sentence row's title line, its first link the author */
+    :where(.cp-list[data-lines="wrap"] > li > .cp-list-row > .cp-cell-stack)
+      > p:first-child
+      > a:first-child:hover {
       color: var(--cp-accent-ink);
     }
 
@@ -1584,13 +1641,12 @@
   }
 }
 
-/* A list's foot and a feed's head are a row of their own that is one
- * action for the whole list, such as Show older: the button fills the row,
- * one control tall for the tier, its words centred, with a row's fill
- * under a mouse and a row's press. A foot after a list's groups is divided
- * from them as a row is; after a table or its panel, their edge divides. */
-.cp-list-foot,
-.cp-feed-head {
+/* A list's foot is a row of its own that is one action for the whole
+ * list, such as Show older: the button fills the row, one control tall for
+ * the tier, its words centred, with a row's fill under a mouse and a row's
+ * press. A foot after a list's groups is divided from them as a row is;
+ * after a table or its panel, their edge divides. */
+.cp-list-foot {
   display: grid;
   padding: 0;
 }
@@ -1603,11 +1659,7 @@ div.cp-list-foot {
   border-block-start: 0;
 }
 
-.cp-feed-head {
-  border-block-end: var(--cp-line-w) solid var(--cp-line);
-}
-
-:is(.cp-list-foot, .cp-feed-head) > .cp-button {
+.cp-list-foot > .cp-button {
   --cp-press-scale: 1;
 
   inline-size: 100%;
@@ -1619,7 +1671,7 @@ div.cp-list-foot {
   outline-offset: calc(-1 * var(--cp-focus-w));
 }
 
-:is(.cp-list-foot, .cp-feed-head) > .cp-button:not(:disabled, [aria-disabled="true"]) {
+.cp-list-foot > .cp-button:not(:disabled, [aria-disabled="true"]) {
   color: var(--cp-ink);
 }
 
@@ -1627,8 +1679,7 @@ div.cp-list-foot {
  * the row's fill wins theirs; the press rule's scope wins over the hover. */
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
-    .cp-list-foot > .cp-button:hover:not(:disabled, [aria-disabled="true"]),
-    .cp-feed-head > .cp-button:hover:not(:disabled, [aria-disabled="true"]) {
+    .cp-list-foot > .cp-button:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--cp-list-hover);
     }
   }
@@ -1636,14 +1687,12 @@ div.cp-list-foot {
 
 @scope (:root) {
   .cp-list-foot > .cp-button:active:not(:disabled, [aria-disabled="true"]),
-  .cp-list-foot > .cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]),
-  .cp-feed-head > .cp-button:active:not(:disabled, [aria-disabled="true"]),
-  .cp-feed-head > .cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]) {
+  .cp-list-foot > .cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]) {
     background: var(--cp-wash-active);
   }
 }
 
-/* What is new since the last visit, in a list or a feed: its words at the
+/* What is new since the last visit, in a list: its words at the
  * start, in ink and a heavier weight than a day's, then a strong line to
  * the end, so it differs from a day by place, weight and words as well as
  * colour. */

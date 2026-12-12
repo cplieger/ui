@@ -27,12 +27,13 @@ function focusableIn(el: Element): HTMLElement | null {
   return [...el.querySelectorAll(FOCUSABLE)].find(takesFocus) ?? null;
 }
 
-/** Where focus lands on `item`, a row a list module placed: a feed's
- *  entry, read whole, takes it itself; a row its first part that takes
- *  focus, such as its title link, else the row. */
+/** Where focus lands on `item`, a row a list module placed: a row with a
+ *  tabindex of its own, such as a message read whole, takes it itself;
+ *  else its first part that takes focus, such as its title link, else the
+ *  row. */
 export function landing(item: Element): Element {
   const row = rowOf(item);
-  return row.matches(".cp-feed-entry") ? row : (focusableIn(row) ?? row);
+  return focusableIn(row) ?? row;
 }
 
 /** Focuses `el`, which takes `tabindex="-1"` until it loses focus when it

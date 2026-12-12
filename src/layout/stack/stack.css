@@ -14,6 +14,13 @@
   list-style: none;
 }
 
+/* Tight blocks sit 4px apart. A tight list's items are the lines of one
+ * value, such as a fact's paths, spaced by their own leading, so they sit
+ * closer than the facts around them. */
 .cp-stack[data-gap="tight"] {
   gap: var(--cp-space-1);
+}
+
+:is(ul, ol).cp-stack[data-gap="tight"] {
+  gap: 0;
 }

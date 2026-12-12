@@ -2,14 +2,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import { rollText } from "../../core/roll/roll.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
-import { enhanceFeed } from "../feed/feed.js";
 import { enhanceLoadMore, type LoadMoreOptions, type LoadMorePage } from "./load-more.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
 
-// The spinner and the feed's scroll anchoring live in the stylesheet, so
-// the tests link it, as an app's page does.
+// The spinner lives in the stylesheet, so the tests link it, as an app's
+// page does.
 beforeAll(async () => {
   document.documentElement.classList.add("cp");
   sheet = document.createElement("link");
@@ -648,89 +647,11 @@ describe("enhanceLoadMore", () => {
     expect(table.lastElementChild).toBe(table.tFoot);
   });
 
-  it("at the start puts a page of rows first in the first body of a table given as its list", async () => {
-    const table = tableWithFoot(["Fetched"]);
-    const before = [...(table.tBodies[0]?.rows ?? [])];
-    const button = moreButton("Show newer");
-    document.body.append(button, table);
-    const newer = [tableRow("Synced"), tableRow("Scanned")];
-    enhance(button, { list: table, edge: "start", load: () => Promise.resolve(page(newer)) });
-    press(button);
-    await expect.poll(() => document.activeElement?.textContent).toBe("Synced");
-    expect(table.tBodies).toHaveLength(1);
-    expectSame([...(table.tBodies[0]?.rows ?? [])], [...newer, ...before]);
-    expect(table.firstElementChild).toBe(table.tHead);
-  });
-
-  it("at the start puts a page of bodies before the first body of a table given as its list", async () => {
-    const table = tableWithFoot(["Fetched"]);
-    const held = [...table.tBodies];
-    const button = moreButton("Show newer");
-    document.body.append(button, table);
-    const bodies = [bodyOf(["Synced", "Scanned"]), bodyOf(["Renamed"])];
-    enhance(button, { list: table, edge: "start", load: () => Promise.resolve(page(bodies)) });
-    press(button);
-    await expect.poll(() => document.activeElement?.textContent).toBe("Synced");
-    expectSame([...table.tBodies], [...bodies, ...held]);
-    expect(table.firstElementChild).toBe(table.tHead);
-  });
-
-  it("at a feed's start puts older entries first, and focuses the oldest, which stays in view", async () => {
-    const box = document.createElement("div");
-    box.style.blockSize = "16rem";
-    box.style.inlineSize = "30rem";
-    box.style.overflowY = "auto";
-    const head = document.createElement("div");
-    head.className = "cp-feed-head";
-    const button = moreButton();
-    head.append(button);
-    const feed = document.createElement("ol");
-    feed.className = "cp-feed";
-    const entry = (text: string): HTMLLIElement => {
-      const li = document.createElement("li");
-      li.className = "cp-feed-entry";
-      li.style.blockSize = "5rem";
-      li.textContent = text;
-      return li;
-    };
-    for (let i = 0; i < 8; i += 1) {
-      feed.append(entry(`Now ${String(i)}`));
-    }
-    box.append(head, feed);
-    document.body.append(box);
-    enhanceFeed(feed, { signal: life.signal });
-    box.scrollTop = 0;
-    await expect.poll(() => box.scrollTop).toBe(0);
-    await new Promise((resolve) => {
-      requestAnimationFrame(() => requestAnimationFrame(resolve));
-    });
-    const day = document.createElement("li");
-    day.className = "cp-feed-day";
-    const older = [entry("Old 0"), entry("Old 1"), entry("Old 2"), entry("Old 3")];
-    enhance(button, { edge: "start", load: () => Promise.resolve(page([day, ...older])) });
-    press(button);
-    await expect.poll(() => document.activeElement).toBe(older[0]);
-    expectSame([...feed.children].slice(0, 5), [day, ...older]);
-    await expect.poll(polite).toBe("4 older messages");
-    for (let i = 0; i < 3; i += 1) {
-      await new Promise((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(resolve));
-      });
-      const seen = box.getBoundingClientRect();
-      const at = (older[0] as HTMLElement).getBoundingClientRect();
-      expect(at.top).toBeGreaterThanOrEqual(seen.top - 1);
-      expect(at.bottom).toBeLessThanOrEqual(seen.bottom + 1);
-    }
-  });
-
-  it("throws a TypeError for a button in no list's foot or feed's head", () => {
+  it("throws a TypeError for a button in no list's foot", () => {
     const button = moreButton();
     document.body.append(button);
     expect(() => {
       enhance(button, { load: () => Promise.resolve(page([])) });
-    }).toThrow(TypeError);
-    expect(() => {
-      enhance(button, { edge: "start", load: () => Promise.resolve(page([])) });
     }).toThrow(TypeError);
   });
 

@@ -20,7 +20,7 @@ events.addEventListener("done", () => stream.end());
 
 - `renderMarkdown` and a stream render after what the host holds. To render again, empty the host first.
 - Load the stylesheet, `@cplieger/ui/css/system`, with the `fonts/` and `icons/` folders beside it as the package ships them: it styles the prose, draws the code block's `copy` and `check` icon spans from the [icon list](../foundations/icons.md), and colours the code. Without it the code block shows its Copy button with two empty icons.
-- Put `.cp-prose` on the host. The renderer sets no class inside it beyond the code block's and the table region's, so the stylesheet styles every element from outside.
+- Put `.cp-prose` on the host. The renderer sets no class inside it beyond the code block's, the table region's and the table's, so the stylesheet styles every element from outside. Its blocks sit at least one em apart, so two paragraphs are 2.5 times the text size apart, top to top.
 - The markup carries no `style` attribute, so it renders under a `style-src 'self'` policy.
 
 ## Options
@@ -46,7 +46,7 @@ A `headingLevel` or `maxBytes` out of range throws a `RangeError`, and a `base` 
 | paragraph, heading, blockquote, rule, line break | `p`, `h1` to `h6`, `blockquote`, `hr`, `br` |
 | emphasis, strong, strike, inline code | `em`, `strong`, `del`, `code` |
 | list, task | `ul`, or `ol` with `start`. Once its numbers reach 10, an `ol` also gets `data-cp-digits`, the digit count of its widest number, which `.cp-prose` widens the marker gutter by. A hand-written `ol` can carry it too. A task's box is a disabled `input type="checkbox"` named "Task item", and a list holding one gets `role="list"`, since a task item draws no marker and WebKit reads a list with no markers as a group |
-| table | `div.cp-table-scroll > table`, each cell's alignment in `data-align="start"`, `"center"` or `"end"`. Every body row has the header's cell count, padded with empty cells or cut. A cell of running text carries `data-cp-wrap`, which keeps it at a readable width once the table is wider than its box and scrolls, and a short cell, under 24 characters such as a size or a date, carries `data-cp-line`, which keeps it on one line. Every cell sits in the middle of its row's height |
+| table | `div.cp-table-scroll > table.cp-table`, the one [table](../data/table.md), its region the host's direct child. Each cell's alignment is in `data-align="start"`, `"center"` or `"end"`. Every body row has the header's cell count, padded with empty cells or cut. A column whose every filled body cell is a number, such as `1,024`, `−3.5` or `12%`, carries `data-col="num"` on each of its cells, its header included, and loses it on every cell once a row, streamed later included, holds words there; so a `---:` column of sentences stays a wrapping column. A cell of running text carries `data-cp-wrap`, which keeps it at a readable width once the table is wider than its box and scrolls, and a short cell, under 24 characters such as a size or a date, carries `data-cp-line`, which keeps it on one line. Every cell sits in the middle of its row's height |
 | link, bare URL, email | `a` |
 | image | `a`, or `img` in `"load"` mode |
 | equation | `code` with `data-math="inline"` or `"block"`, the TeX as its text |

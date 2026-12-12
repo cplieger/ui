@@ -8,8 +8,8 @@ import { enhanceReorder } from "./reorder.js";
 let life = new AbortController();
 let sheet: HTMLLinkElement;
 
-// The slide is the stylesheet's transition, so the tests link it as an app
-// does.
+// A drag's slide is the stylesheet's transition, so the tests link it as
+// an app does.
 beforeEach(async () => {
   document.documentElement.classList.add("cp");
   sheet = document.createElement("link");
@@ -79,10 +79,15 @@ const button = (ol: Element, name: string, way: "up" | "down"): HTMLButtonElemen
   ol.querySelector(`[data-name="${name}"] [data-move="${way}"]`) as HTMLButtonElement;
 const ranks = (ol: Element): string[] =>
   [...ol.querySelectorAll('[data-part="rank"]')].map((r) => r.textContent);
+/** A row's glide or a drag's slide: any animation but a CSS keyframe one. */
 const slides = (el: Element): Animation[] =>
+  el.getAnimations().filter((a) => !(a instanceof CSSAnimation));
+const transitions = (el: Element): CSSTransition[] =>
   el
     .getAnimations()
-    .filter((a) => a instanceof CSSTransition && a.transitionProperty === "translate");
+    .filter(
+      (a): a is CSSTransition => a instanceof CSSTransition && a.transitionProperty === "translate",
+    );
 
 describe("enhanceReorder", () => {
   it("gives its list the list role WebKit drops with the markers, keeping a role the page gave", () => {
@@ -331,6 +336,47 @@ describe("enhanceReorder", () => {
     await userEvent.click(button(ol, "Japanese", "down"));
     expect(ol.children[0]).toBe(english);
     expect(seen).toEqual([1, ""]);
+  });
+
+  it("glides a keyboard move's neighbour and the moved item, which keeps focus, from where each showed", () => {
+    const ol = list();
+    enhanceReorder(ol, { signal: life.signal });
+    const [japanese, english] = [...ol.children] as [HTMLLIElement, HTMLLIElement];
+    const tops = [japanese, english].map((li) => li.getBoundingClientRect().top);
+    const down = button(ol, "Japanese", "down");
+    down.focus();
+    down.click();
+    expect(order(ol)).toEqual(["English", "Japanese", "French"]);
+    expect(document.activeElement).toBe(down);
+    for (const [i, li] of [japanese, english].entries()) {
+      const glides = slides(li);
+      expect(glides).toHaveLength(1);
+      expect(glides[0]).not.toBeInstanceOf(CSSTransition);
+      glides[0]?.pause();
+      expect(li.getBoundingClientRect().top).toBeCloseTo(tops[i] ?? 0, 0);
+    }
+  });
+
+  it("slides a drag's passed neighbours through the dragging transition, which no item outside a drag carries", async () => {
+    const ol = list();
+    enhanceReorder(ol, { signal: life.signal });
+    const [first, second, last] = [...ol.children] as [HTMLLIElement, HTMLLIElement, HTMLLIElement];
+    expect(getComputedStyle(second).transitionDuration).toBe("0s");
+    const handle = first.querySelector('[data-part="handle"]') as HTMLElement;
+    const at = {
+      x: last.getBoundingClientRect().left + 8,
+      y: last.getBoundingClientRect().bottom - 2,
+    };
+    try {
+      await userEvent.pointer([{ target: handle, keys: "[MouseLeft>]" }, { coords: at }]);
+      expect(transitions(second)).toHaveLength(1);
+      expect(transitions(last)).toHaveLength(1);
+      expect(transitions(first)).toEqual([]);
+    } finally {
+      await userEvent.pointer({ coords: at, keys: "[/MouseLeft]" });
+    }
+    expect(ol.hasAttribute("data-cp-dragging")).toBe(false);
+    expect(getComputedStyle(second).transitionDuration).toBe("0s");
   });
 
   it.runIf(server.browser === "chromium")("moves at once under reduced motion", async () => {

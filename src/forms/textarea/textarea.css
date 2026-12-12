@@ -1,7 +1,7 @@
 /* A text area, 2.2 controls tall when empty, grows with its text up to ten
  * lines, then scrolls. Where the engine cannot size it to its content,
  * @cplieger/ui/textarea does. The minimum is whole pixels: a fractional one
- * leaves a scroller's end, such as a feed's pinned composer, a fraction
+ * leaves a scroller's end, such as a composer pinned there, a fraction
  * short of where scrolling can reach. */
 textarea.cp-input {
   field-sizing: content;

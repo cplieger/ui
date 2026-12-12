@@ -41,8 +41,8 @@ The insets are physical sides: `--cp-safe-left` is the left edge in a right-to-l
 - An element fixed at a distance from an edge adds the inset to that distance: the skip link, the toast stack and the bottom bar.
 - A modal sheet pads the side and the foot it meets; under 40rem every modal dialog pads both sides and its foot.
 - The status line's foot clears `--cp-safe-bottom`, except over the bottom bar, whose height already holds it.
-- What rests on the window's foot clears the bottom bar, or with none `--cp-safe-bottom`: the [settings](settings.md) save bar sits 12px above the larger of the two, and a docked [list and detail](list-detail.md) detail or [context panel](context-panel.md) is at most the window's height less it.
-- The page's `scroll-padding-block-end` is `--cp-safe-bottom`, or the bar's height while the bar shows, so a control Tab reaches stops clear of the home indicator, and a [held list](../data/held-list.md)'s end line and a [feed](../data/feed.md)'s foot pinned on the page rest above it.
+- What rests on the window's foot clears the bottom bar, or with none `--cp-safe-bottom`: the [settings](settings.md) save bar sits 12px above the larger of the two, and a docked [list and detail](list-detail.md) detail is at most the window's height less it.
+- The page's `scroll-padding-block-end` is `--cp-safe-bottom`, or the bar's height while the bar shows, so a control Tab reaches stops clear of the home indicator, and a [held list](../data/held-list.md)'s end line pinned on the page rests above it.
 
 An app's own element fixed to the left, right or bottom of the window spends the same tokens for those sides, never `env()`:
 

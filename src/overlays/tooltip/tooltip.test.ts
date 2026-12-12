@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, v
 import { cdp, page, server, userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
+import { enhancePanel } from "../panel/panel.js";
 import { installTooltips } from "./tooltip.js";
 
 declare module "vitest/browser" {
@@ -52,6 +53,49 @@ describe("installTooltips", () => {
       expect(showing()).toBe(false);
       vi.advanceTimersByTime(1);
       expect(showing()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps one rest timer for the tips and a hover panel's opener, at the installed delay", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      installTooltips({ signal: life.signal, delay: 300 });
+      const b = control("Settings", "Settings");
+      const opener = document.createElement("button");
+      opener.type = "button";
+      opener.setAttribute("aria-label", "Read by 2 of 4");
+      opener.setAttribute("popovertarget", "readers");
+      const panel = document.createElement("div");
+      panel.className = "cp-popover";
+      panel.dataset["variant"] = "panel";
+      panel.popover = "auto";
+      panel.id = "readers";
+      const heading = document.createElement("h2");
+      heading.textContent = "Read by 2 of 4";
+      panel.append(heading);
+      document.body.append(opener, panel);
+      enhancePanel(panel, { hover: true, signal: life.signal });
+      const over = (el: Element) =>
+        el.dispatchEvent(
+          new PointerEvent("pointerover", { bubbles: true, composed: true, pointerType: "mouse" }),
+        );
+      over(opener);
+      vi.advanceTimersByTime(299);
+      expect(panel.matches(":popover-open")).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(panel.matches(":popover-open")).toBe(true);
+      panel.hidePopover();
+      // A rest on a tipped control ends the opener's waiting rest.
+      over(opener);
+      vi.advanceTimersByTime(200);
+      over(b);
+      vi.advanceTimersByTime(300);
+      expect(showing()).toBe(true);
+      expect(panel.matches(":popover-open")).toBe(false);
+      vi.advanceTimersByTime(1000);
+      expect(panel.matches(":popover-open")).toBe(false);
     } finally {
       vi.useRealTimers();
     }

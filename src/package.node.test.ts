@@ -15,9 +15,11 @@ const TSC = join(ROOT, "node_modules", ".bin", "tsc");
 const run = promisify(execFile);
 
 // The JavaScript a live /menu import adds, minified and gzipped, measured at
-// 2,420 bytes when the budget was set, plus 10 %. A change that passes it
-// raises it in the same pull request, with its reason.
-const MENU_BUDGET = 2_662;
+// 2,420 bytes when the budget was set, plus 10 %, then 757 for a row's
+// hidden primary, which the menu copies in first, and the opener `onSelect`
+// and `onOpen` get. A change that passes it raises it in the same pull
+// request, with its reason.
+const MENU_BUDGET = 3_419;
 
 // Modules a /menu import must never pull in: each is a screen's worth of code.
 const HEAVY = ["src/data/chart/", "src/screens/account/"];

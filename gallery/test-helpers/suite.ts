@@ -439,8 +439,7 @@ function installProbe(): void {
   const CONTROL = `${ACTION}, [data-cp-row-action]`;
   // A popup's option is a list row whose popup marks the reached option
   // and draws its hover; css/system.css's popup option tests hold those.
-  const ROWS =
-    '.cp-list-row:not([role="option"], [role^="menuitem"]), .cp-table tbody tr, .cp-feed-entry';
+  const ROWS = '.cp-list-row:not([role="option"], [role^="menuitem"]), .cp-table tbody tr';
   const SELECTED =
     '[aria-current]:not([aria-current="false"]), label:has(> :is(.cp-checkbox, .cp-radio):checked), [aria-selected="true"]';
   const PAINT = [
@@ -1301,7 +1300,7 @@ export function galleryTests(name: string): void {
       });
       await tab.clock.install();
       await tab.goto(`${origin}/data.html`);
-      const jobs = tab.locator("[data-jobs]");
+      const jobs = tab.locator("#jobs");
       const bars = () =>
         jobs.evaluate((list) => [...list.querySelectorAll("progress")].map((bar) => bar.value));
       await expect.poll(() => jobs.locator("progress").count(), { timeout: 10_000 }).toBe(2);
@@ -2025,7 +2024,7 @@ export function galleryTests(name: string): void {
       const helpers = () => {
         Object.assign(window, {
           cpScroller: (): Element => {
-            for (let at = document.getElementById("msg-feed")?.parentElement; at;) {
+            for (let at = document.getElementById("msg-thread")?.parentElement; at;) {
               const y = getComputedStyle(at).overflowY;
               if ((y === "auto" || y === "scroll") && at.scrollHeight > at.clientHeight) {
                 return at;
@@ -2355,12 +2354,12 @@ export function galleryTests(name: string): void {
               break;
             }
             case "author":
-              await enter(tab, '#msg-feed header > a[href="#agent-codex"]');
+              await enter(tab, '#msg-thread .cp-cell-stack > p > a[href="#agent-codex"]');
               want = { ...want, focus: focus ?? "#agent-codex", inView: "#agent-codex" };
               break;
             case "ctrl-author": {
               // Opens the agent in another tab, so this page navigates nothing.
-              const link = '#msg-feed header > a[href="#agent-codex"]';
+              const link = '#msg-thread .cp-cell-stack > p > a[href="#agent-codex"]';
               await tab.locator(link).first().focus();
               await tab.keyboard.press("ControlOrMeta+Enter");
               want = { ...want, ...(before === undefined ? {} : { length: before.length }) };
@@ -4013,23 +4012,63 @@ export function galleryTests(name: string): void {
       });
     }, 60_000);
 
-    it("says a read summary's loading once and lists only the names that arrive", async () => {
+    it("says a read receipt's loading once and lists who read it, then who has not, at a press", async () => {
       const tab = await (browser as Browser).newPage();
       await tab.goto(`${origin}/messages.html`);
-      const button = tab.locator("#msg-feed button[data-read]").first();
-      const panel = tab.locator(".cp-feed-readers").first();
+      const button = tab.locator('#msg-thread button[data-part="read"][data-read="some"]').first();
+      const panel = tab.locator(`#${(await button.getAttribute("popovertarget")) ?? ""}`);
+      // The thread sits under the composer: scrolled to first, so the click
+      // lands inside the load's 600ms.
+      await button.scrollIntoViewIfNeeded();
+      const name = await button.getAttribute("aria-label");
       await button.click();
       await panel.locator(".cp-skeleton").first().waitFor({ state: "attached" });
       const loading = {
         items: await panel.getByRole("listitem").count(),
         said: await panel.ariaSnapshot(),
       };
-      await panel.getByRole("link").first().waitFor();
-      const loaded = await panel.getByRole("listitem").count();
+      await panel.locator(".cp-list-row time").first().waitFor();
+      const loaded = {
+        heading: await panel.locator("h2").textContent(),
+        focused: await tab.evaluate(() => document.activeElement?.tagName),
+        groups: await panel.locator(".cp-list-heading").allTextContents(),
+        rows: await panel.locator(".cp-list-row").count(),
+        times: await panel.locator(".cp-list-row time").count(),
+      };
       await tab.close();
       expect(loading.items).toBe(0);
       expect(loading.said.split("Loading who read it…")).toHaveLength(2);
-      expect(loaded).toBe(4);
+      expect(loaded).toEqual({
+        heading: name,
+        focused: "H2",
+        groups: ["Read", "Not read yet"],
+        rows: 4,
+        times: 1,
+      });
+    }, 60_000);
+
+    it("opens a read receipt's panel at a mouse's rest, leaving the caret in the composer", async () => {
+      const tab = await (browser as Browser).newPage();
+      await tab.goto(`${origin}/messages.html`);
+      const button = tab.locator('#msg-thread button[data-part="read"][data-read="all"]').first();
+      const panel = tab.locator(`#${(await button.getAttribute("popovertarget")) ?? ""}`);
+      await tab.locator("#msg-compose textarea").first().focus();
+      await button.scrollIntoViewIfNeeded();
+      await button.hover();
+      await panel.locator(".cp-list-row time").first().waitFor();
+      const opened = {
+        focused: await tab.evaluate(() => document.activeElement?.tagName),
+        groups: await panel.locator(".cp-list-heading").allTextContents(),
+        rows: await panel.locator(".cp-list-row").count(),
+        mark: await button.locator('[data-part="mark"] > .cp-icon').getAttribute("data-cp-icon"),
+      };
+      await tab.close();
+      expect(opened).toEqual({
+        focused: "TEXTAREA",
+        groups: ["Read"],
+        rows: 4,
+        mark: "check-check",
+      });
     }, 60_000);
 
     it("finds each required field that shows no Required mark", async () => {

@@ -995,6 +995,22 @@ describe("css/system.css figure", () => {
     expect(getComputedStyle(card, "::after").gridRowStart).toBe("1");
     expect(getComputedStyle(card, "::after").gridColumnStart).toBe("2");
   });
+
+  it("keeps a narrow card link's badges on one line, under the chevron's column too", () => {
+    const chips =
+      '<span class="cp-chip" data-tone="warning">3 new</span><span class="cp-chip" data-tone="neutral">Kept from 03:00</span>';
+    const card = figure("", "a", `<span class="cp-cluster" data-gap="tight">${chips}</span>`);
+    const [first, second] = [...card.querySelectorAll(".cp-chip")] as [Element, Element];
+    const badges = box(second).right - box(first).left;
+    const inset = box(first).left - box(card).left;
+    // As wide as the badges and the card's insets, as the gallery's three
+    // card links are at 1400px, which leaves the label's column too narrow.
+    (card.parentElement as HTMLElement).style.inlineSize =
+      `${String(Math.ceil(badges + 2 * inset))}px`;
+    const label = parseFloat(getComputedStyle(card).gridTemplateColumns);
+    expect(label).toBeLessThan(badges);
+    expect(box(second).top).toBe(box(first).top);
+  });
 });
 
 describe("css/system.css list as a grid of tiles", () => {
@@ -2192,6 +2208,29 @@ describe("css/system.css", () => {
     panel.hidePopover();
   });
 
+  it("caps the header status's panel and any other panel at one scroll height", async () => {
+    theme("light");
+    await page.viewport(1280, 400);
+    try {
+      const el = build(
+        '<div class="cp-popover cp-status-panel" data-variant="panel" popover><h2>All good</h2></div>' +
+          '<div class="cp-popover" data-variant="panel" popover><h2>Read by 2 of 4</h2></div>',
+      );
+      const caps = [...el.querySelectorAll<HTMLElement>(".cp-popover")].map((panel) => {
+        panel.style.transition = "none";
+        panel.showPopover();
+        const cs = getComputedStyle(panel);
+        const cap = [cs.maxHeight, cs.overflowY, cs.overscrollBehaviorY];
+        panel.hidePopover();
+        return cap;
+      });
+      expect(caps[0]).toEqual(["320px", "auto", "contain"]);
+      expect(caps[1]).toEqual(caps[0]);
+    } finally {
+      await page.viewport(1280, 720);
+    }
+  });
+
   it("runs a listbox's covered options edge to edge, a title over its facts, the covers touching", () => {
     theme("light");
     const option = (title: string) =>
@@ -2594,6 +2633,25 @@ describe("css/system.css", () => {
     expect(margins(el.querySelector(".cp-heading-row"))[1]).toBe("20px");
   });
 
+  it("sets a tight list's lines at their own leading, closer than two facts, and tight blocks 4px apart", () => {
+    theme("light");
+    const el = build(
+      '<dl class="cp-facts"><dt>Paths</dt><dd><ul class="cp-stack" data-gap="tight"><li>/workspace/a</li><li>/workspace/b</li></ul></dd>' +
+        "<dt>Delegates</dt><dd>@codex/review</dd></dl>" +
+        '<ol class="cp-stack" data-gap="tight"><li>One</li><li>Two</li></ol>' +
+        '<div class="cp-stack" data-gap="tight"><p>Notice</p><p>Notice</p></div>',
+    );
+    const top = (n: Element) => n.getBoundingClientRect().top;
+    const bottom = (n: Element) => n.getBoundingClientRect().bottom;
+    const [one, two] = [...el.querySelectorAll("ul > li")] as [Element, Element];
+    const [, next] = [...el.querySelectorAll("dd")] as [HTMLElement, HTMLElement];
+    const lines = top(two) - bottom(one);
+    expect(lines).toBe(0);
+    expect(top(next) - bottom(two)).toBeGreaterThan(lines);
+    expect(getComputedStyle(el.querySelector("ol") as Element).rowGap).toBe("0px");
+    expect(getComputedStyle(el.querySelector("div.cp-stack") as Element).rowGap).toBe("4px");
+  });
+
   it("sets a heading row's line of facts 4px under its title", () => {
     theme("light");
     const el = build(
@@ -2938,10 +2996,10 @@ describe("css/system.css", () => {
     expect([chevronOf(inner).rotate, chevronOf(inner).width]).toEqual(["-90deg", "14px"]);
   });
 
-  it("draws a timeline event's summary inline, a context panel's chevron at its end", () => {
+  it("draws a timeline event's summary inline, an accordion of one's chevron at its end", () => {
     theme("light");
     const el = build(
-      '<details class="cp-context-panel" open><summary>Reservations</summary><section></section></details>' +
+      '<div class="cp-accordion"><details open><summary>1 reservation, 4 followers</summary><div></div></details></div>' +
         '<ol class="cp-list" data-divider="timeline" data-surface="plain" data-lines="wrap"><li><div class="cp-list-row"><div><p>Grabbed</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li></ol>',
     );
     const [panel, history] = [...el.querySelectorAll("summary")] as [HTMLElement, HTMLElement];
@@ -2949,12 +3007,10 @@ describe("css/system.css", () => {
       colourOf("var(--cp-accent-11)"),
       "-90deg",
     ]);
-    expect(getComputedStyle(panel).color).toBe(colourOf("var(--cp-ink)"));
     const chevron = chevronOf(panel);
-    expect([chevron.rotate, chevron.order, chevron.color, chevron.maskImage]).toEqual([
+    expect([chevron.rotate, chevron.position, chevron.maskImage]).toEqual([
       "180deg",
-      "1",
-      colourOf("var(--cp-ink-muted)"),
+      "absolute",
       chevronOf(history).maskImage,
     ]);
   });
@@ -3162,7 +3218,7 @@ describe("css/system.css", () => {
     expect(getComputedStyle(system as Element).outlineStyle).toBe("solid");
   });
 
-  it("lays settings categories beside the form a control tall, and in a row above it on a narrow screen", async () => {
+  it("lays settings categories beside the form as a rail's control rows, and in a row above it on a narrow screen", async () => {
     theme("light");
     const markup =
       '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="control">' +
@@ -3179,9 +3235,19 @@ describe("css/system.css", () => {
       HTMLElement,
       HTMLElement,
     ];
-    expect(first.getBoundingClientRect().height).toBe(32);
-    expect(getComputedStyle(first).paddingInlineStart).toBe("12px");
-    expect(second.getBoundingClientRect().top - first.getBoundingClientRect().bottom).toBe(4);
+    const rail = build(
+      '<nav aria-label="Views"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="control">' +
+        '<li><a class="cp-list-row" href="#a" aria-current="page"><span class="cp-cell-stack">All</span></a></li>' +
+        '<li><a class="cp-list-row" href="#b"><span class="cp-cell-stack">Missing</span></a></li></ul></nav>',
+    );
+    const [one, two] = [...rail.querySelectorAll(".cp-list-row")] as [HTMLElement, HTMLElement];
+    const look = (a: HTMLElement, b: HTMLElement) => [
+      a.getBoundingClientRect().height,
+      getComputedStyle(a).paddingInlineStart,
+      b.getBoundingClientRect().top - a.getBoundingClientRect().bottom,
+    ];
+    expect(look(first, second)).toEqual(look(one, two));
+    expect(look(first, second)).toEqual([26, "8px", 1]);
     const row = box(wide, ".cp-setting");
     expect(box(wide, ".cp-switch").right).toBeCloseTo(row.right, 0);
     await page.viewport(600, 800);
@@ -3242,7 +3308,7 @@ describe("css/system.css", () => {
     const end = (wide.querySelector(".cp-list-row") as Element).getBoundingClientRect().right;
     const mark = (wide.querySelector(".cp-dot") as Element).getBoundingClientRect();
     expect(mark.width).toBe(8);
-    expect(end - mark.right).toBe(12);
+    expect(end - mark.right).toBe(8);
     await page.viewport(600, 800);
     const narrow = build(markup);
     expect([
@@ -5907,6 +5973,15 @@ describe("css/system.css lists, feeds and counts", () => {
     return getComputedStyle(probe)[property];
   };
 
+  it("gives a wrap row's details summary a 24px target under a mouse", () => {
+    theme("light");
+    const el = build(
+      '<ul class="cp-list" role="list" data-lines="wrap"><li><div class="cp-list-row"><div class="cp-cell-stack"><a href="#g">Grab, Frieren</a><p>Sent to the client.</p></div><details><summary>Phases</summary><p>Found, sent</p></details></div></li></ul>',
+    );
+    const summary = el.querySelector("summary") as HTMLElement;
+    expect(summary.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
+  });
+
   it("draws a dot as an 8px circle in its tone", () => {
     theme("light");
     const el = build('<span class="cp-dot" data-tone="success"></span>');
@@ -6453,12 +6528,12 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(own).not.toBe(other);
   });
 
-  it("offers held-back rows on the selected fill in readable ink, in both themes", () => {
+  it("offers held-back rows on the batch bar's accent wash in readable ink, in both themes", () => {
     for (const t of ["light", "dark"] as const) {
       theme(t);
       const el = build('<div class="cp-list-pending">3 newer rows</div>');
       const cs = getComputedStyle(el.firstElementChild as Element);
-      expect(cs.backgroundColor).toBe(resolved("var(--cp-selected)", "backgroundColor"));
+      expect(cs.backgroundColor).toBe(resolved("var(--cp-accent-wash)", "backgroundColor"));
       expect(contrast(cs.color, cs.backgroundColor)).toBeGreaterThanOrEqual(4.5);
     }
   });
@@ -7246,9 +7321,14 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(rank.fontVariantNumeric).toBe("tabular-nums");
   });
 
-  it("slides reorder items on the move curve, and lifts a dragged one above the others", () => {
+  it("slides reorder items on the move curve only during a drag, and lifts a dragged one above the others", () => {
     theme("light");
+    const rest = build(ordered());
+    expect(getComputedStyle(rest.querySelectorAll("li")[1] as Element).transitionDuration).toBe(
+      "0s",
+    );
     const el = build(ordered("data-cp-lifted"));
+    el.querySelector("ol")?.setAttribute("data-cp-dragging", "");
     const [lifted, other] = [...el.querySelectorAll("li")].map((li) => getComputedStyle(li)) as [
       CSSStyleDeclaration,
       CSSStyleDeclaration,
@@ -7294,62 +7374,39 @@ describe("css/system.css lists, feeds and counts", () => {
     },
   );
 
-  const entry = (attrs = "", author = "@kiro", body = "The reservation is yours.") =>
-    `<li class="cp-feed-entry" ${attrs}><header><a href="#a">${author}</a><span class="cp-chip"><span class="cp-mono">internal/feed</span></span><time datetime="2026-11-11T10:00">4 min ago</time></header><h3>Feed scroll</h3><p class="cp-feed-text">${body}</p><footer><button class="cp-button" data-variant="quiet" data-size="sm" type="button">Read by 3 of 5</button></footer></li>`;
-  const foot =
-    '<div class="cp-feed-foot"><button class="cp-button cp-feed-jump" data-size="sm" type="button">2 new messages</button><form class="cp-form"><textarea class="cp-input" aria-label="Message"></textarea><button class="cp-button" data-variant="primary" type="submit">Send</button></form></div>';
-  // A conversation in a scroller 20rem tall, as the detail holds one.
-  const conversationIn = (entries: string, dir = "ltr") => {
-    const el = build(`<ol class="cp-feed" aria-label="Messages">${entries}</ol>${foot}`);
-    el.dir = dir;
-    el.style.blockSize = "20rem";
-    el.style.inlineSize = "30rem";
-    el.style.overflowY = "auto";
-    return el;
-  };
-  const box = (el: Element, selector: string) =>
-    (el.querySelector(selector) as Element).getBoundingClientRect();
+  // A message: a sentence row on a card, its body the markdown renderer's
+  // prose, holding a time and a small of its author's own.
+  const message = (attrs = "") =>
+    `<li><div class="cp-list-row"${attrs} tabindex="-1"><div class="cp-cell-stack"><p><a href="#a">kiro</a></p><h4>Feed scroll</h4><div class="cp-prose"><p>The reservation is yours.</p><p>Until <time datetime="11:30">11:30</time>, <small>then codex</small>.</p></div></div><span data-part="end"><time datetime="2026-11-11T10:00">4m ago</time></span></div></li>`;
+  const thread = (items: string) =>
+    build(
+      `<ol class="cp-list" data-surface="card" data-lines="wrap" aria-label="Messages" style="inline-size: 30rem">${items}</ol>`,
+    );
 
-  it("sets the person's own entry on a sunken fill, its text on the same edge as everyone else's", () => {
-    for (const t of ["light", "dark"] as const) {
-      theme(t);
-      const el = build(`<ol class="cp-feed">${entry()}${entry("data-own", "You")}</ol>`);
-      const [plain, own] = [...el.querySelectorAll(".cp-feed-entry")] as [Element, Element];
-      const fill = getComputedStyle(own).backgroundColor;
-      expect(getComputedStyle(plain).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-      expect(fill).toBe(resolved("var(--cp-surface-sunken)", "backgroundColor"));
-      expect(fill).not.toBe(resolved("var(--cp-surface-page)", "backgroundColor"));
-      for (const part of ["header > a", "h3", "p"]) {
-        expect(box(own, part).left).toBe(box(plain, part).left);
-      }
-      expect(contrast(resolved("var(--cp-ink-muted)"), fill)).toBeGreaterThanOrEqual(4.5);
-    }
+  it("keeps a message's prose paragraphs the prose's gap apart, its author's time at the prose's size and ink", () => {
+    theme("light");
+    const el = thread(message());
+    const [one, two] = [...el.querySelectorAll(".cp-prose > p")] as [Element, Element];
+    const size = Number.parseFloat(getComputedStyle(two).fontSize);
+    expect(two.getBoundingClientRect().top - one.getBoundingClientRect().bottom).toBeCloseTo(
+      Math.max(12, size),
+      0,
+    );
+    const prose = getComputedStyle(el.querySelector(".cp-prose") as Element);
+    const own = getComputedStyle(el.querySelector(".cp-prose time") as Element);
+    expect([own.fontSize, own.color]).toEqual([prose.fontSize, prose.color]);
+    const end = getComputedStyle(el.querySelector('[data-part="end"] > time') as Element);
+    expect([end.fontSize, end.color]).toEqual(["13px", resolved("var(--cp-ink-muted)")]);
   });
 
-  it("mutes an entry still sending, its author too, and keeps a failed one in ink", () => {
+  it("draws the author in ink at the medium weight, accent under a mouse and on keyboard focus", async () => {
     theme("light");
-    const el = build(
-      `<ol class="cp-feed">${entry('data-own data-state="sending" aria-busy="true"', "You")}${entry('data-own data-state="failed"', "You")}</ol>`,
-    );
-    const [sending, failed] = [...el.querySelectorAll(".cp-feed-entry")] as [Element, Element];
-    const muted = resolved("var(--cp-ink-muted)");
-    expect(getComputedStyle(sending).color).toBe(muted);
-    expect(getComputedStyle(sending.querySelector("a") as Element).color).toBe(muted);
-    expect(getComputedStyle(sending.querySelector("h3") as Element).color).toBe(muted);
-    expect(getComputedStyle(failed).color).toBe(resolved("var(--cp-ink)"));
-    expect(getComputedStyle(failed.querySelector("a") as Element).color).toBe(
-      resolved("var(--cp-ink)"),
-    );
-  });
-
-  it("keeps the author link in ink at rest and turns it accent under a mouse and on keyboard focus", async () => {
-    theme("light");
-    const el = build(`<ol class="cp-feed">${entry()}</ol>`);
-    const a = el.querySelector(".cp-feed-entry > header > a") as HTMLAnchorElement;
+    const el = thread(message());
+    const a = el.querySelector(".cp-cell-stack > p > a") as HTMLAnchorElement;
     a.style.transition = "none";
     const ink = resolved("var(--cp-ink)");
     const accent = resolved("var(--cp-accent-ink)");
-    expect(getComputedStyle(a).color).toBe(ink);
+    expect([getComputedStyle(a).color, getComputedStyle(a).fontWeight]).toEqual([ink, "500"]);
     await userEvent.hover(a);
     expect(getComputedStyle(a).color).toBe(accent);
     await userEvent.unhover(a);
@@ -7357,183 +7414,19 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(getComputedStyle(a).color).toBe(accent);
   });
 
-  it("keeps a plain-text body's line breaks and wraps a name with no break point", () => {
+  it("leaves a link in a message's prose a link in the accent, not the author's ink", () => {
     theme("light");
-    const el = build(
-      `<ol class="cp-feed">${entry("", "@kiro", "one line")}${entry("", "@kiro", "one line\ntwo lines")}${entry("", "@kiro", "x".repeat(400))}</ol>`,
+    const el = thread(
+      '<li><div class="cp-list-row"><div class="cp-cell-stack"><p><a href="#a">kiro</a></p><div class="cp-prose"><p><a href="#b">the scroll fix</a> merged.</p></div></div></div></li>',
     );
-    el.style.inlineSize = "20rem";
-    const [one, two, long] = [...el.querySelectorAll("p")] as [
-      HTMLParagraphElement,
-      HTMLParagraphElement,
-      HTMLParagraphElement,
-    ];
-    expect(two.getBoundingClientRect().height).toBeCloseTo(
-      2 * one.getBoundingClientRect().height,
-      0,
-    );
-    expect(long.scrollWidth).toBeLessThanOrEqual(long.clientWidth);
-    expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
+    const link = el.querySelector(".cp-prose a") as Element;
+    expect(getComputedStyle(link).color).not.toBe(resolved("var(--cp-ink)"));
   });
 
-  it("pins the foot to the scroller's end, and at the end puts the last entry above it", () => {
-    theme("light");
-    const el = conversationIn(entry().repeat(10));
-    const end = () => el.getBoundingClientRect().bottom;
-    expect(box(el, ".cp-feed-foot").bottom).toBeCloseTo(end(), 0);
-    expect(getComputedStyle(el.querySelector(".cp-feed-foot") as Element).position).toBe("sticky");
-    el.scrollTop = el.scrollHeight;
-    expect(box(el, ".cp-feed-foot").bottom).toBeCloseTo(end(), 0);
-    const last = el.querySelector(".cp-feed-entry:last-child") as Element;
-    // Chromium and WebKit end the scroll on a whole pixel, so a foot of
-    // fractional height can stick up to a pixel above its place in flow.
-    expect(last.getBoundingClientRect().bottom).toBeLessThan(box(el, ".cp-feed-foot").top + 1);
-  });
-
-  it("keeps the composer above the on-screen keyboard by the inset the script measures", () => {
-    theme("light");
-    const el = conversationIn(entry().repeat(10));
-    el.style.setProperty("--cp-keyboard-inset", "100px");
-    el.scrollTop = el.scrollHeight;
-    const bottom = el.getBoundingClientRect().bottom;
-    expect(box(el, ".cp-feed-foot").bottom).toBeCloseTo(bottom, 0);
-    expect(box(el, ".cp-form").bottom).toBeLessThanOrEqual(bottom - 100);
-    const last = el.querySelector(".cp-feed-entry:last-child") as Element;
-    expect(last.getBoundingClientRect().bottom).toBeLessThan(box(el, ".cp-feed-foot").top + 1);
-  });
-
-  it("centres New messages above the foot in either direction, and hides it by hidden", () => {
-    theme("light");
-    for (const dir of ["ltr", "rtl"]) {
-      const el = conversationIn(entry().repeat(10), dir);
-      const jump = box(el, ".cp-feed-jump");
-      const bar = box(el, ".cp-feed-foot");
-      expect(jump.left + jump.width / 2).toBeCloseTo(bar.left + bar.width / 2, 0);
-      expect(jump.width).toBeLessThan(bar.width / 2);
-      expect(jump.bottom).toBeCloseTo(bar.top - 8, 0);
-      const cs = getComputedStyle(el.querySelector(".cp-feed-jump") as Element);
-      expect(cs.backgroundColor).toBe(resolved("var(--cp-surface-raised)", "backgroundColor"));
-      expect(cs.borderTopStyle).toBe("solid");
-      expect(cs.boxShadow).toBe("none");
-      (el.querySelector(".cp-feed-jump") as HTMLElement).hidden = true;
-      expect(cs.display).toBe("none");
-    }
-  });
-
-  it("tells the new-since marker from a day by place and weight, not colour alone", () => {
-    theme("light");
-    const el = build(
-      '<ol class="cp-feed"><li class="cp-feed-day"><time datetime="2026-11-11">11 November</time></li><li class="cp-since">New since your last visit</li></ol>',
-    );
-    el.style.inlineSize = "30rem";
-    const [day, marker] = [...el.querySelectorAll("li")] as [HTMLLIElement, HTMLLIElement];
-    const date = box(day, "time");
-    const li = day.getBoundingClientRect();
-    expect(date.left + date.width / 2).toBeCloseTo(li.left + li.width / 2, 0);
-    const words = document.createRange();
-    words.selectNodeContents(marker);
-    expect(words.getBoundingClientRect().left).toBeCloseTo(marker.getBoundingClientRect().left, 0);
-    const [d, m] = [getComputedStyle(day), getComputedStyle(marker)];
-    expect(Number(m.fontWeight)).toBeGreaterThan(Number(d.fontWeight));
-    expect(parseFloat(m.fontSize)).toBeGreaterThan(parseFloat(d.fontSize));
-    expect(getComputedStyle(marker, "::after").borderTopColor).toBe(
-      resolved("var(--cp-border-strong)"),
-    );
-    expect(getComputedStyle(day, "::after").borderTopColor).toBe(resolved("var(--cp-line)"));
-  });
-
-  it("turns off scroll anchoring through the feed, whose script keeps the reader's place", () => {
-    theme("light");
-    const el = build(`<ol class="cp-feed">${entry()}</ol>`);
-    for (const part of [".cp-feed", ".cp-feed-entry", "p"]) {
-      expect(getComputedStyle(el.querySelector(part) as Element).overflowAnchor).toBe("none");
-    }
-  });
-
-  it("draws a loading entry's lines at 30, 50, 90 and 70 percent", () => {
-    theme("light");
-    const el = build(
-      '<ol class="cp-feed" aria-busy="true"><li class="cp-feed-entry" data-skeleton><span class="cp-skeleton"></span><span class="cp-skeleton"></span><span class="cp-skeleton"></span><span class="cp-skeleton"></span></li></ol>',
-    );
-    el.style.inlineSize = "432px";
-    const lines = [...el.querySelectorAll(".cp-skeleton")].map(
-      (s) => s.getBoundingClientRect().width,
-    );
-    expect(lines).toEqual([120, 200, 360, 280]);
-  });
-
-  it("lists who has read an entry without bullets, in a panel that scrolls when long", () => {
-    theme("light");
-    const el = build(
-      `<div class="cp-popover cp-feed-readers" data-variant="panel" popover="manual"><section><h4>Read</h4><ul>${'<li><a href="#a">@kiro</a></li>'.repeat(40)}</ul></section><section><h4>Not read yet</h4><ul><li><a href="#c">@codex</a></li></ul></section></div>`,
-    );
-    const panel = el.querySelector(".cp-feed-readers") as HTMLElement;
-    panel.showPopover();
-    onTestFinished(() => {
-      panel.hidePopover();
-    });
-    expect(getComputedStyle(panel.querySelector("ul") as Element).listStyleType).toBe("none");
-    expect(panel.getBoundingClientRect().height).toBeLessThanOrEqual(384);
-    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
-  });
-
-  it.skipIf(!emulates)(
-    "outlines the person's own entry in forced colours, where its fill is dropped",
-    async () => {
-      theme("light");
-      await media("forced-colors", "active");
-      const el = build(`<ol class="cp-feed">${entry("data-own", "You")}${entry()}</ol>`);
-      const [own, plain] = [...el.querySelectorAll(".cp-feed-entry")].map((e) =>
-        getComputedStyle(e),
-      ) as [CSSStyleDeclaration, CSSStyleDeclaration];
-      expect(own.outlineStyle).toBe("solid");
-      expect(plain.outlineStyle).toBe("none");
-    },
-  );
-
-  const contextPanel = (attrs = "") =>
-    `<details class="cp-context-panel" ${attrs}><summary>Reservations, queue and followers</summary><section><h3>Reservations</h3><ul><li><a href="#k">@kiro</a></li></ul></section></details>`;
-
-  it("gives the context panel's summary a hit height of 24px or more, its chevron turning as it opens", () => {
-    theme("light");
-    const el = build(contextPanel());
-    const panel = el.querySelector("details") as HTMLDetailsElement;
-    const summary = el.querySelector("summary") as HTMLElement;
-    const chevron = () => getComputedStyle(summary, "::before");
-    expect(summary.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
-    const settle = () => {
-      for (const run of document.getAnimations()) {
-        run.finish();
-      }
-    };
-    expect(chevron().rotate).toBe("none");
-    panel.open = true;
-    settle();
-    expect(chevron().rotate).toBe("180deg");
-    panel.setAttribute("data-cp-closing", "");
-    settle();
-    expect(chevron().rotate).toBe("none");
-  });
-
-  it("docks the context panel behind one line at its inline end, sticky under a sticky header", () => {
-    theme("light");
-    const el = build(
-      `<div class="cp-context" data-cp-docked>${contextPanel("open")}<div class="cp-context-main"></div></div>`,
-    );
-    el.style.setProperty("--cp-sticky-top", "56px");
-    const cs = getComputedStyle(el.querySelector("details") as Element);
-    expect(cs.position).toBe("sticky");
-    expect(cs.top).toBe("56px");
-    expect(cs.borderInlineEndStyle).toBe("solid");
-    expect(cs.borderInlineStartStyle).toBe("none");
-    expect(cs.borderTopStyle).toBe("none");
-    expect(getComputedStyle(el.querySelector("summary") as Element).display).toBe("none");
-  });
-
-  // A docked wide list and detail holding a conversation of `n` entries.
+  // A docked wide list and detail holding a conversation of `n` messages.
   const wide = (n: number, width = 1200) => {
     const el = build(
-      `<div class="cp-list-detail" data-variant="wide" data-cp-docked><ul class="cp-list"><li>Row</li></ul><section class="cp-detail"><header><h2>internal/feed</h2></header><div class="cp-context" data-cp-docked>${contextPanel("open")}<div class="cp-context-main"><ol class="cp-feed">${entry().repeat(n)}</ol>${foot}</div></div></section></div>`,
+      `<div class="cp-list-detail" data-variant="wide" data-cp-docked><ul class="cp-list"><li>Row</li></ul><section class="cp-detail"><header><h2>internal/feed</h2></header><div class="cp-detail-body"><ol class="cp-list" data-surface="card" data-lines="wrap">${message().repeat(n)}</ol></div></section></div>`,
     );
     el.style.inlineSize = `${String(width)}px`;
     return el;
@@ -7555,21 +7448,14 @@ describe("css/system.css lists, feeds and counts", () => {
     }
   });
 
-  it("holds the wide docked detail to the window, scrolling the conversation inside it over its pinned foot", () => {
+  it("holds the wide docked detail to the window, scrolling the conversation inside its body", () => {
     theme("light");
     const el = wide(30);
     const detail = el.querySelector(".cp-detail") as HTMLElement;
-    const main = el.querySelector(".cp-context-main") as HTMLElement;
-    const panel = el.querySelector(".cp-context-panel") as HTMLElement;
+    const body = el.querySelector(".cp-detail-body") as HTMLElement;
     expect(getComputedStyle(detail).position).toBe("sticky");
     expect(detail.getBoundingClientRect().height).toBeLessThanOrEqual(window.innerHeight + 0.5);
-    expect(main.scrollHeight).toBeGreaterThan(main.clientHeight);
-    expect(getComputedStyle(panel).position).toBe("static");
-    const mainBox = main.getBoundingClientRect();
-    expect(
-      (el.querySelector(".cp-feed-foot") as Element).getBoundingClientRect().bottom,
-    ).toBeCloseTo(mainBox.bottom, 0);
-    expect(panel.getBoundingClientRect().height).toBeCloseTo(mainBox.height, 0);
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
   });
 
   it("keeps a docked list's rows at their own height beside a taller detail, the wide list too", () => {
@@ -7598,39 +7484,6 @@ describe("css/system.css lists, feeds and counts", () => {
     const detail = (el.querySelector(".cp-detail") as Element).getBoundingClientRect();
     const close = (el.querySelector("button") as Element).getBoundingClientRect();
     expect(close.right).toBeLessThanOrEqual(detail.right + 0.5);
-  });
-
-  it("scrolls a conversation in a list-detail dialog with its panel above, the foot pinned edge to edge", () => {
-    theme("light");
-    const el = build(
-      `<dialog class="cp-dialog"><section class="cp-detail"><header><h2>internal/feed</h2></header><div class="cp-context">${contextPanel()}<div class="cp-context-main"><ol class="cp-feed">${entry().repeat(30)}</ol>${foot}</div></div></section></dialog>`,
-    );
-    const dialog = el.querySelector("dialog") as HTMLDialogElement;
-    dialog.showModal();
-    // The entrance scales the dialog, which every rect below would carry.
-    for (const run of document.getAnimations()) {
-      run.finish();
-    }
-    const context = el.querySelector(".cp-context") as HTMLElement;
-    const footBox = (el.querySelector(".cp-feed-foot") as Element).getBoundingClientRect();
-    const dialogBox = dialog.getBoundingClientRect();
-    expect(context.scrollHeight).toBeGreaterThan(context.clientHeight);
-    expect(footBox.bottom).toBeCloseTo(context.getBoundingClientRect().bottom, 0);
-    expect(footBox.left).toBeCloseTo(dialogBox.left + 1, 0);
-    expect(footBox.right).toBeCloseTo(dialogBox.right - 1, 0);
-    const text = (el.querySelector(".cp-feed-text") as Element).getBoundingClientRect().left;
-    expect(
-      (el.querySelector(".cp-feed-foot .cp-form") as Element).getBoundingClientRect().left,
-    ).toBeCloseTo(text, 0);
-  });
-
-  it.skipIf(!emulates)("paints the context panel's chevron in forced colours", async () => {
-    theme("light");
-    await media("forced-colors", "active");
-    const el = build(contextPanel());
-    expect(
-      getComputedStyle(el.querySelector("summary") as Element, "::before").backgroundColor,
-    ).toBe(resolved("CanvasText", "backgroundColor"));
   });
 });
 
@@ -7813,6 +7666,38 @@ describe("css/system.css data tables", () => {
   const day = (name: string) => `<li><h3 class="cp-list-heading">${name}</h3></li>`;
   const foot =
     '<li class="cp-list-foot"><button class="cp-button" type="button">Load older</button></li>';
+
+  it("draws a mark in a row's end as its glyph alone, at the end's icon size and in the accent", () => {
+    theme("light");
+    const el = build(
+      '<ul class="cp-list" data-surface="card" data-lines="wrap"><li><div class="cp-list-row"><span data-part="mark"><span class="cp-icon" data-cp-icon="plus"></span></span>' +
+        '<div class="cp-cell-stack"><p>Merge the scroll fix first.</p></div><span data-part="end"><time>today</time>' +
+        '<button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-label="Read by 3 of 4"><span class="cp-icon" data-cp-icon="check-check"></span></button>' +
+        '<button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-label="Read by 4 of 4"><span data-part="mark"><span class="cp-icon" data-cp-icon="check-check"></span></span></button>' +
+        "</span></div></li></ul>",
+    );
+    const [lead, end] = [...el.querySelectorAll<HTMLElement>('[data-part="mark"]')] as [
+      HTMLElement,
+      HTMLElement,
+    ];
+    const [some, all] = [...el.querySelectorAll<HTMLElement>("button .cp-icon")] as [
+      HTMLElement,
+      HTMLElement,
+    ];
+    const box = (n: Element) => {
+      const r = n.getBoundingClientRect();
+      return [r.width, r.height];
+    };
+    expect(box(all)).toEqual(box(some));
+    expect(box(end)).toEqual(box(some));
+    const cs = getComputedStyle(end);
+    expect([cs.backgroundColor, cs.borderRadius]).toEqual(["rgba(0, 0, 0, 0)", "0px"]);
+    expect(getComputedStyle(all).backgroundColor).toBe(getComputedStyle(lead).color);
+    expect(getComputedStyle(some).backgroundColor).not.toBe(getComputedStyle(lead).color);
+    expect((all.closest("button") as Element).getBoundingClientRect().height).toBe(
+      (some.closest("button") as Element).getBoundingClientRect().height,
+    );
+  });
 
   it("heads each day of a timeline with a group heading item, lined up with its marks", () => {
     theme("light");
@@ -8322,6 +8207,118 @@ describe("css/system.css data tables", () => {
   });
 });
 
+describe("css/system.css a row's primary beside its menu", () => {
+  const q = (el: ParentNode, selector: string) => el.querySelector(selector) as HTMLElement;
+  const rowMarkup = (n: number) =>
+    `<li><div class="cp-list-row"><span class="cp-cell-stack">Fix #${String(n)}</span><button class="cp-button" data-size="sm" type="button" data-part="primary">Merge #${String(n)}</button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="g3-more" aria-label="More for #${String(n)}">⋯</button></div></li>`;
+  const tableMarkup = (n: number) =>
+    `<tr><td>Fix #${String(n)}</td><td data-col="actions"><div class="cp-toolbar"><button class="cp-button" data-size="sm" type="button" data-part="primary">Merge #${String(n)}</button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="g3-more" aria-label="More for #${String(n)}">⋯</button></div></td></tr>`;
+  const MENU =
+    '<div id="g3-more" class="cp-popover cp-menu" popover role="menu"><button class="cp-list-row" role="menuitem" type="button">Close</button></div>';
+
+  it("hides a list row's and a table row's primary under 30rem and the shared menu draws it", async () => {
+    theme("light");
+    const el = build(
+      `<div style="inline-size: 26rem"><ul class="cp-list" role="list">${rowMarkup(482)}</ul><div class="cp-panel" data-flush><table class="cp-table"><tbody>${tableMarkup(483)}</tbody></table></div></div>` +
+        `<div style="inline-size: 40rem"><ul class="cp-list" role="list">${rowMarkup(484)}</ul><div class="cp-panel" data-flush><table class="cp-table"><tbody>${tableMarkup(485)}</tbody></table></div></div>${MENU}`,
+    );
+    const menu = q(el, "#g3-more");
+    menu.style.transition = "none";
+    const life = new AbortController();
+    onTestFinished(() => {
+      life.abort();
+      if (menu.matches(":popover-open")) {
+        menu.hidePopover();
+      }
+    });
+    enhanceMenu(menu, { signal: life.signal });
+    const shown = (n: number) =>
+      [...el.querySelectorAll<HTMLElement>('[data-part="primary"]')]
+        .find((p) => p.textContent === `Merge #${String(n)}`)
+        ?.checkVisibility() ?? false;
+    expect([482, 483, 484, 485].map(shown)).toEqual([false, false, true, true]);
+    for (const n of [482, 483, 484, 485]) {
+      await userEvent.click(q(el, `[aria-label="More for #${String(n)}"]`));
+      const first = menu.querySelector('[role="menuitem"]');
+      expect(first?.textContent, String(n)).toBe(n < 484 ? `Merge #${String(n)}` : "Close");
+      await userEvent.keyboard("{Escape}");
+    }
+  });
+
+  it("draws a hidden primary while the copy chosen from the menu runs it, until it rests", async () => {
+    theme("light");
+    const busy =
+      '<span class="cp-icon" data-part="busy"></span><span class="cp-icon" data-part="done"></span>';
+    const el = build(
+      `<div style="inline-size: 26rem"><ul class="cp-list" role="list"><li><div class="cp-list-row"><span class="cp-cell-stack">Fix #7</span><button class="cp-button" data-size="sm" type="button" data-part="primary">${busy}<span class="cp-roll">Merge #7</span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="g3-more" aria-label="More for #7">⋯</button></div></li></ul>` +
+        `<div class="cp-panel" data-flush><table class="cp-table"><tbody><tr><td>Fix #8</td><td data-col="actions"><div class="cp-toolbar"><button class="cp-button" data-size="sm" type="button" data-part="primary">${busy}<span class="cp-roll">Merge #8</span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="g3-more" aria-label="More for #8">⋯</button></div></td></tr></tbody></table></div></div>${MENU}`,
+    );
+    const menu = q(el, "#g3-more");
+    menu.style.transition = "none";
+    const life = new AbortController();
+    onTestFinished(() => {
+      life.abort();
+      if (menu.matches(":popover-open")) {
+        menu.hidePopover();
+      }
+    });
+    enhanceMenu(menu, { signal: life.signal });
+    for (const n of [7, 8]) {
+      const source = [...el.querySelectorAll<HTMLButtonElement>('[data-part="primary"]')].find(
+        (p) => p.textContent.includes(`Merge #${String(n)}`),
+      ) as HTMLButtonElement;
+      const work = Promise.withResolvers<undefined>();
+      const cycle = enhanceConfirm(source, {
+        busy: "Merging…",
+        done: "Merged",
+        hold: 100,
+        busyDelay: 0,
+        busyMin: 0,
+        signal: life.signal,
+      });
+      source.addEventListener(
+        "click",
+        () => {
+          void cycle.run(() => work.promise);
+        },
+        { signal: life.signal },
+      );
+      expect(source.checkVisibility(), String(n)).toBe(false);
+      await userEvent.click(q(el, `[aria-label="More for #${String(n)}"]`));
+      await userEvent.click(menu.querySelector('[role="menuitem"]') as HTMLElement);
+      await expect
+        .poll(() => source.getAttribute("aria-busy"), { message: String(n) })
+        .toBe("true");
+      expect(source.checkVisibility(), String(n)).toBe(true);
+      work.resolve(undefined);
+      await expect.poll(() => source.dataset["cpState"], { message: String(n) }).toBe("done");
+      expect(source.checkVisibility(), String(n)).toBe(true);
+      await expect.poll(() => source.checkVisibility(), { message: String(n) }).toBe(false);
+    }
+  });
+
+  it("leaves a list with no primary in a popover at its own width, a list with one wide", () => {
+    theme("light");
+    const el = build(
+      '<div popover="manual" id="g3-pop" class="cp-popover"><ul class="cp-list" role="list"><li><div class="cp-list-row"><span class="cp-cell-stack">A short one</span></div></li></ul></div>' +
+        `<div popover="manual" id="g3-pop2" class="cp-popover"><ul class="cp-list" role="list">${rowMarkup(1)}</ul></div>`,
+    );
+    const [plain, held] = [q(el, "#g3-pop"), q(el, "#g3-pop2")];
+    plain.showPopover();
+    held.showPopover();
+    onTestFinished(() => {
+      plain.hidePopover();
+      held.hidePopover();
+    });
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    expect(getComputedStyle(q(plain, ".cp-list")).containerType).toBe("normal");
+    expect(q(plain, ".cp-list").getBoundingClientRect().width).toBeLessThan(16 * rem);
+    // Contained, the list asks its host for 24rem, which the popover's own
+    // cap may trim; it never shrinks to its words.
+    expect(q(held, ".cp-list").getBoundingClientRect().width).toBeGreaterThan(20 * rem);
+  });
+});
+
 describe("css/system.css popup option row", () => {
   const popups = () => popupRows(build);
   const resolve = (prop: "backgroundColor" | "color" | "blockSize", value: string) => {
@@ -8734,12 +8731,8 @@ describe("css/system.css at 320px", () => {
   const code = `<div class="cp-code" data-variant="block"><pre tabindex="0"><code>${line}</code></pre></div>`;
   const cases: [string, string][] = [
     [
-      "a feed entry",
-      `<ol class="cp-feed"><li class="cp-feed-entry"><header><a href="#">@alpha</a><time>09:12</time></header><p class="cp-feed-text">${word}</p>${code}</li></ol>`,
-    ],
-    [
-      "a feed entry's rendered markdown",
-      `<ol class="cp-feed"><li class="cp-feed-entry"><header><a href="#">@alpha</a><time>09:12</time></header><div class="cp-prose"><p>${word}</p>${code}</div></li></ol>`,
+      "a message's rendered markdown",
+      `<ol class="cp-list" data-surface="card" data-lines="wrap"><li><div class="cp-list-row"><div class="cp-cell-stack"><p><a href="#">alpha</a></p><div class="cp-prose"><p>${word}</p>${code}</div></div><span data-part="end"><time>09:12</time></span></div></li></ol>`,
     ],
     [
       "a list row",
@@ -8756,8 +8749,8 @@ describe("css/system.css at 320px", () => {
       `<section class="cp-detail"><header><h2>Notes</h2></header><div class="cp-detail-body"><div class="cp-prose">${code}</div></div></section>`,
     ],
     [
-      "a context panel",
-      `<aside class="cp-context-panel"><section><h2>Paths</h2><p>${word}</p></section></aside>`,
+      "an accordion of one",
+      `<div class="cp-accordion"><details open><summary>${word}</summary><div><section><h3>Paths</h3><p>${word}</p></section></div></details></div>`,
     ],
     [
       "a dialog body",

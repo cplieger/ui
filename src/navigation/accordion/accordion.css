@@ -83,3 +83,12 @@
     var(--cp-space-4) + 1.5rem + var(--cp-accordion-menu-w) + var(--cp-space-2)
   );
 }
+
+/* A link alone on its line is no inline target (WCAG 2.5.8), so an item
+ * of a tight stack in a section makes the tier's hit height, its line
+ * centred. */
+/* stylelint-disable-next-line selector-max-combinators, selector-max-compound-selectors -- a tight stack's items in a section's body */
+:is(.cp-accordion, .cp-accordion-section) > details > summary + * .cp-stack[data-gap="tight"] > li {
+  min-block-size: var(--cp-hit-min);
+  align-content: center;
+}

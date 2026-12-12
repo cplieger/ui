@@ -64,7 +64,6 @@ forms/choice/choice.css
 data/held-list/held-list.css
 data/keyed-list/keyed-list.css
 data/reorder/reorder.css
-data/feed/feed.css
 feedback/chip/chip.css
 feedback/badge/badge.css
 feedback/dot/dot.css
@@ -78,7 +77,6 @@ layout/cluster/cluster.css
 layout/side-main/side-main.css
 layout/grid/grid.css
 layout/list-detail/list-detail.css
-layout/context-panel/context-panel.css
 navigation/tabs/tabs.css
 forms/segmented/segmented.css
 navigation/disclosure/disclosure.css

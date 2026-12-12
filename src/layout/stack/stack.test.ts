@@ -27,17 +27,17 @@ const spacing = (list: Element) => {
 };
 
 describe("stack", () => {
-  it("draws a tight list as lines 4px apart, with no marker, indent or margin", () => {
+  it("draws a tight list as lines at their own leading, with no marker, indent or margin", () => {
     const host = build(`<ul class="cp-stack" data-gap="tight">${LINES}</ul>`);
     const list = q(host, "ul");
     const cs = getComputedStyle(list);
-    expect([cs.display, cs.rowGap, cs.listStyleType]).toEqual(["grid", "4px", "none"]);
+    expect([cs.display, cs.rowGap, cs.listStyleType]).toEqual(["grid", "0px", "none"]);
     expect([cs.marginBlockStart, cs.marginBlockEnd, cs.paddingInlineStart]).toEqual([
       "0px",
       "0px",
       "0px",
     ]);
-    expect(spacing(list)).toEqual([4, 4]);
+    expect(spacing(list)).toEqual([0, 0]);
     for (const li of list.children) {
       expect(box(li).left).toBe(box(list).left);
     }
@@ -52,7 +52,7 @@ describe("stack", () => {
     expect(spacing(list)).toEqual([16, 16]);
   });
 
-  it("brings any stack's children 4px apart with data-gap tight", () => {
+  it("brings a stack's blocks 4px apart with data-gap tight", () => {
     const stack = q(
       build('<div class="cp-stack" data-gap="tight"><p>One</p><p>Two</p></div>'),
       ".cp-stack",
@@ -67,11 +67,11 @@ describe("stack", () => {
     const list = q(host, "ul");
     const cs = getComputedStyle(list);
     expect([cs.marginBlockStart, cs.paddingInlineStart, cs.listStyleType]).toEqual([
-      "12px",
+      "14px",
       "0px",
       "none",
     ]);
-    expect(spacing(list)).toEqual([4, 4]);
+    expect(spacing(list)).toEqual([0, 0]);
   });
 
   it("lays out the values of one fact from the value's start", () => {
@@ -83,7 +83,7 @@ describe("stack", () => {
       box(q(host, "dd")).left,
       box(q(host, "dd")).top,
     ]);
-    expect(spacing(list)).toEqual([4, 4]);
+    expect(spacing(list)).toEqual([0, 0]);
   });
 
   it("lets an app's own class on the list, in a later sheet, win", () => {
@@ -112,7 +112,7 @@ describe("stack", () => {
     const [rest, stretched] = [...host.querySelectorAll<Element>("ul")] as [Element, Element];
     expect(box(stretched).height).toBe(300);
     sameHeights(stretched, rest);
-    expect(spacing(stretched)).toEqual([4, 4]);
+    expect(spacing(stretched)).toEqual([0, 0]);
   });
 
   it("leaves a toolbar or heading row that is also a stack its own layout", () => {

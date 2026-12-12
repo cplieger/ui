@@ -37,8 +37,10 @@
   --cp-icon-size: 1rem;
 }
 
+/* The badges run under the chevron's column too, so two of them share a
+ * line in a narrow card. */
 .cp-figure > .cp-cluster {
-  grid-column: 1;
+  grid-column: 1 / -1;
   justify-self: start;
 }
 
@@ -63,6 +65,12 @@
 
 .cp-figure[data-tone] > [data-part="value"] {
   color: var(--cp-tone-11);
+}
+
+/* A figure kept past its source (markKept): its number in muted ink, its
+ * chart drawn as it was, its .cp-kept line last. */
+.cp-figure[data-kept] > [data-part="value"] {
+  color: var(--cp-ink-muted);
 }
 
 .cp-figure[data-tone="success"] > [data-part="value"]::before,

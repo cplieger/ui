@@ -19,8 +19,14 @@ import { shared, until } from "../../core/lifetime/lifetime.js";
 export interface MenuOptions {
   /** The person chose an item: a `menuitem` after the menu closed, a
    *  `menuitemcheckbox` or `menuitemradio` after its `aria-checked` changed,
-   *  with the menu still open. */
-  readonly onSelect?: (item: HTMLElement) => void;
+   *  with the menu still open. `opener` is the element that opened it: the
+   *  button pressed, or for a context menu the element pressed; null when
+   *  a script opened it. */
+  readonly onSelect?: (item: HTMLElement, opener: Element | null) => void;
+  /** Runs with the opener before the menu shows, so the host can fill or
+   *  hide items for it; a hidden item stays hidden until a later call
+   *  shows it. */
+  readonly onOpen?: (opener: Element) => void;
   /** Ends the enhancement: removes its listeners and ARIA, and closes the
    *  menu if this enhancement opened it. */
   readonly signal?: AbortSignal;
@@ -48,6 +54,122 @@ function hide(menu: HTMLElement): void {
 
 const itemsOf = (menu: HTMLElement): HTMLElement[] =>
   [...menu.querySelectorAll<HTMLElement>(ITEM)].filter((i) => !i.hidden);
+
+/** What a copied split item needs from its caret menu's enhancement. */
+interface Enhanced {
+  /** Makes `opener` the menu's opener, as a press would, without opening it. */
+  readonly take: (opener: HTMLElement) => void;
+  readonly onOpen: ((opener: Element) => void) | undefined;
+}
+
+const enhanced = new WeakMap<HTMLElement, Enhanced>();
+
+const ROW = ".cp-list-row, tr";
+const PRIMARY = '[data-part="primary"]';
+
+/** A copy of a row's primary in a menu, and what choosing it presses. */
+interface Copy {
+  readonly source: HTMLElement;
+  /** For a split's caret item, the row's caret and its menu. */
+  readonly caret: { readonly button: HTMLElement; readonly menu: HTMLElement } | null;
+}
+
+const copies = new WeakMap<Element, Copy>();
+const drawn = new WeakMap<HTMLElement, readonly Element[]>();
+
+function nameOf(el: Element): string {
+  const label = el.getAttribute("aria-label");
+  if (label !== null) {
+    return label;
+  }
+  const root = el.getRootNode() as Document | ShadowRoot;
+  const by = (el.getAttribute("aria-labelledby") ?? "")
+    .split(/\s+/)
+    .map((id) => (id === "" ? "" : (root.getElementById(id)?.textContent ?? "")))
+    .join(" ");
+  return (by.trim() === "" ? el.textContent : by).replace(/\s+/g, " ").trim();
+}
+
+function menuOf(caret: Element): HTMLElement | null {
+  const id = caret.getAttribute("popovertarget") ?? caret.getAttribute("commandfor");
+  const root = caret.getRootNode() as Document | ShadowRoot;
+  return id === null ? null : root.getElementById(id);
+}
+
+/** A menu item standing for `source`, a button, a link or a menu item. */
+function copyOf(source: HTMLElement, caret: Copy["caret"]): HTMLElement {
+  const link = source instanceof HTMLAnchorElement && source.hasAttribute("href");
+  const item = source.ownerDocument.createElement(link ? "a" : "button");
+  item.className = "cp-list-row";
+  item.setAttribute("role", "menuitem");
+  if (link) {
+    for (const a of ["href", "rel", "target"]) {
+      const v = source.getAttribute(a);
+      if (v !== null) {
+        item.setAttribute(a, v);
+      }
+    }
+  } else {
+    item.setAttribute("type", "button");
+  }
+  const icon = source.querySelector(":scope > .cp-icon:not([data-part])");
+  if (icon !== null) {
+    item.append(icon.cloneNode(true));
+  }
+  item.append(nameOf(source));
+  if (source.matches(":disabled") || disabled(source)) {
+    item.setAttribute("aria-disabled", "true");
+  }
+  copies.set(item, { source, caret });
+  return item;
+}
+
+function clearCopy(menu: HTMLElement): void {
+  for (const n of drawn.get(menu) ?? []) {
+    n.remove();
+  }
+  drawn.delete(menu);
+}
+
+/** Draws at the top of `menu` the primary of the row `opener` sits in,
+ *  while that row hides it: the primary's item, a split's caret items as
+ *  that row's caret would show them, then a rule. */
+function drawCopy(menu: HTMLElement, opener: Element): void {
+  clearCopy(menu);
+  const row = opener.closest(ROW);
+  const primary = row?.querySelector<HTMLElement>(PRIMARY);
+  if (primary?.closest(ROW) !== row || primary.contains(opener) || primary.checkVisibility()) {
+    return;
+  }
+  const doc = menu.ownerDocument;
+  const nodes: Element[] = [];
+  if (primary.matches(".cp-split")) {
+    const button = primary.querySelector<HTMLElement>("[popovertarget], [commandfor]");
+    const main = primary.querySelector<HTMLElement>(":scope > :is(button, a[href])");
+    if (main === null || main === button) {
+      return;
+    }
+    nodes.push(copyOf(main, null));
+    const caretMenu = button === null ? null : menuOf(button);
+    const caret = button === null || caretMenu === null ? null : { button, menu: caretMenu };
+    if (caret !== null) {
+      enhanced.get(caret.menu)?.onOpen?.(caret.button);
+    }
+    const items = caret === null || !enhanced.has(caret.menu) ? [] : itemsOf(caret.menu);
+    if (caret !== null && items.length > 0) {
+      const group = doc.createElement("div");
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", nameOf(caret.menu));
+      group.append(...items.map((i) => copyOf(i, caret)));
+      nodes.push(doc.createElement("hr"), group);
+    }
+  } else {
+    nodes.push(copyOf(primary, null));
+  }
+  nodes.push(doc.createElement("hr"));
+  menu.prepend(...nodes);
+  drawn.set(menu, nodes);
+}
 
 /** One enhancement of a menu: how it closes, who hears a choice, and what
  *  it gives up when another enhancement opens the menu. */
@@ -145,6 +267,18 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
         return;
       }
       const onSelect = owners.get(menu)?.onSelect;
+      const copy = copies.get(item);
+      if (copy !== undefined) {
+        close();
+        if (!(item instanceof HTMLAnchorElement)) {
+          if (copy.caret !== null) {
+            enhanced.get(copy.caret.menu)?.take(copy.caret.button);
+          }
+          copy.source.click();
+        }
+        onSelect?.(item);
+        return;
+      }
       const role = item.getAttribute("role");
       if (role === "menuitemcheckbox") {
         item.setAttribute("aria-checked", String(item.getAttribute("aria-checked") !== "true"));
@@ -169,6 +303,15 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
   // manual one, as a context menu must be, gets both here. Armed now, never
   // on a timer: a busy page starves timers, and a menu whose dismissal waits
   // behind them ignores Escape.
+  menu.addEventListener(
+    "toggle",
+    (e) => {
+      if (e.newState === "closed" && !menu.matches(":popover-open")) {
+        clearCopy(menu);
+      }
+    },
+    listen,
+  );
   const manualOpen = (): boolean => menu.popover === "manual" && menu.matches(":popover-open");
   document.addEventListener(
     "pointerdown",
@@ -219,19 +362,20 @@ function disown(menu: HTMLElement, owner: Owner): void {
   if (owners.get(menu) === owner) {
     owners.delete(menu);
     hide(menu);
+    clearCopy(menu);
   }
 }
 
 /**
- * Enhances the `role="menu"` popover `menu` once, however many buttons open
- * it: every element whose `popovertarget` or `commandfor` names it is an
- * opener, rows added later included, so one menu can serve every row of a
- * list, and the menu sits by the opener pressed. Items are read at each key,
- * so items the host adds or removes need no call. An item with
- * `aria-disabled="true"` takes focus but cannot be chosen.
+ * Enhances the `role="menu"` popover `menu` once for every element whose
+ * `popovertarget` or `commandfor` names it, rows added later included, so
+ * one menu serves every row; it sits by the opener pressed. An item with
+ * `aria-disabled="true"` takes focus but cannot be chosen. Opened from a
+ * row that hides its `[data-part="primary"]`, it draws that primary first
+ * until it closes, and choosing the copy presses the row's own control.
  */
 export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void {
-  const { onSelect, signal } = options;
+  const { onOpen, onSelect, signal } = options;
   if (signal?.aborted === true) {
     return;
   }
@@ -268,7 +412,12 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
         opener.focus();
       }
     },
-    onSelect,
+    onSelect:
+      onSelect === undefined
+        ? undefined
+        : (item) => {
+            onSelect(item, opener);
+          },
     holds: (node) => node instanceof Element && openerOf(node) !== null,
     release: () => {
       opener?.setAttribute("aria-expanded", "false");
@@ -284,7 +433,10 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
     opener = b;
     own(menu, me);
     anchorTo(menu, b);
+    onOpen?.(b);
+    drawCopy(menu, b);
   };
+  enhanced.set(menu, { take, onOpen });
 
   // An opener added later is named one as focus or a press reaches it.
   root.addEventListener(
@@ -350,6 +502,9 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
     "abort",
     () => {
       disown(menu, me);
+      if (enhanced.get(menu)?.take === take) {
+        enhanced.delete(menu);
+      }
       for (const b of root.querySelectorAll(OPENER)) {
         for (const a of ["aria-haspopup", "aria-controls", "aria-expanded"]) {
           b.removeAttribute(a);
@@ -363,15 +518,13 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
 export interface ContextMenuOptions extends MenuOptions {
   /** How long a finger held still opens the menu, in ms. Default 500. */
   readonly hold?: number;
-  /** Runs with the element pressed before the menu opens, so the host can
-   *  fill the menu for it. */
-  readonly onOpen?: (target: Element) => void;
 }
 
 /**
  * Opens the `role="menu"` popover `menu`, marked `popover="manual"`, at the
  * pointer on a right click or a finger held still inside `zone`, and calls
- * `onOpen` with the element pressed so the host can fill the menu for it.
+ * `onOpen` with the element pressed so the host can fill the menu for it;
+ * the menu draws that row's hidden primary first, as `enhanceMenu` does.
  * A press outside or Escape closes it; the hold selects no text, opens no
  * browser menu, and the lift that ends it clicks nothing.
  */
@@ -388,6 +541,7 @@ export function enhanceContextMenu(
   const listen = until(signal);
   const capture = until(signal, true);
   let opener: Element | null = null;
+  let pressed: Element | null = null;
   const close = (): void => {
     hide(menu);
     if (
@@ -401,7 +555,12 @@ export function enhanceContextMenu(
   };
   const me: Owner = {
     close,
-    onSelect,
+    onSelect:
+      onSelect === undefined
+        ? undefined
+        : (item) => {
+            onSelect(item, pressed);
+          },
     holds: () => false,
     release: () => {
       opener = null;
@@ -409,6 +568,8 @@ export function enhanceContextMenu(
   };
   const open = (x: number, y: number, at: Element): void => {
     onOpen?.(at);
+    drawCopy(menu, at);
+    pressed = at;
     opener = document.activeElement;
     own(menu, me);
     showPopoverAt(menu, x, y);

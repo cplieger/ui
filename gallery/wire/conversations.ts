@@ -5,7 +5,7 @@ import { enhanceLoadMore } from "@cplieger/ui/load-more";
 import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
 import { enhanceRovingFocus } from "@cplieger/ui/roving-focus";
 
-import { markDay, messageFeed } from "./feed.js";
+import { dayItem, messageThread } from "./feed.js";
 import { routeListDetail } from "./route.js";
 
 interface Conversation {
@@ -23,7 +23,7 @@ const OLDER: readonly (readonly Conversation[])[] = [
       id: "c-ci",
       kind: "Thread",
       title: "/workspace/ci/.github/workflows",
-      preview: "@codex: The sync job runs on every repo again.",
+      preview: "codex: The sync job runs on every repo again.",
       ago: 260_000,
       people: 3,
     },
@@ -31,7 +31,7 @@ const OLDER: readonly (readonly Conversation[])[] = [
       id: "c-codex-claude",
       kind: "Direct",
       title: "@codex and @claude",
-      preview: "@claude: I will review it in the morning.",
+      preview: "claude: I will review it in the morning.",
       ago: 300_000,
       people: 2,
     },
@@ -49,7 +49,7 @@ const OLDER: readonly (readonly Conversation[])[] = [
       id: "c-subflux",
       kind: "Thread",
       title: "/workspace/subflux/internal/server/static-src",
-      preview: "@gpt: The settings page moves onto the library's template.",
+      preview: "gpt: The settings page moves onto the library's template.",
       ago: 420_000,
       people: 3,
     },
@@ -57,7 +57,7 @@ const OLDER: readonly (readonly Conversation[])[] = [
       id: "c-gpt-user",
       kind: "Direct",
       title: "@gpt and You",
-      preview: "@gpt: Thanks for the review.",
+      preview: "gpt: Thanks for the review.",
       ago: 500_000,
       people: 2,
     },
@@ -207,7 +207,7 @@ if (root !== null && list instanceof HTMLUListElement && filters !== null) {
       detail.show(null);
     } else if (detail.key !== id) {
       detail.show(id, { still });
-      messageFeed?.toNewest();
+      messageThread?.show();
     }
   }
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -340,9 +340,9 @@ if (root !== null && list instanceof HTMLUListElement && filters !== null) {
   // The feed's wiring adds the arrivals to the open conversation first.
   document.querySelector("[data-msg-arrive]")?.addEventListener("click", () => {
     const open = current();
-    const last = document.querySelector("#msg-feed > .cp-feed-entry:last-child");
-    const from = last?.querySelector("header > a")?.textContent;
-    const text = last?.querySelector(".cp-feed-text")?.textContent;
+    const newest = document.querySelector("#msg-thread > li:has(> .cp-list-row)");
+    const from = newest?.querySelector(".cp-cell-stack > p > a")?.textContent;
+    const text = newest?.querySelector(".cp-prose")?.textContent;
     if (open !== undefined && from != null && text != null) {
       touch(open.hash.slice(1), from, text, false);
     }
@@ -351,8 +351,8 @@ if (root !== null && list instanceof HTMLUListElement && filters !== null) {
     const open = current()?.hash.slice(1);
     const id = shown().findLast((k) => k !== open);
     if (id !== undefined) {
-      touch(id, "@gpt", "Can you look at this when you have a minute?", true);
-      announce("New message from @gpt");
+      touch(id, "gpt", "Can you look at this when you have a minute?", true);
+      announce("New message from gpt");
     }
   });
 }
@@ -368,14 +368,14 @@ interface Post {
 const HISTORY: readonly (readonly Post[])[] = [
   [
     {
-      from: "@codex",
+      from: "codex",
       origin: { href: "#c-ui-data", title: "/workspace/ui/src/data" },
       subject: "List rows",
       text: "The list row keeps its look on every data card now.",
       ago: 180_000,
     },
     {
-      from: "@claude",
+      from: "claude",
       origin: { href: "#c-codex-claude", title: "@codex and @claude" },
       subject: "Review",
       text: "I will review it in the morning.",
@@ -384,7 +384,7 @@ const HISTORY: readonly (readonly Post[])[] = [
   ],
   [
     {
-      from: "@codex",
+      from: "codex",
       origin: { href: "#c-ci", title: "/workspace/ci/.github/workflows" },
       subject: "Sync",
       text: "The sync job runs on every repo again.",
@@ -395,15 +395,15 @@ const HISTORY: readonly (readonly Post[])[] = [
 
 const agentHistory = document.getElementById("agent-history");
 const agentOlder = document.querySelector<HTMLButtonElement>("[data-agent-older]");
-const postTemplate = agentHistory?.querySelector(".cp-feed-entry");
+const postTemplate = agentHistory?.querySelector("li:has(> .cp-list-row)");
 
 if (agentOlder !== null && postTemplate instanceof HTMLLIElement) {
   const post = (p: Post): HTMLLIElement => {
     const item = postTemplate.cloneNode(true) as HTMLLIElement;
-    const [author, origin] = item.querySelectorAll<HTMLAnchorElement>("header > a");
+    const [author, origin] = item.querySelectorAll<HTMLAnchorElement>(".cp-cell-stack > p > a");
     if (author !== undefined) {
       author.textContent = p.from;
-      author.href = `#agent-${p.from.slice(1)}`;
+      author.href = `#agent-${p.from}`;
     }
     if (origin !== undefined) {
       origin.href = p.origin.href;
@@ -419,15 +419,17 @@ if (agentOlder !== null && postTemplate instanceof HTMLLIElement) {
         origin.replaceChildren(p.origin.title);
       }
     }
-    const subject = item.querySelector("h3");
+    const subject = item.querySelector("h4");
     if (subject !== null) {
       subject.textContent = p.subject;
     }
-    const text = item.querySelector(".cp-feed-text");
+    const text = item.querySelector(".cp-prose");
     if (text !== null) {
-      text.textContent = p.text;
+      const words = document.createElement("p");
+      words.textContent = p.text;
+      text.replaceChildren(words);
     }
-    const time = item.querySelector("time");
+    const time = item.querySelector<HTMLTimeElement>("[data-part='end'] > time");
     if (time !== null) {
       time.dateTime = new Date(Date.now() - p.ago * 1000).toISOString();
       enhanceRelativeTime(time);
@@ -441,21 +443,18 @@ if (agentOlder !== null && postTemplate instanceof HTMLLIElement) {
       await pause(700);
       const posts = HISTORY[page] ?? [];
       page += 1;
-      const times = agentHistory?.querySelectorAll<HTMLTimeElement>(".cp-feed-entry time");
+      const times = agentHistory?.querySelectorAll<HTMLTimeElement>("[data-part='end'] > time");
       const lastTime = times?.[times.length - 1];
       let day = lastTime === undefined ? "" : dayKey(new Date(lastTime.dateTime));
       const items: HTMLLIElement[] = [];
       for (const p of posts) {
         const item = post(p);
-        const at = new Date(item.querySelector("time")?.dateTime ?? Date.now());
+        const at = new Date(
+          item.querySelector("[data-part='end'] > time")?.getAttribute("datetime") ?? Date.now(),
+        );
         if (dayKey(at) !== day) {
           day = dayKey(at);
-          const sep = document.createElement("li");
-          sep.className = "cp-feed-day";
-          const time = document.createElement("time");
-          markDay(time, at);
-          sep.append(time);
-          items.push(sep);
+          items.push(dayItem(at));
         }
         items.push(item);
       }

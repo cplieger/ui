@@ -6,6 +6,7 @@
  */
 
 import { announce } from "../../feedback/announce/announce.js";
+import { flipRows } from "../../core/flip-rows/flip-rows.js";
 import { reducedMotion, until } from "../../core/lifetime/lifetime.js";
 import { glideShow } from "../../navigation/disclosure/disclosure.js";
 
@@ -91,24 +92,6 @@ function groupsOf(body: HTMLTableSectionElement, column: number): Group[] {
   return groups;
 }
 
-function glide(
-  rows: readonly HTMLTableRowElement[],
-  before: Map<HTMLTableRowElement, number>,
-): void {
-  if (reducedMotion()) {
-    return;
-  }
-  for (const row of rows) {
-    const dy = (before.get(row) ?? 0) - row.getBoundingClientRect().top;
-    if (dy !== 0) {
-      row.animate([{ translate: `0 ${String(dy)}px` }, { translate: "0 0" }], {
-        duration: 260,
-        easing: EASE_OUT,
-      });
-    }
-  }
-}
-
 /**
  * `table`'s sortable headers are `<th>`s holding a `<button class="cp-sort">`
  * named by the column's words alone; `aria-sort` marks the sorted one. A press
@@ -129,11 +112,10 @@ export function enhanceSort(table: HTMLTableElement, options: SortOptions = {}):
     const collator = collatorFor(table.closest<HTMLElement>("[lang]")?.lang ?? "");
     for (const body of table.tBodies) {
       const groups = groupsOf(body, column);
-      const rows = groups.flatMap((g) => g.rows);
-      const before = new Map(rows.map((r) => [r, r.getBoundingClientRect().top]));
       groups.sort((a, b) => sign * compare(collator, a.key, b.key));
-      body.append(...groups.flatMap((g) => g.rows));
-      glide(rows, before);
+      flipRows(body, () => {
+        body.append(...groups.flatMap((g) => g.rows));
+      });
     }
   };
 

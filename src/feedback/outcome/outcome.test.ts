@@ -697,6 +697,203 @@ describe("the failure's sentence", () => {
   });
 });
 
+describe("an outcome that can be undone", () => {
+  const MUTED = "Muted until a new push";
+  const undoIn = (cell: HTMLTableCellElement): HTMLButtonElement | undefined =>
+    [...cell.querySelectorAll<HTMLButtonElement>(".cp-outcome > button")].find((b) =>
+      b.textContent.includes("Undo"),
+    );
+  const tone = (value: string): string => {
+    const probe = document.body.appendChild(document.createElement("span"));
+    probe.style.color = value;
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  };
+
+  it("writes words with no link as plain text in the success tone, which takes focus and is said once", async () => {
+    const { cell, button } = row();
+    const calls = wire(button);
+    button.focus();
+    button.click();
+    calls[0]?.resolve({ words: MUTED });
+    await until(() => cell.querySelector(".cp-outcome > .cp-state") !== null);
+    const state = cell.querySelector(".cp-outcome > .cp-state") as HTMLElement;
+    expect(cell.querySelector(".cp-outcome > a")).toBeNull();
+    expect([state.dataset["cpState"], state.textContent]).toEqual(["done", MUTED]);
+    expect(getComputedStyle(state).color).toBe(tone("var(--cp-success-11)"));
+    expect(getComputedStyle(state).gridRowStart).toBe("2");
+    expect(document.activeElement).toBe(state);
+    expect(undoIn(cell)).toBeUndefined();
+    expect(cell.querySelectorAll(".cp-outcome > button")).toHaveLength(2);
+    await delivered();
+    expect([said("polite"), said("assertive")]).toEqual(["", ""]);
+  });
+
+  it("offers a quiet Undo after the words, which takes focus described by them, and brings the action back once it resolves", async () => {
+    const { cell, button } = row();
+    const undos: Deferred[] = [];
+    const signals: AbortSignal[] = [];
+    const calls = wire(button);
+    button.focus();
+    button.click();
+    calls[0]?.resolve({
+      words: MUTED,
+      undo: (signal) => {
+        signals.push(signal);
+        const d = deferred();
+        undos.push(d);
+        return d.promise.then(() => undefined);
+      },
+    });
+    await until(() => undoIn(cell)?.inert === false);
+    const undo = undoIn(cell) as HTMLButtonElement;
+    const state = cell.querySelector(".cp-outcome > .cp-state") as HTMLElement;
+    expect([undo.dataset["variant"], undo.dataset["size"], undo.type]).toEqual([
+      "quiet",
+      "sm",
+      "button",
+    ]);
+    expect([getComputedStyle(state).gridRowStart, getComputedStyle(undo).gridRowStart]).toEqual([
+      "1",
+      "2",
+    ]);
+    expect(undo.compareDocumentPosition(state) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(undo.getAttribute("aria-describedby")).toBe(state.id);
+    expect(document.activeElement).toBe(undo);
+    expect(button.inert).toBe(true);
+    undo.click();
+    await until(() => undo.getAttribute("aria-busy") === "true");
+    expect(undo.querySelector(".cp-roll")?.textContent).toContain("Undoing…");
+    expect(signals).toHaveLength(1);
+    undos[0]?.resolve({ words: "" });
+    await until(() => !button.inert);
+    expect([undo.inert, state.isConnected]).toEqual([true, false]);
+    expect(document.activeElement).toBe(button);
+    button.click();
+    expect(calls).toHaveLength(2);
+  });
+
+  it("links the words above Undo when the result has an address, focus on the link", async () => {
+    const { cell, button } = row();
+    const calls = wire(button);
+    button.focus();
+    button.click();
+    calls[0]?.resolve({ href: "#triage", words: "Added triage", undo: () => Promise.resolve() });
+    await until(() => cell.querySelector(".cp-outcome > a") !== null);
+    const link = cell.querySelector(".cp-outcome > a") as HTMLAnchorElement;
+    const undo = undoIn(cell) as HTMLButtonElement;
+    expect([link.getAttribute("href"), link.textContent]).toEqual(["#triage", "Added triage"]);
+    expect([getComputedStyle(link).gridRowStart, getComputedStyle(undo).gridRowStart]).toEqual([
+      "1",
+      "2",
+    ]);
+    expect(undo.inert).toBe(false);
+    expect(undo.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(document.activeElement).toBe(link);
+  });
+
+  it("shows a failed undo's sentence above Undo, said assertively, and Undo runs again", async () => {
+    const { cell, button } = row();
+    let tries = 0;
+    const calls = wire(button, {
+      words: { busy: "Muting…", undo: "Unmute", undoing: "Unmuting…" },
+    });
+    button.click();
+    calls[0]?.resolve({
+      words: MUTED,
+      undo: () =>
+        ++tries === 1 ? Promise.reject(new Error("GitHub refused the change.")) : Promise.resolve(),
+    });
+    const unmute = (): HTMLButtonElement | undefined =>
+      [...cell.querySelectorAll<HTMLButtonElement>(".cp-outcome > button")].find((b) =>
+        b.textContent.includes("Unmute"),
+      );
+    await until(() => unmute()?.inert === false);
+    const undo = unmute() as HTMLButtonElement;
+    undo.focus();
+    undo.click();
+    await until(
+      () =>
+        (cell.querySelector(".cp-outcome > .cp-state") as HTMLElement | null)?.dataset[
+          "cpState"
+        ] === "failed",
+    );
+    const state = cell.querySelector(".cp-outcome > .cp-state") as HTMLElement;
+    expect(state.textContent).toBe("GitHub refused the change.");
+    expect([undo.inert, undo.getAttribute("aria-describedby")]).toEqual([false, state.id]);
+    expect(document.activeElement).toBe(undo);
+    await until(() => said("assertive") === "GitHub refused the change.");
+    undo.click();
+    await until(() => !button.inert);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("says a failed undo with no message of its own as the act still holding, and keeps its link", async () => {
+    const { cell, button } = row();
+    const calls = wire(button);
+    button.click();
+    calls[0]?.resolve({
+      href: "#triage",
+      words: "Added triage",
+      undo: () => Promise.reject(new Error()),
+    });
+    await until(() => undoIn(cell)?.inert === false);
+    const undo = undoIn(cell) as HTMLButtonElement;
+    undo.focus();
+    undo.click();
+    await until(() => said("assertive") !== "");
+    const state = cell.querySelector(".cp-outcome > .cp-state") as HTMLElement;
+    const link = cell.querySelector(".cp-outcome > a") as HTMLAnchorElement | null;
+    expect([state.dataset["cpState"], state.textContent]).toEqual([
+      "failed",
+      "Couldn't undo. The action still holds.",
+    ]);
+    expect(said("assertive")).toBe("Couldn't undo. The action still holds.");
+    expect([link?.getAttribute("href"), link?.textContent]).toEqual(["#triage", "Added triage"]);
+    // The link, the sentence and Undo stand one above the next.
+    const [l, s, u] = [link as HTMLElement, state, undo].map((el) => el.getBoundingClientRect());
+    expect(l?.bottom).toBeLessThanOrEqual((s?.top ?? 0) + 0.5);
+    expect(s?.bottom).toBeLessThanOrEqual((u?.top ?? 0) + 0.5);
+    expect(document.activeElement).toBe(undo);
+    expect(undo.getAttribute("aria-describedby")).toBe(state.id);
+  });
+
+  it("says the app's own words for a failed undo", async () => {
+    const { cell, button } = row();
+    const calls = wire(button, {
+      words: { busy: "Muting…", undoFailed: () => "Still muted: the change was refused." },
+    });
+    button.click();
+    calls[0]?.resolve({ words: MUTED, undo: () => Promise.reject(new Error("403")) });
+    await until(() => undoIn(cell)?.inert === false);
+    undoIn(cell)?.click();
+    await until(() => said("assertive") === "Still muted: the change was refused.");
+    expect(cell.querySelector(".cp-outcome > .cp-state")?.textContent).toBe(
+      "Still muted: the change was refused.",
+    );
+  });
+
+  it("drops an undo's answer once the app's row has moved the cell, and draws Undo from the handle", async () => {
+    const { cell, button } = row();
+    const pending = Promise.withResolvers<undefined>();
+    const { outcome } = wired(button);
+    outcome.succeed({ words: MUTED, undo: () => pending.promise });
+    const undo = undoIn(cell) as HTMLButtonElement;
+    expect(undo.inert).toBe(false);
+    undo.click();
+    await until(() => undo.getAttribute("aria-busy") === "true");
+    outcome.succeed({ href: "#run", words: "Re-run · run 413" });
+    pending.resolve(undefined);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(undo.inert).toBe(true);
+    expect(button.inert).toBe(true);
+    expect(cell.querySelector(".cp-outcome > a")?.textContent).toBe("Re-run · run 413");
+    outcome.rest();
+    expect([button.inert, undo.inert]).toEqual([false, true]);
+  });
+});
+
 describe("an act still on its way", () => {
   const near = (at: Date): string => date(at, "near");
   const SINCE = new Date(Date.now() - 2 * 60_000);

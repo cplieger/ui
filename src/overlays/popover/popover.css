@@ -71,13 +71,17 @@
   margin: 0;
 }
 
-/* A panel of controls rather than a list of choices. */
+/* A panel of controls rather than a list of choices. A long one scrolls
+ * inside a window's height, short of the header it opens under. */
 .cp-popover[data-variant="panel"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--cp-space-3);
   inline-size: 18rem;
+  max-block-size: min(36rem, calc(100dvh - 5rem));
   padding: var(--cp-space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .cp-popover[data-variant="panel"]:not(:popover-open) {

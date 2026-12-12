@@ -1,7 +1,13 @@
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createDomSink, createParser, payloadShaped, renderMarkdown } from "./markdown.js";
+import {
+  createDomSink,
+  createMarkdownStream,
+  createParser,
+  payloadShaped,
+  renderMarkdown,
+} from "./markdown.js";
 import type { Hooks, Kind, RenderOptions } from "./markdown.js";
 import { byteBudget } from "./render.js";
 
@@ -105,6 +111,56 @@ describe("the element vocabulary", () => {
     const cells = [...el.querySelectorAll("td")];
     expect(cells.map((c) => c.hasAttribute("data-cp-wrap"))).toEqual([false, true, false]);
     expect(cells.map((c) => c.hasAttribute("data-cp-line"))).toEqual([true, false, false]);
+  });
+
+  it("writes the table as a .cp-table whose region is the host's direct child", () => {
+    const el = render("| a | b |\n|-|-|\n| 1 | 2 |");
+    const table = el.querySelector(":scope > .cp-table-scroll > table");
+    expect(table?.className).toBe("cp-table");
+  });
+
+  it("marks an all-number column data-col=num, and leaves a right-aligned prose column wrapping", () => {
+    const el = render(
+      "| Name | Bytes | Share | Note |\n|:-|-:|-:|-:|\n" +
+        "| alpha | 1,024 | 12% | a note long enough to wrap on its own |\n" +
+        "| beta | 2 048 | −3.5 | short |\n" +
+        "| gamma |  | 7 | 40 |",
+    );
+    const col = (i: number) =>
+      [...el.querySelectorAll(`tr > :nth-child(${String(i + 1)})`)].map((c) =>
+        c.getAttribute("data-col"),
+      );
+    expect(col(0)).toEqual([null, null, null, null]);
+    expect(col(1)).toEqual(["num", "num", "num", null]);
+    expect(col(2)).toEqual(["num", "num", "num", "num"]);
+    expect(col(3)).toEqual([null, null, null, null]);
+    const note = el.querySelector("tbody tr:first-child > :nth-child(4)");
+    expect(note?.getAttribute("data-align")).toBe("end");
+    expect(note?.hasAttribute("data-cp-wrap")).toBe(true);
+  });
+
+  it("reads a grouped or decimal figure as a number, a version or an address as words", () => {
+    const column = (cells: string[]) =>
+      render(`| a |\n|-|\n${cells.map((c) => `| ${c} |`).join("\n")}`)
+        .querySelector("th")
+        ?.getAttribute("data-col") ?? null;
+    for (const n of ["1,234.5", "12 345", "42%", "1,5", "−0.25", "1\u202f234\u202f567", "1024"]) {
+      expect(column([n, "7"]), n).toBe("num");
+    }
+    for (const w of ["1.2.3", "0.14.0", "192.168.1.77", "1,23,4", "12 34"]) {
+      expect(column(["7", w]), w).toBeNull();
+    }
+  });
+
+  it("drops a column's data-col once a later streamed row holds words", () => {
+    const el = host();
+    const stream = createMarkdownStream(el);
+    stream.write("| a | b |\n|-|-|\n| x | 1 |\n| y | 2 |\n");
+    stream.flush();
+    expect(el.querySelectorAll('[data-col="num"]')).toHaveLength(3);
+    stream.write("| z | n/a |\n");
+    stream.end();
+    expect(el.querySelectorAll("[data-col]")).toHaveLength(0);
   });
 
   it("puts a table in its region, header cells in thead, alignment as data-align", () => {
@@ -1400,12 +1456,12 @@ const COLUMNS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
     OL: ["start", "data-cp-digits", "role"],
     CODE: ["class", "data-math"],
     INPUT: ["type", "checked", "disabled", "aria-label"],
-    TABLE: [],
+    TABLE: ["class"],
     THEAD: [],
     TBODY: [],
     TR: [],
-    TH: ["data-align", "data-cp-line", "data-cp-wrap"],
-    TD: ["data-align", "data-cp-line", "data-cp-wrap"],
+    TH: ["data-align", "data-col", "data-cp-line", "data-cp-wrap"],
+    TD: ["data-align", "data-col", "data-cp-line", "data-cp-wrap"],
     A: ["href", "title", "rel", "target", "data-cp-withheld"],
     IMG: ["src", "alt", "title", "loading", "referrerpolicy"],
     PRE: ["tabindex"],

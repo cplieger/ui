@@ -2645,6 +2645,30 @@
   }
 }
 
+/* A row a live list or table body lets go of fades where it stands, and
+ * the rows after it close up once it has gone. Opacity alone, so reduced
+ * motion plays it too. */
+@keyframes cp-row-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* The rows flipRows adds and leave() lets go of. */
+:where(.cp-list, .cp-stack, tbody) > [data-cp-added] {
+  animation: cp-row-in var(--cp-dur-medium) var(--cp-ease-out);
+}
+
+:where(.cp-list, .cp-stack, tbody) > [data-cp-leaving] {
+  animation: cp-row-out var(--cp-dur-exit) var(--cp-ease-in) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.cp-list, .cp-stack, tbody) > [data-cp-added] {
+    animation-name: cp-fade-in;
+  }
+}
+
 /* Depth: a shadow marks a gesture-summoned overlay only, tinted by the
  * neutral hue; in-flow surfaces separate by a fill or one line, never both. */
 :root {
@@ -3252,19 +3276,6 @@
   grid-template-columns: 13rem minmax(0, 1fr);
   gap: var(--cp-space-8);
   align-items: start;
-}
-
-/* The categories keep the page's control height and a wider inset than a
- * rail's filters, beside a form of controls that tall. This file comes
- * before the list's in the cascade, so the gap names the list's element to
- * outrank its divider rule. */
-.cp-settings-nav > :is(ul, ol).cp-list {
-  gap: var(--cp-space-1);
-}
-
-.cp-settings-nav > .cp-list > li > .cp-list-row {
-  min-block-size: var(--cp-control-h);
-  padding-inline: var(--cp-space-3);
 }
 
 .cp-settings-nav > .cp-field {
@@ -5025,7 +5036,7 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
 /* A text area, 2.2 controls tall when empty, grows with its text up to ten
  * lines, then scrolls. Where the engine cannot size it to its content,
  * @cplieger/ui/textarea does. The minimum is whole pixels: a fractional one
- * leaves a scroller's end, such as a feed's pinned composer, a fraction
+ * leaves a scroller's end, such as a composer pinned there, a fraction
  * short of where scrolling can reach. */
 textarea.cp-input {
   field-sizing: content;
@@ -5638,6 +5649,7 @@ textarea.cp-input {
 .cp-table {
   inline-size: 100%;
   font-size: var(--cp-text-ui);
+  line-height: var(--cp-leading-ui);
 }
 
 .cp-table th {
@@ -5884,6 +5896,37 @@ th[aria-sort="descending"] > .cp-sort::after {
   white-space: nowrap;
 }
 
+/* A column's alignment as markdown writes it, over the number column's. */
+.cp-table [data-align="start"] {
+  text-align: start;
+}
+
+.cp-table [data-align="center"] {
+  text-align: center;
+}
+
+.cp-table [data-align="end"] {
+  text-align: end;
+}
+
+/* A cell of running text keeps a readable width: without a floor a table
+ * wider than its box sits at its min-content, a word a line. */
+.cp-table td[data-cp-wrap] {
+  min-inline-size: 12em;
+}
+
+/* A short cell, such as a size or a date, never breaks from its unit or at
+ * its hyphens; the scroll region scrolls instead. */
+.cp-table td[data-cp-line] {
+  white-space: nowrap;
+}
+
+/* Prose breaks code anywhere, which counts every character toward a cell's
+ * min-content and would crush a short column to one letter. */
+.cp-table :is(td, th) :where(code) {
+  overflow-wrap: normal;
+}
+
 /* Row selection: a native checkbox in a label that fills its cell, drawn
  * by list-row.css's select label. A cell's row height holds its line, so
  * the label is the row less the line, or the row grows by it. */
@@ -5901,18 +5944,20 @@ th[aria-sort="descending"] > .cp-sort::after {
   margin: 0;
 }
 
-/* A header row's select-all box is a th, so only a body row takes the fill. */
-.cp-table tr:has(> td[data-col="select"] input:checked) > :is(td, th) {
+/* A header row's select-all box is a th, so only a body row takes the fill.
+ * The open row, whose link carries aria-current="true", such as beside its
+ * detail, takes it too. */
+.cp-table tr:has(> td[data-col="select"] input:checked) > :is(td, th),
+.cp-table tr:has([aria-current="true"]) > :is(td, th) {
   background: var(--cp-selected);
 }
 
-/* The actions for the selected rows, above the table, with their count. */
-.cp-batchbar {
+/* The actions for the selected rows, above the table, with their count,
+ * and a held list's offer line: one drawing. */
+.cp-batchbar,
+.cp-list-pending {
   --cp-chart-surface: var(--cp-accent-wash);
 
-  position: sticky;
-  inset-block-start: var(--cp-sticky-top, 0);
-  z-index: var(--cp-z-sticky);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -5923,8 +5968,15 @@ th[aria-sort="descending"] > .cp-sort::after {
   color: var(--cp-accent-12);
 }
 
+.cp-batchbar {
+  position: sticky;
+  inset-block-start: var(--cp-sticky-top, 0);
+  z-index: var(--cp-z-sticky);
+}
+
 @media (forced-colors: active) {
-  .cp-batchbar {
+  .cp-batchbar,
+  .cp-list-pending {
     border: var(--cp-line-w) solid CanvasText;
   }
 }
@@ -5949,6 +6001,18 @@ th[aria-sort="descending"] > .cp-sort::after {
 .cp-table [data-col="actions"] > .cp-toolbar {
   flex-wrap: nowrap;
   justify-content: end;
+}
+
+/* A row's primary beside its ⋯ goes under 30rem of the table's panel, and
+ * the ⋯ menu draws it (enhanceMenu); away from rest it shows, as list-row.css's. */
+@container cp-table (width < 30rem) {
+  /* stylelint-disable-next-line selector-max-attribute -- the part and its run's state, on it or a button in it, are each an attribute */
+  .cp-table
+    [data-col="actions"]
+    > .cp-toolbar
+    > [data-part="primary"]:where(:not([data-cp-state], :has([data-cp-state]))) {
+    display: none;
+  }
 }
 
 /* A row that opens its detail does so from a chevron in its own first
@@ -6078,10 +6142,10 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* A row action and what it turned into (@cplieger/ui/outcome), stacked in
- * one cell: the button, the act offered again, Retry and the link to the
- * result. A control that is not on show stays laid out, hidden, so the cell
- * holds the widest button state's width throughout. The link and the line
- * add no width: they wrap inside it, at the cell's end, the line above the
+ * one cell: the button, the act offered again, Retry, Undo and the result's
+ * link or line. A control that is not on show stays laid out, hidden, so
+ * the cell holds the widest button state's width throughout. The link and
+ * the line add no width: they wrap inside it, at the cell's end, above the
  * control on show, or in the button's place when none is left on show. */
 .cp-outcome {
   display: inline-grid;
@@ -6098,7 +6162,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   visibility: hidden;
 }
 
-.cp-outcome > .cp-state {
+.cp-outcome > :is(a, .cp-state) {
   grid-area: 1 / 1;
   margin-block-end: var(--cp-space-1);
 }
@@ -6106,9 +6170,18 @@ th[aria-sort="descending"] > .cp-sort::after {
 /* A shown button is found among the sentence's siblings, as a :has() on the
  * outcome would make every write in it restyle each row's outcome. */
 /* stylelint-disable-next-line selector-max-pseudo-class -- an inert button is one not on show */
-.cp-outcome > .cp-state:not(button:not([inert]) ~ *, :has(~ button:not([inert]))) {
+.cp-outcome > :is(a, .cp-state):not(button:not([inert]) ~ *, :has(~ button:not([inert]))) {
   grid-area: 2 / 1;
   margin-block-end: 0;
+}
+
+/* A failed undo's sentence comes between the result's link and Undo. */
+.cp-outcome > a + .cp-state {
+  grid-area: 2 / 1;
+}
+
+.cp-outcome > a + .cp-state ~ * {
+  grid-area: 3 / 1;
 }
 
 .cp-outcome > :is(a, .cp-state) {
@@ -6151,8 +6224,10 @@ th[aria-sort="descending"] > .cp-sort::after {
   margin-block: 0;
 }
 
+/* One em at least, so two paragraphs sit 2.5 times the text size apart top
+ * to top at the body leading (https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation). */
 .cp-prose > :not(:first-child) {
-  margin-block-start: var(--cp-space-3);
+  margin-block-start: max(var(--cp-space-3), 1em);
 }
 
 .cp-prose :where(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
@@ -6326,54 +6401,6 @@ th[aria-sort="descending"] > .cp-sort::after {
   text-decoration-thickness: 1px;
 }
 
-.cp-prose :where(table) {
-  font-size: var(--cp-text-ui);
-  line-height: var(--cp-leading-ui);
-}
-
-.cp-prose :where(th, td) {
-  padding: var(--cp-space-2) var(--cp-space-3);
-  border-block-end: var(--cp-line-w) solid var(--cp-line);
-  text-align: start;
-  vertical-align: middle;
-}
-
-.cp-prose :where(th) {
-  font-weight: var(--cp-weight-medium);
-  color: var(--cp-ink-muted);
-  white-space: nowrap;
-}
-
-.cp-prose :where(tbody tr:last-child) > :where(td) {
-  border-block-end: 0;
-}
-
-/* A cell of running text keeps a readable width: without a floor a table
- * wider than its box sits at its min-content, a word a line. */
-.cp-prose :where(td[data-cp-wrap]) {
-  min-inline-size: 12em;
-}
-
-/* A short cell, such as a size or a date, never breaks from its unit or at
- * its hyphens; the region scrolls instead. */
-.cp-prose :where(td[data-cp-line]) {
-  white-space: nowrap;
-}
-
-/* anywhere counts every character toward a cell's min-content, which would
- * crush a short column to one letter; the region scrolls instead. */
-.cp-prose :where(th, td) :where(code) {
-  overflow-wrap: normal;
-}
-
-.cp-prose [data-align="center"] {
-  text-align: center;
-}
-
-.cp-prose [data-align="end"] {
-  text-align: end;
-}
-
 .cp-prose [data-cp-truncated] {
   font-size: var(--cp-text-xs);
   color: var(--cp-ink-muted);
@@ -6389,6 +6416,23 @@ th[aria-sort="descending"] > .cp-sort::after {
   border: var(--cp-line-w) solid var(--cp-line);
   border-radius: var(--cp-radius-surface);
   scrollbar-width: thin;
+}
+
+/* A table in the region is as wide as its columns, so a short one leaves
+ * the region short too; a column's 1% hug would stretch such a table to
+ * the box, since a table with no width of its own grows to honour it. */
+.cp-table-scroll > .cp-table {
+  inline-size: auto;
+}
+
+.cp-table-scroll > .cp-table :is(td, th) {
+  inline-size: auto;
+}
+
+/* A cell of text someone wrote may run to lines past the row's height;
+ * they keep a little room from the lines between rows. */
+.cp-table-scroll > .cp-table td {
+  padding-block: var(--cp-space-1);
 }
 
 .cp-table-scroll:focus-visible {
@@ -6599,6 +6643,12 @@ th[aria-sort="descending"] > .cp-sort::after {
 .cp-facts > dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* Facts kept past their source (markKept): muted values, the .cp-kept line
+ * after the list saying when they were true. */
+.cp-facts[data-kept] > dd {
+  color: var(--cp-ink-muted);
 }
 
 .cp-facts[data-variant="compare"] {
@@ -8558,6 +8608,15 @@ th[aria-sort="descending"] > .cp-sort::after {
   color: var(--cp-tone-11);
 }
 
+/* In the end, as a read receipt's "all", the mark is its glyph alone at
+ * the end's icon size, in its tone's ink. */
+.cp-list-row > [data-part="end"] [data-part="mark"] {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--cp-tone-11);
+}
+
 /* Registered, so 1lh and 1cap resolve in a stack line's font rather than
  * in the font of the mark inside it that reads them. */
 @property --cp-stack-line {
@@ -9289,7 +9348,8 @@ th[aria-sort="descending"] > .cp-sort::after {
   max-inline-size: none;
 }
 
-.cp-list-row time {
+/* The row's own time, never one inside a message's prose. */
+.cp-list-row time:where(:not(.cp-prose *)) {
   color: var(--cp-ink-muted);
   font-size: var(--cp-text-xs);
 }
@@ -9309,21 +9369,38 @@ th[aria-sort="descending"] > .cp-sort::after {
  * end and action would leave the words under 4rem, they wrap under the
  * words, the action at the row's end, and the action never shrinks under
  * its words. */
-.cp-list-row:has(> .cp-button) {
+.cp-list-row:has(> :is(.cp-button, [data-part="primary"])) {
   flex-wrap: wrap;
 }
 
-.cp-list-row > .cp-cell-stack:has(~ .cp-button),
-.cp-list-row > .cp-button ~ .cp-cell-stack {
+.cp-list-row > .cp-cell-stack:has(~ :is(.cp-button, [data-part="primary"])),
+.cp-list-row > :is(.cp-button, [data-part="primary"]) ~ .cp-cell-stack {
   flex: 1 1 4rem;
 }
 
-.cp-list-row > :nth-child(1 of .cp-button) {
+.cp-list-row > :nth-child(1 of :is(.cp-button, [data-part="primary"])) {
   margin-inline-start: auto;
 }
 
-.cp-list-row > .cp-button {
+.cp-list-row > :is(.cp-button, [data-part="primary"]) {
   flex-shrink: 0;
+}
+
+/* A list whose rows hold a primary beside their ⋯ is the box that hides it:
+ * under 30rem the ⋯ menu draws it (enhanceMenu), and a primary away from
+ * rest (enhanceConfirm's data-cp-state) shows, as its run draws there. Containment sizes the list
+ * as if empty, so a shrink-to-fit host, such as a popover, gets 24rem from
+ * it, or the window less 2rem. */
+.cp-list:has(> li > .cp-list-row > [data-part="primary"]) {
+  container: cp-actions / inline-size;
+  contain-intrinsic-inline-size: min(24rem, calc(100vw - 2rem));
+}
+
+@container cp-actions (width < 30rem) {
+  /* stylelint-disable-next-line selector-max-attribute -- the part and its run's state, on it or a button in it, are each an attribute */
+  .cp-list-row > [data-part="primary"]:where(:not([data-cp-state], :has([data-cp-state]))) {
+    display: none;
+  }
 }
 
 /* The trailing column: the time on the title's line, then the counts,
@@ -9344,14 +9421,32 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* A link in the text column names what the row is about, in ink until it
- * is pointed at, wherever it sits in the column. */
+ * is pointed at, wherever it sits in the column, as a sentence row's
+ * author leading its title line does. */
 .cp-list-row > .cp-cell-stack > a {
   color: var(--cp-ink);
   font-weight: var(--cp-weight-medium);
   text-decoration-color: transparent;
 }
 
+/* stylelint-disable-next-line selector-max-combinators, selector-max-compound-selectors -- a sentence row's title line, its first link the author */
+:where(.cp-list[data-lines="wrap"] > li > .cp-list-row > .cp-cell-stack)
+  > p:first-child
+  > a:first-child {
+  color: var(--cp-ink);
+  font-weight: var(--cp-weight-medium);
+  text-decoration-color: transparent;
+}
+
 .cp-list-row > .cp-cell-stack > a:focus-visible {
+  color: var(--cp-accent-ink);
+  text-decoration-color: currentcolor;
+}
+
+/* stylelint-disable-next-line selector-max-combinators, selector-max-compound-selectors, selector-max-pseudo-class -- a sentence row's title line, its first link the author */
+:where(.cp-list[data-lines="wrap"] > li > .cp-list-row > .cp-cell-stack)
+  > p:first-child
+  > a:first-child:focus-visible {
   color: var(--cp-accent-ink);
   text-decoration-color: currentcolor;
 }
@@ -9442,12 +9537,19 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* A sentence row's words take the room its lead and end leave. Its own
- * parts only: the scope stops at a list nested in the row, and at a
- * details, whose opened words keep the disclosure's spacing. */
-@scope (.cp-list[data-lines="wrap"] > li > .cp-list-row) to (.cp-list, details) {
+ * parts only: the scope stops at a list nested in the row, at a details,
+ * whose opened words keep the disclosure's spacing, and at a message's
+ * prose, whose paragraphs keep the prose's spacing. */
+@scope (.cp-list[data-lines="wrap"] > li > .cp-list-row) to (.cp-list, details, .cp-prose) {
   :scope > :has(> p) {
     flex: 1;
     min-inline-size: 0;
+  }
+
+  /* A message's code block or table scrolls in its own box, so it never
+   * widens the column past the row. */
+  :scope > .cp-cell-stack {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   p {
@@ -9624,12 +9726,12 @@ th[aria-sort="descending"] > .cp-sort::after {
  * row's positioned parts, so a press anywhere follows it, and the action's
  * focus ring is drawn round the row. The row is its own stacking context,
  * so its lifted parts below do not rise over a sticky bar. */
-:is(.cp-list-row, .cp-table tbody tr, .cp-feed-entry)[data-cp-row-action] {
+:is(.cp-list-row, .cp-table tbody tr)[data-cp-row-action] {
   position: relative;
   isolation: isolate;
 }
 
-:is(.cp-list-row, .cp-table tbody tr, .cp-feed-entry)[data-cp-row-action] [data-cp-stretch]::after {
+:is(.cp-list-row, .cp-table tbody tr)[data-cp-row-action] [data-cp-stretch]::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -9640,7 +9742,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 /* The row's own focusable parts, such as a step track or an info glyph,
  * sit over the action's box, so they keep their hover, press and tap. */
 /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- a focusable part is a tabindex or a tip toggle, and the action itself stays under */
-:is(.cp-list-row, .cp-table tbody tr, .cp-feed-entry)[data-cp-row-action]
+:is(.cp-list-row, .cp-table tbody tr)[data-cp-row-action]
   :where([tabindex]:not([tabindex="-1"]), [data-cp-tip-toggle]):not(
     [data-cp-stretch],
     :has([data-cp-stretch])
@@ -9652,23 +9754,21 @@ th[aria-sort="descending"] > .cp-sort::after {
 /* A positioned or transformed action, such as a confirming button or a
  * pressed one, would be the box its ::after is placed in, shrinking the
  * hit area to the action and losing a release on the row mid-press. */
-:is(.cp-list-row, .cp-table tbody tr, .cp-feed-entry)[data-cp-row-action] [data-cp-stretch] {
+:is(.cp-list-row, .cp-table tbody tr)[data-cp-row-action] [data-cp-stretch] {
   position: static;
 }
 
 /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity -- it must outrank the button's own press scale */
-:is(.cp-list-row, .cp-table tbody tr, .cp-feed-entry)[data-cp-row-action]
+:is(.cp-list-row, .cp-table tbody tr)[data-cp-row-action]
   .cp-button[data-cp-stretch]:is(:active, [data-cp-pressed]) {
   transform: none;
 }
 
-:is(.cp-list-row, .cp-table tbody tr, .cp-feed-entry)[data-cp-row-action]
-  [data-cp-stretch]:focus-visible {
+:is(.cp-list-row, .cp-table tbody tr)[data-cp-row-action] [data-cp-stretch]:focus-visible {
   outline: none;
 }
 
-:is(.cp-list-row, .cp-table tbody tr, .cp-feed-entry)[data-cp-row-action]
-  [data-cp-stretch]:focus-visible::after {
+:is(.cp-list-row, .cp-table tbody tr)[data-cp-row-action] [data-cp-stretch]:focus-visible::after {
   outline: var(--cp-focus-w) solid var(--cp-focus-ring);
   outline-offset: -2px;
 }
@@ -9676,7 +9776,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 /* The row's fills key on its action, not the row: a press or a rest on a
  * lifted part is that part's own and follows nothing. */
 /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- a mouse's :active and a finger's data-cp-pressed on the action */
-:is(.cp-list-row, .cp-feed-entry)[data-cp-row-action]:has(
+.cp-list-row[data-cp-row-action]:has(
     :where([data-cp-stretch]):active,
     :where([data-cp-stretch][data-cp-pressed])
   ) {
@@ -9705,6 +9805,13 @@ th[aria-sort="descending"] > .cp-sort::after {
     }
 
     .cp-list-row > .cp-cell-stack > a:hover {
+      color: var(--cp-accent-ink);
+    }
+
+    /* stylelint-disable-next-line selector-max-combinators, selector-max-compound-selectors, selector-max-pseudo-class -- a sentence row's title line, its first link the author */
+    :where(.cp-list[data-lines="wrap"] > li > .cp-list-row > .cp-cell-stack)
+      > p:first-child
+      > a:first-child:hover {
       color: var(--cp-accent-ink);
     }
 
@@ -9816,13 +9923,12 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
-/* A list's foot and a feed's head are a row of their own that is one
- * action for the whole list, such as Show older: the button fills the row,
- * one control tall for the tier, its words centred, with a row's fill
- * under a mouse and a row's press. A foot after a list's groups is divided
- * from them as a row is; after a table or its panel, their edge divides. */
-.cp-list-foot,
-.cp-feed-head {
+/* A list's foot is a row of its own that is one action for the whole
+ * list, such as Show older: the button fills the row, one control tall for
+ * the tier, its words centred, with a row's fill under a mouse and a row's
+ * press. A foot after a list's groups is divided from them as a row is;
+ * after a table or its panel, their edge divides. */
+.cp-list-foot {
   display: grid;
   padding: 0;
 }
@@ -9835,11 +9941,7 @@ div.cp-list-foot {
   border-block-start: 0;
 }
 
-.cp-feed-head {
-  border-block-end: var(--cp-line-w) solid var(--cp-line);
-}
-
-:is(.cp-list-foot, .cp-feed-head) > .cp-button {
+.cp-list-foot > .cp-button {
   --cp-press-scale: 1;
 
   inline-size: 100%;
@@ -9851,7 +9953,7 @@ div.cp-list-foot {
   outline-offset: calc(-1 * var(--cp-focus-w));
 }
 
-:is(.cp-list-foot, .cp-feed-head) > .cp-button:not(:disabled, [aria-disabled="true"]) {
+.cp-list-foot > .cp-button:not(:disabled, [aria-disabled="true"]) {
   color: var(--cp-ink);
 }
 
@@ -9859,8 +9961,7 @@ div.cp-list-foot {
  * the row's fill wins theirs; the press rule's scope wins over the hover. */
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
-    .cp-list-foot > .cp-button:hover:not(:disabled, [aria-disabled="true"]),
-    .cp-feed-head > .cp-button:hover:not(:disabled, [aria-disabled="true"]) {
+    .cp-list-foot > .cp-button:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--cp-list-hover);
     }
   }
@@ -9868,14 +9969,12 @@ div.cp-list-foot {
 
 @scope (:root) {
   .cp-list-foot > .cp-button:active:not(:disabled, [aria-disabled="true"]),
-  .cp-list-foot > .cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]),
-  .cp-feed-head > .cp-button:active:not(:disabled, [aria-disabled="true"]),
-  .cp-feed-head > .cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]) {
+  .cp-list-foot > .cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]) {
     background: var(--cp-wash-active);
   }
 }
 
-/* What is new since the last visit, in a list or a feed: its words at the
+/* What is new since the last visit, in a list: its words at the
  * start, in ink and a heavier weight than a day's, then a strong line to
  * the end, so it differs from a day by place, weight and words as well as
  * colour. */
@@ -10186,17 +10285,20 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   opacity: 0.55;
 }
 
-/* The rows a list holds back while the reader is in it, or at its end edge
- * those that went in below the reader: their count and the Show button. */
-.cp-list-pending {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cp-space-2);
-  padding: var(--cp-space-2) var(--cp-space-4);
-  background: var(--cp-selected);
-  color: var(--cp-accent-12);
-  font-size: var(--cp-text-sm);
+/* The rows a list holds back while the reader is in it, or those it put
+ * in away from the reader: their count and the Show button, drawn as the
+ * batch bar (table.css). */
+.cp-list-pending > :first-child {
+  margin-inline-end: auto;
+}
+
+/* Inserting at the start edge, the line stays at the scroller's top while
+ * the rows it counts are above the reader, under a batch bar showing in
+ * the same holder, which writes its height in --cp-batch-h. */
+.cp-list-pending[data-edge="start"] {
+  position: sticky;
+  inset-block-start: calc(var(--cp-sticky-top, 0px) + var(--cp-batch-h, 0px));
+  z-index: var(--cp-z-sticky);
 }
 
 /* At the end edge the line follows the list, pinned to its scroller's end
@@ -10205,13 +10307,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 .cp-list-pending[data-edge="end"] {
   position: sticky;
   inset-block-end: 0;
-  z-index: 1;
-}
-
-@media (forced-colors: active) {
-  .cp-list-pending {
-    border: var(--cp-line-w) solid CanvasText;
-  }
+  z-index: var(--cp-z-sticky);
 }
 
 /* A list too long to draw, which @cplieger/ui/keyed-list windows: its own
@@ -10261,9 +10357,9 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   list-style: none;
 }
 
-/* The script sets each item's translate from where it showed and clears
- * it, so the item slides to its new place. */
-.cp-reorder > li {
+/* During a drag the script shifts each item the lifted one passes, and
+ * the shift slides on the row curve. */
+.cp-reorder[data-cp-dragging] > li {
   transition: translate var(--cp-dur-medium) var(--cp-ease-move);
 }
 
@@ -10321,7 +10417,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cp-reorder > li {
+  .cp-reorder[data-cp-dragging] > li {
     transition: none;
   }
 }
@@ -10329,238 +10425,6 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 /* Forced colours drop the shadow, so a line marks the lifted item. */
 @media (forced-colors: active) {
   .cp-reorder > li[data-cp-lifted] {
-    outline: var(--cp-line-w) solid CanvasText;
-    outline-offset: calc(-1 * var(--cp-line-w));
-  }
-}
-
-/* An open conversation: its entries oldest first, with day separators and
- * the marker of what is new since the last visit between them. The feed
- * script keeps the reader's place, and the browser's own scroll anchoring
- * would fight it. */
-.cp-feed {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--cp-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-anchor: none;
-}
-
-.cp-feed * {
-  overflow-anchor: none;
-}
-
-/* Whatever focus or a link scrolls into view lands with its focus ring
- * clear of the pinned foot and the New messages button, whose height the
- * feed script sets. A margin on the entries, unlike scroll padding on the
- * scroller, leaves the composer's caret alone, which the browser would
- * otherwise keep above the padding by scrolling the reader to the end. */
-:where(.cp-feed) * {
-  scroll-margin-block-end: calc(
-    var(--cp-feed-foot-size, 0px) + var(--cp-focus-w) + var(--cp-focus-offset)
-  );
-}
-
-/* A popover in an entry scrolls in its own box in the top layer, over the
- * foot. */
-:where(.cp-feed) :where([popover], [popover] *) {
-  scroll-margin-block-end: 0;
-}
-
-/* Every entry has the same padding, so the person's own entries, on their
- * fill, keep their text on the same edge as everyone else's. */
-.cp-feed-entry {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--cp-space-1);
-  padding: var(--cp-space-3) var(--cp-space-4);
-  border-radius: var(--cp-radius-surface);
-}
-
-.cp-feed-entry > header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--cp-space-1) var(--cp-space-2);
-}
-
-.cp-feed-entry > header > a:not(.cp-filter-chip) {
-  color: var(--cp-ink);
-  font-weight: var(--cp-weight-medium);
-  text-decoration-color: transparent;
-}
-
-.cp-feed-entry > header > a:not(.cp-filter-chip):focus-visible {
-  color: var(--cp-accent-ink);
-  text-decoration-color: currentcolor;
-}
-
-@media (any-hover: hover) {
-  @container style(--cp-pointer: fine) {
-    .cp-feed-entry > header > a:not(.cp-filter-chip):hover {
-      color: var(--cp-accent-ink);
-    }
-
-    .cp-feed-entry[data-cp-row-action]:has(:where([data-cp-stretch]):hover) {
-      background: var(--cp-wash-hover);
-    }
-  }
-}
-
-/* An origin link never widens the header: a long one cuts in its
- * .cp-truncate, at the header's width rather than the truncate's 14rem. */
-.cp-feed-entry > header > .cp-filter-chip {
-  max-inline-size: 100%;
-}
-
-.cp-feed-entry > header > .cp-filter-chip > .cp-truncate {
-  --cp-truncate-w: none;
-}
-
-.cp-feed-entry > header > time {
-  margin-inline-start: auto;
-  color: var(--cp-ink-muted);
-  font-size: var(--cp-text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.cp-feed-entry > h3 {
-  max-inline-size: var(--cp-measure);
-}
-
-/* A body as its author typed it: its line breaks kept, and a path or a
- * link with no break point wrapped rather than widening the feed. */
-.cp-feed-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.cp-feed-entry > footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--cp-space-2);
-  margin-block-start: var(--cp-space-1);
-}
-
-/* The person's own entry: a sunken fill, with "You" for its author. */
-.cp-feed-entry[data-own] {
-  --cp-chart-surface: var(--cp-surface-sunken);
-
-  background: var(--cp-surface-sunken);
-}
-
-.cp-feed-entry[data-state="sending"],
-.cp-feed-entry[data-state="sending"] > header > a {
-  color: var(--cp-ink-muted);
-}
-
-/* A day: its date centred between two hairlines. */
-.cp-feed-day {
-  display: flex;
-  align-items: center;
-  gap: var(--cp-space-3);
-  padding-block: var(--cp-space-2);
-  color: var(--cp-ink-muted);
-  font-size: var(--cp-text-xs);
-}
-
-.cp-feed-day::before,
-.cp-feed-day::after {
-  flex: 1;
-  border-block-start: var(--cp-line-w) solid var(--cp-line);
-  content: "";
-}
-
-.cp-feed-entry[data-skeleton] > .cp-skeleton:nth-child(1) {
-  inline-size: 30%;
-}
-
-.cp-feed-entry[data-skeleton] > .cp-skeleton:nth-child(2) {
-  inline-size: 50%;
-}
-
-.cp-feed-entry[data-skeleton] > .cp-skeleton:nth-child(3) {
-  inline-size: 90%;
-}
-
-.cp-feed-entry[data-skeleton] > .cp-skeleton:nth-child(4) {
-  inline-size: 70%;
-}
-
-/* Who has read an entry and who has not, in the popover its read summary
- * opens: a heading over each list of names. */
-.cp-feed-readers {
-  max-block-size: min(24rem, 70dvb);
-  overflow-y: auto;
-}
-
-.cp-feed-readers > section {
-  display: grid;
-  gap: var(--cp-space-1);
-}
-
-.cp-feed-readers ul {
-  display: grid;
-  gap: var(--cp-space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--cp-text-sm);
-}
-
-/* Inline, a name's bar sits in the line box a name's link would, so the
- * loading panel is the loaded one's height to the subpixel; a block bar
- * with 1lh of margins rounds each line apart. */
-.cp-feed-readers li > .cp-skeleton {
-  display: inline-block;
-  inline-size: 6rem;
-  vertical-align: middle;
-}
-
-/* The composer and the New messages button, pinned to the scroller's end.
- * --cp-keyboard-inset, which the feed script sets, is the part of the foot
- * the on-screen keyboard covers: padding it keeps the controls above the
- * keyboard while the foot stays in flow under the last entry. */
-.cp-feed-foot {
-  --cp-chart-surface: var(--cp-surface-raised);
-
-  position: sticky;
-  inset-block-end: 0;
-  z-index: 1;
-  display: grid;
-  gap: var(--cp-space-3);
-  padding: var(--cp-space-3) var(--cp-space-4)
-    calc(var(--cp-space-3) + var(--cp-keyboard-inset, 0px));
-  border-block-start: var(--cp-line-w) solid var(--cp-line);
-  background: var(--cp-surface-raised);
-}
-
-.cp-feed-foot > .cp-form {
-  max-inline-size: var(--cp-measure);
-}
-
-/* Centred above the foot by equal insets and auto margins, which hold in
- * both directions where a translate by half its width would not. Its
- * offset is from the foot's padding box, inside the foot's top line. */
-.cp-feed-jump {
-  --cp-chart-surface: var(--cp-surface-raised);
-
-  position: absolute;
-  inset-block-end: calc(100% + var(--cp-line-w) + var(--cp-space-2));
-  inset-inline: 0;
-  inline-size: fit-content;
-  margin-inline: auto;
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-round);
-  background: var(--cp-surface-raised);
-}
-
-/* Forced colours drop the own entry's fill, so a line keeps it apart. */
-@media (forced-colors: active) {
-  .cp-feed-entry[data-own] {
     outline: var(--cp-line-w) solid CanvasText;
     outline-offset: calc(-1 * var(--cp-line-w));
   }
@@ -11128,8 +10992,15 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   list-style: none;
 }
 
+/* Tight blocks sit 4px apart. A tight list's items are the lines of one
+ * value, such as a fact's paths, spaced by their own leading, so they sit
+ * closer than the facts around them. */
 .cp-stack[data-gap="tight"] {
   gap: var(--cp-space-1);
+}
+
+:is(ul, ol).cp-stack[data-gap="tight"] {
+  gap: 0;
 }
 
 /* A cluster: a row of small things, such as chips, buttons or facts, that
@@ -11249,13 +11120,6 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   overflow-y: auto;
 }
 
-/* The open entry: its row in a table, or its own element in a list, carries
- * aria-current="true". */
-.cp-list-detail tr:has([aria-current="true"]) > :is(td, th),
-.cp-list-detail [aria-current="true"]:not(td *) {
-  background: var(--cp-selected);
-}
-
 .cp-detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -11275,17 +11139,11 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 }
 
 /* In the sheet the detail is as tall as the sheet, so its body scrolls
- * inside it and a feed's foot stays at the sheet's end. The dialog's own
- * header and body padding space it there, as in a form dialog. */
+ * inside it. The dialog's own header and body padding space it there, as
+ * in a form dialog. */
 .cp-detail-dialog > .cp-detail {
   block-size: 100%;
   gap: 0;
-}
-
-/* A context scrolls in the sheet as the body does, so it keeps the body's
- * 4px above its first control for a focus ring its overflow would clip. */
-.cp-detail-dialog > .cp-detail > .cp-context {
-  padding-block-start: var(--cp-space-1);
 }
 
 .cp-detail-body {
@@ -11324,196 +11182,6 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 @media (prefers-reduced-motion: reduce) {
   .cp-list-detail > .cp-detail {
     animation-name: cp-fade-in;
-  }
-}
-
-/* A context panel beside its main column: a thread's reservations, queue
- * and followers beside its feed. enhanceContextPanel
- * (@cplieger/ui/context-panel) docks it as a column at the inline start of
- * a wide box and makes it a disclosure above the main column below that.
- * It comes first in the source, so the reading and focus order stay the
- * visual order in both. */
-.cp-context {
-  display: grid;
-  align-content: start;
-  gap: var(--cp-space-3);
-  min-inline-size: 0;
-}
-
-.cp-context-main {
-  min-inline-size: 0;
-}
-
-.cp-context-panel {
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-surface);
-}
-
-.cp-context-panel > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--cp-space-2);
-  min-block-size: max(var(--cp-control-h), var(--cp-hit-min));
-  padding-inline: var(--cp-space-3);
-  border-radius: calc(var(--cp-radius-surface) - var(--cp-line-w));
-  font-weight: var(--cp-weight-medium);
-  list-style: none;
-  cursor: pointer;
-  transition: background-color var(--cp-dur-micro) var(--cp-ease-out);
-}
-
-.cp-context-panel > summary::-webkit-details-marker {
-  display: none;
-}
-
-/* The chevron is disclosure.css's, moved to the summary's end. */
-.cp-context-panel > summary::before {
-  order: 1;
-  inline-size: var(--cp-icon-ui);
-  block-size: var(--cp-icon-ui);
-  margin-inline-start: auto;
-  color: var(--cp-ink-muted);
-}
-
-/* Open, the summary's fill meets the body under it. */
-.cp-context-panel[open] > summary {
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
-}
-
-/* data-cp-closing is set while the disclosure glides shut, so the chevron
- * turns back as the close begins. */
-.cp-context-panel[open]:not([data-cp-closing]) > summary::before {
-  rotate: 180deg;
-}
-
-/* The summary spans the panel, so its ring sits inside, where a scrolling
- * box around the panel cannot clip it. */
-.cp-context-panel > summary:focus-visible {
-  outline-offset: calc(-1 * var(--cp-focus-w));
-}
-
-.cp-context-panel > section {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: var(--cp-space-2);
-  padding: 0 var(--cp-space-3) var(--cp-space-3);
-}
-
-.cp-context-panel h3 {
-  font-size: var(--cp-text-sm);
-}
-
-.cp-context-panel :is(ul, ol) {
-  display: grid;
-  gap: var(--cp-space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--cp-text-sm);
-}
-
-/* A link alone on its line is no inline target (WCAG 2.5.8), so an item
- * and the list's gap above make the tier's hit height, the line centred. */
-.cp-context-panel :is(ul, ol) > li {
-  min-block-size: calc(var(--cp-hit-min) - var(--cp-space-1));
-  align-content: center;
-}
-
-.cp-context-panel > section > .cp-skeleton {
-  inline-size: 80%;
-}
-
-.cp-context-panel > section > .cp-skeleton:nth-child(odd) {
-  inline-size: 55%;
-}
-
-/* Docked: a --cp-side-width column, its summary gone and the panel always
- * open, one line between it and the main column. Sticky under any sticky
- * header, so it stays in view while the page scrolls the main column. The
- * inline start padding, given back by the margin, keeps a focus ring at
- * that edge clear of the panel's own scrolling. */
-.cp-context[data-cp-docked] {
-  grid-template-columns: var(--cp-side-width, 16rem) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--cp-space-4);
-}
-
-.cp-context[data-cp-docked] > .cp-context-panel {
-  position: sticky;
-  inset-block-start: var(--cp-sticky-top, 0);
-  max-block-size: calc(
-    100dvb - var(--cp-sticky-top, 0px) - max(var(--cp-nav-inset, 0px), var(--cp-safe-bottom))
-  );
-  overflow-y: auto;
-  margin-inline-start: calc(-1 * var(--cp-space-1));
-  padding-inline: var(--cp-space-1) var(--cp-space-4);
-  border: 0;
-  border-inline-end: var(--cp-line-w) solid var(--cp-line);
-  border-radius: 0;
-}
-
-.cp-context[data-cp-docked] > .cp-context-panel > summary {
-  display: none;
-}
-
-.cp-context[data-cp-docked] > .cp-context-panel > section {
-  padding: 0 0 var(--cp-space-4);
-}
-
-/* In a box of bounded height (a list-detail dialog, or the docked detail of
- * the wide list-detail) the context fills it and scrolls inside it, so the
- * feed's pinned foot sticks to the box's end: the whole context when the
- * panel sits above the main column, each column on its own when docked.
- * There the panel is static, since a sticky offset would push it down
- * inside a box that never scrolls it. */
-:where(.cp-dialog, .cp-list-detail[data-variant="wide"]) > .cp-detail > .cp-context {
-  min-block-size: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-:where(.cp-dialog, .cp-list-detail[data-variant="wide"])
-  > .cp-detail
-  > .cp-context[data-cp-docked] {
-  grid-template-rows: minmax(0, 1fr);
-  align-items: stretch;
-  overflow: visible;
-}
-
-:where(.cp-dialog, .cp-list-detail[data-variant="wide"])
-  > .cp-detail
-  > .cp-context[data-cp-docked]
-  > .cp-context-panel {
-  position: static;
-  max-block-size: none;
-}
-
-:where(.cp-dialog, .cp-list-detail[data-variant="wide"])
-  > .cp-detail
-  > .cp-context[data-cp-docked]
-  > .cp-context-main {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-/* A dialog's sides are wider than a docked detail's. The foot keeps its
- * line from edge to edge, and its controls on the entries' text edge. */
-.cp-dialog > .cp-detail > .cp-context {
-  padding-inline: var(--cp-space-5);
-}
-
-.cp-dialog > .cp-detail > .cp-context .cp-feed-foot {
-  margin-inline: calc(-1 * var(--cp-space-5));
-  padding-inline: calc(var(--cp-space-5) + var(--cp-space-4));
-}
-
-@media (any-hover: hover) {
-  @container style(--cp-pointer: fine) {
-    .cp-context-panel > summary:hover {
-      background: var(--cp-fill);
-    }
   }
 }
 
@@ -11688,10 +11356,9 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 /* The disclosure look: a native <details> in one of two forms with one
  * chevron, drawn pointing down and turned by the form. Inline, here: the
  * summary is an accent line with the chevron before its words. Boxed: the
- * sections of a .cp-accordion (accordion.css) and the context panel
- * (context-panel.css), the chevron at the summary's end. disclosure.ts
- * keeps a closing section open, marked data-cp-closing, so the chevron
- * turns back as the press lands. */
+ * sections of a .cp-accordion (accordion.css), the chevron at the
+ * summary's end. disclosure.ts keeps a closing section open, marked
+ * data-cp-closing, so the chevron turns back as the press lands. */
 :where(.cp details) {
   --cp-disclosure-chevron: 0.875rem;
   --cp-disclosure-gap: 0.25rem;
@@ -11723,7 +11390,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
     }
   }
 
-  &:where(:not(:is(.cp-accordion, .cp-accordion-section) > details, .cp-context-panel)) {
+  &:where(:not(:is(.cp-accordion, .cp-accordion-section) > details)) {
     /* Its own formatting context, so an ancestor's text-box trim (the
      * timeline entry's) stops at it: WebKit trims the reopened body's first
      * line otherwise, and the section ends shorter than it opened. */
@@ -11854,6 +11521,15 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   padding-inline-end: calc(
     var(--cp-space-4) + 1.5rem + var(--cp-accordion-menu-w) + var(--cp-space-2)
   );
+}
+
+/* A link alone on its line is no inline target (WCAG 2.5.8), so an item
+ * of a tight stack in a section makes the tier's hit height, its line
+ * centred. */
+/* stylelint-disable-next-line selector-max-combinators, selector-max-compound-selectors -- a tight stack's items in a section's body */
+:is(.cp-accordion, .cp-accordion-section) > details > summary + * .cp-stack[data-gap="tight"] > li {
+  min-block-size: var(--cp-hit-min);
+  align-content: center;
 }
 
 /* Progress for a known amount: a native <progress> in a .cp-progress that
@@ -12129,7 +11805,8 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   overflow-wrap: anywhere;
 }
 
-.cp-track + .cp-kept {
+/* After any block markKept kept: a track, facts, a meter or a group. */
+[data-kept] + .cp-kept {
   margin-block-start: var(--cp-space-2);
 }
 
@@ -12404,8 +12081,10 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   --cp-icon-size: 1rem;
 }
 
+/* The badges run under the chevron's column too, so two of them share a
+ * line in a narrow card. */
 .cp-figure > .cp-cluster {
-  grid-column: 1;
+  grid-column: 1 / -1;
   justify-self: start;
 }
 
@@ -12430,6 +12109,12 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
 .cp-figure[data-tone] > [data-part="value"] {
   color: var(--cp-tone-11);
+}
+
+/* A figure kept past its source (markKept): its number in muted ink, its
+ * chart drawn as it was, its .cp-kept line last. */
+.cp-figure[data-kept] > [data-part="value"] {
+  color: var(--cp-ink-muted);
 }
 
 .cp-figure[data-tone="success"] > [data-part="value"]::before,
@@ -12569,6 +12254,13 @@ button.cp-figure[aria-expanded="true"]::after {
 .cp-meter > [data-part="label"] {
   font-size: var(--cp-text-sm);
   font-weight: var(--cp-weight-medium);
+}
+
+/* A meter, or a group of them, kept past its source (markKept): its words
+ * in muted ink, its bar drawn as it was, a .cp-kept line after it. */
+.cp-meter[data-kept] > [data-part="label"],
+[data-kept] > .cp-meter > [data-part="label"] {
+  color: var(--cp-ink-muted);
 }
 
 .cp-meter > [data-part="bar"] {
@@ -14072,13 +13764,17 @@ button.cp-figure[aria-expanded="true"]::after {
   margin: 0;
 }
 
-/* A panel of controls rather than a list of choices. */
+/* A panel of controls rather than a list of choices. A long one scrolls
+ * inside a window's height, short of the header it opens under. */
 .cp-popover[data-variant="panel"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--cp-space-3);
   inline-size: 18rem;
+  max-block-size: min(36rem, calc(100dvh - 5rem));
   padding: var(--cp-space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .cp-popover[data-variant="panel"]:not(:popover-open) {
@@ -14161,10 +13857,7 @@ button.cp-figure[aria-expanded="true"]::after {
 .cp-popover.cp-status-panel {
   gap: 0;
   inline-size: 20rem;
-  max-block-size: min(36rem, calc(100dvh - 5rem));
   padding: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .cp-status-panel > h2,
@@ -15353,7 +15046,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   mask-image: url("../icons/svg/external-link.svg");
 }
 
-/* A link with a data-tone, such as a feed entry's origin, takes the tone's
+/* A link with a data-tone, such as a message's origin, takes the tone's
  * wash and ink in place of the outline, and keeps its mark. */
 :where(a).cp-filter-chip[data-tone] {
   border-color: transparent;
@@ -15637,6 +15330,10 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 
 :where(.cp) .cp-icon:where([data-cp-icon="check"]) {
   --cp-icon-image: url("../icons/svg/check.svg");
+}
+
+:where(.cp) .cp-icon:where([data-cp-icon="check-check"]) {
+  --cp-icon-image: url("../icons/svg/check-check.svg");
 }
 
 :where(.cp) .cp-icon:where([data-cp-icon="chevron-down"]) {

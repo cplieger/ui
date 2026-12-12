@@ -4,6 +4,134 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A conversation is a list of cards, and the feed and the context panel are gone
+
+### `@cplieger/ui/feed` and every `.cp-feed` class are gone: a conversation is a card list, newest first
+
+- **Before and now.** A conversation was `ol.cp-feed` of `li.cp-feed-entry` items, oldest at the top, run by `enhanceFeed`, with `.cp-feed-head` for Show older above it and `.cp-feed-foot` holding the jump button and the composer below it. Now it is `ol.cp-list[data-surface="card"][data-lines="wrap"]`, newest first, each message a `div.cp-list-row` in an `li`: a text column of the author's link, an optional subject and the body as the markdown renderer's `.cp-prose`, and the time in the row's end. A day is a `li > .cp-list-heading` item, Show older is the list's `li.cp-list-foot`, and the composer is a form above the list. `enhanceHeldList(list, { edge: "start", arrive: "insert" })` keeps the reader's place as messages arrive, its `show()` is the old `toNewest()`, and `enhanceLoadMore` on the foot adds older pages. A message still sending or not sent carries a `.cp-state` in its end, `data-cp-state="busy"` or `"failed"`, with Retry as the row's action, in place of the entry's `data-state="sending"` or `"failed"`. Authors are named without "@".
+- **Why.** A message is a row with sentences, so it takes the list's card surface, its wrap lines, its arrivals and its paging, and the feed's own copy of each goes. Newest first puts the latest message where the conversation opens.
+- **Search for.** `@cplieger/ui/feed`, `enhanceFeed`, `FeedOptions`, `toNewest`, `cp-feed` (which also finds `.cp-feed-entry`, `.cp-feed-text`, `.cp-feed-day`, `.cp-feed-readers`, `.cp-feed-foot`, `.cp-feed-jump` and `.cp-feed-head`) and `data-state="sending"` or `"failed"` on an entry, in TypeScript, JavaScript, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), CSS and tests.
+- **Write instead.** The list above, its messages in newest-first order, each day's heading before that day's newest message and `li.cp-since` below the oldest unread one; `data-own` on the person's own rows, which draw on the accent's wash.
+- **Left alone.** The import fails to resolve, and `.cp-feed` markup draws as an unstyled list.
+- **Apps affected.** None known: no local clone outside ui imports `./feed` or writes `.cp-feed`.
+- **Check.** Open a conversation: the newest message is at the top as a card; scroll into older messages, post from another session, and a line at the top counts the arrival without moving what you read.
+- **Page templates.** None.
+
+### `@cplieger/ui/context-panel` and `.cp-context` are gone: what surrounds a conversation is an accordion of one above it
+
+- **Before and now.** `enhanceContextPanel` docked a `.cp-context-panel` as a column beside `.cp-context-main` once the box was 44rem wide, and folded it above below that. Now its sections, such as reservations and followers, are one shut `details` in a `div.cp-accordion` above the conversation, its summary the counts in words, such as "1 reservation, 4 followers", and each list in it a tight `.cp-stack`.
+- **Why.** The column took a third of the width from the thread on a laptop, and what it holds is read now and then, so it opens on demand at every width.
+- **Search for.** `@cplieger/ui/context-panel`, `enhanceContextPanel`, `cp-context-panel`, `cp-context-main` and `class="cp-context"`, in the same files as above.
+- **Write instead.** `<div class="cp-accordion"><details><summary>1 reservation, 4 followers</summary>…</details></div>` before the composer.
+- **Left alone.** The import fails to resolve, and the panel's markup draws as plain blocks beside or above the thread.
+- **Apps affected.** None known: no local clone outside ui imports `./context-panel`.
+- **Check.** Open a conversation at full width: the thread takes the whole width, and the shut summary above it opens the reservations and followers.
+- **Page templates.** None.
+
+### A read receipt is a glyph button that opens its panel at a press or a mouse's rest
+
+- **Before and now.** A message's receipt was a worded quiet button, "Read by 3 of 5", opening a `.cp-feed-readers` popover. Now it is `button.cp-button[data-variant="quiet"][data-size="sm"][data-part="read"][data-read]` after the time, named by `aria-label="Read by 3 of 5"`, holding one glyph: `check` for `data-read="none"`, `check-check` for `"some"`, and for `"all"` the `check-check` in a `[data-part="mark"]`, which a row's end draws at its icon size in the accent. It is the `popovertarget` of a `.cp-popover[data-variant="panel"]` that `enhancePanel(panel, { hover: true })` opens on a press or a mouse's rest. `enhancePanel` now returns focus to the opener on Escape from inside the panel and on Tab past its end, the header status's panel too, and every panel popover scrolls inside `min(36rem, 100dvh - 5rem)`, a cap that was the header status panel's own.
+- **Why.** The words squeezed a message's body on a phone, and the glyph is the receipt people know from chat apps, with who read it one rest away.
+- **Search for.** `Read by` in a message's markup, `cp-feed-readers`, `enhancePanel(` calls whose panel a test expects to keep focus after Escape, and an app's own `max-block-size` on a panel popover, in TypeScript, JavaScript, templates, CSS and tests.
+- **Write instead.** The receipt button above, `check-check` from the stylesheet's glyphs, and `hover: true` where a rest should open the panel.
+- **Left alone.** A worded button still opens its panel, and squeezes the body on a phone as before.
+- **Apps affected.** None known: no local clone outside ui writes a receipt or calls `enhancePanel`.
+- **Check.** Rest the mouse on a receipt: its panel opens with focus left where it was; press Escape after a press-opened panel, and focus is back on the receipt.
+- **Page templates.** None.
+
+## Live lists fade rows in and out, and add pages only at their end
+
+### `enhanceHeldList`'s `jump` is gone, and a list can insert arrivals at its start
+
+- **Before and now.** `jump` gave the held list the host's own button as its offer in place of the `.cp-list-pending` line. Now the line is the one offer, drawn on the accent's wash as the batch bar is and stacked under it in one sticky region, and `show()` does what its Show does without moving focus. `arrive: "insert"` puts an arrival in at once at either edge, following the edge while the reader is at it and counting it while they are away; `patch(apply)` runs a change to rows already in the list at once, whatever is held; and `change(apply)`'s `apply` now receives `leave(row)`, which fades a row the reader sees before removing it. An arrival slides the rows below it down and fades in under `data-cp-added`.
+- **Why.** One offer line keeps every held list the same to read and to test, and insert mode gives a conversation or a log its arrivals in place.
+- **Search for.** `jump:` in an `enhanceHeldList` call and a button the app hid and showed for it, in TypeScript and JavaScript, and tests that read that button.
+- **Write instead.** No `jump`; call `show()` where the app's own control took the reader to the new rows.
+- **Left alone.** A `jump` option fails the type check, and the app's button never shows.
+- **Apps affected.** None known: no local clone outside ui calls `enhanceHeldList`.
+- **Check.** Scroll into a held list's older rows and let one arrive: the count line sticks to the scroller's edge, and Show takes you to the new row.
+- **Page templates.** None.
+
+### `enhanceLoadMore`'s `edge` and `LoadMoreEdge` are gone: a page is added only at the end
+
+- **Before and now.** `edge: "start"` put a page before a list's first row or a table's first body, from a button in `.cp-feed-head`. Now a page always goes at the end, from a button in a list's `li.cp-list-foot` or in a `div.cp-list-foot` after a table's panel, and the button's `data-cp-load-more` attribute, which held the edge, is empty. A newest-first list, such as a conversation, takes its older pages at its foot.
+- **Why.** Once a conversation runs newest first, every list's older rows are at its end, and the start edge had no caller left.
+- **Search for.** `edge:` in an `enhanceLoadMore` call, `LoadMoreEdge`, `.cp-feed-head`, and tests that read the button's `data-cp-load-more` value, in TypeScript, JavaScript, templates and tests.
+- **Write instead.** The button in the list's foot, and no `edge`. A "Show newer" button at a table's start has no replacement.
+- **Left alone.** `edge` and `LoadMoreEdge` fail the type check.
+- **Apps affected.** None known: no local clone outside ui passes `edge`.
+- **Check.** Press Show older at a conversation's foot: the older messages come in above it, and focus moves to the first one added.
+- **Page templates.** None.
+
+### A keyed list's rows fade out when their key leaves, and a row the person acted on can be pinned
+
+- **Before and now.** A row whose key an `update()` left out went at once. Now a row in view fades out marked `data-cp-leaving` and `inert`, and is gone once its fade ends; one out of view, or any while the list is `aria-busy="true"`, goes at once. `pin(key, true)` keeps a row the person acted on, such as one showing its outcome, at its place through every update that leaves its key out, and `length` counts pinned rows. The default count words follow the list's `lang`, such as "1.234 of 5.000 titles" under `lang="de"`, with "1 title" in the singular and a no-break space before the noun.
+- **Why.** A row that vanishes between two reads looks like a glitch, and a row the person just merged should not vanish before they see its outcome.
+- **Search for.** Tests that count a keyed list's rows right after an `update()`, and a count that a test reads with an ordinary space, in TypeScript and JavaScript.
+- **Write instead.** Count live rows with `:not([data-cp-leaving])`.
+- **Left alone.** A test that counts every child sees the fading row until its fade ends.
+- **Apps affected.** None known: no local clone outside ui calls `enhanceKeyedList`.
+- **Check.** Remove a title from a long list's source while it is in view: its row fades and the rows below close up.
+- **Page templates.** None.
+
+## A kept block, an outcome's undo and the markdown table
+
+### `markKept` marks any block, and its words read "As of 14:02"
+
+- **Before and now.** `markKept(row, { from, reason })` marked a list or table row, and its line read "Kept from 14:02: Sonarr walk partial". Now it marks a row or any block an app keeps showing after its source stopped: a `.cp-track`, a compact track, a `.cp-facts`, a `.cp-meter` or the element holding a group of them, and a `.cp-figure`. `reason` is optional, the line reads "As of 14:02: Sonarr walk partial", or "As of 14:02" with no reason, and `words(time, reason?)` gets an optional reason. A block's kept line is its next sibling, a figure's its last child, and a page's own line there is taken over.
+- **Why.** A figure, a meter or a step track can be as stale as a row, and "As of" says when the shown value is from without claiming it was kept on purpose.
+- **Search for.** `Kept from` in tests and words, a `words` function for `markKept` that expects a reason, and hand-written kept lines beside blocks, in TypeScript, JavaScript and templates.
+- **Write instead.** `markKept(block, { from })`, or with a reason; pass `words` to keep other words.
+- **Left alone.** A test that reads "Kept from" fails, and a `words` function typed with a required reason fails the type check.
+- **Apps affected.** None known: no local clone outside ui calls `markKept`.
+- **Check.** Mark a figure kept: its number goes muted over "As of 14:02", or the app's own words.
+- **Page templates.** None.
+
+### `OutcomeResult.href` is optional, and `undo` takes a row action back
+
+- **Before and now.** An outcome's result was always a link to what the action made. Now `href` is optional: words without it are a `.cp-state[data-cp-state="done"]` in the success tone. `undo(signal)` on the result adds a quiet Undo after the words, run through the cell's busy cycle, which brings the action's button back once it resolves; a rejection shows its sentence above Undo, offered again, under the result's link when it has one, by default "Couldn't undo. The action still holds.". `OutcomeWords` gains `undo`, `undoing` and `undoFailed`, and the outcome's link is now the cell's first child.
+- **Why.** A row action such as Mute makes nothing to link to, and the person should be able to take it back where they took it.
+- **Search for.** Tests that find an outcome's link as the cell's last child, and `href: ""` or a dummy link passed for an action that made nothing, in TypeScript and JavaScript.
+- **Write instead.** Leave out `href` where nothing was made; pass `undo` where the app can take the action back.
+- **Left alone.** Results with an `href` settle as before.
+- **Apps affected.** None known: no local clone outside ui calls `enhanceOutcome`.
+- **Check.** Run a row action that passes `undo`: its words show above a quiet Undo, and Undo brings the action's button back.
+- **Page templates.** None.
+
+### The markdown renderer writes `table.cp-table`, so a `.cp-prose table` rule no longer matches
+
+- **Before and now.** A markdown table was a plain `table` styled by `.cp-prose`'s own table rules. Now it is a `table.cp-table` in its `.cp-table-scroll`, drawn as the data table is, with `data-col="num"` on a column of numbers alone (a figure grouped in threes with one decimal mark, never a version or an address); `data-align`, `data-cp-wrap` and `data-cp-line` are `.cp-table` rules, and `.cp-table` sets the UI leading. A table in `.cp-table-scroll` is as wide as its columns, with 4px block padding in its cells. `.cp-prose` blocks are at least 1em apart.
+- **Why.** One table look everywhere, and a paragraph gap that meets the 2.5 times spacing Understanding 1.4.8 describes.
+- **Search for.** `.cp-prose table`, `.cp-prose th` and `.cp-prose td` in the app's CSS, and tests that read a rendered table's class.
+- **Write instead.** Style it as a `.cp-table`, or drop the rule.
+- **Left alone.** The app's `.cp-prose table` rule no longer matches.
+- **Apps affected.** None known: no local clone outside ui styles `.cp-prose table`.
+- **Check.** Render a markdown table: its header is small and muted, its number columns end-aligned, as a data table's are.
+- **Page templates.** None.
+
+### A row's primary action beside its ⋯ menu, and `onSelect` hears the opener
+
+- **Before and now.** `MenuOptions.onSelect(item)` heard the chosen item, and `onOpen` was `ContextMenuOptions`' own. Now `onSelect(item, opener)` hears the button that opened the menu too, `onOpen(opener)` is a `MenuOptions` field that `enhanceMenu` runs before the menu shows, and a row's `[data-part="primary"]` beside its ⋯, a button, a link or a `.cp-split`, is hidden under 30rem of a `.cp-list` (a container named `cp-actions`) or a table's flush panel, where the menu draws a copy of it first; a primary whose confirm cycle is busy or done shows at every width.
+- **Why.** One menu serves every row, so it needs to know which row opened it, and a phone row keeps its title's width.
+- **Search for.** Rows that hide their primary under a media query of their own, and one menu per row made only to know the row, in TypeScript, JavaScript and CSS.
+- **Write instead.** `data-part="primary"` on the row's main action, and one shared menu whose `onSelect` reads `opener`.
+- **Left alone.** `onSelect(item)` still works; a row without `data-part="primary"` keeps its action at every width.
+- **Apps affected.** None known: no local clone outside ui calls `enhanceMenu`.
+- **Check.** Narrow a list of pull requests under 30rem: Merge goes from the row, and the ⋯ menu's first item is "Merge #482".
+- **Page templates.** None.
+
+## Smaller list changes with nothing to write
+
+### Settings categories, the list and detail wash, tight stacks and a figure's badges
+
+- **Before and now.** Settings categories drop their own row overrides and draw as a rail's control rows: 26px, 44px under a finger, 8px in from the edge, 1px apart. List and detail paints no wash of its own: a `.cp-table` row whose link has `aria-current="true"` takes the selected wash anywhere, and a plain table no longer does. A `ul` or `ol` `.cp-stack[data-gap="tight"]` has gap 0, so the lines inside one fact sit closer than two facts, while a `div` one keeps 4px. A figure's `.cp-cluster` of badges spans the chevron's column, so two badges share one line.
+- **Why.** Each was a second copy of a rule the base list already has.
+- **Search for.** An app's own CSS on `.cp-settings-nav` category rows, a list and detail's selected row, or a tight stack's gap.
+- **Left alone.** The app's rule still applies on top.
+- **Apps affected.** None known.
+- **Check.** Open a settings page: its categories read as a rail's rows.
+- **Page templates.** None.
+
 ## The theme repaints the browser's bar, and the frame clears a notch
 
 webbundle `v1.0.0-dev.45` writes the head block into every shell: two `theme-color` metas, one per colour scheme, and a viewport meta with `viewport-fit=cover`. These steps fit an app to that head block. A page without webbundle's two metas, such as a page built another way, needs only the safe-area step.
@@ -1587,6 +1715,8 @@ The components here need no foundation. Each takes an `AbortSignal` for its life
 | `connection-test` | [connection-test](forms/connection-test.md): `enhanceConnectionTest(button, status, options)`. |
 | `stepper` | `.cp-steps`, an `<ol>` of steps with `data-state` and `aria-current="step"`, styled by the stylesheet with no script. `@cplieger/ui/stepper` is now [stepper](forms/stepper.md), a number between a minus and a plus, with no `createStepper`. |
 | `transition` | CSS transitions and `@starting-style`, which every component here uses. |
+| `feed` | A [list](data/list-row.md) of cards, newest first, held by [held-list](data/held-list.md) in insert mode, as [A conversation is a list of cards](#a-conversation-is-a-list-of-cards-and-the-feed-and-the-context-panel-are-gone) says. |
+| `context-panel` | One shut section of an [accordion](navigation/disclosure.md) above the conversation. |
 | `theme`, `skeleton`, `view-transition` | The same modules: [theme](core/theme.md), [skeleton](feedback/skeleton.md) and [view-transition](core/view-transition.md). |
 
 Each replacement is a function you call with an element, or one install at startup, and none of them does anything as it loads.

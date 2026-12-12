@@ -6,10 +6,7 @@
 .cp-popover.cp-status-panel {
   gap: 0;
   inline-size: 20rem;
-  max-block-size: min(36rem, calc(100dvh - 5rem));
   padding: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .cp-status-panel > h2,

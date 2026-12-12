@@ -167,13 +167,13 @@ describe("heading row with a poster: the item hero", () => {
     expect(box(row, "p.cp-meta").top - box(row, "h1").bottom).toBeCloseTo(4, 0);
   });
 
-  it("spaces the state lines, the links and the chips 12px apart, the lines 4px apart with no bullets", () => {
+  it("spaces the state lines, the links and the chips 12px apart, the lines at their own leading with no bullets", () => {
     const row = hero(900);
     const lines = row.querySelector("ul.cp-stack") as HTMLElement;
     expect(getComputedStyle(lines).listStyleType).toBe("none");
     expect(lines.getBoundingClientRect().left).toBeCloseTo(box(row, "h1").left, 0);
     const [l1, l2] = firstTwo(lines);
-    expect(l2.top - l1.bottom).toBeCloseTo(4, 0);
+    expect(l2.top - l1.bottom).toBeCloseTo(0, 0);
     expect(lines.getBoundingClientRect().top - box(row, "p.cp-meta").bottom).toBeCloseTo(12, 0);
     const links = box(row, "nav.cp-cluster");
     expect(links.top - lines.getBoundingClientRect().bottom).toBeCloseTo(12, 0);
