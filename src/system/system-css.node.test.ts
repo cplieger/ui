@@ -1094,6 +1094,13 @@ describe("css/system.css", () => {
     expect(listed.toSorted()).toEqual(onDisk.toSorted());
   });
 
+  // The one cp- name in each of these files that is no class: theme.ts's
+  // localStorage key and the command's name.
+  const NOT_CLASSES = new Map([
+    ["src/core/theme/theme.ts", "cp-theme"],
+    ["src/foundations/colour/shell-colours.cli.ts", "cp-shell-colours"],
+  ]);
+
   // An app may allow only the classes this stylesheet draws, so a module that
   // writes or looks up any other cp- class breaks that app. A hook a script
   // finds an element by is a data-cp-* attribute.
@@ -1111,10 +1118,7 @@ describe("css/system.css", () => {
           }
         } else if (e.name.endsWith(".ts") && !e.name.endsWith(".test.ts")) {
           for (const name of cpClasses(await readFile(path, "utf8"))) {
-            // theme.ts names `cp-theme` as its localStorage key, not a class.
-            const storageKey =
-              name === "cp-theme" && path.endsWith(join("core", "theme", "theme.ts"));
-            if (!drawn.has(name) && !storageKey) {
+            if (!drawn.has(name) && NOT_CLASSES.get(path.slice(ROOT.length + 1)) !== name) {
               missing.push(`${path.slice(ROOT.length + 1)}: ${name}`);
             }
           }

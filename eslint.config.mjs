@@ -7,6 +7,14 @@ export default [
   ...baseConfig,
   // chartdata's contract, vendored byte for byte by npm run frames:sync.
   { ignores: ["src/data/frame/contract/**"] },
+  // Written by npm run system:sync, esbuild's output byte for byte.
+  { ignores: ["bin/**"] },
+  // Node's types would reach every browser module through tsconfig.json, so
+  // the command is checked under tsconfig.test.json, which carries them.
+  {
+    files: ["src/foundations/colour/shell-colours.cli.ts"],
+    languageOptions: { parserOptions: { projectService: false, project: "./tsconfig.test.json" } },
+  },
   // The gallery suite the three gallery.<engine>.node.test.ts files run,
   // linted as those test files are.
   { files: ["gallery/test-helpers/**"], ...tseslint.configs.disableTypeChecked },

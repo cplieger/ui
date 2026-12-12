@@ -101,6 +101,11 @@
       "fonts/*.woff2",
       "jsr.json"
     ],
-    "exclude": ["src/**/*.test.ts", "src/**/*-setup.ts", "src/**/test-helpers/**"]
+    "exclude": [
+      "src/**/*.test.ts",
+      "src/**/*-setup.ts",
+      "src/**/test-helpers/**",
+      "src/foundations/colour/shell-colours*.ts"
+    ]
   }
 }

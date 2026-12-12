@@ -12,4 +12,10 @@
   --cp-space-16: 4rem;
   --cp-page-max: 90rem;
   --cp-page-gutter: clamp(var(--cp-space-4), 3vw, var(--cp-space-8));
+
+  /* The platform's insets, read only here, so a rule spends a token and a
+   * test can set an inset no browser emulates. They are physical sides. */
+  --cp-safe-left: env(safe-area-inset-left, 0px);
+  --cp-safe-right: env(safe-area-inset-right, 0px);
+  --cp-safe-bottom: env(safe-area-inset-bottom, 0px);
 }

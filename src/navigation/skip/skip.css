@@ -5,7 +5,6 @@
 
   position: fixed;
   inset-block-start: var(--cp-space-2);
-  inset-inline-start: var(--cp-space-2);
   z-index: 1;
   padding: var(--cp-space-2) var(--cp-space-3);
   border-radius: var(--cp-radius-control);
@@ -16,6 +15,14 @@
   opacity: 0;
   translate: 0 -0.5rem;
   pointer-events: none;
+}
+
+.cp-skip:dir(ltr) {
+  left: calc(var(--cp-space-2) + var(--cp-safe-left));
+}
+
+.cp-skip:dir(rtl) {
+  right: calc(var(--cp-space-2) + var(--cp-safe-right));
 }
 
 .cp-skip:focus-visible {

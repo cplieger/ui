@@ -9,14 +9,15 @@
 
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { enhanceHeldList } from "../held-list/held-list.js";
-import { pageScroller, scrollerOf, viewOf } from "../list-row/scroller.js";
+import { coveredEnd, pageScroller, scrollerOf, viewOf } from "../list-row/scroller.js";
 
 export interface FeedOptions {
   /** The `.cp-feed-foot` pinned under the feed, which needs `jump`, since
    *  the held list's line would sit under it. Its height, with the jump's
    *  above it while the jump shows, is the feed's `--cp-feed-foot-size`,
-   *  the entries' end scroll margin, and the part of it the on-screen
-   *  keyboard covers is its `--cp-keyboard-inset`. */
+   *  the entries' end scroll margin. It is pinned above its scroller's
+   *  `scroll-padding-block-end`, and the part of it the on-screen keyboard
+   *  covers is its `--cp-keyboard-inset`. */
   readonly foot?: HTMLElement;
   /** The `.cp-feed-jump` button the arrivals are offered on, `hidden` while
    *  none waits. Its words go in its `.cp-roll`, else they are its text.
@@ -232,15 +233,21 @@ export function enhanceFeed(
     restore();
   };
 
-  // Its offset in CSS px holds only at a scale of 1: a pinch zoom also
-  // shrinks the visual viewport, and is not a keyboard.
+  // The foot is pinned clear of what covers its scroller's end, as the held
+  // list pins its line, and the keyboard is measured from there. Its offset
+  // in CSS px holds only at a scale of 1: a pinch zoom also shrinks the
+  // visual viewport, and is not a keyboard.
   const inset = (): void => {
-    if (foot === undefined || vv === null) {
+    if (foot === undefined) {
       return;
     }
-    const { bottom } = viewOf(scroller);
-    const covered =
-      vv.scale === 1 ? Math.max(0, Math.min(bottom, innerHeight) - (vv.offsetTop + vv.height)) : 0;
+    const lift = coveredEnd(scroller);
+    foot.style.insetBlockEnd = lift > 0 ? `${String(lift)}px` : "";
+    if (vv === null) {
+      return;
+    }
+    const edge = Math.min(viewOf(scroller).bottom - lift, innerHeight);
+    const covered = vv.scale === 1 ? Math.max(0, edge - (vv.offsetTop + vv.height)) : 0;
     if (covered > 0) {
       foot.style.setProperty(INSET, `${String(covered)}px`);
     } else {
@@ -338,6 +345,7 @@ export function enhanceFeed(
     resize.disconnect();
     feed.style.removeProperty(FOOT);
     foot?.style.removeProperty(INSET);
+    foot?.style.removeProperty("inset-block-end");
   });
 
   return {

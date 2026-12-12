@@ -11,3 +11,5 @@ gallery/pages/
 src/data/frame/contract/
 # reactive's reorder cases, copied byte for byte by npm run cases:sync.
 src/data/keyed-list/reconcile-cases.json
+# The cp-shell-colours command, esbuild's output written by npm run system:sync.
+bin/

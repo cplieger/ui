@@ -79,7 +79,7 @@
   /* The scroll padding keeps a control Tab reaches from stopping under the
    * bar, since the browser scrolls focus into view only past the padding. */
   :root:has(.cp-header > .cp-nav) {
-    --cp-nav-inset: calc(3.5rem + var(--cp-line-w) + env(safe-area-inset-bottom));
+    --cp-nav-inset: calc(3.5rem + var(--cp-line-w) + var(--cp-safe-bottom));
 
     scroll-padding-block-end: var(--cp-nav-inset);
   }
@@ -94,13 +94,19 @@
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
     gap: 0;
-    padding-block-end: env(safe-area-inset-bottom);
+    padding: 0 var(--cp-safe-right) var(--cp-safe-bottom) var(--cp-safe-left);
     border-block-start: var(--cp-line-w) solid var(--cp-line);
     background: var(--cp-surface-raised);
     color: var(--cp-ink-muted);
   }
 
+  /* --cp-nav-inset already holds the bottom inset under the bar, so the
+   * status line's foot drops it. Set here, a :has() on its subject restyles
+   * this element alone, where one left of `> .cp-status` would restyle the
+   * frame's children on every write (has.node.test.ts). */
   .cp-app:has(> .cp-header > .cp-nav) {
+    --cp-status-foot: 0px;
+
     padding-block-end: var(--cp-nav-inset);
   }
 

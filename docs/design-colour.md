@@ -208,3 +208,31 @@ Tests check every accent hue by the degree, at five chromas from 0 to 0.2, in bo
 No two steps need 3:1 between them. WCAG 1.4.11 exempts colour gradients that represent a measurement, such as heatmaps ([Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)), and 3:1 between steps would leave a scale only half the lightness range to work with. A step is never the only signal either: a chart keeps its colour key, its readings and its table, which give each exact amount.
 
 A scale step is meant for a fill that shows an amount. No test yet holds `--cp-ink` on any step, so a chart writes no words on a cell.
+
+## The shell colours outside CSS
+
+The browser paints its own bar, a phone's status bar or an installed app's title bar, from the page's `theme-color` metas and the web manifest, which CSS cannot reach. webbundle writes them from its `ThemeColor` setting, so each theme's header and page colour must exist as hex before the app is built. ui computes them from the app's seeds with the `cp-shell-colours` command, from the same colour maths that draws the steps, so the bar always matches the header:
+
+```sh
+cp-shell-colours web/src/seeds.css web/theme-color.gen.json
+cp-shell-colours --check web/src/seeds.css web/theme-color.gen.json
+```
+
+The first line writes the file. The second writes nothing and fails when the file is missing or differs from what the seeds give. [App conventions](app-conventions.md#shell-colours) shows where an app runs each. The file holds each theme's `--cp-shell-bg` and `--cp-surface-page`, and decodes as it is into webbundle's `ThemeColor`:
+
+```json
+{
+  "light": { "shell": "#3672bb", "page": "#f5f7fa" },
+  "dark": { "shell": "#113866", "page": "#111316" }
+}
+```
+
+These are the default seeds' colours. The command reads the brand, accent and neutral seeds from the seeds file, and the colours outside CSS stay exact only when CSS applies the same seeds on every page, so the file follows these rules:
+
+- A seed counts only when it is declared directly in a top-level rule whose selector is exactly `:root`. A seed under any other selector, nested in a rule or inside an at-rule such as `@media`, `@supports`, `@layer` or `@container` is refused.
+- Each value is a plain number, a hue in degrees or a chroma in OKLCH units with no unit, as in `--cp-brand-h: 29`. A brand seed may instead be exactly `var(--cp-accent-h)` or `var(--cp-accent-c)`. Any other value, such as `calc()`, a unit, another `var()`, `!important` or a negative chroma, is refused.
+- A seed declared twice is refused, since which one wins depends on where each rule lands in the cascade.
+- A seed the file leaves out takes its default from the [Seeds](#seeds) table, and the brand follows the accent.
+- The file is read as UTF-8 and is at most 1 MiB.
+
+Seeds that draw a header or a neutral step outside sRGB or under its contrast floor are refused with the failures' words, as the [Contrast](#contrast) checks give them, and nothing is written. The command exits 0 when it wrote the file or `--check` found it current, 1 when `--check` found it missing or different, with `<out.json> is stale: run npm run system:sync`, and 2 for anything else: a usage error, a file it cannot read or write, a refused seed with its file and line, or seeds outside the envelope. It reports on stderr only and never prints the file.

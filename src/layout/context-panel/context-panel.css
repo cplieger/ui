@@ -114,7 +114,9 @@
 .cp-context[data-cp-docked] > .cp-context-panel {
   position: sticky;
   inset-block-start: var(--cp-sticky-top, 0);
-  max-block-size: calc(100dvb - var(--cp-sticky-top, 0px));
+  max-block-size: calc(
+    100dvb - var(--cp-sticky-top, 0px) - max(var(--cp-nav-inset, 0px), var(--cp-safe-bottom))
+  );
   overflow-y: auto;
   margin-inline-start: calc(-1 * var(--cp-space-1));
   padding-inline: var(--cp-space-1) var(--cp-space-4);

@@ -2430,6 +2430,12 @@
   --cp-space-16: 4rem;
   --cp-page-max: 90rem;
   --cp-page-gutter: clamp(var(--cp-space-4), 3vw, var(--cp-space-8));
+
+  /* The platform's insets, read only here, so a rule spends a token and a
+   * test can set an inset no browser emulates. They are physical sides. */
+  --cp-safe-left: env(safe-area-inset-left, 0px);
+  --cp-safe-right: env(safe-area-inset-right, 0px);
+  --cp-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 /* Geometry: one radius per nesting level; a child inside a padded parent
@@ -2679,6 +2685,12 @@
   margin: 0;
 }
 
+/* The home indicator covers the page's end, so focus scrolls clear of it and
+ * a pinned end (a held list's line, a feed's foot) rests above it. */
+:where(html.cp) {
+  scroll-padding-block-end: var(--cp-safe-bottom);
+}
+
 :where(.cp),
 :where(.cp) *,
 :where(.cp) ::before,
@@ -2906,7 +2918,8 @@
   gap: var(--cp-space-4);
   min-inline-size: 0;
   min-block-size: 3.25rem;
-  padding-inline: var(--cp-page-gutter);
+  padding-right: max(var(--cp-page-gutter), var(--cp-safe-right));
+  padding-left: max(var(--cp-page-gutter), var(--cp-safe-left));
   background: var(--cp-shell-bg);
   color: var(--cp-shell-ink);
   /* The accent ring is the shell's own fill in light (1:1); its ink clears 3:1. */
@@ -2926,10 +2939,19 @@
   gap: var(--cp-space-6);
   inline-size: var(--cp-rail-w);
   /* The same top as main's, so the rail's first line meets main's. */
-  padding: var(--cp-space-6) var(--cp-space-3) var(--cp-space-4);
+  padding: var(--cp-space-6) var(--cp-space-3) max(var(--cp-space-4), var(--cp-safe-bottom));
   background: light-dark(var(--cp-accent-2), var(--cp-accent-1));
   border-inline-end: var(--cp-line-w) solid var(--cp-line);
   overflow-y: auto;
+}
+
+/* The side the rail meets the window clears that side's inset. */
+.cp-rail:dir(ltr) {
+  padding-left: max(var(--cp-space-3), var(--cp-safe-left));
+}
+
+.cp-rail:dir(rtl) {
+  padding-right: max(var(--cp-space-3), var(--cp-safe-right));
 }
 
 /* Main's content keeps a measure on a wide window, centred, so a screen
@@ -2941,8 +2963,10 @@
   grid-area: main;
   min-inline-size: 0;
   container-type: inline-size;
-  padding: var(--cp-space-6) max(var(--cp-page-gutter), (100% - var(--cp-main-max)) / 2)
-    var(--cp-space-10);
+  padding: var(--cp-space-6)
+    max(var(--cp-page-gutter), var(--cp-safe-right), (100% - var(--cp-main-max)) / 2)
+    var(--cp-space-10)
+    max(var(--cp-page-gutter), var(--cp-safe-left), (100% - var(--cp-main-max)) / 2);
 }
 
 .cp-main[data-width="full"] {
@@ -2963,7 +2987,9 @@
   align-items: center;
   gap: var(--cp-space-1) var(--cp-space-4);
   min-block-size: 1.875rem;
-  padding: var(--cp-space-1) var(--cp-page-gutter);
+  padding: var(--cp-space-1) max(var(--cp-page-gutter), var(--cp-safe-right))
+    max(var(--cp-space-1), var(--cp-status-foot, var(--cp-safe-bottom)))
+    max(var(--cp-page-gutter), var(--cp-safe-left));
   font-size: var(--cp-text-xs);
   color: var(--cp-ink-muted);
   background: var(--cp-surface-raised);
@@ -3024,7 +3050,8 @@
   justify-items: center;
   gap: var(--cp-space-5);
   min-block-size: 100dvh;
-  padding: clamp(var(--cp-space-6), 12vh, 8rem) var(--cp-page-gutter) var(--cp-space-8);
+  padding: clamp(var(--cp-space-6), 12vh, 8rem) max(var(--cp-page-gutter), var(--cp-safe-right))
+    max(var(--cp-space-8), var(--cp-safe-bottom)) max(var(--cp-page-gutter), var(--cp-safe-left));
 }
 
 .cp-gate > .cp-wordmark {
@@ -3324,12 +3351,12 @@
 }
 
 /* Unsaved changes: a bar that stays in view at the bottom of the form while
- * any change waits. */
+ * any change waits, clear of the bottom bar or, with none, the bottom inset. */
 .cp-savebar {
   --cp-chart-surface: var(--cp-surface-overlay);
 
   position: sticky;
-  inset-block-end: calc(var(--cp-nav-inset, 0px) + var(--cp-space-3));
+  inset-block-end: calc(max(var(--cp-nav-inset, 0px), var(--cp-safe-bottom)) + var(--cp-space-3));
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
@@ -3690,7 +3717,7 @@ a.cp-wordmark {
   /* The scroll padding keeps a control Tab reaches from stopping under the
    * bar, since the browser scrolls focus into view only past the padding. */
   :root:has(.cp-header > .cp-nav) {
-    --cp-nav-inset: calc(3.5rem + var(--cp-line-w) + env(safe-area-inset-bottom));
+    --cp-nav-inset: calc(3.5rem + var(--cp-line-w) + var(--cp-safe-bottom));
 
     scroll-padding-block-end: var(--cp-nav-inset);
   }
@@ -3705,13 +3732,19 @@ a.cp-wordmark {
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
     gap: 0;
-    padding-block-end: env(safe-area-inset-bottom);
+    padding: 0 var(--cp-safe-right) var(--cp-safe-bottom) var(--cp-safe-left);
     border-block-start: var(--cp-line-w) solid var(--cp-line);
     background: var(--cp-surface-raised);
     color: var(--cp-ink-muted);
   }
 
+  /* --cp-nav-inset already holds the bottom inset under the bar, so the
+   * status line's foot drops it. Set here, a :has() on its subject restyles
+   * this element alone, where one left of `> .cp-status` would restyle the
+   * frame's children on every write (has.node.test.ts). */
   .cp-app:has(> .cp-header > .cp-nav) {
+    --cp-status-foot: 0px;
+
     padding-block-end: var(--cp-nav-inset);
   }
 
@@ -3932,7 +3965,6 @@ a.cp-wordmark {
 
   position: fixed;
   inset-block-start: var(--cp-space-2);
-  inset-inline-start: var(--cp-space-2);
   z-index: 1;
   padding: var(--cp-space-2) var(--cp-space-3);
   border-radius: var(--cp-radius-control);
@@ -3943,6 +3975,14 @@ a.cp-wordmark {
   opacity: 0;
   translate: 0 -0.5rem;
   pointer-events: none;
+}
+
+.cp-skip:dir(ltr) {
+  left: calc(var(--cp-space-2) + var(--cp-safe-left));
+}
+
+.cp-skip:dir(rtl) {
+  right: calc(var(--cp-space-2) + var(--cp-safe-right));
 }
 
 .cp-skip:focus-visible {
@@ -11183,7 +11223,8 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 /* Wide: the detail is the work, such as an open conversation, and takes
  * the room left by a list of 30% of the box, kept within 16rem and 22rem.
  * Docked, it sticks under any sticky header and is at most the window's
- * height less that header, so the list and the detail scroll apart; its
+ * height less that header and the bottom bar or inset, so the list and the
+ * detail scroll apart; its
  * second child fills the rest and scrolls inside it. */
 .cp-list-detail[data-variant="wide"][data-cp-docked] {
   grid-template-columns: clamp(16rem, 30%, 22rem) minmax(0, 1fr);
@@ -11193,7 +11234,9 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   position: sticky;
   inset-block-start: var(--cp-sticky-top, 0);
   grid-template-rows: auto minmax(0, 1fr);
-  max-block-size: calc(100dvb - var(--cp-sticky-top, 0px));
+  max-block-size: calc(
+    100dvb - var(--cp-sticky-top, 0px) - max(var(--cp-nav-inset, 0px), var(--cp-safe-bottom))
+  );
   overflow-y: auto;
 }
 
@@ -11400,7 +11443,9 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 .cp-context[data-cp-docked] > .cp-context-panel {
   position: sticky;
   inset-block-start: var(--cp-sticky-top, 0);
-  max-block-size: calc(100dvb - var(--cp-sticky-top, 0px));
+  max-block-size: calc(
+    100dvb - var(--cp-sticky-top, 0px) - max(var(--cp-nav-inset, 0px), var(--cp-safe-bottom))
+  );
   overflow-y: auto;
   margin-inline-start: calc(-1 * var(--cp-space-1));
   padding-inline: var(--cp-space-1) var(--cp-space-4);
@@ -13185,10 +13230,10 @@ button.cp-figure[aria-expanded="true"]::after {
  * toast is its dismiss under a pointer. */
 .cp-toaster {
   position: fixed;
-  inset: auto var(--cp-space-4) calc(var(--cp-space-3) + max(3.25rem, var(--cp-nav-inset, 0px)))
-    auto;
+  inset: auto calc(var(--cp-space-4) + var(--cp-safe-right))
+    calc(var(--cp-space-3) + max(3.25rem, var(--cp-nav-inset, 0px))) auto;
   display: grid;
-  inline-size: min(24rem, calc(100vw - 2rem));
+  inline-size: min(24rem, calc(100vw - 2rem - var(--cp-safe-left) - var(--cp-safe-right)));
   margin: 0;
   padding: 0;
   border: 0;
@@ -13198,7 +13243,8 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 .cp-toaster:dir(rtl) {
-  inset-inline: auto var(--cp-space-4);
+  right: auto;
+  left: calc(var(--cp-space-4) + var(--cp-safe-left));
 }
 
 /* Each toast sits in a slot whose row closes when it leaves, so the ones
@@ -13340,8 +13386,9 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 @media (width < 40rem) {
-  .cp-toaster {
-    inset-inline: var(--cp-space-3);
+  .cp-toaster:is(*, :dir(rtl)) {
+    right: calc(var(--cp-space-3) + var(--cp-safe-right));
+    left: calc(var(--cp-space-3) + var(--cp-safe-left));
     inline-size: auto;
   }
 }
@@ -13723,6 +13770,16 @@ button.cp-figure[aria-expanded="true"]::after {
   block-size: 100%;
 }
 
+/* A modal sheet meets the window's end side and its foot, so it clears
+ * those insets; its padding paints, so its surface still runs under them. */
+.cp-dialog[data-variant="sheet"]:modal {
+  padding: 0 var(--cp-safe-right) var(--cp-safe-bottom) 0;
+}
+
+.cp-dialog[data-variant="sheet"]:modal:dir(rtl) {
+  padding: 0 0 var(--cp-safe-bottom) var(--cp-safe-left);
+}
+
 /* A dialog opened without showModal() is drawn in the page's flow, so the
  * variants' modal widths, the phone's square corners and the sheet's slide
  * are restated or undone. */
@@ -13808,6 +13865,12 @@ button.cp-figure[aria-expanded="true"]::after {
 
   .cp-dialog[data-variant="sheet"] {
     inline-size: 100vw;
+  }
+
+  /* Every modal dialog here meets both sides and the foot. The :is() lifts
+   * this past the right-to-left sheet's padding. */
+  .cp-dialog:modal:is(*, [data-variant="sheet"]:dir(rtl)) {
+    padding: 0 var(--cp-safe-right) var(--cp-safe-bottom) var(--cp-safe-left);
   }
 }
 

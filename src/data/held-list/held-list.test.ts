@@ -51,6 +51,7 @@ afterEach(() => {
     Object.defineProperty(window, "visualViewport", viewport);
   }
   document.body.replaceChildren();
+  document.documentElement.style.removeProperty("--cp-safe-bottom");
   document.documentElement.scrollTop = 0;
 });
 
@@ -724,6 +725,21 @@ describe("enhanceHeldList at the end edge", () => {
     await ended;
     expect(Math.round(past(newest, box))).toBe(-48);
     expect(line()).toBeNull();
+  });
+
+  it("pins the line on the page clear of the bottom inset, which the page's end padding names", async () => {
+    const root = document.documentElement;
+    root.style.setProperty("--cp-safe-bottom", "30px");
+    const ul = list(60);
+    const tail = document.createElement("div");
+    tail.style.blockSize = "50vh";
+    document.body.append(tail);
+    const held = enhance(ul, { edge: "end" });
+    await scrollTo(root, ul.offsetTop);
+    held.change(grow(ul));
+    expect(held.held).toBe(1);
+    const offer = line() as HTMLElement;
+    expect(innerHeight - offer.getBoundingClientRect().bottom).toBeCloseTo(30, 0);
   });
 
   it("counts on the host's own button, rolling its words, and its press goes to the newest", async () => {
