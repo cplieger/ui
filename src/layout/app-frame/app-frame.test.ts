@@ -82,14 +82,31 @@ function computed(
 }
 
 describe.each(["ltr", "rtl"] as const)("with side insets, %s", (dir) => {
-  it("keeps the header's, main's and status line's content clear of both insets", () => {
+  // Each inset outgrows the 32 px gutter, so max() gives the inset and a sum
+  // would give 92 px and 72 px.
+  it("pads the header and status line with the larger of the gutter and each inset", () => {
     root.dir = dir;
     insets("60px", "40px");
     const host = build(FRAME);
-    for (const selector of [".cp-header", ".cp-main", ".cp-status"]) {
-      const gaps = contentGaps(q(host, selector));
-      expect(gaps.left, `${selector} left`).toBeGreaterThanOrEqual(60);
-      expect(gaps.right, `${selector} right`).toBeGreaterThanOrEqual(40);
+    for (const selector of [".cp-header", ".cp-status"]) {
+      const el = q(host, selector);
+      expect(px(el, "padding-left"), selector).toBe(60);
+      expect(px(el, "padding-right"), selector).toBe(40);
+      const gaps = contentGaps(el);
+      expect([gaps.left, gaps.right], selector).toEqual([60, 40]);
+    }
+  });
+
+  it("pads main with the larger of the gutter and the inset on the side away from the rail", () => {
+    root.dir = dir;
+    insets("60px", "40px");
+    const main = q(build(FRAME), ".cp-main");
+    if (dir === "ltr") {
+      expect(px(main, "padding-right")).toBe(40);
+      expect(contentGaps(main).right).toBe(40);
+    } else {
+      expect(px(main, "padding-left")).toBe(60);
+      expect(contentGaps(main).left).toBe(60);
     }
   });
 
@@ -133,12 +150,13 @@ describe.each(["ltr", "rtl"] as const)("with side insets, %s", (dir) => {
     expect(gaps.right).toBeGreaterThanOrEqual(40);
   });
 
-  it("pads the gate on both sides", () => {
+  it("pads the gate with the larger of the gutter and each inset", () => {
     root.dir = dir;
     insets("60px", "40px");
-    const gaps = contentGaps(q(build(GATE), ".cp-gate"));
-    expect(gaps.left).toBeGreaterThanOrEqual(60);
-    expect(gaps.right).toBeGreaterThanOrEqual(40);
+    const gate = q(build(GATE), ".cp-gate");
+    expect(px(gate, "padding-left")).toBe(60);
+    expect(px(gate, "padding-right")).toBe(40);
+    expect(contentGaps(gate)).toEqual({ left: 60, right: 40 });
   });
 
   it("pads a sheet on the window side it meets, and at its foot", () => {
