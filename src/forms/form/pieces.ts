@@ -11,6 +11,10 @@ import { shared } from "../../core/lifetime/lifetime.js";
  *  name. */
 export type Values = Readonly<Record<string, readonly string[]>>;
 
+/** Whether `key` holds fields with no name, which a form's values never
+ *  name: `""`, or a row field's `:<place>`. */
+export const nameless = (key: string): boolean => key === "" || key.startsWith(":");
+
 export interface Piece {
   /** The box: every control inside is the piece's, never counted alone. */
   readonly element: Element;

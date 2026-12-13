@@ -22,6 +22,7 @@ import { type Control, isControl } from "./field-error.js";
 import {
   type Piece,
   commitPiece,
+  nameless,
   pieceOf,
   piecesIn,
   resetPieces,
@@ -449,6 +450,18 @@ function planTexts(
   });
 }
 
+/** Takes `piece`'s fields with no name as saved as they stand, since an
+ *  answer's values cannot name them, keeping its named fields' saved values. */
+function commitNameless(piece: Piece): void {
+  commitPiece(
+    piece,
+    Object.fromEntries([
+      ...Object.entries(savedOf(piece)).filter(([k]) => !nameless(k)),
+      ...Object.entries(piece.value()).filter(([k]) => nameless(k)),
+    ]),
+  );
+}
+
 function planPiece(piece: Piece, fresh: FreshValues): Plan | null {
   const value = piece.value();
   const saved = savedOf(piece);
@@ -460,7 +473,7 @@ function planPiece(piece: Piece, fresh: FreshValues): Plan | null {
   // count too.
   for (const name of new Set([...Object.keys(value), ...Object.keys(saved)])) {
     const mine = value[name] ?? [];
-    const v = name === "" || !Object.hasOwn(fresh, name) ? undefined : fresh[name];
+    const v = nameless(name) || !Object.hasOwn(fresh, name) ? undefined : fresh[name];
     if (v === undefined) {
       continue;
     }
@@ -791,6 +804,9 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
       writing = true;
       for (const p of plans) {
         p.commit();
+      }
+      for (const p of piecesIn(form)) {
+        commitNameless(p);
       }
       writing = false;
     }

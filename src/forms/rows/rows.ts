@@ -62,8 +62,8 @@ export function settle(parent: Element): void {
   }
 }
 
-/** A row's fields, each keyed by its name, or by its place when it has
- *  none. */
+/** A row's fields, each keyed by its name, or by `:<place>` when it has
+ *  none, the key `./form/pieces`' `nameless` reads. */
 export function fieldsOf(row: Element): [string, RowControl][] {
   return [...row.querySelectorAll<RowControl>("input, select, textarea")]
     .filter((c) => c.type !== "button" && c.type !== "submit" && c.type !== "reset")

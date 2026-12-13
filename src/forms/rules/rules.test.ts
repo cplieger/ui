@@ -318,4 +318,36 @@ describe("enhanceRules in a guarded form", () => {
     );
     expect(guard.count).toBe(0);
   });
+
+  it("takes the rules it holds as saved on saved(values), whose fields name none of them", async () => {
+    const { box, list } = rules();
+    const form = document.createElement("form");
+    const title = document.createElement("input");
+    title.name = "title";
+    title.defaultValue = "Shows";
+    form.append(title, box);
+    document.body.append(form);
+    const french = document.createElement("li");
+    french.dataset["when"] = "when the audio is French";
+    const targets = document.createElement("span");
+    targets.dataset["part"] = "targets";
+    const t = document.createElement("span");
+    t.className = "cp-rule-target";
+    t.append(picker("German"));
+    targets.append(t);
+    french.append(targets);
+    list.append(french);
+    make(box);
+    const guard = guardChanges(form, { signal: life.signal });
+    await userEvent.click(q<HTMLButtonElement>(french, "[data-remove-rule]"));
+    expect(guard.count).toBe(1);
+    guard.saved({ title: "Shows" });
+    expect(guard.count).toBe(0);
+    guard.discard();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(
+      [...list.querySelectorAll(":scope > li")].map((r) => r.getAttribute("data-when")),
+    ).toEqual(["by default"]);
+    expect(guard.count).toBe(0);
+  });
 });
