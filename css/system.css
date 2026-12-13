@@ -2452,7 +2452,10 @@
   --cp-cover-inset: 0.375rem;
   --cp-focus-w: 2px;
   --cp-focus-offset: 2px;
+  --cp-icon-sm: 0.875rem;
   --cp-icon-ui: 1.125rem;
+  --cp-icon-lg: 1.5rem;
+  --cp-icon-hero: 3rem;
   --cp-rail-w: 15rem;
 }
 
@@ -3530,7 +3533,7 @@ form:has(.cp-savebar:not([hidden])) {
 }
 
 .cp-drop > .cp-icon {
-  --cp-icon-size: 1.5rem;
+  --cp-icon-size: var(--cp-icon-lg);
 
   color: var(--cp-accent);
   transition: translate var(--cp-dur-medium) var(--cp-ease-spring);
@@ -4060,8 +4063,8 @@ a.cp-wordmark {
 .cp-crumbs > :not(:first-child)::before {
   content: "";
   display: inline-block;
-  inline-size: 0.75rem;
-  block-size: 0.75rem;
+  inline-size: var(--cp-icon-sm);
+  block-size: var(--cp-icon-sm);
   margin-inline-end: var(--cp-space-2);
   vertical-align: -0.0625rem;
   background: currentcolor;
@@ -4348,7 +4351,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within,
 }
 
 .cp-field-error > .cp-icon {
-  --cp-icon-size: 0.875rem;
+  --cp-icon-size: var(--cp-icon-sm);
 
   margin-block-start: 0.0625rem;
 }
@@ -4358,8 +4361,8 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within,
 .cp-field-error:not(:has(> .cp-icon))::before {
   content: "";
   flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: var(--cp-icon-sm);
+  block-size: var(--cp-icon-sm);
   margin-block-start: 0.0625rem;
   background: currentcolor;
   mask: url("../icons/svg/circle-x.svg") center / contain no-repeat;
@@ -5276,7 +5279,7 @@ textarea.cp-input {
 }
 
 .cp-token > button > .cp-icon {
-  --cp-icon-size: 0.75rem;
+  --cp-icon-size: var(--cp-icon-sm);
 }
 
 @media (any-hover: hover) {
@@ -5477,7 +5480,7 @@ textarea.cp-input {
  * beside a setting. With data-cp-state it is the state of the thing's own
  * work, and the stylesheet draws its glyph and tone. */
 .cp-state {
-  --cp-state-glyph-size: min(0.875rem, var(--cp-mark-max, 0.875rem));
+  --cp-state-glyph-size: min(var(--cp-icon-sm), var(--cp-mark-max, var(--cp-icon-sm)));
 
   display: inline-flex;
   align-items: center;
@@ -5632,8 +5635,8 @@ textarea.cp-input {
 .cp-sort::after {
   content: "";
   flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: var(--cp-icon-sm);
+  block-size: var(--cp-icon-sm);
   background: currentcolor;
   mask: url("../icons/svg/arrow-up.svg") center / contain no-repeat;
   opacity: 0;
@@ -9339,7 +9342,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 .cp-list-row :is(small, .cp-meta) > .cp-icon {
-  --cp-icon-size: 0.875rem;
+  --cp-icon-size: var(--cp-icon-sm);
 }
 
 /* A row holding its own action, such as a failed upload's Retry: when its
@@ -10454,7 +10457,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 }
 
 .cp-chip .cp-icon {
-  --cp-icon-size: min(0.875rem, var(--cp-mark-max, 0.875rem));
+  --cp-icon-size: min(var(--cp-icon-sm), var(--cp-mark-max, var(--cp-icon-sm)));
 }
 
 /* flashChip() sets data-cp-flash and removes it when the flash ends. The
@@ -11339,7 +11342,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
  * sections of a .cp-accordion (accordion.css), the chevron at the
  * summary's end. */
 :where(.cp details) {
-  --cp-disclosure-chevron: 0.875rem;
+  --cp-disclosure-chevron: var(--cp-icon-sm);
   --cp-disclosure-gap: 0.25rem;
   /* A focus ring's reach, which the clip below keeps clear of the content
    * above and below; across, nothing is clipped, so nothing grows wider. */
@@ -11366,6 +11369,13 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
     block-size: auto;
   }
 
+  /* The room overlaps the summary's last 4px and the 4px after the section,
+   * so a shut section's hidden box takes no press there, and the summary
+   * stands above an open one's. */
+  &:not([open])::details-content {
+    pointer-events: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     &::details-content {
       transition: none;
@@ -11373,6 +11383,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   }
 
   & > summary {
+    position: relative;
     list-style: none;
     cursor: pointer;
   }
@@ -11827,8 +11838,8 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 .cp-kept::before {
   content: "";
   flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: var(--cp-icon-sm);
+  block-size: var(--cp-icon-sm);
   background: currentcolor;
   mask: url("../icons/svg/clock.svg") center / contain no-repeat;
 }
@@ -12089,10 +12100,10 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   gap: var(--cp-space-1);
 }
 
-/* 1rem keeps the glyph inside the 13px label's line, so a card with a glyph
- * stands as tall as one without. */
+/* The small tier keeps the glyph inside the 13px label's line, so a card
+ * with a glyph stands as tall as one without. */
 .cp-figure > [data-part="label"] > .cp-icon {
-  --cp-icon-size: 1rem;
+  --cp-icon-size: var(--cp-icon-sm);
 }
 
 /* The badges run under the chevron's column too, so two of them share a
@@ -12137,8 +12148,8 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   content: "";
   flex: none;
   align-self: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+  inline-size: var(--cp-icon-lg);
+  block-size: var(--cp-icon-lg);
   margin-inline-end: var(--cp-space-2);
   background: currentcolor;
   mask: url("../icons/svg/circle-check.svg") center / contain no-repeat;
@@ -12525,7 +12536,7 @@ button.cp-figure[aria-expanded="true"]::after {
 /* Its lead glyph, in the accent or the tone it names, such as danger for
  * a load that failed. */
 .cp-empty > .cp-icon:first-child {
-  --cp-icon-size: 3rem;
+  --cp-icon-size: var(--cp-icon-hero);
 
   color: var(--cp-tone-9);
 }
@@ -12565,7 +12576,7 @@ button.cp-figure[aria-expanded="true"]::after {
   gap: 0.375rem;
 
   & > .cp-icon {
-    --cp-icon-size: 3rem;
+    --cp-icon-size: var(--cp-icon-hero);
 
     color: var(--cp-accent-9);
     animation: cp-float 2.4s ease-in-out 2 alternate;
@@ -13415,7 +13426,7 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 .cp-dialog[data-variant="confirm"] .cp-dialog-body > .cp-icon {
-  --cp-icon-size: 1.5rem;
+  --cp-icon-size: var(--cp-icon-lg);
 
   color: var(--cp-ink-muted);
 }
@@ -14984,7 +14995,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 }
 
 .cp-filter-chip > .cp-icon {
-  --cp-icon-size: 0.875rem;
+  --cp-icon-size: var(--cp-icon-sm);
 }
 
 /* The check, held at no width until the chip is pressed. A link has no
@@ -15053,8 +15064,8 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 :where(a).cp-filter-chip::after {
   content: "";
   flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: var(--cp-icon-sm);
+  block-size: var(--cp-icon-sm);
   background: var(--cp-ink-muted);
   mask: url("../icons/svg/chevron-right.svg") center / contain no-repeat;
   transition: background-color var(--cp-dur-micro) var(--cp-ease-out);
@@ -15309,12 +15320,16 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   --cp-icon-size: 1em;
 }
 
+:where(.cp) .cp-icon[data-cp-icon-size="sm"] {
+  --cp-icon-size: var(--cp-icon-sm);
+}
+
 :where(.cp) .cp-icon[data-cp-icon-size="lg"] {
-  --cp-icon-size: 1.5rem;
+  --cp-icon-size: var(--cp-icon-lg);
 }
 
 :where(.cp) .cp-icon[data-cp-icon-size="hero"] {
-  --cp-icon-size: 3rem;
+  --cp-icon-size: var(--cp-icon-hero);
 }
 
 /* Each glyph the library's own markup and CSS use, by its name, so a page

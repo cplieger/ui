@@ -674,7 +674,7 @@ it(`keeps a single line of chosen values one control tall under a ${TIER} pointe
   );
   const mark = el.querySelector(".cp-token > button > .cp-icon") as HTMLElement;
   expect(decodeURIComponent(getComputedStyle(mark).maskImage)).toContain("M18 6 6 18");
-  expect(mark.offsetWidth).toBe(12);
+  expect(mark.offsetWidth).toBe(14);
 });
 
 it(`keeps a field with a fixed part one control tall under a ${TIER} pointer, and rings the whole box for its focused field`, () => {

@@ -1105,6 +1105,36 @@ describe("css/system.css", () => {
     }
   });
 
+  // A cover's glyph fills a share of its box, so only covers size theirs by hand.
+  it("sizes every glyph the stylesheet draws or sizes by an icon tier", async () => {
+    const tier = /^(?:1em|var\(--cp-icon-(?:sm|ui|lg|hero)\))$/;
+    const capped = /^min\((1em|var\(--cp-icon-(?:sm|ui|lg|hero)\)), var\(--cp-mark-max, \1\)\)$/;
+    const named =
+      /^var\(--cp-(?:state-glyph-size|disclosure-chevron|info-size|icon-size, var\(--cp-icon-ui\))\)$/;
+    const sizes = new Set(["--cp-state-glyph-size", "--cp-disclosure-chevron", "--cp-info-size"]);
+    const root = postcss.parse(await readFile(CSS, "utf8"));
+    const off: string[] = [];
+    root.walkRules((rule) => {
+      if (rule.selector.includes(".cp-cover")) {
+        return;
+      }
+      const glyph = rule.some(
+        (n) =>
+          n.type === "decl" && /^mask(?:-image)?$/.test(n.prop) && n.value.includes("icons/svg/"),
+      );
+      rule.walkDecls((d) => {
+        const box = glyph && (d.prop === "inline-size" || d.prop === "block-size");
+        if (!box && d.prop !== "--cp-icon-size" && !sizes.has(d.prop)) {
+          return;
+        }
+        if (!tier.test(d.value) && !capped.test(d.value) && !named.test(d.value)) {
+          off.push(`${rule.selector} { ${d.prop}: ${d.value} }`);
+        }
+      });
+    });
+    expect(off).toEqual([]);
+  });
+
   it("is built from the element files the manifest lists, in its order", async () => {
     if (SYNC) {
       await writeFile(CSS, await built());

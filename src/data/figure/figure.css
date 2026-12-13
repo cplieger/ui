@@ -31,10 +31,10 @@
   gap: var(--cp-space-1);
 }
 
-/* 1rem keeps the glyph inside the 13px label's line, so a card with a glyph
- * stands as tall as one without. */
+/* The small tier keeps the glyph inside the 13px label's line, so a card
+ * with a glyph stands as tall as one without. */
 .cp-figure > [data-part="label"] > .cp-icon {
-  --cp-icon-size: 1rem;
+  --cp-icon-size: var(--cp-icon-sm);
 }
 
 /* The badges run under the chevron's column too, so two of them share a
@@ -79,8 +79,8 @@
   content: "";
   flex: none;
   align-self: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+  inline-size: var(--cp-icon-lg);
+  block-size: var(--cp-icon-lg);
   margin-inline-end: var(--cp-space-2);
   background: currentcolor;
   mask: url("../icons/svg/circle-check.svg") center / contain no-repeat;

@@ -94,7 +94,7 @@
 }
 
 .cp-token > button > .cp-icon {
-  --cp-icon-size: 0.75rem;
+  --cp-icon-size: var(--cp-icon-sm);
 }
 
 @media (any-hover: hover) {

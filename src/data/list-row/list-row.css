@@ -1108,7 +1108,7 @@
 }
 
 .cp-list-row :is(small, .cp-meta) > .cp-icon {
-  --cp-icon-size: 0.875rem;
+  --cp-icon-size: var(--cp-icon-sm);
 }
 
 /* A row holding its own action, such as a failed upload's Retry: when its

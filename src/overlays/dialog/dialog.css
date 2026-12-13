@@ -158,7 +158,7 @@
 }
 
 .cp-dialog[data-variant="confirm"] .cp-dialog-body > .cp-icon {
-  --cp-icon-size: 1.5rem;
+  --cp-icon-size: var(--cp-icon-lg);
 
   color: var(--cp-ink-muted);
 }

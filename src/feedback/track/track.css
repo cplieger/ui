@@ -85,8 +85,8 @@
 .cp-kept::before {
   content: "";
   flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: var(--cp-icon-sm);
+  block-size: var(--cp-icon-sm);
   background: currentcolor;
   mask: url("../icons/svg/clock.svg") center / contain no-repeat;
 }

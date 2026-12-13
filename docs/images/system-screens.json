@@ -1,5 +1,5 @@
 {
-  "sources": "fcb468e89b4b4f0c7a4f1780bdcd55ff4aa9b421c213921825458fda87ac3f2a",
+  "sources": "e2c5c8b0c2378c351ccb7b082c8a6ca7476c1b7e835d70dba1e0c4d3e7dd4c35",
   "images": {
     "system-library-dark": {
       "page": "library",
@@ -13,7 +13,7 @@
       "theme": "light",
       "pointer": "fine",
       "size": [1600, 1000],
-      "sha256": "2fda1c3b9df86f7561082bfb1163da0de1790fffa11c497fb11f3a3b28d9a44e"
+      "sha256": "0691977af875765d2a54f6aa27bdd6470bd25b44892dd1f6f01942f8b69f1260"
     },
     "system-parts-light": {
       "page": "parts",
@@ -44,7 +44,7 @@
       "theme": "light",
       "pointer": "coarse",
       "size": [820, 1180],
-      "sha256": "c0bc011e536e9651ffcbae8389793249ca6be252f04b8dc1e7046ebe3db28514"
+      "sha256": "4b147fc43fdfe188eee9065d9ebfab58039e56732d388b017cd9062b5d278410"
     },
     "system-sign-in-light": {
       "page": "sign-in",

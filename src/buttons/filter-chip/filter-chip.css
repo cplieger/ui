@@ -24,7 +24,7 @@
 }
 
 .cp-filter-chip > .cp-icon {
-  --cp-icon-size: 0.875rem;
+  --cp-icon-size: var(--cp-icon-sm);
 }
 
 /* The check, held at no width until the chip is pressed. A link has no
@@ -93,8 +93,8 @@
 :where(a).cp-filter-chip::after {
   content: "";
   flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: var(--cp-icon-sm);
+  block-size: var(--cp-icon-sm);
   background: var(--cp-ink-muted);
   mask: url("../icons/svg/chevron-right.svg") center / contain no-repeat;
   transition: background-color var(--cp-dur-micro) var(--cp-ease-out);

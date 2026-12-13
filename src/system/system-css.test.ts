@@ -964,6 +964,25 @@ describe("css/system.css figure", () => {
     expect(box(fig).width).toBe(320);
   });
 
+  it("sizes an icon by its tier: 1em inline, then 14, 18, 24 and 48px", () => {
+    const line = host("cp", { style: "font-size: 20px" });
+    const sizes = ["inline", "sm", "ui", "lg", "hero"].map((size) => {
+      const icon = document.createElement("span");
+      icon.className = "cp-icon";
+      icon.dataset["cpIcon"] = "check";
+      icon.dataset["cpIconSize"] = size;
+      line.append(icon);
+      return [box(icon).width, box(icon).height];
+    });
+    expect(sizes).toEqual([
+      [20, 20],
+      [14, 14],
+      [18, 18],
+      [24, 24],
+      [48, 48],
+    ]);
+  });
+
   it("leads a card link's label with its glyph, at the label's own height", () => {
     const plain = figure("", "a").querySelector('[data-part="label"]') as HTMLElement;
     const card = figure("", "a");
@@ -972,7 +991,7 @@ describe("css/system.css figure", () => {
       build('<span class="cp-icon" data-cp-icon="arrow-up"></span>').firstChild as Node,
     );
     const icon = label.querySelector(".cp-icon") as Element;
-    expect([box(icon).width, box(icon).height]).toEqual([16, 16]);
+    expect([box(icon).width, box(icon).height]).toEqual([14, 14]);
     expect(getComputedStyle(icon).backgroundColor).toBe(ink("--cp-ink-muted"));
     const words = document.createRange();
     words.selectNodeContents(label.lastChild as Node);

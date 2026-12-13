@@ -4,7 +4,7 @@
  * sections of a .cp-accordion (accordion.css), the chevron at the
  * summary's end. */
 :where(.cp details) {
-  --cp-disclosure-chevron: 0.875rem;
+  --cp-disclosure-chevron: var(--cp-icon-sm);
   --cp-disclosure-gap: 0.25rem;
   /* A focus ring's reach, which the clip below keeps clear of the content
    * above and below; across, nothing is clipped, so nothing grows wider. */
@@ -31,6 +31,13 @@
     block-size: auto;
   }
 
+  /* The room overlaps the summary's last 4px and the 4px after the section,
+   * so a shut section's hidden box takes no press there, and the summary
+   * stands above an open one's. */
+  &:not([open])::details-content {
+    pointer-events: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     &::details-content {
       transition: none;
@@ -38,6 +45,7 @@
   }
 
   & > summary {
+    position: relative;
     list-style: none;
     cursor: pointer;
   }

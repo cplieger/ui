@@ -1735,30 +1735,35 @@ export function galleryTests(name: string): void {
     it("states a component's failing rule in its details, beside how often it is checked, with no glyph on its state", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/navigation.html`);
-      const blocks = await tab.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>('ul.cp-list[aria-labelledby^="cs-"]')].map(
-          (ul) => {
-            const details = ul.querySelector("details") as HTMLDetailsElement;
-            details.open = true;
-            const facts = [...ul.querySelectorAll(".cp-facts > dt")].map((dt) => [
-              dt.textContent.trim(),
-              (dt.nextElementSibling as Element).textContent.trim(),
-              (dt as HTMLElement).checkVisibility(),
-            ]);
-            const outside = (s: string) =>
-              [...ul.querySelectorAll(s)].filter((el) => !details.contains(el)).length;
-            return {
-              name: ul.getAttribute("aria-labelledby"),
-              facts,
-              stateGlyphs: ul.querySelectorAll(
-                '.cp-state :is(.cp-info, [data-cp-tip-toggle], [data-cp-icon="info"])',
-              ).length,
-              tips: outside("[data-cp-tip-toggle], .cp-info, [data-cp-icon='info']"),
-              stateTip: ul.querySelector(".cp-state")?.hasAttribute("data-cp-tip"),
-            };
-          },
-        ),
-      );
+      const blocks = await tab.evaluate(async () => {
+        const uls = [
+          ...document.querySelectorAll<HTMLElement>('ul.cp-list[aria-labelledby^="cs-"]'),
+        ];
+        for (const ul of uls) {
+          (ul.querySelector("details") as HTMLDetailsElement).open = true;
+        }
+        // Chromium reads the content as skipped early in its opening glide.
+        await Promise.all(document.getAnimations().map((a) => a.finished));
+        return uls.map((ul) => {
+          const details = ul.querySelector("details") as HTMLDetailsElement;
+          const facts = [...ul.querySelectorAll(".cp-facts > dt")].map((dt) => [
+            dt.textContent.trim(),
+            (dt.nextElementSibling as Element).textContent.trim(),
+            (dt as HTMLElement).checkVisibility(),
+          ]);
+          const outside = (s: string) =>
+            [...ul.querySelectorAll(s)].filter((el) => !details.contains(el)).length;
+          return {
+            name: ul.getAttribute("aria-labelledby"),
+            facts,
+            stateGlyphs: ul.querySelectorAll(
+              '.cp-state :is(.cp-info, [data-cp-tip-toggle], [data-cp-icon="info"])',
+            ).length,
+            tips: outside("[data-cp-tip-toggle], .cp-info, [data-cp-icon='info']"),
+            stateTip: ul.querySelector(".cp-state")?.hasAttribute("data-cp-tip"),
+          };
+        });
+      });
       await tab.close();
       const rule = {
         "cs-sonarr": "2 failed checks in a row",
