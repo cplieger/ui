@@ -47,12 +47,18 @@ describe("enhanceStepper", () => {
     expect(seen).toEqual(["5", "7", "5"]);
   });
 
-  it("does nothing on a press while its field is disabled", async () => {
-    const { s, input, plus } = stepper("3");
+  it("marks both buttons unavailable while its field is disabled, and a press does nothing", async () => {
+    const { s, input, minus, plus } = stepper("3");
     enhanceStepper(s, { signal: life.signal });
+    const marks = (): (string | null)[] =>
+      [minus, plus].map((b) => b.getAttribute("aria-disabled"));
     input.disabled = true;
-    await userEvent.click(plus);
+    await expect.poll(marks).toEqual(["true", "true"]);
+    // A press reaches a button marked unavailable, which Playwright only sends forced.
+    await userEvent.click(plus, { force: true });
     expect(input.value).toBe("3");
+    input.disabled = false;
+    await expect.poll(marks).toEqual([null, null]);
   });
 
   it("marks the button at the end it cannot pass, and a press of it does nothing", async () => {

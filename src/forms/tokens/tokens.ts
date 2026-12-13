@@ -267,6 +267,14 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     }
   };
 
+  // A disabled field's Remove reads as unavailable, since its press does nothing.
+  const unavailable = (button: HTMLButtonElement): void => {
+    if (input.disabled) {
+      button.setAttribute("aria-disabled", "true");
+    } else {
+      button.removeAttribute("aria-disabled");
+    }
+  };
   const dress = (chip: HTMLElement): void => {
     if (name !== undefined && chip.querySelector("input") === null) {
       const hidden = document.createElement("input");
@@ -278,6 +286,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     const button = dressRemove(chip, words.remove(chip.dataset["value"] ?? ""));
     if (button !== null) {
       button.tabIndex = -1;
+      unavailable(button);
     }
   };
   for (const c of chips()) {
@@ -402,6 +411,15 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     signal,
   );
 
+  const disabling = new MutationObserver(() => {
+    for (const c of chips()) {
+      const b = c.querySelector("button");
+      if (b !== null) {
+        unavailable(b);
+      }
+    }
+  });
+  disabling.observe(input, { attributeFilter: ["disabled"] });
   box.addEventListener(
     "click",
     (e) => {
@@ -595,6 +613,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   signal?.addEventListener(
     "abort",
     () => {
+      disabling.disconnect();
       if (made) {
         note?.remove();
       }

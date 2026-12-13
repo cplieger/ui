@@ -79,7 +79,8 @@ export function enhanceStepper(stepper: HTMLElement, options: StepperOptions = {
       const up = Number(b.dataset["step"]) > 0;
       const limit = up ? attr("max") : attr("min");
       const stuck =
-        limit !== "" && !Number.isNaN(v) && (up ? v >= Number(limit) : v <= Number(limit));
+        input.disabled ||
+        (limit !== "" && !Number.isNaN(v) && (up ? v >= Number(limit) : v <= Number(limit)));
       if (stuck) {
         b.setAttribute("aria-disabled", "true");
       } else {
@@ -238,9 +239,12 @@ export function enhanceStepper(stepper: HTMLElement, options: StepperOptions = {
     },
     listen,
   );
+  const disabling = new MutationObserver(ends);
+  disabling.observe(input, { attributeFilter: ["disabled"] });
   signal?.addEventListener(
     "abort",
     () => {
+      disabling.disconnect();
       show.remove();
       settle();
       for (const b of buttons()) {
