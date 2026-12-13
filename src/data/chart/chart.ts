@@ -7,6 +7,7 @@
 
 import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
+import { h } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { skeletonTiming, type SkeletonTimingController } from "../../feedback/skeleton/skeleton.js";
 import { asOfWords } from "../frame/describe.js";
@@ -81,15 +82,6 @@ const leftovers = new WeakMap<HTMLElement, readonly Element[]>();
 
 let seq = 0;
 
-function part<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  name: string,
-): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  el.dataset["part"] = name;
-  return el;
-}
-
 function caption(figure: HTMLElement): { title: HTMLElement; summary: HTMLElement } {
   const cap = figure.querySelector(":scope > figcaption");
   if (cap === null) {
@@ -97,7 +89,7 @@ function caption(figure: HTMLElement): { title: HTMLElement; summary: HTMLElemen
   }
   let title = cap.querySelector<HTMLElement>(':scope > [data-part="title"]');
   if (title === null) {
-    title = part("span", "title");
+    title = h("span", { "data-part": "title" });
     const content = document.createRange();
     content.selectNodeContents(cap);
     title.append(content.extractContents());
@@ -108,7 +100,7 @@ function caption(figure: HTMLElement): { title: HTMLElement; summary: HTMLElemen
   }
   let summary = cap.querySelector<HTMLElement>(':scope > [data-part="summary"]');
   if (summary === null) {
-    summary = part("p", "summary");
+    summary = h("p", { "data-part": "summary" });
     cap.append(summary);
   }
   return { title, summary };
@@ -168,15 +160,15 @@ export function renderChart(
   figure.setAttribute("aria-describedby", summaryEl.id);
   figure.tabIndex = -1;
 
-  const box = part("div", "loading");
+  const box = h("div", { "data-part": "loading" });
   box.setAttribute("aria-hidden", "true");
   const skeleton = document.createElement("div");
   skeleton.className = "cp-skeleton";
-  const empty = part("p", "empty");
+  const empty = h("p", { "data-part": "empty" });
   empty.className = "cp-empty";
-  const legend = part("div", "legend");
+  const legend = h("div", { "data-part": "legend" });
   legend.className = "cp-cluster";
-  const plot = part("div", "plot");
+  const plot = h("div", { "data-part": "plot" });
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("aria-hidden", "true");
   const howTo = document.createElement("span");
@@ -184,8 +176,8 @@ export function renderChart(
   howTo.hidden = true;
   howTo.textContent = words.howTo;
   plot.append(svg, howTo);
-  const list = part("ol", "notes");
-  const panel = part("div", "table");
+  const list = h("ol", { "data-part": "notes" });
+  const panel = h("div", { "data-part": "table" });
   panel.className = "cp-panel";
   panel.dataset["flush"] = "";
   panel.hidden = true;
@@ -287,7 +279,7 @@ export function renderChart(
   };
 
   // The figure's description is the summary, then these lines.
-  const reads = part("div", "read");
+  const reads = h("div", { "data-part": "read" });
   reads.id = `${base}-read`;
   // The lines painted last, by panel; undefined until a paint after loading.
   let heard: ReadonlyMap<string, string> | undefined;

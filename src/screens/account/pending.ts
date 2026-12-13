@@ -10,6 +10,7 @@
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
+import { h } from "../../core/tree/tree.js";
 import {
   checkLength,
   codeOf,
@@ -37,15 +38,7 @@ import type {
   TotpBegin,
 } from "./client.js";
 import { codeField, groupedField, recoveryCode, sixDigits } from "./code.js";
-import {
-  accountForm,
-  actionButton,
-  el,
-  heading,
-  passwordField,
-  sketch,
-  type Field,
-} from "./dom.js";
+import { accountForm, actionButton, heading, passwordField, sketch, type Field } from "./dom.js";
 import { authenticatorKey, showRecoveryCode } from "./factor.js";
 import { noteRefusal, passkeysWork, whenRefused, type PasskeyUse } from "./passkey-page.js";
 import type { AccountAction, Runner } from "./run.js";
@@ -496,7 +489,7 @@ export function continueSignIn<C extends PendingClient>(
   };
 
   const quiet = (text: string, then: () => void): HTMLButtonElement => {
-    const b = el("button", "cp-button", text);
+    const b = h("button", { class: "cp-button" }, text);
     b.type = "button";
     b.dataset["variant"] = "quiet";
     b.addEventListener(
@@ -629,10 +622,10 @@ export function continueSignIn<C extends PendingClient>(
         "auth.sign_in_second_passkey",
         () => second(client, p.ticket),
       );
-      nodes.push(el("p", undefined, w["pending.passkeyLine"]), button);
+      nodes.push(h("p", {}, w["pending.passkeyLine"]), button);
       focus = button;
     }
-    const others = el("div", "cp-cluster");
+    const others = h("div", { class: "cp-cluster" });
     for (const m of methods) {
       if (m === chosen) {
         continue;
@@ -668,7 +661,7 @@ export function continueSignIn<C extends PendingClient>(
     const setPasskey = access.loginSetPasskey;
     const name = x.username;
     const title = heading(2, w["pending.choose"]);
-    const nodes: Node[] = [title, el("p", undefined, w["pending.chooseLine"])];
+    const nodes: Node[] = [title, h("p", {}, w["pending.chooseLine"])];
     let focus: HTMLElement | undefined;
     if (methods.includes("password") && sendable(client, "set-credential")) {
       const f = passwordField(
@@ -710,7 +703,7 @@ export function continueSignIn<C extends PendingClient>(
     if (methods.includes("passkey") && setPasskey !== undefined) {
       const alone = focus === undefined;
       if (!alone) {
-        nodes.push(el("hr"));
+        nodes.push(h("hr"));
       }
       const button = passkeyButton(
         alone ? w["pending.registerPasskey"] : w["pending.registerInstead"],
@@ -722,7 +715,7 @@ export function continueSignIn<C extends PendingClient>(
       nodes.push(button);
       focus ??= button;
     }
-    const foot = el("div", "cp-cluster");
+    const foot = h("div", { class: "cp-cluster" });
     foot.append(startAgain());
     nodes.push(foot);
     draw(nodes, focus);
@@ -733,27 +726,27 @@ export function continueSignIn<C extends PendingClient>(
     const enrolPasskey = access.pendingPasskey;
     const title = heading(2, p.recovered === true ? w["pending.recovered"] : w["pending.enrol"]);
     title.tabIndex = -1;
-    const nodes: Node[] = [title, el("p", undefined, w["pending.enrolLine"])];
+    const nodes: Node[] = [title, h("p", {}, w["pending.enrolLine"])];
     if (p.recovered === true) {
-      nodes.push(el("p", undefined, w["pending.recoveredLine"]));
+      nodes.push(h("p", {}, w["pending.recoveredLine"]));
     }
     let slotForKey: HTMLElement | undefined;
     if (methods.includes("totp") && totp) {
-      slotForKey = el("div", "cp-stack");
+      slotForKey = h("div", { class: "cp-stack" });
       nodes.push(slotForKey);
     }
     let passkey: HTMLButtonElement | undefined;
     if (methods.includes("passkey") && enrolPasskey !== undefined) {
       const alone = slotForKey === undefined;
       if (!alone) {
-        nodes.push(el("hr"));
+        nodes.push(h("hr"));
       }
       passkey = passkeyButton(w["pending.registerPasskey"], alone, "auth.enrol_passkey", () =>
         enrolPasskey(client, p.ticket),
       );
       nodes.push(passkey);
     }
-    const foot = el("div", "cp-cluster");
+    const foot = h("div", { class: "cp-cluster" });
     foot.append(startAgain());
     nodes.push(foot);
     draw(nodes, slotForKey === undefined ? passkey : title);
@@ -799,7 +792,7 @@ export function continueSignIn<C extends PendingClient>(
         },
       );
       into.replaceChildren(
-        el("p", undefined, w["totp.scan"]),
+        h("p", {}, w["totp.scan"]),
         authenticatorKey(begun.data, w, signal),
         form,
       );

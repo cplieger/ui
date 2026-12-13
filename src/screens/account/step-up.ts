@@ -12,6 +12,7 @@ import { clearError, showError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
 import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/dialog.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { h } from "../../core/tree/tree.js";
 import {
   aboutRequest,
   codeOf,
@@ -34,7 +35,7 @@ import type {
   StepUpResult,
 } from "./client.js";
 import { codeField, sixDigits } from "./code.js";
-import { accountForm, actionButton, el, heading, passwordField } from "./dom.js";
+import { accountForm, actionButton, heading, passwordField } from "./dom.js";
 import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 import { returnPath } from "./resume.js";
 import { runDirect, type Runner } from "./run.js";
@@ -541,23 +542,23 @@ export async function stepUpOn<T, C extends StepUpClient>(
     const until = {
       signal: signal === undefined ? own.signal : AbortSignal.any([signal, own.signal]),
     };
-    const dialog = el("dialog", "cp-dialog");
+    const dialog = h("dialog", { class: "cp-dialog" });
     const form = accountForm();
-    const head = el("header");
-    const h = heading(2, title);
-    head.append(h);
-    dialog.setAttribute("aria-labelledby", h.id);
-    const body = el("div", "cp-dialog-body");
-    const stack = el("div", "cp-stack");
-    const sentence = el("p", undefined, options.reason);
-    sentence.id = `${h.id}-reason`;
+    const head = h("header");
+    const headline = heading(2, title);
+    head.append(headline);
+    dialog.setAttribute("aria-labelledby", headline.id);
+    const body = h("div", { class: "cp-dialog-body" });
+    const stack = h("div", { class: "cp-stack" });
+    const sentence = h("p", {}, options.reason);
+    sentence.id = `${headline.id}-reason`;
     dialog.setAttribute("aria-describedby", sentence.id);
-    const notices = slot(el("div"));
+    const notices = slot(h("div"));
     notices.root.dataset["part"] = "notice";
     stack.append(sentence, notices.root);
     body.append(stack);
-    const footer = el("footer");
-    const cancel = el("button", "cp-button", w["stepUp.cancel"]);
+    const footer = h("footer");
+    const cancel = h("button", { class: "cp-button" }, w["stepUp.cancel"]);
     cancel.type = "button";
     footer.append(cancel);
     form.append(head, body, footer);
@@ -693,7 +694,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
 
   function stepUpDialog(first: Offer, firstFull: boolean): Dialog {
     const f = frame(w["stepUp.title"]);
-    const fullLine = el("p", undefined, w["stepUp.fullSignIn"]);
+    const fullLine = h("p", {}, w["stepUp.fullSignIn"]);
     fullLine.id = `${f.sentence.id}-full`;
     f.sentence.after(fullLine);
     const describe = (full: boolean): void => {
@@ -710,9 +711,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
     );
     enhanceReveal(password.reveal, password.input, f.until);
     const code = codeField({ label: w["stepUp.code"], help: w["stepUp.codeHelp"] });
-    const methods = el("div", "cp-stack");
+    const methods = h("div", { class: "cp-stack" });
     methods.dataset["part"] = "methods";
-    const rule = el("hr");
+    const rule = h("hr");
     const submit = actionButton(w["stepUp.confirm"], { primary: true, type: "submit" });
     const confirmSubmit = enhanceConfirm(submit, {
       busy: w["stepUp.busy"],

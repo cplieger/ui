@@ -7,9 +7,10 @@
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { clearError, showError } from "../../forms/form/form.js";
+import { h } from "../../core/tree/tree.js";
 import { codeOf, reasonOf } from "./answer.js";
 import type { AccountView, SecurityClient } from "./client.js";
-import { accountForm, actionButton, el, field } from "./dom.js";
+import { accountForm, actionButton, field } from "./dom.js";
 import { cycle, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
 
@@ -23,11 +24,11 @@ export function drawProfile<C extends SecurityClient>(
   me: AccountView,
 ): (me: AccountView) => void {
   const { w, client } = ctx;
-  const notices = slot(el("div"));
+  const notices = slot(h("div"));
   notices.root.dataset["part"] = "notice";
   const form = accountForm("cp-form");
-  const facts = el("dl", "cp-facts");
-  facts.append(el("dt", undefined, w["profile.username"]), el("dd", undefined, me.user.username));
+  const facts = h("dl", { class: "cp-facts" });
+  facts.append(h("dt", {}, w["profile.username"]), h("dd", {}, me.user.username));
   const name = field({
     label: w["profile.displayName"],
     name: "display_name",

@@ -10,6 +10,7 @@ import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { h } from "../../core/tree/tree.js";
 import {
   checkLength,
   codeOf,
@@ -33,16 +34,7 @@ import type {
   SetupClient,
   StateResponse,
 } from "./client.js";
-import {
-  accountForm,
-  actionButton,
-  el,
-  field,
-  heading,
-  line,
-  notice,
-  passwordField,
-} from "./dom.js";
+import { accountForm, actionButton, field, heading, line, notice, passwordField } from "./dom.js";
 import { showRecoveryCode } from "./factor.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
@@ -132,16 +124,16 @@ export function mountSetup<C extends SetupClient>(
   installAnnouncer(life);
   installTooltips(life);
 
-  const stack = el("div", "cp-stack");
+  const stack = h("div", { class: "cp-stack" });
   const title = options.heading === false ? undefined : heading(1, w["setup.title"](app));
   if (title !== undefined) {
     title.tabIndex = -1;
     region.setAttribute("aria-labelledby", title.id);
     stack.append(title);
   }
-  const body = el("div", "cp-stack");
+  const body = h("div", { class: "cp-stack" });
   const lead = headingOr(title, body);
-  const notices = slot(el("div"), lead);
+  const notices = slot(h("div"), lead);
   notices.root.dataset["part"] = "notice";
   stack.append(notices.root, body);
   region.replaceChildren(stack);
@@ -303,7 +295,7 @@ export function mountSetup<C extends SetupClient>(
       );
       enhanceReveal(t.reveal, t.input, life);
       const help = line("cp-help", `${w["setup.tokenHelp"]} `);
-      help.append(el("code", "cp-mono", options.token.command));
+      help.append(h("code", { class: "cp-mono" }, options.token.command));
       help.id = `${t.input.id}-help`;
       t.input.setAttribute("aria-describedby", help.id);
       t.input.classList.add("cp-mono");
@@ -565,9 +557,9 @@ export function mountSetup<C extends SetupClient>(
   /** The step after a password setup: Add a passkey, or Skip. */
   const offerPasskey = (): void => {
     notices.show("success", w["setup.created"]);
-    const invitation = el("p", undefined, w["setup.offer"]);
+    const invitation = h("p", {}, w["setup.offer"]);
     const add = actionButton(w["setup.offerAdd"], { icon: "key-round", primary: true });
-    const skip = el("button", "cp-button", w["setup.offerSkip"]);
+    const skip = h("button", { class: "cp-button" }, w["setup.offerSkip"]);
     skip.type = "button";
     // Skip ends the offer, so a passkey answering after it only shows the
     // recovery code it carries.
@@ -637,7 +629,7 @@ export function mountSetup<C extends SetupClient>(
       },
       life,
     );
-    const actions = el("div", "cp-cluster");
+    const actions = h("div", { class: "cp-cluster" });
     actions.append(add, skip);
     part.lend().replaceChildren(invitation, actions);
     add.focus();

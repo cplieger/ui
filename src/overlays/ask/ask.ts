@@ -7,6 +7,7 @@
  * @module
  */
 
+import { h } from "../../core/tree/tree.js";
 import { closeDialog } from "../dialog/dialog.js";
 
 export interface AskInput {
@@ -62,21 +63,6 @@ export interface AskOptions {
 
 let current: { dialog: HTMLDialogElement; settle: () => void } | null = null;
 let seq = 0;
-
-function node<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const n = document.createElement(tag);
-  if (className !== undefined) {
-    n.className = className;
-  }
-  if (text !== undefined) {
-    n.textContent = text;
-  }
-  return n;
-}
 
 function checkDetails(details: unknown): void {
   if (details === undefined) {
@@ -188,7 +174,7 @@ export function ask(
   current?.settle();
 
   const input = opts.input === true ? {} : opts.input;
-  const dialog = node("dialog", "cp-dialog");
+  const dialog = h("dialog", { class: "cp-dialog" });
   dialog.dataset["variant"] = "confirm";
   if (opts.tone === "danger") {
     dialog.dataset["tone"] = "danger";
@@ -199,44 +185,44 @@ export function ask(
   if (input === undefined) {
     dialog.setAttribute("role", "alertdialog");
   }
-  const form = node("form");
+  const form = h("form");
   form.method = "dialog";
-  const body = node("div", "cp-dialog-body");
+  const body = h("div", { class: "cp-dialog-body" });
   if (opts.icon !== undefined) {
     body.append(opts.icon);
   }
-  const text = node("div");
-  const heading = node("h2", undefined, opts.title ?? message);
+  const text = h("div");
+  const heading = h("h2", {}, opts.title ?? message);
   heading.id = titleId;
   text.append(heading);
   let wordsId = titleId;
   if (opts.title !== undefined) {
-    const words = node("p", undefined, message);
+    const words = h("p", {}, message);
     wordsId = `${id}-words`;
     words.id = wordsId;
     dialog.setAttribute("aria-describedby", wordsId);
     text.append(words);
   }
   if (opts.link !== undefined) {
-    const a = node("a", undefined, opts.link.text);
+    const a = h("a", {}, opts.link.text);
     a.href = opts.link.href;
     a.addEventListener("click", () => {
       closeDialog(dialog, "cancel");
     });
-    const line = node("p");
+    const line = h("p");
     line.append(a);
     text.append(line);
   }
   if (opts.details !== undefined && opts.details.length > 0) {
-    const list = node("dl", "cp-facts");
+    const list = h("dl", { class: "cp-facts" });
     for (const d of opts.details) {
-      list.append(node("dt", undefined, d.label), node("dd", undefined, d.value));
+      list.append(h("dt", {}, d.label), h("dd", {}, d.value));
     }
     text.append(list);
   }
   let field: HTMLInputElement | null = null;
   if (input !== undefined) {
-    field = node("input", "cp-input");
+    field = h("input", { class: "cp-input" });
     field.type = input.type ?? "text";
     field.value = input.initialValue ?? "";
     field.setAttribute("aria-labelledby", titleId);
@@ -251,18 +237,18 @@ export function ask(
   }
   const boxes: { box: HTMLInputElement; choice: AskChoice }[] = [];
   if (opts.choices !== undefined) {
-    const set = node("fieldset", "cp-choices");
+    const set = h("fieldset", { class: "cp-choices" });
     set.setAttribute("aria-labelledby", wordsId);
     for (const choice of opts.choices) {
-      const box = node("input", "cp-checkbox");
+      const box = h("input", { class: "cp-checkbox" });
       box.type = "checkbox";
       box.value = choice.value;
-      const words = node("span", "cp-cell-stack");
-      words.append(node("span", undefined, choice.label));
+      const words = h("span", { class: "cp-cell-stack" });
+      words.append(h("span", {}, choice.label));
       if (choice.note !== undefined) {
-        words.append(node("small", undefined, choice.note));
+        words.append(h("small", {}, choice.note));
       }
-      const row = node("label", "cp-list-row");
+      const row = h("label", { class: "cp-list-row" });
       row.append(box, words);
       set.append(row);
       boxes.push({ box, choice });
@@ -270,15 +256,15 @@ export function ask(
     text.append(set);
   }
   body.append(text);
-  const footer = node("footer");
+  const footer = h("footer");
   // Declining is a plain button, so Enter in the field submits the answer,
   // the form's only submit button.
-  const cancel = node("button", "cp-button", opts.cancelLabel ?? "Cancel");
+  const cancel = h("button", { class: "cp-button" }, opts.cancelLabel ?? "Cancel");
   cancel.type = "button";
   cancel.addEventListener("click", () => {
     closeDialog(dialog, "cancel");
   });
-  const confirm = node("button", "cp-button");
+  const confirm = h("button", { class: "cp-button" });
   confirm.value = "confirm";
   confirm.dataset["variant"] = "primary";
   if (opts.tone === "danger") {

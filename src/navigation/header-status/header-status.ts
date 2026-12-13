@@ -7,6 +7,7 @@
  */
 
 import { copyInlineStyle } from "../../core/inline-style/inline-style.js";
+import { h, type Child } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { cancelRegion, writeRegion } from "../../feedback/announce/region.js";
 import { markKept } from "../../data/list-row/list-row.js";
@@ -333,27 +334,6 @@ function writePill(button: HTMLButtonElement, pill: Pill): void {
   if (detail.textContent !== pill.detail) {
     detail.textContent = pill.detail;
   }
-}
-
-type Child = Node | string | false | undefined;
-
-function h<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attrs: Readonly<Record<string, string | undefined>> = {},
-  ...kids: readonly Child[]
-): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  for (const [name, value] of Object.entries(attrs)) {
-    if (value !== undefined) {
-      el.setAttribute(name, value);
-    }
-  }
-  for (const kid of kids) {
-    if (kid !== false && kid !== undefined) {
-      el.append(kid);
-    }
-  }
-  return el;
 }
 
 const icon = (name: string, tone?: string): HTMLElement =>

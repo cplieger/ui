@@ -10,11 +10,12 @@ import { enhanceCopy } from "../../forms/copy/copy.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { qrCode } from "../../media/qr/qr.js";
 import { glyph } from "../../foundations/icons/glyph.js";
+import { h } from "../../core/tree/tree.js";
 import { aboutRequest, codeOf, genericSignedIn, reasonOf, retryAfter } from "./answer.js";
 import type { Refusal, TotpBegin } from "./client.js";
 import { codeField, inFours, sixDigits } from "./code.js";
 import { formDialog } from "./dialogs.js";
-import { el, uid } from "./dom.js";
+import { uid } from "./dom.js";
 import { holdFor, type Hold } from "./screen.js";
 import { showSecret } from "./shown.js";
 import type { StepUpAnswer } from "./step-up.js";
@@ -223,15 +224,15 @@ export function authenticatorKey(
   w: AccountWords,
   signal?: AbortSignal,
 ): HTMLElement {
-  const pair = el("div", "cp-cluster");
-  const key = el("div", "cp-field");
-  const keyLabel = el("span", "cp-label", w["totp.key"]);
+  const pair = h("div", { class: "cp-cluster" });
+  const key = h("div", { class: "cp-field" });
+  const keyLabel = h("span", { class: "cp-label" }, w["totp.key"]);
   keyLabel.id = uid("key");
-  const box = el("div", "cp-code");
+  const box = h("div", { class: "cp-code" });
   box.setAttribute("role", "group");
   box.setAttribute("aria-labelledby", keyLabel.id);
-  const text = el("code", "cp-mono", inFours(begun.text, " "));
-  const copy = el("button", "cp-button cp-copy");
+  const text = h("code", { class: "cp-mono" }, inFours(begun.text, " "));
+  const copy = h("button", { class: "cp-button cp-copy" });
   copy.type = "button";
   copy.append(glyph("copy"), glyph("check", "done"), w["shown.copy"]);
   box.append(text, copy);

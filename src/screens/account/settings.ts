@@ -10,6 +10,7 @@ import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import type { Tone } from "../../foundations/icons/glyph.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
+import { h } from "../../core/tree/tree.js";
 import { codeOf, failedReturn, genericSignedIn, reasonOf, type Said } from "./answer.js";
 import type {
   AccessSettingsClient,
@@ -21,7 +22,7 @@ import type {
   StateResponse,
   StepUpReturnAccess,
 } from "./client.js";
-import { accountForm, actionButton, el, heading, line, uid } from "./dom.js";
+import { accountForm, actionButton, heading, line, uid } from "./dom.js";
 import { screenPart } from "./part.js";
 import { resumed, returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
@@ -146,15 +147,15 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   installAnnouncer(life);
   installDialogs(life);
 
-  const root = el("section", "cp-stack");
-  const h = heading(level, w["settings.title"]);
-  h.tabIndex = -1;
-  root.setAttribute("aria-labelledby", h.id);
-  const notices = slot(el("div"), h);
+  const root = h("section", { class: "cp-stack" });
+  const headline = heading(level, w["settings.title"]);
+  headline.tabIndex = -1;
+  root.setAttribute("aria-labelledby", headline.id);
+  const notices = slot(h("div"), headline);
   notices.root.dataset["part"] = "notice";
-  const content = el("div", "cp-stack");
+  const content = h("div", { class: "cp-stack" });
   content.dataset["part"] = "sso-mode";
-  root.append(h, notices.root, content);
+  root.append(headline, notices.root, content);
   /** A failed return's notice, shown on the first draw: it names the state's provider. */
   let unsaid = back.kind === "error";
   if (back.kind === "stepped_up" && !elsewhere) {
@@ -218,7 +219,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   const part = screenPart<{ readonly state: StateResponse; readonly me: AccountView }>({
     content,
     scope: region,
-    heading: h,
+    heading: headline,
     busy: region,
     notices,
     signal,
@@ -273,20 +274,20 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     // One form's readiness reads: a newer choice drops an older one's answer.
     const checks = latest(signal);
     const form = accountForm("cp-form");
-    const set = el("fieldset", "cp-choices");
-    set.append(el("legend", "cp-label", w["settings.mode"](provider)));
+    const set = h("fieldset", { class: "cp-choices" });
+    set.append(h("legend", { class: "cp-label" }, w["settings.mode"](provider)));
     const name = uid("sso");
     const radios = MODES.map((mode) => {
-      const choice = el("label", "cp-list-row");
-      const input = el("input", "cp-radio");
+      const choice = h("label", { class: "cp-list-row" });
+      const input = h("input", { class: "cp-radio" });
       input.type = "radio";
       input.name = name;
       input.value = mode;
       input.checked = mode === current;
       input.dataset["cpAction"] = `sso-${mode}`;
-      const words = el("span", "cp-cell-stack");
-      words.append(el("span", undefined, w["settings.modeOf"](mode)));
-      words.append(el("small", undefined, w["settings.modeLine"](mode, provider)));
+      const words = h("span", { class: "cp-cell-stack" });
+      words.append(h("span", {}, w["settings.modeOf"](mode)));
+      words.append(h("small", {}, w["settings.modeLine"](mode, provider)));
       choice.append(input, words);
       set.append(choice);
       return input;
@@ -296,7 +297,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     help.id = uid("sso-help");
     const parts: HTMLElement[] = [set, help];
     set.setAttribute("aria-describedby", help.id);
-    const readiness = slot(el("div"), () => radios.find((r) => r.checked));
+    const readiness = slot(h("div"), () => radios.find((r) => r.checked));
     readiness.root.dataset["part"] = "readiness";
     const apply = actionButton(w["settings.apply"], { primary: true, type: "submit" });
     apply.hidden = true;
@@ -330,17 +331,17 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       if (lines.length === 0) {
         return { tone, node: document.createTextNode(w["settings.noChange"]) };
       }
-      const box = el("div", "cp-stack");
+      const box = h("div", { class: "cp-stack" });
       box.dataset["gap"] = "tight";
-      const list = el("ul", "cp-stack");
+      const list = h("ul", { class: "cp-stack" });
       // WebKit reads a list drawn with no markers as a group unless its role
       // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
       list.setAttribute("role", "list");
       list.dataset["gap"] = "tight";
       for (const l of lines) {
-        list.append(el("li", undefined, l));
+        list.append(h("li", {}, l));
       }
-      box.append(el("p", undefined, w["settings.changes"](label(mode))), list);
+      box.append(h("p", {}, w["settings.changes"](label(mode))), list);
       return { tone, node: box };
     };
 

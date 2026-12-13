@@ -30,19 +30,10 @@ import type {
 } from "./client.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
+import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
 import { formDialog, type FormDialog } from "./dialogs.js";
-import {
-  cell,
-  cellStack,
-  el,
-  heading,
-  line,
-  passwordField,
-  stateMark,
-  table,
-  time,
-} from "./dom.js";
+import { cell, cellStack, heading, line, passwordField, stateMark, table, time } from "./dom.js";
 import { setUpFactor, showRecoveryCode } from "./factor.js";
 import { instantDate, readInstant } from "./instant.js";
 import { noteRefusal, passkeysWork } from "./passkey-page.js";
@@ -87,7 +78,7 @@ export function drawMethods<C extends SecurityClient>(
   const m = me.methods;
   let notes = body.querySelector<HTMLElement>(":scope > [data-part='notice']");
   if (notes === null) {
-    notes = el("div");
+    notes = h("div");
     notes.dataset["part"] = "notice";
   }
   const notices = slot(notes);
@@ -360,11 +351,11 @@ export function drawMethods<C extends SecurityClient>(
   );
   for (const r of rows) {
     const controls = rowActions(ctx, r.name, r.actions);
-    const tr = el("tr");
+    const tr = h("tr");
     tr.append(rowHead(r.name), cell(r.state), controls);
     t.body.append(tr);
   }
-  const content = el("div", "cp-stack");
+  const content = h("div", { class: "cp-stack" });
   content.dataset["part"] = "methods";
   content.append(t.root);
   if (dormant) {
@@ -376,10 +367,10 @@ export function drawMethods<C extends SecurityClient>(
   body.replaceChildren(notes, content);
 
   function passkeyTable(): Node[] {
-    const h = heading(ctx.level + 1, w["passkeys.title"]);
-    h.id = `${title.id}-passkeys`;
+    const headline = heading(ctx.level + 1, w["passkeys.title"]);
+    headline.id = `${title.id}-passkeys`;
     const p = table(
-      h,
+      headline,
       [
         { text: w["passkeys.name"] },
         { text: w["passkeys.created"], priority: "mid" },
@@ -390,8 +381,8 @@ export function drawMethods<C extends SecurityClient>(
       w["table.scroll"],
     );
     for (const k of passkeys) {
-      const nameNode = el("span", undefined, nameOf(k));
-      const where = el("div", "cp-cluster");
+      const nameNode = h("span", {}, nameOf(k));
+      const where = h("div", { class: "cp-cluster" });
       where.append(chip("neutral", k.backed_up ? w["passkeys.synced"] : w["passkeys.device"]));
       if (k.clone_warning === true) {
         where.append(chip("warning", w["passkeys.copied"], "triangle-alert"));
@@ -430,15 +421,15 @@ export function drawMethods<C extends SecurityClient>(
       last.dataset["priority"] = "low";
       const added = cell(time(k.created_at, DAY));
       added.dataset["priority"] = "mid";
-      const tr = el("tr");
+      const tr = h("tr");
       tr.append(rowHead(nameNode), added, last, cell(where), controls);
       p.body.append(tr);
     }
-    return [h, p.root];
+    return [headline, p.root];
   }
 
   function chip(tone: "neutral" | "warning", text: string, icon?: IconName): HTMLSpanElement {
-    const c = el("span", "cp-chip");
+    const c = h("span", { class: "cp-chip" });
     c.dataset["tone"] = tone;
     if (icon !== undefined) {
       c.append(glyph(icon));
@@ -520,7 +511,7 @@ export function drawMethods<C extends SecurityClient>(
       opener,
       ...ctx.life,
     });
-    const user = el("input");
+    const user = h("input");
     user.type = "text";
     user.hidden = true;
     user.value = me.user.username;

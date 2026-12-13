@@ -12,6 +12,7 @@ import { clearError, reportErrors, type FieldError } from "../../forms/form/form
 import { enhanceReveal } from "../../forms/secret/secret.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { h } from "../../core/tree/tree.js";
 import {
   checkLength,
   codeOf,
@@ -37,16 +38,7 @@ import type {
   SignedIn,
   StateResponse,
 } from "./client.js";
-import {
-  accountForm,
-  actionButton,
-  el,
-  field,
-  heading,
-  line,
-  notice,
-  passwordField,
-} from "./dom.js";
+import { accountForm, actionButton, field, heading, line, notice, passwordField } from "./dom.js";
 import { showRecoveryCode } from "./factor.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
@@ -121,16 +113,16 @@ export function mountRegister<C extends RegisterClient>(
   installAnnouncer(life);
   installTooltips(life);
 
-  const stack = el("div", "cp-stack");
+  const stack = h("div", { class: "cp-stack" });
   const title = options.heading === false ? undefined : heading(1, w["registration.title"](app));
   if (title !== undefined) {
     title.tabIndex = -1;
     panel.setAttribute("aria-labelledby", title.id);
     stack.append(title);
   }
-  const body = el("div", "cp-stack");
+  const body = h("div", { class: "cp-stack" });
   const lead = headingOr(title, body);
-  const notices = slot(el("div"), lead);
+  const notices = slot(h("div"), lead);
   notices.root.dataset["part"] = "notice";
   stack.append(notices.root, body);
   panel.replaceChildren(stack);
@@ -181,8 +173,8 @@ export function mountRegister<C extends RegisterClient>(
   ): void => {
     holdable = [];
     notices.clear();
-    const box = el("div", "cp-empty");
-    box.append(glyph(icon), el("p", undefined, text), signInLink());
+    const box = h("div", { class: "cp-empty" });
+    box.append(glyph(icon), h("p", {}, text), signInLink());
     into.replaceChildren(box);
   };
   const waiting = (): void => {
@@ -191,7 +183,7 @@ export function mountRegister<C extends RegisterClient>(
   };
 
   const signInLink = (): HTMLAnchorElement => {
-    const a = el("a", undefined, w["registration.signIn"]);
+    const a = h("a", {}, w["registration.signIn"]);
     a.href = options.signInPath ?? "/sign-in";
     return a;
   };
@@ -277,7 +269,7 @@ export function mountRegister<C extends RegisterClient>(
     nodes.push(f.form);
     if (passkey) {
       if (password) {
-        nodes.push(el("hr"));
+        nodes.push(h("hr"));
       }
       nodes.push(passkeyButton(f, !password));
     }

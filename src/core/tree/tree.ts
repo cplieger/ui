@@ -1,9 +1,34 @@
 /**
- * tree.ts — finding an element by id in the tree a node is in, which is a
- * document, a shadow root, or the topmost element of a tree not yet in the
- * document. Only the first two have `getElementById`.
+ * tree.ts — building an element, and finding one by id in the tree a node
+ * is in, which is a document, a shadow root, or the topmost element of a
+ * tree not yet in the document. Only the first two have `getElementById`.
  * @module
  */
+
+/** A child `h()` appends: a node, or a string as text; `false`,
+ *  `undefined` and `""` are skipped. */
+export type Child = Node | string | false | undefined;
+
+/** A `tag` element with `attrs` set, those whose value is `undefined`
+ *  skipped, and `kids` appended in order. */
+export function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs: Readonly<Record<string, string | undefined>> = {},
+  ...kids: readonly Child[]
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs)) {
+    if (value !== undefined) {
+      el.setAttribute(name, value);
+    }
+  }
+  for (const kid of kids) {
+    if (kid !== false && kid !== undefined && kid !== "") {
+      el.append(kid);
+    }
+  }
+  return el;
+}
 
 /** The element whose id is `id` in `node`'s tree, else null. */
 export function byId(node: Node, id: string): HTMLElement | null {

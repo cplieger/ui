@@ -8,6 +8,7 @@
  */
 
 import { whenAborted } from "../../core/lifetime/lifetime.js";
+import { h } from "../../core/tree/tree.js";
 import { syncTable, tableView, type TableModel } from "../table/view.js";
 
 /** The tones a state can take, as `data-tone` names them. */
@@ -56,19 +57,6 @@ export interface StateHistoryOptions<K extends string> {
 
 const SVG = "http://www.w3.org/2000/svg";
 
-function make<T extends keyof HTMLElementTagNameMap>(
-  tag: T,
-  text?: string,
-  ...children: Node[]
-): HTMLElementTagNameMap[T] {
-  const el = document.createElement(tag);
-  if (text !== undefined) {
-    el.textContent = text;
-  }
-  el.append(...children);
-  return el;
-}
-
 /**
  * Builds the strip, its legend and its table from `points`, oldest first.
  * The legend and the summary name only the states that occur. The table
@@ -114,10 +102,10 @@ export function createStateHistory<K extends string>(
     strip.append(cell);
   });
 
-  const legend = make("div");
+  const legend = h("div");
   legend.dataset["part"] = "legend";
   for (const k of seen) {
-    const key = make("span", states[k].word);
+    const key = h("span", {}, states[k].word);
     key.dataset["tone"] = states[k].tone;
     legend.append(key);
   }
@@ -134,7 +122,7 @@ export function createStateHistory<K extends string>(
       .reverse(),
     after: "",
   };
-  const panel = make("div");
+  const panel = h("div");
   panel.className = "cp-panel";
   panel.dataset["flush"] = "";
   panel.dataset["part"] = "table";
@@ -153,7 +141,7 @@ export function createStateHistory<K extends string>(
     show(false);
   });
 
-  const el = make("div", undefined, strip, legend, panel);
+  const el = h("div", {}, strip, legend, panel);
   el.className = "cp-state-history";
   return el;
 }

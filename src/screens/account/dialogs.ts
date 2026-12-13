@@ -8,7 +8,8 @@
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { dialogOpening, type Opening } from "../../core/top-modal/top-modal.js";
 import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/dialog.js";
-import { accountForm, actionButton, el, heading } from "./dom.js";
+import { h } from "../../core/tree/tree.js";
+import { accountForm, actionButton, heading } from "./dom.js";
 import { cycle, slot, type Slot } from "./screen.js";
 
 interface FormDialogSpec {
@@ -60,26 +61,26 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
   const opener =
     spec.opener ??
     (document.activeElement instanceof HTMLElement ? document.activeElement : undefined);
-  const dialog = el("dialog", "cp-dialog");
+  const dialog = h("dialog", { class: "cp-dialog" });
   const form = accountForm();
-  const head = el("header");
-  const h = heading(2, spec.title);
-  head.append(h);
-  dialog.setAttribute("aria-labelledby", h.id);
-  const body = el("div", "cp-dialog-body");
-  const stack = el("div", "cp-stack");
+  const head = h("header");
+  const headline = heading(2, spec.title);
+  head.append(headline);
+  dialog.setAttribute("aria-labelledby", headline.id);
+  const body = h("div", { class: "cp-dialog-body" });
+  const stack = h("div", { class: "cp-stack" });
   if (spec.sentence !== undefined) {
-    const p = el("p", undefined, spec.sentence);
-    p.id = `${h.id}-sentence`;
+    const p = h("p", {}, spec.sentence);
+    p.id = `${headline.id}-sentence`;
     dialog.setAttribute("aria-describedby", p.id);
     stack.append(p);
   }
-  const notices = slot(el("div"));
+  const notices = slot(h("div"));
   notices.root.dataset["part"] = "notice";
   stack.append(notices.root);
   body.append(stack);
-  const footer = el("footer");
-  const cancel = el("button", "cp-button", spec.cancel);
+  const footer = h("footer");
+  const cancel = h("button", { class: "cp-button" }, spec.cancel);
   cancel.type = "button";
   const submit = actionButton(spec.submit, { primary: true, type: "submit" });
   const main = enhanceConfirm(submit, { busy: spec.busy, done: spec.done, ...life });

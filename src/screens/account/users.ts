@@ -11,6 +11,7 @@ import { gate } from "../../content/link/link.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
+import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
 import {
   codeOf,
@@ -39,7 +40,6 @@ import {
   cellStack,
   clockAt,
   clockIf,
-  el,
   field,
   heading,
   notice,
@@ -233,17 +233,17 @@ export function mountUsers<C extends UsersClient>(
   installAnnouncer(life);
   installDialogs(life);
 
-  const root = el("section", "cp-stack");
-  const h = heading(level, w["users.title"]);
-  h.tabIndex = -1;
-  root.setAttribute("aria-labelledby", h.id);
-  const notices = slot(el("div"), h);
+  const root = h("section", { class: "cp-stack" });
+  const headline = heading(level, w["users.title"]);
+  headline.tabIndex = -1;
+  root.setAttribute("aria-labelledby", headline.id);
+  const notices = slot(h("div"), headline);
   notices.root.dataset["part"] = "notice";
-  const bar = el("div", "cp-cluster");
+  const bar = h("div", { class: "cp-cluster" });
   bar.dataset["part"] = "users-bar";
-  const content = el("div", "cp-stack");
+  const content = h("div", { class: "cp-stack" });
   content.dataset["part"] = "users";
-  root.append(h, notices.root, bar, content);
+  root.append(headline, notices.root, bar, content);
   /** A return's notice the first draw shows: a failure names the state's
    *  provider, and a held action waits for the viewer. */
   let unsaid = back.kind === "error" || typeof again === "object";
@@ -281,11 +281,11 @@ export function mountUsers<C extends UsersClient>(
     readonly heading: HTMLHeadingElement;
     readonly body: HTMLElement;
   } {
-    const section = el("section", "cp-stack");
+    const section = h("section", { class: "cp-stack" });
     const head = heading(level + 1, title);
     head.tabIndex = -1;
     section.setAttribute("aria-labelledby", head.id);
-    const body = el("div", "cp-stack");
+    const body = h("div", { class: "cp-stack" });
     section.append(head, body);
     return { root: section, heading: head, body };
   }
@@ -465,7 +465,7 @@ export function mountUsers<C extends UsersClient>(
   const people = screenPart<People>({
     content,
     scope: root,
-    heading: h,
+    heading: headline,
     busy: region,
     notices,
     signal,
@@ -533,7 +533,7 @@ export function mountUsers<C extends UsersClient>(
 
   /** A link to the people the key `id` reached, which filters in place. */
   const keyLink = (id: number, text: string): HTMLAnchorElement => {
-    const a = el("a", undefined, text);
+    const a = h("a", {}, text);
     a.href = addressOf(id);
     a.addEventListener(
       "click",
@@ -551,7 +551,7 @@ export function mountUsers<C extends UsersClient>(
   /** The heading, the bar, the people and the invites: everything a key's
    *  label is shown in, but the keys table. */
   function drawPeople(me: AccountView): void {
-    h.textContent =
+    headline.textContent =
       shownKey === undefined ? w["users.title"] : w["users.reachedTitle"](keyLabel(shownKey));
     drawBar(me);
     const parts: Node[] = [];
@@ -559,7 +559,7 @@ export function mountUsers<C extends UsersClient>(
       parts.push(notice("warning", w["users.breakGlassYou"]));
     }
     if (shownKey !== undefined) {
-      const all = el("a", undefined, w["users.showAll"]);
+      const all = h("a", {}, w["users.showAll"]);
       all.href = addressOf(undefined);
       all.addEventListener(
         "click",
@@ -571,16 +571,16 @@ export function mountUsers<C extends UsersClient>(
         },
         life,
       );
-      const back = el("p", "cp-help");
+      const back = h("p", { class: "cp-help" });
       back.append(all);
       parts.push(back);
     }
     if (list.length === 0 && shownKey !== undefined) {
-      parts.push(el("p", "cp-meta", w["users.reachedNone"]));
+      parts.push(h("p", { class: "cp-meta" }, w["users.reachedNone"]));
     } else {
       const through = list.some((u) => (u.key_lineage?.length ?? 0) > 0);
       const t = table(
-        h,
+        headline,
         [
           { text: w["users.person"] },
           { text: w["users.role"], priority: "mid" },
@@ -596,7 +596,7 @@ export function mountUsers<C extends UsersClient>(
       }
       parts.push(t.root);
       if (me.single_user !== true) {
-        parts.push(el("p", "cp-help", w["users.onServer"](me.owner === true)));
+        parts.push(h("p", { class: "cp-help" }, w["users.onServer"](me.owner === true)));
       }
     }
     content.replaceChildren(...parts);
@@ -639,7 +639,7 @@ export function mountUsers<C extends UsersClient>(
     const shown =
       key === undefined ? tokens : tokens.filter((t) => t.issuer_lineage?.includes(key) === true);
     if (shown.length === 0) {
-      invitesPart.body.replaceChildren(el("p", "cp-meta", w["invites.empty"]));
+      invitesPart.body.replaceChildren(h("p", { class: "cp-meta" }, w["invites.empty"]));
     } else {
       const t = table(
         invitesPart.heading,
@@ -655,7 +655,7 @@ export function mountUsers<C extends UsersClient>(
       );
       for (const i of shown) {
         const by = i.issued_by_key;
-        const tr = el("tr");
+        const tr = h("tr");
         const made = cell(time(i.created_at, WHEN));
         made.dataset["priority"] = "low";
         const role = cell(i.role === undefined ? "" : w["users.roleOf"](i.role));
@@ -712,7 +712,7 @@ export function mountUsers<C extends UsersClient>(
             (answer) => {
               const me = people.drawn()?.viewer;
               if (takeKeys(answer) && me !== undefined) {
-                redrawKeepingFocus(root, h, () => {
+                redrawKeepingFocus(root, headline, () => {
                   drawPeople(me);
                 });
               }
@@ -740,16 +740,16 @@ export function mountUsers<C extends UsersClient>(
     actions: readonly Action[],
     through: boolean,
   ): HTMLTableRowElement {
-    const name = el("span", "cp-cluster");
-    name.append(el("span", undefined, u.username));
+    const name = h("span", { class: "cp-cluster" });
+    name.append(h("span", {}, u.username));
     if (u.owner === true) {
-      name.append(el("span", "cp-chip", w["users.owner"]));
+      name.append(h("span", { class: "cp-chip" }, w["users.owner"]));
     }
     const lines = [
       ...(u.display_name === undefined || u.display_name === "" ? [] : [u.display_name]),
       ...(u.id === me.user.id ? [w["users.you"]] : []),
     ];
-    const role = el("span", "cp-chip", w["users.roleOf"](u.role));
+    const role = h("span", { class: "cp-chip" }, w["users.roleOf"](u.role));
     const roleCell = cell(
       u.methods?.role_from_provider === true ? cellStack(role, w["users.fromProvider"]) : role,
     );
@@ -777,7 +777,7 @@ export function mountUsers<C extends UsersClient>(
           ? stateMark("success", "circle-check", w["users.enabled"])
           : stateMark("neutral", "circle-x", w["users.disabled"]);
     const controls = rowActions({ w, life }, u.username, actions);
-    const tr = el("tr");
+    const tr = h("tr");
     tr.dataset["cpUser"] = String(u.id);
     tr.append(rowHead(lines.length === 0 ? name : cellStack(name, ...lines)), roleCell, signIn);
     if (through) {
@@ -785,7 +785,7 @@ export function mountUsers<C extends UsersClient>(
       const keyCell = cell();
       keyCell.dataset["priority"] = "low";
       if (path.length > 0) {
-        const crumbs = el("nav", "cp-crumbs");
+        const crumbs = h("nav", { class: "cp-crumbs" });
         crumbs.setAttribute("aria-label", w["users.keyPath"](u.username));
         crumbs.append(...path.map((id) => keyLink(id, keyLabel(id))));
         keyCell.append(crumbs);
@@ -1013,7 +1013,7 @@ export function mountUsers<C extends UsersClient>(
     });
     const [roleField, select] = roleSelect(u.role);
     if (u.methods?.role_from_provider === true) {
-      const help = el("p", "cp-help", w["users.roleSynced"]);
+      const help = h("p", { class: "cp-help" }, w["users.roleSynced"]);
       help.id = `${select.id}-help`;
       select.setAttribute("aria-describedby", help.id);
       roleField.append(help);
@@ -1021,7 +1021,7 @@ export function mountUsers<C extends UsersClient>(
     const [enabled, box] = choice(w["users.canSignIn"], u.enabled);
     box.id = uid("user-enabled");
     // Outside the label, whose flex row holds only the box and its words.
-    const boxError = el("span", "cp-field-error");
+    const boxError = h("span", { class: "cp-field-error" });
     boxError.id = `${box.id}-error`;
     boxError.hidden = true;
     d.stack.append(roleField, enabled, boxError);
@@ -1284,16 +1284,16 @@ export function mountUsers<C extends UsersClient>(
     choices: readonly (readonly [string, string])[],
     chosen: string,
   ): [HTMLElement, HTMLSelectElement] {
-    const select = el("select", "cp-input");
+    const select = h("select", { class: "cp-input" });
     select.id = uid(`user-${name}`);
     select.name = name;
     for (const [value, words] of choices) {
       select.append(new Option(words, value, false, value === chosen));
     }
-    const root = el("div", "cp-field");
-    const label = el("label", "cp-label", text);
+    const root = h("div", { class: "cp-field" });
+    const label = h("label", { class: "cp-label" }, text);
     label.htmlFor = select.id;
-    const wrap = el("div", "cp-select");
+    const wrap = h("div", { class: "cp-select" });
     wrap.append(select);
     root.append(label, wrap);
     return [root, select];
@@ -1305,14 +1305,14 @@ export function mountUsers<C extends UsersClient>(
     checked: boolean,
     help?: string,
   ): [HTMLLabelElement, HTMLInputElement] {
-    const label = el("label", "cp-list-row");
-    const input = el("input", "cp-checkbox");
+    const label = h("label", { class: "cp-list-row" });
+    const input = h("input", { class: "cp-checkbox" });
     input.type = "checkbox";
     input.checked = checked;
-    const words = el("span", "cp-cell-stack");
-    words.append(el("span", undefined, text));
+    const words = h("span", { class: "cp-cell-stack" });
+    words.append(h("span", {}, text));
     if (help !== undefined) {
-      words.append(el("small", undefined, help));
+      words.append(h("small", {}, help));
     }
     label.append(input, words);
     return [label, input];

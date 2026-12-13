@@ -10,6 +10,7 @@
 import { enhancePill } from "../../core/pill/pill.js";
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { glyph } from "../../foundations/icons/glyph.js";
+import { h } from "../../core/tree/tree.js";
 import { rowHead } from "./actions.js";
 import { aboutRequest, codeOf, genericSignedIn, reasonOf } from "./answer.js";
 import type {
@@ -23,7 +24,7 @@ import type {
 } from "./client.js";
 import { deviceName } from "./device.js";
 import { parseInstant, readInstant } from "./instant.js";
-import { cell, cellStack, el, heading, notice, table, time, uid } from "./dom.js";
+import { cell, cellStack, heading, notice, table, time, uid } from "./dom.js";
 import { screenPart, type Part } from "./part.js";
 import {
   endsSession,
@@ -269,12 +270,12 @@ export function mountSecurityLog<C extends LogClient>(
       location.assign(url);
     });
   installAnnouncer(life);
-  const root = el("section", "cp-stack");
-  const h = heading(options.level ?? 2, w["log.title"]);
-  h.tabIndex = -1;
-  root.setAttribute("aria-labelledby", h.id);
-  const body = el("div", "cp-stack");
-  root.append(h, body);
+  const root = h("section", { class: "cp-stack" });
+  const headline = heading(options.level ?? 2, w["log.title"]);
+  headline.tabIndex = -1;
+  root.setAttribute("aria-labelledby", headline.id);
+  const body = h("div", { class: "cp-stack" });
+  root.append(headline, body);
   region.replaceChildren(root);
   return drawLog(
     {
@@ -290,7 +291,7 @@ export function mountSecurityLog<C extends LogClient>(
       leave: leaver(options, navigate),
     },
     body,
-    h,
+    headline,
   );
 }
 
@@ -313,17 +314,17 @@ export function drawLog(
   const fixed = ctx.user !== undefined;
   const how = (method: string): string => w["security.method"](method, ctx.provider);
 
-  const notices = slot(el("div"), title);
+  const notices = slot(h("div"), title);
   notices.root.dataset["part"] = "notice";
-  const filters = el("div", "cp-cluster");
+  const filters = h("div", { class: "cp-cluster" });
   filters.dataset["part"] = "filters";
-  const counts = el("p", "cp-meta");
+  const counts = h("p", { class: "cp-meta" });
   counts.dataset["part"] = "counts";
-  const evicted = el("div");
+  const evicted = h("div");
   evicted.dataset["part"] = "evicted";
-  const content = el("div", "cp-stack");
+  const content = h("div", { class: "cp-stack" });
   content.dataset["part"] = "log";
-  const help = el("p", "cp-help", w["log.help"]);
+  const help = h("p", { class: "cp-help" }, w["log.help"]);
   body.replaceChildren(filters, notices.root, counts, evicted, content, help);
 
   let view = viewOf(ctx.search, fixed);
@@ -345,7 +346,7 @@ export function drawLog(
 
   // The filters ------------------------------------------------------------
 
-  const kindSelect = el("select", "cp-input");
+  const kindSelect = h("select", { class: "cp-input" });
   kindSelect.id = uid("log-kind");
   kindSelect.append(new Option(w["log.everyKind"], ""));
   const groups: [string, readonly string[]][] = [
@@ -357,7 +358,7 @@ export function drawLog(
     if (list.length === 0) {
       continue;
     }
-    const group = el("optgroup");
+    const group = h("optgroup");
     group.label = name;
     for (const k of list) {
       group.append(new Option(label(k), k));
@@ -374,7 +375,7 @@ export function drawLog(
   );
   filters.append(fieldOf(w["log.filterKind"], kindSelect));
 
-  const personSelect = el("select", "cp-input");
+  const personSelect = h("select", { class: "cp-input" });
   personSelect.id = uid("log-person");
   personSelect.addEventListener(
     "change",
@@ -387,16 +388,16 @@ export function drawLog(
   );
   const personField = fieldOf(w["log.filterPerson"], personSelect);
 
-  const order = el("div", "cp-segmented");
+  const order = h("div", { class: "cp-segmented" });
   order.setAttribute("role", "radiogroup");
   order.setAttribute("aria-label", w["log.order"]);
   const orderName = uid("log-order");
   const radios = (["newest", "oldest"] as const).map((value) => {
-    const radio = el("input");
+    const radio = h("input");
     radio.type = "radio";
     radio.name = orderName;
     radio.value = value;
-    const l = el("label");
+    const l = h("label");
     l.append(radio, w[value === "newest" ? "log.newestFirst" : "log.oldestFirst"]);
     order.append(l);
     radio.addEventListener(
@@ -658,15 +659,15 @@ export function drawLog(
       w["table.scroll"],
     );
     for (const e of p.entries) {
-      const tr = el("tr");
+      const tr = h("tr");
       tr.dataset["seq"] = String(e.seq);
       const what = kindWords(e);
       const where = cell();
       where.dataset["priority"] = "low";
       if (e.ip !== undefined && e.ip !== "") {
-        where.append(el("span", "cp-mono", e.ip));
+        where.append(h("span", { class: "cp-mono" }, e.ip));
       }
-      const type = cell(el("span", "cp-chip", w["log.classOf"](e.class)));
+      const type = cell(h("span", { class: "cp-chip" }, w["log.classOf"](e.class)));
       type.dataset["priority"] = "low";
       tr.append(
         rowHead(
@@ -698,7 +699,7 @@ export function drawLog(
       return cell(
         a.key_suffix === undefined || a.key_suffix === ""
           ? name
-          : cellStack(name, el("span", "cp-mono", `…${a.key_suffix}`)),
+          : cellStack(name, h("span", { class: "cp-mono" }, `…${a.key_suffix}`)),
       );
     }
     if (a.user_id !== undefined) {
@@ -710,7 +711,7 @@ export function drawLog(
   };
 
   const pager = ({ view: v, entries, past, future }: Page): HTMLElement => {
-    const nav = el("nav", "cp-pager");
+    const nav = h("nav", { class: "cp-pager" });
     nav.setAttribute("aria-label", w["log.pages"]);
     const times = entries
       .map((e) => e.occurred_at)
@@ -719,9 +720,9 @@ export function drawLog(
     const from = times[0];
     const to = times[times.length - 1];
     nav.append(
-      el(
+      h(
         "span",
-        undefined,
+        {},
         from === undefined || to === undefined
           ? ""
           : w["log.range"](time(from, WHEN).textContent, time(to, WHEN).textContent),
@@ -742,7 +743,7 @@ export function drawLog(
   };
 
   const link = (text: string, to: View | undefined, side: string): HTMLAnchorElement => {
-    const a = el("a", "cp-button", text);
+    const a = h("a", { class: "cp-button" }, text);
     a.dataset["variant"] = "quiet";
     a.dataset["size"] = "sm";
     a.dataset["part"] = side;
@@ -770,12 +771,9 @@ export function drawLog(
   };
 
   const empty = (v: View): HTMLElement => {
-    const box = el("div", "cp-empty");
+    const box = h("div", { class: "cp-empty" });
     const filtered = v.kind !== undefined || v.user !== undefined;
-    box.append(
-      glyph("history"),
-      el("p", undefined, w[filtered ? "log.emptyFiltered" : "log.empty"]),
-    );
+    box.append(glyph("history"), h("p", {}, w[filtered ? "log.emptyFiltered" : "log.empty"]));
     if (filtered) {
       box.append(button(w["log.clear"], cleared));
     }
@@ -783,7 +781,7 @@ export function drawLog(
   };
 
   function button(text: string, run: () => void): HTMLButtonElement {
-    const b = el("button", "cp-button", text);
+    const b = h("button", { class: "cp-button" }, text);
     b.type = "button";
     b.addEventListener("click", run, { once: true });
     return b;
@@ -833,15 +831,15 @@ function same(a: Page, b: Page): boolean {
 
 /** A kind with no words, as sent, with the app's detail under it. */
 function asSent(e: LogEntryView): HTMLElement {
-  const code = el("span", "cp-mono", e.kind);
+  const code = h("span", { class: "cp-mono" }, e.kind);
   return e.detail === undefined || e.detail === "" ? code : cellStack(code, e.detail);
 }
 
 function fieldOf(text: string, select: HTMLSelectElement): HTMLElement {
-  const root = el("div", "cp-field");
-  const l = el("label", "cp-label", text);
+  const root = h("div", { class: "cp-field" });
+  const l = h("label", { class: "cp-label" }, text);
   l.htmlFor = select.id;
-  const wrap = el("div", "cp-select");
+  const wrap = h("div", { class: "cp-select" });
   wrap.append(select);
   root.append(l, wrap);
   return root;

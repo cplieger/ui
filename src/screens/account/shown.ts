@@ -11,7 +11,8 @@ import { enhanceCopy } from "../../forms/copy/copy.js";
 import { shownOnce } from "../../forms/secret/secret.js";
 import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/dialog.js";
 import { glyph } from "../../foundations/icons/glyph.js";
-import { el, heading, notice, uid } from "./dom.js";
+import { h } from "../../core/tree/tree.js";
+import { heading, notice, uid } from "./dom.js";
 import { isHeld } from "./screen.js";
 import type { AccountWords } from "./words.js";
 
@@ -39,25 +40,25 @@ interface ShownSpec {
  *  so only the person closes it, even after the screen that asked ended. */
 export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
   installDialogs();
-  const dialog = el("dialog", "cp-dialog");
-  const h = heading(2, spec.title);
-  dialog.setAttribute("aria-labelledby", h.id);
-  const head = el("header");
-  head.append(h);
-  const stack = el("div", "cp-stack");
+  const dialog = h("dialog", { class: "cp-dialog" });
+  const headline = heading(2, spec.title);
+  dialog.setAttribute("aria-labelledby", headline.id);
+  const head = h("header");
+  head.append(headline);
+  const stack = h("div", { class: "cp-stack" });
   stack.append(notice("warning", w["shown.warning"]));
   if (spec.line !== undefined) {
-    stack.append(el("p", undefined, spec.line));
+    stack.append(h("p", {}, spec.line));
   }
 
-  const box = el("div", "cp-field");
-  const label = el("span", "cp-label", spec.label);
+  const box = h("div", { class: "cp-field" });
+  const label = h("span", { class: "cp-label" }, spec.label);
   label.id = uid("secret");
-  const code = el("div", "cp-code");
+  const code = h("div", { class: "cp-code" });
   code.setAttribute("role", "group");
   code.setAttribute("aria-labelledby", label.id);
-  const text = el("code", "cp-mono", spec.secret);
-  const copy = el("button", "cp-button cp-copy");
+  const text = h("code", { class: "cp-mono" }, spec.secret);
+  const copy = h("button", { class: "cp-button cp-copy" });
   copy.type = "button";
   copy.append(glyph("copy"), glyph("check", "done"), w["shown.copy"]);
   code.append(text, copy);
@@ -82,11 +83,11 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
   const drop = new AbortController();
   if (spec.download !== undefined) {
     const url = URL.createObjectURL(new Blob([`${spec.secret}\n`], { type: "text/plain" }));
-    const a = el("a", "cp-button");
+    const a = h("a", { class: "cp-button" });
     a.href = url;
     a.download = spec.download;
     a.append(glyph("download"), w["shown.download"]);
-    const actions = el("div", "cp-cluster");
+    const actions = h("div", { class: "cp-cluster" });
     actions.append(a);
     stack.append(actions);
     const gone = (): void => {
@@ -98,18 +99,20 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
     dialog.addEventListener("close", gone, { signal: drop.signal });
   }
   if (spec.help !== undefined) {
-    stack.append(typeof spec.help === "string" ? el("p", "cp-help", spec.help) : spec.help);
+    stack.append(
+      typeof spec.help === "string" ? h("p", { class: "cp-help" }, spec.help) : spec.help,
+    );
   }
 
-  const done = el("button", "cp-button", spec.done ?? w["shown.done"]);
+  const done = h("button", { class: "cp-button" }, spec.done ?? w["shown.done"]);
   done.type = "button";
   done.dataset["variant"] = "primary";
   if (spec.saved !== undefined) {
     const { saved } = spec;
-    const choice = el("label", "cp-list-row");
-    const check = el("input", "cp-checkbox");
+    const choice = h("label", { class: "cp-list-row" });
+    const check = h("input", { class: "cp-checkbox" });
     check.type = "checkbox";
-    choice.append(check, el("span", undefined, saved.label));
+    choice.append(check, h("span", {}, saved.label));
     stack.append(choice);
     done.setAttribute("aria-disabled", "true");
     check.addEventListener("change", () => {
@@ -139,12 +142,12 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
     }
   });
 
-  const body = el("div", "cp-dialog-body");
+  const body = h("div", { class: "cp-dialog-body" });
   body.append(stack);
-  const footer = el("footer");
+  const footer = h("footer");
   footer.append(done);
   // No form: a script's form.submit() would close the dialog unheld.
-  const frame = el("div");
+  const frame = h("div");
   frame.dataset["part"] = "frame";
   frame.append(head, body, footer);
   dialog.append(frame);
