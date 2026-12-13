@@ -83,6 +83,16 @@ describe("enhanceRange", () => {
     form.append(r);
     document.body.append(form);
     enhanceRange(range, { output, format: (v) => `${String(v)} seeders`, signal: life.signal });
+    // The slider's observer paints its value on its first delivery, which a
+    // loaded engine can hold past the polls below, painting the script's
+    // value. Observers deliver in the order they were made.
+    await new Promise<void>((done) => {
+      const seen = new ResizeObserver(() => {
+        seen.disconnect();
+        done();
+      });
+      seen.observe(range);
+    });
     const tip = r.querySelector(".cp-range-tip") as HTMLElement;
     const shown = (): string[] => [
       range.value,

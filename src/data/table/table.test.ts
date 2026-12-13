@@ -767,10 +767,11 @@ describe("a row's Grab in the actions cell", () => {
     "keeps Grab's width at rest and through a press, the other columns still, enhanced %s across 44rem",
     async (_, from, to) => {
       await page.viewport(from, 900);
-      build('<span class="cp-button">Grab Grabbing… Grabbed Not the best 33.0 GB</span>');
-      await vi.waitFor(() => {
-        expect(document.fonts.status).toBe("loaded");
-      });
+      const words = "Grab Grabbing… Grabbed Not the best 33.0 GB";
+      const probe = q(build(`<span class="cp-button">${words}</span>`), ".cp-button");
+      // A face loads only once text asks for it, and nothing is laid out
+      // yet, so the set reads loaded before any load starts.
+      await document.fonts.load(getComputedStyle(probe).font, words);
       const early = enhanced("Delicious in Dungeon");
       await page.viewport(to, 900);
       const late = enhanced("Frieren");
