@@ -727,6 +727,37 @@ describe("a timeline's event", () => {
   });
 });
 
+describe("a message's card", () => {
+  /** Where the first line of `el`'s text sits. */
+  function baseline(el: Element): number {
+    const mark = document.createElement("span");
+    mark.style.cssText = "display: inline-block; inline-size: 0; block-size: 0";
+    el.prepend(mark);
+    const at = mark.getBoundingClientRect().bottom;
+    mark.remove();
+    return at;
+  }
+
+  it("spaces its author line over its prose as a subject over its prose", async () => {
+    const ol = document.createElement("ol");
+    ol.className = "cp-list";
+    ol.dataset["surface"] = "card";
+    ol.dataset["lines"] = "wrap";
+    ol.style.inlineSize = "40rem";
+    const message = (subject: string) =>
+      `<li><div class="cp-list-row"><div class="cp-cell-stack"><p><a href="#gpt">gpt</a></p>${subject}<div class="cp-prose"><p>The offer says yes.</p></div></div><span data-part="end"><time>3m ago</time></span></div></li>`;
+    ol.innerHTML = message("<h3>Feed scroll</h3>") + message("");
+    document.body.append(ol);
+    await document.fonts.ready;
+    const [titled, plain] = [...ol.querySelectorAll(".cp-cell-stack")];
+    const over = (stack: Element | undefined, line: string) =>
+      baseline(q(stack as Element, ".cp-prose > p")) - baseline(q(stack as Element, line));
+    expect(Math.abs(over(plain, ":scope > p") - over(titled, ":scope > h3"))).toBeLessThanOrEqual(
+      0.5,
+    );
+  });
+});
+
 describe("a timeline's joining line", () => {
   it("stops before a new-since marker, a day's heading and the foot, and nowhere else", () => {
     const ol = document.createElement("ol");

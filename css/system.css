@@ -8628,13 +8628,15 @@ th[aria-sort="descending"] > .cp-sort::after {
  * tight: each trimmed to its cap height and baseline, the smallest space
  * apart, and centred. A list row's stack keeps its two lines' height, so
  * the freed room is shared above and below; a title cell's cover sets its
- * row's height. */
+ * row's height. A stack holding a message's prose is left out, so the line
+ * over the prose keeps the stack's spacing. */
 /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- two shown lines, outside a tile, which draws its lines its own way */
 :is(:where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row, .cp-title-cell)
   > .cp-cell-stack:where(
     :has(> :nth-child(2 of :not([hidden]))):not(
       [data-cp-untrimmed],
-      :has(> :nth-child(3 of :not([hidden])))
+      :has(> :nth-child(3 of :not([hidden]))),
+      :has(> .cp-prose)
     )
   ) {
   align-content: center;
@@ -8665,15 +8667,22 @@ th[aria-sort="descending"] > .cp-sort::after {
  * count of shown siblings walks them. Each line's padding, taken back by
  * its margin, gives its box its line's height before the trim, the band a
  * cut line holds its press boxes in (text.css). A loading bar holds no
- * text to trim. */
-/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- the lines of the stack above */
+ * text to trim. A line beside a message's prose is told by its siblings,
+ * as the stack above leaves that stack out, so no `:has()` leads. */
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-universal -- the lines of the stack above, a line after a message's prose among them */
 :is(
     :where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row:not([data-skeleton]),
     .cp-title-cell
   )
   > .cp-cell-stack
   > :where(
-    :is(.cp-cell-stack > *):not(:only-child, .cp-skeleton):is(
+    :is(.cp-cell-stack > *):not(
+        :only-child,
+        .cp-skeleton,
+        .cp-prose,
+        .cp-prose ~ *,
+        :has(~ .cp-prose)
+      ):is(
         :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
         :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
       )
