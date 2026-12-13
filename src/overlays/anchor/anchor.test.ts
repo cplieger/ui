@@ -232,7 +232,12 @@ describe("showPopoverAt in the part of the window in view", () => {
 
     const { pop: tall } = menuFor();
     tall.id = "tall";
-    Object.assign(tall.style, { padding: "4px", border: "2px solid", boxSizing: "content-box" });
+    Object.assign(tall.style, {
+      padding: "4px",
+      border: "2px solid",
+      boxSizing: "content-box",
+      overflow: "visible",
+    });
     const rows = document.createElement("div");
     rows.style.blockSize = "300px";
     tall.replaceChildren(rows);
