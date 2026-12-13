@@ -222,7 +222,6 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
     }
   };
 
-  // A removed rule comes back as the page drew it, else from `rule()`.
   const drawn = new Map<string, HTMLElement>();
   for (const row of rulesOf()) {
     fit(row);

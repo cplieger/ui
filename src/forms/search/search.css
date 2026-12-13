@@ -31,8 +31,7 @@
   padding-inline: var(--cp-search-start) var(--cp-search-end);
 }
 
-/* WebKit still draws its own clear under appearance: none, a second one
- * beside the field's. */
+/* One clear, the field's own: the engine's native one stays hidden. */
 .cp-search > .cp-input::-webkit-search-cancel-button {
   display: none;
 }

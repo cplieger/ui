@@ -46,7 +46,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Before and now.** A `.cp-dialog[data-variant="confirm"]` drew its leading icon in the danger red whatever it asked. Now the icon is muted ink, and takes the dialog's `data-tone` when it has one. [ask](overlays/ask.md) with `tone: "danger"` writes `data-tone="danger"` on its dialog.
 - **Why.** A question that is not dangerous, such as applying an unchecked change, no longer leads with a red warning while its answer is the plain primary.
 - **Search for.** `data-variant="confirm"` on a `<dialog>` in the app's page markup and templates.
-- **Write instead.** Add `data-tone="danger"` to the `<dialog>` of a confirmation that removes something or cannot be undone, beside its answer button's.
+- **Write instead.** Add `data-tone="danger"` to the `<dialog>` of a confirmation that removes something or cannot be undone, beside its answer button's. The tone reaches every part inside the dialog that takes one, so a chip, a notice or a second primary button in its body with no `data-tone` of its own turns red too: give it its own `data-tone` to keep its colour.
 - **Left alone.** A page-written danger confirmation's icon turns muted ink; its red answer button is unchanged. Questions asked through `ask()` need nothing.
 - **Apps affected.** None known: no local clone outside ui writes a confirmation dialog in its markup.
 - **Check.** Open a removal's confirmation: its icon is red. Open an unchecked change's: its icon is grey.
