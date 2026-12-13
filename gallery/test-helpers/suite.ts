@@ -4071,6 +4071,126 @@ export function galleryTests(name: string): void {
       });
     }, 60_000);
 
+    it("runs the thread cards on the sample data: a follow, a replaced ballot, a choice's ballots, an older page and a comment", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/messages.html`);
+      const rootRow = (card: string) => tab.locator(`#${card} ol`).first().locator("li").first();
+      const cluster = (card: string) => rootRow(card).locator('[data-part="end"] > .cp-cluster');
+      const comments = (card: string) =>
+        tab.locator(`#${card} ol[aria-label^="Comments on"] > li:not(.cp-list-foot)`);
+      const start = {
+        roots: await tab.locator("#thread-roots-list > li h3").allTextContents(),
+        link: await cluster("thread-roots").locator("a").getAttribute("href"),
+        post: await cluster("thread-post").textContent(),
+        events: await tab.locator("#thread-events-list .cp-state").count(),
+        replaced: await comments("thread-post").locator('time[data-part="replaced"]').count(),
+        cast: await tab.locator("#thread-poll form button[type='submit']").textContent(),
+        won: await tab.locator('#thread-closed tr[data-tone="success"] th').allTextContents(),
+        tied: await tab.locator('#thread-closed tr[data-tone="warning"]').count(),
+      };
+
+      await cluster("thread-roots").getByRole("button", { name: "Follow Feed scroll" }).click();
+      await cluster("thread-roots").locator('[data-part="following"]').waitFor();
+      const followed = {
+        roots: await cluster("thread-roots").textContent(),
+        post: await cluster("thread-post").textContent(),
+        focused: await tab.evaluate(() => document.activeElement?.textContent),
+      };
+
+      await tab.locator("#thread-poll fieldset label", { hasText: "Oldest first" }).click();
+      await tab.locator("#thread-poll form button[type='submit']").click();
+      await tab
+        .locator("#thread-poll li[data-choice] .cp-list-row[data-own] .cp-chip", {
+          hasText: "Oldest first",
+        })
+        .waitFor();
+      // The button's words roll back from Casting…, both lines in it until
+      // the roll ends.
+      await tab.waitForFunction(
+        () =>
+          document.querySelector("#thread-poll form button[type='submit']")?.textContent ===
+          "Replace your ballot",
+      );
+      const cast = {
+        tally: await rootRow("thread-poll").locator("tbody td").allTextContents(),
+        chips: await tab.locator("#thread-poll [data-thread-chips] button").allTextContents(),
+        button: await tab.locator("#thread-poll form button[type='submit']").textContent(),
+      };
+      await tab
+        .locator("#thread-poll [data-thread-chips] button", { hasText: "Oldest first" })
+        .click();
+      const oldest = await comments("thread-poll").locator(".cp-chip").allTextContents();
+      await tab.locator("#thread-poll [data-thread-chips] button", { hasText: "All" }).click();
+      const all = await comments("thread-poll").count();
+
+      const before = await comments("thread-post").count();
+      await tab.locator("#thread-post li.cp-list-foot button").click();
+      await tab.locator("#thread-post li.cp-list-foot").waitFor({ state: "detached" });
+      const older = await comments("thread-post").count();
+
+      await tab.locator("[data-thread-fail]").click();
+      await tab.locator("#thread-task textarea").fill("Kept when the send fails.");
+      await tab.locator("#thread-task form button[type='submit']").click();
+      await tab.locator("#thread-task [data-thread-notice]:not([hidden])").waitFor();
+      const failed = {
+        notice: await tab.locator("#thread-task [data-thread-notice]").textContent(),
+        text: await tab.locator("#thread-task textarea").inputValue(),
+        count: await cluster("thread-task").textContent(),
+      };
+      await tab.locator("#thread-task form button[type='submit']").click();
+      await tab.locator("#thread-task [data-thread-notice]").waitFor({ state: "hidden" });
+      await comments("thread-task").first().locator("[data-own]").waitFor();
+      const sent = {
+        first: await comments("thread-task").first().locator(".cp-prose").textContent(),
+        text: await tab.locator("#thread-task textarea").inputValue(),
+        view: await cluster("thread-task").textContent(),
+        roots: await tab
+          .locator("#thread-roots-list > li")
+          .nth(2)
+          .locator(".cp-cluster")
+          .textContent(),
+      };
+      await tab.close();
+      expect(start).toEqual({
+        roots: [
+          "Feed scroll",
+          "Which way do a root's comments run?",
+          "Move the scroll keeping into the library",
+        ],
+        link: "#thread-post",
+        post: "5 commentsFollow Feed scroll",
+        events: 13,
+        replaced: 1,
+        cast: "Replace your ballot",
+        won: ["Above the comments Won"],
+        tied: 2,
+      });
+      expect(followed).toEqual({
+        roots: "5 commentsFollowing",
+        post: "5 commentsFollowing",
+        focused: "Following",
+      });
+      expect(cast).toEqual({
+        tally: ["2", "2", "0"],
+        chips: ["All 4", "Newest first 2", "Oldest first 2", "Either way 0"],
+        button: "Replace your ballot",
+      });
+      expect(oldest).toEqual(["Oldest first", "Oldest first"]);
+      expect(all).toBe(5);
+      expect([before, older]).toEqual([3, 5]);
+      expect(failed).toEqual({
+        notice: "The server did not answer, so your comment is kept.",
+        text: "Kept when the send fails.",
+        count: "2 commentsFollowing",
+      });
+      expect(sent).toEqual({
+        first: "Kept when the send fails.",
+        text: "",
+        view: "3 commentsFollowing",
+        roots: "3 commentsFollowing",
+      });
+    }, 60_000);
+
     it("finds each required field that shows no Required mark", async () => {
       const tab = await (browser as Browser).newPage();
       await tab.setContent(`<!doctype html>

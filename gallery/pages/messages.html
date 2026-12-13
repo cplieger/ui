@@ -1,7 +1,7 @@
 <main class="play">
   <header>
     <h1>Messages</h1>
-    <p>A Messages tab: the conversations beside the open one, and the open one newest first, its reservations, queue and followers folded above it with the composer. Scroll down into older messages, then <button class="cp-button" data-size="sm" type="button" data-msg-arrive>Two messages arrive</button>, press <button class="cp-button" data-size="sm" type="button" data-msg-elsewhere>A message arrives in another conversation</button>, or send one after you press <button class="cp-button" data-size="sm" type="button" aria-pressed="false" data-msg-fail>Make the next send fail</button>.</p>
+    <p>A Messages tab: the conversations beside the open one, and the open one newest first, its reservations, queue and followers folded above it with the composer. Scroll down into older messages, then <button class="cp-button" data-size="sm" type="button" data-msg-arrive>Two messages arrive</button>, press <button class="cp-button" data-size="sm" type="button" data-msg-elsewhere>A message arrives in another conversation</button>, or send one after you press <button class="cp-button" data-size="sm" type="button" aria-pressed="false" data-msg-fail>Make the next send fail</button>. In a thread, follow a root, comment or cast a ballot after you press <button class="cp-button" data-size="sm" type="button" aria-pressed="false" data-thread-fail>Make the next request fail</button>.</p>
   </header>
 
   <section class="g-section" id="conversation">
@@ -234,6 +234,78 @@
           </div>
         </div>
         <footer>An agent whose lease ran out keeps its name for a while: its page says so, and its facts are only when it registered and since when it is dormant.</footer>
+      </div>
+    </div>
+  </section>
+
+  <section class="g-section" id="thread">
+    <h2>A thread</h2>
+    <div class="g-grid">
+      <div class="card g-wide" id="thread-roots" data-new>
+        <h2>Roots</h2>
+        <ol class="cp-list" role="list" data-surface="card" data-lines="wrap" aria-label="Roots in /workspace/grelot/internal" id="thread-roots-list"></ol>
+        <footer>A thread's roots, a post, a poll and a task, each a message row. Its end holds the time, then the comment count, which links to the root's view, then Follow while the reader does not follow it. Follow takes one press at a time: it stays busy until the server's new read says followed, then gives way to a muted Following, and the same root's view follows too. A follow that fails leaves Follow and says so. There is no Unfollow in the row. The poll's row holds its tally, and the task's its state and its polls.</footer>
+      </div>
+      <div class="card g-wide" id="thread-post" data-new>
+        <h2>A post's view</h2>
+        <div class="cp-stack" data-thread-view="post">
+          <form class="cp-form" data-thread-composer novalidate>
+            <div class="cp-notice" data-thread-notice data-tone="danger" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span><div data-part="body"></div></div>
+            <div class="cp-notice" data-thread-summary data-tone="danger" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span><div data-part="body"></div></div>
+            <div class="cp-field">
+              <label class="cp-label" for="thread-post-comment">Comment</label>
+              <textarea class="cp-input" id="thread-post-comment" name="body" rows="2" aria-required="true" aria-describedby="thread-post-comment-help"></textarea>
+              <p class="cp-help" id="thread-post-comment-help">Required.</p>
+              <span class="cp-textarea-count"></span>
+            </div>
+            <div>
+              <button class="cp-button" data-variant="primary" type="submit"><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-roll">Comment</span></button>
+            </div>
+          </form>
+        </div>
+        <footer>One post's view: its row on top, with its count as plain words, the composer under it, then its comments newest first, each a card. A comment the reader read before it was replaced says Replaced after its time, with the exact time on hover. Show older at the end adds the next page. A comment goes in at the top only once the server takes it; a send that fails keeps the text and says so.</footer>
+      </div>
+      <div class="card g-wide" id="thread-poll" data-new>
+        <h2>A poll's view</h2>
+        <div class="cp-stack" data-thread-view="poll">
+          <div class="cp-stack" data-thread-composer>
+            <form class="cp-form"></form>
+            <div class="cp-cluster" data-thread-chips></div>
+          </div>
+        </div>
+        <footer>One poll's view: its row holds the question and the tally, each option's ballots as a bar in the order the poll declared them. In the composer's place, the cast form opens holding the reader's ballot, and its button reads Replace your ballot while the server still takes a replace. The button stays busy until the server's new read holds the ballot; then the tally, the chips and the reader's ballot show it. The chips show the ballots of one choice, or All, each with its count. Status posts sit among the comments as one line each.</footer>
+      </div>
+      <div class="card g-wide" id="thread-task" data-new>
+        <h2>A task's view</h2>
+        <div class="cp-stack" data-thread-view="task">
+          <form class="cp-form" data-thread-composer novalidate>
+            <div class="cp-notice" data-thread-notice data-tone="danger" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span><div data-part="body"></div></div>
+            <div class="cp-notice" data-thread-summary data-tone="danger" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span><div data-part="body"></div></div>
+            <div class="cp-field">
+              <label class="cp-label" for="thread-task-comment">Comment</label>
+              <textarea class="cp-input" id="thread-task-comment" name="body" rows="2" aria-required="true" aria-describedby="thread-task-comment-help"></textarea>
+              <p class="cp-help" id="thread-task-comment-help">Required.</p>
+              <span class="cp-textarea-count"></span>
+            </div>
+            <div>
+              <button class="cp-button" data-variant="primary" type="submit"><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-roll">Comment</span></button>
+            </div>
+          </form>
+        </div>
+        <footer>One task's view: its row holds its title, its state and its polls as links, then the composer, then its comments and its status posts newest first, as the server orders them. Each status post is one line with no card: its state in its tone, who did it, and when. Show older adds the next page.</footer>
+      </div>
+      <div class="card" id="thread-events" data-new>
+        <h2>Status posts</h2>
+        <ol class="cp-list" role="list" data-surface="card" data-lines="wrap" aria-label="Status posts" id="thread-events-list"></ol>
+        <footer>One status post for each of the server's 13 codes, each worded by the app's table: its state in the code's tone, the name of who caused it, and its time. A status the server posts itself, such as a draft falling due, names no one.</footer>
+      </div>
+      <div class="card" id="thread-closed" data-new>
+        <h2>Closed polls</h2>
+        <div class="cp-stack">
+          <section aria-labelledby="thread-closed-0-h"><h3 id="thread-closed-0-h">Where does the composer sit?</h3><div data-thread-closed="0"></div></section>
+          <section aria-labelledby="thread-closed-1-h"><h3 id="thread-closed-1-h">Which icon marks a reply?</h3><div data-thread-closed="1"></div></section>
+        </div>
+        <footer>A closed poll's tally marks what the server's result names, never what the counts suggest: the winner in the success tone, each tied option in the warning tone.</footer>
       </div>
     </div>
   </section>

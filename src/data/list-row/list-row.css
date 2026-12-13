@@ -248,6 +248,23 @@
   }
 }
 
+/* An event among messages, such as a task taken: one short line between
+ * the cards, in no card of its own, its words at the card's inset. */
+.cp-list-row[data-variant="event"] {
+  align-items: center;
+  min-block-size: 0;
+  padding-block: var(--cp-space-1);
+  background: transparent;
+  color: var(--cp-ink-muted);
+  font-size: var(--cp-text-xs);
+}
+
+@media (forced-colors: active) {
+  .cp-list-row[data-variant="event"]:not(:focus-visible) {
+    outline: none;
+  }
+}
+
 /* The lead takes its list's size, in a table's title cell too. */
 .cp-list-row > .cp-cover {
   flex: none;
@@ -434,13 +451,15 @@
  * tight: each trimmed to its cap height and baseline, the smallest space
  * apart, and centred. A list row's stack keeps its two lines' height, so
  * the freed room is shared above and below; a title cell's cover sets its
- * row's height. */
+ * row's height. A stack showing a message's prose is left out, so the line
+ * over the prose keeps the stack's spacing. */
 /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- two shown lines, outside a tile, which draws its lines its own way */
 :is(:where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row, .cp-title-cell)
   > .cp-cell-stack:where(
     :has(> :nth-child(2 of :not([hidden]))):not(
       [data-cp-untrimmed],
-      :has(> :nth-child(3 of :not([hidden])))
+      :has(> :nth-child(3 of :not([hidden]))),
+      :has(> .cp-prose:not([hidden]))
     )
   ) {
   align-content: center;
@@ -466,22 +485,31 @@
 }
 
 /* The same stack's lines, matched from their own side: a `:has()` left of
- * `> *` makes Chromium restyle the whole page on every insertion. The
- * parent test leads, because WebKit checks a compound in order and each
- * count of shown siblings walks them. Each line's padding, taken back by
- * its margin, gives its box its line's height before the trim, the band a
- * cut line holds its press boxes in (text.css). A loading bar holds no
- * text to trim. */
-/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- the lines of the stack above */
+ * `> *` makes Chromium restyle the page on every insertion, and a sibling
+ * `:has()` on a line makes WebKit re-test each inserted element's siblings,
+ * so a line beside a shown prose is left out by a second count of the
+ * shown lines that are not prose. Both counts sit in the `:is()`: in the
+ * `:not()` beside it, that count or a `~` after a prose made WebKit
+ * restyle each insertion's later siblings anywhere in the page, which took
+ * a chart drawing 20,000 marks from 3s to 90s. The parent test leads,
+ * as WebKit checks a compound in order and each count of shown siblings
+ * walks them. Each line's padding, taken back by its margin, gives its box
+ * its line's height before the trim, the band a cut line holds its press
+ * boxes in (text.css). A loading bar holds no text to trim. */
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- the lines of the stack above, a line beside a message's prose left out */
 :is(
     :where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row:not([data-skeleton]),
     .cp-title-cell
   )
   > .cp-cell-stack
   > :where(
-    :is(.cp-cell-stack > *):not(:only-child, .cp-skeleton):is(
-        :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
-        :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
+    :is(.cp-cell-stack > *):not(:only-child, .cp-skeleton, .cp-prose):is(
+        :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])):nth-last-child(
+            2 of :not([hidden], .cp-prose)
+          ),
+        :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden])):nth-child(
+            2 of :not([hidden], .cp-prose)
+          )
       )
   ) {
   /* A trimmed line's mark takes the line's cap band and half the gap on
@@ -1280,6 +1308,15 @@
   @container cp-row (width >= 40rem) {
     time[data-cp-tip]::after {
       content: " (" attr(data-cp-tip) ")" / "";
+    }
+  }
+
+  /* Under 30rem the end's counts stack, such as a root's comment count
+   * over its Follow, so the words keep the room beside them. */
+  @container cp-row (width < 30rem) {
+    :scope > [data-part="end"] > .cp-cluster {
+      flex-direction: column;
+      align-items: end;
     }
   }
 }

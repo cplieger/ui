@@ -247,6 +247,52 @@ describe("reportErrors", () => {
   });
 });
 
+describe("a set of radios", () => {
+  function choices(): { form: HTMLFormElement; summary: HTMLElement; first: HTMLInputElement } {
+    const form = document.createElement("form");
+    // Static test markup, never caller text.
+    form.setHTMLUnsafe(
+      '<div class="cp-notice" data-tone="danger" hidden><div data-part="body"></div></div>' +
+        '<fieldset class="cp-choices"><legend class="cp-label">Your choice</legend>' +
+        '<label class="cp-list-row"><input class="cp-radio" type="radio" name="c" id="c1"><span>Newest first</span></label>' +
+        '<label class="cp-list-row"><input class="cp-radio" type="radio" name="c"><span>Oldest first</span></label></fieldset>' +
+        '<div class="cp-field"><label class="cp-label" for="why">Your reason</label><textarea class="cp-input" id="why"></textarea></div>',
+    );
+    document.body.append(form);
+    return {
+      form,
+      summary: form.querySelector(".cp-notice") as HTMLElement,
+      first: form.querySelector("#c1") as HTMLInputElement,
+    };
+  }
+
+  it("shows the set's error at the end of its fieldset, not inside a choice's row", () => {
+    const { first } = choices();
+    showError(first, "Choose one.");
+    const error = document.getElementById("c1-error") as HTMLElement;
+    expect(error.parentElement?.localName).toBe("fieldset");
+    expect(error.previousElementSibling?.matches("label.cp-list-row")).toBe(true);
+    expect(error.textContent).toBe("Choose one.");
+  });
+
+  it("names the set's link in the summary by its legend", () => {
+    const { form, summary, first } = choices();
+    const why = form.querySelector("textarea") as HTMLTextAreaElement;
+    reportErrors(
+      form,
+      [
+        { field: first, message: "Choose one." },
+        { field: why, message: "Shorten it." },
+      ],
+      { summary, heading },
+    );
+    expect([...summary.querySelectorAll("a")].map((a) => a.textContent)).toEqual([
+      "Your choice",
+      "Your reason",
+    ]);
+  });
+});
+
 describe("a form not yet in the document", () => {
   it("shows a field's error under it, joined by aria-describedby, then clears it", () => {
     const form = document.createElement("form");

@@ -52,6 +52,17 @@
   opacity: 1;
 }
 
+/* A count after the words, such as a choice's ballots, in a badge that
+ * turns to the accent's ink on its paper while the chip is pressed. */
+.cp-filter-chip > .cp-badge {
+  margin-inline-start: var(--cp-space-1);
+}
+
+.cp-filter-chip[aria-pressed="true"] > .cp-badge {
+  background: var(--cp-on-accent);
+  color: var(--cp-accent);
+}
+
 /* Under reduced motion the check takes its width at once and only fades. */
 @media (prefers-reduced-motion: reduce) {
   .cp-filter-chip:where(:not(a)) > .cp-icon {
@@ -150,6 +161,12 @@
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
+  }
+
+  .cp-filter-chip[aria-pressed="true"] > .cp-badge {
+    border-color: HighlightText;
+    background: HighlightText;
+    color: Highlight;
   }
 
   :where(a).cp-filter-chip,

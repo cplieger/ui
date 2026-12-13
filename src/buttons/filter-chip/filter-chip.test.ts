@@ -266,4 +266,36 @@ describe("filter chip", () => {
       await userEvent.unhover(a);
     }
   });
+  it("sets a count's badge 4px after the words, turned to the accent's ink while pressed", () => {
+    const badge = '<span class="cp-badge" data-variant="quiet">3</span>';
+    const chip = (pressed: boolean) =>
+      `<button class="cp-filter-chip" type="button" aria-pressed="${String(pressed)}">${CHECK}Newest ${badge}</button>`;
+    const host = build(STILL + chip(false) + chip(true));
+    const [off, on] = [...host.querySelectorAll(".cp-filter-chip")] as [HTMLElement, HTMLElement];
+    const rest = getComputedStyle(q(off, ".cp-badge"));
+    const set = getComputedStyle(q(on, ".cp-badge"));
+    expect(rest.marginInlineStart).toBe("4px");
+    expect([rest.backgroundColor, rest.color]).toEqual([
+      resolved("var(--cp-fill)"),
+      resolved("var(--cp-ink-muted)"),
+    ]);
+    expect([set.backgroundColor, set.color]).toEqual([
+      resolved("var(--cp-on-accent)"),
+      resolved("var(--cp-accent)"),
+    ]);
+  });
+
+  it("draws a pressed chip's badge in HighlightText on Highlight in forced colours", async () => {
+    await forceColours();
+    const host = build(
+      STILL +
+        `<button class="cp-filter-chip" type="button" aria-pressed="true">${CHECK}Newest <span class="cp-badge" data-variant="quiet">3</span></button>`,
+    );
+    const cs = getComputedStyle(q(host, ".cp-badge"));
+    expect([cs.backgroundColor, cs.color, cs.borderTopColor]).toEqual([
+      resolved("HighlightText"),
+      resolved("Highlight"),
+      resolved("HighlightText"),
+    ]);
+  });
 });

@@ -80,6 +80,7 @@ const PURE = [
   "/testing",
   "/textarea",
   "/theme",
+  "/thread",
   "/toast",
   "/toggle",
   "/tokens",
