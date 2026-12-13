@@ -4207,6 +4207,27 @@ describe("css/system.css buttons and arrangements", () => {
     expect(shown()).toEqual([true, false, false]);
   });
 
+  it("flashes a done Copy in and fades it back on a confirmed button's durations", () => {
+    theme("light");
+    const el = build(
+      '<div class="cp-code"><code>key</code><button class="cp-button cp-copy" type="button">Copy</button></div><button class="cp-button" data-cp-confirm="glide" type="button"><span class="cp-roll">Save</span></button>',
+    );
+    const [copy, save] = [...el.querySelectorAll("button")] as HTMLElement[];
+    const fill = (b: HTMLElement | undefined): string[] => {
+      const cs = getComputedStyle(b as Element);
+      const props = cs.transitionProperty.split(", ");
+      const times = cs.transitionDuration.split(", ");
+      return ["background-color", "color"].map((p) => times[props.indexOf(p)] ?? "none");
+    };
+    expect(fill(copy)).toEqual(fill(save));
+    expect(fill(save)).toEqual(["0.6s", "0.6s"]);
+    for (const b of [copy, save]) {
+      (b as HTMLElement).dataset["cpState"] = "done";
+    }
+    expect(fill(copy)).toEqual(fill(save));
+    expect(fill(save)).toEqual(["0.16s", "0.16s"]);
+  });
+
   it("keeps a confirmed delete red", () => {
     theme("light");
     const el = build(

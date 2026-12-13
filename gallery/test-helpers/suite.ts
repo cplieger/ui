@@ -6006,7 +6006,11 @@ export function galleryTests(name: string): void {
             ["details:has(> summary)", ["enhanceDisclosure"], false],
             [".cp-menu[popover]", ["enhanceMenu"], false],
             [".cp-segmented", ["enhancePill"], false],
-            [".cp-popover[data-variant='panel']", ["enhancePanel"], false],
+            [
+              ".cp-popover[data-variant='panel']",
+              ["enhancePanel", "enhancePopconfirm", "enhanceSelectPanel"],
+              false,
+            ],
             // A video's seek bar is its player's.
             ["input.cp-range", ["enhanceRange", "enhanceVideo"], true],
           ];

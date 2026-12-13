@@ -9,6 +9,7 @@
 
 import { copyInlineStyle } from "../../core/inline-style/inline-style.js";
 import { roll, rollText } from "../../core/roll/roll.js";
+import { BUSY_DELAY_MS, BUSY_MIN_MS, DONE_HOLD_MS } from "./cycle.js";
 
 /** How the button's width follows its words. */
 export type ConfirmWidth = "glide" | "fixed";
@@ -93,9 +94,9 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
     throw new TypeError("enhanceConfirm: the button has no .cp-roll");
   }
   const { busy, done, onRest, signal } = options;
-  const hold = options.hold ?? 1600;
-  const busyDelay = options.busyDelay ?? 150;
-  const busyMin = options.busyMin ?? 400;
+  const hold = options.hold ?? DONE_HOLD_MS;
+  const busyDelay = options.busyDelay ?? BUSY_DELAY_MS;
+  const busyMin = options.busyMin ?? BUSY_MIN_MS;
   const width: ConfirmWidth =
     options.width ??
     (button.closest('.cp-split, [data-col="actions"]') !== null ? "fixed" : "glide");
@@ -115,9 +116,8 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
       };
     });
 
-  // A fixed button's width is its widest face's, laid out by the browser
-  // in the button's own font and spacing, so no width is measured here and
-  // a late web font, zoom or text spacing changes it with nothing re-run.
+  // The browser lays a fixed button's width out from its faces, so a late
+  // web font, zoom or text spacing changes it with nothing measured here.
   const faces = width === "fixed" ? document.createElement("span") : null;
   const lay = (): void => {
     faces?.replaceChildren(
@@ -173,8 +173,7 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
       const mine = ++cycle;
       clearTimeout(back);
       if (state === null) {
-        // Read at the press: a label such as "Grab 3" changes with the
-        // selection. During the done state the words are the done words.
+        // Read at rest: "Grab 3" follows a selection, and done shows the done words.
         rest = rollText(words);
         lay();
       }
@@ -196,9 +195,8 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
         throw err;
       }
       clearTimeout(delay);
-      // A timer may fire a little early in some engines, so the hold waits
-      // again for what is left. A cycle `signal` ended shows rest, so it
-      // holds nothing.
+      // A timer may fire early in some engines, so the hold waits again for
+      // what is left; a cycle `signal` ended holds nothing.
       for (
         let left = busyMin - (performance.now() - shownAt);
         mine === cycle && shownAt >= 0 && left > 0;

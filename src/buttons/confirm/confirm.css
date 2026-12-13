@@ -5,6 +5,11 @@
 .cp-button[data-cp-confirm] {
   position: relative;
   overflow: hidden;
+}
+
+/* Copy takes the same done look and fade, unclipped: its coarse hit box
+ * reaches past its border. */
+.cp-button:is([data-cp-confirm], .cp-copy) {
   transition:
     background-color 600ms var(--cp-ease-out),
     color 600ms var(--cp-ease-out),
@@ -81,7 +86,7 @@
 /* (0,4,1) lifts this over the primary and quiet hover fills, (0,4,0) rules
  * that win a tie by scope proximity. Inside a split button the split paints
  * the fill, so it sets --cp-done-paint to transparent for its parts. */
-button.cp-button[data-cp-confirm][data-cp-state="done"]:not(:disabled) {
+button.cp-button:is([data-cp-confirm], .cp-copy)[data-cp-state="done"]:not(:disabled) {
   background: var(--cp-done-paint, var(--cp-done-fill));
   color: oklch(100% 0 0deg);
   transition-duration: 160ms, 160ms, var(--cp-dur-press);
