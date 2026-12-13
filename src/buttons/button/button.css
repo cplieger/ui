@@ -27,14 +27,7 @@
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
-/* data-cp-pressed comes from @cplieger/ui/press, for a finger :active misses. */
-.cp-button:active:not(:disabled, [aria-disabled="true"]),
-.cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]) {
-  transform: scale(var(--cp-press-scale));
-}
-
-/* An icon-only button, named by aria-label and holding only icons, presses
- * by its fill: a scaled 18px icon is resampled and blurs on a 1x screen. */
+/* An icon-only button presses by its wash (press.css), not its scale. */
 .cp-button[aria-label]:not(:has(> :not(.cp-icon))) {
   --cp-press-scale: 1;
 }
@@ -44,13 +37,19 @@
   color: var(--cp-tone-on);
 }
 
-/* A quiet button presses with the wash, through the icon-only press rule's
- * fill, so its press reads on any surface as its hover does. */
 .cp-button[data-variant="quiet"] {
-  --cp-fill-active: var(--cp-wash-active);
-
   background: transparent;
   color: var(--cp-ink-muted);
+}
+
+/* A pressed quiet button takes the full ink, as under a mouse; before the
+ * header rule, which keeps the bar's ink on a tie. */
+/* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- the variant, the two press sources and the two disabled forms */
+.cp-button[data-variant="quiet"]:is(:active, [data-cp-pressed]):not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  color: var(--cp-ink);
 }
 
 /* A header rule stops at a popover inside the header, which keeps its own
@@ -68,16 +67,11 @@
 
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
-    .cp-button:hover:not(:disabled, [aria-disabled="true"]) {
-      background: var(--cp-fill-hover);
-    }
-
     .cp-button[data-variant="primary"]:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--cp-tone-10);
     }
 
     .cp-button[data-variant="quiet"]:hover:not(:disabled, [aria-disabled="true"]) {
-      background: var(--cp-wash-hover);
       color: var(--cp-ink);
     }
 
@@ -87,20 +81,6 @@
       background: var(--cp-shell-hover);
       color: inherit;
     }
-  }
-}
-
-/* An icon-only button's press fill sits in a scope rooted where the hovers'
- * is and after them, so it ties them on specificity and on scope proximity
- * and wins by order: a press shows under a mouse as under a finger. */
-@scope (:root) {
-  .cp-button[aria-label][data-cp-pressed]:not(:has(> :not(.cp-icon))) {
-    background: var(--cp-fill-active);
-  }
-
-  /* stylelint-disable-next-line selector-max-pseudo-class -- the same fill from :active, so a page without installPress still sees the press */
-  .cp-button[aria-label]:active:not(:has(> :not(.cp-icon))) {
-    background: var(--cp-fill-active);
   }
 }
 

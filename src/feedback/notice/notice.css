@@ -38,16 +38,8 @@
   --cp-chart-surface: var(--cp-surface-raised);
 
   border: var(--cp-line-w) solid var(--cp-tone-8);
-  background: var(--cp-surface-raised);
+  background-color: var(--cp-surface-raised);
   color: var(--cp-tone-12);
-}
-
-@media (any-hover: hover) {
-  @container style(--cp-pointer: fine) {
-    .cp-notice .cp-button:not([data-variant="primary"], :disabled, [aria-disabled="true"]):hover {
-      background: var(--cp-tone-2);
-    }
-  }
 }
 
 /* A list inside a notice, such as an error summary's links to its fields.

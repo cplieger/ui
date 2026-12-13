@@ -24,6 +24,7 @@ navigation/header-status/header-status.css
 navigation/skip/skip.css
 navigation/breadcrumbs/breadcrumbs.css
 buttons/button/button.css
+core/press/press.css
 forms/field/field.css
 forms/checkbox/checkbox.css
 forms/radio/radio.css

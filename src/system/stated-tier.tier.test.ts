@@ -348,13 +348,13 @@ describe.each([
       button.style.transition = "none";
       const rest = [
         getComputedStyle(a).textDecorationColor,
-        getComputedStyle(button).backgroundColor,
+        getComputedStyle(button).backgroundImage,
       ];
       const now = { force: true };
       await userEvent.hover(a, now);
       const link = getComputedStyle(a).textDecorationColor;
       await userEvent.hover(button, now);
-      const fill = getComputedStyle(button).backgroundColor;
+      const fill = getComputedStyle(button).backgroundImage;
       await userEvent.unhover(button, now);
       expect([link === rest[0], fill === rest[1]]).toEqual(
         kind === "fine" && anyHover ? [false, false] : [true, true],

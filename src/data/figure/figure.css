@@ -118,12 +118,6 @@
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
-/* data-cp-pressed comes from @cplieger/ui/press, for a finger :active misses. */
-:is(button, a).cp-figure:active,
-:is(button, a).cp-figure[data-cp-pressed] {
-  transform: scale(var(--cp-press-scale));
-}
-
 /* Firefox joins the words of two flex or grid boxes side by side in a name
  * built from content ("upgrades33", "newKept"), so each part and badge of
  * a control ends in a space only the name hears. Out of flow, it adds no

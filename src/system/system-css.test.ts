@@ -3585,8 +3585,130 @@ describe("css/system.css", () => {
     await userEvent.hover(rowOf("done"));
     expect(fill("done")).toBe(token("--cp-done-fill"));
     await userEvent.hover(rowOf("quiet"));
-    expect(fill("quiet")).toBe(token("--cp-wash-hover"));
+    expect(fill("quiet")).toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(el.querySelector("#quiet") as Element).backgroundImage).toContain(
+      token("--cp-wash-hover"),
+    );
     await userEvent.unhover(rowOf("quiet"));
+  });
+
+  // The one colour a hover or press layer paints, read from its gradient.
+  const layer = (el: Element): string =>
+    /^linear-gradient\((.+?) 0px,/.exec(getComputedStyle(el).backgroundImage)?.[1] ?? "";
+  const paint = (...fills: string[]): string => {
+    const ctx = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
+    for (const fill of fills) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(0, 0, 1, 1);
+    }
+    const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
+    return `rgb(${String(r)}, ${String(g)}, ${String(b)})`;
+  };
+  const NO_FADE = "<style>* { transition: none !important; }</style>";
+
+  it.each(["light", "dark"] as const)(
+    "lays its own ink's wash over a pressable control's fill under a mouse, a step off its rest on every surface, in %s",
+    async (t) => {
+      theme(t);
+      const controls =
+        '<button class="cp-button" type="button">Save</button>' +
+        '<button class="cp-button" data-variant="quiet" type="button">More</button>' +
+        '<button class="cp-filter-chip" type="button" aria-pressed="false">Anime</button>' +
+        '<a class="cp-filter-chip" href="#x">Library</a>' +
+        '<a class="cp-filter-chip" href="#x" data-tone="accent">Origin</a>' +
+        '<span class="cp-token">tag<button type="button" aria-label="Remove tag"></button></span>' +
+        '<div class="cp-notice" data-tone="warning"><span>Lost.</span><button class="cp-button" type="button">Retry</button></div>' +
+        '<ul class="cp-share-legend"><li><a class="cp-chip" href="#x" data-tone="accent">best</a></li></ul>';
+      for (const surface of ["page", "raised", "sunken"]) {
+        const el = build(
+          `<div style="background: var(--cp-surface-${surface})">${controls}</div>${NO_FADE}`,
+        );
+        const ground = el.firstElementChild as HTMLElement;
+        const chain = (c: Element): string[] => {
+          const fills: string[] = [];
+          for (let n: Element | null = c; n !== null && n !== el; n = n.parentElement) {
+            fills.unshift(getComputedStyle(n).backgroundColor);
+          }
+          return fills;
+        };
+        const pressable = ground.querySelectorAll(
+          ".cp-button, .cp-filter-chip, .cp-token > button, .cp-share-legend a",
+        );
+        expect(pressable).toHaveLength(8);
+        for (const c of pressable) {
+          const name = `${c.outerHTML.slice(0, 60)} on ${surface}`;
+          const rest = paint(...chain(c));
+          await userEvent.hover(c);
+          expect(layer(c), name).not.toBe("");
+          expect(contrast(paint(...chain(c), layer(c)), rest), name).toBeGreaterThanOrEqual(1.15);
+          await userEvent.unhover(c);
+          expect(layer(c), name).toBe("");
+        }
+        el.remove();
+      }
+    },
+  );
+
+  it("steps a solid fill along its tone under a mouse, with no wash", async () => {
+    theme("light");
+    const el = build(
+      '<button class="cp-button" data-variant="primary" type="button">Save</button>' +
+        '<button class="cp-filter-chip" type="button" aria-pressed="true">Anime</button>' +
+        '<div class="cp-split"><button class="cp-button" type="button">Run</button><button class="cp-button" type="button" aria-label="More"><span class="cp-icon"></span></button></div>' +
+        NO_FADE,
+    );
+    const step = (value: string) => {
+      const probe = host("");
+      probe.style.backgroundColor = value;
+      return getComputedStyle(probe).backgroundColor;
+    };
+    for (const [b, to] of [
+      [el.querySelector('[data-variant="primary"]'), "var(--cp-tone-10)"],
+      [el.querySelector(".cp-filter-chip"), "var(--cp-accent-hover)"],
+      [el.querySelector(".cp-split > .cp-button"), "var(--cp-tone-10)"],
+    ] as const) {
+      await userEvent.hover(b as Element);
+      expect(getComputedStyle(b as Element).backgroundImage).toBe("none");
+      expect(getComputedStyle(b as Element).backgroundColor).toBe(step(to));
+    }
+    await userEvent.unhover(el);
+  });
+
+  it("presses an icon-only button by its ink's deeper wash over its fill, under a mouse and in the header too", async () => {
+    theme("light");
+    const icon = '<span class="cp-icon"></span>';
+    const el = build(
+      `<button class="cp-button" type="button" aria-label="Plain">${icon}</button>` +
+        `<button class="cp-button" data-variant="quiet" type="button" aria-label="Quiet">${icon}</button>` +
+        `<button class="cp-button" data-variant="primary" type="button" aria-label="Primary">${icon}</button>` +
+        `<header class="cp-header"><button class="cp-button" data-variant="quiet" type="button" aria-label="Header">${icon}</button></header>` +
+        NO_FADE,
+    );
+    const deeper = (b: Element) => {
+      const probe = host("");
+      probe.style.color = getComputedStyle(b).color;
+      probe.style.backgroundColor = "var(--cp-wash-active)";
+      return getComputedStyle(probe).backgroundColor;
+    };
+    for (const b of el.querySelectorAll("button")) {
+      const name = b.getAttribute("aria-label") ?? "";
+      const fill = getComputedStyle(b).backgroundColor;
+      const ink = getComputedStyle(b).color;
+      b.toggleAttribute("data-cp-pressed", true);
+      expect(layer(b), name).toBe(deeper(b));
+      expect(getComputedStyle(b).backgroundColor, name).toBe(fill);
+      if (name === "Quiet") {
+        const full = host("");
+        full.style.color = "var(--cp-ink)";
+        expect(getComputedStyle(b).color, name).toBe(getComputedStyle(full).color);
+      } else {
+        expect(getComputedStyle(b).color, name).toBe(ink);
+      }
+      await userEvent.hover(b);
+      expect(layer(b), name).toBe(deeper(b));
+      b.toggleAttribute("data-cp-pressed", false);
+      await userEvent.unhover(b);
+    }
   });
 
   it("leaves an unavailable quiet button without a fill and greys a plain one", () => {
@@ -3675,7 +3797,8 @@ describe("css/system.css", () => {
     });
     expect(new DOMMatrix(worded?.transform).a).toBeCloseTo(0.97, 6);
     expect(new DOMMatrix(icon?.transform).a).toBe(1);
-    expect(icon?.backgroundColor).not.toBe(worded?.backgroundColor);
+    expect(icon?.backgroundImage).not.toBe("none");
+    expect(worded?.backgroundImage).toBe("none");
   });
 
   it("draws a row's title link in ink without an underline, and the accent under a mouse; a link in a sentence keeps both", async () => {
@@ -4091,7 +4214,7 @@ describe("css/system.css", () => {
     button.style.transition = "none";
     const rest = [
       getComputedStyle(a).textDecorationColor,
-      getComputedStyle(button).backgroundColor,
+      getComputedStyle(button).backgroundImage,
     ];
     // Neither element moves, so Playwright's wait for two equal animation frames
     // only adds time: WebKit under a loaded full run took over 4s to give them.
@@ -4099,7 +4222,7 @@ describe("css/system.css", () => {
     await userEvent.hover(a, now);
     const link = getComputedStyle(a).textDecorationColor;
     await userEvent.hover(button, now);
-    const fill = getComputedStyle(button).backgroundColor;
+    const fill = getComputedStyle(button).backgroundImage;
     await userEvent.unhover(button, now);
     return { rest, hovered: [link, fill] };
   };
@@ -6203,6 +6326,16 @@ describe("css/system.css lists, feeds and counts", () => {
     ];
     return new DOMRect(r.left + start, r.top, r.width - start - end, r.height);
   };
+  /** The one colour a control's hover or press layer paints, or "" with none. */
+  const washLayer = (el: Element): string =>
+    /^linear-gradient\((.+?) 0px,/.exec(getComputedStyle(el).backgroundImage)?.[1] ?? "";
+  /** A wash token as `el` paints it, in its own ink. */
+  const washIn = (el: Element, token: string): string => {
+    const probe = host("");
+    probe.style.color = getComputedStyle(el).color;
+    probe.style.backgroundColor = `var(${token})`;
+    return getComputedStyle(probe).backgroundColor;
+  };
   /** Each of `over` painted in turn on `surface`, read back as one opaque sRGB colour. */
   const on = (surface: string, ...over: string[]): string => {
     const ctx = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
@@ -6246,7 +6379,6 @@ describe("css/system.css lists, feeds and counts", () => {
       HTMLButtonElement,
     ];
     const wash = resolved("var(--cp-wash-hover)", "backgroundColor");
-    const washed = resolved("var(--cp-wash-active)", "backgroundColor");
     const ground = resolved("var(--cp-surface-page)", "backgroundColor");
     for (const [more, under] of [
       [inRow, row(el)],
@@ -6256,15 +6388,18 @@ describe("css/system.css lists, feeds and counts", () => {
       more.style.transition = "none";
       await userEvent.hover(more);
       expect(getComputedStyle(under).backgroundColor).toBe(wash);
-      expect(getComputedStyle(more).backgroundColor).toBe(wash);
-      expect(contrast(on(ground, wash, wash), on(ground, wash))).toBeGreaterThanOrEqual(1.1);
+      expect(washLayer(more)).toBe(washIn(more, "--cp-wash-hover"));
+      expect(contrast(on(ground, wash, washLayer(more)), on(ground, wash))).toBeGreaterThanOrEqual(
+        1.1,
+      );
       more.toggleAttribute("data-cp-pressed", true);
-      expect(getComputedStyle(more).backgroundColor).toBe(washed);
+      expect(washLayer(more)).toBe(washIn(more, "--cp-wash-active"));
       more.disabled = true;
       more.toggleAttribute("data-cp-pressed", false);
       expect(getComputedStyle(more).backgroundColor).toBe(
         resolved("transparent", "backgroundColor"),
       );
+      expect(washLayer(more)).toBe("");
       await userEvent.unhover(more);
     }
     const bare = build(
@@ -6272,9 +6407,9 @@ describe("css/system.css lists, feeds and counts", () => {
     ).firstElementChild as HTMLElement;
     bare.style.transition = "none";
     await userEvent.hover(bare);
-    expect(getComputedStyle(bare).backgroundColor).toBe(wash);
+    expect(washLayer(bare)).toBe(washIn(bare, "--cp-wash-hover"));
     bare.toggleAttribute("data-cp-pressed", true);
-    expect(getComputedStyle(bare).backgroundColor).toBe(washed);
+    expect(washLayer(bare)).toBe(washIn(bare, "--cp-wash-active"));
     await userEvent.unhover(bare);
   });
 
@@ -6289,9 +6424,9 @@ describe("css/system.css lists, feeds and counts", () => {
         const b = box.querySelector("button") as HTMLButtonElement;
         b.style.transition = "none";
         await userEvent.hover(b);
-        const hover = getComputedStyle(b).backgroundColor;
+        const hover = washLayer(b);
         b.toggleAttribute("data-cp-pressed", true);
-        const press = getComputedStyle(b).backgroundColor;
+        const press = washLayer(b);
         await userEvent.unhover(b);
         const base = on(ground);
         expect(contrast(on(ground, hover), base), `${t} ${surface} hover`).toBeGreaterThanOrEqual(
@@ -6401,9 +6536,7 @@ describe("css/system.css lists, feeds and counts", () => {
       resolved("var(--cp-selected)", "backgroundColor"),
     );
     open.toggleAttribute("data-cp-pressed", true);
-    expect(getComputedStyle(open).backgroundColor).toBe(
-      resolved("var(--cp-wash-active)", "backgroundColor"),
-    );
+    expect(getComputedStyle(open).backgroundColor).toBe(washIn(open, "--cp-wash-active"));
     await userEvent.hover(other);
     expect(getComputedStyle(other).backgroundColor).toBe(
       resolved("var(--cp-wash-hover)", "backgroundColor"),
@@ -7300,9 +7433,7 @@ describe("css/system.css lists, feeds and counts", () => {
     }
     const toggle = el.querySelector("label") as HTMLElement;
     toggle.toggleAttribute("data-cp-pressed", true);
-    expect(getComputedStyle(toggle).backgroundColor).toBe(
-      resolved("var(--cp-wash-active)", "backgroundColor"),
-    );
+    expect(getComputedStyle(toggle).backgroundColor).toBe(washIn(toggle, "--cp-wash-active"));
     await userEvent.unhover(toggle);
   });
 

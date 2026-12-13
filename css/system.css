@@ -2323,12 +2323,11 @@
    * 1x screen (about 1.2:1 in both themes, where step 3 is 1.1). */
   --cp-fill: var(--cp-neutral-4);
   --cp-fill-hover: var(--cp-neutral-5);
-  --cp-fill-active: var(--cp-neutral-6);
-  /* A quiet control's hover and press: the ink over whatever it sits on, so
-   * the step holds on every surface, about 1.23:1 and 1.38:1 at the least
-   * (light, sunken), where a fixed grey is 1.07:1 on the sunken surface. */
-  --cp-wash-hover: color-mix(in oklch, var(--cp-ink) 10%, transparent);
-  --cp-wash-active: color-mix(in oklch, var(--cp-ink) 16%, transparent);
+  /* A control's hover and press: its own ink over whatever it paints, so the
+   * step holds on every fill and surface, where a fixed grey is 1.07:1 on
+   * the sunken surface. Unregistered, so currentcolor is the reader's. */
+  --cp-wash-hover: color-mix(in oklch, currentcolor 10%, transparent);
+  --cp-wash-active: color-mix(in oklch, currentcolor 16%, transparent);
   --cp-line: var(--cp-neutral-6);
   --cp-border: var(--cp-neutral-7);
   --cp-border-strong: var(--cp-neutral-8);
@@ -4113,14 +4112,7 @@ a.cp-wordmark {
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
-/* data-cp-pressed comes from @cplieger/ui/press, for a finger :active misses. */
-.cp-button:active:not(:disabled, [aria-disabled="true"]),
-.cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]) {
-  transform: scale(var(--cp-press-scale));
-}
-
-/* An icon-only button, named by aria-label and holding only icons, presses
- * by its fill: a scaled 18px icon is resampled and blurs on a 1x screen. */
+/* An icon-only button presses by its wash (press.css), not its scale. */
 .cp-button[aria-label]:not(:has(> :not(.cp-icon))) {
   --cp-press-scale: 1;
 }
@@ -4130,13 +4122,19 @@ a.cp-wordmark {
   color: var(--cp-tone-on);
 }
 
-/* A quiet button presses with the wash, through the icon-only press rule's
- * fill, so its press reads on any surface as its hover does. */
 .cp-button[data-variant="quiet"] {
-  --cp-fill-active: var(--cp-wash-active);
-
   background: transparent;
   color: var(--cp-ink-muted);
+}
+
+/* A pressed quiet button takes the full ink, as under a mouse; before the
+ * header rule, which keeps the bar's ink on a tie. */
+/* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- the variant, the two press sources and the two disabled forms */
+.cp-button[data-variant="quiet"]:is(:active, [data-cp-pressed]):not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  color: var(--cp-ink);
 }
 
 /* A header rule stops at a popover inside the header, which keeps its own
@@ -4154,16 +4152,11 @@ a.cp-wordmark {
 
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
-    .cp-button:hover:not(:disabled, [aria-disabled="true"]) {
-      background: var(--cp-fill-hover);
-    }
-
     .cp-button[data-variant="primary"]:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--cp-tone-10);
     }
 
     .cp-button[data-variant="quiet"]:hover:not(:disabled, [aria-disabled="true"]) {
-      background: var(--cp-wash-hover);
       color: var(--cp-ink);
     }
 
@@ -4173,20 +4166,6 @@ a.cp-wordmark {
       background: var(--cp-shell-hover);
       color: inherit;
     }
-  }
-}
-
-/* An icon-only button's press fill sits in a scope rooted where the hovers'
- * is and after them, so it ties them on specificity and on scope proximity
- * and wins by order: a press shows under a mouse as under a finger. */
-@scope (:root) {
-  .cp-button[aria-label][data-cp-pressed]:not(:has(> :not(.cp-icon))) {
-    background: var(--cp-fill-active);
-  }
-
-  /* stylelint-disable-next-line selector-max-pseudo-class -- the same fill from :active, so a page without installPress still sees the press */
-  .cp-button[aria-label]:active:not(:has(> :not(.cp-icon))) {
-    background: var(--cp-fill-active);
   }
 }
 
@@ -4214,6 +4193,43 @@ a.cp-wordmark {
   .cp-button {
     border: var(--cp-line-w) solid CanvasText;
   }
+}
+
+/* One press and one hover for every pressable control. A press scales it,
+ * and under a mouse it lays a wash of its own ink over whatever it paints,
+ * as a background layer, so the step shows on any fill and surface. A
+ * solid fill steps along its tone instead, by a background shorthand that
+ * clears the layer. */
+/* stylelint-disable-next-line selector-max-pseudo-class -- the controls, a mouse's :active and a finger's data-cp-pressed, and the two disabled forms */
+:where(.cp-button, .cp-filter-chip, button.cp-figure, a.cp-figure, .cp-share-legend a.cp-chip):is(
+    :active,
+    [data-cp-pressed]
+  ):not(:disabled, [aria-disabled="true"]) {
+  transform: scale(var(--cp-press-scale));
+}
+
+@media (any-hover: hover) {
+  @container style(--cp-pointer: fine) {
+    /* stylelint-disable-next-line selector-max-pseudo-class -- the controls and the two disabled forms */
+    :where(.cp-button, .cp-filter-chip, .cp-token > button, .cp-share-legend a.cp-chip):hover:not(
+        :disabled,
+        [aria-disabled="true"]
+      ) {
+      background-image: linear-gradient(var(--cp-wash-hover) 0 0);
+    }
+  }
+}
+
+/* An icon-only button, named by aria-label and holding only icons, presses
+ * by the deeper wash: a scaled 18px icon is resampled and blurs on a 1x
+ * screen. (0,4,0) and after the hovers, so it shows under a mouse too. */
+/* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- the name, the two press sources, the two disabled forms and the icons-only test */
+.cp-button[aria-label]:is(:active, [data-cp-pressed]):not(
+    :disabled,
+    [aria-disabled="true"],
+    :has(> :not(.cp-icon))
+  ) {
+  background-image: linear-gradient(var(--cp-wash-active) 0 0);
 }
 
 /* Fields: the boundary is the 3:1 step, so a field is findable without its
@@ -5280,14 +5296,6 @@ textarea.cp-input {
 
 .cp-token > button > .cp-icon {
   --cp-icon-size: var(--cp-icon-sm);
-}
-
-@media (any-hover: hover) {
-  @container style(--cp-pointer: fine) {
-    .cp-token > button:hover {
-      background: oklch(from var(--cp-accent-9) l c h / 18%);
-    }
-  }
 }
 
 .cp-token > button:focus-visible {
@@ -9946,7 +9954,7 @@ div.cp-list-foot {
   color: var(--cp-ink);
 }
 
-/* Under the same hover gate as button.css's hovers and after them, so
+/* Under the same hover gate as press.css's hovers and after them, so
  * the row's fill wins theirs; the press rule's scope wins over the hover. */
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
@@ -10622,16 +10630,8 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   --cp-chart-surface: var(--cp-surface-raised);
 
   border: var(--cp-line-w) solid var(--cp-tone-8);
-  background: var(--cp-surface-raised);
+  background-color: var(--cp-surface-raised);
   color: var(--cp-tone-12);
-}
-
-@media (any-hover: hover) {
-  @container style(--cp-pointer: fine) {
-    .cp-notice .cp-button:not([data-variant="primary"], :disabled, [aria-disabled="true"]):hover {
-      background: var(--cp-tone-2);
-    }
-  }
 }
 
 /* A list inside a notice, such as an error summary's links to its fields.
@@ -11976,19 +11976,6 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
-.cp-share-legend a.cp-chip:active,
-.cp-share-legend a.cp-chip[data-cp-pressed] {
-  transform: scale(var(--cp-press-scale));
-}
-
-@media (any-hover: hover) {
-  @container style(--cp-pointer: fine) {
-    .cp-share-legend a.cp-chip:hover {
-      background: var(--cp-tone-4);
-    }
-  }
-}
-
 @media (forced-colors: active) {
   .cp-share-bar > span {
     forced-color-adjust: none;
@@ -12185,12 +12172,6 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
     background-color var(--cp-dur-micro) var(--cp-ease-out),
     border-color var(--cp-dur-micro) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out);
-}
-
-/* data-cp-pressed comes from @cplieger/ui/press, for a finger :active misses. */
-:is(button, a).cp-figure:active,
-:is(button, a).cp-figure[data-cp-pressed] {
-  transform: scale(var(--cp-press-scale));
 }
 
 /* Firefox joins the words of two flex or grid boxes side by side in a name
@@ -14545,9 +14526,8 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
 
 /* A part's hover or press fill stops inside its transparent 1px border, so
  * it never paints over the shape's own anti-aliased edge, which would make
- * the hovered part's edge heavier than its neighbour's. A button's own hover
- * and press rules set the background shorthand, which resets the clip, so
- * each split rule restates it. */
+ * the hovered part's edge heavier than its neighbour's. It steps along the
+ * tone, so it drops the wash a button lays under a mouse or a press. */
 .cp-split > .cp-button {
   background-color: transparent;
   background-clip: padding-box;
@@ -14558,7 +14538,7 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
   @container style(--cp-pointer: fine) {
     .cp-split > .cp-button:hover:not(:disabled, [aria-disabled="true"], [data-cp-state]) {
       background-color: var(--cp-tone-10);
-      background-clip: padding-box;
+      background-image: none;
     }
   }
 }
@@ -14566,7 +14546,7 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
 .cp-split > .cp-button[data-cp-pressed]:not([data-cp-state]),
 .cp-split > .cp-button:active:not(:disabled, [data-cp-state]) {
   background-color: var(--cp-tone-10);
-  background-clip: padding-box;
+  background-image: none;
 }
 
 .cp-split > .cp-button:last-child {
@@ -15041,11 +15021,6 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   }
 }
 
-.cp-filter-chip:active,
-.cp-filter-chip[data-cp-pressed] {
-  transform: scale(var(--cp-press-scale));
-}
-
 /* A link is outlined on the page, with a mark after its words drawn from
  * its rel: a chevron for a page in the app, the external mark for one
  * that leaves it. The mark is never read, so a link that leaves says so
@@ -15083,7 +15058,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
  * wash and ink in place of the outline, and keeps its mark. */
 :where(a).cp-filter-chip[data-tone] {
   border-color: transparent;
-  background: var(--cp-tone-3);
+  background-color: var(--cp-tone-3);
   color: var(--cp-tone-11);
 }
 
@@ -15093,12 +15068,8 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
-    :where(a).cp-filter-chip:hover {
-      background: var(--cp-fill);
-    }
-
-    :where(a).cp-filter-chip[data-tone]:hover {
-      background: var(--cp-tone-4);
+    .cp-filter-chip[aria-pressed="true"]:hover {
+      background: var(--cp-accent-hover);
     }
 
     /* Forced colours keep a link's edge and mark in LinkText, which this

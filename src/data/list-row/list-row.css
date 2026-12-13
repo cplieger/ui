@@ -1712,7 +1712,7 @@ div.cp-list-foot {
   color: var(--cp-ink);
 }
 
-/* Under the same hover gate as button.css's hovers and after them, so
+/* Under the same hover gate as press.css's hovers and after them, so
  * the row's fill wins theirs; the press rule's scope wins over the hover. */
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {

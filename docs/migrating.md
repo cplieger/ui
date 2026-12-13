@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A control's hover and press are one wash of its own ink
+
+- **Before and now.** Each control wrote its own hover fill: a plain button stepped to `--cp-fill-hover`, a quiet one took `--cp-wash-hover`, a link pill `--cp-fill`, a toned link pill and a share bar's legend link `--cp-tone-4`, a chip's remove button an accent tint and a notice's plain button `--cp-tone-2`; an icon-only button pressed by `--cp-fill-active`, and a filter chip had no hover. Now `press.css` lays `--cp-wash-hover` over whatever a button, filter chip, link pill, chip remove or legend link paints, as a `background-image` layer, and an icon-only button presses by `--cp-wash-active` the same way. A solid fill steps along its tone instead: a primary button and a split button's parts to `--cp-tone-10`, a pressed filter chip to `--cp-accent-hover`. The two washes are now the element's own ink (`currentcolor`) at 10% and 16%, no longer always `--cp-ink`. A hover shows at once, where the fill faded in over 90ms. `--cp-fill-active` is gone.
+- **Why.** One layer draws the step for every control, so it holds on any fill or surface: a plain button's hover was 1.08:1 off its rest, a notice button's 1.01:1 in dark, and a link pill's 1.07:1 on the sunken surface.
+- **Search for.** `--cp-fill-active` in CSS and tests; app rules that set `background` on `.cp-button:hover` or `.cp-filter-chip:hover`; tests that read a hovered or pressed control's `backgroundColor`; `--cp-wash-hover` or `--cp-wash-active` read on an element whose ink is not `--cp-ink`.
+- **Write instead.** `--cp-wash-active` for a pressed fill. A hover of an app's own control: `background-image: linear-gradient(var(--cp-wash-hover) 0 0)`. A test reads `backgroundImage` for a hover or an icon-only press.
+- **Left alone.** A rule reading `--cp-fill-active` paints nothing. An app's own hover `background` shorthand on a ui control still wins, and clears the wash.
+- **Apps affected.** None known: no local clone outside ui reads `--cp-fill-active` or either wash.
+- **Check.** Under a mouse, a plain button, a filter chip and the remove button of a chip each darken a step; a notice's Retry shows its hover in both themes.
+- **Page templates.** None.
+
 ## `@cplieger/ui/disclosure` is gone: the stylesheet glides every `<details>`
 
 - **Before and now.** `enhanceDisclosure()` glided a `<details>` in script, `groupDisclosures()` regrouped sections at run time and `glideShow()` glided an element in or out. A section gliding shut carried `data-cp-closing`, and a group was kept under `data-cp-group` in place of its `name`. Now the stylesheet glides every `<details>` with no call, on the medium length and the ease-out curve, a group is the native `name`, and the table's detail row and batch bar glide by `table.css` alone. Firefox 159 opens and shuts a section at once, and WebKit 27.2 shuts one at once.

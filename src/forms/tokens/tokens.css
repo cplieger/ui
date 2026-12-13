@@ -97,14 +97,6 @@
   --cp-icon-size: var(--cp-icon-sm);
 }
 
-@media (any-hover: hover) {
-  @container style(--cp-pointer: fine) {
-    .cp-token > button:hover {
-      background: oklch(from var(--cp-accent-9) l c h / 18%);
-    }
-  }
-}
-
 .cp-token > button:focus-visible {
   outline: var(--cp-focus-w) solid var(--cp-focus-ring);
   outline-offset: 1px;

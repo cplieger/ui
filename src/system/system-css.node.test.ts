@@ -1135,6 +1135,23 @@ describe("css/system.css", () => {
     expect(off).toEqual([]);
   });
 
+  it("presses every control in one scale rule and draws one wash from the control's own ink", async () => {
+    const css = await readFile(CSS, "utf8");
+    const scales: string[] = [];
+    postcss.parse(css).walkDecls("transform", (d) => {
+      if (d.value === "scale(var(--cp-press-scale))") {
+        scales.push((d.parent as Rule).selector);
+      }
+    });
+    // A group scales as one, its parts not at all.
+    expect(scales.filter((s) => !s.includes(".cp-group"))).toHaveLength(1);
+    expect(css.match(/--cp-wash-(?:hover|active):[^;]*/g)).toEqual([
+      "--cp-wash-hover: color-mix(in oklch, currentcolor 10%, transparent)",
+      "--cp-wash-active: color-mix(in oklch, currentcolor 16%, transparent)",
+    ]);
+    expect(css).not.toContain("--cp-fill-active");
+  });
+
   it("is built from the element files the manifest lists, in its order", async () => {
     if (SYNC) {
       await writeFile(CSS, await built());

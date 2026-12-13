@@ -70,11 +70,6 @@
   }
 }
 
-.cp-filter-chip:active,
-.cp-filter-chip[data-cp-pressed] {
-  transform: scale(var(--cp-press-scale));
-}
-
 /* A link is outlined on the page, with a mark after its words drawn from
  * its rel: a chevron for a page in the app, the external mark for one
  * that leaves it. The mark is never read, so a link that leaves says so
@@ -112,7 +107,7 @@
  * wash and ink in place of the outline, and keeps its mark. */
 :where(a).cp-filter-chip[data-tone] {
   border-color: transparent;
-  background: var(--cp-tone-3);
+  background-color: var(--cp-tone-3);
   color: var(--cp-tone-11);
 }
 
@@ -122,12 +117,8 @@
 
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
-    :where(a).cp-filter-chip:hover {
-      background: var(--cp-fill);
-    }
-
-    :where(a).cp-filter-chip[data-tone]:hover {
-      background: var(--cp-tone-4);
+    .cp-filter-chip[aria-pressed="true"]:hover {
+      background: var(--cp-accent-hover);
     }
 
     /* Forced colours keep a link's edge and mark in LinkText, which this
