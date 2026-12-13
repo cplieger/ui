@@ -13762,8 +13762,8 @@ button.cp-figure[aria-expanded="true"]::after {
   margin-block: 0 var(--cp-space-1);
 }
 
-/* Opened at a point (showPopoverAt), its corner sits where the press was
- * and the script keeps it in the window. */
+/* Opened at a point (showPopoverAt), the script places it by the point,
+ * inside the part of the window in view. */
 .cp-popover[data-cp-at] {
   position-area: none;
   position-try-fallbacks: none;
