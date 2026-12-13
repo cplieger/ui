@@ -15,6 +15,13 @@
   block-size: 1.75rem;
 }
 
+/* data-size="ui": a loader at a control's glyph size, such as in a field's
+ * glass place or a toast's lead. The shape is set after the trio's. */
+.cp-loader[data-size="ui"] {
+  inline-size: var(--cp-icon-ui);
+  block-size: var(--cp-icon-ui);
+}
+
 /* Every change runs on the compositor: the span turns, and the shapes and
  * colours are layers cross-faded by opacity. A circle fits inside the
  * rounded square, so a square fading over a circle reads as its corners
@@ -167,6 +174,10 @@
   block-size: auto;
 }
 
+.cp-loader[data-size="ui"] {
+  --cp-loader-shape: 0.875rem;
+}
+
 .cp-loader > span {
   --cp-loader-from: var(--cp-harmony-2);
   --cp-loader-to: var(--cp-loader-from);
@@ -287,18 +298,11 @@
 
 /* It still reads as busy under reduced motion, so the whole loader pulses
  * instead, its layers still: twice, 4 s, resting at full opacity, as every
- * motion stops within 5 seconds. */
-@keyframes cp-loader-pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-/* The layer rules above reach 0,2,1; :is() over both forms matches it, so
- * these later rules win. */
+ * motion stops within 5 seconds. The layer rules above reach 0,2,1; :is()
+ * over both forms matches it, so these later rules win. */
 @media (prefers-reduced-motion: reduce) {
   .cp-loader {
-    animation: cp-loader-pulse 2s ease-in-out 2;
+    animation: cp-busy-pulse 2s ease-in-out 2;
   }
 
   :is(.cp-loader:not([data-variant]), .cp-loader[data-variant]) > span,

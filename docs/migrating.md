@@ -17,6 +17,17 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** Choose a file in a file field: its size reads "KiB" or "MiB" with one decimal.
 - **Page templates.** None.
 
+## A loader in a field takes `data-size="ui"`
+
+- **Before and now.** A `.cp-loader` placed first in a `.cp-tokens` was shrunk to the glass's 18px by the field, and a busy toast's loader to 20px by the toast; one placed in a `.cp-search` kept its full 28px over the 18px glass. Now `data-size="ui"` on the loader sets it at a control's glyph size, 18px with a 14px shape, every layer included; the fields only place it, and a toast writes it on its own busy loader, which is now 18px like the toast's glyph.
+- **Why.** One rule sizes the loader, so every place that holds one draws it the same, the trio and a random loader's layers too, which the token field's rule missed.
+- **Search for.** `cp-loader` in HTML, TypeScript, JavaScript, tests and the Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) inside a `.cp-tokens` or `.cp-search`; `cp-loader-pulse` and `cp-load-pulse` in tests.
+- **Write instead.** `<span class="cp-loader" data-size="ui" aria-hidden="true"><span></span></span>` in the field's glass place. A test that reads the reduced-motion pulse by name reads `cp-busy-pulse`, the one keyframe the loader and a refreshing region's line now play.
+- **Left alone.** A loader in a token field without the attribute is 28px and pushes the words 10px; in a search field it overlaps the field's start.
+- **Apps affected.** None known: no local clone outside ui writes `cp-loader`.
+- **Check.** Type in a token field that loads results: the loader sits where the glass was, the same size, and the words do not move.
+- **Page templates.** None.
+
 ## A confirmation's icon is red only when its question is dangerous
 
 ### A confirmation's icon takes the dialog's `data-tone`

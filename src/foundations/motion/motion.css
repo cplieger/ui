@@ -127,6 +127,14 @@
   }
 }
 
+/* A busy indicator's beat under reduced motion, in place of its turn or
+ * run: the loader and a refreshing region's line dim and come back. */
+@keyframes cp-busy-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 /* A row the person adds, such as a rule or a pair of fields, fades in and
  * settles 4px; nothing bounces. */
 @keyframes cp-row-in {

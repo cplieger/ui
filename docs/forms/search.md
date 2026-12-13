@@ -21,5 +21,5 @@ enhanceSearch(search, { signal: page.signal });
 - The field keeps 10em of room for typed text beside its glass and clear button, or the whole row when the row is narrower, so in a row that wraps what is typed stays in view and what follows the field wraps under it.
 - The clear button is a field's end button, the size and place of Show on a password in a `.cp-input-wrap`. It rings at no offset, inside the field's border, so no part of its ring lies over the border. Under a finger its target reaches 44px.
 - A press of the clear button empties the field, fires `input` on it as typing would, and gives focus back to it.
-- A `.cp-loader` or `.cp-inline-load` placed in the `.cp-search` stands in for the glass while results load.
+- A `.cp-loader` with `data-size="ui"`, or a `.cp-inline-load` holding one, placed in the `.cp-search` stands in for the glass while results load, at its size.
 - `signal` removes the listener.

@@ -342,8 +342,10 @@ export function toast(options: ToastOptions): ToastHandle {
     lead.classList.toggle("cp-icon", o.busy !== true);
     if (o.busy === true) {
       delete lead.dataset["cpIcon"];
+      lead.dataset["size"] = "ui";
     } else {
       lead.dataset["cpIcon"] = LEAD[kind];
+      delete lead.dataset["size"];
     }
     if (title.textContent !== o.title) {
       title.textContent = o.title;

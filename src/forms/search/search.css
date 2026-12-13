@@ -60,7 +60,8 @@
   }
 }
 
-/* A loader stands in for the glass while results load. */
+/* A loader at data-size="ui" stands in for the glass while results load,
+ * in its place. */
 .cp-search:has(> .cp-inline-load, > .cp-loader)::before {
   display: none;
 }

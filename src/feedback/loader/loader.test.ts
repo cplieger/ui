@@ -164,7 +164,7 @@ describe("enhanceLoader", () => {
       enhanceLoader(el);
       await new Promise((r) => setTimeout(r, 200));
       expect(scripted(el)).toEqual([]);
-      expect(getComputedStyle(el).animationName).toBe("cp-loader-pulse");
+      expect(getComputedStyle(el).animationName).toBe("cp-busy-pulse");
     },
   );
 

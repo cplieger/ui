@@ -2482,7 +2482,7 @@ describe("css/system.css", () => {
     theme("light");
     const el = build(
       '<div class="cp-tokens"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span><input aria-label="Glass"></div>' +
-        '<div class="cp-tokens"><span class="cp-loader" aria-hidden="true"><span></span></span><input aria-label="Loader"></div>',
+        '<div class="cp-tokens"><span class="cp-loader" data-size="ui" aria-hidden="true"><span></span></span><input aria-label="Loader"></div>',
     );
     const [glass, loading] = [...el.querySelectorAll(".cp-tokens")];
     const loader = loading?.querySelector(".cp-loader")?.getBoundingClientRect();
@@ -2495,6 +2495,38 @@ describe("css/system.css", () => {
       (box?.getBoundingClientRect().left ?? 0);
     expect(left(loading)).toBeCloseTo(left(glass), 1);
     expect(loading?.getBoundingClientRect().height).toBe(glass?.getBoundingClientRect().height);
+  });
+
+  it("sizes a data-size=ui loader to a control's glyph, every layer, alone, as a trio and over a search field's glass", () => {
+    theme("light");
+    const el = build(
+      '<span class="cp-loader" data-size="ui" aria-hidden="true"><span></span></span>' +
+        '<span class="cp-loader" data-size="ui" data-variant="trio" role="progressbar" aria-label="Loading"><span></span><span></span><span></span></span>' +
+        '<div class="cp-search"><input class="cp-input" type="search" placeholder="Search" aria-label="Glass"></div>' +
+        '<div class="cp-search"><span class="cp-loader" data-size="ui" aria-hidden="true"><span></span></span><input class="cp-input" type="search" placeholder="Search" aria-label="Loading"></div>',
+    );
+    const [alone, trio] = [...el.querySelectorAll<HTMLElement>(":scope > .cp-loader")];
+    const size = (n: Element | null | undefined, pseudo?: string): number[] => {
+      const s = getComputedStyle(n as Element, pseudo);
+      return [parseFloat(s.inlineSize), parseFloat(s.blockSize)];
+    };
+    expect(size(alone)).toEqual([18, 18]);
+    expect(size(alone?.firstElementChild)).toEqual([14, 14]);
+    expect(size(alone, "::before")).toEqual([14, 14]);
+    expect(size(alone, "::after")).toEqual([14, 14]);
+    for (const shape of trio?.children ?? []) {
+      expect(size(shape)).toEqual([14, 14]);
+    }
+    const [plain, loading] = [...el.querySelectorAll(".cp-search")];
+    const glass = getComputedStyle(plain as Element, "::before");
+    const box = (loading as Element).getBoundingClientRect();
+    const loader = (loading?.querySelector(".cp-loader") as Element).getBoundingClientRect();
+    expect([loader.width, loader.height]).toEqual([
+      parseFloat(glass.inlineSize),
+      parseFloat(glass.blockSize),
+    ]);
+    expect(loader.left - box.left).toBeCloseTo(parseFloat(glass.insetInlineStart), 1);
+    expect(loader.top + loader.height / 2).toBeCloseTo(box.top + box.height / 2, 1);
   });
 
   it("ends a palette's action with its keys as muted words, and fills the active action", () => {
@@ -5782,10 +5814,10 @@ describe("css/system.css feedback and steps", () => {
       '<span class="cp-loader" aria-hidden="true"><span></span></span><span class="cp-loader" data-variant="trio"><span></span><span></span><span></span></span>',
     );
     for (const loader of el.querySelectorAll<HTMLElement>(".cp-loader")) {
-      expect(getComputedStyle(loader).animationName).toBe("cp-loader-pulse");
+      expect(getComputedStyle(loader).animationName).toBe("cp-busy-pulse");
       expect(
         loader.getAnimations({ subtree: true }).map((a) => (a as CSSAnimation).animationName),
-      ).toEqual(["cp-loader-pulse"]);
+      ).toEqual(["cp-busy-pulse"]);
     }
   });
 
@@ -5800,7 +5832,7 @@ describe("css/system.css feedback and steps", () => {
         .getAnimations({ subtree: true })
         .filter(
           (a): a is CSSAnimation =>
-            a instanceof CSSAnimation && /^cp-load(er)?-pulse$/.test(a.animationName),
+            a instanceof CSSAnimation && a.animationName === "cp-busy-pulse",
         );
       return pulses.map((a) => {
         const timing = a.effect?.getComputedTiming();
@@ -5823,9 +5855,9 @@ describe("css/system.css feedback and steps", () => {
       });
     });
     expect(ends).toEqual([
-      [{ name: "cp-loader-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
-      [{ name: "cp-loader-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
-      [{ name: "cp-load-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
+      [{ name: "cp-busy-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
+      [{ name: "cp-busy-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
+      [{ name: "cp-busy-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
     ]);
   });
 
@@ -5912,7 +5944,7 @@ describe("css/system.css feedback and steps", () => {
     walk((sheet.sheet as CSSStyleSheet).cssRules);
     const walked = new Set(uses.flat().filter((word) => keyframes.has(word)));
     expect([...walked]).toEqual(
-      expect.arrayContaining(["cp-twirl-loop", "cp-twirl-quarter", "cp-loader-pulse"]),
+      expect.arrayContaining(["cp-twirl-loop", "cp-twirl-quarter", "cp-busy-pulse"]),
     );
     const painted: string[] = [];
     for (const name of walked) {
