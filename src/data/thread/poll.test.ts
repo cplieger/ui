@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { reported } from "../../feedback/test-helpers/reported.js";
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { loadPolls } from "./test-helpers/polls.js";
 import { enhancePollChips, pollTally, type ThreadPoll } from "./thread.js";
@@ -120,15 +121,18 @@ describe("pollTally", () => {
     expect(rows(table)[0]?.querySelector(".cp-state")?.textContent).toBe("Gagné");
   });
 
-  it("keeps an option's key when the app's option words throw", () => {
+  it("keeps an option's key when the app's option words throw, and reports each throw", () => {
+    const errors = reported();
+    const thrown = new Error("no label");
     const table = pollTally(open, {
       name: question,
       option: () => {
-        throw new Error("no label");
+        throw thrown;
       },
       signal: life.signal,
     });
     expect(rows(table).map(option)).toEqual(["newest", "oldest", "either"]);
+    expect(errors).toEqual([thrown, thrown, thrown]);
   });
 
   it("throws for a poll the server could not have sent", () => {

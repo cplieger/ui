@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { rollText } from "../../core/roll/roll.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { reported } from "../../feedback/test-helpers/reported.js";
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { enhanceRootRow, eventRow, rootView, type RootViewOptions } from "./thread.js";
 
@@ -191,9 +192,11 @@ describe("rootView", () => {
     expect(rollText(foot(v.list)?.querySelector(".cp-roll") as HTMLElement)).toBe("Retry");
   });
 
-  it("falls back to its own words when the app's throw", async () => {
+  it("falls back to its own words when the app's throw, and reports each throw", async () => {
+    const errors = reported();
+    const thrown = new Error("no words");
     const broken = () => {
-      throw new Error("no words");
+      throw thrown;
     };
     const { view: v } = view("post", {
       words: { commentsList: broken, olderCount: broken, olderFailed: broken },
@@ -201,6 +204,8 @@ describe("rootView", () => {
     expect(v.list.getAttribute("aria-label")).toBe("Comments on Feed scroll");
     foot(v.list)?.click();
     await expect.poll(polite).toBe("1 older comment");
+    expect(errors.length, "the list name's and the count's throws").toBeGreaterThanOrEqual(2);
+    expect(errors.every((e) => e === thrown)).toBe(true);
   });
 
   it("writes the app's words", () => {

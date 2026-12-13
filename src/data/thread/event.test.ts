@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { cdp, server } from "vitest/browser";
 
 import { dateWords } from "../../core/format/intl.js";
+import { reported } from "../../feedback/test-helpers/reported.js";
 import { build, q, useSystemSheet } from "../../system/test-helpers/css.js";
 import { eventRow, type EventWord, type EventWords, type ThreadEvent } from "./thread.js";
 
@@ -133,15 +134,7 @@ describe("eventRow", () => {
 
   it("says the default words when the app's words throw, and reports the throw", () => {
     const thrown = new Error("no words");
-    const reported: unknown[] = [];
-    const caught = (e: ErrorEvent): void => {
-      e.preventDefault();
-      reported.push(e.error);
-    };
-    window.addEventListener("error", caught);
-    onTestFinished(() => {
-      window.removeEventListener("error", caught);
-    });
+    const errors = reported();
     const li = eventRow({ code: "boom", at: Date.now() } as ThreadEvent, {
       events: {
         boom: {
@@ -152,7 +145,7 @@ describe("eventRow", () => {
         },
       },
     });
-    expect(reported).toEqual([thrown]);
+    expect(errors).toEqual([thrown]);
     expect(state(li).textContent).toBe("Updated");
     expect(state(li).dataset["tone"]).toBe("danger");
   });

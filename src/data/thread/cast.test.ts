@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { rollText } from "../../core/roll/roll.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { reported } from "../../feedback/test-helpers/reported.js";
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { loadPolls } from "./test-helpers/polls.js";
 import { enhancePollCast, type Ballot, type ThreadPoll } from "./thread.js";
@@ -247,14 +248,16 @@ describe("enhancePollCast", () => {
     expect(c.ballots).toHaveLength(2);
   });
 
-  it("says the default when the app's failure words throw", async () => {
+  it("says the default when the app's failure words throw, and reports the throw", async () => {
+    const errors = reported();
+    const thrown = new Error("no words");
     const f = form();
     const c = pending();
     enhancePollCast(f, fresh, {
       cast: c.run,
       words: {
         castFailed: () => {
-          throw new Error("no words");
+          throw thrown;
         },
       },
       signal: life.signal,
@@ -265,6 +268,7 @@ describe("enhancePollCast", () => {
     c.fail(new Error("offline"));
     await wait(100);
     expect(notice(f).textContent).toBe("Could not cast your ballot. Try again.");
+    expect(errors).toEqual([thrown]);
   });
 
   it("writes the app's words and option words", () => {
