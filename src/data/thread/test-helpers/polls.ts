@@ -1,6 +1,7 @@
 /**
  * The gallery's polls, from its copy of the server's wire shapes, mapped
- * onto the thread parts' poll as an app maps them.
+ * onto the thread parts' poll as an app maps them, their times moved as
+ * the gallery moves them, so the fixture's anchor is now.
  * @module
  */
 
@@ -29,7 +30,7 @@ export interface Polls {
   readonly tied: ThreadPoll;
 }
 
-const toPoll = (p: WirePoll): ThreadPoll => ({
+const toPoll = (p: WirePoll, shift: number): ThreadPoll => ({
   options: p.options,
   state: p.state,
   ...(p.result === undefined ? {} : { result: p.result }),
@@ -38,7 +39,9 @@ const toPoll = (p: WirePoll): ThreadPoll => ({
     : {
         mine: {
           choice: p.mine.choice,
-          ...(p.mine.replace_by === undefined ? {} : { replaceBy: Date.parse(p.mine.replace_by) }),
+          ...(p.mine.replace_by === undefined
+            ? {}
+            : { replaceBy: Date.parse(p.mine.replace_by) + shift }),
         },
       }),
 });
@@ -47,12 +50,14 @@ export async function loadPolls(): Promise<Polls> {
   const data = (await (
     await fetch(new URL("../../../../gallery/data/thread.json", import.meta.url))
   ).json()) as {
+    anchor: string;
     poll: {
       root: { message: WireRoot & { poll: { mine: { ref: { id: number } } } } };
       items: { ref: { id: number }; body?: string }[];
     };
     closedPolls: WireRoot[];
   };
+  const shift = Date.now() - Date.parse(data.anchor);
   const root = data.poll.root.message;
   const [first, second] = data.closedPolls;
   const mine = data.poll.items.find((i) => i.ref.id === root.poll.mine.ref.id);
@@ -61,9 +66,9 @@ export async function loadPolls(): Promise<Polls> {
   }
   return {
     question: root.subject,
-    open: toPoll(root.poll),
+    open: toPoll(root.poll, shift),
     body: mine.body,
-    won: toPoll(first.poll),
-    tied: toPoll(second.poll),
+    won: toPoll(first.poll, shift),
+    tied: toPoll(second.poll, shift),
   };
 }

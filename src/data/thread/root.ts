@@ -9,12 +9,11 @@
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { instances, until } from "../../core/lifetime/lifetime.js";
-import { safely } from "../../core/safely/safely.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { focusOn, rowOf } from "../list-row/row.js";
 import { endOf } from "./end.js";
-import { followFailed, wordsOf, type ThreadWords } from "./words.js";
+import { wordsOf, type ThreadWords, type Words } from "./words.js";
 
 /** What the row shows of its root, as the server's latest read gives it. */
 export interface RootState {
@@ -41,14 +40,14 @@ export interface RootOptions {
 
 const record = instances();
 
-function followingWord(w: Required<ThreadWords>): HTMLSpanElement {
+function followingWord(w: Words): HTMLSpanElement {
   const word = document.createElement("span");
   word.dataset["part"] = "following";
   word.textContent = w.following;
   return word;
 }
 
-function commentsCount(state: RootState, w: Required<ThreadWords>): HTMLElement {
+function commentsCount(state: RootState, w: Words): HTMLElement {
   if (state.href === undefined) {
     const count = document.createElement("span");
     count.className = "cp-meta";
@@ -69,7 +68,7 @@ function commentsCount(state: RootState, w: Required<ThreadWords>): HTMLElement 
 
 function followButton(
   name: string,
-  w: Required<ThreadWords>,
+  w: Words,
   follow: (signal: AbortSignal) => Promise<boolean>,
   life: AbortSignal,
 ): HTMLButtonElement {
@@ -89,7 +88,7 @@ function followButton(
   button.append(glyph("spinner-arc", "busy"), roll, of);
   const cycle = enhanceConfirm(button, { busy: w.followBusy, done: false, signal: life });
   const failed = (reason: unknown): void => {
-    announce(followFailed(w.followFailed, reason, name));
+    announce(w.followFailed(reason, name));
   };
   button.addEventListener(
     "click",
@@ -120,12 +119,7 @@ function followButton(
             if (focused) {
               focusOn(word);
             } else {
-              announce(
-                safely(
-                  () => w.followed(name),
-                  () => w.following,
-                ),
-              );
+              announce(w.followed(name));
             }
           },
           () => undefined,

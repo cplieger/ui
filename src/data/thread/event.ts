@@ -7,7 +7,7 @@
  */
 
 import { safely } from "../../core/safely/safely.js";
-import { glyph, toneGlyph, type Tone } from "../../foundations/icons/glyph.js";
+import { glyph, isTone, toneGlyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 import { enhanceRelativeTime } from "../relative-time/relative-time.js";
 import { wordsOf, type ThreadWords } from "./words.js";
@@ -44,13 +44,12 @@ export interface EventRowOptions<E extends ThreadEvent> {
   readonly signal?: AbortSignal;
 }
 
-const TONES: ReadonlySet<string> = new Set<Tone>(["neutral", "success", "warning", "danger"]);
-
 /**
  * Builds `li > .cp-list-row[data-variant="event"]` for `event`: a
- * `.cp-state` in its code's tone and words, the actor's name, and a
- * `<time>` kept current in the row's end. A code the table lacks, or whose
- * words throw, reads as `words.otherEvent`, neutral.
+ * `.cp-state` in its code's tone and words, `words.eventBy` with the
+ * actor's name, and a `<time>` kept current in the row's end. A code the
+ * table lacks reads as `words.otherEvent`, neutral; words that throw read
+ * as `words.otherEvent` in the code's own tone.
  * @throws {TypeError} for a time that is not a date, or a tone of the app's
  * own with no icon.
  */
@@ -74,7 +73,7 @@ export function eventRow<E extends ThreadEvent>(
     tone: "neutral",
     words: w.otherEvent,
   };
-  const icon = entry.icon ?? (TONES.has(entry.tone) ? toneGlyph(entry.tone as Tone) : undefined);
+  const icon = entry.icon ?? (isTone(entry.tone) ? toneGlyph(entry.tone) : undefined);
   if (icon === undefined) {
     throw new TypeError(`thread: the tone "${entry.tone}" needs an icon`);
   }
@@ -94,10 +93,17 @@ export function eventRow<E extends ThreadEvent>(
   const line = document.createElement("p");
   line.append(state);
   if (event.actor !== undefined) {
-    const actor = document.createElement("bdi");
-    actor.dataset["part"] = "actor";
-    actor.textContent = event.actor;
-    line.append(" ", actor);
+    const by = w.eventBy(event.actor);
+    // The last match, since the words before a name may hold it, as "by" holds "b".
+    const at = by.lastIndexOf(event.actor);
+    if (at < 0) {
+      line.append(" ", by);
+    } else {
+      const actor = document.createElement("bdi");
+      actor.dataset["part"] = "actor";
+      actor.textContent = event.actor;
+      line.append(" ", by.slice(0, at), actor, by.slice(at + event.actor.length));
+    }
   }
   const stack = document.createElement("div");
   stack.className = "cp-cell-stack";

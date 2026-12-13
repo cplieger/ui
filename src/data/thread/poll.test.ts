@@ -121,6 +121,22 @@ describe("pollTally", () => {
     expect(rows(table)[0]?.querySelector(".cp-state")?.textContent).toBe("Gagné");
   });
 
+  it("names the tally in the default words when the app's throw, and reports the throw", () => {
+    const errors = reported();
+    const thrown = new Error("no words");
+    const table = pollTally(open, {
+      name: question,
+      words: {
+        tally: () => {
+          throw thrown;
+        },
+      },
+      signal: life.signal,
+    });
+    expect(table.getAttribute("aria-label")).toBe(`Ballots on ${question}`);
+    expect(errors).toEqual([thrown]);
+  });
+
   it("keeps an option's key when the app's option words throw, and reports each throw", () => {
     const errors = reported();
     const thrown = new Error("no label");

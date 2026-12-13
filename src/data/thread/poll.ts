@@ -33,7 +33,7 @@ export interface PollBallot {
   readonly choice: string;
   /** Its reason, which the cast form opens holding. */
   readonly body?: string;
-  /** Present while the server still takes a replace. */
+  /** When the server stops taking a replace, given while it takes one. */
   readonly replaceBy?: Date | number;
 }
 

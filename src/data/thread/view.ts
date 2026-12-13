@@ -7,10 +7,9 @@
  */
 
 import { instances } from "../../core/lifetime/lifetime.js";
-import { safely } from "../../core/safely/safely.js";
 import { enhanceHeldList, type HeldList } from "../held-list/held-list.js";
 import { enhanceLoadMore, type LoadMorePage } from "../load-more/load-more.js";
-import { DEFAULTS, OLDER_FAILED, wordsOf, type ThreadWords } from "./words.js";
+import { wordsOf, type ThreadWords } from "./words.js";
 
 export interface RootViewOptions {
   /** What the root is, as its row names it, in the lists' names. */
@@ -43,9 +42,6 @@ export interface RootView {
 
 const record = instances();
 
-/** An app's words, or `fallback` when they throw. */
-const said = (words: () => string, fallback: string): string => safely(words, () => fallback);
-
 function cards(label: string): HTMLOListElement {
   const list = document.createElement("ol");
   list.className = "cp-list";
@@ -75,7 +71,7 @@ export function rootView(el: Element, options: RootViewOptions): RootView {
     throw new TypeError("thread: a comment is no li");
   }
   const w = wordsOf(options.words);
-  const list = cards(said(() => w.commentsList(name), DEFAULTS.commentsList(name)));
+  const list = cards(w.commentsList(name));
   const signal = record.replace(el, options.signal);
   if (signal === null) {
     return { list, held: enhanceHeldList(list, { signal: AbortSignal.abort() }) };
@@ -97,23 +93,16 @@ export function rootView(el: Element, options: RootViewOptions): RootView {
   }
   el.replaceChildren(own, composer, list);
   if (button !== undefined && older !== undefined) {
-    const { olderFailed } = w;
     enhanceLoadMore(button, {
       load: older,
-      words: {
-        count: (n) => said(() => w.olderCount(n), DEFAULTS.olderCount(n)),
-        failed: (reason) =>
-          typeof olderFailed === "string"
-            ? olderFailed
-            : said(() => olderFailed(reason), OLDER_FAILED),
-      },
+      words: { count: w.olderCount, failed: w.olderFailed },
       signal,
     });
   }
   const held = enhanceHeldList(list, {
     edge: "start",
     arrive: "insert",
-    words: { count: (n) => said(() => w.newComments(n), DEFAULTS.newComments(n)) },
+    words: { count: w.newComments },
     signal,
   });
   return { list, held };

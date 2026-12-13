@@ -112,7 +112,44 @@ describe("eventRow", () => {
     const given = wire.find((w) => w.status === "given");
     const li = eventRow(toEvent(given as Wire), { events: words });
     expect(state(li).textContent).toBe("Given to codex");
-    expect(li.textContent).toContain("kiro");
+    expect(q(li, ".cp-cell-stack > p").textContent).toBe("Given to codex by kiro");
+  });
+
+  it("names the actor in the app's eventBy words, the name isolated where they hold it", () => {
+    const given = toEvent(wire.find((w) => w.status === "given") as Wire);
+    const li = eventRow(given, {
+      events: words,
+      words: { eventBy: (name) => `par ${name}, en direct` },
+    });
+    expect(q(li, ".cp-cell-stack > p").textContent).toBe("Given to codex par kiro, en direct");
+    expect(q(li, '[data-part="actor"]').textContent).toBe("kiro");
+    const short = eventRow({ code: "done", at: 0, actor: "b" }, { events: words });
+    expect(q(short, '[data-part="actor"]').previousSibling?.textContent).toBe("by ");
+    const unnamed = eventRow(
+      { code: "done", at: 0, actor: "kiro" },
+      { events: words, words: { eventBy: () => "by a teammate" } },
+    );
+    expect(unnamed.querySelector('[data-part="actor"]')).toBeNull();
+    expect(q(unnamed, ".cp-cell-stack > p").textContent).toBe("Done by a teammate");
+  });
+
+  it("names the actor in the default words when the app's eventBy throws, and reports the throw", () => {
+    const errors = reported();
+    const thrown = new Error("no words");
+    const li = eventRow(
+      { code: "done", at: 0, actor: "kiro" },
+      {
+        events: words,
+        words: {
+          eventBy: () => {
+            throw thrown;
+          },
+        },
+      },
+    );
+    expect(q(li, ".cp-cell-stack > p").textContent).toBe("Done by kiro");
+    expect(q(li, '[data-part="actor"]').textContent).toBe("kiro");
+    expect(errors).toEqual([thrown]);
   });
 
   it("says a code the table lacks in the default words, neutral", () => {

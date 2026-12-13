@@ -8,14 +8,20 @@
  */
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
-import { instances, until } from "../../core/lifetime/lifetime.js";
+import { instances, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { reportErrors, type ReportedError } from "../../forms/form/form.js";
 import { enhanceTextarea } from "../../forms/textarea/textarea.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { focusOn } from "../list-row/row.js";
-import { checkPoll, optionWords, type OptionWords, type ThreadPoll } from "./poll.js";
-import { castFailed, wordsOf, type ThreadWords } from "./words.js";
+import {
+  checkPoll,
+  optionWords,
+  type OptionWords,
+  type PollBallot,
+  type ThreadPoll,
+} from "./poll.js";
+import { wordsOf, type ThreadWords, type Words } from "./words.js";
 
 /** What a cast sends. */
 export interface Ballot {
@@ -42,6 +48,13 @@ export interface PollCastOptions {
 const record = instances();
 let seq = 0;
 
+// The longest delay setTimeout keeps; a longer one fires at once.
+const MAX_DELAY = 2 ** 31 - 1;
+
+/** When `mine` stops taking a replace, in ms, or undefined for never. */
+const deadline = (mine: PollBallot | undefined): number | undefined =>
+  mine?.replaceBy === undefined ? undefined : new Date(mine.replaceBy).getTime();
+
 function danger(): HTMLDivElement {
   const notice = document.createElement("div");
   notice.className = "cp-notice";
@@ -53,7 +66,7 @@ function danger(): HTMLDivElement {
   return notice;
 }
 
-function castIn(form: HTMLFormElement, w: Required<ThreadWords>): HTMLParagraphElement {
+function castIn(form: HTMLFormElement, w: Words): HTMLParagraphElement {
   const line = document.createElement("p");
   line.dataset["part"] = "cast";
   line.textContent = w.castIn;
@@ -67,12 +80,12 @@ function castIn(form: HTMLFormElement, w: Required<ThreadWords>): HTMLParagraphE
  * in: a hidden notice and summary, a `fieldset.cp-choices` of `.cp-radio`
  * rows in declared order, a `textarea.cp-input` for the reason, with its
  * `.cp-textarea-count` given a `max`, and one primary submit button. The
- * form opens holding the reader's ballot. Once their ballot can no longer
- * be replaced it holds only `words.castIn`, and for a closed poll nothing,
- * hidden. A send with no choice, or a reason past `max`, shows its error
- * and casts nothing; one that fails, or whose re-read lacks the ballot,
- * shows `words.castFailed` in the notice. A second call rewrites the form
- * and ends the first's wiring.
+ * form opens holding the reader's ballot, to replace while its `replaceBy`
+ * is ahead; once it is not, after any cast under way settles, the form
+ * holds only `words.castIn`, and for a closed poll nothing, hidden. A send
+ * with no choice, or a reason past `max`, casts nothing; one that fails,
+ * or whose re-read lacks the ballot, shows `words.castFailed`. A second
+ * call rewrites the form and ends the first's wiring.
  * @throws {TypeError} for an element that is not a form, or a TypeError or
  * RangeError for a poll `checkPoll` refuses, before any write.
  */
@@ -96,7 +109,10 @@ export function enhancePollCast(
     form.replaceChildren();
     return;
   }
-  if (mine !== undefined && mine.replaceBy === undefined) {
+  // The replace window's end, for the ballot the form holds.
+  let by = deadline(mine);
+  const ahead = (): boolean => by !== undefined && by > Date.now();
+  if (mine !== undefined && !ahead()) {
     castIn(form, w);
     return;
   }
@@ -169,18 +185,12 @@ export function enhancePollCast(
   const report = (errors: readonly ReportedError[]): void => {
     reportErrors(form, errors, { summary, notice, heading: w.castFix });
   };
-  const landed = (next: ThreadPoll): void => {
-    if (next.state === "open" && next.mine?.replaceBy !== undefined) {
-      replace = true;
-      for (const radio of radios) {
-        radio.defaultChecked = radio.value === next.mine.choice;
-        radio.checked = radio.defaultChecked;
-      }
-      area.defaultValue = area.value;
-      cycle.setRest(w.replace);
-      announce(w.castIn);
-      return;
-    }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Set from the cast's start to its settling, which closes the form
+  // itself when the window passed meanwhile.
+  let casting = false;
+  const close = (): void => {
+    clearTimeout(timer);
     const focused = form.contains(document.activeElement);
     const line = castIn(form, w);
     if (focused) {
@@ -189,14 +199,47 @@ export function enhancePollCast(
       announce(w.castIn);
     }
   };
-  let busy = false;
+  const arm = (): void => {
+    clearTimeout(timer);
+    if (by !== undefined && by - Date.now() <= MAX_DELAY) {
+      timer = setTimeout(() => {
+        if (!casting) {
+          close();
+        }
+      }, by - Date.now());
+    }
+  };
+  arm();
+  whenAborted(life, () => {
+    clearTimeout(timer);
+  });
+  const landed = (next: ThreadPoll): void => {
+    by = deadline(next.mine);
+    if (next.state === "open" && next.mine !== undefined && ahead()) {
+      replace = true;
+      for (const radio of radios) {
+        radio.defaultChecked = radio.value === next.mine.choice;
+        radio.checked = radio.defaultChecked;
+      }
+      area.defaultValue = area.value;
+      cycle.setRest(w.replace);
+      announce(w.castIn);
+      arm();
+      return;
+    }
+    close();
+  };
+  const failed = (reason: unknown): void => {
+    if (by !== undefined && !ahead()) {
+      close();
+    } else {
+      report([{ message: w.castFailed(reason) }]);
+    }
+  };
   form.addEventListener(
     "submit",
     (e) => {
       e.preventDefault();
-      if (busy) {
-        return;
-      }
       const chosen = radios.find((r) => r.checked);
       const errors: ReportedError[] = [];
       const [first] = radios;
@@ -212,9 +255,9 @@ export function enhancePollCast(
       }
       const ballot: Ballot = { choice: chosen.value, body: area.value, replace };
       let next: ThreadPoll | undefined;
-      busy = true;
       void cycle
         .run(async () => {
+          casting = true;
           next = checkPoll(await options.cast(ballot, life));
         })
         .then(
@@ -222,21 +265,20 @@ export function enhancePollCast(
             if (!ran || life.aborted || next === undefined) {
               return;
             }
+            casting = false;
             if (next.mine?.choice === ballot.choice) {
               landed(next);
             } else {
-              report([{ message: castFailed(w.castFailed, undefined) }]);
+              failed(undefined);
             }
           },
           (err: unknown) => {
+            casting = false;
             if (!life.aborted) {
-              report([{ message: castFailed(w.castFailed, err) }]);
+              failed(err);
             }
           },
-        )
-        .finally(() => {
-          busy = false;
-        });
+        );
     },
     until(life),
   );

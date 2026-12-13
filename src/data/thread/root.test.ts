@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import { rollText } from "../../core/roll/roll.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { reported } from "../../feedback/test-helpers/reported.js";
 import { enhanceRootRow, type RootState } from "./thread.js";
 
 interface Root {
@@ -262,6 +263,30 @@ describe("enhanceRootRow", () => {
       signal: life.signal,
     });
     expect(followingWord(row)?.textContent).toBe("Suivi");
+  });
+
+  it("writes the default count and name, and a live Follow, when the app's words throw, and reports each throw", () => {
+    const errors = reported();
+    const thrown = new Error("no words");
+    const row = rootRow();
+    const f = pending();
+    enhanceRootRow(row, state(post), {
+      follow: f.run,
+      words: {
+        comments: () => {
+          throw thrown;
+        },
+        commentsOn: () => {
+          throw thrown;
+        },
+      },
+      signal: life.signal,
+    });
+    expect(link(row)?.textContent).toBe("5 comments");
+    expect(link(row)?.getAttribute("aria-label")).toBe("5 comments on Feed scroll");
+    expect(errors).toEqual([thrown, thrown]);
+    follow(row)?.click();
+    expect(f.calls).toBe(1);
   });
 
   it("rewrites its own parts on a second call, as a re-read brings", () => {

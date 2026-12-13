@@ -179,7 +179,7 @@ describe("enhancePollCast", () => {
     button(f).click();
     await wait(50);
     expect(c.ballots).toHaveLength(1);
-    c.answer(committed("oldest", Date.parse("2026-12-12T17:00:00Z")));
+    c.answer(committed("oldest", Date.now() + 3_600_000));
     await wait(450);
     expect(button(f).hasAttribute("aria-busy")).toBe(false);
     expect(words(f)).toBe("Replace your ballot");
@@ -269,6 +269,80 @@ describe("enhancePollCast", () => {
     await wait(100);
     expect(notice(f).textContent).toBe("Could not cast your ballot. Try again.");
     expect(errors).toEqual([thrown]);
+  });
+
+  it("heads the summary in the default words when the app's throw, and reports the throw", async () => {
+    const errors = reported();
+    const thrown = new Error("no words");
+    const f = form();
+    const c = pending();
+    enhancePollCast(f, fresh, {
+      cast: c.run,
+      reason: { max: 10 },
+      words: {
+        castFix: () => {
+          throw thrown;
+        },
+      },
+      signal: life.signal,
+    });
+    area(f).value = "Newest first, always.";
+    button(f).click();
+    await wait(50);
+    expect(c.ballots).toEqual([]);
+    const heading = f.querySelector(":scope > .cp-notice:not([hidden]) strong");
+    expect(heading?.textContent).toBe("2 fields need a fix before your ballot is cast");
+    expect(f.querySelectorAll(".cp-field-error:not([hidden])")).toHaveLength(2);
+    expect(errors).toEqual([thrown]);
+  });
+
+  it("gives way to Your ballot is in when the replace window passes with the form open", async () => {
+    const f = form();
+    const c = pending();
+    enhancePollCast(f, committed("oldest", Date.now() + 50), { cast: c.run, signal: life.signal });
+    expect(words(f)).toBe("Replace your ballot");
+    button(f).focus();
+    await wait(150);
+    const line = f.querySelector(':scope > p[data-part="cast"]');
+    expect(line?.textContent).toBe("Your ballot is in");
+    expect(f.querySelector("fieldset, textarea, button")).toBeNull();
+    expect(document.activeElement).toBe(line);
+  });
+
+  it("opens as Your ballot is in for a ballot whose replace window has passed", () => {
+    const f = form();
+    enhancePollCast(f, committed("oldest", Date.now() - 1), {
+      cast: pending().run,
+      signal: life.signal,
+    });
+    expect(f.querySelector("fieldset, textarea, button")).toBeNull();
+    expect(f.querySelector(':scope > p[data-part="cast"]')?.textContent).toBe("Your ballot is in");
+  });
+
+  it("lets a cast under way when the window passes settle, then gives way", async () => {
+    const f = form();
+    const c = pending();
+    enhancePollCast(f, committed("oldest", Date.now() + 100), { cast: c.run, signal: life.signal });
+    radios(f)[0]?.click();
+    button(f).click();
+    await wait(200);
+    expect(button(f).getAttribute("aria-busy")).toBe("true");
+    c.fail("replace_closed");
+    await wait(100);
+    expect(f.querySelector("fieldset, button")).toBeNull();
+    expect(f.querySelector(':scope > p[data-part="cast"]')?.textContent).toBe("Your ballot is in");
+  });
+
+  it("keeps the form once ended, past its replace window", async () => {
+    const f = form();
+    const own = new AbortController();
+    enhancePollCast(f, committed("oldest", Date.now() + 50), {
+      cast: pending().run,
+      signal: own.signal,
+    });
+    own.abort();
+    await wait(150);
+    expect(words(f)).toBe("Replace your ballot");
   });
 
   it("writes the app's words and option words", () => {

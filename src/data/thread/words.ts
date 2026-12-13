@@ -30,6 +30,9 @@ export interface ThreadWords {
   readonly followFailed?: string | ((reason: unknown, name: string) => string);
   /** A status post whose code the app's table lacks. Default "Updated". */
   readonly otherEvent?: string;
+  /** Who caused a status post, after its state; the name, where these
+   *  words hold it, is isolated. Default "by kiro". */
+  readonly eventBy?: (name: string) => string;
   /** A poll's tally's name, with the poll's. Default "Ballots on Which way
    *  do comments run?". */
   readonly tally?: (name: string) => string;
@@ -85,21 +88,23 @@ export interface ThreadWords {
 
 import { safely } from "../../core/safely/safely.js";
 
+/** The words a part writes: every key, each function of an app's guarded,
+ *  and the failures' words functions. */
+export type Words = Required<Omit<ThreadWords, "followFailed" | "castFailed" | "olderFailed">> & {
+  readonly followFailed: (reason: unknown, name: string) => string;
+  readonly castFailed: (reason: unknown) => string;
+  readonly olderFailed: (reason: unknown) => string;
+};
+
 const comments = (n: number): string =>
   n === 0 ? "No comments yet" : n === 1 ? "1 comment" : `${String(n)} comments`;
-
-const failed = (_: unknown, name: string): string => `Could not follow ${name}. Try again.`;
-
-const CAST_FAILED = "Could not cast your ballot. Try again.";
-
-export const OLDER_FAILED = "Older comments did not load.";
 
 const counted =
   (one: string) =>
   (n: number): string =>
     n === 1 ? `1 ${one} comment` : `${String(n)} ${one} comments`;
 
-export const DEFAULTS: Required<ThreadWords> = {
+const DEFAULTS: Words = {
   replaced: "Replaced",
   comments,
   commentsOn: (n, name) => `${comments(n)} on ${name}`,
@@ -107,8 +112,9 @@ export const DEFAULTS: Required<ThreadWords> = {
   followBusy: "Following…",
   following: "Following",
   followed: (name) => `Following ${name}`,
-  followFailed: failed,
+  followFailed: (_, name) => `Could not follow ${name}. Try again.`,
   otherEvent: "Updated",
+  eventBy: (name) => `by ${name}`,
   tally: (name) => `Ballots on ${name}`,
   tallyOption: "Choice",
   tallyCount: "Ballots",
@@ -125,41 +131,39 @@ export const DEFAULTS: Required<ThreadWords> = {
   chooseOne: "Choose one to cast your ballot.",
   reasonLong: "Shorten your reason to send it.",
   castFix: (n) => `${String(n)} fields need a fix before your ballot is cast`,
-  castFailed: CAST_FAILED,
+  castFailed: () => "Could not cast your ballot. Try again.",
   commentsList: (name) => `Comments on ${name}`,
   older: "Show older",
   olderCount: counted("older"),
-  olderFailed: OLDER_FAILED,
+  olderFailed: () => "Older comments did not load.",
   newComments: counted("new"),
 };
 
-/** `words` over the defaults, key by key. */
-export function wordsOf(words: ThreadWords = {}): Required<ThreadWords> {
-  return { ...DEFAULTS, ...words };
-}
+type Said = (...args: unknown[]) => string;
 
-/** What `say` gives for a follow that failed with `reason`; an app's
- *  function that throws gives the default. */
-export function followFailed(
-  say: Required<ThreadWords>["followFailed"],
-  reason: unknown,
-  name: string,
-): string {
-  return typeof say === "string"
-    ? say
-    : safely(
-        () => say(reason, name),
-        () => failed(reason, name),
-      );
-}
-
-/** What `say` gives for a cast that failed with `reason`; an app's
- *  function that throws gives the default. */
-export function castFailed(say: Required<ThreadWords>["castFailed"], reason: unknown): string {
-  return typeof say === "string"
-    ? say
-    : safely(
-        () => say(reason),
-        () => CAST_FAILED,
-      );
+/**
+ * `words` over the defaults, key by key. An app's function that throws is
+ * reported and gives the default's words, and a string given for words
+ * that are a function by default is said on every call.
+ */
+export function wordsOf(words: ThreadWords = {}): Words {
+  const own: Record<string, unknown> = DEFAULTS;
+  const out: Record<string, unknown> = { ...DEFAULTS };
+  for (const [key, app] of Object.entries(words) as [string, unknown][]) {
+    if (app === undefined || !Object.hasOwn(DEFAULTS, key)) {
+      continue;
+    }
+    const fallback = own[key];
+    out[key] =
+      typeof fallback !== "function"
+        ? app
+        : typeof app === "function"
+          ? (...args: unknown[]) =>
+              safely(
+                () => (app as Said)(...args),
+                () => (fallback as Said)(...args),
+              )
+          : () => app;
+  }
+  return out as Words;
 }

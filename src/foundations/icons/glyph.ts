@@ -17,6 +17,11 @@ const TONE_GLYPH: Readonly<Record<Tone, IconName>> = {
   danger: "circle-x",
 };
 
+/** Whether `s` is one of the library's tones. */
+export function isTone(s: string): s is Tone {
+  return Object.hasOwn(TONE_GLYPH, s);
+}
+
 /** The glyph `tone` leads with; no glyph serves two tones. */
 export function toneGlyph(tone: Tone): IconName {
   return TONE_GLYPH[tone];
