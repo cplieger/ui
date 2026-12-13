@@ -754,7 +754,7 @@ describe.each([TIER])("a two-line row's other parts under a %s pointer", () => {
     '<button class="cp-button" data-size="sm" type="button">Logs</button></div>';
   const track =
     '<ol class="cp-track" aria-label="Grab progress"><li data-state="done">Found</li>' +
-    '<li data-state="current" data-track-at="42" aria-current="step">Downloading</li>' +
+    '<li data-state="current" aria-current="step"><progress max="100" value="42" aria-label="Downloading"></progress>Downloading</li>' +
     '<li data-state="todo">Imported</li></ol>';
   const retry = '<button class="cp-button" data-size="sm" type="button">Retry</button>';
   const item = (lead: string, lines: string, after: string) =>

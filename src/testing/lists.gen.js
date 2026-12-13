@@ -184,7 +184,6 @@ export const STYLE_PROPERTIES = new Map([
   ["--cp-sparkle", "ui"],
   ["--cp-sticky-top", "app"],
   ["--cp-toast-life", "ui"],
-  ["--cp-track-at", "app"],
   ["--cp-truncate-w", "app"],
   ["anchor-name", "ui"],
   ["block-size", "ui"],

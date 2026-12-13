@@ -12,9 +12,9 @@ const bar = (value: number, attrs = "") =>
 // which the library no longer ships: its rules live here, so each case draws
 // the native bar beside it at the same value.
 const APPROVED = `<style>
-  .ref-track { order: -1; flex: 0 1 auto; inline-size: 14rem; min-inline-size: 5rem; block-size: 0.5rem; border-radius: var(--cp-radius-round); background: var(--cp-tone-4); overflow: clip; }
-  .ref-fill { --cp-progress-from: var(--cp-tone-9); --cp-progress-to: oklch(from var(--cp-tone-9) calc(l + 0.14) c h); display: block; block-size: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--cp-progress-from), var(--cp-progress-to)); clip-path: inset(0 calc(100% - var(--at)) 0 0 round var(--cp-radius-round)); }
-  .ref-fill:dir(rtl) { background-image: linear-gradient(270deg, var(--cp-progress-from), var(--cp-progress-to)); clip-path: inset(0 0 0 calc(100% - var(--at)) round var(--cp-radius-round)); }
+  .ref-track { order: -1; flex: 0 1 auto; inline-size: 14rem; min-inline-size: 5rem; block-size: 0.5rem; border-radius: 2px; background: var(--cp-fill); overflow: clip; }
+  .ref-fill { --cp-progress-from: var(--cp-tone-9); --cp-progress-to: oklch(from var(--cp-tone-9) calc(l + 0.14) c h); display: block; block-size: 100%; background: linear-gradient(90deg, var(--cp-progress-from), var(--cp-progress-to)); clip-path: inset(0 calc(100% - var(--at)) 0 0); }
+  .ref-fill:dir(rtl) { background-image: linear-gradient(270deg, var(--cp-progress-from), var(--cp-progress-to)); clip-path: inset(0 0 0 calc(100% - var(--at))); }
   @media (forced-colors: active) {
     .ref-track { forced-color-adjust: none; background: Canvas; outline: 1px solid CanvasText; }
     .ref-fill, .ref-fill:dir(rtl) { background: Highlight; }
@@ -137,11 +137,11 @@ describe("progress", () => {
     expect(progress.width).toBeGreaterThanOrEqual(80);
   });
 
-  it("leaves a native progress on its own at the row's thin solid bar", () => {
+  it("leaves a native progress on its own at the bar's height, with no gradient's container", () => {
     const progress = getComputedStyle(
       q(build('<progress max="4" value="1"></progress>'), "progress"),
     );
-    expect([progress.height, progress.containerType]).toEqual(["6px", "normal"]);
+    expect([progress.height, progress.containerType]).toEqual(["8px", "normal"]);
   });
 
   it.skipIf(!emulates)(

@@ -159,7 +159,3 @@ for (const host of all<HTMLElement>("[data-state-history]")) {
     }),
   );
 }
-
-for (const step of all<HTMLElement>(".cp-track > li[data-track-at]")) {
-  step.style.setProperty("--cp-track-at", `${step.dataset["trackAt"] ?? ""}%`);
-}

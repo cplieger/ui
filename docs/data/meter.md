@@ -25,7 +25,7 @@ enhanceMeter(store);
 - Past its optimum the meter draws the tone's glyph before the words, so the level is never colour alone. The `.cp-meter` takes its worst meter's level as `data-cp-level`: `"optimum"`, `"suboptimum"` or `"even-less-good"`.
 - At its optimum a meter fills in the accent. A `data-series` or `data-tone` on the `.cp-meter` or on one `<meter>` gives it that colour, such as one [series colour](../design-colour.md#series-colours) per language.
 - Meters in one bar share it by their ranges, `max` less `min`, with a 2px gap between them. A mark sits at each `low` and `high` inside its meter, written as a share of that meter in the page's language, such as `80 %` in French. Its tick is a 2px line in the muted ink, ringed 1px in the colour of the surface under the meter, so it stands out over a warning or danger fill as well as over the empty track.
-- The bar is 8px tall and follows every later change to a meter's value or bounds, and to the meters in it. Nothing moves on its own.
+- The bar is 8px tall with 2px corners on the neutral fill, as every measuring bar is, and follows every later change to a meter's value or bounds, and to the meters in it. Nothing moves on its own.
 - Without the script, the bar still shows each value, its meters at one width and in one colour, with no marks and no tones.
 - `signal` removes the marks and the levels when it aborts.
 - A meter, or a group of them, that the app keeps showing after its source stopped takes [list-row](list-row.md)'s `markKept(el, { from, reason? })`: its labels go to muted ink, its bars stay as they were last read, and a `small.cp-kept` line after it says when, such as "As of 14:02".

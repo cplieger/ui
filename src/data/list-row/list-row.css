@@ -1787,7 +1787,7 @@ div.cp-list-foot {
 
 .cp-list-row[data-skeleton] > .cp-skeleton[data-part="under"] {
   flex: 0 0 100%;
-  block-size: 0.5rem;
+  block-size: var(--cp-bar-h);
 }
 
 .cp-list-row[data-skeleton] > [data-part="lines"] {

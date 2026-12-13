@@ -15,7 +15,7 @@
   display: flex;
   gap: 2px;
   block-size: var(--cp-space-6);
-  border-radius: var(--cp-radius-control);
+  border-radius: var(--cp-radius-bar);
   overflow: clip;
 }
 

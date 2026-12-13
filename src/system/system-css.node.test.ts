@@ -1135,6 +1135,50 @@ describe("css/system.css", () => {
     expect(off).toEqual([]);
   });
 
+  it("draws every bar that measures at the bar height and corner, on the one bar track", async () => {
+    const root = postcss.parse(await readFile(CSS, "utf8"));
+    const decls = new Map<string, string>();
+    root.walkRules((rule) => {
+      if (rule.parent?.type === "root") {
+        rule.walkDecls((d) => {
+          decls.set(`${rule.selector} { ${d.prop}`, d.value);
+        });
+      }
+    });
+    const read = (selector: string, prop: string) => decls.get(`${selector} { ${prop}`);
+    const H = "var(--cp-bar-h)";
+    const R = "var(--cp-radius-bar)";
+    expect(read(":root", "--cp-bar-h")).toBe("0.5rem");
+    expect(read(":root", "--cp-radius-bar")).toBe("2px");
+    for (const [selector, prop, value] of [
+      [".cp-meter meter", "block-size", H],
+      [".cp-meter meter", "border-radius", R],
+      [".cp-meter meter", "background", "var(--cp-fill)"],
+      ['.cp-table [data-bar] > [data-part="bar"]', "block-size", H],
+      ['.cp-table [data-bar] > [data-part="bar"] > span', "border-radius", R],
+      [".cp-progress > progress", "block-size", H],
+      [":where(.cp) :where(progress)", "block-size", H],
+      [":where(.cp) :where(progress)", "border-radius", R],
+      [":where(.cp) :where(progress)", "background", "var(--cp-fill)"],
+      [":where(.cp) :where(progress)::-webkit-progress-bar", "background", "var(--cp-fill)"],
+      [".cp-track > li", "--cp-track-todo", "var(--cp-fill)"],
+      [".cp-track > li::before", "block-size", H],
+      [".cp-track > li::before", "border-radius", R],
+      [".cp-track > li > progress", "block-size", H],
+      [".cp-track > li > progress", "border-radius", R],
+      [".cp-share-bar", "border-radius", R],
+      [".cp-share-bar:empty", "background", "var(--cp-fill)"],
+      ['.cp-list-row[data-skeleton] > .cp-skeleton[data-part="under"]', "block-size", H],
+    ] as const) {
+      expect(read(selector, prop), `${selector} { ${prop} }`).toBe(value);
+    }
+    // A value inside a track is square, the track clipping it.
+    for (const pseudo of ["::-webkit-progress-value", "::-moz-progress-bar"]) {
+      expect(read(`:where(.cp) :where(progress)${pseudo}`, "border-radius")).toBeUndefined();
+    }
+    expect(decls.has(".cp-track > li { --cp-track-way")).toBe(false);
+  });
+
   it("presses every control in one scale rule and draws one wash from the control's own ink", async () => {
     const css = await readFile(CSS, "utf8");
     const scales: string[] = [];

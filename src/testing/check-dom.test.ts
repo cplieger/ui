@@ -131,7 +131,7 @@ describe("checkDOM, inline styles", () => {
   it("passes the properties ui writes, longhands of a shorthand too", () => {
     const box = host('<ol class="cp-steps"><li></li></ol>');
     const li = box.querySelector("li");
-    li?.style.setProperty("--cp-track-at", "60%");
+    li?.style.setProperty("--cp-qr-size", "8rem");
     li?.style.setProperty("inset", "0");
     box.append(icons.icon("circle-x"));
     expect(check(box)).toEqual([]);
@@ -327,7 +327,7 @@ describe("checkDOM, authored markup", () => {
 
   it("passes only what an app may set inline in its page, before any script runs", () => {
     const doc = page(
-      '<ol class="cp-steps"><li style="--cp-track-at: 60%"></li></ol>' +
+      '<ol class="cp-steps"><li style="--cp-qr-size: 8rem"></li></ol>' +
         '<div class="cp-stack" style="position: fixed"></div>',
     );
     expect(said(checkDOM(doc, { authored: true }))).toEqual(["style: inline position"]);

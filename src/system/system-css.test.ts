@@ -6793,7 +6793,7 @@ describe("css/system.css lists, feeds and counts", () => {
       DOMRect,
       DOMRect,
     ];
-    expect(bar.height).toBe(6);
+    expect(bar.height).toBe(8);
     expect(bar.left).toBeCloseTo(r.getBoundingClientRect().left + 16, 1);
     expect(bar.right).toBeCloseTo(r.getBoundingClientRect().right - 16, 1);
     expect(bar.top).toBeGreaterThanOrEqual(Math.max(text.bottom, stop.bottom));
@@ -6922,7 +6922,7 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(getComputedStyle(row(el)).color).toBe(resolved("var(--cp-ink-muted)"));
   });
 
-  it("draws a native progress as a round track in the tone with its solid for the value", () => {
+  it("draws a native progress as the measuring bar on the neutral fill, whatever its tone", () => {
     theme("light");
     const el = build(
       '<progress max="4" value="1"></progress><progress data-tone="success" max="4" value="1"></progress>',
@@ -6932,9 +6932,9 @@ describe("css/system.css lists, feeds and counts", () => {
       CSSStyleDeclaration,
     ];
     expect(plain.appearance).toBe("none");
-    expect(plain.height).toBe("6px");
-    expect(plain.backgroundColor).toBe(resolved("var(--cp-accent-4)", "backgroundColor"));
-    expect(toned.backgroundColor).toBe(resolved("var(--cp-success-4)", "backgroundColor"));
+    expect([plain.height, plain.borderTopLeftRadius]).toEqual(["8px", "2px"]);
+    expect(plain.backgroundColor).toBe(resolved("var(--cp-fill)", "backgroundColor"));
+    expect(toned.backgroundColor).toBe(resolved("var(--cp-fill)", "backgroundColor"));
   });
 
   it.skipIf(!emulates)(
@@ -8151,46 +8151,43 @@ describe("css/system.css data tables", () => {
 
   const track = (attrs = "") =>
     `<ol class="cp-track" ${attrs}><li data-state="done">Found</li>` +
-    '<li data-state="current" aria-current="step">Sent</li><li data-state="todo">Imported</li></ol>';
+    '<li data-state="current" aria-current="step"><progress max="100" value="42" aria-label="Sent"></progress>Sent</li>' +
+    '<li data-state="todo">Imported</li></ol>';
   const bars = (el: Element) =>
     [...el.querySelectorAll(".cp-track > li")].map((li) => getComputedStyle(li, "::before"));
 
-  it("fills a track's done steps, its current one to the share the app sets, from the line's start", () => {
+  it("fills a track's done steps and its current one's progress in the accent, on the bar track", () => {
     theme("light");
-    const el = build(track() + track('dir="rtl"'));
-    const [ltr, rtl] = [...el.querySelectorAll(".cp-track")] as [HTMLElement, HTMLElement];
-    for (const list of [ltr, rtl]) {
-      (list.children[1] as HTMLElement).style.setProperty("--cp-track-at", "42%");
-    }
-    const [done, current, todo] = bars(ltr);
+    const el = build(track());
+    const [done, , todo] = bars(el);
+    const progress = getComputedStyle(el.querySelector("progress") as Element);
     expect(rgb(done?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-accent)")));
+    expect(rgb(progress.color)).toEqual(rgb(resolve("var(--cp-accent)")));
     expect(rgb(todo?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-fill)")));
-    expect([done?.height, done?.borderRadius]).toEqual([
-      "6px",
-      getComputedStyle(host("", { style: "border-radius: var(--cp-radius-round)" })).borderRadius,
-    ]);
-    expect(current?.backgroundImage).toMatch(/^linear-gradient\(to right, .+ 42%, .+ 42%\)$/);
-    expect(bars(rtl)[1]?.backgroundImage).toMatch(/^linear-gradient\(to left, /);
-    const names = [...ltr.children].map((li) => getComputedStyle(li));
+    expect(rgb(progress.backgroundColor)).toEqual(rgb(resolve("var(--cp-fill)")));
+    expect([done?.height, done?.borderRadius]).toEqual(["8px", "2px"]);
+    const names = [...el.querySelectorAll(".cp-track > li")].map((n) => getComputedStyle(n));
     expect(names.map((n) => n.color)).toEqual([
       resolve("var(--cp-ink-muted)"),
       resolve("var(--cp-ink)"),
       resolve("var(--cp-ink-muted)"),
     ]);
     expect(names[1]?.fontWeight).toBe("500");
-    const [first, second] = [...ltr.children].map((li) => li.getBoundingClientRect());
+    const [first, second] = [...el.querySelectorAll(".cp-track > li")].map((li) =>
+      li.getBoundingClientRect(),
+    );
     expect(first?.width).toBe(second?.width);
   });
 
   it("greys a kept track, its current step solid, and dates it under a clock", () => {
     theme("dark");
     const el = build(track("data-kept") + '<p class="cp-kept">Last known at 14:02</p>');
-    const [done, current, todo] = bars(el);
+    const [done, , todo] = bars(el);
     const grey = rgb(resolve("var(--cp-neutral-8)"));
     expect(rgb(done?.backgroundColor as string)).toEqual(grey);
     expect(rgb(todo?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-neutral-5)")));
-    const stops = [...(current?.backgroundImage ?? "").matchAll(/rgb\([^)]+\)|oklch\([^)]+\)/g)];
-    expect(new Set(stops.map((m) => m[0]))).toHaveProperty("size", 1);
+    const progress = getComputedStyle(el.querySelector("progress") as Element);
+    expect([rgb(progress.color), rgb(progress.backgroundColor)]).toEqual([grey, grey]);
     expect(getComputedStyle(el.querySelector("[aria-current]") as Element).color).toBe(
       resolve("var(--cp-ink-muted)"),
     );

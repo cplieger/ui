@@ -6,6 +6,7 @@
   --cp-radius-overlay: 0.5rem;
   --cp-radius-chip: 0.25rem;
   --cp-radius-round: 999px;
+  --cp-radius-bar: 2px;
   --cp-line-w: 1px;
   --cp-control-pad-x: 0.75rem;
   --cp-cover-row-w: 2rem;
@@ -17,6 +18,7 @@
   --cp-icon-lg: 1.5rem;
   --cp-icon-hero: 3rem;
   --cp-rail-w: 15rem;
+  --cp-bar-h: 0.5rem;
 }
 
 /* The pointer tier: a finger's, a mouse's where the primary pointer is not

@@ -112,7 +112,7 @@ function wireSetup(panel: HTMLElement): void {
         back.textContent = name;
         m.replaceChildren(back, hidden(", done"));
       } else {
-        m.replaceChildren(name, ...(k === i ? [hidden(" (current step)")] : []));
+        m.replaceChildren(name, ...(k > i ? [hidden(", to come")] : []));
       }
       if (k === i) {
         m.setAttribute("aria-current", "step");
@@ -123,7 +123,7 @@ function wireSetup(panel: HTMLElement): void {
     const label = `Step ${String(i + 1)} of ${String(steps.length)}`;
     title.textContent = `${label}: ${steps[i]?.dataset["setupStep"] ?? ""}`;
     const named = names.map((name, k) =>
-      k < i ? `${name}, done` : k === i ? `${name}, current step` : name,
+      k < i ? `${name}, done` : k === i ? `${name}, current step` : `${name}, to come`,
     );
     compact.replaceChildren(label, hidden(`: ${named.join("; ")}`));
     title.focus();

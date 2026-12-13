@@ -475,7 +475,7 @@ describe("the page templates", () => {
       expect(li.getAttribute("data-state")).toBe(state);
       expect(li.querySelector(":scope > a[href]") !== null).toBe(state === "done");
       const hidden = li.querySelector(".cp-visually-hidden")?.textContent;
-      expect(hidden).toBe({ done: ", done", current: " (current step)", todo: undefined }[state]);
+      expect(hidden).toBe({ done: ", done", current: undefined, todo: ", to come" }[state]);
     });
     const counted = `Step ${at + 1} of ${steps.length}`;
     // The compact line's hidden words name every step and its state, since
@@ -484,7 +484,7 @@ describe("the page templates", () => {
     expect(compact?.firstChild?.textContent).toBe(counted);
     const named = steps.map((li, k) => {
       const name = li.firstChild?.textContent ?? "";
-      return k < at ? `${name}, done` : k === at ? `${name}, current step` : name;
+      return k < at ? `${name}, done` : k === at ? `${name}, current step` : `${name}, to come`;
     });
     expect(compact?.querySelector(":scope > .cp-visually-hidden")?.textContent).toBe(
       `: ${named.join("; ")}`,

@@ -1446,8 +1446,9 @@ A multi-step process lists all its steps at each step in the step track (`.cp-st
 
 A core requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#current-step-indicated)
 
-The current step is marked visibly and by `aria-current="step"`.
+The current step is marked visibly and by `aria-current="step"`, which a screen reader says as "current step", on the steps (`.cp-steps`) and the step track (`.cp-track`) alike; the other steps say ", done" or ", to come" in visually hidden words. A step track's current step holds a native `<progress>`, so its value is read too.
 
+- Unit: src/system/templates.test.ts, "gate-steps.html marks each step's state in words and holds one step".
 - axe: `aria-valid-attr-value`.
 - Manual: the card and step cards, the sign-in, set-up and settings screens.
 
