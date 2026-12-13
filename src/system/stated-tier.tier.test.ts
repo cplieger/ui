@@ -271,7 +271,7 @@ describe.each([
       state();
       const el = build(
         '<button class="cp-button" type="button" popovertarget="tier-sp">Labels</button>' +
-          '<div class="cp-popover cp-select-panel" id="tier-sp" popover role="dialog" aria-label="Labels"><form>' +
+          '<div class="cp-popover cp-select-panel" data-variant="panel" id="tier-sp" popover role="dialog" aria-label="Labels"><form>' +
           '<input class="cp-input" aria-label="Filter labels"><ul role="listbox" aria-label="Labels"><li class="cp-list-row" role="option" aria-selected="false">bug</li></ul>' +
           '<div class="cp-cluster"><button class="cp-button" data-size="sm">Apply</button></div></form></div>',
       );

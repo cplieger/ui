@@ -88,6 +88,15 @@
   display: none;
 }
 
+/* A form lays out its parts at the panel's gap. A box of its own, not
+ * display: contents, keeps a field's tier rule through a restyle in
+ * Safari 26.4 (WebKit bug 301871). */
+.cp-popover[data-variant="panel"] > form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: inherit;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cp-popover,
   .cp-popover:popover-open {

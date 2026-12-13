@@ -63,9 +63,9 @@
         <h2>Small confirmation and select panel</h2>
         <div class="stage">
           <button class="cp-button" type="button" popovertarget="pc-1"><span class="cp-icon" data-cp-icon="trash-2" aria-hidden="true"></span>Remove</button>
-          <div class="cp-popover" data-variant="confirm" id="pc-1" popover data-say="Removed the label"><form><p>Remove this label from 3 entries?</p><div class="cp-cluster"><button class="cp-button" data-variant="primary" data-tone="danger" data-size="sm">Remove</button><button class="cp-button" data-size="sm" type="button" commandfor="pc-1" command="hide-popover">Keep it</button></div></form></div>
+          <div class="cp-popover cp-popconfirm" data-variant="panel" id="pc-1" popover data-say="Removed the label"><form><p>Remove this label from 3 entries?</p><div class="cp-cluster"><button class="cp-button" data-variant="primary" data-tone="danger" data-size="sm">Remove</button><button class="cp-button" data-size="sm" type="button" commandfor="pc-1" command="hide-popover">Keep it</button></div></form></div>
           <button class="cp-button" type="button" popovertarget="sp-1"><span class="cp-icon" data-cp-icon="tag" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="tag-filled" data-part="on" aria-hidden="true"></span><span data-part="label">Labels</span></button>
-          <div class="cp-popover cp-select-panel" id="sp-1" popover role="dialog" aria-label="Labels">
+          <div class="cp-popover cp-select-panel" data-variant="panel" id="sp-1" popover role="dialog" aria-label="Labels">
             <form>
               <input class="cp-input" aria-label="Filter labels" placeholder="Filter labels">
               <ul role="listbox" id="sp-1-list" aria-label="Labels">

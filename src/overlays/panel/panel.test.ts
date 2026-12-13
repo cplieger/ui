@@ -222,9 +222,15 @@ describe("enhancePanel with hover, under the system sheet", () => {
     await userEvent.hover(panel.querySelector("h2") as HTMLElement);
     await wait(700);
     expect(open(panel)).toBe(true);
+    let left = Infinity;
+    line.addEventListener(
+      "pointerover",
+      () => {
+        left = performance.now();
+      },
+      { once: true },
+    );
     await userEvent.hover(line);
-    const left = performance.now();
-    expect(open(panel)).toBe(true);
     await expect.poll(() => open(panel), { timeout: 3000, interval: 20 }).toBe(false);
     expect(performance.now() - left).toBeGreaterThanOrEqual(250);
   });

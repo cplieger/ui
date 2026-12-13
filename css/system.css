@@ -13687,6 +13687,15 @@ button.cp-figure[aria-expanded="true"]::after {
   display: none;
 }
 
+/* A form lays out its parts at the panel's gap. A box of its own, not
+ * display: contents, keeps a field's tier rule through a restyle in
+ * Safari 26.4 (WebKit bug 301871). */
+.cp-popover[data-variant="panel"] > form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: inherit;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cp-popover,
   .cp-popover:popover-open {
@@ -13701,53 +13710,29 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 /* A small confirmation (@cplieger/ui/popconfirm): a question and its two
- * answers in a .cp-popover by the button that asked. Its form only groups
- * them, so the popover lays out the question and the answers' row. */
-.cp-popover[data-variant="confirm"] {
-  display: grid;
-  gap: var(--cp-space-3);
+ * answers in a .cp-popover[data-variant="panel"] by the button that asked,
+ * narrower and closer-set than a panel. After popover.css. */
+.cp-popover.cp-popconfirm {
   inline-size: 16rem;
   padding: var(--cp-space-3) var(--cp-space-4);
 }
 
-.cp-popover[data-variant="confirm"]:not(:popover-open) {
-  display: none;
-}
-
-.cp-popover[data-variant="confirm"] > form {
-  display: contents;
-}
-
-.cp-popover[data-variant="confirm"] p {
+.cp-popconfirm p {
   margin: 0;
   font-size: var(--cp-text-sm);
 }
 
-/* A select panel (@cplieger/ui/select-panel): a .cp-popover holding a field
- * that filters a list of options to check, and the button that applies
- * them. Its options are list rows with their role, as menu.css sets them in
- * a popup, each led by a span.cp-checkbox. */
+/* A select panel (@cplieger/ui/select-panel): a
+ * .cp-popover[data-variant="panel"] holding a field that filters a list of
+ * options to check, and the button that applies them. Its options are list
+ * rows with their role, as menu.css sets them in a popup, each led by a
+ * span.cp-checkbox, so the panel keeps a popup's inset. After popover.css. */
 .cp-popover.cp-select-panel {
-  display: grid;
   gap: var(--cp-space-2);
-  inline-size: 18rem;
   padding: var(--cp-space-2);
 }
 
-.cp-popover.cp-select-panel:not(:popover-open) {
-  display: none;
-}
-
-/* The form lays out the parts at the popover's gap. A box of its own, not
- * display: contents, keeps the filter's tier rule through a restyle in
- * Safari 26.4 (WebKit bug 301871). */
-.cp-select-panel > form {
-  display: grid;
-  gap: inherit;
-}
-
 .cp-select-panel [role="listbox"] {
-  display: grid;
   max-block-size: 12rem;
   margin: 0;
   padding: 0;

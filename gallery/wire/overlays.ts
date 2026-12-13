@@ -104,7 +104,7 @@ for (const bar of document.querySelectorAll<HTMLElement>(".cp-overflow")) {
 }
 
 // A confirmation whose button confirms in place plays that button's cycle.
-for (const pop of document.querySelectorAll<HTMLElement>('.cp-popover[data-variant="confirm"]')) {
+for (const pop of document.querySelectorAll<HTMLElement>(".cp-popconfirm")) {
   enhancePopconfirm(pop, {
     onConfirm: () => {
       const opener = anchorOf(pop);

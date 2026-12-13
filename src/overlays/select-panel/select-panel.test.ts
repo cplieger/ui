@@ -28,7 +28,7 @@ function page(listbox = true): {
   // Static test markup, never caller text.
   root.setHTMLUnsafe(
     '<button type="button" id="opener" popovertarget="sp">Labels</button><p id="outside">Elsewhere</p>' +
-      '<div class="cp-popover cp-select-panel" popover id="sp" role="dialog" aria-label="Labels"><form>' +
+      '<div class="cp-popover cp-select-panel" data-variant="panel" popover id="sp" role="dialog" aria-label="Labels"><form>' +
       '<input aria-label="Filter labels">' +
       (listbox
         ? '<ul role="listbox" aria-label="Labels">' +

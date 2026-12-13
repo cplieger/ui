@@ -2299,7 +2299,7 @@ describe("css/system.css", () => {
     const option = '<li class="cp-list-row" role="option"><span>Frieren</span></li>';
     const el = build(
       `<div class="cp-popover cp-listbox" popover="manual"><ul role="listbox" aria-label="Entries">${option}</ul><p class="cp-empty">No entry matches.</p></div>` +
-        `<div class="cp-popover cp-select-panel" popover="manual"><form><ul role="listbox" aria-label="Labels">${option}</ul><p class="cp-empty">No label matches.</p></form></div>` +
+        `<div class="cp-popover cp-select-panel" data-variant="panel" popover="manual"><form><ul role="listbox" aria-label="Labels">${option}</ul><p class="cp-empty">No label matches.</p></form></div>` +
         `<div class="cp-palette"><ul role="listbox" aria-label="Actions">${option}</ul><p class="cp-empty">No action matches.</p></div>`,
     );
     for (const [i, p] of el.querySelectorAll<HTMLElement>("[popover]").entries()) {
@@ -4886,7 +4886,7 @@ describe("css/system.css overlays", () => {
       const body =
         kind === "panel"
           ? `<div class="cp-popover" data-variant="panel" popover id="pop">${rows}</div>`
-          : `<div class="cp-popover cp-select-panel" popover id="pop"><form><input class="cp-input"><ul role="listbox">${rows}</ul></form></div>`;
+          : `<div class="cp-popover cp-select-panel" data-variant="panel" popover id="pop"><form><input class="cp-input"><ul role="listbox">${rows}</ul></form></div>`;
       const el = build(
         `<div style="padding-block-start: 96px; text-align: ${side}"><button class="cp-button" type="button" id="opener">Filters</button></div>${body}`,
       );
@@ -5004,26 +5004,35 @@ describe("css/system.css overlays", () => {
     },
   );
 
-  it("lays out a small confirmation and a select panel only while open", () => {
-    theme("light");
-    const el = build(
-      '<div class="cp-popover" data-variant="confirm" popover><form><p>Remove it?</p></form></div>' +
-        '<div class="cp-popover cp-select-panel" popover><form><input></form></div>',
-    );
-    for (const pop of el.querySelectorAll<HTMLElement>("[popover]")) {
+  it.each([
+    ["a small confirmation", "cp-popconfirm", "<p>Remove it?</p>", "256px", "12px 16px", "12px"],
+    ["a select panel", "cp-select-panel", "<input>", "288px", "8px", "8px"],
+    ["a plain panel", "", "<input>", "288px", "16px", "12px"],
+  ])(
+    "draws %s on the panel's box, only while open, its form at the panel's gap",
+    (_, cls, part, width, padding, gap) => {
+      theme("light");
+      const el = build(
+        `<div class="cp-popover ${cls}" data-variant="panel" popover><form>${part}</form></div>`,
+      );
+      const pop = el.querySelector<HTMLElement>("[popover]") as HTMLElement;
       pop.style.transition = "none";
       expect(getComputedStyle(pop).display).toBe("none");
       pop.showPopover();
-      expect(getComputedStyle(pop).display).toBe("grid");
-      // A confirmation's form only groups, so the popover's grid lays out its
-      // parts; a select panel's lays them out at the popover's gap.
+      const s = getComputedStyle(pop);
       const form = getComputedStyle(pop.querySelector("form") as Element);
-      expect([form.display, form.rowGap]).toEqual(
-        pop.classList.contains("cp-select-panel") ? ["grid", "8px"] : ["contents", "normal"],
-      );
+      expect([s.display, s.inlineSize, s.padding, s.rowGap, s.overflowY]).toEqual([
+        "grid",
+        width,
+        padding,
+        gap,
+        "auto",
+      ]);
+      expect(s.maxBlockSize).toBe(`${String(Math.min(36 * 16, innerHeight - 5 * 16))}px`);
+      expect([form.display, form.rowGap]).toEqual(["grid", gap]);
       pop.hidePopover();
-    }
-  });
+    },
+  );
 
   it("shows a trigger's filled drawing in the accent while it is on, beside its solid count", () => {
     theme("light");
@@ -8467,7 +8476,7 @@ describe("css/system.css popup option row", () => {
       (el.querySelector("input") as HTMLElement).focus();
     } else if (kind === "select panel") {
       const el = build(
-        `<button type="button" popovertarget="${id}">Lists</button><div id="${id}" class="cp-popover cp-select-panel" popover><form><input aria-label="Filter lists"><ul role="listbox" aria-label="Lists" aria-multiselectable="true">${rows(3, "li", "option")}</ul><button type="submit">Apply</button></form></div>`,
+        `<button type="button" popovertarget="${id}">Lists</button><div id="${id}" class="cp-popover cp-select-panel" data-variant="panel" popover><form><input aria-label="Filter lists"><ul role="listbox" aria-label="Lists" aria-multiselectable="true">${rows(3, "li", "option")}</ul><button type="submit">Apply</button></form></div>`,
       );
       popup = el.querySelector(".cp-select-panel") as HTMLElement;
       popup.style.transition = "none";

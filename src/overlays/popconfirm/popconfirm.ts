@@ -1,9 +1,8 @@
 /**
- * popconfirm.ts — `enhancePopconfirm()` makes a
- * `.cp-popover[data-variant="confirm"]` a small confirmation next to its
- * button, for a short removal that needs no dialog: a question, a `<form>`
- * whose one submit button confirms, and a `type="button"` decline that
- * takes focus as it opens.
+ * popconfirm.ts — `enhancePopconfirm()` makes a `.cp-popconfirm` panel a
+ * small confirmation next to its button, for a short removal that needs no
+ * dialog: a question, a `<form>` whose one submit button confirms, and a
+ * `type="button"` decline that takes focus as it opens.
  * @module
  */
 
@@ -21,8 +20,8 @@ export interface PopconfirmOptions {
 let seq = 0;
 
 /**
- * `popover` is a `.cp-popover[data-variant="confirm"]` opened by a button's
- * `popovertarget` or `commandfor`, holding the question in a `<p>` and a
+ * `popover` is a `.cp-popover.cp-popconfirm[data-variant="panel"]` opened
+ * by a button's `popovertarget` or `commandfor`, holding the question in a `<p>` and a
  * `<form>` with its submit button and a `type="button"` decline. Throws a
  * `TypeError` when it holds no form or no decline. Needs `installAnchors()`
  * for focus to come back to the opener in Safari, after either answer or

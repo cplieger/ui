@@ -1074,6 +1074,13 @@ describe("css/system.css", () => {
     }
   });
 
+  it("hides a closed popover of controls in one rule, the panel's", async () => {
+    const css = await readFile(CSS, "utf8");
+    expect(css.match(/\.cp-popover[^{},]*:not\(:popover-open\)\s*\{/g)).toEqual([
+      '.cp-popover[data-variant="panel"]:not(:popover-open) {',
+    ]);
+  });
+
   it("is built from the element files the manifest lists, in its order", async () => {
     if (SYNC) {
       await writeFile(CSS, await built());

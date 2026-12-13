@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A popconfirm and a select panel are panel popovers
+
+- **Before and now.** A popconfirm was a `.cp-popover[data-variant="confirm"]` and a select panel a `.cp-popover.cp-select-panel`, each drawing its own box beside a panel's. Now both are a `.cp-popover[data-variant="panel"]`, the one popover of controls, with their class for what they change: `class="cp-popover cp-popconfirm" data-variant="panel"` and `class="cp-popover cp-select-panel" data-variant="panel"`. Their sizes and insets are the same; like every panel, they now scroll inside `min(36rem, 100dvh - 5rem)` once taller than that.
+- **Why.** One rule draws every popover of controls, its box, its closed state and its form's layout, so a confirmation or a select panel no longer leaves the window where a panel scrolls.
+- **Search for.** `data-variant="confirm"` on a `.cp-popover`, and `cp-select-panel`, in HTML, TypeScript, JavaScript, tests and the Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`).
+- **Write instead.** `<div class="cp-popover cp-popconfirm" data-variant="panel" popover>` for a popconfirm, and `data-variant="panel"` added to a select panel's `<div class="cp-popover cp-select-panel">`.
+- **Left alone.** An old popconfirm is drawn as a plain popover: as wide as its words, at a menu's 4px inset, its question at the body size with a paragraph's margins. An old select panel keeps its inset but loses its width and its parts' gap.
+- **Apps affected.** None known: no local clone outside ui writes a popconfirm or a select panel.
+- **Check.** Press a button that opens a popconfirm: the question and its two answers sit in a 16rem box, and the box is gone once closed.
+- **Page templates.** None.
+
 ## Every size is written by `bytes`
 
 ### `fileSize` is gone: a file field and the markdown cut line write sizes with `bytes`
