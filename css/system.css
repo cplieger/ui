@@ -11331,15 +11331,19 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
  * section with its own menu is a .cp-accordion-section holding the details
  * and the menu's button, which sits beside the summary and not in it, so
  * pressing it never opens or shuts the section. */
-/* One column no section's summary can widen past the box, at 320px too. */
 .cp-accordion {
   --cp-chart-surface: var(--cp-surface-raised);
 
   display: grid;
+
+  /* Held to its column: anywhere lets a summary's flex item shrink below
+   * its longest word, which break-word does not, and the zero track keeps
+   * a body with a fixed min-content (a code block) from widening the box. */
   grid-template-columns: minmax(0, 1fr);
   border: var(--cp-line-w) solid var(--cp-line);
   border-radius: var(--cp-radius-surface);
   background: var(--cp-surface-raised);
+  overflow-wrap: anywhere;
 }
 
 .cp-accordion > :not(:first-child) {
@@ -13644,8 +13648,8 @@ button.cp-figure[aria-expanded="true"]::after {
   margin-block: 0 var(--cp-space-1);
 }
 
-/* Opened at a point (showPopoverAt), its corner sits where the press was
- * and the script keeps it in the window. */
+/* Opened at a point (showPopoverAt), the script places it by the point,
+ * inside the part of the window in view. */
 .cp-popover[data-cp-at] {
   position-area: none;
   position-try-fallbacks: none;
