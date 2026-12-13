@@ -7,6 +7,7 @@
  */
 
 import { flipRows, leave } from "../../core/flip-rows/flip-rows.js";
+import { placeKey } from "../form/pieces.js";
 
 export type RowControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -62,12 +63,11 @@ export function settle(parent: Element): void {
   }
 }
 
-/** A row's fields, each keyed by its name, or by `:<place>` when it has
- *  none, the key `./form/pieces`' `nameless` reads. */
+/** A row's fields, each keyed by its name, or by placeKey(i) when it has none. */
 export function fieldsOf(row: Element): [string, RowControl][] {
   return [...row.querySelectorAll<RowControl>("input, select, textarea")]
     .filter((c) => c.type !== "button" && c.type !== "submit" && c.type !== "reset")
-    .map((c, i) => [c.name === "" ? `:${String(i)}` : c.name, c]);
+    .map((c, i) => [c.name === "" ? placeKey(i) : c.name, c]);
 }
 
 const ticked = (c: RowControl): c is HTMLInputElement =>

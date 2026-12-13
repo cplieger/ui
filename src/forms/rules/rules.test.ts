@@ -344,10 +344,52 @@ describe("enhanceRules in a guarded form", () => {
     guard.saved({ title: "Shows" });
     expect(guard.count).toBe(0);
     guard.discard();
-    await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 0));
     expect(
       [...list.querySelectorAll(":scope > li")].map((r) => r.getAttribute("data-when")),
     ).toEqual(["by default"]);
+    expect(guard.count).toBe(0);
+  });
+
+  it("keeps a rule removed while the save is busy as a change on saved(values)", async () => {
+    const { box, list } = rules();
+    const form = document.createElement("form");
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+    });
+    const title = document.createElement("input");
+    title.name = "title";
+    title.defaultValue = "Shows";
+    form.append(title, box);
+    document.body.append(form);
+    const drawn = (when: string): HTMLLIElement => {
+      const li = document.createElement("li");
+      li.dataset["when"] = when;
+      const targets = document.createElement("span");
+      targets.dataset["part"] = "targets";
+      const t = document.createElement("span");
+      t.className = "cp-rule-target";
+      t.append(picker("German"));
+      targets.append(t);
+      li.append(targets);
+      list.append(li);
+      return li;
+    };
+    const french = drawn("when the audio is French");
+    const japanese = drawn("when the audio is Japanese");
+    make(box);
+    const guard = guardChanges(form, { signal: life.signal });
+    const whens = (): (string | null)[] =>
+      [...list.querySelectorAll(":scope > li:not([data-cp-leaving])")].map((r) =>
+        r.getAttribute("data-when"),
+      );
+    await userEvent.click(q<HTMLButtonElement>(french, "[data-remove-rule]"));
+    form.requestSubmit();
+    await userEvent.click(q<HTMLButtonElement>(japanese, "[data-remove-rule]"));
+    guard.saved({ title: "Shows" });
+    expect(guard.count).toBe(1);
+    guard.discard();
+    await expect.poll(whens).toEqual(["by default", "when the audio is Japanese"]);
     expect(guard.count).toBe(0);
   });
 });
