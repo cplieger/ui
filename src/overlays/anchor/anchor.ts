@@ -179,7 +179,15 @@ function nameOf(opener: HTMLElement): string {
 /** Ties `popover` to `opener`, so it sits by the opener when it opens. */
 export function anchorTo(popover: HTMLElement, opener: HTMLElement): void {
   popover.removeAttribute(AT);
-  for (const p of ["inset", "margin", "left", "top"]) {
+  for (const p of [
+    "inset",
+    "margin",
+    "left",
+    "top",
+    "max-height",
+    "overflow-y",
+    "transform-origin",
+  ]) {
     popover.style.removeProperty(p);
   }
   popover.style.setProperty("position-anchor", nameOf(opener));
@@ -192,10 +200,51 @@ export function anchorOf(popover: HTMLElement): HTMLElement | null {
   return anchors.get(popover) ?? null;
 }
 
+/** How far a popover opened at a point keeps from the edges of the view. */
+const EDGE = 8;
+/** How far above the point a popover flipped over it ends, so the finger
+ *  that pressed covers none of it. */
+const GAP = 16;
+
+/** The part of the window in view, in viewport pixels: what an on-screen
+ *  keyboard and a pinch zoom leave of it. */
+function view(): { left: number; top: number; width: number; height: number } {
+  const vv = visualViewport;
+  return vv === null
+    ? { left: 0, top: 0, width: innerWidth, height: innerHeight }
+    : { left: vv.offsetLeft, top: vv.offsetTop, width: vv.width, height: vv.height };
+}
+
+/** Where a popover `size` long starts on one axis of a view from `lo` to
+ *  `hi`, and whether it lies after the point `at`: on the side `after` asks
+ *  for, or `gap` across the point where that side would pass the view's
+ *  edge, then moved in to clear both edges by `EDGE`. Longer than the view,
+ *  it keeps the edge on the side it asked for in view. */
+function axis(
+  at: number,
+  size: number,
+  after: boolean,
+  gap: number,
+  [lo, hi]: readonly [number, number],
+): { start: number; after: boolean } {
+  const fits = after ? at + size <= hi - EDGE : at - gap - size >= lo + EDGE;
+  const goes = after === fits;
+  const start = goes ? at : at - gap - size;
+  const [first, last] = [lo + EDGE, hi - EDGE - size];
+  return {
+    start: after ? Math.max(first, Math.min(start, last)) : Math.min(last, Math.max(start, first)),
+    after: goes,
+  };
+}
+
 /**
- * Opens `popover` with its corner at the point (`x`, `y`) in viewport
- * pixels, moved in so it stays inside the window. Showing it moves focus by
- * the popover's own rules; a menu enhanced by `enhanceMenu` takes it.
+ * Opens `popover` at the point (`x`, `y`) in viewport pixels, as a context
+ * menu: under the point and toward its own inline end, so right of it, or
+ * left in a right-to-left context. Where a side would pass the edge of the
+ * view, which an on-screen keyboard and a pinch zoom shrink, it opens across
+ * the point, above it 16px clear; then it moves in to keep 8px from every
+ * edge, and one taller than the view shrinks to fit and scrolls. Showing it
+ * moves focus by the popover's own rules; `enhanceMenu`'s menu takes it.
  */
 export function showPopoverAt(popover: HTMLElement, x: number, y: number): void {
   popover.setAttribute(AT, "");
@@ -206,15 +255,32 @@ export function showPopoverAt(popover: HTMLElement, x: number, y: number): void 
   // The popover's own inset and margin would centre it.
   popover.style.inset = "auto";
   popover.style.margin = "0";
-  popover.style.left = `${String(x)}px`;
-  popover.style.top = `${String(y)}px`;
+  // Measured at the window's corner, so the room right of the point does not
+  // narrow it.
+  popover.style.left = "0px";
+  popover.style.top = "0px";
+  popover.style.removeProperty("max-height");
+  popover.style.removeProperty("overflow-y");
   if (!popover.matches(":popover-open")) {
     popover.showPopover();
   }
-  const box = popover.getBoundingClientRect();
-  const margin = 8;
-  popover.style.left = `${String(Math.max(margin, Math.min(x, innerWidth - box.width - margin)))}px`;
-  popover.style.top = `${String(Math.max(margin, Math.min(y, innerHeight - box.height - margin)))}px`;
+  const v = view();
+  const room = v.height - 2 * EDGE;
+  if (popover.offsetHeight > room) {
+    const style = getComputedStyle(popover);
+    const frame =
+      style.boxSizing === "border-box" ? 0 : popover.offsetHeight - parseFloat(style.height);
+    popover.style.maxHeight = `${String(room - frame)}px`;
+    popover.style.overflowY = "auto";
+  }
+  // offsetWidth and offsetHeight, since the box an opening scale draws is
+  // smaller than the one it lands at.
+  const rtl = getComputedStyle(popover).direction === "rtl";
+  const across = axis(x, popover.offsetWidth, !rtl, 0, [v.left, v.left + v.width]);
+  const down = axis(y, popover.offsetHeight, true, GAP, [v.top, v.top + v.height]);
+  popover.style.left = `${String(across.start)}px`;
+  popover.style.top = `${String(down.start)}px`;
+  popover.style.transformOrigin = `${across.after ? "left" : "right"} ${down.after ? "top" : "bottom"}`;
 }
 
 function listen(signal: AbortSignal): void {

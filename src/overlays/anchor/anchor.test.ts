@@ -218,7 +218,9 @@ describe("showPopoverAt in the part of the window in view", () => {
     showPopoverAt(pop, x, 40);
     expect(pop.offsetWidth).toBe(width);
     expect(at(pop).right).toBeCloseTo(x, 0);
-    expect(getComputedStyle(pop).transformOrigin).toBe(`${String(width)}px 0px`);
+    const [ox, oy] = getComputedStyle(pop).transformOrigin.split(" ").map(parseFloat);
+    expect(ox).toBeCloseTo(width, 0);
+    expect(oy).toBe(0);
   });
 
   it("moves a popover in where it fits on neither side of the point, and shrinks one taller than the view to scroll", () => {
