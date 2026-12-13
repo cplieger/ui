@@ -239,11 +239,9 @@ function axis(
 
 /**
  * Opens `popover` at the point (`x`, `y`) in viewport pixels, as a context
- * menu: under the point and toward its own inline end, so right of it, or
- * left in a right-to-left context. Where a side would pass the edge of the
- * view, which an on-screen keyboard and a pinch zoom shrink, it opens across
- * the point, above it 16px clear; then it moves in to keep 8px from every
- * edge, and one taller than the view shrinks to fit and scrolls. Showing it
+ * menu: under it and right of it, left in a right-to-left context, or across
+ * it, above 16px clear, where that side passes the edge of the view; then 8px
+ * in from every edge, shrunk to scroll when taller than the view. Showing it
  * moves focus by the popover's own rules; `enhanceMenu`'s menu takes it.
  */
 export function showPopoverAt(popover: HTMLElement, x: number, y: number): void {
