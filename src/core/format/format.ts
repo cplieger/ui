@@ -102,7 +102,7 @@ const rounded = (v: number, digits: number): number =>
 /**
  * `n` bytes in `units` (default "decimal"): whole bytes, else one fraction
  * digit at the largest unit up to a peta- or pebibyte that keeps the
- * rounded value at 1 or more ("999 byte", "1.0 kB", "512.0 MiB"). Every
+ * rounded value at 1 or more ("999 bytes", "1.0 kB", "512.0 MiB"). Every
  * unit takes the locale's words but a binary one from a kibibyte up, which
  * is the IEC symbol in every language. A negative size keeps its sign; a
  * value that is not finite is written as Intl writes it.
@@ -121,7 +121,8 @@ export function bytes(n: number, units: ByteUnits = "decimal", locale?: string):
   const parts = numbers(page(locale), {
     style: "unit",
     unit: BYTES[at],
-    unitDisplay: "short",
+    // CLDR's short English byte is "byte" at every count; the long word is plural.
+    unitDisplay: at === 0 ? "long" : "short",
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
     signDisplay: unsignedZero(undefined, false),

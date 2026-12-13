@@ -3,29 +3,11 @@
  * The value is a field, or for a value the buttons alone set, such as a zoom,
  * a button that resets it. */
 .cp-stepper {
-  --cp-chart-surface: var(--cp-surface-raised);
-  --cp-stepper-edge: var(--cp-border-strong);
-
-  position: relative;
   display: inline-flex;
   flex-wrap: wrap;
   align-items: stretch;
   inline-size: fit-content;
   max-inline-size: 100%;
-  border-radius: var(--cp-radius-control);
-  background: var(--cp-surface-raised);
-}
-
-/* The edge is drawn over the parts, not as the stepper's border: a border
- * would take the number below the control height, short of a finger's
- * target, and a button's hover fill would cover an inset shadow. */
-.cp-stepper::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border: var(--cp-line-w) solid var(--cp-stepper-edge);
-  border-radius: inherit;
-  pointer-events: none;
 }
 
 .cp-field > .cp-stepper {
@@ -47,7 +29,7 @@
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--cp-ink);
+  color: inherit;
   font: inherit;
   font-weight: var(--cp-weight-medium);
   /* 16px on touch, so iOS does not zoom, as a field does. */
@@ -85,12 +67,11 @@
   }
 }
 
-/* Focus on its number rings the whole stepper, as a focused field is. */
-.cp-stepper:has(> input:focus-visible) {
-  --cp-stepper-edge: var(--cp-focus-ring);
-
-  outline: var(--cp-focus-w) solid var(--cp-focus-ring);
-  outline-offset: var(--cp-focus-offset);
+/* A disabled number's buttons read as unavailable, in the ink they
+ * inherit; @cplieger/ui/stepper ignores their press. On the box, as an
+ * anchor :has() restyles a shared set in Blink (has.node.test.ts). */
+.cp-stepper:has(> input:disabled) {
+  --cp-ink-muted: var(--cp-ink-disabled);
 }
 
 /* While a press rolls the number, the field's own text hides behind the
@@ -109,10 +90,4 @@
 
 .cp-stepper[data-cp-rolling] > input {
   color: transparent;
-}
-
-@media (forced-colors: active) {
-  .cp-stepper:has(> input:focus-visible) {
-    outline-color: Highlight;
-  }
 }

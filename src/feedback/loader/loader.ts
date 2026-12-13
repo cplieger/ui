@@ -102,13 +102,11 @@ const moves = (size: number, [lo, hi]: readonly [number, number]): Move[] => [
 ];
 
 /**
- * Plays random moves on each shape of `loader`, a `.cp-loader` or a
- * `.cp-loader[data-variant="trio"]`, marking it `data-cp-random`. A shape
- * rests between moves and waits, with no timer, while the loader is hidden.
- * Under reduced motion it leaves the loader to the stylesheet's pulse. The
- * moves end at rest within 5 seconds of the loader starting to move, its
- * stylesheet's turns counted, and then let go of the signal. A loader off
- * the page when a move is due stops and gets the stylesheet's twirl back.
+ * Plays random moves on each shape of `loader`, a `.cp-loader` or a trio, marking it
+ * `data-cp-random`. A shape rests between moves and waits, with no timer, while the loader is
+ * hidden. Under reduced motion it leaves the loader to the stylesheet's pulse. The moves end at
+ * rest within 5 seconds of the loader starting to move, its stylesheet's turns counted, and then
+ * let go of the signal. A loader off the page when a move is due gets the stylesheet's twirl back.
  */
 export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}): void {
   if (options.signal?.aborted === true || loader.hasAttribute(RANDOM) || reducedMotion()) {

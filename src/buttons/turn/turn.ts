@@ -9,6 +9,7 @@
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
 import { SPRING } from "../../foundations/motion/easing.js";
+import { BUSY_DELAY_MS } from "../confirm/cycle.js";
 
 export interface TurnOptions {
   /** The share of a full turn, 1 by default. A part turn lands on a
@@ -59,8 +60,8 @@ const busy = new WeakMap<Element, { readonly token: object; readonly anim: Anima
 
 /**
  * Turns `button`'s icon while `work` runs, five turns or two pulses at
- * most, and marks the button `aria-busy="true"` until it settles, then
- * finishes the turn in progress. A later call on a busy button keeps its
+ * most, marks the button `aria-busy="true"` once the work has run 150ms
+ * until it settles, then finishes the turn in progress. A later call on a busy button keeps its
  * turn or pulse playing and takes over its busy mark, so only the latest
  * call's settling clears them. Resolves or rejects as `work` does.
  */
@@ -75,10 +76,15 @@ export async function turnWhile<T>(button: Element, work: Promise<T>): Promise<T
     anim = target === null ? null : play(target, reducedMotion() ? PULSES : TURNS);
   }
   busy.set(button, { token, anim });
-  button.setAttribute("aria-busy", "true");
+  const mark = setTimeout(() => {
+    if (busy.get(button)?.token === token) {
+      button.setAttribute("aria-busy", "true");
+    }
+  }, BUSY_DELAY_MS);
   try {
     return await work;
   } finally {
+    clearTimeout(mark);
     if (busy.get(button)?.token === token) {
       busy.delete(button);
       button.removeAttribute("aria-busy");

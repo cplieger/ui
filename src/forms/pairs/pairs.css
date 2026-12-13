@@ -23,10 +23,6 @@
   color: var(--cp-ink-muted);
 }
 
-.cp-pairs > li[data-cp-added] {
-  animation: cp-row-in 200ms var(--cp-ease-out);
-}
-
 @media (width < 40rem) {
   .cp-pairs > li {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -42,11 +38,5 @@
 
   .cp-pairs > li > .cp-button {
     grid-area: 1 / 2;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-pairs > li[data-cp-added] {
-    animation-name: cp-fade-in;
   }
 }

@@ -73,16 +73,14 @@
   --cp-toast-tone: var(--cp-danger-9);
 }
 
-.cp-toast-lead.cp-icon {
+/* The lead, its glyph or a busy toast's loader at the same size, drops
+ * 1px to sit on the title's line. */
+.cp-toast-lead {
   margin-block-start: 0.0625rem;
-  color: var(--cp-toast-tone);
 }
 
-.cp-toast > .cp-loader {
-  --cp-loader-shape: 0.875rem;
-
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
+.cp-toast-lead.cp-icon {
+  color: var(--cp-toast-tone);
 }
 
 .cp-toast-text :is(p, strong) {
@@ -114,16 +112,6 @@
   min-inline-size: 1.75rem;
   margin-block: -0.25rem;
   padding: 0;
-}
-
-/* At the coarse sizes, Dismiss's target reaches the tier's minimum; the action
- * buttons reach it by the tier's small control height. */
-@container style(--cp-targets: coarse) {
-  .cp-toast-close::after {
-    content: "";
-    position: absolute;
-    inset: calc((100% - var(--cp-hit-min)) / 2);
-  }
 }
 
 /* The draining line: a scale, so it runs on the compositor. */

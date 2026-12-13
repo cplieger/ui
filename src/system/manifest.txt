@@ -19,7 +19,6 @@ forms/field/input-row.css
 forms/file/file.css
 forms/field/input-wrap.css
 navigation/wordmark/wordmark.css
-foundations/base/hidden-narrow.css
 navigation/nav/nav.css
 navigation/header-status/header-status.css
 navigation/skip/skip.css
@@ -54,6 +53,7 @@ data/chart/chart.css
 navigation/pages/pages.css
 navigation/rail/filters-trigger.css
 data/text/text.css
+foundations/colour/harmony.css
 data/avatar/avatar.css
 data/cover/cover.css
 media/qr/qr.css

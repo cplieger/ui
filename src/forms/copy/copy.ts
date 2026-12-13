@@ -7,6 +7,7 @@
  */
 
 import { announce } from "../../feedback/announce/announce.js";
+import { DONE_HOLD_MS } from "../../buttons/confirm/cycle.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
 import { onApple } from "../../core/platform/platform.js";
@@ -31,8 +32,6 @@ export interface CopyOptions {
   readonly signal?: AbortSignal;
 }
 
-/** How long the done fill shows before it fades back, in ms. */
-const DONE_MS = 1600;
 /** How long the hint stays, in ms. */
 const HINT_MS = 6000;
 
@@ -98,7 +97,7 @@ export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): vo
           // How long the done look shows is a length of time, so a timer measures it.
           doneTimer = setTimeout(() => {
             delete button.dataset["cpState"];
-          }, DONE_MS);
+          }, DONE_HOLD_MS);
           return;
         }
         delete button.dataset["cpState"];

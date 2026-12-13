@@ -9,6 +9,17 @@ import { until } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { holds } from "../form/changed.js";
 import { type Values, registerPiece, touched } from "../form/pieces.js";
+import {
+  type RowControl,
+  addRow,
+  asList,
+  fieldsOf,
+  readField,
+  removeRow,
+  rowsOf,
+  settle,
+  writeField,
+} from "../rows/rows.js";
 
 export interface PairsWords {
   /** Said when a row goes, given its fields' values that are not empty.
@@ -22,18 +33,6 @@ export interface PairsOptions {
   readonly onChange?: () => void;
   /** Removes the listeners. */
   readonly signal?: AbortSignal;
-}
-
-const ADDED = "data-cp-added";
-
-type RowControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-
-/** A row's fields, each keyed by its name, or by its place when it has
- *  none. */
-function fieldsOf(row: Element): [string, RowControl][] {
-  return [...row.querySelectorAll<RowControl>("input, select, textarea")]
-    .filter((c) => c.type !== "button" && c.type !== "submit" && c.type !== "reset")
-    .map((c, i) => [c.name === "" ? `:${String(i)}` : c.name, c]);
 }
 
 const removed = (values: readonly string[]): string =>
@@ -52,19 +51,6 @@ function shown(row: Element): string[] {
     )
     .map((v) => v.trim())
     .filter((v) => v !== "");
-}
-
-const read = (c: RowControl): string =>
-  c instanceof HTMLInputElement && (c.type === "checkbox" || c.type === "radio")
-    ? String(c.checked)
-    : c.value;
-
-function write(c: RowControl, v: string): void {
-  if (c instanceof HTMLInputElement && (c.type === "checkbox" || c.type === "radio")) {
-    c.checked = v === "true";
-  } else {
-    c.value = v;
-  }
 }
 
 /** Whether `c` holds `v` as `write` gives it; `""`, a value left out, is an
@@ -95,12 +81,7 @@ export function enhancePairs(box: HTMLElement, options: PairsOptions = {}): void
   if (list === null || signal?.aborted === true) {
     return;
   }
-  // WebKit reads a list drawn with no markers as a group unless its role
-  // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
-  // A role the page gave stays.
-  if (!list.hasAttribute("role")) {
-    list.setAttribute("role", "list");
-  }
+  asList(list);
   let n = list.children.length;
   const add = box.querySelector<HTMLButtonElement>("[data-add-pair]");
 
@@ -155,12 +136,10 @@ export function enhancePairs(box: HTMLElement, options: PairsOptions = {}): void
         f.removeAttribute("aria-describedby");
       }
     }
-    row.setAttribute(ADDED, "");
     return row;
   };
 
-  const rows = (): HTMLLIElement[] =>
-    [...list.children].filter((r): r is HTMLLIElement => r instanceof HTMLLIElement);
+  const rows = (): HTMLElement[] => rowsOf(list, "li");
   // A form's reset and the unsaved-changes guard put the rows back by these,
   // as a reset puts a native field back.
   registerPiece(
@@ -170,7 +149,7 @@ export function enhancePairs(box: HTMLElement, options: PairsOptions = {}): void
         const values: Record<string, string[]> = {};
         for (const row of rows()) {
           for (const [key, c] of fieldsOf(row)) {
-            (values[key] ??= []).push(read(c));
+            (values[key] ??= []).push(readField(c));
           }
         }
         return values;
@@ -178,6 +157,7 @@ export function enhancePairs(box: HTMLElement, options: PairsOptions = {}): void
       set: (next: Values) => {
         const need = Math.max(0, ...Object.values(next).map((v) => v.length));
         const focused = document.activeElement;
+        settle(list);
         for (const row of rows().slice(need)) {
           row.remove();
         }
@@ -186,12 +166,11 @@ export function enhancePairs(box: HTMLElement, options: PairsOptions = {}): void
           if (row === null) {
             break;
           }
-          row.removeAttribute(ADDED);
           list.append(row);
         }
         for (const [i, row] of rows().entries()) {
           for (const [key, c] of fieldsOf(row)) {
-            write(c, next[key]?.[i] ?? "");
+            writeField(c, next[key]?.[i] ?? "");
           }
         }
         if (focused !== null && !focused.isConnected) {
@@ -234,9 +213,8 @@ export function enhancePairs(box: HTMLElement, options: PairsOptions = {}): void
         if (row === null) {
           return;
         }
-        const next = row.nextElementSibling ?? row.previousElementSibling;
         const gone = shown(row);
-        row.remove();
+        const next = removeRow(row, "li");
         (next?.querySelector<HTMLElement>("input, select, textarea") ?? add)?.focus();
         announce(say(gone));
         touched(box);
@@ -246,19 +224,10 @@ export function enhancePairs(box: HTMLElement, options: PairsOptions = {}): void
         if (row === null) {
           return;
         }
-        list.append(row);
+        addRow(list, row);
         row.querySelector<HTMLElement>("input, select, textarea")?.focus();
         touched(box);
         onChange?.();
-      }
-    },
-    until(signal),
-  );
-  box.addEventListener(
-    "animationend",
-    (e) => {
-      if (e.target instanceof Element) {
-        e.target.removeAttribute(ADDED);
       }
     },
     until(signal),

@@ -1,7 +1,6 @@
 /**
- * unsaved.ts — the unsaved-changes guard: what a form holds that its saved
- * values do not, the question asked before a navigation or a dialog's close
- * would drop it, and the latest saved values taken in around it.
+ * unsaved.ts — the unsaved-changes guard: what a form holds that its saved values do not, the
+ * question asked before a navigation or a dialog's close drops it, and the saved values taken in.
  * @module
  */
 
@@ -22,7 +21,9 @@ import {
 import { type Control, isControl } from "./field-error.js";
 import {
   type Piece,
+  type Values,
   commitPiece,
+  nameless,
   pieceOf,
   piecesIn,
   resetPieces,
@@ -450,6 +451,24 @@ function planTexts(
   });
 }
 
+/** Takes `piece`'s fields with no name as saved, since an answer's values
+ *  cannot name them: as `sent` holds them, else as they stand. A piece that
+ *  holds a named field `values` leaves out is left whole, as it is. */
+function commitNameless(piece: Piece, values: FreshValues, sent?: Values): void {
+  const saved = savedOf(piece);
+  const keys = [...Object.keys(piece.value()), ...Object.keys(saved)];
+  if (keys.some((k) => !nameless(k) && !Object.hasOwn(values, k))) {
+    return;
+  }
+  commitPiece(
+    piece,
+    Object.fromEntries([
+      ...Object.entries(saved).filter(([k]) => !nameless(k)),
+      ...Object.entries(sent ?? piece.value()).filter(([k]) => nameless(k)),
+    ]),
+  );
+}
+
 function planPiece(piece: Piece, fresh: FreshValues): Plan | null {
   const value = piece.value();
   const saved = savedOf(piece);
@@ -461,7 +480,7 @@ function planPiece(piece: Piece, fresh: FreshValues): Plan | null {
   // count too.
   for (const name of new Set([...Object.keys(value), ...Object.keys(saved)])) {
     const mine = value[name] ?? [];
-    const v = name === "" || !Object.hasOwn(fresh, name) ? undefined : fresh[name];
+    const v = nameless(name) || !Object.hasOwn(fresh, name) ? undefined : fresh[name];
     if (v === undefined) {
       continue;
     }
@@ -613,6 +632,9 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
   const dialog = form.closest("dialog.cp-dialog");
   const notes = new Map<Element, { note: HTMLElement; controls: readonly Element[] }>();
   let last: readonly Element[] = changesIn(form);
+  // Each piece as the last submit sent it, so an edit made while that save
+  // is busy stays a change once `saved(values)` takes its nameless fields.
+  let sent = new WeakMap<Piece, Values>();
   let unloading = false;
   let stopped = signal?.aborted === true;
 
@@ -772,6 +794,7 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
     const done = seen.reset !== undefined && !seen.reset.defaultPrevented;
     if (done) {
       resetPieces(form);
+      sent = new WeakMap();
     }
     writing = false;
     if (done) {
@@ -793,8 +816,12 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
       for (const p of plans) {
         p.commit();
       }
+      for (const p of piecesIn(form)) {
+        commitNameless(p, values, sent.get(p));
+      }
       writing = false;
     }
+    sent = new WeakMap();
     clearNotes();
     recount();
   };
@@ -841,6 +868,16 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
   const on = signal === undefined ? {} : { signal };
   form.addEventListener("input", recount, on);
   form.addEventListener("change", recount, on);
+  // Captured, so it reads the pieces before a submit listener the page sets on the form does.
+  form.addEventListener(
+    "submit",
+    () => {
+      for (const p of piecesIn(form)) {
+        sent.set(p, p.value());
+      }
+    },
+    { ...on, capture: true },
+  );
   // A field joined by `form=` sends its edits through its own ancestors, not
   // the form's, so they are heard at the document.
   const root = form.ownerDocument;

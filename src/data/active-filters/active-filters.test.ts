@@ -87,6 +87,30 @@ describe("enhanceActiveFilters", () => {
     await expect.poll(() => row.querySelectorAll(".cp-token").length).toBe(0);
   });
 
+  it("ends a filter on Delete or Backspace from its Remove, as a press does", async () => {
+    const { row, count } = filters("A", "B", "C");
+    const seen: (readonly string[])[] = [];
+    const active = enhanceActiveFilters(row, {
+      count,
+      onChange: (v) => seen.push(v),
+      signal: life.signal,
+    });
+    removeOf(row, 0).focus();
+    await userEvent.keyboard("{Delete}");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Remove B");
+    expect(active.values).toEqual(["b", "c"]);
+    removeOf(row, 1).focus();
+    await userEvent.keyboard("{Backspace}");
+    expect(document.activeElement).toBe(clearOf(row));
+    await userEvent.keyboard("{Delete}");
+    expect(active.values).toEqual(["b"]);
+    removeOf(row, 0).focus();
+    await userEvent.keyboard("{Delete}");
+    expect(document.activeElement).toBe(count);
+    expect(seen).toEqual([["b", "c"], ["b"], []]);
+    await expect.poll(() => row.querySelectorAll(".cp-token").length).toBe(0);
+  });
+
   it("ends every filter on Clear and sends focus to the rest the app names", async () => {
     const { row, count } = filters("A", "B");
     const rest = document.createElement("button");

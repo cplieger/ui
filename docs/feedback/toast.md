@@ -21,7 +21,7 @@ check.update({ kind: "success", title: "Check finished" });
 | `actions` | none | Buttons, each `{ label, run, keep }`. An action closes the toast unless `keep`. |
 | `sticky` | true for a danger toast or with an action | Stays until dismissed. |
 | `life` | `7000` | How long a passing toast stays, in ms. |
-| `busy` | false | Work in progress: a loader instead of the glyph, kept until `update`. |
+| `busy` | false | Work in progress: a loader at the glyph's size (`data-size="ui"`) instead of the glyph, kept until `update`. |
 
 - `toast()` returns `{ dismiss, update }`. `update` takes the same options and changes the toast in place: a working toast that counts keeps its loader turning, words it leaves unchanged keep a selection in them, and buttons with the same labels stay where they are, so focus on one survives, while their `run` and `keep` take the new values.
 - Focus on a button an update moves along the row stays on the button with its label and occurrence. Focus on a button an update removes or relabels moves to the button in its place, else to Dismiss. An update to a toast that is leaving, dismissed or pushed out does nothing.

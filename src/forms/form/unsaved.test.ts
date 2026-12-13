@@ -369,6 +369,57 @@ describe("guardChanges: saving and discarding", () => {
     ]);
     expect(guard.count).toBe(0);
   });
+
+  it("takes a field with no name as it stands on saved(values), since no answer names it", async () => {
+    const f = form(
+      '<input name="title" value="Shows" aria-label="Title"><div class="cp-stack" id="maps"><ul class="cp-pairs"><li><input value="/tv" aria-label="From"><input name="to" value="/media/tv" aria-label="To"><button type="button" data-remove-pair>Remove</button></li></ul><button type="button" data-add-pair>Add</button></div><div class="cp-tokens"><input aria-label="Tags"></div>',
+    );
+    enhancePairs(get(f, "#maps"), { signal: life.signal });
+    const tags = enhanceTokens(get(f, ".cp-tokens"), { signal: life.signal });
+    const guard = guardChanges(f, { signal: life.signal });
+    await userEvent.type(get(f, ".cp-tokens > input"), "anime{Enter}");
+    await userEvent.click(get(f, "[data-add-pair]"));
+    await userEvent.type(get(f, "#maps li:last-child input:not([name])"), "/films");
+    expect(guard.count).toBe(2);
+    guard.saved({ title: "Shows" });
+    expect(guard.changes()).toEqual([get(f, "#maps")]);
+    guard.saved({ title: "Shows", to: ["/media/tv", ""] });
+    expect(guard.count).toBe(0);
+    guard.discard();
+    await expect.poll(() => tags.values).toEqual(["anime"]);
+    expect([...f.querySelectorAll<HTMLInputElement>("#maps li input")].map((i) => i.value)).toEqual(
+      ["/tv", "/media/tv", "/films", ""],
+    );
+    expect(guard.count).toBe(0);
+  });
+
+  it("leaves a pairs list whole on saved(values) that leaves out one of its named fields", async () => {
+    const f = form(
+      '<input name="title" value="Shows" aria-label="Title"><div class="cp-stack" id="maps"><ul class="cp-pairs"><li><input value="/tv" aria-label="From"><input name="to" value="/media/tv" aria-label="To"><button type="button" data-remove-pair>Remove</button></li><li><input value="/anime" aria-label="From"><input name="to" value="/media/anime" aria-label="To"><button type="button" data-remove-pair>Remove</button></li></ul><button type="button" data-add-pair>Add</button></div>',
+    );
+    enhancePairs(get(f, "#maps"), { signal: life.signal });
+    const guard = guardChanges(f, { signal: life.signal });
+    await userEvent.click(get(f, "#maps li:last-child [data-remove-pair]"));
+    guard.saved({ title: "Shows" });
+    expect(guard.changes()).toEqual([get(f, "#maps")]);
+    guard.discard();
+    expect([...f.querySelectorAll<HTMLInputElement>("#maps li input")].map((i) => i.value)).toEqual(
+      ["/tv", "/media/tv", "/anime", "/media/anime"],
+    );
+    expect(guard.count).toBe(0);
+  });
+
+  it("counts no change once saved(values) gives an emptied pairs list's fields as empty", async () => {
+    const f = form(
+      '<div class="cp-stack" id="maps"><ul class="cp-pairs"><li><input name="from" value="/tv" aria-label="From"><input name="to" value="/media/tv" aria-label="To"><button type="button" data-remove-pair>Remove</button></li></ul><button type="button" data-add-pair>Add</button></div>',
+    );
+    enhancePairs(get(f, "#maps"), { signal: life.signal });
+    const guard = guardChanges(f, { signal: life.signal });
+    await userEvent.click(get(f, "#maps [data-remove-pair]"));
+    expect(guard.count).toBe(1);
+    guard.saved({ from: [], to: [] });
+    expect(guard.count).toBe(0);
+  });
 });
 
 describe("guardChanges: rebase", () => {

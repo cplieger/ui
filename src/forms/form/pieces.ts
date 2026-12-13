@@ -1,8 +1,6 @@
 /**
- * pieces.ts — fields whose value is more than their controls' values
- * (`./tokens`' chips, `./pairs`' rows). Each registers its box, how to read
- * and write its values and what a reset puts back, so the unsaved-changes
- * guard counts, discards and rebases it as it does a native control.
+ * pieces.ts — fields whose value is more than their controls' (`./tokens`, `./pairs`, `./rules`):
+ * each registers its read, write and reset, so `./unsaved` counts, discards and rebases it.
  * @internal
  * @module
  */
@@ -12,6 +10,12 @@ import { shared } from "../../core/lifetime/lifetime.js";
 /** A piece's values by the name each saves under; `""` for a piece with no
  *  name. */
 export type Values = Readonly<Record<string, readonly string[]>>;
+
+/** Whether `key` holds fields with no name: `""`, or a placeKey. */
+export const nameless = (key: string): boolean => key === "" || key.startsWith(":");
+
+/** The key of a row's field with no name, by its place in the row. */
+export const placeKey = (i: number): string => `:${String(i)}`;
 
 export interface Piece {
   /** The box: every control inside is the piece's, never counted alone. */
@@ -34,16 +38,13 @@ const held = new WeakMap<Element, Held>();
 const boxes = new Set<WeakRef<Element>>();
 const watchers = new Set<(box: Element) => void>();
 
+/** Whether `a` and `b` hold the same values, a name left out holding none. */
 export function sameValues(a: Values, b: Values): boolean {
-  const keys = Object.keys(a);
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every((k) => {
-      const x = a[k] ?? [];
-      const y = b[k];
-      return y?.length === x.length && x.every((v, i) => v === y[i]);
-    })
-  );
+  return [...Object.keys(a), ...Object.keys(b)].every((k) => {
+    const x = a[k] ?? [];
+    const y = b[k] ?? [];
+    return y.length === x.length && x.every((v, i) => v === y[i]);
+  });
 }
 
 // A form's reset puts each piece inside it back, a task later as `./file`

@@ -1945,26 +1945,55 @@ describe("css/system.css", () => {
     );
   });
 
-  it("edges a fixed part's box in the field's state: at rest, in error and focused", () => {
+  it("draws one field box for a fixed part, chips and a stepper, in every state of its field", () => {
     theme("light");
     const el = build(
-      '<div class="cp-affix"><span>https://</span><input class="cp-input" id="host"></div>',
+      '<div class="cp-affix"><span>https://</span><input class="cp-input" aria-label="Host"></div>' +
+        '<div class="cp-tokens"><input aria-label="Tags"></div>' +
+        '<div class="cp-stepper"><button class="cp-button" type="button">-</button><input type="number" value="3" aria-label="Checks"><button class="cp-button" type="button">+</button></div>',
     );
-    const affix = el.querySelector(".cp-affix") as HTMLElement;
-    const field = el.querySelector("#host") as HTMLInputElement;
     const ink = host("");
-    const edge = (token: string) => {
-      ink.style.color = `var(${token})`;
-      expect(getComputedStyle(affix, "::after").borderTopColor, token).toBe(
-        getComputedStyle(ink).color,
-      );
+    const token = (name: string) => {
+      ink.style.color = `var(${name})`;
+      return getComputedStyle(ink).color;
     };
-    edge("--cp-border-strong");
-    field.setAttribute("aria-invalid", "true");
-    edge("--cp-danger-8");
-    field.removeAttribute("aria-invalid");
-    field.focus({ focusVisible: true });
-    edge("--cp-focus-ring");
+    for (const box of el.querySelectorAll<HTMLElement>(".cp-affix, .cp-tokens, .cp-stepper")) {
+      const field = box.querySelector("input") as HTMLInputElement;
+      const edge = (name: string) => {
+        expect(getComputedStyle(box, "::after").borderTopColor, `${box.className} ${name}`).toBe(
+          token(name),
+        );
+      };
+      edge("--cp-border-strong");
+      field.setAttribute("aria-invalid", "true");
+      edge("--cp-danger-8");
+      field.focus({ focusVisible: true });
+      expect(getComputedStyle(box).outlineColor, box.className).toBe(token("--cp-danger-9"));
+      field.removeAttribute("aria-invalid");
+      edge("--cp-focus-ring");
+      field.blur();
+      field.dataset["tone"] = "warning";
+      edge("--cp-warning-8");
+      delete field.dataset["tone"];
+      field.disabled = true;
+      edge("--cp-line");
+      expect(getComputedStyle(box).backgroundColor, box.className).toBe(token("--cp-fill"));
+      expect(getComputedStyle(field).color, box.className).toBe(token("--cp-ink-disabled"));
+    }
+  });
+
+  it("sizes a search's clear as a field's end button, Show on a password", () => {
+    theme("light");
+    const el = build(
+      '<div class="cp-search"><input class="cp-input" type="search" placeholder="Search" value="x" aria-label="Search"><button class="cp-button" aria-label="Clear"></button></div>' +
+        '<div class="cp-input-wrap"><input class="cp-input" type="password" aria-label="Key"><button class="cp-button" aria-label="Show"></button></div>',
+    );
+    const [clear, show] = [...el.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
+    expect(clear?.width).toBe(show?.width);
+    expect(clear?.height).toBe(show?.height);
+    expect(clear?.right).toBe(
+      (el.querySelector(".cp-search") as Element).getBoundingClientRect().right - 3,
+    );
   });
 
   it("shows a search field's clear button only while it holds text, and draws its glass", () => {
@@ -2176,18 +2205,23 @@ describe("css/system.css", () => {
   it("colours an avatar by its harmony colour, the first by default", () => {
     theme("light");
     const el = build(
-      '<span class="cp-avatar">AB</span><span class="cp-avatar" data-harmony="3">CD</span>',
+      '<span class="cp-avatar">AB</span>' +
+        [2, 3, 4]
+          .map((n) => `<span class="cp-avatar" data-harmony="${String(n)}">CD</span>`)
+          .join(""),
     );
-    const [first, third] = [...el.querySelectorAll(".cp-avatar")] as [Element, Element];
+    const avatars = [...el.querySelectorAll(".cp-avatar")];
+    expect(avatars).toHaveLength(4);
     const harmony = (n: number) => {
       const probe = host("");
       probe.style.color = `var(--cp-harmony-${String(n)})`;
       return getComputedStyle(probe).color;
     };
-    expect(getComputedStyle(first).backgroundColor).toBe(harmony(1));
-    expect(getComputedStyle(third).backgroundColor).toBe(harmony(3));
-    const cs = getComputedStyle(third);
-    expect(contrast(cs.color, cs.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    avatars.forEach((avatar, i) => {
+      const cs = getComputedStyle(avatar);
+      expect(cs.backgroundColor, String(i + 1)).toBe(harmony(i + 1));
+      expect(contrast(cs.color, cs.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    });
   });
 
   it("lays the status panel's sections edge to edge over the panel's own padding", () => {
@@ -2265,7 +2299,7 @@ describe("css/system.css", () => {
     const option = '<li class="cp-list-row" role="option"><span>Frieren</span></li>';
     const el = build(
       `<div class="cp-popover cp-listbox" popover="manual"><ul role="listbox" aria-label="Entries">${option}</ul><p class="cp-empty">No entry matches.</p></div>` +
-        `<div class="cp-popover cp-select-panel" popover="manual"><form><ul role="listbox" aria-label="Labels">${option}</ul><p class="cp-empty">No label matches.</p></form></div>` +
+        `<div class="cp-popover cp-select-panel" data-variant="panel" popover="manual"><form><ul role="listbox" aria-label="Labels">${option}</ul><p class="cp-empty">No label matches.</p></form></div>` +
         `<div class="cp-palette"><ul role="listbox" aria-label="Actions">${option}</ul><p class="cp-empty">No action matches.</p></div>`,
     );
     for (const [i, p] of el.querySelectorAll<HTMLElement>("[popover]").entries()) {
@@ -2448,7 +2482,7 @@ describe("css/system.css", () => {
     theme("light");
     const el = build(
       '<div class="cp-tokens"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span><input aria-label="Glass"></div>' +
-        '<div class="cp-tokens"><span class="cp-loader" aria-hidden="true"><span></span></span><input aria-label="Loader"></div>',
+        '<div class="cp-tokens"><span class="cp-loader" data-size="ui" aria-hidden="true"><span></span></span><input aria-label="Loader"></div>',
     );
     const [glass, loading] = [...el.querySelectorAll(".cp-tokens")];
     const loader = loading?.querySelector(".cp-loader")?.getBoundingClientRect();
@@ -2461,6 +2495,38 @@ describe("css/system.css", () => {
       (box?.getBoundingClientRect().left ?? 0);
     expect(left(loading)).toBeCloseTo(left(glass), 1);
     expect(loading?.getBoundingClientRect().height).toBe(glass?.getBoundingClientRect().height);
+  });
+
+  it("sizes a data-size=ui loader to a control's glyph, every layer, alone, as a trio and over a search field's glass", () => {
+    theme("light");
+    const el = build(
+      '<span class="cp-loader" data-size="ui" aria-hidden="true"><span></span></span>' +
+        '<span class="cp-loader" data-size="ui" data-variant="trio" role="progressbar" aria-label="Loading"><span></span><span></span><span></span></span>' +
+        '<div class="cp-search"><input class="cp-input" type="search" placeholder="Search" aria-label="Glass"></div>' +
+        '<div class="cp-search"><span class="cp-loader" data-size="ui" aria-hidden="true"><span></span></span><input class="cp-input" type="search" placeholder="Search" aria-label="Loading"></div>',
+    );
+    const [alone, trio] = [...el.querySelectorAll<HTMLElement>(":scope > .cp-loader")];
+    const size = (n: Element | null | undefined, pseudo?: string): number[] => {
+      const s = getComputedStyle(n as Element, pseudo);
+      return [parseFloat(s.inlineSize), parseFloat(s.blockSize)];
+    };
+    expect(size(alone)).toEqual([18, 18]);
+    expect(size(alone?.firstElementChild)).toEqual([14, 14]);
+    expect(size(alone, "::before")).toEqual([14, 14]);
+    expect(size(alone, "::after")).toEqual([14, 14]);
+    for (const shape of trio?.children ?? []) {
+      expect(size(shape)).toEqual([14, 14]);
+    }
+    const [plain, loading] = [...el.querySelectorAll(".cp-search")];
+    const glass = getComputedStyle(plain as Element, "::before");
+    const box = (loading as Element).getBoundingClientRect();
+    const loader = (loading?.querySelector(".cp-loader") as Element).getBoundingClientRect();
+    expect([loader.width, loader.height]).toEqual([
+      parseFloat(glass.inlineSize),
+      parseFloat(glass.blockSize),
+    ]);
+    expect(loader.left - box.left).toBeCloseTo(parseFloat(glass.insetInlineStart), 1);
+    expect(loader.top + loader.height / 2).toBeCloseTo(box.top + box.height / 2, 1);
   });
 
   it("ends a palette's action with its keys as muted words, and fills the active action", () => {
@@ -4141,6 +4207,27 @@ describe("css/system.css buttons and arrangements", () => {
     expect(shown()).toEqual([true, false, false]);
   });
 
+  it("flashes a done Copy in and fades it back on a confirmed button's durations", () => {
+    theme("light");
+    const el = build(
+      '<div class="cp-code"><code>key</code><button class="cp-button cp-copy" type="button">Copy</button></div><button class="cp-button" data-cp-confirm="glide" type="button"><span class="cp-roll">Save</span></button>',
+    );
+    const [copy, save] = [...el.querySelectorAll("button")] as HTMLElement[];
+    const fill = (b: HTMLElement | undefined): string[] => {
+      const cs = getComputedStyle(b as Element);
+      const props = cs.transitionProperty.split(", ");
+      const times = cs.transitionDuration.split(", ");
+      return ["background-color", "color"].map((p) => times[props.indexOf(p)] ?? "none");
+    };
+    expect(fill(copy)).toEqual(fill(save));
+    expect(fill(save)).toEqual(["0.6s", "0.6s"]);
+    for (const b of [copy, save]) {
+      (b as HTMLElement).dataset["cpState"] = "done";
+    }
+    expect(fill(copy)).toEqual(fill(save));
+    expect(fill(save)).toEqual(["0.16s", "0.16s"]);
+  });
+
   it("keeps a confirmed delete red", () => {
     theme("light");
     const el = build(
@@ -4820,7 +4907,7 @@ describe("css/system.css overlays", () => {
       const body =
         kind === "panel"
           ? `<div class="cp-popover" data-variant="panel" popover id="pop">${rows}</div>`
-          : `<div class="cp-popover cp-select-panel" popover id="pop"><form><input class="cp-input"><ul role="listbox">${rows}</ul></form></div>`;
+          : `<div class="cp-popover cp-select-panel" data-variant="panel" popover id="pop"><form><input class="cp-input"><ul role="listbox">${rows}</ul></form></div>`;
       const el = build(
         `<div style="padding-block-start: 96px; text-align: ${side}"><button class="cp-button" type="button" id="opener">Filters</button></div>${body}`,
       );
@@ -4938,26 +5025,35 @@ describe("css/system.css overlays", () => {
     },
   );
 
-  it("lays out a small confirmation and a select panel only while open", () => {
-    theme("light");
-    const el = build(
-      '<div class="cp-popover" data-variant="confirm" popover><form><p>Remove it?</p></form></div>' +
-        '<div class="cp-popover cp-select-panel" popover><form><input></form></div>',
-    );
-    for (const pop of el.querySelectorAll<HTMLElement>("[popover]")) {
+  it.each([
+    ["a small confirmation", "cp-popconfirm", "<p>Remove it?</p>", "256px", "12px 16px", "12px"],
+    ["a select panel", "cp-select-panel", "<input>", "288px", "8px", "8px"],
+    ["a plain panel", "", "<input>", "288px", "16px", "12px"],
+  ])(
+    "draws %s on the panel's box, only while open, its form at the panel's gap",
+    (_, cls, part, width, padding, gap) => {
+      theme("light");
+      const el = build(
+        `<div class="cp-popover ${cls}" data-variant="panel" popover><form>${part}</form></div>`,
+      );
+      const pop = el.querySelector<HTMLElement>("[popover]") as HTMLElement;
       pop.style.transition = "none";
       expect(getComputedStyle(pop).display).toBe("none");
       pop.showPopover();
-      expect(getComputedStyle(pop).display).toBe("grid");
-      // A confirmation's form only groups, so the popover's grid lays out its
-      // parts; a select panel's lays them out at the popover's gap.
+      const s = getComputedStyle(pop);
       const form = getComputedStyle(pop.querySelector("form") as Element);
-      expect([form.display, form.rowGap]).toEqual(
-        pop.classList.contains("cp-select-panel") ? ["grid", "8px"] : ["contents", "normal"],
-      );
+      expect([s.display, s.inlineSize, s.padding, s.rowGap, s.overflowY]).toEqual([
+        "grid",
+        width,
+        padding,
+        gap,
+        "auto",
+      ]);
+      expect(s.maxBlockSize).toBe(`${String(Math.min(36 * 16, innerHeight - 5 * 16))}px`);
+      expect([form.display, form.rowGap]).toEqual(["grid", gap]);
       pop.hidePopover();
-    }
-  });
+    },
+  );
 
   it("shows a trigger's filled drawing in the accent while it is on, beside its solid count", () => {
     theme("light");
@@ -5748,10 +5844,10 @@ describe("css/system.css feedback and steps", () => {
       '<span class="cp-loader" aria-hidden="true"><span></span></span><span class="cp-loader" data-variant="trio"><span></span><span></span><span></span></span>',
     );
     for (const loader of el.querySelectorAll<HTMLElement>(".cp-loader")) {
-      expect(getComputedStyle(loader).animationName).toBe("cp-loader-pulse");
+      expect(getComputedStyle(loader).animationName).toBe("cp-busy-pulse");
       expect(
         loader.getAnimations({ subtree: true }).map((a) => (a as CSSAnimation).animationName),
-      ).toEqual(["cp-loader-pulse"]);
+      ).toEqual(["cp-busy-pulse"]);
     }
   });
 
@@ -5766,7 +5862,7 @@ describe("css/system.css feedback and steps", () => {
         .getAnimations({ subtree: true })
         .filter(
           (a): a is CSSAnimation =>
-            a instanceof CSSAnimation && /^cp-load(er)?-pulse$/.test(a.animationName),
+            a instanceof CSSAnimation && a.animationName === "cp-busy-pulse",
         );
       return pulses.map((a) => {
         const timing = a.effect?.getComputedTiming();
@@ -5789,9 +5885,9 @@ describe("css/system.css feedback and steps", () => {
       });
     });
     expect(ends).toEqual([
-      [{ name: "cp-loader-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
-      [{ name: "cp-loader-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
-      [{ name: "cp-load-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
+      [{ name: "cp-busy-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
+      [{ name: "cp-busy-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
+      [{ name: "cp-busy-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
     ]);
   });
 
@@ -5878,7 +5974,7 @@ describe("css/system.css feedback and steps", () => {
     walk((sheet.sheet as CSSStyleSheet).cssRules);
     const walked = new Set(uses.flat().filter((word) => keyframes.has(word)));
     expect([...walked]).toEqual(
-      expect.arrayContaining(["cp-twirl-loop", "cp-twirl-quarter", "cp-loader-pulse"]),
+      expect.arrayContaining(["cp-twirl-loop", "cp-twirl-quarter", "cp-busy-pulse"]),
     );
     const painted: string[] = [];
     for (const name of walked) {
@@ -8401,7 +8497,7 @@ describe("css/system.css popup option row", () => {
       (el.querySelector("input") as HTMLElement).focus();
     } else if (kind === "select panel") {
       const el = build(
-        `<button type="button" popovertarget="${id}">Lists</button><div id="${id}" class="cp-popover cp-select-panel" popover><form><input aria-label="Filter lists"><ul role="listbox" aria-label="Lists" aria-multiselectable="true">${rows(3, "li", "option")}</ul><button type="submit">Apply</button></form></div>`,
+        `<button type="button" popovertarget="${id}">Lists</button><div id="${id}" class="cp-popover cp-select-panel" data-variant="panel" popover><form><input aria-label="Filter lists"><ul role="listbox" aria-label="Lists" aria-multiselectable="true">${rows(3, "li", "option")}</ul><button type="submit">Apply</button></form></div>`,
       );
       popup = el.querySelector(".cp-select-panel") as HTMLElement;
       popup.style.transition = "none";

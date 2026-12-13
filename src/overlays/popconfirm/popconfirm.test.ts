@@ -27,7 +27,7 @@ function page(form = true): {
   // Static test markup, never caller text.
   root.setHTMLUnsafe(
     '<button type="button" id="opener" popovertarget="pc">Remove</button>' +
-      `<div class="cp-popover" data-variant="confirm" popover id="pc"><p>Remove this label?</p>${form ? `<form>${answers}</form>` : answers}</div>`,
+      `<div class="cp-popover cp-popconfirm" data-variant="panel" popover id="pc"><p>Remove this label?</p>${form ? `<form>${answers}</form>` : answers}</div>`,
   );
   document.body.append(root);
   const get = (id: string) => root.querySelector(`#${id}`) as HTMLElement;

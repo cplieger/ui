@@ -7,6 +7,9 @@
  * @module
  */
 
+import { bytes } from "../../core/format/format.js";
+import { localeOf } from "../../core/locale/locale.js";
+import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
 import { enhanceCopy } from "../../forms/copy/copy.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { detectLanguage } from "../highlight/detect.js";
@@ -78,7 +81,8 @@ export interface RenderOptions {
   /** The input read, in UTF-8 bytes; default 1 MiB. Past it the text is cut
    *  at a code point and a line says so. */
   readonly maxBytes?: number;
-  /** Aborting it stops the render and lets go of its overflow observers. */
+  /** Aborting it stops the render and lets go of its scroll regions, each
+   *  handed back without its tab stop. */
   readonly signal?: AbortSignal;
   /** `false` leaves code blocks uncoloured. */
   readonly highlight?: false;
@@ -257,15 +261,10 @@ export function domSink(
   };
   const stack: Frame[] = [root];
   let done = signal?.aborted === true;
-
-  const scrollers = new WeakMap<Element, Element>();
-  let observer: ResizeObserver | null = null;
   signal?.addEventListener(
     "abort",
     () => {
       done = true;
-      observer?.disconnect();
-      observer = null;
     },
     { once: true },
   );
@@ -274,51 +273,10 @@ export function domSink(
     return doc.createElement(tag);
   }
 
-  /** A `pre` or a table region takes a tab stop only while it overflows,
-   *  since Safari makes no scroller focusable on its own. */
-  function syncOverflow(scroller: Element): void {
-    const over = scroller.scrollWidth > scroller.clientWidth;
-    if (scroller.tagName === "PRE") {
-      if (over) {
-        scroller.setAttribute("tabindex", "0");
-      } else {
-        scroller.removeAttribute("tabindex");
-      }
-      return;
-    }
-    // A table that fits is no landmark, so the three go on and off together.
-    if (over) {
-      scroller.setAttribute("role", "region");
-      scroller.setAttribute("aria-label", "Table");
-      scroller.setAttribute("tabindex", "0");
-    } else {
-      scroller.removeAttribute("role");
-      scroller.removeAttribute("aria-label");
-      scroller.removeAttribute("tabindex");
-    }
-  }
-
-  /** Watches `targets` for the size changes that move `scroller`'s overflow:
-   *  the scroller's own box, and its content growing a line or a row at a
-   *  time. The observer reads after layout, so a render forces none. */
-  function watch(scroller: Element, ...targets: Element[]): void {
-    const RO = (doc.defaultView as { readonly ResizeObserver?: typeof ResizeObserver } | null)
-      ?.ResizeObserver;
-    if (done || RO === undefined) {
-      return;
-    }
-    observer ??= new RO((entries) => {
-      for (const entry of entries) {
-        const s = scrollers.get(entry.target);
-        if (s !== undefined) {
-          syncOverflow(s);
-        }
-      }
-    });
-    for (const target of [scroller, ...targets]) {
-      scrollers.set(target, scroller);
-      observer.observe(target);
-    }
+  /** `scroller` is a named region and a tab stop while its content
+   *  overflows it, since Safari makes no scroller focusable on its own. */
+  function watch(scroller: HTMLElement, label: string): void {
+    enhanceScrollRegion(scroller, { label, ...(signal === undefined ? {} : { signal }) });
   }
 
   function push(kind: Kind | null, into: Element, node: Element | null, dropped = false): Frame {
@@ -370,8 +328,7 @@ export function domSink(
     enhanceCopy(copy, { source: code, hint });
     parent.into.append(block);
     push("code", code, block);
-    // The code is max-content wide, so a widening line resizes it when the pre's box stays put.
-    watch(pre, code);
+    watch(pre, "Code");
   }
 
   function openTable(parent: Frame): void {
@@ -382,7 +339,7 @@ export function domSink(
     region.append(table);
     parent.into.append(region);
     push("table", table, region);
-    watch(region, table);
+    watch(region, "Table");
   }
 
   function openRow(parent: Frame): void {
@@ -890,19 +847,11 @@ export function byteBudget(max: number): ByteBudget {
   };
 }
 
-/** The line shown once where `maxBytes` cut the text. */
-export function truncationLine(doc: Document, maxBytes: number): HTMLParagraphElement {
-  const line = doc.createElement("p");
+/** The line shown once in `host` where `maxBytes` cut the text. */
+export function truncationLine(host: Element, maxBytes: number): HTMLParagraphElement {
+  const line = host.ownerDocument.createElement("p");
   line.setAttribute("data-cp-truncated", "");
-  const unit = maxBytes >= MIB ? "megabyte" : maxBytes >= 1024 ? "kilobyte" : "byte";
-  const size = new Intl.NumberFormat(undefined, {
-    style: "unit",
-    unit,
-    // CLDR's short English byte is "byte" whatever the count; the long form is plural.
-    unitDisplay: unit === "byte" ? "long" : "short",
-    maximumFractionDigits: 1,
-  }).format(maxBytes >= MIB ? maxBytes / MIB : maxBytes >= 1024 ? maxBytes / 1024 : maxBytes);
-  line.textContent = `The text stops here, after its first ${size}.`;
+  line.textContent = `The text stops here, after its first ${bytes(maxBytes, "binary", localeOf(host))}.`;
   return line;
 }
 
@@ -930,6 +879,6 @@ export function renderMarkdown(host: Element, text: string, options: RenderOptio
   parser.end();
   sink.end();
   if (budget.cut && options.signal?.aborted !== true) {
-    host.append(truncationLine(host.ownerDocument, max));
+    host.append(truncationLine(host, max));
   }
 }

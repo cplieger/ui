@@ -49,6 +49,7 @@ try {
 ## Notes
 
 - The trio is the whole screen loading, before the app can draw. In a `.cp-gate` it sits centred over the app's name and one status line, which fades in after 1.5 seconds so a quick load shows only the shapes. Until the script runs, the three shapes turn in a wave, three times.
+- A loader is 28px, about a 24px icon's room. `data-size="ui"` sets it at a control's glyph size, 18px with a 14px shape, for a field's glass place or a toast's lead; a trio takes it too.
 - A loader beside words is `aria-hidden="true"`, since the words say what is loading. A loader alone takes `role="progressbar"` and an `aria-label`.
 - A shape makes no move while the loader is hidden, and waits for it to show with no timer running. Under reduced motion `enhanceLoader()` does nothing: the stylesheet pulses the whole loader instead, twice over 4 seconds, then rests at full opacity, and follows a change of the preference itself.
 - Each shape keeps a thin edge in the strong border colour, so it holds 3:1 on every surface whatever the harmony colours are ([WCAG 1.4.11](https://www.w3.org/TR/WCAG22/#non-text-contrast)).

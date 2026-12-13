@@ -9,9 +9,9 @@
 
 import { announce } from "../../feedback/announce/announce.js";
 import { until } from "../../core/lifetime/lifetime.js";
-import { dressGlyph } from "../../foundations/icons/glyph.js";
 import { enhanceCombobox } from "../combobox/combobox.js";
 import { registerPiece, touched } from "../form/pieces.js";
+import { chipsOf, dressRemove, removeChip, removesChip } from "./chip.js";
 
 /** The words the field writes and says, each given the value or number. */
 export interface TokensWords {
@@ -115,7 +115,6 @@ export interface Tokens {
   remove(value: string): void;
 }
 
-const LEAVING = "data-cp-leaving";
 const AGAIN = "data-cp-again";
 const NEW = "data-cp-new";
 let seq = 0;
@@ -158,10 +157,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   if (input === null) {
     throw new TypeError("enhanceTokens needs an <input> inside the field");
   }
-  const chips = (): HTMLElement[] =>
-    [...box.querySelectorAll<HTMLElement>(":scope > .cp-token")].filter(
-      (c) => !c.hasAttribute(LEAVING),
-    );
+  const chips = (): HTMLElement[] => chipsOf(box);
   const values = (): string[] => chips().map((c) => c.dataset["value"] ?? "");
   const has = (v: string): HTMLElement | undefined =>
     chips().find((c) => (c.dataset["value"] ?? "").toLowerCase() === v.toLowerCase());
@@ -271,6 +267,14 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     }
   };
 
+  // A disabled field's Remove reads as unavailable, since its press does nothing.
+  const unavailable = (button: HTMLButtonElement): void => {
+    if (input.disabled) {
+      button.setAttribute("aria-disabled", "true");
+    } else {
+      button.removeAttribute("aria-disabled");
+    }
+  };
   const dress = (chip: HTMLElement): void => {
     if (name !== undefined && chip.querySelector("input") === null) {
       const hidden = document.createElement("input");
@@ -279,14 +283,10 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       hidden.value = chip.dataset["value"] ?? "";
       chip.append(hidden);
     }
-    const button = chip.querySelector("button");
+    const button = dressRemove(chip, words.remove(chip.dataset["value"] ?? ""));
     if (button !== null) {
-      button.type = "button";
       button.tabIndex = -1;
-      dressGlyph(button, "x");
-      if (!button.hasAttribute("aria-label")) {
-        button.setAttribute("aria-label", words.remove(chip.dataset["value"] ?? ""));
-      }
+      unavailable(button);
     }
   };
   for (const c of chips()) {
@@ -344,13 +344,8 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     });
   const drop = (chip: HTMLElement, next: HTMLElement): void => {
     const v = chip.dataset["value"] ?? "";
-    chip.setAttribute(LEAVING, "");
-    chip.querySelector("input")?.remove();
+    removeChip(chip);
     next.focus();
-    const gone = (): void => {
-      chip.remove();
-    };
-    void Promise.all(chip.getAnimations({ subtree: true }).map((a) => a.finished)).then(gone, gone);
     once(() => {
       say(words.removed(v));
       changed();
@@ -416,13 +411,25 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     signal,
   );
 
+  const disabling = new MutationObserver(() => {
+    for (const c of chips()) {
+      const b = c.querySelector("button");
+      if (b !== null) {
+        unavailable(b);
+      }
+    }
+  });
+  disabling.observe(input, { attributeFilter: ["disabled"] });
   box.addEventListener(
     "click",
     (e) => {
+      if (input.disabled) {
+        return;
+      }
       const t = e.target instanceof Element ? e.target : null;
       const x = t?.closest(".cp-token > button");
       const chip = x?.parentElement;
-      if (chip instanceof HTMLElement && !chip.hasAttribute(LEAVING)) {
+      if (chip instanceof HTMLElement && chips().includes(chip)) {
         drop(chip, input);
       } else if (t !== null && t.closest(".cp-token") === null) {
         input.focus();
@@ -435,7 +442,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     (e) => {
       const t = e.target instanceof Element ? e.target : null;
       const chip = t?.closest<HTMLElement>(".cp-token");
-      if (chip === null || chip === undefined) {
+      if (chip === null || chip === undefined || input.disabled) {
         return;
       }
       const all = chips();
@@ -444,7 +451,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
         buttonOf(all[Math.max(0, i - 1)])?.focus();
       } else if (e.key === "ArrowRight") {
         (buttonOf(all[i + 1]) ?? input).focus();
-      } else if (e.key === "Backspace" || e.key === "Delete") {
+      } else if (removesChip(e)) {
         drop(chip, buttonOf(all[i + 1]) ?? buttonOf(all[i - 1]) ?? input);
       } else {
         return;
@@ -606,6 +613,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   signal?.addEventListener(
     "abort",
     () => {
+      disabling.disconnect();
       if (made) {
         note?.remove();
       }

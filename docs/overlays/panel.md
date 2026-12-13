@@ -2,7 +2,7 @@
 
 `@cplieger/ui/panel`
 
-The focus a panel of controls in a popover needs, such as a header status's panel, which [header-status](../navigation/header-status.md) writes and enhances itself, or a message's read receipt. A `.cp-popover[data-variant="panel"]` opens by its button's `popovertarget` and closes on Escape and on a press outside by itself. It does not trap focus, since it is not modal. A long panel scrolls inside `min(36rem, 100dvh - 5rem)`, its scroll kept from reaching the page.
+The focus a panel of controls in a popover needs, such as a header status's panel, which [header-status](../navigation/header-status.md) writes and enhances itself, or a message's read receipt. A `.cp-popover[data-variant="panel"]` opens by its button's `popovertarget` and closes on Escape and on a press outside by itself. It does not trap focus, since it is not modal. A long panel scrolls inside `min(36rem, 100dvh - 5rem)`, its scroll kept from reaching the page. A `<form>` in it lays its parts out at the panel's gap, as the panel lays out its own. A [popconfirm](popconfirm.md) and a [select panel](select-panel.md) are panels too, each with its own class and focus.
 
 ```html
 <button class="cp-header-status" type="button" data-state="ok" popovertarget="status">All good</button>

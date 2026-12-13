@@ -1,15 +1,26 @@
 /**
- * rules.ts — `enhanceRules()` runs a `.cp-rules` list of sentences: each
- * rule's + adds a target up to `max`, each target's remove shows while its
- * rule holds more than one, a rule's own remove takes it away, and "Add a
- * rule" appends one. Focus always lands on a button, never on a picker,
- * since a focused `<select>` opens its picker at once on iOS.
+ * rules.ts — `enhanceRules()` runs a `.cp-rules` list of sentences: each rule's + adds a target
+ * up to `max`, each target's remove shows while its rule holds more than one, a rule's own remove
+ * takes it away, and "Add a rule" appends one. Focus always lands on a button, never on a picker,
+ * since a focused `<select>` opens its picker at once on iOS. The rules are one field of a
+ * guarded form, as `./pairs`' rows are.
  * @module
  */
 
 import { announce } from "../../feedback/announce/announce.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { dressGlyph, glyph } from "../../foundations/icons/glyph.js";
+import { type Values, registerPiece, touched } from "../form/pieces.js";
+import {
+  addRow,
+  asList,
+  fieldsOf,
+  readField,
+  removeRow,
+  rowsOf,
+  settle,
+  writeField,
+} from "../rows/rows.js";
 
 /** The words the rules write and say. `when` is a rule's `data-when`, such
  *  as "when the audio is Japanese", and `name` a target's chosen text. */
@@ -46,7 +57,14 @@ export interface RulesOptions {
   readonly signal?: AbortSignal;
 }
 
-const ADDED = "data-cp-added";
+/** One rule as the guard holds it. */
+interface Held {
+  readonly when: string;
+  readonly fixed: boolean;
+  /** Its condition's pickers, such as the audio language. */
+  readonly parts: readonly string[];
+  readonly targets: readonly string[];
+}
 
 /** Names an icon-only button, and gives it the same words as its tip. */
 function name(b: Element, words: string): void {
@@ -104,17 +122,16 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
   if (list === null || signal?.aborted === true) {
     return;
   }
-  // WebKit reads a list drawn with no markers as a group unless its role
-  // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
-  // A role the page gave stays.
-  if (!list.hasAttribute("role")) {
-    list.setAttribute("role", "list");
-  }
+  asList(list);
   const listen = until(signal);
   const when = (row: HTMLElement): string => row.dataset["when"] ?? "";
-  const targetsOf = (row: HTMLElement): HTMLElement[] => [
-    ...row.querySelectorAll<HTMLElement>('[data-part="targets"] > .cp-rule-target'),
-  ];
+  const boxOf = (row: HTMLElement): HTMLElement | null =>
+    row.querySelector<HTMLElement>('[data-part="targets"]');
+  const targetsOf = (row: HTMLElement): HTMLElement[] => {
+    const box = boxOf(row);
+    return box === null ? [] : rowsOf(box, ".cp-rule-target");
+  };
+  const rulesOf = (): HTMLElement[] => rowsOf(list, "li");
 
   const sync = (row: HTMLElement): void => {
     const all = targetsOf(row);
@@ -176,9 +193,93 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
     sync(row);
   };
 
-  for (const row of list.querySelectorAll<HTMLElement>(":scope > li")) {
+  const newTarget = (row: HTMLElement): HTMLElement => {
+    const target = document.createElement("span");
+    target.className = "cp-rule-target";
+    target.append(options.target(row));
+    return dress(target);
+  };
+
+  const changed = (): void => {
+    touched(rules);
+    onChange?.();
+  };
+
+  const controls = (el: Element | null): string[] =>
+    el === null ? [] : fieldsOf(el).map(([, c]) => readField(c));
+  const hold = (row: HTMLElement): Held => ({
+    when: when(row),
+    fixed: row.hasAttribute("data-fixed"),
+    parts: controls(row.querySelector('[data-part="when"]')),
+    targets: targetsOf(row).map((t) => controls(t)[0] ?? ""),
+  });
+  const write = (el: Element | null, values: readonly string[]): void => {
+    for (const [i, [, c]] of (el === null ? [] : fieldsOf(el)).entries()) {
+      const v = values[i];
+      if (v !== undefined) {
+        writeField(c, v);
+      }
+    }
+  };
+
+  const drawn = new Map<string, HTMLElement>();
+  for (const row of rulesOf()) {
     fit(row);
+    if (!row.hasAttribute("data-fixed") && !drawn.has(when(row))) {
+      drawn.set(when(row), row.cloneNode(true) as HTMLElement);
+    }
   }
+
+  /** Puts the rules back as `held` with no announcement and no motion. A
+   *  fixed rule is never dropped, and a rule nothing can make again is
+   *  left out. */
+  const put = (held: readonly Held[]): void => {
+    const focused = document.activeElement;
+    settle(list);
+    const fixed = rulesOf().filter((r) => r.hasAttribute("data-fixed"));
+    for (const r of rulesOf()) {
+      if (!r.hasAttribute("data-fixed")) {
+        r.remove();
+      }
+    }
+    // A fixed rule already in its place stays put: moving a node blurs it.
+    let at = list.firstElementChild;
+    for (const h of held) {
+      const row = h.fixed
+        ? fixed.shift()
+        : ((drawn.get(h.when)?.cloneNode(true) as HTMLElement | undefined) ?? options.rule?.());
+      if (row === undefined) {
+        continue;
+      }
+      if (row === at) {
+        at = row.nextElementSibling;
+      } else {
+        list.insertBefore(row, at);
+      }
+      fit(row);
+      const box = boxOf(row);
+      if (box !== null) {
+        settle(box);
+        for (const t of targetsOf(row).slice(Math.max(1, h.targets.length))) {
+          t.remove();
+        }
+        while (targetsOf(row).length < h.targets.length) {
+          box.append(newTarget(row));
+        }
+      }
+      write(row.querySelector('[data-part="when"]'), h.parts);
+      for (const [i, t] of targetsOf(row).entries()) {
+        write(t, [h.targets[i] ?? ""]);
+      }
+      sync(row);
+    }
+    if (focused !== null && !focused.isConnected) {
+      (
+        list.querySelector<HTMLButtonElement>("[data-add-target]") ??
+        rules.querySelector<HTMLButtonElement>("[data-add-rule]")
+      )?.focus();
+    }
+  };
 
   rules.addEventListener(
     "click",
@@ -193,44 +294,42 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
         if (b.getAttribute("aria-disabled") === "true") {
           return;
         }
-        const target = document.createElement("span");
-        target.className = "cp-rule-target";
-        target.setAttribute(ADDED, "");
-        target.append(options.target(row));
-        row.querySelector('[data-part="targets"]')?.append(dress(target));
+        const box = boxOf(row);
+        if (box === null) {
+          return;
+        }
+        addRow(box, newTarget(row));
         sync(row);
         if (targetsOf(row).length >= max) {
           announce(words.full(max));
         }
-        onChange?.();
+        changed();
       } else if (b.hasAttribute("data-remove-target") && row !== null) {
         const target = b.closest<HTMLElement>(".cp-rule-target");
         if (target === null) {
           return;
         }
         const gone = nameOf(target);
-        target.remove();
+        removeRow(target, ".cp-rule-target");
         sync(row);
         row.querySelector<HTMLButtonElement>("[data-add-target]")?.focus();
         announce(words.removed(gone));
-        onChange?.();
+        changed();
       } else if (b.hasAttribute("data-remove-rule") && row !== null) {
-        const next = row.nextElementSibling ?? row.previousElementSibling;
         const gone = when(row);
-        row.remove();
+        const next = removeRow(row, "li");
         (
           next?.querySelector<HTMLButtonElement>("[data-add-target]") ??
           rules.querySelector<HTMLButtonElement>("[data-add-rule]")
         )?.focus();
         announce(words.ruleRemoved(gone));
-        onChange?.();
+        changed();
       } else if (b.hasAttribute("data-add-rule") && options.rule !== undefined) {
         const r = options.rule();
-        r.setAttribute(ADDED, "");
-        list.append(r);
         fit(r);
+        addRow(list, r);
         r.querySelector<HTMLButtonElement>("[data-add-target]")?.focus();
-        onChange?.();
+        changed();
       }
     },
     listen,
@@ -246,13 +345,16 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
     },
     listen,
   );
-  rules.addEventListener(
-    "animationend",
-    (e) => {
-      if (e.target instanceof Element) {
-        e.target.removeAttribute(ADDED);
-      }
+  registerPiece(
+    {
+      element: rules,
+      value: () => ({ "": rulesOf().map((r) => JSON.stringify(hold(r))) }),
+      set: (next: Values) => {
+        put((next[""] ?? []).map((v) => JSON.parse(v) as Held));
+        touched(rules);
+        onChange?.();
+      },
     },
-    listen,
+    signal,
   );
 }

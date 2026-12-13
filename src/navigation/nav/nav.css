@@ -41,19 +41,6 @@
   }
 }
 
-/* Below the expanded tier a destination keeps its icon and its name, and
- * drops only the visible word. */
-@media (width < 60rem) {
-  .cp-nav-label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
 .cp-header > .cp-toolbar {
   min-inline-size: 0;
   margin-inline-start: auto;
@@ -170,6 +157,7 @@
     inline-size: auto;
     max-inline-size: 100%;
     block-size: auto;
+    margin: 0;
     overflow: hidden;
     clip-path: none;
     text-overflow: ellipsis;

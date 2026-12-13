@@ -85,6 +85,7 @@ export const SYSTEM_CLASSES = new Set([
   "cp-palette-field",
   "cp-panel",
   "cp-pill",
+  "cp-popconfirm",
   "cp-popover",
   "cp-progress",
   "cp-proposal",

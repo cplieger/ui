@@ -4503,7 +4503,7 @@ export function galleryTests(name: string): void {
       expect({ stopped, replayed, pulses, stars, flipped }).toEqual({
         stopped: 0,
         replayed: 0,
-        pulses: ["cp-loader-pulse", "cp-loader-pulse", "cp-loader-pulse"],
+        pulses: ["cp-busy-pulse", "cp-busy-pulse", "cp-busy-pulse"],
         stars: 0,
         flipped: 0,
       });
@@ -5490,7 +5490,7 @@ export function galleryTests(name: string): void {
       const loader = document.querySelector("#empty .cp-loader");
       const running =
         loader?.getAnimations({ subtree: true }).filter((a) => a.playState === "running") ?? [];
-      const pulse = running.filter((a) => (a as CSSAnimation).animationName === "cp-loader-pulse");
+      const pulse = running.filter((a) => (a as CSSAnimation).animationName === "cp-busy-pulse");
       return {
         pulse: pulse.map((a) => Number(a.effect?.getTiming().duration)),
         moving: running.length - pulse.length,
@@ -6006,7 +6006,11 @@ export function galleryTests(name: string): void {
             ["details:has(> summary)", ["enhanceDisclosure"], false],
             [".cp-menu[popover]", ["enhanceMenu"], false],
             [".cp-segmented", ["enhancePill"], false],
-            [".cp-popover[data-variant='panel']", ["enhancePanel"], false],
+            [
+              ".cp-popover[data-variant='panel']",
+              ["enhancePanel", "enhancePopconfirm", "enhanceSelectPanel"],
+              false,
+            ],
             // A video's seek bar is its player's.
             ["input.cp-range", ["enhanceRange", "enhanceVideo"], true],
           ];

@@ -2507,6 +2507,23 @@
   overscroll-behavior: none;
 }
 
+/* At the coarse sizes, a control drawn smaller than a finger's target, a
+ * field's end button, Copy, a chip's Remove or a toast's Dismiss, takes a
+ * target of the tier's minimum centred on it. Each is its box's containing
+ * block (positioned). */
+@container style(--cp-targets: coarse) {
+  :is(
+    :is(.cp-input-wrap, .cp-search) > .cp-button,
+    .cp-code > .cp-copy,
+    .cp-token > button,
+    .cp-toast-close
+  )::after {
+    content: "";
+    position: absolute;
+    inset: calc((100% - var(--cp-hit-min)) / 2);
+  }
+}
+
 /* Motion: enter eases out; exit is shorter and eases in; colour changes are
  * micro. Reduced motion keeps fades and removes movement. */
 :root {
@@ -2636,6 +2653,14 @@
   }
 }
 
+/* A busy indicator's beat under reduced motion, in place of its turn or
+ * run: the loader and a refreshing region's line dim and come back. */
+@keyframes cp-busy-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 /* A row the person adds, such as a rule or a pair of fields, fades in and
  * settles 4px; nothing bounces. */
 @keyframes cp-row-in {
@@ -2654,17 +2679,21 @@
   }
 }
 
-/* The rows flipRows adds and leave() lets go of. */
-:where(.cp-list, .cp-stack, tbody) > [data-cp-added] {
+/* The rows flipRows adds and leave() lets go of, a row editor's rules,
+ * targets and pairs among them. */
+:where(.cp-list, .cp-stack, tbody, .cp-pairs, .cp-rules > ol, .cp-rules [data-part="targets"])
+  > [data-cp-added] {
   animation: cp-row-in var(--cp-dur-medium) var(--cp-ease-out);
 }
 
-:where(.cp-list, .cp-stack, tbody) > [data-cp-leaving] {
+:where(.cp-list, .cp-stack, tbody, .cp-pairs, .cp-rules > ol, .cp-rules [data-part="targets"])
+  > [data-cp-leaving] {
   animation: cp-row-out var(--cp-dur-exit) var(--cp-ease-in) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(.cp-list, .cp-stack, tbody) > [data-cp-added] {
+  :where(.cp-list, .cp-stack, tbody, .cp-pairs, .cp-rules > ol, .cp-rules [data-part="targets"])
+    > [data-cp-added] {
     animation-name: cp-fade-in;
   }
 }
@@ -2912,7 +2941,9 @@
 }
 
 /* Text a screen reader reads and the eye does not see, such as a state word
- * beside its glyph. */
+ * beside its glyph, and the words a tier drops but keeps in their name. A
+ * word another tier drops joins its tier's list here, so every hidden word
+ * keeps the whole box. */
 .cp-visually-hidden {
   position: absolute;
   overflow: hidden;
@@ -2923,6 +2954,41 @@
   padding: 0;
   white-space: nowrap;
   border: 0;
+}
+
+.cp-hidden-narrow {
+  white-space: nowrap;
+}
+
+/* Below the expanded tier a destination keeps its icon and its name, and
+ * drops only the visible word. */
+@media (width < 60rem) {
+  .cp-nav-label {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+@media (width < 40rem) {
+  .cp-hidden-narrow,
+  .cp-header-status > :not([data-part="detail"]) {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    white-space: nowrap;
+    border: 0;
+  }
 }
 
 /* App frame: a header, an optional rail, the work area, a status line. */
@@ -3522,7 +3588,8 @@ form:has(.cp-savebar:not([hidden])) {
   padding-inline-end: var(--cp-control-h);
 }
 
-.cp-input-wrap > .cp-button {
+/* A search's clear is the same button (search.css). */
+:is(.cp-input-wrap, .cp-search) > .cp-button {
   position: absolute;
   inset-block: 0.1875rem;
   inset-inline-end: 0.1875rem;
@@ -3534,17 +3601,9 @@ form:has(.cp-savebar:not([hidden])) {
 
 /* The ring stays in the room inside the field's border: where it crossed
  * the border, those pixels would change to the ring under 3:1. */
-.cp-input-wrap > .cp-button:focus-visible {
+.cp-input-wrap > .cp-button:focus-visible,
+.cp-search > .cp-button:focus-visible {
   outline-offset: 0;
-}
-
-/* At the coarse sizes, the control's target reaches the tier's minimum. */
-@container style(--cp-targets: coarse) {
-  .cp-input-wrap > .cp-button::after {
-    content: "";
-    position: absolute;
-    inset: calc((100% - var(--cp-hit-min)) / 2);
-  }
 }
 
 /* The app's name and its mark, in the header and on a gate page. */
@@ -3632,21 +3691,6 @@ a.cp-wordmark {
   }
 }
 
-/* Visually hidden, still named: a label that a narrow screen drops. */
-.cp-hidden-narrow {
-  white-space: nowrap;
-}
-
-@media (width < 40rem) {
-  .cp-hidden-narrow {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
 /* Navigation: destinations read as navigation; the current one is a fill
  * and weight, never an edge. */
 .cp-nav {
@@ -3687,19 +3731,6 @@ a.cp-wordmark {
     .cp-nav-item:not([aria-current]):hover {
       background: var(--cp-shell-hover);
     }
-  }
-}
-
-/* Below the expanded tier a destination keeps its icon and its name, and
- * drops only the visible word. */
-@media (width < 60rem) {
-  .cp-nav-label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 }
 
@@ -3819,6 +3850,7 @@ a.cp-wordmark {
     inline-size: auto;
     max-inline-size: 100%;
     block-size: auto;
+    margin: 0;
     overflow: hidden;
     clip-path: none;
     text-overflow: ellipsis;
@@ -3929,23 +3961,13 @@ a.cp-wordmark {
   outline-offset: var(--cp-focus-offset);
 }
 
-/* Compact: the glyph alone. The words stay in the button's name, so they are
- * clipped rather than hidden; the detail waits in the panel's heading. */
+/* Compact: the glyph alone. The words stay in the button's name, so base.css
+ * clips them rather than hiding them; the detail waits in the panel's heading. */
 @media (width < 40rem) {
   .cp-header-status {
     justify-content: center;
     min-inline-size: var(--cp-control-h-sm);
     padding-inline: 0;
-  }
-
-  .cp-header-status > :not([data-part="detail"]) {
-    position: absolute;
-    overflow: hidden;
-    clip-path: inset(50%);
-    inline-size: 1px;
-    block-size: 1px;
-    margin: -1px;
-    white-space: nowrap;
   }
 
   .cp-header-status > [data-part="detail"] {
@@ -4220,7 +4242,7 @@ a.cp-wordmark {
 
   min-block-size: var(--cp-control-h);
   padding-inline: var(--cp-space-3);
-  border: var(--cp-line-w) solid var(--cp-border-strong);
+  border: var(--cp-line-w) solid var(--cp-field-edge);
   border-radius: var(--cp-radius-control);
   background: var(--cp-surface-raised);
   color: var(--cp-ink);
@@ -4242,43 +4264,74 @@ input.cp-input:is([type^="date"], [type="time"]) {
   padding-block: 0;
 }
 
-.cp-input:user-invalid,
-.cp-input[aria-invalid="true"] {
+/* A box that holds a field among its parts: a fixed part, chips, or a
+ * stepper's buttons. Its edge is drawn over the parts, not as its border: a
+ * border would take the parts below the control height, short of a
+ * finger's target, and a part's fill would cover an inset shadow. */
+:is(.cp-affix, .cp-tokens, .cp-stepper) {
+  --cp-chart-surface: var(--cp-surface-raised);
+
+  position: relative;
+  border-radius: var(--cp-radius-control);
+  background: var(--cp-surface-raised);
+  color: var(--cp-ink);
+}
+
+:is(.cp-affix, .cp-tokens, .cp-stepper)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: var(--cp-line-w) solid var(--cp-field-edge);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* The field's states, the same for a field and for a box by its field. */
+.cp-input,
+:is(.cp-affix, .cp-tokens, .cp-stepper) {
+  --cp-field-edge: var(--cp-border-strong);
+}
+
+.cp-input:is(:user-invalid, [aria-invalid="true"]),
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input:user-invalid),
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input[aria-invalid="true"]) {
+  --cp-field-edge: var(--cp-danger-8);
   --cp-field-ring: var(--cp-danger-9);
-
-  border-color: var(--cp-danger-8);
 }
 
-.cp-input[data-tone="warning"] {
+.cp-input[data-tone="warning"],
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input[data-tone="warning"]) {
+  --cp-field-edge: var(--cp-warning-8);
   --cp-field-ring: var(--cp-warning-9);
-
-  border-color: var(--cp-warning-8);
 }
 
-/* A focused field reads like a focused button: a ring sitting outside the
- * field with a gap, in the accent (or the state's colour for an error or a
- * warning). The field keeps its own border, so the ring is a halo, not a
- * doubled line at the edge. WebKit focuses a date or time field's part,
- * and the field then never matches :focus-visible, so those ring while
- * focus is within. */
+/* A focused field reads like a focused button: a ring outside its edge
+ * with a gap, in the accent or its state's colour, and the edge in the
+ * ring's colour. WebKit focuses a date or time field's part, and the field
+ * then never matches :focus-visible, so those ring while focus is within. */
 .cp-input:focus-visible,
-input.cp-input:is([type^="date"], [type="time"]):focus-within {
-  outline: var(--cp-focus-w) solid var(--cp-field-ring, var(--cp-focus-ring));
+input.cp-input:is([type^="date"], [type="time"]):focus-within,
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input:focus-visible) {
+  --cp-field-edge: var(--cp-field-ring, var(--cp-focus-ring));
+
+  outline: var(--cp-focus-w) solid var(--cp-field-edge);
   outline-offset: var(--cp-focus-offset);
-  border-color: var(--cp-field-ring, var(--cp-focus-ring));
 }
 
 @media (forced-colors: active) {
   .cp-input:focus-visible,
-  input.cp-input:is([type^="date"], [type="time"]):focus-within {
+  input.cp-input:is([type^="date"], [type="time"]):focus-within,
+  :is(.cp-affix, .cp-tokens, .cp-stepper):has(> input:focus-visible) {
     outline-color: Highlight;
   }
 }
 
 /* A field that takes no input reads as such: a sunken fill, a quiet edge
  * and disabled ink, the same as a disabled segment. */
-.cp-input:disabled {
-  border-color: var(--cp-line);
+.cp-input:disabled,
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input:disabled) {
+  --cp-field-edge: var(--cp-line);
+
   background: var(--cp-fill);
   color: var(--cp-ink-disabled);
   cursor: not-allowed;
@@ -4624,29 +4677,11 @@ span.cp-checkbox::after {
  * The value is a field, or for a value the buttons alone set, such as a zoom,
  * a button that resets it. */
 .cp-stepper {
-  --cp-chart-surface: var(--cp-surface-raised);
-  --cp-stepper-edge: var(--cp-border-strong);
-
-  position: relative;
   display: inline-flex;
   flex-wrap: wrap;
   align-items: stretch;
   inline-size: fit-content;
   max-inline-size: 100%;
-  border-radius: var(--cp-radius-control);
-  background: var(--cp-surface-raised);
-}
-
-/* The edge is drawn over the parts, not as the stepper's border: a border
- * would take the number below the control height, short of a finger's
- * target, and a button's hover fill would cover an inset shadow. */
-.cp-stepper::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border: var(--cp-line-w) solid var(--cp-stepper-edge);
-  border-radius: inherit;
-  pointer-events: none;
 }
 
 .cp-field > .cp-stepper {
@@ -4668,7 +4703,7 @@ span.cp-checkbox::after {
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--cp-ink);
+  color: inherit;
   font: inherit;
   font-weight: var(--cp-weight-medium);
   /* 16px on touch, so iOS does not zoom, as a field does. */
@@ -4706,12 +4741,11 @@ span.cp-checkbox::after {
   }
 }
 
-/* Focus on its number rings the whole stepper, as a focused field is. */
-.cp-stepper:has(> input:focus-visible) {
-  --cp-stepper-edge: var(--cp-focus-ring);
-
-  outline: var(--cp-focus-w) solid var(--cp-focus-ring);
-  outline-offset: var(--cp-focus-offset);
+/* A disabled number's buttons read as unavailable, in the ink they
+ * inherit; @cplieger/ui/stepper ignores their press. On the box, as an
+ * anchor :has() restyles a shared set in Blink (has.node.test.ts). */
+.cp-stepper:has(> input:disabled) {
+  --cp-ink-muted: var(--cp-ink-disabled);
 }
 
 /* While a press rolls the number, the field's own text hides behind the
@@ -4730,12 +4764,6 @@ span.cp-checkbox::after {
 
 .cp-stepper[data-cp-rolling] > input {
   color: transparent;
-}
-
-@media (forced-colors: active) {
-  .cp-stepper:has(> input:focus-visible) {
-    outline-color: Highlight;
-  }
 }
 
 /* A stored secret, whose value never comes back to the browser: its state
@@ -4848,62 +4876,19 @@ span.cp-checkbox::after {
   border-end-end-radius: calc(var(--cp-radius-control) - var(--cp-line-w));
 }
 
-/* The box's border sits inside its one control height, so at the coarse
- * sizes Copy's target reaches past it to the tier's minimum. */
-@container style(--cp-targets: coarse) {
-  .cp-code > .cp-copy::after {
-    content: "";
-    position: absolute;
-    inset: calc((100% - var(--cp-hit-min)) / 2);
-  }
-}
-
-/* Copy keeps its word: a written copy turns it green with a check, then it
- * fades back (@cplieger/ui/copy). */
-.cp-copy {
-  transition:
-    background-color 900ms var(--cp-ease-out),
-    color 900ms var(--cp-ease-out),
-    transform var(--cp-dur-micro) var(--cp-ease-out);
-}
-
-/* (0,4,1) lifts the fill over a button's hover, a (0,4,0) rule. */
-button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
-  background: var(--cp-done-fill);
-  color: oklch(100% 0 0deg);
-  transition-duration: 120ms;
-}
-
 /* The check marked data-part="done" stands in for the drawing while done. */
 :where(.cp-copy) > .cp-icon[data-part] {
   display: none;
 }
 
 /* A field with a fixed part of its value beside it, such as https:// or a
- * unit: one box, one control tall, the fixed part outside what is typed. */
+ * unit: one box (field.css), one control tall, the fixed part outside what
+ * is typed. */
 .cp-affix {
-  --cp-chart-surface: var(--cp-surface-raised);
-  --cp-affix-edge: var(--cp-border-strong);
-
-  position: relative;
   display: flex;
   align-items: stretch;
   block-size: var(--cp-control-h);
-  border-radius: var(--cp-radius-control);
-  background: var(--cp-surface-raised);
   overflow: hidden;
-}
-
-/* The edge is drawn over the parts, not as the box's border: a border would
- * take the field below the control height, short of a finger's target, and
- * the fixed part's fill would cover an inset shadow. */
-.cp-affix::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border: var(--cp-line-w) solid var(--cp-affix-edge);
-  border-radius: inherit;
-  pointer-events: none;
 }
 
 .cp-affix > .cp-input {
@@ -4924,24 +4909,6 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
   white-space: nowrap;
 }
 
-/* Focus on its field rings the whole box, as a focused field is ringed. */
-.cp-affix:has(> .cp-input:focus-visible) {
-  --cp-affix-edge: var(--cp-focus-ring);
-
-  outline: var(--cp-focus-w) solid var(--cp-focus-ring);
-  outline-offset: var(--cp-focus-offset);
-}
-
-.cp-affix:has(> .cp-input:is(:user-invalid, [aria-invalid="true"])) {
-  --cp-affix-edge: var(--cp-danger-8);
-}
-
-@media (forced-colors: active) {
-  .cp-affix:has(> .cp-input:focus-visible) {
-    outline-color: Highlight;
-  }
-}
-
 /* A search field: the glass at its start, and a clear button at its end
  * that shows only while there is text (@cplieger/ui/search). The field needs
  * a placeholder, which is how the stylesheet knows it is empty. */
@@ -4950,7 +4917,7 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
  * (WCAG 1.4.10). */
 .cp-search {
   --cp-search-start: calc(var(--cp-space-3) * 2 + var(--cp-icon-ui));
-  --cp-search-end: calc(var(--cp-control-h) - 0.25rem);
+  --cp-search-end: var(--cp-control-h);
 
   position: relative;
   display: flex;
@@ -4975,26 +4942,16 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
   padding-inline: var(--cp-search-start) var(--cp-search-end);
 }
 
+/* One clear, the field's own: the engine's native one stays hidden. */
 .cp-search > .cp-input::-webkit-search-cancel-button {
-  appearance: none;
+  display: none;
 }
 
 .cp-search > .cp-button {
-  position: absolute;
-  inset-inline-end: 0.25rem;
-  min-block-size: calc(var(--cp-control-h) - 0.5rem);
-  min-inline-size: calc(var(--cp-control-h) - 0.5rem);
-  padding: 0;
   transition:
     opacity var(--cp-dur-micro) var(--cp-ease-out),
     scale var(--cp-dur-micro) var(--cp-ease-out),
     visibility var(--cp-dur-micro) allow-discrete;
-}
-
-/* The ring stays in the room inside the field's border: where it crossed
- * the border, those pixels would change to the ring under 3:1. */
-.cp-search > .cp-button:focus-visible {
-  outline-offset: 0;
 }
 
 /* Hidden, not only clear, so an empty field has no clear button to tab to
@@ -5013,7 +4970,8 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
   }
 }
 
-/* A loader stands in for the glass while results load. */
+/* A loader at data-size="ui" stands in for the glass while results load,
+ * in its place. */
 .cp-search:has(> .cp-inline-load, > .cp-loader)::before {
   display: none;
 }
@@ -5022,15 +4980,6 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
   position: absolute;
   inset-inline-start: var(--cp-space-3);
   pointer-events: none;
-}
-
-/* At the coarse sizes, the clear button's target reaches the tier's minimum. */
-@container style(--cp-targets: coarse) {
-  .cp-search > .cp-button::after {
-    content: "";
-    position: absolute;
-    inset: calc((100% - var(--cp-hit-min)) / 2);
-  }
 }
 
 /* A text area, 2.2 controls tall when empty, grows with its text up to ten
@@ -5232,27 +5181,23 @@ textarea.cp-input {
 }
 
 /* A field of chosen values (@cplieger/ui/tokens): chips before the text
- * input, wrapping as they grow. Its edge is inset, so a single line is one
- * control tall beside other fields. */
+ * input in one field box (field.css), wrapping as they grow, a single line
+ * one control tall beside other fields. */
 .cp-tokens {
-  --cp-chart-surface: var(--cp-surface-raised);
-
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--cp-space-1);
   min-block-size: var(--cp-control-h);
   padding: 0.25rem var(--cp-space-2);
-  border-radius: var(--cp-radius-control);
-  background: var(--cp-surface-raised);
-  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
   cursor: text;
 }
 
-.cp-tokens:has(> input:focus-visible) {
-  outline: var(--cp-focus-w) solid var(--cp-focus-ring);
-  outline-offset: var(--cp-focus-offset);
-  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-focus-ring);
+/* A disabled field's chips stay, in its disabled ink; @cplieger/ui/tokens
+ * ignores their Remove. On the box, as an anchor :has() restyles a shared
+ * set in Blink (has.node.test.ts). */
+.cp-tokens:has(> input:disabled) {
+  --cp-token-ink: var(--cp-ink-disabled);
 }
 
 .cp-tokens > .cp-icon {
@@ -5260,17 +5205,10 @@ textarea.cp-input {
   color: var(--cp-ink-muted);
 }
 
-/* A loader stands in for the glass while results load, at the glass's
- * size, so the words beside it do not move. */
+/* A loader at data-size="ui" stands in for the glass while results load,
+ * in its place, so the words beside it do not move. */
 .cp-tokens > .cp-loader {
-  inline-size: var(--cp-icon-ui);
-  block-size: var(--cp-icon-ui);
   margin-inline: 0.25rem 0.125rem;
-}
-
-.cp-tokens > .cp-loader > span {
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
 }
 
 .cp-tokens > input {
@@ -5280,7 +5218,7 @@ textarea.cp-input {
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--cp-ink);
+  color: inherit;
   font: inherit;
   font-size: max(16px, var(--cp-text-ui));
 }
@@ -5317,7 +5255,7 @@ textarea.cp-input {
   padding-inline: var(--cp-space-2) 2px;
   border-radius: var(--cp-radius-round);
   background: var(--cp-selected);
-  color: var(--cp-accent-12);
+  color: var(--cp-token-ink, var(--cp-accent-12));
   font-size: var(--cp-text-sm);
   font-weight: var(--cp-weight-medium);
   animation: cp-token-in 420ms var(--cp-ease-bounce);
@@ -5339,15 +5277,6 @@ textarea.cp-input {
 
 .cp-token > button > .cp-icon {
   --cp-icon-size: 0.75rem;
-}
-
-/* At the coarse sizes, the remove button's target reaches the tier's minimum. */
-@container style(--cp-targets: coarse) {
-  .cp-token > button::after {
-    content: "";
-    position: absolute;
-    inset: calc((100% - var(--cp-hit-min)) / 2);
-  }
 }
 
 @media (any-hover: hover) {
@@ -5500,17 +5429,6 @@ textarea.cp-input {
   }
 }
 
-/* A rule or a target the person adds fades in and settles 4px. */
-.cp-rules [data-cp-added] {
-  animation: cp-row-in 200ms var(--cp-ease-out);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-rules [data-cp-added] {
-    animation-name: cp-fade-in;
-  }
-}
-
 /* Pairs of fields, such as path mappings: each row the first field, an
  * arrow, the second field and the row's remove, each field with its own
  * error under it. Under 40rem the fields stack and the arrow goes. */
@@ -5536,10 +5454,6 @@ textarea.cp-input {
   color: var(--cp-ink-muted);
 }
 
-.cp-pairs > li[data-cp-added] {
-  animation: cp-row-in 200ms var(--cp-ease-out);
-}
-
 @media (width < 40rem) {
   .cp-pairs > li {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -5555,12 +5469,6 @@ textarea.cp-input {
 
   .cp-pairs > li > .cp-button {
     grid-area: 1 / 2;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-pairs > li[data-cp-added] {
-    animation-name: cp-fade-in;
   }
 }
 
@@ -6407,7 +6315,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* A table wider than its box scrolls inside this region; while it overflows
- * the renderer makes the region a named tab stop. */
+ * enhanceScrollRegion makes the region a named tab stop. */
 .cp-table-scroll {
   inline-size: fit-content;
   max-inline-size: 100%;
@@ -8107,9 +8015,30 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
-/* An avatar: a person's initials on one flat harmony colour, which
- * data-harmony picks from 1 to 4, so a list of people tells them apart
- * without a hand-picked hue. */
+/* The flat harmony fill an avatar and a cover are drawn on: data-harmony
+ * picks the colour from 1 to 4, the first by default, with its ink. */
+:is(.cp-avatar, .cp-cover) {
+  background: var(--cp-harmony-1);
+  color: var(--cp-harmony-1-on);
+}
+
+:is(.cp-avatar, .cp-cover)[data-harmony="2"] {
+  background: var(--cp-harmony-2);
+  color: var(--cp-harmony-2-on);
+}
+
+:is(.cp-avatar, .cp-cover)[data-harmony="3"] {
+  background: var(--cp-harmony-3);
+  color: var(--cp-harmony-3-on);
+}
+
+:is(.cp-avatar, .cp-cover)[data-harmony="4"] {
+  background: var(--cp-harmony-4);
+  color: var(--cp-harmony-4-on);
+}
+
+/* An avatar: a person's initials on a harmony fill (harmony.css), so a
+ * list of people tells them apart without a hand-picked hue. */
 .cp-avatar {
   display: inline-grid;
   place-items: center;
@@ -8117,25 +8046,8 @@ th[aria-sort="descending"] > .cp-sort::after {
   inline-size: 2rem;
   block-size: 2rem;
   border-radius: 30%;
-  background: var(--cp-harmony-1);
-  color: var(--cp-harmony-1-on);
   font-size: var(--cp-text-xs);
   font-weight: var(--cp-weight-heading);
-}
-
-.cp-avatar[data-harmony="2"] {
-  background: var(--cp-harmony-2);
-  color: var(--cp-harmony-2-on);
-}
-
-.cp-avatar[data-harmony="3"] {
-  background: var(--cp-harmony-3);
-  color: var(--cp-harmony-3-on);
-}
-
-.cp-avatar[data-harmony="4"] {
-  background: var(--cp-harmony-4);
-  color: var(--cp-harmony-4-on);
 }
 
 .cp-avatar[data-size="sm"] {
@@ -8149,9 +8061,9 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
-/* An entry's cover at 2:3: its art in an <img> over a glyph on one flat
- * harmony colour that data-harmony picks from 1 to 4, as on .cp-avatar. The
- * glyph shows until the image has loaded, or while there is none. */
+/* An entry's cover at 2:3: its art in an <img> over a glyph on a harmony
+ * fill (harmony.css). The glyph shows until the image has loaded, or while
+ * there is none. */
 .cp-cover {
   position: relative;
   isolation: isolate;
@@ -8159,24 +8071,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   place-items: center;
   aspect-ratio: 2 / 3;
   border-radius: var(--cp-radius-control);
-  background: var(--cp-harmony-1);
-  color: var(--cp-harmony-1-on);
   overflow: hidden;
-}
-
-.cp-cover[data-harmony="2"] {
-  background: var(--cp-harmony-2);
-  color: var(--cp-harmony-2-on);
-}
-
-.cp-cover[data-harmony="3"] {
-  background: var(--cp-harmony-3);
-  color: var(--cp-harmony-3-on);
-}
-
-.cp-cover[data-harmony="4"] {
-  background: var(--cp-harmony-4);
-  color: var(--cp-harmony-4-on);
 }
 
 /* The glyph's mask makes it a stacking context, which would paint it over
@@ -10884,13 +10779,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 @media (prefers-reduced-motion: reduce) {
   [data-cp-load="refreshing"]::before {
     background: var(--cp-accent-9);
-    animation: cp-load-pulse 2s ease-in-out 2;
-  }
-}
-
-@keyframes cp-load-pulse {
-  50% {
-    opacity: 0.35;
+    animation: cp-busy-pulse 2s ease-in-out 2;
   }
 }
 
@@ -12616,6 +12505,13 @@ button.cp-figure[aria-expanded="true"]::after {
   block-size: 1.75rem;
 }
 
+/* data-size="ui": a loader at a control's glyph size, such as in a field's
+ * glass place or a toast's lead. The shape is set after the trio's. */
+.cp-loader[data-size="ui"] {
+  inline-size: var(--cp-icon-ui);
+  block-size: var(--cp-icon-ui);
+}
+
 /* Every change runs on the compositor: the span turns, and the shapes and
  * colours are layers cross-faded by opacity. A circle fits inside the
  * rounded square, so a square fading over a circle reads as its corners
@@ -12768,6 +12664,10 @@ button.cp-figure[aria-expanded="true"]::after {
   block-size: auto;
 }
 
+.cp-loader[data-size="ui"] {
+  --cp-loader-shape: 0.875rem;
+}
+
 .cp-loader > span {
   --cp-loader-from: var(--cp-harmony-2);
   --cp-loader-to: var(--cp-loader-from);
@@ -12888,18 +12788,11 @@ button.cp-figure[aria-expanded="true"]::after {
 
 /* It still reads as busy under reduced motion, so the whole loader pulses
  * instead, its layers still: twice, 4 s, resting at full opacity, as every
- * motion stops within 5 seconds. */
-@keyframes cp-loader-pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-/* The layer rules above reach 0,2,1; :is() over both forms matches it, so
- * these later rules win. */
+ * motion stops within 5 seconds. The layer rules above reach 0,2,1; :is()
+ * over both forms matches it, so these later rules win. */
 @media (prefers-reduced-motion: reduce) {
   .cp-loader {
-    animation: cp-loader-pulse 2s ease-in-out 2;
+    animation: cp-busy-pulse 2s ease-in-out 2;
   }
 
   :is(.cp-loader:not([data-variant]), .cp-loader[data-variant]) > span,
@@ -12996,16 +12889,14 @@ button.cp-figure[aria-expanded="true"]::after {
   --cp-toast-tone: var(--cp-danger-9);
 }
 
-.cp-toast-lead.cp-icon {
+/* The lead, its glyph or a busy toast's loader at the same size, drops
+ * 1px to sit on the title's line. */
+.cp-toast-lead {
   margin-block-start: 0.0625rem;
-  color: var(--cp-toast-tone);
 }
 
-.cp-toast > .cp-loader {
-  --cp-loader-shape: 0.875rem;
-
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
+.cp-toast-lead.cp-icon {
+  color: var(--cp-toast-tone);
 }
 
 .cp-toast-text :is(p, strong) {
@@ -13037,16 +12928,6 @@ button.cp-figure[aria-expanded="true"]::after {
   min-inline-size: 1.75rem;
   margin-block: -0.25rem;
   padding: 0;
-}
-
-/* At the coarse sizes, Dismiss's target reaches the tier's minimum; the action
- * buttons reach it by the tier's small control height. */
-@container style(--cp-targets: coarse) {
-  .cp-toast-close::after {
-    content: "";
-    position: absolute;
-    inset: calc((100% - var(--cp-hit-min)) / 2);
-  }
 }
 
 /* The draining line: a scale, so it runs on the compositor. */
@@ -13407,7 +13288,12 @@ button.cp-figure[aria-expanded="true"]::after {
 .cp-dialog[data-variant="confirm"] .cp-dialog-body > .cp-icon {
   --cp-icon-size: 1.5rem;
 
-  color: var(--cp-danger-9);
+  color: var(--cp-ink-muted);
+}
+
+/* Specificity equal to the rule above: it wins by coming after it. */
+.cp-dialog[data-variant="confirm"]:where([data-tone]) .cp-dialog-body > .cp-icon {
+  color: var(--cp-tone-9);
 }
 
 .cp-dialog[data-variant="confirm"] .cp-dialog-body :is(h2, h3) {
@@ -13787,6 +13673,15 @@ button.cp-figure[aria-expanded="true"]::after {
   display: none;
 }
 
+/* A form lays out its parts at the panel's gap. A box of its own, not
+ * display: contents, keeps a field's tier rule through a restyle in
+ * Safari 26.4 (WebKit bug 301871). */
+.cp-popover[data-variant="panel"] > form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: inherit;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cp-popover,
   .cp-popover:popover-open {
@@ -13801,53 +13696,29 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 /* A small confirmation (@cplieger/ui/popconfirm): a question and its two
- * answers in a .cp-popover by the button that asked. Its form only groups
- * them, so the popover lays out the question and the answers' row. */
-.cp-popover[data-variant="confirm"] {
-  display: grid;
-  gap: var(--cp-space-3);
+ * answers in a .cp-popover[data-variant="panel"] by the button that asked,
+ * narrower and closer-set than a panel. After popover.css. */
+.cp-popover.cp-popconfirm {
   inline-size: 16rem;
   padding: var(--cp-space-3) var(--cp-space-4);
 }
 
-.cp-popover[data-variant="confirm"]:not(:popover-open) {
-  display: none;
-}
-
-.cp-popover[data-variant="confirm"] > form {
-  display: contents;
-}
-
-.cp-popover[data-variant="confirm"] p {
+.cp-popconfirm p {
   margin: 0;
   font-size: var(--cp-text-sm);
 }
 
-/* A select panel (@cplieger/ui/select-panel): a .cp-popover holding a field
- * that filters a list of options to check, and the button that applies
- * them. Its options are list rows with their role, as menu.css sets them in
- * a popup, each led by a span.cp-checkbox. */
+/* A select panel (@cplieger/ui/select-panel): a
+ * .cp-popover[data-variant="panel"] holding a field that filters a list of
+ * options to check, and the button that applies them. Its options are list
+ * rows with their role, as menu.css sets them in a popup, each led by a
+ * span.cp-checkbox, so the panel keeps a popup's inset. After popover.css. */
 .cp-popover.cp-select-panel {
-  display: grid;
   gap: var(--cp-space-2);
-  inline-size: 18rem;
   padding: var(--cp-space-2);
 }
 
-.cp-popover.cp-select-panel:not(:popover-open) {
-  display: none;
-}
-
-/* The form lays out the parts at the popover's gap. A box of its own, not
- * display: contents, keeps the filter's tier rule through a restyle in
- * Safari 26.4 (WebKit bug 301871). */
-.cp-select-panel > form {
-  display: grid;
-  gap: inherit;
-}
-
 .cp-select-panel [role="listbox"] {
-  display: grid;
   max-block-size: 12rem;
   margin: 0;
   padding: 0;
@@ -14335,6 +14206,11 @@ button.cp-figure[aria-expanded="true"]::after {
 .cp-button[data-cp-confirm] {
   position: relative;
   overflow: hidden;
+}
+
+/* Copy takes the same done look and fade, unclipped: its coarse hit box
+ * reaches past its border. */
+.cp-button:is([data-cp-confirm], .cp-copy) {
   transition:
     background-color 600ms var(--cp-ease-out),
     color 600ms var(--cp-ease-out),
@@ -14411,7 +14287,7 @@ button.cp-figure[aria-expanded="true"]::after {
 /* (0,4,1) lifts this over the primary and quiet hover fills, (0,4,0) rules
  * that win a tie by scope proximity. Inside a split button the split paints
  * the fill, so it sets --cp-done-paint to transparent for its parts. */
-button.cp-button[data-cp-confirm][data-cp-state="done"]:not(:disabled) {
+button.cp-button:is([data-cp-confirm], .cp-copy)[data-cp-state="done"]:not(:disabled) {
   background: var(--cp-done-paint, var(--cp-done-fill));
   color: oklch(100% 0 0deg);
   transition-duration: 160ms, 160ms, var(--cp-dur-press);

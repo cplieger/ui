@@ -12,6 +12,7 @@ import { cancelRegion, writeRegion } from "../../feedback/announce/region.js";
 import { markKept } from "../../data/list-row/list-row.js";
 import { focusOn, landing } from "../../data/list-row/row.js";
 import { enhanceRelativeTime } from "../../data/relative-time/relative-time.js";
+import { BUSY_DELAY_MS } from "../../buttons/confirm/cycle.js";
 import { turnWhile } from "../../buttons/turn/turn.js";
 import { ask, type AskOptions } from "../../overlays/ask/ask.js";
 import { enhancePanel } from "../../overlays/panel/panel.js";
@@ -550,8 +551,9 @@ export function createHeaderStatus(
    *  earlier stop of an item that left and came back. */
   const stopping = new Map<string, object>();
   const refused = new Map<string, string>();
-  /** The same for starts, by start id. */
-  const starting = new Map<string, object>();
+  /** The same for starts, by start id, `busy` once the start has run past
+   *  the busy delay. */
+  const starting = new Map<string, { busy: boolean }>();
   const startRefused = new Map<string, string>();
   const kept = new Set<Element>();
   /** One signal per shown time, so a time that leaves or is enhanced again
@@ -637,7 +639,7 @@ export function createHeaderStatus(
   };
 
   const startItem = (s: StatusStart, i: number): HTMLLIElement => {
-    const busy = starting.has(s.id);
+    const busy = starting.get(s.id)?.busy === true;
     const verb = busy ? w.starting : s.label;
     const reason = s.unavailable ?? startRefused.get(s.id);
     const line = `${id}-start-${String(i)}`;
@@ -1063,10 +1065,16 @@ export function createHeaderStatus(
     if (gone || s === undefined || s.unavailable !== undefined || starting.has(key)) {
       return;
     }
-    const mine = {};
+    const mine = { busy: false };
     starting.set(key, mine);
     startRefused.delete(key);
     render();
+    const busy = setTimeout(() => {
+      if (!ended() && starting.get(key) === mine) {
+        mine.busy = true;
+        render();
+      }
+    }, BUSY_DELAY_MS);
     let reason: string | undefined;
     try {
       const button =
@@ -1077,6 +1085,7 @@ export function createHeaderStatus(
     } catch (error) {
       reason = w.startRefused(error);
     }
+    clearTimeout(busy);
     if (ended()) {
       return;
     }

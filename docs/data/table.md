@@ -145,6 +145,7 @@ enhanceScrollRegion(panel, { signal: page.signal });
 - They start on, so a page can focus a panel it is still inserting. The watch follows the panel's size, the table's, rows added to it and a change to the table's name, until `signal` aborts, including while the panel is out of the document and after it is put back.
 - `label` names the region when the table carries no name, and `namedBy` takes the name from another element than the panel's first child. A name the panel has of its own is kept.
 - A `tabindex`, `role` or name the page gave the panel comes back while the table fits and once `signal` aborts.
+- A `.cp-table-scroll` takes it the same way, named by `label` or its table's name: the [markdown](../content/markdown.md#the-table-region) renderer calls it on each table region and code block it builds.
 
 ## Row detail
 

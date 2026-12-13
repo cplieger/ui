@@ -21,6 +21,7 @@ if (
   const facets = [...document.querySelectorAll<HTMLButtonElement>("[data-facet]")];
   const loader = document.createElement("span");
   loader.className = "cp-loader";
+  loader.dataset["size"] = "ui";
   loader.setAttribute("aria-hidden", "true");
   loader.append(document.createElement("span"));
   let timer = 0;

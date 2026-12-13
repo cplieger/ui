@@ -2,11 +2,11 @@
 
 `@cplieger/ui/popconfirm`
 
-A small confirmation next to its button, for a short removal that does not need a dialog. A `.cp-popover[data-variant="confirm"]` holds the question and a `<form>` with its two answers, and opens by its button's `popovertarget`. It closes on Escape and on a press outside by itself.
+A small confirmation next to its button, for a short removal that does not need a dialog. A `.cp-popover.cp-popconfirm[data-variant="panel"]`, a [panel](panel.md)'s box at 16rem with a closer inset, holds the question and a `<form>` with its two answers, and opens by its button's `popovertarget`. It closes on Escape and on a press outside by itself.
 
 ```html
 <button class="cp-button" type="button" popovertarget="remove-label">Remove</button>
-<div class="cp-popover" data-variant="confirm" popover id="remove-label">
+<div class="cp-popover cp-popconfirm" data-variant="panel" popover id="remove-label">
   <form>
     <p>Remove this label from 3 entries?</p>
     <div class="cp-cluster">

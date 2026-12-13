@@ -35,32 +35,6 @@
   border-end-end-radius: calc(var(--cp-radius-control) - var(--cp-line-w));
 }
 
-/* The box's border sits inside its one control height, so at the coarse
- * sizes Copy's target reaches past it to the tier's minimum. */
-@container style(--cp-targets: coarse) {
-  .cp-code > .cp-copy::after {
-    content: "";
-    position: absolute;
-    inset: calc((100% - var(--cp-hit-min)) / 2);
-  }
-}
-
-/* Copy keeps its word: a written copy turns it green with a check, then it
- * fades back (@cplieger/ui/copy). */
-.cp-copy {
-  transition:
-    background-color 900ms var(--cp-ease-out),
-    color 900ms var(--cp-ease-out),
-    transform var(--cp-dur-micro) var(--cp-ease-out);
-}
-
-/* (0,4,1) lifts the fill over a button's hover, a (0,4,0) rule. */
-button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
-  background: var(--cp-done-fill);
-  color: oklch(100% 0 0deg);
-  transition-duration: 120ms;
-}
-
 /* The check marked data-part="done" stands in for the drawing while done. */
 :where(.cp-copy) > .cp-icon[data-part] {
   display: none;

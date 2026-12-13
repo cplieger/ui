@@ -1,0 +1,21 @@
+/* The flat harmony fill an avatar and a cover are drawn on: data-harmony
+ * picks the colour from 1 to 4, the first by default, with its ink. */
+:is(.cp-avatar, .cp-cover) {
+  background: var(--cp-harmony-1);
+  color: var(--cp-harmony-1-on);
+}
+
+:is(.cp-avatar, .cp-cover)[data-harmony="2"] {
+  background: var(--cp-harmony-2);
+  color: var(--cp-harmony-2-on);
+}
+
+:is(.cp-avatar, .cp-cover)[data-harmony="3"] {
+  background: var(--cp-harmony-3);
+  color: var(--cp-harmony-3-on);
+}
+
+:is(.cp-avatar, .cp-cover)[data-harmony="4"] {
+  background: var(--cp-harmony-4);
+  color: var(--cp-harmony-4-on);
+}

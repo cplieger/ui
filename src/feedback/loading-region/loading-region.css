@@ -68,13 +68,7 @@
 @media (prefers-reduced-motion: reduce) {
   [data-cp-load="refreshing"]::before {
     background: var(--cp-accent-9);
-    animation: cp-load-pulse 2s ease-in-out 2;
-  }
-}
-
-@keyframes cp-load-pulse {
-  50% {
-    opacity: 0.35;
+    animation: cp-busy-pulse 2s ease-in-out 2;
   }
 }
 

@@ -1,8 +1,7 @@
 /**
- * asker.ts — the questions asked before something drops a person's changes:
- * `./form`'s unsaved-changes guard sets one on the dialog that holds its
- * form, which `./dialog`'s listeners ask before Escape, a close command or a
- * close request ends it, and the guard asks its own before a link leaves.
+ * asker.ts — the questions asked before something drops a person's changes: `./form`'s guard
+ * sets one on the dialog holding its form, which `./dialog`'s listeners ask before Escape, a
+ * close command or a close request ends it; the guard asks its own before a link leaves.
  * @internal
  * @module
  */

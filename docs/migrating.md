@@ -4,6 +4,54 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A popconfirm and a select panel are panel popovers
+
+- **Before and now.** A popconfirm was a `.cp-popover[data-variant="confirm"]` and a select panel a `.cp-popover.cp-select-panel`, each drawing its own box beside a panel's. Now both are a `.cp-popover[data-variant="panel"]`, the one popover of controls, with their class for what they change: `class="cp-popover cp-popconfirm" data-variant="panel"` and `class="cp-popover cp-select-panel" data-variant="panel"`. Their sizes and insets are the same; like every panel, they now scroll inside `min(36rem, 100dvh - 5rem)` once taller than that.
+- **Why.** One rule draws every popover of controls, its box, its closed state and its form's layout, so a confirmation or a select panel no longer leaves the window where a panel scrolls.
+- **Search for.** `data-variant="confirm"` on a `.cp-popover`, and `cp-select-panel`, in HTML, TypeScript, JavaScript, tests and the Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`).
+- **Write instead.** `<div class="cp-popover cp-popconfirm" data-variant="panel" popover>` for a popconfirm, and `data-variant="panel"` added to a select panel's `<div class="cp-popover cp-select-panel">`.
+- **Left alone.** An old popconfirm is drawn as a plain popover: as wide as its words, at a menu's 4px inset, its question at the body size with a paragraph's margins. An old select panel keeps its inset but loses its width and its parts' gap.
+- **Apps affected.** None known: no local clone outside ui writes a popconfirm or a select panel.
+- **Check.** Press a button that opens a popconfirm: the question and its two answers sit in a 16rem box, and the box is gone once closed.
+- **Page templates.** None.
+
+## Every size is written by `bytes`
+
+### `fileSize` is gone: a file field and the markdown cut line write sizes with `bytes`
+
+- **Before and now.** `fileSize(n)` from `@cplieger/ui/file` wrote a size as "12 KB" or "4.2 MB", counting 1,024 bytes a kilobyte, in the browser's language, and the markdown renderer's cut line wrote its limit as "1 MB" by its own formatter. Now both write through [`bytes`](core/format.md) from `@cplieger/ui/format` in binary units and the page's language: a file row reads "12.0 KiB", the refusal "Files over 4.0 MiB cannot be added.", and the cut line "The text stops here, after its first 1.0 MiB." `bytes` itself now writes whole bytes in the locale's full word, "999 bytes" where it wrote "999 byte".
+- **Why.** One writer names a size one way across the kit: the file field wrote "KB" where the markdown line wrote "kB" for the same 1,024 bytes, and neither followed the page's `lang`.
+- **Search for.** `fileSize` in TypeScript, JavaScript and tests; tests or snapshots that read a file row's size, a file field's refusal or a `[data-cp-truncated]` line's text; a test of `bytes` under 1,000 bytes.
+- **Write instead.** `bytes(n, "binary")` from `@cplieger/ui/format` for a size shown beside a file field, so it reads as the field's rows do.
+- **Left alone.** An import of `fileSize` fails to resolve. A test pinned to "KB", "MB" or "999 byte" fails.
+- **Apps affected.** None known: no local clone outside ui imports `fileSize` or `@cplieger/ui/format`, or reads the cut line's text.
+- **Check.** Choose a file in a file field: its size reads "KiB" or "MiB" with one decimal.
+- **Page templates.** None.
+
+## A loader in a field takes `data-size="ui"`
+
+- **Before and now.** A `.cp-loader` placed first in a `.cp-tokens` was shrunk to the glass's 18px by the field, and a busy toast's loader to 20px by the toast; one placed in a `.cp-search` kept its full 28px over the 18px glass. Now `data-size="ui"` on the loader sets it at a control's glyph size, 18px with a 14px shape, every layer included; the fields only place it, and a toast writes it on its own busy loader, which is now 18px like the toast's glyph.
+- **Why.** One rule sizes the loader, so every place that holds one draws it the same, the trio and a random loader's layers too, which the token field's rule missed.
+- **Search for.** `cp-loader` in HTML, TypeScript, JavaScript, tests and the Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) inside a `.cp-tokens` or `.cp-search`; `cp-loader-pulse` and `cp-load-pulse` in tests.
+- **Write instead.** `<span class="cp-loader" data-size="ui" aria-hidden="true"><span></span></span>` in the field's glass place. A test that reads the reduced-motion pulse by name reads `cp-busy-pulse`, the one keyframe the loader and a refreshing region's line now play.
+- **Left alone.** A loader in a token field without the attribute is 28px and pushes the words 10px; in a search field it overlaps the field's start.
+- **Apps affected.** None known: no local clone outside ui writes `cp-loader`.
+- **Check.** Type in a token field that loads results: the loader sits where the glass was, the same size, and the words do not move.
+- **Page templates.** None.
+
+## A confirmation's icon is red only when its question is dangerous
+
+### A confirmation's icon takes the dialog's `data-tone`
+
+- **Before and now.** A `.cp-dialog[data-variant="confirm"]` drew its leading icon in the danger red whatever it asked. Now the icon is muted ink, and takes the dialog's `data-tone` when it has one. [ask](overlays/ask.md) with `tone: "danger"` writes `data-tone="danger"` on its dialog.
+- **Why.** A question that is not dangerous, such as applying an unchecked change, no longer leads with a red warning while its answer is the plain primary.
+- **Search for.** `data-variant="confirm"` on a `<dialog>` in the app's page markup and templates.
+- **Write instead.** Add `data-tone="danger"` to the `<dialog>` of a confirmation that removes something or cannot be undone, beside its answer button's. The tone reaches every part inside the dialog that takes one, so a chip, a notice or a second primary button in its body with no `data-tone` of its own turns red too: give it its own `data-tone` to keep its colour.
+- **Left alone.** A page-written danger confirmation's icon turns muted ink; its red answer button is unchanged. Questions asked through `ask()` need nothing.
+- **Apps affected.** None known: no local clone outside ui writes a confirmation dialog in its markup.
+- **Check.** Open a removal's confirmation: its icon is red. Open an unchecked change's: its icon is grey.
+- **Page templates.** None.
+
 ## A conversation is a list of cards, and the feed and the context panel are gone
 
 ### `@cplieger/ui/feed` and every `.cp-feed` class are gone: a conversation is a card list, newest first

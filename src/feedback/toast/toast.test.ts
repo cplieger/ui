@@ -315,7 +315,7 @@ describe("toast", () => {
   it("turns a working toast into its outcome, which then drains", () => {
     const t = toast({ title: "Checking 0 of 412 entries…", busy: true });
     const el = toasts()[0] as HTMLElement;
-    expect(el.querySelector(".cp-loader")).not.toBeNull();
+    expect(el.querySelector(".cp-loader")?.getAttribute("data-size")).toBe("ui");
     expect(el.querySelector(".cp-toast-time")).toBeNull();
     t.update({
       kind: "success",
@@ -324,6 +324,7 @@ describe("toast", () => {
     });
     expect(el.dataset["kind"]).toBe("success");
     expect(el.querySelector(".cp-loader")).toBeNull();
+    expect(el.querySelector(".cp-toast-lead")?.hasAttribute("data-size")).toBe(false);
     expect(el.querySelector(".cp-toast-time")).not.toBeNull();
     expect(el.querySelector("strong")?.textContent).toBe("Check finished");
   });

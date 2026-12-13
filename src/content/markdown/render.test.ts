@@ -1165,14 +1165,14 @@ describe("code blocks", () => {
     expect(el.querySelector("code")?.textContent).toBe("<script>alert(1)</script>");
   });
 
-  it("take a tab stop only while the pre overflows", async () => {
+  it("make the pre a region named Code and a tab stop only while it overflows", async () => {
     const narrow = host(200);
     renderMarkdown(narrow, `\`\`\`\n${"x".repeat(400)}\n\`\`\`\n\n\`\`\`\nshort\n\`\`\``);
     await frame();
     await frame();
     const [long, short] = narrow.querySelectorAll("pre");
-    expect(long?.getAttribute("tabindex")).toBe("0");
-    expect(short?.hasAttribute("tabindex")).toBe(false);
+    expect(attrSet(long ?? null)).toEqual({ tabindex: "0", role: "region", "aria-label": "Code" });
+    expect(attrSet(short ?? null)).toEqual({});
   });
 
   it("strip an indented fence's indent from its lines, so Copy takes the code as written", async () => {
@@ -1251,7 +1251,7 @@ describe("the table region", () => {
     expect(attrSet(fits ?? null)).toEqual({ class: "cp-table-scroll" });
   });
 
-  it("drops all three when the host widens, and stops watching after an abort", async () => {
+  it("drops all three when the host widens, and hands the region back after an abort", async () => {
     const live = host(200);
     renderMarkdown(live, wide);
     const aborted = new AbortController();
@@ -1259,15 +1259,36 @@ describe("the table region", () => {
     renderMarkdown(still, wide, { signal: aborted.signal });
     await frame();
     await frame();
-    aborted.abort();
-    // An aborted render still rendered: the signal stops what follows, not what was done.
     expect(still.querySelector(".cp-table-scroll")?.getAttribute("role")).toBe("region");
+    aborted.abort();
+    expect(attrSet(still.querySelector(".cp-table-scroll"))).toEqual({ class: "cp-table-scroll" });
     live.style.inlineSize = "20000px";
-    still.style.inlineSize = "20000px";
     await frame();
     await frame();
     expect(attrSet(live.querySelector(".cp-table-scroll"))).toEqual({ class: "cp-table-scroll" });
-    expect(still.querySelector(".cp-table-scroll")?.getAttribute("role")).toBe("region");
+    live.style.inlineSize = "200px";
+    still.style.inlineSize = "200px";
+    await frame();
+    await frame();
+    expect(live.querySelector(".cp-table-scroll")?.getAttribute("role")).toBe("region");
+    expect(attrSet(still.querySelector(".cp-table-scroll"))).toEqual({ class: "cp-table-scroll" });
+  });
+
+  it("keeps its stop while focused once the table fits, until focus leaves", async () => {
+    const narrow = host(200);
+    renderMarkdown(narrow, wide);
+    await frame();
+    await frame();
+    const region = narrow.querySelector<HTMLElement>(".cp-table-scroll");
+    region?.focus();
+    expect(document.activeElement).toBe(region);
+    narrow.style.inlineSize = "20000px";
+    await frame();
+    await frame();
+    expect(region?.getAttribute("tabindex")).toBe("0");
+    region?.blur();
+    await frame();
+    expect(attrSet(region ?? null)).toEqual({ class: "cp-table-scroll" });
   });
 });
 
@@ -1354,7 +1375,18 @@ describe("maxBytes", () => {
 
   it("names a limit under a kilobyte in bytes", () => {
     const line = render("a".repeat(30), { maxBytes: 20 }).querySelector("[data-cp-truncated]");
-    expect(line?.textContent).toBe("The text stops here, after its first 20 bytes.");
+    expect(line?.textContent).toBe("The text stops here, after its first 20\u00a0bytes.");
+  });
+
+  it("names a larger limit in binary units, in the host's language", () => {
+    const line = render("a".repeat(2000), { maxBytes: 1536 }).querySelector("[data-cp-truncated]");
+    expect(line?.textContent).toBe("The text stops here, after its first 1.5\u00a0KiB.");
+    const el = host();
+    el.lang = "de";
+    renderMarkdown(el, "a".repeat(2000), { maxBytes: 1536 });
+    expect(el.querySelector("[data-cp-truncated]")?.textContent).toBe(
+      "The text stops here, after its first 1,5\u00a0KiB.",
+    );
   });
 
   it("counts UTF-8 bytes and never splits a code point", () => {
@@ -1412,7 +1444,7 @@ describe("maxBytes", () => {
     expect(under.querySelector("[data-cp-truncated]")).toBeNull();
     const over = render(`${exact}a`);
     expect(over.querySelector("[data-cp-truncated]")?.textContent).toBe(
-      "The text stops here, after its first 1 MB.",
+      "The text stops here, after its first 1.0\u00a0MiB.",
     );
     expect(over.firstElementChild?.textContent).toBe(exact);
   });
@@ -1464,7 +1496,7 @@ const COLUMNS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
     TD: ["data-align", "data-col", "data-cp-line", "data-cp-wrap"],
     A: ["href", "title", "rel", "target", "data-cp-withheld"],
     IMG: ["src", "alt", "title", "loading", "referrerpolicy"],
-    PRE: ["tabindex"],
+    PRE: ["tabindex", "role", "aria-label"],
     DIV: ["class", "data-variant", "data-part", "role", "aria-label", "tabindex"],
     SPAN: ["class", "data-part", "data-token", "data-cp-icon", "hidden", "aria-hidden"],
     BUTTON: ["class", "type", "data-variant", "data-size"],

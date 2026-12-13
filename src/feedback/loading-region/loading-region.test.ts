@@ -207,7 +207,7 @@ describe("enhanceLoadingRegion: a refresh", () => {
     expect(handle.state).toBe("refreshing");
     expect(region.dataset["cpLoad"]).toBe("refreshing");
     expect(region.getAttribute("aria-busy")).toBe("true");
-    expect(button.getAttribute("aria-busy")).toBe("true");
+    await expect.poll(() => button.getAttribute("aria-busy")).toBe("true");
     expect(region.textContent).toBe("Old");
     const line = getComputedStyle(region, "::before");
     expect(line.content).not.toBe("none");
@@ -221,7 +221,7 @@ describe("enhanceLoadingRegion: a refresh", () => {
     expect(getComputedStyle(region, "::before").content).toBe("none");
   });
 
-  it("rests the line and the button's turn within 5 seconds while the refresh still runs", () => {
+  it("rests the line and the button's turn within 5 seconds while the refresh still runs", async () => {
     const region = panel("Old");
     const button = refreshButton();
     const { handle } = wired(region, { render: (text) => region.replaceChildren(text) });
@@ -240,6 +240,7 @@ describe("enhanceLoadingRegion: a refresh", () => {
     expect(moving.filter((a) => a.playState === "running")).toEqual([]);
     // At rest the line holds its last run's end, the frame the run left.
     expect(getComputedStyle(region, "::before").backgroundPositionX).toBe("140%");
+    await expect.poll(() => button.getAttribute("aria-busy")).toBe("true");
     expect([
       handle.state,
       region.getAttribute("aria-busy"),
@@ -284,8 +285,7 @@ describe("enhanceLoadingRegion: a refresh", () => {
     const first = handle.load(button);
     const second = handle.load(button);
     expect(await first).toBe(false);
-    await sleep(0);
-    expect(button.getAttribute("aria-busy")).toBe("true");
+    await expect.poll(() => button.getAttribute("aria-busy")).toBe("true");
     loads[1]?.resolve("New");
     expect(await second).toBe(true);
     expect(button.hasAttribute("aria-busy")).toBe(false);

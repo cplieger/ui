@@ -1,10 +1,9 @@
 /**
- * stepper.ts — `enhanceStepper()` gives a `.cp-stepper` its minus and plus:
- * each press steps the number field by its own `step`, within `min` and
- * `max`, and the number rolls to its new value, up as it grows and down as
- * it shrinks. A button at the end it cannot pass reads as unavailable. Its
- * field can instead be text that shows a sign, such as "+1.25", with
- * buttons of several sizes, and a Reset beside it.
+ * stepper.ts — `enhanceStepper()` gives a `.cp-stepper` its minus and plus: each press steps the
+ * number field by its own `step`, within `min` and `max`, and the number rolls to its new value,
+ * up as it grows and down as it shrinks. A button at the end it cannot pass reads as unavailable.
+ * Its field can instead be text that shows a sign, such as "+1.25", with buttons of several
+ * sizes, and a Reset beside it.
  * @module
  */
 
@@ -80,7 +79,8 @@ export function enhanceStepper(stepper: HTMLElement, options: StepperOptions = {
       const up = Number(b.dataset["step"]) > 0;
       const limit = up ? attr("max") : attr("min");
       const stuck =
-        limit !== "" && !Number.isNaN(v) && (up ? v >= Number(limit) : v <= Number(limit));
+        input.disabled ||
+        (limit !== "" && !Number.isNaN(v) && (up ? v >= Number(limit) : v <= Number(limit)));
       if (stuck) {
         b.setAttribute("aria-disabled", "true");
       } else {
@@ -128,6 +128,9 @@ export function enhanceStepper(stepper: HTMLElement, options: StepperOptions = {
   /** Moves the value by `k` steps, or to a Reset's `to`, as a press does:
    *  tells the form, rolls the text and says it. */
   const move = (k: number | { readonly to: string }): void => {
+    if (input.disabled) {
+      return;
+    }
     const before = input.value;
     const from = read();
     if (numeric) {
@@ -236,9 +239,12 @@ export function enhanceStepper(stepper: HTMLElement, options: StepperOptions = {
     },
     listen,
   );
+  const disabling = new MutationObserver(ends);
+  disabling.observe(input, { attributeFilter: ["disabled"] });
   signal?.addEventListener(
     "abort",
     () => {
+      disabling.disconnect();
       show.remove();
       settle();
       for (const b of buttons()) {
