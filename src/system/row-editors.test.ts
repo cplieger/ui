@@ -47,6 +47,8 @@ function rule(): HTMLLIElement {
   return li;
 }
 
+// The leaving presses are synchronous: the fade is 120ms, and a slow
+// runner's userEvent.click can return after it has ended and the row is gone.
 describe("the row editors' motion", () => {
   it("fades a pair in on the list body's arrival and out on its leaving, its fields leaving the form at once", async () => {
     const host = build(PAIRS);
@@ -57,7 +59,7 @@ describe("the row editors' motion", () => {
     const added = list.lastElementChild as HTMLElement;
     expect(added.hasAttribute("data-cp-added")).toBe(true);
     expect(names(added)).toEqual(["cp-row-in"]);
-    await userEvent.click(q(list, "li:first-child [data-remove-pair]"));
+    (q(list, "li:first-child [data-remove-pair]") as HTMLButtonElement).click();
     const leaving = list.firstElementChild as HTMLElement;
     expect(leaving.hasAttribute("data-cp-leaving")).toBe(true);
     expect(names(leaving)).toContain("cp-row-out");
@@ -77,10 +79,10 @@ describe("the row editors' motion", () => {
     const target = q(list, "li:first-child .cp-rule-target:last-child");
     expect(names(target)).toEqual(["cp-row-in"]);
     await expect.poll(() => names(target)).toEqual([]);
-    await userEvent.click(q(target, "[data-remove-target]"));
+    (q(target, "[data-remove-target]") as HTMLButtonElement).click();
     expect(target.hasAttribute("data-cp-leaving")).toBe(true);
     expect(names(target)).toContain("cp-row-out");
-    await userEvent.click(q(added, "[data-remove-rule]"));
+    (q(added, "[data-remove-rule]") as HTMLButtonElement).click();
     expect(names(added)).toContain("cp-row-out");
     expect(new FormData(form).getAll("lang")).toEqual(["English"]);
     await expect.poll(() => [list.children.length, target.isConnected]).toEqual([1, false]);
