@@ -8907,3 +8907,41 @@ describe("css/system.css at 320px", () => {
     }
   });
 });
+
+describe("motion tokens", () => {
+  const durations = (cs: CSSStyleDeclaration) => new Set(cs.transitionDuration.split(", "));
+
+  it("opens a popover over the short token and closes it over the exit one", () => {
+    const pop = host("cp-popover", { popover: "manual" });
+    expect(durations(getComputedStyle(pop))).toEqual(new Set(["0.12s"]));
+    pop.showPopover();
+    expect(durations(getComputedStyle(pop))).toEqual(new Set(["0.16s"]));
+  });
+
+  it("shows and hides a tip over the exit token", () => {
+    const tip = host("cp-tooltip", { popover: "manual" });
+    expect(durations(getComputedStyle(tip))).toEqual(new Set(["0.12s"]));
+  });
+
+  it("fades a dialog's backdrop with the dialog, medium in and short out", () => {
+    const dialog = host("cp-dialog", {}, "dialog") as HTMLDialogElement;
+    expect(durations(getComputedStyle(dialog, "::backdrop"))).toEqual(new Set(["0.16s"]));
+    dialog.showModal();
+    expect(durations(getComputedStyle(dialog, "::backdrop"))).toEqual(new Set(["0.24s"]));
+  });
+
+  const chevron = () => {
+    const box = host("cp cp-accordion");
+    box.innerHTML = "<details open><summary>Advanced</summary><p>More</p></details>";
+    return getComputedStyle(box.querySelector("summary") as Element, "::before");
+  };
+
+  it("turns an accordion's chevron over the short token", () => {
+    expect(chevron().transitionDuration).toBe("0.16s");
+  });
+
+  it.skipIf(!emulates)("turns an accordion's chevron at once under reduced motion", async () => {
+    await media("prefers-reduced-motion", "reduce");
+    expect(chevron().transitionDuration).toBe("0s");
+  });
+});

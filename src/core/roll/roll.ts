@@ -2,12 +2,12 @@
  * roll.ts — `roll()` changes the text of a `.cp-roll` window by sliding the
  * old line out and the new one in, while the window's width glides to the
  * new line's. Words roll up on a spring; a number rolls up when it grows and
- * down when it shrinks, and eases out. Under reduced motion the text changes
- * at once.
+ * down when it shrinks, and eases out. Under reduced motion the lines
+ * cross-fade in place.
  * @module
  */
 
-import { EASE_OUT, SPRING } from "../../foundations/motion/easing.js";
+import { timing } from "../../foundations/motion/motion.js";
 import { reducedMotion } from "../lifetime/lifetime.js";
 
 export interface RollOptions {
@@ -74,7 +74,7 @@ export function roll(host: HTMLElement, text: string, options: RollOptions = {})
   from.setAttribute("aria-hidden", "true");
   const to = document.createElement("span");
   to.textContent = text;
-  if (reducedMotion() || !host.isConnected) {
+  if (!host.isConnected) {
     host.replaceChildren(to);
     host.style.removeProperty("inline-size");
     return;
@@ -88,20 +88,23 @@ export function roll(host: HTMLElement, text: string, options: RollOptions = {})
   host.style.inlineSize = `${String(end)}px`;
 
   const sign = options.down === true ? -1 : 1;
+  const fade = timing("short", "out");
   let enter: Animation;
-  if (host.dataset["kind"] === "number") {
+  if (reducedMotion()) {
+    from.animate([{ opacity: 1 }, { opacity: 0 }], { ...fade, fill: "forwards" });
+    enter = to.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+  } else if (host.dataset["kind"] === "number") {
     // The travel is the window's height rounded to whole pixels, so the
     // digits come to rest on a pixel row; the window's clip hides the line out.
     const d = host.offsetHeight * sign;
-    const timing = { duration: 260, easing: EASE_OUT };
+    const glide = timing("medium", "out");
     from.animate([{ translate: "0 0" }, { translate: `0 ${String(-d)}px` }], {
-      ...timing,
+      ...glide,
       fill: "forwards",
     });
-    enter = to.animate([{ translate: `0 ${String(d)}px` }, { translate: "0 0" }], timing);
+    enter = to.animate([{ translate: `0 ${String(d)}px` }, { translate: "0 0" }], glide);
   } else {
-    const slide = { duration: 360, easing: SPRING };
-    const fade = { duration: 200, easing: EASE_OUT };
+    const slide = timing("long", "spring");
     from.animate([{ translate: "0 0" }, { translate: `0 ${String(-110 * sign)}%` }], {
       ...slide,
       fill: "forwards",

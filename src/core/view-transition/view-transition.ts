@@ -15,6 +15,7 @@
  * @module
  */
 
+import { EASE } from "../../foundations/motion/motion.js";
 import { reducedMotion } from "../lifetime/lifetime.js";
 
 export interface ViewTransitionOptions {
@@ -74,7 +75,7 @@ export function viewTransition(
           },
           {
             duration: 480,
-            easing: "cubic-bezier(0.2, 0, 0, 1)",
+            easing: EASE.out,
             pseudoElement: "::view-transition-new(root)",
           },
         );

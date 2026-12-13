@@ -7,8 +7,9 @@
  * @module
  */
 
-import { afterFontLoads, reducedMotion, until } from "../../core/lifetime/lifetime.js";
+import { afterFontLoads, until } from "../../core/lifetime/lifetime.js";
 import { rollText } from "../../core/roll/roll.js";
+import { timing } from "../../foundations/motion/motion.js";
 import { enhanceMenu } from "../../overlays/menu/menu.js";
 
 export interface OverflowOptions {
@@ -21,8 +22,6 @@ export interface Overflow {
    *  or went. A change of the bar's own width refits by itself. */
   fit(): void;
 }
-
-const FADE: KeyframeAnimationOptions = { duration: 160, easing: "ease-out" };
 
 const widthOf = (el: Element): number => {
   const width = Number.parseFloat(getComputedStyle(el).inlineSize);
@@ -173,14 +172,15 @@ export function enhanceOverflow(bar: HTMLElement, options: OverflowOptions = {})
     } else if (focused === more && more.hidden) {
       list.at(-1)?.focus();
     }
-    if (!first && !reducedMotion()) {
+    if (!first) {
+      const fade = timing("short", "out");
       for (const b of was) {
         if (!out.has(b)) {
-          b.animate([{ opacity: 0 }, { opacity: 1 }], FADE);
+          b.animate([{ opacity: 0 }, { opacity: 1 }], fade);
         }
       }
       if (moreWas && !more.hidden) {
-        more.animate([{ opacity: 0 }, { opacity: 1 }], FADE);
+        more.animate([{ opacity: 0 }, { opacity: 1 }], fade);
       }
     }
     first = false;

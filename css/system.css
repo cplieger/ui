@@ -11417,7 +11417,6 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   inline-size: var(--cp-icon-ui);
   block-size: var(--cp-icon-ui);
   color: var(--cp-ink-muted);
-  transition-duration: 200ms;
 }
 
 :is(.cp-accordion, .cp-accordion-section) > details[open]:not([data-cp-closing]) > summary::before {
@@ -13216,13 +13215,14 @@ button.cp-figure[aria-expanded="true"]::after {
 .cp-dialog::backdrop {
   background: oklch(from var(--cp-neutral-12) 15% c h / 0%);
   transition:
-    background-color 200ms var(--cp-ease-out),
-    overlay 200ms allow-discrete,
-    display 200ms allow-discrete;
+    background-color var(--cp-dur-short) var(--cp-ease-out),
+    overlay var(--cp-dur-short) allow-discrete,
+    display var(--cp-dur-short) allow-discrete;
 }
 
 .cp-dialog[open]::backdrop {
   background: var(--cp-backdrop);
+  transition-duration: var(--cp-dur-medium);
 }
 
 @starting-style {
@@ -13648,16 +13648,16 @@ button.cp-figure[aria-expanded="true"]::after {
   opacity: 0;
   scale: 0.96;
   transition:
-    opacity 140ms var(--cp-ease-out),
-    scale 140ms var(--cp-ease-out),
-    overlay 140ms allow-discrete,
-    display 140ms allow-discrete;
+    opacity var(--cp-dur-exit) var(--cp-ease-out),
+    scale var(--cp-dur-exit) var(--cp-ease-out),
+    overlay var(--cp-dur-exit) allow-discrete,
+    display var(--cp-dur-exit) allow-discrete;
 }
 
 .cp-popover:popover-open {
   opacity: 1;
   scale: 1;
-  transition-duration: 180ms;
+  transition-duration: var(--cp-dur-short);
 }
 
 @starting-style {
@@ -14111,10 +14111,10 @@ button.cp-figure[aria-expanded="true"]::after {
   opacity: 0;
   translate: 0 0.25rem;
   transition:
-    opacity 120ms var(--cp-ease-out),
-    translate 120ms var(--cp-ease-out),
-    overlay 120ms allow-discrete,
-    display 120ms allow-discrete;
+    opacity var(--cp-dur-exit) var(--cp-ease-out),
+    translate var(--cp-dur-exit) var(--cp-ease-out),
+    overlay var(--cp-dur-exit) allow-discrete,
+    display var(--cp-dur-exit) allow-discrete;
 }
 
 .cp-tooltip:popover-open {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 
-import { EASE_OUT, SPRING } from "../../foundations/motion/easing.js";
+import { DUR, EASE } from "../../foundations/motion/motion.js";
 import { measureRoll, roll, rollText } from "./roll.js";
 
 afterEach(() => {
@@ -97,26 +97,28 @@ describe("roll", () => {
       return { props, duration, easing };
     });
 
-  it("slides words for 360ms on the spring and fades them in 200ms, easing out", () => {
+  it("slides words over the long token on the spring and fades them over the short one, easing out", () => {
     const host = windowOf("Grab");
     roll(host, "Grabbed");
     const [from, to] = [...host.children];
     for (const line of [from, to]) {
       const m = motions(line ?? null);
       expect(m.map((x) => [x.props, x.duration])).toEqual([
-        [["translate"], 360],
-        [["opacity"], 200],
+        [["translate"], DUR.long],
+        [["opacity"], DUR.short],
       ]);
-      expect([m[0]?.easing, m[1]?.easing]).toEqual([written(SPRING), written(EASE_OUT)]);
+      expect([m[0]?.easing, m[1]?.easing]).toEqual([written(EASE.spring), written(EASE.out)]);
     }
   });
 
-  it("rolls a number the window's height rounded to whole pixels for 260ms, with no fade", () => {
+  it("rolls a number the window's height rounded to whole pixels over the medium token, with no fade", () => {
     const host = windowOf("100%", true);
     host.style.font = "13px/1.5 sans-serif";
     roll(host, "110%");
     const enter = motions(host.lastElementChild);
-    expect(enter.map((x) => [x.props, x.duration])).toEqual([[["translate"], 260]]);
+    expect(enter.map((x) => [x.props, x.duration, x.easing])).toEqual([
+      [["translate"], DUR.medium, written(EASE.out)],
+    ]);
     const first = (host.lastElementChild as HTMLElement).getAnimations()[0]
       ?.effect as KeyframeEffect;
     const by = /^0(?:px)? (-?[\d.]+)px$/.exec(String(first.getKeyframes()[0]?.["translate"]));
@@ -144,17 +146,26 @@ describe("roll", () => {
     expect(host.children.length).toBe(1);
   });
 
-  it("changes the text at once under reduced motion", () => {
-    vi.stubGlobal(
-      "matchMedia",
-      (q: string) => ({ matches: q.includes("reduce") }) as MediaQueryList,
-    );
-    const host = windowOf("Save changes");
-    roll(host, "Saved");
-    expect(host.getAnimations({ subtree: true })).toEqual([]);
-    expect(host.textContent).toBe("Saved");
-    expect(host.style.inlineSize).toBe("");
-  });
+  it.each([false, true])(
+    "cross-fades the lines in place under reduced motion, a number too: %s",
+    async (number) => {
+      vi.stubGlobal(
+        "matchMedia",
+        (q: string) => ({ matches: q.includes("reduce") }) as MediaQueryList,
+      );
+      const host = windowOf("Save changes", number);
+      roll(host, "Saved");
+      const [from, to] = [...host.children];
+      for (const line of [from, to]) {
+        expect(motions(line ?? null)).toEqual([
+          { props: ["opacity"], duration: DUR.short, easing: written(EASE.out) },
+        ]);
+      }
+      expect(from?.getAttribute("aria-hidden")).toBe("true");
+      await settle(host);
+      expect([...host.children].map((c) => c.textContent)).toEqual(["Saved"]);
+    },
+  );
 
   it("measures a line without leaving anything in the window", () => {
     const host = windowOf("A");

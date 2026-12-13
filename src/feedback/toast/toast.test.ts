@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { DUR, EASE } from "../../foundations/motion/motion.js";
 import { announce, installAnnouncer } from "../announce/announce.js";
 import { toast } from "./toast.js";
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   for (const d of document.querySelectorAll("dialog")) {
     d.close();
   }
@@ -384,6 +386,29 @@ describe("toast", () => {
     await gone();
     expect(toasts()).toHaveLength(0);
   });
+
+  it.each([
+    [false, DUR.medium, ["opacity", "translate"]],
+    [true, DUR.exit, ["opacity"]],
+  ])(
+    "leaves easing in on the motion tokens, only fading under reduced motion: %s",
+    (reduce, duration, props) => {
+      vi.stubGlobal("matchMedia", (q: string) => ({
+        matches: reduce && q.includes("reduce"),
+      }));
+      const { dismiss } = toast({ kind: "danger", title: "Radarr is offline" });
+      const t = toasts()[0] as HTMLElement;
+      dismiss();
+      const effect = t.getAnimations()[0]?.effect as KeyframeEffect | undefined;
+      const end = effect?.getKeyframes().at(-1) ?? {};
+      const easing = document.createElement("i").animate([], { easing: EASE.in }).effect;
+      expect(["opacity", "translate"].filter((k) => k in end)).toEqual(props);
+      expect([effect?.getTiming().duration, effect?.getTiming().easing]).toEqual([
+        duration,
+        easing?.getTiming().easing,
+      ]);
+    },
+  );
 
   it("keeps a toast with an action until dismissed, and runs and closes on a plain action", async () => {
     let ran = false;

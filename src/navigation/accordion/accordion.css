@@ -52,7 +52,6 @@
   inline-size: var(--cp-icon-ui);
   block-size: var(--cp-icon-ui);
   color: var(--cp-ink-muted);
-  transition-duration: 200ms;
 }
 
 :is(.cp-accordion, .cp-accordion-section) > details[open]:not([data-cp-closing]) > summary::before {

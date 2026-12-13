@@ -5,9 +5,9 @@
  * @module
  */
 
-import { SPRING } from "../../foundations/motion/easing.js";
 import { reducedMotion, until } from "../../core/lifetime/lifetime.js";
 import { sparkle } from "../../core/sparkle/sparkle.js";
+import { EASE } from "../../foundations/motion/motion.js";
 
 export interface WordmarkOptions {
   /** Removes the listener. */
@@ -38,7 +38,7 @@ export function enhanceWordmark(wordmark: HTMLElement, options: WordmarkOptions 
       flip?.cancel();
       flip = mark.animate([{ rotate: "y 0deg" }, { rotate: "y 1turn" }], {
         duration: 900,
-        easing: SPRING,
+        easing: EASE.spring,
       });
       sparkle(mark, { count: 14 });
     },

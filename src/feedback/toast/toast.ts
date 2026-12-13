@@ -8,6 +8,7 @@
  */
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
+import { timing } from "../../foundations/motion/motion.js";
 import { announce, installAnnouncer } from "../announce/announce.js";
 import { sentences } from "../announce/region.js";
 import { topModal } from "../../core/top-modal/top-modal.js";
@@ -185,12 +186,12 @@ function leave(slot: HTMLElement): void {
     refocus(slot);
   }
   slot.inert = true;
-  const out = reducedMotion() ? 120 : 280;
+  const reduce = reducedMotion();
   const toast = slot.firstElementChild?.firstElementChild;
   const finish = (): void => {
     slot.setAttribute("data-cp-closing", "");
     const row = slot.animate([{ gridTemplateRows: "1fr" }, { gridTemplateRows: "0fr" }], {
-      duration: reducedMotion() ? 0 : 220,
+      duration: reduce ? 0 : 220,
       easing: "cubic-bezier(0.2, 0, 0, 1)",
       fill: "forwards",
     });
@@ -215,18 +216,16 @@ function leave(slot: HTMLElement): void {
           {},
           {
             opacity: 0,
-            translate: reducedMotion()
-              ? "0 0"
-              : toast.matches(":dir(rtl)")
-                ? "calc(-100% - 1rem) 0"
-                : "calc(100% + 1rem) 0",
+            ...(reduce
+              ? {}
+              : {
+                  translate: toast.matches(":dir(rtl)")
+                    ? "calc(-100% - 1rem) 0"
+                    : "calc(100% + 1rem) 0",
+                }),
           },
         ],
-        {
-          duration: out,
-          easing: "cubic-bezier(0.4, 0, 1, 1)",
-          fill: "forwards",
-        },
+        { ...timing(reduce ? "exit" : "medium", "in"), fill: "forwards" },
       )
       .finished.then(finish, finish);
   } else {

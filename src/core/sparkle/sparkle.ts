@@ -6,6 +6,7 @@
  * @module
  */
 
+import { EASE } from "../../foundations/motion/motion.js";
 import { reducedMotion } from "../lifetime/lifetime.js";
 import { pointerTier } from "../platform/platform.js";
 
@@ -96,7 +97,7 @@ export function sparkle(target: Element, options: SparkleOptions = {}): void {
           ],
           {
             duration: duration + Math.random() * 200,
-            easing: "cubic-bezier(0.2, 0, 0, 1)",
+            easing: EASE.out,
           },
         )
         .finished.then(
