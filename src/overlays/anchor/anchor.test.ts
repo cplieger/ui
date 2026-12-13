@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   addAnchorName,
@@ -152,6 +152,117 @@ describe("anchorTo and showPopoverAt", () => {
       opener.style.getPropertyValue("anchor-name"),
     );
     expect(pop.getBoundingClientRect().width).toBeLessThan(300);
+  });
+});
+
+describe("showPopoverAt in the part of the window in view", () => {
+  function sized(width: number, height: number): HTMLElement {
+    const { pop } = menuFor();
+    Object.assign(pop.style, {
+      inlineSize: `${String(width)}px`,
+      blockSize: `${String(height)}px`,
+      padding: "0",
+      border: "0",
+    });
+    return pop;
+  }
+  /** Stands in for the visual viewport an on-screen keyboard or a pinch zoom
+   *  leaves, since the test runs in a frame, whose own visual viewport the
+   *  page's zoom does not shrink. */
+  function inView(left: number, top: number, width: number, height: number): void {
+    vi.stubGlobal("visualViewport", { offsetLeft: left, offsetTop: top, width, height });
+  }
+  const at = (pop: HTMLElement): DOMRect => pop.getBoundingClientRect();
+
+  it("keeps a popover 8px inside the visual viewport, which an on-screen keyboard or a pinch zoom shrinks", () => {
+    const pop = sized(200, 120);
+    inView(100, 50, 400, 300);
+    for (const [x, y] of [
+      [480, 340],
+      [20, 10],
+    ] as const) {
+      showPopoverAt(pop, x, y);
+      const box = at(pop);
+      expect(box.left).toBeGreaterThanOrEqual(108);
+      expect(box.right).toBeLessThanOrEqual(492);
+      expect(box.top).toBeGreaterThanOrEqual(58);
+      expect(box.bottom).toBeLessThanOrEqual(342);
+    }
+    vi.stubGlobal("visualViewport", null);
+    showPopoverAt(pop, innerWidth - 4, innerHeight - 4);
+    expect(at(pop).right).toBeLessThanOrEqual(innerWidth - 8);
+    expect(at(pop).bottom).toBeLessThanOrEqual(innerHeight - 8);
+  });
+
+  it("opens a popover near the bottom above the point, 16px clear of the finger, growing from the corner at the point", () => {
+    const pop = sized(200, 120);
+    const y = innerHeight - 40;
+    showPopoverAt(pop, 40, y);
+    expect(at(pop).left).toBeCloseTo(40, 0);
+    expect(at(pop).bottom).toBeCloseTo(y - 16, 0);
+    expect(getComputedStyle(pop).transformOrigin).toBe("0px 120px");
+    showPopoverAt(pop, 40, 40);
+    expect(at(pop).top).toBeCloseTo(40, 0);
+    expect(getComputedStyle(pop).transformOrigin).toBe("0px 0px");
+  });
+
+  it("opens a popover near the right edge left of the point, at its full width", () => {
+    const { pop } = menuFor();
+    Object.assign(pop.style, { padding: "0", border: "0" });
+    pop.textContent = "Move to another collection";
+    pop.showPopover();
+    const width = pop.offsetWidth;
+    pop.hidePopover();
+    const x = innerWidth - 60;
+    expect(width).toBeGreaterThan(120);
+    showPopoverAt(pop, x, 40);
+    expect(pop.offsetWidth).toBe(width);
+    expect(at(pop).right).toBeCloseTo(x, 0);
+    expect(getComputedStyle(pop).transformOrigin).toBe(`${String(width)}px 0px`);
+  });
+
+  it("moves a popover in where it fits on neither side of the point, and shrinks one taller than the view to scroll", () => {
+    const pop = sized(200, 120);
+    inView(0, 0, innerWidth, 200);
+    showPopoverAt(pop, 40, 100);
+    expect(at(pop).top).toBeCloseTo(8, 0);
+    expect(at(pop).bottom).toBeCloseTo(128, 0);
+
+    const { pop: tall } = menuFor();
+    tall.id = "tall";
+    Object.assign(tall.style, { padding: "4px", border: "2px solid", boxSizing: "content-box" });
+    const rows = document.createElement("div");
+    rows.style.blockSize = "300px";
+    tall.replaceChildren(rows);
+    inView(0, 20, innerWidth, 100);
+    showPopoverAt(tall, 40, 60);
+    expect(at(tall).top).toBeCloseTo(28, 0);
+    expect(at(tall).bottom).toBeCloseTo(112, 0);
+    expect(tall.scrollHeight).toBeGreaterThan(tall.clientHeight);
+    vi.unstubAllGlobals();
+    tall.hidePopover();
+    showPopoverAt(tall, 40, 40);
+    expect(at(tall).height).toBeCloseTo(312, 0);
+  });
+
+  it("opens a popover in a right-to-left context left of the point, and flips and moves it the same way", () => {
+    const pop = sized(200, 120);
+    const rtl = document.createElement("div");
+    rtl.dir = "rtl";
+    document.body.append(rtl);
+    rtl.append(pop);
+    showPopoverAt(pop, 400, 40);
+    expect(at(pop).right).toBeCloseTo(400, 0);
+    expect(at(pop).top).toBeCloseTo(40, 0);
+    expect(getComputedStyle(pop).transformOrigin).toBe("200px 0px");
+    const y = innerHeight - 40;
+    showPopoverAt(pop, 60, y);
+    expect(at(pop).left).toBeCloseTo(60, 0);
+    expect(at(pop).bottom).toBeCloseTo(y - 16, 0);
+    expect(getComputedStyle(pop).transformOrigin).toBe("0px 120px");
+    inView(0, 0, 150, innerHeight);
+    showPopoverAt(pop, 100, 40);
+    expect(at(pop).right).toBeCloseTo(142, 0);
   });
 });
 
