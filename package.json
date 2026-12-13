@@ -114,7 +114,7 @@
   "devDependencies": {
     "@cplieger/access": "1.0.0-dev.31",
     "@cplieger/httpwire": "1.0.0-dev.23",
-    "@cplieger/reactive": "3.0.0-dev.2",
+    "@cplieger/reactive": "3.0.0-dev.3",
     "@cplieger/sse": "3.0.0-dev.6",
     "@eslint/js": "10.0.1",
     "@fontsource-variable/atkinson-hyperlegible-mono": "5.3.1",
