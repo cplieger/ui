@@ -46,7 +46,8 @@ for (const m of page.items) {
   if (m.replaced_at !== undefined) markReplaced(rowFor(m), Date.parse(m.replaced_at));
 }
 
-const root = renderMessage(page.root.message);
+const m = page.root.message;
+const root = renderMessage(m);
 enhanceRootRow(root, { name: subject, comments: m.comments, following: m.following }, {
   follow: async (signal) => {
     await api.follow(m.ref, { signal });
