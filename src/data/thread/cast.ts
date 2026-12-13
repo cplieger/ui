@@ -21,7 +21,7 @@ import {
   type PollBallot,
   type ThreadPoll,
 } from "./poll.js";
-import { wordsOf, type ThreadWords, type Words } from "./words.js";
+import { wordsOf, type ThreadWords } from "./words.js";
 
 /** What a cast sends. */
 export interface Ballot {
@@ -66,10 +66,10 @@ function danger(): HTMLDivElement {
   return notice;
 }
 
-function castIn(form: HTMLFormElement, w: Words): HTMLParagraphElement {
+function castLine(form: HTMLFormElement, said: string): HTMLParagraphElement {
   const line = document.createElement("p");
   line.dataset["part"] = "cast";
-  line.textContent = w.castIn;
+  line.textContent = said;
   form.hidden = false;
   form.replaceChildren(line);
   return line;
@@ -82,7 +82,8 @@ function castIn(form: HTMLFormElement, w: Words): HTMLParagraphElement {
  * `.cp-textarea-count` given a `max`, and one primary submit button. The
  * form opens holding the reader's ballot, to replace while its `replaceBy`
  * is ahead; once it is not, after any cast under way settles, the form
- * holds only `words.castIn`, and for a closed poll nothing, hidden. A send
+ * holds only `words.castIn`, or `words.castReplaceRefused` for a replace
+ * refused past its window, and for a closed poll nothing, hidden. A send
  * with no choice, or a reason past `max`, casts nothing; one that fails,
  * or whose re-read lacks the ballot, shows `words.castFailed`. A second
  * call rewrites the form and ends the first's wiring.
@@ -113,7 +114,7 @@ export function enhancePollCast(
   let by = deadline(mine);
   const ahead = (): boolean => by !== undefined && by > Date.now();
   if (mine !== undefined && !ahead()) {
-    castIn(form, w);
+    castLine(form, w.castIn);
     return;
   }
   const id = `cp-poll-${String(++seq)}`;
@@ -189,14 +190,14 @@ export function enhancePollCast(
   // Set from the cast's start to its settling, which closes the form
   // itself when the window passed meanwhile.
   let casting = false;
-  const close = (): void => {
+  const close = (said: string): void => {
     clearTimeout(timer);
     const focused = form.contains(document.activeElement);
-    const line = castIn(form, w);
+    const line = castLine(form, said);
     if (focused) {
       focusOn(line);
     } else {
-      announce(w.castIn);
+      announce(said);
     }
   };
   const arm = (): void => {
@@ -204,7 +205,7 @@ export function enhancePollCast(
     if (by !== undefined && by - Date.now() <= MAX_DELAY) {
       timer = setTimeout(() => {
         if (!casting) {
-          close();
+          close(w.castIn);
         }
       }, by - Date.now());
     }
@@ -227,11 +228,12 @@ export function enhancePollCast(
       arm();
       return;
     }
-    close();
+    close(w.castIn);
   };
   const failed = (reason: unknown): void => {
+    // A window only a held ballot has, so this cast was a replace.
     if (by !== undefined && !ahead()) {
-      close();
+      close(w.castReplaceRefused);
     } else {
       report([{ message: w.castFailed(reason) }]);
     }

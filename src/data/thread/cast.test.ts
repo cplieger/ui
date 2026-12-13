@@ -327,10 +327,46 @@ describe("enhancePollCast", () => {
     button(f).click();
     await wait(200);
     expect(button(f).getAttribute("aria-busy")).toBe("true");
-    c.fail("replace_closed");
-    await wait(100);
+    c.answer(committed("newest"));
+    await wait(450);
     expect(f.querySelector("fieldset, button")).toBeNull();
     expect(f.querySelector(':scope > p[data-part="cast"]')?.textContent).toBe("Your ballot is in");
+  });
+
+  it("says the new choice was not cast, focused, when a replace is refused past its window", async () => {
+    const f = form();
+    const c = pending();
+    enhancePollCast(f, committed("oldest", Date.now() + 100), { cast: c.run, signal: life.signal });
+    radios(f)[0]?.click();
+    button(f).focus();
+    button(f).click();
+    await wait(200);
+    c.fail("poll_closed");
+    await wait(100);
+    const line = f.querySelector(':scope > p[data-part="cast"]');
+    expect(line?.textContent).toBe("Your new choice was not cast. Your earlier ballot stands.");
+    expect(f.querySelector("fieldset, textarea, button")).toBeNull();
+    expect(document.activeElement).toBe(line);
+  });
+
+  it("says the app's words when the re-read past the window still holds the earlier ballot", async () => {
+    const f = form();
+    const c = pending();
+    enhancePollCast(f, committed("oldest", Date.now() + 100), {
+      cast: c.run,
+      words: { castReplaceRefused: "Votre ancien bulletin reste" },
+      signal: life.signal,
+    });
+    radios(f)[0]?.click();
+    button(f).click();
+    button(f).blur();
+    await wait(200);
+    c.answer(committed("oldest"));
+    await wait(450);
+    expect(f.querySelector(':scope > p[data-part="cast"]')?.textContent).toBe(
+      "Votre ancien bulletin reste",
+    );
+    await expect.poll(polite).toBe("Votre ancien bulletin reste");
   });
 
   it("keeps the form once ended, past its replace window", async () => {

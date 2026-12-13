@@ -60,6 +60,10 @@ export interface ThreadWords {
   /** Said once the re-read holds the ballot, and in the form's place once
    *  it can no longer be replaced. Default "Your ballot is in". */
   readonly castIn?: string;
+  /** In the form's place when a replace fails once its window has passed,
+   *  such as one the server refuses as closed. Default "Your new choice
+   *  was not cast. Your earlier ballot stands." */
+  readonly castReplaceRefused?: string;
   /** The errors of a cast with no choice and of a reason past its limit,
    *  and the summary's heading for both. Default "Choose one to cast your
    *  ballot.", "Shorten your reason to send it." and "2 fields need a fix
@@ -128,6 +132,7 @@ const DEFAULTS: Words = {
   castBusy: "Casting…",
   replace: "Replace your ballot",
   castIn: "Your ballot is in",
+  castReplaceRefused: "Your new choice was not cast. Your earlier ballot stands.",
   chooseOne: "Choose one to cast your ballot.",
   reasonLong: "Shorten your reason to send it.",
   castFix: (n) => `${String(n)} fields need a fix before your ballot is cast`,
