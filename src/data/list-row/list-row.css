@@ -451,7 +451,7 @@
  * tight: each trimmed to its cap height and baseline, the smallest space
  * apart, and centred. A list row's stack keeps its two lines' height, so
  * the freed room is shared above and below; a title cell's cover sets its
- * row's height. A stack holding a message's prose is left out, so the line
+ * row's height. A stack showing a message's prose is left out, so the line
  * over the prose keeps the stack's spacing. */
 /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- two shown lines, outside a tile, which draws its lines its own way */
 :is(:where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row, .cp-title-cell)
@@ -459,7 +459,7 @@
     :has(> :nth-child(2 of :not([hidden]))):not(
       [data-cp-untrimmed],
       :has(> :nth-child(3 of :not([hidden]))),
-      :has(> .cp-prose)
+      :has(> .cp-prose:not([hidden]))
     )
   ) {
   align-content: center;
@@ -485,13 +485,13 @@
 }
 
 /* The same stack's lines, matched from their own side: a `:has()` left of
- * `> *` makes Chromium restyle the whole page on every insertion. The
- * parent test leads, because WebKit checks a compound in order and each
- * count of shown siblings walks them. Each line's padding, taken back by
- * its margin, gives its box its line's height before the trim, the band a
- * cut line holds its press boxes in (text.css). A loading bar holds no
- * text to trim. A line beside a message's prose is told by its siblings,
- * as the stack above leaves that stack out, so no `:has()` leads. */
+ * `> *` makes Chromium restyle the page on every insertion, and a sibling
+ * `:has()` on a line makes WebKit re-test each inserted element's siblings,
+ * so a line beside a shown prose is left out by sibling counts. The parent
+ * test leads, as WebKit checks a compound in order and each count of shown
+ * siblings walks them. Each line's padding, taken back by its margin, gives
+ * its box its line's height before the trim, the band a cut line holds its
+ * press boxes in (text.css). A loading bar holds no text to trim. */
 /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-universal -- the lines of the stack above, a line after a message's prose among them */
 :is(
     :where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row:not([data-skeleton]),
@@ -503,8 +503,8 @@
         :only-child,
         .cp-skeleton,
         .cp-prose,
-        .cp-prose ~ *,
-        :has(~ .cp-prose)
+        .cp-prose:not([hidden]) ~ *,
+        :nth-child(1 of :not([hidden])):nth-last-child(1 of :not([hidden], .cp-prose))
       ):is(
         :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
         :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))

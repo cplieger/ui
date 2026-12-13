@@ -756,6 +756,24 @@ describe("a message's card", () => {
       0.5,
     );
   });
+
+  it("spaces its two lines over a hidden prose as two lines with none", async () => {
+    const ol = document.createElement("ol");
+    ol.className = "cp-list";
+    ol.dataset["surface"] = "card";
+    ol.dataset["lines"] = "wrap";
+    ol.style.inlineSize = "40rem";
+    const message = (prose: string) =>
+      `<li><div class="cp-list-row"><div class="cp-cell-stack"><p><a href="#gpt">gpt</a></p><h3>Feed scroll</h3>${prose}</div><span data-part="end"><time>3m ago</time></span></div></li>`;
+    ol.innerHTML =
+      message('<div class="cp-prose" hidden><p>The offer says yes.</p></div>') + message("");
+    document.body.append(ol);
+    await document.fonts.ready;
+    const [hidden, none] = [...ol.querySelectorAll(".cp-cell-stack")];
+    const pitch = (stack: Element | undefined) =>
+      baseline(q(stack as Element, ":scope > h3")) - baseline(q(stack as Element, ":scope > p"));
+    expect(Math.abs(pitch(hidden) - pitch(none))).toBeLessThanOrEqual(0.5);
+  });
 });
 
 describe("a timeline's joining line", () => {
