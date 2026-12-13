@@ -1,8 +1,7 @@
 /**
- * form.ts — a form's errors and its unsaved changes, as the forms pattern in
- * docs/design-patterns.md asks: `reportErrors` puts each error by its field,
- * in the summary across sections or in the document's notice, and
- * `guardChanges` asks before a navigation or a close drops what was typed.
+ * form.ts — a form's errors and its unsaved changes, as docs/design-patterns.md's forms pattern
+ * asks: `reportErrors` puts each error by its field, in the summary or in the document's notice,
+ * and `guardChanges` asks before a navigation or a close drops what was typed.
  * @module
  */
 
@@ -100,10 +99,9 @@ function hides(el: HTMLElement): boolean {
   return el.hidden !== false || getComputedStyle(el).display === "none";
 }
 
-/** Opens what hides `target`, outermost first: a hidden element with an id
- *  is shown by pressing the page's `a[href="#<id>"]` (the app's category
- *  link, which must show it before the press returns), a closed `<details>`
- *  by `open`. */
+/** Opens what hides `target`, outermost first: a hidden element with an id by pressing the
+ *  page's `a[href="#<id>"]` (the app's category link, which must show it before the press
+ *  returns), a closed `<details>` by `open`. */
 function reveal(target: HTMLElement, own: readonly HTMLElement[]): void {
   const around: HTMLElement[] = [];
   for (let el: HTMLElement | null = target; el !== null; el = el.parentElement) {
@@ -175,10 +173,9 @@ function idFor(el: HTMLElement, stem: string): string {
   return el.id;
 }
 
-/** Makes `host`, which takes focus with no role of its own, a group named
- *  by `name` and described by `description`, so a screen reader says where
- *  focus landed in every engine (Firefox and WebKit name a bare element by
- *  nothing). A role the app gave it stays. */
+/** Makes `host`, which takes focus with no role of its own, a group named by `name` and
+ *  described by `description`, so a screen reader says where focus landed in every engine
+ *  (Firefox and WebKit name a bare element by nothing). A role the app gave it stays. */
 function nameGroup(host: HTMLElement, name: HTMLElement, description?: HTMLElement): void {
   if (!host.hasAttribute("role")) {
     host.setAttribute("role", "group");
@@ -220,13 +217,12 @@ function clearOnReset(form: HTMLFormElement): void {
 }
 
 /**
- * Shows `errors` on `form` and clears what an earlier call or `showError`
- * showed that `errors` no longer names (docs/forms/form.md says which stay).
- * A field's error is the `.cp-field-error` its `aria-describedby` names,
- * else `#<its id>-error`, else one made after it. One field's error alone
- * opens what hides its field and focuses it; any other mix the summary, or
- * for form errors alone the notice. An empty list hides both, as does the
- * form's reset once it has run uncancelled.
+ * Shows `errors` on `form` and clears what an earlier call or `showError` showed that `errors`
+ * no longer names (docs/forms/form.md says which stay). A field's error is the
+ * `.cp-field-error` its `aria-describedby` names, else `#<its id>-error`, else one made after
+ * it. One field's error alone opens what hides its field and focuses it; any other mix the
+ * summary, or for form errors alone the notice. An empty list hides both, as does the form's
+ * reset once it has run uncancelled.
  */
 export function reportErrors(
   form: HTMLFormElement,

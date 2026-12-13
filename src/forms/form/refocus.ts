@@ -1,8 +1,6 @@
 /**
- * refocus.ts — where focus goes when a repaint hides the control that held
- * it, such as Discard in a save bar that goes once nothing waits: a hidden
- * control drops focus to the document's body, where a screen reader loses
- * its place.
+ * refocus.ts — where focus goes when a repaint hides the control that held it, such as a
+ * save bar's Discard: a hidden control drops focus to the body and a screen reader loses its place.
  * @internal
  * @module
  */

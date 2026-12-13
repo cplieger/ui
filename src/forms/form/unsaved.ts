@@ -1,7 +1,6 @@
 /**
- * unsaved.ts — the unsaved-changes guard: what a form holds that its saved
- * values do not, the question asked before a navigation or a dialog's close
- * would drop it, and the latest saved values taken in around it.
+ * unsaved.ts — the unsaved-changes guard: what a form holds that its saved values do not, the
+ * question asked before a navigation or a dialog's close drops it, and the saved values taken in.
  * @module
  */
 

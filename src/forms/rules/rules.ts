@@ -1,10 +1,9 @@
 /**
- * rules.ts — `enhanceRules()` runs a `.cp-rules` list of sentences: each
- * rule's + adds a target up to `max`, each target's remove shows while its
- * rule holds more than one, a rule's own remove takes it away, and "Add a
- * rule" appends one. Focus always lands on a button, never on a picker,
- * since a focused `<select>` opens its picker at once on iOS. The rules are
- * one field of a guarded form, as `./pairs`' rows are.
+ * rules.ts — `enhanceRules()` runs a `.cp-rules` list of sentences: each rule's + adds a target
+ * up to `max`, each target's remove shows while its rule holds more than one, a rule's own remove
+ * takes it away, and "Add a rule" appends one. Focus always lands on a button, never on a picker,
+ * since a focused `<select>` opens its picker at once on iOS. The rules are one field of a
+ * guarded form, as `./pairs`' rows are.
  * @module
  */
 

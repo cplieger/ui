@@ -1,9 +1,8 @@
 /**
- * dialog.ts — what a native `<dialog class="cp-dialog">` lacks in some
- * engines: a press outside closing a `closedby="any"` dialog, a shake in
- * place of closing for `data-keep-typed` or `holdDialog`, said to a screen
- * reader, and the question `./form`'s unsaved-changes guard asks before a
- * close drops a change.
+ * dialog.ts — what a native `<dialog class="cp-dialog">` lacks in some engines: a press outside
+ * closing a `closedby="any"` dialog, a shake in place of closing for `data-keep-typed` or
+ * `holdDialog`, said to a screen reader, and the question `./form`'s unsaved-changes guard asks
+ * before a close drops a change.
  * @module
  */
 
@@ -117,9 +116,8 @@ function cancelled(dialog: HTMLDialogElement): boolean {
   return dialog.dispatchEvent(request);
 }
 
-/** Closes `dialog` once nothing stopped the close: its `cancel` listeners
- *  hear of it first where the platform sends one, or where the dialog is
- *  marked `data-cp-own-close`, and may refuse it. */
+/** Closes `dialog` once nothing stopped the close: its `cancel` listeners hear of it first where
+ *  the platform sends one, or where the dialog is marked `data-cp-own-close`, and may refuse it. */
 function finish(dialog: HTMLDialogElement, how: Source, value: string | undefined): void {
   // A guard's question can outlast the dialog.
   if (!dialog.open) {
@@ -131,10 +129,9 @@ function finish(dialog: HTMLDialogElement, how: Source, value: string | undefine
   closeDialog(dialog, value);
 }
 
-/** Whether a hold, typed changes or a guard took the close: a hold refuses
- *  it unless the person chose it, typed changes refuse a press outside a
- *  `data-keep-typed` dialog, and a guard asks first, except for a submit or
- *  on a routed dialog, then lets `finish` close it on a yes. */
+/** Whether a hold, typed changes or a guard took the close: a hold refuses it unless the person
+ *  chose it, typed changes refuse a press outside a `data-keep-typed` dialog, and a guard asks
+ *  first, except for a submit or on a routed dialog, then lets `finish` close it on a yes. */
 function stopped(dialog: HTMLDialogElement, how: Source, value: string | undefined): boolean {
   if (isHeld(dialog) && how !== "close" && how !== "submit") {
     refuseHeld(dialog);
@@ -160,10 +157,9 @@ function stopped(dialog: HTMLDialogElement, how: Source, value: string | undefin
 }
 
 /**
- * Every close the library runs, in one order: a closed dialog is left
- * alone, then `stopped`, then `finish` with `value` as the result, or
- * keeping `returnValue` with none. False only for an `engine` close nothing
- * stopped, which the engine itself closes.
+ * Every close the library runs, in one order: a closed dialog is left alone, then `stopped`, then
+ * `finish` with `value` as the result, or keeping `returnValue` with none. False only for an
+ * `engine` close nothing stopped, which the engine itself closes.
  */
 function runClose(dialog: HTMLDialogElement, how: Source, value?: string): boolean {
   if (!dialog.open) {
@@ -220,9 +216,8 @@ export function closeDialog(dialog: HTMLDialogElement, value?: string): void {
   dialog.close(value);
 }
 
-/** The root scrollbar's width, which the stylesheet pads the page by while a
- *  modal dialog stops it scrolling. Measured while no modal is open, since
- *  the lock removes the scrollbar. */
+/** The root scrollbar's width, which the stylesheet pads the page by while a modal dialog stops
+ *  it scrolling. Measured while no modal is open, since the lock removes the scrollbar. */
 function measureScrollbar(): void {
   if (document.querySelector("dialog:modal") === null) {
     const w = innerWidth - document.documentElement.clientWidth;
@@ -237,9 +232,8 @@ interface Mark {
 }
 
 /**
- * An image button's selected coordinate for a click on it: the point pressed
- * from its picture's top left corner, or 0,0 for a press from the keyboard
- * or on one with no `src`, which is a plain submit button
+ * An image button's selected coordinate for a click: the point pressed from its picture's top
+ * left corner, or 0,0 for a press from the keyboard or on one with no `src`, a plain submit
  * (https://html.spec.whatwg.org/multipage/input.html#concept-input-type-image-coordinate).
  */
 function coordinate(input: HTMLInputElement, e: MouseEvent): string {
@@ -281,13 +275,11 @@ function listen(signal: AbortSignal): void {
     },
     { once: true },
   );
-  // The input a cancel answers: an Escape, whose close request runs in the
-  // key's task (https://html.spec.whatwg.org/multipage/interaction.html#close-requests),
-  // or a press that started outside a dialog, whose light dismiss Firefox and
-  // Safari send before its pointerup and Chromium in its task
-  // (https://html.spec.whatwg.org/multipage/interactive-elements.html#light-dismiss-open-dialogs).
-  // Any other cancel is the engine's, such as a page's requestClose(value),
-  // whose value the event does not carry.
+  // The input a cancel answers: an Escape, whose close request runs in the key's task
+  // (https://html.spec.whatwg.org/multipage/interaction.html#close-requests), or a press begun
+  // outside a dialog, whose light dismiss Firefox and Safari send before its pointerup and
+  // Chromium in its task (https://html.spec.whatwg.org/multipage/interactive-elements.html#light-dismiss-open-dialogs).
+  // Any other cancel is the engine's, such as requestClose(value), whose value it does not carry.
   let escaped: Mark | null = null;
   let pressed: Mark | null = null;
   let picked: { readonly input: HTMLInputElement; readonly at: string } | null = null;
@@ -303,11 +295,10 @@ function listen(signal: AbortSignal): void {
     },
     on,
   );
-  // A mouse's click, or none for another button, comes in its pointerup's
-  // task, so the mark goes a task later. A touch or pen tap's click may come
-  // in a later task (https://w3c.github.io/pointerevents/#the-click-auxclick-and-contextmenu-events),
-  // so that mark waits for the click, a pointercancel, a contextmenu (a long
-  // press sends no click) or the next pointerdown.
+  // A mouse's click, or none for another button, comes in its pointerup's task, so the mark goes
+  // a task later. A touch or pen tap's click may come in a later task
+  // (https://w3c.github.io/pointerevents/#the-click-auxclick-and-contextmenu-events), so that mark
+  // waits for the click, a pointercancel, a contextmenu (a long press has none) or a pointerdown.
   document.addEventListener(
     "pointerup",
     (e) => {
@@ -391,12 +382,10 @@ function listen(signal: AbortSignal): void {
     },
     on,
   );
-  // Escape on a held or guarded dialog, or a routed one holding changes, is
-  // stopped before the engine turns it into a close request, in the bubble
-  // phase, so a field inside that took the key, such as a combobox closing
-  // its list, keeps it; a cancel cannot stop a second Escape with no
-  // activation between
-  // (https://html.spec.whatwg.org/multipage/interaction.html#close-requests),
+  // Escape on a held or guarded dialog, or a routed one holding changes, is stopped before the
+  // engine turns it into a close request, in the bubble phase, so a field inside that took the
+  // key, such as a combobox closing its list, keeps it; a cancel cannot stop a second Escape with
+  // no activation between (https://html.spec.whatwg.org/multipage/interaction.html#close-requests),
   // so a routed one's router gets `finish`'s cancel instead.
   document.addEventListener(
     "keydown",
@@ -477,12 +466,11 @@ function listen(signal: AbortSignal): void {
     },
     on,
   );
-  // Decided at the window, after the page's own submit listeners, delegated
-  // ones included, which is when form submission reads the method and the
-  // result: one that prevents it keeps the dialog open, as the engine does,
-  // and one that changes the method or the submitter's value is obeyed. A
-  // submitter's own value the engines all give, so that close is left to
-  // the engine, which also hears a listener added while the submit runs.
+  // Decided at the window, after the page's own submit listeners, delegated ones included, which
+  // is when form submission reads the method and the result: one that prevents it keeps the dialog
+  // open, as the engine does, and one that changes the method or the submitter's value is obeyed.
+  // A submitter's own value the engines all give, so that close is left to the engine, which also
+  // hears a listener added while the submit runs.
   document.addEventListener(
     "submit",
     (e) => {

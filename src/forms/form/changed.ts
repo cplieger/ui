@@ -1,8 +1,7 @@
 /**
- * changed.ts — what a person changed in a form or a dialog: each control
- * whose value differs from what the form's reset would put back, and each
- * piece (`./pieces`) whose values differ from its saved ones. Shared by the
- * unsaved-changes guard and `./dialog`'s `data-keep-typed`.
+ * changed.ts — what a person changed in a form or a dialog: each control whose value differs
+ * from what the form's reset puts back, and each `./pieces` piece that differs from its saved
+ * values. Shared by the unsaved-changes guard and `./dialog`'s `data-keep-typed`.
  * @internal
  * @module
  */
