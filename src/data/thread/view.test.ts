@@ -163,7 +163,7 @@ describe("rootView", () => {
     const { root } = view("post");
     const count = root.querySelector('[data-part="comments"]');
     expect(count?.matches("span.cp-meta")).toBe(true);
-    expect(count?.textContent).toBe("3 comments");
+    expect(count?.textContent).toBe("5 comments");
     expect(root.querySelector("a[href]")).toBeNull();
   });
 

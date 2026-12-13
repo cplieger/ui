@@ -4,7 +4,8 @@
     "rootDir": "..",
     "types": ["node"],
     "allowJs": true,
-    "checkJs": false
+    "checkJs": false,
+    "resolveJsonModule": true
   },
   "include": ["*.ts", "test-helpers/*.ts"],
   "exclude": []

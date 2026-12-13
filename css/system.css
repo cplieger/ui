@@ -9476,6 +9476,15 @@ th[aria-sort="descending"] > .cp-sort::after {
       content: " (" attr(data-cp-tip) ")" / "";
     }
   }
+
+  /* Under 30rem the end's counts stack, such as a root's comment count
+   * over its Follow, so the words keep the room beside them. */
+  @container cp-row (width < 30rem) {
+    :scope > [data-part="end"] > .cp-cluster {
+      flex-direction: column;
+      align-items: end;
+    }
+  }
 }
 
 /* A timeline: each row's mark joined to the next row's by a line, and no

@@ -127,8 +127,8 @@ describe("enhanceRootRow", () => {
     const a = link(row) as HTMLAnchorElement;
     expect(a.getAttribute("href")).toBe("#post-2231");
     expect(a.matches('.cp-button[data-variant="quiet"][data-size="sm"]')).toBe(true);
-    expect(a.textContent).toBe("3 comments");
-    expect(a.getAttribute("aria-label")).toBe("3 comments on Feed scroll");
+    expect(a.textContent).toBe("5 comments");
+    expect(a.getAttribute("aria-label")).toBe("5 comments on Feed scroll");
   });
 
   it("writes the count as plain words in the root's own view, with no href", () => {
@@ -139,7 +139,7 @@ describe("enhanceRootRow", () => {
     const count = row.querySelector('[data-part="end"] [data-part="comments"]');
     expect(count?.matches("span.cp-meta")).toBe(true);
     expect(count?.querySelector('.cp-icon[data-cp-icon="message-square"]')).not.toBeNull();
-    expect(count?.textContent).toBe("3 comments");
+    expect(count?.textContent).toBe("5 comments");
   });
 
   it("words a count of none and of one", () => {
@@ -254,8 +254,8 @@ describe("enhanceRootRow", () => {
       follow: "Suivre",
     };
     enhanceRootRow(row, state(post), { follow: pending().run, words, signal: life.signal });
-    expect(link(row)?.textContent).toBe("3 commentaires");
-    expect(link(row)?.getAttribute("aria-label")).toBe("3 commentaires sur Feed scroll");
+    expect(link(row)?.textContent).toBe("5 commentaires");
+    expect(link(row)?.getAttribute("aria-label")).toBe("5 commentaires sur Feed scroll");
     expect(rollText(follow(row)?.querySelector(".cp-roll") as HTMLElement)).toBe("Suivre");
     enhanceRootRow(row, state(post, { following: true }), {
       words: { following: "Suivi" },
@@ -289,5 +289,34 @@ describe("enhanceRootRow", () => {
       }).toThrow(RangeError);
     }
     expect(parts(row)).toBeNull();
+  });
+
+  it("stacks the count over Follow in a sentence row too narrow for both beside its words", () => {
+    const widths = (px: number) => {
+      const row = rootRow();
+      const list = document.createElement("ol");
+      list.className = "cp-list";
+      list.dataset["surface"] = "card";
+      list.dataset["lines"] = "wrap";
+      list.style.inlineSize = `${String(px)}px`;
+      list.append(row.parentElement as HTMLLIElement);
+      document.body.append(list);
+      const words = document.createElement("p");
+      words.textContent = "Which way do a root's comments run, newest or oldest first?";
+      row.querySelector(".cp-cell-stack")?.append(words);
+      enhanceRootRow(row, state(post, { href: "#post" }), {
+        follow: pending().run,
+        signal: life.signal,
+      });
+      const [count, button] = [link(row), follow(row)].map((el) => el?.getBoundingClientRect());
+      return {
+        stacked: (button?.top ?? 0) >= (count?.bottom ?? 0),
+        text: row.querySelector(".cp-cell-stack")?.getBoundingClientRect().width ?? 0,
+      };
+    };
+    const narrow = widths(320);
+    expect(narrow.stacked).toBe(true);
+    expect(narrow.text).toBeGreaterThan(150);
+    expect(widths(720).stacked).toBe(false);
   });
 });
