@@ -11,7 +11,6 @@ import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
-import { enhanceDisclosure } from "../../navigation/disclosure/disclosure.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import { h } from "../../core/tree/tree.js";
 import {
@@ -503,7 +502,6 @@ export function mountSignIn<C extends SignInClient>(
       if (form !== undefined || methods.passkey) {
         const details = h("details");
         details.append(h("summary", {}, w["sso.ownerSignIn"]), local);
-        enhanceDisclosure(details, life);
         nodes.push(details);
       }
     } else {

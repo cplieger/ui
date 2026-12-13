@@ -7,8 +7,7 @@
 
 import { announce } from "../../feedback/announce/announce.js";
 import { flipRows } from "../../core/flip-rows/flip-rows.js";
-import { reducedMotion, until } from "../../core/lifetime/lifetime.js";
-import { glideShow } from "../../navigation/disclosure/disclosure.js";
+import { until } from "../../core/lifetime/lifetime.js";
 
 export { skeletonRow, skeletonRows } from "./skeleton-row.js";
 export {
@@ -35,7 +34,6 @@ export interface SortOptions {
   readonly signal?: AbortSignal;
 }
 
-const EASE_OUT = "cubic-bezier(0.2, 0, 0, 1)";
 const collators = new Map<string, Intl.Collator>();
 
 /** The collator for `lang`; an empty or malformed tag, which `Intl` refuses,
@@ -147,66 +145,38 @@ export function enhanceSort(table: HTMLTableElement, options: SortOptions = {}):
 }
 
 export interface RowDetailOptions {
-  /** Removes the listener and ends a glide at its end state. */
+  /** Removes the listener. */
   readonly signal?: AbortSignal;
 }
 
 const OPENER = '[data-col="expand"] button[aria-controls]';
-const detailGlides = new WeakMap<HTMLElement, Animation>();
 
 function detailOf(table: HTMLTableElement, button: Element): HTMLTableRowElement | undefined {
   const id = button.getAttribute("aria-controls");
   return [...table.rows].find((r) => r.id === id && r.dataset["part"] === "detail");
 }
 
-const boxOf = (row: HTMLTableRowElement): HTMLElement | null => {
-  const box = row.cells[0]?.firstElementChild;
-  return box instanceof HTMLElement ? box : null;
-};
-
-/** Glides `row`'s box from the height it shows to open or shut, scaling its
- *  padding with its height so no padded band shows at the ends. */
-function glideDetail(row: HTMLTableRowElement, open: boolean): void {
-  const box = boxOf(row);
-  const from = row.hidden ? 0 : (box?.getBoundingClientRect().height ?? 0);
-  row.hidden = false;
-  if (box === null) {
-    row.hidden = !open;
+/** Shows or hides `el`, which table.css glides. A show glides in only while
+ *  marked `data-cp-opening`, so the mark stays until the style is read and
+ *  the transitions start; one shown at load or moved by a sort is drawn at
+ *  once. */
+function reveal(el: HTMLElement, show: boolean): void {
+  if (!show || !el.hidden) {
+    el.hidden = !show;
     return;
   }
-  detailGlides.get(box)?.cancel();
-  const full = box.getBoundingClientRect().height;
-  const style = getComputedStyle(box);
-  const start = Number.parseFloat(style.paddingBlockStart);
-  const end = Number.parseFloat(style.paddingBlockEnd);
-  const at = (f: number): Keyframe => ({
-    blockSize: `${String(full * f)}px`,
-    paddingBlockStart: `${String(start * f)}px`,
-    paddingBlockEnd: `${String(end * f)}px`,
-    overflow: "clip",
-  });
-  const run = box.animate([at(full > 0 ? Math.min(from / full, 1) : 0), at(open ? 1 : 0)], {
-    duration: reducedMotion() ? 0 : 240,
-    easing: EASE_OUT,
-    fill: "forwards",
-  });
-  detailGlides.set(box, run);
-  void run.finished.then(
-    () => {
-      row.hidden = !open;
-      run.cancel();
-      detailGlides.delete(box);
-    },
-    () => undefined,
-  );
+  el.setAttribute("data-cp-opening", "");
+  el.hidden = false;
+  el.getAnimations();
+  el.removeAttribute("data-cp-opening");
 }
 
 /**
  * Each row of `table` that explains itself has, in its `data-col="expand"`
  * cell, a button whose `aria-controls` names the `<tr data-part="detail">`
  * after it, which holds one cell across the table with one child. A press
- * turns `aria-expanded` and glides that child open or shut, hiding the row
- * once shut. The rows start as their buttons' `aria-expanded` says.
+ * turns `aria-expanded` and shows or hides the row, its child gliding open
+ * or shut. The rows start as their buttons' `aria-expanded` says.
  */
 export function enhanceRowDetail(table: HTMLTableElement, options: RowDetailOptions = {}): void {
   const { signal } = options;
@@ -230,21 +200,9 @@ export function enhanceRowDetail(table: HTMLTableElement, options: RowDetailOpti
       }
       const open = button.getAttribute("aria-expanded") !== "true";
       button.setAttribute("aria-expanded", String(open));
-      glideDetail(row, open);
+      reveal(row, open);
     },
     until(signal),
-  );
-  signal?.addEventListener(
-    "abort",
-    () => {
-      for (const row of table.rows) {
-        const box = boxOf(row);
-        if (box !== null) {
-          detailGlides.get(box)?.finish();
-        }
-      }
-    },
-    { once: true },
   );
 }
 
@@ -387,12 +345,10 @@ export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): Bat
       }
     }
     if (glides) {
-      glideShow(bar, n > 0);
+      reveal(bar, n > 0);
+      report();
     } else {
       bar.hidden = n === 0;
-    }
-    if (glides) {
-      report();
     }
   };
 

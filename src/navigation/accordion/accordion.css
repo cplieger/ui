@@ -54,7 +54,7 @@
   color: var(--cp-ink-muted);
 }
 
-:is(.cp-accordion, .cp-accordion-section) > details[open]:not([data-cp-closing]) > summary::before {
+:is(.cp-accordion, .cp-accordion-section) > details[open] > summary::before {
   rotate: 180deg;
 }
 

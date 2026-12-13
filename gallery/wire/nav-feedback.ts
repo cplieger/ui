@@ -8,7 +8,6 @@
 import { announce, installAnnouncer } from "@cplieger/ui/announce";
 import { flashChip } from "@cplieger/ui/chip";
 import { enhanceCombobox } from "@cplieger/ui/combobox";
-import { enhanceDisclosure, groupDisclosures } from "@cplieger/ui/disclosure";
 import { createHeaderStatus, type StatusModel, type StatusWork } from "@cplieger/ui/header-status";
 import { enhanceShortcuts } from "@cplieger/ui/shortcuts";
 import { enhanceTabs } from "@cplieger/ui/tabs";
@@ -196,12 +195,11 @@ for (const mode of document.querySelectorAll<HTMLElement>("[data-accordion-mode]
   }
   const sections = [...accordion.querySelectorAll("details")];
   const group = sections[0]?.getAttribute("name") ?? accordion.id;
-  for (const d of sections) {
-    enhanceDisclosure(d);
-  }
   mode.addEventListener("change", (e) => {
     const one = e.target instanceof HTMLInputElement && e.target.value === "one";
-    groupDisclosures(sections, one ? group : null);
+    for (const d of sections) {
+      d.name = one ? group : "";
+    }
   });
 }
 

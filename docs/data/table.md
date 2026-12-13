@@ -111,7 +111,7 @@ const grab = enhanceConfirm(grabButton, { busy: "Grabbing…", done: "Grabbed", 
 ```
 
 - The same bar acts on a list's picked rows: pass the boxes of its `label[data-part="select"]` leads, as [list-row](list-row.md#what-each-case-writes) writes them.
-- The bar glides in once a row is selected and out once none is. `.cp-batch-count` reads "3 selected", and each `data-batch-action` button adds the count to its word, such as "Grab 3". A button whose confirm cycle runs keeps its words until `sync()`, so pass `bar.sync` as its `onRest`.
+- The bar glides in once a row is selected and out once none is, its height and its fade on the medium length; it shows and hides at once in Firefox 159, which has no `interpolate-size`, and under reduced motion. `.cp-batch-count` reads "3 selected", and each `data-batch-action` button adds the count to its word, such as "Grab 3". A button whose confirm cycle runs keeps its words until `sync()`, so pass `bar.sync` as its `onRest`.
 - Once the whole page is selected and `total()` is more than the page holds, the `data-batch-every` button offers "Select all 412 entries". Its press counts every matching row and moves focus to Clear. Changing a box ends it.
 - Clear, and Escape while focus is in the bar or the boxes' table or list, clear the selection and return focus to the header box, or the first row's box without one. Escape is left alone while an automatic popover is open, which takes it to close, and when a handler has already prevented it.
 - The header box is named "Select all 25 entries on this page".
@@ -200,9 +200,9 @@ enhanceRowDetail(table, { signal: page.signal });
 
 - A row that explains itself has a first column, `data-col="expand"`, holding a quiet small button with the chevron. Its `aria-controls` names the `<tr data-part="detail">` that follows the row, and its name says what opens, such as "Why Arid's release ranks first". The chevron turns to point down while `aria-expanded` is `"true"`.
 - The detail row has one cell across the table, holding one element, which takes the detail's padding and starts in line with the row's first data column. The row takes that element's height rather than the table's row height. What it explains is often a `.cp-facts` list with `data-variant="compare"`: each fact's label, a `.cp-state` word with its glyph, and a note.
-- A press turns `aria-expanded` and glides the element open or shut, its padding with its height, as every disclosure glides. The row is hidden once shut. A press during a glide turns back from where it is. Each row starts as its button's `aria-expanded` says.
+- A press turns `aria-expanded` and shows or hides the row, and the stylesheet glides its element open or shut, its padding with its height, on the medium length, as every disclosure glides. The row stays drawn until the glide ends. A press during a glide turns back from where it is. A row shown at load or moved by a sort is drawn at once. Each row starts as its button's `aria-expanded` says. In Firefox 159, which has no `interpolate-size`, and under reduced motion, the row shows and hides at once.
 - [Sort](#sort) keeps a detail row after its row.
-- `signal` removes the listener and ends a glide at its end.
+- `signal` removes the listener.
 
 ## Outcome
 

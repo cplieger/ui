@@ -6,7 +6,6 @@
 import { enhanceActiveFilters } from "@cplieger/ui/active-filters";
 import { announce } from "@cplieger/ui/announce";
 import { enhanceConfirm } from "@cplieger/ui/confirm";
-import { enhanceDisclosure } from "@cplieger/ui/disclosure";
 import { skeletonTiming } from "@cplieger/ui/skeleton";
 import { createStateHistory } from "@cplieger/ui/state-history";
 import {
@@ -134,10 +133,6 @@ for (const button of all<HTMLButtonElement>("button[data-load]")) {
       });
     }, 1400);
   });
-}
-
-for (const details of all<HTMLDetailsElement>('.cp-list[data-divider="timeline"] details')) {
-  enhanceDisclosure(details);
 }
 
 // A state history from one letter per check: s answered, w slow, d failed,

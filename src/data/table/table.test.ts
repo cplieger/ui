@@ -5,6 +5,7 @@ import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceSelectAll } from "../../forms/checkbox/checkbox.js";
 import { syncTable } from "./view.js";
+import { DUR } from "../../foundations/motion/motion.js";
 import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import { HEAD } from "./test-helpers/markup.js";
 import { enhanceBatchBar, enhanceRowDetail, enhanceSort, type BatchSelection } from "./table.js";
@@ -241,7 +242,7 @@ function detailed(): HTMLTableElement {
   box.setHTMLUnsafe(
     '<table class="cp-table"><tbody>' +
       '<tr><td data-col="expand"><button type="button" aria-expanded="false" aria-controls="why-a">Why A</button></td><td>A</td></tr>' +
-      '<tr id="why-a" data-part="detail"><td colspan="2"><div style="padding-block: 8px"><p style="margin: 0">Same episode</p><p style="margin: 0">Other group</p></div></td></tr>' +
+      '<tr id="why-a" data-part="detail"><td colspan="2"><div><p style="margin: 0">Same episode</p><p style="margin: 0">Other group</p></div></td></tr>' +
       '<tr><td data-col="expand"><button type="button" aria-expanded="true" aria-controls="why-b">Why B</button></td><td>B</td></tr>' +
       '<tr id="why-b" data-part="detail" hidden><td colspan="2">Fewer downloads</td></tr>' +
       '<tr><td data-col="expand"><button type="button" aria-controls="nowhere">Why C</button></td><td>C</td></tr>' +
@@ -255,11 +256,23 @@ const opener = (table: HTMLTableElement, n: number) =>
   table.querySelectorAll<HTMLButtonElement>("button")[n] as HTMLButtonElement;
 const row = (table: HTMLTableElement, id: string) =>
   table.querySelector<HTMLTableRowElement>(`#${id}`) as HTMLTableRowElement;
-const gliding = (box: Element) => box.getAnimations()[0] as Animation;
-const frames = (run: Animation) =>
-  (run.effect as KeyframeEffect)
-    .getKeyframes()
-    .map((k) => [k["blockSize"], k["paddingBlockStart"], k["paddingBlockEnd"]]);
+// Firefox 159 ships no interpolate-size, so a detail row and the batch bar
+// show and hide there at once.
+const glides = CSS.supports("interpolate-size: allow-keywords");
+/** The properties `el`'s running CSS transitions move, in order, each at its length. */
+const moving = (el: Element) =>
+  el
+    .getAnimations()
+    .map(
+      (a) => `${(a as CSSTransition).transitionProperty} ${String(a.effect?.getTiming().duration)}`,
+    )
+    .sort();
+const ending = async (...els: Element[]) => {
+  for (const a of els.flatMap((el) => el.getAnimations())) {
+    a.finish();
+  }
+  await new Promise((r) => setTimeout(r, 0));
+};
 
 describe("enhanceRowDetail", () => {
   it("starts each detail row as its button says", () => {
@@ -268,49 +281,88 @@ describe("enhanceRowDetail", () => {
     expect([row(table, "why-a").hidden, row(table, "why-b").hidden]).toEqual([true, false]);
   });
 
-  it("glides a detail open from nothing, its padding with it, and shut, hiding the row at the end", async () => {
+  it.runIf(glides)(
+    "glides a detail open from nothing, its padding with it, and shut, the row drawn until it ends",
+    async () => {
+      const table = detailed();
+      enhanceRowDetail(table, { signal: life.signal });
+      const detail = row(table, "why-a");
+      const box = detail.cells[0]?.firstElementChild as HTMLElement;
+      opener(table, 0).click();
+      expect([opener(table, 0).getAttribute("aria-expanded"), detail.hidden]).toEqual([
+        "true",
+        false,
+      ]);
+      const m = DUR.medium;
+      expect(moving(box)).toEqual([`height ${m}`, `padding-bottom ${m}`, `padding-top ${m}`]);
+      for (const a of box.getAnimations()) {
+        a.pause();
+        a.currentTime = m / 2;
+      }
+      const half = box.getBoundingClientRect().height;
+      await ending(box);
+      const full = box.getBoundingClientRect().height;
+      const pad = getComputedStyle(box);
+      expect([half > 0, half < full, pad.paddingTop, pad.paddingBottom]).toEqual([
+        true,
+        true,
+        "16px",
+        "20px",
+      ]);
+      opener(table, 0).click();
+      expect([opener(table, 0).getAttribute("aria-expanded"), detail.hidden]).toEqual([
+        "false",
+        true,
+      ]);
+      expect([getComputedStyle(detail).display, moving(box)]).toEqual([
+        "table-row",
+        [`height ${m}`, `padding-bottom ${m}`, `padding-top ${m}`],
+      ]);
+      await ending(box, detail);
+      expect(getComputedStyle(detail).display).toBe("none");
+    },
+  );
+
+  it.runIf(glides)("draws a detail open at load, or moved by a sort, at once", () => {
     const table = detailed();
+    opener(table, 0).setAttribute("aria-expanded", "true");
     enhanceRowDetail(table, { signal: life.signal });
     const detail = row(table, "why-a");
     const box = detail.cells[0]?.firstElementChild as HTMLElement;
-    opener(table, 0).click();
-    expect(opener(table, 0).getAttribute("aria-expanded")).toBe("true");
-    expect(detail.hidden).toBe(false);
-    const open = gliding(box);
-    await open.finished;
-    await expect.poll(() => box.getAnimations().length).toBe(0);
-    const [from, to] = frames(open);
-    expect(from).toEqual(["0px", "0px", "0px"]);
-    expect(to?.slice(1)).toEqual(["8px", "8px"]);
-    expect(Number.parseFloat(String(to?.[0]))).toBeCloseTo(box.getBoundingClientRect().height, 2);
-    opener(table, 0).click();
-    expect(opener(table, 0).getAttribute("aria-expanded")).toBe("false");
-    expect(detail.hidden).toBe(false);
-    const shut = gliding(box);
-    expect(frames(shut)[1]).toEqual(["0px", "0px", "0px"]);
-    await shut.finished;
-    await expect.poll(() => detail.hidden).toBe(true);
+    expect([detail.hidden, moving(box)]).toEqual([false, []]);
+    table.tBodies[0]!.append(detail);
+    expect(moving(box)).toEqual([]);
   });
 
-  it("turns back from where a glide is, leaving the row open", async () => {
+  it.skipIf(glides)(
+    "shows and hides a detail at once where the engine cannot glide a height",
+    () => {
+      const table = detailed();
+      enhanceRowDetail(table, { signal: life.signal });
+      const detail = row(table, "why-a");
+      opener(table, 0).click();
+      expect([detail.hidden, getComputedStyle(detail).display]).toEqual([false, "table-row"]);
+      opener(table, 0).click();
+      expect([detail.hidden, getComputedStyle(detail).display]).toEqual([true, "none"]);
+    },
+  );
+
+  it("turns back from a shut begun to open, leaving the row open at its full height", async () => {
     const table = detailed();
     enhanceRowDetail(table, { signal: life.signal });
     const detail = row(table, "why-a");
     const box = detail.cells[0]?.firstElementChild as HTMLElement;
     opener(table, 0).click();
-    await gliding(box).finished;
-    await expect.poll(() => box.getAnimations().length).toBe(0);
+    await ending(box);
     const full = box.getBoundingClientRect().height;
     opener(table, 0).click();
     opener(table, 0).click();
-    const back = gliding(box);
-    expect(Number.parseFloat(String(frames(back)[0]?.[0]))).toBeGreaterThan(full / 2);
-    await back.finished;
-    await expect.poll(() => box.getAnimations().length).toBe(0);
+    await ending(box, detail);
     expect([detail.hidden, opener(table, 0).getAttribute("aria-expanded")]).toEqual([
       false,
       "true",
     ]);
+    expect(box.getBoundingClientRect().height).toBeCloseTo(full, 1);
   });
 
   it("shows and hides a detail with no element to glide at once", async () => {
@@ -329,20 +381,14 @@ describe("enhanceRowDetail", () => {
     expect(opener(table, 2).hasAttribute("aria-expanded")).toBe(false);
   });
 
-  it("stops with its signal, ending a glide at its end", async () => {
+  it("stops answering presses with its signal", async () => {
     const table = detailed();
     enhanceRowDetail(table, { signal: life.signal });
-    const detail = row(table, "why-a");
-    const box = detail.cells[0]?.firstElementChild as HTMLElement;
-    opener(table, 0).click();
-    expect(box.getAnimations()).toHaveLength(1);
     life.abort();
-    await expect.poll(() => box.getAnimations().length).toBe(0);
-    expect(detail.hidden).toBe(false);
     await userEvent.click(opener(table, 0));
-    expect([detail.hidden, opener(table, 0).getAttribute("aria-expanded")]).toEqual([
-      false,
-      "true",
+    expect([row(table, "why-a").hidden, opener(table, 0).getAttribute("aria-expanded")]).toEqual([
+      true,
+      "false",
     ]);
   });
 });
@@ -385,6 +431,28 @@ function batch(rows = 3): Bar {
 }
 
 describe("enhanceBatchBar", () => {
+  it.runIf(glides)(
+    "glides the bar in and out on its height and fade, drawn until it ends",
+    async () => {
+      document.documentElement.classList.add("cp");
+      const b = batch();
+      enhanceBatchBar(b.bar, { boxes: () => b.boxes, all: b.all, signal: life.signal });
+      const m = DUR.medium;
+      const glide = [`height ${m}`, `opacity ${m}`, `padding-bottom ${m}`, `padding-top ${m}`];
+      b.boxes[0]!.click();
+      expect([b.bar.hidden, moving(b.bar).filter((x) => !x.startsWith("display"))]).toEqual([
+        false,
+        glide,
+      ]);
+      await ending(b.bar);
+      b.clear.click();
+      expect([b.bar.hidden, getComputedStyle(b.bar).display]).toEqual([true, "flex"]);
+      expect(moving(b.bar).filter((x) => !x.startsWith("display"))).toEqual(glide);
+      await ending(b.bar);
+      expect(getComputedStyle(b.bar).display).toBe("none");
+    },
+  );
+
   it("shows the bar with the count while rows are selected, the actions naming it", async () => {
     installAnnouncer({ signal: life.signal });
     const b = batch();

@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## `@cplieger/ui/disclosure` is gone: the stylesheet glides every `<details>`
+
+- **Before and now.** `enhanceDisclosure()` glided a `<details>` in script, `groupDisclosures()` regrouped sections at run time and `glideShow()` glided an element in or out. A section gliding shut carried `data-cp-closing`, and a group was kept under `data-cp-group` in place of its `name`. Now the stylesheet glides every `<details>` with no call, on the medium length and the ease-out curve, a group is the native `name`, and the table's detail row and batch bar glide by `table.css` alone. Firefox 159 opens and shuts a section at once, and WebKit 27.2 shuts one at once.
+- **Why.** One CSS glide moves every height on the motion tokens, so the three script glides, at 240, 240 and 220ms, and their group bookkeeping go.
+- **Search for.** `@cplieger/ui/disclosure`, `enhanceDisclosure`, `groupDisclosures`, `glideShow`, `DisclosureOptions`, and `data-cp-closing` or `data-cp-group` on a `<details>`, in TypeScript, JavaScript, CSS and tests.
+- **Write instead.** Nothing for a section: delete the call. To regroup sections, write their `name`, or an empty one to let each open on its own. To show or hide a bar, set its `hidden`. A rule or test reading `[data-cp-closing]` on a `<details>` reads `[open]`.
+- **Left alone.** An import of `@cplieger/ui/disclosure` fails to resolve.
+- **Apps affected.** None known: no local clone outside ui imports `@cplieger/ui/disclosure`.
+- **Check.** Press a section's summary in Chromium: it glides open, and shut on a second press.
+- **Page templates.** None.
+
 ## Every link a person did not write passes one gate, `@cplieger/ui/link`
 
 ### A markdown link with user info, an embedded control or a backslash renders as text
@@ -1793,7 +1804,7 @@ The components here need no foundation. Each takes an `AbortSignal` for its life
 | `tooltip` | [tooltip](overlays/tooltip.md): `data-cp-tip` on the control and `installTooltips()` once. |
 | `toast` | [toast](feedback/toast.md): `toast({ kind, title, body, actions })`, returning `{ dismiss, update }`. |
 | `announce` | [announce](feedback/announce.md): `installAnnouncer()` once, then `announce(message, politeness)`, which reaches any open modal dialog. |
-| `disclosure` | A native `<details>`, with a shared `name` for one at a time, and [disclosure](navigation/disclosure.md) for the height glide in every engine. |
+| `disclosure` | A native `<details>`, with a shared `name` for one at a time, which the stylesheet glides as [disclosure](navigation/disclosure.md) says. |
 | `roving-focus` | [roving-focus](core/roving-focus.md): `enhanceRovingFocus(group, options)`. |
 | `connection-test` | [connection-test](forms/connection-test.md): `enhanceConnectionTest(button, status, options)`. |
 | `stepper` | `.cp-steps`, an `<ol>` of steps with `data-state` and `aria-current="step"`, styled by the stylesheet with no script. `@cplieger/ui/stepper` is now [stepper](forms/stepper.md), a number between a minus and a plus, with no `createStepper`. |

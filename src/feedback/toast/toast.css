@@ -27,6 +27,15 @@
 .cp-toast-slot {
   display: grid;
   grid-template-rows: 1fr;
+  transition: grid-template-rows var(--cp-dur-medium) var(--cp-ease-out);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.cp-toast-slot[data-cp-closing] {
+  grid-template-rows: 0fr;
 }
 
 .cp-toast-wrap {

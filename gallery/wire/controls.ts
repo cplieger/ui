@@ -6,7 +6,6 @@
 import { announce } from "@cplieger/ui/announce";
 import { ask } from "@cplieger/ui/ask";
 import { closeDialog } from "@cplieger/ui/dialog";
-import { enhanceDisclosure } from "@cplieger/ui/disclosure";
 import { guardChanges } from "@cplieger/ui/form";
 import { createIcons } from "@cplieger/ui/icons";
 import { roll } from "@cplieger/ui/roll";
@@ -27,12 +26,6 @@ for (const nav of document.querySelectorAll<HTMLElement>("nav.cp-tabs[data-tabs-
       tabs.select(link);
     }
   });
-}
-
-for (const details of document.querySelectorAll<HTMLDetailsElement>(
-  "[data-disclosures] details, .cp-list-row > details",
-)) {
-  enhanceDisclosure(details);
 }
 
 const fileWords = (n: number): string =>

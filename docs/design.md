@@ -64,10 +64,11 @@ ui needs Chrome or Edge 147, Firefox 151 or Safari 26.4, or later. Each is the f
 
 Everything else ui uses, such as `<dialog>`, `popover`, `:has()`, `@starting-style` and `@property`, shipped earlier in all three.
 
-Two capabilities ship later in Firefox, and an engine without them still works:
+Three capabilities ship later in Firefox, and an engine without them still works:
 
 - `text-box`, in Chrome 133, Firefox 154 and Safari 18.2. Without it, a two-line row, a timeline entry and a badge lay out untrimmed, still usable but taller (a list row under 1px, a title cell without a cover up to 19px), with glyph press areas under 24px and a timeline glyph off its cap band.
 - `field-sizing: content`, in Chrome 123, Firefox 152 and Safari 26.2. Without it, [textarea](forms/textarea.md) grows the field from its script.
+- `interpolate-size: allow-keywords`, in Chrome 129 and WebKit 27.2, not yet in Firefox (159). Without it, a [disclosure](navigation/disclosure.md), a [table](data/table.md)'s detail row and its batch bar open and shut at once.
 
 The oldest browser on the maintainer's devices is Safari 26.5, on iPadOS 26.5, as of September 2026. A native feature newer than the floor is adopted only after it is checked there.
 
@@ -82,12 +83,14 @@ Each place ui fills an engine's gap is listed here with the condition that remov
 | No `closedby`, so [dialog](overlays/dialog.md) closes a `closedby="any"` dialog on a press outside | Safari before 27.3 | [dialog](overlays/dialog.md) | The floor reaches Safari 27.3 |
 | A style query's declarations drop from a restyled child of a `display: contents` parent ([WebKit bug 301871](https://bugs.webkit.org/show_bug.cgi?id=301871), fixed in 313677@main), so the select panel's form draws a box | Safari 26.4 | [select panel](overlays/select-panel.md) | The floor reaches the first Safari with 313677@main; `stated-tier.tier.test.ts` then drops its `display` check |
 | An IME's `compositionend` comes before its Enter's `keydown`, with `isComposing` already false ([WebKit bug 165004](https://bugs.webkit.org/show_bug.cgi?id=165004), fixed as [311717](https://bugs.webkit.org/show_bug.cgi?id=311717)), so `keyCode` 229 also marks the IME's key | Safari 26.4 | [account](screens/account.md)'s rename, [shortcuts](overlays/shortcuts.md) | The floor reaches the first Safari that orders composition events by default |
+| A `padding-block` transition starts none, so `table.css` lists `padding-block-start` and `padding-block-end` for the detail row's and the batch bar's glide | WebKit 27.2 | [table](data/table.md) | `table.test.ts` "glides a detail open from nothing" passes in WebKit with `padding-block` in the transition |
 | An arrow key's move between radios matches no `:focus-visible` ([RadioInputType.cpp](https://github.com/WebKit/WebKit/blob/a415d9ca9d2394db7ee277be71f8b29b02252f8f/Source/WebCore/html/RadioInputType.cpp#L161): `handleKeydownEvent` calls `setFocusedElement` with default options), so [radio focus](core/radio-focus.md) marks the ring | WebKit 27.2 | [radio focus](core/radio-focus.md) | `radio-focus.test.ts` "leaves the radio the arrow keys reach ringed in every engine" passes in WebKit without `installRadioFocus()` |
 
-Three gaps have no fill and are recorded so nobody adds one blind:
+Four gaps have no fill and are recorded so nobody adds one blind:
 
 - Safari focuses no button on a click ([MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus)), the platform's convention rather than a bug, so [menu](overlays/menu.md), [popconfirm](overlays/popconfirm.md), the select panel and [overflow](buttons/overflow.md) give focus back to their opener themselves, and iOS Safari applies `:active` to a tap only under a `touchstart` listener, so [press](core/press.md) draws the press. Both stay.
 - WebKit 27.2 posts a live region's change when a [relative time](data/relative-time.md) inside it is rewritten, though the time is `aria-live="off"`, since its text-change walk passes over an `off` element to the region above ([AXObjectCache.cpp](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/accessibility/AXObjectCache.cpp)). No test can see what a reader speaks, so this flow is on the [screen reader pass list](accessibility.md#screen-reader-checks), checked by ear with VoiceOver and Safari when the floor moves.
+- WebKit 27.2 drops a height's transition from `auto` when `content-visibility` turns `hidden` in the same change, so a [disclosure](navigation/disclosure.md) glides open there and shuts at once, as in Firefox. The snap stays, since a script glide for one engine would bring back the code the CSS glide removed; `disclosure.test.ts` expects it, and fails once WebKit glides a section shut.
 - Chromium can miss an attached mouse in `(pointer: coarse)` ([crbug 398065927](https://issues.chromium.org/issues/398065927)), so an app that lets the person choose states the tier, as [Touch and mouse](#touch-and-mouse) says.
 
 ## Colour

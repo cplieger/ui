@@ -4641,26 +4641,6 @@ export function galleryTests(name: string): void {
       });
     }, 60_000);
 
-    it("shuts a section whose glide the Reduced motion switch cuts short", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/navigation.html`);
-      const section = tab.locator("[data-disclosures] > details").first();
-      await section.locator("summary").click();
-      await expect.poll(() => section.evaluate((d) => (d as HTMLDetailsElement).open)).toBe(true);
-      // The press and the switch land in one task, well inside the 240 ms glide.
-      await section.evaluate((d) => {
-        d.querySelector("summary")?.click();
-        document.querySelector<HTMLInputElement>('.controls [name="motion"]')?.click();
-      });
-      const state = (): Promise<{ open: boolean; closing: boolean }> =>
-        section.evaluate((d) => ({
-          open: (d as HTMLDetailsElement).open,
-          closing: d.hasAttribute("data-cp-closing"),
-        }));
-      await expect.poll(state, { timeout: 2000 }).toEqual({ open: false, closing: false });
-      await tab.close();
-    }, 60_000);
-
     it.each(pageNames)(
       "runs the library's press on %s, a held header link marked",
       async (page) => {
@@ -6025,7 +6005,7 @@ export function galleryTests(name: string): void {
     }, 60_000);
 
     it.each([...pageNames, ...frameNames, ...templateNames])(
-      "flips each shown section on %s on each of two presses of its summary, gliding it shut",
+      "flips each shown section on %s on each of two presses of its summary",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
         await tab.goto(`${origin}/${page}.html`);
@@ -6034,8 +6014,6 @@ export function galleryTests(name: string): void {
         const sections = (await tab
           .locator("details:has(> summary)")
           .elementHandles()) as ElementHandle<HTMLDetailsElement>[];
-        // Each shown section a press did not flip once its glide ended, or shut
-        // with no glide: enhanceDisclosure alone marks a section it glides shut.
         const wrong: string[] = [];
         for (const [i, section] of sections.entries()) {
           const summary = await section.$(":scope > summary");
@@ -6047,39 +6025,12 @@ export function galleryTests(name: string): void {
             continue;
           }
           for (let press = 0; press < 2; press++) {
-            const before = await section.evaluate((d) => {
-              const seen = { closing: false };
-              const watch = new MutationObserver(() => {
-                seen.closing ||= d.hasAttribute("data-cp-closing");
-              });
-              watch.observe(d, { attributeFilter: ["data-cp-closing"] });
-              Object.assign(window, { seen, watch });
-              return d.open;
-            });
+            const before = await section.evaluate((d) => d.open);
             await summary.click();
-            const after = await section.evaluate(
-              (d) =>
-                new Promise<{ open: boolean; closing: boolean }>((done) => {
-                  const check = (): void => {
-                    if (d.getAnimations().length === 0 && !d.hasAttribute("data-cp-closing")) {
-                      const w = window as unknown as {
-                        seen: { closing: boolean };
-                        watch: MutationObserver;
-                      };
-                      w.watch.disconnect();
-                      done({ open: d.open, closing: w.seen.closing });
-                    } else {
-                      requestAnimationFrame(check);
-                    }
-                  };
-                  requestAnimationFrame(check);
-                }),
-            );
-            const said = `section ${String(i)}, press ${String(press + 1)}`;
-            if (after.open === before) {
-              wrong.push(`${said}: stayed ${before ? "open" : "shut"}`);
-            } else if (before && !after.closing) {
-              wrong.push(`${said}: shut with no glide`);
+            if ((await section.evaluate((d) => d.open)) === before) {
+              wrong.push(
+                `section ${String(i)}, press ${String(press + 1)}: stayed ${before ? "open" : "shut"}`,
+              );
             }
           }
         }
@@ -6135,7 +6086,6 @@ export function galleryTests(name: string): void {
             return found;
           };
           const wanted: readonly (readonly [string, readonly string[], boolean])[] = [
-            ["details:has(> summary)", ["enhanceDisclosure"], false],
             [".cp-menu[popover]", ["enhanceMenu"], false],
             [".cp-segmented", ["enhancePill"], false],
             [

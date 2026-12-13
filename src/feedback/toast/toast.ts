@@ -190,24 +190,15 @@ function leave(slot: HTMLElement): void {
   const toast = slot.firstElementChild?.firstElementChild;
   const finish = (): void => {
     slot.setAttribute("data-cp-closing", "");
-    const row = slot.animate([{ gridTemplateRows: "1fr" }, { gridTemplateRows: "0fr" }], {
-      duration: reduce ? 0 : 220,
-      easing: "cubic-bezier(0.2, 0, 0, 1)",
-      fill: "forwards",
-    });
-    void row.finished.then(
-      () => {
-        slot.remove();
-        if (stack !== null && stack.childElementCount === 0 && stack.matches(":popover-open")) {
-          stack.hidePopover();
-        }
-        release();
-      },
-      () => {
-        slot.remove();
-        release();
-      },
-    );
+    const done = (): void => {
+      slot.remove();
+      if (stack !== null && stack.childElementCount === 0 && stack.matches(":popover-open")) {
+        stack.hidePopover();
+      }
+      release();
+    };
+    // The row closes by toast.css's transition, none under reduced motion.
+    void Promise.allSettled(slot.getAnimations().map((a) => a.finished)).then(done);
   };
   if (toast instanceof HTMLElement) {
     void toast

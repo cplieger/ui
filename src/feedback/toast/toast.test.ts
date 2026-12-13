@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { DUR, EASE } from "../../foundations/motion/motion.js";
 import { announce, installAnnouncer } from "../announce/announce.js";
+import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { toast } from "./toast.js";
 
 afterEach(async () => {
@@ -409,6 +410,27 @@ describe("toast", () => {
       ]);
     },
   );
+
+  describe("with the stylesheet", () => {
+    useSystemSheet();
+
+    it("closes a leaving toast's row on the medium token, then removes it", async () => {
+      const { dismiss } = toast({ kind: "danger", title: "Radarr is offline" });
+      const slot = document.querySelector(".cp-toast-slot") as HTMLElement;
+      dismiss();
+      await expect.poll(() => slot.hasAttribute("data-cp-closing")).toBe(true);
+      expect(slot.getAnimations()).toHaveLength(1);
+      const row = slot.getAnimations()[0] as CSSTransition;
+      const out = document.createElement("i").animate([], { easing: EASE.out }).effect;
+      expect([
+        row.transitionProperty,
+        row.effect?.getTiming().duration,
+        row.effect?.getTiming().easing,
+      ]).toEqual(["grid-template-rows", DUR.medium, out?.getTiming().easing]);
+      row.finish();
+      await expect.poll(() => slot.isConnected).toBe(false);
+    });
+  });
 
   it("keeps a toast with an action until dismissed, and runs and closes on a plain action", async () => {
     let ran = false;

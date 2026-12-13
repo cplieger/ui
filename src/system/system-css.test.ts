@@ -2888,7 +2888,7 @@ describe("css/system.css", () => {
     const el = build(
       '<div class="cp-accordion" style="inline-size: 24rem">' +
         "<details open><summary>Season 1</summary><div>28 episodes</div></details>" +
-        "<details open data-cp-closing><summary>Season 2</summary><div>12 episodes</div></details>" +
+        "<details><summary>Season 2</summary><div>12 episodes</div></details>" +
         "<details><summary>Specials</summary><div>2 specials</div></details></div>",
     );
     const box = el.querySelector(".cp-accordion") as HTMLElement;
@@ -3005,19 +3005,11 @@ describe("css/system.css", () => {
 
   it("draws a lone details' summary in the accent, its chevron before the words pointing where they run and turning down while open", () => {
     theme("light");
-    const el = build(
-      lone() + lone("open") + lone("open data-cp-closing") + lone("", "rtl") + lone("open", "rtl"),
-    );
+    const el = build(lone() + lone("open") + lone("", "rtl") + lone("open", "rtl"));
     const summaries = [...el.querySelectorAll("summary")] as [HTMLElement, ...HTMLElement[]];
-    expect(summaries.map((s) => chevronOf(s).rotate)).toEqual([
-      "-90deg",
-      "none",
-      "-90deg",
-      "90deg",
-      "none",
-    ]);
+    expect(summaries.map((s) => chevronOf(s).rotate)).toEqual(["-90deg", "none", "90deg", "none"]);
     const [ltr] = summaries;
-    const rtl = summaries[3] as HTMLElement;
+    const rtl = summaries[2] as HTMLElement;
     const style = getComputedStyle(ltr);
     expect([style.color, style.display, style.listStyleType, style.cursor]).toEqual([
       colourOf("var(--cp-accent-11)"),
@@ -7924,18 +7916,18 @@ describe("css/system.css data tables", () => {
     expect([cs.borderTopStyle, cs.borderTopWidth]).toEqual(["solid", "1px"]);
   });
 
-  it("turns an open event's chevron down in either direction, back as it starts to close", () => {
+  it("turns an open event's chevron down in either direction", () => {
     theme("light");
-    const more = (open: string, closing = "") =>
-      `<details ${open} ${closing}><summary>What changed</summary><p>Replaced</p></details>`;
+    const more = (open: string) =>
+      `<details ${open}><summary>What changed</summary><p>Replaced</p></details>`;
     const el = build(
-      `<div>${timeline(historyEvent("success", more("")) + historyEvent("success", more("open")) + historyEvent("success", more("open", "data-cp-closing")))}` +
+      `<div>${timeline(historyEvent("success", more("")) + historyEvent("success", more("open")))}` +
         `<div dir="rtl">${timeline(historyEvent("success", more("open")))}</div></div>`,
     );
     const turns = [...el.querySelectorAll("summary")].map(
       (summary) => getComputedStyle(summary, "::before").rotate,
     );
-    expect(turns).toEqual(["-90deg", "none", "-90deg", "none"]);
+    expect(turns).toEqual(["-90deg", "none", "none"]);
     const summary = el.querySelector("summary") as Element;
     expect(getComputedStyle(summary).color).toBe(resolve("var(--cp-accent-11)"));
     expect(summary.getBoundingClientRect().height).toBeCloseTo(24, 0);

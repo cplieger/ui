@@ -2,11 +2,40 @@
  * chevron, drawn pointing down and turned by the form. Inline, here: the
  * summary is an accent line with the chevron before its words. Boxed: the
  * sections of a .cp-accordion (accordion.css), the chevron at the
- * summary's end. disclosure.ts keeps a closing section open, marked
- * data-cp-closing, so the chevron turns back as the press lands. */
+ * summary's end. */
 :where(.cp details) {
   --cp-disclosure-chevron: 0.875rem;
   --cp-disclosure-gap: 0.25rem;
+  /* A focus ring's reach, which the clip below keeps clear of the content
+   * above and below; across, nothing is clipped, so nothing grows wider. */
+  --cp-disclosure-room: calc(var(--cp-focus-w) + var(--cp-focus-offset));
+
+  interpolate-size: allow-keywords;
+
+  /* Firefox 159 has no interpolate-size and WebKit 27.2 drops the height's
+   * transition as content-visibility turns hidden, so a section snaps open
+   * there, or shut (design.md, "Engine workarounds"); web.md accepts it.
+   * A flow-root keeps the first child's margin inside the clip. */
+  &::details-content {
+    display: flow-root;
+    block-size: 0;
+    padding-block: var(--cp-disclosure-room);
+    margin-block: calc(-1 * var(--cp-disclosure-room));
+    overflow: visible clip;
+    transition:
+      block-size var(--cp-dur-medium) var(--cp-ease-out),
+      content-visibility var(--cp-dur-medium) allow-discrete;
+  }
+
+  &[open]::details-content {
+    block-size: auto;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::details-content {
+      transition: none;
+    }
+  }
 
   & > summary {
     list-style: none;
@@ -63,7 +92,7 @@
       rotate: 90deg;
     }
 
-    &:where([open]:not([data-cp-closing])) > summary::before {
+    &:where([open]) > summary::before {
       rotate: none;
     }
 

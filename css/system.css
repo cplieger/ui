@@ -5949,8 +5949,8 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* The detail row takes its content's height, not the table's row height.
- * A table row cannot animate its height, so the cell's one child glides,
- * its padding with it, and holds the space a padded cell would. Its start
+ * A table row cannot glide its height, so the cell's one child does, its
+ * padding with it, and holds the space a padded cell would. Its start
  * lines up with the row's first data column: past the chevron's button
  * (its icon and padding, or the hit area if wider) and that column's
  * cell padding. */
@@ -5965,6 +5965,60 @@ th[aria-sort="descending"] > .cp-sort::after {
         var(--cp-space-3)
     )
     var(--cp-space-4);
+}
+
+/* A detail row and the batch bar glide their height in and out, held drawn
+ * while they hide. Only a row or bar table.ts marks data-cp-opening glides
+ * in, so one shown at load or moved by a sort is drawn at once. Firefox 159
+ * has no interpolate-size, and would glide only the padding after the
+ * content snapped, so both show and hide at once there, as web.md accepts. */
+@supports (interpolate-size: allow-keywords) {
+  .cp-table tr[data-part="detail"] {
+    transition: display var(--cp-dur-medium) allow-discrete;
+  }
+
+  .cp-table tr[data-part="detail"] > td > *,
+  .cp-batchbar {
+    interpolate-size: allow-keywords;
+    overflow-y: clip;
+    /* Longhands, since WebKit 27.2 starts no transition for padding-block. */
+    transition:
+      block-size var(--cp-dur-medium) var(--cp-ease-out),
+      padding-block-start var(--cp-dur-medium) var(--cp-ease-out),
+      padding-block-end var(--cp-dur-medium) var(--cp-ease-out),
+      opacity var(--cp-dur-medium) var(--cp-ease-out),
+      display var(--cp-dur-medium) allow-discrete;
+  }
+
+  .cp-table tr[data-part="detail"][hidden] > td > *,
+  .cp-batchbar[hidden] {
+    block-size: 0;
+    padding-block: 0;
+  }
+
+  .cp-batchbar[hidden] {
+    opacity: 0;
+  }
+
+  @starting-style {
+    .cp-table tr[data-part="detail"][data-cp-opening] > td > *,
+    .cp-batchbar[data-cp-opening] {
+      block-size: 0;
+      padding-block: 0;
+    }
+
+    .cp-batchbar[data-cp-opening] {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cp-table tr[data-part="detail"],
+    .cp-table tr[data-part="detail"] > td > *,
+    .cp-batchbar {
+      transition: none;
+    }
+  }
 }
 
 @media (forced-colors: active) {
@@ -11283,11 +11337,40 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
  * chevron, drawn pointing down and turned by the form. Inline, here: the
  * summary is an accent line with the chevron before its words. Boxed: the
  * sections of a .cp-accordion (accordion.css), the chevron at the
- * summary's end. disclosure.ts keeps a closing section open, marked
- * data-cp-closing, so the chevron turns back as the press lands. */
+ * summary's end. */
 :where(.cp details) {
   --cp-disclosure-chevron: 0.875rem;
   --cp-disclosure-gap: 0.25rem;
+  /* A focus ring's reach, which the clip below keeps clear of the content
+   * above and below; across, nothing is clipped, so nothing grows wider. */
+  --cp-disclosure-room: calc(var(--cp-focus-w) + var(--cp-focus-offset));
+
+  interpolate-size: allow-keywords;
+
+  /* Firefox 159 has no interpolate-size and WebKit 27.2 drops the height's
+   * transition as content-visibility turns hidden, so a section snaps open
+   * there, or shut (design.md, "Engine workarounds"); web.md accepts it.
+   * A flow-root keeps the first child's margin inside the clip. */
+  &::details-content {
+    display: flow-root;
+    block-size: 0;
+    padding-block: var(--cp-disclosure-room);
+    margin-block: calc(-1 * var(--cp-disclosure-room));
+    overflow: visible clip;
+    transition:
+      block-size var(--cp-dur-medium) var(--cp-ease-out),
+      content-visibility var(--cp-dur-medium) allow-discrete;
+  }
+
+  &[open]::details-content {
+    block-size: auto;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::details-content {
+      transition: none;
+    }
+  }
 
   & > summary {
     list-style: none;
@@ -11344,7 +11427,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
       rotate: 90deg;
     }
 
-    &:where([open]:not([data-cp-closing])) > summary::before {
+    &:where([open]) > summary::before {
       rotate: none;
     }
 
@@ -11419,7 +11502,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   color: var(--cp-ink-muted);
 }
 
-:is(.cp-accordion, .cp-accordion-section) > details[open]:not([data-cp-closing]) > summary::before {
+:is(.cp-accordion, .cp-accordion-section) > details[open] > summary::before {
   rotate: 180deg;
 }
 
@@ -12879,6 +12962,15 @@ button.cp-figure[aria-expanded="true"]::after {
 .cp-toast-slot {
   display: grid;
   grid-template-rows: 1fr;
+  transition: grid-template-rows var(--cp-dur-medium) var(--cp-ease-out);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.cp-toast-slot[data-cp-closing] {
+  grid-template-rows: 0fr;
 }
 
 .cp-toast-wrap {
