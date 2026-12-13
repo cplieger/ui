@@ -5136,20 +5136,16 @@ textarea.cp-input {
   min-inline-size: 14rem;
 }
 
+/* The tip's box is a tooltip's, drawn by tooltip.css. */
 .cp-range-tip {
   position: absolute;
   inset-block-end: calc(100% + 0.25rem);
   inset-inline-start: var(--cp-range-tip-x, 0);
   translate: -50% 0;
-  padding: 0.125rem var(--cp-space-2);
-  border-radius: var(--cp-radius-control);
-  background: var(--cp-neutral-12);
-  color: var(--cp-neutral-1);
-  font-size: var(--cp-text-xs);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   opacity: 0;
-  transition: opacity var(--cp-dur-micro) var(--cp-ease-out);
+  transition: opacity var(--cp-dur-exit) var(--cp-ease-out);
 }
 
 .cp-range-row:dir(rtl) > .cp-range-tip {
@@ -14188,22 +14184,28 @@ button.cp-figure[aria-expanded="true"]::after {
   }
 }
 
-/* A tooltip (@cplieger/ui/tooltip): dark and small, above its control,
- * flipping below near the window's top, fading up a quarter rem as it
- * shows. It names or hints; the control keeps its own name. The mouse
- * may move onto it (WCAG 1.4.13), so it takes the pointer while open,
- * and nothing outside its own box does. */
-.cp-tooltip {
-  position: fixed;
-  inset: auto;
-  max-inline-size: 18rem;
-  margin: 0 0 var(--cp-space-2);
+/* A tip's box, the tooltip's and the range's value over its thumb alike:
+ * dark and small. */
+.cp-tooltip,
+.cp-range-tip {
   padding: var(--cp-space-1) var(--cp-space-2);
   border: 0;
   border-radius: var(--cp-radius-control);
   background: var(--cp-neutral-12);
   color: var(--cp-neutral-1);
   font-size: var(--cp-text-xs);
+}
+
+/* A tooltip (@cplieger/ui/tooltip): above its control, flipping below
+ * near the window's top, fading up a quarter rem as it shows. It names or
+ * hints; the control keeps its own name. The mouse may move onto it
+ * (WCAG 1.4.13), so it takes the pointer while open, and nothing outside
+ * its own box does. */
+.cp-tooltip {
+  position: fixed;
+  inset: auto;
+  max-inline-size: 18rem;
+  margin: 0 0 var(--cp-space-2);
   position-anchor: --cp-tip-anchor;
   position-area: block-start;
   position-try-fallbacks: flip-block;
@@ -14290,7 +14292,8 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 @media (forced-colors: active) {
-  .cp-tooltip {
+  .cp-tooltip,
+  .cp-range-tip {
     border: var(--cp-line-w) solid CanvasText;
   }
 

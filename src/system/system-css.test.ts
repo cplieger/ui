@@ -1705,6 +1705,48 @@ describe("css/system.css", () => {
     }
   });
 
+  const tipLook = (el: Element): string[] => {
+    const cs = getComputedStyle(el);
+    return [
+      cs.padding,
+      cs.borderRadius,
+      cs.backgroundColor,
+      cs.color,
+      cs.fontSize,
+      cs.borderStyle,
+      cs.transitionDuration.split(", ")[0] ?? "",
+    ];
+  };
+
+  const rangeTip = (): { tip: HTMLElement; life: AbortController } => {
+    const el = build(
+      '<div class="cp-range-row" style="inline-size: 300px"><input class="cp-range" type="range" aria-label="Seeders"></div>',
+    );
+    const life = new AbortController();
+    enhanceRange(el.querySelector("input") as HTMLInputElement, { signal: life.signal });
+    return { tip: el.querySelector(".cp-range-tip") as HTMLElement, life };
+  };
+
+  it("draws a range's tip in a tooltip's look, in both themes", () => {
+    for (const t of ["light", "dark"] as const) {
+      theme(t);
+      const { tip, life } = rangeTip();
+      expect(tipLook(tip), t).toEqual(tipLook(host("cp-tooltip", { popover: "manual" })));
+      life.abort();
+    }
+  });
+
+  it("outlines a range's tip as a tooltip in forced colours", async () => {
+    theme("light");
+    await forceColours();
+    const { tip, life } = rangeTip();
+    const tooltip = getComputedStyle(host("cp-tooltip", { popover: "manual" }));
+    expect(tooltip.borderStyle).toBe("solid");
+    expect(getComputedStyle(tip).borderStyle).toBe(tooltip.borderStyle);
+    expect(getComputedStyle(tip).borderWidth).toBe(tooltip.borderWidth);
+    life.abort();
+  });
+
   it("gives a range in a setting row room to drag, and wraps it under the words when narrow", () => {
     theme("light");
     const markup =
