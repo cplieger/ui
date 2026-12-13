@@ -19,7 +19,6 @@ forms/field/input-row.css
 forms/file/file.css
 forms/field/input-wrap.css
 navigation/wordmark/wordmark.css
-foundations/base/hidden-narrow.css
 navigation/nav/nav.css
 navigation/header-status/header-status.css
 navigation/skip/skip.css

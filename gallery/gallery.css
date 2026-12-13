@@ -294,15 +294,6 @@ input.cp-input::-webkit-calendar-picker-indicator {
 
 /* Utility and the pieces the pages add */
 
-.g-sr {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .g-note {
   color: var(--cp-ink-muted);
   font-size: var(--cp-text-xs);

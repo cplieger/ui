@@ -2941,7 +2941,9 @@
 }
 
 /* Text a screen reader reads and the eye does not see, such as a state word
- * beside its glyph. */
+ * beside its glyph, and the words a tier drops but keeps in their name. A
+ * word another tier drops joins its tier's list here, so every hidden word
+ * keeps the whole box. */
 .cp-visually-hidden {
   position: absolute;
   overflow: hidden;
@@ -2952,6 +2954,41 @@
   padding: 0;
   white-space: nowrap;
   border: 0;
+}
+
+.cp-hidden-narrow {
+  white-space: nowrap;
+}
+
+/* Below the expanded tier a destination keeps its icon and its name, and
+ * drops only the visible word. */
+@media (width < 60rem) {
+  .cp-nav-label {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+@media (width < 40rem) {
+  .cp-hidden-narrow,
+  .cp-header-status > :not([data-part="detail"]) {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    white-space: nowrap;
+    border: 0;
+  }
 }
 
 /* App frame: a header, an optional rail, the work area, a status line. */
@@ -3654,21 +3691,6 @@ a.cp-wordmark {
   }
 }
 
-/* Visually hidden, still named: a label that a narrow screen drops. */
-.cp-hidden-narrow {
-  white-space: nowrap;
-}
-
-@media (width < 40rem) {
-  .cp-hidden-narrow {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
 /* Navigation: destinations read as navigation; the current one is a fill
  * and weight, never an edge. */
 .cp-nav {
@@ -3709,19 +3731,6 @@ a.cp-wordmark {
     .cp-nav-item:not([aria-current]):hover {
       background: var(--cp-shell-hover);
     }
-  }
-}
-
-/* Below the expanded tier a destination keeps its icon and its name, and
- * drops only the visible word. */
-@media (width < 60rem) {
-  .cp-nav-label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 }
 
@@ -3841,6 +3850,7 @@ a.cp-wordmark {
     inline-size: auto;
     max-inline-size: 100%;
     block-size: auto;
+    margin: 0;
     overflow: hidden;
     clip-path: none;
     text-overflow: ellipsis;
@@ -3951,23 +3961,13 @@ a.cp-wordmark {
   outline-offset: var(--cp-focus-offset);
 }
 
-/* Compact: the glyph alone. The words stay in the button's name, so they are
- * clipped rather than hidden; the detail waits in the panel's heading. */
+/* Compact: the glyph alone. The words stay in the button's name, so base.css
+ * clips them rather than hiding them; the detail waits in the panel's heading. */
 @media (width < 40rem) {
   .cp-header-status {
     justify-content: center;
     min-inline-size: var(--cp-control-h-sm);
     padding-inline: 0;
-  }
-
-  .cp-header-status > :not([data-part="detail"]) {
-    position: absolute;
-    overflow: hidden;
-    clip-path: inset(50%);
-    inline-size: 1px;
-    block-size: 1px;
-    margin: -1px;
-    white-space: nowrap;
   }
 
   .cp-header-status > [data-part="detail"] {

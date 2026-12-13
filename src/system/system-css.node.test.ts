@@ -1081,6 +1081,30 @@ describe("css/system.css", () => {
     ]);
   });
 
+  it("hides every visually hidden word in one box, written once for each tier", async () => {
+    const root = postcss.parse(await readFile(CSS, "utf8"));
+    const boxes: { at: string; selectors: string[]; decls: string[] }[] = [];
+    root.walkRules((rule) => {
+      if (
+        !rule.some((n) => n.type === "decl" && n.prop === "clip-path" && n.value === "inset(50%)")
+      ) {
+        return;
+      }
+      const media =
+        rule.parent?.type === "atrule" ? (rule.parent as { params: string }).params : "";
+      const decls = rule.nodes.flatMap((n) => (n.type === "decl" ? [`${n.prop}: ${n.value}`] : []));
+      boxes.push({ at: media, selectors: rule.selectors, decls: decls.sort() });
+    });
+    expect(boxes.map(({ at, selectors }) => [at, selectors])).toEqual([
+      ["", [".cp-visually-hidden"]],
+      ["(width < 60rem)", [".cp-nav-label"]],
+      ["(width < 40rem)", [".cp-hidden-narrow", '.cp-header-status > :not([data-part="detail"])']],
+    ]);
+    for (const box of boxes) {
+      expect(box.decls).toEqual(boxes[0]?.decls);
+    }
+  });
+
   it("is built from the element files the manifest lists, in its order", async () => {
     if (SYNC) {
       await writeFile(CSS, await built());
