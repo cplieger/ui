@@ -1,4 +1,4 @@
-/** The one run cycle's numbers, which confirm, Copy and turn share. @internal @module */
+/** The one run cycle's numbers, which confirm, Copy, turn and the header status's starts share. @internal @module */
 
 /** Work that ends sooner than this marks no button busy, in ms. */
 export const BUSY_DELAY_MS = 150;

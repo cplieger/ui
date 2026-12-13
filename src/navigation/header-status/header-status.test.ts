@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { BUSY_DELAY_MS } from "../../buttons/confirm/cycle.js";
 import { relative } from "../../core/format/format.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { createIcons } from "../../foundations/icons/icons.js";
@@ -1261,6 +1262,27 @@ describe("the starts", () => {
     ]);
   });
 
+  it("reads Starting… only once a start runs past the busy delay, so a fast one shows no busy state", async () => {
+    const { panel, status } = mount();
+    const { box, run } = pending();
+    status.update(model({ starts: [begin("q", { label: "Quick check", run })] }));
+    const q = startButton(panel, "q");
+    const looks = () => [
+      q.textContent,
+      q.getAttribute("aria-busy"),
+      q.getAttribute("aria-disabled"),
+    ];
+    q.click();
+    expect(looks()).toEqual(["Quick check", null, null]);
+    vi.advanceTimersByTime(BUSY_DELAY_MS - 1);
+    expect(looks()).toEqual(["Quick check", null, null]);
+    box.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(BUSY_DELAY_MS);
+    expect(looks()).toEqual(["Quick check", null, null]);
+    expect(run).toHaveBeenCalledOnce();
+  });
+
   it("reads Starting… while it starts, keeps focus and ignores a second press", async () => {
     const { panel, status } = mount();
     // The panel's opening moves focus to its heading, on the toggle task.
@@ -1283,6 +1305,7 @@ describe("the starts", () => {
     q.focus();
     q.click();
     expect(run).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(BUSY_DELAY_MS);
     expect(q.textContent).toBe("Starting…");
     expect(q.getAttribute("aria-disabled")).toBe("true");
     expect(document.activeElement).toBe(q);
@@ -1310,7 +1333,6 @@ describe("the starts", () => {
     status.update(model({ starts: [begin("q", { label: "Quick check", run })] }));
     const q = startButton(panel, "q");
     q.click();
-    expect(q.textContent).toBe("Starting…");
     expect(panelSaid(panel)).toBe("");
     await vi.waitFor(() => {
       expect(q.textContent).toBe("Quick check");
@@ -1391,7 +1413,7 @@ describe("the starts", () => {
     startButton(panel, "f").click();
     expect(run).toHaveBeenCalledTimes(2);
     refusals[0]?.(new Error("No budget"));
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(BUSY_DELAY_MS);
     expect(said()).toBe("");
     expect(startButton(panel, "f").textContent).toBe("Starting…");
     expect(startButton(panel, "f").getAttribute("aria-busy")).toBe("true");
@@ -1454,6 +1476,7 @@ describe("the starts", () => {
     status.update(model({ starts: [begin("f", { run })] }));
     expect(startLine(panel, "f").hidden).toBe(true);
     startButton(panel, "f").click();
+    vi.advanceTimersByTime(BUSY_DELAY_MS);
     status.update(model({ starts: [begin("f", { run, unavailable: later })] }));
     expect(startButton(panel, "f").textContent).toBe("Starting…");
     refuse(new Error("GitHub budget resets at 15:40"));
@@ -1502,6 +1525,7 @@ describe("the starts", () => {
     expect(zap.isConnected).toBe(false);
     expect(q.textContent).toBe("Quick check");
     q.click();
+    vi.advanceTimersByTime(BUSY_DELAY_MS);
     expect(q.textContent).toBe("Starting…");
     expect(q.firstElementChild).toBe(glyph);
     box.finish();
@@ -1543,6 +1567,7 @@ describe("the starts", () => {
     q.click();
     expect(glyph(f).getAnimations()).toHaveLength(1);
     expect(glyph(q).getAnimations()).toHaveLength(0);
+    vi.advanceTimersByTime(BUSY_DELAY_MS);
     expect(f.getAttribute("aria-busy")).toBe("true");
     expect(q.getAttribute("aria-busy")).toBe("true");
     status.update(
