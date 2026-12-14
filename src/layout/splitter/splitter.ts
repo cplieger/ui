@@ -351,15 +351,12 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       } else if (e.key === "Enter" && collapse !== undefined) {
         e.preventDefault();
         commitRun();
-        if (restore === null) {
-          const was = size();
-          if (collapse.onCollapse("primary")) {
-            restore = was;
-          }
-        } else {
-          const to = clamp(restore, lim);
+        if (now < lim.min) {
+          const to = clamp(restore ?? lim.min, lim);
           show(to, lim);
           commit(to);
+        } else if (collapse.onCollapse("primary")) {
+          restore = now;
         }
       }
     },

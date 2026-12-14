@@ -642,6 +642,34 @@ describe("enhanceSplitter: collapse", () => {
     expect(s.commits).toEqual([300]);
   });
 
+  it("closes on Enter a pane the app opened again since Enter closed it", () => {
+    const s = split();
+    const onCollapse = vi.fn(() => {
+      s.size = 0;
+      return true;
+    });
+    const splitter = enhanceSplitter(s.handle, s.options({ collapse: { grace: 50, onCollapse } }));
+    tap(s.handle, "Enter");
+    s.size = 300;
+    splitter.refresh();
+    tap(s.handle, "Enter");
+    expect(onCollapse).toHaveBeenCalledTimes(2);
+    expect(s.moves).toEqual([]);
+    expect(s.commits).toEqual([]);
+  });
+
+  it("opens on Enter a pane the app closed, at its minimum", () => {
+    const s = split();
+    const onCollapse = vi.fn(() => true);
+    const splitter = enhanceSplitter(s.handle, s.options({ collapse: { grace: 50, onCollapse } }));
+    s.size = 0;
+    splitter.refresh();
+    tap(s.handle, "Enter");
+    expect(onCollapse).not.toHaveBeenCalled();
+    expect(s.moves).toEqual([200]);
+    expect(s.commits).toEqual([200]);
+  });
+
   it("closes again on Enter after a commit moved the size since the close", () => {
     const s = split();
     const onCollapse = vi.fn(() => true);

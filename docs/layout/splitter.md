@@ -83,7 +83,7 @@ With `collapse` set, a drag more than `grace` px under the primary pane's minimu
 - Returning `false` refuses the close: the size from the press is shown and committed.
 - A drag that went past a grace and came back inside the range also puts the size from the press back. One released past a limit but inside the grace commits that limit.
 
-Enter calls `onCollapse("primary")` and, when it returns `true`, remembers the size it had. The next Enter shows and commits that size, clamped to the limits. Any commit, a reset or a refused close forgets it, so Enter then closes again.
+Enter on an open primary pane, one at its minimum or more, calls `onCollapse("primary")` and, when it returns `true`, remembers the size it had. Enter on a closed one, under its minimum, shows and commits the size remembered from the last close, or the minimum when none is, clamped to the limits. Any commit or a reset forgets the remembered size. The pane's size decides which Enter does, so a pane the app opens or closes with its own control takes the right one.
 
 ## What the app writes
 
