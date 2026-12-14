@@ -7,6 +7,7 @@
 
 import type { IconName } from "../../foundations/icons/icons.js";
 import { glyph, type Tone } from "../../foundations/icons/glyph.js";
+import { date } from "../../core/format/format.js";
 import { htmlInstant, instantDate, readInstant } from "./instant.js";
 import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
 import { h, uid } from "../../core/tree/tree.js";
@@ -286,27 +287,10 @@ export function time(iso: string, format: Intl.DateTimeFormatOptions): HTMLTimeE
   return t;
 }
 
-/** The wire instant `iso` as "18:40" today, else "14 Nov, 18:40";
- *  `iso` itself when it is no wire instant. */
-export function clockAt(iso: string): string {
-  if (readInstant(iso) === undefined) {
-    return iso;
-  }
-  const at = instantDate(iso);
-  const now = new Date();
-  const today =
-    at.getFullYear() === now.getFullYear() &&
-    at.getMonth() === now.getMonth() &&
-    at.getDate() === now.getDate();
-  return unbroken(
-    at.toLocaleString(
-      undefined,
-      today
-        ? { hour: "2-digit", minute: "2-digit" }
-        : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
-    ),
-  );
-}
+/** The wire instant `iso` as format's `date(at, "near")` writes it; `iso`
+ *  itself when it is no wire instant. */
+export const clockAt = (iso: string): string =>
+  readInstant(iso) === undefined ? iso : date(instantDate(iso), "near");
 
 /** `clockAt(iso)`, or `undefined` when `iso` is no wire instant, for a
  *  sentence that must still show beside an issued secret. */

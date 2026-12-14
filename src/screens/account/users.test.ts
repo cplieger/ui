@@ -15,7 +15,9 @@ import {
   actions,
   answerQuestion,
   button,
+  clockFrom,
   dialogOf,
+  englishAt,
   errorOf,
   noticeOf,
   press,
@@ -1235,6 +1237,7 @@ describe("mountUsers, who a key reached", () => {
   });
 
   it("opens a key's live invites under its row, its subtree's included", async () => {
+    clockFrom("2026-11-20T12:00:00Z");
     const { region } = mount(reached());
     const keys = await section(region, "admin-keys");
     const open = await vi.waitFor(() => {
@@ -1254,7 +1257,11 @@ describe("mountUsers, who a key reached", () => {
       expect(d?.hidden).toBe(false);
       return d!;
     });
-    expect(detail.textContent).toMatch(/^Invite for build-bot as Admin, made .+, works until .+$/);
+    // Another day this year, then one outside it.
+    const day = { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" } as const;
+    expect(detail.textContent).toBe(
+      `Invite for build-bot as Admin, made ${englishAt("2026-11-14T09:00:00Z", day)}, works until ${englishAt("2099-01-01T09:00:00Z", { ...day, year: "numeric" })}`,
+    );
     // The invites draw no marker, so WebKit reads them as a list only by role.
     expect(detail.querySelector("ul")?.getAttribute("role")).toBe("list");
     expect(keys.querySelectorAll("[data-col='expand'] button")).toHaveLength(2);
