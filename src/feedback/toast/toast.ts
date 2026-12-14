@@ -42,9 +42,11 @@ export interface ToastHandle {
   /** Takes the toast away. */
   dismiss(): void;
   /** Gives the toast new words, a new kind or an outcome; a busy toast that
-   *  is updated without `busy` starts its time. Buttons with the same labels
-   *  stay in place, so focus on one survives, and run the new `run`. Does
-   *  nothing once the toast is leaving, dismissed or pushed out. */
+   *  is updated without `busy` starts its time, and one updated with `busy`
+   *  is not said again unless the update makes it a danger toast. Buttons
+   *  with the same labels stay in place, so focus on one survives, and run
+   *  the new `run`. Does nothing once the toast is leaving, dismissed or
+   *  pushed out. */
   update(next: ToastOptions): void;
 }
 
@@ -327,6 +329,7 @@ export function toast(options: ToastOptions): ToastHandle {
   let actions: readonly ToastAction[] = [];
   let row: HTMLElement | null = null;
   let said = "";
+  let shown = options;
 
   // An update keeps the loader, the body and the buttons whose labels did
   // not change, and leaves unchanged words alone, so a working toast that
@@ -454,8 +457,17 @@ export function toast(options: ToastOptions): ToastHandle {
       if (slot.hasAttribute("data-cp-leaving") || !slot.isConnected) {
         return;
       }
+      // A working toast's progress is on screen to read on request: a count
+      // said at each update talks over the page.
+      const progress =
+        shown.busy === true &&
+        next.busy === true &&
+        (next.kind !== "danger" || shown.kind === "danger");
+      shown = next;
       render(next);
-      say(next);
+      if (!progress) {
+        say(next);
+      }
     },
   };
 }

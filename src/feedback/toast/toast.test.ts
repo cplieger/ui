@@ -33,9 +33,9 @@ const heard = async (politeness: "polite" | "assertive", host: Element = documen
   )?.textContent;
 };
 const LIVE = '[aria-live], [role="status"], [role="alert"], [role="log"]';
-/** Each non-empty text the page's polite region takes until `stop()`. */
-const writes = () => {
-  const region = document.querySelector('[data-cp-politeness="polite"]') as HTMLElement;
+/** Each non-empty text the page's region at that politeness takes until `stop()`. */
+const writes = (politeness: "polite" | "assertive" = "polite") => {
+  const region = document.querySelector(`[data-cp-politeness="${politeness}"]`) as HTMLElement;
   const written: string[] = [];
   const watch = new MutationObserver(() => {
     if ((region.textContent ?? "") !== "") {
@@ -99,20 +99,20 @@ describe("toast", () => {
     toast({ kind: "success", title: "Copied" });
     toast({ title: "Link saved", body: "It opens the same view." });
     expect(await heard("polite")).toBe("Copied. Link saved. It opens the same view.");
-    const t = toast({ title: "Checking 0 of 412 entries…", busy: true });
-    expect(await heard("polite")).toBe("Checking 0 of 412 entries…");
+    const t = toast({ title: "Removed 1 row" });
+    expect(await heard("polite")).toBe("Removed 1 row");
     const region = document.querySelector('[data-cp-politeness="polite"]');
-    t.update({ title: "Checking 0 of 412 entries…", busy: true });
+    t.update({ title: "Removed 1 row" });
     // announce() empties its region at once before writing, so an unchanged
     // update that was said again would leave it empty here.
-    expect(region?.textContent).toBe("Checking 0 of 412 entries…");
-    t.update({ title: "Checking 103 of 412 entries…", busy: true });
-    expect(await heard("polite")).toBe("Checking 103 of 412 entries…");
-    t.update({ kind: "danger", title: "Checking 103 of 412 entries…" });
-    expect(await heard("assertive")).toBe("Checking 103 of 412 entries…");
+    expect(region?.textContent).toBe("Removed 1 row");
+    t.update({ title: "Removed 2 rows" });
+    expect(await heard("polite")).toBe("Removed 2 rows");
+    t.update({ kind: "danger", title: "Removed 2 rows" });
+    expect(await heard("assertive")).toBe("Removed 2 rows");
   });
 
-  it("says a counting toast's new title once at each count, never its buttons' words", async () => {
+  it("says a toast's new title once at each change, never its buttons' words", async () => {
     const life = new AbortController();
     installAnnouncer({ signal: life.signal });
     await wait(250);
@@ -124,42 +124,90 @@ describe("toast", () => {
       }
     });
     watch.observe(region, { childList: true, characterData: true, subtree: true });
-    const actions = [{ label: "Open", keep: true }, { label: "Cancel" }];
+    const actions = [{ label: "Undo", keep: true }, { label: "Open trash" }];
     const buttonWords = () =>
-      [...document.querySelectorAll(LIVE)].filter((r) => /Open|Cancel/u.test(r.textContent ?? ""));
-    const t = toast({ title: "Checking 0 of 412 entries…", busy: true, actions });
+      [...document.querySelectorAll(LIVE)].filter((r) => /Undo|trash/u.test(r.textContent ?? ""));
+    const t = toast({ title: "Removed 1 row", actions });
     await wait(250);
     expect(buttonWords()).toEqual([]);
-    t.update({ title: "Checking 103 of 412 entries…", busy: true, actions });
+    t.update({ title: "Removed 2 rows", actions });
     await wait(250);
-    t.update({ title: "Checking 103 of 412 entries…", busy: true, actions });
+    t.update({ title: "Removed 2 rows", actions });
     await wait(250);
-    t.update({ title: "Checking 206 of 412 entries…", busy: true, actions });
+    t.update({ title: "Removed 3 rows", actions });
     await wait(250);
     expect(buttonWords()).toEqual([]);
     watch.disconnect();
     life.abort();
-    expect(written).toEqual([
-      "Checking 0 of 412 entries…",
-      "Checking 103 of 412 entries…",
-      "Checking 206 of 412 entries…",
-    ]);
+    expect(written).toEqual(["Removed 1 row", "Removed 2 rows", "Removed 3 rows"]);
   });
 
-  it("says only a counting toast's last count within the pause, after another source's words", async () => {
+  it("says only a toast's last words within the pause, after another source's words", async () => {
     const life = new AbortController();
     installAnnouncer({ signal: life.signal });
     await wait(250);
     const seen = writes();
-    const t = toast({ title: "Checking 1 of 5", busy: true });
+    const t = toast({ title: "Removed 1 row" });
     announce("Import finished");
     for (const n of [2, 3, 4, 5]) {
-      t.update({ title: `Checking ${String(n)} of 5`, busy: true });
+      t.update({ title: `Removed ${String(n)} rows` });
     }
     await wait(250);
     seen.stop();
     life.abort();
-    expect(seen.written).toEqual(["Import finished. Checking 5 of 5"]);
+    expect(seen.written).toEqual(["Import finished. Removed 5 rows"]);
+  });
+
+  it("says nothing while a working toast counts, then says its outcome", async () => {
+    const life = new AbortController();
+    installAnnouncer({ signal: life.signal });
+    await wait(250);
+    const t = toast({ title: "Checking 0 of 412 entries…", busy: true });
+    await wait(250);
+    const polite = writes();
+    const assertive = writes("assertive");
+    const shown = () => toasts()[0]?.querySelector("strong")?.textContent;
+    for (const n of [103, 206, 309]) {
+      t.update({
+        title: `Checking ${String(n)} of 412 entries…`,
+        body: `${String(n)} checked`,
+        busy: true,
+      });
+      expect(shown()).toBe(`Checking ${String(n)} of 412 entries…`);
+      await wait(150);
+    }
+    await wait(250);
+    expect(polite.written).toEqual([]);
+    t.update({
+      kind: "success",
+      title: "Check finished",
+      body: "33 entries have a better release.",
+    });
+    await wait(250);
+    polite.stop();
+    assertive.stop();
+    life.abort();
+    expect(polite.written).toEqual(["Check finished. 33 entries have a better release."]);
+    expect(assertive.written).toEqual([]);
+  });
+
+  it("says a working update that makes it a danger toast, assertively, and not its next counts", async () => {
+    const life = new AbortController();
+    installAnnouncer({ signal: life.signal });
+    await wait(250);
+    const t = toast({ title: "Checking 103 of 412 entries…", busy: true });
+    await wait(250);
+    const polite = writes();
+    const assertive = writes("assertive");
+    t.update({ kind: "danger", title: "Sonarr stopped answering", busy: true });
+    await wait(250);
+    t.update({ kind: "danger", title: "Sonarr stopped answering, retry 2 of 3", busy: true });
+    await wait(250);
+    polite.stop();
+    assertive.stop();
+    life.abort();
+    expect(assertive.written).toEqual(["Sonarr stopped answering"]);
+    expect(polite.written).toEqual([]);
   });
 
   it("says nothing for an update to a dismissed or an evicted toast", async () => {
