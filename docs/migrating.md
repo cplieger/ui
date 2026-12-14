@@ -10,7 +10,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Why.** A category keeps one colour across refreshes, such as a 5xx series that is absent until the first 5xx, so a reader never sees 4xx take 5xx's colour.
 - **Search for.** `mark.keys` or `keys:` in chart specs, in TypeScript and JavaScript, whose entries are not in the frame's series order, list keys the frame may not hold, or name a `slot` only for some keys.
 - **Write instead.** One entry per key the frame may send, in the order their colours should be taken, with a `slot` only where a key must have a given colour.
-- **Left alone.** A chart with no `mark.keys`, or whose entries list the frame's keys in its order, draws as before. Otherwise a series may take another slot, and a series past the ninth slot left is refused.
+- **Left alone.** A chart with no `mark.keys`, or whose entries list exactly the frame's keys in its order with no `slot` or a `slot` on each, draws as before. Otherwise a series may take another slot, and a series past the ninth slot left is refused.
 - **Apps affected.** None known; no app outside ui draws a chart on its default branch.
 - **Check.** The charts page draws every chart in its earlier colours.
 
