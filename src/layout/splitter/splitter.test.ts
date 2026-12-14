@@ -473,6 +473,40 @@ describe("enhanceSplitter: pointer", () => {
     expect(s.commits).toEqual([340]);
   });
 
+  it("ends a drag whose release never reached the window at the pointer's next press", async () => {
+    const s = split();
+    vi.spyOn(s.handle, "setPointerCapture").mockImplementation(() => {
+      throw new DOMException("No active pointer", "NotFoundError");
+    });
+    enhanceSplitter(s.handle, s.options());
+    const at = await hold(s, [40]);
+    expect(s.moves).toEqual([340]);
+    pointer(s.handle, "pointerdown", at);
+    expect(s.handle.hasAttribute("data-cp-dragging")).toBe(false);
+    expect(s.moves).toEqual([340, 300]);
+    pointer(document.body, "pointermove", { x: at.x + 20, y: at.y });
+    await frame();
+    pointer(document.body, "pointerup", { x: at.x + 20, y: at.y });
+    expect(s.commits).toEqual([320]);
+    tap(s.handle, "ArrowRight");
+    expect(s.commits).toEqual([320, 336]);
+  });
+
+  it("ends a drag whose pointer moves with no button down", async () => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options());
+    const at = await hold(s, [40]);
+    pointer(document.body, "pointermove", { x: at.x + 20, y: at.y }, { buttons: 0 });
+    expect(s.handle.hasAttribute("data-cp-dragging")).toBe(false);
+    expect(s.moves).toEqual([340, 300]);
+    await frame();
+    pointer(document.body, "pointerup", at);
+    expect(s.moves).toEqual([340, 300]);
+    expect(s.commits).toEqual([]);
+    tap(s.handle, "ArrowRight");
+    expect(s.commits).toEqual([316]);
+  });
+
   it("puts a cancelled drag back where it started and commits nothing", async () => {
     const s = split();
     enhanceSplitter(s.handle, s.options());

@@ -221,9 +221,21 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     }
   };
 
+  const abandon = (d: Drag): void => {
+    stop();
+    if (d.shown !== d.start) {
+      show(d.start, d.lim);
+    }
+  };
+
   const move = (e: PointerEvent): void => {
     const d = drag;
     if (d?.id !== e.pointerId) {
+      return;
+    }
+    // No button down: the release went where the window got no pointerup.
+    if (e.buttons === 0) {
+      abandon(d);
       return;
     }
     const travel = (vertical ? e.clientX : e.clientY) - d.from;
@@ -271,19 +283,22 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   };
   const cancel = (e: PointerEvent): void => {
     const d = drag;
-    if (d?.id !== e.pointerId) {
-      return;
-    }
-    stop();
-    if (d.shown !== d.start) {
-      show(d.start, d.lim);
+    if (d?.id === e.pointerId) {
+      abandon(d);
     }
   };
 
   handle.addEventListener(
     "pointerdown",
     (e) => {
-      if (drag !== null || e.button !== 0 || !e.isPrimary) {
+      if (drag !== null) {
+        if (drag.id !== e.pointerId) {
+          return;
+        }
+        // A new press from the dragging pointer: its release never reached the window.
+        abandon(drag);
+      }
+      if (e.button !== 0 || !e.isPrimary) {
         return;
       }
       // No text selection and no focus move under the dragging pointer.
