@@ -1821,7 +1821,7 @@ describe("a frame read not whole", () => {
           {
             mark: { mark: "line" },
             facets: {
-              by: "category",
+              by: "series",
               panels: [
                 {
                   key: name,

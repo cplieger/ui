@@ -1448,16 +1448,12 @@ function readFacets(facets: unknown, c: MarkCopy, words: Words, d: Door, spec: R
   const names = new Set<string>();
   const panelNames = read.map((p, k) => {
     const list = lists[k] ?? [];
-    const one = list.length === 1 ? (list[0] ?? "") : undefined;
+    const one = alone ? (list[0] ?? "") : undefined;
     const name =
       typeof p.name === "string" ? p.name : one === undefined ? undefined : nameFor(c, one);
     const at = `facets.panels[${String(k)}]`;
     if (name === undefined) {
-      return fail(
-        list.length === 0
-          ? `${at}.name is required; a ${c.kind} panel has no series to name it`
-          : `${at}.name is required on a panel of ${String(list.length)} series`,
-      );
+      return fail(`${at}.name is required under facets.by "category"`);
     }
     if (name === "" || names.has(name)) {
       fail(`${at}'s name "${name}" must be unique and not empty`, RangeError);

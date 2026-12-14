@@ -3096,6 +3096,14 @@ describe("a series' slot", () => {
         'renderChart: facets.panels[1].data must hold facets.panels[0]\'s series in its order under facets.by "category"',
       ),
     );
+    // A category panel's name never follows its frame, so one series is no name.
+    const unnamed = (frames: readonly SeriesFrame[]) => ({
+      mark: { mark: "line" },
+      facets: { by: "category", panels: frames.map((data, k) => ({ key: `p${String(k)}`, data })) },
+    });
+    expect(() => build(unnamed([panel(["5xx"])]))).toThrow(
+      new TypeError('renderChart: facets.panels[0].name is required under facets.by "category"'),
+    );
     for (const by of [undefined, "panel"]) {
       expect(() => build(spec(by, [panel(["a"])]))).toThrow(
         new TypeError(

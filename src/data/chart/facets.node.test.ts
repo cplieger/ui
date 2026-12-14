@@ -133,7 +133,7 @@ describe("facets: the spec", () => {
       "Region B",
     ]);
     expect(() => model(two())).toThrow(
-      new TypeError("renderChart: facets.panels[0].name is required on a panel of 2 series"),
+      new TypeError('renderChart: facets.panels[0].name is required under facets.by "category"'),
     );
   });
 
@@ -426,9 +426,7 @@ describe("facets: the spec", () => {
       model(calendars({ ...days(start, 28), zone: "Europe/Paris", start: start - 3_600_000 })),
     ).toThrow(/data\.zone must be/);
     expect(() => model(faceted({ mark: "cell" }, [days(start, 28)]))).toThrow(
-      new TypeError(
-        "renderChart: facets.panels[0].name is required; a cell panel has no series to name it",
-      ),
+      new TypeError('renderChart: facets.panels[0].name is required under facets.by "category"'),
     );
   });
 
@@ -744,7 +742,7 @@ describe("facets: the figure's legend row", () => {
       total: undefined,
     });
     const single = model(
-      faceted(
+      bySeries(
         { mark: "line" },
         [one("North", [0.1, 0.2, 0.3, 0.4])],
         undefined,

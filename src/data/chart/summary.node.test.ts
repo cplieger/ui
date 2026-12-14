@@ -1460,7 +1460,7 @@ describe("the summary of small multiples", () => {
   it("shares nothing in a grid of one, so the panel's series sentence leads and names it once", () => {
     const m = model({
       mark: { mark: "line" },
-      facets: { by: "category", panels: [line("North", [1, 2, 3, 4])] },
+      facets: { by: "series", panels: [line("North", [1, 2, 3, 4])] },
     });
     expect(generatedSummary(m, words)).toBe(
       "1 panel. North: last 4, low 1, high 4. 0 to 3, every 1.",

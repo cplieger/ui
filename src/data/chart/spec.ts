@@ -293,7 +293,8 @@ interface NoteEncoding {
 interface FacetPanel {
   /** Unique across the panels; a `FrameEvent`'s key names it. */
   readonly key: string;
-  /** Default its frame's one series' name; required with more series. */
+  /** Default its frame's one series' name under `by: "series"`; required
+   *  under `by: "category"`. */
   readonly name?: string;
   readonly data: ChartFrame;
 }
