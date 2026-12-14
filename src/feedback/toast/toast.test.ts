@@ -158,14 +158,14 @@ describe("toast", () => {
     expect(seen.written).toEqual(["Import finished. Removed 5 rows"]);
   });
 
-  it("says nothing while a working toast counts, then says its outcome", async () => {
+  it("says a working toast as it starts and at its outcome, never its counts", async () => {
     const life = new AbortController();
     installAnnouncer({ signal: life.signal });
     await wait(250);
-    const t = toast({ title: "Checking 0 of 412 entries…", busy: true });
-    await wait(250);
     const polite = writes();
     const assertive = writes("assertive");
+    const t = toast({ title: "Checking 0 of 412 entries…", busy: true });
+    await wait(250);
     const shown = () => toasts()[0]?.querySelector("strong")?.textContent;
     for (const n of [103, 206, 309]) {
       t.update({
@@ -177,7 +177,7 @@ describe("toast", () => {
       await wait(150);
     }
     await wait(250);
-    expect(polite.written).toEqual([]);
+    expect(polite.written).toEqual(["Checking 0 of 412 entries…"]);
     t.update({
       kind: "success",
       title: "Check finished",
@@ -187,8 +187,43 @@ describe("toast", () => {
     polite.stop();
     assertive.stop();
     life.abort();
-    expect(polite.written).toEqual(["Check finished. 33 entries have a better release."]);
+    expect(polite.written).toEqual([
+      "Checking 0 of 412 entries…",
+      "Check finished. 33 entries have a better release.",
+    ]);
     expect(assertive.written).toEqual([]);
+  });
+
+  it("says a working toast's outcome in the words it first showed, after counts in its body", async () => {
+    const life = new AbortController();
+    installAnnouncer({ signal: life.signal });
+    await wait(250);
+    const t = toast({ title: "Library sync", busy: true });
+    await wait(250);
+    const seen = writes();
+    t.update({ title: "Library sync", body: "12 of 40", busy: true });
+    await wait(250);
+    t.update({ kind: "success", title: "Library sync" });
+    await wait(250);
+    seen.stop();
+    life.abort();
+    expect(seen.written).toEqual(["Library sync"]);
+  });
+
+  it("says an update that makes a toast working, and not its next counts", async () => {
+    const life = new AbortController();
+    installAnnouncer({ signal: life.signal });
+    await wait(250);
+    const t = toast({ title: "Export queued" });
+    await wait(250);
+    const seen = writes();
+    t.update({ title: "Exporting 0 of 40", busy: true });
+    await wait(250);
+    t.update({ title: "Exporting 20 of 40", busy: true });
+    await wait(250);
+    seen.stop();
+    life.abort();
+    expect(seen.written).toEqual(["Exporting 0 of 40"]);
   });
 
   it("says a working update that makes it a danger toast, assertively, and not its next counts", async () => {

@@ -42,8 +42,9 @@ export interface ToastHandle {
   /** Takes the toast away. */
   dismiss(): void;
   /** Gives the toast new words, a new kind or an outcome; a busy toast that
-   *  is updated without `busy` starts its time, and one updated with `busy`
-   *  is not said again unless the update makes it a danger toast. Buttons
+   *  is updated without `busy` starts its time and is said, even in words
+   *  already said, and one updated with `busy` is not said unless the
+   *  update makes it a danger toast. Buttons
    *  with the same labels stay in place, so focus on one survives, and run
    *  the new `run`. Does nothing once the toast is leaving, dismissed or
    *  pushed out. */
@@ -417,8 +418,8 @@ export function toast(options: ToastOptions): ToastHandle {
     }
   };
 
-  // Said once the toast is in the page, and again only when an update
-  // changes its words or its politeness.
+  // Words in the politeness last said are not said again, so an update
+  // that leaves them unchanged stays quiet.
   const say = (o: ToastOptions): void => {
     const politeness = o.kind === "danger" ? "assertive" : "polite";
     const next = `${politeness}\n${spoken(o)}`;
@@ -459,15 +460,20 @@ export function toast(options: ToastOptions): ToastHandle {
       }
       // A working toast's progress is on screen to read on request: a count
       // said at each update talks over the page.
+      const working = shown.busy === true;
       const progress =
-        shown.busy === true &&
-        next.busy === true &&
-        (next.kind !== "danger" || shown.kind === "danger");
+        working && next.busy === true && (next.kind !== "danger" || shown.kind === "danger");
       shown = next;
       render(next);
-      if (!progress) {
-        say(next);
+      if (progress) {
+        return;
       }
+      // An outcome or a turn to danger is said even in words already heard:
+      // hearing it is what tells the person the work ended or failed.
+      if (working) {
+        said = "";
+      }
+      say(next);
     },
   };
 }
