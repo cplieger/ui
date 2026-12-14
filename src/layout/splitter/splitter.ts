@@ -120,15 +120,12 @@ function check(handle: HTMLElement, o: SplitterOptions): Window {
 }
 
 /**
- * Wires `handle`, which the app puts between the two panes with
- * `aria-label` or `aria-labelledby` and `aria-controls` naming the primary
- * pane: it becomes a focusable `role="separator"` carrying the primary
- * pane's size and range. `data-cp-dragging` marks it from a drag's start,
- * past 8px of travel, to its release or cancel, and `data-cp-collapsing`
- * names the pane a release would close. It stores no size and sizes no
- * pane: the host does both in `onMove` and `onCommit`. Throws a `TypeError`
- * before any write on markup or options it cannot use; a second call on the
- * same handle replaces the first.
+ * Makes `handle`, labelled and with `aria-controls` naming the primary pane, a
+ * focusable `role="separator"` carrying that pane's size and range.
+ * `data-cp-dragging` marks a drag from 8px of travel to release or cancel;
+ * `data-cp-collapsing` names the pane a release would close. The host sizes
+ * and stores the pane in `onMove` and `onCommit`. Throws a `TypeError` before
+ * any write on unusable markup or options; a second call replaces the first.
  */
 export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): Splitter {
   const win = check(handle, options);
