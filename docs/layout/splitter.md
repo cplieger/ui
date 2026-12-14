@@ -14,7 +14,7 @@ The handle between two panes the person sizes, such as a sidebar beside the work
 </div>
 ```
 
-The handle sits between the two panes, a `role="separator"` so the page reads it as one before the script runs. Its `aria-label`, or an `aria-labelledby`, names the primary pane, the one whose size it reports, and `aria-controls` names that pane's `id`. The module writes the role too, with `aria-orientation`, `tabindex="0"`, `aria-valuenow`, `aria-valuemin` and `aria-valuemax`, the primary pane's size and range in whole px, and `aria-valuetext` when `valueText` is given.
+The handle sits between the two panes, a `role="separator"` so the page reads it as one before the script runs. Its `aria-label`, or an `aria-labelledby`, names the primary pane, the one whose size it reports, and `aria-controls` names that pane's `id`. The module writes the role too, with `aria-orientation`, `tabindex="0"`, `aria-valuenow`, `aria-valuemin` and `aria-valuemax`, the primary pane's size and range in whole px, and `aria-valuetext` when `valueText` is given. The range starts at 0 when `collapse` is set, since a closed pane is 0 across, and widens to take in a size past a limit, so the value never falls outside it.
 
 `.cp-splitter` draws the handle, on a flex or grid row or column of the app's own:
 

@@ -167,6 +167,12 @@ function key(
   return ev;
 }
 
+/** aria-valuemin, aria-valuenow and aria-valuemax, in that order. */
+const range = (s: Split): number[] =>
+  ["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((name) =>
+    Number(s.handle.getAttribute(name)),
+  );
+
 const tap = (el: Element, name: string): void => {
   key(el, "keydown", name);
   key(el, "keyup", name);
@@ -269,6 +275,27 @@ describe("enhanceSplitter: markup", () => {
     s.size = 500;
     splitter.refresh();
     expect(s.handle.hasAttribute("aria-valuenow")).toBe(false);
+  });
+
+  it("widens the range it writes to take in a size the host set past a limit", () => {
+    const s = split();
+    const splitter = enhanceSplitter(s.handle, s.options());
+    s.size = 650;
+    splitter.refresh();
+    expect(range(s)).toEqual([200, 650, 650]);
+    s.size = 150;
+    splitter.refresh();
+    expect(range(s)).toEqual([150, 150, 600]);
+  });
+
+  it("starts a closable pane's range at 0 and widens it over a drag past the maximum", async () => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options({ collapse: { grace: 50, onCollapse: () => false } }));
+    expect(range(s)).toEqual([0, 300, 600]);
+    const at = await hold(s, [370]);
+    expect(range(s)).toEqual([0, 670, 670]);
+    pointer(document.body, "pointerup", at);
+    expect(range(s)).toEqual([0, 300, 600]);
   });
 
   it("writes the reported size to aria-valuenow as it moves", async () => {
@@ -588,7 +615,7 @@ describe("enhanceSplitter: collapse", () => {
     tap(s.handle, "Enter");
     expect(onCollapse).toHaveBeenCalledOnce();
     splitter.refresh();
-    expect(s.handle.getAttribute("aria-valuenow")).toBe("0");
+    expect(range(s)).toEqual([0, 0, 600]);
     tap(s.handle, "Enter");
     expect(onCollapse).toHaveBeenCalledOnce();
     expect(s.moves).toEqual([300]);

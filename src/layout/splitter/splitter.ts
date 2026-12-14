@@ -147,10 +147,13 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   // The size from before a close this element made, for Enter to restore.
   let restore: number | null = null;
 
+  // A closable pane's range reaches 0, and a size past a limit widens it, so
+  // aria-valuenow never falls outside the range a screen reader announces.
   const write = (n: number, lim: Limits): void => {
+    const floor = collapse === undefined ? lim.min : Math.min(lim.min, 0);
     handle.setAttribute("aria-valuenow", String(Math.round(n)));
-    handle.setAttribute("aria-valuemin", String(Math.round(lim.min)));
-    handle.setAttribute("aria-valuemax", String(Math.round(lim.max)));
+    handle.setAttribute("aria-valuemin", String(Math.round(Math.min(floor, n))));
+    handle.setAttribute("aria-valuemax", String(Math.round(Math.max(lim.max, n))));
     if (valueText !== undefined) {
       handle.setAttribute("aria-valuetext", valueText(n));
     }
