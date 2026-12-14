@@ -1,5 +1,17 @@
 /* Roles. App CSS reads these; component classes read a tone's or a family's steps. */
+
+/* The surface under an element, for what draws on it: a chart's halos, a
+ * meter's tick ring, a sticky foot. Every rule that paints a surface token
+ * sets it to the same token (draw.test.ts holds it). Untyped, so its
+ * light-dark() resolves where it is read, in that element's colour scheme. */
+@property --cp-surface {
+  syntax: "*";
+  inherits: true;
+  initial-value: transparent;
+}
+
 :root {
+  --cp-surface: var(--cp-surface-page);
   --cp-surface-page: light-dark(var(--cp-neutral-2), var(--cp-neutral-1));
   --cp-surface-raised: light-dark(var(--cp-neutral-1), var(--cp-neutral-2));
   --cp-surface-sunken: light-dark(

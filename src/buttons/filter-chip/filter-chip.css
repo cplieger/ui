@@ -3,7 +3,7 @@
  * so the state is never the colour alone. As an <a> it is the same pill
  * leading to a related page. */
 .cp-filter-chip {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   display: inline-flex;
   align-items: center;

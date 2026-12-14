@@ -72,7 +72,7 @@
   }
 
   .cp-header > .cp-nav {
-    --cp-chart-surface: var(--cp-surface-raised);
+    --cp-surface: var(--cp-surface-raised);
 
     position: fixed;
     inset: auto 0 0;

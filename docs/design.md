@@ -153,7 +153,7 @@ A press is drawn from `:active` and from the `data-cp-pressed` that [press](core
 
 - Radii are 4px for controls and chips, 6px for surfaces and 8px for overlays. A child inside a padded parent takes the parent's radius minus the padding, so nested corners stay concentric.
 - A bar that measures in a line, a meter, a progress bar, a step track's steps, a ranked bar or a loading row's bar, is one drawing: 8px tall (`--cp-bar-h`) with 2px corners (`--cp-radius-bar`) on the neutral fill, its value square inside it. The share bar, which a pointer reads part by part, keeps a figure's 24px with the same corners and fill.
-- An in-flow surface separates from its neighbour by a fill step or one line, never both. Panels are outlined, and nested cards do not exist.
+- An in-flow surface separates from its neighbour by a fill step or one line, never both. Panels, figure tiles, accordions, a list-detail's detail, boxed lists and scroll regions are outlined with no fill, one rule in `panel.css`, and nested cards do not exist.
 - A shadow, tinted by the neutral hue, marks an overlay a gesture opened, such as a menu, a dialog or a toast, and nothing else.
 - No surface, row or notice carries a coloured leading edge. A state is a tinted fill, a glyph and a word.
 

@@ -4,7 +4,7 @@
  * header, a body that scrolls and a footer of buttons, inside a <form>, or
  * a div[data-part="frame"] when it submits nothing. */
 .cp-dialog {
-  --cp-chart-surface: var(--cp-surface-overlay);
+  --cp-surface: var(--cp-surface-overlay);
 
   overflow: hidden;
   inline-size: min(32rem, calc(100vw - 2rem));

@@ -1179,6 +1179,47 @@ describe("css/system.css", () => {
     expect(decls.has(".cp-track > li { --cp-track-way")).toBe(false);
   });
 
+  it("outlines every in-flow surface in panel.css's one rule, with no fill", async () => {
+    const css = await readFile(CSS, "utf8");
+    const SURFACES = [
+      ".cp-panel",
+      ".cp-figure",
+      ".cp-accordion",
+      ".cp-list-detail > .cp-detail",
+      ".cp-table-scroll",
+      ".cp-list-scroll",
+      ".cp-list",
+    ];
+    const drawn: string[][] = [];
+    const own: string[] = [];
+    postcss.parse(css).walkRules((rule) => {
+      if (rule.parent?.type !== "root") {
+        return;
+      }
+      const props = rule.nodes.flatMap((n) => (n.type === "decl" ? [n.prop] : []));
+      if (props.includes("border") && props.includes("border-radius")) {
+        if (rule.selectors.some((s) => SURFACES.includes(s))) {
+          drawn.push(rule.selectors);
+        }
+      }
+      for (const s of rule.selectors.filter((x) => SURFACES.includes(x))) {
+        // A button figure clears the browser's button fill with `none`.
+        rule.walkDecls(/^(?:border(?:-radius)?|background)$/, (d) => {
+          if (d.parent === rule && d.value !== "none") {
+            own.push(`${s} { ${d.prop} }`);
+          }
+        });
+      }
+    });
+    expect(drawn).toEqual([SURFACES]);
+    // The one rule's own two declarations, and nothing else on a bare surface.
+    expect(own.sort()).toEqual(
+      SURFACES.flatMap((s) => [`${s} { border }`, `${s} { border-radius }`]).sort(),
+    );
+    expect(css).not.toContain("--cp-chart-surface");
+    expect(css.match(/@property --cp-surface \{/g)).toHaveLength(1);
+  });
+
   it("presses every control in one scale rule and draws one wash from the control's own ink", async () => {
     const css = await readFile(CSS, "utf8");
     const scales: string[] = [];

@@ -955,11 +955,11 @@ describe("the legend row", () => {
 
 describe("surfaces", () => {
   // Each library surface a chart can sit in, built as an app writes it, with
-  // the surface token it paints.
+  // the surface token under the chart: an in-flow surface paints none.
   const holders: [string, string, () => HTMLElement][] = [
     [
       "a list-detail's detail",
-      "surface-raised",
+      "surface-page",
       () => {
         const parent = place(700);
         parent.className = "cp-list-detail";
@@ -971,7 +971,7 @@ describe("surfaces", () => {
     ],
     [
       "a gate's panel",
-      "surface-raised",
+      "surface-page",
       () => {
         const gate = place(700);
         gate.className = "cp-gate";
@@ -1012,7 +1012,7 @@ describe("surfaces", () => {
     ]),
     [
       "a card list's row in a list-detail's detail",
-      "surface-page",
+      "surface-raised",
       () => {
         const parent = place(700);
         parent.className = "cp-list-detail";
@@ -1033,7 +1033,7 @@ describe("surfaces", () => {
     ],
     [
       "an accordion's section",
-      "surface-raised",
+      "surface-page",
       () => {
         const accordion = place(700);
         accordion.className = "cp-accordion";
@@ -1046,7 +1046,7 @@ describe("surfaces", () => {
     ],
     [
       "a figure tile",
-      "surface-raised",
+      "surface-page",
       () => {
         const tile = place(700);
         tile.className = "cp-figure";
@@ -1080,7 +1080,7 @@ describe("surfaces", () => {
 
   // A scatter's outlines paint the surface at every width, where a note's
   // halo becomes a marker under 30rem.
-  it.each(holders)("outlines a scatter's dots in the fill of %s", (_, surface, holder) => {
+  it.each(holders)("outlines a scatter's dots in the surface under %s", (_, surface, holder) => {
     const d = draw(
       {
         x: { label: "Seeders" },
@@ -1123,11 +1123,11 @@ describe("surfaces", () => {
     // A pseudo-element holds no element, so no chart can sit on it.
     const wrong = painted
       .filter((r) => !/::[\w-]+$/u.test(r.selectorText))
-      .filter((r) => r.style.getPropertyValue("--cp-chart-surface").trim() !== surfaceOf(r.style))
+      .filter((r) => r.style.getPropertyValue("--cp-surface").trim() !== surfaceOf(r.style))
       .map((r) => r.selectorText);
     expect(wrong).toEqual([]);
     const stray = rules
-      .filter((r) => r.style.getPropertyValue("--cp-chart-surface") !== "")
+      .filter((r) => r.style.getPropertyValue("--cp-surface") !== "")
       .filter((r) => r.selectorText !== ":root" && surfaceOf(r.style) === undefined)
       .map((r) => r.selectorText);
     expect(stray).toEqual([]);
@@ -1165,12 +1165,10 @@ describe("surfaces", () => {
         ],
       });
       const page = draw(stacked);
-      const parent = place(700);
-      parent.className = "cp-list-detail";
-      const detail = document.createElement("div");
-      detail.className = "cp-detail";
-      parent.append(detail);
-      const raised = draw(stepLine, 700, detail);
+      const region = place(700);
+      region.style.setProperty("--cp-surface", "var(--cp-surface-raised)");
+      region.style.background = "var(--cp-surface-raised)";
+      const raised = draw(stepLine, 700, region);
       for (const [d, surface] of [
         [page, "--cp-surface-page"],
         [raised, "--cp-surface-raised"],
@@ -2072,10 +2070,7 @@ describe("a scatter plot", () => {
     for (const p of paths) {
       const style = getComputedStyle(p);
       expect(style.fill).toBe(token(p, `var(--cp-series-${p.dataset["series"] ?? ""})`));
-      expect([style.stroke, style.strokeWidth]).toEqual([
-        token(p, "var(--cp-chart-surface)"),
-        "1px",
-      ]);
+      expect([style.stroke, style.strokeWidth]).toEqual([token(p, "var(--cp-surface)"), "1px"]);
       expect([style.opacity, style.fillOpacity]).toEqual(["1", "1"]);
       // Every dot draws whole inside the plot.
       const box = p.getBBox({ stroke: true });
@@ -2210,10 +2205,7 @@ describe("a bubble chart", () => {
     for (const p of paths) {
       const style = getComputedStyle(p);
       expect(style.fill).toBe(token(p, `var(--cp-series-${p.dataset["series"] ?? ""})`));
-      expect([style.stroke, style.strokeWidth]).toEqual([
-        token(p, "var(--cp-chart-surface)"),
-        "1px",
-      ]);
+      expect([style.stroke, style.strokeWidth]).toEqual([token(p, "var(--cp-surface)"), "1px"]);
     }
     // At Laos's centre, inside Germany too, the page and the pointer both find Laos.
     const svg = d.svg.getBoundingClientRect();

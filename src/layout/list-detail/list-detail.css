@@ -55,12 +55,7 @@
 }
 
 .cp-list-detail > .cp-detail {
-  --cp-chart-surface: var(--cp-surface-raised);
-
   padding: var(--cp-space-4);
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-surface);
-  background: var(--cp-surface-raised);
   animation: cp-detail-in var(--cp-dur-medium) var(--cp-ease-out);
 }
 

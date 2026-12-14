@@ -7,7 +7,7 @@
 }
 
 .cp-pill {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   position: absolute;
   inset-block-start: 0;

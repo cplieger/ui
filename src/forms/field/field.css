@@ -23,7 +23,7 @@
 }
 
 .cp-input {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   min-block-size: var(--cp-control-h);
   padding-inline: var(--cp-space-3);
@@ -54,7 +54,7 @@ input.cp-input:is([type^="date"], [type="time"]) {
  * border would take the parts below the control height, short of a
  * finger's target, and a part's fill would cover an inset shadow. */
 :is(.cp-affix, .cp-tokens, .cp-stepper) {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   position: relative;
   border-radius: var(--cp-radius-control);

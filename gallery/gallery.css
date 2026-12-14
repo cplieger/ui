@@ -574,7 +574,7 @@ html:has(.g-header) {
 
 /* A card is a raised surface, which forced colours paint behind a plot. */
 .card {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 }
 
 .cp-cluster > .f-box {

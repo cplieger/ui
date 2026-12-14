@@ -120,7 +120,7 @@
   inline-size: 2px;
   block-size: calc(var(--cp-bar-h) + var(--cp-space-1));
   background: var(--cp-ink-muted);
-  box-shadow: 0 0 0 1px var(--cp-chart-surface);
+  box-shadow: 0 0 0 1px var(--cp-surface);
 }
 
 .cp-meter > [data-part="words"] {

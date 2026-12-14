@@ -1,6 +1,6 @@
 /* Element defaults, inside .cp only. */
 :where(.cp) {
-  --cp-chart-surface: var(--cp-surface-page);
+  --cp-surface: var(--cp-surface-page);
 
   background: var(--cp-surface-page);
   color: var(--cp-ink);
@@ -150,7 +150,7 @@
 }
 
 :where(.cp) :where(pre) {
-  --cp-chart-surface: var(--cp-surface-sunken);
+  --cp-surface: var(--cp-surface-sunken);
 
   margin: 0;
   padding: var(--cp-space-3) var(--cp-space-4);

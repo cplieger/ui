@@ -8,8 +8,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-surface);
   overflow: hidden;
 }
 
@@ -212,23 +210,23 @@
 /* A card's fill: the list's part is in :where(), so a row's hover, press
  * and selected fills still win. */
 :where(.cp-list[data-surface="card"] > li) > .cp-list-row {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   border-radius: var(--cp-radius-surface);
   background: var(--cp-surface-raised);
 }
 
 :where(.cp-list[data-surface="card"] > li) > .cp-list-row[data-own] {
-  --cp-chart-surface: var(--cp-accent-wash);
+  --cp-surface: var(--cp-accent-wash);
 
   background: var(--cp-accent-wash);
 }
 
-/* On a raised surface, such as a detail pane, the raised fill would vanish,
- * so a card takes the page's step the other way. */
-@container style(--cp-chart-surface: var(--cp-surface-raised)) {
+/* On a raised surface, such as an app's own raised region, the raised fill
+ * would vanish, so a card takes the page's step the other way. */
+@container style(--cp-surface: var(--cp-surface-raised)) {
   :where(.cp-list[data-surface="card"] > li) > .cp-list-row {
-    --cp-chart-surface: var(--cp-surface-page);
+    --cp-surface: var(--cp-surface-page);
 
     background: var(--cp-surface-page);
   }
@@ -1581,7 +1579,7 @@
     /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
     .cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
       .cp-button:not([data-variant], [data-cp-state]) {
-      --cp-chart-surface: var(--cp-surface-raised);
+      --cp-surface: var(--cp-surface-raised);
 
       background: var(--cp-surface-raised);
     }

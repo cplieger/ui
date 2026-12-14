@@ -927,7 +927,7 @@ describe("css/system.css figure", () => {
     expect(getComputedStyle(open, "::after").rotate).toBe("180deg");
     expect(getComputedStyle(open).backgroundColor).toBe(ink("--cp-selected"));
     expect(getComputedStyle(open).borderColor).toBe(ink("--cp-border-strong"));
-    expect(getComputedStyle(shut).backgroundColor).toBe(ink("--cp-surface-raised"));
+    expect(getComputedStyle(shut).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   });
 
   it.skipIf(!emulates)("turns an open figure's chevron at once under reduced motion", async () => {
@@ -1168,14 +1168,82 @@ describe("css/system.css list as a grid of tiles", () => {
   );
 });
 
+describe("css/system.css in-flow surfaces", () => {
+  const paint = (token: string) => {
+    const probe = host("");
+    probe.style.color = `var(${token})`;
+    return getComputedStyle(probe).color;
+  };
+  const PROBE = '<span data-probe style="background: var(--cp-surface)">x</span>';
+  const SURFACES = [
+    ["a panel", `<div class="cp-panel">${PROBE}</div>`],
+    ["a figure", `<div class="cp-figure"><span data-part="label">Seeders</span>${PROBE}</div>`],
+    [
+      "a figure button",
+      `<button class="cp-figure" type="button"><span data-part="label">Seeders</span>${PROBE}</button>`,
+    ],
+    [
+      "an accordion",
+      `<div class="cp-accordion"><details open><summary>Phases</summary>${PROBE}</details></div>`,
+    ],
+    [
+      "a detail pane",
+      `<div class="cp-list-detail"><ul><li>a</li></ul><section class="cp-detail">${PROBE}</section></div>`,
+    ],
+    ["a gate's panel", `<main class="cp-gate"><div class="cp-panel">${PROBE}</div></main>`],
+    [
+      "a table's scroll region",
+      `<div class="cp-table-scroll"><table class="cp-table"><tr><td>${PROBE}</td></tr></table></div>`,
+    ],
+    [
+      "a list's scroll region",
+      `<div class="cp-list-scroll"><ul class="cp-list" data-surface="plain"><li>${PROBE}</li></ul></div>`,
+    ],
+    ["a boxed list", `<ul class="cp-list"><li>${PROBE}</li></ul>`],
+  ] as const;
+  const BOX: Record<string, string> = {
+    "a detail pane": ".cp-detail",
+    "a gate's panel": ".cp-panel",
+    "a table's scroll region": ".cp-table-scroll",
+    "a list's scroll region": ".cp-list-scroll",
+  };
+
+  it.each(
+    (["light", "dark"] as const).flatMap((t) =>
+      (["--cp-surface-page", "--cp-surface-raised"] as const).flatMap((under) =>
+        SURFACES.map(([name, markup]) => [name, t, under, markup] as const),
+      ),
+    ),
+  )(
+    "outlines %s with one line and no fill, on the surface it sits on (%s, %s)",
+    (name, t, under, markup) => {
+      theme(t);
+      const el = build(
+        `<div style="--cp-surface: var(${under}); background: var(${under})">${markup}</div>`,
+      );
+      const box = el.querySelector(BOX[name] ?? "[class]:not([data-probe]) ") as Element;
+      const cs = getComputedStyle(box);
+      expect([cs.borderTopStyle, cs.borderTopWidth, cs.borderTopColor]).toEqual([
+        "solid",
+        "1px",
+        paint("--cp-line"),
+      ]);
+      expect(cs.borderTopLeftRadius).toBe("6px");
+      expect(cs.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+      const probe = el.querySelector("[data-probe]") as Element;
+      expect(getComputedStyle(probe).backgroundColor).toBe(paint(under));
+    },
+  );
+});
+
 describe("css/system.css list surfaces", () => {
   const paint = (token: string) => {
     const probe = host("");
     probe.style.color = `var(${token})`;
     return getComputedStyle(probe).color;
   };
-  // A span that paints whatever --cp-chart-surface its row hands a chart.
-  const SURFACE = '<span data-probe style="background: var(--cp-chart-surface)"></span>';
+  // A span that paints whatever --cp-surface its row hands a chart.
+  const SURFACE = '<span data-probe style="background: var(--cp-surface)"></span>';
   const row = (attrs = "") =>
     `<li><div class="cp-list-row"${attrs}><span class="cp-cell-stack"><span>Frieren</span><small>Checked <a href="#l">4 minutes ago</a></small></span>${SURFACE}</div></li>`;
   const probe = (el: Element) =>
@@ -1186,7 +1254,7 @@ describe("css/system.css list surfaces", () => {
     (t) => {
       theme(t);
       const el = build(
-        `<div style="--cp-chart-surface: var(--cp-surface-sunken); background: var(--cp-surface-sunken)"><ul class="cp-list">${row()}</ul></div>`,
+        `<div style="--cp-surface: var(--cp-surface-sunken); background: var(--cp-surface-sunken)"><ul class="cp-list">${row()}</ul></div>`,
       );
       const list = getComputedStyle(el.querySelector(".cp-list") as Element);
       expect(list.backgroundColor).toBe("rgba(0, 0, 0, 0)");
@@ -1247,19 +1315,16 @@ describe("css/system.css list surfaces", () => {
   );
 
   it.each(["light", "dark"] as const)(
-    "draws a card on a raised surface, such as a detail pane, a step the other way, on the page's fill (%s)",
+    "draws a card on a raised surface, such as an app's own raised region, a step the other way, on the page's fill (%s)",
     (t) => {
       theme(t);
       const el = build(
-        `<div class="cp-list-detail"><ul><li>a</li></ul><section class="cp-detail"><ol class="cp-list" data-surface="card">${row()}${row(" data-own")}</ol></section></div>`,
+        `<section style="--cp-surface: var(--cp-surface-raised); background: var(--cp-surface-raised)"><ol class="cp-list" data-surface="card">${row()}${row(" data-own")}</ol></section>`,
       );
       const [one, own] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
         HTMLElement,
         HTMLElement,
       ];
-      expect(getComputedStyle(el.querySelector(".cp-detail") as Element).backgroundColor).toBe(
-        paint("--cp-surface-raised"),
-      );
       expect(getComputedStyle(one).backgroundColor).toBe(paint("--cp-surface-page"));
       expect(probe(one)).toBe(paint("--cp-surface-page"));
       expect(getComputedStyle(own).backgroundColor).toBe(paint("--cp-accent-wash"));
@@ -1437,7 +1502,7 @@ describe("css/system.css meter", () => {
       for (const surface of ["--cp-surface-page", "--cp-surface-raised"]) {
         const el = meter('<meter max="100" low="80" high="90" value="95"></meter>');
         theme(t);
-        el.style.setProperty("--cp-chart-surface", `var(${surface})`);
+        el.style.setProperty("--cp-surface", `var(${surface})`);
         const ring = token(surface);
         for (const mark of el.querySelectorAll('[data-part="marks"] > span')) {
           const tick = getComputedStyle(mark, "::before");
@@ -2960,7 +3025,7 @@ describe("css/system.css", () => {
     ];
     const summary = open.querySelector("summary") as HTMLElement;
     const body = open.querySelector("div") as HTMLElement;
-    expect(getComputedStyle(box).backgroundColor).toBe(colourOf("var(--cp-surface-raised)"));
+    expect(getComputedStyle(box).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     expect(getComputedStyle(box).borderTopWidth).toBe("1px");
     expect(getComputedStyle(open).borderTopWidth).toBe("0px");
     expect([closing, shut].map((d) => getComputedStyle(d).borderTopWidth)).toEqual(["1px", "1px"]);

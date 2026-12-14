@@ -76,7 +76,7 @@
 }
 
 .cp-status {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   grid-area: status;
   display: flex;

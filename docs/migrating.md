@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Every in-flow surface is one line, and `--cp-chart-surface` is `--cp-surface`
+
+- **Before and now.** A panel, a boxed list and a scroll region were a line with no fill, while a figure tile, an accordion, a list-detail's detail pane and a gate's panel drew the line on a raised fill. Now every in-flow surface is the line alone, so the four show the surface they sit on, and a chart in one takes that surface. The property that names the surface under an element, `--cp-chart-surface`, is `--cp-surface`, and every library rule that paints a surface still sets it.
+- **Why.** An in-flow surface separates from its neighbour by a fill step or one line, never both ([Shape and depth](design.md#shape-and-depth)), so a figure tile beside a panel read as a raised card beside a flat one. The property names the surface under anything drawn on it, a meter's tick and a sticky foot as well as a chart, so it lost its chart prefix.
+- **Search for.** `--cp-chart-surface` in app CSS, TypeScript, JavaScript, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and tests; app CSS or tests that read a `.cp-figure`, `.cp-accordion`, `.cp-detail` or `.cp-gate > .cp-panel` as the raised fill.
+- **Write instead.** `--cp-surface: var(--cp-surface-raised)` beside `background: var(--cp-surface-raised)` on a container of the app's own that paints a surface.
+- **Left alone.** A `--cp-chart-surface` write sets nothing the library reads, so a chart in that container draws its halos and outlines in the surface around it.
+- **Apps affected.** None known; no app reads or writes `--cp-chart-surface`. Every app with a figure tile, an accordion or a list-detail, by look only.
+- **Check.** The data page's figure tiles sit on the page's colour inside their line, as the panel beside them does.
+- **Page templates.** None changed.
+
 ## Every measuring bar is one drawing, and a step track's current step holds a `<progress>`
 
 - **Before and now.** The bars stood at two heights, two corners and two track colours: a meter and ranked bars 8px with 2px corners, a progress bar 8px and a bare `<progress>` and a step track 6px, all three round, a progress bar on its tone's 4th step, and a step track's current step a gradient to `--cp-track-at`, a percentage the app wrote through the CSSOM, with the percentage in its hidden words. Now every measuring bar is 8px (`--cp-bar-h`) with 2px corners (`--cp-radius-bar`) on the neutral fill, its value square inside it, and the share bar keeps its 24px with the same corners. A step track's current step holds a native `<progress max value aria-label>` before its name, which draws its bar. On the steps and the track alike, the current step says its state by `aria-current="step"` alone and a step to come says ", to come"; the steps' " (current step)" words are gone.

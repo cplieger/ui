@@ -221,7 +221,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 .cp-table tbody tr:has(:focus-visible) .cp-button:not([data-variant], [data-cp-state]) {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   background: var(--cp-surface-raised);
 }
@@ -311,7 +311,7 @@ th[aria-sort="descending"] > .cp-sort::after {
  * and a held list's offer line: one drawing. */
 .cp-batchbar,
 .cp-list-pending {
-  --cp-chart-surface: var(--cp-accent-wash);
+  --cp-surface: var(--cp-accent-wash);
 
   display: flex;
   flex-wrap: wrap;
@@ -493,7 +493,7 @@ th[aria-sort="descending"] > .cp-sort::after {
     .cp-table
       tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
       .cp-button:not([data-variant], [data-cp-state]) {
-      --cp-chart-surface: var(--cp-surface-raised);
+      --cp-surface: var(--cp-surface-raised);
 
       background: var(--cp-surface-raised);
     }

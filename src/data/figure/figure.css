@@ -2,17 +2,13 @@
  * optional sparkline beside it, on a tile. The same tile as a button or a
  * link opens what is behind the number. */
 .cp-figure {
-  --cp-chart-surface: var(--cp-surface-raised);
-
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--cp-space-1) var(--cp-space-3);
   align-content: start;
   align-items: center;
   padding: var(--cp-space-4);
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-surface);
-  background: var(--cp-surface-raised);
+  background: none;
   color: var(--cp-ink);
   font: inherit;
   text-align: start;

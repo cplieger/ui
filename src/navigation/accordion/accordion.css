@@ -1,20 +1,15 @@
-/* An accordion: native <details> in one raised box, divided by lines, the
+/* An accordion: native <details> in one outlined box, divided by lines, the
  * boxed form of the disclosure look, whose chevron disclosure.css draws. A
  * section with its own menu is a .cp-accordion-section holding the details
  * and the menu's button, which sits beside the summary and not in it, so
  * pressing it never opens or shuts the section. */
 .cp-accordion {
-  --cp-chart-surface: var(--cp-surface-raised);
-
   display: grid;
 
   /* Held to its column: anywhere lets a summary's flex item shrink below
    * its longest word, which break-word does not, and the zero track keeps
    * a body with a fixed min-content (a code block) from widening the box. */
   grid-template-columns: minmax(0, 1fr);
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-surface);
-  background: var(--cp-surface-raised);
   overflow-wrap: anywhere;
 }
 

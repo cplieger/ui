@@ -2308,7 +2308,19 @@
 /* colour:end */
 
 /* Roles. App CSS reads these; component classes read a tone's or a family's steps. */
+
+/* The surface under an element, for what draws on it: a chart's halos, a
+ * meter's tick ring, a sticky foot. Every rule that paints a surface token
+ * sets it to the same token (draw.test.ts holds it). Untyped, so its
+ * light-dark() resolves where it is read, in that element's colour scheme. */
+@property --cp-surface {
+  syntax: "*";
+  inherits: true;
+  initial-value: transparent;
+}
+
 :root {
+  --cp-surface: var(--cp-surface-page);
   --cp-surface-page: light-dark(var(--cp-neutral-2), var(--cp-neutral-1));
   --cp-surface-raised: light-dark(var(--cp-neutral-1), var(--cp-neutral-2));
   --cp-surface-sunken: light-dark(
@@ -2714,7 +2726,7 @@
 
 /* Element defaults, inside .cp only. */
 :where(.cp) {
-  --cp-chart-surface: var(--cp-surface-page);
+  --cp-surface: var(--cp-surface-page);
 
   background: var(--cp-surface-page);
   color: var(--cp-ink);
@@ -2864,7 +2876,7 @@
 }
 
 :where(.cp) :where(pre) {
-  --cp-chart-surface: var(--cp-surface-sunken);
+  --cp-surface: var(--cp-surface-sunken);
 
   margin: 0;
   padding: var(--cp-space-3) var(--cp-space-4);
@@ -3073,7 +3085,7 @@
 }
 
 .cp-status {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   grid-area: status;
   display: flex;
@@ -3169,11 +3181,8 @@
 }
 
 .cp-gate > .cp-panel {
-  --cp-chart-surface: var(--cp-surface-raised);
-
   justify-self: stretch;
   padding: var(--cp-space-6);
-  background: var(--cp-surface-raised);
 }
 
 .cp-gate > :not(.cp-wordmark, .cp-panel) {
@@ -3434,7 +3443,7 @@
 /* Unsaved changes: a bar that stays in view at the bottom of the form while
  * any change waits, clear of the bottom bar or, with none, the bottom inset. */
 .cp-savebar {
-  --cp-chart-surface: var(--cp-surface-overlay);
+  --cp-surface: var(--cp-surface-overlay);
 
   position: sticky;
   inset-block-end: calc(max(var(--cp-nav-inset, 0px), var(--cp-safe-bottom)) + var(--cp-space-3));
@@ -3769,7 +3778,7 @@ a.cp-wordmark {
   }
 
   .cp-header > .cp-nav {
-    --cp-chart-surface: var(--cp-surface-raised);
+    --cp-surface: var(--cp-surface-raised);
 
     position: fixed;
     inset: auto 0 0;
@@ -3998,7 +4007,7 @@ a.cp-wordmark {
 /* The first stop for Tab on a page: a link to the main region, shown only
  * while it has focus. */
 .cp-skip {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   position: fixed;
   inset-block-start: var(--cp-space-2);
@@ -4259,7 +4268,7 @@ a.cp-wordmark {
 }
 
 .cp-input {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   min-block-size: var(--cp-control-h);
   padding-inline: var(--cp-space-3);
@@ -4290,7 +4299,7 @@ input.cp-input:is([type^="date"], [type="time"]) {
  * border would take the parts below the control height, short of a
  * finger's target, and a part's fill would cover an inset shadow. */
 :is(.cp-affix, .cp-tokens, .cp-stepper) {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   position: relative;
   border-radius: var(--cp-radius-control);
@@ -4393,7 +4402,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within,
  * select panel option's aria-selected. */
 .cp-checkbox {
   --cp-checkbox-size: 1.375rem;
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
   /* 2px in from each side, a whole pixel, so the mask lands on the pixel
    * grid the same way when the box turns. */
   --cp-checkbox-mark: calc(var(--cp-checkbox-size) - 0.25rem);
@@ -4548,7 +4557,7 @@ span.cp-checkbox::after {
  * dot springs in. The arrow keys move the choice, as the platform's do. */
 .cp-radio {
   --cp-radio-size: 1.375rem;
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
   --cp-radio-dot: 0.625rem;
 
   appearance: none;
@@ -4863,7 +4872,7 @@ span.cp-checkbox::after {
 /* Machine text to copy, such as a key shown once: the text in a box with
  * Copy attached as one element, one control tall. */
 .cp-code {
-  --cp-chart-surface: var(--cp-surface-page);
+  --cp-surface: var(--cp-surface-page);
 
   display: flex;
   align-items: stretch;
@@ -5783,7 +5792,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 .cp-table tbody tr:has(:focus-visible) .cp-button:not([data-variant], [data-cp-state]) {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   background: var(--cp-surface-raised);
 }
@@ -5873,7 +5882,7 @@ th[aria-sort="descending"] > .cp-sort::after {
  * and a held list's offer line: one drawing. */
 .cp-batchbar,
 .cp-list-pending {
-  --cp-chart-surface: var(--cp-accent-wash);
+  --cp-surface: var(--cp-accent-wash);
 
   display: flex;
   flex-wrap: wrap;
@@ -6055,7 +6064,7 @@ th[aria-sort="descending"] > .cp-sort::after {
     .cp-table
       tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
       .cp-button:not([data-variant], [data-cp-state]) {
-      --cp-chart-surface: var(--cp-surface-raised);
+      --cp-surface: var(--cp-surface-raised);
 
       background: var(--cp-surface-raised);
     }
@@ -6336,7 +6345,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 .cp-prose :where(code[data-math="block"]) {
-  --cp-chart-surface: var(--cp-surface-sunken);
+  --cp-surface: var(--cp-surface-sunken);
 
   display: block;
   overflow-x: auto;
@@ -6384,8 +6393,6 @@ th[aria-sort="descending"] > .cp-sort::after {
   max-inline-size: 100%;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-surface);
   scrollbar-width: thin;
 }
 
@@ -6415,7 +6422,7 @@ th[aria-sort="descending"] > .cp-sort::after {
  * A fill, not a line, sets it apart; forced colours draw the transparent
  * border. */
 .cp-code[data-variant="block"] {
-  --cp-chart-surface: var(--cp-surface-sunken);
+  --cp-surface: var(--cp-surface-sunken);
 
   display: block;
   block-size: auto;
@@ -6830,21 +6837,9 @@ th[aria-sort="descending"] > .cp-sort::after {
   initial-value: 0;
 }
 
-/* Untyped, so its light-dark() resolves on the plot, in the plot's colour
- * scheme, rather than as a colour where it is set. */
-@property --cp-chart-surface {
-  syntax: "*";
-  inherits: true;
-  initial-value: transparent;
-}
-
-/* The surface a chart sits on: its halos, outlines and marker numbers, and
- * the plot's background under forced colours. Every rule that paints a
- * surface token sets this to the same token (draw.test.ts holds it), so a
- * chart takes the fill of whatever library surface holds it; :root is the
- * page for a chart outside every .cp subtree. */
+/* A chart's halos, outlines and marker numbers, and its plot's background
+ * under forced colours, take --cp-surface (roles.css). */
 :root {
-  --cp-chart-surface: var(--cp-surface-page);
   --cp-chart-rest: 0.35;
 }
 
@@ -7202,7 +7197,7 @@ th[aria-sort="descending"] > .cp-sort::after {
  * names, and their outline of the surface keeps overlapping dots apart. */
 .cp-chart svg [data-part="scatter"] path {
   fill: var(--cp-tone-9);
-  stroke: var(--cp-chart-surface);
+  stroke: var(--cp-surface);
   stroke-width: 1px;
 }
 
@@ -7393,7 +7388,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 .cp-chart svg [data-part="spot"] > path {
   fill: var(--cp-tone-9);
-  stroke: var(--cp-chart-surface);
+  stroke: var(--cp-surface);
   stroke-width: 2px;
   paint-order: stroke;
 }
@@ -7426,7 +7421,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 .cp-chart svg [data-part="area"] text[data-halo] {
-  stroke: var(--cp-chart-surface);
+  stroke: var(--cp-surface);
   stroke-width: 6px;
   stroke-linejoin: round;
   paint-order: stroke;
@@ -7454,7 +7449,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 .cp-chart svg [data-part="area"] text[data-on] {
   fill: contrast-color(
-    color-mix(in srgb, var(--cp-chart-under) var(--cp-chart-kept), var(--cp-chart-surface))
+    color-mix(in srgb, var(--cp-chart-under) var(--cp-chart-kept), var(--cp-surface))
   );
 }
 
@@ -7463,7 +7458,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 .cp-chart svg [data-part="marker"] text {
-  fill: var(--cp-chart-surface);
+  fill: var(--cp-surface);
 }
 
 /* The numbered markers' key, below the plot. */
@@ -7484,7 +7479,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   .cp-chart svg {
     color-scheme: light dark;
     forced-color-adjust: none;
-    background: var(--cp-chart-surface);
+    background: var(--cp-surface);
   }
 }
 
@@ -8248,8 +8243,6 @@ th[aria-sort="descending"] > .cp-sort::after {
   margin: 0;
   padding: 0;
   list-style: none;
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-surface);
   overflow: hidden;
 }
 
@@ -8452,23 +8445,23 @@ th[aria-sort="descending"] > .cp-sort::after {
 /* A card's fill: the list's part is in :where(), so a row's hover, press
  * and selected fills still win. */
 :where(.cp-list[data-surface="card"] > li) > .cp-list-row {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   border-radius: var(--cp-radius-surface);
   background: var(--cp-surface-raised);
 }
 
 :where(.cp-list[data-surface="card"] > li) > .cp-list-row[data-own] {
-  --cp-chart-surface: var(--cp-accent-wash);
+  --cp-surface: var(--cp-accent-wash);
 
   background: var(--cp-accent-wash);
 }
 
-/* On a raised surface, such as a detail pane, the raised fill would vanish,
- * so a card takes the page's step the other way. */
-@container style(--cp-chart-surface: var(--cp-surface-raised)) {
+/* On a raised surface, such as an app's own raised region, the raised fill
+ * would vanish, so a card takes the page's step the other way. */
+@container style(--cp-surface: var(--cp-surface-raised)) {
   :where(.cp-list[data-surface="card"] > li) > .cp-list-row {
-    --cp-chart-surface: var(--cp-surface-page);
+    --cp-surface: var(--cp-surface-page);
 
     background: var(--cp-surface-page);
   }
@@ -9821,7 +9814,7 @@ th[aria-sort="descending"] > .cp-sort::after {
     /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
     .cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
       .cp-button:not([data-variant], [data-cp-state]) {
-      --cp-chart-surface: var(--cp-surface-raised);
+      --cp-surface: var(--cp-surface-raised);
 
       background: var(--cp-surface-raised);
     }
@@ -10118,8 +10111,6 @@ div.cp-list-foot {
   max-block-size: var(--cp-list-h, 100dvh);
   overflow-y: auto;
   overscroll-behavior-block: contain;
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-surface);
   scrollbar-width: thin;
 }
 
@@ -10147,7 +10138,7 @@ div.cp-list-foot {
   z-index: 1;
   margin: 0;
   border-block-start: var(--cp-line-w) solid var(--cp-line);
-  background: var(--cp-chart-surface);
+  background: var(--cp-surface);
 }
 
 /* A grid list's foot is a row of its own, its fill the box's width. */
@@ -10360,7 +10351,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
 /* The item a drag lifted follows the pointer, above the others. */
 .cp-reorder > li[data-cp-lifted] {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   position: relative;
   z-index: 2;
@@ -10625,7 +10616,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
  * or cold tint; it rises off the wash instead, edged with the tone's 3:1
  * step, and its words take the tone's ink. */
 .cp-notice .cp-button:not([data-variant="primary"]) {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   border: var(--cp-line-w) solid var(--cp-tone-8);
   background-color: var(--cp-surface-raised);
@@ -10769,11 +10760,22 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   display: none;
 }
 
-/* Panel: an in-flow surface outlined by one line. A flush panel scrolls a
- * wide table inside itself so the page never scrolls sideways. */
-.cp-panel {
+/* Every in-flow surface is one line and no fill (design.md), so a chart in
+ * one takes the surface around it. */
+.cp-panel,
+.cp-figure,
+.cp-accordion,
+.cp-list-detail > .cp-detail,
+.cp-table-scroll,
+.cp-list-scroll,
+.cp-list {
   border: var(--cp-line-w) solid var(--cp-line);
   border-radius: var(--cp-radius-surface);
+}
+
+/* A flush panel scrolls a wide table inside itself so the page never
+ * scrolls sideways. */
+.cp-panel {
   padding: var(--cp-space-4);
 }
 
@@ -11110,12 +11112,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 }
 
 .cp-list-detail > .cp-detail {
-  --cp-chart-surface: var(--cp-surface-raised);
-
   padding: var(--cp-space-4);
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-surface);
-  background: var(--cp-surface-raised);
   animation: cp-detail-in var(--cp-dur-medium) var(--cp-ease-out);
 }
 
@@ -11240,7 +11237,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 .cp-tab[aria-selected="true"],
 .cp-tabs > a[aria-current="page"],
 .cp-segmented > label:has(:checked) {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   background: var(--cp-surface-raised);
   color: var(--cp-ink);
@@ -11455,23 +11452,18 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   }
 }
 
-/* An accordion: native <details> in one raised box, divided by lines, the
+/* An accordion: native <details> in one outlined box, divided by lines, the
  * boxed form of the disclosure look, whose chevron disclosure.css draws. A
  * section with its own menu is a .cp-accordion-section holding the details
  * and the menu's button, which sits beside the summary and not in it, so
  * pressing it never opens or shuts the section. */
 .cp-accordion {
-  --cp-chart-surface: var(--cp-surface-raised);
-
   display: grid;
 
   /* Held to its column: anywhere lets a summary's flex item shrink below
    * its longest word, which break-word does not, and the zero track keeps
    * a body with a fixed min-content (a code block) from widening the box. */
   grid-template-columns: minmax(0, 1fr);
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-surface);
-  background: var(--cp-surface-raised);
   overflow-wrap: anywhere;
 }
 
@@ -12071,17 +12063,13 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
  * optional sparkline beside it, on a tile. The same tile as a button or a
  * link opens what is behind the number. */
 .cp-figure {
-  --cp-chart-surface: var(--cp-surface-raised);
-
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--cp-space-1) var(--cp-space-3);
   align-content: start;
   align-items: center;
   padding: var(--cp-space-4);
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-surface);
-  background: var(--cp-surface-raised);
+  background: none;
   color: var(--cp-ink);
   font: inherit;
   text-align: start;
@@ -12381,7 +12369,7 @@ button.cp-figure[aria-expanded="true"]::after {
   inline-size: 2px;
   block-size: calc(var(--cp-bar-h) + var(--cp-space-1));
   background: var(--cp-ink-muted);
-  box-shadow: 0 0 0 1px var(--cp-chart-surface);
+  box-shadow: 0 0 0 1px var(--cp-surface);
 }
 
 .cp-meter > [data-part="words"] {
@@ -12988,7 +12976,7 @@ button.cp-figure[aria-expanded="true"]::after {
 
 .cp-toast {
   --cp-toast-tone: var(--cp-accent-9);
-  --cp-chart-surface: var(--cp-surface-overlay);
+  --cp-surface: var(--cp-surface-overlay);
 
   position: relative;
   display: grid;
@@ -13265,7 +13253,7 @@ button.cp-figure[aria-expanded="true"]::after {
  * header, a body that scrolls and a footer of buttons, inside a <form>, or
  * a div[data-part="frame"] when it submits nothing. */
 .cp-dialog {
-  --cp-chart-surface: var(--cp-surface-overlay);
+  --cp-surface: var(--cp-surface-overlay);
 
   overflow: hidden;
   inline-size: min(32rem, calc(100vw - 2rem));
@@ -13722,7 +13710,7 @@ button.cp-figure[aria-expanded="true"]::after {
  * nearest its button, and a native popover closes on Escape and on a press
  * outside by itself. */
 .cp-popover {
-  --cp-chart-surface: var(--cp-surface-overlay);
+  --cp-surface: var(--cp-surface-overlay);
 
   position: fixed;
   inset: auto;
@@ -13942,7 +13930,7 @@ button.cp-figure[aria-expanded="true"]::after {
 /* The foot's link holds the hit size, and the foot's padding gives back what
  * the link grows by, so the foot keeps its height under a mouse. */
 .cp-status-panel > footer {
-  --cp-chart-surface: var(--cp-surface-overlay);
+  --cp-surface: var(--cp-surface-overlay);
 
   position: sticky;
   inset-block-end: 0;
@@ -14973,7 +14961,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
  * so the state is never the colour alone. As an <a> it is the same pill
  * leading to a related page. */
 .cp-filter-chip {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   display: inline-flex;
   align-items: center;
@@ -15211,7 +15199,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 }
 
 .cp-pill {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   position: absolute;
   inset-block-start: 0;
