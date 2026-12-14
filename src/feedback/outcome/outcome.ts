@@ -7,6 +7,8 @@
  * @module
  */
 
+import { parseInstant } from "@cplieger/httpwire";
+
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { date } from "../../core/format/format.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
@@ -179,13 +181,17 @@ const notSentWords = (
 /** Two waits for the same act, such as a next check moving, share it. */
 const identity = (f: OutcomeWait): string => `${f.act}\n${f.by}\n${String(f.since.getTime())}`;
 
-// RFC 3339 as the server writes it, cut to the milliseconds a Date holds:
-// Date.parse of more fraction digits is implementation-defined.
-const INSTANT = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:(\.\d{1,3})\d*)?(Z|[+-]\d\d:\d\d)$/;
-
 const dateAt = (ms: number): Date | undefined => {
   const at = new Date(ms);
   return Number.isNaN(at.getTime()) ? undefined : at;
+};
+
+const sinceOf = (text: string): Date | undefined => {
+  try {
+    return new Date(parseInstant(text));
+  } catch {
+    return undefined;
+  }
 };
 
 /** `reason` read as httpwire's `action_unresolved` refusal, whatever
@@ -199,10 +205,7 @@ function unresolvedOf(reason: unknown): OutcomeUnresolved | undefined {
   }
   const detail = "detail" in reason ? reason.detail : undefined;
   const raw = typeof detail === "object" && detail !== null && "since" in detail && detail.since;
-  const since =
-    typeof raw === "string" && INSTANT.test(raw)
-      ? dateAt(Date.parse(raw.replace(INSTANT, "$1$2$3")))
-      : undefined;
+  const since = typeof raw === "string" ? sinceOf(raw) : undefined;
   const ms = "retryAfterMs" in reason ? reason.retryAfterMs : undefined;
   const boundEnds = typeof ms === "number" && ms >= 0 ? dateAt(Date.now() + ms) : undefined;
   return { reason, ...(since && { since }), ...(boundEnds && { boundEnds }) };

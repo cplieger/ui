@@ -4,6 +4,8 @@
 
 An action whose result is worth keeping in view, such as Download in a table of releases. The button turns busy while the action runs, then its cell holds the result in the success tone: its words, a link to what it made when there is one, and Undo when the app can take the action back. Or it holds the failure above Retry, or alone when it is final. When the app sent the act to another system and has not yet seen it land, the cell holds a waiting line instead until there is evidence, and never reads as unknown. Focus moves with it, so it never drops to the page. The cell keeps one width through every state, so no column beside it moves. The [status guide](../guide/status.md) says when to use it.
 
+The subpath imports `parseInstant` from `@cplieger/httpwire`, an optional peer of ui, so install it beside ui.
+
 The button sits in a `.cp-outcome`, the cell's content in every state:
 
 ```html
@@ -215,7 +217,7 @@ In a batch bar, it holds a bulk action, and the facts name the act on the select
   - `check()` runs `check` while an act on its way is on show, and otherwise does nothing.
 - `OutcomeResult` = `{ words, href?, undo? }`: what the action did, such as "Downloaded · Pinned"; the address that links those words to what it made, without which they are plain text in the success tone; and `undo(signal)`, which takes the action back and adds Undo. Its signal aborts with the module's.
 - `OutcomeWait` = `{ act, by, since, waitingFor, nextCheck?, boundEnds?, overdue? }`: what was pressed, such as "Re-run", who pressed it, such as "you", when, as a `Date`, what the app waits to see, such as "GitHub to show it", when it checks next, when its bound ends, and whether the bound has passed. Two waits with the same act, by and since are the same act. Times are written as the short time today, else with the day.
-- `OutcomeUnresolved` = `{ reason, since?, boundEnds? }`, what `notSent` gets: the refusal, the first press's time from its `detail.since`, an RFC 3339 instant, and when the block ends, now plus its `retryAfterMs`. A value that does not read as a time is left out.
+- `OutcomeUnresolved` = `{ reason, since?, boundEnds? }`, what `notSent` gets: the refusal, the first press's time from its `detail.since`, an RFC 3339 instant read by `@cplieger/httpwire`'s `parseInstant`, and when the block ends, now plus its `retryAfterMs`. A value that does not read as a time, `parseInstant`'s refusals included, is left out.
 
 ## Behaviour
 

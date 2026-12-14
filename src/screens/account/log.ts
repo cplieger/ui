@@ -7,6 +7,8 @@
  * @module
  */
 
+import { parseInstant } from "@cplieger/httpwire";
+
 import { enhancePill } from "../../core/pill/pill.js";
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { glyph } from "../../foundations/icons/glyph.js";
@@ -23,7 +25,7 @@ import type {
   StateResponse,
 } from "./client.js";
 import { deviceName } from "./device.js";
-import { parseInstant, readInstant } from "./instant.js";
+import { readInstant } from "./instant.js";
 import { cell, cellStack, heading, table, time, accountId } from "./dom.js";
 import { notice } from "../../feedback/notice/notice.js";
 import { screenPart, type Part } from "./part.js";

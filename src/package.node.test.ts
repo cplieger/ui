@@ -56,6 +56,7 @@ const CHECK_MS = 120_000;
 
 interface Manifest {
   exports: Record<string, string>;
+  devDependencies?: Record<string, string>;
 }
 
 async function docPages(): Promise<string[]> {
@@ -123,8 +124,9 @@ describe("the published package", () => {
   let manifest: Manifest = { exports: {} };
 
   // The tarball itself, listed by tar: npm's --json shape differs between npm
-  // majors. Then installed as an app installs it, into a project outside the
-  // repo, so nothing resolves through ui's own tree.
+  // majors. Then installed as an app installs it, with the optional peer its
+  // instant readers import, into a project outside the repo, so nothing
+  // resolves through ui's own tree.
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "cp-ui-pack-"));
     await run("npm", ["pack", "--ignore-scripts", "--pack-destination", dir], { cwd: ROOT });
@@ -146,7 +148,15 @@ describe("the published package", () => {
     );
     await run(
       "npm",
-      ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", join(dir, tarball)],
+      [
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        join(dir, tarball),
+        `@cplieger/httpwire@${manifest.devDependencies?.["@cplieger/httpwire"] ?? ""}`,
+      ],
       { cwd: app },
     );
   }, SETUP_MS);
@@ -279,10 +289,12 @@ describe("the published package", () => {
   );
 
   it(
-    "bundles a live toast",
+    "bundles a live toast without the optional httpwire peer",
     async () => {
       const out = await bundle("live-toast.ts", LIVE_TOAST);
       expect(out.errors).toEqual([]);
+      const peer = Object.keys(out.metafile.inputs).filter((p) => p.includes("@cplieger/httpwire"));
+      expect(peer).toEqual([]);
     },
     CHECK_MS,
   );

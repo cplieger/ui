@@ -4,6 +4,8 @@
  * it to, and copied.
  * @module
  */
+import { parseInstant } from "@cplieger/httpwire";
+
 import { localDay, midnight, withinTime } from "../scale/time.js";
 import { ENUM_VALUES } from "./contract/types.gen.js";
 import type {
@@ -932,17 +934,12 @@ const MAX_REASON = 64;
 
 const CODE = /^[a-z0-9_]*$/u;
 
-// Any length of year matches, so a year past 9999 is refused as out of range.
-const INSTANT = /^(\d+)-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(\.\d+)?(?:Z|([+-])(\d\d):(\d\d))$/u;
+// Any length of year matches, so parseInstant refuses a year past 9999 as
+// out of range.
+const INSTANT = /^\d+-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.(\d{1,9}))?(?:Z|[+-]\d\d:\d\d)$/u;
 
 // Go's zero time.Time, 0001-01-01T00:00:00Z, in Unix ms.
 const ZERO_TIME = -62_135_596_800_000;
-
-const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
-const daysIn = (year: number, month: number): number =>
-  (DAYS[month - 1] ?? 0) +
-  (month === 2 && year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 1 : 0);
 
 // An instant as time.Time's JSON writes it, or null before the first whole read.
 function instant(c: Checks, v: unknown, field: string): string | null {
@@ -954,50 +951,22 @@ function instant(c: Checks, v: unknown, field: string): string | null {
   if (m === null) {
     return c.fail(`${field} must be an RFC 3339 instant or null`);
   }
-  const year = m[1] ?? "";
-  const n = (i: number): number => Number(m[i] ?? 0);
-  if (!(
-    year.length === 4 &&
-    n(2) >= 1 &&
-    n(2) <= 12 &&
-    n(3) >= 1 &&
-    n(3) <= daysIn(Number(year), n(2)) &&
-    n(4) <= 23 &&
-    n(5) <= 59 &&
-    n(6) <= 59 &&
-    n(9) <= 23 &&
-    n(10) <= 59
-  )) {
-    c.fail(
+  let ms: number;
+  try {
+    ms = parseInstant(s);
+  } catch {
+    return c.fail(
       `${field} must be an instant RFC 3339 can write: a date and time in a year from 0 to 9999, a zone offset under 24 hours`,
       RangeError,
     );
   }
-  // time.Time keeps nine fraction digits and drops the rest.
-  if (instantMs(s) === ZERO_TIME && !/[1-9]/u.test((m[7] ?? "").slice(1, 10))) {
+  if (ms === ZERO_TIME && !/[1-9]/u.test(m[1] ?? "")) {
     c.fail(
       `${field} must not be the zero time, which chartdata reads as none: send null`,
       RangeError,
     );
   }
   return s;
-}
-
-/** The Unix ms of `s`, an `as_of` readFrame, readRead or readCount passed,
- *  its fraction cut to the millisecond. */
-export function instantMs(s: string): number {
-  const m = INSTANT.exec(s) ?? [];
-  const n = (i: number): number => Number(m[i] ?? 0);
-  // Days since 1970-01-01 of the proleptic Gregorian date, after
-  // https://howardhinnant.github.io/date_algorithms.html#days_from_civil.
-  const year = n(1) - (n(2) <= 2 ? 1 : 0);
-  const era = Math.floor(year / 400);
-  const yoe = year - era * 400;
-  const doy = Math.floor((153 * ((n(2) + 9) % 12) + 2) / 5) + n(3) - 1;
-  const days = era * 146_097 + yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
-  const seconds = (days - 719_468) * 86_400 + n(4) * 3_600 + n(5) * 60 + n(6);
-  const offset = (m[8] === "-" ? -1 : 1) * (n(9) * 3_600 + n(10) * 60);
-  return (seconds - offset) * 1_000 + Number((m[7] ?? ".").slice(1, 4).padEnd(3, "0"));
 }
 
 // Rule read's checks on a frame's read, a Read and a Count alike.
