@@ -780,6 +780,28 @@ describe("a row's primary, copied into its menu while the row hides it", () => {
     expect(heard).toEqual(["Close More for #482", "Close More for #483"]);
   });
 
+  it("hands a shared ⋯ menu to the row a script opens it for with source", async () => {
+    const { a, b, more } = pulls();
+    const heard: string[] = [];
+    const opened: string[] = [];
+    enhanceMenu(more, {
+      signal: life.signal,
+      onOpen: (opener) => opened.push(opener.getAttribute("aria-label") ?? ""),
+      onSelect: (i, opener) =>
+        heard.push(`${i.textContent} ${opener?.getAttribute("aria-label") ?? ""}`),
+    });
+    await userEvent.click(a.more);
+    await userEvent.keyboard("{Escape}");
+    expect(open(more)).toBe(false);
+    more.showPopover({ source: b.more });
+    expect(open(more)).toBe(true);
+    await expect.poll(() => b.more.getAttribute("aria-expanded")).toBe("true");
+    expect(a.more.getAttribute("aria-expanded")).toBe("false");
+    await userEvent.click(more.querySelector("[role=menuitem]:nth-child(2)") as HTMLElement);
+    expect(heard).toEqual(["Close More for #483"]);
+    expect(opened).toEqual(["More for #482", "More for #483"]);
+  });
+
   it("passes the pressed element to a context menu's onSelect, and draws the copy first", async () => {
     const { a, caretMenu, pressed } = pulls();
     narrow(a);

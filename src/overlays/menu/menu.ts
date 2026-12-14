@@ -467,6 +467,17 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
     },
     capture,
   );
+  // A script opening has no press to take its opener on: its source names it.
+  menu.addEventListener(
+    "beforetoggle",
+    (e) => {
+      const b = e.newState === "open" ? openerOf(e.source) : null;
+      if (b !== null && b !== opener) {
+        take(b);
+      }
+    },
+    listen,
+  );
   menu.addEventListener(
     "toggle",
     (e) => {
