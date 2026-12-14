@@ -4,6 +4,41 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Every link a person did not write passes one gate, `@cplieger/ui/link`
+
+### A markdown link with a user name, an embedded control or a backslash renders as text
+
+- **Before and now.** The markdown renderer deleted every C0 control in a destination, a tab or a newline included, read a backslash as a slash, so `\\host` and `https:\\host` linked to `https://host/`, and kept a user name or password, so `https://github.com@evil.example/` linked to evil.example. Now every `href` and `src` goes through `gate` from the new [`@cplieger/ui/link`](content/link.md), with `mailto: true`. Once its surrounding whitespace and C0 controls are trimmed, a destination holding a C0 or C1 control, a bidi control or a backslash anywhere, or a user name or password, is refused: a link's words render as plain text with no `href`, and an image gets no `src`.
+- **Why.** The URL parser deletes a tab or newline and reads a backslash as a slash, so the host the browser opens can differ from the one a reader sees, and a user name before the host reads as that host. The same gate judges a link in markdown and one in code that renders none.
+- **Search for.** Tests and fixtures that expect an `href` for a destination with `\\`, `https:\\`, a tab, a newline, a bidi control or a name and `@` before the host, and an app's own check on a URL before it becomes an `href`, such as a scheme regex, in TypeScript, JavaScript and tests.
+- **Write instead.** A link written with `https://` and forward slashes. For a URL that does not come through markdown, `gate(url)` from `@cplieger/ui/link`, writing its answer's `url.href` into the attribute.
+- **Left alone.** Such a link reads as its words in body text, and a test pinned to its old `href` fails.
+- **Apps affected.** marotte, whose chat answers and document views render through the markdown renderer: such a link in an answer now reads as text. Its tests pin none of these shapes.
+- **Check.** Render `[docs](https://github.com@evil.example/)` and `[docs](\\evil.example)`: both read as plain text with no link.
+- **Page templates.** None.
+
+### `mountUsers`' `invitePath` is judged by the gate
+
+- **Before and now.** `mountUsers` threw a `RangeError` at mount for an `invitePath` that read as no URL, saying "is not a URL", or that led off this page's origin. Now it throws for every path `gate` refuses against this page, which adds a backslash, a control, a bidi control and a `.` or `..` segment, and every refusal says "is not a page of this app". A protocol-relative path such as `//app.example/invite` reads as `https:`, so it throws on a page served over plain HTTP and passes over HTTPS.
+- **Why.** The invite link is a destination like any other, so the one gate judges it.
+- **Search for.** An `invitePath` passed to `mountUsers`, and tests that read "is not a URL", in TypeScript, JavaScript and tests.
+- **Write instead.** A path on this app with no `.` or `..` segment, such as `/invite`.
+- **Left alone.** A path the gate refuses throws at mount, so the users screen does not draw.
+- **Apps affected.** None known: no local clone outside ui passes `invitePath` or mounts the account screens.
+- **Check.** Open Users and issue an invite: its link opens the app's invite page.
+- **Page templates.** None.
+
+### `https_origin` is judged by the gate
+
+- **Before and now.** Over plain HTTP the account screens link "Open the app over HTTPS" to `state()`'s `https_origin` when it is a bare `https:` origin. An origin holding a backslash, a tab or a newline, such as `https:\\tracker.example`, was read through them and linked; now it links nowhere. Two shapes the old check refused now link: `//tracker.example`, which the gate reads as `https:`, and an origin wrapped in Unicode whitespace such as U+00A0, which the gate trims. Both link to `https://tracker.example`.
+- **Why.** A server's answer is a destination like any other, so the one gate judges it.
+- **Search for.** The `https_origin` the app's server is configured with, and tests that set it.
+- **Write instead.** The origin alone, `https://host` or `https://host:port`.
+- **Left alone.** An `https_origin` the gate refuses draws "This app needs HTTPS." with no link.
+- **Apps affected.** None known: no local clone outside ui mounts the account screens.
+- **Check.** Open the sign-in page over plain HTTP: the "over HTTPS" link opens the app's HTTPS address.
+- **Page templates.** None.
+
 ## A popconfirm and a select panel are panel popovers
 
 - **Before and now.** A popconfirm was a `.cp-popover[data-variant="confirm"]` and a select panel a `.cp-popover.cp-select-panel`, each drawing its own box beside a panel's. Now both are a `.cp-popover[data-variant="panel"]`, the one popover of controls, with their class for what they change: `class="cp-popover cp-popconfirm" data-variant="panel"` and `class="cp-popover cp-select-panel" data-variant="panel"`. Their sizes and insets are the same; like every panel, they now scroll inside `min(36rem, 100dvh - 5rem)` once taller than that.

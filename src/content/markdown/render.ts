@@ -15,8 +15,9 @@ import { glyph } from "../../foundations/icons/glyph.js";
 import { detectLanguage } from "../highlight/detect.js";
 import { highlightInto } from "../highlight/dom.js";
 import { languageName, resolveLanguage } from "../highlight/languages.js";
-import { fragmentOnly, gate, payloadShaped, withheld, written } from "./gate.js";
-import type { Gated } from "./gate.js";
+import { gate } from "../link/link.js";
+import type { Gated } from "../link/link.js";
+import { fragmentOnly, payloadShaped, withheld, written } from "./gate.js";
 import { createParser } from "./parser.js";
 import type { AttrName, Kind, Sink } from "./parser.js";
 
@@ -243,7 +244,8 @@ export function domSink(
 ): DomSink {
   const doc = host.ownerDocument;
   const hooks = options.hooks ?? {};
-  const base = options.base === undefined ? null : new URL(options.base);
+  const linkRule =
+    options.base === undefined ? { mailto: true } : { base: new URL(options.base), mailto: true };
   const withhold = options.withhold ?? payloadShaped;
   const loadImages = options.images === "load";
   const shift = checkLevel(options.headingLevel ?? 1) - 1;
@@ -532,7 +534,7 @@ export function domSink(
 
   /** The gate, then `urls`. */
   function admit(raw: string, kind: "href" | "src"): Gated | null {
-    const gated = gate(raw, base);
+    const gated = gate(raw, linkRule);
     return gated === null || options.urls?.(gated.url, raw, kind) === false ? null : gated;
   }
 
@@ -572,7 +574,7 @@ export function domSink(
     const raw = frame.attrs.get("src") ?? "";
     const title = frame.attrs.get("title") ?? "";
     const alt = frame.alt;
-    const gated = gate(raw, base);
+    const gated = gate(raw, linkRule);
     const n = (url: URL | null): ImageNode => ({ url, raw, alt, title });
     if (
       gated !== null &&

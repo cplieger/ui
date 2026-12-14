@@ -1189,6 +1189,9 @@ describe("mountSignIn: over plain HTTP", () => {
     ["a script URL", "javascript:alert(1)"],
     ["a script URL split by a tab", "java\tscript:alert(1)"],
     ["credentials before the host", "https://tracker.example@evil.example"],
+    ["a backslash authority", "https:\\\\tracker.example"],
+    ["a host split by a tab", "https://tracker.\texample"],
+    ["a host followed by a bidi control", "https://tracker.example\u202e"],
     ["plain HTTP", "http://tracker.example"],
     ["a path", "https://tracker.example/path"],
     ["a query", "https://tracker.example/?next=/"],
@@ -1210,6 +1213,18 @@ describe("mountSignIn: over plain HTTP", () => {
     await drawn(panel);
     expect(panel.querySelector<HTMLAnchorElement>(".cp-empty a")?.href).toBe(
       `https://tracker.example:8443${location.pathname}${location.search}`,
+    );
+  });
+
+  it.each([
+    ["with no scheme", "//tracker.example"],
+    ["wrapped in Unicode whitespace", "\u00a0https://tracker.example\u3000"],
+  ])("links an HTTPS address written %s to this page there", async (_, origin) => {
+    const fake = new Fake().answer("state", ok({ ...plain, https_origin: origin }));
+    const { panel } = mount(fake, { app: "Release tracker" });
+    await drawn(panel);
+    expect(panel.querySelector<HTMLAnchorElement>(".cp-empty a")?.href).toBe(
+      `https://tracker.example${location.pathname}${location.search}`,
     );
   });
 

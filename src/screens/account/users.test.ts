@@ -860,6 +860,18 @@ describe("mountUsers", () => {
     expect(fake.named("adminInvite")).toHaveLength(0);
   });
 
+  it.each([
+    ["a backslash", "/in\\vite"],
+    ["a tab", "/in\tvite"],
+    ["a bidi control", "/invite\u202e"],
+    ["a dot segment", "/x/../invite"],
+  ])("refuses an invite path with %s before it reads or issues anything", (_, path) => {
+    const fake = people(ME);
+    expect(() => mount(fake, { invitePath: path })).toThrow(RangeError);
+    expect(fake.named("me")).toHaveLength(0);
+    expect(fake.named("adminInvite")).toHaveLength(0);
+  });
+
   /** Names the invite's account in the open dialog and makes its link. */
   const makeLink = async (): Promise<void> => {
     const d = await dialogOf("Invite someone");
