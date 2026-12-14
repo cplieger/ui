@@ -34,6 +34,7 @@
    * `close`, a tab about to close, whose worker requests are no longer its.
    * @typedef {{ readonly t: "hold", readonly hold: number, readonly tab: number, readonly method: string, readonly path: string, readonly after: number }
    *   | { readonly t: "release", readonly hold: number }
+   *   | { readonly t: "synced", readonly sync: number }
    *   | { readonly t: "expect", readonly tab: number, readonly noShared: boolean }
    *   | { readonly t: "close", readonly tab: number }
    *   | { readonly t: "end" }} Command
@@ -75,9 +76,13 @@
   /** The event streams open upstream, which a session's end waits out. */
   /** @type {Set<number>} */
   const streams = new Set();
-  /** The requests sent upstream whose response head has not arrived. */
+  /** The requests sent upstream whose answer is not yet held or passed on. */
   /** @type {Map<number, { tabs: readonly number[], method: string, path: string }>} */
   const waiting = new Map();
+  /** Each sync sent to the session's side, waiting for its echo. */
+  /** @type {Map<number, () => void>} */
+  const syncs = new Map();
+  let syncCount = 0;
   let next = 0;
   /** Worker requests wait here until every tab of the session has navigated. */
   /** @type {(() => void)[]} */
@@ -148,6 +153,10 @@
     noShared.clear();
     holds.clear();
     waiting.clear();
+    for (const resolve of syncs.values()) {
+      resolve();
+    }
+    syncs.clear();
   }
 
   /** @param {Command} c */
@@ -178,6 +187,11 @@
         const hold = holds.get(c.hold);
         holds.delete(c.hold);
         hold?.release?.();
+        return;
+      }
+      case "synced": {
+        syncs.get(c.sync)?.();
+        syncs.delete(c.sync);
         return;
       }
       case "expect": {
@@ -311,6 +325,26 @@
     );
   });
 
+  // A fetch event and a port message reach this worker by queues that keep
+  // no order between them, so a tab's request can be answered here before
+  // the hold the session posted ahead of it arrives. The port keeps order:
+  // once the echo of a sync sent after the answer or failure is back, every
+  // command the session posted before then has run
+  // (https://html.spec.whatwg.org/multipage/webappapis.html#event-loop-processing-model).
+  /** @returns {Promise<void>} */
+  function synced() {
+    if (port === null || ended === null) {
+      return Promise.resolve();
+    }
+    const sync = ++syncCount;
+    return new Promise((resolve) => {
+      syncs.set(sync, () => {
+        resolve(undefined);
+      });
+      post({ t: "sync", sync });
+    });
+  }
+
   /**
    * @param {Request} request
    * @param {readonly number[]} tabs
@@ -358,13 +392,14 @@
     try {
       response = await fetch(request, { signal });
     } catch (error) {
+      await synced();
+      waiting.delete(id);
       post({ t: "fail", id, error: String(error) });
       throw error;
-    } finally {
-      waiting.delete(id);
     }
     const headers = Object.fromEntries(response.headers);
     if ((response.headers.get("content-type") ?? "").startsWith("text/event-stream")) {
+      waiting.delete(id);
       post({ t: "stream", id, status: response.status, headers });
       if (worker !== undefined) {
         endWithWorker(worker, id, abort);
@@ -372,6 +407,8 @@
       return passThrough(response, id, abort, true);
     }
     post({ t: "res", id, status: response.status, headers });
+    await synced();
+    waiting.delete(id);
     const hold = [...holds.entries()].find(([, each]) => each.id === id);
     if (hold !== undefined) {
       const [key, held] = hold;

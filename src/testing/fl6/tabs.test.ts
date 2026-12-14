@@ -18,8 +18,15 @@ const PAGE_SCRIPT = "/src/testing/test-helpers/fl6-page.ts";
 const CONTROL = "/fl6/control/";
 const ITEMS = { method: "GET", path: "/fl6/api/items" };
 
-/** The fl6 page's fault switches. */
-type Fl6Window = Window & { deaf?: string; behind?: boolean };
+/** The fl6 page's fault switches, its feed's first listening frame, and the
+ *  revisions its feed delivered and its rows show. */
+type Fl6Window = Window & {
+  deaf?: string;
+  behind?: boolean;
+  listening?: Promise<void>;
+  deliveredRev?: number;
+  drawnRev?: number;
+};
 
 let tabs: OpenTabs | null = null;
 
@@ -29,12 +36,15 @@ const control = async (path: string): Promise<void> => {
 
 interface State {
   rev: number;
-  aborted: number;
   itemsCacheControl: (string | null)[];
 }
 
 const state = async (): Promise<State> =>
   (await (await fetch("/fl6/control/state")).json()) as State;
+
+/** Resolves with the server's count of aborted /api/hang requests once none is open. */
+const aborted = async (): Promise<number> =>
+  ((await (await fetch("/fl6/control/aborted")).json()) as { aborted: number }).aborted;
 
 interface Connection {
   id: string;
@@ -42,9 +52,46 @@ interface Connection {
   lastEventId: string | null;
 }
 
-const connections = async (): Promise<Connection[]> =>
-  ((await (await fetch("/fl6/control/connections")).json()) as { connections: Connection[] })
-    .connections;
+/** The server's stream log, once at most `open` streams are open when given. */
+const connections = async (open?: number): Promise<Connection[]> =>
+  (
+    (await (
+      await fetch(`/fl6/control/connections${open === undefined ? "" : `?open=${String(open)}`}`)
+    ).json()) as { connections: Connection[] }
+  ).connections;
+
+/** Resolves once each tab's feed has delivered its first listening frame. */
+const listening = (open: readonly Tab[]): Promise<unknown> =>
+  Promise.all(
+    open.map(
+      (tab) =>
+        (tab.window as Fl6Window).listening ??
+        Promise.reject(new Error(`tab ${String(tab.index)}'s page set no listening`)),
+    ),
+  );
+
+/** Commits `query` on the server and resolves once each of `open` has been
+ *  delivered the change and shows the rows of a read at its revision. */
+const commit = async (open: readonly Tab[], query: string): Promise<void> => {
+  await control(`commit?${query}`);
+  const { rev } = await state();
+  await Promise.all(
+    open.map(
+      (tab) =>
+        new Promise<void>((resolve) => {
+          const win = tab.window as Fl6Window;
+          const check = (): void => {
+            if ((win.deliveredRev ?? 0) >= rev && (win.drawnRev ?? 0) >= rev) {
+              win.removeEventListener("fl6:rev", check);
+              resolve();
+            }
+          };
+          win.addEventListener("fl6:rev", check);
+          check();
+        }),
+    ),
+  );
+};
 
 const streams = (tab: Tab | undefined) => tab?.requests().filter((each) => each.stream) ?? [];
 
@@ -62,8 +109,6 @@ const delivered = (tab: Tab): string[] =>
         ? `changed ${each.id?.split(":")[1] ?? "none"} rev ${String((JSON.parse(each.data) as { rev: number }).rev)}`
         : each.type,
     );
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 const readItems: FreshRead = async (fetch) => {
   const answer = await fetch("/fl6/api/items");
@@ -130,7 +175,7 @@ describe("openTabs", () => {
     if (a === undefined || b === undefined) {
       throw new Error("no tab");
     }
-    await control("commit?key=c&value=Charlie");
+    await commit([a], "key=c&value=Charlie");
     await b.close();
     expect(b.window.closed).toBe(true);
     expect(a.window.closed).toBe(false);
@@ -151,7 +196,7 @@ describe("openTabs", () => {
     if (a === undefined || b === undefined) {
       throw new Error("no tab");
     }
-    await control("commit?key=c&value=Charlie");
+    await commit([a], "key=c&value=Charlie");
     await b.close();
     const fresh = await tabs.open();
     await settle([a, fresh]);
@@ -179,9 +224,14 @@ describe("openTabs", () => {
       const replacement = heldRead(a, ITEMS, () => {
         cleared = rows(a);
       });
+      // The page draws the replacement's rows after its answer arrives, then
+      // raises fl6:rev; the commit's changed frame raised its own before this.
+      const redrawn = new Promise((resolve) => {
+        a.window.addEventListener("fl6:rev", resolve, { once: true });
+      });
       await control("reset");
       await replacement;
-      await expect.poll(() => rows(a)).toEqual(["a=Alpha", "b=Bravo"]);
+      await redrawn;
       replaced = rows(a);
     });
     await control("commit?key=c&value=Charlie");
@@ -218,10 +268,14 @@ describe("openTabs", () => {
     tabs = await openTabs(1, PAGE);
     await settle(tabs);
     const [tab] = tabs;
-    void tab?.window.fetch("/fl6/api/hang?n=1").catch(() => undefined);
-    await expect
-      .poll(() => tab?.requests().find((each) => each.path === "/fl6/api/hang"))
-      .toMatchObject({ query: "?n=1", status: 200, inFlight: true, body: null });
+    // The worker hands a tab an answer only once the session has its record.
+    await tab?.window.fetch("/fl6/api/hang?n=1&keep");
+    expect(tab?.requests().find((each) => each.path === "/fl6/api/hang")).toMatchObject({
+      query: "?n=1&keep",
+      status: 200,
+      inFlight: true,
+      body: null,
+    });
   });
 
   test("keeps the one shared stream in each tab's requests, open, with its answer", async () => {
@@ -237,7 +291,7 @@ describe("openTabs", () => {
     expect(streams(a)[0]).toMatchObject({ method: "GET", path: "/fl6/events", status: 200 });
     expect(streams(a)[0]?.inFlight).toBe(true);
     expect(streams(a)[0]?.responseHeaders["content-type"]).toBe("text/event-stream");
-    await control("commit?key=c&value=Charlie");
+    await commit(tabs, "key=c&value=Charlie");
     await settle(tabs);
     for (const tab of tabs) {
       expect(rows(tab)).toEqual(["a=Alpha", "b=Bravo", "c=Charlie"]);
@@ -266,22 +320,29 @@ describe("openTabs", () => {
     tabs = await openTabs(1, PAGE);
     await settle(tabs);
     const [a] = tabs;
+    if (a === undefined) {
+      throw new Error("no tab");
+    }
     const abort = new AbortController();
-    void a?.window.fetch("/fl6/api/hang?n=3", { signal: abort.signal }).catch(() => undefined);
-    await expect.poll(() => a?.requests().find((each) => each.query === "?n=3")?.status).toBe(200);
+    // The worker hands a tab an answer only once the session has its record.
+    await a.window.fetch("/fl6/api/hang?n=3&keep", { signal: abort.signal });
+    expect(a.requests().find((each) => each.query === "?n=3&keep")?.status).toBe(200);
     abort.abort();
-    await expect.poll(async () => (await state()).aborted, { timeout: 1500 }).toBe(1);
+    expect(await aborted()).toBe(1);
   });
 
   test("cancels the server's work for a tab's open request when the tabs close", async () => {
     tabs = await openTabs(1, PAGE);
     await settle(tabs);
     const [a] = tabs;
-    void a?.window.fetch("/fl6/api/hang?n=4").catch(() => undefined);
-    await expect.poll(() => a?.requests().find((each) => each.query === "?n=4")?.status).toBe(200);
+    if (a === undefined) {
+      throw new Error("no tab");
+    }
+    await a.window.fetch("/fl6/api/hang?n=4&keep");
+    expect(a.requests().find((each) => each.query === "?n=4&keep")?.status).toBe(200);
     await tabs.close();
     tabs = null;
-    await expect.poll(async () => (await state()).aborted, { timeout: 1500 }).toBe(1);
+    expect(await aborted()).toBe(1);
   });
 
   test("resolves its close once every stream has ended, upstream and in its record", async () => {
@@ -291,18 +352,15 @@ describe("openTabs", () => {
       document.cookie = `fl6store=${crypto.randomUUID()}; path=/`;
       await control("reset");
       tabs = await openTabs(2, PAGE, { sharedWorker });
-      await expect.poll(async () => (await connections()).length).toBe(sharedWorker ? 1 : 2);
+      await listening(tabs);
+      expect(await connections()).toHaveLength(sharedWorker ? 1 : 2);
       const all = [...tabs];
       await tabs.close();
       tabs = null;
       expect(all.flatMap(streams).filter((each) => each.inFlight)).toEqual([]);
-      // The server hears an aborted stream a few milliseconds after the
-      // browser ends it; a leaked one stays open.
-      await expect
-        .poll(async () => (await connections()).filter((each) => each.closed === null), {
-          timeout: 1000,
-        })
-        .toEqual([]);
+      // The server hears an ended stream after the browser ends it; a leaked
+      // one stays open and holds this wait to the test's timeout.
+      expect((await connections(0)).filter((each) => each.closed === null)).toEqual([]);
     }
   }, 30_000);
 
@@ -406,7 +464,7 @@ describe("frames", () => {
       const from = Date.now();
       tabs = await openTabs(2, PAGE, { sharedWorker });
       await settle(tabs);
-      await control("commit?key=c&value=Charlie");
+      await commit(tabs, "key=c&value=Charlie");
       await settle(tabs);
       for (const tab of tabs) {
         const frames = tab.frames();
@@ -429,10 +487,10 @@ describe("frames", () => {
     if (a === undefined || b === undefined) {
       throw new Error("no tab");
     }
-    await control("commit?key=c&value=Charlie");
+    await commit(tabs, "key=c&value=Charlie");
     await settle(tabs);
     await b.close();
-    await control("commit?key=d&value=Delta");
+    await commit([a], "key=d&value=Delta");
     await settle([a]);
     expect(delivered(a)).toEqual(["listening", "changed 1 rev 2", "changed 2 rev 3"]);
     expect(delivered(b)).toEqual(["listening", "changed 1 rev 2"]);
@@ -440,6 +498,14 @@ describe("frames", () => {
 });
 
 describe("settle", () => {
+  test("waits for a recording tab's first frame when its stream opens quiet", async () => {
+    await control("greet-late?ms=1000");
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    const [a] = tabs;
+    expect(a && delivered(a)).toEqual(["listening"]);
+  });
+
   test("waits for quietMs after the last frame a tab's feed delivered", async () => {
     tabs = await openTabs(1, PAGE);
     await settle(tabs);
@@ -474,21 +540,18 @@ describe("settle", () => {
     if (a === undefined || b === undefined) {
       throw new Error("no tab");
     }
-    const busy = b.window.setInterval(() => {
-      void b.window.fetch("/fl6/api/ping", { method: "POST" });
-    }, 50);
-    try {
+    const held = heldRead(b, ITEMS, async () => {
       await settle([a], { timeoutMs: 2000 });
-    } finally {
-      b.window.clearInterval(busy);
-    }
-    expect(b.requests().filter((each) => each.path === "/fl6/api/ping").length).toBeGreaterThan(1);
+      expect(b.requests().some((each) => each.inFlight && !each.stream)).toBe(true);
+    });
+    void b.window.fetch("/fl6/api/items?b=1");
+    await held;
   });
 
   test("fails naming each tab's in-flight requests and its last frames", async () => {
     tabs = await openTabs(2, PAGE);
     await settle(tabs);
-    await control("commit?key=c&value=Charlie");
+    await commit(tabs, "key=c&value=Charlie");
     await settle(tabs);
     const b = tabs[1];
     if (b === undefined) {
@@ -515,17 +578,15 @@ describe("heldRead", () => {
     if (a === undefined) {
       throw new Error("no tab");
     }
-    let heldDuring = 0;
+    let heldDuring: boolean | undefined;
     const held = heldRead(a, { method: "GET", path: "/fl6/api/items" }, async () => {
-      await control("commit?key=c&value=Charlie");
-      await expect.poll(() => rows(a), { timeout: 5000 }).toContain("c=Charlie");
-      heldDuring = a
-        .requests()
-        .filter((each) => each.path === "/fl6/api/items" && each.inFlight).length;
+      await commit([a], "key=c&value=Charlie");
+      expect(rows(a)).toContain("c=Charlie");
+      heldDuring = a.requests().find((each) => each.query === "?held=1")?.inFlight;
     });
     void a.window.fetch("/fl6/api/items?held=1");
     await held;
-    expect(heldDuring).toBe(1);
+    expect(heldDuring).toBe(true);
     const read = a.requests().find((each) => each.query === "?held=1");
     expect(read).toMatchObject({ status: 200, inFlight: false });
   });
@@ -537,18 +598,21 @@ describe("heldRead", () => {
     if (a === undefined) {
       throw new Error("no tab");
     }
-    const query = (q: string) => a.requests().find((each) => each.query === q);
-    void a.window.fetch("/fl6/api/slow?n=early");
-    await expect.poll(() => query("?n=early")).toBeDefined();
-    let late: boolean | undefined;
+    const query = (q: string) =>
+      a.requests().find((each) => each.path === "/fl6/api/slow" && each.query === q);
+    const early = a.window.fetch("/fl6/api/slow?n=early").then((answer) => answer.text());
+    // The worker records a request before sending it on, and hands the tab
+    // an answer only once the session has every record posted before it, so
+    // early's record is in once the server, having seen early, answers.
+    await a.window.fetch("/fl6/api/arrived?n=early");
+    expect(query("?n=early")).toBeDefined();
     const held = heldRead(a, { method: "GET", path: "/fl6/api/slow" }, async () => {
-      await expect.poll(() => query("?n=early")?.inFlight, { timeout: 3000 }).toBe(false);
-      late = query("?n=late")?.inFlight;
+      expect(query("?n=late")).toMatchObject({ status: 200, inFlight: true });
+      // Early's whole answer reaches the page while late's is held.
+      await early;
     });
-    await sleep(50);
     void a.window.fetch("/fl6/api/slow?n=late");
     await held;
-    expect(late).toBe(true);
     expect(query("?n=late")).toMatchObject({ status: 200, inFlight: false });
   });
 
@@ -609,8 +673,9 @@ describe("missFrame", () => {
     "has the server end the streams before the missed frames, and each reconnects with its cursor (sharedWorker %s)",
     async (sharedWorker) => {
       tabs = await openTabs(2, PAGE, { sharedWorker, control: CONTROL });
-      await expect.poll(async () => (await connections()).length).toBe(sharedWorker ? 1 : 2);
-      await control("commit?key=c&value=Charlie");
+      await listening(tabs);
+      expect(await connections()).toHaveLength(sharedWorker ? 1 : 2);
+      await commit(tabs, "key=c&value=Charlie");
       await settle(tabs);
       for (const tab of tabs) {
         expect(rows(tab)).toEqual(["a=Alpha", "b=Bravo", "c=Charlie"]);
@@ -644,9 +709,10 @@ describe("missFrame", () => {
     "fails when a feed resumes from another cursor than the last it delivered (sharedWorker %s)",
     async (sharedWorker) => {
       tabs = await openTabs(2, `${PAGE}?stale`, { sharedWorker, control: CONTROL });
-      await expect.poll(async () => (await connections()).length).toBe(sharedWorker ? 1 : 2);
-      await control("commit?key=c&value=Charlie");
-      await control("commit?key=d&value=Delta");
+      await listening(tabs);
+      expect(await connections()).toHaveLength(sharedWorker ? 1 : 2);
+      await commit(tabs, "key=c&value=Charlie");
+      await commit(tabs, "key=d&value=Delta");
       await settle(tabs);
       await expect(
         missFrame(tabs, async () => {
@@ -661,15 +727,16 @@ describe("missFrame", () => {
 
   test("fails when two tabs' streams resume from each other's cursors", async () => {
     tabs = await openTabs(2, PAGE, { sharedWorker: false, control: CONTROL });
-    await expect.poll(async () => (await connections()).length).toBe(2);
+    await listening(tabs);
+    expect(await connections()).toHaveLength(2);
     const [a, b] = tabs;
     if (a === undefined || b === undefined) {
       throw new Error("no tab");
     }
-    await control("commit?key=c&value=Charlie");
+    await commit(tabs, "key=c&value=Charlie");
     await settle(tabs);
     (b.window as Fl6Window).deaf = "changed";
-    await control("commit?key=d&value=Delta");
+    await commit(tabs, "key=d&value=Delta");
     await settle(tabs);
     (a.window as Fl6Window).behind = true;
     await expect(
@@ -685,8 +752,9 @@ describe("missFrame", () => {
     "fails when the listening frame on the replacement reaches only some tabs (sharedWorker %s)",
     async (sharedWorker) => {
       tabs = await openTabs(2, PAGE, { sharedWorker, control: CONTROL });
-      await expect.poll(async () => (await connections()).length).toBe(sharedWorker ? 1 : 2);
-      await control("commit?key=c&value=Charlie");
+      await listening(tabs);
+      expect(await connections()).toHaveLength(sharedWorker ? 1 : 2);
+      await commit(tabs, "key=c&value=Charlie");
       await settle(tabs);
       const b = tabs[1];
       if (b === undefined) {
@@ -704,13 +772,12 @@ describe("missFrame", () => {
 
   test("fails before holding when a feed's worker ended with a tab still open", async () => {
     tabs = await openTabs(1, `${PAGE}?restart`, { control: CONTROL });
-    await expect.poll(async () => (await connections()).length).toBe(1);
-    await control("commit?key=c&value=Charlie");
+    await listening(tabs);
+    expect(await connections()).toHaveLength(1);
+    await commit(tabs, "key=c&value=Charlie");
     await settle(tabs);
     new BroadcastChannel("fl6-restart").postMessage("end");
-    await expect
-      .poll(async () => (await connections())[0]?.closed ?? null, { timeout: 5000 })
-      .not.toBeNull();
+    expect((await connections(0))[0]?.closed).not.toBeNull();
     let ran = false;
     await expect(
       missFrame(tabs, () => {
@@ -722,15 +789,14 @@ describe("missFrame", () => {
 
   test("fails when every stream ended during the hold, naming none dropped", async () => {
     tabs = await openTabs(1, `${PAGE}?restart`, { control: CONTROL });
-    await expect.poll(async () => (await connections()).length).toBe(1);
+    await listening(tabs);
+    expect(await connections()).toHaveLength(1);
     await settle(tabs);
     await expect(
       missFrame(tabs, async () => {
         await control("commit?key=c&value=Charlie");
         new BroadcastChannel("fl6-restart").postMessage("end");
-        await expect
-          .poll(async () => (await connections())[0]?.closed ?? null, { timeout: 5000 })
-          .not.toBeNull();
+        expect((await connections(0))[0]?.closed).not.toBeNull();
       }),
     ).rejects.toThrow("missFrame: every stream ended during the hold; the server dropped none");
   });
@@ -738,6 +804,7 @@ describe("missFrame", () => {
   test("fails before holding when a tab's page records no feed", async () => {
     tabs = await openTabs(1, `${PAGE}?norecord`, { control: CONTROL });
     await settle(tabs);
+    await listening(tabs);
     const before = await connections();
     let ran = false;
     await expect(
