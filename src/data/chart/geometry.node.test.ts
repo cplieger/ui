@@ -1161,6 +1161,7 @@ describe("small multiples' context", () => {
     x: { label: "a", domain: [0, 100] },
     y: { label: "b", domain: [0, 100] },
     facets: {
+      by: "series",
       context: true,
       panels: ["North", "South", "East"].map((key, k) => ({
         key,

@@ -46,7 +46,7 @@ const grid = (spec: ChartSpec, width: number) => {
 };
 
 type Panel = NonNullable<ChartSpec["facets"]>["panels"][number];
-type Facets = Omit<NonNullable<ChartSpec["facets"]>, "panels">;
+type Facets = Partial<Omit<NonNullable<ChartSpec["facets"]>, "panels">>;
 type Values = readonly (number | null)[];
 
 const x = [0, 1, 2, 3];
@@ -69,6 +69,7 @@ const faceted = (
 ): ChartSpec => ({
   mark,
   facets: {
+    by: "category",
     ...facets,
     panels: frames.map((data, k): Panel => {
       const name = names?.[k];
@@ -77,6 +78,14 @@ const faceted = (
   },
   ...more,
 });
+// The same, a panel per series.
+const bySeries = (
+  mark: Mark,
+  frames: readonly ChartFrame[],
+  names?: readonly string[],
+  more: Omit<ChartSpec, "data" | "mark" | "facets"> = {},
+  facets: Facets = {},
+): ChartSpec => faceted(mark, frames, names, more, { ...facets, by: "series" });
 const regions = (count: number, refs?: FrameRef[]): SeriesFrame[] =>
   Array.from({ length: count }, (_, k) =>
     one(`Region ${String(k + 1)}`, [0.02, 0.04 * (k + 1), 0.03, 0.05], refs && { refs }),
@@ -85,7 +94,7 @@ const lines = (
   count: number,
   more: Omit<ChartSpec, "data" | "mark" | "facets"> = {},
   facets: Facets = {},
-): ChartSpec => faceted({ mark: "line" }, regions(count), undefined, more, facets);
+): ChartSpec => bySeries({ mark: "line" }, regions(count), undefined, more, facets);
 const fuels = (k: number) => categories(["Coal", "Gas", "Wind"], [[k + 1, 2, 3]]);
 const bars = (names: string[]): ChartSpec =>
   faceted(
@@ -129,7 +138,13 @@ describe("facets: the spec", () => {
   });
 
   it("names a one-series panel by its series' words in mark.keys", () => {
-    const spec = faceted({ mark: "line", keys: [{ key: "Region 2", name: "South" }] }, regions(2));
+    const spec = faceted(
+      { mark: "line", keys: [{ key: "Region 2", name: "South" }] },
+      regions(2),
+      undefined,
+      {},
+      { by: "series" },
+    );
     expect(model(spec).facets?.panels.map((p) => p.name)).toEqual(["Region 1", "South"]);
   });
 
@@ -149,11 +164,19 @@ describe("facets: the spec", () => {
       ],
     });
     const spec = faceted({ mark: "line" }, [pair("a", "b"), pair("b", "a")], ["A", "B"]);
-    expect(() => model(spec)).toThrow(/each hold one series, or all the same series/);
+    expect(() => model(spec)).toThrow(
+      /facets\.panels\[1\]\.data must hold facets\.panels\[0\]'s series/,
+    );
   });
 
   it("refuses a panel whose frame the mark does not draw", () => {
-    const mixed = faceted({ mark: "line" }, [one("A", x), unitBins([[1]])]);
+    const mixed = faceted(
+      { mark: "line" },
+      [one("A", x), unitBins([[1]])],
+      undefined,
+      {},
+      { by: "series" },
+    );
     expect(() => model(mixed)).toThrow(/^renderChart: facets\.panels\[1\]\.data\.type/u);
   });
 
@@ -161,6 +184,7 @@ describe("facets: the spec", () => {
     const dot: ChartSpec = {
       mark: { mark: "dot" },
       facets: {
+        by: "category",
         panels: [
           {
             key: "a",
@@ -178,9 +202,13 @@ describe("facets: the spec", () => {
   it("draws a ref every panel holds at one value once, as the chart's, and a panel's own in its panel", () => {
     const target: FrameRef = { key: "target", value: 0.2 };
     const shared = model(
-      faceted({ mark: "line" }, regions(2, [target]), undefined, {
-        refs: [{ key: "target", label: "Target" }],
-      }),
+      faceted(
+        { mark: "line" },
+        regions(2, [target]),
+        undefined,
+        { refs: [{ key: "target", label: "Target" }] },
+        { by: "series" },
+      ),
     );
     const rules = (marks: readonly { readonly mark: string }[] = []) =>
       marks.filter((m) => m.mark === "rule");
@@ -193,7 +221,13 @@ describe("facets: the spec", () => {
     }
     const [a, b] = regions(2);
     const own = model(
-      faceted({ mark: "line" }, [{ ...(a ?? one("a", x)), refs: [target] }, b ?? one("b", x)]),
+      faceted(
+        { mark: "line" },
+        [{ ...(a ?? one("a", x)), refs: [target] }, b ?? one("b", x)],
+        undefined,
+        {},
+        { by: "series" },
+      ),
     );
     expect(rules(own.spec.marks)).toEqual([]);
     expect(own.spec.facets?.panels.map((p) => rules(p.marks).length)).toEqual([1, 0]);
@@ -228,18 +262,27 @@ describe("facets: the spec", () => {
 
   it("names a panel's own frame field by its place in the panel", () => {
     const [a] = regions(1);
-    const broken = faceted({ mark: "line" }, [a ?? one("a", x), { ...one("B", [1, 2]), x }]);
+    const broken = faceted(
+      { mark: "line" },
+      [a ?? one("a", x), { ...one("B", [1, 2]), x }],
+      undefined,
+      {},
+      { by: "series" },
+    );
     expect(() => model(broken)).toThrow(/facets\.panels\[1\]\.data\.series\[0\]\.values/);
   });
 
   it("refuses a missing, empty or over-long panel list, and a panel without its data", () => {
-    expect(() => model({ mark: { mark: "line" }, facets: { panels: [] } })).toThrow(
+    expect(() => model({ mark: { mark: "line" }, facets: { by: "category", panels: [] } })).toThrow(
       new TypeError("renderChart: facets.panels must be a non-empty array, a panel each"),
     );
     expect(() => model(lines(101))).toThrow(RangeError);
     expect(() => model(lines(101))).toThrow(/facets\.panels must hold at most 100 entries/);
     expect(() =>
-      model({ mark: { mark: "line" }, facets: { panels: [{ key: "a", name: "A" }] } } as never),
+      model({
+        mark: { mark: "line" },
+        facets: { by: "category", panels: [{ key: "a", name: "A" }] },
+      } as never),
     ).toThrow(/^renderChart: facets\.panels\[0\]\.data must be/u);
   });
 
@@ -296,7 +339,7 @@ describe("facets: the spec", () => {
 
   it("counts each panel's values again for every other panel it is drawn behind", () => {
     const samples = (n: number, context?: true): ChartSpec =>
-      faceted(
+      bySeries(
         { mark: "line" },
         Array.from({ length: 100 }, (_, k): SeriesFrame => ({
           ...one(`P${String(k)}`, []),
@@ -435,7 +478,7 @@ describe("facets: the spec", () => {
     ]);
     // Per-series panels may each take a slot, colour highlighting one of them.
     const highlighted = model(
-      faceted({ mark: "line", keys: [{ key: "South", slot: 3 }] }, [
+      bySeries({ mark: "line", keys: [{ key: "South", slot: 3 }] }, [
         one("North", [1, 2, 3, 4]),
         one("South", [1, 2, 3, 4]),
       ]),
@@ -581,7 +624,7 @@ describe("facets: the grid", () => {
     // Three 160 px plots, their borders and two gaps take 518 px beside the gutter.
     expect(grid(cells, 600).columns).toBe(3);
     expect(grid(cells, 400).columns).toBe(2);
-    const dots = faceted(
+    const dots = bySeries(
       { mark: "scatter" },
       ["A", "B", "C"].map((key) => points([{ key, names: ["a"], x: [1], y: [2] }])),
       undefined,
@@ -597,7 +640,7 @@ describe("facets: the grid", () => {
   describe("numbers notes across the panels", () => {
     const note = (at: number, key: string): FrameNote => ({ key, at });
     const noted = (notes: FrameNote[][]): ChartSpec =>
-      faceted(
+      bySeries(
         { mark: "line" },
         regions(notes.length).map((frame, k) => ({ ...frame, notes: notes[k] ?? [] })),
       );
@@ -716,7 +759,7 @@ describe("facets: the figure's legend row", () => {
     );
     // Panels whose last samples differ share no x.
     const apart = model(
-      faceted({ mark: "line" }, [
+      bySeries({ mark: "line" }, [
         one("North", [0.1, 0.2, 0.3, 0.4]),
         one("South", [0.1, 0.2, 0.3, null]),
       ]),
@@ -726,7 +769,7 @@ describe("facets: the figure's legend row", () => {
 
   it("measures each slot over every panel, and the panel slot over the count and the names", () => {
     const m = model(
-      faceted({ mark: "line" }, [
+      bySeries({ mark: "line" }, [
         one("N", [0.1, 0.2, 0.3, 0.4]),
         one("A long name", [0.1, 0.2, 0.3, 0.123]),
       ]),

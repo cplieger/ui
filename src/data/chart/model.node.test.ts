@@ -334,6 +334,7 @@ describe("spec errors", () => {
     const panels = (n: number) => ({
       mark: { mark: "cell", weekStart: 4 },
       facets: {
+        by: "category",
         panels: ["p", "q"].map((key) => ({
           key,
           name: key,
@@ -582,7 +583,7 @@ describe("spec errors", () => {
         key: `p${String(k)}`,
         data: { ...seriesFrame([], []), x: shared.list },
       }));
-      expect(() => build({ mark: { mark }, facets: { panels } }), mark).toThrow(
+      expect(() => build({ mark: { mark }, facets: { by: "category", panels } }), mark).toThrow(
         past("facets.panels[5].data.x"),
       );
       expect(shared.read.n, mark).toBe(5 * 181_819);
@@ -2991,6 +2992,10 @@ describe("a series' slot", () => {
     ).toThrow(
       new RangeError("renderChart: mark.keys must list at most nine keys, one per series colour"),
     );
+    // So is a mark slot beside groups, none sent yet.
+    expect(() => build({ data: tree({ groups: [] }), mark: { mark: "tree", slot: 2 } })).toThrow(
+      new TypeError("renderChart: mark.slot has no place beside groups, which take a slot each"),
+    );
   });
 
   it("draws a series in the overflow slot, never throwing, when the nine are held", () => {
@@ -3021,38 +3026,82 @@ describe("a series' slot", () => {
   it("keys every panel's series alike, and gives per-series panels slot 1 unless an entry names one", () => {
     const panel = (keys: readonly string[]) =>
       seriesFrame([0, 1], [], { series: keys.map((key) => ({ key, values: [1, 2] })) });
-    const faceted = (frames: readonly SeriesFrame[], keys: Keys) =>
+    const faceted = (by: "series" | "category", frames: readonly SeriesFrame[], keys: Keys) =>
       build({
         mark: { mark: "line", keys },
         facets: {
+          by,
           panels: frames.map((data, k) => ({ key: `p${String(k)}`, name: `P${String(k)}`, data })),
         },
       }).facets?.panels.map((p) =>
         p.model.primary?.kind === "line" ? p.model.primary.series.map((s) => s.slot) : [],
       );
-    expect(faceted([panel(["a", "b"]), panel(["a", "b"])], [{ key: "b" }])).toEqual([
+    expect(faceted("category", [panel(["a", "b"]), panel(["a", "b"])], [{ key: "b" }])).toEqual([
       [2, 1],
       [2, 1],
     ]);
-    // Per-category panels each holding the same one series keep its key's slot.
-    expect(faceted([panel(["5xx"]), panel(["5xx"])], [{ key: "2xx" }, { key: "5xx" }])).toEqual([
-      [2],
-      [2],
-    ]);
+    // Per-category panels each holding the same one series keep its key's slot,
+    // one panel as much as two.
+    const status: Keys = [{ key: "2xx" }, { key: "5xx" }];
+    expect(faceted("category", [panel(["5xx"]), panel(["5xx"])], status)).toEqual([[2], [2]]);
+    expect(faceted("category", [panel(["5xx"])], status)).toEqual([[2]]);
     const twelve = index(12).map((k) => `s${String(k)}`);
+    const entries = twelve.map((key) => (key === "s3" ? { key, slot: 4 } : { key }));
     expect(
       faceted(
+        "series",
         twelve.map((key) => panel([key])),
-        twelve.map((key) => (key === "s3" ? { key, slot: 4 } : { key })),
+        entries,
       ),
     ).toEqual(twelve.map((key) => [key === "s3" ? 4 : 1]));
-    // Per-series panels each draw alone, so they may share one slot.
+    // Per-series panels each draw alone, so they may share one slot, and a
+    // refresh down to one panel neither throws nor changes its colour.
     const brand = ["a", "b", "c"];
+    const three = brand.map((key) => ({ key, slot: 3 }));
     expect(
       faceted(
+        "series",
         brand.map((key) => panel([key])),
-        brand.map((key) => ({ key, slot: 3 })),
+        three,
       ),
     ).toEqual([[3], [3], [3]]);
+    expect(faceted("series", [panel(["c"])], three)).toEqual([[3]]);
+    expect(faceted("series", [panel(["s0"])], entries)).toEqual([[1]]);
+    expect(
+      faceted(
+        "series",
+        [panel(["c"])],
+        brand.map((key) => ({ key })),
+      ),
+    ).toEqual([[1]]);
+  });
+
+  it("refuses panels that do not hold the form facets.by declares", () => {
+    const panel = (keys: readonly string[]) =>
+      seriesFrame([0, 1], [], { series: keys.map((key) => ({ key, values: [1, 2] })) });
+    const spec = (by: unknown, frames: readonly SeriesFrame[]) => ({
+      mark: { mark: "line" },
+      facets: {
+        by,
+        panels: frames.map((data, k) => ({ key: `p${String(k)}`, name: `P${String(k)}`, data })),
+      },
+    });
+    expect(() => build(spec("series", [panel(["a"]), panel(["a", "b"])]))).toThrow(
+      new TypeError(
+        'renderChart: facets.panels[1].data must hold one series under facets.by "series"',
+      ),
+    );
+    expect(() => build(spec("category", [panel(["a", "b"]), panel(["b", "a"])]))).toThrow(
+      new TypeError(
+        'renderChart: facets.panels[1].data must hold facets.panels[0]\'s series in its order under facets.by "category"',
+      ),
+    );
+    for (const by of [undefined, "panel"]) {
+      expect(() => build(spec(by, [panel(["a"])]))).toThrow(
+        new TypeError(
+          'renderChart: facets.by must be "series", a panel per series, or "category", a panel per category',
+        ),
+      );
+    }
   });
 });

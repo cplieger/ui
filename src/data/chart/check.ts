@@ -415,8 +415,8 @@ function readMark(v: unknown, d: Door): MarkCopy {
 
 // The series rule gives nine slots, so a list it cannot fit is refused
 // whatever the frame holds, except a treemap's, checked once its frame holds
-// groups, and per-series facet panels', which each draw alone; a refresh
-// then never throws for a slot.
+// groups, and those of panels under facets.by "series", which each draw
+// alone; a refresh then never throws for a slot.
 function checkDeclared(keys: ReadonlyMap<string, Rec>): void {
   if (keys.size > 9) {
     fail("mark.keys must list at most nine keys, one per series colour", RangeError);
@@ -796,7 +796,7 @@ const shareFormat = (m: Rec, unit: string): Rec =>
   opt("format", m["arrange"] === "share" ? UNIT_FORMATS.get(unit) : undefined);
 
 // The data mark of `frame`, read at field `f`, in the drawing's terms.
-// `alone` marks a per-series facet panel.
+// `alone` marks a panel under facets.by "series".
 function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: boolean): Rec {
   const { kind, m } = c;
   if (!alone && kind !== "dot" && kind !== "tree") {
@@ -1031,7 +1031,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: bool
       const t = frame as TreeFrame;
       checkSlot(m["slot"], "mark.slot");
       const groups = t.groups !== undefined && t.groups.length > 0;
-      if (groups && m["slot"] !== undefined) {
+      if (t.groups !== undefined && m["slot"] !== undefined) {
         fail("mark.slot has no place beside groups, which take a slot each");
       }
       const value = (v: number | null | undefined) => v ?? null;
@@ -1341,7 +1341,11 @@ function readFacets(facets: unknown, c: MarkCopy, words: Words, d: Door, spec: R
   if (!isObject(facets)) {
     return fail("facets must be an object");
   }
-  const own = fields(facets, ["unit", "context", "panels"]);
+  const own = fields(facets, ["by", "unit", "context", "panels"]);
+  const by = own["by"];
+  if (by !== "series" && by !== "category") {
+    fail('facets.by must be "series", a panel per series, or "category", a panel per category');
+  }
   put(own, "unit", entries);
   if (own["unit"] !== undefined) {
     checkUnit(own["unit"], "facets.unit");
@@ -1387,10 +1391,9 @@ function readFacets(facets: unknown, c: MarkCopy, words: Words, d: Door, spec: R
   });
   const lists = panelFrames.map((p) => seriesKeys(p.frame, c.kind));
   const [first = []] = lists;
-  const alike = lists.every((l) => l.length === first.length && l.every((n, i) => n === first[i]));
-  const perSeries = lists.every((l) => l.length === 1);
-  // Per-category panels that each hold the same one series key it as one chart would.
-  const alone = perSeries && !alike;
+  // The form is the spec's, never the frames', so a refresh that changes
+  // the panel count keeps every colour and every refusal.
+  const alone = by === "series";
   const read = panelFrames.map((p) => ({
     name: p.name,
     read: readPanel(p.frame, p.f, c, spec, words, most, alone),
@@ -1425,15 +1428,21 @@ function readFacets(facets: unknown, c: MarkCopy, words: Words, d: Door, spec: R
       }
     });
   }
-  if (!perSeries && !alike) {
-    fail("facets.panels must each hold one series, or all the same series in the same order");
-  }
+  lists.forEach((l, k) => {
+    const at = `facets.panels[${String(k)}].data`;
+    if (by === "series" && l.length !== 1) {
+      fail(`${at} must hold one series under facets.by "series"`);
+    }
+    if (by === "category" && (l.length !== first.length || l.some((n, i) => n !== first[i]))) {
+      fail(`${at} must hold facets.panels[0]'s series in its order under facets.by "category"`);
+    }
+  });
   if (own["context"] === true) {
     if (c.kind !== "line" && c.kind !== "scatter") {
       fail("facets.context draws behind line or scatter panels only");
     }
-    if (!perSeries) {
-      fail("facets.context needs one series a panel, each drawn behind the others");
+    if (!alone) {
+      fail('facets.context needs facets.by "series", each panel\'s series drawn behind the others');
     }
   }
   const names = new Set<string>();

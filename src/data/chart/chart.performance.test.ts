@@ -324,6 +324,7 @@ const linePanels: ChartSpec = {
   y: { label: "Agents" },
   mark: { mark: "line", curve: "step" },
   facets: {
+    by: "series",
     panels: regions.map((key, k) => ({
       key,
       data: seriesFrame(hours12, [], {
@@ -335,6 +336,7 @@ const linePanels: ChartSpec = {
 const fewLinePanels: ChartSpec = {
   ...linePanels,
   facets: {
+    by: "series",
     panels: regions.slice(0, 2).map((key) => ({
       key,
       data: seriesFrame(hours12.slice(0, 3), [], { series: named([key, [1, 2, 3]]) }),
@@ -346,6 +348,7 @@ const areaPanels: ChartSpec = {
   x: { type: "time", domain: [START, START + 1_079 * MIN] },
   mark: { mark: "area" },
   facets: {
+    by: "category",
     panels: regions.slice(0, 4).map((name, k) => ({
       key: name,
       name,
@@ -362,6 +365,7 @@ const areaPanels: ChartSpec = {
 const fewAreaPanels: ChartSpec = {
   ...areaPanels,
   facets: {
+    by: "category",
     panels: regions.slice(0, 2).map((name) => ({
       key: name,
       name,

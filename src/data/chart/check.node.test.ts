@@ -49,7 +49,11 @@ describe("the door's shape", () => {
   it("refuses data beside facets", () => {
     const data = seriesFrame([0], [[1]]);
     expect(() =>
-      check({ data, mark: { mark: "line" }, facets: { panels: [{ key: "a", data }] } }),
+      check({
+        data,
+        mark: { mark: "line" },
+        facets: { by: "category", panels: [{ key: "a", data }] },
+      }),
     ).toThrow(/data has no place beside facets/);
   });
 
@@ -395,18 +399,21 @@ describe("facets", () => {
   it("names each panel by its key's words, by default", () => {
     const model = build({
       mark: { mark: "line", keys: [{ key: "p", name: "Alpha" }] },
-      facets: { panels: [panel("p", [1, 2]), { ...panel("q", [3, 4]), name: "Q" }] },
+      facets: {
+        by: "series",
+        panels: [panel("p", [1, 2]), { ...panel("q", [3, 4]), name: "Q" }],
+      },
     });
     expect(model.facets?.panels.map((p) => p.name)).toEqual(["Alpha", "Q"]);
   });
 
   it("refuses a missing or repeated panel key", () => {
     const mark = { mark: "line" };
-    expect(() => check({ mark, facets: { panels: [{ data: seriesFrame([0], [[1]]) }] } })).toThrow(
-      /facets\.panels\[0\]\.key must be a string/,
-    );
     expect(() =>
-      check({ mark, facets: { panels: [panel("p", [1, 2]), panel("p", [3, 4])] } }),
+      check({ mark, facets: { by: "category", panels: [{ data: seriesFrame([0], [[1]]) }] } }),
+    ).toThrow(/facets\.panels\[0\]\.key must be a string/);
+    expect(() =>
+      check({ mark, facets: { by: "category", panels: [panel("p", [1, 2]), panel("p", [3, 4])] } }),
     ).toThrow(/facets\.panels\[1\]\.key "p" must be unique/);
   });
 
@@ -416,6 +423,7 @@ describe("facets", () => {
       check({
         mark: { mark: "cell" },
         facets: {
+          by: "category",
           panels: [
             { key: "g", name: "G", data: cells },
             { key: "k", name: "K", data: calendar(0, [1]) },
@@ -430,11 +438,16 @@ describe("facets", () => {
       { key: "p", name: "P", data: calendar(0, [1], { open: false }) },
       { key: "q", name: "Q", data: calendar(0, [2]) },
     ];
-    expect(() => check({ mark: { mark: "cell" }, facets: { panels } })).not.toThrow();
+    expect(() =>
+      check({ mark: { mark: "cell" }, facets: { by: "category", panels } }),
+    ).not.toThrow();
     expect(() =>
       check({
         mark: { mark: "cell" },
-        facets: { panels: [panels[1], { ...panels[0], data: calendar(0, [1], { open: true }) }] },
+        facets: {
+          by: "category",
+          panels: [panels[1], { ...panels[0], data: calendar(0, [1], { open: true }) }],
+        },
       }),
     ).toThrow(/facets\.panels\[1\]\.data\.open must be facets\.panels\[0\]'s/);
   });
@@ -442,7 +455,7 @@ describe("facets", () => {
   it("draws a ref every panel holds at one value once, as the chart's", () => {
     const plot = check({
       mark: { mark: "line" },
-      facets: { panels: [panel("p", [1, 2]), panel("q", [3, 4])] },
+      facets: { by: "series", panels: [panel("p", [1, 2]), panel("q", [3, 4])] },
     });
     expect(plot.marks).toEqual([{ mark: "rule", y: 2, label: "goal" }]);
     expect(plot.facets?.panels.map((p) => p.marks.length)).toEqual([1, 1]);
@@ -456,6 +469,7 @@ describe("facets", () => {
     const plot = check({
       mark: { mark: "line" },
       facets: {
+        by: "series",
         panels: [
           at("p", [
             { key: "goal", value: 1 },
@@ -502,6 +516,7 @@ describe("facets", () => {
       check({
         mark: { mark: "line" },
         facets: {
+          by: "series",
           panels: [
             panel("p", [1, 2]),
             { key: "q", data: seriesFrame([0, 1], [[3, 4]], { unit: "seconds" }) },
@@ -522,7 +537,7 @@ describe("facets", () => {
       [time, value],
       [value, time],
     ]) {
-      expect(() => check({ mark: { mark: "rect" }, facets: { panels } })).toThrow(
+      expect(() => check({ mark: { mark: "rect" }, facets: { by: "category", panels } })).toThrow(
         new TypeError(
           "renderChart: facets.panels[1].data.axis must be facets.panels[0]'s; the panels share one set of scales",
         ),
@@ -549,7 +564,9 @@ describe("facets", () => {
       [sized, plain],
     ]) {
       const labels = { x: { label: "X" }, y: { label: "Y" }, r: { label: "R" } };
-      expect(() => check({ mark: { mark: "scatter" }, ...labels, facets: { panels } })).toThrow(
+      expect(() =>
+        check({ mark: { mark: "scatter" }, ...labels, facets: { by: "series", panels } }),
+      ).toThrow(
         new TypeError(
           "renderChart: facets.panels[1].data.units must be facets.panels[0]'s; the panels share one set of scales",
         ),
@@ -575,6 +592,7 @@ describe("a frame's read", () => {
     const plot = check({
       mark: { mark: "line" },
       facets: {
+        by: "series",
         panels: [panel("a"), panel("b", partial), panel("c", { state: "blind", as_of: null })],
       },
     });
@@ -589,6 +607,7 @@ describe("a frame's read", () => {
       check({
         mark: { mark: "line" },
         facets: {
+          by: "category",
           panels: [
             {
               key: "a",

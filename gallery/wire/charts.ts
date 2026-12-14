@@ -1286,6 +1286,7 @@ function regions(context: boolean): ChartSpec {
     refs: [{ key: "2019", label: "2019 average" }],
     notes: [{ key: "plant", text: "Plant closes" }],
     facets: {
+      by: "series",
       unit: { one: "region", other: "regions" },
       context,
       panels: JOBLESS.map(([key, base, spike, drift]): { key: string; data: SeriesFrame } => {
@@ -1321,6 +1322,7 @@ function agentColumns(): ChartSpec {
     mark: { mark: "rect", keys: kindKeys(3) },
     y: { label: "Posts", unit: { one: "post", other: "posts" } },
     facets: {
+      by: "category",
       unit: { one: "agent", other: "agents" },
       panels: AGENTS.slice(0, 4).map(([key, rate]) => ({
         key,
@@ -1366,6 +1368,7 @@ function dailyUse(): ChartSpec {
     x: { label: "Use it daily" },
     y: { unit: { one: "platform", other: "platforms" } },
     facets: {
+      by: "series",
       unit: { one: "age group", other: "age groups" },
       panels: AGE_BANDS.map((band, b) => ({
         key: band,
@@ -1395,6 +1398,7 @@ function devices(): ChartSpec {
   return {
     mark: { mark: "pie", unit: { one: "visit", other: "visits" } },
     facets: {
+      by: "category",
       unit: { one: "site", other: "sites" },
       panels: SITES.map(([key, desktop, phone, tablet]) => ({
         key,

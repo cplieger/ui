@@ -302,6 +302,12 @@ interface FacetPanel {
  *  figure's width, every panel on the chart's scales. Every panel holds one
  *  series, or the same series in the same order. */
 interface Facets {
+  /** What a panel holds: "series", one series each, which takes its entry's
+   *  slot or 1 and its own name; or "category", every panel the same series
+   *  in the same order, each key one slot across the grid. Panels that do
+   *  not hold the declared form are a `TypeError`; the form never follows
+   *  the frames, so a refresh keeps every colour. */
+  readonly by: "series" | "category";
   /** The panels' noun ("regions"); default "panels". */
   readonly unit?: Unit;
   /** Each one-series line or scatter panel draws every other panel's

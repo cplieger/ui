@@ -391,6 +391,7 @@ const SPECS: readonly Record<string, unknown>[] = [
     refs: [{ key: "target", label: "Target" }],
     notes: [{ key: "strike", text: "Strike" }],
     facets: {
+      by: "series",
       unit: UNIT,
       context: true,
       panels: [
@@ -879,6 +880,7 @@ describe("a chart spec", () => {
       mark: { mark: "line" },
       refs: [{ key: "half", label: "Half" }],
       facets: {
+        by: "series",
         context,
         panels: Array.from({ length: panels }, (_, k) => ({
           key: `p${String(k)}`,

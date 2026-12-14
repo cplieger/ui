@@ -1233,6 +1233,7 @@ describe("small multiples' panels", () => {
     mark: { mark: "line" },
     refs: [{ key: "Target" }],
     facets: {
+      by: "series",
       unit: { one: "region", other: "regions" },
       panels: names.map((name, k) => ({
         key: name,
@@ -1344,6 +1345,7 @@ describe("small multiples' panels", () => {
     const noted = {
       ...spec,
       facets: {
+        by: "series",
         ...spec.facets,
         panels: (spec.facets?.panels ?? []).map((p, k) => ({
           ...p,
@@ -1374,6 +1376,7 @@ describe("small multiples' panels", () => {
     ...hour,
     mark: { mark: "rect" },
     facets: {
+      by: "category",
       panels: (
         [
           ["Germany", 2],
@@ -1435,7 +1438,10 @@ describe("small multiples' panels", () => {
         {
           x,
           mark: { mark },
-          facets: { panels: ["North", "South"].map((name) => ({ key: name, name, data })) },
+          facets: {
+            by: "category",
+            panels: ["North", "South"].map((name) => ({ key: name, name, data })),
+          },
         },
         b,
       );
@@ -1458,6 +1464,7 @@ describe("small multiples' panels", () => {
   const mixes: ChartSpec = {
     mark: { mark: "bar" },
     facets: {
+      by: "category",
       unit: { one: "country", other: "countries" },
       panels: (
         [
@@ -1498,6 +1505,7 @@ describe("small multiples' panels", () => {
       {
         mark: { mark: "pie" },
         facets: {
+          by: "category",
           panels: [0, 1, 2].map((k) => ({
             key: String(2022 + k),
             name: String(2022 + k),
@@ -1525,6 +1533,7 @@ describe("small multiples' panels", () => {
       {
         mark: { mark: "cell" },
         facets: {
+          by: "category",
           panels: (
             [
               ["Low", 10],
@@ -1605,7 +1614,7 @@ describe("instants at the calendar unit every x value falls on", () => {
       {
         ...scales,
         mark: { mark: "line" },
-        facets: { panels: [line("North"), line("South")] },
+        facets: { by: "series", panels: [line("North"), line("South")] },
       },
       b,
       { locale: "en", timeZone: TZ },
@@ -1812,6 +1821,7 @@ describe("a frame read not whole", () => {
           {
             mark: { mark: "line" },
             facets: {
+              by: "category",
               panels: [
                 {
                   key: name,
@@ -1862,6 +1872,7 @@ describe("a frame read not whole", () => {
       {
         mark: { mark: "line" },
         facets: {
+          by: "series",
           panels: [
             panel("North", { state: "partial", as_of: asOf }),
             panel("South"),
