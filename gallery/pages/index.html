@@ -73,19 +73,20 @@
   <section class="g-section" id="shape">
     <h2>Space, shape and focus</h2>
     <div class="g-grid">
-      <div class="card">
+      <div class="card" data-new>
         <h2>Radii</h2>
         <div class="stage">
+          <span class="variant"><span class="g-shape" style="border-radius: var(--cp-radius-bar)"></span>Bar</span>
           <span class="variant"><span class="g-shape" style="border-radius: var(--cp-radius-control)"></span>Control</span>
           <span class="variant"><span class="g-shape" style="border-radius: var(--cp-radius-surface)"></span>Surface</span>
           <span class="variant"><span class="g-shape" style="border-radius: var(--cp-radius-overlay)"></span>Overlay</span>
           <span class="variant"><span class="g-shape" style="border-radius: var(--cp-radius-round)"></span>Round</span>
         </div>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Depth</h2>
         <div class="stage">
-          <span class="variant"><span class="g-shape" style="background: var(--cp-surface-raised); box-shadow: inset 0 0 0 1px var(--cp-line)"></span>In flow: a line</span>
+          <span class="variant"><span class="g-shape" style="background: none; box-shadow: inset 0 0 0 1px var(--cp-line); border-radius: var(--cp-radius-surface)"></span>In flow: a line</span>
           <span class="variant"><span class="g-shape" style="background: var(--cp-surface-overlay); box-shadow: var(--cp-shadow-overlay)"></span>Overlay: a shadow</span>
         </div>
         <footer>Only overlays cast a shadow.</footer>

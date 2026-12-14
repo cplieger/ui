@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { enhanceShareBar } from "./share-bar.js";
 
 let life = new AbortController();
@@ -186,19 +187,27 @@ describe("enhanceShareBar", () => {
     expect(best.hasAttribute("aria-describedby")).toBe(false);
   });
 
-  it("keeps a showing tip anchored to its chip through a redraw, with the new words", async () => {
-    const { box, table } = share();
-    enhanceShareBar(box, { signal: life.signal });
-    const best = chips(box)[0] as HTMLElement;
-    best.focus({ focusVisible: true });
-    const tip = document.querySelector(".cp-tooltip") as HTMLElement;
-    const count = table.querySelector("data") as HTMLDataElement;
-    count.value = "500";
-    count.textContent = "500";
-    await expect.poll(() => tip.textContent).toBe("On the best: 500, 88%");
-    expect(chips(box)[0]).toBe(best);
-    expect(best.style.getPropertyValue("anchor-name")).toContain("--cp-tip-anchor");
-    expect(tip.matches(":popover-open")).toBe(true);
+  describe("with the stylesheet", () => {
+    useSystemSheet({ still: true });
+
+    it("keeps a showing tip anchored to its chip through a redraw, with the new words", async () => {
+      const { box, table } = share();
+      enhanceShareBar(box, { signal: life.signal });
+      const best = chips(box)[0] as HTMLElement;
+      best.focus({ focusVisible: true });
+      const tip = document.querySelector(".cp-tooltip") as HTMLElement;
+      const count = table.querySelector("data") as HTMLDataElement;
+      count.value = "500";
+      count.textContent = "500";
+      await expect.poll(() => tip.textContent).toBe("On the best: 500, 88%");
+      expect(chips(box)[0]).toBe(best);
+      expect(tip.matches(":popover-open")).toBe(true);
+      expect(best.style.getPropertyValue("anchor-name")).toBe("");
+      const t = tip.getBoundingClientRect();
+      const c = best.getBoundingClientRect();
+      expect(t.right > c.left && t.left < c.right).toBe(true);
+      expect(t.bottom <= c.top + 1 || t.top >= c.bottom - 1).toBe(true);
+    });
   });
 
   it("never writes a part with a count as 0%", () => {
