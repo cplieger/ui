@@ -2,7 +2,7 @@
 
 `@cplieger/ui/copy`
 
-A Copy button that says Copied only for a write that happened. The clipboard exists only in a secure context and can still refuse, as on an app served over plain http on a LAN address. Then the text is selected and a hint names the platform's own copy keys.
+A Copy button that says Copied only for a write that happened. The clipboard exists only in a secure context and can still refuse, as on an app served over plain http on a LAN address. Then the text is selected and a hint names the platform's own copy keys. The [forms guide](../guide/forms.md) says when to use it.
 
 ```html
 <div class="cp-field">

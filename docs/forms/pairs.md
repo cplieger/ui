@@ -2,7 +2,7 @@
 
 `@cplieger/ui/pairs`
 
-Rows of two fields that belong together, such as path mappings from one app's path to another's. Each row holds the first field, an arrow, the second field and the row's remove, and each field keeps its own error under it. Under 40rem the fields stack and the arrow goes.
+Rows of two fields that belong together, such as path mappings from one app's path to another's. Each row holds the first field, an arrow, the second field and the row's remove, and each field keeps its own error under it. Under 40rem the fields stack and the arrow goes. The [forms guide](../guide/forms.md) says when to use it.
 
 ```html
 <div>

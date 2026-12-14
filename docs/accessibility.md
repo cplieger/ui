@@ -442,7 +442,7 @@ The app frame starts with the skip link to `main` and every region is a landmark
 
 Level A. Adopted. Met by ui and the app. [Understanding 2.4.2](https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html)
 
-A route change sets `<title>` to the screen's name ([Navigation and the URL](design-patterns.md#navigation-and-the-url)).
+A route change sets `<title>` to the screen's name ([Navigation and the URL](guide/navigation.md#navigation-and-the-url)).
 
 - axe: `document-title`.
 - Manual: the navigation cards.
@@ -1620,7 +1620,7 @@ Context help sits beside what it explains: a field's hint, and `.cp-help` beside
 
 A supplemental requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#disabled-controls-explained)
 
-A visible disabled control says why and how to enable it, in words beside it or in its description. ui prefers a control that stays enabled and explains on press (design-patterns.md).
+A visible disabled control says why and how to enable it, in words beside it or in its description. ui prefers a control that stays enabled and explains on press ([Buttons](guide/buttons.md#which-button)).
 
 - Manual: each disabled control per gallery card has a reason in the tree.
 

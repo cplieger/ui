@@ -219,7 +219,7 @@ for (const d of document.querySelectorAll<HTMLDialogElement>(".cp-dialog[data-sa
   });
 }
 
-// The filter sheet stages, as docs/design-patterns.md describes: the foot
+// The filter sheet stages, as docs/guide/overlays.md describes: the foot
 // counts what the choice would show, its submit applies it, and any other
 // close puts back what was applied. The counts are the gallery's own.
 const VERDICTS = new Map([

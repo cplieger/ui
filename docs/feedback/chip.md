@@ -2,7 +2,7 @@
 
 `@cplieger/ui/chip`
 
-A flash for a `.cp-chip` whose state changes while the person watches, such as a service going from Up to Down on a dashboard. The chip shows its tone's solid, a little larger, and fades back to its wash over 900ms. A chip that only shows a state needs no script.
+A flash for a `.cp-chip` whose state changes while the person watches, such as a service going from Up to Down on a dashboard. The chip shows its tone's solid, a little larger, and fades back to its wash over 900ms. A chip that only shows a state needs no script. The [status guide](../guide/status.md) says when to use it.
 
 ## Usage
 

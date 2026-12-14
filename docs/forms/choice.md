@@ -2,7 +2,7 @@
 
 `@cplieger/ui/choice`
 
-A radio's own field, such as "Every [30] minutes", live only while its radio is chosen.
+A radio's own field, such as "Every [30] minutes", live only while its radio is chosen. The [forms guide](../guide/forms.md) says when to use it.
 
 ```html
 <fieldset class="cp-choices">

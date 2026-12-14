@@ -2,7 +2,7 @@
 
 `@cplieger/ui/connection-test`
 
-The "Test connection" button of a setup or settings form: idle, busy, done or failed. It runs a check you supply, writes the answer into a status element you render, marks the field a failure names, and goes back to idle once the person edits the form.
+The "Test connection" button of a setup or settings form: idle, busy, done or failed. It runs a check you supply, writes the answer into a status element you render, marks the field a failure names, and goes back to idle once the person edits the form. The [forms guide](../guide/forms.md) says when to use it.
 
 ```html
 <div class="cp-cluster">

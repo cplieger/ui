@@ -72,7 +72,7 @@ type State = "loading" | "settling" | "empty" | "ready" | "failed" | "refreshFai
 /** What a call made while loading leaves for the render the timing commits. */
 type Item = { readonly model: Model } | { readonly notice: HTMLElement };
 
-/** The skeleton's show delay and minimum, `docs/design-patterns.md` "Loading". */
+/** The skeleton's show delay and minimum, `docs/guide/status.md` "Loading". */
 const SHOW_MS = 200;
 const MIN_MS = 400;
 

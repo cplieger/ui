@@ -2,7 +2,7 @@
 
 `@cplieger/ui/range`
 
-A slider in the accent, its track filled to the thumb, with its value at the end of its row and over the thumb while a pointer holds it or keys move it.
+A slider in the accent, its track filled to the thumb, with its value at the end of its row and over the thumb while a pointer holds it or keys move it. The [forms guide](../guide/forms.md) says when to use it.
 
 ```html
 <div class="cp-field">

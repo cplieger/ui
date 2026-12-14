@@ -2,7 +2,7 @@
 
 `@cplieger/ui/toast`
 
-Short notices in a stack at the window's inline-end corner. A passing toast leaves after 7 seconds, and a pointer or focus on the stack pauses its time. A danger toast, a toast with an action and a working toast stay until dismissed or updated.
+Short notices in a stack at the window's inline-end corner. A passing toast leaves after 7 seconds, and a pointer or focus on the stack pauses its time. A danger toast, a toast with an action and a working toast stay until dismissed or updated. The [status guide](../guide/status.md) says when to use it.
 
 ```ts
 import { toast } from "@cplieger/ui/toast";

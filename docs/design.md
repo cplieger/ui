@@ -1,6 +1,6 @@
 # Design language
 
-This page covers the foundations of the design language that `@cplieger/ui/css/system` implements, for type, layout, touch, shape and motion. [Colour](design-colour.md) covers its colours and the [inventory](guide/inventory.md) its elements and classes. The [guides](guide/inventory.md) say which element does which job, and [Design patterns](design-patterns.md) covers loading, forms, tabs, dialogs, notifications and navigation. Read this page, the guides and the patterns before you build a screen with the stylesheet. [Principles](principles.md) covers how the parts are built, and [Accessibility](accessibility.md) the bar every part is built and reviewed against.
+This page covers the foundations of the design language that `@cplieger/ui/css/system` implements, for type, layout, touch, shape and motion. [Colour](design-colour.md) covers its colours and the [inventory](guide/inventory.md) its elements and classes. One guide per group says which element does which job, such as [layouts](guide/layouts.md), [forms](guide/forms.md), [status](guide/status.md) for loading and notifications, and [overlays](guide/overlays.md), and the inventory links each group's guide. Read this page and the guides before you build a screen with the stylesheet. [Principles](principles.md) covers how the parts are built, and [Accessibility](accessibility.md) the bar every part is built and reviewed against.
 
 [App conventions](app-conventions.md) names the screen paths, settings categories, theme key, words and jobs screen every app shares.
 
@@ -122,7 +122,7 @@ The width tiers follow the space in the window, not the device:
 | Medium | 40rem to 60rem | no rail, and destinations show their icons without their words | a tablet held upright |
 | Expanded | 60rem and up | header, rail, work area and status line | a tablet held sideways, a laptop or a desktop |
 
-Below 60rem, the rail's filters move into a sheet behind a Filters button, as [Design patterns](design-patterns.md#dialogs-and-sheets) describes.
+Below 60rem, the rail's filters move into a sheet behind a Filters button, as [Dialogs and sheets](guide/overlays.md#dialogs-and-sheets) describes.
 
 Inside a region, an element follows its own box. A heading row's toolbar takes a line of its own once the row is under 40rem wide, in a narrow detail panel as on a phone. A table column carries its priority. In a container under 64rem, `data-priority="low"` columns leave. Under 44rem, `data-priority="mid"` columns leave too. The selection box, the title, the state and the row's action never leave. A table wider than its panel scrolls inside `.cp-panel[data-flush]`. Nothing else is wider than the window at 320px, and nothing is clipped: a word with no break point breaks at the edge of its box, a code block's long line scrolls inside the block, and a button's or chip's words wrap once they would leave their box.
 

@@ -2,7 +2,7 @@
 
 `@cplieger/ui/sparkle`
 
-A few small stars that leave an element's centre, spin and fade, for a rare moment of delight such as a finished setup or a hidden surprise. Each star moves only by `transform` and `opacity`, so the compositor draws it, and leaves the page once it fades. Under a finger the stars start past the fingertip and fly up and to the sides, where the hand does not hide them. Under reduced motion nothing plays.
+A few small stars that leave an element's centre, spin and fade, for a rare moment of delight such as a finished setup or a hidden surprise. Each star moves only by `transform` and `opacity`, so the compositor draws it, and leaves the page once it fades. Under a finger the stars start past the fingertip and fly up and to the sides, where the hand does not hide them. Under reduced motion nothing plays. The [motion guide](../guide/motion.md) says when to use it.
 
 ```ts
 import { sparkle } from "@cplieger/ui/sparkle";

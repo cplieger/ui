@@ -2,7 +2,7 @@
 
 `@cplieger/ui/combobox`
 
-The [combobox with a list popup](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) over a text field and a listbox you fill: the one filtered-list engine, which the [select panel](../overlays/select-panel.md) and the [command palette](../overlays/palette.md) run on too. Focus stays in the field while the arrow keys move through the options, and Enter or a press accepts one, or checks it in a choice of several. You decide which options show, or let it filter them by their words, and what accepting one does; the popup shows while it holds a visible option, or a line saying nothing matches.
+The [combobox with a list popup](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) over a text field and a listbox you fill: the one filtered-list engine, which the [select panel](../overlays/select-panel.md) and the [command palette](../overlays/palette.md) run on too. Focus stays in the field while the arrow keys move through the options, and Enter or a press accepts one, or checks it in a choice of several. You decide which options show, or let it filter them by their words, and what accepting one does; the popup shows while it holds a visible option, or a line saying nothing matches. The [forms guide](../guide/forms.md) says when to use it.
 
 ```html
 <label class="cp-label" for="jump">Jump to an entry</label>

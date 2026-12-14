@@ -2,7 +2,7 @@
 
 `@cplieger/ui/radio-focus`
 
-Keeps the focus ring on a radio that the arrow keys move to. Safari moves focus between the radios of a group without counting the move as keyboard focus, so `:focus-visible` stops matching and the ring disappears after the first arrow press. `installRadioFocus()` puts `data-cp-focus-ring` on that radio, and `@cplieger/ui/css/system` rings it like `:focus-visible`. Chromium and Firefox already match `:focus-visible` there, so the attribute never appears in them.
+Keeps the focus ring on a radio that the arrow keys move to. Safari moves focus between the radios of a group without counting the move as keyboard focus, so `:focus-visible` stops matching and the ring disappears after the first arrow press. `installRadioFocus()` puts `data-cp-focus-ring` on that radio, and `@cplieger/ui/css/system` rings it like `:focus-visible`. Chromium and Firefox already match `:focus-visible` there, so the attribute never appears in them. The [navigation guide](../guide/navigation.md) says when to use it.
 
 ## Usage
 

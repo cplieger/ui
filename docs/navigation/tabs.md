@@ -24,7 +24,7 @@ addEventListener("popstate", () => tabs.select(tabFromUrl()), { signal: page.sig
 ```
 
 - With `activation: "automatic"`, the default, moving focus selects the tab, for panels already on the page. With `activation: "manual"`, the arrows move focus only and Enter, Space or a press selects, so arrowing past a tab never starts a load. Use it for a panel that loads once chosen, and load it in `onSelect`.
-- `onSelect(tab, panel)` runs when a press or a key selects another tab, after its panel is shown. Write the tab into the URL there, as [Design patterns](../design-patterns.md#tabs) asks.
+- `onSelect(tab, panel)` runs when a press or a key selects another tab, after its panel is shown. Write the tab into the URL there, as the [navigation guide](../guide/navigation.md#tabs) asks.
 - `select(tab)` selects a tab and shows its panel without `onSelect`, as when Back restores the tab the URL names. `selected` reads the selected tab.
 - The tab marked `aria-selected="true"` starts selected, else the first. Every other tab's panel is hidden.
 - In a strip too narrow for its tabs, the selected tab scrolls into view whenever the selection changes, by a press, a key or `select()`, and whenever the strip or its tabs change size: when it is first drawn, when a strip hidden at the start, as in a closed dialog, is first shown, when it is resized, and when its tabs grow, as when their font arrives. It stops at the strip's padding, so the pill keeps the same inset on every edge and its corners sit inside the strip's. A tab wider than the strip shows from where its label starts. The script scrolls only the strip, never the page.

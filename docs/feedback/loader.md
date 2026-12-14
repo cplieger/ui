@@ -2,7 +2,7 @@
 
 `@cplieger/ui/loader`
 
-Random moves for a `.cp-loader`. With no script, the loader turns a quarter at a time through the harmony colours, rounding into a circle and back, twice round, then rests as the square it started as. `enhanceLoader()` makes each shape pick its next move instead: a quarter turn either way, a half turn, a full spin as a circle, a hop that rounds in the air and squashes as it lands, or a round swell, now and then changing colour round the hue wheel, with a short rest between moves, and the last move ends at rest within 5 seconds. Every change is a turn, a move or a fade, which the browser draws on the compositor without repainting the page.
+Random moves for a `.cp-loader`. With no script, the loader turns a quarter at a time through the harmony colours, rounding into a circle and back, twice round, then rests as the square it started as. `enhanceLoader()` makes each shape pick its next move instead: a quarter turn either way, a half turn, a full spin as a circle, a hop that rounds in the air and squashes as it lands, or a round swell, now and then changing colour round the hue wheel, with a short rest between moves, and the last move ends at rest within 5 seconds. Every change is a turn, a move or a fade, which the browser draws on the compositor without repainting the page. The [status guide](../guide/status.md) says when to use it.
 
 ## Usage
 

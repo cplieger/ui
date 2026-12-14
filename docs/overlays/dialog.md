@@ -2,7 +2,7 @@
 
 `@cplieger/ui/dialog`
 
-A dialog is a native `<dialog class="cp-dialog">`. A button opens it with `commandfor` and `command="show-modal"`, and a `<form method="dialog">` or `command="close"` closes it. The modal dialog itself moves focus in, makes the page inert, closes on Escape and returns focus to the button that opened it, and the stylesheet stops the page scrolling under it.
+A dialog is a native `<dialog class="cp-dialog">`. A button opens it with `commandfor` and `command="show-modal"`, and a `<form method="dialog">` or `command="close"` closes it. The modal dialog itself moves focus in, makes the page inert, closes on Escape and returns focus to the button that opened it, and the stylesheet stops the page scrolling under it. The [overlays guide](../guide/overlays.md) says when to use it.
 
 ```html
 <button class="cp-button" type="button" commandfor="rename" command="show-modal">Rename</button>

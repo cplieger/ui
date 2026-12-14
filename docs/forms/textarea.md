@@ -2,7 +2,7 @@
 
 `@cplieger/ui/textarea`
 
-A text area in body leading that grows with its text from 2.2 controls tall up to ten lines, then scrolls. It counts its characters, or what you measure instead, against a limit when it has one. The stylesheet sizes a `textarea.cp-input` to its content where the engine supports `field-sizing`, and the script does it elsewhere.
+A text area in body leading that grows with its text from 2.2 controls tall up to ten lines, then scrolls. It counts its characters, or what you measure instead, against a limit when it has one. The stylesheet sizes a `textarea.cp-input` to its content where the engine supports `field-sizing`, and the script does it elsewhere. The [forms guide](../guide/forms.md) says when to use it.
 
 ```html
 <div class="cp-field">

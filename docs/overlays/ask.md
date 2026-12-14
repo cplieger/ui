@@ -2,7 +2,7 @@
 
 `@cplieger/ui/ask`
 
-One question in a modal confirmation. A yes or no resolves true or false. With `input` it asks for a value and resolves its text or null. With `choices` it asks which groups the action takes and resolves their values or null.
+One question in a modal confirmation. A yes or no resolves true or false. With `input` it asks for a value and resolves its text or null. With `choices` it asks which groups the action takes and resolves their values or null. The [overlays guide](../guide/overlays.md) says when to use it.
 
 ```ts
 import { ask } from "@cplieger/ui/ask";

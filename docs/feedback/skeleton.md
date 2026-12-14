@@ -2,7 +2,7 @@
 
 `@cplieger/ui/skeleton`
 
-Timing for a load that shows a skeleton placeholder and then replaces it with content, so neither flickers. It is pure timing with no DOM. You paint the skeleton and the content, and it decides when. A fast load never paints the skeleton, because of a show delay. An opt-in minimum keeps a painted skeleton from vanishing the instant it appears.
+Timing for a load that shows a skeleton placeholder and then replaces it with content, so neither flickers. It is pure timing with no DOM. You paint the skeleton and the content, and it decides when. A fast load never paints the skeleton, because of a show delay. An opt-in minimum keeps a painted skeleton from vanishing the instant it appears. The [status guide](../guide/status.md) says when to use it.
 
 ## Usage
 

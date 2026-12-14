@@ -2,7 +2,7 @@
 
 `@cplieger/ui/view-transition`
 
-A queued, feature-detected wrapper over `document.startViewTransition`.
+A queued, feature-detected wrapper over `document.startViewTransition`. The [motion guide](../guide/motion.md) says when to use it.
 
 ## Usage
 

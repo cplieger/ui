@@ -2,7 +2,7 @@
 
 `@cplieger/ui/select-panel`
 
-A choice of several from a list too long to scan, such as the labels on an entry. A `.cp-popover.cp-select-panel[data-variant="panel"]`, a [panel](panel.md)'s box at a popup's 8px inset, holds a `<form>` with a field that filters the options, a `role="listbox"` of options to check, and the button that applies the choice. It opens by its button's `popovertarget` and closes on Escape and on a press outside by itself.
+A choice of several from a list too long to scan, such as the labels on an entry. A `.cp-popover.cp-select-panel[data-variant="panel"]`, a [panel](panel.md)'s box at a popup's 8px inset, holds a `<form>` with a field that filters the options, a `role="listbox"` of options to check, and the button that applies the choice. It opens by its button's `popovertarget` and closes on Escape and on a press outside by itself. The [overlays guide](../guide/overlays.md) says when to use it.
 
 ```html
 <button class="cp-button" type="button" popovertarget="labels">Labels</button>

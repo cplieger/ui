@@ -2,7 +2,7 @@
 
 `@cplieger/ui/date-range`
 
-Two native date fields with the quick ranges people use most. A quick range fills both dates, typing a date clears the quick range, and an end before the start is an error on the end. The platform's own calendar does the picking.
+Two native date fields with the quick ranges people use most. A quick range fills both dates, typing a date clears the quick range, and an end before the start is an error on the end. The platform's own calendar does the picking. The [forms guide](../guide/forms.md) says when to use it.
 
 ```html
 <fieldset class="cp-choices">

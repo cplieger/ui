@@ -2,7 +2,7 @@
 
 `@cplieger/ui/secret`
 
-A stored secret, whose value never comes back to the browser, the Show button of a password field, and a new secret shown once.
+A stored secret, whose value never comes back to the browser, the Show button of a password field, and a new secret shown once. The [forms guide](../guide/forms.md) says when to use it.
 
 ```html
 <div class="cp-field cp-secret" data-cp-state="set">

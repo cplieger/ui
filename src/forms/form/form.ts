@@ -1,5 +1,5 @@
 /**
- * form.ts — a form's errors and its unsaved changes, as docs/design-patterns.md's forms pattern
+ * form.ts — a form's errors and its unsaved changes, as docs/guide/forms.md "A form"
  * asks: `reportErrors` puts each error by its field, in the summary or in the document's notice,
  * and `guardChanges` asks before a navigation or a close drops what was typed.
  * @module

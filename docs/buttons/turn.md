@@ -2,7 +2,7 @@
 
 `@cplieger/ui/turn`
 
-A button whose icon acts out its word, such as Refresh. Its icon turns once per press, speeding up and slowing down. While work runs, it keeps turning, five turns at most so it stops moving within 5 seconds, and finishes the turn in progress when the work ends, so the icon always comes to rest upright. Once the work has run 150ms, as long as a [confirm](confirm.md) button waits before it turns busy, the button is marked busy until the work ends, so a fast answer plays its one turn and marks nothing. Under reduced motion the icon pulses instead, twice at most, and rests at full opacity while the button stays busy.
+A button whose icon acts out its word, such as Refresh. Its icon turns once per press, speeding up and slowing down. While work runs, it keeps turning, five turns at most so it stops moving within 5 seconds, and finishes the turn in progress when the work ends, so the icon always comes to rest upright. Once the work has run 150ms, as long as a [confirm](confirm.md) button waits before it turns busy, the button is marked busy until the work ends, so a fast answer plays its one turn and marks nothing. Under reduced motion the icon pulses instead, twice at most, and rests at full opacity while the button stays busy. The [buttons guide](../guide/buttons.md) says when to use it.
 
 ```ts
 import { turn, turnWhile } from "@cplieger/ui/turn";

@@ -2,7 +2,7 @@
 
 `@cplieger/ui/file`
 
-A file field with its limits and its list. A file of a type the field does not accept, or over its size limit, is refused with a sentence on the field, and the files taken are listed by name and size. In a `.cp-drop`, the field also takes files dropped on it. Each file sent lists its upload's state, with Retry when it fails.
+A file field with its limits and its list. A file of a type the field does not accept, or over its size limit, is refused with a sentence on the field, and the files taken are listed by name and size. In a `.cp-drop`, the field also takes files dropped on it. Each file sent lists its upload's state, with Retry when it fails. The [forms guide](../guide/forms.md) says when to use it.
 
 ```html
 <div class="cp-field">
@@ -47,7 +47,7 @@ dialog.addEventListener("close", () => {
 });
 ```
 
-`uploadFile(list, file, send, options?)` appends the file's row to `list`, a `ul.cp-list[data-density="compact"]`, and uploads it through `send`, then returns the row's `li`. The row is the one `enhanceFiles` lists with the size moved under the name, so its end holds the work's state alone and a failed row's Retry leaves the name room at a phone's width, as [An item's own work](../design-patterns.md#loading) says:
+`uploadFile(list, file, send, options?)` appends the file's row to `list`, a `ul.cp-list[data-density="compact"]`, and uploads it through `send`, then returns the row's `li`. The row is the one `enhanceFiles` lists with the size moved under the name, so its end holds the work's state alone and a failed row's Retry leaves the name room at a phone's width, as [An item's own work](../guide/status.md#loading) says:
 
 - While `send` runs, the state reads "Uploading…" beside the spinner.
 - `send` resolves `{ ok: true }`, and the state reads "Uploaded", said politely ("Frieren.S01E05.en.ass uploaded").

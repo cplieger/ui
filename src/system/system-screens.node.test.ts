@@ -240,7 +240,7 @@ describe("the reference screens", () => {
     const docs = await Promise.all(
       [
         "design.md",
-        "design-patterns.md",
+        "guide/forms.md",
         "guide/inventory.md",
         "guide/layouts.md",
         "guide/screens.md",

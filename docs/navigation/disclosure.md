@@ -1,6 +1,6 @@
 # disclosure
 
-A section that opens and shuts is a native `<details>`, and sections that share a `name` open one at a time, as the browser groups them. It needs no script: the stylesheet glides it open and shut.
+A section that opens and shuts is a native `<details>`, and sections that share a `name` open one at a time, as the browser groups them. It needs no script: the stylesheet glides it open and shut. The [navigation guide](../guide/navigation.md) says when to use it.
 
 ```html
 <details name="settings">

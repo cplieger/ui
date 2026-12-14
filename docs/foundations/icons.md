@@ -2,7 +2,7 @@
 
 `@cplieger/ui/icons`
 
-A small set of [Lucide](https://lucide.dev)'s drawings in the package's own stroke, and a few drawings of its own, shipped as SVG files, and a factory that paints one through a CSS mask in the text colour of the element around it. The factory builds the element. Your app serves the files and owns the CSS.
+A small set of [Lucide](https://lucide.dev)'s drawings in the package's own stroke, and a few drawings of its own, shipped as SVG files, and a factory that paints one through a CSS mask in the text colour of the element around it. The factory builds the element. Your app serves the files and owns the CSS. The [icons guide](../guide/icons.md) says when to use it.
 
 ## Usage
 
