@@ -562,6 +562,32 @@ html:has(.g-header) {
   resize: horizontal;
 }
 
+/* The splitter card's two panes, sized as an app sizes its own. */
+.g-split {
+  display: flex;
+  min-block-size: 8rem;
+}
+
+.g-split > .f-box:first-child {
+  flex: none;
+  inline-size: var(--g-split-side, 10rem);
+  overflow: hidden;
+}
+
+.g-split > .f-box:last-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.g-split[data-closed] > .f-box:first-child {
+  display: none;
+}
+
+.g-split > .f-box:has(+ [data-cp-collapsing="primary"]),
+.g-split > [data-cp-collapsing="secondary"] + .f-box {
+  opacity: 0.5;
+}
+
 /* A frame that starts narrower than its card, so the card opens folded. */
 .g-resizable[data-start="narrow"] {
   inline-size: min(30rem, 100%);

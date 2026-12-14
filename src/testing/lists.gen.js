@@ -124,6 +124,7 @@ export const SYSTEM_CLASSES = new Set([
   "cp-sparkles",
   "cp-sparkline",
   "cp-split",
+  "cp-splitter",
   "cp-stack",
   "cp-state",
   "cp-state-history",

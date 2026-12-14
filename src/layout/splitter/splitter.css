@@ -45,8 +45,10 @@
 }
 
 @media (any-hover: hover) {
-  .cp-splitter:hover::before {
-    background: var(--cp-border-strong);
+  @container style(--cp-pointer: fine) {
+    .cp-splitter:hover::before {
+      background: var(--cp-border-strong);
+    }
   }
 }
 

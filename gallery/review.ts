@@ -35,6 +35,7 @@ const HARNESS = new Set([
   "g-shell-page",
   "g-shell-view",
   "g-resizable",
+  "g-split",
   "g-mini-header",
   "g-statusline",
   "g-note",

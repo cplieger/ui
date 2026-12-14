@@ -1,6 +1,6 @@
 # Layouts
 
-Where things go on a screen: which region holds what, the settings page, and the states an app shows before it has data. Each layout's page holds its markup: [app-frame](../layout/app-frame.md), [heading-row](../layout/heading-row.md), [list-detail](../layout/list-detail.md) and [settings](../layout/settings.md). [Design language](../design.md#space-and-layout) gives the width tiers, and the [inventory](inventory.md#layouts) lists the classes.
+Where things go on a screen: which region holds what, the settings page, and the states an app shows before it has data. Each layout's page holds its markup: [app-frame](../layout/app-frame.md), [heading-row](../layout/heading-row.md), [list-detail](../layout/list-detail.md), [splitter](../layout/splitter.md) and [settings](../layout/settings.md). [Design language](../design.md#space-and-layout) gives the width tiers, and the [inventory](inventory.md#layouts) lists the classes.
 
 ## Which region holds what
 
@@ -16,7 +16,7 @@ Every screen of an app is one `.cp-app` frame, and each region holds one kind of
 | a `.cp-popover` | controls and facts that belong to the button that opens them, such as the header status's panel, a select panel or a row's menu |
 | a `.cp-dialog` | a task that stops the screen until it is done or dropped, such as a confirmation, and as a sheet the rail's filters below 60rem |
 
-A section of the work area that holds its own heading and content is a part of a `.cp-grid[data-min="wide"]`, and a side column beside the rest, such as an item's facts, is a `.cp-side-main`.
+A section of the work area that holds its own heading and content is a part of a `.cp-grid[data-min="wide"]`, and a side column beside the rest, such as an item's facts, is a `.cp-side-main`. Two panes the person sizes, such as a sidebar beside the work or a panel docked under it, are parted by a `.cp-splitter` handle, which [splitter](../layout/splitter.md) moves.
 
 ## Settings
 
