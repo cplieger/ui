@@ -111,7 +111,7 @@
   min-inline-size: 0;
 }
 
-/* The legend row is a .cp-cluster, whose display would beat [hidden]. */
+/* The legend row is a .cp-legend, whose display would beat [hidden]. */
 .cp-chart > [hidden] {
   display: none;
 }
@@ -131,10 +131,6 @@
 .cp-chart > [data-part="legend"] [data-part="value"] {
   display: inline-block;
   text-align: end;
-}
-
-.cp-chart > [data-part="legend"] .cp-chip > [data-part="value"] {
-  font-weight: var(--cp-weight-body);
 }
 
 /* A chosen series' chip name shows it by weight as well as on the plot,

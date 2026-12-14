@@ -45,6 +45,6 @@ card.append(strip);
 ## Look
 
 - The strip is the width of its box and 1.75rem tall, its cells a hair apart with rounded corners. A cell takes its tone's solid colour, and a neutral one, such as a check that did not run, takes the line colour.
-- The legend is a wrapping row of small muted words, each after a round swatch of its cells' colour.
+- The legend is the one [`.cp-legend`](../design-components.md#legend): a wrapping row of a chip per state in its tone, each its square swatch of its cells' colour and its word.
 - The table sits in a flush `.cp-panel`, which scrolls a table wider than itself, in the strip's and the legend's place.
 - In forced colours each cell and swatch keeps its colour inside an outline.

@@ -44,9 +44,7 @@ function share(
 const segments = (box: HTMLElement) => [
   ...box.querySelectorAll<HTMLElement>(".cp-share-bar > span"),
 ];
-const chips = (box: HTMLElement) => [
-  ...box.querySelectorAll<HTMLElement>(".cp-share-legend .cp-chip"),
-];
+const chips = (box: HTMLElement) => [...box.querySelectorAll<HTMLElement>(".cp-legend > li > *")];
 
 describe("enhanceShareBar", () => {
   it("draws one segment per part above zero, grown by its count, in its row's colour", () => {
@@ -54,7 +52,7 @@ describe("enhanceShareBar", () => {
     enhanceShareBar(box, { signal: life.signal });
     const bar = box.querySelector(".cp-share-bar") as HTMLElement;
     expect(bar.getAttribute("aria-hidden")).toBe("true");
-    expect(bar.nextElementSibling?.className).toBe("cp-share-legend");
+    expect(bar.nextElementSibling?.className).toBe("cp-legend cp-cluster");
     expect(segments(box).map((s) => s.style.flexGrow)).toEqual(["402", "58", "9"]);
     expect(segments(box).map((s) => s.dataset["series"] ?? s.dataset["tone"])).toEqual([
       "1",
@@ -105,21 +103,25 @@ describe("enhanceShareBar", () => {
     expect(segments(box)[0]?.dataset["cpTip"]).toMatch(/^On the best: 402, 86[\u00a0\u202f]%$/);
   });
 
-  it("makes a legend chip per part, a link where its row's label is one", () => {
+  it("makes a legend chip per part, a link pill where its row's label is a link", () => {
     const { box, table } = share();
     enhanceShareBar(box, { signal: life.signal });
     const [best, unlisted, withheld, none] = chips(box);
-    expect(best?.localName).toBe("a");
+    expect([best?.localName, best?.className]).toEqual(["a", "cp-filter-chip"]);
     expect(best?.getAttribute("href")).toBe("/library?verdict=best");
     expect(best?.dataset["route"]).toBe("library");
     expect(best?.id).toBe("");
     expect(best?.dataset["series"]).toBe("1");
     expect(best?.firstElementChild?.className).toBe("cp-swatch");
     expect(best?.textContent).toBe("On the best 402, 86%");
-    expect(best?.querySelector(":scope > .cp-icon")).not.toBeNull();
+    expect(best?.querySelector(":scope > bdi > .cp-icon")).not.toBeNull();
     expect(best?.querySelector("data")?.value).toBe("402");
     expect(unlisted?.localName).toBe("a");
-    expect([withheld?.localName, withheld?.dataset["tone"]]).toEqual(["button", "warning"]);
+    expect([withheld?.localName, withheld?.className, withheld?.dataset["tone"]]).toEqual([
+      "button",
+      "cp-chip",
+      "warning",
+    ]);
     expect(none?.textContent).toBe("No file 0, 0%");
     // The legend holds copies; the table keeps its own nodes.
     expect(table.querySelector("#best")).not.toBeNull();
@@ -129,7 +131,7 @@ describe("enhanceShareBar", () => {
   it("writes the legend as a list, one item per chip", () => {
     const { box } = share();
     enhanceShareBar(box, { signal: life.signal });
-    const legend = box.querySelector(".cp-share-legend") as HTMLElement;
+    const legend = box.querySelector(".cp-legend") as HTMLElement;
     expect([legend.localName, legend.getAttribute("role")]).toEqual(["ul", "list"]);
     expect([...legend.children].map((li) => li.localName)).toEqual(["li", "li", "li", "li"]);
   });
@@ -240,7 +242,7 @@ describe("enhanceShareBar", () => {
     enhanceShareBar(box, { toggle, signal: life.signal });
     const parts = () => [
       (box.querySelector(".cp-share-bar") as HTMLElement).hidden,
-      (box.querySelector(".cp-share-legend") as HTMLElement).hidden,
+      (box.querySelector(".cp-legend") as HTMLElement).hidden,
       view.hidden,
     ];
     expect(toggle.hidden).toBe(false);
@@ -341,7 +343,7 @@ describe("enhanceShareBar", () => {
     (chips(box)[0] as HTMLElement).focus();
     zero(table);
     await expect.poll(() => chips(box)[0]?.localName).toBe("span");
-    const legend = box.querySelector(".cp-share-legend") as HTMLElement;
+    const legend = box.querySelector(".cp-legend") as HTMLElement;
     expect(document.activeElement).toBe(legend);
     expect(legend.tabIndex).toBe(-1);
   });
@@ -362,7 +364,7 @@ describe("enhanceShareBar", () => {
     const { box, table, toggle } = share();
     enhanceShareBar(box, { toggle, signal: life.signal });
     life.abort();
-    expect(box.querySelector(".cp-share-bar, .cp-share-legend")).toBeNull();
+    expect(box.querySelector(".cp-share-bar, .cp-legend")).toBeNull();
     expect((box.querySelector(".wrap") as HTMLElement).hidden).toBe(false);
     expect(toggle.hidden).toBe(true);
     toggle.hidden = false;

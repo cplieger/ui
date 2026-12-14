@@ -9,6 +9,7 @@
 
 import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { h } from "../../core/tree/tree.js";
+import { legendEntry, legendList } from "../legend/legend.js";
 import { syncTable, tableView, type TableModel } from "../table/view.js";
 
 /** The tones a state can take, as `data-tone` names them. */
@@ -102,13 +103,8 @@ export function createStateHistory<K extends string>(
     strip.append(cell);
   });
 
-  const legend = h("div");
-  legend.dataset["part"] = "legend";
-  for (const k of seen) {
-    const key = h("span", {}, states[k].word);
-    key.dataset["tone"] = states[k].tone;
-    legend.append(key);
-  }
+  const legend = legendList();
+  legend.append(...seen.map((k) => legendEntry({ "data-tone": states[k].tone }, states[k].word)));
 
   const t: TableModel = {
     corner: words.point ?? "Check",

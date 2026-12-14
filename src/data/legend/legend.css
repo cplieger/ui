@@ -1,0 +1,29 @@
+/* A legend, which a chart, a share bar and a state history draw: a
+ * .cp-cluster list of chips, each its swatch, its words and its value. */
+.cp-legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cp-legend :is(.cp-chip, .cp-filter-chip) > :is(data, [data-part="value"]) {
+  font-weight: var(--cp-weight-body);
+}
+
+/* A chip that toggles its tip is a control, as tall as the link pill
+ * beside it, so a row of entries stays level. */
+.cp-legend button.cp-chip {
+  min-block-size: var(--cp-control-h-sm);
+}
+
+/* A label's glyph comes inside the words' <bdi>, so the bdi spaces and
+ * sizes it as the chip would. */
+.cp-legend bdi:has(> .cp-icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cp-space-1);
+}
+
+.cp-legend bdi > .cp-icon {
+  --cp-icon-size: var(--cp-icon-sm);
+}

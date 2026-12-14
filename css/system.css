@@ -4212,7 +4212,7 @@ a.cp-wordmark {
  * solid fill steps along its tone instead, by a background shorthand that
  * clears the layer. */
 /* stylelint-disable-next-line selector-max-pseudo-class -- the controls, a mouse's :active and a finger's data-cp-pressed, and the two disabled forms */
-:where(.cp-button, .cp-filter-chip, button.cp-figure, a.cp-figure, .cp-share-legend a.cp-chip):is(
+:where(.cp-button, .cp-filter-chip, button.cp-figure, a.cp-figure):is(
     :active,
     [data-cp-pressed]
   ):not(:disabled, [aria-disabled="true"]) {
@@ -4222,7 +4222,7 @@ a.cp-wordmark {
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
     /* stylelint-disable-next-line selector-max-pseudo-class -- the controls and the two disabled forms */
-    :where(.cp-button, .cp-filter-chip, .cp-token > button, .cp-share-legend a.cp-chip):hover:not(
+    :where(.cp-button, .cp-filter-chip, .cp-token > button):hover:not(
         :disabled,
         [aria-disabled="true"]
       ) {
@@ -6744,11 +6744,41 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
+/* A legend, which a chart, a share bar and a state history draw: a
+ * .cp-cluster list of chips, each its swatch, its words and its value. */
+.cp-legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cp-legend :is(.cp-chip, .cp-filter-chip) > :is(data, [data-part="value"]) {
+  font-weight: var(--cp-weight-body);
+}
+
+/* A chip that toggles its tip is a control, as tall as the link pill
+ * beside it, so a row of entries stays level. */
+.cp-legend button.cp-chip {
+  min-block-size: var(--cp-control-h-sm);
+}
+
+/* A label's glyph comes inside the words' <bdi>, so the bdi spaces and
+ * sizes it as the chip would. */
+.cp-legend bdi:has(> .cp-icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cp-space-1);
+}
+
+.cp-legend bdi > .cp-icon {
+  --cp-icon-size: var(--cp-icon-sm);
+}
+
 /* A state history, which @cplieger/ui/state-history builds: the strip of
  * observations as an <svg> of one <rect> per observation in its data-tone,
- * the legend (data-part="legend") of each state's word after its swatch,
- * and the same observations as a table in a flush .cp-panel
- * (data-part="table"), which the Table view toggle shows in their place. */
+ * a .cp-legend of a chip per state, and the same observations as a table
+ * in a flush .cp-panel (data-part="table"), which the Table view toggle
+ * shows in their place. */
 .cp-state-history {
   display: grid;
   gap: var(--cp-space-2);
@@ -6768,37 +6798,13 @@ th[aria-sort="descending"] > .cp-sort::after {
   --cp-tone-9: var(--cp-neutral-6);
 }
 
-.cp-state-history > [data-part="legend"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cp-space-1) var(--cp-space-4);
-  color: var(--cp-ink-muted);
-  font-size: var(--cp-text-xs);
-}
-
-.cp-state-history > [data-part="legend"] > [data-tone] {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cp-space-1);
-}
-
-.cp-state-history > [data-part="legend"] > [data-tone]::before {
-  content: "";
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
-  border-radius: 50%;
-  background: var(--cp-tone-9);
-}
-
-/* The UA's [hidden] rule misses an <svg>, and the legend's flex outranks it;
- * this rule matches the legend's specificity, so it stays after it. */
+/* The UA's [hidden] rule misses an <svg>, and the legend's flex outranks it. */
 .cp-state-history > [hidden] {
   display: none;
 }
 
 @media (forced-colors: active) {
-  .cp-state-history > svg,
-  .cp-state-history > [data-part="legend"] > [data-tone]::before {
+  .cp-state-history > svg {
     forced-color-adjust: none;
   }
 
@@ -6806,10 +6812,6 @@ th[aria-sort="descending"] > .cp-sort::after {
     stroke: CanvasText;
     stroke-width: 1px;
     vector-effect: non-scaling-stroke;
-  }
-
-  .cp-state-history > [data-part="legend"] > [data-tone]::before {
-    border: var(--cp-line-w) solid CanvasText;
   }
 }
 
@@ -6926,7 +6928,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   min-inline-size: 0;
 }
 
-/* The legend row is a .cp-cluster, whose display would beat [hidden]. */
+/* The legend row is a .cp-legend, whose display would beat [hidden]. */
 .cp-chart > [hidden] {
   display: none;
 }
@@ -6946,10 +6948,6 @@ th[aria-sort="descending"] > .cp-sort::after {
 .cp-chart > [data-part="legend"] [data-part="value"] {
   display: inline-block;
   text-align: end;
-}
-
-.cp-chart > [data-part="legend"] .cp-chip > [data-part="value"] {
-  font-weight: var(--cp-weight-body);
 }
 
 /* A chosen series' chip name shows it by weight as well as on the plot,
@@ -11920,7 +11918,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
 /* A share bar (@cplieger/ui/share-bar): the parts of a whole as segments
  * sized by share, the surface showing through a 2px gap between them, over
- * a legend of chips, each with its swatch, its words and its count. */
+ * a .cp-legend of chips, each with its swatch, its words and its count. */
 .cp-share {
   display: grid;
   gap: var(--cp-space-3);
@@ -11954,31 +11952,6 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
  * chart's do. */
 .cp-share-bar[data-dim] > span:not([data-selected]) {
   opacity: var(--cp-chart-rest);
-}
-
-.cp-share-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cp-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cp-share-legend .cp-chip > data {
-  font-weight: var(--cp-weight-body);
-}
-
-/* A plain chip is a tap target too: it toggles its tip. */
-.cp-share-legend .cp-chip {
-  min-block-size: var(--cp-hit-min);
-}
-
-.cp-share-legend a.cp-chip {
-  text-decoration: none;
-  transition:
-    background-color var(--cp-dur-micro) var(--cp-ease-out),
-    transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
 @media (forced-colors: active) {
@@ -15061,15 +15034,16 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   mask-image: url("../icons/svg/external-link.svg");
 }
 
-/* A link with a data-tone, such as a message's origin, takes the tone's
- * wash and ink in place of the outline, and keeps its mark. */
-:where(a).cp-filter-chip[data-tone] {
+/* A link with a data-tone or a data-series, such as a message's origin or
+ * a legend's entry, takes its wash and ink in place of the outline, and
+ * keeps its mark. */
+:where(a).cp-filter-chip:is([data-tone], [data-series]) {
   border-color: transparent;
   background-color: var(--cp-tone-3);
   color: var(--cp-tone-11);
 }
 
-:where(a).cp-filter-chip[data-tone]::after {
+:where(a).cp-filter-chip:is([data-tone], [data-series])::after {
   background: currentcolor;
 }
 
@@ -15086,7 +15060,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
         border-color: var(--cp-border-strong);
       }
 
-      :where(a).cp-filter-chip[data-tone]:hover {
+      :where(a).cp-filter-chip:is([data-tone], [data-series]):hover {
         border-color: transparent;
       }
 
@@ -15094,7 +15068,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
         background: var(--cp-ink);
       }
 
-      :where(a).cp-filter-chip[data-tone]:hover::after {
+      :where(a).cp-filter-chip:is([data-tone], [data-series]):hover::after {
         background: currentcolor;
       }
     }
@@ -15119,12 +15093,12 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   }
 
   :where(a).cp-filter-chip,
-  :where(a).cp-filter-chip[data-tone] {
+  :where(a).cp-filter-chip:is([data-tone], [data-series]) {
     border-color: LinkText;
   }
 
   :where(a).cp-filter-chip::after,
-  :where(a).cp-filter-chip[data-tone]::after {
+  :where(a).cp-filter-chip:is([data-tone], [data-series])::after {
     background: LinkText;
   }
 }

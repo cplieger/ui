@@ -39,7 +39,7 @@ function blocks(css: string): Block[] {
 const FILLS = [
   ":scope.cp :where(a[href]):hover, .cp :where(a[href]):hover",
   ".cp-nav-item:not([aria-current]):hover",
-  ':where(.cp-button, .cp-filter-chip, .cp-token > button, .cp-share-legend a.cp-chip):hover:not( :disabled, [aria-disabled="true"] )',
+  ':where(.cp-button, .cp-filter-chip, .cp-token > button):hover:not( :disabled, [aria-disabled="true"] )',
   "th:not([aria-sort]) > .cp-sort:hover::after",
   '.cp-meta[data-part="about"] a:hover',
   ".cp-cell-stack > a:first-child:hover",

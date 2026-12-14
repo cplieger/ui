@@ -4,7 +4,7 @@
  * solid fill steps along its tone instead, by a background shorthand that
  * clears the layer. */
 /* stylelint-disable-next-line selector-max-pseudo-class -- the controls, a mouse's :active and a finger's data-cp-pressed, and the two disabled forms */
-:where(.cp-button, .cp-filter-chip, button.cp-figure, a.cp-figure, .cp-share-legend a.cp-chip):is(
+:where(.cp-button, .cp-filter-chip, button.cp-figure, a.cp-figure):is(
     :active,
     [data-cp-pressed]
   ):not(:disabled, [aria-disabled="true"]) {
@@ -14,7 +14,7 @@
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
     /* stylelint-disable-next-line selector-max-pseudo-class -- the controls and the two disabled forms */
-    :where(.cp-button, .cp-filter-chip, .cp-token > button, .cp-share-legend a.cp-chip):hover:not(
+    :where(.cp-button, .cp-filter-chip, .cp-token > button):hover:not(
         :disabled,
         [aria-disabled="true"]
       ) {

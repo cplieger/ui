@@ -7,7 +7,9 @@
 
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
+import { h } from "../../core/tree/tree.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { fillEntry, legendList } from "../legend/legend.js";
 import { tableView } from "../table/view.js";
 
 export interface ShareBarOptions {
@@ -163,11 +165,7 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
   bar.className = "cp-share-bar";
   // The legend says every segment's words, count and share, so the bar is not read.
   bar.setAttribute("aria-hidden", "true");
-  const legend = document.createElement("ul");
-  legend.className = "cp-share-legend";
-  // WebKit reads a list that draws no marker as a group unless its role says
-  // list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
-  legend.setAttribute("role", "list");
+  const legend = legendList();
   view.before(bar, legend);
   installTooltips(signal === undefined ? {} : { signal });
   // What each chip took from the last draw, the only names a redraw removes:
@@ -188,7 +186,7 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
     if (seg?.parentElement === bar) {
       return segments[[...bar.children].indexOf(seg)]?.row;
     }
-    const item = target.closest(".cp-share-legend > li");
+    const item = target.closest(".cp-legend > li");
     return item?.parentElement === legend
       ? drawn[[...legend.children].indexOf(item)]?.row
       : undefined;
@@ -304,7 +302,7 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
             }
             attrs.delete("id");
             attrs.delete("style");
-            attrs.set("class", "cp-chip");
+            attrs.set("class", s.link !== null ? "cp-filter-chip" : "cp-chip");
             // A link chip shows its tip as a link does and a tap follows it,
             // so only a plain chip is a button whose press toggles its tip.
             if (total > 0) {
@@ -317,20 +315,13 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
             tones(s.row, attrs);
             sync(chip, attrs, written.get(chip) ?? []);
             written.set(chip, [...attrs.keys()]);
-            const swatch = document.createElement("span");
-            swatch.className = "cp-swatch";
-            chip.replaceChildren(
-              swatch,
-              copy((s.link ?? s.label).childNodes),
+            fillEntry(
+              chip,
+              [copy((s.link ?? s.label).childNodes)],
               " ",
               copy([s.count]),
+              total > 0 && h("span", { class: "cp-visually-hidden" }, `, ${of(s)}`),
             );
-            if (total > 0) {
-              const hidden = document.createElement("span");
-              hidden.className = "cp-visually-hidden";
-              hidden.textContent = `, ${of(s)}`;
-              chip.append(hidden);
-            }
           },
         );
       },

@@ -11,6 +11,7 @@ import { h } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { skeletonTiming, type SkeletonTimingController } from "../../feedback/skeleton/skeleton.js";
 import { asOfWords } from "../frame/describe.js";
+import { legendList } from "../legend/legend.js";
 import { afterFontsSettle } from "../scale/measure.js";
 import { syncTable, tableView } from "../table/view.js";
 
@@ -166,8 +167,8 @@ export function renderChart(
   skeleton.className = "cp-skeleton";
   const empty = h("p", { "data-part": "empty" });
   empty.className = "cp-empty";
-  const legend = h("div", { "data-part": "legend" });
-  legend.className = "cp-cluster";
+  const legend = legendList();
+  legend.dataset["part"] = "legend";
   const plot = h("div", { "data-part": "plot" });
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("aria-hidden", "true");

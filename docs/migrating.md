@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A chart, a share bar and a state history draw one `.cp-legend`
+
+- **Before and now.** A chart's legend row was a `div.cp-cluster` of spans, a share bar's a `ul.cp-share-legend` whose linked entries were `a.cp-chip`, and a state history's a `div` of muted words after round dots. Now all three are one `ul.cp-legend.cp-cluster` with `role="list"` of `li` entries, each a chip of its `.cp-swatch`, its words in a `<bdi>` and an optional value. A linked share entry is the link pill, an `a.cp-filter-chip` in its row's `data-series` or `data-tone`, ending in the link mark. A state history's legend shows a chip per state in its tone with a square swatch. A plain share entry is as tall as the link pill, 26px under a mouse.
+- **Why.** Three legends built three ways looked and acted differently, and the share legend's link was a second link pill beside `a.cp-filter-chip`.
+- **Search for.** `cp-share-legend` in app CSS, TypeScript, JavaScript, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and tests; tests that read a chart's or a state history's `[data-part="legend"]` children as `span` or `div`, or a share legend link as `a.cp-chip`.
+- **Write instead.** `.cp-legend` for the list, `.cp-legend > li > .cp-chip` for a plain entry and `.cp-legend a.cp-filter-chip` for a linked one.
+- **Left alone.** A `.cp-share-legend` rule matches nothing.
+- **Apps affected.** None known; no app outside ui builds a share bar or a state history, or styles a chart's legend row.
+- **Check.** The data page's share bar ends each linked entry in the link mark, and its state history's legend shows tone chips.
+- **Page templates.** None changed.
+
 ## Every in-flow surface is one line, and `--cp-chart-surface` is `--cp-surface`
 
 - **Before and now.** A panel, a boxed list and a scroll region were a line with no fill, while a figure tile, an accordion, a list-detail's detail pane and a gate's panel drew the line on a raised fill. Now every in-flow surface is the line alone, so the four show the surface they sit on, and a chart in one takes that surface. The property that names the surface under an element, `--cp-chart-surface`, is `--cp-surface`, and every library rule that paints a surface still sets it.

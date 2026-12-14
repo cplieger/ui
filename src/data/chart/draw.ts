@@ -5,6 +5,7 @@
  */
 
 import { writer } from "../scale/format.js";
+import { legendEntry } from "../legend/legend.js";
 import { fontMeasure, type Measure } from "../scale/measure.js";
 
 import {
@@ -805,6 +806,13 @@ function span(part: string): HTMLSpanElement {
   return el;
 }
 
+// A slot of the legend row, which is a list.
+function slot(part: string): HTMLLIElement {
+  const el = document.createElement("li");
+  el.dataset["part"] = part;
+  return el;
+}
+
 function bdi(text: string): HTMLElement {
   const el = document.createElement("bdi");
   el.textContent = text;
@@ -830,37 +838,32 @@ export function frameLegend(
   total: string,
   chooses = false,
 ): void {
-  const at = span("at");
+  const at = slot("at");
   at.style.minInlineSize = rowHeld(widths.at);
   const parts = document.createDocumentFragment();
   if (reading.panel !== undefined) {
-    const panel = span("panel");
+    const panel = slot("panel");
     panel.style.minInlineSize = rowHeld(widths.panel ?? 0);
     parts.append(panel);
   }
   parts.append(at);
   reading.entries.forEach((e, k) => {
-    const value = span("value");
     if (e.name === undefined) {
+      const value = slot("value");
       value.style.minInlineSize = rowHeld(widths.values[k] ?? 0);
       parts.append(value);
       return;
     }
+    const value = span("value");
     value.style.minInlineSize = `${num(widths.values[k] ?? 0)}px`;
-    const chip = document.createElement("span");
-    chip.className = "cp-chip";
-    chip.dataset["series"] = String(e.slot ?? 1);
-    const swatch = document.createElement("span");
-    swatch.className = "cp-swatch";
-    const name = bdi(e.name);
+    const entry = legendEntry({ "data-series": String(e.slot ?? 1) }, e.name, value);
     if (chooses) {
-      name.dataset["name"] = e.name;
+      entry.querySelector("bdi")?.setAttribute("data-name", e.name);
     }
-    chip.append(swatch, name, value);
-    parts.append(chip);
+    parts.append(entry);
   });
   if (reading.total !== undefined) {
-    const whole = span("total");
+    const whole = slot("total");
     const value = span("value");
     value.style.minInlineSize = `${num(widths.total)}px`;
     whole.append(total, " ", value);
@@ -893,7 +896,7 @@ export function sizeKey(model: Model, lay: Layout): HTMLElement | undefined {
   }
   const { hi } = m.size;
   const top = roundDown(hi);
-  const key = span("size");
+  const key = slot("size");
   key.setAttribute("aria-hidden", "true");
   key.append(model.spec.r?.label ?? "");
   for (const v of [top / 4, top]) {
@@ -961,7 +964,7 @@ export function colourKey(model: Model, words: Words, measure: Measure): HTMLEle
     return undefined;
   }
   const { classes } = m;
-  const key = span("key");
+  const key = slot("key");
   key.setAttribute("aria-hidden", "true");
   const label = model.spec.colour?.label;
   if (label !== undefined && label !== "") {

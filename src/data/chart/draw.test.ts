@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cdp, server } from "vitest/browser";
 
+import { legendList } from "../legend/legend.js";
 import { forgetMeasures } from "../scale/measure.js";
 import { contrast } from "../../system/test-helpers/css.js";
 
@@ -94,8 +95,7 @@ function draw(spec: ChartSpec, width = 600, parent?: HTMLElement, lang = "en"): 
   figure.lang = lang;
   const caption = document.createElement("figcaption");
   caption.textContent = "A chart";
-  const legend = document.createElement("div");
-  legend.className = "cp-cluster";
+  const legend = legendList();
   legend.dataset["part"] = "legend";
   const plot = document.createElement("div");
   plot.dataset["part"] = "plot";

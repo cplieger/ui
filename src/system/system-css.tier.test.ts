@@ -88,7 +88,7 @@ const rowHeight = (): number =>
 const second = (el: HTMLElement) =>
   el.parentElement?.querySelector<HTMLElement>(":scope > :nth-child(2)") as HTMLElement;
 
-it(`makes every share legend chip ${coarse ? "44" : "24"}px tall under a ${TIER} pointer`, () => {
+it(`makes every share legend entry ${coarse ? "44" : "26"}px tall under a ${TIER} pointer`, () => {
   const el = build(
     '<div class="cp-share" style="inline-size: 402px"><table class="cp-table"><tbody><tr data-series="1"><th><a href="#best">best</a></th><td><data value="3">3</data></td></tr><tr data-series="2"><th>plain</th><td><data value="1">1</data></td></tr></tbody></table></div>',
   );
@@ -97,9 +97,9 @@ it(`makes every share legend chip ${coarse ? "44" : "24"}px tall under a ${TIER}
     life.abort();
   });
   enhanceShareBar(el.querySelector(".cp-share") as HTMLElement, { signal: life.signal });
-  const chip = el.querySelector(".cp-share-legend a.cp-chip") as HTMLElement;
-  const plain = el.querySelector(".cp-share-legend button.cp-chip") as HTMLElement;
-  const want = coarse ? 44 : 24;
+  const chip = el.querySelector(".cp-legend a.cp-filter-chip") as HTMLElement;
+  const plain = el.querySelector(".cp-legend button.cp-chip") as HTMLElement;
+  const want = coarse ? 44 : 26;
   expect(chip.getBoundingClientRect().height).toBe(want);
   expect(plain.getBoundingClientRect().height).toBe(want);
 });

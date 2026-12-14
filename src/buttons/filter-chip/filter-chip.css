@@ -103,15 +103,16 @@
   mask-image: url("../icons/svg/external-link.svg");
 }
 
-/* A link with a data-tone, such as a message's origin, takes the tone's
- * wash and ink in place of the outline, and keeps its mark. */
-:where(a).cp-filter-chip[data-tone] {
+/* A link with a data-tone or a data-series, such as a message's origin or
+ * a legend's entry, takes its wash and ink in place of the outline, and
+ * keeps its mark. */
+:where(a).cp-filter-chip:is([data-tone], [data-series]) {
   border-color: transparent;
   background-color: var(--cp-tone-3);
   color: var(--cp-tone-11);
 }
 
-:where(a).cp-filter-chip[data-tone]::after {
+:where(a).cp-filter-chip:is([data-tone], [data-series])::after {
   background: currentcolor;
 }
 
@@ -128,7 +129,7 @@
         border-color: var(--cp-border-strong);
       }
 
-      :where(a).cp-filter-chip[data-tone]:hover {
+      :where(a).cp-filter-chip:is([data-tone], [data-series]):hover {
         border-color: transparent;
       }
 
@@ -136,7 +137,7 @@
         background: var(--cp-ink);
       }
 
-      :where(a).cp-filter-chip[data-tone]:hover::after {
+      :where(a).cp-filter-chip:is([data-tone], [data-series]):hover::after {
         background: currentcolor;
       }
     }
@@ -161,12 +162,12 @@
   }
 
   :where(a).cp-filter-chip,
-  :where(a).cp-filter-chip[data-tone] {
+  :where(a).cp-filter-chip:is([data-tone], [data-series]) {
     border-color: LinkText;
   }
 
   :where(a).cp-filter-chip::after,
-  :where(a).cp-filter-chip[data-tone]::after {
+  :where(a).cp-filter-chip:is([data-tone], [data-series])::after {
     background: LinkText;
   }
 }

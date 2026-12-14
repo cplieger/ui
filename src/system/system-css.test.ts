@@ -579,15 +579,39 @@ describe("css/system.css share bar", () => {
     expect(getComputedStyle(empty).backgroundColor).toBe(getComputedStyle(fill).color);
   });
 
-  it("makes a legend link a chip with no underline, and the legend no list", () => {
+  it("spaces and sizes a label's glyph in a legend entry as a chip's own glyph", () => {
+    const el = shareBar(
+      '<tr data-series="1"><th><a href="#best"><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>best</a></th><td><data value="3">3</data></td></tr>',
+    );
+    const entry = el.querySelector(".cp-legend a.cp-filter-chip") as HTMLElement;
+    const words = entry.querySelector("bdi") as HTMLElement;
+    const glyph = words.querySelector(".cp-icon") as HTMLElement;
+    expect(getComputedStyle(words).columnGap).toBe(getComputedStyle(entry).columnGap);
+    expect(getComputedStyle(words).alignItems).toBe("center");
+    const sm = host("", { style: "inline-size: var(--cp-icon-sm)" }).getBoundingClientRect().width;
+    expect(glyph.getBoundingClientRect().width).toBe(sm);
+  });
+
+  it("makes a legend link the link pill and a plain entry a chip, and the legend no list", () => {
     const el = shareBar(
       row("1", "best", 3) +
         '<tr data-series="2"><th>plain</th><td><data value="1">1</data></td></tr>',
     );
-    const chip = el.querySelector(".cp-share-legend a.cp-chip") as HTMLElement;
-    const plain = el.querySelector(".cp-share-legend button.cp-chip") as HTMLElement;
-    expect(getComputedStyle(chip).textDecorationLine).toBe("none");
-    // A plain chip is a button drawn as the link chip is, with no button's box.
+    const link = el.querySelector(".cp-legend a.cp-filter-chip") as HTMLElement;
+    const plain = el.querySelector(".cp-legend button.cp-chip") as HTMLElement;
+    expect(getComputedStyle(link).textDecorationLine).toBe("none");
+    const pill = document.createElement("a");
+    pill.className = "cp-filter-chip";
+    pill.href = "#x";
+    el.append(pill);
+    expect(getComputedStyle(link, "::after").maskImage).toBe(
+      getComputedStyle(pill, "::after").maskImage,
+    );
+    expect(getComputedStyle(link, "::after").maskImage).not.toBe("none");
+    // A plain entry is a button drawn as a chip is, with no button's box.
+    const chip = document.createElement("span");
+    chip.className = "cp-chip";
+    plain.after(chip);
     for (const p of [
       "fontFamily",
       "fontSize",
@@ -601,9 +625,7 @@ describe("css/system.css share bar", () => {
     ] as const) {
       expect(getComputedStyle(plain)[p], p).toBe(getComputedStyle(chip)[p]);
     }
-    expect(getComputedStyle(el.querySelector(".cp-share-legend") as Element).listStyleType).toBe(
-      "none",
-    );
+    expect(getComputedStyle(el.querySelector(".cp-legend") as Element).listStyleType).toBe("none");
   });
 
   it("reads a row's header as a cell of its row, its glyph beside its link's words", () => {
@@ -648,7 +670,7 @@ describe("css/system.css share bar", () => {
   it("hides the bar and the legend in Table view outside a .cp root", () => {
     const el = build(
       '<div class="cp-share"><div hidden><table class="cp-table"><tbody></tbody></table></div>' +
-        '<div class="cp-share-bar"></div><ul class="cp-share-legend"><li>best</li></ul></div>',
+        '<div class="cp-share-bar"></div><ul class="cp-legend cp-cluster"><li>best</li></ul></div>',
     );
     const share = el.querySelector(".cp-share") as Element;
     for (const c of share.children) {
@@ -3725,7 +3747,7 @@ describe("css/system.css", () => {
         '<a class="cp-filter-chip" href="#x" data-tone="accent">Origin</a>' +
         '<span class="cp-token">tag<button type="button" aria-label="Remove tag"></button></span>' +
         '<div class="cp-notice" data-tone="warning"><span>Lost.</span><button class="cp-button" type="button">Retry</button></div>' +
-        '<ul class="cp-share-legend"><li><a class="cp-chip" href="#x" data-tone="accent">best</a></li></ul>';
+        '<ul class="cp-legend cp-cluster"><li><a class="cp-filter-chip" href="#x" data-series="1"><span class="cp-swatch"></span><bdi>best</bdi></a></li></ul>';
       for (const surface of ["page", "raised", "sunken"]) {
         const el = build(
           `<div style="background: var(--cp-surface-${surface})">${controls}</div>${NO_FADE}`,
@@ -3739,7 +3761,7 @@ describe("css/system.css", () => {
           return fills;
         };
         const pressable = ground.querySelectorAll(
-          ".cp-button, .cp-filter-chip, .cp-token > button, .cp-share-legend a",
+          ".cp-button, .cp-filter-chip, .cp-token > button",
         );
         expect(pressable).toHaveLength(8);
         for (const c of pressable) {
@@ -6860,8 +6882,8 @@ describe("css/system.css lists, feeds and counts", () => {
     const el = build(
       '<ul class="cp-list"><li><div class="cp-list-row"><span class="cp-swatch"></span><span class="cp-cell-stack"><span>Sonarr</span></span></div></li></ul>' +
         '<span class="cp-chip" data-series="1"><span class="cp-swatch"></span>On the best</span>' +
-        '<ul class="cp-share-legend" role="list"><li><span class="cp-swatch"></span>Movies</li></ul>' +
-        '<div class="cp-chart"><div data-part="legend"><span class="cp-swatch"></span>Plays</div></div>' +
+        '<ul class="cp-legend cp-cluster" role="list"><li><button class="cp-chip" type="button" data-series="2"><span class="cp-swatch"></span><bdi>Movies</bdi></button></li></ul>' +
+        '<div class="cp-chart"><ul class="cp-legend cp-cluster" data-part="legend"><li><span class="cp-chip" data-series="3"><span class="cp-swatch"></span><bdi>Plays</bdi></span></li></ul></div>' +
         '<div class="cp-segmented" data-variant="icons" role="radiogroup" aria-label="Accent colour">' +
         '<label><input type="radio" name="fc" checked><span class="cp-swatch" data-tone="accent"></span></label>' +
         '<label><input type="radio" name="fc"><span class="cp-swatch" data-tone="accent" style="--cp-tone-h: 300"></span></label></div>',
@@ -8194,7 +8216,9 @@ describe("css/system.css data tables", () => {
     `<div class="cp-state-history"><svg viewBox="0 0 100 10" preserveAspectRatio="none"${table ? " hidden" : ""}>` +
     '<rect x="0" width="50" height="10" data-tone="success"></rect>' +
     '<rect x="50" width="50" height="10" data-tone="neutral"></rect></svg>' +
-    `<div data-part="legend"${table ? " hidden" : ""}><span data-tone="success">Answered</span><span data-tone="neutral">Not checked</span></div>` +
+    `<ul class="cp-legend cp-cluster" role="list"${table ? " hidden" : ""}>` +
+    '<li><span class="cp-chip" data-tone="success"><span class="cp-swatch"></span><bdi>Answered</bdi></span></li>' +
+    '<li><span class="cp-chip" data-tone="neutral"><span class="cp-swatch"></span><bdi>Not checked</bdi></span></li></ul>' +
     `<div class="cp-panel" data-flush data-part="table"${table ? "" : " hidden"}><p>Table</p></div></div>`;
 
   it("draws a state history's cells in their tones, a not-checked one in the neutral line", () => {
@@ -8210,30 +8234,33 @@ describe("css/system.css data tables", () => {
     expect(getComputedStyle(el.firstElementChild as Element).rowGap).toBe("8px");
   });
 
-  it("pairs each state's word in the legend with a round swatch of its cells' colour", () => {
+  it("pairs each state's word in the legend with a chip's square swatch of its cells' colour", () => {
     theme("dark");
     const el = build(stateHistory());
-    const legend = getComputedStyle(el.querySelector('[data-part="legend"]') as Element);
+    const legend = getComputedStyle(el.querySelector(".cp-legend") as Element);
     expect([legend.display, legend.flexWrap, legend.rowGap, legend.columnGap]).toEqual([
       "flex",
       "wrap",
-      "4px",
-      "16px",
+      "8px",
+      "12px",
     ]);
-    expect(legend.color).toBe(resolve("var(--cp-ink-muted)"));
-    expect(legend.fontSize).toBe(
+    expect([legend.listStyleType, legend.paddingInlineStart, legend.marginBlockStart]).toEqual([
+      "none",
+      "0px",
+      "0px",
+    ]);
+    const [answered, skipped] = [...el.querySelectorAll(".cp-legend .cp-chip")];
+    const chip = getComputedStyle(answered as Element);
+    expect(chip.fontSize).toBe(
       getComputedStyle(host("", { style: "font-size: var(--cp-text-xs)" })).fontSize,
     );
-    const [answered, skipped] = [...el.querySelectorAll('[data-part="legend"] > span')].map((k) =>
-      getComputedStyle(k, "::before"),
+    expect(rgb(chip.backgroundColor)).toEqual(rgb(resolve("var(--cp-success-3)")));
+    const [a, b] = [answered, skipped].map((k) =>
+      getComputedStyle(k?.querySelector(".cp-swatch") as Element),
     );
-    expect([answered?.width, answered?.height, answered?.borderRadius]).toEqual([
-      "8px",
-      "8px",
-      "50%",
-    ]);
-    expect(rgb(answered?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-success-9)")));
-    expect(rgb(skipped?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-neutral-6)")));
+    expect([a?.width, a?.height, a?.borderRadius]).toEqual(["10px", "10px", "3px"]);
+    expect(rgb(a?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-success-9)")));
+    expect(rgb(b?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-neutral-6)")));
   });
 
   it("shows a state history's table in the strip's and the legend's place", () => {
