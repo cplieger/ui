@@ -6,7 +6,7 @@
 
 ![A library screen in the design language: a coloured header with destinations and a status saying a full check is working, a rail of filters with counts, a table of entries with posters, chips and row actions, and a status line](docs/images/system-library-dark.png)
 
-The stylesheet styles the browser's own elements and a set of `.cp-*` classes, in light and dark, from a few colour seeds each app sets. Each script adds only what the browser lacks, such as a menu's keys or a toast's queue. Its one runtime dependency is `@cplieger/httpwire`, an optional peer that only `./account`, `./chart`, `./frame` and `./outcome` import, to read the server's RFC 3339 instants: install it beside ui when the app imports one of them. It ships as ESM-only TypeScript source, so it needs a bundler that compiles TypeScript 6 or later. The browsers it needs are on [the browser floor](docs/design.md#browser-floor).
+The stylesheet styles the browser's own elements and a set of `.cp-*` classes, in light and dark, from a few colour seeds each app sets. Each script adds only what the browser lacks, such as a menu's keys or a toast's queue. It has two runtime dependencies, both optional peers that an app installs beside ui only when it imports a subpath that needs them. `@cplieger/httpwire` 1.0.0-dev.23 or later reads the server's RFC 3339 instants for `./account`, `./chart`, `./frame` and `./outcome`. [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.6 or later is needed only by [keyed-list](docs/data/keyed-list.md). It ships as ESM-only TypeScript source, so it needs a bundler that compiles TypeScript 6 or later. The browsers it needs are on [the browser floor](docs/design.md#browser-floor).
 
 ## Why use it
 

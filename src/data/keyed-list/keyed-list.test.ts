@@ -372,6 +372,29 @@ describe("enhanceKeyedList", () => {
     expect(blurred).toBe(false);
   });
 
+  it("keeps the focused row in place on a reorder inside a shadow root", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const ul = document.createElement("ul");
+    ul.className = "cp-list";
+    ul.setAttribute("aria-label", "Titles");
+    host.attachShadow({ mode: "open" }).append(ul);
+    const keys = keysOf(10);
+    const list = enhance(ul, { keys, window: false });
+    const focused = list.rowOf("t3") as HTMLElement;
+    const link = focused.querySelector("a") as HTMLAnchorElement;
+    link.focus();
+    let blurred = false;
+    link.addEventListener("blur", () => {
+      blurred = true;
+    });
+    list.update(["t3", ...keys.filter((k) => k !== "t3")]);
+    expect(keysIn(ul).slice(0, 3)).toEqual(["t3", "t0", "t1"]);
+    expect(list.rowOf("t3")).toBe(focused);
+    expect(host.shadowRoot?.activeElement).toBe(link);
+    expect(blurred).toBe(false);
+  });
+
   it("moves focus to the row now in a removed row's place, never to the page", () => {
     const ul = virtualList();
     const list = enhance(ul, { keys: keysOf(20) });

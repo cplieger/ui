@@ -100,7 +100,6 @@
     "typecheck:tests": "tsc -p tsconfig.test.json",
     "icons:sync": "node scripts/sync-icons.mjs",
     "frames:sync": "vitest --run --project node src/data/frame/frame.node.test.ts",
-    "cases:sync": "vitest --run --project node src/data/keyed-list/reconcile-cases.node.test.ts",
     "system:sync": "vitest --run --project node src/system/system-css.node.test.ts src/foundations/colour/shell-colours.bin.node.test.ts",
     "testing:sync": "vitest --run --project node src/testing/lists.node.test.ts",
     "system:screens": "vitest --run --project node src/system/system-screens.node.test.ts",
@@ -149,10 +148,14 @@
   },
   "peerDependencies": {
     "@cplieger/httpwire": "^1.0.0-dev.23",
+    "@cplieger/reactive": "^3.0.0-dev.6",
     "eslint": ">=9"
   },
   "peerDependenciesMeta": {
     "@cplieger/httpwire": {
+      "optional": true
+    },
+    "@cplieger/reactive": {
       "optional": true
     },
     "eslint": {
@@ -182,7 +185,6 @@
     "!src/**/test-helpers/**",
     "!src/**/testdata/**",
     "!src/data/frame/contract/**/*.json",
-    "!src/data/keyed-list/reconcile-cases.json",
     "!src/foundations/colour/shell-colours*.ts"
   ],
   "description": "A design language and the components built on it, for browser apps that draw their interface with plain HTML and DOM code",

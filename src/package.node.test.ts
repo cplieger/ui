@@ -56,6 +56,8 @@ const CHECK_MS = 120_000;
 
 interface Manifest {
   exports: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
 }
 
 async function docPages(): Promise<string[]> {
@@ -123,11 +125,12 @@ describe("the published package", () => {
   let manifest: Manifest = { exports: {} };
 
   // The tarball itself, listed by tar: npm's --json shape differs between npm
-  // majors. Then installed as an app installs it, with the optional peer its
-  // instant readers import, into a project outside the repo, so nothing
-  // resolves through ui's own tree. The peer is packed from ui's own install:
-  // npm ci caches tarballs, not the registry's metadata, so an offline install
-  // by version finds nothing on a fresh runner.
+  // majors. Then installed as an app installs it, with every first-party peer
+  // at the version ui tests against, into a project outside the repo, so
+  // nothing resolves through ui's own tree. Each peer is packed from ui's own
+  // install: npm ci caches tarballs, not the registry's metadata, so an offline
+  // install by version finds nothing on a fresh runner. eslint stays out, since
+  // only an app's eslint config loads it.
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "cp-ui-pack-"));
     await run("npm", ["pack", "--ignore-scripts", "--pack-destination", dir], { cwd: ROOT });
@@ -143,10 +146,15 @@ describe("the published package", () => {
 
     const peer = join(dir, "peer");
     await mkdir(peer);
-    await run("npm", ["pack", "--ignore-scripts", "--pack-destination", peer], {
-      cwd: join(ROOT, "node_modules", "@cplieger", "httpwire"),
-    });
-    const [peerTarball = ""] = (await readdir(peer)).filter((f) => f.endsWith(".tgz"));
+    const names = Object.keys(manifest.peerDependencies ?? {}).filter((name) =>
+      name.startsWith("@cplieger/"),
+    );
+    for (const name of names) {
+      await run("npm", ["pack", "--ignore-scripts", "--pack-destination", peer], {
+        cwd: join(ROOT, "node_modules", name),
+      });
+    }
+    const peers = (await readdir(peer)).filter((f) => f.endsWith(".tgz")).map((f) => join(peer, f));
 
     app = join(dir, "app");
     await mkdir(app);
@@ -163,7 +171,7 @@ describe("the published package", () => {
         "--no-audit",
         "--no-fund",
         join(dir, tarball),
-        join(peer, peerTarball),
+        ...peers,
       ],
       { cwd: app },
     );
