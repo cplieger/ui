@@ -55,6 +55,7 @@ import {
   type SlopeModel,
   type TreeModel,
 } from "./model.js";
+import type { SeriesSlot } from "./plot.js";
 import { thinnestBin } from "./check.js";
 import { dayFormat, dayPlace, foldSize, monthFirst, weekCount, weekRow } from "./calendar.js";
 import {
@@ -123,7 +124,7 @@ export interface Text {
   readonly ground?: Ground;
 }
 
-type Ground = "halo" | { readonly series: number } | { readonly step: number };
+type Ground = "halo" | { readonly series: SeriesSlot } | { readonly step: number };
 
 /** What a tree's next layout keeps while its names, their order at every
  *  level and the plot's size stay the same: each level's rows. */

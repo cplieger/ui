@@ -42,6 +42,7 @@ import type {
   PointInput,
   RectInput,
   ScatterInput,
+  SeriesSlot,
   TreeInput,
   Unplaced,
 } from "./plot.js";
@@ -83,7 +84,7 @@ type Kind =
 
 export interface SeriesModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   /** Every value, a gap (`null` or `NaN`) as `null`. */
   readonly y: readonly (number | null)[];
 }
@@ -220,9 +221,9 @@ export interface DotModel {
 
 export interface BarSeriesModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   /** The slot of its bars below 0; its own slot unless `below` names one. */
-  readonly below: number;
+  readonly below: SeriesSlot;
   /** A value per row of the band, a gap (`null` or `NaN`) as `null`. */
   readonly x: readonly (number | null)[];
 }
@@ -288,7 +289,7 @@ export function barLengths(m: BarModel, i: number): number[] {
 
 export interface PointSeriesModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   /** A value per row of the band, a gap (`null` or `NaN`) as `null`. */
   readonly x: readonly (number | null)[];
 }
@@ -330,7 +331,7 @@ export function slopeChange(s: SeriesModel): number | null {
 
 interface ScatterSeriesModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   readonly names: readonly string[];
   /** A value per dot, a gap (`null` or `NaN`) as `null`. */
   readonly x: readonly (number | null)[];
@@ -372,7 +373,7 @@ interface Five {
 
 export interface BoxSeriesModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   /** Per row of the band, its five numbers, or `null` where all five are gaps. */
   readonly boxes: readonly (Five | null)[];
   /** Per row of the band, its outliers in ascending order. */
@@ -436,7 +437,7 @@ export interface CalendarModel {
 
 interface SliceModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   /** Its value, a gap (`null` or `NaN`) as `null`. */
   readonly value: number | null;
 }
@@ -454,7 +455,7 @@ export interface PieModel {
 
 interface TreePartModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   /** Its value, a gap (`null` or `NaN`) as `null`. */
   readonly value: number | null;
   /** Its group's index, -1 with one level. */
@@ -463,7 +464,7 @@ interface TreePartModel {
 
 interface TreeGroupModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   /** The sum of its parts' values. */
   readonly value: number;
   /** Its parts are `parts[first]` to `parts[first + count - 1]`. */

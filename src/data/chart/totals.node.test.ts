@@ -36,8 +36,6 @@ const MOST_READS = 20 * SERIES * SAMPLES;
 
 const named = (values: (s: number) => number[]): FrameSeries[] =>
   Array.from({ length: SERIES }, (_, s) => ({ key: `s${String(s)}`, values: values(s) }));
-// Past the ninth a series takes no slot of its own, so each takes slot 1.
-const keys = Array.from({ length: SERIES }, (_, s) => ({ key: `s${String(s)}`, slot: 1 as const }));
 
 // Builds `spec`'s model, then counts every read of a series' value from it on.
 function counted(spec: ChartSpec): { model: Model; reads: () => number } {
@@ -72,7 +70,7 @@ describe("a stack's totals", () => {
           x: [0, 1],
           series: named((s) => [1 + (s % 5), 2]),
         },
-        mark: { mark: "area", arrange, keys },
+        mark: { mark: "area", arrange },
       });
       const [area] = model.marks;
       if (area?.kind !== "area") {
@@ -97,7 +95,7 @@ describe("a stack's totals", () => {
         x2: [1, 2],
         series: named((s) => [1 + (s % 5), 2]),
       },
-      mark: { mark: "rect", arrange: "share", keys },
+      mark: { mark: "rect", arrange: "share" },
     });
     const [rect] = model.marks;
     if (rect?.kind !== "rect") {

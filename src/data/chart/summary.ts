@@ -688,17 +688,43 @@ function facetSentences(model: Model, facets: FacetsModel, words: Words): string
   return out;
 }
 
+// The names a mark draws in the overflow colour, in its order.
+function overflowNames(model: Model): string[] {
+  const m = model.primary;
+  const list =
+    m?.kind === "pie"
+      ? m.slices
+      : m?.kind === "tree"
+        ? m.groups
+        : m !== undefined && "series" in m
+          ? m.series
+          : [];
+  return list.filter((s) => s.slot === "overflow").map((s) => s.name);
+}
+
+// The sentence naming every key drawn in the overflow colour, once under
+// `facets`, since a key takes one colour in every panel.
+function overflowSentences(models: readonly Model[], words: Words): string[] {
+  const names = [...new Set(models.flatMap(overflowNames))];
+  return names.length === 0 ? [] : [words.overflow(names.join(", "))];
+}
+
 /** The summary the chart writes for `model`, before the spec's own `summary`. */
 export function generatedSummary(model: Model, words: Words): string {
   if (model.facets !== undefined) {
     return [
       ...facetSentences(model, model.facets, words),
+      ...overflowSentences(
+        model.facets.panels.map((p) => p.model),
+        words,
+      ),
       ...ruleSentences(model, words),
       ...panelNotes(model.facets, words),
     ].join(" ");
   }
   return [
     ...headSentences(model, words),
+    ...overflowSentences([model], words),
     ...ruleSentences(model, words),
     ...noteSentences(model, words),
   ].join(" ");

@@ -269,10 +269,7 @@ describe("the legend row of 200,000 lines", () => {
     data: seriesFrame([START, START + MIN], [], {
       series: per(200_000, (k) => ({ key: `s${String(k)}`, values: [k, k % 2 === 0 ? 1 : null] })),
     }),
-    mark: {
-      mark: "line",
-      keys: per(200_000, (k) => ({ key: `s${String(k)}`, slot: ((k % 9) + 1) as Slot })),
-    },
+    mark: { mark: "line" },
     x: { type: "time", domain: [START, START + 10 * MIN] },
   });
 

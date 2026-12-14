@@ -125,10 +125,12 @@ describe("keys", () => {
     ).toThrow(/below has no place beside other series/);
   });
 
-  it("needs a slot past the ninth series, naming it", () => {
+  it("draws a series past the nine slots in the overflow slot", () => {
     const ten = Array.from({ length: 10 }, () => [1]);
-    expect(() => check({ data: seriesFrame([0], ten), mark: { mark: "line" } })).toThrow(
-      /data\.series\[9\] needs a slot in mark\.keys/,
+    const plot = check({ data: seriesFrame([0], ten), mark: { mark: "line" } });
+    const [input] = plot.marks;
+    expect(input?.mark === "line" ? input.series.map((s) => s.slot).at(-1) : undefined).toBe(
+      "overflow",
     );
   });
 });

@@ -938,6 +938,29 @@ describe("the legend row", () => {
     expect(d.legend.querySelector('[data-part="total"]')?.textContent).toBe("Total 178");
   });
 
+  it("gives a key past the nine series colours the overflow swatch and paints it so", () => {
+    const keys = Array.from({ length: 9 }, (_, k) => ({ key: `k${String(k)}` }));
+    const spec: ChartSpec = {
+      ...stacked,
+      data: binsFrame(
+        starts,
+        starts.map((t) => t + 900_000),
+        [],
+        { series: named(["k0", per(24, () => 1)], ["late", per(24, () => 2)]) },
+      ),
+      mark: posts({ keys }),
+    };
+    const d = draw(spec);
+    const chips = [...d.legend.querySelectorAll(".cp-chip")];
+    expect(chips.map((c) => c.getAttribute("data-series"))).toEqual(["1", "overflow"]);
+    const swatch = chips[1]?.querySelector(".cp-swatch") as Element;
+    expect(getComputedStyle(swatch).backgroundColor).toBe(
+      token(swatch, "var(--cp-ink-muted)", "backgroundColor"),
+    );
+    const path = d.svg.querySelector('[data-part="rect"] path[data-series="overflow"]') as Element;
+    expect(getComputedStyle(path).fill).toBe(token(path, "var(--cp-ink-muted)", "color"));
+  });
+
   it("keeps its box the same size across every selection", () => {
     const d = draw(stacked, 420);
     const rect = d.model.marks[0] as RectModel;

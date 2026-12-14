@@ -28,6 +28,7 @@ import {
 } from "./geometry.js";
 import type { Layout } from "./layout.js";
 import type { Model } from "./model.js";
+import type { SeriesSlot } from "./plot.js";
 import type { Box } from "./notes.js";
 
 /** Where the plot's guide lines stand, in plot px before snapping: the
@@ -94,7 +95,7 @@ export function guides(model: Model, lay: Layout): Guides {
 export interface Fill {
   readonly box: Box;
   readonly outline?: readonly Point[];
-  readonly series?: number;
+  readonly series?: SeriesSlot;
   readonly step?: number;
 }
 

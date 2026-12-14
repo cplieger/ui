@@ -59,7 +59,9 @@ interface Scale {
 
 /** The page's words and colour for one of the frame's keys. An entry for a
  *  key the frame does not hold draws nothing and keeps its slot, since a
- *  live frame's keys come and go. */
+ *  live frame's keys come and go. A mark's list holds at most nine, no slot
+ *  named twice, else a `RangeError`; a key no slot is left for draws in
+ *  `--cp-series-overflow`. */
 interface Key {
   readonly key: string;
   /** Default the key itself. */

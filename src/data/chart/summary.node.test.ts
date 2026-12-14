@@ -1476,3 +1476,38 @@ describe("the summary of small multiples", () => {
     );
   });
 });
+
+describe("the summary of keys past the nine series colours", () => {
+  const keys = Array.from({ length: 9 }, (_, k) => ({ key: `k${String(k)}` }));
+  const frame = (order: readonly string[]) =>
+    seriesFrame([START, END], [], { series: order.map((key) => ({ key, values: [1, 2] })) });
+
+  it("names each key drawn in the overflow colour, through the overflow words", () => {
+    const spec: ChartSpec = {
+      data: frame(["k0", "late", "later"]),
+      mark: { mark: "line", keys },
+    };
+    expect(generatedSummary(model(spec), words)).toContain(
+      "Past the nine series colours, drawn in grey: late, later.",
+    );
+    const own = chartWords({ overflow: (names) => `Grey: ${names}.` });
+    expect(generatedSummary(model(spec), own)).toContain("Grey: late, later.");
+  });
+
+  it("names a key once under facets and nothing when every key has a colour", () => {
+    const spec: ChartSpec = {
+      mark: { mark: "line", keys },
+      facets: {
+        panels: [
+          { key: "a", name: "A", data: frame(["k0", "late"]) },
+          { key: "b", name: "B", data: frame(["k0", "late"]) },
+        ],
+      },
+    };
+    const text = generatedSummary(model(spec), words);
+    expect(text.split("drawn in grey").length).toBe(2);
+    expect(text).toContain("drawn in grey: late.");
+    const plain: ChartSpec = { data: frame(["k0", "k1"]), mark: { mark: "line", keys } };
+    expect(generatedSummary(model(plain), words)).not.toContain("grey");
+  });
+});

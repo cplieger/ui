@@ -1014,8 +1014,7 @@ describe("a slope chart", () => {
     return rows(
       ["2005", "2015"],
       ends.map((y, k) => [keys[k] ?? "", y]),
-      // Series past the ninth need a slot given; the layout never reads it.
-      { mark: "slope", keys: keys.map((key) => ({ key, slot: 1 })) },
+      { mark: "slope" },
       more,
     );
   };

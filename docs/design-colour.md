@@ -152,7 +152,7 @@ A yellow partner is lighter than the accent, so a mark that must stand out from 
 
 ## Series colours
 
-`--cp-series-1` to `--cp-series-9` are nine colours for categories in data, such as a verdict's chip and its filter's swatch. `data-series="1"` to `"9"` on any element that reads a tone puts it on that slot, as `data-tone` does. A chip or a notice takes the slot's hue for its tint and text, and a swatch takes the slot itself for its fill. An app writes only which category takes which slot:
+`--cp-series-1` to `--cp-series-9` are nine colours for categories in data, such as a verdict's chip and its filter's swatch. `data-series="1"` to `"9"` on any element that reads a tone puts it on that slot, as `data-tone` does. A chip or a notice takes the slot's hue for its tint and text, and a swatch takes the slot itself for its fill. `--cp-series-overflow`, the muted ink, is the one colour of a chart key the nine left out, and `data-series="overflow"` puts an element on it; it clears 3:1 on every surface in both themes and is no series hue, so it never reads as a tenth series colour. An app writes only which category takes which slot:
 
 ```html
 <span class="cp-chip" data-series="3">On an alt</span>

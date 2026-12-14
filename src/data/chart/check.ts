@@ -408,9 +408,35 @@ function readMark(v: unknown, d: Door): MarkCopy {
     }
     checkSlot(k["below"], `${at}.below`);
   }
+  if (kind !== "dot" && kind !== "tree") {
+    checkDeclared(keys);
+  }
   checkUnit(m["unit"], "mark");
   checkFormat(m["format"], "mark");
   return { kind, m, keys };
+}
+
+// The series rule gives nine slots, so a list it cannot fit is refused
+// whatever the frame holds; a refresh then never throws for a slot.
+function checkDeclared(keys: ReadonlyMap<string, Rec>): void {
+  if (keys.size > 9) {
+    fail("mark.keys must list at most nine keys, one per series colour", RangeError);
+  }
+  const owner = new Map<number, string>();
+  for (const k of keys.values()) {
+    const slot = k["slot"];
+    if (typeof slot !== "number") {
+      continue;
+    }
+    const first = owner.get(slot);
+    if (first !== undefined) {
+      fail(
+        `${String(k["at"])}.slot ${String(slot)} is ${first}'s; each slot names one key`,
+        RangeError,
+      );
+    }
+    owner.set(slot, String(k["at"]));
+  }
 }
 
 const nameFor = (c: MarkCopy, key: string): string => {
@@ -423,8 +449,9 @@ const nameFor = (c: MarkCopy, key: string): string => {
 // take the lowest slots left in their order, whether or not the frame holds
 // their key, so a key keeps its colour as the others come and go; then a key
 // no entry lists takes the lowest slot no entry and no earlier key holds. A
-// per-series facet panel's series takes its entry's slot or 1.
-function seriesWords(c: MarkCopy, keys: readonly string[], at: string, alone: boolean): Rec[] {
+// per-series facet panel's series takes its entry's slot or 1. A key left
+// no slot draws in "overflow", which the summary and the legend name.
+function seriesWords(c: MarkCopy, keys: readonly string[], alone: boolean): Rec[] {
   const named = (key: string): number | undefined => {
     const slot = c.keys.get(key)?.["slot"];
     return typeof slot === "number" ? slot : undefined;
@@ -456,16 +483,10 @@ function seriesWords(c: MarkCopy, keys: readonly string[], at: string, alone: bo
       held.set(key, slot);
     }
   }
-  return keys.map((key, i) => {
-    const slot =
-      held.get(key) ??
-      free() ??
-      fail(
-        `${at}[${String(i)}] needs a slot in mark.keys, since its entries and the series before it hold all nine`,
-        RangeError,
-      );
-    return { name: nameFor(c, key), slot };
-  });
+  return keys.map((key) => ({
+    name: nameFor(c, key),
+    slot: held.get(key) ?? free() ?? "overflow",
+  }));
 }
 
 const UNIT_FORMATS = new Map<string, Format>([
@@ -779,11 +800,10 @@ const shareFormat = (m: Rec, unit: string): Rec =>
 // `alone` marks a per-series facet panel.
 function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: boolean): Rec {
   const { kind, m } = c;
-  const seriesOf = (list: readonly { key: string }[], at: string) =>
+  const seriesOf = (list: readonly { key: string }[]) =>
     seriesWords(
       c,
       list.map((s) => s.key),
-      at,
       alone,
     );
   switch (kind) {
@@ -792,7 +812,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: bool
       oneOf(m["arrange"], ["stack", "group", "share"], "mark.arrange");
       checkSelect(m, m["arrange"] === "group");
       shareOfTwo(m, b.series.length);
-      const words = seriesOf(b.series, `${f}.series`);
+      const words = seriesOf(b.series);
       return {
         mark: "rect",
         x1: b.x1,
@@ -812,7 +832,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: bool
         oneOf(m["arrange"], ["stack", "share"], "mark.arrange");
         shareOfTwo(m, s.series.length);
       }
-      const words = seriesOf(s.series, `${f}.series`);
+      const words = seriesOf(s.series);
       return {
         mark: kind,
         x: s.x,
@@ -858,7 +878,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: bool
       checkSelect(m, arrange === "group" || arrange === "split" || arrange === "mirror");
       checkRows(g.names, f, most);
       checkSubRows(g.names.length, arrange === "group" || arrange === "split" ? count : 1, f, most);
-      const words = seriesOf(g.series, `${f}.series`);
+      const words = seriesOf(g.series);
       return {
         mark: "bar",
         y: g.names,
@@ -887,7 +907,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: bool
         fail(`mark.link "${link}" needs exactly two series, the two ends it joins`);
       }
       checkRows(g.names, f, most);
-      const words = seriesOf(g.series, `${f}.series`);
+      const words = seriesOf(g.series);
       return {
         mark: "point",
         y: g.names,
@@ -900,7 +920,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: bool
       if (g.names.length !== 2) {
         fail(`${f}.names must hold exactly two names, a slope's columns left to right`);
       }
-      const words = seriesOf(g.series, `${f}.series`);
+      const words = seriesOf(g.series);
       // The legend row, the readings and the table name a series by its name alone.
       const names = words.map((w) => w["name"]);
       if (names.some((n, k) => names.indexOf(n) !== k)) {
@@ -914,7 +934,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: bool
     }
     case "scatter": {
       const p = frame as PointsFrame;
-      const words = seriesOf(p.series, `${f}.series`);
+      const words = seriesOf(p.series);
       return {
         mark: "scatter",
         ...opt("unit", m["unit"]),
@@ -965,7 +985,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: bool
       }
       checkRows(b.names, f, most);
       checkSubRows(b.names.length, b.series.length, f, most);
-      const words = seriesOf(b.series, `${f}.series`);
+      const words = seriesOf(b.series);
       return {
         mark: "box",
         y: b.names,
@@ -993,7 +1013,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: bool
         ...opt("hole", m["hole"]),
         ...opt("unit", m["unit"]),
         ...opt("format", m["format"] ?? UNIT_FORMATS.get(g.unit)),
-        slices: seriesWords(c, g.names, `${f}.names`, alone).map((word, i) => {
+        slices: seriesWords(c, g.names, alone).map((word, i) => {
           const value = one.values[i] ?? null;
           if (value !== null && value < 0) {
             fail(
@@ -1013,7 +1033,10 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: bool
         fail("mark.slot has no place beside groups, which take a slot each");
       }
       const value = (v: number | null | undefined) => v ?? null;
-      const tied = seriesOf(groups ? (t.groups ?? []) : [], `${f}.groups`);
+      if (groups) {
+        checkDeclared(c.keys);
+      }
+      const tied = seriesOf(groups ? (t.groups ?? []) : []);
       return {
         mark: "tree",
         ...opt("slot", m["slot"]),
