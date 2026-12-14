@@ -119,7 +119,7 @@ function pointer(
   type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
   at: { x: number; y: number },
   more: PointerEventInit = {},
-  win: Window = window,
+  win: Window & typeof globalThis = window,
 ): void {
   target.dispatchEvent(
     new win.PointerEvent(type, {
@@ -220,19 +220,13 @@ describe("enhanceSplitter: markup", () => {
         return s.options();
       },
     ],
-    [
-      "an orientation it has not",
-      (s) => s.options({ orientation: "diagonal" as "vertical" }),
-    ],
+    ["an orientation it has not", (s) => s.options({ orientation: "diagonal" as "vertical" })],
     ["a primary pane side it has not", (s) => s.options({ primary: "left" as "before" })],
     ["a step of 0", (s) => s.options({ step: 0 })],
     ["a negative step", (s) => s.options({ step: -4 })],
     ["a step that is not a number", (s) => s.options({ step: Number.NaN })],
     ["an endless step", (s) => s.options({ step: Number.POSITIVE_INFINITY })],
-    [
-      "a negative grace",
-      (s) => s.options({ collapse: { grace: -1, onCollapse: () => true } }),
-    ],
+    ["a negative grace", (s) => s.options({ collapse: { grace: -1, onCollapse: () => true } })],
     [
       "a grace that is not a number",
       (s) => s.options({ collapse: { grace: Number.NaN, onCollapse: () => true } }),

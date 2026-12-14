@@ -11160,6 +11160,73 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   }
 }
 
+/* The handle between two panes that enhanceSplitter (@cplieger/ui/splitter)
+ * moves. It takes a line's width in the layout; its hit area reaches over
+ * both panes' edges, above them. */
+.cp-splitter {
+  --cp-splitter-hit: var(--cp-hit-min);
+
+  position: relative;
+  z-index: 1;
+  flex: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.cp-splitter[aria-orientation="vertical"] {
+  align-self: stretch;
+  inline-size: var(--cp-splitter-hit);
+  margin-inline: calc((var(--cp-line-w) - var(--cp-splitter-hit)) / 2);
+  cursor: col-resize;
+}
+
+.cp-splitter[aria-orientation="horizontal"] {
+  justify-self: stretch;
+  block-size: var(--cp-splitter-hit);
+  margin-block: calc((var(--cp-line-w) - var(--cp-splitter-hit)) / 2);
+  cursor: row-resize;
+}
+
+.cp-splitter::before {
+  content: "";
+  position: absolute;
+  background: var(--cp-line);
+}
+
+.cp-splitter[aria-orientation="vertical"]::before {
+  inset-block: 0;
+  inset-inline-start: calc(50% - var(--cp-line-w) / 2);
+  inline-size: var(--cp-line-w);
+}
+
+.cp-splitter[aria-orientation="horizontal"]::before {
+  inset-block-start: calc(50% - var(--cp-line-w) / 2);
+  inset-inline: 0;
+  block-size: var(--cp-line-w);
+}
+
+@media (any-hover: hover) {
+  .cp-splitter:hover::before {
+    background: var(--cp-border-strong);
+  }
+}
+
+.cp-splitter[data-cp-dragging]::before {
+  background: var(--cp-accent);
+}
+
+@media (forced-colors: active) {
+  .cp-splitter::before {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .cp-splitter[data-cp-dragging]::before {
+    background: Highlight;
+  }
+}
+
 /* One switcher look for three jobs: ARIA tabs that show panels (a tablist
  * of .cp-tab buttons), tabs that are links (a nav whose current link is
  * aria-current="page"), and the segmented control, which sets a value

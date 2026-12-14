@@ -79,6 +79,7 @@ layout/cluster/cluster.css
 layout/side-main/side-main.css
 layout/grid/grid.css
 layout/list-detail/list-detail.css
+layout/splitter/splitter.css
 navigation/tabs/tabs.css
 forms/segmented/segmented.css
 navigation/disclosure/disclosure.css
