@@ -44,10 +44,9 @@ export interface ToastHandle {
   /** Gives the toast new words, a new kind or an outcome; a busy toast that
    *  is updated without `busy` starts its time and is said, even in words
    *  already said, and one updated with `busy` is not said unless the
-   *  update makes it a danger toast. Buttons
-   *  with the same labels stay in place, so focus on one survives, and run
-   *  the new `run`. Does nothing once the toast is leaving, dismissed or
-   *  pushed out. */
+   *  update makes it a danger toast. Buttons with the same labels stay in
+   *  place, so focus on one survives, and run the new `run`. Does nothing
+   *  once the toast is leaving, dismissed or pushed out. */
   update(next: ToastOptions): void;
 }
 
