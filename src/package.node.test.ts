@@ -288,13 +288,23 @@ describe("the published package", () => {
     CHECK_MS,
   );
 
+  // The README and each subpath's doc tell an app to install the optional
+  // httpwire peer for exactly these subpaths.
   it(
-    "bundles a live toast without the optional httpwire peer",
+    "bundles the httpwire peer into only the subpaths that read instants",
     async () => {
-      const out = await bundle("live-toast.ts", LIVE_TOAST);
-      expect(out.errors).toEqual([]);
-      const peer = Object.keys(out.metafile.inputs).filter((p) => p.includes("@cplieger/httpwire"));
-      expect(peer).toEqual([]);
+      const modules = Object.entries(manifest.exports)
+        .filter(([key, target]) => /\.ts$/.test(target) && !key.includes("*"))
+        .map(([key]) => key.slice(2));
+      const outs = await Promise.all(
+        modules.map((m, i) =>
+          bundle(`reach-${String(i)}.js`, `export * as m from "@cplieger/ui/${m}";\n`),
+        ),
+      );
+      const reach = modules.filter((_, i) =>
+        Object.keys(outs[i]?.metafile.inputs ?? {}).some((p) => p.includes("@cplieger/httpwire")),
+      );
+      expect(reach.sort()).toEqual(["account", "chart", "frame", "outcome"]);
     },
     CHECK_MS,
   );
