@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhancePairs } from "./pairs.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -132,5 +133,21 @@ describe("enhancePairs", () => {
     life.abort();
     add.click();
     expect(list.querySelectorAll("li")).toHaveLength(1);
+  });
+});
+
+describe("enhancePairs in a second document", () => {
+  it("appends a row and removes it, moving focus on", () => {
+    const { doc } = frame();
+    const box = copyInto(doc, pairs().box);
+    const list = box.querySelector("ul") as HTMLUListElement;
+    const add = box.querySelector("[data-add-pair]") as HTMLButtonElement;
+    enhancePairs(box, { signal: life.signal });
+    add.click();
+    expect(list.children).toHaveLength(2);
+    expect(doc.activeElement?.id).toBe("from-2");
+    (list.querySelector("[data-remove-pair]") as HTMLButtonElement).click();
+    expect(list.children).toHaveLength(1);
+    expect(doc.activeElement?.id).toBe("from-2");
   });
 });

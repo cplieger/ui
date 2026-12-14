@@ -8,6 +8,7 @@
  */
 
 import { shared } from "../lifetime/lifetime.js";
+import { isTag } from "../realm/realm.js";
 
 export interface RadioFocusOptions {
   /** Ends this call's hold on the listeners. Default: none, held for the
@@ -21,7 +22,7 @@ const ARROWS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 let ringed: Element | null = null;
 
 function isRadio(el: unknown): el is HTMLInputElement {
-  return el instanceof HTMLInputElement && el.type === "radio";
+  return isTag(el, "input") && el.type === "radio";
 }
 
 function clear(): void {

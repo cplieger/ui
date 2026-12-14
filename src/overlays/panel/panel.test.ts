@@ -5,6 +5,7 @@ import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { ask } from "../ask/ask.js";
 import { installTooltips } from "../tooltip/tooltip.js";
 import { enhancePanel } from "./panel.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -258,5 +259,19 @@ describe("enhancePanel with hover, under the system sheet", () => {
     await userEvent.keyboard("{Escape}");
     expect(open(panel)).toBe(false);
     expect(document.activeElement).toBe(composer);
+  });
+});
+
+describe("enhancePanel in a second document", () => {
+  it("closes as Tab leaves its heading when it holds no control", async () => {
+    const { doc } = frame();
+    const root = copyInto(doc, page(true, false).panel.parentElement as HTMLElement);
+    const opener = root.querySelector("#opener") as HTMLButtonElement;
+    const panel = root.querySelector("#status") as HTMLElement;
+    enhancePanel(panel, { signal: life.signal });
+    opener.click();
+    await expect.poll(() => doc.activeElement?.tagName).toBe("H2");
+    await userEvent.keyboard("{Tab}");
+    expect(open(panel)).toBe(false);
   });
 });

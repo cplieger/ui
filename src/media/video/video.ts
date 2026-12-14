@@ -7,6 +7,7 @@
  */
 
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { isTag, isVTTCue } from "../../core/realm/realm.js";
 
 export interface VideoWords {
   /** The play button's name. Default "Play". */
@@ -118,7 +119,7 @@ const setLine = (cue: VTTCue, [snap, line, align]: Line): void => {
 
 /** A horizontal cue the browser places, as against one the app gave a line. */
 const autoPlaced = (cue: TextTrackCue): cue is VTTCue =>
-  cue instanceof VTTCue && cue.line === "auto" && cue.vertical === "";
+  isVTTCue(cue) && cue.line === "auto" && cue.vertical === "";
 
 /** `root` is a `.cp-video` holding the `<video>`, which carries `controls`
  *  so a page with no script still plays it. */
@@ -325,7 +326,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
    *  https://searchfox.org/mozilla-central/source/dom/media/webvtt/vtt.sys.mjs),
    *  so the line is where the box ends; the caption tests catch a change. */
   const seat = (cue: TextTrackCue): void => {
-    if (!(cue instanceof VTTCue)) {
+    if (!isVTTCue(cue)) {
       return;
     }
     const s = seated.get(cue);
@@ -450,7 +451,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
         }
       };
       track.removeCue = (cue: TextTrackCue): void => {
-        if (cue instanceof VTTCue) {
+        if (isVTTCue(cue)) {
           unseat(cue);
         }
         TextTrack.prototype.removeCue.call(track, cue);
@@ -525,7 +526,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
   video.addEventListener(
     "error",
     (e) => {
-      if (e.target === video || (e.target instanceof HTMLSourceElement && sourcesFailed())) {
+      if (e.target === video || (isTag(e.target, "source") && sourcesFailed())) {
         showError();
         draw();
       }
@@ -541,7 +542,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
     listen,
   );
   for (const type of ["pointerup", "pointercancel"]) {
-    document.addEventListener(
+    root.ownerDocument.addEventListener(
       type,
       () => {
         held = false;
@@ -602,7 +603,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
   root.addEventListener(
     "load",
     (e) => {
-      if (e.target instanceof HTMLTrackElement) {
+      if (isTag(e.target, "track")) {
         applyOffset();
       }
     },

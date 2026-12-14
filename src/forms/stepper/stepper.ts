@@ -10,6 +10,7 @@
 import { announce } from "../../feedback/announce/announce.js";
 import { reducedMotion, until } from "../../core/lifetime/lifetime.js";
 import { roll } from "../../core/roll/roll.js";
+import { isElement, isTag } from "../../core/realm/realm.js";
 
 export interface StepperOptions {
   /** How a text field shows its value. Default: a sign before it at the
@@ -164,10 +165,10 @@ export function enhanceStepper(stepper: HTMLElement, options: StepperOptions = {
   stepper.addEventListener(
     "click",
     (e) => {
-      const t = e.target instanceof Element ? e.target : null;
+      const t = isElement(e.target) ? e.target : null;
       const b = t?.closest("button[data-step]");
       if (
-        !(b instanceof HTMLButtonElement) ||
+        !isTag(b, "button") ||
         !stepper.contains(b) ||
         b.getAttribute("aria-disabled") === "true"
       ) {
@@ -182,7 +183,7 @@ export function enhanceStepper(stepper: HTMLElement, options: StepperOptions = {
   stepper.ownerDocument.addEventListener(
     "click",
     (e) => {
-      const t = e.target instanceof Element ? e.target : null;
+      const t = isElement(e.target) ? e.target : null;
       const b = t?.closest<HTMLButtonElement>("button[data-reset]");
       const ids = b?.getAttribute("aria-controls")?.split(/\s+/) ?? [];
       if (

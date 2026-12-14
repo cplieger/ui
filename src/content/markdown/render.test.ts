@@ -9,6 +9,7 @@ import {
   renderMarkdown,
 } from "./markdown.js";
 import type { Hooks, Kind, RenderOptions } from "./markdown.js";
+import { frame as secondDocument } from "../../core/test-helpers/frame.js";
 import { byteBudget } from "./render.js";
 
 const hosts: HTMLElement[] = [];
@@ -1739,6 +1740,27 @@ describe("the allowlist", () => {
         el.remove();
       }),
       { numRuns: 300 },
+    );
+  });
+});
+
+describe("renderMarkdown in a second document", () => {
+  it("loads an img a hook wraps in that document's figure", () => {
+    const { doc } = secondDocument();
+    const el = doc.createElement("div");
+    doc.body.append(el);
+    renderMarkdown(el, "![a](https://e.example/c.png)", {
+      images: "load",
+      hooks: {
+        image: (_n, img) => {
+          const figure = doc.createElement("figure");
+          figure.append(img);
+          return figure;
+        },
+      },
+    });
+    expect(el.querySelector("p > figure > img")?.getAttribute("src")).toBe(
+      "https://e.example/c.png",
     );
   });
 });

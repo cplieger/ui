@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { installDialogs } from "../../overlays/dialog/dialog.js";
 import { enhanceReveal, enhanceSecret, shownOnce } from "./secret.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -15,7 +16,10 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function saved(state = "set"): {
+function saved(
+  state = "set",
+  doc: Document = document,
+): {
   form: HTMLFormElement;
   secret: HTMLElement;
   input: HTMLInputElement;
@@ -23,7 +27,7 @@ function saved(state = "set"): {
   wipe: HTMLButtonElement;
   keep: HTMLButtonElement;
 } {
-  const form = document.createElement("form");
+  const form = doc.createElement("form");
   form.className = "cp";
   // Static test markup, never caller text.
   form.setHTMLUnsafe(
@@ -35,7 +39,7 @@ function saved(state = "set"): {
       '<div data-part="edit"><div class="cp-input-wrap"><input class="cp-input" name="key" type="password" aria-labelledby="l"></div>' +
       '<div><button class="cp-button" type="button" data-part="keep">Keep saved value</button></div></div></div>',
   );
-  document.body.append(form);
+  doc.body.append(form);
   const secret = form.querySelector(".cp-secret") as HTMLElement;
   return {
     form,
@@ -488,5 +492,28 @@ describe("shownOnce", () => {
         dispatchEvent(new PageTransitionEvent("pagehide"));
         expect(code.textContent).toBe("");
       });
+  });
+});
+
+describe("enhanceSecret and shownOnce in a second document", () => {
+  it("drops a restored Clear when its own page is shown from the cache", () => {
+    const { doc, win } = frame();
+    const { form, secret } = saved("set", doc);
+    const box = form.querySelector("input[name='clear']") as HTMLInputElement;
+    enhanceSecret(secret, { signal: life.signal });
+    box.disabled = false;
+    box.checked = true;
+    win.dispatchEvent(new win.PageTransitionEvent("pageshow", { persisted: true }));
+    expect(new FormData(form).getAll("clear")).toEqual([]);
+  });
+
+  it("clears a field's secret when its own page is hidden", () => {
+    const { doc, win } = frame();
+    const input = doc.createElement("input");
+    input.value = "cpk_test-key";
+    doc.body.append(input);
+    shownOnce(input, { signal: life.signal });
+    win.dispatchEvent(new win.PageTransitionEvent("pagehide"));
+    expect(input.value).toBe("");
   });
 });

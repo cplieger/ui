@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { installAnchors } from "../anchor/anchor.js";
 import { enhanceSelectPanel } from "./select-panel.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -203,5 +204,19 @@ describe("enhanceSelectPanel", () => {
     expect(options.some((o) => o.hasAttribute("data-cp-active"))).toBe(false);
     await userEvent.keyboard("{ArrowDown}");
     expect(field.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+});
+
+describe("enhanceSelectPanel in a second document", () => {
+  it("checks a pressed option", async () => {
+    const { doc } = frame();
+    const root = copyInto(doc, page().panel.parentElement as HTMLElement);
+    const panel = root.querySelector("#sp") as HTMLElement;
+    const options = [...root.querySelectorAll<HTMLElement>('[role="option"]')];
+    enhanceSelectPanel(panel, { onApply: () => undefined, signal: life.signal });
+    (root.querySelector("#opener") as HTMLButtonElement).click();
+    await expect.poll(() => panel.matches(":popover-open")).toBe(true);
+    options[0]?.click();
+    expect(checked(options)).toEqual(["Watch next", "Rewatch"]);
   });
 });

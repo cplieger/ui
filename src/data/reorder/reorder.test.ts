@@ -4,6 +4,7 @@ import { cdp, server, userEvent } from "vitest/browser";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { skeletonListRow } from "../list-row/list-row.js";
 import { enhanceReorder } from "./reorder.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -740,5 +741,18 @@ describe("enhanceReorder", () => {
     life.abort();
     enhanceReorder(ol, { signal: life.signal });
     expect(ranks(ol)).toEqual(["", "", ""]);
+  });
+});
+
+describe("enhanceReorder in a second document", () => {
+  it("moves an item down by its button and keeps focus there", () => {
+    const { doc } = frame();
+    const ol = copyInto(doc, list());
+    enhanceReorder(ol, { signal: life.signal });
+    const down = button(ol, "Japanese", "down");
+    down.focus();
+    down.click();
+    expect(order(ol)).toEqual(["English", "Japanese", "French"]);
+    expect(doc.activeElement).toBe(down);
   });
 });

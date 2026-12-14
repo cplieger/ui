@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
+import { frame } from "../test-helpers/frame.js";
 import { sparkle } from "./sparkle.js";
 
 useSystemSheet();
@@ -286,5 +287,17 @@ describe("sparkle", () => {
     );
     sparkle(target());
     expect(stars()).toEqual([]);
+  });
+});
+
+describe("sparkle in a second document", () => {
+  it("throws its stars in the target's own page", () => {
+    const { doc } = frame();
+    const b = doc.createElement("button");
+    b.textContent = "All set";
+    doc.body.append(b);
+    sparkle(b, { count: 3 });
+    expect(doc.querySelectorAll(".cp-sparkle")).toHaveLength(3);
+    expect(stars()).toHaveLength(0);
   });
 });

@@ -8,6 +8,7 @@
  */
 
 import { instances, until } from "../../core/lifetime/lifetime.js";
+import { isElement } from "../../core/realm/realm.js";
 
 export interface ToggleOptions {
   /** Runs after each press with the new state. */
@@ -71,7 +72,7 @@ export function enhanceToggle(button: HTMLButtonElement, options: ToggleOptions 
   button.addEventListener(
     "animationend",
     (e) => {
-      if (e.target instanceof Element && e.target.closest(".cp-icon") !== null) {
+      if (isElement(e.target) && e.target.closest(".cp-icon") !== null) {
         button.removeAttribute(MOTION);
       }
     },

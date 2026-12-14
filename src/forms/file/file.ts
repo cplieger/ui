@@ -15,6 +15,7 @@ import { localeOf } from "../../core/locale/locale.js";
 import { clearError, showError } from "../form/field-error.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { uid } from "../../core/tree/tree.js";
+import { isDragEvent } from "../../core/realm/realm.js";
 
 /** The words the field writes and says. */
 export interface FilesWords {
@@ -201,7 +202,7 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
       zone.addEventListener(
         type,
         (e) => {
-          if (!(e instanceof DragEvent) || !zone.contains(e.relatedTarget as Node | null)) {
+          if (!isDragEvent(e) || !zone.contains(e.relatedTarget as Node | null)) {
             zone.removeAttribute(OVER);
           }
         },
@@ -319,7 +320,7 @@ export function uploadFile(
     state.textContent = text;
   };
   const dropRetry = (): void => {
-    if (retry !== null && retry === document.activeElement) {
+    if (retry !== null && retry === retry.ownerDocument.activeElement) {
       row.focus();
     }
     retry?.remove();

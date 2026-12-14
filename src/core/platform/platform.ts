@@ -4,19 +4,21 @@
  * @module
  */
 
+import { windowOf } from "../realm/realm.js";
+
 /** True on a Mac, an iPhone or an iPad. */
 export function onApple(): boolean {
   const nav = navigator as Navigator & { readonly userAgentData?: { readonly platform?: string } };
   return /mac|iphone|ipad/i.test(nav.userAgentData?.platform ?? navigator.platform);
 }
 
-/** The pointer tier now: the app's `data-pointer` on the root when it is
- *  `"coarse"` or `"fine"`, else the primary pointer's. It must match the
- *  `--cp-pointer` shape.css sets, or a script sizes for the other one. */
-export function pointerTier(): "fine" | "coarse" {
-  const stated = document.documentElement.dataset["pointer"];
+/** The pointer tier now in `doc`: the app's `data-pointer` on its root when
+ *  it is `"coarse"` or `"fine"`, else the primary pointer's. It must match
+ *  the `--cp-pointer` shape.css sets, or a script sizes for the other one. */
+export function pointerTier(doc: Document): "fine" | "coarse" {
+  const stated = doc.documentElement.dataset["pointer"];
   if (stated === "coarse" || stated === "fine") {
     return stated;
   }
-  return matchMedia("(pointer: coarse)").matches ? "coarse" : "fine";
+  return windowOf(doc).matchMedia("(pointer: coarse)").matches ? "coarse" : "fine";
 }

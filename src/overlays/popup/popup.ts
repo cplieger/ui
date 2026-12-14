@@ -11,6 +11,7 @@
  */
 
 import { shared, until } from "../../core/lifetime/lifetime.js";
+import { isHTML } from "../../core/realm/realm.js";
 
 /** Marks a popover the script placed at a point. */
 const AT = "data-cp-at";
@@ -86,7 +87,7 @@ function toggled(popover: HTMLElement, e: ToggleEvent): void {
   if (e.newState === "open") {
     sources.set(
       popover,
-      e.source instanceof HTMLElement
+      isHTML(e.source)
         ? e.source
         : // Whatever holds focus is an HTMLOrSVGElement, so it has focus().
           (popover.ownerDocument.activeElement as (Element & HTMLOrSVGElement) | null),
@@ -135,7 +136,7 @@ const page = shared((signal) => {
     "beforetoggle",
     (e) => {
       const t = e.target;
-      if (t instanceof HTMLElement && (holds.get(t) ?? 0) === 0) {
+      if (isHTML(t) && (holds.get(t) ?? 0) === 0) {
         toggled(t, e);
       }
     },

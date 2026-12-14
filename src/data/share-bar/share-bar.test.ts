@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { enhanceShareBar } from "./share-bar.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -394,5 +395,16 @@ describe("enhanceShareBar", () => {
     gone.abort();
     enhanceShareBar(box, { signal: gone.signal });
     expect(box.querySelector(".cp-share-bar")).toBeNull();
+  });
+});
+
+describe("enhanceShareBar in a second document", () => {
+  it("draws one segment per part above zero", () => {
+    const { doc } = frame();
+    const made = share();
+    const wrap = copyInto(doc, made.box.parentElement as HTMLElement);
+    const box = wrap.querySelector(".cp-share") as HTMLElement;
+    enhanceShareBar(box, { signal: life.signal });
+    expect(segments(box).map((s) => s.style.flexGrow)).toEqual(["402", "58", "9"]);
   });
 });

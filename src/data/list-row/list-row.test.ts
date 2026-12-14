@@ -13,6 +13,7 @@ import { userEvent } from "vitest/browser";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import { installRowActions, markKept, skeletonListRow } from "./list-row.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 let sheet: HTMLLinkElement;
 
@@ -1499,5 +1500,33 @@ describe("a list row's parts", () => {
     expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(
       resolved("var(--cp-surface-raised)"),
     );
+  });
+});
+
+describe("markKept in a second document", () => {
+  it("marks an item's row, putting the line in its second line's place", () => {
+    const { doc } = frame();
+    const li = copyInto(doc, list()).firstElementChild as HTMLLIElement;
+    markKept(li, { from: today(3, 0), reason: "Partial" }, { locale: "en-GB" });
+    const row = li.querySelector(".cp-list-row");
+    expect(row?.hasAttribute("data-kept")).toBe(true);
+    expect(row?.querySelector(".cp-cell-stack > small.cp-kept")?.textContent).toBe(
+      "As of 03:00: Partial",
+    );
+  });
+
+  it("wraps a stackless row's title in a stack, keeping focus on its link", () => {
+    const { doc } = frame();
+    const row = doc.createElement("div");
+    row.className = "cp-list-row";
+    const link = doc.createElement("a");
+    link.href = "#frieren";
+    link.textContent = "Frieren";
+    row.append(link);
+    doc.body.append(row);
+    link.focus();
+    markKept(row, { from: today(3, 0) }, { locale: "en-GB" });
+    expect(row.querySelector(".cp-cell-stack > .cp-kept")?.textContent).toBe("As of 03:00");
+    expect(doc.activeElement).toBe(link);
   });
 });

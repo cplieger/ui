@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { enhanceTextarea, utf8Length } from "./textarea.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -11,13 +12,16 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function area(value = ""): { a: HTMLTextAreaElement; count: HTMLElement } {
-  const a = document.createElement("textarea");
+function area(
+  value = "",
+  doc: Document = document,
+): { a: HTMLTextAreaElement; count: HTMLElement } {
+  const a = doc.createElement("textarea");
   a.id = "note";
   a.setAttribute("aria-label", "Note");
   a.value = value;
-  const count = document.createElement("span");
-  document.body.append(a, count);
+  const count = doc.createElement("span");
+  doc.body.append(a, count);
   return { a, count };
 }
 
@@ -190,5 +194,27 @@ describe("enhanceTextarea", () => {
     expect(key(true)).toBe(false);
     key(true);
     expect(sent).toBe(1);
+  });
+});
+
+describe("enhanceTextarea in a second document", () => {
+  it("submits its form by the default button on Ctrl+Enter", () => {
+    const { doc, win } = frame();
+    const form = doc.createElement("form");
+    const send = doc.createElement("button");
+    send.textContent = "Send";
+    const { a, count } = area("Hi", doc);
+    form.append(a, send);
+    doc.body.append(form);
+    const by: (HTMLElement | null)[] = [];
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      by.push(e.submitter);
+    });
+    enhanceTextarea(a, { count, submitOnModEnter: true, signal: life.signal });
+    a.dispatchEvent(
+      new win.KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }),
+    );
+    expect(by).toEqual([send]);
   });
 });

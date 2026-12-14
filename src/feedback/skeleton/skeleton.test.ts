@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
+import { frame } from "../../core/test-helpers/frame.js";
+import { boxOf } from "./bone.js";
 import { skeletonTiming } from "./skeleton.js";
 
 // Pure timing, no DOM needed; runs in the browser project like the rest of the package.
@@ -145,5 +147,14 @@ describe("skeletonTiming", () => {
     vi.advanceTimersByTime(150);
     ctrl.abort();
     expect(teardown).not.toHaveBeenCalled();
+  });
+});
+
+describe("boxOf in a second document", () => {
+  it("reads a hidden element not yet in its page as drawing nothing", () => {
+    const { doc } = frame();
+    const el = doc.createElement("p");
+    el.hidden = true;
+    expect(boxOf(el)).toBe("none");
   });
 });

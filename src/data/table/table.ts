@@ -8,6 +8,7 @@
 import { announce } from "../../feedback/announce/announce.js";
 import { flipRows } from "../../core/flip-rows/flip-rows.js";
 import { until } from "../../core/lifetime/lifetime.js";
+import { isElement, isNode, isTag } from "../../core/realm/realm.js";
 
 export { skeletonRow, skeletonRows } from "./skeleton-row.js";
 export {
@@ -120,9 +121,9 @@ export function enhanceSort(table: HTMLTableElement, options: SortOptions = {}):
   table.addEventListener(
     "click",
     (e) => {
-      const button = e.target instanceof Element ? e.target.closest(".cp-sort") : null;
+      const button = isElement(e.target) ? e.target.closest(".cp-sort") : null;
       const header = button?.parentElement;
-      if (!(header instanceof HTMLTableCellElement) || header.tagName !== "TH" || !own(header)) {
+      if (!isTag(header, "td", "th") || header.tagName !== "TH" || !own(header)) {
         return;
       }
       const order: SortOrder =
@@ -193,7 +194,7 @@ export function enhanceRowDetail(table: HTMLTableElement, options: RowDetailOpti
   table.addEventListener(
     "click",
     (e) => {
-      const button = e.target instanceof Element ? e.target.closest(OPENER) : null;
+      const button = isElement(e.target) ? e.target.closest(OPENER) : null;
       const row = button === null || !table.contains(button) ? undefined : detailOf(table, button);
       if (button === null || row === undefined) {
         return;
@@ -416,7 +417,7 @@ export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): Bat
     "change",
     (e) => {
       const t = e.target;
-      if (t instanceof HTMLInputElement && [...boxes()].includes(t)) {
+      if (isTag(t, "input") && [...boxes()].includes(t)) {
         show(true);
       }
     },
@@ -450,7 +451,7 @@ export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): Bat
       }
       const holder = (all ?? [...boxes()][0])?.closest("table, .cp-list");
       const t = e.target;
-      if (!(t instanceof Node) || !(bar.contains(t) || holder?.contains(t) === true)) {
+      if (!isNode(t) || !(bar.contains(t) || holder?.contains(t) === true)) {
         return;
       }
       e.preventDefault();

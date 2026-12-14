@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import { DUR, EASE } from "../../foundations/motion/motion.js";
+import { frame } from "../test-helpers/frame.js";
 import { measureRoll, roll, rollText } from "./roll.js";
 
 afterEach(() => {
@@ -171,5 +172,19 @@ describe("roll", () => {
     const host = windowOf("A");
     expect(measureRoll(host, "A much longer line")).toBeGreaterThan(measureRoll(host, "A"));
     expect(host.innerHTML).toBe("A");
+  });
+});
+
+describe("roll in a second document", () => {
+  it("keeps the line on show as the one it reads", () => {
+    const { doc } = frame();
+    const host = doc.createElement("span");
+    host.className = "cp-roll";
+    const line = doc.createElement("span");
+    line.textContent = "Grab";
+    host.append(line, doc.createTextNode(""));
+    doc.body.append(host);
+    expect(rollText(host)).toBe("Grab");
+    expect(host.firstChild).toBe(line);
   });
 });

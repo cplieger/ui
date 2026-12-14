@@ -53,8 +53,8 @@ describe("afterFontsSettle", () => {
     const el = make({ font: "13px sans-serif" });
     const before = fontMeasure(el, "en");
     const seen: unknown[] = [];
-    afterFontsSettle(() => seen.push(fontMeasure(el, "en")));
-    afterFontsSettle(() => seen.push(fontMeasure(el, "en")));
+    afterFontsSettle(document, () => seen.push(fontMeasure(el, "en")));
+    afterFontsSettle(document, () => seen.push(fontMeasure(el, "en")));
     await document.fonts.ready;
     expect(seen).toHaveLength(2);
     expect(seen[0]).not.toBe(before);
@@ -66,8 +66,8 @@ describe("afterFontsSettle", () => {
     const run = (): void => {
       runs += 1;
     };
-    afterFontsSettle(run);
-    afterFontsSettle(run);
+    afterFontsSettle(document, run);
+    afterFontsSettle(document, run);
     await document.fonts.ready;
     expect(runs).toBe(1);
   });
@@ -82,10 +82,10 @@ describe("afterFontsSettle", () => {
     window.addEventListener("error", onError);
     let ran = false;
     try {
-      afterFontsSettle(() => {
+      afterFontsSettle(document, () => {
         throw boom;
       });
-      afterFontsSettle(() => {
+      afterFontsSettle(document, () => {
         ran = true;
       });
       await document.fonts.ready;

@@ -17,6 +17,7 @@ import { showPopoverAt } from "../anchor/anchor.js";
 import { holdPopup } from "../popup/popup.js";
 import { shared, until } from "../../core/lifetime/lifetime.js";
 import { ensureId } from "../../core/tree/tree.js";
+import { isElement, isNode, isShadowRoot, isTag } from "../../core/realm/realm.js";
 
 export interface MenuOptions {
   /** The person chose an item: a `menuitem` after the menu closed, a
@@ -91,7 +92,7 @@ function menuOf(caret: Element): HTMLElement | null {
 
 /** A menu item standing for `source`, a button, a link or a menu item. */
 function copyOf(source: HTMLElement, caret: Copy["caret"]): HTMLElement {
-  const link = source instanceof HTMLAnchorElement && source.hasAttribute("href");
+  const link = isTag(source, "a") && source.hasAttribute("href");
   const item = source.ownerDocument.createElement(link ? "a" : "button");
   item.className = "cp-list-row";
   item.setAttribute("role", "menuitem");
@@ -243,7 +244,7 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
     "click",
     (e) => {
       const t = e.target;
-      const item = t instanceof Element ? t.closest<HTMLElement>(ITEM) : null;
+      const item = isElement(t) ? t.closest<HTMLElement>(ITEM) : null;
       if (item === null || !menu.contains(item)) {
         return;
       }
@@ -271,7 +272,7 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
       item.focus({ preventScroll: true });
       hide(menu);
       const copy = copies.get(item);
-      if (copy !== undefined && !(item instanceof HTMLAnchorElement)) {
+      if (copy !== undefined && !isTag(item, "a")) {
         if (copy.caret !== null) {
           enhanced.get(copy.caret.menu)?.take(copy.caret.button);
         }
@@ -308,22 +309,18 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
   // on a timer: a busy page starves timers, and a menu whose dismissal waits
   // behind them ignores Escape.
   const manualOpen = (): boolean => menu.popover === "manual" && menu.matches(":popover-open");
-  document.addEventListener(
+  const doc = menu.ownerDocument;
+  doc.addEventListener(
     "pointerdown",
     (e) => {
       const t = e.composedPath()[0];
-      if (
-        manualOpen() &&
-        t instanceof Node &&
-        !menu.contains(t) &&
-        owners.get(menu)?.holds(t) !== true
-      ) {
+      if (manualOpen() && isNode(t) && !menu.contains(t) && owners.get(menu)?.holds(t) !== true) {
         hide(menu);
       }
     },
     capture,
   );
-  document.addEventListener(
+  doc.addEventListener(
     "keydown",
     (e) => {
       if (e.key === "Escape" && manualOpen()) {
@@ -380,10 +377,10 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
   holdPopup(menu, signal);
   // A menu built before it joins the document listens on its document.
   const tree = menu.getRootNode();
-  const root = tree instanceof ShadowRoot ? tree : menu.ownerDocument;
+  const root = isShadowRoot(tree) ? tree : menu.ownerDocument;
   const OPENER = `[popovertarget="${CSS.escape(id)}"], [commandfor="${CSS.escape(id)}"]`;
   const openerOf = (t: EventTarget | null): HTMLElement | null => {
-    const b = t instanceof Element ? t.closest<HTMLElement>(OPENER) : null;
+    const b = isElement(t) ? t.closest<HTMLElement>(OPENER) : null;
     return b === null || menu.contains(b) ? null : b;
   };
   const mark = (b: Element): void => {
@@ -405,7 +402,7 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
         : (item) => {
             onSelect(item, opener);
           },
-    holds: (node) => node instanceof Element && openerOf(node) !== null,
+    holds: (node) => isElement(node) && openerOf(node) !== null,
     opens: (e) => opener !== null && e.source === opener,
     release: () => {
       opener?.setAttribute("aria-expanded", "false");
@@ -569,7 +566,7 @@ export function enhanceContextMenu(
     "contextmenu",
     (e) => {
       e.preventDefault();
-      if (!held && e.target instanceof Element) {
+      if (!held && isElement(e.target)) {
         open(e.clientX, e.clientY, e.target);
       }
     },
@@ -580,7 +577,7 @@ export function enhanceContextMenu(
     (e) => {
       if (
         e.pointerType === "mouse" ||
-        !(e.target instanceof Element) ||
+        !isElement(e.target) ||
         e.target.closest("button, a, input, select, textarea") !== null
       ) {
         return;

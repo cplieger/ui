@@ -11,6 +11,7 @@ import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/d
 import { h } from "../../core/tree/tree.js";
 import { accountForm, actionButton, heading } from "./dom.js";
 import { cycle, slot, type Slot } from "./screen.js";
+import { isHTML } from "../../core/realm/realm.js";
 
 interface FormDialogSpec {
   readonly title: string;
@@ -59,8 +60,7 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
   const life = signal === undefined ? {} : { signal };
   installDialogs(life);
   const opener =
-    spec.opener ??
-    (document.activeElement instanceof HTMLElement ? document.activeElement : undefined);
+    spec.opener ?? (isHTML(document.activeElement) ? document.activeElement : undefined);
   const dialog = h("dialog", { class: "cp-dialog" });
   const form = accountForm();
   const head = h("header");

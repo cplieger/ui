@@ -102,7 +102,9 @@ export function enhanceRelativeTime(
     style = "narrow",
     // Only a time with no `lang` around it takes the page's: an empty or
     // invalid one is an unknown language, as `localeOf` reads it.
-    locale = time.closest("[lang]") === null ? localeOf(document.documentElement) : localeOf(time),
+    locale = time.closest("[lang]") === null
+      ? localeOf(time.ownerDocument.documentElement)
+      : localeOf(time),
   } = options;
   const at = Date.parse(time.dateTime);
   if (Number.isNaN(at)) {

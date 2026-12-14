@@ -147,7 +147,7 @@ describe("afterFontLoads", () => {
   it("runs once a face that starts later has loaded", async () => {
     await document.fonts.ready;
     const runs: string[] = [];
-    afterFontLoads(() => runs.push(document.fonts.status), AbortSignal.timeout(20_000));
+    afterFontLoads(document, () => runs.push(document.fonts.status), AbortSignal.timeout(20_000));
     lateFace("cp-lifetime-later");
     await vi.waitFor(() => {
       expect(runs).toEqual(["loaded"]);
@@ -159,7 +159,7 @@ describe("afterFontLoads", () => {
     expect(document.fonts.status).toBe("loading");
     const life = new AbortController();
     const runs: string[] = [];
-    afterFontLoads(() => runs.push(document.fonts.status), life.signal);
+    afterFontLoads(document, () => runs.push(document.fonts.status), life.signal);
     await document.fonts.ready;
     expect(runs).toEqual(["loaded"]);
     life.abort();
@@ -173,7 +173,7 @@ describe("afterFontLoads", () => {
     const runs: string[] = [];
     const life = new AbortController();
     (() => {
-      afterFontLoads(() => runs.push(document.fonts.status), life.signal);
+      afterFontLoads(document, () => runs.push(document.fonts.status), life.signal);
     })();
     const gone = new WeakRef({ big: new Array(1000).fill(0) });
     for (let round = 0; round < 60 && gone.deref() !== undefined; round++) {

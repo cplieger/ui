@@ -9,6 +9,14 @@
 
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { closeDialog, installDialogs } from "../../overlays/dialog/dialog.js";
+import {
+  isElement,
+  isHTML,
+  isKeyboardEvent,
+  isMathML,
+  isSVG,
+  isTag,
+} from "../../core/realm/realm.js";
 
 export interface ListDetailOptions {
   /** Closes the detail and removes the listeners and the sheet. Default:
@@ -90,7 +98,7 @@ function padding(): readonly [number, number] {
 type Part = HTMLElement | SVGElement | MathMLElement;
 
 const isPart = (el: Element | null | undefined): el is Part =>
-  el instanceof HTMLElement || el instanceof SVGElement || el instanceof MathMLElement;
+  isHTML(el) || isSVG(el) || isMathML(el);
 
 /** Focuses `target` without scrolling; one that takes no focus gets
  *  `tabindex="-1"` until it loses focus, so the next Tab starts there. */
@@ -168,7 +176,7 @@ function indicated(url: string): Part | typeof TOP | null {
   }
   const potential = (fragment: string): Element | null =>
     document.getElementById(fragment) ??
-    [...document.getElementsByName(fragment)].find((e) => e instanceof HTMLAnchorElement) ??
+    [...document.getElementsByName(fragment)].find((e) => isTag(e, "a")) ??
     null;
   const el = potential(raw) ?? (decoded === null ? null : potential(decoded));
   if (el !== null) {
@@ -656,7 +664,7 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
   detail.addEventListener(
     "click",
     (e) => {
-      if (e.target instanceof Element && e.target.closest(CLOSE) !== null) {
+      if (isElement(e.target) && e.target.closest(CLOSE) !== null) {
         dismiss();
       }
     },
@@ -788,7 +796,7 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
     if (!e.isTrusted || current === null) {
       return;
     }
-    if (e instanceof KeyboardEvent && idle.has(e.key)) {
+    if (isKeyboardEvent(e) && idle.has(e.key)) {
       return;
     }
     const n = current;

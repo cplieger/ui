@@ -57,7 +57,7 @@ describe(`under a ${TIER} pointer, one mounted control`, () => {
         value,
         getComputedStyle(root).getPropertyValue("--cp-pointer").trim(),
         button.getBoundingClientRect().height,
-        pointerTier(),
+        pointerTier(document),
       ]);
       want.push([value, tier, SIZES[tier].controlH, tier]);
     }
@@ -76,7 +76,7 @@ describe(`under a ${TIER} pointer, one mounted control`, () => {
       getComputedStyle(root).getPropertyValue("--cp-targets").trim(),
       button.getBoundingClientRect().height,
       q(el, ".cp-checkbox").getBoundingClientRect().width,
-      pointerTier(),
+      pointerTier(document),
     ];
     root.dataset["targets"] = "larger";
     const larger = read();

@@ -8,6 +8,7 @@
 
 import { type Control, isControl } from "./field-error.js";
 import { pieceChanged, pieceOf, piecesIn } from "./pieces.js";
+import { isTag } from "../../core/realm/realm.js";
 
 /** Input types that hold no value of the person's: a press, or a value the
  *  page sets. */
@@ -76,15 +77,15 @@ export function textDefault(area: HTMLTextAreaElement): string {
 /** Whether `c` holds a value of the person's, as against one a press or the
  *  page gives it. */
 export function isTyped(c: Control): boolean {
-  return !(c instanceof HTMLInputElement && NOT_TYPED.has(c.type));
+  return !(isTag(c, "input") && NOT_TYPED.has(c.type));
 }
 
 function controlChanged(c: Control): boolean {
-  if (c instanceof HTMLSelectElement) {
+  if (isTag(c, "select")) {
     const want = resetSelection(c);
     return [...c.options].some((o, i) => o.selected !== want[i]);
   }
-  if (c instanceof HTMLTextAreaElement) {
+  if (isTag(c, "textarea")) {
     return c.value !== textDefault(c);
   }
   if (c.type === "checkbox" || c.type === "radio") {
@@ -100,10 +101,9 @@ function controlChanged(c: Control): boolean {
 /** The controls a person types into under `root`, a form's own and those
  *  joined to it by `form=` included, outside any piece. */
 export function controlsOf(root: Element): Control[] {
-  const all =
-    root instanceof HTMLFormElement
-      ? [...root.elements]
-      : [...root.querySelectorAll("input, select, textarea")];
+  const all = isTag(root, "form")
+    ? [...root.elements]
+    : [...root.querySelectorAll("input, select, textarea")];
   return all.filter(
     (el): el is Control =>
       isControl(el) && isTyped(el) && !el.matches(":disabled") && pieceOf(el) === undefined,
@@ -119,7 +119,7 @@ export function changesIn(root: Element): Element[] {
   const found: Element[] = [];
   const groups = new Map<string, HTMLInputElement[]>();
   for (const c of controlsOf(root)) {
-    if (c instanceof HTMLInputElement && c.type === "radio" && c.name !== "") {
+    if (isTag(c, "input") && c.type === "radio" && c.name !== "") {
       const group = groups.get(c.name);
       if (group === undefined) {
         groups.set(c.name, [c]);

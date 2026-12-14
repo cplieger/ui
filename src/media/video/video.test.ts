@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, server, userEvent } from "vitest/browser";
 
 import { enhanceVideo, type Video } from "./video.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 declare module "vitest/browser" {
   interface BrowserCommands {
@@ -2344,5 +2345,24 @@ describe("enhanceVideo captions", () => {
     expect(Math.abs(japanese.below - japaneseAlone.below), "below").toBeLessThanOrEqual(1);
     expect(Math.abs(japanese.wide - japaneseAlone.wide), "wide").toBeLessThanOrEqual(1);
     expect(scan(shot, other).rows.length, "no plate in the other hue").toBe(0);
+  });
+});
+
+describe("enhanceVideo in a second document", () => {
+  it("marks the video once the <source> the app adds fails", async () => {
+    const { doc } = frame();
+    const root = doc.createElement("div");
+    root.className = "cp-video";
+    const video = doc.createElement("video");
+    video.muted = true;
+    root.append(video);
+    doc.body.append(root);
+    enhanceVideo(root, { signal: life.signal });
+    expect(root.hasAttribute("data-cp-error")).toBe(false);
+    const source = doc.createElement("source");
+    source.type = "video/webm";
+    source.src = objectUrl(new Blob(["not a video"], { type: "video/webm" }));
+    video.append(source);
+    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
   });
 });

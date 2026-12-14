@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { rollText } from "../../core/roll/roll.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceLoadMore, type LoadMoreOptions, type LoadMorePage } from "./load-more.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -688,5 +689,19 @@ describe("enhanceLoadMore", () => {
       /^url\(/,
     );
     expect(getComputedStyle(spin as HTMLElement).display).toBe("none");
+  });
+});
+
+describe("enhanceLoadMore in a second document", () => {
+  it("adds a page before the foot and focuses its first row's link", async () => {
+    const { doc } = frame();
+    const made = footed();
+    const ul = copyInto(doc, made.ul);
+    const button = ul.querySelector("button") as HTMLButtonElement;
+    const fresh = [copyInto(doc, row("Older 1"))];
+    enhance(button, { load: () => Promise.resolve(page(fresh)) });
+    press(button);
+    await expect.poll(() => doc.activeElement?.textContent).toBe("Older 1");
+    expect(ul.lastElementChild?.classList.contains("cp-list-foot")).toBe(true);
   });
 });

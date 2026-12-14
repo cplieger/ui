@@ -10,6 +10,7 @@
 import { holdPopup } from "../popup/popup.js";
 import { shared } from "../../core/lifetime/lifetime.js";
 import { installRadioFocus } from "../../core/radio-focus/radio-focus.js";
+import { isElement, isNode, isPointerEvent, isShadowRoot, isTag } from "../../core/realm/realm.js";
 
 export interface TooltipOptions {
   /** How long a mouse rests on a control before its tip shows, in ms.
@@ -25,7 +26,7 @@ const TOGGLE = "[data-cp-tip-toggle]";
 
 /** What a screen reader focuses for `el`: a tipped label's control. */
 function described(el: HTMLElement): HTMLElement {
-  return el instanceof HTMLLabelElement ? (el.control ?? el) : el;
+  return isTag(el, "label") ? (el.control ?? el) : el;
 }
 
 /** Whether a tap on `el` toggles its tip, read at the tap's click. */
@@ -35,14 +36,14 @@ function toggles(el: HTMLElement | null): el is HTMLElement {
 
 function target(e: Event): HTMLElement | null {
   const t = e.composedPath()[0];
-  return t instanceof Element ? t.closest<HTMLElement>(TIP) : null;
+  return isElement(t) ? t.closest<HTMLElement>(TIP) : null;
 }
 
 /** The stretched row action (`@cplieger/ui/list-row`) `e` lands on, whose
  *  box covers its row's other parts. */
 function stretchOf(e: Event): Element | null {
   const t = e.composedPath()[0];
-  return t instanceof Element ? t.closest(STRETCH) : null;
+  return isElement(t) ? t.closest(STRETCH) : null;
 }
 
 /** The tipped element a mouse in `stretch` points at: a part of its row
@@ -118,7 +119,7 @@ function* lineage(el: Element): Generator<Element> {
   for (let n: Element | null = el; n !== null;) {
     yield n;
     const up: Node | null = n.assignedSlot ?? n.parentNode;
-    n = up instanceof ShadowRoot ? up.host : up instanceof Element ? up : null;
+    n = isShadowRoot(up) ? up.host : isElement(up) ? up : null;
   }
 }
 
@@ -185,11 +186,11 @@ export function endRest(el?: Element): void {
  *  included, which the custom property's own text does not. It is
  *  important so a page's reduced-motion reset that zeroes every transition
  *  leaves the wait. */
-export function graceMs(): number {
-  const probe = document.createElement("div");
+export function graceMs(doc: Document): number {
+  const probe = doc.createElement("div");
   probe.hidden = true;
   probe.style.setProperty("transition-duration", "var(--cp-dur-grace)", "important");
-  document.body.append(probe);
+  doc.body.append(probe);
   const wait = ms(getComputedStyle(probe).transitionDuration);
   probe.remove();
   return wait;
@@ -240,7 +241,7 @@ function listen(signal: AbortSignal, delay: number): void {
     const more =
       gist(nameOf(d, el)) !== gist(words) && gist(ownDescription(d, tip.id)) !== gist(words);
     const root = d.getRootNode();
-    if (root instanceof ShadowRoot && more) {
+    if (isShadowRoot(root) && more) {
       if (copy.textContent !== words) {
         copy.textContent = words;
       }
@@ -399,7 +400,7 @@ function listen(signal: AbortSignal, delay: number): void {
         } else {
           close();
         }
-      }, graceMs());
+      }, graceMs(document));
     }
   };
   const gone = (): void => {
@@ -466,7 +467,7 @@ function listen(signal: AbortSignal, delay: number): void {
       }
       mouseAt = { x: e.clientX, y: e.clientY };
       const t = at(e);
-      if (t instanceof Node && tip.contains(t)) {
+      if (isNode(t) && tip.contains(t)) {
         over();
         return;
       }
@@ -490,7 +491,7 @@ function listen(signal: AbortSignal, delay: number): void {
   // so rest() has each shadow root on a control's host chain hear it too.
   const onLeave = (e: Event): void => {
     gone();
-    if (!(e instanceof PointerEvent) || e.pointerType !== "mouse") {
+    if (!isPointerEvent(e) || e.pointerType !== "mouse") {
       return;
     }
     const t = at(e);
@@ -501,14 +502,14 @@ function listen(signal: AbortSignal, delay: number): void {
     if (shownFor !== null && (t === shownFor || t === tip)) {
       left();
     }
-    if (t instanceof Element && t.matches(STRETCH)) {
+    if (isElement(t) && t.matches(STRETCH)) {
       aim(null);
     }
   };
   document.addEventListener("pointerleave", onLeave, on);
   const heard = new WeakSet<ShadowRoot>();
   const hear = (el: HTMLElement): void => {
-    for (let r = el.getRootNode(); r instanceof ShadowRoot; r = r.host.getRootNode()) {
+    for (let r = el.getRootNode(); isShadowRoot(r); r = r.host.getRootNode()) {
       if (!heard.has(r)) {
         heard.add(r);
         r.addEventListener("pointerleave", onLeave, on);
@@ -527,7 +528,7 @@ function listen(signal: AbortSignal, delay: number): void {
       const focused = at(e);
       if (
         el !== null &&
-        focused instanceof Element &&
+        isElement(focused) &&
         focused.matches(":focus-visible, [data-cp-focus-ring]")
       ) {
         spoil();
@@ -587,7 +588,7 @@ function listen(signal: AbortSignal, delay: number): void {
       gone();
       const t = at(e);
       const el = target(e);
-      const onTip = t instanceof Node && tip.contains(t);
+      const onTip = isNode(t) && tip.contains(t);
       if (e.pointerType === "mouse") {
         press = { id: e.pointerId, type: "mouse", from: onTip ? "tip" : el, ok: e.button === 0 };
         contacts.clear();

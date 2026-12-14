@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { enhanceRankedBars } from "./ranked-bars.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -114,5 +115,17 @@ describe("enhanceRankedBars", () => {
     life.abort();
     enhanceRankedBars(el, { signal: life.signal });
     expect(el.querySelector('[data-part="bar"]')).toBeNull();
+  });
+});
+
+describe("enhanceRankedBars in a second document", () => {
+  it("sizes each bar against its column's largest value", () => {
+    const { doc } = frame();
+    const el = copyInto(
+      doc,
+      table(`<tr><th>a</th>${cell("", "40")}</tr><tr><th>b</th>${cell("", "10")}</tr>`),
+    );
+    enhanceRankedBars(el, { signal: life.signal });
+    expect(fills(el)).toEqual(["100%", "25%"]);
   });
 });

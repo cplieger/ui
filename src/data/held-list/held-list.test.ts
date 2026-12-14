@@ -5,6 +5,7 @@ import { announce, installAnnouncer } from "../../feedback/announce/announce.js"
 import { enhanceKeyedList } from "../keyed-list/keyed-list.js";
 import { enhanceBatchBar } from "../table/table.js";
 import { enhanceHeldList, type HeldListOptions } from "./held-list.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -1137,5 +1138,23 @@ describe("the offer line and the batch bar", () => {
     for (const name of ["background-color", "color", "padding-top", "border-radius"]) {
       expect(lineStyle.getPropertyValue(name)).toBe(barStyle.getPropertyValue(name));
     }
+  });
+});
+
+describe("enhanceHeldList in a second document", () => {
+  it("holds a change while focus is in the list, and Show moves focus to its row", () => {
+    const { doc } = frame();
+    const ul = copyInto(doc, list());
+    const held = enhance(ul);
+    ul.querySelector("a")?.focus();
+    const fresh = doc.importNode(item("Fresh"), true);
+    held.change(() => {
+      ul.prepend(fresh);
+      return [fresh];
+    });
+    expect(fresh.isConnected).toBe(false);
+    doc.querySelector<HTMLElement>(".cp-list-pending button")?.click();
+    expect(fresh.isConnected).toBe(true);
+    expect(doc.activeElement).toBe(fresh.querySelector("a"));
   });
 });

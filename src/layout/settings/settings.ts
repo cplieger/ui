@@ -10,6 +10,7 @@ import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.
 import { coveredStart, pageScroller, scrollersOf } from "../../core/scroller/scroller.js";
 import { holdsFocus, refocus } from "../../forms/form/refocus.js";
 import { uid } from "../../core/tree/tree.js";
+import { isElement, isShadowRoot } from "../../core/realm/realm.js";
 
 export interface SettingsWords {
   /** The save bar's count. Default "1 unsaved change", "3 unsaved changes". */
@@ -237,7 +238,7 @@ function plan(section: Element): Map<EventTarget, Leg> {
     legs.set(key, { box, from, to, reach: to, seen: from, gap: to - from });
     top -= (to - from) * scale;
   };
-  const page = pageScroller();
+  const page = pageScroller(document);
   for (const box of scrollersOf(section)) {
     // The viewport's offsets and a rectangle are in screen pixels, and
     // `coveredStart` gives the root's padding in them too.
@@ -282,7 +283,7 @@ const IDLE: Hold = { kind: "idle" };
 function nameOf(link: HTMLAnchorElement): string {
   let text = "";
   for (const node of link.childNodes) {
-    if (!(node instanceof Element && node.matches(`${END}, .cp-visually-hidden`))) {
+    if (!(isElement(node) && node.matches(`${END}, .cp-visually-hidden`))) {
       text += node.textContent ?? "";
     }
   }
@@ -510,7 +511,7 @@ export function enhanceSettings(form: HTMLFormElement, options: SettingsOptions 
         legs.set(key, { ...leg, to: leg.from, reach: leg.from });
       }
       const at = leg.box.getRootNode();
-      if (at instanceof ShadowRoot) {
+      if (isShadowRoot(at)) {
         hear(at);
       }
     }
@@ -633,7 +634,7 @@ export function enhanceSettings(form: HTMLFormElement, options: SettingsOptions 
     }
   };
   hear(window);
-  if (root instanceof ShadowRoot) {
+  if (isShadowRoot(root)) {
     hear(root);
   }
   nav.addEventListener(
@@ -644,7 +645,7 @@ export function enhanceSettings(form: HTMLFormElement, options: SettingsOptions 
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
         return;
       }
-      const link = e.target instanceof Element ? e.target.closest("a") : null;
+      const link = isElement(e.target) ? e.target.closest("a") : null;
       if (link !== null && targets.has(link)) {
         step({ type: "press", link });
       }

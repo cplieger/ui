@@ -25,6 +25,7 @@ import {
   type Selection,
 } from "./select.js";
 import type { Words } from "./words.js";
+import { isNode } from "../../core/realm/realm.js";
 
 /** A touch that moves this far is a drag, not a tap, in px: along x on a
  *  chart a drag explores, in any direction on one that only taps select. */
@@ -316,10 +317,10 @@ export function explore(
       clear();
     }
   });
-  document.addEventListener(
+  plot.ownerDocument.addEventListener(
     "pointerup",
     (e) => {
-      if (e.pointerType !== "mouse" && !(e.target instanceof Node && plot.contains(e.target))) {
+      if (e.pointerType !== "mouse" && !(isNode(e.target) && plot.contains(e.target))) {
         clear();
       }
     },

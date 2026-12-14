@@ -331,8 +331,8 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
   // draws on load takes no focus. Read before the cell changes, since
   // hiding a focused node, or ending its tabindex, drops focus to the page.
   const owned = (): boolean => {
-    const at = document.activeElement;
-    const own = outcome.contains(at) || (pressed && at === document.body);
+    const at = button.ownerDocument.activeElement;
+    const own = outcome.contains(at) || (pressed && at === button.ownerDocument.body);
     pressed = false;
     return own;
   };
@@ -341,7 +341,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
   // description. What leaves the cell is removed after this, since removing
   // a focused node drops focus to the page.
   const land = (to: HTMLElement, own: boolean, described: boolean): boolean => {
-    const was = document.activeElement;
+    const was = button.ownerDocument.activeElement;
     for (const c of controls) {
       describe(c, described && c === to);
       c.inert = c !== to;
@@ -349,7 +349,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     if (own) {
       to.focus();
     }
-    return was !== to && document.activeElement === to;
+    return was !== to && button.ownerDocument.activeElement === to;
   };
 
   const succeed = (result: OutcomeResult): void => {

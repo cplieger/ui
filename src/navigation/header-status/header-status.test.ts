@@ -14,6 +14,7 @@ import {
   type StatusStart,
   type StatusWork,
 } from "./header-status.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -52,27 +53,28 @@ afterEach(async () => {
 function mount(
   options?: Parameters<typeof createHeaderStatus>[1],
   { withBanner = true } = {},
+  doc: Document = document,
 ): {
   button: HTMLButtonElement;
   panel: HTMLElement;
   banner: HTMLElement;
   status: HeaderStatus;
 } {
-  const header = document.createElement("header");
+  const header = doc.createElement("header");
   header.className = "cp-header";
-  const button = document.createElement("button");
+  const button = doc.createElement("button");
   button.type = "button";
   button.className = "cp-header-status";
   button.dataset["state"] = "ok";
   button.innerHTML = "<span>All good</span>";
-  const panel = document.createElement("div");
+  const panel = doc.createElement("div");
   panel.className = "cp-popover cp-status-panel";
   panel.dataset["variant"] = "panel";
   panel.popover = "auto";
   header.append(button, panel);
-  const banner = document.createElement("div");
+  const banner = doc.createElement("div");
   banner.className = "cp-stack";
-  document.body.append(header, banner);
+  doc.body.append(header, banner);
   const parts = withBanner ? { button, panel, banner } : { button, panel };
   return { button, panel, banner, status: createHeaderStatus(parts, options) };
 }
@@ -1998,5 +2000,21 @@ describe("the urgent banner", () => {
     expect(words(button)).toBe("This app can be reached from the internet");
     expect(banner.childElementCount).toBe(0);
     expect(banner.hidden).toBe(false);
+  });
+});
+
+describe("createHeaderStatus in a second document", () => {
+  it("keeps focus on a row that stays, and moves it to the next when it leaves", () => {
+    const { doc } = frame();
+    const { panel, status } = mount(undefined, {}, doc);
+    panel.showPopover();
+    const link = (id: string) => job(id, { href: `/${id}` });
+    status.update(model({ work: [link("a"), link("b"), link("c")] }));
+    const b = rows(panel, "work")[1] as HTMLElement;
+    b.focus();
+    status.update(model({ work: [link("x"), link("b"), link("c")] }));
+    expect(doc.activeElement).toBe(b);
+    status.update(model({ work: [link("x"), link("c")] }));
+    expect(doc.activeElement).toBe(rows(panel, "work")[1]);
   });
 });

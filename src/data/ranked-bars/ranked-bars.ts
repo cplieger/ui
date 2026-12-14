@@ -5,6 +5,7 @@
  */
 
 import { whenAborted } from "../../core/lifetime/lifetime.js";
+import { isTag } from "../../core/realm/realm.js";
 
 export interface RankedBarsOptions {
   /** Removes the bars and stops following the table. */
@@ -23,7 +24,7 @@ function cells(table: HTMLTableElement): Cell[] {
     for (const row of body.rows) {
       for (const cell of row.cells) {
         const count = cell.querySelector(":scope > data[value]");
-        if (!cell.hasAttribute("data-bar") || !(count instanceof HTMLDataElement)) {
+        if (!cell.hasAttribute("data-bar") || !isTag(count, "data")) {
           continue;
         }
         const read = count.value.trim() === "" ? Number.NaN : Number(count.value);

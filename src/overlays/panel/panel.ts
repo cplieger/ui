@@ -11,6 +11,7 @@ import { holdPopup } from "../popup/popup.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { endRest, graceMs, restOn } from "../tooltip/tooltip.js";
 import { ensureId } from "../../core/tree/tree.js";
+import { isElement, isNode, isPointerEvent, isTag } from "../../core/realm/realm.js";
 
 export interface PanelOptions {
   /** Also opens the panel when a mouse rests on its button for the tips'
@@ -60,13 +61,12 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
   const isOpen = (): boolean => panel.matches(":popover-open");
 
   const opens = (el: Element): el is HTMLElement =>
-    ((el instanceof HTMLButtonElement || el instanceof HTMLInputElement) &&
-      el.popoverTargetElement === panel) ||
+    ((isTag(el, "button") || isTag(el, "input")) && el.popoverTargetElement === panel) ||
     (panel.id !== "" &&
       el.getAttribute("commandfor") === panel.id &&
       (el.getAttribute("command") ?? "").endsWith("popover"));
   const openerAt = (t: EventTarget | undefined): HTMLElement | null => {
-    for (let n = t instanceof Element ? t : null; n !== null; n = n.parentElement) {
+    for (let n = isElement(t) ? t : null; n !== null; n = n.parentElement) {
       if (opens(n)) {
         return n;
       }
@@ -152,7 +152,7 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
   panel.addEventListener(
     "keydown",
     (e) => {
-      if (!isOpen() || !(e.target instanceof Element) || !own(e.target)) {
+      if (!isOpen() || !isElement(e.target) || !own(e.target)) {
         return;
       }
       if (e.key === "Tab" && !e.shiftKey && e.target === last()) {
@@ -172,11 +172,11 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
       (p) => p !== panel && !p.classList.contains("cp-tooltip"),
     );
   const within = (n: EventTarget | null): boolean =>
-    n instanceof Node && (panel.contains(n) || from?.contains(n) === true);
+    isNode(n) && (panel.contains(n) || from?.contains(n) === true);
   root.addEventListener(
     "pointerover",
     (e) => {
-      if (!(e instanceof PointerEvent) || e.pointerType !== "mouse") {
+      if (!isPointerEvent(e) || e.pointerType !== "mouse") {
         return;
       }
       const t = e.composedPath()[0];
@@ -184,7 +184,7 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
         clearTimeout(leaveTimer);
         return;
       }
-      const o = t instanceof Node && panel.contains(t) ? null : openerAt(t);
+      const o = isNode(t) && panel.contains(t) ? null : openerAt(t);
       if (o === null || isOpen()) {
         return;
       }
@@ -202,13 +202,13 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
   root.addEventListener(
     "pointerout",
     (e) => {
-      if (!(e instanceof PointerEvent) || e.pointerType !== "mouse") {
+      if (!isPointerEvent(e) || e.pointerType !== "mouse") {
         return;
       }
       const t = e.composedPath()[0];
       const to = e.relatedTarget;
       const o = openerAt(t);
-      if (o !== null && !(to instanceof Node && o.contains(to))) {
+      if (o !== null && !(isNode(to) && o.contains(to))) {
         endRest(o);
       }
       if (rested && within(t ?? null) && !within(to)) {
@@ -217,7 +217,7 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
           if (rested && isOpen()) {
             panel.hidePopover();
           }
-        }, graceMs());
+        }, graceMs(panel.ownerDocument));
       }
     },
     capture,

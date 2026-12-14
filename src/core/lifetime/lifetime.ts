@@ -102,14 +102,18 @@ export function whenAborted(signal: AbortSignal | undefined, fn: () => void): vo
 // WebKit 27.2 can collect the page's FontFaceSet wrapper and make a new one:
 // its IDL keeps it reachable through no document (https://github.com/WebKit/WebKit/blob/a415d9ca9d2394db7ee277be71f8b29b02252f8f/Source/WebCore/css/FontFaceSet.idl#L33-L36).
 // Pinned until lifetime.test.ts's collection case passes there without it.
-let fontSet: FontFaceSet | undefined;
+const fontSets = new WeakMap<Document, FontFaceSet>();
 
 /**
- * Runs `run` once the page's fonts settle, after a load already running
+ * Runs `run` once `doc`'s fonts settle, after a load already running
  * and after each load that starts until `signal` aborts.
  */
-export function afterFontLoads(run: () => void, signal?: AbortSignal): void {
-  const fonts = (fontSet ??= document.fonts);
+export function afterFontLoads(doc: Document, run: () => void, signal?: AbortSignal): void {
+  let fonts = fontSets.get(doc);
+  if (fonts === undefined) {
+    fonts = doc.fonts;
+    fontSets.set(doc, fonts);
+  }
   let waiting = false;
   const settle = (): void => {
     if (waiting) {

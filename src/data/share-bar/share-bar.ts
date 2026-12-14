@@ -11,6 +11,7 @@ import { h } from "../../core/tree/tree.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import { fillEntry, legendList } from "../legend/legend.js";
 import { tableView } from "../table/view.js";
+import { isElement, isHTML, isNode, isTag } from "../../core/realm/realm.js";
 
 export interface ShareBarOptions {
   /** A button in the page, written `hidden`, that switches to the table and
@@ -36,7 +37,7 @@ function shares(table: HTMLTableElement): Share[] {
     for (const row of body.rows) {
       const label = row.querySelector("th") ?? row.cells[0];
       const count = row.querySelector("data[value]");
-      if (label === undefined || !(count instanceof HTMLDataElement) || count.value.trim() === "") {
+      if (label === undefined || !isTag(count, "data") || count.value.trim() === "") {
         continue;
       }
       const value = Number(count.value);
@@ -58,7 +59,7 @@ function place<T>(
 ): void {
   items.forEach((item, i) => {
     const old = parent.children[i];
-    let el = old instanceof HTMLElement ? old : undefined;
+    let el = isHTML(old) ? old : undefined;
     if (el?.localName !== tag(item)) {
       const fresh = document.createElement(tag(item));
       if (old === undefined) {
@@ -179,7 +180,7 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
   let pointed: HTMLTableRowElement | undefined;
   let focused: HTMLTableRowElement | undefined;
   const rowAt = (target: EventTarget | null): HTMLTableRowElement | undefined => {
-    if (!(target instanceof Element)) {
+    if (!isElement(target)) {
       return undefined;
     }
     const seg = target.closest(".cp-share-bar > span");
@@ -227,7 +228,7 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
   share.addEventListener(
     "focusout",
     (e) => {
-      if (!(e.relatedTarget instanceof Node && share.contains(e.relatedTarget))) {
+      if (!(isNode(e.relatedTarget) && share.contains(e.relatedTarget))) {
         focused = undefined;
         mark();
       }
@@ -249,9 +250,8 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
       .sort((x, y) => x.far - y.far)
       .map(({ chip }) => chip);
     const target =
-      chips.find((c): c is HTMLElement => c instanceof HTMLElement && c.localName !== "span") ??
-      legend;
-    if (target === document.activeElement) {
+      chips.find((c): c is HTMLElement => isHTML(c) && c.localName !== "span") ?? legend;
+    if (target === share.ownerDocument.activeElement) {
       return;
     }
     if (target === legend) {
@@ -329,7 +329,7 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
   };
 
   const draw = (): void => {
-    const had = document.activeElement;
+    const had = share.ownerDocument.activeElement;
     const at = [...legend.children].findIndex((item) => item.contains(had));
     const visible = had?.matches(":focus-visible") === true;
     const row = drawn[at]?.row;

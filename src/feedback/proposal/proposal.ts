@@ -126,7 +126,8 @@ export function enhanceProposal(card: HTMLElement, options: ProposalOptions): vo
   // A settle moves focus only when it was in the card, or the change would
   // drop it to the page; a reader who moved on keeps their place.
   const following = (): boolean =>
-    card.contains(document.activeElement) || document.activeElement === document.body;
+    card.contains(card.ownerDocument.activeElement) ||
+    card.ownerDocument.activeElement === card.ownerDocument.body;
 
   const fail = (action: Action, reason: unknown): void => {
     const sentence = {
@@ -256,7 +257,7 @@ export function enhanceProposal(card: HTMLElement, options: ProposalOptions): vo
             return;
           }
           if (!yes) {
-            if (apply.isConnected && document.activeElement === document.body) {
+            if (apply.isConnected && card.ownerDocument.activeElement === card.ownerDocument.body) {
               apply.focus();
             }
             return;

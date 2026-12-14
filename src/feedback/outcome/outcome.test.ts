@@ -13,6 +13,7 @@ import {
   type OutcomeUnresolved,
   type OutcomeWait,
 } from "./outcome.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -79,19 +80,19 @@ const retryIn = (cell: HTMLTableCellElement): HTMLButtonElement =>
 
 /** A table row with its Download in the actions cell, and a button after
  *  the table to move focus to. */
-function row(): {
+function row(doc: Document = document): {
   cell: HTMLTableCellElement;
   button: HTMLButtonElement;
   after: HTMLButtonElement;
 } {
-  document.body.insertAdjacentHTML(
+  doc.body.insertAdjacentHTML(
     "beforeend",
     '<table class="cp-table"><tbody><tr><td>[Arid] Frieren S01E04</td><td data-col="actions"><span class="cp-outcome">' +
       '<button class="cp-button" data-size="sm" type="button"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>' +
       '<span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-roll">Download</span></button>' +
       '</span></td></tr></tbody></table><button type="button">After</button>',
   );
-  const after = document.body.lastElementChild as HTMLButtonElement;
+  const after = doc.body.lastElementChild as HTMLButtonElement;
   const table = after.previousElementSibling as HTMLTableElement;
   return {
     cell: table.querySelector("td[data-col]") as HTMLTableCellElement,
@@ -1784,5 +1785,19 @@ describe("an act still on its way", () => {
         }
       });
     }
+  });
+});
+
+describe("enhanceOutcome in a second document", () => {
+  it("gives focus to the link to the result once the run succeeds", async () => {
+    const { doc } = frame();
+    const { cell, button } = row(doc);
+    const calls = wire(button);
+    button.focus();
+    button.click();
+    await until(() => calls.length === 1);
+    calls[0]?.resolve(PINNED);
+    await until(() => cell.querySelector(".cp-outcome > a") !== null);
+    expect(doc.activeElement).toBe(cell.querySelector(".cp-outcome > a"));
   });
 });

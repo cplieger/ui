@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { createTokenLimit, enhanceTokens, type TokensOptions } from "./tokens.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -671,4 +672,27 @@ describe("enhanceTokens", () => {
       await expect.poll(polite).toBe(r.said);
     },
   );
+});
+
+describe("enhanceTokens in a second document", () => {
+  it("removes a chip on a press of its button, and a reset with a chip focused gives focus to the field", async () => {
+    const { doc } = frame();
+    const made = field(["a", "b", "c"]);
+    const form = doc.importNode(made.form, true);
+    made.form.remove();
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+    });
+    doc.body.append(form);
+    const f = { ...made, form, box: form.querySelector(".cp-tokens") as HTMLElement };
+    f.input = f.box.querySelector("input") as HTMLInputElement;
+    const { t } = make(f);
+    chipButtons(f.box)[0]?.click();
+    expect(t.values).toEqual(["b", "c"]);
+    expect(doc.activeElement).toBe(f.input);
+    chipButtons(f.box).at(-1)?.focus();
+    form.reset();
+    await expect.poll(() => t.values).toEqual(["a", "b", "c"]);
+    expect(doc.activeElement).toBe(f.input);
+  });
 });

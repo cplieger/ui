@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { enhanceTabs } from "./tabs.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -726,6 +727,24 @@ describe("enhanceTabs", () => {
     expect(shown(panels)).toEqual([true, false, false]);
     document.body.append(host);
     (tabs[2] as HTMLButtonElement).click();
+    expect(shown(panels)).toEqual([false, false, true]);
+  });
+});
+
+describe("enhanceTabs in a second document", () => {
+  it("selects on a press", () => {
+    const { doc } = frame();
+    const made = strip();
+    const list = doc.importNode(made.list, true);
+    const panels = made.panels.map((p) => doc.importNode(p, true));
+    doc.body.append(list, ...panels);
+    for (const n of [made.list, ...made.panels, made.after]) {
+      n.remove();
+    }
+    const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
+    enhanceTabs(list, { signal: life.signal });
+    tabs[2]?.click();
+    expect(chosen(tabs)).toEqual(["false", "false", "true"]);
     expect(shown(panels)).toEqual([false, false, true]);
   });
 });

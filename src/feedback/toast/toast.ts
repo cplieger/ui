@@ -15,6 +15,7 @@ import { topModal } from "../../core/top-modal/top-modal.js";
 import { h } from "../../core/tree/tree.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
+import { isElement, isHTML, isSVG, isTag } from "../../core/realm/realm.js";
 
 export type ToastKind = "info" | "success" | "warning" | "danger";
 
@@ -126,7 +127,7 @@ function theStack(): HTMLElement {
     before = null;
     s.addEventListener("focusin", (e) => {
       const from = e.relatedTarget;
-      if ((from instanceof HTMLElement || from instanceof SVGElement) && !s.contains(from)) {
+      if ((isHTML(from) || isSVG(from)) && !s.contains(from)) {
         before = from;
       }
     });
@@ -138,7 +139,7 @@ function theStack(): HTMLElement {
     document.addEventListener(
       "toggle",
       (e) => {
-        if (e.target instanceof HTMLDialogElement && stack !== null) {
+        if (isTag(e.target, "dialog") && stack !== null) {
           rehome(stack);
         }
       },
@@ -160,7 +161,7 @@ function refocus(slot: HTMLElement): void {
     showing.find((s) => slot.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING) ??
     showing.at(-1);
   const host = stack?.parentElement;
-  const last = host instanceof HTMLDialogElement ? host : document.querySelector("main");
+  const last = isTag(host, "dialog") ? host : document.querySelector("main");
   for (const to of [near?.querySelector("button"), before]) {
     to?.focus();
     if (!slot.contains(document.activeElement)) {
@@ -200,7 +201,7 @@ function leave(slot: HTMLElement): void {
     // The row closes by toast.css's transition, none under reduced motion.
     void Promise.allSettled(slot.getAnimations().map((a) => a.finished)).then(done);
   };
-  if (toast instanceof HTMLElement) {
+  if (isHTML(toast)) {
     void toast
       .animate(
         [
@@ -229,7 +230,7 @@ function swipeAway(toast: HTMLElement, dismiss: () => void): void {
   toast.addEventListener("pointerdown", (e) => {
     if (
       e.pointerType === "mouse" ||
-      (e.target instanceof Element && e.target.closest("button, a") !== null)
+      (isElement(e.target) && e.target.closest("button, a") !== null)
     ) {
       return;
     }
@@ -383,7 +384,7 @@ export function toast(options: ToastOptions): ToastHandle {
             next.slice(0, i).filter((b) => b.label === label).length === occurrence,
         );
         const to = row?.children[same >= 0 ? same : focused];
-        (to instanceof HTMLElement ? to : close).focus();
+        (isHTML(to) ? to : close).focus();
       }
     }
     actions = next;
@@ -415,7 +416,7 @@ export function toast(options: ToastOptions): ToastHandle {
   el.addEventListener("click", (e) => {
     const t = e.target;
     if (
-      (t instanceof Element && t.closest("button, a") !== null) ||
+      (isElement(t) && t.closest("button, a") !== null) ||
       String(getSelection() ?? "").length > 0
     ) {
       return;

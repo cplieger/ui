@@ -6,6 +6,8 @@
  * @module
  */
 
+import { isDocument, isElement, isHTML, isShadowRoot } from "../realm/realm.js";
+
 /** A child `h()` appends: a node, or a string as text; `false`,
  *  `undefined` and `""` are skipped. */
 export type Child = Node | string | false | undefined;
@@ -50,12 +52,12 @@ export function ensureId(el: Element, stem: string): string {
 /** The element whose id is `id` in `node`'s tree, else null. */
 export function byId(node: Node, id: string): HTMLElement | null {
   const root = node.getRootNode();
-  if (root instanceof Document || root instanceof ShadowRoot) {
+  if (isDocument(root) || isShadowRoot(root)) {
     return root.getElementById(id);
   }
-  if (!(root instanceof Element)) {
+  if (!isElement(root)) {
     return null;
   }
   const found = root.querySelector(`#${CSS.escape(id)}`);
-  return found instanceof HTMLElement ? found : null;
+  return isHTML(found) ? found : null;
 }

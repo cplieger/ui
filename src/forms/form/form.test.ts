@@ -1,19 +1,22 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { changesIn } from "./changed.js";
 import { clearError, reportErrors, showError } from "./form.js";
+import { registerPiece, type Values } from "./pieces.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 afterEach(() => {
   document.body.replaceChildren();
 });
 
-function source(): {
+function source(doc: Document = document): {
   form: HTMLFormElement;
   summary: HTMLElement;
   url: HTMLInputElement;
   key: HTMLInputElement;
 } {
-  const form = document.createElement("form");
+  const form = doc.createElement("form");
   form.className = "cp-form";
   // Static test markup, never caller text.
   form.setHTMLUnsafe(
@@ -21,7 +24,7 @@ function source(): {
       '<div class="cp-field"><label class="cp-label" for="url">Address</label><input class="cp-input" id="url"></div>' +
       '<div class="cp-field"><label class="cp-label" for="key">API key</label><input class="cp-input" id="key" aria-describedby="key-help"><span class="cp-help" id="key-help">From Sonarr.</span></div>',
   );
-  document.body.append(form);
+  doc.body.append(form);
   const get = (id: string) => form.querySelector(`#${id}`) as HTMLInputElement;
   return {
     form,
@@ -533,5 +536,76 @@ describe("reportErrors across sections", () => {
       0,
     ]);
     expect(notice.hidden).toBe(true);
+  });
+});
+
+describe("the form helpers in a second document", () => {
+  it("writes a field's error beside the icon its markup gave it", () => {
+    const { doc } = frame();
+    const { form, summary, url } = source(doc);
+    const error = doc.createElement("span");
+    error.className = "cp-field-error";
+    error.id = "url-error";
+    const icon = doc.createElement("span");
+    icon.className = "cp-icon";
+    error.append(icon, "Old words");
+    url.after(error);
+    reportErrors(form, [{ field: url, message: "New words" }], { summary, heading });
+    expect(error.firstElementChild).toBe(icon);
+    expect(error.textContent).toBe("New words");
+    expect(url.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("opens a closed details around a lone field's error", () => {
+    const { doc } = frame();
+    const { form, summary, key } = source(doc);
+    const details = doc.createElement("details");
+    details.append(doc.createElement("summary"), key.parentElement as HTMLElement);
+    form.append(details);
+    reportErrors(form, [{ field: key, message: "Paste the key." }], { summary, heading });
+    expect(details.open).toBe(true);
+  });
+
+  it("finds the changed controls of a form", () => {
+    const { doc } = frame();
+    const form = doc.createElement("form");
+    const area = doc.createElement("textarea");
+    const select = doc.createElement("select");
+    select.append(new Option("a"), new Option("b"));
+    const radio = doc.createElement("input");
+    radio.type = "radio";
+    radio.name = "r";
+    const send = doc.createElement("input");
+    send.type = "submit";
+    form.append(area, select, radio, send);
+    doc.body.append(form);
+    area.value = "typed";
+    select.selectedIndex = 1;
+    radio.checked = true;
+    expect(changesIn(form)).toEqual([area, select, radio]);
+  });
+
+  it("puts a piece back once its form's reset has run", async () => {
+    const { doc } = frame();
+    const form = doc.createElement("form");
+    const box = doc.createElement("div");
+    form.append(box);
+    doc.body.append(form);
+    let now: Values = { tags: ["a"] };
+    const life = new AbortController();
+    registerPiece(
+      {
+        element: box,
+        value: () => now,
+        set: (v) => {
+          now = v;
+        },
+      },
+      life.signal,
+    );
+    now = { tags: ["a", "b"] };
+    form.reset();
+    await expect.poll(() => now).toEqual({ tags: ["a"] });
+    life.abort();
   });
 });

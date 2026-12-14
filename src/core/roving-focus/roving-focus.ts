@@ -6,6 +6,7 @@
  */
 
 import { instances, until } from "../lifetime/lifetime.js";
+import { isElement, isHTML } from "../realm/realm.js";
 
 export interface RovingFocusOptions {
   /** The items, matched inside the group at each key. Default: its
@@ -117,7 +118,7 @@ export function enhanceRovingFocus(
   const added = new MutationObserver((records) => {
     for (const record of records) {
       for (const node of record.addedNodes) {
-        if (!(node instanceof HTMLElement)) {
+        if (!isHTML(node)) {
           continue;
         }
         for (const i of [node, ...node.querySelectorAll<HTMLElement>(selector)]) {
@@ -134,7 +135,7 @@ export function enhanceRovingFocus(
     }
     const stops = items().filter((i) => i.tabIndex === 0);
     if (stops.length !== 1) {
-      settle(stops.find((i) => i === document.activeElement) ?? stops[0]);
+      settle(stops.find((i) => i === group.ownerDocument.activeElement) ?? stops[0]);
     }
   });
   added.observe(group, {
@@ -207,7 +208,7 @@ export function enhanceRovingFocus(
   // before the row's own handlers, so focus one of them moved is left there,
   // and a move to another row's item settles there, not on the pressed row.
   const reach = (e: Event): HTMLElement | undefined => {
-    const at = rowItem(group, items(), e.target instanceof Element ? e.target : null);
+    const at = rowItem(group, items(), isElement(e.target) ? e.target : null);
     if (at !== undefined) {
       settle(at);
     }
@@ -218,14 +219,14 @@ export function enhanceRovingFocus(
   group.addEventListener(
     "click",
     () => {
-      pressed = document.activeElement;
+      pressed = group.ownerDocument.activeElement;
     },
     until(signal, true),
   );
   group.addEventListener(
     "click",
     (e) => {
-      const active = document.activeElement;
+      const active = group.ownerDocument.activeElement;
       if (active !== pressed && rowItem(group, items(), active) !== undefined) {
         return;
       }
@@ -259,7 +260,7 @@ export function enhanceRovingFocus(
         return;
       }
       const list = items();
-      const from = rowItem(group, list, document.activeElement);
+      const from = rowItem(group, list, group.ownerDocument.activeElement);
       const at = from === undefined ? -1 : list.indexOf(from);
       go(at < 0 ? (current() ?? list[0]) : list[step(list, at, by)]);
     },

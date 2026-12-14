@@ -8,6 +8,7 @@
 
 import { instances, until } from "../../core/lifetime/lifetime.js";
 import { clearError, showError } from "../form/field-error.js";
+import { isTag } from "../../core/realm/realm.js";
 
 export interface DateRangeOptions {
   /** The end field's error when it comes before the start. Default "The
@@ -91,7 +92,7 @@ export function enhanceDateRange(range: HTMLElement, options: DateRangeOptions =
     "change",
     (e) => {
       const t = e.target;
-      if (!(t instanceof HTMLInputElement) || filling) {
+      if (!isTag(t, "input") || filling) {
         return;
       }
       if (t.type === "radio" && t.checked) {

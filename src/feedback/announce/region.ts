@@ -5,6 +5,8 @@
  * @internal
  */
 
+import { isHTML } from "../../core/realm/realm.js";
+
 /** The pause between emptying a region and writing to it, so the same
  *  message twice is read twice. */
 const GAP_MS = 100;
@@ -32,7 +34,7 @@ export function writeRegion(region: HTMLElement, message: string): void {
 
 /** Drops the message still waiting for `region`, if any, and returns it. */
 export function cancelRegion(region: Element): string | undefined {
-  if (!(region instanceof HTMLElement)) {
+  if (!isHTML(region)) {
     return undefined;
   }
   const before = pending.get(region);

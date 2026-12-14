@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { installDialogs } from "../dialog/dialog.js";
 import { enhancePalette, type Palette } from "./palette.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -16,7 +17,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function page(): {
+function page(doc: Document = document): {
   palette: Palette;
   opener: HTMLButtonElement;
   dialog: HTMLDialogElement;
@@ -24,7 +25,7 @@ function page(): {
   empty: HTMLElement;
   ran: string[];
 } {
-  const root = document.createElement("div");
+  const root = doc.createElement("div");
   // Static test markup, never caller text.
   root.setHTMLUnsafe(
     '<button type="button" id="opener" commandfor="palette" command="show-modal">Open</button>' +
@@ -36,7 +37,7 @@ function page(): {
       '<li class="cp-list-row" role="option"><span>Open settings</span></li></ul>' +
       '<p class="cp-empty" hidden>No action matches.</p></dialog>',
   );
-  document.body.append(root);
+  doc.body.append(root);
   const dialog = root.querySelector("dialog") as HTMLDialogElement;
   const ran: string[] = [];
   installDialogs({ signal: life.signal });
@@ -125,5 +126,16 @@ describe("enhancePalette", () => {
   it("throws without a field or a listbox", () => {
     const d = document.createElement("dialog");
     expect(() => enhancePalette(d, { onRun: () => undefined })).toThrow(TypeError);
+  });
+});
+
+describe("enhancePalette in a second document", () => {
+  it("narrows by an action's words, not its keys", () => {
+    const { doc, win } = frame();
+    const { palette, dialog, field } = page(doc);
+    palette.open();
+    field.value = "g l";
+    field.dispatchEvent(new win.InputEvent("input", { bubbles: true }));
+    expect(shown(dialog)).toEqual([]);
   });
 });

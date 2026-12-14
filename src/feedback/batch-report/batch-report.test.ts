@@ -4,6 +4,7 @@ import { rollText } from "../../core/roll/roll.js";
 import { installAnnouncer } from "../announce/announce.js";
 import { reported } from "../test-helpers/reported.js";
 import { type BatchAnswer, type BatchOptions, enhanceBatchedAction } from "./batch-report.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -60,24 +61,27 @@ async function until(check: () => boolean, ms = 2000): Promise<void> {
 const said = (politeness: "polite" | "assertive"): string =>
   document.querySelector(`[aria-live="${politeness}"]`)?.textContent ?? "";
 
-function card(first = "Start the first 100"): { button: HTMLButtonElement; report: HTMLElement } {
-  const button = document.createElement("button");
+function card(
+  first = "Start the first 100",
+  doc: Document = document,
+): { button: HTMLButtonElement; report: HTMLElement } {
+  const button = doc.createElement("button");
   button.className = "cp-button";
   button.type = "button";
-  const busy = document.createElement("span");
+  const busy = doc.createElement("span");
   busy.className = "cp-icon";
   busy.dataset["cpIcon"] = "spinner-arc";
   busy.dataset["part"] = "busy";
-  const roll = document.createElement("span");
+  const roll = doc.createElement("span");
   roll.className = "cp-roll";
   roll.textContent = first;
   button.append(busy, roll);
-  const report = document.createElement("div");
+  const report = doc.createElement("div");
   report.className = "cp-batch-report";
-  const p = document.createElement("p");
+  const p = doc.createElement("p");
   p.textContent = "248 episodes need subtitles.";
   report.append(p);
-  document.body.append(button, report);
+  doc.body.append(button, report);
   return { button, report };
 }
 
@@ -373,5 +377,18 @@ describe("enhanceBatchedAction", () => {
     expect(label(button)).toBe("Start the first 100");
     button.click();
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("enhanceBatchedAction in a second document", () => {
+  it("takes focus to the report once the last batch went from a focused button", async () => {
+    const { doc } = frame();
+    const { button, report } = card("Start the first 100", doc);
+    const { calls } = wire(button, report, { total: 40 });
+    button.focus();
+    button.click();
+    calls[0]?.resolve({ started: 40 });
+    await until(() => button.disabled);
+    expect(report.contains(doc.activeElement)).toBe(true);
   });
 });

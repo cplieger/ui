@@ -6,18 +6,20 @@
  * @internal
  */
 
+import { isCharacterData, isHTML, isTag } from "../../core/realm/realm.js";
+
 const FOCUSABLE =
   ':is(a[href], button, input, select, textarea, [tabindex]):not(:disabled, input[type="hidden"])';
 
 /** The row `el` stands for: an item's `.cp-list-row`, else `el`. */
 export function rowOf(el: Element): Element {
-  return el instanceof HTMLLIElement ? (el.querySelector(":scope > .cp-list-row") ?? el) : el;
+  return isTag(el, "li") ? (el.querySelector(":scope > .cp-list-row") ?? el) : el;
 }
 
 // A control the page does not render, such as one in a closed <details>
 // or under [hidden], ignores focus(), so focus would drop to the page.
 const takesFocus = (el: Element): el is HTMLElement =>
-  el instanceof HTMLElement && el.matches(FOCUSABLE) && el.checkVisibility();
+  isHTML(el) && el.matches(FOCUSABLE) && el.checkVisibility();
 
 /** The first part of `el` that takes focus, `el` itself first. */
 function focusableIn(el: Element): HTMLElement | null {
@@ -39,7 +41,7 @@ export function landing(item: Element): Element {
 /** Focuses `el`, which takes `tabindex="-1"` until it loses focus when it
  *  takes no focus of its own; says whether it gave `el` that tabindex. */
 export function focusOn(el: Element, options?: FocusOptions): boolean {
-  if (!(el instanceof HTMLElement)) {
+  if (!isHTML(el)) {
     return false;
   }
   const give = !el.matches(FOCUSABLE);
@@ -63,7 +65,7 @@ function selectionIn(
 ):
   | { readonly base: Node; readonly at: number; readonly extent: Node; readonly to: number }
   | undefined {
-  const sel = document.getSelection();
+  const sel = within.ownerDocument.getSelection();
   if (sel === null || sel.rangeCount === 0) {
     return undefined;
   }
@@ -77,19 +79,15 @@ function selectionIn(
 }
 
 const fits = (node: Node, offset: number): boolean =>
-  node.isConnected &&
-  offset <= (node instanceof CharacterData ? node.length : node.childNodes.length);
+  node.isConnected && offset <= (isCharacterData(node) ? node.length : node.childNodes.length);
 
 /** Records the focus, a field's caret and a selection inside `within`, and
  *  returns what puts them back after its nodes move, since a move drops
  *  focus and a removal collapses the selection. */
 export function holdFocus(within: Element): () => void {
-  const now = document.activeElement;
-  const active = now instanceof HTMLElement && within.contains(now) ? now : undefined;
-  const field =
-    active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
-      ? active
-      : undefined;
+  const now = within.ownerDocument.activeElement;
+  const active = isHTML(now) && within.contains(now) ? now : undefined;
+  const field = isTag(active, "input") || isTag(active, "textarea") ? active : undefined;
   const caret =
     field?.selectionStart == null
       ? undefined
@@ -101,13 +99,17 @@ export function holdFocus(within: Element): () => void {
   // A field's caret is its own; the document's selection then names its box.
   const range = field === undefined ? selectionIn(within) : undefined;
   return () => {
-    if (active !== undefined && document.activeElement !== active && active.isConnected) {
+    if (
+      active !== undefined &&
+      within.ownerDocument.activeElement !== active &&
+      active.isConnected
+    ) {
       active.focus({ preventScroll: true });
       if (field !== undefined && caret !== undefined) {
         field.setSelectionRange(caret.start, caret.end, caret.direction);
       }
     }
-    const sel = document.getSelection();
+    const sel = within.ownerDocument.getSelection();
     if (
       range !== undefined &&
       sel !== null &&

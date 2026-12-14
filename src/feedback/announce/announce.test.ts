@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { frame } from "../../core/test-helpers/frame.js";
 import { announce, installAnnouncer } from "./announce.js";
+import { cancelRegion, writeRegion } from "./region.js";
 
 let life = new AbortController();
 
@@ -448,5 +450,15 @@ describe("announce", () => {
     expect(document.querySelector("[data-cp-live-regions]")).not.toBeNull();
     life.abort();
     expect(document.querySelector("[data-cp-live-regions]")).toBeNull();
+  });
+});
+
+describe("a live region in a second document", () => {
+  it("drops the message still waiting for it and gives it back", () => {
+    const { doc } = frame();
+    const region = doc.createElement("div");
+    doc.body.append(region);
+    writeRegion(region, "Saved");
+    expect(cancelRegion(region)).toBe("Saved");
   });
 });

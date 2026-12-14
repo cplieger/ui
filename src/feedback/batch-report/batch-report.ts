@@ -254,8 +254,9 @@ export function enhanceBatchedAction(
             if (ran && settled >= total) {
               // Read before the button goes disabled, which drops its focus;
               // a reader who moved on keeps their place.
-              const at = document.activeElement;
-              const follow = at === button || at === document.body || report.contains(at);
+              const at = button.ownerDocument.activeElement;
+              const follow =
+                at === button || at === button.ownerDocument.body || report.contains(at);
               button.disabled = true;
               if (follow) {
                 focusOn(report);

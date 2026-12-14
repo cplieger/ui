@@ -9,16 +9,16 @@ afterEach(() => {
 
 describe(`pointerTier under a ${TIER} pointer`, () => {
   it("follows the primary pointer where the root states no tier", () => {
-    expect(pointerTier()).toBe(TIER);
+    expect(pointerTier(document)).toBe(TIER);
   });
 
   it.each(["coarse", "fine"] as const)("reads data-pointer=%s on the root first", (stated) => {
     document.documentElement.dataset["pointer"] = stated;
-    expect(pointerTier()).toBe(stated);
+    expect(pointerTier(document)).toBe(stated);
   });
 
   it("follows the primary pointer for a value the stylesheet ignores", () => {
     document.documentElement.dataset["pointer"] = "touch";
-    expect(pointerTier()).toBe(TIER);
+    expect(pointerTier(document)).toBe(TIER);
   });
 });

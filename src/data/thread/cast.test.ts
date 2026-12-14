@@ -6,6 +6,7 @@ import { reported } from "../../feedback/test-helpers/reported.js";
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { loadPolls } from "./test-helpers/polls.js";
 import { enhancePollCast, type Ballot, type ThreadPoll } from "./thread.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 let open: ThreadPoll;
@@ -405,5 +406,23 @@ describe("enhancePollCast", () => {
       enhancePollCast(f, { ...fresh, mine: { choice: "sideways" } }, { cast: pending().run });
     }).toThrow(TypeError);
     expect(f.childElementCount).toBe(0);
+  });
+});
+
+describe("enhancePollCast in a second document", () => {
+  it("puts Your ballot is in, focused, in the form's place", async () => {
+    const { doc } = frame();
+    const f = copyInto(doc, form());
+    const c = pending();
+    enhancePollCast(f, open, { cast: c.run, signal: life.signal });
+    radios(f)[2]?.click();
+    button(f).focus();
+    button(f).click();
+    await wait(50);
+    c.answer(committed("either"));
+    await wait(100);
+    const line = f.querySelector(':scope > p[data-part="cast"]');
+    expect(line?.textContent).toBe("Your ballot is in");
+    expect(doc.activeElement).toBe(line);
   });
 });

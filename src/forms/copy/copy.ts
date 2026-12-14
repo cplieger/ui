@@ -115,8 +115,8 @@ export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): vo
         shown.hidden = false;
         const range = document.createRange();
         range.selectNodeContents(target);
-        getSelection()?.removeAllRanges();
-        getSelection()?.addRange(range);
+        button.ownerDocument.getSelection()?.removeAllRanges();
+        button.ownerDocument.getSelection()?.addRange(range);
         announce(words);
         hintTimer = setTimeout(() => {
           shown.hidden = true;

@@ -9,6 +9,7 @@
 
 import { timing } from "../../foundations/motion/motion.js";
 import { reducedMotion } from "../lifetime/lifetime.js";
+import { isHTML } from "../realm/realm.js";
 
 export interface RollOptions {
   /** Roll down instead of up, as a number that shrinks does. Default false. */
@@ -18,7 +19,7 @@ export interface RollOptions {
 /** The line on show: the window's last child, made from its text if bare. */
 function current(host: HTMLElement): HTMLElement {
   const last = host.lastElementChild;
-  if (last instanceof HTMLElement) {
+  if (isHTML(last)) {
     return last;
   }
   const line = document.createElement("span");

@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { guardChanges } from "../form/form.js";
 import { enhanceRules, type RulesOptions } from "./rules.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -391,5 +392,30 @@ describe("enhanceRules in a guarded form", () => {
     guard.discard();
     await expect.poll(whens).toEqual(["by default", "when the audio is Japanese"]);
     expect(guard.count).toBe(0);
+  });
+});
+
+describe("enhanceRules in a second document", () => {
+  it("names each remove by its picker's choice, and removing one moves focus to +", () => {
+    const { doc } = frame();
+    const box = copyInto(doc, rules().box);
+    make(box, {
+      // A copy keeps no chosen option that markup did not mark.
+      target: () => {
+        const s = doc.importNode(picker("French"), true) as HTMLSelectElement;
+        s.value = "French";
+        return s;
+      },
+    });
+    const add = q<HTMLButtonElement>(box, "[data-add-target]");
+    add.click();
+    const removes = [...box.querySelectorAll<HTMLButtonElement>("[data-remove-target]")];
+    expect(removes.map((r) => r.getAttribute("aria-label"))).toEqual([
+      "Remove English by default",
+      "Remove French by default",
+    ]);
+    q<HTMLButtonElement>(box, ".cp-rule-target:last-child [data-remove-target]").click();
+    expect(box.querySelectorAll(".cp-rule-target")).toHaveLength(1);
+    expect(doc.activeElement).toBe(add);
   });
 });

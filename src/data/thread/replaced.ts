@@ -43,7 +43,7 @@ export function markReplaced(
   }
   const locale =
     options.locale ??
-    (end.closest("[lang]") === null ? localeOf(document.documentElement) : localeOf(end));
+    (end.closest("[lang]") === null ? localeOf(end.ownerDocument.documentElement) : localeOf(end));
   const exact = dateWords(ms, "datetime", locale);
   const hidden = document.createElement("span");
   hidden.className = "cp-visually-hidden";

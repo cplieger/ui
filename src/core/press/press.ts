@@ -8,6 +8,7 @@
  */
 
 import { shared } from "../lifetime/lifetime.js";
+import { isElement, isNode } from "../realm/realm.js";
 import { SLOP } from "./slop.js";
 
 export interface PressOptions {
@@ -63,7 +64,7 @@ interface Showing {
 
 function origin(e: Event): Element | null {
   const t = e.composedPath()[0];
-  return t instanceof Element ? t : null;
+  return isElement(t) ? t : null;
 }
 
 /** The element a key press activates, or null for a key that presses nothing. */
@@ -196,7 +197,7 @@ function listen(): () => void {
       h?.shown === true &&
       !h.away &&
       e.pointerType === "mouse" &&
-      !(to instanceof Node && h.el.contains(to))
+      !(isNode(to) && h.el.contains(to))
     ) {
       h.away = true;
       hide(h.el);

@@ -17,6 +17,7 @@ import { glyph } from "../../foundations/icons/glyph.js";
 import { announce } from "../announce/announce.js";
 import { fillNotice, notice as noticeOf } from "../notice/notice.js";
 import { skeletonTiming } from "../skeleton/skeleton.js";
+import { isHTML, isTag } from "../../core/realm/realm.js";
 
 /** `idle`: never loaded, nothing in it. `loading`: its first load runs.
  *  `failed`: a load failed with nothing to show under it. `ready`: its
@@ -128,21 +129,20 @@ function sameDay(a: Date, b: Date): boolean {
  *  child, or the first child of a panel that is. */
 function leadTable(region: Element): HTMLTableElement | null {
   const first = region.firstElementChild;
-  const table =
-    first instanceof HTMLTableElement
-      ? first
-      : (first?.querySelector(":scope > table:first-child") ?? null);
-  return table instanceof HTMLTableElement ? table : null;
+  const table = isTag(first, "table")
+    ? first
+    : (first?.querySelector(":scope > table:first-child") ?? null);
+  return isTag(table, "table") ? table : null;
 }
 
 /** Whether the person's focus is where a settled load should take it
  *  from: in the region, lost to the page, or on what opened the region. */
 function attending(region: HTMLElement): boolean {
-  const at = document.activeElement;
-  if (at === null || at === document.body || region.contains(at)) {
+  const at = region.ownerDocument.activeElement;
+  if (at === null || at === region.ownerDocument.body || region.contains(at)) {
     return true;
   }
-  return at instanceof HTMLButtonElement && at.popoverTargetElement === region;
+  return isTag(at, "button") && at.popoverTargetElement === region;
 }
 
 /**
@@ -259,7 +259,7 @@ export function enhanceLoadingRegion<T>(
     const heading = region.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6");
     if (heading !== null) {
       focusOn(heading);
-    } else if (from instanceof HTMLElement && from.isConnected && !region.contains(from)) {
+    } else if (isHTML(from) && from.isConnected && !region.contains(from)) {
       from.focus();
     } else {
       focusOn(region);
@@ -267,11 +267,11 @@ export function enhanceLoadingRegion<T>(
   };
 
   const lost = (): boolean => {
-    const at = document.activeElement;
+    const at = region.ownerDocument.activeElement;
     return (
       at === null ||
-      at === document.body ||
-      (at instanceof HTMLButtonElement && at.popoverTargetElement === region)
+      at === region.ownerDocument.body ||
+      (isTag(at, "button") && at.popoverTargetElement === region)
     );
   };
 

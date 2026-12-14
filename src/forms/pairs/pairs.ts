@@ -20,6 +20,7 @@ import {
   settle,
   writeField,
 } from "../rows/rows.js";
+import { isElement, isTag } from "../../core/realm/realm.js";
 
 export interface PairsWords {
   /** Said when a row goes, given its fields' values that are not empty.
@@ -43,9 +44,9 @@ const removed = (values: readonly string[]): string =>
 function shown(row: Element): string[] {
   return fieldsOf(row)
     .map(([, c]) =>
-      c instanceof HTMLSelectElement
+      isTag(c, "select")
         ? (c.selectedOptions[0]?.text ?? "")
-        : c instanceof HTMLInputElement && (c.type === "checkbox" || c.type === "radio")
+        : isTag(c, "input") && (c.type === "checkbox" || c.type === "radio")
           ? ""
           : c.value,
     )
@@ -56,10 +57,10 @@ function shown(row: Element): string[] {
 /** Whether `c` holds `v` as `write` gives it; `""`, a value left out, is an
  *  unchecked box. */
 function fits(c: RowControl, v: string): boolean {
-  if (c instanceof HTMLSelectElement) {
+  if (isTag(c, "select")) {
     return [...c.options].some((o) => o.value === v);
   }
-  if (c instanceof HTMLInputElement) {
+  if (isTag(c, "input")) {
     return c.type === "checkbox" || c.type === "radio"
       ? v === "true" || v === "false" || v === ""
       : holds(c, v);
@@ -86,7 +87,7 @@ export function enhancePairs(box: HTMLElement, options: PairsOptions = {}): void
   const add = box.querySelector<HTMLButtonElement>("[data-add-pair]");
 
   const fresh = (): HTMLLIElement | null => {
-    if (!(model instanceof HTMLLIElement)) {
+    if (!isTag(model, "li")) {
       return null;
     }
     const row = model.cloneNode(true) as HTMLLIElement;
@@ -156,7 +157,7 @@ export function enhancePairs(box: HTMLElement, options: PairsOptions = {}): void
       },
       set: (next: Values) => {
         const need = Math.max(0, ...Object.values(next).map((v) => v.length));
-        const focused = document.activeElement;
+        const focused = box.ownerDocument.activeElement;
         settle(list);
         for (const row of rows().slice(need)) {
           row.remove();
@@ -181,7 +182,7 @@ export function enhancePairs(box: HTMLElement, options: PairsOptions = {}): void
       },
       fits: (next: Values) => {
         const need = Math.max(0, ...Object.values(next).map((v) => v.length));
-        if (!(model instanceof HTMLLIElement)) {
+        if (!isTag(model, "li")) {
           const have = rows().length;
           const over = Object.entries(next).find(([, v]) => v.length > have);
           return over === undefined
@@ -204,7 +205,7 @@ export function enhancePairs(box: HTMLElement, options: PairsOptions = {}): void
   box.addEventListener(
     "click",
     (e) => {
-      const b = e.target instanceof Element ? e.target.closest("button") : null;
+      const b = isElement(e.target) ? e.target.closest("button") : null;
       if (b === null || !box.contains(b)) {
         return;
       }

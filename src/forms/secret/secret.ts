@@ -9,6 +9,7 @@
 import { instances, until } from "../../core/lifetime/lifetime.js";
 import { clearError, showError } from "../form/field-error.js";
 import { holdDialog } from "../../overlays/dialog/dialog.js";
+import { isTag, windowOf } from "../../core/realm/realm.js";
 
 /** The words `enhanceSecret` writes. Each defaults to the word in quotes. */
 export interface SecretWords {
@@ -283,7 +284,7 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
     },
     listen,
   );
-  addEventListener(
+  windowOf(secret).addEventListener(
     "pageshow",
     () => {
       show(view);
@@ -358,7 +359,7 @@ export function shownOnce(secret: HTMLElement, options: ShownOnceOptions = {}): 
   const { dialog, signal } = options;
   let isCopied = false;
   const clear = (): void => {
-    if (secret instanceof HTMLInputElement || secret instanceof HTMLTextAreaElement) {
+    if (isTag(secret, "input") || isTag(secret, "textarea")) {
       secret.value = "";
       secret.defaultValue = "";
     } else {
@@ -376,7 +377,7 @@ export function shownOnce(secret: HTMLElement, options: ShownOnceOptions = {}): 
     });
     dialog.addEventListener("close", clear, listen);
   }
-  addEventListener("pagehide", clear, listen);
+  windowOf(secret).addEventListener("pagehide", clear, listen);
   return {
     copied() {
       isCopied = true;

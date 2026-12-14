@@ -52,15 +52,15 @@ export function sparkle(target: Element, options: SparkleOptions = {}): void {
     holder.className = "cp-sparkles";
     holder.popover = "manual";
     holder.setAttribute("aria-hidden", "true");
-    document.body.append(holder);
+    target.ownerDocument.body.append(holder);
     holder.showPopover();
   }
-  const host = holder ?? document.body;
+  const host = holder ?? target.ownerDocument.body;
   const flights: Promise<unknown>[] = [];
   // A fingertip covers about 1cm round the touch and the hand sits below it,
   // so under a finger the stars start past it and fly up and to the sides,
   // over 240 degrees from lower left round to lower right.
-  const touch = pointerTier() === "coarse";
+  const touch = pointerTier(target.ownerDocument) === "coarse";
   const from = touch ? (5 * Math.PI) / 6 : 0;
   const arc = touch ? (4 * Math.PI) / 3 : 2 * Math.PI;
   const reach = options.reach ?? (touch ? 44 : 22);

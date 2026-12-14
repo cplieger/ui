@@ -4,6 +4,7 @@ import { server, userEvent } from "vitest/browser";
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { installRowActions } from "../list-row/list-row.js";
 import { enhanceKeyedList, type KeyedListKeys, type KeyedListOptions } from "./keyed-list.js";
+import { frame, systemSheetIn } from "../../core/test-helpers/frame.js";
 
 declare module "vitest/browser" {
   interface BrowserCommands {
@@ -111,8 +112,8 @@ function enhance(
 const rows = (container: Element): HTMLElement[] =>
   [...container.children].filter(
     (el): el is HTMLElement =>
-      el instanceof HTMLElement &&
-      el.dataset["key"] !== undefined &&
+      el.namespaceURI === "http://www.w3.org/1999/xhtml" &&
+      el.hasAttribute("data-key") &&
       !el.hasAttribute("data-cp-leaving"),
   );
 
@@ -2693,5 +2694,35 @@ describe("focus inside a windowed list's clip", () => {
     rows(ul)[0]?.querySelector("a")?.focus({ preventScroll: true });
     cut()?.querySelector("a")?.focus({ preventScroll: true });
     expect(ul.scrollTop).toBe(at);
+  });
+});
+
+describe("enhanceKeyedList in a second document", () => {
+  it("moves focus to the row now in a removed row's place", () => {
+    const { doc } = frame();
+    const ul = doc.importNode(virtualList(), true);
+    doc.body.append(ul);
+    const list = enhance(ul, {
+      keys: keysOf(20),
+      row: (key) => doc.importNode(titleItem(key), true),
+    });
+    list.rowOf("t4")?.querySelector("a")?.focus();
+    list.update(keysOf(20).filter((k) => k !== "t4"));
+    expect(doc.activeElement).toBe(list.rowOf("t5")?.querySelector("a"));
+  });
+
+  it("draws the rows at the place the frame's page scrolls to", async () => {
+    const { doc, win } = frame();
+    await systemSheetIn(doc);
+    const ul = doc.createElement("ul");
+    ul.className = "cp-list";
+    doc.body.append(ul);
+    enhance(ul, { keys: keysOf(5000), row: (key) => doc.importNode(titleItem(key), true) });
+    const pitch = pitchOf(ul);
+    (doc.scrollingElement as HTMLElement).scrollTop = ul.getBoundingClientRect().top + 2000 * pitch;
+    await new Promise((resolve) =>
+      win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)),
+    );
+    expect(rowAt(ul, 0).dataset["key"]).toBe("t2000");
   });
 });

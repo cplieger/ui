@@ -14,6 +14,7 @@ import {
   showError as show,
 } from "./field-error.js";
 import { ensureId } from "../../core/tree/tree.js";
+import { isTag } from "../../core/realm/realm.js";
 
 export type { Control } from "./field-error.js";
 export { guardChanges, leavePage } from "./unsaved.js";
@@ -123,7 +124,7 @@ function reveal(target: HTMLElement, own: readonly HTMLElement[]): void {
   }
   const root = target.getRootNode() as ParentNode;
   for (const el of around) {
-    if (el instanceof HTMLDetailsElement && !el.open) {
+    if (isTag(el, "details") && !el.open) {
       el.open = true;
     } else if (el.id !== "" && hides(el)) {
       const link = [

@@ -61,6 +61,7 @@ import {
 } from "./screen.js";
 import { secureTransport, send, watched } from "./send.js";
 import { wordsOf } from "./words.js";
+import { isTag } from "../../core/realm/realm.js";
 
 export interface RegisterOptions<C extends RegisterClient> extends ScreenOptions {
   /** The host's `@cplieger/access` client. */
@@ -553,7 +554,7 @@ export function mountRegister<C extends RegisterClient>(
         return;
       }
       const focused = document.activeElement === button;
-      if (button.previousElementSibling instanceof HTMLHRElement) {
+      if (isTag(button.previousElementSibling, "hr")) {
         button.previousElementSibling.remove();
       }
       button.remove();

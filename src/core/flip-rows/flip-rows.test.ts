@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { frame } from "../test-helpers/frame.js";
 import { endGlides, flipRows, leave } from "./flip-rows.js";
 
 afterEach(() => {
@@ -7,8 +8,8 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function row(name: string, tag = "li"): HTMLElement {
-  const el = document.createElement(tag);
+function row(name: string, tag = "li", doc: Document = document): HTMLElement {
+  const el = doc.createElement(tag);
   el.dataset["name"] = name;
   el.style.display = "block";
   el.style.blockSize = "40px";
@@ -17,12 +18,12 @@ function row(name: string, tag = "li"): HTMLElement {
   return el;
 }
 
-function list(names = ["a", "b", "c"]): HTMLUListElement {
-  const ul = document.createElement("ul");
+function list(names = ["a", "b", "c"], doc: Document = document): HTMLUListElement {
+  const ul = doc.createElement("ul");
   ul.style.margin = "0";
   ul.style.padding = "0";
-  ul.append(...names.map((n) => row(n)));
-  document.body.append(ul);
+  ul.append(...names.map((n) => row(n, "li", doc)));
+  doc.body.append(ul);
   return ul;
 }
 
@@ -472,5 +473,18 @@ describe("arrivals and leaves, drawn by the stylesheet", () => {
     await fadeOf(a, "cp-row-out")?.finished.catch(() => undefined);
     await settled();
     expect(a.isConnected).toBe(false);
+  });
+});
+
+describe("flipRows in a second document", () => {
+  it("lands at once in a grid layout, and makes a leaver inert", () => {
+    const { doc } = frame();
+    const ul = list(["a", "b", "c"], doc);
+    ul.dataset["layout"] = "grid";
+    flipRows(ul, () => ul.prepend(row("new", "li", doc)));
+    expect(glidesOf(at(ul, "a"))).toEqual([]);
+    const b = at(ul, "b");
+    leave(b);
+    expect(b.inert).toBe(true);
   });
 });

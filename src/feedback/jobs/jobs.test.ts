@@ -4,6 +4,7 @@ import { enhanceLoadMore } from "../../data/load-more/load-more.js";
 import { installAnnouncer } from "../announce/announce.js";
 import { reported } from "../test-helpers/reported.js";
 import { enhanceJobs, type JobsOptions } from "./jobs.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -63,13 +64,13 @@ const said = (politeness: "polite" | "assertive"): string =>
 const JOB = (kind: string, scope: string, done: number, total: number, phase: string): string =>
   `<li><div class="cp-list-row"><span class="cp-cell-stack"><strong data-part="kind">${kind}</strong><a href="#job">${scope}</a></span><button class="cp-button" data-size="sm" type="button" data-part="stop">Stop</button><progress max="${String(total)}" value="${String(done)}" aria-label="${kind}, ${scope}"></progress><small><span data-part="count">${String(done)} of ${String(total)}</span> · <span data-part="phase">${phase}</span></small></div></li>`;
 
-function list(): HTMLUListElement {
-  const ul = document.createElement("ul");
+function list(doc: Document = document): HTMLUListElement {
+  const ul = doc.createElement("ul");
   ul.className = "cp-list";
   ul.innerHTML =
     JOB("Finding subtitles", "Frieren, Season 1", 12, 40, "Searching providers") +
     JOB("Fixing timing", "Mushishi, Season 1", 20, 26, "Matching cues to the audio");
-  document.body.append(ul);
+  doc.body.append(ul);
   return ul;
 }
 
@@ -450,5 +451,22 @@ describe("enhanceJobs", () => {
     expect(masks.size).toBe(4);
     const live = rows(ul)[1] as HTMLElement;
     expect(getComputedStyle(row).color).not.toBe(getComputedStyle(live).color);
+  });
+});
+
+describe("enhanceJobs in a second document", () => {
+  it("writes the count from the bar, and a stopped job's link takes focus", async () => {
+    const { doc } = frame();
+    const ul = list(doc);
+    const { calls, jobs } = wire(ul);
+    const row = first(ul);
+    jobs.progress(row, 13);
+    expect(row.querySelector('[data-part="count"]')?.textContent).toBe("13 of 40");
+    const stop = stopOf(row);
+    stop.focus();
+    stop.click();
+    calls[0]?.resolve();
+    await until(() => row.hasAttribute("data-ended"));
+    expect(doc.activeElement).toBe(row.querySelector("a"));
   });
 });

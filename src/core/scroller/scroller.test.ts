@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { frame } from "../test-helpers/frame.js";
 import { coveredEnd, scrollersOf, viewOf } from "./scroller.js";
 
 afterEach(() => {
@@ -12,10 +13,10 @@ afterEach(() => {
 });
 
 function box(height: number, into: Element = document.body): HTMLElement {
-  const el = document.createElement("div");
+  const el = into.ownerDocument.createElement("div");
   el.style.overflowY = "auto";
   el.style.blockSize = `${String(height)}px`;
-  const inner = document.createElement("div");
+  const inner = into.ownerDocument.createElement("div");
   inner.style.blockSize = `${String(height * 4)}px`;
   el.append(inner);
   into.append(el);
@@ -73,5 +74,18 @@ describe("scroller", () => {
     const fixed = box(100);
     fixed.style.position = "fixed";
     expect(scrollersOf(fixed)).toEqual([]);
+  });
+});
+
+describe("scroller in a second document", () => {
+  it("lists the boxes that scroll an element, then its own page, seen to its frame's foot", () => {
+    const { doc } = frame();
+    const outer = box(300, doc.body);
+    const inner = box(100, outer);
+    const row = doc.createElement("p");
+    inner.append(row);
+    const page = doc.scrollingElement as HTMLElement;
+    expect(scrollersOf(row)).toEqual([inner, outer, page]);
+    expect(viewOf(page).bottom).toBe(240);
   });
 });

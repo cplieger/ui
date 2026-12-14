@@ -10,6 +10,8 @@
 import { timing } from "../../foundations/motion/motion.js";
 import { reducedMotion } from "../lifetime/lifetime.js";
 import { seenOf } from "../scroller/scroller.js";
+import { isHTML } from "../realm/realm.js";
+import { isCSSAnimation } from "../realm/realm.js";
 
 /** The glide each row runs now, so a later call starts from where the row
  *  is drawn. */
@@ -40,7 +42,7 @@ function arrived(container: Element, was: ReadonlySet<Element>): void {
     row.setAttribute("data-cp-added", "");
     // A row the stylesheet draws no fade for, such as one in a hidden
     // panel, is at rest at once.
-    if (!row.getAnimations().some((a) => a instanceof CSSAnimation)) {
+    if (!row.getAnimations().some(isCSSAnimation)) {
       row.removeAttribute("data-cp-added");
       continue;
     }
@@ -76,7 +78,7 @@ export function flipRows<T>(container: Element, apply: () => T): T {
   if (
     flipping.has(container) ||
     container.closest('[aria-busy="true"]') !== null ||
-    (container instanceof HTMLElement && container.dataset["layout"] === "grid")
+    (isHTML(container) && container.dataset["layout"] === "grid")
   ) {
     return apply();
   }
@@ -149,16 +151,14 @@ export function leave(el: Element): void {
   }
   el.removeAttribute("data-cp-added");
   el.setAttribute("data-cp-leaving", "");
-  if (el instanceof HTMLElement) {
+  if (isHTML(el)) {
     el.inert = true;
   }
   const mine = {};
   leaves.set(el, mine);
   const fades = el
     .getAnimations()
-    .filter(
-      (a) => a instanceof CSSAnimation && Number.isFinite(a.effect?.getComputedTiming().endTime),
-    );
+    .filter((a) => isCSSAnimation(a) && Number.isFinite(a.effect?.getComputedTiming().endTime));
   const go = (): void => {
     const parent = el.parentElement;
     if (parent !== null && leaves.get(el) === mine && el.hasAttribute("data-cp-leaving")) {

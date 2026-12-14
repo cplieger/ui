@@ -46,6 +46,7 @@ import {
 import { PLAIN, secureTransport } from "./send.js";
 import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
+import { isTag } from "../../core/realm/realm.js";
 
 export interface AccessSettingsOptions<C extends AccessSettingsClient>
   extends Omit<ScreenOptions, "parts" | "search">, SignedOutOptions {
@@ -415,7 +416,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
 
     set.addEventListener("change", (e) => {
       const target = e.target;
-      if (target instanceof HTMLInputElement && radios.includes(target)) {
+      if (isTag(target, "input") && radios.includes(target)) {
         void choose(target.value as SSOMode);
       }
     });

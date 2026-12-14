@@ -5,12 +5,14 @@
  * @module
  */
 
+import { isHTML } from "../../core/realm/realm.js";
+
 const FOCUSABLE = "input:not([type='hidden']), select, textarea, button, a[href], [tabindex]";
 
 function firstShown(el: Element): HTMLElement | undefined {
   return [el, ...el.querySelectorAll(FOCUSABLE)].find(
     (c): c is HTMLElement =>
-      c instanceof HTMLElement &&
+      isHTML(c) &&
       c.matches(FOCUSABLE) &&
       c.tabIndex >= 0 &&
       !c.matches(":disabled") &&
@@ -20,7 +22,7 @@ function firstShown(el: Element): HTMLElement | undefined {
 
 /** Whether `el` holds focus and shows, read before a repaint. */
 export function holdsFocus(el: Element | null): el is HTMLElement {
-  return el instanceof HTMLElement && el === document.activeElement && el.checkVisibility();
+  return isHTML(el) && el === el.ownerDocument.activeElement && el.checkVisibility();
 }
 
 /**
@@ -34,8 +36,8 @@ export function refocus(
   held: HTMLElement,
   changed: readonly Element[],
 ): void {
-  const now = document.activeElement;
-  if (held.checkVisibility() || (now !== held && now !== null && now !== document.body)) {
+  const now = held.ownerDocument.activeElement;
+  if (held.checkVisibility() || (now !== held && now !== null && now !== held.ownerDocument.body)) {
     return;
   }
   for (const el of [...changed, form]) {

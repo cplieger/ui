@@ -11,6 +11,7 @@ import { dialogOpening, endOpening } from "../../core/top-modal/top-modal.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { changesIn } from "../../forms/form/changed.js";
 import { askThenDrop, askersOf } from "./asker.js";
+import { isElement, isTag } from "../../core/realm/realm.js";
 
 export interface DialogOptions {
   /** Ends this call's hold on the listeners. Default: none, held for the
@@ -38,7 +39,7 @@ const nativeClosedBy = (): boolean => "closedBy" in HTMLDialogElement.prototype;
 
 function dialogOf(e: Event): HTMLDialogElement | null {
   const t = e.composedPath()[0];
-  return t instanceof HTMLDialogElement && t.classList.contains("cp-dialog") ? t : null;
+  return isTag(t, "dialog") && t.classList.contains("cp-dialog") ? t : null;
 }
 
 interface Hold {
@@ -323,7 +324,7 @@ function listen(signal: AbortSignal): void {
     "click",
     (e) => {
       const t = e.composedPath()[0];
-      if (t instanceof HTMLInputElement && t.type === "image") {
+      if (isTag(t, "input") && t.type === "image") {
         const mark = { input: t, at: coordinate(t, e) };
         picked = mark;
         later(() => {
@@ -391,8 +392,8 @@ function listen(signal: AbortSignal): void {
     "keydown",
     (e) => {
       const t = e.target;
-      const d = e.key === "Escape" && t instanceof Element ? t.closest("dialog") : null;
-      if (!(d instanceof HTMLDialogElement) || !d.open || e.defaultPrevented) {
+      const d = e.key === "Escape" && isElement(t) ? t.closest("dialog") : null;
+      if (!isTag(d, "dialog") || !d.open || e.defaultPrevented) {
         return;
       }
       if (stopped(d, "escape", undefined)) {
@@ -454,9 +455,7 @@ function listen(signal: AbortSignal): void {
       }
       // A button's optional value: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-fe-optional-value
       const value =
-        source instanceof HTMLButtonElement && source.hasAttribute("value")
-          ? source.value
-          : undefined;
+        isTag(source, "button") && source.hasAttribute("value") ? source.value : undefined;
       // A command does not bubble, so a page refuses it at the dialog.
       afterPage(e, d, () => {
         if (runClose(d, how, value)) {
@@ -475,22 +474,21 @@ function listen(signal: AbortSignal): void {
     "submit",
     (e) => {
       const form = e.target;
-      if (e.defaultPrevented || !(form instanceof HTMLFormElement)) {
+      if (e.defaultPrevented || !isTag(form, "form")) {
         return;
       }
       afterPage(e, window, () => {
         const by = e.submitter;
-        const submitter =
-          by instanceof HTMLButtonElement || by instanceof HTMLInputElement ? by : null;
+        const submitter = isTag(by, "button") || isTag(by, "input") ? by : null;
         // As form submission reads them: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-form-submit
         const method =
           submitter?.hasAttribute("formmethod") === true ? submitter.formMethod : form.method;
         const d = form.closest("dialog");
-        if (method !== "dialog" || !(d instanceof HTMLDialogElement) || !d.matches(".cp-dialog")) {
+        if (method !== "dialog" || !isTag(d, "dialog") || !d.matches(".cp-dialog")) {
           return;
         }
         let value: string | undefined;
-        if (submitter instanceof HTMLInputElement && submitter.type === "image") {
+        if (isTag(submitter, "input") && submitter.type === "image") {
           value = picked?.input === submitter ? picked.at : "0,0";
         } else if (submitter?.hasAttribute("value") === true) {
           if (!d.hasAttribute(OWN_CLOSE)) {

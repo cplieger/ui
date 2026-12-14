@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { DUR, EASE } from "../../foundations/motion/motion.js";
+import { frame } from "../../core/test-helpers/frame.js";
 import { enhanceToggle } from "../toggle/toggle.js";
 import { enhanceOverflow } from "./overflow.js";
 
@@ -19,20 +20,21 @@ afterEach(() => {
 function bar(
   width: number,
   names = ["A", "B", "C"],
+  doc: Document = document,
 ): {
   bar: HTMLElement;
   buttons: HTMLButtonElement[];
   more: HTMLButtonElement;
   menu: HTMLElement;
 } {
-  const root = document.createElement("div");
+  const root = doc.createElement("div");
   root.className = "cp-overflow";
   root.style.cssText = `display: flex; gap: 4px; inline-size: ${String(width)}px`;
   const make = (words: string, w: number): HTMLButtonElement => {
-    const b = document.createElement("button");
+    const b = doc.createElement("button");
     b.type = "button";
     b.style.cssText = `inline-size: ${String(w)}px; flex: none; padding: 0; border: 0`;
-    const icon = document.createElement("span");
+    const icon = doc.createElement("span");
     icon.className = "cp-icon";
     icon.dataset["cpIcon"] = words.toLowerCase();
     icon.style.setProperty("--cp-icon-image", `url("${words}.svg")`);
@@ -44,12 +46,12 @@ function bar(
   more.dataset["part"] = "more";
   more.hidden = true;
   more.setAttribute("popovertarget", "more-menu");
-  const menu = document.createElement("div");
+  const menu = doc.createElement("div");
   menu.id = "more-menu";
   menu.popover = "auto";
   menu.setAttribute("role", "menu");
   root.append(...buttons, more, menu);
-  document.body.append(root);
+  doc.body.append(root);
   return { bar: root, buttons, more, menu };
 }
 
@@ -292,5 +294,18 @@ describe("enhanceOverflow", () => {
     expect(() => enhanceOverflow(t.bar)).toThrow(TypeError);
     t.more.remove();
     expect(() => enhanceOverflow(t.bar)).toThrow(TypeError);
+  });
+});
+
+describe("enhanceOverflow in a second document", () => {
+  it("finds its menu and moves focus from a button that leaves to More", () => {
+    const { doc } = frame();
+    const t = bar(300, ["A", "B", "C"], doc);
+    const o = enhanceOverflow(t.bar, { signal: life.signal });
+    t.buttons[2]?.focus();
+    t.bar.style.inlineSize = "200px";
+    o.fit();
+    expect(hidden(t.buttons)).toEqual(["B", "C"]);
+    expect(doc.activeElement).toBe(t.more);
   });
 });

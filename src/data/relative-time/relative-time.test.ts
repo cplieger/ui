@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { date, relative } from "../../core/format/format.js";
 
 import { enhanceRelativeTime } from "./relative-time.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 const NOW = Date.parse("2026-11-11T12:00:00Z");
 const MIN = 60_000;
@@ -335,5 +336,20 @@ describe("enhanceRelativeTime", () => {
     enhanceRelativeTime(u, { signal: AbortSignal.abort() });
     expect(u.textContent).toBe("12:00");
     expect(u.hasAttribute("data-cp-tip")).toBe(false);
+  });
+});
+
+describe("enhanceRelativeTime in a second document", () => {
+  it("writes in its own page's language when enhanced before it is put in that page", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    document.documentElement.lang = "de";
+    const { doc } = frame();
+    doc.documentElement.lang = "fr";
+    const t = doc.createElement("time");
+    t.dateTime = new Date(NOW - 4 * MIN).toISOString();
+    enhanceRelativeTime(t, { style: "long", signal: life.signal });
+    doc.body.append(t);
+    expect(shown(t)).toBe(`il y a 4${NB}minutes`);
   });
 });

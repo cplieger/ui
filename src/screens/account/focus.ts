@@ -5,6 +5,8 @@
  * @module
  */
 
+import { isHTML } from "../../core/realm/realm.js";
+
 /** Focuses the control marked `data-cp-action="<key>"` in `root`, or the ⋯
  *  button of the menu holding it; false when none takes focus. */
 function focusAction(root: HTMLElement, key: string): boolean {
@@ -51,7 +53,7 @@ export function redrawKeepingFocus(
   asked?: string | null,
 ): void {
   const active = document.activeElement;
-  const held = active instanceof HTMLElement && part.contains(active) ? active : undefined;
+  const held = isHTML(active) && part.contains(active) ? active : undefined;
   const key = held === undefined ? undefined : actionOf(part, held);
   const left = held?.scrollLeft ?? 0;
   draw();
@@ -61,7 +63,7 @@ export function redrawKeepingFocus(
     return;
   }
   if (target !== null && focusAction(part, target)) {
-    if (target === key && document.activeElement instanceof HTMLElement) {
+    if (target === key && isHTML(document.activeElement)) {
       document.activeElement.scrollLeft = left;
     }
     return;

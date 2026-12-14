@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceStepper } from "./stepper.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -15,8 +16,9 @@ afterEach(() => {
 function stepper(
   value = "3",
   step = "1",
+  doc: Document = document,
 ): { s: HTMLElement; input: HTMLInputElement; minus: HTMLButtonElement; plus: HTMLButtonElement } {
-  const s = document.createElement("div");
+  const s = doc.createElement("div");
   s.className = "cp-stepper";
   s.setAttribute("role", "group");
   s.setAttribute("aria-label", "Parallel checks");
@@ -24,7 +26,7 @@ function stepper(
   s.setHTMLUnsafe(
     `<button class="cp-button" type="button" data-step="-1" aria-label="Fewer">-</button><input type="number" min="1" max="8" step="${step}" value="${value}" aria-label="Parallel checks"><button class="cp-button" type="button" data-step="1" aria-label="More">+</button>`,
   );
-  document.body.append(s);
+  doc.body.append(s);
   const [minus, plus] = [...s.querySelectorAll("button")] as HTMLButtonElement[];
   return {
     s,
@@ -290,5 +292,15 @@ describe("enhanceStepper with a signed text field", () => {
     await userEvent.type(input, "9");
     input.blur();
     expect(input.value).toBe("2.0 s");
+  });
+});
+
+describe("enhanceStepper in a second document", () => {
+  it("steps on a press of its buttons", () => {
+    const { doc } = frame();
+    const { s, input, plus } = stepper("3", "1", doc);
+    enhanceStepper(s, { signal: life.signal });
+    plus.click();
+    expect(input.value).toBe("4");
   });
 });

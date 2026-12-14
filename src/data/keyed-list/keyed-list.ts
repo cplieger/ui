@@ -16,6 +16,7 @@ import { flipRows, leave } from "../../core/flip-rows/flip-rows.js";
 import { scrollerOf, seenOf, viewOf } from "../../core/scroller/scroller.js";
 import { bodySkeleton, fitStands } from "../table/skeleton-row.js";
 import { mergePins } from "./pins.js";
+import { isElement, isNode, isTag, windowOf } from "../../core/realm/realm.js";
 
 /** A row's key, or `undefined` for a row not loaded yet. */
 export type KeyedListKeys = readonly (string | undefined)[];
@@ -231,7 +232,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   // Tiles share a line, so a grid's rows have no height of their own: it
   // is drawn whole, and windowed again once it is back to rows.
   const windows = (): boolean => windowed && container.dataset["layout"] !== "grid";
-  const table = container instanceof HTMLTableSectionElement;
+  const table = isTag(container, "thead", "tbody", "tfoot");
   // WebKit reads a list drawn with no markers as a group unless its role
   // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
   // A role the page gave stays.
@@ -269,7 +270,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   // A skeleton takes its rows' shape, so until one is measured its slot is
   // theirs.
   let blank: number | undefined;
-  const seed = 3 * (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+  const seed =
+    3 *
+    (Number.parseFloat(getComputedStyle(container.ownerDocument.documentElement).fontSize) || 16);
   let gap = 0;
   let sums = new Float64Array(1);
   let stale = true;
@@ -304,7 +307,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     const el = document.createElement(table ? "tr" : "li");
     el.dataset["part"] = "spacer";
     el.setAttribute("aria-hidden", "true");
-    if (el instanceof HTMLTableRowElement) {
+    if (isTag(el, "tr")) {
       el.insertCell();
     }
     return el;
@@ -358,7 +361,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       container.closest("table")?.tHead?.rows[0] ??
       [...container.children].find((el) => keyOf.has(el));
     let n = 0;
-    for (const cell of tr instanceof HTMLTableRowElement ? tr.cells : []) {
+    for (const cell of isTag(tr, "tr") ? tr.cells : []) {
       n += cell.colSpan;
     }
     return Math.max(1, n);
@@ -459,7 +462,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     }
     if (el === undefined) {
       el = row(key, i);
-      if (!(table ? el instanceof HTMLTableRowElement : el instanceof HTMLLIElement)) {
+      if (!(table ? isTag(el, "tr") : isTag(el, "li"))) {
         throw new TypeError(`enhanceKeyedList: row() must give a ${table ? "tr" : "li"}`);
       }
       // A row drawn for another key: one node cannot stand at two places.
@@ -491,9 +494,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
    *  without one. */
   const shaped = (): HTMLElement => {
     const from = owned() ? model?.el : (copy ?? model?.el);
-    return container instanceof HTMLTableSectionElement
-      ? bodySkeleton(container, from instanceof HTMLTableRowElement ? from : undefined)
-      : skeletonListRow(container, from instanceof HTMLLIElement ? from : undefined);
+    return isTag(container, "thead", "tbody", "tfoot")
+      ? bodySkeleton(container, isTag(from, "tr") ? from : undefined)
+      : skeletonListRow(container, isTag(from, "li") ? from : undefined);
   };
 
   /** Takes the skeletons' shape anew, and draws every one again, once the
@@ -502,7 +505,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
    *  the width or text size changes, which moves the drawn height it
    *  cannot give again: its shape alone stands then. */
   const reshape = (): void => {
-    const text = getComputedStyle(document.documentElement).fontSize;
+    const text = getComputedStyle(container.ownerDocument.documentElement).fontSize;
     const now = `${text} ${String(container.clientWidth)}`;
     const away = model !== undefined && (!owned() || !model.el.isConnected);
     if (shape !== undefined && away && now === shapedAt) {
@@ -575,7 +578,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
 
   /** The container's child that holds focus, if any. */
   const focused = (): Element | undefined => {
-    let el: Element | null = document.activeElement;
+    let el: Element | null = container.ownerDocument.activeElement;
     if (el === null || el === container || !container.contains(el)) {
       return undefined;
     }
@@ -856,7 +859,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
         sized.set(el, px);
         el.style.blockSize = `${String(px)}px`;
       }
-      if (el instanceof HTMLTableRowElement) {
+      if (isTag(el, "tr")) {
         const cell = el.cells[0];
         const span = columns();
         if (cell !== undefined && cell.colSpan !== span) {
@@ -876,9 +879,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     }
     fill(next, n);
     place(want, focused(), linger, left);
-    if (container instanceof HTMLTableSectionElement && loading.size > 0) {
+    if (isTag(container, "thead", "tbody", "tfoot") && loading.size > 0) {
       const template = shape ?? shaped();
-      if (template instanceof HTMLTableRowElement) {
+      if (isTag(template, "tr")) {
         fitStands(container, template, fits);
       }
     }
@@ -897,7 +900,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
         put(el, "aria-posinset", placed ? String(i + 1) : null);
       }
     }
-    if (container instanceof HTMLTableSectionElement) {
+    if (isTag(container, "thead", "tbody", "tfoot")) {
       const t = container.closest("table");
       const others = t === null ? 0 : t.rows.length - container.rows.length;
       if (t !== null) {
@@ -1205,7 +1208,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       // A skeleton the change fit anew is put back with its new cells.
       fits = new WeakMap();
       stale = true;
-      let hold: Node | null = document.activeElement;
+      let hold: Node | null = container.ownerDocument.activeElement;
       while (hold !== null && hold.parentNode !== container) {
         hold = hold.parentNode;
       }
@@ -1292,11 +1295,11 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
 
   if (sizes !== undefined && signal?.aborted !== true) {
     const listen = until(signal);
-    document.addEventListener(
+    container.ownerDocument.addEventListener(
       "scroll",
       (e) => {
         const t = e.target;
-        if (t === document || (t instanceof Node && t.contains(container))) {
+        if (t === container.ownerDocument || (isNode(t) && t.contains(container))) {
           // Laying out a change inside a scroll event's dispatch stops WebKit
           // anchoring that scroller for good (the FIXME in
           // https://commits.webkit.org/325991@main), so the draw waits for
@@ -1306,9 +1309,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       },
       { ...until(signal, true), passive: true },
     );
-    addEventListener("resize", soon, listen);
-    window.visualViewport?.addEventListener("resize", soon, listen);
-    window.visualViewport?.addEventListener("scroll", soon, listen);
+    windowOf(container).addEventListener("resize", soon, listen);
+    windowOf(container).visualViewport?.addEventListener("resize", soon, listen);
+    windowOf(container).visualViewport?.addEventListener("scroll", soon, listen);
     sizes.observe(container);
   }
   whenAborted(signal, () => {
@@ -1336,7 +1339,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       }
     | undefined;
   const rowAt = (t: EventTarget | null): Element | undefined => {
-    let el = t instanceof Element ? t : undefined;
+    let el = isElement(t) ? t : undefined;
     while (el !== undefined && el.parentElement !== container) {
       el = el.parentElement ?? undefined;
     }
@@ -1347,7 +1350,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   // whole row comes in; a focus the list or the app places moves nothing.
   let tabbing = false;
   for (const type of ["keydown", "keyup"] as const) {
-    addEventListener(
+    windowOf(container).addEventListener(
       type,
       (e) => {
         tabbing = type === "keydown" && e.key === "Tab";
@@ -1356,10 +1359,10 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     );
   }
   // A Tab whose keyup went to the browser's own chrome ends with the window.
-  addEventListener(
+  windowOf(container).addEventListener(
     "blur",
     (e) => {
-      if (e.target === window) {
+      if (e.target === windowOf(container)) {
         tabbing = false;
       }
     },
@@ -1376,7 +1379,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     },
     until(signal),
   );
-  addEventListener(
+  windowOf(container).addEventListener(
     "pointerdown",
     (e) => {
       // Only a keyed row's press is judged: the foot and any other child
@@ -1389,7 +1392,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     },
     until(signal, true),
   );
-  addEventListener(
+  windowOf(container).addEventListener(
     "click",
     (e) => {
       const was = press;
