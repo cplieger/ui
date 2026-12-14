@@ -7,7 +7,7 @@
  */
 
 import { instances, until } from "../../core/lifetime/lifetime.js";
-import { setAttr } from "../../core/tree/tree.js";
+import { setAttr, setProp } from "../../core/tree/tree.js";
 import { clearError, showError } from "../form/field-error.js";
 import { holdDialog } from "../../overlays/dialog/dialog.js";
 import { isTag, windowOf } from "../../core/realm/realm.js";
@@ -161,14 +161,14 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
   const show = (next: typeof view): void => {
     view = next;
     secret.dataset["cpState"] = next;
-    input.disabled = next !== "edit";
+    setProp(input, "disabled", next !== "edit");
     if (box !== null) {
       const on = next === "clear";
       if (box.checked !== on) {
         box.checked = on;
         box.dispatchEvent(new Event("input", { bubbles: true }));
       }
-      box.disabled = !on;
+      setProp(box, "disabled", !on);
     }
     const look = next === "edit" ? wire : next;
     saved.querySelector(".cp-icon")?.setAttribute("data-cp-icon", ICONS[look]);
@@ -197,7 +197,7 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
     wire = stateOf(state);
     if (edits === sent || view === wire) {
       clear(input);
-      input.defaultValue = "";
+      setProp(input, "defaultValue", "");
       if (box !== null) {
         box.defaultChecked = false;
       }
@@ -206,7 +206,7 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
     } else {
       if (view !== "edit") {
         clear(input);
-        input.defaultValue = "";
+        setProp(input, "defaultValue", "");
       }
       show(view === "clear" && wire === "not_set" ? wire : view);
     }
@@ -362,7 +362,7 @@ export function shownOnce(secret: HTMLElement, options: ShownOnceOptions = {}): 
   const clear = (): void => {
     if (isTag(secret, "input") || isTag(secret, "textarea")) {
       secret.value = "";
-      secret.defaultValue = "";
+      setProp(secret, "defaultValue", "");
     } else {
       secret.textContent = "";
     }

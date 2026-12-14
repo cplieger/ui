@@ -7,7 +7,7 @@
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { clearError, showError } from "../../forms/form/form.js";
-import { h } from "../../core/tree/tree.js";
+import { h, setProp } from "../../core/tree/tree.js";
 import { codeOf, reasonOf } from "./answer.js";
 import type { AccountView, SecurityClient } from "./client.js";
 import { accountForm, actionButton, field } from "./dom.js";
@@ -44,7 +44,7 @@ export function drawProfile<C extends SecurityClient>(
     if (name.input.value === name.input.defaultValue) {
       name.input.value = stored;
     }
-    name.input.defaultValue = stored;
+    setProp(name.input, "defaultValue", stored);
   };
   const save = actionButton(w["profile.save"], { type: "submit" });
   const confirm = enhanceConfirm(save, {
@@ -93,7 +93,7 @@ export function drawProfile<C extends SecurityClient>(
         if (name.input.value === value) {
           name.input.value = saved;
         }
-        name.input.defaultValue = saved;
+        setProp(name.input, "defaultValue", saved);
         if (ctx.has("passkeys") && ctx.webauthn) {
           void ctx.access.sendSignals(client);
         }

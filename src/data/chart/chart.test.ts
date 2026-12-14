@@ -930,6 +930,21 @@ describe("the drawing under update and resize", () => {
     expect(writes).toEqual([]);
   });
 
+  it("rewrites no size or mask to the value it held on a repaint", async () => {
+    const b = build();
+    const chart = start(full, b);
+    const writes = await sameValueWrites(
+      b.figure,
+      async () => {
+        chart.update(full);
+        chart.update(other);
+        await resize(b, 500);
+      },
+      ["width", "height", "viewBox", "mask"],
+    );
+    expect(writes).toEqual([]);
+  });
+
   it("keeps a group's left edge when an update widens the top label, read back in px", () => {
     const b = build();
     const group = b.figure.parentElement as HTMLElement;

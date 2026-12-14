@@ -23,7 +23,7 @@ import {
   type ThreadPoll,
 } from "./poll.js";
 import { wordsOf, type ThreadWords } from "./words.js";
-import { uid } from "../../core/tree/tree.js";
+import { setProp, uid } from "../../core/tree/tree.js";
 import { isTag } from "../../core/realm/realm.js";
 
 /** What a cast sends. */
@@ -215,10 +215,10 @@ export function enhancePollCast(
     if (next.state === "open" && next.mine !== undefined && ahead()) {
       replace = true;
       for (const radio of radios) {
-        radio.defaultChecked = radio.value === next.mine.choice;
+        setProp(radio, "defaultChecked", radio.value === next.mine.choice);
         radio.checked = radio.defaultChecked;
       }
-      area.defaultValue = area.value;
+      setProp(area, "defaultValue", area.value);
       cycle.setRest(w.replace);
       announce(w.castIn);
       arm();

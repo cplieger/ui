@@ -29,10 +29,10 @@ interface Write {
   readonly same: boolean;
 }
 
-async function watched(root: Node, run: () => unknown): Promise<Write[]> {
+async function watched(root: Node, run: () => unknown, names: readonly string[]): Promise<Write[]> {
   const records: MutationRecord[] = [];
   const watch = new MutationObserver((taken) => records.push(...taken));
-  watch.observe(root, { subtree: true, attributeFilter: WATCHED, attributeOldValue: true });
+  watch.observe(root, { subtree: true, attributeFilter: [...names], attributeOldValue: true });
   try {
     await run();
   } finally {
@@ -51,13 +51,21 @@ async function watched(root: Node, run: () => unknown): Promise<Write[]> {
   });
 }
 
-/** Each write of an attribute `WATCHED` names under `root` while `run`
- *  ran, as `<tag>#<id> <name>: <from> -> <to>`, in order. */
-export async function attributeWrites(root: Node, run: () => unknown): Promise<string[]> {
-  return (await watched(root, run)).map((w) => w.text);
+/** Each write of an attribute `names` lists (`WATCHED` when omitted) under
+ *  `root` while `run` ran, as `<tag>#<id> <name>: <from> -> <to>`, in order. */
+export async function attributeWrites(
+  root: Node,
+  run: () => unknown,
+  names: readonly string[] = WATCHED,
+): Promise<string[]> {
+  return (await watched(root, run, names)).map((w) => w.text);
 }
 
 /** The writes `attributeWrites` sees that set an attribute to the value it held. */
-export async function sameValueWrites(root: Node, run: () => unknown): Promise<string[]> {
-  return (await watched(root, run)).filter((w) => w.same).map((w) => w.text);
+export async function sameValueWrites(
+  root: Node,
+  run: () => unknown,
+  names: readonly string[] = WATCHED,
+): Promise<string[]> {
+  return (await watched(root, run, names)).filter((w) => w.same).map((w) => w.text);
 }

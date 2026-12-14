@@ -12,7 +12,7 @@ import { until } from "../../core/lifetime/lifetime.js";
 import { enhanceCombobox } from "../combobox/combobox.js";
 import { registerPiece, touched } from "../form/pieces.js";
 import { chipsOf, dressRemove, removeChip, removesChip } from "./chip.js";
-import { ensureId, setAttr } from "../../core/tree/tree.js";
+import { ensureId, setAttr, setProp } from "../../core/tree/tree.js";
 import { isElement, isHTML, isInputEvent, isText } from "../../core/realm/realm.js";
 
 /** The words the field writes and says, each given the value or number. */
@@ -240,9 +240,9 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     const f = full();
     const ownFull = chips().length >= max;
     const limited = !f && atShared();
-    input.readOnly = f;
+    setProp(input, "readOnly", f);
     setAttr(input, "aria-disabled", String(f));
-    input.placeholder = f ? "" : placeholder;
+    setProp(input, "placeholder", f ? "" : placeholder);
     const most = ownFull || shared === undefined ? max : shared.max;
     const said = f ? words.full(most) : limited ? words.limited(most) : "";
     if (note !== undefined) {

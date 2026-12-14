@@ -1,5 +1,6 @@
 /**
- * tree.ts — building an element, writing an attribute only when it changes,
+ * tree.ts — building an element, writing an attribute or a reflected
+ * property only when it changes,
  * naming one with an id no other element on the page has, and finding one by
  * id in the tree a node is in, which is a document, a shadow root, or the
  * topmost element of a tree not yet in the document. Only the first two have
@@ -47,6 +48,15 @@ export function setAttr(el: Element, name: string, value: string | null): void {
     el.removeAttribute(name);
   } else {
     el.setAttribute(name, value);
+  }
+}
+
+/** Sets `el[key]` to `value` only when it holds another. A reflected
+ *  property's setter writes its attribute, and queues a mutation record,
+ *  even when the value is the one held. */
+export function setProp<T extends object, K extends keyof T>(el: T, key: K, value: T[K]): void {
+  if (el[key] !== value) {
+    el[key] = value;
   }
 }
 

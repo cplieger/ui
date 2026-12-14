@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 
 import { installDialogs } from "../../overlays/dialog/dialog.js";
 import { enhanceReveal, enhanceSecret, shownOnce } from "./secret.js";
@@ -515,5 +516,29 @@ describe("enhanceSecret and shownOnce in a second document", () => {
     shownOnce(input, { signal: life.signal });
     win.dispatchEvent(new win.PageTransitionEvent("pagehide"));
     expect(input.value).toBe("");
+  });
+});
+
+describe("enhanceSecret and shownOnce write only what changed", () => {
+  it("rewrites no disabled state or default value on a read of the state it shows", async () => {
+    const { secret } = saved();
+    const field = enhanceSecret(secret, { signal: life.signal });
+    field.read("set");
+    const writes = await attributeWrites(secret, () => {
+      field.read("set");
+    }, ["disabled", "value"]);
+    expect(writes).toEqual([]);
+  });
+
+  it("rewrites no default value when the page is hidden again", async () => {
+    const input = document.createElement("input");
+    input.value = "sk-live-4242";
+    document.body.append(input);
+    shownOnce(input, { signal: life.signal });
+    dispatchEvent(new Event("pagehide"));
+    const writes = await attributeWrites(input, () => {
+      dispatchEvent(new Event("pagehide"));
+    }, ["value"]);
+    expect([writes, input.value]).toEqual([[], ""]);
   });
 });

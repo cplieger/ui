@@ -4,6 +4,7 @@
  * @module
  */
 
+import { setAttr } from "../../core/tree/tree.js";
 import { writer } from "../scale/format.js";
 import { legendEntry } from "../legend/legend.js";
 import { fontMeasure, type Measure } from "../scale/measure.js";
@@ -441,9 +442,9 @@ export function drawPlot(
 ): void {
   const from = lay.clip === true ? lay.left : 0;
   const width = lay.clip === true ? lay.projection.width : lay.width;
-  svg.setAttribute("width", num(width));
-  svg.setAttribute("height", num(lay.height));
-  svg.setAttribute("viewBox", `${num(from)} 0 ${num(width)} ${num(lay.height)}`);
+  setAttr(svg, "width", num(width));
+  setAttr(svg, "height", num(lay.height));
+  setAttr(svg, "viewBox", `${num(from)} 0 ${num(width)} ${num(lay.height)}`);
   // A band x labels its columns, as a band y its rows, with no tick.
   const primary = model.primary;
   const band = primary?.kind === "cell" && "names" in primary.x;
@@ -735,11 +736,7 @@ export function drawSelection(
   maskIds.set(svg, id);
   const lighten = area !== null && (region !== "" || s !== undefined);
   for (const el of marks) {
-    if (lighten) {
-      el.setAttribute("mask", `url(#${id})`);
-    } else {
-      el.removeAttribute("mask");
-    }
+    setAttr(el, "mask", lighten ? `url(#${id})` : null);
   }
   // A label on a fill the selection lightens takes the lightened fill's contrast colour.
   area?.querySelectorAll("text[data-on]").forEach((t) => {

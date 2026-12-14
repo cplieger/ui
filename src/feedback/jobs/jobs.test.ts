@@ -5,6 +5,7 @@ import { installAnnouncer } from "../announce/announce.js";
 import { reported } from "../test-helpers/reported.js";
 import { enhanceJobs, type JobsOptions } from "./jobs.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -468,5 +469,23 @@ describe("enhanceJobs in a second document", () => {
     calls[0]?.resolve();
     await until(() => row.hasAttribute("data-ended"));
     expect(doc.activeElement).toBe(row.querySelector("a"));
+  });
+});
+
+describe("enhanceJobs writes only what changed", () => {
+  it("rewrites no bar's max or value on a progress that repeats the last", async () => {
+    const ul = list();
+    const { jobs } = wire(ul);
+    const row = first(ul);
+    jobs.progress(row, 13, 40);
+    const same = await attributeWrites(row, () => {
+      jobs.progress(row, 13, 40);
+    }, ["max", "value"]);
+    expect(same).toEqual([]);
+    jobs.progress(row, 60, 50);
+    const past = await attributeWrites(row, () => {
+      jobs.progress(row, 60, 50);
+    }, ["max", "value"]);
+    expect(past).toEqual([]);
   });
 });
