@@ -208,6 +208,8 @@
 
 .g-section {
   display: grid;
+  /* An implicit auto column grows to a wide child's content in WebKit, so the page scrolls sideways at a phone's width. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--cp-space-4);
   margin-block-end: var(--cp-space-10, 3rem);
   scroll-margin-block-start: 4.5rem;
