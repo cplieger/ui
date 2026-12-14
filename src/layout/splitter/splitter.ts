@@ -21,11 +21,12 @@ export interface SplitterOptions {
   /** Its allowed range now, in CSS px; read at each gesture and each refresh. */
   readonly limits: () => { readonly min: number; readonly max: number };
   /** Each drag position (at most once per animation frame) and each key step:
-   *  the size to show, already clamped to the limits. */
+   *  the size to show, clamped to the limits except past a collapse grace,
+   *  where it is the size the pointer asks for, never under 0. */
   readonly onMove: (size: number) => void;
   /** Once per finished gesture: a release after a drag that travelled, the
-   *  release of an arrow key (a held key commits once), Home, End, or blur
-   *  with a key step pending. */
+   *  release of an arrow key (a held key commits once), Home, End, Enter's
+   *  restore, or blur with a key step pending. */
   readonly onCommit: (size: number) => void;
   /** One arrow press, in CSS px. Default: the root font size (1rem). */
   readonly step?: number;

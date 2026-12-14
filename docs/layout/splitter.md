@@ -55,7 +55,7 @@ addEventListener("resize", () => splitter.refresh(), { signal: page.signal });
 | `primary` | required | Where the primary pane is: `"before"` is left or top, `"after"` right or bottom. Moving the handle away from it grows it. |
 | `size` | required | The primary pane's size now, in CSS px. |
 | `limits` | required | Its range now, `{ min, max }` in CSS px, read at each press, each key and each refresh. |
-| `onMove` | required | The size to show, clamped to the limits: each drag position, at most once per animation frame, and each key step. The app sizes the pane here. |
+| `onMove` | required | The size to show, clamped to the limits except past a collapse grace, where it is the size the pointer asks for, never under 0: each drag position, at most once per animation frame, and each key step. The app sizes the pane here. |
 | `onCommit` | required | The size to keep, once per finished gesture: a release after a drag, an arrow key's release, so a held key commits once, Home, End, Enter's restore, and the handle's blur with an arrow step not yet committed. The app stores it here. |
 | `step` | the root font size, read at each press | One arrow press, in CSS px. |
 | `valueText` | none | The spoken value, written to `aria-valuetext` at each move and refresh. |
