@@ -72,7 +72,7 @@ export function enhanceActiveFilters(
       dressRemove(chip, removeWords(chip.textContent.trim()));
     }
     if (clearButton !== null) {
-      clearButton.hidden = chips().length === 0;
+      clearButton.toggleAttribute("hidden", chips().length === 0);
     }
   };
 

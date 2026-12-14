@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
+import { attributeWrites } from "../test-helpers/writes.js";
 import { enhanceScrollRegion } from "./scroll-region.js";
 
 useSystemSheet();
@@ -46,6 +47,19 @@ describe("enhanceScrollRegion", () => {
       .toBeInTheDocument();
     p.box.style.inlineSize = "60rem";
     await expect.poll(() => stop(p.panel)).toEqual([null, null, null, null]);
+  });
+
+  it("writes no stop, role or name again on a resize that leaves the table overflowing", async () => {
+    const p = panel("16rem");
+    enhanceScrollRegion(p.panel, { signal: life.signal });
+    await expect.poll(() => stop(p.panel)).toEqual(["0", "region", "lib-h", null]);
+    const writes = await attributeWrites(p.panel, async () => {
+      p.box.style.inlineSize = "15rem";
+      await new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(done));
+      });
+    });
+    expect(writes).toEqual([]);
   });
 
   it("starts on, so a page can focus a box it is still inserting", () => {

@@ -1,8 +1,9 @@
 /**
- * tree.ts — building an element, naming one with an id no other element on
- * the page has, and finding one by id in the tree a node is in, which is a
- * document, a shadow root, or the topmost element of a tree not yet in the
- * document. Only the first two have `getElementById`.
+ * tree.ts — building an element, writing an attribute only when it changes,
+ * naming one with an id no other element on the page has, and finding one by
+ * id in the tree a node is in, which is a document, a shadow root, or the
+ * topmost element of a tree not yet in the document. Only the first two have
+ * `getElementById`.
  * @module
  */
 
@@ -31,6 +32,20 @@ export function h<K extends keyof HTMLElementTagNameMap>(
     }
   }
   return el;
+}
+
+/** Sets `el`'s `name` attribute to `value`, or removes it for null, only
+ *  when it holds another value. A write of the held value still runs a
+ *  style update in Blink and queues a mutation record. */
+export function setAttr(el: Element, name: string, value: string | null): void {
+  if (el.getAttribute(name) === value) {
+    return;
+  }
+  if (value === null) {
+    el.removeAttribute(name);
+  } else {
+    el.setAttribute(name, value);
+  }
 }
 
 let seq = 0;

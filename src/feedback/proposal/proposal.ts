@@ -8,6 +8,7 @@
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { safely } from "../../core/safely/safely.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { focusOn } from "../../data/list-row/row.js";
 import { glyph, toneGlyph, type Tone } from "../../foundations/icons/glyph.js";
 import { ask } from "../../overlays/ask/ask.js";
@@ -279,7 +280,7 @@ export function enhanceProposal(card: HTMLElement, options: ProposalOptions): vo
         drop === undefined
           ? () => Promise.resolve()
           : async () => {
-              discard.setAttribute("aria-busy", "true");
+              setAttr(discard, "aria-busy", "true");
               try {
                 await drop(life.signal);
               } finally {

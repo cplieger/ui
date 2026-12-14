@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { attributeWrites, sameValueWrites } from "../../core/test-helpers/writes.js";
 import { enhanceTabs } from "./tabs.js";
 import { frame } from "../../core/test-helpers/frame.js";
 
@@ -262,6 +263,27 @@ describe("enhanceTabs", () => {
     expect(shown(panels)).toEqual([false, false, true]);
     await userEvent.click(tabs[2] as HTMLElement);
     expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves the selection with an arrow by rewriting only the tabs and panels it moves between", async () => {
+    const { list, tabs, panels } = strip();
+    enhanceTabs(list, { signal: life.signal });
+    tabs[0]?.focus();
+    expect(await sameValueWrites(document.body, () => userEvent.keyboard("{ArrowRight}"))).toEqual(
+      [],
+    );
+    expect(shown(panels)).toEqual([false, true, false]);
+  });
+
+  it("writes no tab state when select() names the selected tab or focus leaves the strip", async () => {
+    const { list, tabs } = strip();
+    const api = enhanceTabs(list, { signal: life.signal });
+    tabs[0]?.focus();
+    const writes = await attributeWrites(document.body, async () => {
+      api.select(tabs[0] as HTMLElement);
+      await userEvent.tab();
+    });
+    expect(writes).toEqual([]);
   });
 
   it("under manual activation moves focus with the arrows and selects on Enter or Space", async () => {
@@ -636,6 +658,15 @@ describe("enhanceTabs", () => {
       expect(currents(links)).toEqual([null, "page", null]);
       expect(onSelect).not.toHaveBeenCalled();
       history.replaceState(null, "", location.pathname + location.search);
+    });
+
+    it("writes no aria-current when select() names the current link", async () => {
+      const { list, links } = nav(1);
+      const api = enhanceTabs(list, { signal: life.signal });
+      const writes = await attributeWrites(list, () => {
+        api.select(links[1] as HTMLElement);
+      });
+      expect(writes).toEqual([]);
     });
 
     it("marks none current when the page is none of its links", () => {

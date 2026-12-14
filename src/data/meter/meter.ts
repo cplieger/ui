@@ -89,7 +89,7 @@ export function enhanceMeter(host: HTMLElement, options: MeterOptions = {}): voi
       before += range;
     });
     marks.replaceChildren(...labels);
-    marks.hidden = labels.length === 0;
+    marks.toggleAttribute("hidden", labels.length === 0);
     host.dataset["cpLevel"] = worst;
   };
 

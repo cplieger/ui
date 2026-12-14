@@ -5,6 +5,7 @@
  * @module
  */
 
+import { setAttr } from "../../core/tree/tree.js";
 import { skeletonTiming } from "../../feedback/skeleton/skeleton.js";
 import type { Refusal, Result } from "./client.js";
 import { sketch } from "./dom.js";
@@ -186,7 +187,9 @@ export function screenPart<T>(spec: PartSpec<T>): Part<T> {
   };
 
   const load = async (focus?: string | null): Promise<boolean> => {
-    spec.busy?.setAttribute("aria-busy", "true");
+    if (spec.busy !== undefined) {
+      setAttr(spec.busy, "aria-busy", "true");
+    }
     loads += 1;
     const loading = loads;
     const reading = track(reread(focus));

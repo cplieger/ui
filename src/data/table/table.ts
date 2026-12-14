@@ -5,6 +5,7 @@
  * @module
  */
 
+import { setAttr } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { flipRows } from "../../core/flip-rows/flip-rows.js";
 import { until } from "../../core/lifetime/lifetime.js";
@@ -163,7 +164,7 @@ function detailOf(table: HTMLTableElement, button: Element): HTMLTableRowElement
  *  once. */
 function reveal(el: HTMLElement, show: boolean): void {
   if (!show || !el.hidden) {
-    el.hidden = !show;
+    el.toggleAttribute("hidden", !show);
     return;
   }
   el.setAttribute("data-cp-opening", "");
@@ -335,9 +336,11 @@ export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): Bat
     if (count !== null) {
       count.textContent = words.count(n);
     }
-    all?.setAttribute("aria-label", words.page(group.length));
+    if (all !== undefined) {
+      setAttr(all, "aria-label", words.page(group.length));
+    }
     if (every !== null) {
-      every.hidden = everything || on < group.length || total <= group.length;
+      every.toggleAttribute("hidden", everything || on < group.length || total <= group.length);
       label(every, words.every(total));
     }
     for (const b of bar.querySelectorAll<HTMLElement>("[data-batch-action]")) {
@@ -349,7 +352,7 @@ export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): Bat
       reveal(bar, n > 0);
       report();
     } else {
-      bar.hidden = n === 0;
+      bar.toggleAttribute("hidden", n === 0);
     }
   };
 

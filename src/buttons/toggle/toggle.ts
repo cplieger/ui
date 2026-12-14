@@ -9,6 +9,7 @@
 
 import { instances, until } from "../../core/lifetime/lifetime.js";
 import { isElement } from "../../core/realm/realm.js";
+import { setAttr } from "../../core/tree/tree.js";
 
 export interface ToggleOptions {
   /** Runs after each press with the new state. */
@@ -42,7 +43,7 @@ export function enhanceToggle(button: HTMLButtonElement, options: ToggleOptions 
     },
     set(on) {
       button.removeAttribute(MOTION);
-      button.setAttribute("aria-pressed", String(on));
+      setAttr(button, "aria-pressed", String(on));
     },
   };
   const ends = record.replace(button, signal);

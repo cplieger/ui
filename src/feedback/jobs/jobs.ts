@@ -8,6 +8,7 @@
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
 import { safely } from "../../core/safely/safely.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { focusOn, landing, rowOf } from "../../data/list-row/row.js";
 import { glyph, toneGlyph, type Tone } from "../../foundations/icons/glyph.js";
 import { announce } from "../announce/announce.js";
@@ -219,7 +220,7 @@ export function enhanceJobs(list: HTMLElement, options: JobsOptions = {}): Jobs 
         }
         stopping.add(row);
         row.querySelector(':scope > [data-part="stop-failed"]')?.remove();
-        button.setAttribute("aria-busy", "true");
+        setAttr(button, "aria-busy", "true");
         const at = place(row);
         const kind = part(row, "kind")?.textContent ?? "The job";
         // Called in the executor, at once, so a stop that throws before it

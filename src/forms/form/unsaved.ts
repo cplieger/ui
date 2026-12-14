@@ -32,7 +32,7 @@ import {
   watchPieces,
 } from "./pieces.js";
 import { holdsFocus, refocus } from "./refocus.js";
-import { uid } from "../../core/tree/tree.js";
+import { setAttr, uid } from "../../core/tree/tree.js";
 import { isElement, isTag } from "../../core/realm/realm.js";
 
 /** The guard's words. */
@@ -606,11 +606,7 @@ function describe(el: Element, id: string, on: boolean): void {
   if (on) {
     ids.push(id);
   }
-  if (ids.length > 0) {
-    el.setAttribute("aria-describedby", ids.join(" "));
-  } else {
-    el.removeAttribute("aria-describedby");
-  }
+  setAttr(el, "aria-describedby", ids.length > 0 ? ids.join(" ") : null);
 }
 
 /**

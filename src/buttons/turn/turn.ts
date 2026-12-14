@@ -10,6 +10,7 @@
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
 import { EASE } from "../../foundations/motion/motion.js";
 import { BUSY_DELAY_MS } from "../confirm/cycle.js";
+import { setAttr } from "../../core/tree/tree.js";
 
 export interface TurnOptions {
   /** The share of a full turn, 1 by default. A part turn lands on a
@@ -78,7 +79,7 @@ export async function turnWhile<T>(button: Element, work: Promise<T>): Promise<T
   busy.set(button, { token, anim });
   const mark = setTimeout(() => {
     if (busy.get(button)?.token === token) {
-      button.setAttribute("aria-busy", "true");
+      setAttr(button, "aria-busy", "true");
     }
   }, BUSY_DELAY_MS);
   try {

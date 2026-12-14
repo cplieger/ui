@@ -606,7 +606,7 @@ export function mountUsers<C extends UsersClient>(
   function drawBar(me: AccountView): void {
     bar.replaceChildren();
     if (me.single_user === true) {
-      bar.hidden = true;
+      bar.toggleAttribute("hidden", true);
       return;
     }
     bar.hidden = false;

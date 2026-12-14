@@ -12,7 +12,7 @@ import { clearError, showError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
 import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/dialog.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
-import { h } from "../../core/tree/tree.js";
+import { h, setAttr } from "../../core/tree/tree.js";
 import {
   aboutRequest,
   codeOf,
@@ -596,7 +596,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
         return false;
       }
       f.notices.clear();
-      f.cancel.setAttribute("aria-disabled", "true");
+      setAttr(f.cancel, "aria-disabled", "true");
       void cycle(
         confirm,
         () =>
@@ -698,8 +698,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
     fullLine.id = `${f.sentence.id}-full`;
     f.sentence.after(fullLine);
     const describe = (full: boolean): void => {
-      fullLine.hidden = !full;
-      f.dialog.setAttribute(
+      fullLine.toggleAttribute("hidden", !full);
+      setAttr(
+        f.dialog,
         "aria-describedby",
         full ? `${f.sentence.id} ${fullLine.id}` : f.sentence.id,
       );
@@ -743,9 +744,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
       if (mode === undefined || !fields.includes(mode)) {
         mode = fields[0];
       }
-      password.root.hidden = mode !== "password";
-      code.root.hidden = mode !== "totp";
-      submit.hidden = mode === undefined;
+      password.root.toggleAttribute("hidden", mode !== "password");
+      code.root.toggleAttribute("hidden", mode !== "totp");
+      submit.toggleAttribute("hidden", mode === undefined);
       const others: HTMLElement[] = [];
       if (mode === "password" && offer.includes("totp")) {
         others.push(toCode);
@@ -760,7 +761,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
         others.push(sso);
       }
       methods.replaceChildren(...others);
-      rule.hidden = mode === undefined || others.length === 0;
+      rule.toggleAttribute("hidden", mode === undefined || others.length === 0);
       // One primary: the field's Confirm, or else the first method.
       for (const b of others) {
         delete b.dataset["variant"];

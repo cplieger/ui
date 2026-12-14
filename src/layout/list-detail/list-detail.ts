@@ -305,7 +305,7 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
   };
 
   const stow = (): void => {
-    detail.hidden = true;
+    detail.toggleAttribute("hidden", true);
     root.append(detail);
   };
 

@@ -73,7 +73,7 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
   let frame = 0;
   const place = (still: boolean): void => {
     const c = chosen(group, kind);
-    pill.hidden = c === null;
+    pill.toggleAttribute("hidden", c === null);
     if (c === null) {
       return;
     }

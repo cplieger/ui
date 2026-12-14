@@ -13,7 +13,7 @@ import {
   isRadio,
   showError as show,
 } from "./field-error.js";
-import { ensureId } from "../../core/tree/tree.js";
+import { ensureId, setAttr } from "../../core/tree/tree.js";
 import { isTag } from "../../core/realm/realm.js";
 
 export type { Control } from "./field-error.js";
@@ -188,12 +188,12 @@ function nameGroup(host: HTMLElement, name: HTMLElement, description?: HTMLEleme
   if (!host.hasAttribute("role")) {
     host.setAttribute("role", "group");
   }
-  host.setAttribute("aria-labelledby", ensureId(name, "label"));
-  if (description === undefined) {
-    host.removeAttribute("aria-describedby");
-  } else {
-    host.setAttribute("aria-describedby", ensureId(description, "list"));
-  }
+  setAttr(host, "aria-labelledby", ensureId(name, "label"));
+  setAttr(
+    host,
+    "aria-describedby",
+    description === undefined ? null : ensureId(description, "list"),
+  );
 }
 
 /** Each reported form's latest summary and notice, which its reset hides. */
@@ -217,7 +217,7 @@ function clearOnReset(form: HTMLFormElement): void {
       const { summary, notice } = shown.get(form) ?? {};
       for (const el of [summary, notice]) {
         if (el !== undefined) {
-          el.hidden = true;
+          el.toggleAttribute("hidden", true);
         }
       }
     });
@@ -264,12 +264,12 @@ export function reportErrors(
     } else {
       fill(notice, ...items);
     }
-    notice.hidden = !noticed;
+    notice.toggleAttribute("hidden", !noticed);
   }
   const listed = errors.filter((e) => !(noticed && formErrors.includes(e)));
   const lone = listed.length === 1 && !noticed ? fields[0] : undefined;
   if (listed.length === 0 || lone !== undefined) {
-    summary.hidden = true;
+    summary.toggleAttribute("hidden", true);
     if (lone !== undefined) {
       toField(lone.field, own);
     } else if (noticed) {
@@ -312,6 +312,6 @@ export function reportErrors(
   fill(summary, heading, list);
   nameGroup(summary, heading, list);
   summary.hidden = false;
-  summary.tabIndex = -1;
+  setAttr(summary, "tabindex", "-1");
   summary.focus();
 }

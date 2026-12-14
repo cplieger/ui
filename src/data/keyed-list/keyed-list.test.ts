@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { server, userEvent } from "vitest/browser";
 
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { installRowActions } from "../list-row/list-row.js";
 import { enhanceKeyedList, type KeyedListKeys, type KeyedListOptions } from "./keyed-list.js";
@@ -402,6 +403,19 @@ describe("enhanceKeyedList", () => {
     list.rowOf("t4")?.querySelector("a")?.focus();
     list.update(keysOf(20).filter((k) => k !== "t4"));
     expect(document.activeElement).toBe(list.rowOf("t5")?.querySelector("a"));
+  });
+
+  it("writes no tab order, role or aria-* attribute on an update that changes nothing", async () => {
+    const ul = virtualList();
+    const keys: (string | undefined)[] = [...keysOf(3), ...Array<undefined>(997)];
+    const list = enhance(ul, { keys, need: () => undefined });
+    await frames();
+    const writes = await attributeWrites(document.body, async () => {
+      list.update(keys);
+      list.update([...keys], 1000);
+      await frames();
+    });
+    expect(writes).toEqual([]);
   });
 
   it("draws a skeleton where a row is not loaded, asks the app for it, and is busy until it comes", () => {

@@ -12,7 +12,7 @@ import { until } from "../../core/lifetime/lifetime.js";
 import { enhanceCombobox } from "../combobox/combobox.js";
 import { registerPiece, touched } from "../form/pieces.js";
 import { chipsOf, dressRemove, removeChip, removesChip } from "./chip.js";
-import { ensureId } from "../../core/tree/tree.js";
+import { ensureId, setAttr } from "../../core/tree/tree.js";
 import { isElement, isHTML, isInputEvent, isText } from "../../core/realm/realm.js";
 
 /** The words the field writes and says, each given the value or number. */
@@ -241,13 +241,13 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     const ownFull = chips().length >= max;
     const limited = !f && atShared();
     input.readOnly = f;
-    input.setAttribute("aria-disabled", String(f));
+    setAttr(input, "aria-disabled", String(f));
     input.placeholder = f ? "" : placeholder;
     const most = ownFull || shared === undefined ? max : shared.max;
     const said = f ? words.full(most) : limited ? words.limited(most) : "";
     if (note !== undefined) {
       note.textContent = said;
-      note.hidden = said === "";
+      note.toggleAttribute("hidden", said === "");
     }
     if (!quiet && ((f && !wasFull) || (limited && !wasLimited))) {
       say(said, true);
@@ -270,7 +270,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   // A disabled field's Remove reads as unavailable, since its press does nothing.
   const unavailable = (button: HTMLButtonElement): void => {
     if (input.disabled) {
-      button.setAttribute("aria-disabled", "true");
+      setAttr(button, "aria-disabled", "true");
     } else {
       button.removeAttribute("aria-disabled");
     }
@@ -285,7 +285,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     }
     const button = dressRemove(chip, words.remove(chip.dataset["value"] ?? ""));
     if (button !== null) {
-      button.tabIndex = -1;
+      setAttr(button, "tabindex", "-1");
       unavailable(button);
     }
   };
@@ -574,11 +574,13 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
         )) {
           const v = valueOf(o).toLowerCase();
           exact ||= v === q;
-          o.hidden =
-            taken.has(v) || !room(v) || (q !== "" && !o.textContent.toLowerCase().includes(q));
+          o.toggleAttribute(
+            "hidden",
+            taken.has(v) || !room(v) || (q !== "" && !o.textContent.toLowerCase().includes(q)),
+          );
         }
         if (fresh !== null) {
-          fresh.hidden = q === "" || exact || taken.has(q) || !room(q);
+          fresh.toggleAttribute("hidden", q === "" || exact || taken.has(q) || !room(q));
           fresh.dataset["value"] = text;
           fresh.textContent = words.addNew(text);
         }

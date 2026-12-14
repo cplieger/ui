@@ -93,8 +93,8 @@ export async function withProof<C, T>(
   let codeOffered = spec.code;
   let hold: Hold | undefined;
   const draw = (): void => {
-    code.root.hidden = !codeOffered;
-    d.submit.hidden = !codeOffered;
+    code.root.toggleAttribute("hidden", !codeOffered);
+    d.submit.toggleAttribute("hidden", !codeOffered);
     if (codeOffered) {
       delete passkey.dataset["variant"];
     } else {

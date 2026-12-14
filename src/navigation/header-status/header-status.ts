@@ -733,7 +733,7 @@ export function createHeaderStatus(
     }
     const urgent = conditionOrder(model.conditions).filter((c) => c.urgent === true);
     syncList(banner, urgent.map(bannerOf));
-    banner.hidden = urgent.length === 0;
+    banner.toggleAttribute("hidden", urgent.length === 0);
     enhanceTimes(banner);
   };
 

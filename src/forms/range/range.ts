@@ -8,6 +8,7 @@
  */
 
 import { until } from "../../core/lifetime/lifetime.js";
+import { setAttr } from "../../core/tree/tree.js";
 
 export interface RangeOptions {
   /** Where the value is written, such as the row's `<output>`. */
@@ -48,11 +49,7 @@ export function enhanceRange(range: HTMLInputElement, options: RangeOptions = {}
     if (output !== undefined) {
       output.value = words;
     }
-    if (words === String(range.valueAsNumber)) {
-      range.removeAttribute("aria-valuetext");
-    } else {
-      range.setAttribute("aria-valuetext", words);
-    }
+    setAttr(range, "aria-valuetext", words === String(range.valueAsNumber) ? null : words);
     tip.textContent = words;
     if (row !== null) {
       // The thumb's centre travels the track less the thumb's own width.

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceCombobox, type ComboboxOptions } from "./combobox.js";
 import { frame } from "../../core/test-helpers/frame.js";
@@ -88,6 +89,16 @@ describe("enhanceCombobox", () => {
     expect(active(input)).toBeNull();
     await userEvent.keyboard("x");
     expect(open(list)).toBe(false);
+  });
+
+  it("rewrites no option's or field's state to the value it held as keys filter and move", async () => {
+    const { input, form } = combo({ filter: true, onQuery: () => undefined });
+    input.focus();
+    await userEvent.keyboard("F");
+    const writes = await sameValueWrites(form, () =>
+      userEvent.keyboard("r{ArrowDown}{ArrowDown}{Escape}"),
+    );
+    expect(writes).toEqual([]);
   });
 
   it("moves the active option with the arrows, wrapping, while focus stays in the field", async () => {

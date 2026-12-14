@@ -9,6 +9,7 @@
 
 import { announce } from "../../feedback/announce/announce.js";
 import { until } from "../../core/lifetime/lifetime.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { dressGlyph, glyph } from "../../foundations/icons/glyph.js";
 import { type Values, registerPiece, touched } from "../form/pieces.js";
 import {
@@ -69,7 +70,7 @@ interface Held {
 
 /** Names an icon-only button, and gives it the same words as its tip. */
 function name(b: Element, words: string): void {
-  b.setAttribute("aria-label", words);
+  setAttr(b, "aria-label", words);
   b.setAttribute("data-cp-tip", words);
 }
 
@@ -139,17 +140,14 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
     for (const t of all) {
       const x = t.querySelector<HTMLButtonElement>("[data-remove-target]");
       if (x !== null) {
-        x.hidden = all.length < 2;
+        x.toggleAttribute("hidden", all.length < 2);
         name(x, words.removeTarget(nameOf(t), when(row)));
       }
     }
     const add = row.querySelector<HTMLButtonElement>("[data-add-target]");
     if (add !== null) {
       const full = all.length >= max;
-      add.toggleAttribute("aria-disabled", full);
-      if (full) {
-        add.setAttribute("aria-disabled", "true");
-      }
+      setAttr(add, "aria-disabled", full ? "true" : null);
       name(add, words.add(when(row), full, max));
     }
   };

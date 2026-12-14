@@ -126,8 +126,8 @@ export function createStateHistory<K extends string>(
 
   const show = (on: boolean): void => {
     strip.toggleAttribute("hidden", on);
-    legend.hidden = on;
-    panel.hidden = !on;
+    legend.toggleAttribute("hidden", on);
+    panel.toggleAttribute("hidden", !on);
   };
   const view = tableView(toggle, show, signal);
   show(view.on);

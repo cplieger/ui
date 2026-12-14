@@ -7,6 +7,7 @@
  */
 
 import { instances, until } from "../../core/lifetime/lifetime.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { clearError, showError } from "../form/field-error.js";
 import { holdDialog } from "../../overlays/dialog/dialog.js";
 import { isTag, windowOf } from "../../core/realm/realm.js";
@@ -178,8 +179,8 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
     replace.textContent = wire === "not_set" ? (w.setNew ?? "Set") : (w.replace ?? "Replace");
     keep.textContent = wire === "not_set" ? (w.cancel ?? "Cancel") : (w.keep ?? "Keep saved value");
     if (wipe !== null) {
-      wipe.hidden = wire === "not_set";
-      wipe.setAttribute("aria-pressed", String(next === "clear"));
+      wipe.toggleAttribute("hidden", wire === "not_set");
+      setAttr(wipe, "aria-pressed", String(next === "clear"));
     }
   };
   const edit = (next: typeof view): void => {

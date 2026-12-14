@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 import { spoken } from "../../feedback/test-helpers/spoken.js";
 import { forgetMeasures } from "../scale/measure.js";
 
@@ -918,6 +919,17 @@ describe("the drawing under update and resize", () => {
     Number(get(b.figure, "plot")?.querySelector('[data-part="area"]')?.getAttribute("x")) +
     AREA_ROOM;
 
+  it("rewrites no state, role, label or tab stop to the value it held on a repaint", async () => {
+    const b = build();
+    const chart = start(full, b);
+    const writes = await sameValueWrites(b.figure, async () => {
+      chart.update(full);
+      chart.update(other);
+      await resize(b, 500);
+    });
+    expect(writes).toEqual([]);
+  });
+
   it("keeps a group's left edge when an update widens the top label, read back in px", () => {
     const b = build();
     const group = b.figure.parentElement as HTMLElement;
@@ -1303,6 +1315,17 @@ describe("small multiples' panels", () => {
     start(regions(["North", "South"]), b);
     const [first, second] = panelsOf(b).map((p) => p.getBoundingClientRect());
     expect(second?.left).toBeGreaterThan(first?.left ?? 0);
+  });
+
+  it("rewrites no panel's role, label or tab stop to the value it held on a repaint", async () => {
+    const b = build();
+    const chart = start(regions(["North", "South"]), b);
+    const writes = await sameValueWrites(b.figure, async () => {
+      chart.update(regions(["North", "South"]));
+      chart.update(regions(["North", "South", "East"]));
+      await resize(b, 500);
+    });
+    expect(writes).toEqual([]);
   });
 
   it("swaps the grid and the lone SVG as an update adds or drops facets, through loading", () => {

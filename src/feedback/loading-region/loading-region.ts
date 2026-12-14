@@ -12,6 +12,7 @@ import { turnWhile } from "../../buttons/turn/turn.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
 import { safely } from "../../core/safely/safely.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { focusOn } from "../../data/list-row/row.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { announce } from "../announce/announce.js";
@@ -176,7 +177,7 @@ export function enhanceLoadingRegion<T>(
       tracking = null;
     }
     region.dataset["cpLoad"] = next;
-    region.setAttribute("aria-busy", String(next === "loading" || next === "refreshing"));
+    setAttr(region, "aria-busy", String(next === "loading" || next === "refreshing"));
   };
   region.dataset["cpLoad"] = state;
 

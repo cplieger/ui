@@ -90,7 +90,7 @@ export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): vo
         clearTimeout(doneTimer);
         clearTimeout(hintTimer);
         if (wrote) {
-          shown.hidden = true;
+          shown.toggleAttribute("hidden", true);
           button.dataset["cpState"] = "done";
           announce(options.copied ?? "Copied");
           options.onCopy?.();
@@ -119,7 +119,7 @@ export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): vo
         button.ownerDocument.getSelection()?.addRange(range);
         announce(words);
         hintTimer = setTimeout(() => {
-          shown.hidden = true;
+          shown.toggleAttribute("hidden", true);
         }, HINT_MS);
       });
     },
