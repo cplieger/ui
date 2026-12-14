@@ -7,7 +7,7 @@
  */
 
 import { copyInlineStyle } from "../../core/inline-style/inline-style.js";
-import { h, type Child } from "../../core/tree/tree.js";
+import { h, type Child, uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { cancelRegion, writeRegion } from "../../feedback/announce/region.js";
 import { markKept } from "../../data/list-row/list-row.js";
@@ -480,8 +480,6 @@ function syncList(list: Element, fresh: readonly HTMLElement[]): void {
   );
 }
 
-let seq = 0;
-
 /** A place focus held in the panel: its row's key, the keys of the rows
  *  after it, and its section's name. */
 interface Spot {
@@ -540,7 +538,7 @@ export function createHeaderStatus(
    *  releases its relative-time entry rather than holding it until destroy. */
   const times = new Map<HTMLTimeElement, AbortController>();
 
-  const id = `cp-status-${String(++seq)}`;
+  const id = uid("status");
   const title = h("h2", { id: `${id}-h`, tabindex: "-1" });
   // What the person's own press in the panel did, said from inside it.
   const said = h("div", {

@@ -4,7 +4,7 @@
  */
 
 import { announce, installAnnouncer } from "@cplieger/ui/announce";
-import { anchorOf, installAnchors } from "@cplieger/ui/anchor";
+import { installAnchors } from "@cplieger/ui/anchor";
 import { enhanceConfirm, type Confirm } from "@cplieger/ui/confirm";
 import { closeDialog, installDialogs } from "@cplieger/ui/dialog";
 import { enhanceContextMenu, enhanceMenu } from "@cplieger/ui/menu";
@@ -105,9 +105,14 @@ for (const bar of document.querySelectorAll<HTMLElement>(".cp-overflow")) {
 
 // A confirmation whose button confirms in place plays that button's cycle.
 for (const pop of document.querySelectorAll<HTMLElement>(".cp-popconfirm")) {
+  let opener: Element | null = null;
+  pop.addEventListener("beforetoggle", (e) => {
+    if (e.newState === "open") {
+      opener = e.source;
+    }
+  });
   enhancePopconfirm(pop, {
     onConfirm: () => {
-      const opener = anchorOf(pop);
       if (opener !== null && confirms.has(opener)) {
         confirmIn(opener, pop.dataset["say"]);
       } else {

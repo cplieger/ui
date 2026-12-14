@@ -24,7 +24,7 @@ import {
   stateMark,
   table,
   time,
-  uid,
+  accountId,
 } from "./dom.js";
 import { instantDate, readInstant } from "./instant.js";
 import { screenPart } from "./part.js";
@@ -707,7 +707,7 @@ export function drawKeys(
     ): HTMLFieldSetElement => {
       const set = h("fieldset", { class: "cp-choices" });
       set.append(h("legend", { class: "cp-label" }, legend));
-      const name = uid("scope");
+      const name = accountId("scope");
       for (const s of scopes) {
         const choice = h("label", { class: "cp-list-row" });
         const input = h("input", { class: type === "radio" ? "cp-radio" : "cp-checkbox" });
@@ -753,7 +753,7 @@ export function drawKeys(
   function lifetimeField(): { readonly root: HTMLElement; readonly select: HTMLSelectElement } {
     const root = h("div", { class: "cp-field" });
     const select = h("select", { class: "cp-input" });
-    select.id = uid("expires");
+    select.id = accountId("expires");
     select.name = "expires_in_days";
     for (const days of LIFETIMES) {
       const o = h("option", {}, days === 0 ? w["keys.never"] : w["keys.days"](days));

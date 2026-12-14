@@ -1,6 +1,6 @@
 /* A popover: a menu or a panel in the top layer, so no z-index decides it,
- * placed by its opener with CSS anchor positioning (@cplieger/ui/anchor
- * names the pair) and flipping to stay in view. It grows out of the corner
+ * placed by CSS anchor positioning on its implicit anchor, the button or
+ * source that opened it, and flipping to stay in view. It grows out of the corner
  * nearest its button, and a native popover closes on Escape and on a press
  * outside by itself. */
 .cp-popover {

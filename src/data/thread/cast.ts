@@ -22,6 +22,7 @@ import {
   type ThreadPoll,
 } from "./poll.js";
 import { wordsOf, type ThreadWords } from "./words.js";
+import { uid } from "../../core/tree/tree.js";
 
 /** What a cast sends. */
 export interface Ballot {
@@ -46,8 +47,6 @@ export interface PollCastOptions {
 }
 
 const record = instances();
-let seq = 0;
-
 // The longest delay setTimeout keeps; a longer one fires at once.
 const MAX_DELAY = 2 ** 31 - 1;
 
@@ -117,7 +116,7 @@ export function enhancePollCast(
     castLine(form, w.castIn);
     return;
   }
-  const id = `cp-poll-${String(++seq)}`;
+  const id = uid("poll");
   const notice = danger();
   const summary = danger();
   const set = document.createElement("fieldset");

@@ -1,7 +1,8 @@
 /**
- * tree.ts — building an element, and finding one by id in the tree a node
- * is in, which is a document, a shadow root, or the topmost element of a
- * tree not yet in the document. Only the first two have `getElementById`.
+ * tree.ts — building an element, naming one with an id no other element on
+ * the page has, and finding one by id in the tree a node is in, which is a
+ * document, a shadow root, or the topmost element of a tree not yet in the
+ * document. Only the first two have `getElementById`.
  * @module
  */
 
@@ -28,6 +29,22 @@ export function h<K extends keyof HTMLElementTagNameMap>(
     }
   }
   return el;
+}
+
+let seq = 0;
+
+/** A new id, `cp-`, `stem` and a number no earlier call on the page
+ *  gave. */
+export function uid(stem: string): string {
+  return `cp-${stem}-${String(++seq)}`;
+}
+
+/** `el`'s id, given one from `uid(stem)` when it has none. */
+export function ensureId(el: Element, stem: string): string {
+  if (el.id === "") {
+    el.id = uid(stem);
+  }
+  return el.id;
 }
 
 /** The element whose id is `id` in `node`'s tree, else null. */

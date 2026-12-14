@@ -1,13 +1,13 @@
 /**
  * tooltip.ts — a control's short name or hint from its `data-cp-tip`, in one
- * anchor-placed `popover="manual"`. A mouse waits half a second, focus shows
+ * `popover="manual"` placed on the control as its implicit anchor. A mouse waits half a second, focus shows
  * it at once, and any click toggles a `data-cp-tip-toggle` button's, as a
  * tap does an `aria-disabled="true"` control's. A tip that says more than
  * the control's name describes it.
  * @module
  */
 
-import { addAnchorName, removeAnchorName } from "../anchor/anchor.js";
+import { holdPopup } from "../popup/popup.js";
 import { shared } from "../../core/lifetime/lifetime.js";
 import { installRadioFocus } from "../../core/radio-focus/radio-focus.js";
 
@@ -22,7 +22,6 @@ export interface TooltipOptions {
 const TIP = "[data-cp-tip]";
 const STRETCH = "[data-cp-stretch]";
 const TOGGLE = "[data-cp-tip-toggle]";
-const NAME = "--cp-tip-anchor";
 
 /** What a screen reader focuses for `el`: a tipped label's control. */
 function described(el: HTMLElement): HTMLElement {
@@ -209,9 +208,12 @@ function listen(signal: AbortSignal, delay: number): void {
   const tip = document.createElement("div");
   tip.className = "cp-tooltip";
   tip.id = "cp-tooltip";
+  // Not a hint: a hint closes on any press outside it, the control's own
+  // included, and a press keeps a keyboard tip and toggles a toggle's.
   tip.popover = "manual";
   tip.setAttribute("role", "tooltip");
   document.body.append(tip);
+  holdPopup(tip, signal);
   let shownFor: HTMLElement | null = null;
   let opened: Opened = "mouse";
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -284,7 +286,6 @@ function listen(signal: AbortSignal, delay: number): void {
     ends?.abort();
     ends = null;
     if (shownFor !== null) {
-      removeAnchorName(shownFor, NAME);
       describeBy(described(shownFor), tip.id, false);
     }
     copy.remove();
@@ -314,7 +315,6 @@ function listen(signal: AbortSignal, delay: number): void {
     if (!write(el)) {
       return;
     }
-    addAnchorName(el, NAME);
     shownFor = el;
     opened = how;
     tip.toggleAttribute("data-passive", how === "caller");
@@ -352,7 +352,7 @@ function listen(signal: AbortSignal, delay: number): void {
     if (!tip.isConnected) {
       document.body.append(tip);
     }
-    tip.showPopover();
+    tip.showPopover({ source: el });
   };
   // A rest of the pointer is a length of time, so a timer measures it. A
   // tip the keys or a press showed stays until blur, a press or Escape, so

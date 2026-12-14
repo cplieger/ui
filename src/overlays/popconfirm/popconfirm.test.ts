@@ -78,9 +78,8 @@ describe("enhancePopconfirm", () => {
     installAnchors({ signal: life.signal });
     const { opener, pop } = page();
     enhancePopconfirm(pop, { onConfirm: () => undefined, signal: life.signal });
-    // As Safari does on a click: the popover opens with focus on the page.
+    // As Safari does on a click: the opener never takes focus.
     opener.click();
-    (document.activeElement as HTMLElement | null)?.blur();
     pop.querySelector("form")?.requestSubmit();
     expect(document.activeElement).toBe(opener);
   });
@@ -90,9 +89,8 @@ describe("enhancePopconfirm", () => {
     const { opener, pop, no } = page();
     let confirmed = 0;
     enhancePopconfirm(pop, { onConfirm: () => (confirmed += 1), signal: life.signal });
-    // As Safari does on a click: the popover opens with focus on the page.
+    // As Safari does on a click: the opener never takes focus.
     opener.click();
-    (document.activeElement as HTMLElement | null)?.blur();
     expect(pop.matches(":popover-open")).toBe(true);
     no.click();
     expect(pop.matches(":popover-open")).toBe(false);
@@ -105,7 +103,6 @@ describe("enhancePopconfirm", () => {
     const { opener, pop, no } = page();
     enhancePopconfirm(pop, { onConfirm: () => undefined, signal: life.signal });
     opener.click();
-    (document.activeElement as HTMLElement | null)?.blur();
     no.focus();
     await userEvent.keyboard("{Escape}");
     expect(pop.matches(":popover-open")).toBe(false);

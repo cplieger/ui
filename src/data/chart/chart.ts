@@ -7,7 +7,7 @@
 
 import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
-import { h } from "../../core/tree/tree.js";
+import { h, uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { skeletonTiming, type SkeletonTimingController } from "../../feedback/skeleton/skeleton.js";
 import { asOfWords } from "../frame/describe.js";
@@ -81,8 +81,6 @@ const live = new WeakSet<HTMLElement>();
 /** What a torn-down chart left in its figure, cleared by the next render. */
 const leftovers = new WeakMap<HTMLElement, readonly Element[]>();
 
-let seq = 0;
-
 function caption(figure: HTMLElement): { title: HTMLElement; summary: HTMLElement } {
   const cap = figure.querySelector(":scope > figcaption");
   if (cap === null) {
@@ -154,7 +152,7 @@ export function renderChart(
   leftovers.delete(figure);
   live.add(figure);
 
-  const base = figure.id === "" ? `cp-chart-${String(++seq)}` : figure.id;
+  const base = figure.id === "" ? uid("chart") : figure.id;
   title.id = `${base}-title`;
   summaryEl.id = `${base}-summary`;
   figure.setAttribute("aria-labelledby", title.id);

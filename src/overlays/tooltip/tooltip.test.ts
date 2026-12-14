@@ -396,32 +396,16 @@ describe("installTooltips", () => {
     }
   });
 
-  it("anchors the tip beside any anchor the control already has", () => {
+  it("places the tip on its control as its implicit anchor, leaving the control's own anchor-name alone", () => {
     installTooltips({ signal: life.signal });
     const b = control("More", "More");
-    b.style.setProperty("anchor-name", "--cp-anchor-9");
+    b.style.setProperty("anchor-name", "--cp-own");
     b.focus({ focusVisible: true });
-    expect(b.style.getPropertyValue("anchor-name")).toBe("--cp-anchor-9, --cp-tip-anchor");
+    expect(showing()).toBe(true);
+    expect(b.style.getPropertyValue("anchor-name")).toBe("--cp-own");
+    expect(tip().style.getPropertyValue("position-anchor")).toBe("");
     b.blur();
-    expect(b.style.getPropertyValue("anchor-name")).toBe("--cp-anchor-9");
-  });
-
-  it("anchors the tip beside the anchors the control's stylesheets give it, and leaves them to them after", () => {
-    installTooltips({ signal: life.signal });
-    const b = control("More", "More");
-    b.id = "tip-named";
-    const css = document.createElement("style");
-    css.textContent = "#tip-named { anchor-name: --cp-sheet; }";
-    document.head.append(css);
-    try {
-      b.focus({ focusVisible: true });
-      expect(b.style.getPropertyValue("anchor-name")).toBe("--cp-sheet, --cp-tip-anchor");
-      b.blur();
-      expect(b.style.getPropertyValue("anchor-name")).toBe("");
-      expect(getComputedStyle(b).getPropertyValue("anchor-name")).toBe("--cp-sheet");
-    } finally {
-      css.remove();
-    }
+    expect(b.style.getPropertyValue("anchor-name")).toBe("--cp-own");
   });
 
   it("follows its control's words and name while it shows, as a button that changes face", async () => {

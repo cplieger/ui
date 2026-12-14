@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { byId, h } from "./tree.js";
+import { byId, ensureId, h, uid } from "./tree.js";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -42,5 +42,24 @@ describe("byId", () => {
     const span = h("span", { id: "here" });
     document.body.append(span);
     expect(byId(document.body, "here")).toBe(span);
+  });
+});
+
+describe("uid and ensureId", () => {
+  it("gives ids from one counter for the page, distinct across stems", () => {
+    const a = uid("menu");
+    const b = uid("listbox");
+    expect(a).toMatch(/^cp-menu-\d+$/u);
+    expect(b).toMatch(/^cp-listbox-\d+$/u);
+    expect(Number(b.split("-").at(-1))).toBeGreaterThan(Number(a.split("-").at(-1)));
+  });
+
+  it("names an element with none, and keeps an id it has", () => {
+    const bare = document.createElement("p");
+    const named = document.createElement("p");
+    named.id = "own";
+    expect(ensureId(bare, "note")).toMatch(/^cp-note-\d+$/u);
+    expect(bare.id).toBe(ensureId(bare, "note"));
+    expect(ensureId(named, "note")).toBe("own");
   });
 });

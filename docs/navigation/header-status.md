@@ -22,12 +22,10 @@ Keeps the header's status pill, its panel and the urgent banner in step with the
 ```
 
 ```ts
-import { installAnchors } from "@cplieger/ui/anchor";
 import { installAnnouncer } from "@cplieger/ui/announce";
 import { createHeaderStatus } from "@cplieger/ui/header-status";
 import { installTooltips } from "@cplieger/ui/tooltip";
 
-installAnchors({ signal: page.signal });
 installAnnouncer({ signal: page.signal });
 installTooltips({ signal: page.signal });
 const status = createHeaderStatus({ button, panel, banner });

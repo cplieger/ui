@@ -51,14 +51,12 @@ Build with its classes and the browser's elements, then add the scripts the page
 ```
 
 ```typescript
-import { installAnchors } from "@cplieger/ui/anchor";
 import { enhanceMenu } from "@cplieger/ui/menu";
 import { installPress } from "@cplieger/ui/press";
 import { toast } from "@cplieger/ui/toast";
 
 const page = new AbortController();
 installPress({ signal: page.signal });
-installAnchors({ signal: page.signal });
 enhanceMenu(sortMenu, { signal: page.signal, onSelect: (item) => sortBy(item.textContent) });
 
 toast({ kind: "success", title: "Source added" });

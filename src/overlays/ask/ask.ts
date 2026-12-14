@@ -7,7 +7,7 @@
  * @module
  */
 
-import { h } from "../../core/tree/tree.js";
+import { h, uid } from "../../core/tree/tree.js";
 import { closeDialog } from "../dialog/dialog.js";
 
 export interface AskInput {
@@ -62,8 +62,6 @@ export interface AskOptions {
 }
 
 let current: { dialog: HTMLDialogElement; settle: () => void } | null = null;
-let seq = 0;
-
 function checkDetails(details: unknown): void {
   if (details === undefined) {
     return;
@@ -179,7 +177,7 @@ export function ask(
   if (opts.tone === "danger") {
     dialog.dataset["tone"] = "danger";
   }
-  const id = `cp-ask-${String(++seq)}`;
+  const id = uid("ask");
   const titleId = `${id}-title`;
   dialog.setAttribute("aria-labelledby", titleId);
   if (input === undefined) {

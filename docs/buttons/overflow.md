@@ -15,10 +15,8 @@ A toolbar that keeps to one line. A `.cp-overflow` holds quiet small buttons and
 ```
 
 ```ts
-import { installAnchors } from "@cplieger/ui/anchor";
 import { enhanceOverflow } from "@cplieger/ui/overflow";
 
-installAnchors({ signal: page.signal });
 const toolbar = enhanceOverflow(bar, { signal: page.signal });
 ```
 

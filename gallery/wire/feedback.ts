@@ -7,7 +7,6 @@
  * or waiting for an act still on its way.
  */
 
-import { anchorTo } from "@cplieger/ui/anchor";
 import { announce } from "@cplieger/ui/announce";
 import { enhanceBatchedAction } from "@cplieger/ui/batch-report";
 import { enhanceJobs } from "@cplieger/ui/jobs";
@@ -203,7 +202,6 @@ export function readSummary(button: HTMLButtonElement): void {
   panel.append(heading, region);
   button.setAttribute("popovertarget", panel.id);
   (button.closest("li") ?? button.parentElement)?.append(panel);
-  anchorTo(panel, button);
   enhancePanel(panel, { hover: true });
   const sent = (): Date | null => {
     const time = button.closest("[data-part='end']")?.querySelector("time");

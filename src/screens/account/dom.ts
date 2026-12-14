@@ -9,14 +9,11 @@ import type { IconName } from "../../foundations/icons/icons.js";
 import { glyph, toneGlyph, type Tone } from "../../foundations/icons/glyph.js";
 import { htmlInstant, instantDate, readInstant } from "./instant.js";
 import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
-import { h } from "../../core/tree/tree.js";
-
-let seq = 0;
+import { h, uid } from "../../core/tree/tree.js";
 
 /** An id unique on the page. */
-export function uid(part: string): string {
-  seq += 1;
-  return `cp-account-${part}-${String(seq)}`;
+export function accountId(part: string): string {
+  return uid(`account-${part}`);
 }
 
 /** A `.cp-notice` in `tone`, with `action` at its end. */
@@ -35,7 +32,7 @@ export function notice(tone: Tone, body: string | Node, action?: HTMLElement): H
 
 export function heading(level: number, text: string): HTMLHeadingElement {
   const headline = h(`h${String(Math.min(6, Math.max(1, level)))}` as "h1", {}, text);
-  headline.id = uid("title");
+  headline.id = accountId("title");
   return headline;
 }
 
@@ -63,7 +60,7 @@ export interface Field {
 export function field(spec: FieldSpec): Field {
   const root = h("div", { class: "cp-field" });
   const input = h("input", { class: "cp-input" });
-  input.id = uid(spec.name);
+  input.id = accountId(spec.name);
   input.name = spec.name;
   input.type = spec.type ?? "text";
   input.setAttribute("autocomplete", spec.autocomplete);

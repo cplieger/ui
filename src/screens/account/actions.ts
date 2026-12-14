@@ -10,7 +10,7 @@ import { enhanceMenu } from "../../overlays/menu/menu.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 import { h } from "../../core/tree/tree.js";
-import { cell, rowButton, uid } from "./dom.js";
+import { cell, rowButton, accountId } from "./dom.js";
 import { isHeld } from "./screen.js";
 import type { AccountWords } from "./words.js";
 
@@ -85,7 +85,7 @@ export function rowActions(
     more.setAttribute("aria-label", w["methods.actionsFor"](name));
     more.append(glyph("ellipsis"));
     const menu = h("div", { class: "cp-popover cp-menu" });
-    menu.id = uid("menu");
+    menu.id = accountId("menu");
     menu.popover = "auto";
     menu.setAttribute("role", "menu");
     more.setAttribute("popovertarget", menu.id);

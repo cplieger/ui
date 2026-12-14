@@ -14,10 +14,8 @@ The focus a panel of controls in a popover needs, such as a header status's pane
 ```
 
 ```ts
-import { installAnchors } from "@cplieger/ui/anchor";
 import { enhancePanel } from "@cplieger/ui/panel";
 
-installAnchors({ signal: page.signal });
 enhancePanel(panel, { signal: page.signal });
 // A read receipt's panel also opens at a mouse's rest on its button.
 enhancePanel(readers, { hover: true, signal: page.signal });

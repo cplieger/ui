@@ -32,6 +32,7 @@ import {
   watchPieces,
 } from "./pieces.js";
 import { holdsFocus, refocus } from "./refocus.js";
+import { uid } from "../../core/tree/tree.js";
 
 /** The guard's words. */
 export interface UnsavedWords {
@@ -121,7 +122,6 @@ const DEFAULTS = {
 
 const NOTE = "data-cp-elsewhere";
 const guarded = new WeakSet<HTMLFormElement>();
-let seq = 0;
 
 interface Live extends Asker {
   readonly within: (to: URL) => boolean;
@@ -701,7 +701,7 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
     const el = document.createElement("span");
     el.className = "cp-help";
     el.setAttribute(NOTE, "");
-    el.id = `cp-elsewhere-${String(++seq)}`;
+    el.id = uid("elsewhere");
     el.textContent = words.elsewhere(shown);
     placeNote(p.anchor, el);
     for (const control of p.controls) {

@@ -2,7 +2,7 @@
 
 `@cplieger/ui/combobox`
 
-The [combobox with a list popup](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) over a text field and a listbox you fill. Focus stays in the field while the arrow keys move through the options, and Enter or a press accepts one. You decide which options show and what accepting one does, and the popup shows while it holds a visible option, or a line saying nothing matches.
+The [combobox with a list popup](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) over a text field and a listbox you fill: the one filtered-list engine, which the [select panel](../overlays/select-panel.md) and the [command palette](../overlays/palette.md) run on too. Focus stays in the field while the arrow keys move through the options, and Enter or a press accepts one, or checks it in a choice of several. You decide which options show, or let it filter them by their words, and what accepting one does; the popup shows while it holds a visible option, or a line saying nothing matches.
 
 ```html
 <label class="cp-label" for="jump">Jump to an entry</label>
@@ -22,14 +22,17 @@ enhanceCombobox(input, list, {
 });
 ```
 
-- `onQuery(text)` runs on each edit, before the options are read. Show, hide or render the listbox's `role="option"` rows there. An option that is hidden, inside a hidden group or `aria-disabled="true"` is skipped.
-- `onAccept(option)` runs after Enter on the active option or a press on one. The popup has closed. Call `refresh()` to run `onQuery` again and show the options, as a field that takes several values does.
+- `filter` hides each option whose words do not hold the field's trimmed text, matched without case and anywhere in them: its text with `true`, or the words a function you pass reads from each option, as the palette leaves out an action's keys. Off by default.
+- `onQuery(text)` runs on each edit, after `filter` and before the options are read. Show, hide or render the listbox's `role="option"` rows there. An option that is hidden or inside a hidden group is out of the list; one with `aria-disabled="true"` shows, but the keys and a press skip it.
+- `onAccept(option)` runs after Enter on the active option or a press on one. The popup has closed, unless `multiple`. Call `refresh()` to run `onQuery` again and show the options, as a field that takes several values does.
+- `multiple` makes it a choice of several: each option's `aria-selected` says whether it is checked, the listbox is `aria-multiselectable`, Enter or a press checks or unchecks the option and the popup stays, and Enter with no active option does nothing, so it never submits the field's form.
 - `onText(text)` takes Enter with no active option. Without it, Enter does what the field does alone, such as submitting its form.
 - `onSettle(text)` runs once typing has paused for `settle` ms (250 by default), for work too costly for each keystroke.
 - `autoActivate` makes the first option active as typing changes the options, so Enter takes the best match. Given a function, it decides from the field's text, as [tokens](tokens.md) does so that only the part being typed is matched. `openOnFocus` shows the options as the field takes focus. Both are off by default.
-- The listbox becomes a manual popover placed under `anchor`, the field by default, and takes its look from `.cp-popover.cp-listbox`. Keep it beside the field, so it stays inside any dialog that holds the field. In a window too short for the whole list on either side of the field, such as a phone held sideways or a page zoomed to 400%, the list shrinks into the room under the field, or over it when less than 6rem is left under, and scrolls. It never leaves the window or covers the field.
+- The listbox becomes a manual popover placed under `anchor`, the field by default, as its implicit anchor, and takes its look from `.cp-popover.cp-listbox`. Keep it beside the field, so it stays inside any dialog that holds the field. In a window too short for the whole list on either side of the field, such as a phone held sideways or a page zoomed to 400%, the list shrinks into the room under the field, or over it when less than 6rem is left under, and scrolls. It never leaves the window or covers the field.
 - `inline` keeps the listbox in place and shown, as in a [command palette](../overlays/palette.md): it is no popover, the field stays expanded, `autoActivate` makes the first option active even with no text, and Escape is left to what holds the field, such as its dialog.
-- `popup` and `empty` show a line in place of the options while the typed text matches none. `popup` is the `.cp-popover.cp-listbox` that becomes the popover in the listbox's place, holding the listbox and `empty`, a `<p class="cp-empty" hidden>` whose words you write in `onQuery`, one muted line at an option's height and inset. Without `empty`, the popup closes when no option is left.
+- `popup` and `empty` show a line in place of the options while the typed text matches none. `popup` is the `.cp-popover.cp-listbox` that becomes the popover in the listbox's place, holding the listbox and `empty`, a `<p class="cp-empty" hidden>` whose words you write, one muted line at an option's height and inset. Its words are said to a screen reader through [announce](../feedback/announce.md) as it shows, on a page that called `installAnnouncer()`, since focus stays in the field. Without `empty`, the popup closes when no option is left.
+- The listbox takes no Tab stop, since focus belongs in the field, and keeps its scrollbar's room as typing shows and hides the scrollbar, so the options never change width.
 - `signal` removes the listeners and the field's combobox attributes, and closes the popup.
 
 ## An option's end word
@@ -69,7 +72,9 @@ enhanceCombobox(input, list, {
     empty.textContent = `No entry matches “${text.trim()}”`;
   },
   onAccept: (option) => openEntry(option),
-  onSettle: () => announce(count() > 0 ? `${count()} entries` : empty.textContent),
+  onSettle: () => {
+    if (count() > 0) announce(`${String(count())} entries`);
+  },
 });
 ```
 
@@ -78,11 +83,11 @@ enhanceCombobox(input, list, {
 | Key | Popup closed | Popup open |
 | --- | --- | --- |
 | Down | open with the first option active | the next option, wrapping |
-| Up | open with the last option active | the previous option, wrapping |
+| Up | open with the last option active | the previous option, wrapping; the last with none active |
 | Alt+Down | open with no option active | nothing |
 | Alt+Up | nothing | close, keeping the text |
-| Enter | `onText`, or else the field's own | accept the active option, or else `onText` |
+| Enter | `onText`, or else the field's own | accept the active option, or else `onText`; with `multiple`, check or uncheck it, or nothing |
 | Escape | clear the text, or let it pass when the field is empty | close, keeping the text |
 | Tab | the field's own | close, and move focus on |
 
-The field carries `role="combobox"`, `aria-autocomplete="list"`, `aria-controls`, `aria-expanded` and `aria-activedescendant`, and the active option `aria-selected="true"`. A press on the list keeps focus in the field. The popup closes as focus leaves the field and its list. It says nothing itself. The screen reader reads the active option, and a count of results is yours to [announce](../feedback/announce.md).
+The field carries `role="combobox"`, `aria-autocomplete="list"`, `aria-controls`, `aria-expanded` and `aria-activedescendant`, and the active option `data-cp-active` and, unless `multiple`, `aria-selected="true"`. A press on the list keeps focus in the field. The popup closes as focus leaves the field and its list. It says only its no-match line itself. The screen reader reads the active option, and a count of results is yours to [announce](../feedback/announce.md).

@@ -12,7 +12,7 @@ import { shownOnce } from "../../forms/secret/secret.js";
 import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/dialog.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { h } from "../../core/tree/tree.js";
-import { heading, notice, uid } from "./dom.js";
+import { heading, notice, accountId } from "./dom.js";
 import { isHeld } from "./screen.js";
 import type { AccountWords } from "./words.js";
 
@@ -53,7 +53,7 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
 
   const box = h("div", { class: "cp-field" });
   const label = h("span", { class: "cp-label" }, spec.label);
-  label.id = uid("secret");
+  label.id = accountId("secret");
   const code = h("div", { class: "cp-code" });
   code.setAttribute("role", "group");
   code.setAttribute("aria-labelledby", label.id);

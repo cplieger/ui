@@ -1,0 +1,142 @@
+/**
+ * popup.ts — what a popover needs past what the platform does: focus in it
+ * goes back to the element that opened it as it closes, where the platform
+ * gives it to what had focus before, which after a press in Safari is not
+ * the button (https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus);
+ * and one `showPopoverAt` opened at a point is placed by its anchor again
+ * the next time something opens it. `installAnchors()` holds every popover
+ * on the page this way.
+ * @module
+ */
+
+import { shared, until } from "../../core/lifetime/lifetime.js";
+
+/** Marks a popover the script placed at a point. */
+const AT = "data-cp-at";
+
+/** What the script writes on a popover it places at a point. */
+const PLACED = [
+  "position-anchor",
+  "inset",
+  "margin",
+  "left",
+  "top",
+  "max-height",
+  "overflow-y",
+  "transform-origin",
+];
+
+const sources = new WeakMap<HTMLElement, HTMLElement | null>();
+/** What the page's own inline style gave each property the script writes
+ *  on a placed popover, put back as its anchor places it again. */
+const placed = new WeakMap<HTMLElement, Map<string, readonly [string, string]>>();
+/** Popovers `showPopoverAt` is opening, which keep the place it writes. */
+const pointing = new WeakSet<HTMLElement>();
+/** How many holds each popover has of its own, which the page's skips. */
+const holds = new WeakMap<HTMLElement, number>();
+/** Popovers held for the page's life, which a second such hold skips. */
+const forLife = new WeakSet<HTMLElement>();
+
+/** Takes `popover` off the place the script wrote. */
+export function release(popover: HTMLElement): void {
+  const own = placed.get(popover);
+  if (own === undefined) {
+    return;
+  }
+  placed.delete(popover);
+  popover.removeAttribute(AT);
+  for (const p of PLACED) {
+    popover.style.removeProperty(p);
+    const was = own.get(p);
+    if (was !== undefined) {
+      popover.style.setProperty(p, was[0], was[1]);
+    }
+  }
+}
+
+/** Marks `popover` as placed at a point, keeping what the page's inline
+ *  style gave the properties the script then writes. */
+export function place(popover: HTMLElement): void {
+  if (!placed.has(popover)) {
+    const s = popover.style;
+    const own = new Map<string, readonly [string, string]>();
+    for (const p of PLACED) {
+      if (s.getPropertyValue(p) !== "") {
+        own.set(p, [s.getPropertyValue(p), s.getPropertyPriority(p)]);
+      }
+    }
+    placed.set(popover, own);
+  }
+  popover.setAttribute(AT, "");
+}
+
+/** Opens `popover` where the script placed it, keeping that place. */
+export function showPlaced(popover: HTMLElement): void {
+  pointing.add(popover);
+  try {
+    popover.showPopover();
+  } finally {
+    pointing.delete(popover);
+  }
+}
+
+function toggled(popover: HTMLElement, e: ToggleEvent): void {
+  if (e.newState === "open") {
+    sources.set(popover, e.source instanceof HTMLElement ? e.source : null);
+    if (!pointing.has(popover)) {
+      release(popover);
+    }
+    return;
+  }
+  const source = sources.get(popover) ?? null;
+  // Focus moved out first stays where it landed, as the platform leaves it.
+  if (source?.isConnected === true && popover.matches(":focus-within")) {
+    source.focus({ preventScroll: true });
+  }
+}
+
+/** Holds `popover` as the page's hold does, wherever it is, a shadow root
+ *  included, until `signal` aborts. */
+export function holdPopup(popover: HTMLElement, signal?: AbortSignal): void {
+  if (signal?.aborted === true || (signal === undefined && forLife.has(popover))) {
+    return;
+  }
+  if (signal === undefined) {
+    forLife.add(popover);
+  }
+  holds.set(popover, (holds.get(popover) ?? 0) + 1);
+  popover.addEventListener(
+    "beforetoggle",
+    (e) => {
+      toggled(popover, e);
+    },
+    until(signal),
+  );
+  signal?.addEventListener(
+    "abort",
+    () => {
+      holds.set(popover, (holds.get(popover) ?? 1) - 1);
+    },
+    { once: true },
+  );
+}
+
+const page = shared((signal) => {
+  // beforetoggle does not bubble, so the page hears it on the way down.
+  document.addEventListener(
+    "beforetoggle",
+    (e) => {
+      const t = e.target;
+      if (t instanceof HTMLElement && (holds.get(t) ?? 0) === 0) {
+        toggled(t, e);
+      }
+    },
+    { capture: true, signal },
+  );
+});
+
+/** Holds every popover in the document, once however many parts call it,
+ *  until every caller's signal has aborted. */
+export function holdPopups(options: { readonly signal?: AbortSignal } = {}): void {
+  page.install(options);
+}

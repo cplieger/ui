@@ -7,9 +7,10 @@
  * @module
  */
 
-import { anchorTo } from "../anchor/anchor.js";
+import { holdPopup } from "../popup/popup.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { endRest, graceMs, restOn } from "../tooltip/tooltip.js";
+import { ensureId } from "../../core/tree/tree.js";
 
 export interface PanelOptions {
   /** Also opens the panel when a mouse rests on its button for the tips'
@@ -19,8 +20,6 @@ export interface PanelOptions {
   /** Removes the listeners. */
   readonly signal?: AbortSignal;
 }
-
-let seq = 0;
 
 const TABBABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
@@ -34,6 +33,7 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
   }
   const listen = until(signal);
   const capture = until(signal, true);
+  holdPopup(panel, signal);
   // A question asked from the panel opens inside it (`@cplieger/ui/ask`),
   // and its parts are the question's, not the panel's.
   const own = (el: Element): boolean => {
@@ -48,9 +48,7 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
     panel.setAttribute("role", "dialog");
   }
   if (!named && title !== undefined) {
-    if (title.id === "") {
-      title.id = `cp-panel-${String(++seq)}-heading`;
-    }
+    ensureId(title, "panel-heading");
     panel.setAttribute("aria-labelledby", title.id);
   }
   const tabbable = (): HTMLElement[] =>
@@ -157,14 +155,7 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
       if (!isOpen() || !(e.target instanceof Element) || !own(e.target)) {
         return;
       }
-      if (e.key === "Escape" && !e.defaultPrevented) {
-        // The popover would hand focus back to whatever had it before it
-        // opened, which after a mouse press in WebKit is not the button.
-        e.preventDefault();
-        const back = opener();
-        panel.hidePopover();
-        back?.focus();
-      } else if (e.key === "Tab" && !e.shiftKey && e.target === last()) {
+      if (e.key === "Tab" && !e.shiftKey && e.target === last()) {
         // The key's own move goes on from the button.
         opener()?.focus();
         panel.hidePopover();
@@ -203,8 +194,7 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
         }
         rested = true;
         from = o;
-        anchorTo(panel, o);
-        panel.showPopover();
+        panel.showPopover({ source: o });
       });
     },
     capture,

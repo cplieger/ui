@@ -15,7 +15,7 @@ import { aboutRequest, codeOf, genericSignedIn, reasonOf, retryAfter } from "./a
 import type { Refusal, TotpBegin } from "./client.js";
 import { codeField, inFours, sixDigits } from "./code.js";
 import { formDialog } from "./dialogs.js";
-import { uid } from "./dom.js";
+import { accountId } from "./dom.js";
 import { holdFor, type Hold } from "./screen.js";
 import { showSecret } from "./shown.js";
 import type { StepUpAnswer } from "./step-up.js";
@@ -227,7 +227,7 @@ export function authenticatorKey(
   const pair = h("div", { class: "cp-cluster" });
   const key = h("div", { class: "cp-field" });
   const keyLabel = h("span", { class: "cp-label" }, w["totp.key"]);
-  keyLabel.id = uid("key");
+  keyLabel.id = accountId("key");
   const box = h("div", { class: "cp-code" });
   box.setAttribute("role", "group");
   box.setAttribute("aria-labelledby", keyLabel.id);

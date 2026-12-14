@@ -20,7 +20,6 @@
   inset: auto;
   max-inline-size: 18rem;
   margin: 0 0 var(--cp-space-2);
-  position-anchor: --cp-tip-anchor;
   position-area: block-start;
   position-try-fallbacks: flip-block;
   overflow-wrap: anywhere;

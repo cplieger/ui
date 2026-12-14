@@ -1,24 +1,34 @@
 /**
  * combobox.ts — the WAI-ARIA combobox with a list popup
- * (https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) over a text field
- * and a `role="listbox"` the host fills. Focus stays in the field while the
- * arrow keys move `aria-activedescendant` through the options, and Enter or
- * a press accepts one. The host owns which options show and what accepting
- * one does; the popup shows while it holds a visible option, or a line
- * saying the text matches none.
+ * (https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) over a text field and
+ * a `role="listbox"` the host fills: the one filtered-list engine, which the
+ * select panel and the palette run on. Enter or a press accepts the option
+ * `aria-activedescendant` names, or checks it in a list of several.
  * @module
  */
 
-import { anchorTo } from "../../overlays/anchor/anchor.js";
+import { announce } from "../../feedback/announce/announce.js";
+import { holdPopup } from "../../overlays/popup/popup.js";
 import { until } from "../../core/lifetime/lifetime.js";
+import { ensureId } from "../../core/tree/tree.js";
 
 export interface ComboboxOptions {
+  /** Hides each option whose words do not hold the field's trimmed text,
+   *  matched without case, before `onQuery` runs: its text, or the words
+   *  this function reads from it. Default: the host filters in `onQuery`. */
+  readonly filter?: boolean | ((option: HTMLElement) => string);
   /** Runs on each edit with the field's text, before the options are read:
    *  the host shows and hides the listbox's options for it. */
   readonly onQuery?: (text: string) => void;
   /** An option was accepted, by Enter or a press. The popup has closed;
-   *  call `refresh()` to show the options again. */
+   *  call `refresh()` to show the options again. With `multiple`, the
+   *  option was checked or unchecked and the popup stays. */
   readonly onAccept: (option: HTMLElement) => void;
+  /** A choice of several: each option's `aria-selected` says whether it is
+   *  checked, Enter or a press flips the active one, and Enter with none
+   *  active does nothing, so it never submits the field's form. Default
+   *  false. */
+  readonly multiple?: boolean;
   /** Enter with no active option, with the field's text. Without it, Enter
    *  does what the field does alone, such as submitting its form. */
   readonly onText?: (text: string) => void;
@@ -35,7 +45,8 @@ export interface ComboboxOptions {
   /** Shows the options when the field takes focus. Default false: typing,
    *  ArrowDown or Alt+ArrowDown shows them. */
   readonly openOnFocus?: boolean;
-  /** What the popup sits under. Default: the field. */
+  /** What the popup sits under, as its implicit anchor. Default: the
+   *  field. */
   readonly anchor?: HTMLElement;
   /** Keeps the listbox in place and shown, as in a command palette: it is
    *  no popover, the field stays expanded, `autoActivate` makes the first
@@ -45,9 +56,9 @@ export interface ComboboxOptions {
   /** The element shown as the popup, holding the listbox and `empty`.
    *  Default: the listbox itself. */
   readonly popup?: HTMLElement;
-  /** A line in `popup`, beside the listbox, shown in place of the options
-   *  while typed text matches none. The host writes its words in `onQuery`;
-   *  without it, the popup closes when no option is left. */
+  /** The no-match line, a `p.cp-empty` beside the listbox, shown and said
+   *  to a screen reader while typed text matches no option. Without it,
+   *  the popup closes when no option is left. */
   readonly empty?: HTMLElement;
   /** Removes the listeners and the field's combobox attributes, and closes
    *  the popup. */
@@ -62,27 +73,23 @@ export interface Combobox {
   close(): void;
 }
 
-let seq = 0;
-
-function ensureId(el: HTMLElement, prefix: string): string {
-  if (el.id === "") {
-    el.id = `${prefix}-${String(++seq)}`;
-  }
-  return el.id;
-}
+const ACTIVE = "data-cp-active";
 
 /**
  * `input` is a text `<input>`. `listbox` is the `role="listbox"` that holds
  * its `role="option"` rows; it, or `popup` when given, becomes a manual
- * popover placed under `anchor`. An option that is hidden, inside a
- * hidden part of the listbox, or `aria-disabled="true"` is skipped.
+ * popover placed under `anchor`. An option that is hidden, or inside a
+ * hidden part of the listbox, is out of the list; one `aria-disabled="true"`
+ * shows but the keys and a press skip it. The option the keys reach has
+ * `data-cp-active`.
  */
 export function enhanceCombobox(
   input: HTMLInputElement,
   listbox: HTMLElement,
   options: ComboboxOptions,
 ): Combobox {
-  const { onQuery, onAccept, onText, onSettle, empty, signal } = options;
+  const { filter, onQuery, onAccept, onText, onSettle, empty, signal } = options;
+  const multiple = options.multiple === true;
   const settleMs = options.settle ?? 250;
   const anchor = options.anchor ?? input;
   const inline = options.inline === true;
@@ -90,25 +97,30 @@ export function enhanceCombobox(
   let active: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  const all = (): HTMLElement[] => [...listbox.querySelectorAll<HTMLElement>('[role="option"]')];
   const shown = (o: HTMLElement): boolean => {
     const hidden = o.closest<HTMLElement>("[hidden]");
     return hidden === null || hidden === listbox || !listbox.contains(hidden);
   };
   const visible = (): HTMLElement[] =>
-    [...listbox.querySelectorAll<HTMLElement>('[role="option"]')].filter(
-      (o) => o.getAttribute("aria-disabled") !== "true" && shown(o),
-    );
+    all().filter((o) => o.getAttribute("aria-disabled") !== "true" && shown(o));
+  const wordsOf = typeof filter === "function" ? filter : (o: HTMLElement): string => o.textContent;
   const isOpen = (): boolean => inline || popup.matches(":popover-open");
   const mark = (option: HTMLElement | null): void => {
+    active?.removeAttribute(ACTIVE);
     active = option;
-    for (const o of listbox.querySelectorAll<HTMLElement>('[role="option"]')) {
-      o.setAttribute("aria-selected", String(o === option));
+    option?.setAttribute(ACTIVE, "");
+    // In a choice of several, aria-selected says what is checked.
+    if (!multiple) {
+      for (const o of all()) {
+        o.setAttribute("aria-selected", String(o === option));
+      }
     }
     if (option === null) {
       input.removeAttribute("aria-activedescendant");
       return;
     }
-    input.setAttribute("aria-activedescendant", ensureId(option, `${listbox.id}-opt`));
+    input.setAttribute("aria-activedescendant", ensureId(option, "option"));
     option.scrollIntoView({ block: "nearest" });
   };
   const close = (): void => {
@@ -123,22 +135,30 @@ export function enhanceCombobox(
   };
   const focused = (): boolean =>
     (input.getRootNode() as Document | ShadowRoot).activeElement === input;
-  /** Shows or hides the popup for the options now visible. */
+  /** Shows or hides the popup and the no-match line for the options now
+   *  shown. */
   const update = (activate: "keep" | "first" | "last" | "none"): void => {
     const list = visible();
-    const none = list.length === 0 && input.value.trim() !== "";
-    if (empty !== undefined) {
+    // A disabled option that matches still shows, so the list is not empty.
+    const any = all().some(shown);
+    const none = !any && input.value.trim() !== "";
+    // Focus stays in the field, so the line showing says nothing by itself.
+    if (empty?.hidden === none) {
       empty.hidden = !none;
+      if (none) {
+        announce(empty.textContent.trim());
+      }
     }
-    if (!focused() || (list.length === 0 && !(none && empty !== undefined))) {
-      close();
-      return;
+    if (!inline) {
+      if (!focused() || !(any || (none && empty !== undefined))) {
+        close();
+        return;
+      }
+      if (!isOpen()) {
+        popup.showPopover({ source: anchor });
+      }
+      input.setAttribute("aria-expanded", "true");
     }
-    if (!isOpen()) {
-      anchorTo(popup, anchor);
-      popup.showPopover();
-    }
-    input.setAttribute("aria-expanded", "true");
     if (activate === "first") {
       mark(list[0] ?? null);
     } else if (activate === "last") {
@@ -156,10 +176,21 @@ export function enhanceCombobox(
     return on ? "first" : "keep";
   };
   const query = (): void => {
+    if (filter !== undefined && filter !== false) {
+      const q = input.value.trim().toLocaleLowerCase();
+      for (const o of all()) {
+        o.hidden = !wordsOf(o).toLocaleLowerCase().includes(q);
+      }
+    }
     onQuery?.(input.value);
   };
   const accept = (option: HTMLElement): void => {
-    close();
+    if (multiple) {
+      option.setAttribute("aria-selected", String(option.getAttribute("aria-selected") !== "true"));
+      mark(option);
+    } else {
+      close();
+    }
     onAccept(option);
   };
 
@@ -167,10 +198,23 @@ export function enhanceCombobox(
     return { refresh: () => undefined, close: () => undefined };
   }
   const listen = until(signal);
-  ensureId(listbox, "cp-listbox");
+  ensureId(listbox, "listbox");
   listbox.setAttribute("role", "listbox");
-  if (!inline && !popup.hasAttribute("popover")) {
-    popup.popover = "manual";
+  if (multiple) {
+    listbox.setAttribute("aria-multiselectable", "true");
+  }
+  // A long list scrolls, and a scroller with nothing focusable in it is a
+  // Tab stop in Chromium and Firefox; focus belongs in the field.
+  // (https://chromestatus.com/feature/5231964663578624)
+  const ownTab = listbox.hasAttribute("tabindex");
+  if (!ownTab) {
+    listbox.tabIndex = -1;
+  }
+  if (!inline) {
+    if (!popup.hasAttribute("popover")) {
+      popup.popover = "manual";
+    }
+    holdPopup(popup, signal);
   }
   input.setAttribute("role", "combobox");
   input.setAttribute("aria-autocomplete", "list");
@@ -225,10 +269,17 @@ export function enhanceCombobox(
           query();
           update("last");
         } else {
-          mark(list[(at - 1 + list.length) % list.length] ?? null);
+          mark(list.at(at <= 0 ? -1 : at - 1) ?? null);
         }
       } else if (e.key === "Enter") {
-        if (isOpen() && active !== null) {
+        if (multiple) {
+          // A filter that matched nothing would apply a choice nobody
+          // looked at.
+          e.preventDefault();
+          if (active !== null) {
+            accept(active);
+          }
+        } else if (isOpen() && active !== null) {
           e.preventDefault();
           accept(active);
         } else if (onText !== undefined) {
@@ -288,6 +339,9 @@ export function enhanceCombobox(
     () => {
       clearTimeout(timer);
       close();
+      if (!ownTab) {
+        listbox.removeAttribute("tabindex");
+      }
       for (const a of [
         "role",
         "aria-autocomplete",

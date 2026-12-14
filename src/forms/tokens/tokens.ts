@@ -12,6 +12,7 @@ import { until } from "../../core/lifetime/lifetime.js";
 import { enhanceCombobox } from "../combobox/combobox.js";
 import { registerPiece, touched } from "../form/pieces.js";
 import { chipsOf, dressRemove, removeChip, removesChip } from "./chip.js";
+import { ensureId } from "../../core/tree/tree.js";
 
 /** The words the field writes and says, each given the value or number. */
 export interface TokensWords {
@@ -117,8 +118,6 @@ export interface Tokens {
 
 const AGAIN = "data-cp-again";
 const NEW = "data-cp-new";
-let seq = 0;
-
 const commas = (text: string): number => text.split(",").length - 1;
 const LINES = /\r\n?|\n/g;
 
@@ -225,7 +224,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     box.after(note);
   }
   if (note !== undefined) {
-    note.id ||= `cp-tokens-note-${String(++seq)}`;
+    ensureId(note, "tokens-note");
     const ids = (input.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
     if (!ids.includes(note.id)) {
       input.setAttribute("aria-describedby", [...ids, note.id].join(" "));

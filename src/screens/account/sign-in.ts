@@ -49,7 +49,7 @@ import {
   line,
   notice,
   passwordField,
-  uid,
+  accountId,
 } from "./dom.js";
 import {
   adminLinkForm,
@@ -924,7 +924,7 @@ export function mountSignIn<C extends SignInClient>(
   ): void => {
     const label = root.querySelector("label");
     const help = h("p", { class: "cp-help" });
-    help.id = uid("temporary");
+    help.id = accountId("temporary");
     const apply = (on: boolean): void => {
       if (label !== null) {
         label.textContent = on ? w["signIn.temporaryLabel"] : w["signIn.password"];

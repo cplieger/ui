@@ -1624,7 +1624,6 @@ describe("the starts", () => {
 
   describe("with the tooltip", () => {
     const tip = () => document.getElementById("cp-tooltip") as HTMLElement;
-    const anchor = (el: HTMLElement) => el.style.getPropertyValue("anchor-name");
     const moving = (step: number): StatusModel =>
       model({
         work: [job("Full check", { value: step, max: 8 })],
@@ -1688,11 +1687,8 @@ describe("the starts", () => {
       q.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
       vi.advanceTimersByTime(10);
       expect(tip().matches(":popover-open")).toBe(true);
-      const at = anchor(q);
-      expect(at).not.toBe("");
       status.update(moving(2));
       expect(startButton(panel, "q")).toBe(q);
-      expect(anchor(q)).toBe(at);
       expect(q.getAttribute("aria-describedby")).toBe(own);
       expect(tip().matches(":popover-open")).toBe(true);
     });

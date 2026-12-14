@@ -81,11 +81,8 @@ describe("the starts with a real touchscreen", () => {
     await server.commands.tap(centre(r));
     await expect.poll(() => tip()?.matches(":popover-open")).toBe(true);
     expect(tip()?.textContent).toBe(REASON);
-    const at = r.style.getPropertyValue("anchor-name");
-    expect(at).not.toBe("");
     status.update(moving(2));
     expect(start("r")).toBe(r);
-    expect(r.style.getPropertyValue("anchor-name")).toBe(at);
     expect(r.getAttribute("aria-describedby")).toBe(own);
     expect(tip()?.matches(":popover-open")).toBe(true);
     await server.commands.tap(centre(r));

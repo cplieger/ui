@@ -13678,8 +13678,8 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 /* A popover: a menu or a panel in the top layer, so no z-index decides it,
- * placed by its opener with CSS anchor positioning (@cplieger/ui/anchor
- * names the pair) and flipping to stay in view. It grows out of the corner
+ * placed by CSS anchor positioning on its implicit anchor, the button or
+ * source that opened it, and flipping to stay in view. It grows out of the corner
  * nearest its button, and a native popover closes on Escape and on a press
  * outside by itself. */
 .cp-popover {
@@ -13979,9 +13979,8 @@ button.cp-figure[aria-expanded="true"]::after {
 /* The popup shells: a menu, a combobox's .cp-listbox, a select panel and a
  * palette. Their options are list rows with their role (list-row.css draws
  * the row, its lead, its hover and press); a shell keeps which option the
- * keys reach and how it is marked: a menu's keys move focus, the others'
- * aria-activedescendant, and a select panel's aria-selected means checked,
- * so each marks the reached option its own way. */
+ * keys reach: a menu's keys move focus, and the combobox engine the others
+ * run on marks the option its aria-activedescendant names data-cp-active. */
 :is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
   --cp-option-gap: calc(var(--cp-space-1) / 2);
 }
@@ -13994,6 +13993,13 @@ button.cp-figure[aria-expanded="true"]::after {
 :is(.cp-listbox, .cp-select-panel, .cp-palette) [role="listbox"] {
   display: grid;
   gap: var(--cp-option-gap);
+}
+
+/* A list the combobox engine filters keeps its scrollbar's room while
+ * typing shows and hides it, so the options never change width. */
+.cp-listbox,
+:is(.cp-select-panel, .cp-palette) [role="listbox"] {
+  scrollbar-gutter: stable;
 }
 
 /* A closed popover's display, which the grid above would otherwise show. */
@@ -14026,8 +14032,7 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 .cp-menu [role^="menuitem"]:focus,
-:is(.cp-listbox, .cp-palette) [role="option"][aria-selected="true"],
-.cp-select-panel [role="option"][data-cp-active] {
+:is(.cp-listbox, .cp-select-panel, .cp-palette) [role="option"][data-cp-active] {
   outline: none;
   background: var(--cp-selected);
   color: var(--cp-accent-12);
@@ -14036,15 +14041,13 @@ button.cp-figure[aria-expanded="true"]::after {
 /* Inset, so a scrolling list never clips it. A menu item focused after a
  * click on its opener shows no ring, as any button would not. */
 .cp-menu [role^="menuitem"]:focus-visible,
-:is(.cp-listbox, .cp-palette) [role="option"][aria-selected="true"],
-.cp-select-panel [role="option"][data-cp-active] {
+:is(.cp-listbox, .cp-select-panel, .cp-palette) [role="option"][data-cp-active] {
   outline: var(--cp-focus-w) solid var(--cp-focus-ring);
   outline-offset: calc(-1 * var(--cp-focus-w));
 }
 
 .cp-menu [role^="menuitem"]:focus > .cp-icon,
-:is(.cp-listbox, .cp-palette) [role="option"][aria-selected="true"] > .cp-icon,
-.cp-select-panel [role="option"][data-cp-active] > .cp-icon {
+:is(.cp-listbox, .cp-select-panel, .cp-palette) [role="option"][data-cp-active] > .cp-icon {
   color: inherit;
 }
 
@@ -14121,21 +14124,20 @@ button.cp-figure[aria-expanded="true"]::after {
 
 @media (forced-colors: active) {
   .cp-menu [role^="menuitem"]:focus,
-  :is(.cp-listbox, .cp-palette) [role="option"][aria-selected="true"],
-  .cp-select-panel [role="option"][data-cp-active] {
+  :is(.cp-listbox, .cp-select-panel, .cp-palette) [role="option"][data-cp-active] {
     background: Highlight;
     color: HighlightText;
   }
 
   .cp-menu [role^="menuitem"]:focus-visible,
-  :is(.cp-listbox, .cp-palette) [role="option"][aria-selected="true"],
-  .cp-select-panel [role="option"][data-cp-active] {
+  :is(.cp-listbox, .cp-select-panel, .cp-palette) [role="option"][data-cp-active] {
     outline-color: Highlight;
   }
 
   .cp-menu [role^="menuitem"]:focus :is(kbd, small, .cp-icon),
-  :is(.cp-listbox, .cp-palette) [role="option"][aria-selected="true"] :is(kbd, small, .cp-icon),
-  .cp-select-panel [role="option"][data-cp-active] :is(kbd, small, .cp-icon) {
+  :is(.cp-listbox, .cp-select-panel, .cp-palette)
+    [role="option"][data-cp-active]
+    :is(kbd, small, .cp-icon) {
     color: inherit;
   }
 
@@ -14167,7 +14169,6 @@ button.cp-figure[aria-expanded="true"]::after {
   inset: auto;
   max-inline-size: 18rem;
   margin: 0 0 var(--cp-space-2);
-  position-anchor: --cp-tip-anchor;
   position-area: block-start;
   position-try-fallbacks: flip-block;
   overflow-wrap: anywhere;

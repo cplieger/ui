@@ -22,7 +22,7 @@ import type {
   StateResponse,
   StepUpReturnAccess,
 } from "./client.js";
-import { accountForm, actionButton, heading, line, uid } from "./dom.js";
+import { accountForm, actionButton, heading, line, accountId } from "./dom.js";
 import { screenPart } from "./part.js";
 import { resumed, returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
@@ -276,7 +276,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     const form = accountForm("cp-form");
     const set = h("fieldset", { class: "cp-choices" });
     set.append(h("legend", { class: "cp-label" }, w["settings.mode"](provider)));
-    const name = uid("sso");
+    const name = accountId("sso");
     const radios = MODES.map((mode) => {
       const choice = h("label", { class: "cp-list-row" });
       const input = h("input", { class: "cp-radio" });
@@ -294,7 +294,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     });
     const owns = changes(me);
     const help = line("cp-help", owns ? w["settings.help"] : w["auth_forbidden.not_owner"]);
-    help.id = uid("sso-help");
+    help.id = accountId("sso-help");
     const parts: HTMLElement[] = [set, help];
     set.setAttribute("aria-describedby", help.id);
     const readiness = slot(h("div"), () => radios.find((r) => r.checked));

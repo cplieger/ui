@@ -24,7 +24,7 @@ import type {
 } from "./client.js";
 import { deviceName } from "./device.js";
 import { parseInstant, readInstant } from "./instant.js";
-import { cell, cellStack, heading, notice, table, time, uid } from "./dom.js";
+import { cell, cellStack, heading, notice, table, time, accountId } from "./dom.js";
 import { screenPart, type Part } from "./part.js";
 import {
   endsSession,
@@ -347,7 +347,7 @@ export function drawLog(
   // The filters ------------------------------------------------------------
 
   const kindSelect = h("select", { class: "cp-input" });
-  kindSelect.id = uid("log-kind");
+  kindSelect.id = accountId("log-kind");
   kindSelect.append(new Option(w["log.everyKind"], ""));
   const groups: [string, readonly string[]][] = [
     [w["log.groupOf"]("change"), CHANGE_KINDS],
@@ -376,7 +376,7 @@ export function drawLog(
   filters.append(fieldOf(w["log.filterKind"], kindSelect));
 
   const personSelect = h("select", { class: "cp-input" });
-  personSelect.id = uid("log-person");
+  personSelect.id = accountId("log-person");
   personSelect.addEventListener(
     "change",
     () => {
@@ -391,7 +391,7 @@ export function drawLog(
   const order = h("div", { class: "cp-segmented" });
   order.setAttribute("role", "radiogroup");
   order.setAttribute("aria-label", w["log.order"]);
-  const orderName = uid("log-order");
+  const orderName = accountId("log-order");
   const radios = (["newest", "oldest"] as const).map((value) => {
     const radio = h("input");
     radio.type = "radio";

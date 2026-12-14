@@ -47,7 +47,7 @@ import {
   stateMark,
   table,
   time,
-  uid,
+  accountId,
 } from "./dom.js";
 import { drawKeys, type KeysSection } from "./keys.js";
 import { screenPart } from "./part.js";
@@ -1019,7 +1019,7 @@ export function mountUsers<C extends UsersClient>(
       roleField.append(help);
     }
     const [enabled, box] = choice(w["users.canSignIn"], u.enabled);
-    box.id = uid("user-enabled");
+    box.id = accountId("user-enabled");
     // Outside the label, whose flex row holds only the box and its words.
     const boxError = h("span", { class: "cp-field-error" });
     boxError.id = `${box.id}-error`;
@@ -1285,7 +1285,7 @@ export function mountUsers<C extends UsersClient>(
     chosen: string,
   ): [HTMLElement, HTMLSelectElement] {
     const select = h("select", { class: "cp-input" });
-    select.id = uid(`user-${name}`);
+    select.id = accountId(`user-${name}`);
     select.name = name;
     for (const [value, words] of choices) {
       select.append(new Option(words, value, false, value === chosen));
