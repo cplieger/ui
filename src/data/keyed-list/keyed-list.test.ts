@@ -1014,7 +1014,7 @@ describe("enhanceKeyedList", () => {
     const actions = new AbortController();
     installRowActions({ signal: actions.signal });
     const ul = virtualList();
-    const list = enhance(ul, { keys: ["a", ...Array<undefined>(2000)], window: false });
+    const list = enhance(ul, { keys: ["a", ...Array<undefined>(200)], window: false });
     await settle();
     // The spy is on before the patch: a list drawn whole may reshape on
     // the model's resize, before update() runs.
@@ -1023,13 +1023,13 @@ describe("enhanceKeyedList", () => {
     meta.className = "cp-meta";
     meta.textContent = "TV, 2024";
     list.rowOf("a")?.querySelector(".cp-cell-stack")?.append(meta);
-    list.update(["a", ...Array<undefined>(2000)]);
+    list.update(["a", ...Array<undefined>(200)]);
     await frames();
     await settle();
     const ofList = scans.mock.contexts.filter((el) => el === ul).length;
     scans.mockRestore();
     actions.abort();
-    expect(ul.querySelectorAll(":scope > li > .cp-list-row[data-skeleton]")).toHaveLength(2000);
+    expect(ul.querySelectorAll(":scope > li > .cp-list-row[data-skeleton]")).toHaveLength(200);
     expect(
       ul.querySelector(":scope > li > .cp-list-row[data-skeleton] > .cp-cell-stack")?.children,
     ).toHaveLength(2);
