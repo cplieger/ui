@@ -25,11 +25,16 @@ if (split != null && side !== null && handle != null) {
       split.style.setProperty("--g-split-side", `${String(px)}px`);
     }
   };
+  // The handle's negative margins leave it a line's width of the row.
+  const share = (): number => {
+    const box = getComputedStyle(handle);
+    return handle.offsetWidth + parseFloat(box.marginLeft) + parseFloat(box.marginRight);
+  };
   const splitter = enhanceSplitter(handle, {
     orientation: "vertical",
     primary: "before",
     size: () => side.getBoundingClientRect().width,
-    limits: () => ({ min: MIN, max: Math.max(MIN, split.clientWidth - handle.offsetWidth - MIN) }),
+    limits: () => ({ min: MIN, max: Math.max(MIN, split.clientWidth - share() - MIN) }),
     onMove: width,
     onCommit: width,
     onReset: () => {
