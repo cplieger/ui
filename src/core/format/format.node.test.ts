@@ -168,7 +168,9 @@ describe.each([
 });
 
 // Each zone skipped `now`'s midnight, so its date starts at `now`; `turn` is
-// the next date's midnight, and `at` lies over 23.5 hours after it.
+// the next date's midnight, and `at` is later that date, 23 h 29 min 59.5 s
+// after `turn` in Lord Howe and 23 h 45 min in the others: both count 23.5 h
+// or more in whole seconds, so 24 hours.
 describe.each([
   // Lord Howe went from +10:00 to +10:30 at 00:00 on 1 March 1981.
   [
@@ -205,6 +207,6 @@ describe.each([
     expect(long(now)).toBe("in 1\u00A0day");
     expect(relativeChange(at, now)).toBe(turn);
     expect(long(turn - 1)).toBe("in 1\u00A0day");
-    expect(long(turn)).toMatch(/^in \d+\u00A0hours$/u);
+    expect(long(turn)).toBe("in 24\u00A0hours");
   });
 });
