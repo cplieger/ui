@@ -8,6 +8,7 @@
  */
 
 import { shared } from "../lifetime/lifetime.js";
+import { SLOP } from "./slop.js";
 
 export interface PressOptions {
   /** Ends this call's hold on the listeners. Default: none, held for the
@@ -32,9 +33,6 @@ const POINTER = `${ENTER}, label:has(${TOGGLE}), [role="option"]:not([aria-disab
 /** Android shows a touch press after this long (ViewConfiguration.TAP_TIMEOUT),
  *  so a scroll that starts on a control cancels before anything shows. */
 const TOUCH_DELAY = 100;
-/** A touch that travels further than this is a scroll or a drag
- *  (ViewConfiguration.TOUCH_SLOP is 8dp). */
-const SLOP = 8;
 /** Blink holds `:active` this long after a tap (kMinimumActiveInterval in
  *  event_handler.cc), so a quick tap still shows its whole press. */
 const MIN_HOLD = 150;

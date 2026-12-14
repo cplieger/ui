@@ -601,9 +601,9 @@ The tier follows the primary pointer or the tier the app states, and no input is
 
 ### 2.5.7 Dragging movements
 
-Level AA. Adopted. Met by ui. [Understanding 2.5.7](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)
+Level AA. Adopted. Met by ui and the app. [Understanding 2.5.7](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)
 
-Every drag has a single-pointer alternative: reorder's Move up and Move down, a range's track press and its stepper, a drop zone's file button.
+Every drag ui runs has a single-pointer alternative: reorder's Move up and Move down, a range's track press and its stepper, a drop zone's file button. A splitter's drag is the app's to pair: it gives a way to size the panes with one press, such as a pane toggle or a menu of sizes, as [splitter](layout/splitter.md#what-the-app-writes) says.
 
 - Manual: the choice cards, the picker and file cards, the list cards.
 

@@ -73,6 +73,7 @@ const PURE = [
   "/skeleton",
   "/sparkle",
   "/sparkline",
+  "/splitter",
   "/state-history",
   "/stepper",
   "/table",

@@ -108,6 +108,15 @@
         <div class="g-resizable"><div class="cp-side-main" style="--cp-side-width: 9rem"><span class="f-box">Side</span><span class="f-box f-mid">Main</span></div></div>
         <footer>A side column beside the rest, stacking above it once the rest would be narrower than half the box, with no media or container query: a poster beside its facts, a form's help beside it.</footer>
       </div>
+      <div class="card g-wide" id="splitter" data-new>
+        <h2>Splitter</h2>
+        <div class="g-split" data-splitter-demo>
+          <span class="f-box" id="splitter-side">Side</span>
+          <div class="cp-splitter" role="separator" aria-label="Side" aria-controls="splitter-side"></div>
+          <span class="f-box f-mid">Main</span>
+        </div>
+        <footer><code>.cp-splitter</code> with <code>enhanceSplitter</code>: drag the line, or focus it and press Left, Right, Home or End. Drag the side more than 48px under its 96px minimum and let go to close it, the side dimmed while a release would close it, and press Enter to bring it back. A double-click puts its 10rem back. The app sizes the panes and stores the size; ui reports it.</footer>
+      </div>
       <div class="card">
         <h2>Auto grid</h2>
         <div class="g-resizable"><div class="cp-grid" style="--cp-grid-min: 7rem"><span class="f-box">Card</span><span class="f-box">Card</span><span class="f-box">Card</span><span class="f-box">Card</span><span class="f-box">Card</span><span class="f-box">Card</span></div></div>
