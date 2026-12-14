@@ -20,7 +20,7 @@ type SizeScale = NonNullable<ChartSpec["r"]>;
 
 interface Series {
   readonly name: string;
-  readonly slot?: number;
+  readonly slot: number;
   readonly y: Values;
 }
 
@@ -82,7 +82,7 @@ export interface BarInput {
   readonly format?: Format;
   readonly series: readonly {
     readonly name: string;
-    readonly slot?: number;
+    readonly slot: number;
     readonly below?: number;
     readonly x: Values;
   }[];
@@ -92,7 +92,7 @@ export interface PointInput {
   readonly mark: "point";
   readonly y: readonly string[];
   readonly link?: "range" | "arrow";
-  readonly series: readonly { readonly name: string; readonly slot?: number; readonly x: Values }[];
+  readonly series: readonly { readonly name: string; readonly slot: number; readonly x: Values }[];
 }
 
 interface SlopeInput {
@@ -106,7 +106,7 @@ export interface ScatterInput {
   readonly unit?: Unit;
   readonly series: readonly {
     readonly name: string;
-    readonly slot?: number;
+    readonly slot: number;
     readonly names: readonly string[];
     readonly x: Values;
     readonly y: Values;
@@ -133,7 +133,7 @@ export interface BoxInput {
   readonly whiskers?: string;
   readonly series: readonly {
     readonly name: string;
-    readonly slot?: number;
+    readonly slot: number;
     readonly low: Values;
     readonly q1: Values;
     readonly median: Values;
@@ -150,7 +150,7 @@ export interface PieInput {
   readonly format?: Format;
   readonly slices: readonly {
     readonly name: string;
-    readonly slot?: number;
+    readonly slot: number;
     readonly value: number | null;
   }[];
 }
@@ -170,7 +170,7 @@ export interface TreeInput {
     | readonly TreePart[]
     | readonly {
         readonly name: string;
-        readonly slot?: number;
+        readonly slot: number;
         readonly children: readonly TreePart[];
       }[];
 }

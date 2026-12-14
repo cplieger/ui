@@ -1646,7 +1646,7 @@ describe("a pie", () => {
   it("fills one path per slice above 0 in its slot, with no axis, gridline or tick", () => {
     const d = draw(land(), 600);
     const paths = series(d, "pie");
-    expect(paths.map((p) => p.getAttribute("data-series"))).toEqual(["1", "5", "4", "6"]);
+    expect(paths.map((p) => p.getAttribute("data-series"))).toEqual(["1", "5", "3", "6"]);
     const forest = paths[1] as Element;
     expect(getComputedStyle(forest).fill).toBe(token(forest, "var(--cp-series-5)"));
     for (const part of ["grid", "zero", "rows"]) {

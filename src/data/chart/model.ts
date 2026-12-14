@@ -619,7 +619,7 @@ const gaps = (y: readonly (number | null)[], log: boolean): (number | null)[] =>
   Array.from(y, (v) => (v === null || Number.isNaN(v) || (log && v <= 0) ? null : v));
 
 function series(list: RectInput["series"], log = false): SeriesModel[] {
-  return list.map((s, i) => ({ name: s.name, slot: s.slot ?? i + 1, y: gaps(s.y, log) }));
+  return list.map((s) => ({ name: s.name, slot: s.slot, y: gaps(s.y, log) }));
 }
 
 // The index of the first of `xs` at or after each reset instant, past the
@@ -663,18 +663,15 @@ function areaSeries(list: RectInput["series"], length: number) {
 }
 
 const barSeries = (list: BarInput["series"]): BarSeriesModel[] =>
-  list.map((s, i) => {
-    const slot = s.slot ?? i + 1;
-    return { name: s.name, slot, below: s.below ?? slot, x: gaps(s.x, false) };
-  });
+  list.map((s) => ({ name: s.name, slot: s.slot, below: s.below ?? s.slot, x: gaps(s.x, false) }));
 
 const pointSeries = (list: PointInput["series"]): PointSeriesModel[] =>
-  list.map((s, i) => ({ name: s.name, slot: s.slot ?? i + 1, x: gaps(s.x, false) }));
+  list.map((s) => ({ name: s.name, slot: s.slot, x: gaps(s.x, false) }));
 
 const boxSeries = (list: BoxInput["series"]): BoxSeriesModel[] =>
-  list.map((s, i) => ({
+  list.map((s) => ({
     name: s.name,
-    slot: s.slot ?? i + 1,
+    slot: s.slot,
     // The check holds a category's five all or none, so its low tells.
     boxes: Array.from(s.low, (low, r) =>
       low === null || Number.isNaN(low)
@@ -698,9 +695,9 @@ function scatterModel(
   y: Continuous,
   size: Size | undefined,
 ): ScatterModel {
-  const series = mark.series.map((s, i) => ({
+  const series = mark.series.map((s) => ({
     name: s.name,
-    slot: s.slot ?? i + 1,
+    slot: s.slot,
     names: s.names,
     x: gaps(s.x, false),
     y: gaps(s.y, false),
@@ -723,9 +720,9 @@ function scatterModel(
 }
 
 function pieModel(mark: PieInput): PieModel {
-  const slices = mark.slices.map((s, i) => ({
+  const slices = mark.slices.map((s) => ({
     name: s.name,
-    slot: s.slot ?? i + 1,
+    slot: s.slot,
     value: s.value === null || Number.isNaN(s.value) ? null : s.value,
   }));
   const total = slices.reduce((n, s) => n + (s.value ?? 0), 0);
@@ -762,7 +759,7 @@ function treeModel(mark: TreeInput): TreeModel {
       });
       return;
     }
-    const slot = node.slot ?? g + 1;
+    const { slot } = node;
     const first = parts.length;
     let value = 0;
     for (const p of node.children) {

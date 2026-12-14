@@ -101,7 +101,7 @@ describe("keys", () => {
     });
     const [first] = plot.marks;
     expect(first?.mark === "line" ? first.series : undefined).toEqual([
-      { name: "a", y: [1, 2] },
+      { name: "a", slot: 2, y: [1, 2] },
       { name: "Bee", slot: 4, y: [3, 4] },
     ]);
   });

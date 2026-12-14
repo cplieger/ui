@@ -58,13 +58,15 @@ interface Scale {
 }
 
 /** The page's words and colour for one of the frame's keys. An entry for a
- *  key the frame does not hold is ignored, since a live frame's keys come
- *  and go. */
+ *  key the frame does not hold draws nothing and keeps its slot, since a
+ *  live frame's keys come and go. */
 interface Key {
   readonly key: string;
   /** Default the key itself. */
   readonly name?: string;
-  /** Default the series rule, slot i + 1; past the ninth it is required. */
+  /** Default the lowest slot left, in the list's order, once every entry's
+   *  own is taken, whether or not the frame holds the key, so its colour
+   *  stays as the frame's series come and go. */
   readonly slot?: Slot;
 }
 

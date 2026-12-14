@@ -4,6 +4,16 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A series keeps its colour by its key, not its place in the frame
+
+- **Before and now.** A series, a pie's slice or a treemap's group without a `slot` in `mark.keys` took its place in the frame plus 1, so when a live frame gained or lost a series, every series after it changed colour. Now a `slot` an entry names is its key's alone, the entries without one take the lowest slots left in the list's order, whether or not the frame holds their key, and a key no entry lists takes the lowest slot no entry and no series before it holds. A series the rule leaves no slot is a `RangeError` naming it, where it was the tenth series without one. A facet panel of one series still takes its entry's `slot` or 1.
+- **Why.** A category keeps one colour across refreshes, such as a 5xx series that is absent until the first 5xx, so a reader never sees 4xx take 5xx's colour.
+- **Search for.** `mark.keys` or `keys:` in chart specs, in TypeScript and JavaScript, whose entries are not in the frame's series order, list keys the frame may not hold, or name a `slot` only for some keys.
+- **Write instead.** One entry per key the frame may send, in the order their colours should be taken, with a `slot` only where a key must have a given colour.
+- **Left alone.** A chart with no `mark.keys`, or whose entries list the frame's keys in its order, draws as before. Otherwise a series may take another slot, and a series past the ninth slot left is refused.
+- **Apps affected.** None known; no app outside ui draws a chart on its default branch.
+- **Check.** The charts page draws every chart in its earlier colours.
+
 ## `@cplieger/ui/splitter` sizes two panes, in place of an app's own handle
 
 - **Before and now.** ui had no handle between two panes, so an app that let the person size a sidebar or a docked panel wrote its own separator, its drag and its keys. Now `enhanceSplitter(handle, options)` from the new [`@cplieger/ui/splitter`](layout/splitter.md) makes the handle a focusable `role="separator"` with the primary pane's size and range, and `.cp-splitter` draws it. A drag starts after 8px of travel, so a tap commits nothing, and the handle carries `data-cp-dragging` from then until the release or the cancel. A held arrow key commits once, on its release or on blur. The arrows, Home and End move it, Enter closes and restores a pane when `collapse` is set, and a drag past a pane's minimum by `grace` closes it. The app keeps sizing the panes in `onMove` and storing the size in `onCommit`.

@@ -1312,9 +1312,9 @@ describe("the legend row of a pie", () => {
   const shares = [
     [1, "Agriculture", "52%"],
     [5, "Forest", "31%"],
-    [3, "Housing & traffic", "14%"],
-    [4, "Other land", "3.3%"],
-    [5, "Water", "No data"],
+    [2, "Housing & traffic", "14%"],
+    [3, "Other land", "3.3%"],
+    [4, "Water", "No data"],
   ];
 
   it("reads the total with no selection, a chip per slice with its share", () => {
@@ -1368,7 +1368,7 @@ describe("the legend row of a treemap", () => {
   const shares = [
     [1, "Asia", "41%"],
     [6, "Americas", "47%"],
-    [3, "Europe", "12%"],
+    [2, "Europe", "12%"],
   ];
 
   it("reads the total with no selection, a chip per group with its share", () => {

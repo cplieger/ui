@@ -451,7 +451,16 @@ describe("spec errors", () => {
       }),
     ).not.toThrow();
     expect(() =>
-      check({ data: lines(100_000, 10), mark: { mark: "line", keys: [{ key: "j", slot: 1 }] } }),
+      check({
+        data: lines(100_000, 10),
+        mark: {
+          mark: "line",
+          keys: [
+            { key: "i", slot: 1 },
+            { key: "j", slot: 1 },
+          ],
+        },
+      }),
     ).not.toThrow();
   });
 
@@ -2523,8 +2532,8 @@ describe("the pie mark", () => {
     expect(m.slices).toEqual([
       { name: "Agriculture", slot: 1, value: 182_637 },
       { name: "Forest", slot: 5, value: 106_000 },
-      { name: "Water", slot: 3, value: null },
-      { name: "Other", slot: 4, value: null },
+      { name: "Water", slot: 2, value: null },
+      { name: "Other", slot: 3, value: null },
     ]);
     expect(m.total).toBe(288_637);
     expect(m.hole).toBe(false);
@@ -2666,7 +2675,7 @@ describe("the tree mark", () => {
     expect(m.groups).toEqual([
       { name: "Asia", slot: 1, value: 22e12, first: 0, count: 3 },
       { name: "Europe", slot: 7, value: 4.5e12, first: 3, count: 2 },
-      { name: "Americas", slot: 3, value: 27.4e12, first: 5, count: 1 },
+      { name: "Americas", slot: 2, value: 27.4e12, first: 5, count: 1 },
     ]);
     expect(m.parts).toEqual([
       { name: "China", slot: 1, value: 17.8e12, group: 0 },
@@ -2674,7 +2683,7 @@ describe("the tree mark", () => {
       { name: "Other", slot: 1, value: null, group: 0 },
       { name: "Germany", slot: 7, value: 4.5e12, group: 1 },
       { name: "Other", slot: 7, value: null, group: 1 },
-      { name: "United States", slot: 3, value: 27.4e12, group: 2 },
+      { name: "United States", slot: 2, value: 27.4e12, group: 2 },
     ]);
     expect(m.total).toBe(53.9e12);
     expect(model.kind).toBe("treemap");
@@ -2819,10 +2828,10 @@ describe("the tree mark", () => {
       ],
       [
         regions(
-          {},
+          { keys: [] },
           index(10).map((g) => ({ key: `G${String(g)}`, children: [{ key: "a", value: 1 }] })),
         ),
-        "data.groups[9] needs a slot in mark.keys, since series past the ninth take none of their own",
+        "data.groups[9] needs a slot in mark.keys, since its entries and the series before it hold all nine",
       ],
     ];
     for (const [bad, message] of cases) {
@@ -2843,5 +2852,170 @@ describe("the tree mark", () => {
     expect(() => build(countries({}, big))).toThrow(
       new RangeError("renderChart: the total of a tree's nodes must lie within ±1e300"),
     );
+  });
+});
+
+describe("a series' slot", () => {
+  type Keys = readonly { readonly key: string; readonly slot?: number }[];
+
+  // The slots of the data mark's series, a pie's slices or a tree's groups,
+  // in the frame's order.
+  const slotsOf = (spec: unknown): number[] => {
+    const m = build(spec).marks[0];
+    switch (m?.kind) {
+      case "pie":
+        return m.slices.map((s) => s.slot);
+      case "tree":
+        return m.groups.map((g) => g.slot);
+      case "rect":
+      case "line":
+      case "area":
+      case "bar":
+      case "point":
+      case "slope":
+      case "scatter":
+      case "box":
+        return m.series.map((s) => s.slot);
+      default:
+        return [];
+    }
+  };
+
+  // A line over two samples, a series per key in `order`.
+  const live = (order: readonly string[], keys: Keys) => ({
+    data: seriesFrame([0, 1], [], {
+      series: order.map((key) => ({ key, values: [1, 2] })),
+    }),
+    mark: { mark: "line", keys },
+  });
+
+  const STATUS: Keys = [{ key: "2xx" }, { key: "4xx" }, { key: "5xx" }];
+
+  it("keeps a listed key's slot as the frame's other series come and go", () => {
+    expect(slotsOf(live(["2xx", "5xx"], STATUS))).toEqual([1, 3]);
+    expect(slotsOf(live(["5xx"], STATUS))).toEqual([3]);
+    expect(slotsOf(live(["4xx", "5xx", "2xx"], STATUS))).toEqual([2, 3, 1]);
+  });
+
+  it("gives a slot an entry names to its key alone", () => {
+    expect(slotsOf(live(["a", "b", "c"], [{ key: "a", slot: 2 }]))).toEqual([2, 1, 3]);
+    expect(slotsOf(live(["b", "a"], [{ key: "a" }, { key: "b", slot: 1 }]))).toEqual([1, 2]);
+  });
+
+  it("gives a series mark.keys does not list the lowest slot no entry and no earlier series holds", () => {
+    expect(slotsOf(live(["z", "x", "w"], [{ key: "x" }, { key: "y" }]))).toEqual([3, 1, 4]);
+  });
+
+  it("follows the rule on every mark whose series take slots, a pie's slices and a tree's groups", () => {
+    const keys: Keys = [{ key: "b" }];
+    const two: [string, unknown][] = [
+      ["rect", rect([[1], [2]], {}, { keys })],
+      ["area", area([[1], [2]], {}, { keys })],
+      ["bar", { data: categories(["c0"], [[1], [2]]), mark: { mark: "bar", keys } }],
+      ["point", { data: categories(["c0"], [[1], [2]]), mark: { mark: "point", keys } }],
+      [
+        "slope",
+        {
+          data: categories(
+            ["2013", "2023"],
+            [
+              [1, 2],
+              [3, 4],
+            ],
+          ),
+          mark: { mark: "slope", keys },
+        },
+      ],
+      [
+        "scatter",
+        {
+          data: points([
+            { key: "a", names: ["d0"], x: [1], y: [2] },
+            { key: "b", names: ["d1"], x: [3], y: [4] },
+          ]),
+          mark: { mark: "scatter", keys },
+          x: { label: "x" },
+          y: { label: "y" },
+        },
+      ],
+      [
+        "box",
+        {
+          data: boxes(
+            ["c0"],
+            ["a", "b"].map((key) => ({
+              key,
+              low: [1],
+              q1: [2],
+              median: [3],
+              q3: [4],
+              high: [5],
+            })),
+          ),
+          mark: { mark: "box", keys },
+        },
+      ],
+      ["pie", { data: categories(["a", "b"], [[1, 2]]), mark: { mark: "pie", keys } }],
+      [
+        "tree",
+        {
+          data: tree({
+            groups: ["a", "b"].map((key) => ({ key, children: [{ key: "p", value: 1 }] })),
+          }),
+          mark: { mark: "tree", keys },
+        },
+      ],
+    ];
+    for (const [mark, spec] of two) {
+      expect(slotsOf(spec), mark).toEqual([2, 1]);
+    }
+  });
+
+  it("refuses a series that needs a slot when the entries and the series before it hold all nine", () => {
+    const nine = index(9).map((k) => ({ key: `k${String(k)}`, slot: k + 1 }));
+    expect(() => build(live(["k0", "extra"], nine))).toThrow(
+      new RangeError(
+        "renderChart: data.series[1] needs a slot in mark.keys, since its entries and the series before it hold all nine",
+      ),
+    );
+    const listed = index(9).map((k) => ({ key: `k${String(k)}` }));
+    expect(() => build(live(["extra"], listed))).toThrow(
+      new RangeError(
+        "renderChart: data.series[0] needs a slot in mark.keys, since its entries and the series before it hold all nine",
+      ),
+    );
+    // A tenth entry with no slot is refused only once its series is drawn.
+    const ten = [...listed, { key: "late" }];
+    expect(slotsOf(live(["k8"], ten))).toEqual([9]);
+    expect(() => build(live(["late"], ten))).toThrow(
+      new RangeError(
+        "renderChart: data.series[0] needs a slot in mark.keys, since its entries and the series before it hold all nine",
+      ),
+    );
+  });
+
+  it("keys every panel's series alike, and gives per-series panels slot 1 unless an entry names one", () => {
+    const panel = (keys: readonly string[]) =>
+      seriesFrame([0, 1], [], { series: keys.map((key) => ({ key, values: [1, 2] })) });
+    const faceted = (frames: readonly SeriesFrame[], keys: Keys) =>
+      build({
+        mark: { mark: "line", keys },
+        facets: {
+          panels: frames.map((data, k) => ({ key: `p${String(k)}`, name: `P${String(k)}`, data })),
+        },
+      }).facets?.panels.map((p) =>
+        p.model.primary?.kind === "line" ? p.model.primary.series.map((s) => s.slot) : [],
+      );
+    expect(faceted([panel(["a", "b"]), panel(["a", "b"])], [{ key: "b" }])).toEqual([
+      [2, 1],
+      [2, 1],
+    ]);
+    const twelve = index(12).map((k) => `s${String(k)}`);
+    expect(
+      faceted(
+        twelve.map((key) => panel([key])),
+        twelve.map((key) => (key === "s3" ? { key, slot: 4 } : { key })),
+      ),
+    ).toEqual(twelve.map((key) => [key === "s3" ? 4 : 1]));
   });
 });
