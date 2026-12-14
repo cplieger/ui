@@ -23,7 +23,7 @@ The handle sits between the two panes, a `role="separator"` so the page reads it
 - the line in `--cp-border-strong` under a hovering mouse, in `--cp-accent` while dragged, and in `CanvasText`, then `Highlight` while dragged, in forced colours;
 - the focus ring every control takes.
 
-A host that draws its own handle leaves the class off.
+A host that draws its own handle leaves the class off, and gives the handle `touch-action: none`, or a touch drag pans the page and cancels.
 
 ## Script
 

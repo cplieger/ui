@@ -17,7 +17,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
   - `onDragStart` and `onDragEnd` that set a class to hold a transition still or block selection become a rule on `[data-cp-dragging]`, such as `.app:has(> .cp-splitter[data-cp-dragging]) .panel { transition: none; }`.
   - A call that rewrote the aria values, such as `syncAria(size)`, is `refresh()`, which reads `size()` itself.
   - A grace past a pane's minimum that closed it on release is `collapse: { grace, onCollapse }`, where `onCollapse(pane)` closes the pane and returns `true`, or returns `false` to refuse. A pane it dims while a release would close it reads `[data-cp-collapsing="primary"]` or `"secondary"` on the handle.
-  - A handle the app draws itself leaves `.cp-splitter` off; one drawn by ui takes it, in place of the app's own cursor, hit area and line.
+  - A handle the app draws itself leaves `.cp-splitter` off and keeps `touch-action: none` on the handle, or a touch drag pans the page and cancels; one drawn by ui takes it, in place of the app's own cursor, hit area and line.
 - **Left alone.** An app's own handle keeps working as it did and keeps its own rules.
 - **Apps affected.** marotte: the Shell panel's top edge and the sidebar's edge each move to `enhanceSplitter`. web-terminal-ui: its split handle keeps creating its element and painting its faces, and calls `enhanceSplitter` with `primary: "before"`, its limits from its minimum pane width, `collapse` with its grace and its close, and `valueText` saying the share in percent, once it depends on `@cplieger/ui`.
 - **Check.** On the layouts page's Splitter card, a tap on the line moves nothing, a drag sizes the side, and Enter closes it and brings it back.
