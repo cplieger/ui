@@ -4,7 +4,7 @@ import tseslint from "typescript-eslint";
 import baseConfig from "./eslint.config.base.mjs";
 
 const DOM_CLASS =
-  "/^(Node|Element|Document|DocumentFragment|ShadowRoot|Text|CharacterData|(HTML|SVG|MathML)\\w*Element|\\w*Event|(CSS)?Animation|(Abstract|Static)?Range|Selection|(VTT|TextTrack)Cue|Window)$/";
+  "/^(Node|Element|Document|DocumentFragment|DocumentType|ShadowRoot|Attr|Text|CDATASection|Comment|ProcessingInstruction|CharacterData|EventTarget|(HTML|SVG|MathML)\\w*Element|\\w*Event|(CSS)?Animation|CSSTransition|KeyframeEffect|(Abstract|Static)?Range|Selection|(VTT|TextTrack)Cue|TextTrack|MediaStream|NodeList|HTMLCollection|DOMRect(ReadOnly)?|File|Blob|Window)$/";
 const REALM = "Use the check in src/core/realm/realm.ts, which holds in a frame's realm too.";
 
 export default [

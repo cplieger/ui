@@ -39,7 +39,8 @@ export function isTag<K extends keyof HTMLElementTagNameMap>(
   return isHTML(x) && (tags as readonly string[]).includes(x.localName);
 }
 
-// Each class's own member, which no ancestor class has.
+// Each tests a member no ancestor class has, so it holds only for an event
+// whose type no sibling class fires: InputEvent has dataTransfer, StorageEvent key.
 export const isPointerEvent = (e: Event): e is PointerEvent => "pointerType" in e;
 export const isKeyboardEvent = (e: Event): e is KeyboardEvent => "key" in e;
 export const isInputEvent = (e: Event): e is InputEvent => "inputType" in e;
