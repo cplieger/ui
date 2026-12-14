@@ -464,7 +464,6 @@ function seriesWords(c: MarkCopy, keys: readonly string[], at: string, alone: bo
         `${at}[${String(i)}] needs a slot in mark.keys, since its entries and the series before it hold all nine`,
         RangeError,
       );
-    held.set(key, slot);
     return { name: nameFor(c, key), slot };
   });
 }
