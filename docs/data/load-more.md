@@ -2,7 +2,7 @@
 
 `@cplieger/ui/load-more`
 
-The next page of a list, one press at a time. A button in the list's foot, such as "Show older", adds the page after the last row. A page only ever goes in at the list's end: a newest-first list, such as a conversation's messages, takes its older ones at its foot like every other list. A press turns the button busy, puts the page in, moves focus to the first item it added and says how many came. The button then takes the page's words, or goes with its part once no page is left. A page that fails is said, and the button reads Retry. The app fetches each page and renders its items itself. One module serves jobs, conversations, an activity log and a conversation's older messages.
+The next page of a list, one press at a time. A button in the list's foot, such as "Show older", adds the page after the last row. A page only ever goes in at the list's end: a newest-first list, such as a conversation's messages, takes its older ones at its foot like every other list. A press turns the button busy, puts the page in, moves focus to the first item it added and says how many came. The button then takes the page's words, or goes with its part once no page is left. A page that fails is said, and the button reads Retry. The app fetches each page and renders its items itself. One module serves jobs, conversations, an activity log and a conversation's older messages. The [lists guide](../guide/lists.md) says when to use it.
 
 ```html
 <ul class="cp-list" role="list" aria-label="Conversations">

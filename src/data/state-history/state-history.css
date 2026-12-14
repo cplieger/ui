@@ -1,8 +1,8 @@
 /* A state history, which @cplieger/ui/state-history builds: the strip of
  * observations as an <svg> of one <rect> per observation in its data-tone,
- * the legend (data-part="legend") of each state's word after its swatch,
- * and the same observations as a table in a flush .cp-panel
- * (data-part="table"), which the Table view toggle shows in their place. */
+ * a .cp-legend of a chip per state, and the same observations as a table
+ * in a flush .cp-panel (data-part="table"), which the Table view toggle
+ * shows in their place. */
 .cp-state-history {
   display: grid;
   gap: var(--cp-space-2);
@@ -22,37 +22,13 @@
   --cp-tone-9: var(--cp-neutral-6);
 }
 
-.cp-state-history > [data-part="legend"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cp-space-1) var(--cp-space-4);
-  color: var(--cp-ink-muted);
-  font-size: var(--cp-text-xs);
-}
-
-.cp-state-history > [data-part="legend"] > [data-tone] {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cp-space-1);
-}
-
-.cp-state-history > [data-part="legend"] > [data-tone]::before {
-  content: "";
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
-  border-radius: 50%;
-  background: var(--cp-tone-9);
-}
-
-/* The UA's [hidden] rule misses an <svg>, and the legend's flex outranks it;
- * this rule matches the legend's specificity, so it stays after it. */
+/* The UA's [hidden] rule misses an <svg>, and the legend's flex outranks it. */
 .cp-state-history > [hidden] {
   display: none;
 }
 
 @media (forced-colors: active) {
-  .cp-state-history > svg,
-  .cp-state-history > [data-part="legend"] > [data-tone]::before {
+  .cp-state-history > svg {
     forced-color-adjust: none;
   }
 
@@ -60,9 +36,5 @@
     stroke: CanvasText;
     stroke-width: 1px;
     vector-effect: non-scaling-stroke;
-  }
-
-  .cp-state-history > [data-part="legend"] > [data-tone]::before {
-    border: var(--cp-line-w) solid CanvasText;
   }
 }

@@ -36,7 +36,7 @@ export default [
 
 An attribute's name matches in any case, as HTML lower-cases it. A rule checks the values it can read without running the code: a string or template literal, a conditional's or logical operator's arms, `undefined` and `null`, and a name bound to a `const` of the same module that holds one of these. A template's `${…}` standing as a whole class is read the same way; a token that mixes text and `${…}`, such as `cp-${kind}`, or any other value, such as a spread, a parameter or a call, is left alone. Render such a screen and leave it to `checkDOM`, which reads every class and style the page ends with.
 
-`style.setProperty` and `style.removeProperty` of a custom property ui documents for an app to set pass, such as the `--cp-track-at` a [track](../design-components.md) reads, but never `--cp-icon-image`, a glyph's image coming from its `data-cp-icon`. Reading `.style` passes.
+`style.setProperty` and `style.removeProperty` of a custom property ui documents for an app to set pass, such as the `--cp-qr-size` a [QR code](../media/qr.md) reads, but never `--cp-icon-image`, a glyph's image coming from its `data-cp-icon`. Reading `.style` passes.
 
 An app that imports its own stylesheet from a module, to hold its seeds and logo, names it: `"@cplieger/ui/no-own-sheet": ["error", { styles: ["./app.css"] }]`, the specifier as the import names it, escapes decoded and each computed part written `${…}` around its source, as in `"./themes/${name}.css"`.
 

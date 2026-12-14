@@ -2,7 +2,7 @@
 
 `@cplieger/ui/state-history`
 
-The states of one thing over time, such as a service's last 25 checks, as a strip of one cell per observation in its state's colour. The strip has no axis. Its name sums the states up in words, a legend pairs each colour with its word, and a Table view chip shows the same observations as a table, so colour is never the only channel. [Components](../design-components.md) lists its class.
+The states of one thing over time, such as a service's last 25 checks, as a strip of one cell per observation in its state's colour. The strip has no axis. Its name sums the states up in words, a legend pairs each colour with its word, and a Table view chip shows the same observations as a table, so colour is never the only channel. The [charts guide](../guide/charts.md#outside-a-chart) says when to use it, and the [inventory](../guide/inventory.md#charts-and-figures) lists its class.
 
 ## Script
 
@@ -45,6 +45,6 @@ card.append(strip);
 ## Look
 
 - The strip is the width of its box and 1.75rem tall, its cells a hair apart with rounded corners. A cell takes its tone's solid colour, and a neutral one, such as a check that did not run, takes the line colour.
-- The legend is a wrapping row of small muted words, each after a round swatch of its cells' colour.
+- The legend is the one [`.cp-legend`](../guide/inventory.md#legend): a wrapping row of a chip per state in its tone, each its square swatch of its cells' colour and its word.
 - The table sits in a flush `.cp-panel`, which scrolls a table wider than itself, in the strip's and the legend's place.
 - In forced colours each cell and swatch keeps its colour inside an outline.

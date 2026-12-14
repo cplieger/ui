@@ -1,7 +1,7 @@
 /**
  * focus.ts — where focus goes when an account screen draws a part again:
  * back to the same control, else to the part's heading, never the page,
- * as docs/design-patterns.md asks.
+ * as docs/accessibility.md "2.4.3 Focus order" asks.
  * @module
  */
 

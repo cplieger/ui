@@ -2,7 +2,7 @@
 
 `@cplieger/ui/toggle`
 
-An on and off button such as Pin, Favourite, Notify me or the theme. A press flips `aria-pressed`. While it is on, the button shows its other drawing, in its tone when it has one. A change plays its motion. A toggle that starts on does not play it, nor does one pressed while it is not drawn, as from a toolbar's [More menu](overflow.md).
+An on and off button such as Pin, Favourite, Notify me or the theme. A press flips `aria-pressed`. While it is on, the button shows its other drawing, in its tone when it has one. A change plays its motion. A toggle that starts on does not play it, nor does one pressed while it is not drawn, as from a toolbar's [More menu](overflow.md). The [buttons guide](../guide/buttons.md) says when to use it.
 
 ```html
 <button class="cp-button cp-toggle" data-variant="quiet" data-kind="pin" aria-pressed="false" aria-label="Pin" type="button">

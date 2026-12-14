@@ -577,15 +577,24 @@ describe("markKept", () => {
       const step = document.createElement("li");
       step.dataset["state"] = state;
       step.textContent = name;
+      if (state === "current") {
+        const bar = document.createElement("progress");
+        bar.max = 100;
+        bar.value = 40;
+        step.prepend(bar);
+      }
       steps.append(step);
     }
     row.append(steps);
     markKept(row, { from: today(3, 0), reason: "Sonarr walk partial" });
-    const [done, current, todo] = [...steps.children].map((li) => getComputedStyle(li, "::before"));
+    const [done, , todo] = [...steps.children].map((li) => getComputedStyle(li, "::before"));
     expect(done?.backgroundColor).toBe(colour("--cp-neutral-8", "backgroundColor"));
     expect(todo?.backgroundColor).toBe(colour("--cp-neutral-5", "backgroundColor"));
-    const stops = [...(current?.backgroundImage ?? "").matchAll(/rgb\([^)]+\)|oklch\([^)]+\)/g)];
-    expect(new Set(stops.map((m) => m[0]))).toHaveProperty("size", 1);
+    const bar = getComputedStyle(steps.querySelector("progress") as Element);
+    expect([bar.color, bar.backgroundColor]).toEqual([
+      colour("--cp-neutral-8", "color"),
+      colour("--cp-neutral-8", "backgroundColor"),
+    ]);
     expect(getComputedStyle(steps.children[1] as Element).color).toBe(muted());
   });
 

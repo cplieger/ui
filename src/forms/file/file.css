@@ -42,7 +42,7 @@
 }
 
 .cp-drop > .cp-icon {
-  --cp-icon-size: 1.5rem;
+  --cp-icon-size: var(--cp-icon-lg);
 
   color: var(--cp-accent);
   transition: translate var(--cp-dur-medium) var(--cp-ease-spring);

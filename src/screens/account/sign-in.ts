@@ -1,7 +1,7 @@
 /**
  * sign-in.ts — the sign-in screen: password, passkey and single sign-on, in
  * the gate page's panel, with each answer's words as
- * docs/design-account.md "Sign-in" lists them, the states the single
+ * docs/guide/screens.md "Sign-in" lists them, the states the single
  * sign-on mode gives it, and the steps after a password that needs more
  * (`pending.ts`).
  * @module
@@ -11,8 +11,8 @@ import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
-import { enhanceDisclosure } from "../../navigation/disclosure/disclosure.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { h } from "../../core/tree/tree.js";
 import {
   codeOf,
   generic,
@@ -44,14 +44,13 @@ import { screenPart } from "./part.js";
 import {
   accountForm,
   actionButton,
-  el,
   field,
   heading,
   line,
-  notice,
   passwordField,
-  uid,
+  accountId,
 } from "./dom.js";
+import { notice } from "../../feedback/notice/notice.js";
 import {
   adminLinkForm,
   confirmFirst,
@@ -209,16 +208,16 @@ export function mountSignIn<C extends SignInClient>(
     cleanAddress();
   }
 
-  const stack = el("div", "cp-stack");
+  const stack = h("div", { class: "cp-stack" });
   const title = options.heading === false ? undefined : heading(1, w["signIn.title"]);
   if (title !== undefined) {
     title.tabIndex = -1;
     panel.setAttribute("aria-labelledby", title.id);
     stack.append(title);
   }
-  const body = el("div", "cp-stack");
+  const body = h("div", { class: "cp-stack" });
   const lead = headingOr(title, body);
-  const notices = slot(el("div"), lead);
+  const notices = slot(h("div"), lead);
   notices.root.dataset["part"] = "notice";
   stack.append(notices.root, body);
   panel.replaceChildren(stack);
@@ -492,7 +491,7 @@ export function mountSignIn<C extends SignInClient>(
     const form = methods.password ? passwordForm(methods.temporary, !ssoOnly) : undefined;
     if (ssoOnly) {
       nodes.push(ssoLink(true, w["sso.only"](provider)));
-      const local = el("div", "cp-stack");
+      const local = h("div", { class: "cp-stack" });
       local.append(line("cp-help", w["sso.ownerLine"]));
       if (form !== undefined) {
         local.append(form.form);
@@ -501,9 +500,8 @@ export function mountSignIn<C extends SignInClient>(
         local.append(passkeyButton(false));
       }
       if (form !== undefined || methods.passkey) {
-        const details = el("details");
-        details.append(el("summary", undefined, w["sso.ownerSignIn"]), local);
-        enhanceDisclosure(details, life);
+        const details = h("details");
+        details.append(h("summary", {}, w["sso.ownerSignIn"]), local);
         nodes.push(details);
       }
     } else {
@@ -513,11 +511,11 @@ export function mountSignIn<C extends SignInClient>(
         }
         nodes.push(form.form);
         if (others > 0) {
-          nodes.push(el("hr"));
+          nodes.push(h("hr"));
         }
       }
       if (others > 0) {
-        const list = el("div", "cp-stack");
+        const list = h("div", { class: "cp-stack" });
         if (methods.passkey) {
           list.append(passkeyButton(alone));
         }
@@ -538,7 +536,7 @@ export function mountSignIn<C extends SignInClient>(
       offered.push("oidc");
     }
     if (methods.register) {
-      const a = el("a", undefined, w["signIn.register"]);
+      const a = h("a", {}, w["signIn.register"]);
       a.href = options.registerPath ?? "/register";
       nodes.push(line("cp-meta", a));
     }
@@ -646,7 +644,7 @@ export function mountSignIn<C extends SignInClient>(
    *  and its return waits on the pending link for the owner's temporary
    *  password. */
   const recoverPart = (): HTMLElement => {
-    const root = el("div", "cp-stack");
+    const root = h("div", { class: "cp-stack" });
     root.dataset["part"] = "recover";
     const go = actionButton(w["signIn.recover"](provider), { icon: "log-in" });
     holdable.push(go);
@@ -718,10 +716,10 @@ export function mountSignIn<C extends SignInClient>(
     hidden: boolean,
   ): void => {
     const mode = s.sso ?? "alongside";
-    const existing = el("section", "cp-stack");
+    const existing = h("section", { class: "cp-stack" });
     const existingTitle = heading(2, w["link.existing"]);
     existing.setAttribute("aria-labelledby", existingTitle.id);
-    const methods = el("div", "cp-stack");
+    const methods = h("div", { class: "cp-stack" });
     const fresh = pending.fresh || client.oidcStartConfirm === undefined;
     let local: boolean;
     let help = mode === "only" ? w["link.adminLine"] : w["link.existingLine"](provider);
@@ -846,7 +844,7 @@ export function mountSignIn<C extends SignInClient>(
       answer === null
         ? { tone: "danger" as const, text: w["generic.server"] }
         : lapsed(answer, w, provider);
-    const go = el("button", "cp-button", w["link.continue"]);
+    const go = h("button", { class: "cp-button" }, w["link.continue"]);
     go.type = "button";
     go.addEventListener(
       "click",
@@ -925,8 +923,8 @@ export function mountSignIn<C extends SignInClient>(
     set: (on: boolean) => void,
   ): void => {
     const label = root.querySelector("label");
-    const help = el("p", "cp-help");
-    help.id = uid("temporary");
+    const help = h("p", { class: "cp-help" });
+    help.id = accountId("temporary");
     const apply = (on: boolean): void => {
       if (label !== null) {
         label.textContent = on ? w["signIn.temporaryLabel"] : w["signIn.password"];
@@ -949,7 +947,7 @@ export function mountSignIn<C extends SignInClient>(
       return;
     }
     let on = false;
-    const toggle = el("button", "cp-button", w["signIn.temporary"]);
+    const toggle = h("button", { class: "cp-button" }, w["signIn.temporary"]);
     toggle.type = "button";
     toggle.dataset["variant"] = "quiet";
     toggle.dataset["size"] = "sm";
@@ -967,7 +965,7 @@ export function mountSignIn<C extends SignInClient>(
       life,
     );
     // A cluster keeps the small button at its own width under the field.
-    const row = el("div", "cp-cluster");
+    const row = h("div", { class: "cp-cluster" });
     row.append(toggle);
     root.append(row);
   };

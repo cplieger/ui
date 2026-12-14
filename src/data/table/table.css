@@ -79,8 +79,8 @@
 .cp-sort::after {
   content: "";
   flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: var(--cp-icon-sm);
+  block-size: var(--cp-icon-sm);
   background: currentcolor;
   mask: url("../icons/svg/arrow-up.svg") center / contain no-repeat;
   opacity: 0;
@@ -221,7 +221,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 .cp-table tbody tr:has(:focus-visible) .cp-button:not([data-variant], [data-cp-state]) {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   background: var(--cp-surface-raised);
 }
@@ -311,7 +311,7 @@ th[aria-sort="descending"] > .cp-sort::after {
  * and a held list's offer line: one drawing. */
 .cp-batchbar,
 .cp-list-pending {
-  --cp-chart-surface: var(--cp-accent-wash);
+  --cp-surface: var(--cp-accent-wash);
 
   display: flex;
   flex-wrap: wrap;
@@ -396,8 +396,8 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* The detail row takes its content's height, not the table's row height.
- * A table row cannot animate its height, so the cell's one child glides,
- * its padding with it, and holds the space a padded cell would. Its start
+ * A table row cannot glide its height, so the cell's one child does, its
+ * padding with it, and holds the space a padded cell would. Its start
  * lines up with the row's first data column: past the chevron's button
  * (its icon and padding, or the hit area if wider) and that column's
  * cell padding. */
@@ -412,6 +412,60 @@ th[aria-sort="descending"] > .cp-sort::after {
         var(--cp-space-3)
     )
     var(--cp-space-4);
+}
+
+/* A detail row and the batch bar glide their height in and out, held drawn
+ * while they hide. Only a row or bar table.ts marks data-cp-opening glides
+ * in, so one shown at load or moved by a sort is drawn at once. Firefox 159
+ * has no interpolate-size, and would glide only the padding after the
+ * content snapped, so both show and hide at once there, as web.md accepts. */
+@supports (interpolate-size: allow-keywords) {
+  .cp-table tr[data-part="detail"] {
+    transition: display var(--cp-dur-medium) allow-discrete;
+  }
+
+  .cp-table tr[data-part="detail"] > td > *,
+  .cp-batchbar {
+    interpolate-size: allow-keywords;
+    overflow-y: clip;
+    /* Longhands, since WebKit 27.2 starts no transition for padding-block. */
+    transition:
+      block-size var(--cp-dur-medium) var(--cp-ease-out),
+      padding-block-start var(--cp-dur-medium) var(--cp-ease-out),
+      padding-block-end var(--cp-dur-medium) var(--cp-ease-out),
+      opacity var(--cp-dur-medium) var(--cp-ease-out),
+      display var(--cp-dur-medium) allow-discrete;
+  }
+
+  .cp-table tr[data-part="detail"][hidden] > td > *,
+  .cp-batchbar[hidden] {
+    block-size: 0;
+    padding-block: 0;
+  }
+
+  .cp-batchbar[hidden] {
+    opacity: 0;
+  }
+
+  @starting-style {
+    .cp-table tr[data-part="detail"][data-cp-opening] > td > *,
+    .cp-batchbar[data-cp-opening] {
+      block-size: 0;
+      padding-block: 0;
+    }
+
+    .cp-batchbar[data-cp-opening] {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cp-table tr[data-part="detail"],
+    .cp-table tr[data-part="detail"] > td > *,
+    .cp-batchbar {
+      transition: none;
+    }
+  }
 }
 
 @media (forced-colors: active) {
@@ -439,7 +493,7 @@ th[aria-sort="descending"] > .cp-sort::after {
     .cp-table
       tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
       .cp-button:not([data-variant], [data-cp-state]) {
-      --cp-chart-surface: var(--cp-surface-raised);
+      --cp-surface: var(--cp-surface-raised);
 
       background: var(--cp-surface-raised);
     }

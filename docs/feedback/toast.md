@@ -2,7 +2,7 @@
 
 `@cplieger/ui/toast`
 
-Short notices in a stack at the window's inline-end corner. A passing toast leaves after 7 seconds, and a pointer or focus on the stack pauses its time. A danger toast, a toast with an action and a working toast stay until dismissed or updated.
+Short notices in a stack at the window's inline-end corner. A passing toast leaves after 7 seconds, and a pointer or focus on the stack pauses its time. A danger toast, a toast with an action and a working toast stay until dismissed or updated. The [status guide](../guide/status.md) says when to use it.
 
 ```ts
 import { toast } from "@cplieger/ui/toast";
@@ -25,7 +25,7 @@ check.update({ kind: "success", title: "Check finished" });
 
 - `toast()` returns `{ dismiss, update }`. `update` takes the same options and changes the toast in place: a working toast that counts keeps its loader turning, words it leaves unchanged keep a selection in them, and buttons with the same labels stay where they are, so focus on one survives, while their `run` and `keep` take the new values.
 - Focus on a button an update moves along the row stays on the button with its label and occurrence. Focus on a button an update removes or relabels moves to the button in its place, else to Dismiss. An update to a toast that is leaving, dismissed or pushed out does nothing.
-- A press anywhere on a toast but its buttons dismisses it, and a finger can swipe it away. It leaves by sliding out and fading, then its row closes so the toasts above settle.
+- A press anywhere on a toast but its buttons dismisses it, and a finger can swipe it away. It leaves by sliding out and fading, then its row closes so the toasts above settle. Under reduced motion it only fades.
 - Four show at once. The oldest passing one makes room, or the oldest of all when every one stays.
 - The stack is a popover, kept inside the topmost modal dialog while one is open, since the dialog makes the rest of the page inert. It carries its own `.cp` scope, so its glyphs draw on a page that adopted the language in one subtree. It takes the `data-theme` of the `.cp` subtree that holds focus when a toast is raised. With focus on the body, it takes the page's first `.cp` subtree with a `data-theme`.
 - When a toast that holds focus leaves, focus moves to the first button of the toast below it, else of the one above, else back to the control it came from, else to the modal dialog the stack sits in, else to the page's `main`, which takes `tabindex="-1"` if it has none. Each is tried in turn until one takes focus, so a control behind a modal dialog, or gone, is passed by. An action whose `run` moves focus elsewhere keeps it there. A leaving toast is inert while it slides out.

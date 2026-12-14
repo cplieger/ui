@@ -240,15 +240,15 @@ describe("the reference screens", () => {
     const docs = await Promise.all(
       [
         "design.md",
-        "design-components.md",
-        "design-patterns.md",
-        "design-settings.md",
-        "design-account.md",
+        "guide/forms.md",
+        "guide/inventory.md",
+        "guide/layouts.md",
+        "guide/screens.md",
       ].map((f) => readFile(join(ROOT, "docs", f), "utf8")),
     );
     const shown = new Set(
       docs.flatMap((doc) =>
-        [...doc.matchAll(/\]\(images\/(system-[a-z-]+)\.png\)/g)].map((m) => m[1]),
+        [...doc.matchAll(/\]\((?:\.\.\/)?images\/(system-[a-z-]+)\.png\)/g)].map((m) => m[1]),
       ),
     );
     expect([...shown].toSorted()).toEqual(SHOTS.map((s) => s.image).toSorted());

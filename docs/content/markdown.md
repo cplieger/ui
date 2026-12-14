@@ -2,7 +2,7 @@
 
 `@cplieger/ui/markdown`
 
-Markdown that a person did not write, such as an agent's answer or a message body, rendered as the design language's prose. Code blocks are coloured by [highlight](highlight.md) and carry Copy, and wide tables scroll in their own box. No text can produce HTML or script, a navigation to a scheme outside `http:`, `https:` and `mailto:`, or an image fetch the app did not ask for.
+Markdown that a person did not write, such as an agent's answer or a message body, rendered as the design language's prose. Code blocks are coloured by [highlight](highlight.md) and carry Copy, and wide tables scroll in their own box. No text can produce HTML or script, a navigation to a scheme outside `http:`, `https:` and `mailto:`, or an image fetch the app did not ask for. The [text guide](../guide/text.md) says when to use it.
 
 ```html
 <div class="cp-prose" id="answer"></div>

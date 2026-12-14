@@ -1,6 +1,6 @@
-# Account and sign-in
+# Screens
 
-This page covers the screens around the accounts of an app built on `@cplieger/access`, from sign-in to the security log. It builds on [Design patterns](design-patterns.md) and [Design language](design.md). The [account](screens/account.md) module draws every screen here, and its page says how an app mounts each one.
+The screens around the accounts of an app built on `@cplieger/access`, from sign-in to the security log. The [account](../screens/account.md) module draws every screen here, and its page says how an app mounts each one. They build on [Design language](../design.md) and on the [layouts](layouts.md) and [lists](lists.md) guides.
 
 A screen shows a method or a section only when the app mounts its routes and `GET /api/auth/state` or `GET /api/auth/me` turns it on. A method the app leaves out is absent, never a disabled control. "Off in this app" is only for a method the app wires and has turned off.
 
@@ -15,11 +15,11 @@ Sign-in, setup and invites each open a gate page outside the app frame.
 3. One button on the page is primary, the main form's submit or else the only method.
 4. `<title>` is the screen and the app, such as "Sign in · Release tracker". The theme follows the person's choice from `@cplieger/ui/theme`, which needs no account.
 
-A password field holds a quiet Show button inside its end, in a `.cp-input-wrap`, so it keeps the width of the username field above it. The button has `eye` and `eye-off` and an `aria-pressed` that follows the state, which [secret](forms/secret.md)'s `enhanceReveal` keeps. Passwords here run to 15 characters or more, so reading one back saves a retry.
+A password field holds a quiet Show button inside its end, in a `.cp-input-wrap`, so it keeps the width of the username field above it. The button has `eye` and `eye-off` and an `aria-pressed` that follows the state, which [secret](../forms/secret.md)'s `enhanceReveal` keeps. Passwords here run to 15 characters or more, so reading one back saves a retry.
 
-![The sign-in gate page in the light theme: the mark and name over one panel with a session-ended notice, a password form, the passkey and single sign-on buttons and the recovery hint, and a help link under the panel](images/system-sign-in-light.png)
+![The sign-in gate page in the light theme: the mark and name over one panel with a session-ended notice, a password form, the passkey and single sign-on buttons and the recovery hint, and a help link under the panel](../images/system-sign-in-light.png)
 
-![The same page on a phone in the dark theme, the panel the width of the screen and its controls sized for a finger](images/system-sign-in-phone.png)
+![The same page on a phone in the dark theme, the panel the width of the screen and its controls sized for a finger](../images/system-sign-in-phone.png)
 
 ## Sign-in
 
@@ -135,7 +135,7 @@ While `GET /api/auth/state` says `setup_required`, every address opens the setup
 3. Password, with `autocomplete="new-password"` and help naming the app's bounds, `state()`'s `password_length`: "15 to 128 characters. A few unrelated words make a strong one." The page sets no `minlength` or `maxlength`, since those count code units rather than characters. It counts characters of the composed (NFC) form, as access does: a password outside the bounds is marked when the person leaves the field and refused before sending. The server's refusal shows on the field.
 4. The primary "Create account".
 
-After a password setup the app may offer a passkey: "Add a passkey to sign in without typing your password. You can also add one later.", with "Add a passkey" and "Skip". Then the app opens on its own [first run](design-patterns.md#first-run) states. Where the app requires a second factor, the answer is a pending sign-in whose next step is enrolment: the account exists, and the token is spent, only once the person sets one up. The screen continues into the sign-in's own setup step, and its recovery code, in the same panel.
+After a password setup the app may offer a passkey: "Add a passkey to sign in without typing your password. You can also add one later.", with "Add a passkey" and "Skip". Then the app opens on its own [first run](layouts.md#first-run) states. Where the app requires a second factor, the answer is a pending sign-in whose next step is enrolment: the account exists, and the token is spent, only once the person sets one up. The screen continues into the sign-in's own setup step, and its recovery code, in the same panel.
 
 | Answer | Words |
 | --- | --- |
@@ -190,9 +190,9 @@ Single sign-on leaves the page, so `withStepUp` cannot run the action again. The
 
 The header reaches it through the account button, `.cp-account`, a menu button whose menu says who is signed in, links to this page as "Account and security" and ends with "Sign out".
 
-The page says who is signed in and when, "Signed in as mika with a passkey at 09:02 AM.", or "Signed in as mika with Authelia. Sign-in time unknown." when the identity provider stated no sign-in time, followed by "Last confirmed at 09:40 AM." when the session's last step-up is later. The sessions table's "Signed in" cell shows the same "Last confirmed" time under the sign-in. The page then has one section each for the profile, the sign-in methods, the sessions and the API keys, in that order, and the security log for an admin. Inside an app's own settings part the sections are `<h3>` under the part's `<h2>`. Each section saves on its own. The methods, passkeys, sessions and keys are `.cp-table`s, since they compare values down columns. Each table sits in a flush `.cp-panel` that scrolls it sideways on a phone. While the table is wider than the panel, the panel is a region named by the table's heading and ", table", such as "API keys, table", with `tabindex="0"`, so the arrow keys reach every column. A table that fits adds no stop. A panel that holds focus when its table comes to fit, after the window widens, keeps its role, name and stop until focus leaves it, so focus never drops to the page. A redraw while the panel holds focus, such as the read the window's focus starts, puts focus on the new panel at the same scroll. A row with one action shows it as a small button with a short word, "Change…" named "Change password…". A row with more holds them in a ⋯ menu, as [row actions](design-patterns.md#tables) asks.
+The page says who is signed in and when, "Signed in as mika with a passkey at 09:02 AM.", or "Signed in as mika with Authelia. Sign-in time unknown." when the identity provider stated no sign-in time, followed by "Last confirmed at 09:40 AM." when the session's last step-up is later. The sessions table's "Signed in" cell shows the same "Last confirmed" time under the sign-in. The page then has one section each for the profile, the sign-in methods, the sessions and the API keys, in that order, and the security log for an admin. Inside an app's own settings part the sections are `<h3>` under the part's `<h2>`. Each section saves on its own. The methods, passkeys, sessions and keys are `.cp-table`s, since they compare values down columns. Each table sits in a flush `.cp-panel` that scrolls it sideways on a phone. While the table is wider than the panel, the panel is a region named by the table's heading and ", table", such as "API keys, table", with `tabindex="0"`, so the arrow keys reach every column. A table that fits adds no stop. A panel that holds focus when its table comes to fit, after the window widens, keeps its role, name and stop until focus leaves it, so focus never drops to the page. A redraw while the panel holds focus, such as the read the window's focus starts, puts focus on the new panel at the same scroll. A row with one action shows it as a small button with a short word, "Change…" named "Change password…". A row with more holds them in a ⋯ menu, as [row actions](lists.md#tables) asks.
 
-![Account and security in the dark theme: who is signed in, the profile, the sign-in methods with their states, the passkeys with one that may be copied, the sessions, and the API keys with one retiring after a rotation](images/system-security-dark.png)
+![Account and security in the dark theme: who is signed in, the profile, the sign-in methods with their states, the passkeys with one that may be copied, the sessions, and the API keys with one retiring after a rotation](../images/system-security-dark.png)
 
 **Profile.** The username as a fact, and the display name, saved with "Save profile".
 
@@ -237,16 +237,16 @@ A person who may not make keys here sees the app's own line and link in place of
 
 A new API key or secret, a recovery code, an invite link and an authenticator app's key show once, and no list carries them again.
 
-1. Show it in a dialog, never in a toast, in a `.cp-code` with a Copy button, as [copy](forms/copy.md) describes. The `<code>` takes `tabindex="0"`, so the arrow keys reach the end of a long value.
+1. Show it in a dialog, never in a toast, in a `.cp-code` with a Copy button, as [copy](../forms/copy.md) describes. The `<code>` takes `tabindex="0"`, so the arrow keys reach the end of a long value.
 2. Above it, a warning notice: "Copy it now. It will not be shown again."
-3. Hold it with [secret](forms/secret.md)'s `shownOnce`, which clears it when the dialog closes and on `pagehide`. "Done" dismisses it, and until it is copied, Escape and a press outside keep the dialog open.
+3. Hold it with [secret](../forms/secret.md)'s `shownOnce`, which clears it when the dialog closes and on `pagehide`. "Done" dismisses it, and until it is copied, Escape and a press outside keep the dialog open.
    An authenticator app's key, during setup or a pending sign-in's enrolment, leaves the page on `pagehide`: the setup dialog closes, at once or once a finish already sent answers, and a pending enrolment that the back/forward cache brings back begins a new key.
 4. An API key, new or rotated, may carry the app's own line under it, saying where the secret goes.
 5. A recovery code adds "Download", the line "Keep it offline, such as on paper, away from this device." and a checkbox "I saved my recovery code" that enables Continue.
 
 ## Admin
 
-A multi-user app's admin pages use the [table patterns](design-patterns.md#tables):
+A multi-user app's admin pages use the [table patterns](lists.md#tables):
 
 - The users table shows each person with "Owner" and "You" where they apply, the role with "from the identity provider" when it comes from there, how they sign in ("Password, 2 passkeys, Authenticator app, Authelia", "Temporary password until 14 Nov 18:00", "Local sign-in dormant"), and Enabled or Disabled. Its row actions are "Edit…", "Make owner" or "Remove owner", "Unlink single sign-on…" and "Delete…", each where it applies. On the admin's own row only "Remove owner" shows.
 - A temporary password, a second factor's reset and a new single sign-on link are made on the app's admin socket, never on this screen. One line under the table says so, once for the whole list since it holds for every row: to an owner, "To issue a temporary password, reset a second factor or replace a single sign-on link, use the app's admin socket on the server."; to another admin, the same with "ask the owner to reset the account on the server."

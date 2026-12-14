@@ -579,15 +579,39 @@ describe("css/system.css share bar", () => {
     expect(getComputedStyle(empty).backgroundColor).toBe(getComputedStyle(fill).color);
   });
 
-  it("makes a legend link a chip with no underline, and the legend no list", () => {
+  it("spaces and sizes a label's glyph in a legend entry as a chip's own glyph", () => {
+    const el = shareBar(
+      '<tr data-series="1"><th><a href="#best"><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>best</a></th><td><data value="3">3</data></td></tr>',
+    );
+    const entry = el.querySelector(".cp-legend a.cp-filter-chip") as HTMLElement;
+    const words = entry.querySelector("bdi") as HTMLElement;
+    const glyph = words.querySelector(".cp-icon") as HTMLElement;
+    expect(getComputedStyle(words).columnGap).toBe(getComputedStyle(entry).columnGap);
+    expect(getComputedStyle(words).alignItems).toBe("center");
+    const sm = host("", { style: "inline-size: var(--cp-icon-sm)" }).getBoundingClientRect().width;
+    expect(glyph.getBoundingClientRect().width).toBe(sm);
+  });
+
+  it("makes a legend link the link pill and a plain entry a chip, and the legend no list", () => {
     const el = shareBar(
       row("1", "best", 3) +
         '<tr data-series="2"><th>plain</th><td><data value="1">1</data></td></tr>',
     );
-    const chip = el.querySelector(".cp-share-legend a.cp-chip") as HTMLElement;
-    const plain = el.querySelector(".cp-share-legend button.cp-chip") as HTMLElement;
-    expect(getComputedStyle(chip).textDecorationLine).toBe("none");
-    // A plain chip is a button drawn as the link chip is, with no button's box.
+    const link = el.querySelector(".cp-legend a.cp-filter-chip") as HTMLElement;
+    const plain = el.querySelector(".cp-legend button.cp-chip") as HTMLElement;
+    expect(getComputedStyle(link).textDecorationLine).toBe("none");
+    const pill = document.createElement("a");
+    pill.className = "cp-filter-chip";
+    pill.href = "#x";
+    el.append(pill);
+    expect(getComputedStyle(link, "::after").maskImage).toBe(
+      getComputedStyle(pill, "::after").maskImage,
+    );
+    expect(getComputedStyle(link, "::after").maskImage).not.toBe("none");
+    // A plain entry is a button drawn as a chip is, with no button's box.
+    const chip = document.createElement("span");
+    chip.className = "cp-chip";
+    plain.after(chip);
     for (const p of [
       "fontFamily",
       "fontSize",
@@ -601,9 +625,7 @@ describe("css/system.css share bar", () => {
     ] as const) {
       expect(getComputedStyle(plain)[p], p).toBe(getComputedStyle(chip)[p]);
     }
-    expect(getComputedStyle(el.querySelector(".cp-share-legend") as Element).listStyleType).toBe(
-      "none",
-    );
+    expect(getComputedStyle(el.querySelector(".cp-legend") as Element).listStyleType).toBe("none");
   });
 
   it("reads a row's header as a cell of its row, its glyph beside its link's words", () => {
@@ -648,7 +670,7 @@ describe("css/system.css share bar", () => {
   it("hides the bar and the legend in Table view outside a .cp root", () => {
     const el = build(
       '<div class="cp-share"><div hidden><table class="cp-table"><tbody></tbody></table></div>' +
-        '<div class="cp-share-bar"></div><ul class="cp-share-legend"><li>best</li></ul></div>',
+        '<div class="cp-share-bar"></div><ul class="cp-legend cp-cluster"><li>best</li></ul></div>',
     );
     const share = el.querySelector(".cp-share") as Element;
     for (const c of share.children) {
@@ -927,7 +949,7 @@ describe("css/system.css figure", () => {
     expect(getComputedStyle(open, "::after").rotate).toBe("180deg");
     expect(getComputedStyle(open).backgroundColor).toBe(ink("--cp-selected"));
     expect(getComputedStyle(open).borderColor).toBe(ink("--cp-border-strong"));
-    expect(getComputedStyle(shut).backgroundColor).toBe(ink("--cp-surface-raised"));
+    expect(getComputedStyle(shut).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   });
 
   it.skipIf(!emulates)("turns an open figure's chevron at once under reduced motion", async () => {
@@ -964,6 +986,25 @@ describe("css/system.css figure", () => {
     expect(box(fig).width).toBe(320);
   });
 
+  it("sizes an icon by its tier: 1em inline, then 14, 18, 24 and 48px", () => {
+    const line = host("cp", { style: "font-size: 20px" });
+    const sizes = ["inline", "sm", "ui", "lg", "hero"].map((size) => {
+      const icon = document.createElement("span");
+      icon.className = "cp-icon";
+      icon.dataset["cpIcon"] = "check";
+      icon.dataset["cpIconSize"] = size;
+      line.append(icon);
+      return [box(icon).width, box(icon).height];
+    });
+    expect(sizes).toEqual([
+      [20, 20],
+      [14, 14],
+      [18, 18],
+      [24, 24],
+      [48, 48],
+    ]);
+  });
+
   it("leads a card link's label with its glyph, at the label's own height", () => {
     const plain = figure("", "a").querySelector('[data-part="label"]') as HTMLElement;
     const card = figure("", "a");
@@ -972,7 +1013,7 @@ describe("css/system.css figure", () => {
       build('<span class="cp-icon" data-cp-icon="arrow-up"></span>').firstChild as Node,
     );
     const icon = label.querySelector(".cp-icon") as Element;
-    expect([box(icon).width, box(icon).height]).toEqual([16, 16]);
+    expect([box(icon).width, box(icon).height]).toEqual([14, 14]);
     expect(getComputedStyle(icon).backgroundColor).toBe(ink("--cp-ink-muted"));
     const words = document.createRange();
     words.selectNodeContents(label.lastChild as Node);
@@ -1149,14 +1190,82 @@ describe("css/system.css list as a grid of tiles", () => {
   );
 });
 
+describe("css/system.css in-flow surfaces", () => {
+  const paint = (token: string) => {
+    const probe = host("");
+    probe.style.color = `var(${token})`;
+    return getComputedStyle(probe).color;
+  };
+  const PROBE = '<span data-probe style="background: var(--cp-surface)">x</span>';
+  const SURFACES = [
+    ["a panel", `<div class="cp-panel">${PROBE}</div>`],
+    ["a figure", `<div class="cp-figure"><span data-part="label">Seeders</span>${PROBE}</div>`],
+    [
+      "a figure button",
+      `<button class="cp-figure" type="button"><span data-part="label">Seeders</span>${PROBE}</button>`,
+    ],
+    [
+      "an accordion",
+      `<div class="cp-accordion"><details open><summary>Phases</summary>${PROBE}</details></div>`,
+    ],
+    [
+      "a detail pane",
+      `<div class="cp-list-detail"><ul><li>a</li></ul><section class="cp-detail">${PROBE}</section></div>`,
+    ],
+    ["a gate's panel", `<main class="cp-gate"><div class="cp-panel">${PROBE}</div></main>`],
+    [
+      "a table's scroll region",
+      `<div class="cp-table-scroll"><table class="cp-table"><tr><td>${PROBE}</td></tr></table></div>`,
+    ],
+    [
+      "a list's scroll region",
+      `<div class="cp-list-scroll"><ul class="cp-list" data-surface="plain"><li>${PROBE}</li></ul></div>`,
+    ],
+    ["a boxed list", `<ul class="cp-list"><li>${PROBE}</li></ul>`],
+  ] as const;
+  const BOX: Record<string, string> = {
+    "a detail pane": ".cp-detail",
+    "a gate's panel": ".cp-panel",
+    "a table's scroll region": ".cp-table-scroll",
+    "a list's scroll region": ".cp-list-scroll",
+  };
+
+  it.each(
+    (["light", "dark"] as const).flatMap((t) =>
+      (["--cp-surface-page", "--cp-surface-raised"] as const).flatMap((under) =>
+        SURFACES.map(([name, markup]) => [name, t, under, markup] as const),
+      ),
+    ),
+  )(
+    "outlines %s with one line and no fill, on the surface it sits on (%s, %s)",
+    (name, t, under, markup) => {
+      theme(t);
+      const el = build(
+        `<div style="--cp-surface: var(${under}); background: var(${under})">${markup}</div>`,
+      );
+      const box = el.querySelector(BOX[name] ?? "[class]:not([data-probe]) ") as Element;
+      const cs = getComputedStyle(box);
+      expect([cs.borderTopStyle, cs.borderTopWidth, cs.borderTopColor]).toEqual([
+        "solid",
+        "1px",
+        paint("--cp-line"),
+      ]);
+      expect(cs.borderTopLeftRadius).toBe("6px");
+      expect(cs.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+      const probe = el.querySelector("[data-probe]") as Element;
+      expect(getComputedStyle(probe).backgroundColor).toBe(paint(under));
+    },
+  );
+});
+
 describe("css/system.css list surfaces", () => {
   const paint = (token: string) => {
     const probe = host("");
     probe.style.color = `var(${token})`;
     return getComputedStyle(probe).color;
   };
-  // A span that paints whatever --cp-chart-surface its row hands a chart.
-  const SURFACE = '<span data-probe style="background: var(--cp-chart-surface)"></span>';
+  // A span that paints whatever --cp-surface its row hands a chart.
+  const SURFACE = '<span data-probe style="background: var(--cp-surface)"></span>';
   const row = (attrs = "") =>
     `<li><div class="cp-list-row"${attrs}><span class="cp-cell-stack"><span>Frieren</span><small>Checked <a href="#l">4 minutes ago</a></small></span>${SURFACE}</div></li>`;
   const probe = (el: Element) =>
@@ -1167,7 +1276,7 @@ describe("css/system.css list surfaces", () => {
     (t) => {
       theme(t);
       const el = build(
-        `<div style="--cp-chart-surface: var(--cp-surface-sunken); background: var(--cp-surface-sunken)"><ul class="cp-list">${row()}</ul></div>`,
+        `<div style="--cp-surface: var(--cp-surface-sunken); background: var(--cp-surface-sunken)"><ul class="cp-list">${row()}</ul></div>`,
       );
       const list = getComputedStyle(el.querySelector(".cp-list") as Element);
       expect(list.backgroundColor).toBe("rgba(0, 0, 0, 0)");
@@ -1228,19 +1337,16 @@ describe("css/system.css list surfaces", () => {
   );
 
   it.each(["light", "dark"] as const)(
-    "draws a card on a raised surface, such as a detail pane, a step the other way, on the page's fill (%s)",
+    "draws a card on a raised surface, such as an app's own raised region, a step the other way, on the page's fill (%s)",
     (t) => {
       theme(t);
       const el = build(
-        `<div class="cp-list-detail"><ul><li>a</li></ul><section class="cp-detail"><ol class="cp-list" data-surface="card">${row()}${row(" data-own")}</ol></section></div>`,
+        `<section style="--cp-surface: var(--cp-surface-raised); background: var(--cp-surface-raised)"><ol class="cp-list" data-surface="card">${row()}${row(" data-own")}</ol></section>`,
       );
       const [one, own] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
         HTMLElement,
         HTMLElement,
       ];
-      expect(getComputedStyle(el.querySelector(".cp-detail") as Element).backgroundColor).toBe(
-        paint("--cp-surface-raised"),
-      );
       expect(getComputedStyle(one).backgroundColor).toBe(paint("--cp-surface-page"));
       expect(probe(one)).toBe(paint("--cp-surface-page"));
       expect(getComputedStyle(own).backgroundColor).toBe(paint("--cp-accent-wash"));
@@ -1418,7 +1524,7 @@ describe("css/system.css meter", () => {
       for (const surface of ["--cp-surface-page", "--cp-surface-raised"]) {
         const el = meter('<meter max="100" low="80" high="90" value="95"></meter>');
         theme(t);
-        el.style.setProperty("--cp-chart-surface", `var(${surface})`);
+        el.style.setProperty("--cp-surface", `var(${surface})`);
         const ring = token(surface);
         for (const mark of el.querySelectorAll('[data-part="marks"] > span')) {
           const tick = getComputedStyle(mark, "::before");
@@ -1684,6 +1790,48 @@ describe("css/system.css", () => {
       life.abort();
       el.remove();
     }
+  });
+
+  const tipLook = (el: Element): string[] => {
+    const cs = getComputedStyle(el);
+    return [
+      cs.padding,
+      cs.borderRadius,
+      cs.backgroundColor,
+      cs.color,
+      cs.fontSize,
+      cs.borderStyle,
+      cs.transitionDuration.split(", ")[0] ?? "",
+    ];
+  };
+
+  const rangeTip = (): { tip: HTMLElement; life: AbortController } => {
+    const el = build(
+      '<div class="cp-range-row" style="inline-size: 300px"><input class="cp-range" type="range" aria-label="Seeders"></div>',
+    );
+    const life = new AbortController();
+    enhanceRange(el.querySelector("input") as HTMLInputElement, { signal: life.signal });
+    return { tip: el.querySelector(".cp-range-tip") as HTMLElement, life };
+  };
+
+  it("draws a range's tip in a tooltip's look, in both themes", () => {
+    for (const t of ["light", "dark"] as const) {
+      theme(t);
+      const { tip, life } = rangeTip();
+      expect(tipLook(tip), t).toEqual(tipLook(host("cp-tooltip", { popover: "manual" })));
+      life.abort();
+    }
+  });
+
+  it("outlines a range's tip as a tooltip in forced colours", async () => {
+    theme("light");
+    await forceColours();
+    const { tip, life } = rangeTip();
+    const tooltip = getComputedStyle(host("cp-tooltip", { popover: "manual" }));
+    expect(tooltip.borderStyle).toBe("solid");
+    expect(getComputedStyle(tip).borderStyle).toBe(tooltip.borderStyle);
+    expect(getComputedStyle(tip).borderWidth).toBe(tooltip.borderWidth);
+    life.abort();
   });
 
   it("gives a range in a setting row room to drag, and wraps it under the words when narrow", () => {
@@ -2532,8 +2680,8 @@ describe("css/system.css", () => {
   it("ends a palette's action with its keys as muted words, and fills the active action", () => {
     theme("light");
     const el = build(
-      '<div class="cp-palette"><ul role="listbox"><li class="cp-list-row" role="option" aria-selected="true"><span>Go to the library</span><kbd>G L</kbd></li><li class="cp-list-row" role="option" aria-selected="false"><span>Open settings</span><kbd>,</kbd></li>' +
-        '<li class="cp-list-row" role="option" aria-selected="false"><span>Search</span><kbd><kbd>Ctrl</kbd> <kbd>F</kbd></kbd></li></ul></div>',
+      '<div class="cp-palette"><ul role="listbox"><li class="cp-list-row" role="option" data-cp-active><span>Go to the library</span><kbd>G L</kbd></li><li class="cp-list-row" role="option"><span>Open settings</span><kbd>,</kbd></li>' +
+        '<li class="cp-list-row" role="option"><span>Search</span><kbd><kbd>Ctrl</kbd> <kbd>F</kbd></kbd></li></ul></div>',
     );
     const [on, off, combo] = [...el.querySelectorAll("li")];
     expect((combo as Element).querySelectorAll("kbd kbd").length).toBe(2);
@@ -2888,7 +3036,7 @@ describe("css/system.css", () => {
     const el = build(
       '<div class="cp-accordion" style="inline-size: 24rem">' +
         "<details open><summary>Season 1</summary><div>28 episodes</div></details>" +
-        "<details open data-cp-closing><summary>Season 2</summary><div>12 episodes</div></details>" +
+        "<details><summary>Season 2</summary><div>12 episodes</div></details>" +
         "<details><summary>Specials</summary><div>2 specials</div></details></div>",
     );
     const box = el.querySelector(".cp-accordion") as HTMLElement;
@@ -2899,7 +3047,7 @@ describe("css/system.css", () => {
     ];
     const summary = open.querySelector("summary") as HTMLElement;
     const body = open.querySelector("div") as HTMLElement;
-    expect(getComputedStyle(box).backgroundColor).toBe(colourOf("var(--cp-surface-raised)"));
+    expect(getComputedStyle(box).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     expect(getComputedStyle(box).borderTopWidth).toBe("1px");
     expect(getComputedStyle(open).borderTopWidth).toBe("0px");
     expect([closing, shut].map((d) => getComputedStyle(d).borderTopWidth)).toEqual(["1px", "1px"]);
@@ -3005,19 +3153,11 @@ describe("css/system.css", () => {
 
   it("draws a lone details' summary in the accent, its chevron before the words pointing where they run and turning down while open", () => {
     theme("light");
-    const el = build(
-      lone() + lone("open") + lone("open data-cp-closing") + lone("", "rtl") + lone("open", "rtl"),
-    );
+    const el = build(lone() + lone("open") + lone("", "rtl") + lone("open", "rtl"));
     const summaries = [...el.querySelectorAll("summary")] as [HTMLElement, ...HTMLElement[]];
-    expect(summaries.map((s) => chevronOf(s).rotate)).toEqual([
-      "-90deg",
-      "none",
-      "-90deg",
-      "90deg",
-      "none",
-    ]);
+    expect(summaries.map((s) => chevronOf(s).rotate)).toEqual(["-90deg", "none", "90deg", "none"]);
     const [ltr] = summaries;
-    const rtl = summaries[3] as HTMLElement;
+    const rtl = summaries[2] as HTMLElement;
     const style = getComputedStyle(ltr);
     expect([style.color, style.display, style.listStyleType, style.cursor]).toEqual([
       colourOf("var(--cp-accent-11)"),
@@ -3574,8 +3714,130 @@ describe("css/system.css", () => {
     await userEvent.hover(rowOf("done"));
     expect(fill("done")).toBe(token("--cp-done-fill"));
     await userEvent.hover(rowOf("quiet"));
-    expect(fill("quiet")).toBe(token("--cp-wash-hover"));
+    expect(fill("quiet")).toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(el.querySelector("#quiet") as Element).backgroundImage).toContain(
+      token("--cp-wash-hover"),
+    );
     await userEvent.unhover(rowOf("quiet"));
+  });
+
+  // The one colour a hover or press layer paints, read from its gradient.
+  const layer = (el: Element): string =>
+    /^linear-gradient\((.+?) 0px,/.exec(getComputedStyle(el).backgroundImage)?.[1] ?? "";
+  const paint = (...fills: string[]): string => {
+    const ctx = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
+    for (const fill of fills) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(0, 0, 1, 1);
+    }
+    const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
+    return `rgb(${String(r)}, ${String(g)}, ${String(b)})`;
+  };
+  const NO_FADE = "<style>* { transition: none !important; }</style>";
+
+  it.each(["light", "dark"] as const)(
+    "lays its own ink's wash over a pressable control's fill under a mouse, a step off its rest on every surface, in %s",
+    async (t) => {
+      theme(t);
+      const controls =
+        '<button class="cp-button" type="button">Save</button>' +
+        '<button class="cp-button" data-variant="quiet" type="button">More</button>' +
+        '<button class="cp-filter-chip" type="button" aria-pressed="false">Anime</button>' +
+        '<a class="cp-filter-chip" href="#x">Library</a>' +
+        '<a class="cp-filter-chip" href="#x" data-tone="accent">Origin</a>' +
+        '<span class="cp-token">tag<button type="button" aria-label="Remove tag"></button></span>' +
+        '<div class="cp-notice" data-tone="warning"><span>Lost.</span><button class="cp-button" type="button">Retry</button></div>' +
+        '<ul class="cp-legend cp-cluster"><li><a class="cp-filter-chip" href="#x" data-series="1"><span class="cp-swatch"></span><bdi>best</bdi></a></li></ul>';
+      for (const surface of ["page", "raised", "sunken"]) {
+        const el = build(
+          `<div style="background: var(--cp-surface-${surface})">${controls}</div>${NO_FADE}`,
+        );
+        const ground = el.firstElementChild as HTMLElement;
+        const chain = (c: Element): string[] => {
+          const fills: string[] = [];
+          for (let n: Element | null = c; n !== null && n !== el; n = n.parentElement) {
+            fills.unshift(getComputedStyle(n).backgroundColor);
+          }
+          return fills;
+        };
+        const pressable = ground.querySelectorAll(
+          ".cp-button, .cp-filter-chip, .cp-token > button",
+        );
+        expect(pressable).toHaveLength(8);
+        for (const c of pressable) {
+          const name = `${c.outerHTML.slice(0, 60)} on ${surface}`;
+          const rest = paint(...chain(c));
+          await userEvent.hover(c);
+          expect(layer(c), name).not.toBe("");
+          expect(contrast(paint(...chain(c), layer(c)), rest), name).toBeGreaterThanOrEqual(1.15);
+          await userEvent.unhover(c);
+          expect(layer(c), name).toBe("");
+        }
+        el.remove();
+      }
+    },
+  );
+
+  it("steps a solid fill along its tone under a mouse, with no wash", async () => {
+    theme("light");
+    const el = build(
+      '<button class="cp-button" data-variant="primary" type="button">Save</button>' +
+        '<button class="cp-filter-chip" type="button" aria-pressed="true">Anime</button>' +
+        '<div class="cp-split"><button class="cp-button" type="button">Run</button><button class="cp-button" type="button" aria-label="More"><span class="cp-icon"></span></button></div>' +
+        NO_FADE,
+    );
+    const step = (value: string) => {
+      const probe = host("");
+      probe.style.backgroundColor = value;
+      return getComputedStyle(probe).backgroundColor;
+    };
+    for (const [b, to] of [
+      [el.querySelector('[data-variant="primary"]'), "var(--cp-tone-10)"],
+      [el.querySelector(".cp-filter-chip"), "var(--cp-accent-hover)"],
+      [el.querySelector(".cp-split > .cp-button"), "var(--cp-tone-10)"],
+    ] as const) {
+      await userEvent.hover(b as Element);
+      expect(getComputedStyle(b as Element).backgroundImage).toBe("none");
+      expect(getComputedStyle(b as Element).backgroundColor).toBe(step(to));
+    }
+    await userEvent.unhover(el);
+  });
+
+  it("presses an icon-only button by its ink's deeper wash over its fill, under a mouse and in the header too", async () => {
+    theme("light");
+    const icon = '<span class="cp-icon"></span>';
+    const el = build(
+      `<button class="cp-button" type="button" aria-label="Plain">${icon}</button>` +
+        `<button class="cp-button" data-variant="quiet" type="button" aria-label="Quiet">${icon}</button>` +
+        `<button class="cp-button" data-variant="primary" type="button" aria-label="Primary">${icon}</button>` +
+        `<header class="cp-header"><button class="cp-button" data-variant="quiet" type="button" aria-label="Header">${icon}</button></header>` +
+        NO_FADE,
+    );
+    const deeper = (b: Element) => {
+      const probe = host("");
+      probe.style.color = getComputedStyle(b).color;
+      probe.style.backgroundColor = "var(--cp-wash-active)";
+      return getComputedStyle(probe).backgroundColor;
+    };
+    for (const b of el.querySelectorAll("button")) {
+      const name = b.getAttribute("aria-label") ?? "";
+      const fill = getComputedStyle(b).backgroundColor;
+      const ink = getComputedStyle(b).color;
+      b.toggleAttribute("data-cp-pressed", true);
+      expect(layer(b), name).toBe(deeper(b));
+      expect(getComputedStyle(b).backgroundColor, name).toBe(fill);
+      if (name === "Quiet") {
+        const full = host("");
+        full.style.color = "var(--cp-ink)";
+        expect(getComputedStyle(b).color, name).toBe(getComputedStyle(full).color);
+      } else {
+        expect(getComputedStyle(b).color, name).toBe(ink);
+      }
+      await userEvent.hover(b);
+      expect(layer(b), name).toBe(deeper(b));
+      b.toggleAttribute("data-cp-pressed", false);
+      await userEvent.unhover(b);
+    }
   });
 
   it("leaves an unavailable quiet button without a fill and greys a plain one", () => {
@@ -3664,7 +3926,8 @@ describe("css/system.css", () => {
     });
     expect(new DOMMatrix(worded?.transform).a).toBeCloseTo(0.97, 6);
     expect(new DOMMatrix(icon?.transform).a).toBe(1);
-    expect(icon?.backgroundColor).not.toBe(worded?.backgroundColor);
+    expect(icon?.backgroundImage).not.toBe("none");
+    expect(worded?.backgroundImage).toBe("none");
   });
 
   it("draws a row's title link in ink without an underline, and the accent under a mouse; a link in a sentence keeps both", async () => {
@@ -4080,7 +4343,7 @@ describe("css/system.css", () => {
     button.style.transition = "none";
     const rest = [
       getComputedStyle(a).textDecorationColor,
-      getComputedStyle(button).backgroundColor,
+      getComputedStyle(button).backgroundImage,
     ];
     // Neither element moves, so Playwright's wait for two equal animation frames
     // only adds time: WebKit under a loaded full run took over 4s to give them.
@@ -4088,7 +4351,7 @@ describe("css/system.css", () => {
     await userEvent.hover(a, now);
     const link = getComputedStyle(a).textDecorationColor;
     await userEvent.hover(button, now);
-    const fill = getComputedStyle(button).backgroundColor;
+    const fill = getComputedStyle(button).backgroundImage;
     await userEvent.unhover(button, now);
     return { rest, hovered: [link, fill] };
   };
@@ -5601,7 +5864,7 @@ describe("css/system.css feedback and steps", () => {
     );
   });
 
-  it("puts a tooltip above its control by the anchor the tooltip script names", () => {
+  it("puts a tooltip above its control, the source that opened it", () => {
     theme("light");
     const el = build(
       '<button class="cp-button" type="button" id="tipped">Go</button><div class="cp-tooltip" popover="manual">Go there</div>',
@@ -5609,9 +5872,8 @@ describe("css/system.css feedback and steps", () => {
     const b = el.querySelector("#tipped") as HTMLElement;
     const tip = el.querySelector(".cp-tooltip") as HTMLElement;
     tip.style.transition = "none";
-    b.style.setProperty("anchor-name", "--cp-tip-anchor");
     b.style.marginBlockStart = "120px";
-    tip.showPopover();
+    tip.showPopover({ source: b });
     expect(tip.getBoundingClientRect().bottom).toBeLessThanOrEqual(b.getBoundingClientRect().top);
     tip.hidePopover();
   });
@@ -6192,6 +6454,16 @@ describe("css/system.css lists, feeds and counts", () => {
     ];
     return new DOMRect(r.left + start, r.top, r.width - start - end, r.height);
   };
+  /** The one colour a control's hover or press layer paints, or "" with none. */
+  const washLayer = (el: Element): string =>
+    /^linear-gradient\((.+?) 0px,/.exec(getComputedStyle(el).backgroundImage)?.[1] ?? "";
+  /** A wash token as `el` paints it, in its own ink. */
+  const washIn = (el: Element, token: string): string => {
+    const probe = host("");
+    probe.style.color = getComputedStyle(el).color;
+    probe.style.backgroundColor = `var(${token})`;
+    return getComputedStyle(probe).backgroundColor;
+  };
   /** Each of `over` painted in turn on `surface`, read back as one opaque sRGB colour. */
   const on = (surface: string, ...over: string[]): string => {
     const ctx = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
@@ -6235,7 +6507,6 @@ describe("css/system.css lists, feeds and counts", () => {
       HTMLButtonElement,
     ];
     const wash = resolved("var(--cp-wash-hover)", "backgroundColor");
-    const washed = resolved("var(--cp-wash-active)", "backgroundColor");
     const ground = resolved("var(--cp-surface-page)", "backgroundColor");
     for (const [more, under] of [
       [inRow, row(el)],
@@ -6245,15 +6516,18 @@ describe("css/system.css lists, feeds and counts", () => {
       more.style.transition = "none";
       await userEvent.hover(more);
       expect(getComputedStyle(under).backgroundColor).toBe(wash);
-      expect(getComputedStyle(more).backgroundColor).toBe(wash);
-      expect(contrast(on(ground, wash, wash), on(ground, wash))).toBeGreaterThanOrEqual(1.1);
+      expect(washLayer(more)).toBe(washIn(more, "--cp-wash-hover"));
+      expect(contrast(on(ground, wash, washLayer(more)), on(ground, wash))).toBeGreaterThanOrEqual(
+        1.1,
+      );
       more.toggleAttribute("data-cp-pressed", true);
-      expect(getComputedStyle(more).backgroundColor).toBe(washed);
+      expect(washLayer(more)).toBe(washIn(more, "--cp-wash-active"));
       more.disabled = true;
       more.toggleAttribute("data-cp-pressed", false);
       expect(getComputedStyle(more).backgroundColor).toBe(
         resolved("transparent", "backgroundColor"),
       );
+      expect(washLayer(more)).toBe("");
       await userEvent.unhover(more);
     }
     const bare = build(
@@ -6261,9 +6535,9 @@ describe("css/system.css lists, feeds and counts", () => {
     ).firstElementChild as HTMLElement;
     bare.style.transition = "none";
     await userEvent.hover(bare);
-    expect(getComputedStyle(bare).backgroundColor).toBe(wash);
+    expect(washLayer(bare)).toBe(washIn(bare, "--cp-wash-hover"));
     bare.toggleAttribute("data-cp-pressed", true);
-    expect(getComputedStyle(bare).backgroundColor).toBe(washed);
+    expect(washLayer(bare)).toBe(washIn(bare, "--cp-wash-active"));
     await userEvent.unhover(bare);
   });
 
@@ -6278,9 +6552,9 @@ describe("css/system.css lists, feeds and counts", () => {
         const b = box.querySelector("button") as HTMLButtonElement;
         b.style.transition = "none";
         await userEvent.hover(b);
-        const hover = getComputedStyle(b).backgroundColor;
+        const hover = washLayer(b);
         b.toggleAttribute("data-cp-pressed", true);
-        const press = getComputedStyle(b).backgroundColor;
+        const press = washLayer(b);
         await userEvent.unhover(b);
         const base = on(ground);
         expect(contrast(on(ground, hover), base), `${t} ${surface} hover`).toBeGreaterThanOrEqual(
@@ -6390,9 +6664,7 @@ describe("css/system.css lists, feeds and counts", () => {
       resolved("var(--cp-selected)", "backgroundColor"),
     );
     open.toggleAttribute("data-cp-pressed", true);
-    expect(getComputedStyle(open).backgroundColor).toBe(
-      resolved("var(--cp-wash-active)", "backgroundColor"),
-    );
+    expect(getComputedStyle(open).backgroundColor).toBe(washIn(open, "--cp-wash-active"));
     await userEvent.hover(other);
     expect(getComputedStyle(other).backgroundColor).toBe(
       resolved("var(--cp-wash-hover)", "backgroundColor"),
@@ -6609,8 +6881,8 @@ describe("css/system.css lists, feeds and counts", () => {
     const el = build(
       '<ul class="cp-list"><li><div class="cp-list-row"><span class="cp-swatch"></span><span class="cp-cell-stack"><span>Sonarr</span></span></div></li></ul>' +
         '<span class="cp-chip" data-series="1"><span class="cp-swatch"></span>On the best</span>' +
-        '<ul class="cp-share-legend" role="list"><li><span class="cp-swatch"></span>Movies</li></ul>' +
-        '<div class="cp-chart"><div data-part="legend"><span class="cp-swatch"></span>Plays</div></div>' +
+        '<ul class="cp-legend cp-cluster" role="list"><li><button class="cp-chip" type="button" data-series="2"><span class="cp-swatch"></span><bdi>Movies</bdi></button></li></ul>' +
+        '<div class="cp-chart"><ul class="cp-legend cp-cluster" data-part="legend"><li><span class="cp-chip" data-series="3"><span class="cp-swatch"></span><bdi>Plays</bdi></span></li></ul></div>' +
         '<div class="cp-segmented" data-variant="icons" role="radiogroup" aria-label="Accent colour">' +
         '<label><input type="radio" name="fc" checked><span class="cp-swatch" data-tone="accent"></span></label>' +
         '<label><input type="radio" name="fc"><span class="cp-swatch" data-tone="accent" style="--cp-tone-h: 300"></span></label></div>',
@@ -6649,7 +6921,7 @@ describe("css/system.css lists, feeds and counts", () => {
       DOMRect,
       DOMRect,
     ];
-    expect(bar.height).toBe(6);
+    expect(bar.height).toBe(8);
     expect(bar.left).toBeCloseTo(r.getBoundingClientRect().left + 16, 1);
     expect(bar.right).toBeCloseTo(r.getBoundingClientRect().right - 16, 1);
     expect(bar.top).toBeGreaterThanOrEqual(Math.max(text.bottom, stop.bottom));
@@ -6778,7 +7050,7 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(getComputedStyle(row(el)).color).toBe(resolved("var(--cp-ink-muted)"));
   });
 
-  it("draws a native progress as a round track in the tone with its solid for the value", () => {
+  it("draws a native progress as the measuring bar on the neutral fill, whatever its tone", () => {
     theme("light");
     const el = build(
       '<progress max="4" value="1"></progress><progress data-tone="success" max="4" value="1"></progress>',
@@ -6788,9 +7060,9 @@ describe("css/system.css lists, feeds and counts", () => {
       CSSStyleDeclaration,
     ];
     expect(plain.appearance).toBe("none");
-    expect(plain.height).toBe("6px");
-    expect(plain.backgroundColor).toBe(resolved("var(--cp-accent-4)", "backgroundColor"));
-    expect(toned.backgroundColor).toBe(resolved("var(--cp-success-4)", "backgroundColor"));
+    expect([plain.height, plain.borderTopLeftRadius]).toEqual(["8px", "2px"]);
+    expect(plain.backgroundColor).toBe(resolved("var(--cp-fill)", "backgroundColor"));
+    expect(toned.backgroundColor).toBe(resolved("var(--cp-fill)", "backgroundColor"));
   });
 
   it.skipIf(!emulates)(
@@ -7289,9 +7561,7 @@ describe("css/system.css lists, feeds and counts", () => {
     }
     const toggle = el.querySelector("label") as HTMLElement;
     toggle.toggleAttribute("data-cp-pressed", true);
-    expect(getComputedStyle(toggle).backgroundColor).toBe(
-      resolved("var(--cp-wash-active)", "backgroundColor"),
-    );
+    expect(getComputedStyle(toggle).backgroundColor).toBe(washIn(toggle, "--cp-wash-active"));
     await userEvent.unhover(toggle);
   });
 
@@ -7924,18 +8194,18 @@ describe("css/system.css data tables", () => {
     expect([cs.borderTopStyle, cs.borderTopWidth]).toEqual(["solid", "1px"]);
   });
 
-  it("turns an open event's chevron down in either direction, back as it starts to close", () => {
+  it("turns an open event's chevron down in either direction", () => {
     theme("light");
-    const more = (open: string, closing = "") =>
-      `<details ${open} ${closing}><summary>What changed</summary><p>Replaced</p></details>`;
+    const more = (open: string) =>
+      `<details ${open}><summary>What changed</summary><p>Replaced</p></details>`;
     const el = build(
-      `<div>${timeline(historyEvent("success", more("")) + historyEvent("success", more("open")) + historyEvent("success", more("open", "data-cp-closing")))}` +
+      `<div>${timeline(historyEvent("success", more("")) + historyEvent("success", more("open")))}` +
         `<div dir="rtl">${timeline(historyEvent("success", more("open")))}</div></div>`,
     );
     const turns = [...el.querySelectorAll("summary")].map(
       (summary) => getComputedStyle(summary, "::before").rotate,
     );
-    expect(turns).toEqual(["-90deg", "none", "-90deg", "none"]);
+    expect(turns).toEqual(["-90deg", "none", "none"]);
     const summary = el.querySelector("summary") as Element;
     expect(getComputedStyle(summary).color).toBe(resolve("var(--cp-accent-11)"));
     expect(summary.getBoundingClientRect().height).toBeCloseTo(24, 0);
@@ -7945,7 +8215,9 @@ describe("css/system.css data tables", () => {
     `<div class="cp-state-history"><svg viewBox="0 0 100 10" preserveAspectRatio="none"${table ? " hidden" : ""}>` +
     '<rect x="0" width="50" height="10" data-tone="success"></rect>' +
     '<rect x="50" width="50" height="10" data-tone="neutral"></rect></svg>' +
-    `<div data-part="legend"${table ? " hidden" : ""}><span data-tone="success">Answered</span><span data-tone="neutral">Not checked</span></div>` +
+    `<ul class="cp-legend cp-cluster" role="list"${table ? " hidden" : ""}>` +
+    '<li><span class="cp-chip" data-tone="success"><span class="cp-swatch"></span><bdi>Answered</bdi></span></li>' +
+    '<li><span class="cp-chip" data-tone="neutral"><span class="cp-swatch"></span><bdi>Not checked</bdi></span></li></ul>' +
     `<div class="cp-panel" data-flush data-part="table"${table ? "" : " hidden"}><p>Table</p></div></div>`;
 
   it("draws a state history's cells in their tones, a not-checked one in the neutral line", () => {
@@ -7961,30 +8233,33 @@ describe("css/system.css data tables", () => {
     expect(getComputedStyle(el.firstElementChild as Element).rowGap).toBe("8px");
   });
 
-  it("pairs each state's word in the legend with a round swatch of its cells' colour", () => {
+  it("pairs each state's word in the legend with a chip's square swatch of its cells' colour", () => {
     theme("dark");
     const el = build(stateHistory());
-    const legend = getComputedStyle(el.querySelector('[data-part="legend"]') as Element);
+    const legend = getComputedStyle(el.querySelector(".cp-legend") as Element);
     expect([legend.display, legend.flexWrap, legend.rowGap, legend.columnGap]).toEqual([
       "flex",
       "wrap",
-      "4px",
-      "16px",
+      "8px",
+      "12px",
     ]);
-    expect(legend.color).toBe(resolve("var(--cp-ink-muted)"));
-    expect(legend.fontSize).toBe(
+    expect([legend.listStyleType, legend.paddingInlineStart, legend.marginBlockStart]).toEqual([
+      "none",
+      "0px",
+      "0px",
+    ]);
+    const [answered, skipped] = [...el.querySelectorAll(".cp-legend .cp-chip")];
+    const chip = getComputedStyle(answered as Element);
+    expect(chip.fontSize).toBe(
       getComputedStyle(host("", { style: "font-size: var(--cp-text-xs)" })).fontSize,
     );
-    const [answered, skipped] = [...el.querySelectorAll('[data-part="legend"] > span')].map((k) =>
-      getComputedStyle(k, "::before"),
+    expect(rgb(chip.backgroundColor)).toEqual(rgb(resolve("var(--cp-success-3)")));
+    const [a, b] = [answered, skipped].map((k) =>
+      getComputedStyle(k?.querySelector(".cp-swatch") as Element),
     );
-    expect([answered?.width, answered?.height, answered?.borderRadius]).toEqual([
-      "8px",
-      "8px",
-      "50%",
-    ]);
-    expect(rgb(answered?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-success-9)")));
-    expect(rgb(skipped?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-neutral-6)")));
+    expect([a?.width, a?.height, a?.borderRadius]).toEqual(["10px", "10px", "3px"]);
+    expect(rgb(a?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-success-9)")));
+    expect(rgb(b?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-neutral-6)")));
   });
 
   it("shows a state history's table in the strip's and the legend's place", () => {
@@ -8009,46 +8284,43 @@ describe("css/system.css data tables", () => {
 
   const track = (attrs = "") =>
     `<ol class="cp-track" ${attrs}><li data-state="done">Found</li>` +
-    '<li data-state="current" aria-current="step">Sent</li><li data-state="todo">Imported</li></ol>';
+    '<li data-state="current" aria-current="step"><progress max="100" value="42" aria-label="Sent"></progress>Sent</li>' +
+    '<li data-state="todo">Imported</li></ol>';
   const bars = (el: Element) =>
     [...el.querySelectorAll(".cp-track > li")].map((li) => getComputedStyle(li, "::before"));
 
-  it("fills a track's done steps, its current one to the share the app sets, from the line's start", () => {
+  it("fills a track's done steps and its current one's progress in the accent, on the bar track", () => {
     theme("light");
-    const el = build(track() + track('dir="rtl"'));
-    const [ltr, rtl] = [...el.querySelectorAll(".cp-track")] as [HTMLElement, HTMLElement];
-    for (const list of [ltr, rtl]) {
-      (list.children[1] as HTMLElement).style.setProperty("--cp-track-at", "42%");
-    }
-    const [done, current, todo] = bars(ltr);
+    const el = build(track());
+    const [done, , todo] = bars(el);
+    const progress = getComputedStyle(el.querySelector("progress") as Element);
     expect(rgb(done?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-accent)")));
+    expect(rgb(progress.color)).toEqual(rgb(resolve("var(--cp-accent)")));
     expect(rgb(todo?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-fill)")));
-    expect([done?.height, done?.borderRadius]).toEqual([
-      "6px",
-      getComputedStyle(host("", { style: "border-radius: var(--cp-radius-round)" })).borderRadius,
-    ]);
-    expect(current?.backgroundImage).toMatch(/^linear-gradient\(to right, .+ 42%, .+ 42%\)$/);
-    expect(bars(rtl)[1]?.backgroundImage).toMatch(/^linear-gradient\(to left, /);
-    const names = [...ltr.children].map((li) => getComputedStyle(li));
+    expect(rgb(progress.backgroundColor)).toEqual(rgb(resolve("var(--cp-fill)")));
+    expect([done?.height, done?.borderRadius]).toEqual(["8px", "2px"]);
+    const names = [...el.querySelectorAll(".cp-track > li")].map((n) => getComputedStyle(n));
     expect(names.map((n) => n.color)).toEqual([
       resolve("var(--cp-ink-muted)"),
       resolve("var(--cp-ink)"),
       resolve("var(--cp-ink-muted)"),
     ]);
     expect(names[1]?.fontWeight).toBe("500");
-    const [first, second] = [...ltr.children].map((li) => li.getBoundingClientRect());
+    const [first, second] = [...el.querySelectorAll(".cp-track > li")].map((li) =>
+      li.getBoundingClientRect(),
+    );
     expect(first?.width).toBe(second?.width);
   });
 
   it("greys a kept track, its current step solid, and dates it under a clock", () => {
     theme("dark");
     const el = build(track("data-kept") + '<p class="cp-kept">Last known at 14:02</p>');
-    const [done, current, todo] = bars(el);
+    const [done, , todo] = bars(el);
     const grey = rgb(resolve("var(--cp-neutral-8)"));
     expect(rgb(done?.backgroundColor as string)).toEqual(grey);
     expect(rgb(todo?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-neutral-5)")));
-    const stops = [...(current?.backgroundImage ?? "").matchAll(/rgb\([^)]+\)|oklch\([^)]+\)/g)];
-    expect(new Set(stops.map((m) => m[0]))).toHaveProperty("size", 1);
+    const progress = getComputedStyle(el.querySelector("progress") as Element);
+    expect([rgb(progress.color), rgb(progress.backgroundColor)]).toEqual([grey, grey]);
     expect(getComputedStyle(el.querySelector("[aria-current]") as Element).color).toBe(
       resolve("var(--cp-ink-muted)"),
     );
@@ -8905,5 +9177,43 @@ describe("css/system.css at 320px", () => {
         right + 0.5,
       );
     }
+  });
+});
+
+describe("motion tokens", () => {
+  const durations = (cs: CSSStyleDeclaration) => new Set(cs.transitionDuration.split(", "));
+
+  it("opens a popover over the short token and closes it over the exit one", () => {
+    const pop = host("cp-popover", { popover: "manual" });
+    expect(durations(getComputedStyle(pop))).toEqual(new Set(["0.12s"]));
+    pop.showPopover();
+    expect(durations(getComputedStyle(pop))).toEqual(new Set(["0.16s"]));
+  });
+
+  it("shows and hides a tip over the exit token", () => {
+    const tip = host("cp-tooltip", { popover: "manual" });
+    expect(durations(getComputedStyle(tip))).toEqual(new Set(["0.12s"]));
+  });
+
+  it("fades a dialog's backdrop with the dialog, medium in and short out", () => {
+    const dialog = host("cp-dialog", {}, "dialog") as HTMLDialogElement;
+    expect(durations(getComputedStyle(dialog, "::backdrop"))).toEqual(new Set(["0.16s"]));
+    dialog.showModal();
+    expect(durations(getComputedStyle(dialog, "::backdrop"))).toEqual(new Set(["0.24s"]));
+  });
+
+  const chevron = () => {
+    const box = host("cp cp-accordion");
+    box.innerHTML = "<details open><summary>Advanced</summary><p>More</p></details>";
+    return getComputedStyle(box.querySelector("summary") as Element, "::before");
+  };
+
+  it("turns an accordion's chevron over the short token", () => {
+    expect(chevron().transitionDuration).toBe("0.16s");
+  });
+
+  it.skipIf(!emulates)("turns an accordion's chevron at once under reduced motion", async () => {
+    await media("prefers-reduced-motion", "reduce");
+    expect(chevron().transitionDuration).toBe("0s");
   });
 });

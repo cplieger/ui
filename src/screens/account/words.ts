@@ -1,6 +1,6 @@
 /**
  * words.ts — every word the account screens show, with the defaults from
- * docs/design-account.md. A host overrides any of them through a screen's
+ * docs/guide/screens.md. A host overrides any of them through a screen's
  * `words` option: a key named after an answer's code, or its code and
  * reason, holds that answer's words.
  * @module

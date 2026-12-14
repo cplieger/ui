@@ -1,5 +1,5 @@
 /**
- * form.ts — a form's errors and its unsaved changes, as docs/design-patterns.md's forms pattern
+ * form.ts — a form's errors and its unsaved changes, as docs/guide/forms.md "A form"
  * asks: `reportErrors` puts each error by its field, in the summary or in the document's notice,
  * and `guardChanges` asks before a navigation or a close drops what was typed.
  * @module
@@ -13,6 +13,7 @@ import {
   isRadio,
   showError as show,
 } from "./field-error.js";
+import { ensureId } from "../../core/tree/tree.js";
 
 export type { Control } from "./field-error.js";
 export { guardChanges, leavePage } from "./unsaved.js";
@@ -69,8 +70,6 @@ export interface ReportOptions {
 }
 
 const HEADING = "h1, h2, h3, h4, h5, h6";
-let seq = 0;
-
 function textOf(el: Element | null | undefined): string {
   return (el?.textContent ?? "").trim();
 }
@@ -181,13 +180,6 @@ function fill(host: HTMLElement, ...nodes: (Node | string)[]): void {
   (host.querySelector("[data-part='body']") ?? host).replaceChildren(...nodes);
 }
 
-function idFor(el: HTMLElement, stem: string): string {
-  if (el.id === "") {
-    el.id = `cp-${stem}-${String(++seq)}`;
-  }
-  return el.id;
-}
-
 /** Makes `host`, which takes focus with no role of its own, a group named by `name` and
  *  described by `description`, so a screen reader says where focus landed in every engine
  *  (Firefox and WebKit name a bare element by nothing). A role the app gave it stays. */
@@ -195,11 +187,11 @@ function nameGroup(host: HTMLElement, name: HTMLElement, description?: HTMLEleme
   if (!host.hasAttribute("role")) {
     host.setAttribute("role", "group");
   }
-  host.setAttribute("aria-labelledby", idFor(name, "label"));
+  host.setAttribute("aria-labelledby", ensureId(name, "label"));
   if (description === undefined) {
     host.removeAttribute("aria-describedby");
   } else {
-    host.setAttribute("aria-describedby", idFor(description, "list"));
+    host.setAttribute("aria-describedby", ensureId(description, "list"));
   }
 }
 
@@ -301,9 +293,7 @@ export function reportErrors(
       );
     } else if ("section" in e) {
       const { section } = e;
-      if (section.id === "") {
-        section.id = `cp-section-${String(++seq)}`;
-      }
+      ensureId(section, "section");
       item.append(
         link(`#${section.id}`, sectionName(section), () => {
           reveal(section, own);

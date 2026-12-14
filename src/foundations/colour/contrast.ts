@@ -143,7 +143,7 @@ const PAIRS: readonly (readonly [number | "on", number, number])[] = [
   [12, 3, 7],
   [12, 4, 4.5],
   [12, 5, 4.5],
-  // a control's label on its pressed fill
+  // a control's label on its pressed wash, which lands about on this step
   [12, 6, 4.5],
   ...[1, 2, 3, 4, 5].map((b) => [11, b, 4.5] as const),
   ...[1, 2, 3].map((b) => [8, b, 3] as const),

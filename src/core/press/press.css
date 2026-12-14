@@ -1,0 +1,36 @@
+/* One press and one hover for every pressable control. A press scales it,
+ * and under a mouse it lays a wash of its own ink over whatever it paints,
+ * as a background layer, so the step shows on any fill and surface. A
+ * solid fill steps along its tone instead, by a background shorthand that
+ * clears the layer. */
+/* stylelint-disable-next-line selector-max-pseudo-class -- the controls, a mouse's :active and a finger's data-cp-pressed, and the two disabled forms */
+:where(.cp-button, .cp-filter-chip, button.cp-figure, a.cp-figure):is(
+    :active,
+    [data-cp-pressed]
+  ):not(:disabled, [aria-disabled="true"]) {
+  transform: scale(var(--cp-press-scale));
+}
+
+@media (any-hover: hover) {
+  @container style(--cp-pointer: fine) {
+    /* stylelint-disable-next-line selector-max-pseudo-class -- the controls and the two disabled forms */
+    :where(.cp-button, .cp-filter-chip, .cp-token > button):hover:not(
+        :disabled,
+        [aria-disabled="true"]
+      ) {
+      background-image: linear-gradient(var(--cp-wash-hover) 0 0);
+    }
+  }
+}
+
+/* An icon-only button, named by aria-label and holding only icons, presses
+ * by the deeper wash: a scaled 18px icon is resampled and blurs on a 1x
+ * screen. (0,4,0) and after the hovers, so it shows under a mouse too. */
+/* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- the name, the two press sources, the two disabled forms and the icons-only test */
+.cp-button[aria-label]:is(:active, [data-cp-pressed]):not(
+    :disabled,
+    [aria-disabled="true"],
+    :has(> :not(.cp-icon))
+  ) {
+  background-image: linear-gradient(var(--cp-wash-active) 0 0);
+}

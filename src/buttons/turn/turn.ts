@@ -8,7 +8,7 @@
  */
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
-import { SPRING } from "../../foundations/motion/easing.js";
+import { EASE } from "../../foundations/motion/motion.js";
 import { BUSY_DELAY_MS } from "../confirm/cycle.js";
 
 export interface TurnOptions {
@@ -21,7 +21,7 @@ export interface TurnOptions {
 /** At most about 1.8 turns a second at its fastest. */
 const TURN: KeyframeAnimationOptions = { duration: 900, easing: "cubic-bezier(0.55, 0, 0.3, 1)" };
 const PULSE: KeyframeAnimationOptions = { duration: 2000 };
-const NOTCH: KeyframeAnimationOptions = { duration: 600, easing: SPRING };
+const NOTCH: KeyframeAnimationOptions = { duration: 600, easing: EASE.spring };
 // Five turns end in 4.5 s and two pulses in 4 s: motion stops within 5
 // seconds (WCAG 2.2.2, https://www.w3.org/TR/WCAG22/#pause-stop-hide).
 const TURNS = 5;

@@ -2,17 +2,13 @@
  * optional sparkline beside it, on a tile. The same tile as a button or a
  * link opens what is behind the number. */
 .cp-figure {
-  --cp-chart-surface: var(--cp-surface-raised);
-
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--cp-space-1) var(--cp-space-3);
   align-content: start;
   align-items: center;
   padding: var(--cp-space-4);
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-surface);
-  background: var(--cp-surface-raised);
+  background: none;
   color: var(--cp-ink);
   font: inherit;
   text-align: start;
@@ -31,10 +27,10 @@
   gap: var(--cp-space-1);
 }
 
-/* 1rem keeps the glyph inside the 13px label's line, so a card with a glyph
- * stands as tall as one without. */
+/* The small tier keeps the glyph inside the 13px label's line, so a card
+ * with a glyph stands as tall as one without. */
 .cp-figure > [data-part="label"] > .cp-icon {
-  --cp-icon-size: 1rem;
+  --cp-icon-size: var(--cp-icon-sm);
 }
 
 /* The badges run under the chevron's column too, so two of them share a
@@ -79,8 +75,8 @@
   content: "";
   flex: none;
   align-self: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+  inline-size: var(--cp-icon-lg);
+  block-size: var(--cp-icon-lg);
   margin-inline-end: var(--cp-space-2);
   background: currentcolor;
   mask: url("../icons/svg/circle-check.svg") center / contain no-repeat;
@@ -116,12 +112,6 @@
     background-color var(--cp-dur-micro) var(--cp-ease-out),
     border-color var(--cp-dur-micro) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out);
-}
-
-/* data-cp-pressed comes from @cplieger/ui/press, for a finger :active misses. */
-:is(button, a).cp-figure:active,
-:is(button, a).cp-figure[data-cp-pressed] {
-  transform: scale(var(--cp-press-scale));
 }
 
 /* Firefox joins the words of two flex or grid boxes side by side in a name

@@ -12,6 +12,7 @@ import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.
 import { announce } from "../../feedback/announce/announce.js";
 import { focusOn, landing } from "../list-row/row.js";
 import { coveredEnd, endUnseen, scrollerOf, seenOf, viewOf } from "../../core/scroller/scroller.js";
+import { uid } from "../../core/tree/tree.js";
 
 export interface HeldListWords {
   /** The offer's count of `n` rows. Default "1 newer row", "3 newer
@@ -78,8 +79,6 @@ const defaultCount = (n: number): string => (n === 1 ? "1 newer row" : `${String
 /** How near its new-rows edge a reader is still at it, in rem. */
 const EDGE_REM = 2;
 
-let seq = 0;
-
 const inPageOrder = (a: Node, b: Node): number =>
   a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
 
@@ -141,7 +140,7 @@ export function enhanceHeldList(
   const line = document.createElement("div");
   line.className = "cp-list-pending";
   const words = document.createElement("span");
-  words.id = `cp-held-${String(++seq)}`;
+  words.id = uid("held");
   const button = document.createElement("button");
   button.type = "button";
   button.className = "cp-button";

@@ -170,7 +170,7 @@ Reading order is DOM order: no ui stylesheet reorders content with `order`, `*-r
 
 Level A. Adopted. Met by ui and the app. [Understanding 1.3.3](https://www.w3.org/WAI/WCAG22/Understanding/sensory-characteristics.html)
 
-A state is a tinted fill, a glyph and a word. No ui instruction points at a shape, a colour or a place alone. An app's own instructions follow [Words on screen](design-patterns.md#words-on-screen).
+A state is a tinted fill, a glyph and a word. No ui instruction points at a shape, a colour or a place alone. An app's own instructions follow [Words on screen](guide/text.md#words-on-screen).
 
 - Manual: each gallery card.
 
@@ -442,7 +442,7 @@ The app frame starts with the skip link to `main` and every region is a landmark
 
 Level A. Adopted. Met by ui and the app. [Understanding 2.4.2](https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html)
 
-A route change sets `<title>` to the screen's name ([Navigation and the URL](design-patterns.md#navigation-and-the-url)).
+A route change sets `<title>` to the screen's name ([Navigation and the URL](guide/navigation.md#navigation-and-the-url)).
 
 - axe: `document-title`.
 - Manual: the navigation cards.
@@ -646,7 +646,7 @@ A word used in a restricted sense, a service's jargon among them, is explained w
 
 Level AAA. Adopted. Met by the app. [Understanding 3.1.4](https://www.w3.org/WAI/WCAG22/Understanding/abbreviations.html)
 
-An abbreviation is expanded at its first use or in a glossary, never in a `title` alone, which no keyboard or touch user can read. Common units such as GB are numerals and units per [Words on screen](design-patterns.md#words-on-screen).
+An abbreviation is expanded at its first use or in a glossary, never in a `title` alone, which no keyboard or touch user can read. Common units such as GB are numerals and units per [Words on screen](guide/text.md#words-on-screen).
 
 - Manual: ui's own words, where this page states the app's duty.
 
@@ -1051,7 +1051,7 @@ Stricter than 3.1.2, which excepts names and technical terms. Every element that
 
 A core requirement. Adopted, partly met, owed by `data/relative-time`. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#numerical-metadata-available)
 
-A date or time is a `<time datetime>` with its absolute value in the machine form, and a relative time shows the absolute date on hover and in its accessible text, and beside its words in a wide wrapped row. A keyboard or touch user cannot reach the absolute date elsewhere yet. A number keeps its unit beside it ([Words on screen](design-patterns.md#words-on-screen)).
+A date or time is a `<time datetime>` with its absolute value in the machine form, and a relative time shows the absolute date on hover and in its accessible text, and beside its words in a wide wrapped row. A keyboard or touch user cannot reach the absolute date elsewhere yet. A number keeps its unit beside it ([Words on screen](guide/text.md#words-on-screen)).
 
 - Unit: src/data/relative-time tests.
 - Manual: the message cards, the detail and figure cards.
@@ -1060,7 +1060,7 @@ A date or time is a `<time datetime>` with its absolute value in the machine for
 
 A supplemental requirement. Adopted, stricter than WCAG 2.2. Met by ui and the app. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#non-literal-language-explained)
 
-ui's own words (defaults, errors, empty states) are literal: no idiom or metaphor ([Words on screen](design-patterns.md#words-on-screen)). An app's interface words follow the same rule.
+ui's own words (defaults, errors, empty states) are literal: no idiom or metaphor ([Words on screen](guide/text.md#words-on-screen)). An app's interface words follow the same rule.
 
 - Manual: ui's default words on each gallery card.
 
@@ -1084,7 +1084,7 @@ ui's own words use one clause per sentence. An app's interface words do the same
 
 A supplemental requirement. Adopted, stricter than WCAG 2.2. Met by ui and the app. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-unnecessary-words)
 
-ui's own words say what happens with no filler ([Words on screen](design-patterns.md#words-on-screen)). An app's interface words do the same.
+ui's own words say what happens with no filler ([Words on screen](guide/text.md#words-on-screen)). An app's interface words do the same.
 
 - Manual: ui's default words on each gallery card.
 
@@ -1446,8 +1446,9 @@ A multi-step process lists all its steps at each step in the step track (`.cp-st
 
 A core requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#current-step-indicated)
 
-The current step is marked visibly and by `aria-current="step"`.
+The current step is marked visibly and by `aria-current="step"`, which a screen reader says as "current step", on the steps (`.cp-steps`) and the step track (`.cp-track`) alike; the other steps say ", done" or ", to come" in visually hidden words. A step track's current step holds a native `<progress>`, so its value is read too.
 
+- Unit: src/system/templates.test.ts, "gate-steps.html marks each step's state in words and holds one step".
 - axe: `aria-valid-attr-value`.
 - Manual: the card and step cards, the sign-in, set-up and settings screens.
 
@@ -1619,7 +1620,7 @@ Context help sits beside what it explains: a field's hint, and `.cp-help` beside
 
 A supplemental requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#disabled-controls-explained)
 
-A visible disabled control says why and how to enable it, in words beside it or in its description. ui prefers a control that stays enabled and explains on press (design-patterns.md).
+A visible disabled control says why and how to enable it, in words beside it or in its description. ui prefers a control that stays enabled and explains on press ([Buttons](guide/buttons.md#which-button)).
 
 - Manual: each disabled control per gallery card has a reason in the tree.
 

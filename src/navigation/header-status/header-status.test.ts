@@ -1624,7 +1624,6 @@ describe("the starts", () => {
 
   describe("with the tooltip", () => {
     const tip = () => document.getElementById("cp-tooltip") as HTMLElement;
-    const anchor = (el: HTMLElement) => el.style.getPropertyValue("anchor-name");
     const moving = (step: number): StatusModel =>
       model({
         work: [job("Full check", { value: step, max: 8 })],
@@ -1688,11 +1687,8 @@ describe("the starts", () => {
       q.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
       vi.advanceTimersByTime(10);
       expect(tip().matches(":popover-open")).toBe(true);
-      const at = anchor(q);
-      expect(at).not.toBe("");
       status.update(moving(2));
       expect(startButton(panel, "q")).toBe(q);
-      expect(anchor(q)).toBe(at);
       expect(q.getAttribute("aria-describedby")).toBe(own);
       expect(tip().matches(":popover-open")).toBe(true);
     });
@@ -1961,9 +1957,9 @@ describe("the urgent banner", () => {
     );
     const [a, b] = banners(banner) as [HTMLElement, HTMLElement];
     expect(a.querySelector(":scope > .cp-icon")).not.toBeNull();
-    expect(a.querySelector(":scope > span > strong")?.textContent).toBe("Store full");
+    expect(a.querySelector(':scope > [data-part="body"] > strong')?.textContent).toBe("Store full");
     expect(a.querySelector("ul")).toBeNull();
-    const foot = a.querySelector(":scope > span > small") as HTMLElement;
+    const foot = a.querySelector(':scope > [data-part="body"] > small') as HTMLElement;
     expect(foot.textContent.startsWith(`Seen ${ago(40, "minute")}`)).toBe(true);
     expect(foot.textContent).toMatch(/ Details and fix$/);
     expect(foot.querySelector("a")?.getAttribute("href")).toBe("/settings/access");

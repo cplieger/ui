@@ -13,8 +13,10 @@
  * @module
  */
 
-import { anchorTo, showPopoverAt } from "../anchor/anchor.js";
+import { showPopoverAt } from "../anchor/anchor.js";
+import { holdPopup } from "../popup/popup.js";
 import { shared, until } from "../../core/lifetime/lifetime.js";
+import { ensureId } from "../../core/tree/tree.js";
 
 export interface MenuOptions {
   /** The person chose an item: a `menuitem` after the menu closed, a
@@ -35,16 +37,7 @@ export interface MenuOptions {
 const ITEM = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]';
 /** Typed characters within this long of each other make one search. */
 const TYPEAHEAD_MS = 500;
-let seq = 0;
-
 const disabled = (item: Element): boolean => item.getAttribute("aria-disabled") === "true";
-
-function ensureId(el: HTMLElement): string {
-  if (el.id === "") {
-    el.id = `cp-menu-${String(++seq)}`;
-  }
-  return el.id;
-}
 
 function hide(menu: HTMLElement): void {
   if (menu.matches(":popover-open")) {
@@ -381,7 +374,8 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
   }
   const listen = until(signal);
   const capture = until(signal, true);
-  const id = ensureId(menu);
+  const id = ensureId(menu, "menu");
+  holdPopup(menu, signal);
   // A menu built before it joins the document listens on its document.
   const tree = menu.getRootNode();
   const root = tree instanceof ShadowRoot ? tree : menu.ownerDocument;
@@ -403,14 +397,8 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
   let opener: HTMLElement | null = null;
   let focusLast = false;
   const me: Owner = {
-    // Safari focuses no button on a click, so hiding can find no opener to
-    // give focus back to (https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus).
     close: () => {
-      const inside = menu.contains(document.activeElement);
       hide(menu);
-      if (inside && opener?.isConnected === true && document.activeElement !== opener) {
-        opener.focus();
-      }
     },
     onSelect:
       onSelect === undefined
@@ -432,7 +420,6 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
     mark(b);
     opener = b;
     own(menu, me);
-    anchorTo(menu, b);
     onOpen?.(b);
     drawCopy(menu, b);
   };
@@ -477,7 +464,7 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
         (focusLast ? itemsOf(menu).at(-1) : itemsOf(menu)[0])?.focus();
         focusLast = false;
       } else {
-        menu.showPopover();
+        menu.showPopover({ source: b });
       }
     },
     capture,

@@ -2,7 +2,7 @@
 
 `@cplieger/ui/icons`
 
-A small set of [Lucide](https://lucide.dev)'s drawings in the package's own stroke, and a few drawings of its own, shipped as SVG files, and a factory that paints one through a CSS mask in the text colour of the element around it. The factory builds the element. Your app serves the files and owns the CSS.
+A small set of [Lucide](https://lucide.dev)'s drawings in the package's own stroke, and a few drawings of its own, shipped as SVG files, and a factory that paints one through a CSS mask in the text colour of the element around it. The factory builds the element. Your app serves the files and owns the CSS. The [icons guide](../guide/icons.md) says when to use it.
 
 ## Usage
 
@@ -37,7 +37,7 @@ Without `@cplieger/ui/css/system`, which carries this rule, add the rule below t
   mask: var(--cp-icon-image) center / contain no-repeat;
 }
 .cp-icon[data-cp-icon-size="inline"] { --icon-size: 1em; }
-/* ui, lg and hero take your own sizes, such as 20px, 24px and 48px. */
+/* sm, ui, lg and hero take your own sizes, such as 14px, 20px, 24px and 48px. */
 
 @media (forced-colors: active) {
   .cp-icon { forced-color-adjust: none; }
@@ -68,7 +68,7 @@ Every glyph a module puts in the markup it makes, such as a toast's lead and its
 - `createIcons(opts)` returns `{ icon(name, size?) }`. Give exactly one of `opts.url`, a function from a name to its file's URL, and `opts.base`, a URL prefix ending in `/` that `name + ".svg"` is appended to. Any other `opts` throws a `TypeError`.
 - `icon(name, size = "ui")` returns a new `<span class="cp-icon" aria-hidden="true">` with `data-cp-icon` set to the name and `data-cp-icon-size` set to the size. It sets `--cp-icon-image: url("…")` through the CSSOM, which a `style-src` without `'unsafe-inline'` allows. A page that runs no script writes the same span, which the system stylesheet paints for the glyphs [With no script](#with-no-script) lists and a rule of your own paints for any other.
 - `iconNames` lists the Lucide drawings, typed `LucideIconName`, and `ownIconNames` the package's own, typed `OwnIconName`. Each list is sorted. Together they name every shipped file, and `IconName` is their union.
-- `IconSize` is `"inline" | "ui" | "lg" | "hero"`.
+- `IconSize` is `"inline" | "sm" | "ui" | "lg" | "hero"`. The system stylesheet draws them at 1em, 14px, 18px, 24px and 48px.
 
 ## Notes
 

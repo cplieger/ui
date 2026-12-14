@@ -2,7 +2,7 @@
 
 `@cplieger/ui/tooltip`
 
-A short name or hint for a control, from its `data-cp-tip`, in one native popover placed above the control by CSS anchor positioning.
+A short name or hint for a control, from its `data-cp-tip`, in one native popover placed above the control by CSS anchor positioning. The [overlays guide](../guide/overlays.md) says when to use it.
 
 ```html
 <button class="cp-button" data-variant="quiet" type="button" aria-label="Settings" data-cp-tip="Settings">…</button>

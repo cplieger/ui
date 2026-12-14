@@ -6,51 +6,20 @@
  */
 
 import type { IconName } from "../../foundations/icons/icons.js";
-import { glyph, toneGlyph, type Tone } from "../../foundations/icons/glyph.js";
+import { glyph, type Tone } from "../../foundations/icons/glyph.js";
 import { htmlInstant, instantDate, readInstant } from "./instant.js";
 import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
-
-let seq = 0;
+import { h, uid } from "../../core/tree/tree.js";
 
 /** An id unique on the page. */
-export function uid(part: string): string {
-  seq += 1;
-  return `cp-account-${part}-${String(seq)}`;
-}
-
-export function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className !== undefined) {
-    node.className = className;
-  }
-  if (text !== undefined) {
-    node.textContent = text;
-  }
-  return node;
-}
-
-/** A `.cp-notice` in `tone`, with `action` at its end. */
-export function notice(tone: Tone, body: string | Node, action?: HTMLElement): HTMLDivElement {
-  const box = el("div", "cp-notice");
-  box.dataset["tone"] = tone;
-  const text = el("div");
-  text.dataset["part"] = "body";
-  text.append(body);
-  box.append(glyph(toneGlyph(tone)), text);
-  if (action !== undefined) {
-    box.append(action);
-  }
-  return box;
+export function accountId(part: string): string {
+  return uid(`account-${part}`);
 }
 
 export function heading(level: number, text: string): HTMLHeadingElement {
-  const h = el(`h${String(Math.min(6, Math.max(1, level)))}` as "h1", undefined, text);
-  h.id = uid("title");
-  return h;
+  const headline = h(`h${String(Math.min(6, Math.max(1, level)))}` as "h1", {}, text);
+  headline.id = accountId("title");
+  return headline;
 }
 
 interface FieldSpec {
@@ -75,9 +44,9 @@ export interface Field {
  *  no capitals, correction or spell check, since it holds names and
  *  codes. */
 export function field(spec: FieldSpec): Field {
-  const root = el("div", "cp-field");
-  const input = el("input", "cp-input");
-  input.id = uid(spec.name);
+  const root = h("div", { class: "cp-field" });
+  const input = h("input", { class: "cp-input" });
+  input.id = accountId(spec.name);
   input.name = spec.name;
   input.type = spec.type ?? "text";
   input.setAttribute("autocomplete", spec.autocomplete);
@@ -89,18 +58,18 @@ export function field(spec: FieldSpec): Field {
   if (spec.value !== undefined) {
     input.value = spec.value;
   }
-  const label = el("label", "cp-label", spec.label);
+  const label = h("label", { class: "cp-label" }, spec.label);
   label.htmlFor = input.id;
   root.append(label, input);
   if (spec.required !== undefined) {
     input.setAttribute("aria-required", "true");
     if (spec.help !== undefined) {
-      label.append(" ", el("span", "cp-required", spec.required.label));
+      label.append(" ", h("span", { class: "cp-required" }, spec.required.label));
     }
   }
   const helpText = spec.help ?? spec.required?.help;
   if (helpText !== undefined) {
-    const help = el("p", "cp-help", helpText);
+    const help = h("p", { class: "cp-help" }, helpText);
     help.id = `${input.id}-help`;
     input.setAttribute("aria-describedby", help.id);
     root.append(help);
@@ -116,8 +85,8 @@ interface PasswordField extends Field {
  *  `.cp-input-wrap`, for `enhanceReveal`. */
 export function passwordField(spec: Omit<FieldSpec, "type">, show: string): PasswordField {
   const { root, input } = field({ ...spec, type: "password" });
-  const wrap = el("div", "cp-input-wrap");
-  const reveal = el("button", "cp-button");
+  const wrap = h("div", { class: "cp-input-wrap" });
+  const reveal = h("button", { class: "cp-button" });
   reveal.type = "button";
   reveal.dataset["variant"] = "quiet";
   reveal.setAttribute("aria-label", show);
@@ -138,7 +107,7 @@ interface ButtonSpec {
 /** A `.cp-button` with the busy and done glyphs and the `.cp-roll`
  *  `enhanceConfirm` needs. */
 export function actionButton(text: string, spec: ButtonSpec = {}): HTMLButtonElement {
-  const button = el("button", "cp-button");
+  const button = h("button", { class: "cp-button" });
   button.type = spec.type ?? "button";
   if (spec.primary === true) {
     button.dataset["variant"] = "primary";
@@ -146,14 +115,18 @@ export function actionButton(text: string, spec: ButtonSpec = {}): HTMLButtonEle
   if (spec.icon !== undefined) {
     button.append(glyph(spec.icon));
   }
-  button.append(glyph("spinner-arc", "busy"), glyph("check", "done"), el("span", "cp-roll", text));
+  button.append(
+    glyph("spinner-arc", "busy"),
+    glyph("check", "done"),
+    h("span", { class: "cp-roll" }, text),
+  );
   return button;
 }
 
 /** A `.cp-button` of `icon` and `text`, for a press with no busy state of
  *  its own, such as one opening a dialog. */
 export function plainButton(text: string, icon?: IconName): HTMLButtonElement {
-  const button = el("button", "cp-button");
+  const button = h("button", { class: "cp-button" });
   button.type = "button";
   if (icon !== undefined) {
     button.append(glyph(icon));
@@ -164,17 +137,17 @@ export function plainButton(text: string, icon?: IconName): HTMLButtonElement {
 
 /** A `<p>` of `className` holding `content`, a host's words or node. */
 export function line(className: string, content: string | Node): HTMLParagraphElement {
-  const p = el("p", className);
+  const p = h("p", { class: className });
   p.append(content);
   return p;
 }
 
 /** A form's shape while its state loads. */
 export function sketch(): HTMLElement {
-  const box = el("div", "cp-stack");
+  const box = h("div", { class: "cp-stack" });
   box.setAttribute("aria-hidden", "true");
   for (const variant of ["heading", "", "heading", "", "last"]) {
-    const bar = el("span", "cp-skeleton");
+    const bar = h("span", { class: "cp-skeleton" });
     if (variant !== "") {
       bar.dataset["variant"] = variant;
     }
@@ -186,7 +159,7 @@ export function sketch(): HTMLElement {
 /** A `.cp-state`: the state of a thing in its row, its tone's glyph then
  *  its word. */
 export function stateMark(tone: Tone, icon: IconName, text: string): HTMLSpanElement {
-  const span = el("span", "cp-state");
+  const span = h("span", { class: "cp-state" });
   span.dataset["tone"] = tone;
   span.append(glyph(icon), text);
   return span;
@@ -225,21 +198,21 @@ export function table(
   columns: readonly Column[],
   scrolls: (title: string) => string,
 ): { readonly root: HTMLElement; readonly body: HTMLTableSectionElement } {
-  const root = el("div", "cp-panel");
+  const root = h("div", { class: "cp-panel" });
   root.dataset["flush"] = "";
   root.dataset["cpAction"] = `table-${title.id}`;
-  const t = el("table", "cp-table");
+  const t = h("table", { class: "cp-table" });
   t.setAttribute("aria-labelledby", title.id);
-  const row = el("tr");
+  const row = h("tr");
   for (const c of columns) {
-    const th = el("th");
+    const th = h("th");
     th.scope = "col";
     if (c.col === "actions") {
       th.dataset["col"] = "actions";
-      th.append(el("span", "cp-hidden-narrow", c.text));
+      th.append(h("span", { class: "cp-hidden-narrow" }, c.text));
     } else if (c.col === "expand") {
       th.dataset["col"] = "expand";
-      th.append(el("span", "cp-visually-hidden", c.text));
+      th.append(h("span", { class: "cp-visually-hidden" }, c.text));
     } else {
       th.textContent = c.text;
     }
@@ -248,9 +221,9 @@ export function table(
     }
     row.append(th);
   }
-  const head = el("thead");
+  const head = h("thead");
   head.append(row);
-  const body = el("tbody");
+  const body = h("tbody");
   t.append(head, body);
   root.append(t);
   enhanceScrollRegion(root, { label: scrolls(title.textContent.trim()) });
@@ -259,7 +232,7 @@ export function table(
 
 /** A table cell holding `content`. */
 export function cell(...content: (string | Node)[]): HTMLTableCellElement {
-  const td = el("td");
+  const td = h("td");
   td.append(...content);
   return td;
 }
@@ -267,10 +240,10 @@ export function cell(...content: (string | Node)[]): HTMLTableCellElement {
 /** A `.cp-cell-stack` of `top` over a muted `<small>` line for each of
  *  `lines`. */
 export function cellStack(top: string | Node, ...lines: (string | Node)[]): HTMLDivElement {
-  const box = el("div", "cp-cell-stack");
+  const box = h("div", { class: "cp-cell-stack" });
   box.append(top);
   for (const l of lines) {
-    const small = el("small");
+    const small = h("small");
     small.append(l);
     box.append(small);
   }
@@ -280,7 +253,7 @@ export function cellStack(top: string | Node, ...lines: (string | Node)[]): HTML
 /** A form the browser never submits itself, for its whole life: every
  *  submission is its screen's. */
 export function accountForm(className?: string): HTMLFormElement {
-  const form = el("form", className);
+  const form = h("form", { class: className });
   form.noValidate = true;
   // form.submit() fires no submit event; a dialog-method form has no
   // native submission to make.
@@ -308,7 +281,7 @@ export function time(iso: string, format: Intl.DateTimeFormatOptions): HTMLTimeE
   if (spelled === undefined) {
     return document.createTextNode(words);
   }
-  const t = el("time", undefined, words);
+  const t = h("time", {}, words);
   t.dateTime = spelled;
   return t;
 }

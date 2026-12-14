@@ -18,7 +18,7 @@
 .cp-table [data-bar] > [data-part="bar"] {
   display: inline-flex;
   inline-size: var(--cp-bar-w);
-  block-size: 0.5rem;
+  block-size: var(--cp-bar-h);
   margin-inline-start: var(--cp-space-2);
   vertical-align: middle;
   color: var(--cp-ranked-fill, var(--cp-series-1));
@@ -32,7 +32,7 @@
 /* The script writes the fill's inline-size, its share of the largest. */
 .cp-table [data-bar] > [data-part="bar"] > span {
   min-inline-size: 2px;
-  border-radius: 2px;
+  border-radius: var(--cp-radius-bar);
   background: currentcolor;
 }
 

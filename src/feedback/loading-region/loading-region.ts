@@ -13,8 +13,9 @@ import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
 import { safely } from "../../core/safely/safely.js";
 import { focusOn } from "../../data/list-row/row.js";
-import { glyph, toneGlyph } from "../../foundations/icons/glyph.js";
+import { glyph } from "../../foundations/icons/glyph.js";
 import { announce } from "../announce/announce.js";
+import { fillNotice, notice as noticeOf } from "../notice/notice.js";
 import { skeletonTiming } from "../skeleton/skeleton.js";
 
 /** `idle`: never loaded, nothing in it. `loading`: its first load runs.
@@ -164,8 +165,6 @@ export function enhanceLoadingRegion<T>(
   let loadedAt = options.loadedAt ?? new Date();
   let running: Run | null = null;
   let notice: HTMLElement | null = null;
-  let sentence: HTMLElement | null = null;
-  let remedyLine: HTMLElement | null = null;
   let retry: HTMLButtonElement | null = null;
   let retryCycle: Confirm | null = null;
   let tracking: AbortController | null = null;
@@ -217,11 +216,7 @@ export function enhanceLoadingRegion<T>(
    *  refresh's failure is a warning, since what it keeps is still true as
    *  of its time; a first load's is danger, with nothing to show. */
   const noticeWith = (text: string, over: boolean, reason: unknown): HTMLElement => {
-    if (notice === null || sentence === null || retry === null) {
-      notice = document.createElement("div");
-      notice.className = "cp-notice";
-      notice.setAttribute(NOTICE, "");
-      sentence = document.createElement("span");
+    if (notice === null || retry === null) {
       const button = document.createElement("button");
       button.className = "cp-button";
       button.dataset["size"] = "sm";
@@ -230,10 +225,8 @@ export function enhanceLoadingRegion<T>(
       roll.className = "cp-roll";
       roll.textContent = retryWords;
       button.append(glyph("spinner-arc", "busy"), roll);
-      const body = document.createElement("span");
-      body.dataset["part"] = "text";
-      body.append(sentence);
-      notice.append(glyph(toneGlyph("danger")), body, button);
+      notice = noticeOf("danger", [], { action: button });
+      notice.setAttribute(NOTICE, "");
       retry = button;
       retryCycle = enhanceConfirm(button, {
         busy: words.retrying ?? "Retrying…",
@@ -248,10 +241,6 @@ export function enhanceLoadingRegion<T>(
         until(signal),
       );
     }
-    const tone = over ? "warning" : "danger";
-    notice.dataset["tone"] = tone;
-    notice.firstElementChild?.replaceWith(glyph(toneGlyph(tone)));
-    sentence.textContent = text;
     const { remedy: remedyOf } = words;
     const remedy =
       remedyOf === undefined
@@ -260,13 +249,7 @@ export function enhanceLoadingRegion<T>(
             () => remedyOf(reason),
             () => undefined,
           );
-    if (remedy === undefined) {
-      remedyLine?.remove();
-    } else {
-      remedyLine ??= document.createElement("small");
-      remedyLine.textContent = remedy;
-      sentence.after(remedyLine);
-    }
+    fillNotice(notice, over ? "warning" : "danger", [text], [remedy]);
     return notice;
   };
 

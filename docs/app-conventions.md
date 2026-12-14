@@ -1,6 +1,6 @@
 # App conventions
 
-This page names the conventions every app built on `@cplieger/ui` shares, so a person finds the same screen at the same address in each app. [Settings](design-settings.md) and [Account and sign-in](design-account.md) cover how those screens look and behave.
+This page names the conventions every app built on `@cplieger/ui` shares, so a person finds the same screen at the same address in each app. The [layouts guide](guide/layouts.md#settings) and the [screens guide](guide/screens.md) cover how those screens look and behave.
 
 An app whose paths or category ids differ from this page moves to them at its own next breaking release.
 
@@ -16,7 +16,7 @@ The shared screens sit at these addresses:
 | The jobs list | `/jobs` |
 | One job | `/jobs/:id` |
 
-Each fixed segment of an address is kebab-case, such as `/settings/media-servers`. Where an app's router names its routes, a route's name is its first segment. So the jobs screen is one route named `jobs`, such as `/jobs/:id?`, whose optional id opens one job in place of the list. Opening `/settings` opens the first category the app has, as [Settings](design-settings.md#the-page) describes. Each category link points at the category's address, never at a fragment such as `#connections`.
+Each fixed segment of an address is kebab-case, such as `/settings/media-servers`. Where an app's router names its routes, a route's name is its first segment. So the jobs screen is one route named `jobs`, such as `/jobs/:id?`, whose optional id opens one job in place of the list. Opening `/settings` opens the first category the app has, as [Settings](guide/layouts.md#the-page) describes. Each category link points at the category's address, never at a fragment such as `#connections`.
 
 ## Settings categories
 

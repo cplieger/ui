@@ -4,7 +4,7 @@
  * header, a body that scrolls and a footer of buttons, inside a <form>, or
  * a div[data-part="frame"] when it submits nothing. */
 .cp-dialog {
-  --cp-chart-surface: var(--cp-surface-overlay);
+  --cp-surface: var(--cp-surface-overlay);
 
   overflow: hidden;
   inline-size: min(32rem, calc(100vw - 2rem));
@@ -50,13 +50,14 @@
 .cp-dialog::backdrop {
   background: oklch(from var(--cp-neutral-12) 15% c h / 0%);
   transition:
-    background-color 200ms var(--cp-ease-out),
-    overlay 200ms allow-discrete,
-    display 200ms allow-discrete;
+    background-color var(--cp-dur-short) var(--cp-ease-out),
+    overlay var(--cp-dur-short) allow-discrete,
+    display var(--cp-dur-short) allow-discrete;
 }
 
 .cp-dialog[open]::backdrop {
   background: var(--cp-backdrop);
+  transition-duration: var(--cp-dur-medium);
 }
 
 @starting-style {
@@ -157,7 +158,7 @@
 }
 
 .cp-dialog[data-variant="confirm"] .cp-dialog-body > .cp-icon {
-  --cp-icon-size: 1.5rem;
+  --cp-icon-size: var(--cp-icon-lg);
 
   color: var(--cp-ink-muted);
 }

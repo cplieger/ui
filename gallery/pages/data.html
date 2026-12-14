@@ -490,13 +490,13 @@
         <ol class="cp-track" role="list" aria-label="Grab progress, Frieren Season 1">
           <li data-state="done">Found<span class="cp-visually-hidden">, done</span></li>
           <li data-state="done">Sent<span class="cp-visually-hidden">, done</span></li>
-          <li data-state="current" data-track-at="42" aria-current="step">Downloading<span class="cp-visually-hidden">, 42 %</span></li>
+          <li data-state="current" aria-current="step"><progress max="100" value="42" aria-label="Downloading"></progress>Downloading</li>
           <li data-state="todo">Imported<span class="cp-visually-hidden">, to come</span></li>
         </ol>
         <div class="g-gap-top">
           <ol class="cp-track" role="list" data-kept aria-label="Grab progress, Mushishi, last known">
             <li data-state="done">Found<span class="cp-visually-hidden">, done</span></li>
-            <li data-state="current" data-track-at="60" aria-current="step">Sent</li>
+            <li data-state="current" aria-current="step"><progress max="100" value="60" aria-label="Sent"></progress>Sent</li>
             <li data-state="todo">Downloading<span class="cp-visually-hidden">, to come</span></li>
             <li data-state="todo">Imported<span class="cp-visually-hidden">, to come</span></li>
           </ol>
@@ -504,7 +504,7 @@
         </div>
         <p class="g-gap-top">In a table row: <button class="cp-track-compact" type="button" data-cp-tip="Step 3 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Downloading<span class="cp-visually-hidden">, 42 %</span></button></p>
         <div class="g-gap-top"><button class="cp-track-compact" type="button" data-kept data-cp-tip="Step 2 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle><span class="cp-icon" data-cp-icon="arrow-right" aria-hidden="true"></span>Sent</button><small class="cp-kept">As of 14:02</small></div>
-        <footer>Four named steps, each done, current or to come, in words for a screen reader as well as by fill; the current step's bar fills as it goes, and its percentage is read out, not shown. The kept form goes grey and says when it was true, the compact form too. The compact form shows the current step and puts the rest in a tooltip.</footer>
+        <footer>Four named steps, each done, current or to come, in words for a screen reader as well as by fill; the current step's bar is a native progress that fills as it goes, its value read out, not shown. The kept form goes grey and says when it was true, the compact form too. The compact form shows the current step and puts the rest in a tooltip.</footer>
       </div>
       <div class="card" data-new>
         <h2>A batched action</h2>

@@ -2,7 +2,7 @@
 
 `@cplieger/ui/stepper`
 
-A number between a minus and a plus. Each press steps the number field by its own `step`, within `min` and `max`, and the number rolls to its new value.
+A number between a minus and a plus. Each press steps the number field by its own `step`, within `min` and `max`, and the number rolls to its new value. The [forms guide](../guide/forms.md) says when to use it.
 
 ```html
 <div class="cp-field">

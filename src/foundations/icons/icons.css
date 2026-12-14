@@ -14,12 +14,16 @@
   --cp-icon-size: 1em;
 }
 
+:where(.cp) .cp-icon[data-cp-icon-size="sm"] {
+  --cp-icon-size: var(--cp-icon-sm);
+}
+
 :where(.cp) .cp-icon[data-cp-icon-size="lg"] {
-  --cp-icon-size: 1.5rem;
+  --cp-icon-size: var(--cp-icon-lg);
 }
 
 :where(.cp) .cp-icon[data-cp-icon-size="hero"] {
-  --cp-icon-size: 3rem;
+  --cp-icon-size: var(--cp-icon-hero);
 }
 
 /* Each glyph the library's own markup and CSS use, by its name, so a page

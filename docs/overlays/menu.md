@@ -2,7 +2,7 @@
 
 `@cplieger/ui/menu`
 
-The [menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) over a native popover. The button opens a `role="menu"` popover by `popovertarget`, and the popover closes on Escape and on a press outside, returning focus to the button.
+The [menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) over a native popover. The button opens a `role="menu"` popover by `popovertarget`, and the popover closes on Escape and on a press outside, returning focus to the button. The [overlays guide](../guide/overlays.md) says when to use it.
 
 ```html
 <button class="cp-button" type="button" popovertarget="sort">Sort</button>

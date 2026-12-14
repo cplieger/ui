@@ -2,9 +2,7 @@
 
 `@cplieger/ui/confirm`
 
-A button that confirms its own action in place. While the work runs it turns busy, with the spinner and its busy words. Then it turns green, a check draws and its words roll to the done words. After a moment it returns to rest by itself. Save, Grab and a confirmed Delete all use this cycle, and a danger button stays red as it confirms.
-
-It asks nothing: it is the button's own busy and done cycle, once the person has chosen to act. A question before the action is [ask](../overlays/ask.md), a [dialog](../overlays/dialog.md) with `data-variant="confirm"`, or [popconfirm](../overlays/popconfirm.md) by its button.
+A button that confirms its own action in place. While the work runs it turns busy, with the spinner and its busy words. Then it turns green, a check draws and its words roll to the done words. After a moment it returns to rest by itself. Save, Grab and a confirmed Delete all use this cycle, and a danger button stays red as it confirms. The [buttons guide](../guide/buttons.md) says when to use it.
 
 ## Markup
 
@@ -55,4 +53,4 @@ button.addEventListener("click", async () => {
 
 The width defaults to `"fixed"` inside a `.cp-split`, so the caret never moves, and in a table's `data-col="actions"` cell, so the other columns never move. [load-more](../data/load-more.md) asks for it too, and it is `"glide"` elsewhere. A fixed button lays every state's icon and words in one hidden cell across it, and the browser sizes the button from that cell, so a web font that loads late, zoom and text spacing change its width with no script measuring. Its width is one exact value in every state, so nothing beside it moves even by a fraction of a pixel, and its words stay on one line. Change a fixed button's rest words through `setRest`, or before a press: its hidden cell takes the words on the button at each press. A rule that shows a fixed button's icon alone, such as a narrow table's row action, hides its words with `> .cp-roll { display: none; }`, which hides its hidden cell too, so the button then holds its icon's width through every state.
 
-In a split button, the action grows over its caret while it works, and the split turns green as one shape. See [Components](../design-components.md).
+In a split button, the action grows over its caret while it works, and the split turns green as one shape. See the [inventory](../guide/inventory.md#buttons).

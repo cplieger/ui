@@ -1,275 +1,72 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, describe, expect, it } from "vitest";
+import { cdp, server, userEvent } from "vitest/browser";
 
-import { enhanceDisclosure, glideShow, groupDisclosures } from "./disclosure.js";
+import { build, q, useSystemSheet } from "../../system/test-helpers/css.js";
 
-let life = new AbortController();
+useSystemSheet();
 
-afterEach(() => {
-  life.abort();
-  life = new AbortController();
-  document.body.replaceChildren();
+const root = document.documentElement;
+// Firefox 159 ships no interpolate-size, so a section there opens and shuts
+// at once; WebKit 27.2 glides one open and shuts it at once (design.md).
+const opens = CSS.supports("interpolate-size: allow-keywords");
+const shuts = opens && server.browser !== "webkit";
+
+afterEach(async () => {
+  root.style.removeProperty("--cp-dur-medium");
+  if (server.browser === "chromium") {
+    await cdp().send("Emulation.setEmulatedMedia", { features: [] });
+  }
 });
 
-function section(title: string, name?: string): HTMLDetailsElement {
-  const d = document.createElement("details");
-  if (name !== undefined) {
-    d.setAttribute("name", name);
+const words = "<p>Replaced the web release by the BD remux: 24 episodes, dual audio.</p>";
+
+/** The section's height at each frame from a press on its summary until the
+ *  height has held for 10 frames, and the heights at which what it opens
+ *  was not drawn. */
+async function sample(d: HTMLDetailsElement): Promise<{ heights: number[]; undrawn: number[] }> {
+  const content = q(d, ":scope > summary + *");
+  q(d, ":scope > summary").click();
+  const heights: number[] = [];
+  const undrawn: number[] = [];
+  for (let still = 0; still < 10;) {
+    await new Promise((r) => requestAnimationFrame(r));
+    const h = d.getBoundingClientRect().height;
+    still = h === heights.at(-1) ? still + 1 : 0;
+    heights.push(h);
+    if (!content.checkVisibility()) {
+      undrawn.push(h);
+    }
   }
-  const s = document.createElement("summary");
-  s.textContent = title;
-  const body = document.createElement("p");
-  body.textContent = "What changed: the interval and the release rules.";
-  body.style.blockSize = "120px";
-  d.append(s, body);
-  document.body.append(d);
-  return d;
+  return { heights, undrawn };
 }
 
-// Ends every glide now, so no test waits out frames a busy host holds back; a press
-// on a section a glide is still moving waits for it to stop.
-const settle = async () => {
-  for (const a of document.getAnimations()) {
-    a.finish();
-  }
-  await new Promise((r) => setTimeout(r, 0));
-};
+/** Whether `heights` pass from `from` to `to` through a height between them,
+ *  each no further from `to` than the one before. */
+function glided(heights: number[], from: number, to: number): boolean {
+  const step = Math.sign(to - from);
+  const between = heights.some((h) => (h - from) * step > 0.5 && (to - h) * step > 0.5);
+  const steady = heights.every((h, k) => (h - (heights[k - 1] ?? from)) * step >= -0.01);
+  return between && steady && Math.abs((heights.at(-1) ?? from) - to) < 0.01;
+}
 
-describe("enhanceDisclosure", () => {
-  it("glides open, its height growing from the summary's to the content's", async () => {
-    const d = section("What changed");
-    enhanceDisclosure(d, { signal: life.signal });
-    const shut = d.getBoundingClientRect().height;
-    const summary = d.querySelector("summary") as HTMLElement;
-    let keys: ComputedKeyframe[] = [];
-    // Read as the press lands, since a slow press can outlast the glide.
-    summary.addEventListener("click", () => {
-      keys = (d.getAnimations()[0]?.effect as KeyframeEffect | undefined)?.getKeyframes() ?? [];
-    });
-    await userEvent.click(summary);
-    expect(d.open).toBe(true);
-    expect(Number.parseFloat(String(keys[0]?.["blockSize"]))).toBeCloseTo(shut, 0);
-    expect(Number.parseFloat(String(keys.at(-1)?.["blockSize"]))).toBeGreaterThan(shut + 100);
-    await settle();
-    expect(d.getAnimations()).toHaveLength(0);
-  });
+/** Whether every one of `heights` is `from` or `to`, with none between. */
+const snapped = (heights: number[], from: number, to: number): boolean =>
+  heights.every((h) => Math.abs(h - from) < 0.5 || Math.abs(h - to) < 0.5);
 
-  it("stays open while it glides shut, so its content stays drawn, and shuts at the end", async () => {
-    const d = section("What changed");
-    enhanceDisclosure(d, { signal: life.signal });
-    const summary = d.querySelector("summary") as HTMLElement;
-    await userEvent.click(summary);
-    await settle();
-    const gliding: boolean[] = [];
-    summary.addEventListener("click", () => {
-      gliding.push(d.open, d.hasAttribute("data-cp-closing"));
-    });
-    await userEvent.click(summary);
-    expect(gliding).toEqual([true, true]);
-    await settle();
-    expect(d.open).toBe(false);
-    expect(d.hasAttribute("data-cp-closing")).toBe(false);
-  });
-
-  it("opens on one press and shuts on the next when enhanced twice", async () => {
-    const d = section("What changed");
-    enhanceDisclosure(d, { signal: life.signal });
-    enhanceDisclosure(d, { signal: life.signal });
-    const summary = d.querySelector("summary") as HTMLElement;
-    await userEvent.click(summary);
-    await settle();
-    expect(d.open).toBe(true);
-    await userEvent.click(summary);
-    await settle();
-    expect(d.open).toBe(false);
-  });
-
-  it("opens a section that shares a name and glides the open one shut, one at a time", async () => {
-    const a = section("Sources", "settings");
-    const b = section("Languages", "settings");
-    for (const d of [a, b]) {
-      enhanceDisclosure(d, { signal: life.signal });
-    }
-    await userEvent.click(a.querySelector("summary") as HTMLElement);
-    await settle();
-    await userEvent.click(b.querySelector("summary") as HTMLElement);
-    expect(b.open).toBe(true);
-    await settle();
-    expect([a.open, b.open]).toEqual([false, true]);
-  });
-
-  it("glides a section whose summary a re-render replaced, and keeps its named pair one at a time", async () => {
-    const a = section("Sources", "settings");
-    const b = section("Languages", "settings");
-    for (const d of [a, b]) {
-      enhanceDisclosure(d, { signal: life.signal });
-    }
-    await userEvent.click(a.querySelector("summary") as HTMLElement);
-    await settle();
-    const fresh = document.createElement("summary");
-    fresh.textContent = "Languages, 3 set";
-    b.querySelector("summary")?.replaceWith(fresh);
-    enhanceDisclosure(b, { signal: life.signal });
-    const pressed: boolean[][] = [];
-    fresh.addEventListener("click", () => {
-      pressed.push([
-        b.open,
-        b.getAnimations().length > 0,
-        a.hasAttribute("data-cp-closing"),
-        b.hasAttribute("data-cp-closing"),
-      ]);
-    });
-    await userEvent.click(fresh);
-    await settle();
-    expect([a.open, b.open]).toEqual([false, true]);
-    await userEvent.click(fresh);
-    // The first press glides it open while the open sibling glides shut; the
-    // second glides it shut.
-    expect(pressed).toEqual([
-      [true, true, true, false],
-      [true, true, false, true],
-    ]);
-    await settle();
-    expect(b.open).toBe(false);
-  });
-
-  it("lets sections without a shared name open together, and gives the name back when its signal aborts", async () => {
-    const a = section("One");
-    const b = section("Two");
-    const named = section("Three", "group");
-    for (const d of [a, b, named]) {
-      enhanceDisclosure(d, { signal: life.signal });
-    }
-    await userEvent.click(a.querySelector("summary") as HTMLElement);
-    await settle();
-    await userEvent.click(b.querySelector("summary") as HTMLElement);
-    await settle();
-    expect([a.open, b.open]).toEqual([true, true]);
-    expect(named.hasAttribute("name")).toBe(false);
-    life.abort();
-    expect(named.getAttribute("name")).toBe("group");
-  });
-
-  it("keeps the open section open when its signal aborts while a sibling glides shut", async () => {
-    const a = section("Sources", "settings");
-    const b = section("Languages", "settings");
-    for (const d of [a, b]) {
-      enhanceDisclosure(d, { signal: life.signal });
-    }
-    await userEvent.click(a.querySelector("summary") as HTMLElement);
-    await settle();
-    let closing = false;
-    // Aborts as the press lands, while the glide still holds the sibling open.
-    (b.querySelector("summary") as HTMLElement).addEventListener("click", () => {
-      closing = a.hasAttribute("data-cp-closing") && a.open;
-      life.abort();
-    });
-    await userEvent.click(b.querySelector("summary") as HTMLElement);
-    expect(closing).toBe(true);
-    await settle();
-    expect([a.open, b.open]).toEqual([false, true]);
-    expect([a.getAttribute("name"), b.getAttribute("name")]).toEqual(["settings", "settings"]);
-  });
-});
-
-describe("groupDisclosures", () => {
-  it("groups sections at run time, keeping the first open one and gliding the others shut", async () => {
-    const [a, b, c] = [section("One"), section("Two"), section("Three")];
-    for (const d of [a, b, c]) {
-      enhanceDisclosure(d, { signal: life.signal });
-      await userEvent.click(d.querySelector("summary") as HTMLElement);
-      await settle();
-    }
-    groupDisclosures([a, b, c], "seasons");
-    expect(a.hasAttribute("data-cp-closing")).toBe(false);
-    expect([b, c].map((d) => d.hasAttribute("data-cp-closing"))).toEqual([true, true]);
-    await settle();
-    expect([a.open, b.open, c.open]).toEqual([true, false, false]);
-    await userEvent.click(c.querySelector("summary") as HTMLElement);
-    await settle();
-    expect([a.open, b.open, c.open]).toEqual([false, false, true]);
-  });
-
-  it("lets grouped sections open on their own once ungrouped, and gives back the group they hold when the signal aborts", async () => {
-    const [a, b] = [section("One", "seasons"), section("Two", "seasons")];
-    const c = section("Three");
-    for (const d of [a, b, c]) {
-      enhanceDisclosure(d, { signal: life.signal });
-    }
-    groupDisclosures([a, b], null);
-    groupDisclosures([c], "other");
-    await userEvent.click(a.querySelector("summary") as HTMLElement);
-    await settle();
-    await userEvent.click(b.querySelector("summary") as HTMLElement);
-    await settle();
-    expect([a.open, b.open]).toEqual([true, true]);
-    life.abort();
-    expect([a.hasAttribute("name"), b.hasAttribute("name")]).toEqual([false, false]);
-    expect(c.getAttribute("name")).toBe("other");
-  });
-
-  it("gives sections it has not enhanced the name itself", () => {
-    const [a, b] = [section("One"), section("Two")];
-    groupDisclosures([a, b], "seasons");
-    expect([a.getAttribute("name"), b.getAttribute("name")]).toEqual(["seasons", "seasons"]);
-    expect(a.hasAttribute("data-cp-group")).toBe(false);
-    groupDisclosures([a, b], null);
-    expect([a.hasAttribute("name"), b.hasAttribute("name")]).toEqual([false, false]);
-  });
-});
-
-describe("glideShow", () => {
-  it("glides an element in from no height, and out to none before it hides", async () => {
-    const bar = document.createElement("div");
-    bar.textContent = "3 selected";
-    bar.style.blockSize = "40px";
-    bar.hidden = true;
-    document.body.append(bar);
-    glideShow(bar, true);
-    expect(bar.hidden).toBe(false);
-    const keys = (bar.getAnimations()[0]?.effect as KeyframeEffect).getKeyframes();
-    expect(keys[0]?.["blockSize"]).toBe("0px");
-    glideShow(bar, false);
-    expect(bar.hidden).toBe(false);
-    await settle();
-    expect(bar.hidden).toBe(true);
-  });
-});
-
-describe("with the stylesheet", () => {
-  let sheet: HTMLLinkElement;
-
-  beforeAll(async () => {
-    document.documentElement.classList.add("cp");
-    sheet = document.createElement("link");
-    sheet.rel = "stylesheet";
-    sheet.href = new URL("../../../css/system.css", import.meta.url).href;
-    const loaded = new Promise((resolve, reject) => {
-      sheet.addEventListener("load", resolve, { once: true });
-      sheet.addEventListener("error", reject, { once: true });
-    });
-    document.head.append(sheet);
-    await loaded;
-  });
-
-  afterAll(() => {
-    sheet.remove();
-    document.documentElement.classList.remove("cp");
-  });
-
+describe("a details", () => {
   it("starts what it opens where the summary's words start, past the chevron", () => {
-    const d = section("What changed");
-    d.open = true;
-    const summary = d.querySelector("summary") as HTMLElement;
-    const words = document.createRange();
-    words.selectNodeContents(summary);
-    const body = summary.nextElementSibling as HTMLElement;
-    const wordsStart = [...words.getClientRects()].at(-1)?.left ?? 0;
-    expect(body.getBoundingClientRect().left).toBeCloseTo(wordsStart, 0);
-    expect(body.getBoundingClientRect().left).toBeGreaterThan(summary.getBoundingClientRect().left);
+    const d = q(
+      build(`<details open><summary>What changed</summary>${words}</details>`),
+      "details",
+    );
+    const summary = q(d, "summary");
+    const range = document.createRange();
+    range.selectNodeContents(summary);
+    const body = q(d, "p").getBoundingClientRect();
+    expect(body.left).toBeCloseTo([...range.getClientRects()].at(-1)?.left ?? 0, 0);
+    expect(body.left).toBeGreaterThan(summary.getBoundingClientRect().left);
   });
 
-  const words = "<p>Replaced the web release by the BD remux: 24 episodes, dual audio.</p>";
   const forms: [string, string][] = [
     ["an inline section", `<details><summary>What changed</summary>${words}</details>`],
     [
@@ -298,51 +95,113 @@ describe("with the stylesheet", () => {
     ],
   ];
 
-  /** The section's height at every 8ms of the glide a press on its summary
-   *  starts, then once the glide has ended and the section is committed. */
-  async function sample(d: HTMLDetailsElement): Promise<{ heights: number[]; after: number }> {
-    (d.querySelector(":scope > summary") as HTMLElement).click();
-    const run = d.getAnimations()[0];
-    expect(run).toBeDefined();
-    run?.pause();
-    const heights: number[] = [];
-    for (let t = 0; t <= 240; t += 8) {
-      if (run !== undefined) {
-        run.currentTime = t;
-      }
-      heights.push(d.getBoundingClientRect().height);
-    }
-    await settle();
-    return { heights, after: d.getBoundingClientRect().height };
-  }
-
   it.each(forms)(
-    "glides %s shut and open monotonically, ending where it stays",
+    "glides %s open and shut where the engine can, ending where it rests",
     async (_, html) => {
-      const host = document.createElement("div");
-      host.innerHTML = html;
-      document.body.append(host);
-      const d = [...host.querySelectorAll("details")].at(-1) as HTMLDetailsElement;
-      enhanceDisclosure(d, { signal: life.signal });
-      d.open = true;
-      const open = d.getBoundingClientRect().height;
-
-      const shut = await sample(d);
-      expect(d.open).toBe(false);
-      for (const [k, h] of shut.heights.entries()) {
-        expect(h).toBeLessThanOrEqual((shut.heights[k - 1] ?? open) + 0.01);
-        expect(h).toBeGreaterThanOrEqual(shut.after - 0.01);
-      }
-      expect(shut.heights.at(-1)).toBeCloseTo(shut.after, 1);
+      // Slowed, so a busy host still draws frames inside the glide.
+      root.style.setProperty("--cp-dur-medium", "600ms");
+      // The twin is drawn open from the start, so no transition moves it.
+      const host = build(`${html}${html.replaceAll("<details>", "<details open>")}`);
+      const all = [...host.querySelectorAll("details")];
+      const [d, twin] = [all[all.length / 2 - 1], all.at(-1)] as [
+        HTMLDetailsElement,
+        HTMLDetailsElement,
+      ];
+      const shut = d.getBoundingClientRect().height;
+      const open = twin.getBoundingClientRect().height;
+      expect(open).toBeGreaterThan(shut + 20);
 
       const opened = await sample(d);
-      expect(d.open).toBe(true);
-      for (const [k, h] of opened.heights.entries()) {
-        expect(h).toBeGreaterThanOrEqual((opened.heights[k - 1] ?? shut.after) - 0.01);
-        expect(h).toBeLessThanOrEqual(opened.after + 0.01);
-      }
-      expect(opened.heights.at(-1)).toBeCloseTo(opened.after, 1);
-      expect(opened.after).toBeCloseTo(open, 1);
+      expect([
+        d.open,
+        glided(opened.heights, shut, open),
+        snapped(opened.heights, shut, open),
+      ]).toEqual([true, opens, !opens]);
+      expect(opened.heights.at(-1)).toBeCloseTo(open, 1);
+
+      const closed = await sample(d);
+      expect([
+        d.open,
+        glided(closed.heights, open, shut),
+        snapped(closed.heights, open, shut),
+      ]).toEqual([false, shuts, !shuts]);
+      // What it opens stays drawn until the glide reaches the shut height.
+      expect([closed.heights.at(-1), closed.undrawn.filter((h) => h > shut + 0.5)]).toEqual([
+        shut,
+        [],
+      ]);
+    },
+    20_000,
+  );
+
+  it("opens a section that shares a name and shuts the open one, one at a time", async () => {
+    const el = build(
+      `<details name="settings" open><summary>Sources</summary>${words}</details>` +
+        `<details name="settings"><summary>Languages</summary>${words}</details>`,
+    );
+    const [a, b] = [...el.querySelectorAll("details")] as [HTMLDetailsElement, HTMLDetailsElement];
+    await userEvent.click(q(b, "summary"));
+    expect([a.open, b.open]).toEqual([false, true]);
+    await userEvent.click(q(a, "summary"));
+    expect([a.open, b.open]).toEqual([true, false]);
+  });
+
+  it("glides a section's content on the medium token and the out curve", () => {
+    const d = q(build(`<details><summary>What changed</summary>${words}</details>`), "details");
+    const content = getComputedStyle(d, "::details-content");
+    const out = getComputedStyle(
+      q(build('<i style="transition-timing-function: var(--cp-ease-out)"></i>'), "i"),
+    ).transitionTimingFunction;
+    expect([
+      content.transitionProperty,
+      content.transitionDuration,
+      content.transitionTimingFunction.startsWith(`${out}, `),
+      content.overflowY,
+    ]).toEqual(["block-size, content-visibility", "0.24s, 0.24s", true, "clip"]);
+  });
+
+  it.runIf(server.browser === "chromium")(
+    "opens and shuts at once under reduced motion",
+    async () => {
+      await cdp().send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+      });
+      const host = build(
+        `<details><summary>What changed</summary>${words}</details>` +
+          `<details open><summary>What changed</summary>${words}</details>`,
+      );
+      const [d, twin] = [...host.querySelectorAll("details")] as [
+        HTMLDetailsElement,
+        HTMLDetailsElement,
+      ];
+      const opened = await sample(d);
+      expect(opened.heights[0]).toBeCloseTo(twin.getBoundingClientRect().height, 1);
     },
   );
+
+  it("leaves a focused field's ring inside an open section unclipped", async () => {
+    const d = q(
+      build(
+        '<details open><summary>Owner sign-in</summary><div><input class="cp-input" aria-label="Username"></div></details>',
+      ),
+      "details",
+    );
+    const input = q(d, "input");
+    await userEvent.click(input);
+    const style = getComputedStyle(d, "::details-content");
+    const field = input.getBoundingClientRect();
+    const content = q(d, "div").getBoundingClientRect();
+    const room =
+      Number.parseFloat(getComputedStyle(input).outlineWidth) +
+      Number.parseFloat(getComputedStyle(input).outlineOffset);
+    expect(room).toBeGreaterThan(0);
+    // The clip runs at the content box's padding edge, `room` above and below
+    // the field, and not at all across it.
+    expect([style.overflowX, style.paddingTop, style.paddingBottom]).toEqual([
+      "visible",
+      `${String(room)}px`,
+      `${String(room)}px`,
+    ]);
+    expect([field.left - content.left, field.top - content.top]).toEqual([0, 0]);
+  });
 });

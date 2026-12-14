@@ -9,6 +9,7 @@
 import { enhanceRowDetail } from "../../data/table/table.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { glyph } from "../../foundations/icons/glyph.js";
+import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
 import { codeOf, reasonOf, retryAfter } from "./answer.js";
 import type { KeyCreated, KeyView, Refusal, Result, SecurityClient, TokenView } from "./client.js";
@@ -18,13 +19,12 @@ import {
   cellStack,
   clockAt,
   clockIf,
-  el,
   field,
   plainButton,
   stateMark,
   table,
   time,
-  uid,
+  accountId,
 } from "./dom.js";
 import { instantDate, readInstant } from "./instant.js";
 import { screenPart } from "./part.js";
@@ -133,9 +133,9 @@ export function drawKeys(
 ): KeysSection {
   const { w, has } = ctx;
   const { own, admin } = calls;
-  const notices = slot(el("div"), heading);
+  const notices = slot(h("div"), heading);
   notices.root.dataset["part"] = "notice";
-  const content = el("div", "cp-stack");
+  const content = h("div", { class: "cp-stack" });
   content.dataset["part"] = "keys";
   body.replaceChildren(notices.root, content);
   const levels = ctx.scopes?.levels ?? [];
@@ -261,10 +261,10 @@ export function drawKeys(
     const parts: Node[] = [];
     const create = createControl();
     if (list.length === 0) {
-      const empty = el("div", "cp-empty");
+      const empty = h("div", { class: "cp-empty" });
       empty.append(
         glyph("key-round"),
-        el("p", undefined, admin === undefined ? w["keys.empty"] : w["keys.noneAnywhere"]),
+        h("p", {}, admin === undefined ? w["keys.empty"] : w["keys.noneAnywhere"]),
         ...create,
       );
       content.replaceChildren(empty);
@@ -308,8 +308,8 @@ export function drawKeys(
    *  row's link has the same words, so `key`, unseen, tells their targets
    *  apart. */
   const reachedLink = (id: number, key: string): HTMLAnchorElement => {
-    const a = el("a", undefined, w["keys.reached"]);
-    a.append(el("span", "cp-visually-hidden", w["keys.reachedKey"](key)));
+    const a = h("a", {}, w["keys.reached"]);
+    a.append(h("span", { class: "cp-visually-hidden" }, w["keys.reachedKey"](key)));
     a.href = admin?.reached(id) ?? "";
     a.addEventListener(
       "click",
@@ -330,8 +330,8 @@ export function drawKeys(
       return [];
     }
     if (ctx.keysElsewhere !== undefined) {
-      const p = el("p", "cp-help");
-      const a = el("a", undefined, ctx.keysElsewhere.words);
+      const p = h("p", { class: "cp-help" });
+      const a = h("a", {}, ctx.keysElsewhere.words);
       a.href = ctx.keysElsewhere.href;
       p.append(a);
       return [p];
@@ -346,7 +346,7 @@ export function drawKeys(
       },
       ctx.life,
     );
-    const bar = el("div", "cp-cluster");
+    const bar = h("div", { class: "cp-cluster" });
     bar.append(b);
     return [bar];
   };
@@ -359,7 +359,7 @@ export function drawKeys(
     invites: readonly TokenView[] | undefined,
   ): HTMLTableRowElement[] => {
     const name = labelOf(k);
-    const nameNode = el("span", undefined, name);
+    const nameNode = h("span", {}, name);
     const ends = readInstant(k.expires_at);
     const expired = k.expires_at !== undefined && ends !== undefined && ends <= now;
     const lines: (string | Node)[] = [];
@@ -429,7 +429,7 @@ export function drawKeys(
     }
 
     // Word joiners keep the key's two ends on one line.
-    const key = cell(el("span", "cp-mono", `${k.prefix}\u2060…\u2060${k.suffix}`));
+    const key = cell(h("span", { class: "cp-mono" }, `${k.prefix}\u2060…\u2060${k.suffix}`));
     key.dataset["priority"] = "mid";
     const head = rowHead(lines.length === 0 ? nameNode : cellStack(nameNode, ...lines));
     head.id = rowIdOf(k.id);
@@ -440,14 +440,14 @@ export function drawKeys(
       const expand = cell();
       expand.dataset["col"] = "expand";
       if (invites.length > 0) {
-        detail = el("tr");
+        detail = h("tr");
         detail.id = `${head.id}-invites`;
         detail.dataset["part"] = "detail";
         detail.hidden = true;
-        const td = el("td");
+        const td = h("td");
         td.append(inviteList(invites));
         detail.append(td);
-        const open = el("button", "cp-button");
+        const open = h("button", { class: "cp-button" });
         open.type = "button";
         open.dataset["variant"] = "quiet";
         open.dataset["size"] = "sm";
@@ -467,9 +467,9 @@ export function drawKeys(
     }
     cells.push(key);
     if (scoped) {
-      const chips = el("div", "cp-cluster");
+      const chips = h("div", { class: "cp-cluster" });
       for (const s of k.scopes) {
-        chips.append(el("span", "cp-chip", scopeLabel.get(s) ?? s));
+        chips.append(h("span", { class: "cp-chip" }, scopeLabel.get(s) ?? s));
       }
       const scopes = cell(k.scopes.length === 0 ? w["keys.noScope"] : chips);
       scopes.dataset["priority"] = "low";
@@ -484,7 +484,7 @@ export function drawKeys(
     if (across !== undefined) {
       across.colSpan = cells.length;
     }
-    const tr = el("tr");
+    const tr = h("tr");
     tr.append(...cells);
     return detail === undefined ? [tr] : [tr, detail];
   };
@@ -493,7 +493,7 @@ export function drawKeys(
 
   /** "Minted by ci", taking focus to ci's row. */
   const parentLink = (parent: KeyView, text: string): HTMLAnchorElement => {
-    const a = el("a", undefined, text);
+    const a = h("a", {}, text);
     a.href = `#${rowIdOf(parent.id)}`;
     a.addEventListener(
       "click",
@@ -511,16 +511,16 @@ export function drawKeys(
 
   /** The live invites under a key, never their secrets. */
   const inviteList = (invites: readonly TokenView[]): HTMLElement => {
-    const ul = el("ul", "cp-stack");
+    const ul = h("ul", { class: "cp-stack" });
     // WebKit reads a list drawn with no markers as a group unless its role
     // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
     ul.setAttribute("role", "list");
     ul.dataset["gap"] = "tight";
     for (const i of invites) {
       ul.append(
-        el(
+        h(
           "li",
-          undefined,
+          {},
           w["keys.inviteLine"]({
             purpose: i.purpose,
             username: i.username,
@@ -698,27 +698,27 @@ export function drawKeys(
     if (!picked) {
       return undefined;
     }
-    const root = el("div", "cp-field");
+    const root = h("div", { class: "cp-field" });
     const inputs: HTMLInputElement[] = [];
     const group = (
       legend: string,
       type: "radio" | "checkbox",
       scopes: readonly (KeyScope | undefined)[],
     ): HTMLFieldSetElement => {
-      const set = el("fieldset", "cp-choices");
-      set.append(el("legend", "cp-label", legend));
-      const name = uid("scope");
+      const set = h("fieldset", { class: "cp-choices" });
+      set.append(h("legend", { class: "cp-label" }, legend));
+      const name = accountId("scope");
       for (const s of scopes) {
-        const choice = el("label", "cp-list-row");
-        const input = el("input", type === "radio" ? "cp-radio" : "cp-checkbox");
+        const choice = h("label", { class: "cp-list-row" });
+        const input = h("input", { class: type === "radio" ? "cp-radio" : "cp-checkbox" });
         input.type = type;
         input.name = name;
         input.value = s?.value ?? "";
         input.checked = type === "radio" && s !== undefined && s.value === initial;
-        const words = el("span", "cp-cell-stack");
-        words.append(el("span", undefined, s?.label ?? w["keys.noLevel"]));
+        const words = h("span", { class: "cp-cell-stack" });
+        words.append(h("span", {}, s?.label ?? w["keys.noLevel"]));
         if (s?.line !== undefined) {
-          words.append(el("small", undefined, s.line));
+          words.append(h("small", {}, s.line));
         }
         choice.append(input, words);
         set.append(choice);
@@ -751,19 +751,19 @@ export function drawKeys(
   }
 
   function lifetimeField(): { readonly root: HTMLElement; readonly select: HTMLSelectElement } {
-    const root = el("div", "cp-field");
-    const select = el("select", "cp-input");
-    select.id = uid("expires");
+    const root = h("div", { class: "cp-field" });
+    const select = h("select", { class: "cp-input" });
+    select.id = accountId("expires");
     select.name = "expires_in_days";
     for (const days of LIFETIMES) {
-      const o = el("option", undefined, days === 0 ? w["keys.never"] : w["keys.days"](days));
+      const o = h("option", {}, days === 0 ? w["keys.never"] : w["keys.days"](days));
       o.value = String(days);
       o.selected = days === LIFETIME;
       select.append(o);
     }
-    const label = el("label", "cp-label", w["keys.expiresIn"]);
+    const label = h("label", { class: "cp-label" }, w["keys.expiresIn"]);
     label.htmlFor = select.id;
-    const box = el("div", "cp-select");
+    const box = h("div", { class: "cp-select" });
     box.append(select);
     root.append(label, box);
     return { root, select };

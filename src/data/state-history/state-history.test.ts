@@ -35,7 +35,7 @@ const chip = (pressed = false) => {
 
 const parts = (el: Element) => ({
   strip: el.querySelector("svg")?.hasAttribute("hidden"),
-  legend: el.querySelector<HTMLElement>('[data-part="legend"]')?.hidden,
+  legend: el.querySelector<HTMLElement>(".cp-legend")?.hidden,
   table: el.querySelector<HTMLElement>('[data-part="table"]')?.hidden,
 });
 
@@ -82,9 +82,9 @@ describe("createStateHistory", () => {
     );
   });
 
-  it("lists in the legend only the states that occur, each with its tone", () => {
+  it("lists in the legend only the states that occur, each a chip in its tone", () => {
     const el = createStateHistory(checks("skip", "ok"), { name: "Sonarr", states: STATES });
-    const keys = [...el.querySelectorAll('[data-part="legend"] > span')];
+    const keys = [...el.querySelectorAll(".cp-legend > li > .cp-chip")];
     expect(keys.map((k) => [k.textContent, k.getAttribute("data-tone")])).toEqual([
       ["Answered", "success"],
       ["Not checked", "neutral"],
@@ -192,7 +192,7 @@ describe("createStateHistory", () => {
   it("names an empty strip by its name alone", () => {
     const el = createStateHistory([], { name: "Sonarr", states: STATES });
     expect(el.querySelector("svg")?.getAttribute("aria-label")).toBe("Sonarr");
-    expect(el.querySelectorAll("rect, [data-part='legend'] > *, tbody tr")).toHaveLength(0);
+    expect(el.querySelectorAll("rect, .cp-legend > *, tbody tr")).toHaveLength(0);
   });
 
   it("refuses a state it was not given, an inherited name included", () => {

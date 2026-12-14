@@ -2,7 +2,7 @@
 
 `@cplieger/ui/palette`
 
-A command palette, for an app with many places and actions: a dialog near the top of the window with its search field focused, typing narrows its list of actions, the arrow keys move through them while focus stays in the field, and Enter or a press runs one. It is a `<dialog class="cp-dialog cp-palette">` over an inline [combobox](../forms/combobox.md).
+A command palette, for an app with many places and actions: a dialog near the top of the window with its search field focused, typing narrows its list of actions, the arrow keys move through them while focus stays in the field, and Enter or a press runs one. It is a `<dialog class="cp-dialog cp-palette">` over an inline [combobox](../forms/combobox.md). The [overlays guide](../guide/overlays.md) says when to use it.
 
 ```html
 <button class="cp-button" type="button" commandfor="palette" command="show-modal">Open, or press <kbd>Ctrl</kbd> <kbd>K</kbd></button>

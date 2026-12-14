@@ -2,18 +2,19 @@
  * sessions.ts — Account and security's Sessions: a `.cp-table` of the
  * person's signed-in devices, this one first, each with Rename… and Sign
  * out, and "Sign out everywhere else…" naming the count, as
- * docs/design-account.md "Account and security" says.
+ * docs/guide/screens.md "Account and security" says.
  * @module
  */
 
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { enhanceRelativeTime } from "../../data/relative-time/relative-time.js";
+import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
 import { codeOf } from "./answer.js";
 import type { Refusal, SecurityClient, SessionView } from "./client.js";
 import { deviceName } from "./device.js";
 import { readInstant } from "./instant.js";
-import { actionButton, cell, cellStack, el, table, time } from "./dom.js";
+import { actionButton, cell, cellStack, table, time } from "./dom.js";
 import { screenPart } from "./part.js";
 import { nameRefused } from "./rename.js";
 import { cycle, question, read, retryButton, slot } from "./screen.js";
@@ -31,9 +32,9 @@ export function drawSessions<C extends SecurityClient>(
   heading: HTMLHeadingElement,
 ): SessionsSection {
   const { w, client, has } = ctx;
-  const notices = slot(el("div"), heading);
+  const notices = slot(h("div"), heading);
   notices.root.dataset["part"] = "notice";
-  const content = el("div", "cp-stack");
+  const content = h("div", { class: "cp-stack" });
   content.dataset["part"] = "sessions";
   body.replaceChildren(notices.root, content);
   let list: readonly SessionView[] = [];
@@ -79,7 +80,7 @@ export function drawSessions<C extends SecurityClient>(
     );
     for (const s of list) {
       const name = deviceName(s, w);
-      const nameNode = el("span", undefined, name);
+      const nameNode = h("span", {}, name);
       const lines: (string | Node)[] = [];
       if (s.current) {
         lines.push(w["sessions.this"]);
@@ -119,11 +120,11 @@ export function drawSessions<C extends SecurityClient>(
       const address = cell();
       address.dataset["priority"] = "low";
       if (s.last_ip !== undefined) {
-        address.append(el("span", "cp-mono", s.last_ip));
+        address.append(h("span", { class: "cp-mono" }, s.last_ip));
       }
       const method = cell(w["security.method"](s.method, ctx.provider));
       method.dataset["priority"] = "mid";
-      const tr = el("tr");
+      const tr = h("tr");
       tr.append(
         rowHead(lines.length === 0 ? nameNode : cellStack(nameNode, ...lines)),
         method,
@@ -152,7 +153,7 @@ export function drawSessions<C extends SecurityClient>(
         },
         ctx.life,
       );
-      const bar = el("div", "cp-cluster");
+      const bar = h("div", { class: "cp-cluster" });
       bar.append(all);
       parts.push(bar);
     }
@@ -304,7 +305,7 @@ export function confirmedAfter(s: {
 
 /** `label` and `when` as one line. */
 function line(label: string, when: Node): HTMLSpanElement {
-  const span = el("span", undefined, `${label} `);
+  const span = h("span", {}, `${label} `);
   span.append(when);
   return span;
 }

@@ -2,7 +2,7 @@
 
 `@cplieger/ui/reorder`
 
-A list the person puts in order, such as audio languages by preference or subtitle providers by priority. Each item has Move up and Move down, so one press moves it with no drag. A handle drags it with a mouse or a finger, and Alt with the Up or Down arrow moves the item holding focus. The others slide aside, the ranks renumber and the new place is said.
+A list the person puts in order, such as audio languages by preference or subtitle providers by priority. Each item has Move up and Move down, so one press moves it with no drag. A handle drags it with a mouse or a finger, and Alt with the Up or Down arrow moves the item holding focus. The others slide aside, the ranks renumber and the new place is said. The [lists guide](../guide/lists.md) says when to use it.
 
 ```html
 <ol class="cp-list cp-reorder" role="list" aria-label="Audio languages, first is preferred">

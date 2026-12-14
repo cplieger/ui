@@ -182,13 +182,12 @@ describe("filter chip", () => {
     expect([icon.width, icon.height, icon.opacity]).toEqual(["14px", "14px", "1"]);
   });
 
-  it("paints a toned link in its tone's wash and ink, with no edge, a deeper wash under a mouse", async () => {
+  it("paints a toned link in its tone's wash and ink, with no edge, its ink's wash over it under a mouse", async () => {
     const host = build(STILL + link(' data-tone="success"') + '<span data-tone="success"></span>');
     const a = q(host, "a");
     const tone = q(host, "span[data-tone]");
     tone.style.backgroundColor = "var(--cp-tone-3)";
     tone.style.color = "var(--cp-tone-11)";
-    tone.style.borderColor = "var(--cp-tone-4)";
     const cs = getComputedStyle(a);
     const want = getComputedStyle(tone);
     expect([cs.backgroundColor, cs.color, cs.borderTopColor, mark(a).backgroundColor]).toEqual([
@@ -198,12 +197,18 @@ describe("filter chip", () => {
       want.color,
     ]);
     expect(await glyph(a)).toBe(await shipped("chevron-right"));
+    const wash = document.createElement("span");
+    wash.dataset["tone"] = "success";
+    wash.style.color = "var(--cp-tone-11)";
+    wash.style.backgroundColor = "var(--cp-wash-hover)";
+    host.append(wash);
     await userEvent.hover(a);
     expect([cs.backgroundColor, cs.borderTopColor, mark(a).backgroundColor]).toEqual([
-      want.borderTopColor,
+      want.backgroundColor,
       "rgba(0, 0, 0, 0)",
       want.color,
     ]);
+    expect(cs.backgroundImage).toContain(getComputedStyle(wash).backgroundColor);
     await userEvent.unhover(a);
   });
 

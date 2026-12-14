@@ -8,9 +8,11 @@
 
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
+import { h } from "../../core/tree/tree.js";
 import { codeOf, generic, oidcOffWords, reasonOf, usernameWords, type Said } from "./answer.js";
 import type { MeView, PendingLinkView, Refusal, Result, SignInClient, SignedIn } from "./client.js";
-import { accountForm, actionButton, el, field, heading, line, notice } from "./dom.js";
+import { accountForm, actionButton, field, heading, line } from "./dom.js";
+import { notice } from "../../feedback/notice/notice.js";
 import type { AccountAction } from "./run.js";
 import { cycle, read, readState, type Slot } from "./screen.js";
 import { send as dispatch, sendable, watched } from "./send.js";
@@ -184,7 +186,7 @@ async function confirmPending(x: LinkContext, confirm?: Confirm): Promise<void> 
 export function confirmFirst(x: LinkContext): HTMLElement {
   const { words: w, signal } = x;
   const life = signal === undefined ? {} : { signal };
-  const root = el("div", "cp-stack");
+  const root = h("div", { class: "cp-stack" });
   const go = actionButton(w["link.confirm"](x.provider), { primary: true });
   x.holdable.push(go);
   const confirm = enhanceConfirm(go, { busy: w["link.confirmBusy"], done: false, ...life });
@@ -394,7 +396,7 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
 export function createSection(x: LinkContext, pending: PendingLinkView): HTMLElement {
   const { client, words: w, signal } = x;
   const life = signal === undefined ? {} : { signal };
-  const section = el("section", "cp-stack");
+  const section = h("section", { class: "cp-stack" });
   const title = heading(2, w["link.create"]);
   section.setAttribute("aria-labelledby", title.id);
   const { form: f, summary } = form();

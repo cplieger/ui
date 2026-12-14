@@ -30,9 +30,7 @@ describe("enhanceShareBar with a real touchscreen", () => {
     );
     document.body.append(box);
     enhanceShareBar(box.querySelector(".cp-share") as HTMLElement, { signal: life.signal });
-    const withheld = box.querySelectorAll<HTMLElement>(
-      ".cp-share-legend .cp-chip",
-    )[1] as HTMLElement;
+    const withheld = box.querySelectorAll<HTMLElement>(".cp-legend > li > *")[1] as HTMLElement;
     const at = () => {
       const b = withheld.getBoundingClientRect();
       return { x: b.left + b.width / 2, y: b.top + b.height / 2 };

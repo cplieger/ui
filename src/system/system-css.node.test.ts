@@ -1105,6 +1105,138 @@ describe("css/system.css", () => {
     }
   });
 
+  // A cover's glyph fills a share of its box, so only covers size theirs by hand.
+  it("sizes every glyph the stylesheet draws or sizes by an icon tier", async () => {
+    const tier = /^(?:1em|var\(--cp-icon-(?:sm|ui|lg|hero)\))$/;
+    const capped = /^min\((1em|var\(--cp-icon-(?:sm|ui|lg|hero)\)), var\(--cp-mark-max, \1\)\)$/;
+    const named =
+      /^var\(--cp-(?:state-glyph-size|disclosure-chevron|info-size|icon-size, var\(--cp-icon-ui\))\)$/;
+    const sizes = new Set(["--cp-state-glyph-size", "--cp-disclosure-chevron", "--cp-info-size"]);
+    const root = postcss.parse(await readFile(CSS, "utf8"));
+    const off: string[] = [];
+    root.walkRules((rule) => {
+      if (rule.selector.includes(".cp-cover")) {
+        return;
+      }
+      const glyph = rule.some(
+        (n) =>
+          n.type === "decl" && /^mask(?:-image)?$/.test(n.prop) && n.value.includes("icons/svg/"),
+      );
+      rule.walkDecls((d) => {
+        const box = glyph && (d.prop === "inline-size" || d.prop === "block-size");
+        if (!box && d.prop !== "--cp-icon-size" && !sizes.has(d.prop)) {
+          return;
+        }
+        if (!tier.test(d.value) && !capped.test(d.value) && !named.test(d.value)) {
+          off.push(`${rule.selector} { ${d.prop}: ${d.value} }`);
+        }
+      });
+    });
+    expect(off).toEqual([]);
+  });
+
+  it("draws every bar that measures at the bar height and corner, on the one bar track", async () => {
+    const root = postcss.parse(await readFile(CSS, "utf8"));
+    const decls = new Map<string, string>();
+    root.walkRules((rule) => {
+      if (rule.parent?.type === "root") {
+        rule.walkDecls((d) => {
+          decls.set(`${rule.selector} { ${d.prop}`, d.value);
+        });
+      }
+    });
+    const read = (selector: string, prop: string) => decls.get(`${selector} { ${prop}`);
+    const H = "var(--cp-bar-h)";
+    const R = "var(--cp-radius-bar)";
+    expect(read(":root", "--cp-bar-h")).toBe("0.5rem");
+    expect(read(":root", "--cp-radius-bar")).toBe("2px");
+    for (const [selector, prop, value] of [
+      [".cp-meter meter", "block-size", H],
+      [".cp-meter meter", "border-radius", R],
+      [".cp-meter meter", "background", "var(--cp-fill)"],
+      ['.cp-table [data-bar] > [data-part="bar"]', "block-size", H],
+      ['.cp-table [data-bar] > [data-part="bar"] > span', "border-radius", R],
+      [".cp-progress > progress", "block-size", H],
+      [":where(.cp) :where(progress)", "block-size", H],
+      [":where(.cp) :where(progress)", "border-radius", R],
+      [":where(.cp) :where(progress)", "background", "var(--cp-fill)"],
+      [":where(.cp) :where(progress)::-webkit-progress-bar", "background", "var(--cp-fill)"],
+      [".cp-track > li", "--cp-track-todo", "var(--cp-fill)"],
+      [".cp-track > li::before", "block-size", H],
+      [".cp-track > li::before", "border-radius", R],
+      [".cp-track > li > progress", "block-size", H],
+      [".cp-track > li > progress", "border-radius", R],
+      [".cp-share-bar", "border-radius", R],
+      [".cp-share-bar:empty", "background", "var(--cp-fill)"],
+      ['.cp-list-row[data-skeleton] > .cp-skeleton[data-part="under"]', "block-size", H],
+    ] as const) {
+      expect(read(selector, prop), `${selector} { ${prop} }`).toBe(value);
+    }
+    // A value inside a track is square, the track clipping it.
+    for (const pseudo of ["::-webkit-progress-value", "::-moz-progress-bar"]) {
+      expect(read(`:where(.cp) :where(progress)${pseudo}`, "border-radius")).toBeUndefined();
+    }
+    expect(decls.has(".cp-track > li { --cp-track-way")).toBe(false);
+  });
+
+  it("outlines every in-flow surface in panel.css's one rule, with no fill", async () => {
+    const css = await readFile(CSS, "utf8");
+    const SURFACES = [
+      ".cp-panel",
+      ".cp-figure",
+      ".cp-accordion",
+      ".cp-list-detail > .cp-detail",
+      ".cp-table-scroll",
+      ".cp-list-scroll",
+      ".cp-list",
+    ];
+    const drawn: string[][] = [];
+    const own: string[] = [];
+    postcss.parse(css).walkRules((rule) => {
+      if (rule.parent?.type !== "root") {
+        return;
+      }
+      const props = rule.nodes.flatMap((n) => (n.type === "decl" ? [n.prop] : []));
+      if (props.includes("border") && props.includes("border-radius")) {
+        if (rule.selectors.some((s) => SURFACES.includes(s))) {
+          drawn.push(rule.selectors);
+        }
+      }
+      for (const s of rule.selectors.filter((x) => SURFACES.includes(x))) {
+        // A button figure clears the browser's button fill with `none`.
+        rule.walkDecls(/^(?:border(?:-radius)?|background)$/, (d) => {
+          if (d.parent === rule && d.value !== "none") {
+            own.push(`${s} { ${d.prop} }`);
+          }
+        });
+      }
+    });
+    expect(drawn).toEqual([SURFACES]);
+    // The one rule's own two declarations, and nothing else on a bare surface.
+    expect(own.sort()).toEqual(
+      SURFACES.flatMap((s) => [`${s} { border }`, `${s} { border-radius }`]).sort(),
+    );
+    expect(css).not.toContain("--cp-chart-surface");
+    expect(css.match(/@property --cp-surface \{/g)).toHaveLength(1);
+  });
+
+  it("presses every control in one scale rule and draws one wash from the control's own ink", async () => {
+    const css = await readFile(CSS, "utf8");
+    const scales: string[] = [];
+    postcss.parse(css).walkDecls("transform", (d) => {
+      if (d.value === "scale(var(--cp-press-scale))") {
+        scales.push((d.parent as Rule).selector);
+      }
+    });
+    // A group scales as one, its parts not at all.
+    expect(scales.filter((s) => !s.includes(".cp-group"))).toHaveLength(1);
+    expect(css.match(/--cp-wash-(?:hover|active):[^;]*/g)).toEqual([
+      "--cp-wash-hover: color-mix(in oklch, currentcolor 10%, transparent)",
+      "--cp-wash-active: color-mix(in oklch, currentcolor 16%, transparent)",
+    ]);
+    expect(css).not.toContain("--cp-fill-active");
+  });
+
   it("is built from the element files the manifest lists, in its order", async () => {
     if (SYNC) {
       await writeFile(CSS, await built());

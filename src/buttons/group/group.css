@@ -65,9 +65,8 @@
 
 /* A part's hover or press fill stops inside its transparent 1px border, so
  * it never paints over the shape's own anti-aliased edge, which would make
- * the hovered part's edge heavier than its neighbour's. A button's own hover
- * and press rules set the background shorthand, which resets the clip, so
- * each split rule restates it. */
+ * the hovered part's edge heavier than its neighbour's. It steps along the
+ * tone, so it drops the wash a button lays under a mouse or a press. */
 .cp-split > .cp-button {
   background-color: transparent;
   background-clip: padding-box;
@@ -78,7 +77,7 @@
   @container style(--cp-pointer: fine) {
     .cp-split > .cp-button:hover:not(:disabled, [aria-disabled="true"], [data-cp-state]) {
       background-color: var(--cp-tone-10);
-      background-clip: padding-box;
+      background-image: none;
     }
   }
 }
@@ -86,7 +85,7 @@
 .cp-split > .cp-button[data-cp-pressed]:not([data-cp-state]),
 .cp-split > .cp-button:active:not(:disabled, [data-cp-state]) {
   background-color: var(--cp-tone-10);
-  background-clip: padding-box;
+  background-image: none;
 }
 
 .cp-split > .cp-button:last-child {

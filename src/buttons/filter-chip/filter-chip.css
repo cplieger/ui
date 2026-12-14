@@ -3,7 +3,7 @@
  * so the state is never the colour alone. As an <a> it is the same pill
  * leading to a related page. */
 .cp-filter-chip {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   display: inline-flex;
   align-items: center;
@@ -24,7 +24,7 @@
 }
 
 .cp-filter-chip > .cp-icon {
-  --cp-icon-size: 0.875rem;
+  --cp-icon-size: var(--cp-icon-sm);
 }
 
 /* The check, held at no width until the chip is pressed. A link has no
@@ -70,11 +70,6 @@
   }
 }
 
-.cp-filter-chip:active,
-.cp-filter-chip[data-cp-pressed] {
-  transform: scale(var(--cp-press-scale));
-}
-
 /* A link is outlined on the page, with a mark after its words drawn from
  * its rel: a chevron for a page in the app, the external mark for one
  * that leaves it. The mark is never read, so a link that leaves says so
@@ -93,8 +88,8 @@
 :where(a).cp-filter-chip::after {
   content: "";
   flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: var(--cp-icon-sm);
+  block-size: var(--cp-icon-sm);
   background: var(--cp-ink-muted);
   mask: url("../icons/svg/chevron-right.svg") center / contain no-repeat;
   transition: background-color var(--cp-dur-micro) var(--cp-ease-out);
@@ -108,26 +103,23 @@
   mask-image: url("../icons/svg/external-link.svg");
 }
 
-/* A link with a data-tone, such as a message's origin, takes the tone's
- * wash and ink in place of the outline, and keeps its mark. */
-:where(a).cp-filter-chip[data-tone] {
+/* A link with a data-tone or a data-series, such as a message's origin or
+ * a legend's entry, takes its wash and ink in place of the outline, and
+ * keeps its mark. */
+:where(a).cp-filter-chip:is([data-tone], [data-series]) {
   border-color: transparent;
-  background: var(--cp-tone-3);
+  background-color: var(--cp-tone-3);
   color: var(--cp-tone-11);
 }
 
-:where(a).cp-filter-chip[data-tone]::after {
+:where(a).cp-filter-chip:is([data-tone], [data-series])::after {
   background: currentcolor;
 }
 
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
-    :where(a).cp-filter-chip:hover {
-      background: var(--cp-fill);
-    }
-
-    :where(a).cp-filter-chip[data-tone]:hover {
-      background: var(--cp-tone-4);
+    .cp-filter-chip[aria-pressed="true"]:hover {
+      background: var(--cp-accent-hover);
     }
 
     /* Forced colours keep a link's edge and mark in LinkText, which this
@@ -137,7 +129,7 @@
         border-color: var(--cp-border-strong);
       }
 
-      :where(a).cp-filter-chip[data-tone]:hover {
+      :where(a).cp-filter-chip:is([data-tone], [data-series]):hover {
         border-color: transparent;
       }
 
@@ -145,7 +137,7 @@
         background: var(--cp-ink);
       }
 
-      :where(a).cp-filter-chip[data-tone]:hover::after {
+      :where(a).cp-filter-chip:is([data-tone], [data-series]):hover::after {
         background: currentcolor;
       }
     }
@@ -170,12 +162,12 @@
   }
 
   :where(a).cp-filter-chip,
-  :where(a).cp-filter-chip[data-tone] {
+  :where(a).cp-filter-chip:is([data-tone], [data-series]) {
     border-color: LinkText;
   }
 
   :where(a).cp-filter-chip::after,
-  :where(a).cp-filter-chip[data-tone]::after {
+  :where(a).cp-filter-chip:is([data-tone], [data-series])::after {
     background: LinkText;
   }
 }

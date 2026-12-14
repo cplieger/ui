@@ -7,7 +7,9 @@
  */
 
 import { copyInlineStyle } from "../../core/inline-style/inline-style.js";
+import { h, type Child, uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
+import { notice } from "../../feedback/notice/notice.js";
 import { cancelRegion, writeRegion } from "../../feedback/announce/region.js";
 import { markKept } from "../../data/list-row/list-row.js";
 import { focusOn, landing } from "../../data/list-row/row.js";
@@ -335,27 +337,6 @@ function writePill(button: HTMLButtonElement, pill: Pill): void {
   }
 }
 
-type Child = Node | string | false | undefined;
-
-function h<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attrs: Readonly<Record<string, string | undefined>> = {},
-  ...kids: readonly Child[]
-): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  for (const [name, value] of Object.entries(attrs)) {
-    if (value !== undefined) {
-      el.setAttribute(name, value);
-    }
-  }
-  for (const kid of kids) {
-    if (kid !== false && kid !== undefined) {
-      el.append(kid);
-    }
-  }
-  return el;
-}
-
 const icon = (name: string, tone?: string): HTMLElement =>
   h("span", { class: "cp-icon", "data-cp-icon": name, "data-tone": tone, "aria-hidden": "true" });
 
@@ -500,8 +481,6 @@ function syncList(list: Element, fresh: readonly HTMLElement[]): void {
   );
 }
 
-let seq = 0;
-
 /** A place focus held in the panel: its row's key, the keys of the rows
  *  after it, and its section's name. */
 interface Spot {
@@ -560,7 +539,7 @@ export function createHeaderStatus(
    *  releases its relative-time entry rather than holding it until destroy. */
   const times = new Map<HTMLTimeElement, AbortController>();
 
-  const id = `cp-status-${String(++seq)}`;
+  const id = uid("status");
   const title = h("h2", { id: `${id}-h`, tabindex: "-1" });
   // What the person's own press in the panel did, said from inside it.
   const said = h("div", {
@@ -726,39 +705,24 @@ export function createHeaderStatus(
   };
 
   /** `.cp-notice`'s banner form: with reasons, the stacked head, list and
-   *  foot; without, the glyph beside the title and its foot. */
+   *  foot; without, the glyph beside the title over its foot. */
   const bannerOf = (c: StatusCondition): HTMLElement => {
     const to = c.docs ?? (c.href === undefined ? undefined : { href: c.href, label: w.fix });
-    const words: Child[] = [];
+    const foot: Child[] = [];
     if (c.seen !== undefined) {
-      words.push(`${w.seen(c)} `, stamp(c.seen), ".");
+      foot.push(`${w.seen(c)} `, stamp(c.seen), ".");
     }
     if (to !== undefined) {
-      words.push(words.length > 0 && " ", h("a", { href: to.href }, to.label));
+      foot.push(foot.length > 0 && " ", h("a", { href: to.href }, to.label));
     }
-    const foot = words.length > 0 && h("small", {}, ...words);
-    const glyph = isProblem(c) ? "circle-x" : "triangle-alert";
-    const attrs = {
-      class: "cp-notice",
-      "data-variant": "banner",
-      "data-tone": isProblem(c) ? "danger" : "warning",
-      "data-cp-key": c.id,
-    };
     const reasons = c.reasons ?? [];
-    return reasons.length > 0
-      ? h(
-          "div",
-          attrs,
-          h("strong", {}, icon(glyph), c.title),
-          h("ul", {}, ...reasons.map((r) => h("li", {}, r))),
-          foot,
-        )
-      : h(
-          "div",
-          attrs,
-          icon(glyph),
-          h("span", {}, h("strong", {}, c.title), foot !== false && " ", foot),
-        );
+    const box = notice(
+      isProblem(c) ? "danger" : "warning",
+      reasons.length > 0 ? c.title : h("strong", {}, c.title),
+      { banner: true, reasons, foot },
+    );
+    box.dataset["cpKey"] = c.id;
+    return box;
   };
 
   const renderBanner = (): void => {

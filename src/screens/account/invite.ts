@@ -1,7 +1,7 @@
 /**
  * invite.ts — the invite screen: a new account from an invite link, by
  * password or, when the client has the call, by single sign-on, with each
- * answer's words as docs/design-account.md "First run and invites" lists
+ * answer's words as docs/guide/screens.md "First run and invites" lists
  * them.
  * @module
  */
@@ -34,7 +34,9 @@ import type {
   StateResponse,
 } from "./client.js";
 import { glyph } from "../../foundations/icons/glyph.js";
-import { accountForm, actionButton, el, heading, line, notice, passwordField } from "./dom.js";
+import { h } from "../../core/tree/tree.js";
+import { accountForm, actionButton, heading, line, passwordField } from "./dom.js";
+import { notice } from "../../feedback/notice/notice.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
 import { continueSignIn, stepOf } from "./pending.js";
@@ -110,16 +112,16 @@ export function mountInvite<C extends InviteClient>(
   installAnnouncer(life);
   installTooltips(life);
 
-  const stack = el("div", "cp-stack");
+  const stack = h("div", { class: "cp-stack" });
   const title = options.heading === false ? undefined : heading(1, w["invite.title"](app));
   if (title !== undefined) {
     title.tabIndex = -1;
     panel.setAttribute("aria-labelledby", title.id);
     stack.append(title);
   }
-  const body = el("div", "cp-stack");
+  const body = h("div", { class: "cp-stack" });
   const lead = headingOr(title, body);
-  const notices = slot(el("div"), lead);
+  const notices = slot(h("div"), lead);
   notices.root.dataset["part"] = "notice";
   stack.append(notices.root, body);
   panel.replaceChildren(stack);
@@ -173,8 +175,8 @@ export function mountInvite<C extends InviteClient>(
   const broken = (text: string): void => {
     holdable = [];
     notices.clear();
-    const box = el("div", "cp-empty");
-    box.append(glyph("circle-alert"), el("p", undefined, text));
+    const box = h("div", { class: "cp-empty" });
+    box.append(glyph("circle-alert"), h("p", {}, text));
     part.lend().replaceChildren(box);
   };
 
@@ -261,7 +263,7 @@ export function mountInvite<C extends InviteClient>(
     }
     if (sso) {
       if (password) {
-        nodes.push(el("hr"));
+        nodes.push(h("hr"));
       }
       nodes.push(ssoButton(!password));
     }

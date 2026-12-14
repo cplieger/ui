@@ -10,6 +10,7 @@
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { instances, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
+import { notice } from "../../feedback/notice/notice.js";
 import { reportErrors, type ReportedError } from "../../forms/form/form.js";
 import { enhanceTextarea } from "../../forms/textarea/textarea.js";
 import { glyph } from "../../foundations/icons/glyph.js";
@@ -22,6 +23,7 @@ import {
   type ThreadPoll,
 } from "./poll.js";
 import { wordsOf, type ThreadWords } from "./words.js";
+import { uid } from "../../core/tree/tree.js";
 
 /** What a cast sends. */
 export interface Ballot {
@@ -46,8 +48,6 @@ export interface PollCastOptions {
 }
 
 const record = instances();
-let seq = 0;
-
 // The longest delay setTimeout keeps; a longer one fires at once.
 const MAX_DELAY = 2 ** 31 - 1;
 
@@ -56,14 +56,9 @@ const deadline = (mine: PollBallot | undefined): number | undefined =>
   mine?.replaceBy === undefined ? undefined : new Date(mine.replaceBy).getTime();
 
 function danger(): HTMLDivElement {
-  const notice = document.createElement("div");
-  notice.className = "cp-notice";
-  notice.dataset["tone"] = "danger";
-  notice.hidden = true;
-  const body = document.createElement("div");
-  body.dataset["part"] = "body";
-  notice.append(glyph("circle-x"), body);
-  return notice;
+  const box = notice("danger", []);
+  box.hidden = true;
+  return box;
 }
 
 function castLine(form: HTMLFormElement, said: string): HTMLParagraphElement {
@@ -117,8 +112,8 @@ export function enhancePollCast(
     castLine(form, w.castIn);
     return;
   }
-  const id = `cp-poll-${String(++seq)}`;
-  const notice = danger();
+  const id = uid("poll");
+  const box = danger();
   const summary = danger();
   const set = document.createElement("fieldset");
   set.className = "cp-choices";
@@ -174,7 +169,7 @@ export function enhancePollCast(
   send.append(button);
   form.noValidate = true;
   form.hidden = false;
-  form.replaceChildren(notice, summary, set, field, send);
+  form.replaceChildren(box, summary, set, field, send);
   enhanceTextarea(area, {
     measure,
     submitOnModEnter: true,
@@ -184,7 +179,7 @@ export function enhancePollCast(
   });
   const cycle = enhanceConfirm(button, { busy: w.castBusy, done: false, signal: life });
   const report = (errors: readonly ReportedError[]): void => {
-    reportErrors(form, errors, { summary, notice, heading: w.castFix });
+    reportErrors(form, errors, { summary, notice: box, heading: w.castFix });
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   // Set from the cast's start to its settling, which closes the form

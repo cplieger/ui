@@ -2,7 +2,7 @@
 
 `@cplieger/ui/tokens`
 
-A field that holds chosen values as chips, such as search terms, languages or tags. Enter or a comma adds the typed words, and the words it refuses, a value already there or one past a limit, stay in the field. With suggestions, the list narrows as you type, and Enter or a press takes an option. Left or Backspace from the field reaches the chips, where Left and Right move and Backspace or Delete removes one.
+A field that holds chosen values as chips, such as search terms, languages or tags. Enter or a comma adds the typed words, and the words it refuses, a value already there or one past a limit, stay in the field. With suggestions, the list narrows as you type, and Enter or a press takes an option. Left or Backspace from the field reaches the chips, where Left and Right move and Backspace or Delete removes one. The [forms guide](../guide/forms.md) says when to use it.
 
 ```html
 <div class="cp-field">

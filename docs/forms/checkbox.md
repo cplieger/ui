@@ -2,7 +2,7 @@
 
 `@cplieger/ui/checkbox`
 
-A select-all box for a group of `.cp-checkbox` boxes, such as "All of these" above a list or the header box of a table's select column. A press checks or clears the group, and the box shows checked, a dash or empty as all, some or none of the group are on.
+A select-all box for a group of `.cp-checkbox` boxes, such as "All of these" above a list or the header box of a table's select column. A press checks or clears the group, and the box shows checked, a dash or empty as all, some or none of the group are on. The [forms guide](../guide/forms.md) says when to use it.
 
 ```html
 <fieldset class="cp-choices">

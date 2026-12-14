@@ -327,7 +327,7 @@ export const ownIconNames: readonly OwnIconName[] = [
 ];
 
 /** The size tier `icon` writes as `data-cp-icon-size`; the host's CSS gives each its size. */
-export type IconSize = "inline" | "ui" | "lg" | "hero";
+export type IconSize = "inline" | "sm" | "ui" | "lg" | "hero";
 
 /** Where the host serves each drawing. Give exactly one of `url` and `base`. */
 export type IconsOptions<N extends string = IconName> =

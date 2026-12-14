@@ -1,5 +1,17 @@
 /* Roles. App CSS reads these; component classes read a tone's or a family's steps. */
+
+/* The surface under an element, for what draws on it: a chart's halos, a
+ * meter's tick ring, a sticky foot. Every rule that paints a surface token
+ * sets it to the same token (draw.test.ts holds it). Untyped, so its
+ * light-dark() resolves where it is read, in that element's colour scheme. */
+@property --cp-surface {
+  syntax: "*";
+  inherits: true;
+  initial-value: transparent;
+}
+
 :root {
+  --cp-surface: var(--cp-surface-page);
   --cp-surface-page: light-dark(var(--cp-neutral-2), var(--cp-neutral-1));
   --cp-surface-raised: light-dark(var(--cp-neutral-1), var(--cp-neutral-2));
   --cp-surface-sunken: light-dark(
@@ -14,12 +26,11 @@
    * 1x screen (about 1.2:1 in both themes, where step 3 is 1.1). */
   --cp-fill: var(--cp-neutral-4);
   --cp-fill-hover: var(--cp-neutral-5);
-  --cp-fill-active: var(--cp-neutral-6);
-  /* A quiet control's hover and press: the ink over whatever it sits on, so
-   * the step holds on every surface, about 1.23:1 and 1.38:1 at the least
-   * (light, sunken), where a fixed grey is 1.07:1 on the sunken surface. */
-  --cp-wash-hover: color-mix(in oklch, var(--cp-ink) 10%, transparent);
-  --cp-wash-active: color-mix(in oklch, var(--cp-ink) 16%, transparent);
+  /* A control's hover and press: its own ink over whatever it paints, so the
+   * step holds on every fill and surface, where a fixed grey is 1.07:1 on
+   * the sunken surface. Unregistered, so currentcolor is the reader's. */
+  --cp-wash-hover: color-mix(in oklch, currentcolor 10%, transparent);
+  --cp-wash-active: color-mix(in oklch, currentcolor 16%, transparent);
   --cp-line: var(--cp-neutral-6);
   --cp-border: var(--cp-neutral-7);
   --cp-border-strong: var(--cp-neutral-8);

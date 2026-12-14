@@ -2,7 +2,7 @@
 
 `@cplieger/ui/popconfirm`
 
-A small confirmation next to its button, for a short removal that does not need a dialog. A `.cp-popover.cp-popconfirm[data-variant="panel"]`, a [panel](panel.md)'s box at 16rem with a closer inset, holds the question and a `<form>` with its two answers, and opens by its button's `popovertarget`. It closes on Escape and on a press outside by itself.
+A small confirmation next to its button, for a short removal that does not need a dialog. A `.cp-popover.cp-popconfirm[data-variant="panel"]`, a [panel](panel.md)'s box at 16rem with a closer inset, holds the question and a `<form>` with its two answers, and opens by its button's `popovertarget`. It closes on Escape and on a press outside by itself. The [overlays guide](../guide/overlays.md) says when to use it.
 
 ```html
 <button class="cp-button" type="button" popovertarget="remove-label">Remove</button>
@@ -18,14 +18,12 @@ A small confirmation next to its button, for a short removal that does not need 
 ```
 
 ```ts
-import { installAnchors } from "@cplieger/ui/anchor";
 import { enhancePopconfirm } from "@cplieger/ui/popconfirm";
 
-installAnchors({ signal: page.signal });
 enhancePopconfirm(popover, { onConfirm: () => removeLabel(), signal: page.signal });
 ```
 
-- The confirming answer is the form's one submit button. `onConfirm` runs after it is pressed, once the popover has closed and focus is back on its button. Safari focuses no button on a click, so focus comes back there, after either answer or Escape, only on a page that called `installAnchors()`.
+- The confirming answer is the form's one submit button. `onConfirm` runs after it is pressed, once the popover has closed and focus is back on its button. Focus comes back to it after either answer or Escape too, Safari included.
 - The declining answer is a plain `type="button"` button whose `command="hide-popover"` closes the popover. It takes focus as the popover opens, since a removal is the harmful answer.
 - A popover with no `role` becomes an `alertdialog`, named by its question, the first `<p>`, unless it has `aria-label` or `aria-labelledby`.
 - A popover with no `<form>` or no `type="button"` button throws a `TypeError`.

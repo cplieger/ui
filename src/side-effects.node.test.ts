@@ -26,7 +26,6 @@ const PURE = [
   "/copy",
   "/date-range",
   "/dialog",
-  "/disclosure",
   "/eslint",
   "/file",
   "/form",

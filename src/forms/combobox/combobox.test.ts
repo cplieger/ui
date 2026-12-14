@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceCombobox, type ComboboxOptions } from "./combobox.js";
 
 let life = new AbortController();
@@ -280,6 +281,91 @@ describe("enhanceCombobox", () => {
     expect([open(popup), input.value, empty.hidden]).toEqual([false, "", true]);
   });
 
+  it("filters its options by the words inside them, without case, with filter", async () => {
+    const { input, list } = combo({ filter: true, onQuery: () => undefined });
+    input.focus();
+    await userEvent.keyboard("SHI");
+    const shown = [...list.querySelectorAll<HTMLElement>("li")].filter((o) => !o.hidden);
+    expect(shown.map((o) => o.textContent)).toEqual(["Mushishi"]);
+  });
+
+  it("filters by the words a function reads from each option", async () => {
+    const { input, list } = combo({
+      filter: (o) => (o.textContent.startsWith("M") ? "manga" : o.textContent),
+      onQuery: () => undefined,
+    });
+    input.focus();
+    await userEvent.keyboard("manga");
+    const shown = [...list.querySelectorAll<HTMLElement>("li")].filter((o) => !o.hidden);
+    expect(shown.map((o) => o.textContent)).toEqual(["Mushishi", "Monster"]);
+  });
+
+  it("marks the option the keys reach data-cp-active, and only that one", async () => {
+    const { input, list } = combo();
+    input.focus();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    const marked = [...list.querySelectorAll("[data-cp-active]")].map((o) => o.textContent);
+    expect(marked).toEqual(["Fruits Basket"]);
+    expect(active(input)).toBe("Fruits Basket");
+    await userEvent.keyboard("{Escape}");
+    expect(list.querySelector("[data-cp-active]")).toBeNull();
+  });
+
+  it("moves to the last option on ArrowUp with none active, as on ArrowDown to the first", async () => {
+    const { input } = combo();
+    input.focus();
+    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    expect(active(input)).toBeNull();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(active(input)).toBe("Monster");
+  });
+
+  it("checks and unchecks the active option with multiple, by Enter or a press, keeping the popup and never submitting", async () => {
+    const { input, list, accepted, submits } = combo({ multiple: true });
+    expect(list.getAttribute("aria-multiselectable")).toBe("true");
+    input.focus();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    const checked = () =>
+      [...list.querySelectorAll('[aria-selected="true"]')].map((o) => o.textContent);
+    expect([checked(), open(list), submits()]).toEqual([["Frieren"], true, 0]);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(checked()).toEqual(["Frieren"]);
+    await userEvent.click(list.children[3] as HTMLElement);
+    expect([checked(), open(list), document.activeElement]).toEqual([
+      ["Frieren", "Monster"],
+      true,
+      input,
+    ]);
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}{Enter}");
+    expect(checked()).toEqual(["Monster"]);
+    await userEvent.keyboard("zz{Enter}");
+    expect([checked(), submits()]).toEqual([["Monster"], 0]);
+    expect(accepted).toEqual(["Frieren", "Monster", "Frieren"]);
+  });
+
+  it("says its no-match line as it shows, since focus stays in the field", async () => {
+    installAnnouncer({ signal: life.signal });
+    const empty = document.createElement("p");
+    empty.className = "cp-empty";
+    empty.textContent = "No entry matches";
+    empty.hidden = true;
+    const { input, list } = combo({ empty, filter: true, onQuery: () => undefined });
+    list.after(empty);
+    input.focus();
+    await userEvent.keyboard("zzz");
+    expect(empty.hidden).toBe(false);
+    await expect
+      .poll(() => document.querySelector('[data-cp-politeness="polite"]')?.textContent)
+      .toBe("No entry matches");
+  });
+
+  it("keeps the listbox out of the Tab order while enhanced", () => {
+    const { list } = combo();
+    expect(list.tabIndex).toBe(-1);
+    life.abort();
+    expect(list.hasAttribute("tabindex")).toBe(false);
+  });
+
   it("removes its attributes and closes once its signal aborts", async () => {
     const { input, list } = combo();
     input.focus();
@@ -313,6 +399,30 @@ function useSystemSheet(): void {
     document.documentElement.classList.remove("cp");
   });
 }
+
+describe("a filtered list", () => {
+  useSystemSheet();
+
+  it("keeps its scrollbar's room as typing shows and hides it, in a combobox, a select panel and a palette", () => {
+    const root = document.createElement("div");
+    // Static test markup, never caller text.
+    root.setHTMLUnsafe(
+      '<ul class="cp-popover cp-listbox" role="listbox"></ul>' +
+        '<div class="cp-popover cp-select-panel"><ul role="listbox"></ul></div>' +
+        '<dialog class="cp-dialog cp-palette"><ul role="listbox"></ul></dialog>',
+    );
+    document.body.append(root);
+    const lists = [
+      root.querySelector(".cp-listbox"),
+      ...root.querySelectorAll(":is(.cp-select-panel, .cp-palette) > ul"),
+    ];
+    expect(lists.map((l) => l && getComputedStyle(l).scrollbarGutter)).toEqual([
+      "stable",
+      "stable",
+      "stable",
+    ]);
+  });
+});
 
 describe("the popup's place", () => {
   useSystemSheet();

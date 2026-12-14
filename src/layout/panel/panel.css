@@ -1,8 +1,19 @@
-/* Panel: an in-flow surface outlined by one line. A flush panel scrolls a
- * wide table inside itself so the page never scrolls sideways. */
-.cp-panel {
+/* Every in-flow surface is one line and no fill (design.md), so a chart in
+ * one takes the surface around it. */
+.cp-panel,
+.cp-figure,
+.cp-accordion,
+.cp-list-detail > .cp-detail,
+.cp-table-scroll,
+.cp-list-scroll,
+.cp-list {
   border: var(--cp-line-w) solid var(--cp-line);
   border-radius: var(--cp-radius-surface);
+}
+
+/* A flush panel scrolls a wide table inside itself so the page never
+ * scrolls sideways. */
+.cp-panel {
   padding: var(--cp-space-4);
 }
 

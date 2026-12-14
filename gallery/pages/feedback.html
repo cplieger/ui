@@ -12,7 +12,7 @@
     <h2>Toasts</h2>
     <p>A toast reports a result the person did not wait for on screen. A passing one drains a thin line and leaves after seven seconds, and a pointer or focus on the stack holds them all; a danger toast stays until dismissed. On touch, a swipe sideways dismisses one.</p>
     <div class="g-grid">
-      <div class="card">
+      <div class="card" data-new>
         <h2>Kinds</h2>
         <div class="g-buttons">
           <button class="cp-button" type="button" data-toast-kind="info">Info</button>
@@ -170,7 +170,7 @@
         <div class="cp-empty"><span class="cp-icon" data-tone="danger" data-cp-icon="circle-x" aria-hidden="true"></span><strong>The library did not load</strong><span>Sonarr took more than 10 seconds to answer.</span><button class="cp-button" type="button"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span>Try again</button></div>
         <footer>An error says what failed and offers the one next step.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>First sync running</h2>
         <div class="cp-empty"><strong><span class="cp-loader" aria-hidden="true"><span></span></span>Reading your library from Sonarr</strong><span class="cp-progress" data-sync-demo><progress max="351" value="120" aria-label="Reading the library from Sonarr"></progress><span>Series 120 of 351</span></span><a class="cp-button" href="#empty">View activity</a></div>
         <footer>The first-run state between connecting and data: what is being read, how far, and a way to watch it. The bar is the one for a known amount, with the step in words beside it, or under it in a narrow box, and both move on as the sync does.</footer>

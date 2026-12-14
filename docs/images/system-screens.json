@@ -1,5 +1,5 @@
 {
-  "sources": "fcb468e89b4b4f0c7a4f1780bdcd55ff4aa9b421c213921825458fda87ac3f2a",
+  "sources": "6b07359adcae657240f322c2d56a5180efa9a400549dbc80f72c0e54b1bd0a09",
   "images": {
     "system-library-dark": {
       "page": "library",
@@ -13,7 +13,7 @@
       "theme": "light",
       "pointer": "fine",
       "size": [1600, 1000],
-      "sha256": "2fda1c3b9df86f7561082bfb1163da0de1790fffa11c497fb11f3a3b28d9a44e"
+      "sha256": "0691977af875765d2a54f6aa27bdd6470bd25b44892dd1f6f01942f8b69f1260"
     },
     "system-parts-light": {
       "page": "parts",
@@ -21,7 +21,7 @@
       "pointer": "fine",
       "size": [1280, 900],
       "full": true,
-      "sha256": "a80123c0d7ae90a8e06249eeeea7d55129d623011f2454f152335bae477e6ea3"
+      "sha256": "f26df3b9edf113497bdccdb53357283172e8258cebd7dc0a0577fcd805c8d8b5"
     },
     "system-parts-dark": {
       "page": "parts",
@@ -29,7 +29,7 @@
       "pointer": "fine",
       "size": [1280, 900],
       "full": true,
-      "sha256": "b92d930d77fa75944d9c9a166fa5b138f392f5e16ec558c0e7b8bdabb793afcb"
+      "sha256": "729f67dc213f4d6739cc3391d58eaa1e2450285fe80101b2abf4aa596721c469"
     },
     "system-library-phone": {
       "page": "library",
@@ -44,14 +44,14 @@
       "theme": "light",
       "pointer": "coarse",
       "size": [820, 1180],
-      "sha256": "c0bc011e536e9651ffcbae8389793249ca6be252f04b8dc1e7046ebe3db28514"
+      "sha256": "4b147fc43fdfe188eee9065d9ebfab58039e56732d388b017cd9062b5d278410"
     },
     "system-sign-in-light": {
       "page": "sign-in",
       "theme": "light",
       "pointer": "fine",
       "size": [1280, 800],
-      "sha256": "0c0d65c8491bd51594f1df55089201d5f6e36c7796d7219c01385c8fa78a54e1"
+      "sha256": "cea47983f3fcda9e17d887790e94333b6f28671b598c7ce989495b7ca192f371"
     },
     "system-sign-in-phone": {
       "page": "sign-in",
@@ -59,7 +59,7 @@
       "pointer": "coarse",
       "size": [390, 844],
       "scale": 2,
-      "sha256": "6fe2bec3a9998b56330a233d4874ef2f8198743a781afafa9b1a336fafb22af3"
+      "sha256": "e4a344bca80bc168b16955505317e28b5a496b0017021661293253454760fb39"
     },
     "system-settings-light": {
       "page": "settings",

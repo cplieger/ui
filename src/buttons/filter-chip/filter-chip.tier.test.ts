@@ -20,7 +20,7 @@ it(`is ${String(HEIGHT)}px tall under a ${TIER} pointer, as the button is`, () =
   expect([height(q(host, "button")), height(q(host, "a"))]).toEqual([HEIGHT, HEIGHT]);
 });
 
-it(`${TIER === "coarse" ? "leaves a hovered link as it rests" : "fills a hovered link, strengthens its edge and inks its mark"} under a ${TIER} pointer`, async () => {
+it(`${TIER === "coarse" ? "leaves a hovered link as it rests" : "washes a hovered link, strengthens its edge and inks its mark"} under a ${TIER} pointer`, async () => {
   const a = q(build(STILL + link()), "a");
   await userEvent.hover(a);
   const cs = getComputedStyle(a);
@@ -28,11 +28,8 @@ it(`${TIER === "coarse" ? "leaves a hovered link as it rests" : "fills a hovered
   expect([cs.borderTopColor, cs.backgroundColor, mark.backgroundColor]).toEqual(
     TIER === "coarse"
       ? [resolved("var(--cp-line)"), "rgba(0, 0, 0, 0)", resolved("var(--cp-ink-muted)")]
-      : [
-          resolved("var(--cp-border-strong)"),
-          resolved("var(--cp-fill)"),
-          resolved("var(--cp-ink)"),
-        ],
+      : [resolved("var(--cp-border-strong)"), "rgba(0, 0, 0, 0)", resolved("var(--cp-ink)")],
   );
+  expect(cs.backgroundImage === "none").toBe(TIER === "coarse");
   await userEvent.unhover(a);
 });

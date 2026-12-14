@@ -1,7 +1,7 @@
 /**
  * actions.ts — a table row's actions cell on Account and security: its one
  * action as a small button, or a quiet ⋯ button opening a menu of them, as
- * docs/design-patterns.md "Row actions" holds a row to one worded action.
+ * docs/guide/lists.md "Tables" holds a row to one worded action.
  * @module
  */
 
@@ -9,7 +9,8 @@ import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { enhanceMenu } from "../../overlays/menu/menu.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
-import { cell, el, rowButton, uid } from "./dom.js";
+import { h } from "../../core/tree/tree.js";
+import { cell, rowButton, accountId } from "./dom.js";
 import { isHeld } from "./screen.js";
 import type { AccountWords } from "./words.js";
 
@@ -77,20 +78,20 @@ export function rowActions(
     );
     td.append(b);
   } else if (actions.length > 1) {
-    const more = el("button", "cp-button");
+    const more = h("button", { class: "cp-button" });
     more.type = "button";
     more.dataset["variant"] = "quiet";
     more.dataset["size"] = "sm";
     more.setAttribute("aria-label", w["methods.actionsFor"](name));
     more.append(glyph("ellipsis"));
-    const menu = el("div", "cp-popover cp-menu");
-    menu.id = uid("menu");
+    const menu = h("div", { class: "cp-popover cp-menu" });
+    menu.id = accountId("menu");
     menu.popover = "auto";
     menu.setAttribute("role", "menu");
     more.setAttribute("popovertarget", menu.id);
     const chosen = new Map<HTMLElement, Action>();
     for (const a of actions) {
-      const item = el("button", "cp-list-row", a.text);
+      const item = h("button", { class: "cp-list-row" }, a.text);
       item.type = "button";
       item.setAttribute("role", "menuitem");
       item.dataset["cpAction"] = a.key;
@@ -116,7 +117,7 @@ export function rowActions(
 
 /** A row's first cell, its header. */
 export function rowHead(content: string | Node): HTMLTableCellElement {
-  const th = el("th");
+  const th = h("th");
   th.scope = "row";
   th.append(content);
   return th;

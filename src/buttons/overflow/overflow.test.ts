@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { DUR, EASE } from "../../foundations/motion/motion.js";
 import { enhanceToggle } from "../toggle/toggle.js";
 import { enhanceOverflow } from "./overflow.js";
 
 let life = new AbortController();
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   life.abort();
   life = new AbortController();
   document.body.replaceChildren();
@@ -182,6 +184,28 @@ describe("enhanceOverflow", () => {
     });
     expect(t.more.hidden).toBe(true);
   });
+
+  it.each([false, true])(
+    "fades a button back in on the short token as room returns, under reduced motion too: %s",
+    async (reduce) => {
+      vi.stubGlobal("matchMedia", (q: string) => ({
+        matches: reduce && q.includes("reduce"),
+      }));
+      const t = bar(200);
+      enhanceOverflow(t.bar, { signal: life.signal });
+      t.bar.style.inlineSize = "300px";
+      await vi.waitFor(() => {
+        expect(hidden(t.buttons)).toEqual([]);
+      });
+      const fade = t.buttons[1]?.getAnimations()[0]?.effect as KeyframeEffect | undefined;
+      const easing = document.createElement("i").animate([], { easing: EASE.out }).effect;
+      expect(fade?.getKeyframes().map((k) => k["opacity"])).toEqual(["0", "1"]);
+      expect([fade?.getTiming().duration, fade?.getTiming().easing]).toEqual([
+        DUR.short,
+        easing?.getTiming().easing,
+      ]);
+    },
+  );
 
   it("fits again once a web font loads and widens its buttons", async () => {
     const t = bar(300);

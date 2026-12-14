@@ -2,7 +2,7 @@
 
 `@cplieger/ui/wordmark`
 
-A small surprise hidden in the app's name: five quick presses on a `.cp-wordmark` flip its `.cp-mark` round once on a spring and throw stars from it. The presses fall within 1.5 seconds; a slower press starts the count again. Under reduced motion nothing plays.
+A small surprise hidden in the app's name: five quick presses on a `.cp-wordmark` flip its `.cp-mark` round once on a spring and throw stars from it. The presses fall within 1.5 seconds; a slower press starts the count again. Under reduced motion nothing plays. The [navigation guide](../guide/navigation.md) says when to use it.
 
 ```html
 <a class="cp-wordmark" href="#overview"><span class="cp-mark" aria-hidden="true">R</span><span class="cp-hidden-narrow">Release tracker</span></a>

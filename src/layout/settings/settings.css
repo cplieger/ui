@@ -94,7 +94,7 @@
 /* Unsaved changes: a bar that stays in view at the bottom of the form while
  * any change waits, clear of the bottom bar or, with none, the bottom inset. */
 .cp-savebar {
-  --cp-chart-surface: var(--cp-surface-overlay);
+  --cp-surface: var(--cp-surface-overlay);
 
   position: sticky;
   inset-block-end: calc(max(var(--cp-nav-inset, 0px), var(--cp-safe-bottom)) + var(--cp-space-3));

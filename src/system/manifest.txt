@@ -24,6 +24,7 @@ navigation/header-status/header-status.css
 navigation/skip/skip.css
 navigation/breadcrumbs/breadcrumbs.css
 buttons/button/button.css
+core/press/press.css
 forms/field/field.css
 forms/checkbox/checkbox.css
 forms/radio/radio.css
@@ -48,6 +49,7 @@ content/code-block/code-block.css
 content/syntax/syntax.css
 data/active-filters/active-filters.css
 data/facts/facts.css
+data/legend/legend.css
 data/state-history/state-history.css
 data/chart/chart.css
 navigation/pages/pages.css

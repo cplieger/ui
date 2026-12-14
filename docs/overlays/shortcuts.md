@@ -2,7 +2,7 @@
 
 `@cplieger/ui/shortcuts`
 
-A page's keyboard shortcuts, declared once. One map names every key with what it does, the group it is listed under and its action. The layer answers those keys across the page, and `?` opens the `.cp-keys` list drawn from the same map, so the list and the keys cannot disagree.
+A page's keyboard shortcuts, declared once. One map names every key with what it does, the group it is listed under and its action. The layer answers those keys across the page, and `?` opens the `.cp-keys` list drawn from the same map, so the list and the keys cannot disagree. The [overlays guide](../guide/overlays.md) says when to use it.
 
 ```html
 <dialog class="cp-dialog" id="keys" aria-labelledby="keys-title" closedby="any">

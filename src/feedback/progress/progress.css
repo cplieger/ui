@@ -40,7 +40,7 @@
   flex: 0 1 auto;
   inline-size: 14rem;
   min-inline-size: 5rem;
-  block-size: 0.5rem;
+  block-size: var(--cp-bar-h);
   container-type: inline-size;
   transition:
     --cp-progress-from 500ms var(--cp-ease-out),
@@ -142,31 +142,29 @@
   }
 }
 
-/* A native <progress> on its own, such as a job row's, wears a thinner
- * track and a solid fill. Each engine draws the value through its own
- * pseudo-element, and one unknown pseudo-element drops a whole rule, so
- * each gets its own. */
+/* A native <progress> on its own, such as a job row's, is the bar every
+ * measuring element draws, with a solid fill the track clips. Each engine
+ * draws the value through its own pseudo-element, and one unknown
+ * pseudo-element drops a whole rule, so each gets its own. */
 :where(.cp) :where(progress) {
-  block-size: 0.375rem;
+  block-size: var(--cp-bar-h);
   appearance: none;
   border: 0;
-  border-radius: var(--cp-radius-round);
-  background: var(--cp-tone-4);
+  border-radius: var(--cp-radius-bar);
+  background: var(--cp-fill);
   overflow: hidden;
 }
 
 :where(.cp) :where(progress)::-webkit-progress-bar {
-  background: var(--cp-tone-4);
+  background: var(--cp-fill);
 }
 
 :where(.cp) :where(progress)::-webkit-progress-value {
-  border-radius: var(--cp-radius-round);
   background: var(--cp-tone-9);
   transition: inline-size var(--cp-dur-long) var(--cp-ease-out);
 }
 
 :where(.cp) :where(progress)::-moz-progress-bar {
-  border-radius: var(--cp-radius-round);
   background: var(--cp-tone-9);
 }
 

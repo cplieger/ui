@@ -11,9 +11,10 @@ import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { ask } from "../../overlays/ask/ask.js";
 import { glyph, type Tone } from "../../foundations/icons/glyph.js";
+import { h } from "../../core/tree/tree.js";
 import { clock, codeOf } from "./answer.js";
 import type { Refusal, Result, StateResponse } from "./client.js";
-import { el, notice } from "./dom.js";
+import { notice } from "../../feedback/notice/notice.js";
 import { redrawKeepingFocus, type Heading } from "./focus.js";
 import type { Runner } from "./run.js";
 import type { AccountWords } from "./words.js";
@@ -193,7 +194,7 @@ export function slot(root: HTMLElement, heading: Heading = () => undefined): Slo
   return {
     root,
     show(tone, text, action) {
-      const box = notice(tone, text, action);
+      const box = notice(tone, text, action === undefined ? {} : { action });
       redrawKeepingFocus(root, heading, () => {
         root.replaceChildren(box);
       });
@@ -212,7 +213,7 @@ export function slot(root: HTMLElement, heading: Heading = () => undefined): Slo
 
 /** A Retry button that runs `again` once. */
 export function retryButton(text: string, again: () => unknown): HTMLButtonElement {
-  const retry = el("button", "cp-button", text);
+  const retry = h("button", { class: "cp-button" }, text);
   retry.type = "button";
   retry.dataset["cpAction"] = "retry";
   retry.addEventListener("click", () => void again(), { once: true });
@@ -407,7 +408,7 @@ function httpsLink(
   if (t.httpsOrigin === undefined) {
     return undefined;
   }
-  const a = el("a", undefined, w["plain.open"](app));
+  const a = h("a", {}, w["plain.open"](app));
   a.href = t.httpsOrigin + location.pathname + location.search;
   return a;
 }
@@ -437,10 +438,10 @@ export function needsHttps(
   app: string,
   w: AccountWords,
 ): HTMLElement {
-  const box = el("div", "cp-empty");
-  box.append(glyph("lock"), el("p", undefined, w["plain.needed"]));
+  const box = h("div", { class: "cp-empty" });
+  box.append(glyph("lock"), h("p", {}, w["plain.needed"]));
   if (t.reopen === true) {
-    box.append(el("p", undefined, w["plain.reopen"]));
+    box.append(h("p", {}, w["plain.reopen"]));
   }
   const link = httpsLink(t, app, w);
   if (link !== undefined) {

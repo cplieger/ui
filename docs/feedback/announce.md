@@ -2,7 +2,7 @@
 
 `@cplieger/ui/announce`
 
-Says a message to a screen reader without showing it, for a change the eye sees but a reader would not hear, such as a list that filtered or a row that moved.
+Says a message to a screen reader without showing it, for a change the eye sees but a reader would not hear, such as a list that filtered or a row that moved. The [status guide](../guide/status.md) says when to use it.
 
 ```ts
 import { announce, installAnnouncer } from "@cplieger/ui/announce";

@@ -8,7 +8,6 @@
  */
 
 import { enhanceCombobox } from "../../forms/combobox/combobox.js";
-import { announce } from "../../feedback/announce/announce.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { closeDialog } from "../dialog/dialog.js";
 
@@ -33,7 +32,7 @@ function words(option: HTMLElement): string {
       text += ` ${n.textContent ?? ""}`;
     }
   }
-  return text.toLocaleLowerCase();
+  return text;
 }
 
 /**
@@ -63,20 +62,8 @@ export function enhancePalette(dialog: HTMLDialogElement, options: PaletteOption
   const combo = enhanceCombobox(field, listbox, {
     inline: true,
     autoActivate: true,
-    onQuery: (text) => {
-      const q = text.trim().toLocaleLowerCase();
-      let any = false;
-      for (const o of listbox.querySelectorAll<HTMLElement>('[role="option"]')) {
-        o.hidden = !words(o).includes(q);
-        any ||= !o.hidden;
-      }
-      if (empty !== null && empty.hidden !== any) {
-        empty.hidden = any;
-        if (!any) {
-          announce(empty.textContent.trim());
-        }
-      }
-    },
+    filter: words,
+    ...(empty === null ? {} : { empty }),
     onAccept: (option) => {
       closeDialog(dialog, "run");
       onRun(option);
@@ -85,10 +72,6 @@ export function enhancePalette(dialog: HTMLDialogElement, options: PaletteOption
   });
   // The dialog's own focusing steps put focus in the field as it opens.
   field.autofocus = true;
-  // A long list scrolls, and a scroller with nothing focusable in it is a
-  // Tab stop in Chromium and Firefox; focus belongs in the field.
-  // (https://chromestatus.com/feature/5231964663578624)
-  listbox.tabIndex = -1;
   field.addEventListener(
     "focus",
     () => {

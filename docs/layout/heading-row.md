@@ -1,6 +1,6 @@
 # Heading row
 
-The head of a page or a section: a title block, then a `.cp-toolbar` of what the page can do. It needs no script. Once the row is under 40rem wide, in a narrow detail panel as on a phone, the toolbar takes a line of its own.
+The head of a page or a section: a title block, then a `.cp-toolbar` of what the page can do. It needs no script. Once the row is under 40rem wide, in a narrow detail panel as on a phone, the toolbar takes a line of its own. The [layouts guide](../guide/layouts.md) says when to use it.
 
 ## Markup
 

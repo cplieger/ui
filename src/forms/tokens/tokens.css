@@ -94,15 +94,7 @@
 }
 
 .cp-token > button > .cp-icon {
-  --cp-icon-size: 0.75rem;
-}
-
-@media (any-hover: hover) {
-  @container style(--cp-pointer: fine) {
-    .cp-token > button:hover {
-      background: oklch(from var(--cp-accent-9) l c h / 18%);
-    }
-  }
+  --cp-icon-size: var(--cp-icon-sm);
 }
 
 .cp-token > button:focus-visible {

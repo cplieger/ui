@@ -4,6 +4,94 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The design pages are an inventory and guides in `docs/guide/`
+
+- **Before and now.** `docs/design-components.md` is `docs/guide/inventory.md`, which lists every element by group with its pages and guide. `docs/design-account.md` is `docs/guide/screens.md`. `docs/design-patterns.md` "Lists", "Tables" and "Messages" are `docs/guide/lists.md`; "First run" and `docs/design-settings.md` "The page", "Saving", "Appearance" and "Words" are `docs/guide/layouts.md`, which also says which region of a screen holds what; "Language and direction" and "Words on screen" are `docs/guide/text.md`; "Not yet decided" is the inventory's last section. `docs/data/chart.md` "Choosing a chart" and the picks of `docs/design-patterns.md` "Charts" are `docs/guide/charts.md`, and the charts' drawing rules (zero baselines, five series to a stack, the duration ladder, a shared x) are `chart.md`'s "Drawing rules", "The duration ladder" and "Charts together". `docs/design-patterns.md` "Forms" is `docs/guide/forms.md` "A form", and `docs/design-settings.md` "Controls" is its "Settings controls"; "Loading", "Notifications" and "Header status" are `docs/guide/status.md`; "Navigation and the URL" and "Tabs" are `docs/guide/navigation.md`; "Dialogs and sheets" is `docs/guide/overlays.md`, which also says which overlay a task takes. `docs/design-patterns.md` and `docs/design-settings.md` are gone. The guides `buttons.md`, `motion.md`, `surfaces.md` and `icons.md` are new, and an element's page no longer states a pick of its own, such as confirm's list of the questions to ask before an action, now in the buttons and overlays guides.
+- **Why.** One inventory names every element, and one guide per group says which element does which job, so an element's page holds only its reference.
+- **Search for.** `design-components.md`, `design-account.md`, `design-patterns.md` with any anchor, `design-settings.md` and `chart.md#choosing-a-chart` in an app's design docs, comments and links.
+- **Write instead.** The page named above, under `node_modules/@cplieger/ui/docs/guide/`.
+- **Left alone.** A link to a moved page or section opens nothing or the page's top.
+- **Apps affected.** None known; one comment in a grelot web UI test names `design-components.md` ".cp-figure", which is now the inventory's "Charts and figures".
+- **Check.** None on screen: no markup or style changed.
+- **Page templates.** None changed; `templates/README.md` links the new pages.
+
+## A notice's foot is one line, and a loading region's sentence is in `[data-part="body"]`
+
+- **Before and now.** A `<small>` in a `.cp-notice` drew two ways: after reasons, and as a loading region's remedy, a 13px line in the tone's ink; anywhere else, such as a banner's "Last seen" line, the browser's smaller size inline in the words' ink. Now a `<small>` that is the notice's own child or its body's child is its foot, always one block line at `--cp-text-xs` in the tone's 11th step. A loading region's failure notice holds its sentence and remedy in `[data-part="body"]`, as every notice the library writes, where it was `[data-part="text"]`; the header status's urgent banner without reasons puts its title and its foot in `[data-part="body"]`, the foot under the title.
+- **Why.** The line under a notice's words says what the person can do about it, and it was drawn at two sizes depending on which module wrote the notice.
+- **Search for.** `[data-part="text"]` or `data-part='text'` next to `data-cp-load-notice` or `.cp-notice` in app CSS, TypeScript, JavaScript and tests; a `<small>` an app puts inline among a notice's words.
+- **Write instead.** `[data-cp-load-notice] > [data-part="body"]`. A `<small>` in a notice only for its foot, last in its body.
+- **Left alone.** A `[data-part="text"]` rule or query on a loading region's notice matches nothing. An inline `<small>` in a notice's words moves onto its own line.
+- **Apps affected.** None known; no app outside ui writes a `.cp-notice`.
+- **Check.** The navigation page's header status banner without reasons shows its "Seen" line under its title, at the size of the banner with reasons beside it.
+- **Page templates.** None changed.
+
+## Popovers sit on their implicit anchor, and the combobox is the one filtered list
+
+- **Before and now.** `installAnchors()` named each opener and its popover as a pair on every press, writing `anchor-name` and `position-anchor` inline, and `anchorTo`, `anchorOf`, `addAnchorName` and `removeAnchorName` named pairs by hand. Now a popover sits on its implicit anchor, the button whose `popovertarget` or `commandfor` opened it or the `source` passed to `showPopover({ source })`, and the four functions are gone. `installAnchors()` only gives focus back to the opener in Safari, and the library's own popovers do that without it. The tooltip writes no `--cp-tip-anchor`. The select panel and the palette run on the combobox: `enhanceCombobox` gains `filter` and `multiple`, marks the option the keys reach `data-cp-active`, and says its `empty` line to a screen reader as it shows. Library ids now all read `cp-<stem>-<n>`, one counter for the page: an account screen's `cp-account-<part>-<n>`, a panel heading's `cp-panel-heading-<n>` and an option's `cp-option-<n>` where it was `<listbox id>-opt-<n>`.
+- **Why.** Every engine anchors a popover to its invoker and gives focus back to it on its own, so the names and the hand-written focus returns were a second copy of the platform. The select panel copied the combobox's keys and the palette's filter, and the three popups drew their no-match line and active option each their own way.
+- **Search for.** `anchorTo(`, `anchorOf(`, `addAnchorName(`, `removeAnchorName(`, `--cp-tip-anchor` and `--cp-anchor-` in TypeScript, JavaScript, CSS and tests; tests or CSS that read a combobox's or palette's active option as `aria-selected="true"`; an app's own announcement of a combobox's `empty` line; ids matched by pattern, such as `-opt-`.
+- **Write instead.** `popover.showPopover({ source: button })` for a popover your code opens, and the `source` of its `beforetoggle` or `toggle` event for the button that opened it. `[role="option"][data-cp-active]` for the active option.
+- **Left alone.** An import of the removed functions fails to build. A `--cp-tip-anchor` or `--cp-anchor-<n>` rule matches nothing. An app that also announces the `empty` line says it twice.
+- **Apps affected.** None known; no app outside ui calls the removed functions or reads `--cp-tip-anchor`.
+- **Check.** The overlays page's menus, select panel and popconfirm open by the button pressed and give focus back to it in Safari; a select panel's filter that matches nothing says its line.
+- **Page templates.** None changed.
+
+## A chart, a share bar and a state history draw one `.cp-legend`
+
+- **Before and now.** A chart's legend row was a `div.cp-cluster` of spans, a share bar's a `ul.cp-share-legend` whose linked entries were `a.cp-chip`, and a state history's a `div` of muted words after round dots. Now all three are one `ul.cp-legend.cp-cluster` with `role="list"` of `li` entries, each a chip of its `.cp-swatch`, its words in a `<bdi>` and an optional value. A linked share entry is the link pill, an `a.cp-filter-chip` in its row's `data-series` or `data-tone`, ending in the link mark. A state history's legend shows a chip per state in its tone with a square swatch. A plain share entry is as tall as the link pill, 26px under a mouse.
+- **Why.** Three legends built three ways looked and acted differently, and the share legend's link was a second link pill beside `a.cp-filter-chip`.
+- **Search for.** `cp-share-legend` in app CSS, TypeScript, JavaScript, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and tests; tests that read a chart's or a state history's `[data-part="legend"]` children as `span` or `div`, or a share legend link as `a.cp-chip`.
+- **Write instead.** `.cp-legend` for the list, `.cp-legend > li > .cp-chip` for a plain entry and `.cp-legend a.cp-filter-chip` for a linked one.
+- **Left alone.** A `.cp-share-legend` rule matches nothing.
+- **Apps affected.** None known; no app outside ui builds a share bar or a state history, or styles a chart's legend row.
+- **Check.** The data page's share bar ends each linked entry in the link mark, and its state history's legend shows tone chips.
+- **Page templates.** None changed.
+
+## Every in-flow surface is one line, and `--cp-chart-surface` is `--cp-surface`
+
+- **Before and now.** A panel, a boxed list and a scroll region were a line with no fill, while a figure tile, an accordion, a list-detail's detail pane and a gate's panel drew the line on a raised fill. Now every in-flow surface is the line alone, so the four show the surface they sit on, and a chart in one takes that surface. The property that names the surface under an element, `--cp-chart-surface`, is `--cp-surface`, and every library rule that paints a surface still sets it.
+- **Why.** An in-flow surface separates from its neighbour by a fill step or one line, never both ([Shape and depth](design.md#shape-and-depth)), so a figure tile beside a panel read as a raised card beside a flat one. The property names the surface under anything drawn on it, a meter's tick and a sticky foot as well as a chart, so it lost its chart prefix.
+- **Search for.** `--cp-chart-surface` in app CSS, TypeScript, JavaScript, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and tests; app CSS or tests that read a `.cp-figure`, `.cp-accordion`, `.cp-detail` or `.cp-gate > .cp-panel` as the raised fill.
+- **Write instead.** `--cp-surface: var(--cp-surface-raised)` beside `background: var(--cp-surface-raised)` on a container of the app's own that paints a surface.
+- **Left alone.** A `--cp-chart-surface` write sets nothing the library reads, so a chart in that container draws its halos and outlines in the surface around it.
+- **Apps affected.** None known; no app reads or writes `--cp-chart-surface`. Every app with a figure tile, an accordion or a list-detail, by look only.
+- **Check.** The data page's figure tiles sit on the page's colour inside their line, as the panel beside them does.
+- **Page templates.** None changed.
+
+## Every measuring bar is one drawing, and a step track's current step holds a `<progress>`
+
+- **Before and now.** The bars stood at two heights, two corners and two track colours: a meter and ranked bars 8px with 2px corners, a progress bar 8px and a bare `<progress>` and a step track 6px, all three round, a progress bar on its tone's 4th step, and a step track's current step a gradient to `--cp-track-at`, a percentage the app wrote through the CSSOM, with the percentage in its hidden words. Now every measuring bar is 8px (`--cp-bar-h`) with 2px corners (`--cp-radius-bar`) on the neutral fill, its value square inside it, and the share bar keeps its 24px with the same corners. A step track's current step holds a native `<progress max value aria-label>` before its name, which draws its bar. On the steps and the track alike, the current step says its state by `aria-current="step"` alone and a step to come says ", to come"; the steps' " (current step)" words are gone.
+- **Why.** One bar drawing beside another on a screen reads as one element. The native progress fills from the line's start in either direction and a screen reader hears its value, with no style the app writes, and a screen reader heard "current step" twice on the steps.
+- **Search for.** `--cp-track-at` and `data-track-at` in TypeScript, JavaScript, HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and tests; a hidden word holding a percentage in a `.cp-track` step; " (current step)" in a `.cp-steps` step; tests that read a step track's `::before` gradient or a bar's 6px height.
+- **Write instead.** `<li data-state="current" aria-current="step"><progress max="100" value="42" aria-label="Downloading"></progress>Downloading</li>`, setting the progress's `value` as the job moves. A step to come: `Check<span class="cp-visually-hidden">, to come</span>`.
+- **Left alone.** A `--cp-track-at` write paints nothing, so a current step with no `<progress>` draws an empty bar, and `checkDOM` and the `no-inline-style` rule report the write. A " (current step)" word is still read, twice with `aria-current`.
+- **Apps affected.** seadex-scout: its v3 work writes `--cp-track-at` in `no-custom-ui` tests. No other local clone reads it.
+- **Check.** The data page's Step track: the current step fills from the line's start, and its bar is as tall as the done steps' and a meter's.
+- **Page templates.** `gate-steps.html`: the current step's " (current step)" word is gone and a step to come says ", to come".
+
+## A control's hover and press are one wash of its own ink
+
+- **Before and now.** Each control wrote its own hover fill: a plain button stepped to `--cp-fill-hover`, a quiet one took `--cp-wash-hover`, a link pill `--cp-fill`, a toned link pill and a share bar's legend link `--cp-tone-4`, a chip's remove button an accent tint and a notice's plain button `--cp-tone-2`; an icon-only button pressed by `--cp-fill-active`, and a filter chip had no hover. Now `press.css` lays `--cp-wash-hover` over whatever a button, filter chip, link pill, chip remove or legend link paints, as a `background-image` layer, and an icon-only button presses by `--cp-wash-active` the same way. A solid fill steps along its tone instead: a primary button and a split button's parts to `--cp-tone-10`, a pressed filter chip to `--cp-accent-hover`. The two washes are now the element's own ink (`currentcolor`) at 10% and 16%, no longer always `--cp-ink`. A hover shows at once, where the fill faded in over 90ms. `--cp-fill-active` is gone.
+- **Why.** One layer draws the step for every control, so it holds on any fill or surface: a plain button's hover was 1.08:1 off its rest, a notice button's 1.01:1 in dark, and a link pill's 1.07:1 on the sunken surface.
+- **Search for.** `--cp-fill-active` in CSS and tests; app rules that set `background` on `.cp-button:hover` or `.cp-filter-chip:hover`; tests that read a hovered or pressed control's `backgroundColor`; `--cp-wash-hover` or `--cp-wash-active` read on an element whose ink is not `--cp-ink`.
+- **Write instead.** `--cp-wash-active` for a pressed fill. A hover of an app's own control: `background-image: linear-gradient(var(--cp-wash-hover) 0 0)`. A test reads `backgroundImage` for a hover or an icon-only press.
+- **Left alone.** A rule reading `--cp-fill-active` paints nothing. An app's own hover `background` shorthand on a ui control still wins, and clears the wash.
+- **Apps affected.** None known: no local clone outside ui reads `--cp-fill-active` or either wash.
+- **Check.** Under a mouse, a plain button, a filter chip and the remove button of a chip each darken a step; a notice's Retry shows its hover in both themes.
+- **Page templates.** None.
+
+## `@cplieger/ui/disclosure` is gone: the stylesheet glides every `<details>`
+
+- **Before and now.** `enhanceDisclosure()` glided a `<details>` in script, `groupDisclosures()` regrouped sections at run time and `glideShow()` glided an element in or out. A section gliding shut carried `data-cp-closing`, and a group was kept under `data-cp-group` in place of its `name`. Now the stylesheet glides every `<details>` with no call, on the medium length and the ease-out curve, a group is the native `name`, and the table's detail row and batch bar glide by `table.css` alone. Firefox 159 opens and shuts a section at once, and WebKit 27.2 shuts one at once.
+- **Why.** One CSS glide moves every height on the motion tokens, so the three script glides, at 240, 240 and 220ms, and their group bookkeeping go.
+- **Search for.** `@cplieger/ui/disclosure`, `enhanceDisclosure`, `groupDisclosures`, `glideShow`, `DisclosureOptions`, and `data-cp-closing` or `data-cp-group` on a `<details>`, in TypeScript, JavaScript, CSS and tests.
+- **Write instead.** Nothing for a section: delete the call. To regroup sections, write their `name`, or an empty one to let each open on its own. To show or hide a bar, set its `hidden`. A rule or test reading `[data-cp-closing]` on a `<details>` reads `[open]`.
+- **Left alone.** An import of `@cplieger/ui/disclosure` fails to resolve.
+- **Apps affected.** None known: no local clone outside ui imports `@cplieger/ui/disclosure`.
+- **Check.** Press a section's summary in Chromium: it glides open, and shut on a second press.
+- **Page templates.** None.
+
 ## Every link a person did not write passes one gate, `@cplieger/ui/link`
 
 ### A markdown link with user info, an embedded control or a backslash renders as text
@@ -1793,7 +1881,7 @@ The components here need no foundation. Each takes an `AbortSignal` for its life
 | `tooltip` | [tooltip](overlays/tooltip.md): `data-cp-tip` on the control and `installTooltips()` once. |
 | `toast` | [toast](feedback/toast.md): `toast({ kind, title, body, actions })`, returning `{ dismiss, update }`. |
 | `announce` | [announce](feedback/announce.md): `installAnnouncer()` once, then `announce(message, politeness)`, which reaches any open modal dialog. |
-| `disclosure` | A native `<details>`, with a shared `name` for one at a time, and [disclosure](navigation/disclosure.md) for the height glide in every engine. |
+| `disclosure` | A native `<details>`, with a shared `name` for one at a time, which the stylesheet glides as [disclosure](navigation/disclosure.md) says. |
 | `roving-focus` | [roving-focus](core/roving-focus.md): `enhanceRovingFocus(group, options)`. |
 | `connection-test` | [connection-test](forms/connection-test.md): `enhanceConnectionTest(button, status, options)`. |
 | `stepper` | `.cp-steps`, an `<ol>` of steps with `data-state` and `aria-current="step"`, styled by the stylesheet with no script. `@cplieger/ui/stepper` is now [stepper](forms/stepper.md), a number between a minus and a plus, with no `createStepper`. |

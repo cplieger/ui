@@ -2,7 +2,6 @@
  * segment per meter with the surface showing through a 2px gap, each filled
  * to its value, over its marks and the value in words. */
 .cp-meter {
-  --cp-meter-h: 0.5rem;
   --cp-meter-gap: 2px;
 
   display: grid;
@@ -34,10 +33,10 @@
   flex: 1 1 0;
   min-inline-size: 0;
   inline-size: auto;
-  block-size: var(--cp-meter-h);
+  block-size: var(--cp-bar-h);
   margin: 0;
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--cp-radius-bar);
   background: var(--cp-fill);
   color: var(--cp-meter-fill, var(--cp-accent));
   overflow: clip;
@@ -119,9 +118,9 @@
   position: absolute;
   inset-block-end: 100%;
   inline-size: 2px;
-  block-size: calc(var(--cp-meter-h) + var(--cp-space-1));
+  block-size: calc(var(--cp-bar-h) + var(--cp-space-1));
   background: var(--cp-ink-muted);
-  box-shadow: 0 0 0 1px var(--cp-chart-surface);
+  box-shadow: 0 0 0 1px var(--cp-surface);
 }
 
 .cp-meter > [data-part="words"] {

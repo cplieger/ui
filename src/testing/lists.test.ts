@@ -7,7 +7,7 @@ describe("the generated lists", () => {
   it("hold the root class, the layout classes and the documented app properties", () => {
     expect(SYSTEM_CLASSES.has("cp")).toBe(true);
     expect(SYSTEM_CLASSES.has("cp-stack")).toBe(true);
-    for (const name of ["--cp-track-at", "--cp-sticky-top", "--cp-list-h", "--cp-qr-size"]) {
+    for (const name of ["--cp-sticky-top", "--cp-list-h", "--cp-qr-size"]) {
       expect(STYLE_PROPERTIES.get(name), name).toBe("app");
     }
     expect(STYLE_PROPERTIES.has("all")).toBe(false);

@@ -2,7 +2,7 @@
 
 `@cplieger/ui/settings`
 
-The script of a settings page, as [Settings](../design-settings.md) describes it. It paints what the form's unsaved-changes guard reports: the save bar and its count, a dot on each category that holds a change, and a category select for a narrow screen. On a page of sections it also marks the category in view.
+The script of a settings page, as the [layouts guide](../guide/layouts.md#settings) describes it. It paints what the form's unsaved-changes guard reports: the save bar and its count, a dot on each category that holds a change, and a category select for a narrow screen. On a page of sections it also marks the category in view.
 
 ## Markup
 

@@ -6,9 +6,9 @@
  */
 
 import { clearError, showError } from "../../forms/form/form.js";
+import { h } from "../../core/tree/tree.js";
 import { codeOf, reasonOf } from "./answer.js";
 import type { Refusal } from "./client.js";
-import { el } from "./dom.js";
 import type { Slot } from "./screen.js";
 import type { AccountWords } from "./words.js";
 
@@ -49,8 +49,8 @@ export interface RenameSpec {
 
 function renameInPlace(spec: RenameSpec): HTMLInputElement {
   const w = spec.words;
-  const box = el("div");
-  const input = el("input", "cp-input");
+  const box = h("div");
+  const input = h("input", { class: "cp-input" });
   input.type = "text";
   input.value = spec.value;
   input.setAttribute("aria-label", spec.label);

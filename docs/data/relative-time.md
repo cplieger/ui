@@ -2,7 +2,7 @@
 
 `@cplieger/ui/relative-time`
 
-A `<time>` that says how long ago its moment was, or how far ahead it is, in the locale's fewest words, such as "3m ago", and keeps itself current. The exact time stays beside the words: a screen reader hears it, and a mouse sees it on hover through the [tooltip](../overlays/tooltip.md).
+A `<time>` that says how long ago its moment was, or how far ahead it is, in the locale's fewest words, such as "3m ago", and keeps itself current. The exact time stays beside the words: a screen reader hears it, and a mouse sees it on hover through the [tooltip](../overlays/tooltip.md). The [text guide](../guide/text.md) says when to use it.
 
 ```html
 <time datetime="2026-11-11T14:02:00Z">14:02</time>

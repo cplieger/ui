@@ -22,21 +22,9 @@
   initial-value: 0;
 }
 
-/* Untyped, so its light-dark() resolves on the plot, in the plot's colour
- * scheme, rather than as a colour where it is set. */
-@property --cp-chart-surface {
-  syntax: "*";
-  inherits: true;
-  initial-value: transparent;
-}
-
-/* The surface a chart sits on: its halos, outlines and marker numbers, and
- * the plot's background under forced colours. Every rule that paints a
- * surface token sets this to the same token (draw.test.ts holds it), so a
- * chart takes the fill of whatever library surface holds it; :root is the
- * page for a chart outside every .cp subtree. */
+/* A chart's halos, outlines and marker numbers, and its plot's background
+ * under forced colours, take --cp-surface (roles.css). */
 :root {
-  --cp-chart-surface: var(--cp-surface-page);
   --cp-chart-rest: 0.35;
 }
 
@@ -123,7 +111,7 @@
   min-inline-size: 0;
 }
 
-/* The legend row is a .cp-cluster, whose display would beat [hidden]. */
+/* The legend row is a .cp-legend, whose display would beat [hidden]. */
 .cp-chart > [hidden] {
   display: none;
 }
@@ -143,10 +131,6 @@
 .cp-chart > [data-part="legend"] [data-part="value"] {
   display: inline-block;
   text-align: end;
-}
-
-.cp-chart > [data-part="legend"] .cp-chip > [data-part="value"] {
-  font-weight: var(--cp-weight-body);
 }
 
 /* A chosen series' chip name shows it by weight as well as on the plot,
@@ -394,7 +378,7 @@
  * names, and their outline of the surface keeps overlapping dots apart. */
 .cp-chart svg [data-part="scatter"] path {
   fill: var(--cp-tone-9);
-  stroke: var(--cp-chart-surface);
+  stroke: var(--cp-surface);
   stroke-width: 1px;
 }
 
@@ -585,7 +569,7 @@
 
 .cp-chart svg [data-part="spot"] > path {
   fill: var(--cp-tone-9);
-  stroke: var(--cp-chart-surface);
+  stroke: var(--cp-surface);
   stroke-width: 2px;
   paint-order: stroke;
 }
@@ -618,7 +602,7 @@
 }
 
 .cp-chart svg [data-part="area"] text[data-halo] {
-  stroke: var(--cp-chart-surface);
+  stroke: var(--cp-surface);
   stroke-width: 6px;
   stroke-linejoin: round;
   paint-order: stroke;
@@ -646,7 +630,7 @@
 
 .cp-chart svg [data-part="area"] text[data-on] {
   fill: contrast-color(
-    color-mix(in srgb, var(--cp-chart-under) var(--cp-chart-kept), var(--cp-chart-surface))
+    color-mix(in srgb, var(--cp-chart-under) var(--cp-chart-kept), var(--cp-surface))
   );
 }
 
@@ -655,7 +639,7 @@
 }
 
 .cp-chart svg [data-part="marker"] text {
-  fill: var(--cp-chart-surface);
+  fill: var(--cp-surface);
 }
 
 /* The numbered markers' key, below the plot. */
@@ -676,6 +660,6 @@
   .cp-chart svg {
     color-scheme: light dark;
     forced-color-adjust: none;
-    background: var(--cp-chart-surface);
+    background: var(--cp-surface);
   }
 }

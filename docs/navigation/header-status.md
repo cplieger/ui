@@ -2,7 +2,7 @@
 
 `@cplieger/ui/header-status`
 
-Keeps the header's status pill, its panel and the urgent banner in step with the app's own model. The pill says, from any screen, whether the app needs the person and whether work is running. The panel it opens says what is wrong and where it is fixed, what is running with its Stop, the lasting notices, the last few events, and the way to the app's own history page. The app writes the empty pill and panel, and feeds `update()` its whole model on every change. The module writes the state, every word and every row, with no class or style of the app's own.
+Keeps the header's status pill, its panel and the urgent banner in step with the app's own model. The pill says, from any screen, whether the app needs the person and whether work is running. The panel it opens says what is wrong and where it is fixed, what is running with its Stop, the lasting notices, the last few events, and the way to the app's own history page. The app writes the empty pill and panel, and feeds `update()` its whole model on every change. The module writes the state, every word and every row, with no class or style of the app's own. The [status guide](../guide/status.md) says when to use it.
 
 ```html
 <header class="cp-header">
@@ -22,12 +22,10 @@ Keeps the header's status pill, its panel and the urgent banner in step with the
 ```
 
 ```ts
-import { installAnchors } from "@cplieger/ui/anchor";
 import { installAnnouncer } from "@cplieger/ui/announce";
 import { createHeaderStatus } from "@cplieger/ui/header-status";
 import { installTooltips } from "@cplieger/ui/tooltip";
 
-installAnchors({ signal: page.signal });
 installAnnouncer({ signal: page.signal });
 installTooltips({ signal: page.signal });
 const status = createHeaderStatus({ button, panel, banner });
@@ -103,7 +101,7 @@ Every row in these sections is a control [list row](../data/list-row.md), `data-
 
 ## The urgent banner
 
-An `urgent` condition reaches every screen, such as a full store, sign-in turned off or a change that applies at the next restart. `urgent` says how far it reaches and `level` how bad it is. It names the pill unless a worse level holds, comes first in its level in the panel, and stands in `banner` as a `.cp-notice[data-variant="banner"]`, `data-tone="danger"` with the `circle-x` glyph for a problem and `data-tone="warning"` with `triangle-alert` for a warning, problems first: its title as the heading, a line per reason, and a foot with "Last seen" and its time when the condition has `seen`, then its one link, `docs` when given, else `href` as "Details and fix". The module owns the banner part's children, patches them by `id`, and hides the part while no urgent condition holds. Put the part first in the page's banner place, before the app's own banners, and make it a `.cp-stack` so two banners stand apart. The banners take no live role, since the pill already says a new urgent condition.
+An `urgent` condition reaches every screen, such as a full store, sign-in turned off or a change that applies at the next restart. `urgent` says how far it reaches and `level` how bad it is. It names the pill unless a worse level holds, comes first in its level in the panel, and stands in `banner` as a `.cp-notice[data-variant="banner"]`, `data-tone="danger"` with the `circle-x` glyph for a problem and `data-tone="warning"` with `triangle-alert` for a warning, problems first: its title as the heading, a line per reason, and the notice's foot, under the title when there are no reasons, with "Last seen" and its time when the condition has `seen`, then its one link, `docs` when given, else `href` as "Details and fix". The module owns the banner part's children, patches them by `id`, and hides the part while no urgent condition holds. Put the part first in the page's banner place, before the app's own banners, and make it a `.cp-stack` so two banners stand apart. The banners take no live role, since the pill already says a new urgent condition.
 
 ## API
 

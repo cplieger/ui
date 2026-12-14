@@ -3,7 +3,6 @@
  * passes, problems and grabs under day headings, its rows of mixed heights.
  */
 
-import { enhanceDisclosure } from "@cplieger/ui/disclosure";
 import { createIcons } from "@cplieger/ui/icons";
 import { enhanceKeyedList } from "@cplieger/ui/keyed-list";
 
@@ -209,7 +208,6 @@ function eventItem(e: Event, opened: Set<string>): HTMLLIElement {
         opened.delete(e.id);
       }
     });
-    enhanceDisclosure(details);
     body.append(details);
   }
   const time = document.createElement("time");

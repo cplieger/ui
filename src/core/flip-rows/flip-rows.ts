@@ -7,6 +7,7 @@
  * @internal
  */
 
+import { timing } from "../../foundations/motion/motion.js";
 import { reducedMotion } from "../lifetime/lifetime.js";
 import { seenOf } from "../scroller/scroller.js";
 
@@ -53,15 +54,6 @@ function arrived(container: Element, was: ReadonlySet<Element>): void {
     row.addEventListener("animationend", done);
     row.addEventListener("animationcancel", done);
   }
-}
-
-/** A CSS time in ms, or `fallback` when the property is unset. */
-function msOf(value: string, fallback: number): number {
-  const n = Number.parseFloat(value);
-  if (!Number.isFinite(n)) {
-    return fallback;
-  }
-  return value.trim().endsWith("ms") ? n : n * 1000;
 }
 
 /** Ends every row's running glide in `container` at its end state, for a
@@ -117,9 +109,7 @@ export function flipRows<T>(container: Element, apply: () => T): T {
     flipping.delete(container);
   }
   arrived(container, was);
-  const style = getComputedStyle(container);
-  const duration = msOf(style.getPropertyValue("--cp-dur-medium"), 240);
-  const easing = style.getPropertyValue("--cp-ease-move").trim() || "cubic-bezier(0.4, 0, 0.2, 1)";
+  const move = timing("medium", "move");
   for (const [row, top] of first) {
     if (row.parentElement !== container || !still(row)) {
       continue;
@@ -132,8 +122,7 @@ export function flipRows<T>(container: Element, apply: () => T): T {
     // here would replace the CSS fades, since a script animation composites
     // above every CSS one (https://drafts.csswg.org/web-animations-1/#animation-composite-order).
     const glide = row.animate([{ translate: `0 ${String(dy)}px` }, { translate: "0 0" }], {
-      duration,
-      easing,
+      ...move,
       composite: "add",
     });
     glides.set(row, glide);
@@ -148,14 +137,11 @@ export function flipRows<T>(container: Element, apply: () => T): T {
 }
 
 /**
- * Fades `el`, a row of a list or table body, out and then removes it, the
- * rows after it gliding up into its gap. It is inert while it fades and
- * marked `data-cp-leaving`, so a reader of the DOM counts live rows with
- * `:not([data-cp-leaving])`. Only the row's own finite CSS animations are
- * waited on, never a glide or a spin inside it; with none it goes at once.
- * A row already out of the document when the fade settles is left alone,
- * and so is one whose `data-cp-leaving` was taken off meanwhile, which
- * keeps it.
+ * Fades `el`, a list or table body row, out and removes it; the rows after
+ * it glide into its gap. While it fades it is inert and marked
+ * `data-cp-leaving` (count live rows with `:not([data-cp-leaving])`). Only
+ * its own finite CSS animations are waited on; with none it goes at once.
+ * A row already gone, or whose mark was taken off meanwhile, stays as is.
  */
 export function leave(el: Element): void {
   if (el.hasAttribute("data-cp-leaving")) {

@@ -2,7 +2,7 @@
  * security.ts — Account and security, the signed-in person's own screen:
  * the session line, then a section each for the profile, the sign-in
  * methods, the sessions, the API keys and the security log, each heading at
- * the host's level, as docs/design-account.md
+ * the host's level, as docs/guide/screens.md
  * "Account and security" lays it out.
  * @module
  */
@@ -11,6 +11,7 @@ import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { skeletonTiming } from "../../feedback/skeleton/skeleton.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { h } from "../../core/tree/tree.js";
 import {
   clock,
   codeOf,
@@ -31,7 +32,7 @@ import type {
   SecurityClient,
   StateResponse,
 } from "./client.js";
-import { clockAt, el, heading, sketch } from "./dom.js";
+import { clockAt, heading, sketch } from "./dom.js";
 import { redrawKeepingFocus } from "./focus.js";
 import { checkScopes, drawKeys, type KeyNote, type KeyScopes, type KeysSection } from "./keys.js";
 import { drawLog, type LogOptions, type SecurityLogScreen } from "./log.js";
@@ -212,14 +213,14 @@ export function mountSecurity<C extends SecurityClient>(
   installDialogs(life);
   installTooltips(life);
 
-  const top = el("div", "cp-stack");
+  const top = h("div", { class: "cp-stack" });
   /** The first section's heading, where focus goes when its control is
    *  drawn away. */
   const lead = (): HTMLElement | undefined =>
     [profile, methods, sessionsPart, keysPart, logPart].find((p) => p.root.isConnected)?.heading;
-  const notices = slot(el("div"), lead);
+  const notices = slot(h("div"), lead);
   notices.root.dataset["part"] = "notice";
-  const session = el("div");
+  const session = h("div");
   session.dataset["part"] = "session";
   const profile = section(w["profile.title"]);
   const methods = section(w["methods.title"]);
@@ -250,13 +251,13 @@ export function mountSecurity<C extends SecurityClient>(
     readonly heading: HTMLHeadingElement;
     readonly body: HTMLElement;
   } {
-    const root = el("section", "cp-stack");
-    const h = heading(level, title);
-    h.tabIndex = -1;
-    root.setAttribute("aria-labelledby", h.id);
-    const body = el("div", "cp-stack");
-    root.append(h, body);
-    return { root, heading: h, body };
+    const root = h("section", { class: "cp-stack" });
+    const headline = heading(level, title);
+    headline.tabIndex = -1;
+    root.setAttribute("aria-labelledby", headline.id);
+    const body = h("div", { class: "cp-stack" });
+    root.append(headline, body);
+    return { root, heading: headline, body };
   }
 
   const leave = leaver(options, navigate);
@@ -374,9 +375,9 @@ export function mountSecurity<C extends SecurityClient>(
       m.session.auth_time === undefined ? undefined : clockAt(m.session.auth_time),
     );
     const confirmed = confirmedAfter(m.session);
-    const p = el(
+    const p = h(
       "p",
-      "cp-meta",
+      { class: "cp-meta" },
       confirmed === undefined
         ? signedIn
         : `${signedIn} ${w["security.confirmed"](clockAt(confirmed))}`,

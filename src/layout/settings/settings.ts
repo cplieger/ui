@@ -9,6 +9,7 @@
 import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { coveredStart, pageScroller, scrollersOf } from "../../core/scroller/scroller.js";
 import { holdsFocus, refocus } from "../../forms/form/refocus.js";
+import { uid } from "../../core/tree/tree.js";
 
 export interface SettingsWords {
   /** The save bar's count. Default "1 unsaved change", "3 unsaved changes". */
@@ -65,8 +66,6 @@ const MOVES = new Set([
   "PageUp",
   "PageDown",
 ]);
-let seq = 0;
-
 const isCurrent = (link: Element): boolean => {
   const v = link.getAttribute("aria-current");
   return v !== null && v !== "false";
@@ -361,7 +360,7 @@ export function enhanceSettings(form: HTMLFormElement, options: SettingsOptions 
   field.className = "cp-field";
   const label = document.createElement("label");
   label.className = "cp-label";
-  label.htmlFor = `cp-settings-${String(++seq)}`;
+  label.htmlFor = uid("settings");
   label.textContent = words.category;
   const box = document.createElement("div");
   box.className = "cp-select";

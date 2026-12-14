@@ -35,19 +35,11 @@
  * or cold tint; it rises off the wash instead, edged with the tone's 3:1
  * step, and its words take the tone's ink. */
 .cp-notice .cp-button:not([data-variant="primary"]) {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   border: var(--cp-line-w) solid var(--cp-tone-8);
-  background: var(--cp-surface-raised);
+  background-color: var(--cp-surface-raised);
   color: var(--cp-tone-12);
-}
-
-@media (any-hover: hover) {
-  @container style(--cp-pointer: fine) {
-    .cp-notice .cp-button:not([data-variant="primary"], :disabled, [aria-disabled="true"]):hover {
-      background: var(--cp-tone-2);
-    }
-  }
 }
 
 /* A list inside a notice, such as an error summary's links to its fields.
@@ -84,7 +76,7 @@
 }
 
 /* A notice with reasons stacks its head (a <strong> with its glyph), the
- * list, and a <small> foot holding its one way to act. */
+ * list, and its foot holding its one way to act. */
 .cp-notice:has(> ul) {
   display: grid;
   gap: var(--cp-space-2);
@@ -108,10 +100,17 @@
   line-height: var(--cp-leading-body);
 }
 
-.cp-notice > ul ~ small,
-.cp-notice > small:has(~ ul) {
+/* The foot, the notice's own <small> or its body's: what the person can do
+ * about it, one line in the tone's ink at one size in every notice. */
+.cp-notice > small,
+.cp-notice > :not(ul, ol) > small {
+  display: block;
   color: var(--cp-tone-11);
   font-size: var(--cp-text-xs);
+}
+
+.cp-notice > [data-part="body"] > small {
+  margin-block-start: var(--cp-space-1);
 }
 
 /* A foot's link is the notice's one way to act, so a press reaches it across

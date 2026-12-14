@@ -8,9 +8,11 @@
  */
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
+import { timing } from "../../foundations/motion/motion.js";
 import { announce, installAnnouncer } from "../announce/announce.js";
 import { sentences } from "../announce/region.js";
 import { topModal } from "../../core/top-modal/top-modal.js";
+import { h } from "../../core/tree/tree.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 
@@ -57,15 +59,6 @@ const SWIPE_PX = 80;
 let stack: HTMLElement | null = null;
 /** The control focus came from as it entered the stack. */
 let before: HTMLElement | SVGElement | null = null;
-
-function node(tag: string, className: string, text?: string): HTMLElement {
-  const n = document.createElement(tag);
-  n.className = className;
-  if (text !== undefined) {
-    n.textContent = text;
-  }
-  return n;
-}
 
 /** Where the stack lives: inside the topmost modal dialog, since a modal
  *  makes the rest of the page inert, popovers shown after it included, so
@@ -127,7 +120,7 @@ function theStack(): HTMLElement {
   if (stack?.isConnected !== true) {
     // Its own .cp scope, since under body it can sit outside the subtree
     // that adopted the language, whose rules draw its glyphs.
-    const s = node("section", "cp cp-toaster");
+    const s = h("section", { class: "cp cp-toaster" });
     s.popover = "manual";
     s.setAttribute("aria-label", "Notifications");
     before = null;
@@ -193,28 +186,19 @@ function leave(slot: HTMLElement): void {
     refocus(slot);
   }
   slot.inert = true;
-  const out = reducedMotion() ? 120 : 280;
+  const reduce = reducedMotion();
   const toast = slot.firstElementChild?.firstElementChild;
   const finish = (): void => {
     slot.setAttribute("data-cp-closing", "");
-    const row = slot.animate([{ gridTemplateRows: "1fr" }, { gridTemplateRows: "0fr" }], {
-      duration: reducedMotion() ? 0 : 220,
-      easing: "cubic-bezier(0.2, 0, 0, 1)",
-      fill: "forwards",
-    });
-    void row.finished.then(
-      () => {
-        slot.remove();
-        if (stack !== null && stack.childElementCount === 0 && stack.matches(":popover-open")) {
-          stack.hidePopover();
-        }
-        release();
-      },
-      () => {
-        slot.remove();
-        release();
-      },
-    );
+    const done = (): void => {
+      slot.remove();
+      if (stack !== null && stack.childElementCount === 0 && stack.matches(":popover-open")) {
+        stack.hidePopover();
+      }
+      release();
+    };
+    // The row closes by toast.css's transition, none under reduced motion.
+    void Promise.allSettled(slot.getAnimations().map((a) => a.finished)).then(done);
   };
   if (toast instanceof HTMLElement) {
     void toast
@@ -223,18 +207,16 @@ function leave(slot: HTMLElement): void {
           {},
           {
             opacity: 0,
-            translate: reducedMotion()
-              ? "0 0"
-              : toast.matches(":dir(rtl)")
-                ? "calc(-100% - 1rem) 0"
-                : "calc(100% + 1rem) 0",
+            ...(reduce
+              ? {}
+              : {
+                  translate: toast.matches(":dir(rtl)")
+                    ? "calc(-100% - 1rem) 0"
+                    : "calc(100% + 1rem) 0",
+                }),
           },
         ],
-        {
-          duration: out,
-          easing: "cubic-bezier(0.4, 0, 1, 1)",
-          fill: "forwards",
-        },
+        { ...timing(reduce ? "exit" : "medium", "in"), fill: "forwards" },
       )
       .finished.then(finish, finish);
   } else {
@@ -304,27 +286,27 @@ export function toast(options: ToastOptions): ToastHandle {
   } else {
     s.dataset["theme"] = theme;
   }
-  const el = node("div", "cp-toast");
-  const lead = node("span", "cp-toast-lead");
+  const el = h("div", { class: "cp-toast" });
+  const lead = h("span", { class: "cp-toast-lead" });
   lead.setAttribute("aria-hidden", "true");
-  const text = node("div", "cp-toast-text");
-  const close = node("button", "cp-button cp-toast-close") as HTMLButtonElement;
+  const text = h("div", { class: "cp-toast-text" });
+  const close = h("button", { class: "cp-button cp-toast-close" });
   close.type = "button";
   close.dataset["variant"] = "quiet";
   close.setAttribute("aria-label", "Dismiss");
   close.append(glyph("x"));
   el.append(lead, text, close);
-  const wrap = node("div", "cp-toast-wrap");
+  const wrap = h("div", { class: "cp-toast-wrap" });
   wrap.append(el);
-  const slot = node("div", "cp-toast-slot");
+  const slot = h("div", { class: "cp-toast-slot" });
   slot.append(wrap);
 
   const dismiss = (): void => {
     leave(slot);
   };
 
-  const title = node("strong", "");
-  const body = node("p", "");
+  const title = h("strong");
+  const body = h("p");
   text.append(title);
   let actions: readonly ToastAction[] = [];
   let row: HTMLElement | null = null;
@@ -378,7 +360,7 @@ export function toast(options: ToastOptions): ToastHandle {
       row = null;
       if (next.length > 0) {
         const buttons = next.map((a, i) => {
-          const b = node("button", "cp-button", a.label) as HTMLButtonElement;
+          const b = h("button", { class: "cp-button" }, a.label);
           b.type = "button";
           b.dataset["size"] = "sm";
           b.addEventListener("click", () => {
@@ -390,7 +372,7 @@ export function toast(options: ToastOptions): ToastHandle {
           });
           return b;
         });
-        row = node("div", "cp-toast-actions");
+        row = h("div", { class: "cp-toast-actions" });
         row.append(...buttons);
         text.append(row);
       }
@@ -410,7 +392,7 @@ export function toast(options: ToastOptions): ToastHandle {
     if (!sticky && o.busy !== true) {
       // The draining line is the timer: CSS pauses it under a pointer or
       // focus, and its end takes the toast away.
-      const line = node("span", "cp-toast-time");
+      const line = h("span", { class: "cp-toast-time" });
       line.style.setProperty("--cp-toast-life", `${String(o.life ?? 7000)}ms`);
       line.addEventListener("animationend", dismiss);
       el.append(line);

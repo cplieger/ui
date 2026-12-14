@@ -14,6 +14,7 @@ import { until } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
 import { clearError, showError } from "../form/field-error.js";
 import { glyph } from "../../foundations/icons/glyph.js";
+import { uid } from "../../core/tree/tree.js";
 
 /** The words the field writes and says. */
 export interface FilesWords {
@@ -43,8 +44,6 @@ export interface Files {
 }
 
 const OVER = "data-cp-over";
-let seq = 0;
-
 /** `n` bytes in binary units, in the language of the page around `at`. */
 const sizeAt = (n: number, at: Element): string => bytes(n, "binary", localeOf(at));
 
@@ -295,7 +294,7 @@ export function uploadFile(
   // Focus lands on the row when its Retry leaves, so it never falls to the
   // page, and the row is named by its file and state so that stop is heard.
   row.tabIndex = -1;
-  const id = `cp-upload-${String(++seq)}`;
+  const id = uid("upload");
   const name = document.createElement("span");
   name.id = `${id}-name`;
   name.textContent = file.name;

@@ -8,6 +8,7 @@
  */
 
 import { until } from "../../core/lifetime/lifetime.js";
+import { ensureId } from "../../core/tree/tree.js";
 
 export interface TextareaOptions {
   /** The most the area takes, as `measure` counts, before it reads as
@@ -29,8 +30,6 @@ export interface TextareaOptions {
 }
 
 const OVER = "data-cp-over";
-let seq = 0;
-
 /** The length of `text` in UTF-8 bytes, without encoding it. A form sends
  *  each line break as CR and LF, where this counts one byte. */
 export function utf8Length(text: string): number {
@@ -69,7 +68,7 @@ export function enhanceTextarea(area: HTMLTextAreaElement, options: TextareaOpti
     ((n: number, m: number | undefined) =>
       m === undefined ? String(n) : `${String(n)} / ${String(m)}`);
   if (count !== undefined) {
-    count.id ||= `cp-textarea-count-${String(++seq)}`;
+    ensureId(count, "textarea-count");
     const ids = (area.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
     if (!ids.includes(count.id)) {
       area.setAttribute("aria-describedby", [...ids, count.id].join(" "));

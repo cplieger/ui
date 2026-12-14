@@ -23,7 +23,7 @@
 }
 
 .cp-input {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   min-block-size: var(--cp-control-h);
   padding-inline: var(--cp-space-3);
@@ -54,7 +54,7 @@ input.cp-input:is([type^="date"], [type="time"]) {
  * border would take the parts below the control height, short of a
  * finger's target, and a part's fill would cover an inset shadow. */
 :is(.cp-affix, .cp-tokens, .cp-stepper) {
-  --cp-chart-surface: var(--cp-surface-raised);
+  --cp-surface: var(--cp-surface-raised);
 
   position: relative;
   border-radius: var(--cp-radius-control);
@@ -133,7 +133,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within,
 }
 
 .cp-field-error > .cp-icon {
-  --cp-icon-size: 0.875rem;
+  --cp-icon-size: var(--cp-icon-sm);
 
   margin-block-start: 0.0625rem;
 }
@@ -143,8 +143,8 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within,
 .cp-field-error:not(:has(> .cp-icon))::before {
   content: "";
   flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: var(--cp-icon-sm);
+  block-size: var(--cp-icon-sm);
   margin-block-start: 0.0625rem;
   background: currentcolor;
   mask: url("../icons/svg/circle-x.svg") center / contain no-repeat;

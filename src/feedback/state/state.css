@@ -3,7 +3,7 @@
  * beside a setting. With data-cp-state it is the state of the thing's own
  * work, and the stylesheet draws its glyph and tone. */
 .cp-state {
-  --cp-state-glyph-size: min(0.875rem, var(--cp-mark-max, 0.875rem));
+  --cp-state-glyph-size: min(var(--cp-icon-sm), var(--cp-mark-max, var(--cp-icon-sm)));
 
   display: inline-flex;
   align-items: center;
