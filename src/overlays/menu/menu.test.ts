@@ -316,6 +316,48 @@ describe("enhanceMenu", () => {
     });
   }
 
+  for (const popover of ["auto", "manual"]) {
+    it(`gives focus back to what had it in a shadow root when a script opened the ${popover} menu`, async () => {
+      const { button, panel } = menu(["Pin", "Remove"], popover);
+      button.remove();
+      const shadow = document.createElement("div");
+      document.body.prepend(shadow);
+      const tree = shadow.attachShadow({ mode: "open" });
+      const host = document.createElement("button");
+      host.type = "button";
+      host.textContent = "Terminal";
+      tree.append(host, panel);
+      enhanceMenu(panel, { signal: life.signal });
+      for (const key of ["{Escape}", "{Enter}"]) {
+        host.focus();
+        showPopoverAt(panel, 40, 40);
+        await expect.poll(() => panel.contains(tree.activeElement)).toBe(true);
+        await userEvent.keyboard(key);
+        expect(open(panel)).toBe(false);
+        expect(tree.activeElement).toBe(host);
+      }
+    });
+  }
+
+  it("gives focus back to what had it when a script opens the menu after a press that opened nothing", async () => {
+    const { button, panel } = menu(["Pin", "Remove"]);
+    button.setAttribute("popovertargetaction", "hide");
+    const host = document.createElement("button");
+    host.type = "button";
+    host.textContent = "Terminal";
+    document.body.prepend(host);
+    enhanceMenu(panel, { signal: life.signal });
+    await userEvent.click(button);
+    expect(open(panel)).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    host.focus();
+    showPopoverAt(panel, 40, 40);
+    await expect.poll(() => panel.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    expect(open(panel)).toBe(false);
+    expect(document.activeElement).toBe(host);
+  });
+
   it("removes its ARIA and closes once its signal aborts", async () => {
     const { button, panel } = menu();
     enhanceMenu(panel, { signal: life.signal });

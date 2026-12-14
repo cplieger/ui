@@ -83,15 +83,20 @@ export function showPlaced(popover: HTMLElement): void {
   }
 }
 
+/** The focused element of `popover`'s document, inside every shadow root
+ *  that holds it, where the document reads the shadow host. */
+function focused(popover: HTMLElement): (Element & HTMLOrSVGElement) | null {
+  let at = popover.ownerDocument.activeElement;
+  while (at?.shadowRoot?.activeElement != null) {
+    at = at.shadowRoot.activeElement;
+  }
+  // Whatever holds focus is an HTMLOrSVGElement, so it has focus().
+  return at as (Element & HTMLOrSVGElement) | null;
+}
+
 function toggled(popover: HTMLElement, e: ToggleEvent): void {
   if (e.newState === "open") {
-    sources.set(
-      popover,
-      isHTML(e.source)
-        ? e.source
-        : // Whatever holds focus is an HTMLOrSVGElement, so it has focus().
-          (popover.ownerDocument.activeElement as (Element & HTMLOrSVGElement) | null),
-    );
+    sources.set(popover, isHTML(e.source) ? e.source : focused(popover));
     if (!pointing.has(popover)) {
       release(popover);
     }

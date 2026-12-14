@@ -25,12 +25,13 @@ enhanceMenu(menu, { onSelect: (item, opener) => run(item, opener), signal: page.
 ```
 
 - `enhanceMenu` is called once per menu, however many buttons open it. Every element whose `popovertarget` or `commandfor` names the menu is an opener, including rows added later, so one menu can serve every row of a list. The menu sits by the opener pressed, and only that opener reads as expanded.
-- The menu opens with focus on its first item, and ArrowDown and ArrowUp on an opener open it at the first or the last item. Choosing an item and Escape give focus back to the opener, even in Safari, where a click focuses no button. A menu a script opened, with no opener pressed, gives it back to what had focus as it opened, and its `onSelect` gets a null opener.
+- The menu opens with focus on its first item, and ArrowDown and ArrowUp on an opener open it at the first or the last item. Choosing an item and Escape give focus back to the opener, even in Safari, where a click focuses no button. A menu a script opened, with no opener pressed, gives it back to what had focus as it opened, inside a shadow root too, and its `onSelect` gets a null opener.
 - The arrow keys wrap through the items, Home and End go to the ends, and typed letters jump to the item they start. The same letter again steps through the items it starts.
 - A `menuitem` that is chosen closes the menu and calls `onSelect(item, opener)`. A `menuitemcheckbox` toggles its `aria-checked`, and a `menuitemradio` checks itself and unchecks the others in its `role="group"`. Both keep the menu open and then call `onSelect`. `opener` is the button that opened the menu, so a menu every row shares runs a choice for the row it was opened from; it is null for a menu a script opened.
 - `onOpen(opener)` runs with the button pressed before the menu shows, so the host can fill it or set each item's `hidden` for that row. The menu is one element, so a flag one row set stays until the next `onOpen` writes it: set every item both ways, `hidden` true where the row disallows it and false where it allows it.
 - An item with `aria-disabled="true"` takes focus but cannot be chosen.
 - A `popover="manual"` menu closes on Escape and on a press outside it and its openers, as an automatic popover does by itself.
+- A menu, its openers and its context zone work in a same-origin frame's document as in the page's.
 - Aborting `signal` removes the listeners and the openers' ARIA, and closes the menu if this call opened it.
 
 ## A row's primary beside its menu
