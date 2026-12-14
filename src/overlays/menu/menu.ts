@@ -164,20 +164,20 @@ function drawCopy(menu: HTMLElement, opener: Element): void {
   drawn.set(menu, nodes);
 }
 
-/** One enhancement of a menu: how it closes, who hears a choice, and what
- *  it gives up when another enhancement opens the menu. */
+/** One enhancement of a menu: who hears a choice, and what it gives up
+ *  when another enhancement or a script opens the menu. */
 interface Owner {
-  readonly close: () => void;
   readonly onSelect: ((item: HTMLElement) => void) | undefined;
   /** Whether a press on `node` belongs to this opening, as its opener does. */
   readonly holds: (node: Node) => boolean;
+  /** Whether the opening `e` announces is this enhancement's own. */
+  readonly opens: (e: ToggleEvent) => boolean;
   readonly release: () => void;
 }
 
 // A row menu that a ⋯ button and a right click both open is enhanced twice
 // but has one set of item listeners, so a key moves once and a check
-// toggles once; the enhancement that opened it last closes it and hears
-// the choice.
+// toggles once; the enhancement that opened it last hears the choice.
 const owners = new WeakMap<HTMLElement, Owner>();
 const wirings = new WeakMap<HTMLElement, ReturnType<typeof shared>>();
 
@@ -193,14 +193,6 @@ function own(menu: HTMLElement, owner: Owner): void {
 function listenItems(menu: HTMLElement, signal: AbortSignal): void {
   const listen = { signal };
   const capture = { capture: true, signal };
-  const close = (): void => {
-    const o = owners.get(menu);
-    if (o === undefined) {
-      hide(menu);
-    } else {
-      o.close();
-    }
-  };
   let typed = "";
   let typedAt = -Infinity;
 
@@ -222,10 +214,10 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
       } else if (e.key === "End") {
         go(-1);
       } else if (e.key === "Tab") {
-        close();
+        hide(menu);
         return;
       } else if (e.key === "Escape" && menu.popover === "auto") {
-        close();
+        hide(menu);
       } else if (e.key.length === 1 && /\S/.test(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey) {
         const k = e.key.toLowerCase();
         typed = e.timeStamp - typedAt < TYPEAHEAD_MS ? typed + k : k;
@@ -260,18 +252,6 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
         return;
       }
       const onSelect = owners.get(menu)?.onSelect;
-      const copy = copies.get(item);
-      if (copy !== undefined) {
-        close();
-        if (!(item instanceof HTMLAnchorElement)) {
-          if (copy.caret !== null) {
-            enhanced.get(copy.caret.menu)?.take(copy.caret.button);
-          }
-          copy.source.click();
-        }
-        onSelect?.(item);
-        return;
-      }
       const role = item.getAttribute("role");
       if (role === "menuitemcheckbox") {
         item.setAttribute("aria-checked", String(item.getAttribute("aria-checked") !== "true"));
@@ -286,25 +266,47 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
         onSelect?.(item);
         return;
       }
-      close();
+      // A click gives a button no focus in Safari, so the chosen item takes
+      // it for the close to give back (https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus).
+      item.focus({ preventScroll: true });
+      hide(menu);
+      const copy = copies.get(item);
+      if (copy !== undefined && !(item instanceof HTMLAnchorElement)) {
+        if (copy.caret !== null) {
+          enhanced.get(copy.caret.menu)?.take(copy.caret.button);
+        }
+        copy.source.click();
+      }
       onSelect?.(item);
     },
     listen,
   );
 
-  // An auto popover closes itself on Escape and on a press outside; a
-  // manual one, as a context menu must be, gets both here. Armed now, never
-  // on a timer: a busy page starves timers, and a menu whose dismissal waits
-  // behind them ignores Escape.
+  menu.addEventListener(
+    "beforetoggle",
+    (e) => {
+      const o = owners.get(menu);
+      if (e.newState === "open" && o?.opens(e) === false) {
+        o.release();
+      }
+    },
+    listen,
+  );
   menu.addEventListener(
     "toggle",
     (e) => {
       if (e.newState === "closed" && !menu.matches(":popover-open")) {
         clearCopy(menu);
+      } else if (e.newState === "open" && !menu.matches(":focus-within")) {
+        itemsOf(menu)[0]?.focus();
       }
     },
     listen,
   );
+  // An auto popover closes itself on Escape and on a press outside; a
+  // manual one, as a context menu must be, gets both here. Armed now, never
+  // on a timer: a busy page starves timers, and a menu whose dismissal waits
+  // behind them ignores Escape.
   const manualOpen = (): boolean => menu.popover === "manual" && menu.matches(":popover-open");
   document.addEventListener(
     "pointerdown",
@@ -316,7 +318,7 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
         !menu.contains(t) &&
         owners.get(menu)?.holds(t) !== true
       ) {
-        close();
+        hide(menu);
       }
     },
     capture,
@@ -326,7 +328,7 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
     (e) => {
       if (e.key === "Escape" && manualOpen()) {
         e.preventDefault();
-        close();
+        hide(menu);
       }
     },
     capture,
@@ -397,9 +399,6 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
   let opener: HTMLElement | null = null;
   let focusLast = false;
   const me: Owner = {
-    close: () => {
-      hide(menu);
-    },
     onSelect:
       onSelect === undefined
         ? undefined
@@ -407,8 +406,10 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
             onSelect(item, opener);
           },
     holds: (node) => node instanceof Element && openerOf(node) !== null,
+    opens: (e) => opener !== null && e.source === opener,
     release: () => {
       opener?.setAttribute("aria-expanded", "false");
+      opener = null;
     },
   };
   // The opener pressed last owns the menu: only it reads as expanded, and
@@ -475,8 +476,8 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
       if (owners.get(menu) === me) {
         const open = e.newState === "open";
         opener?.setAttribute("aria-expanded", String(open));
-        if (open) {
-          (focusLast ? itemsOf(menu).at(-1) : itemsOf(menu)[0])?.focus();
+        if (open && focusLast) {
+          itemsOf(menu).at(-1)?.focus();
         }
       }
       focusLast = false;
@@ -527,21 +528,9 @@ export function enhanceContextMenu(
   const holdMs = options.hold ?? 500;
   const listen = until(signal);
   const capture = until(signal, true);
-  let opener: Element | null = null;
   let pressed: Element | null = null;
-  const close = (): void => {
-    hide(menu);
-    if (
-      opener instanceof HTMLElement &&
-      opener.isConnected &&
-      (menu.contains(document.activeElement) || document.activeElement === document.body)
-    ) {
-      opener.focus();
-    }
-    opener = null;
-  };
+  let opening = false;
   const me: Owner = {
-    close,
     onSelect:
       onSelect === undefined
         ? undefined
@@ -549,17 +538,23 @@ export function enhanceContextMenu(
             onSelect(item, pressed);
           },
     holds: () => false,
+    opens: () => opening,
     release: () => {
-      opener = null;
+      pressed = null;
     },
   };
   const open = (x: number, y: number, at: Element): void => {
     onOpen?.(at);
     drawCopy(menu, at);
     pressed = at;
-    opener = document.activeElement;
     own(menu, me);
-    showPopoverAt(menu, x, y);
+    // beforetoggle fires inside showPopover, so the flag spans it exactly.
+    opening = true;
+    try {
+      showPopoverAt(menu, x, y);
+    } finally {
+      opening = false;
+    }
     menu.querySelector<HTMLElement>(ITEM)?.focus();
   };
 
