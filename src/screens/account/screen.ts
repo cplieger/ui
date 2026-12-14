@@ -387,12 +387,7 @@ export async function readState(client: {
  */
 export function httpsOriginOf(raw: string | undefined): string | undefined {
   const u = raw === undefined ? undefined : gate(raw)?.url;
-  const bare =
-    u?.protocol === "https:" &&
-    u.host !== "" &&
-    u.pathname === "/" &&
-    u.search === "" &&
-    u.hash === "";
+  const bare = u?.protocol === "https:" && u.pathname === "/" && u.search === "" && u.hash === "";
   return bare ? u.origin : undefined;
 }
 

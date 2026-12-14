@@ -81,7 +81,7 @@ A table sits in a `div.cp-table-scroll` that scrolls it inside its own box. Whil
 
 ## Safety
 
-- Every `href` and `src` goes through [link](link.md)'s `gate`, with `mailto: true` and `base`, before anything resolves it. [What it refuses](link.md#what-it-refuses) lists the rules.
+- Every `href` and `src` goes through [link](link.md)'s `gate` before anything resolves it, with `mailto: true`, and with `base` when the caller passes one. [What it refuses](link.md#what-it-refuses) lists the rules.
 - The element gets the URL the gate checked. A relative destination keeps its own text when the document's base resolves it to the same URL.
 - A refused destination gets no `href` and no `src`, so the link's words are plain text. `.cp-prose` styles an `a` without `href` as body text, so it never looks live.
 - Links get `rel="noopener noreferrer nofollow"`. Every `http:` or `https:` link opens in a new tab, unless it only moves within the page it is on, so a click never loses a live feed or an unsent draft. A fragment that `base` or a `<base>` element sends to another document opens a new tab too.

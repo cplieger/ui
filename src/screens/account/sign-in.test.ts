@@ -1216,6 +1216,18 @@ describe("mountSignIn: over plain HTTP", () => {
     );
   });
 
+  it.each([
+    ["with no scheme", "//tracker.example"],
+    ["wrapped in Unicode whitespace", "\u00a0https://tracker.example\u3000"],
+  ])("links an HTTPS address written %s to this page there", async (_, origin) => {
+    const fake = new Fake().answer("state", ok({ ...plain, https_origin: origin }));
+    const { panel } = mount(fake, { app: "Release tracker" });
+    await drawn(panel);
+    expect(panel.querySelector<HTMLAnchorElement>(".cp-empty a")?.href).toBe(
+      `https://tracker.example${location.pathname}${location.search}`,
+    );
+  });
+
   it("says the sentence alone when the app named no HTTPS address", async () => {
     const { https_origin: _gone, ...bare } = plain;
     const fake = new Fake().answer("state", ok(bare));

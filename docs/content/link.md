@@ -32,7 +32,7 @@ const inProse = gate(destination, { base: new URL(document.baseURI), mailto: tru
 
 - It admits `http:` and `https:`, and `mailto:` with `mailto: true`. An absolute `http:` URL needs no option.
 - It reads `//host/x` as `https:`, with or without `base`.
-- It trims surrounding whitespace and C0 controls first, as the URL Standard strips them, so a scheme hidden behind them is read and refused.
+- It trims surrounding whitespace and C0 controls first, so a scheme hidden behind them is read and refused. The trim takes Unicode whitespace too, such as U+00A0, U+FEFF and U+3000, which is wider than the URL Standard's strip of C0 controls and space.
 
 ## What it refuses
 
