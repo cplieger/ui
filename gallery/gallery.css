@@ -208,6 +208,9 @@
 
 .g-section {
   display: grid;
+  /* A wide child never widens the section past the page. WebKit r2405 (Playwright 1.66) sizes a padded
+     border-box card by its scroller's content, which grew an auto column past a phone's width. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--cp-space-4);
   margin-block-end: var(--cp-space-10, 3rem);
   scroll-margin-block-start: 4.5rem;

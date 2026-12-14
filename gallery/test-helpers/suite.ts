@@ -2169,9 +2169,21 @@ export function galleryTests(name: string): void {
             last = now;
           }
         });
-      const enter = async (tab: Page, selector: string) => {
+      // From Firefox 161 a focused <area> gets no key events, so Enter neither
+      // clicks nor follows it (https://bugzilla.mozilla.org/show_bug.cgi?id=135040).
+      // An area takes its own click instead, which every engine routes alike.
+      const activate = async (tab: Page, area = false) => {
+        if (area) {
+          await tab.evaluate(() => {
+            (document.activeElement as HTMLElement).click();
+          });
+        } else {
+          await tab.keyboard.press("Enter");
+        }
+      };
+      const enter = async (tab: Page, selector: string, area = false) => {
         await tab.locator(selector).first().focus();
-        await tab.keyboard.press("Enter");
+        await activate(tab, area);
       };
 
       /** Runs `steps` on a tab `width` wide and reports each step that broke an invariant. */
@@ -2307,7 +2319,7 @@ export function galleryTests(name: string): void {
                 await tab.evaluate((sel) => {
                   document.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true });
                 }, selector);
-                await tab.keyboard.press("Enter");
+                await activate(tab, verb === "area");
                 break;
               }
               if (before !== undefined && KNOWN[new URL(before.href).hash.slice(1)] !== undefined) {
@@ -2317,7 +2329,7 @@ export function galleryTests(name: string): void {
               if (verb === "malformed" && before !== undefined) {
                 want = { ...want, length: before.length, focus: "#probe-link" };
               }
-              await enter(tab, selector);
+              await enter(tab, selector, verb === "area");
               break;
             }
             case "unseen":
