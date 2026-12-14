@@ -384,8 +384,8 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
     return b === null || menu.contains(b) ? null : b;
   };
   const mark = (b: Element): void => {
-    b.setAttribute("aria-haspopup", "menu");
-    b.setAttribute("aria-controls", id);
+    setAttr(b, "aria-haspopup", "menu");
+    setAttr(b, "aria-controls", id);
     if (!b.hasAttribute("aria-expanded")) {
       b.setAttribute("aria-expanded", "false");
     }

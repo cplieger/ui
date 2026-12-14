@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { showPopoverAt } from "../anchor/anchor.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 import { enhanceContextMenu, enhanceMenu } from "./menu.js";
 
 let life = new AbortController();
@@ -71,6 +72,20 @@ describe("enhanceMenu", () => {
     await userEvent.click(button);
     expect(open(panel)).toBe(true);
     expect(button.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("names its opener once, rewriting nothing as focus and presses come back to it", async () => {
+    const { button, panel } = menu();
+    enhanceMenu(panel, { signal: life.signal });
+    const writes = await attributeWrites(document.body, async () => {
+      button.focus();
+      button.blur();
+      button.focus();
+      await userEvent.click(button);
+      await userEvent.keyboard("{Escape}");
+      await userEvent.keyboard("{ArrowDown}");
+    });
+    expect(writes.filter((w) => /aria-(haspopup|controls)/.test(w))).toEqual([]);
   });
 
   it("opens with focus on the first item, and returns focus to the button on Escape", async () => {
