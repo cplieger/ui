@@ -56,7 +56,6 @@ const CHECK_MS = 120_000;
 
 interface Manifest {
   exports: Record<string, string>;
-  devDependencies?: Record<string, string>;
 }
 
 async function docPages(): Promise<string[]> {
@@ -126,7 +125,9 @@ describe("the published package", () => {
   // The tarball itself, listed by tar: npm's --json shape differs between npm
   // majors. Then installed as an app installs it, with the optional peer its
   // instant readers import, into a project outside the repo, so nothing
-  // resolves through ui's own tree.
+  // resolves through ui's own tree. The peer is packed from ui's own install:
+  // npm ci caches tarballs, not the registry's metadata, so an offline install
+  // by version finds nothing on a fresh runner.
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "cp-ui-pack-"));
     await run("npm", ["pack", "--ignore-scripts", "--pack-destination", dir], { cwd: ROOT });
@@ -139,6 +140,13 @@ describe("the published package", () => {
       .filter(Boolean)
       .map((p) => p.replace(/^package\//, ""));
     manifest = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8")) as Manifest;
+
+    const peer = join(dir, "peer");
+    await mkdir(peer);
+    await run("npm", ["pack", "--ignore-scripts", "--pack-destination", peer], {
+      cwd: join(ROOT, "node_modules", "@cplieger", "httpwire"),
+    });
+    const [peerTarball = ""] = (await readdir(peer)).filter((f) => f.endsWith(".tgz"));
 
     app = join(dir, "app");
     await mkdir(app);
@@ -155,7 +163,7 @@ describe("the published package", () => {
         "--no-audit",
         "--no-fund",
         join(dir, tarball),
-        `@cplieger/httpwire@${manifest.devDependencies?.["@cplieger/httpwire"] ?? ""}`,
+        join(peer, peerTarball),
       ],
       { cwd: app },
     );
