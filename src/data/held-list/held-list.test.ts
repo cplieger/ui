@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
@@ -932,6 +932,69 @@ describe("enhanceHeldList inserting, and its patch, show and leave", () => {
     expect(line()).toBeNull();
     await settle();
     expect(polite()).toBe("3 newer rows");
+  });
+
+  it("says a count the reader lowers while it settles once the lowered count settles", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { box, ul } = scrolling();
+      const held = enhance(ul, { arrive: "insert", settle: 1000 });
+      await scrollTo(box, 900);
+      const came = [item("N3"), item("N2"), item("N1")];
+      for (const li of came) {
+        li.style.blockSize = "6rem";
+      }
+      const heard: string[] = [];
+      const region = document.querySelector('[aria-live="polite"]') as Element;
+      const watch = new MutationObserver(() => {
+        if (region.textContent !== "") {
+          heard.push(region.textContent);
+        }
+      });
+      watch.observe(region, { childList: true, characterData: true, subtree: true });
+      held.change(() => {
+        ul.prepend(...came);
+        return came;
+      }, 3);
+      await settle();
+      vi.advanceTimersByTime(500);
+      const under = (line() as HTMLElement).getBoundingClientRect().height;
+      await scrollTo(box, scrollFor(box, came[2] as Element, under + 2));
+      expect(held.held).toBe(2);
+      // Past the first count's settle and announce's pauses after it.
+      vi.advanceTimersByTime(800);
+      await settle();
+      expect(heard).toEqual([]);
+      vi.advanceTimersByTime(500);
+      await settle();
+      watch.disconnect();
+      expect(heard).toEqual(["2 newer rows"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says the count of rows that came away from the edge once it settles, the place kept", async () => {
+    const { box, ul } = scrolling();
+    const held = enhance(ul, { arrive: "insert" });
+    await scrollTo(box, 900);
+    const scrolled = new Promise((resolve) => {
+      box.addEventListener("scroll", resolve, { once: true });
+    });
+    const top = box.scrollTop;
+    held.change(() => {
+      ul.prepend(item("N2"), item("N1"));
+    }, 2);
+    // Timers of one delay run in the order they were set, so these follow
+    // the count's 500 ms settle and announce's 100 ms pause after it
+    // (https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timers).
+    const settled = new Promise((done) => setTimeout(done, 500));
+    expect(box.scrollTop).toBeGreaterThan(top);
+    await scrolled;
+    expect(held.held).toBe(2);
+    await settled;
+    await new Promise((done) => setTimeout(done, 100));
+    expect(polite()).toBe("2 newer rows");
   });
 
   it("keeps a row wholly under the sticky line counted until it clears the line", async () => {
