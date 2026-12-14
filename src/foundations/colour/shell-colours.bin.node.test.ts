@@ -46,7 +46,7 @@ describe("bin/cp-shell-colours.js", () => {
       await readFile(BIN, "utf8").catch(() => ""),
       "bin/cp-shell-colours.js is built: run npm run system:sync",
     ).toBe(text);
-    // The package keeps no runtime dependency: Node's own modules alone.
+    // The command keeps no runtime dependency: Node's own modules alone.
     const imports = Object.values(out.metafile.outputs).flatMap((o) =>
       o.imports.map((i) => i.path),
     );

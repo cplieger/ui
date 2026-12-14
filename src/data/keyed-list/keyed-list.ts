@@ -530,8 +530,10 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   };
 
   /** The container's child that holds focus, if any. */
-  // An ancestor of the focused element below the container is an element.
-  const focused = (): Element | undefined => focusedChild(container) as Element | undefined;
+  const focused = (): Element | undefined => {
+    const n = focusedChild(container);
+    return n instanceof Element ? n : undefined;
+  };
 
   /**
    * The row the view keeps across a change: the first one in view whose

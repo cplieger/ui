@@ -22,7 +22,11 @@ const run = promisify(execFile);
 const MENU_BUDGET = 3_419;
 
 // Modules a /menu import must never pull in: each is a screen's worth of code.
-const HEAVY = ["src/data/chart/", "src/screens/account/"];
+const HEAVY = ["@cplieger/ui/src/data/chart/", "@cplieger/ui/src/screens/account/"];
+
+// The subpaths that reach @cplieger/reactive, an optional peer an app installs
+// only for these, as the README says.
+const REACTIVE_SUBPATHS = ["@cplieger/ui/keyed-list"];
 
 // An app's compiler options. ui ships TypeScript source, so an app's own tsc
 // checks every ui file it imports under these.
@@ -84,13 +88,13 @@ async function specifiers(exports: Manifest["exports"]): Promise<string[]> {
   return out;
 }
 
-/** The shortest import chain from `entry` to an input under one of `targets`, or none. */
+/** The shortest import chain from `entry` to an input under `node_modules/` and one of `targets`, or none. */
 function chainTo(meta: Metafile, entry: string, targets: readonly string[]): string[] | null {
   const back = new Map<string, string>([[entry, ""]]);
   const queue = [entry];
   for (let at = queue.shift(); at !== undefined; at = queue.shift()) {
     const path = at;
-    if (targets.some((t) => path.includes(`/@cplieger/ui/${t}`))) {
+    if (targets.some((t) => path.includes(`node_modules/${t}`))) {
       const chain = [path];
       for (let from = back.get(path); from; from = back.get(from)) {
         chain.unshift(from);
@@ -150,6 +154,9 @@ describe("the published package", () => {
       name.startsWith("@cplieger/"),
     );
     for (const name of names) {
+      if (manifest.devDependencies?.[name] === undefined) {
+        throw new Error(`peer ${name} has no devDependency to test against`);
+      }
       await run("npm", ["pack", "--ignore-scripts", "--pack-destination", peer], {
         cwd: join(ROOT, "node_modules", name),
       });
@@ -278,7 +285,7 @@ describe("the published package", () => {
   );
 
   it(
-    "bundles every module subpath from the installed files",
+    "bundles every module subpath from the installed files, reaching reactive only from keyed-list",
     async () => {
       const modules = Object.entries(manifest.exports)
         .filter(([key, target]) => /\.ts$/.test(target) && !key.includes("*"))
@@ -288,6 +295,10 @@ describe("the published package", () => {
         modules.map((m, i) => `export * as m${String(i)} from "@cplieger/ui/${m}";\n`).join(""),
       );
       expect(out.errors).toEqual([]);
+      const reach = (out.metafile.inputs["all.js"]?.imports ?? [])
+        .filter((imp) => chainTo(out.metafile, imp.path, ["@cplieger/reactive/"]) !== null)
+        .map((imp) => imp.original);
+      expect(reach).toEqual(REACTIVE_SUBPATHS);
     },
     CHECK_MS,
   );
