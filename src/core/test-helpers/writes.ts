@@ -6,17 +6,21 @@ const WATCHED = [
   "aria-activedescendant",
   "aria-busy",
   "aria-checked",
+  "aria-controls",
   "aria-current",
   "aria-describedby",
   "aria-disabled",
   "aria-expanded",
+  "aria-haspopup",
   "aria-hidden",
   "aria-invalid",
   "aria-label",
   "aria-labelledby",
+  "aria-live",
   "aria-pressed",
   "aria-roledescription",
   "aria-selected",
+  "aria-sort",
   "aria-valuetext",
 ];
 
@@ -47,8 +51,8 @@ async function watched(root: Node, run: () => unknown): Promise<Write[]> {
   });
 }
 
-/** Each tab order, role, `hidden`, `inert` or `aria-*` attribute write under
- *  `root` while `run` ran, as `<tag>#<id> <name>: <from> -> <to>`, in order. */
+/** Each write of an attribute `WATCHED` names under `root` while `run`
+ *  ran, as `<tag>#<id> <name>: <from> -> <to>`, in order. */
 export async function attributeWrites(root: Node, run: () => unknown): Promise<string[]> {
   return (await watched(root, run)).map((w) => w.text);
 }
