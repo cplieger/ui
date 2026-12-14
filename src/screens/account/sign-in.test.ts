@@ -1189,6 +1189,7 @@ describe("mountSignIn: over plain HTTP", () => {
     ["a script URL", "javascript:alert(1)"],
     ["a script URL split by a tab", "java\tscript:alert(1)"],
     ["credentials before the host", "https://tracker.example@evil.example"],
+    ["empty credentials before the host", "https://@tracker.example"],
     ["a backslash authority", "https:\\\\tracker.example"],
     ["a host split by a tab", "https://tracker.\texample"],
     ["a host followed by a bidi control", "https://tracker.example\u202e"],

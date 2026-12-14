@@ -38,6 +38,6 @@ const inProse = gate(destination, { base: new URL(document.baseURI), mailto: tru
 
 - A scheme other than those, such as `javascript:`, `data:`, `file:` or `blob:`.
 - A string that holds, after the trim, a C0 control, a C1 control, a bidi control (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) or a backslash anywhere. The URL parser deletes a tab or newline and reads a backslash as a slash, so `https://git<TAB>hub.com/` would open github.com and `\\evil.example` evil.example. The other controls hide or reorder what the reader sees.
-- A URL with a user name or password, such as `https://github.com@evil.example/`, which reads as github.com and opens evil.example.
+- A URL with user info, an `@` in its authority (after the scheme and its slashes, up to the first `/`, `?` or `#`), such as `https://github.com@evil.example/`, which reads as github.com and opens evil.example. An empty user info, as in `https://@evil.example/`, `https://:@evil.example/` or `//@evil.example/`, is refused too. An `@` in the path, query or fragment, as in `https://example.com/a@b` or `https://example.com/?u=a@b`, is not user info and passes.
 - A relative destination with no `base`, one with a `.` or `..` segment written plainly or percent-encoded, since resolving would hide it, and one that `base` resolves to a scheme other than `http:` or `https:`.
 - An empty string, and one the URL parser cannot read, such as `https://e.example:99999/`.

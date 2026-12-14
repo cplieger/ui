@@ -49,6 +49,22 @@ function parse(text: string, base?: URL): URL | null {
   return url?.username === "" && url.password === "" ? url : null;
 }
 
+// The parser splits user info off at an `@` in the authority, and an empty
+// one leaves `username` and `password` empty, so the text is read for it. A
+// web scheme's authority starts after any run of slashes, none included.
+function holdsUserInfo(text: string, scheme: string): boolean {
+  let rest = text.slice(scheme.length + 1);
+  if (WEB.has(`${scheme}:`)) {
+    rest = rest.replace(/^\/*/, "");
+  } else if (rest.startsWith("//")) {
+    rest = rest.slice(2);
+  } else {
+    return false;
+  }
+  const end = rest.search(/[/?#]/);
+  return (end < 0 ? rest : rest.slice(0, end)).includes("@");
+}
+
 function hasDotSegment(text: string): boolean {
   const end = text.search(/[?#]/);
   const path = end < 0 ? text : text.slice(0, end);
@@ -58,10 +74,11 @@ function hasDotSegment(text: string): boolean {
 /**
  * Judges a destination as written: `null` refuses it. Surrounding whitespace
  * and C0 controls are trimmed; a C0 or C1 control, a bidi control or a
- * backslash left anywhere refuses it, as does a user name or password. Only
- * `http:` and `https:` pass, and `mailto:` with `mailto`; `//host` reads as
- * `https:`. A relative destination passes only with `base`, and never with a
- * `.` or `..` segment in any spelling the URL Standard reads as one.
+ * backslash left anywhere refuses it, as does an `@` before the host, even
+ * with no user name or password. Only `http:` and `https:` pass, and
+ * `mailto:` with `mailto`; `//host` reads as `https:`. A relative destination
+ * passes only with `base`, and never with a `.` or `..` segment in any
+ * spelling the URL Standard reads as one.
  */
 export function gate(
   raw: string,
@@ -74,11 +91,12 @@ export function gate(
   const scheme = SCHEME.exec(text)?.[1]?.toLowerCase();
   if (scheme !== undefined) {
     const admitted = WEB.has(`${scheme}:`) || (scheme === "mailto" && options.mailto === true);
-    const url = admitted ? parse(text) : null;
+    const url = admitted && !holdsUserInfo(text, scheme) ? parse(text) : null;
     return url === null ? null : { url, relative: false, text };
   }
   if (text.startsWith("//")) {
-    const url = parse(`https:${text}`);
+    const absolute = `https:${text}`;
+    const url = holdsUserInfo(absolute, "https") ? null : parse(absolute);
     return url === null ? null : { url, relative: false, text };
   }
   if (options.base === undefined || hasDotSegment(text)) {

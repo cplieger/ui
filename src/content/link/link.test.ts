@@ -70,6 +70,31 @@ describe("gate: user info", () => {
     expect(href(raw, { base: BASE, mailto: true })).toBeNull();
   });
 
+  it.each([
+    "https://@evil.example/",
+    "https://:@evil.example/",
+    "//@evil.example/",
+    "//:@evil.example/x",
+    "https:@evil.example/",
+    "https:///@evil.example/",
+    "HTTP://@EVIL.EXAMPLE",
+    "https://@evil.example?q",
+    "mailto://@evil.example",
+  ])("refuses the empty user info in %j", (raw) => {
+    expect(href(raw)).toBeNull();
+    expect(href(raw, { base: BASE, mailto: true })).toBeNull();
+  });
+
+  it.each([
+    ["https://example.com/a@b", "https://example.com/a@b"],
+    ["https://example.com/?u=a@b", "https://example.com/?u=a@b"],
+    ["https://example.com#a@b", "https://example.com/#a@b"],
+    ["//example.com/a@b", "https://example.com/a@b"],
+  ])("admits the @ after the host in %j", (raw, want) => {
+    expect(href(raw)).toBe(want);
+    expect(href(raw, { base: BASE, mailto: true })).toBe(want);
+  });
+
   it("refuses a relative destination a base with user info resolves", () => {
     expect(href("docs/a.md", { base: new URL("https://u:p@app.example/chat/") })).toBeNull();
   });
