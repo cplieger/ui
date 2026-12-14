@@ -113,7 +113,7 @@ export function enhancePollCast(
     return;
   }
   const id = uid("poll");
-  const notice = danger();
+  const box = danger();
   const summary = danger();
   const set = document.createElement("fieldset");
   set.className = "cp-choices";
@@ -169,7 +169,7 @@ export function enhancePollCast(
   send.append(button);
   form.noValidate = true;
   form.hidden = false;
-  form.replaceChildren(notice, summary, set, field, send);
+  form.replaceChildren(box, summary, set, field, send);
   enhanceTextarea(area, {
     measure,
     submitOnModEnter: true,
@@ -179,7 +179,7 @@ export function enhancePollCast(
   });
   const cycle = enhanceConfirm(button, { busy: w.castBusy, done: false, signal: life });
   const report = (errors: readonly ReportedError[]): void => {
-    reportErrors(form, errors, { summary, notice, heading: w.castFix });
+    reportErrors(form, errors, { summary, notice: box, heading: w.castFix });
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   // Set from the cast's start to its settling, which closes the form

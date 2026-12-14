@@ -5,7 +5,7 @@
  * the button (https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus);
  * and one `showPopoverAt` opened at a point is placed by its anchor again
  * the next time something opens it. `installAnchors()` holds every popover
- * on the page this way.
+ * in the document's own tree this way.
  * @module
  */
 
@@ -135,8 +135,9 @@ const page = shared((signal) => {
   );
 });
 
-/** Holds every popover in the document, once however many parts call it,
- *  until every caller's signal has aborted. */
+/** Holds every popover in the document's own tree, since beforetoggle does
+ *  not cross a shadow root, once however many parts call it, until every
+ *  caller's signal has aborted. */
 export function holdPopups(options: { readonly signal?: AbortSignal } = {}): void {
   page.install(options);
 }

@@ -100,11 +100,12 @@ export function showPopoverAt(popover: HTMLElement, x: number, y: number): void 
 }
 
 /**
- * Gives focus in any popover on the page back to the element that opened
- * it as it closes, where Safari, which focuses no button on a press, would
- * leave it on the page. Once for the page however many parts call it, until
- * every caller's signal has aborted; a caller with no signal holds it for
- * the page's life. The library's own popovers do this without it.
+ * Gives focus in a popover in the document's own tree back to the element
+ * that opened it as it closes, where Safari, which focuses no button on a
+ * press, would leave it on the page; one inside a shadow root is not held.
+ * Once for the page however many parts call it, until every caller's signal
+ * has aborted; a caller with no signal holds it for the page's life. The
+ * library's own popovers do this without it.
  */
 export function installAnchors(options: AnchorOptions = {}): void {
   holdPopups(options);
