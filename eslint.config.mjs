@@ -3,6 +3,10 @@ import tseslint from "typescript-eslint";
 
 import baseConfig from "./eslint.config.base.mjs";
 
+const DOM_CLASS =
+  "/^(Node|Element|Document|DocumentFragment|ShadowRoot|Text|CharacterData|(HTML|SVG|MathML)\\w*Element|\\w*Event|(CSS)?Animation|(Abstract|Static)?Range|Selection|(VTT|TextTrack)Cue|Window)$/";
+const REALM = "Use the check in src/core/realm/realm.ts, which holds in a frame's realm too.";
+
 export default [
   ...baseConfig,
   // chartdata's contract, vendored byte for byte by npm run frames:sync.
@@ -25,9 +29,12 @@ export default [
       "no-restricted-syntax": [
         "error",
         {
-          selector:
-            "BinaryExpression[operator='instanceof'][right.name=/^(Node|Element|Document|DocumentFragment|ShadowRoot|Text|CharacterData|(HTML|SVG|MathML)\\w*Element|\\w*Event|CSSAnimation|VTTCue|Window)$/]",
-          message: "Use the check in src/core/realm/realm.ts, which holds in a frame's realm too.",
+          selector: `BinaryExpression[operator='instanceof'][right.name=${DOM_CLASS}]`,
+          message: REALM,
+        },
+        {
+          selector: `BinaryExpression[operator='instanceof'][right.property.name=${DOM_CLASS}]`,
+          message: REALM,
         },
       ],
     },
