@@ -247,7 +247,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     const said = f ? words.full(most) : limited ? words.limited(most) : "";
     if (note !== undefined) {
       note.textContent = said;
-      note.toggleAttribute("hidden", said === "");
+      setAttr(note, "hidden", said === "" ? "" : null);
     }
     if (!quiet && ((f && !wasFull) || (limited && !wasLimited))) {
       say(said, true);
@@ -574,13 +574,16 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
         )) {
           const v = valueOf(o).toLowerCase();
           exact ||= v === q;
-          o.toggleAttribute(
+          setAttr(
+            o,
             "hidden",
-            taken.has(v) || !room(v) || (q !== "" && !o.textContent.toLowerCase().includes(q)),
+            taken.has(v) || !room(v) || (q !== "" && !o.textContent.toLowerCase().includes(q))
+              ? ""
+              : null,
           );
         }
         if (fresh !== null) {
-          fresh.toggleAttribute("hidden", q === "" || exact || taken.has(q) || !room(q));
+          setAttr(fresh, "hidden", q === "" || exact || taken.has(q) || !room(q) ? "" : null);
           fresh.dataset["value"] = text;
           fresh.textContent = words.addNew(text);
         }

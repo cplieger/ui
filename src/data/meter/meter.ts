@@ -7,6 +7,7 @@
 
 import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
+import { setAttr } from "../../core/tree/tree.js";
 
 export interface MeterOptions {
   /** Removes the marks, the levels and the sizes the script wrote. */
@@ -89,7 +90,7 @@ export function enhanceMeter(host: HTMLElement, options: MeterOptions = {}): voi
       before += range;
     });
     marks.replaceChildren(...labels);
-    marks.toggleAttribute("hidden", labels.length === 0);
+    setAttr(marks, "hidden", labels.length === 0 ? "" : null);
     host.dataset["cpLevel"] = worst;
   };
 

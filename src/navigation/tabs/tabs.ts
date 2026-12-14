@@ -76,7 +76,10 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
       }
       setAttr(t, "aria-selected", String(on));
       setAttr(t, "tabindex", on ? "0" : "-1");
-      panelOf(t)?.toggleAttribute("hidden", !on);
+      const panel = panelOf(t);
+      if (panel !== null) {
+        setAttr(panel, "hidden", on ? null : "");
+      }
     }
   };
   // Only the strip scrolls, never the page (as scrollIntoView would), so a

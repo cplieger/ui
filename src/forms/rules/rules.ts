@@ -140,7 +140,7 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
     for (const t of all) {
       const x = t.querySelector<HTMLButtonElement>("[data-remove-target]");
       if (x !== null) {
-        x.toggleAttribute("hidden", all.length < 2);
+        setAttr(x, "hidden", all.length < 2 ? "" : null);
         name(x, words.removeTarget(nameOf(t), when(row)));
       }
     }

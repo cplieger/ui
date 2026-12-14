@@ -698,7 +698,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
     fullLine.id = `${f.sentence.id}-full`;
     f.sentence.after(fullLine);
     const describe = (full: boolean): void => {
-      fullLine.toggleAttribute("hidden", !full);
+      setAttr(fullLine, "hidden", full ? null : "");
       setAttr(
         f.dialog,
         "aria-describedby",
@@ -744,9 +744,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
       if (mode === undefined || !fields.includes(mode)) {
         mode = fields[0];
       }
-      password.root.toggleAttribute("hidden", mode !== "password");
-      code.root.toggleAttribute("hidden", mode !== "totp");
-      submit.toggleAttribute("hidden", mode === undefined);
+      setAttr(password.root, "hidden", mode !== "password" ? "" : null);
+      setAttr(code.root, "hidden", mode !== "totp" ? "" : null);
+      setAttr(submit, "hidden", mode === undefined ? "" : null);
       const others: HTMLElement[] = [];
       if (mode === "password" && offer.includes("totp")) {
         others.push(toCode);
@@ -761,7 +761,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
         others.push(sso);
       }
       methods.replaceChildren(...others);
-      rule.toggleAttribute("hidden", mode === undefined || others.length === 0);
+      setAttr(rule, "hidden", mode === undefined || others.length === 0 ? "" : null);
       // One primary: the field's Confirm, or else the first method.
       for (const b of others) {
         delete b.dataset["variant"];

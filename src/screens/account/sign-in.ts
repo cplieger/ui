@@ -932,7 +932,7 @@ export function mountSignIn<C extends SignInClient>(
       // A temporary password is spent once: no manager should keep it.
       input.setAttribute("autocomplete", on ? "one-time-code" : "current-password");
       help.textContent = on ? w["signIn.temporaryHelp"] : "";
-      help.toggleAttribute("hidden", !on);
+      setAttr(help, "hidden", on ? null : "");
       // A description is read even from a hidden node.
       setAttr(input, "aria-describedby", on ? help.id : null);
       set(on);

@@ -273,7 +273,7 @@ export function renderChart(
   const setSummary = (text: string, visible: boolean): void => {
     summary = text;
     summaryEl.textContent = text;
-    summaryEl.toggleAttribute("hidden", !visible);
+    setAttr(summaryEl, "hidden", visible ? null : "");
   };
 
   // The figure's description is the summary, then these lines.
@@ -437,10 +437,10 @@ export function renderChart(
       syncTable(panel, tableModel(drawn, words), { by: title.id }, namedRows(drawn));
       tableStale = false;
     }
-    panel.toggleAttribute("hidden", !view.on);
-    legend.toggleAttribute("hidden", view.on);
-    list.toggleAttribute("hidden", view.on);
-    plot.toggleAttribute("hidden", view.on);
+    setAttr(panel, "hidden", view.on ? null : "");
+    setAttr(legend, "hidden", view.on ? "" : null);
+    setAttr(list, "hidden", view.on ? "" : null);
+    setAttr(plot, "hidden", view.on ? "" : null);
     if (!view.on && plotStale) {
       drawGeometry();
     }

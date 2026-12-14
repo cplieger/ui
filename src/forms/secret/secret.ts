@@ -179,7 +179,7 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
     replace.textContent = wire === "not_set" ? (w.setNew ?? "Set") : (w.replace ?? "Replace");
     keep.textContent = wire === "not_set" ? (w.cancel ?? "Cancel") : (w.keep ?? "Keep saved value");
     if (wipe !== null) {
-      wipe.toggleAttribute("hidden", wire === "not_set");
+      setAttr(wipe, "hidden", wire === "not_set" ? "" : null);
       setAttr(wipe, "aria-pressed", String(next === "clear"));
     }
   };

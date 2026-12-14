@@ -164,7 +164,7 @@ function detailOf(table: HTMLTableElement, button: Element): HTMLTableRowElement
  *  once. */
 function reveal(el: HTMLElement, show: boolean): void {
   if (!show || !el.hidden) {
-    el.toggleAttribute("hidden", !show);
+    setAttr(el, "hidden", show ? null : "");
     return;
   }
   el.setAttribute("data-cp-opening", "");
@@ -340,7 +340,11 @@ export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): Bat
       setAttr(all, "aria-label", words.page(group.length));
     }
     if (every !== null) {
-      every.toggleAttribute("hidden", everything || on < group.length || total <= group.length);
+      setAttr(
+        every,
+        "hidden",
+        everything || on < group.length || total <= group.length ? "" : null,
+      );
       label(every, words.every(total));
     }
     for (const b of bar.querySelectorAll<HTMLElement>("[data-batch-action]")) {
@@ -352,7 +356,7 @@ export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): Bat
       reveal(bar, n > 0);
       report();
     } else {
-      bar.toggleAttribute("hidden", n === 0);
+      setAttr(bar, "hidden", n === 0 ? "" : null);
     }
   };
 

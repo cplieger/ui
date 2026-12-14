@@ -104,7 +104,7 @@ export function enhanceConnectionTest(
     } else {
       f?.input?.removeAttribute("aria-invalid");
       if (f?.mark !== undefined) {
-        f.mark.toggleAttribute("hidden", true);
+        setAttr(f.mark, "hidden", "");
       }
     }
     marked = null;

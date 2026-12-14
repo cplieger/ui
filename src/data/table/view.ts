@@ -386,7 +386,7 @@ export function tableView(
     },
     offer(drawing) {
       if (toggle !== undefined) {
-        toggle.toggleAttribute("hidden", !drawing);
+        setAttr(toggle, "hidden", drawing ? null : "");
       }
     },
   };

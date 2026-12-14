@@ -79,7 +79,7 @@ export function clearError(field: Control, owner?: Owner): void {
   field.removeAttribute(MARK);
   if (error !== null) {
     describedBy(field, error.id, false);
-    error.toggleAttribute("hidden", true);
+    setAttr(error, "hidden", "");
   }
 }
 

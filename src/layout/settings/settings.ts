@@ -415,7 +415,7 @@ export function enhanceSettings(form: HTMLFormElement, options: SettingsOptions 
     const holding = bar.contains(held) && holdsFocus(held);
     // While Save changes plays its busy and done words the bar stays; it
     // recounts once the button is back at rest.
-    bar.toggleAttribute("hidden", n === 0 && !playing());
+    setAttr(bar, "hidden", n === 0 && !playing() ? "" : null);
     if (holding) {
       refocus(form, held, waited);
     }

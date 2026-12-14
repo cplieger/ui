@@ -343,9 +343,9 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
   };
 
   const show = (on: boolean): void => {
-    view.toggleAttribute("hidden", !on);
-    bar.toggleAttribute("hidden", on);
-    legend.toggleAttribute("hidden", on);
+    setAttr(view, "hidden", on ? null : "");
+    setAttr(bar, "hidden", on ? "" : null);
+    setAttr(legend, "hidden", on ? "" : null);
   };
   const switcher = tableView(toggle, show, signal);
 

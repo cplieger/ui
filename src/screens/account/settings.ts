@@ -347,7 +347,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     };
 
     async function choose(mode: SSOMode): Promise<void> {
-      apply.toggleAttribute("hidden", true);
+      setAttr(apply, "hidden", "");
       readiness.clear();
       chosen = mode;
       const fresh = checks.start();
@@ -385,7 +385,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       }
       const said = outcome(mode, r.data);
       readiness.show(said.tone, said.node);
-      apply.toggleAttribute("hidden", !owns);
+      setAttr(apply, "hidden", owns ? null : "");
     }
 
     async function standOff(): Promise<void> {
@@ -455,7 +455,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         const r = a.result;
         if (r.ok) {
           current = mode;
-          apply.toggleAttribute("hidden", true);
+          setAttr(apply, "hidden", "");
           readiness.clear();
           notices.show("success", w["settings.applied"](label(mode)));
           return;
@@ -465,7 +465,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         }
         // A change refused for the state it meets, the readiness read's own
         // refusal, holds until the owner fixes that state and chooses again.
-        apply.toggleAttribute("hidden", !passing(r));
+        setAttr(apply, "hidden", passing(r) ? null : "");
         const said = wordsFor(r);
         readiness.show(said.tone, said.text);
       });

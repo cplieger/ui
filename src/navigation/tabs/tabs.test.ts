@@ -275,6 +275,14 @@ describe("enhanceTabs", () => {
     expect(shown(panels)).toEqual([false, true, false]);
   });
 
+  it("hides a panel authored hidden=until-found as the hidden property does, with an empty value", async () => {
+    const { list, tabs, panels } = strip();
+    panels[2]?.setAttribute("hidden", "until-found");
+    enhanceTabs(list, { signal: life.signal });
+    await userEvent.click(tabs[1] as HTMLElement);
+    expect(panels[2]?.getAttribute("hidden")).toBe("");
+  });
+
   it("writes no tab state when select() names the selected tab or focus leaves the strip", async () => {
     const { list, tabs } = strip();
     const api = enhanceTabs(list, { signal: life.signal });

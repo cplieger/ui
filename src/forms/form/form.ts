@@ -217,7 +217,7 @@ function clearOnReset(form: HTMLFormElement): void {
       const { summary, notice } = shown.get(form) ?? {};
       for (const el of [summary, notice]) {
         if (el !== undefined) {
-          el.toggleAttribute("hidden", true);
+          setAttr(el, "hidden", "");
         }
       }
     });
@@ -264,12 +264,12 @@ export function reportErrors(
     } else {
       fill(notice, ...items);
     }
-    notice.toggleAttribute("hidden", !noticed);
+    setAttr(notice, "hidden", noticed ? null : "");
   }
   const listed = errors.filter((e) => !(noticed && formErrors.includes(e)));
   const lone = listed.length === 1 && !noticed ? fields[0] : undefined;
   if (listed.length === 0 || lone !== undefined) {
-    summary.toggleAttribute("hidden", true);
+    setAttr(summary, "hidden", "");
     if (lone !== undefined) {
       toField(lone.field, own);
     } else if (noticed) {

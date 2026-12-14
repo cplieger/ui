@@ -180,7 +180,7 @@ export function enhanceCombobox(
     if (filter !== undefined && filter !== false) {
       const q = input.value.trim().toLocaleLowerCase();
       for (const o of all()) {
-        o.toggleAttribute("hidden", !wordsOf(o).toLocaleLowerCase().includes(q));
+        setAttr(o, "hidden", wordsOf(o).toLocaleLowerCase().includes(q) ? null : "");
       }
     }
     onQuery?.(input.value);
