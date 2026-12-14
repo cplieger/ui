@@ -1342,6 +1342,18 @@ describe("an act still on its way", () => {
           `Not sent again: the first press, at ${first}, is still on its way · can be sent again after ${ends}`,
         ],
         [unresolved({ since: "yesterday" }), "Not sent again: the first press is still on its way"],
+        [
+          unresolved({ since: "2026-12-08T13:02:00.1234567891Z" }),
+          "Not sent again: the first press is still on its way",
+        ],
+        [
+          unresolved({ since: "2026-12-07T24:00:00Z" }),
+          "Not sent again: the first press is still on its way",
+        ],
+        [
+          unresolved({ since: "2026-02-30T13:02:00Z" }),
+          "Not sent again: the first press is still on its way",
+        ],
         [unresolved({}, -5), "Not sent again: the first press is still on its way"],
         [
           { code: "action_unresolved", detail: "act-7", retryAfterMs: Number.MAX_VALUE },

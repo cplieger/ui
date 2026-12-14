@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { asOfWords, describeRead, readLine } from "./describe.js";
-import { instantMs } from "./read.js";
 
 describe("readLine", () => {
   it.each([
@@ -18,32 +17,6 @@ describe("readLine", () => {
   it("words a read before the first complete one by its state alone", () => {
     expect(readLine("partial", "")).toBe("Partial read");
     expect(readLine("unread", "")).toBe("Not read yet");
-  });
-});
-
-describe("instantMs", () => {
-  it.each([
-    "2026-11-18T14:05:00Z",
-    "2026-11-18T14:05:00.123Z",
-    "2026-11-18T14:05:00+02:00",
-    "2026-11-18T14:05:00-05:30",
-    "2024-02-29T23:59:59.999+23:59",
-  ])("reads %s as Date.parse does", (s) => {
-    expect(instantMs(s)).toBe(Date.parse(s));
-  });
-
-  it("cuts a fraction past the millisecond, never rounding into the next second", () => {
-    expect(instantMs("2026-11-18T14:05:00.123456789Z")).toBe(Date.UTC(2026, 10, 18, 14, 5, 0, 123));
-    expect(instantMs("2026-11-18T14:05:00.999999999Z")).toBe(Date.UTC(2026, 10, 18, 14, 5, 0, 999));
-    expect(instantMs("9999-12-31T23:59:59.9999999999Z")).toBe(
-      Date.UTC(9999, 11, 31, 23, 59, 59, 999),
-    );
-    expect(instantMs("2026-11-18T14:05:00.5Z")).toBe(Date.UTC(2026, 10, 18, 14, 5, 0, 500));
-  });
-
-  it("reads a year under 100 as that year, not 1900 and on", () => {
-    expect(new Date(instantMs("0042-01-02T03:04:05Z")).getUTCFullYear()).toBe(42);
-    expect(new Date(instantMs("0000-01-01T00:00:00Z")).getUTCFullYear()).toBe(0);
   });
 });
 

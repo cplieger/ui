@@ -6,6 +6,8 @@ A chart draws a [frame](frame.md) of data, sent by a Go service through chartdat
 
 Which chart answers which question, and what answers outside one, is in the [charts guide](../guide/charts.md).
 
+The chart reads a frame's `read` with [frame](frame.md)'s reader, which imports `@cplieger/httpwire`, an optional peer of ui, so install it beside ui.
+
 Install the announcer once at startup, beside the chart's first use. The keys speak through [announce](../feedback/announce.md), which says nothing without it.
 
 ```html

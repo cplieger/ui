@@ -123,8 +123,11 @@ describe("the published package", () => {
   let manifest: Manifest = { exports: {} };
 
   // The tarball itself, listed by tar: npm's --json shape differs between npm
-  // majors. Then installed as an app installs it, into a project outside the
-  // repo, so nothing resolves through ui's own tree.
+  // majors. Then installed as an app installs it, with the optional peer its
+  // instant readers import, into a project outside the repo, so nothing
+  // resolves through ui's own tree. The peer is packed from ui's own install:
+  // npm ci caches tarballs, not the registry's metadata, so an offline install
+  // by version finds nothing on a fresh runner.
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "cp-ui-pack-"));
     await run("npm", ["pack", "--ignore-scripts", "--pack-destination", dir], { cwd: ROOT });
@@ -138,6 +141,13 @@ describe("the published package", () => {
       .map((p) => p.replace(/^package\//, ""));
     manifest = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8")) as Manifest;
 
+    const peer = join(dir, "peer");
+    await mkdir(peer);
+    await run("npm", ["pack", "--ignore-scripts", "--pack-destination", peer], {
+      cwd: join(ROOT, "node_modules", "@cplieger", "httpwire"),
+    });
+    const [peerTarball = ""] = (await readdir(peer)).filter((f) => f.endsWith(".tgz"));
+
     app = join(dir, "app");
     await mkdir(app);
     await writeFile(
@@ -146,7 +156,15 @@ describe("the published package", () => {
     );
     await run(
       "npm",
-      ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", join(dir, tarball)],
+      [
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        join(dir, tarball),
+        join(peer, peerTarball),
+      ],
       { cwd: app },
     );
   }, SETUP_MS);
@@ -278,11 +296,23 @@ describe("the published package", () => {
     CHECK_MS,
   );
 
+  // The README and each subpath's doc tell an app to install the optional
+  // httpwire peer for exactly these subpaths.
   it(
-    "bundles a live toast",
+    "bundles the httpwire peer into only the subpaths that read instants",
     async () => {
-      const out = await bundle("live-toast.ts", LIVE_TOAST);
-      expect(out.errors).toEqual([]);
+      const modules = Object.entries(manifest.exports)
+        .filter(([key, target]) => /\.ts$/.test(target) && !key.includes("*"))
+        .map(([key]) => key.slice(2));
+      const outs = await Promise.all(
+        modules.map((m, i) =>
+          bundle(`reach-${String(i)}.js`, `export * as m from "@cplieger/ui/${m}";\n`),
+        ),
+      );
+      const reach = modules.filter((_, i) =>
+        Object.keys(outs[i]?.metafile.inputs ?? {}).some((p) => p.includes("@cplieger/httpwire")),
+      );
+      expect(reach.sort()).toEqual(["account", "chart", "frame", "outcome"]);
     },
     CHECK_MS,
   );

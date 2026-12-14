@@ -2,9 +2,10 @@
  * describe.ts — a read's words, as a page writes them beside its figure.
  * @module
  */
+import { parseInstant } from "@cplieger/httpwire";
+
 import { datedWords } from "../../core/format/intl.js";
 import type { Read, ReadState } from "./contract/types.gen.js";
-import { instantMs } from "./read.js";
 
 // Each state as its line opens, "{state}, last complete read at {time}";
 // unread with a last complete read is "this time", not "yet".
@@ -36,7 +37,7 @@ export const asOfWords = (
   asOf: string | null,
   locale: string | undefined,
   timeZone?: string,
-): string => (asOf === null ? "" : datedWords(instantMs(asOf), locale, timeZone));
+): string => (asOf === null ? "" : datedWords(parseInstant(asOf), locale, timeZone));
 
 /** The English line for `read`, a `Read` or `Count` readRead, readCount or
  *  readFrame passed, such as "Partial read, last complete read at 18 Nov,

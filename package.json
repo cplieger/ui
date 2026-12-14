@@ -147,9 +147,13 @@
     "vitest": "5.1.2"
   },
   "peerDependencies": {
+    "@cplieger/httpwire": "^1.0.0-dev.23",
     "eslint": ">=9"
   },
   "peerDependenciesMeta": {
+    "@cplieger/httpwire": {
+      "optional": true
+    },
     "eslint": {
       "optional": true
     }

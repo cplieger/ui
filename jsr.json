@@ -83,6 +83,9 @@
     "./view-transition": "./src/core/view-transition/view-transition.ts",
     "./wordmark": "./src/navigation/wordmark/wordmark.ts"
   },
+  "imports": {
+    "@cplieger/httpwire": "npm:@cplieger/httpwire@^1.0.0-dev.23"
+  },
   "publish": {
     "include": [
       "LICENSE",
