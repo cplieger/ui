@@ -423,7 +423,7 @@ const nameFor = (c: MarkCopy, key: string): string => {
 // take the lowest slots left in their order, whether or not the frame holds
 // their key, so a key keeps its colour as the others come and go; then a key
 // no entry lists takes the lowest slot no entry and no earlier key holds. A
-// facet panel's one series takes its entry's slot or 1.
+// per-series facet panel's series takes its entry's slot or 1.
 function seriesWords(c: MarkCopy, keys: readonly string[], at: string, alone: boolean): Rec[] {
   const named = (key: string): number | undefined => {
     const slot = c.keys.get(key)?.["slot"];
@@ -777,14 +777,15 @@ const shareFormat = (m: Rec, unit: string): Rec =>
   opt("format", m["arrange"] === "share" ? UNIT_FORMATS.get(unit) : undefined);
 
 // The data mark of `frame`, read at field `f`, in the drawing's terms.
-function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, facet: boolean): Rec {
+// `alone` marks a per-series facet panel.
+function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: boolean): Rec {
   const { kind, m } = c;
   const seriesOf = (list: readonly { key: string }[], at: string) =>
     seriesWords(
       c,
       list.map((s) => s.key),
       at,
-      facet && list.length === 1,
+      alone,
     );
   switch (kind) {
     case "rect": {
@@ -993,18 +994,16 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, facet: bool
         ...opt("hole", m["hole"]),
         ...opt("unit", m["unit"]),
         ...opt("format", m["format"] ?? UNIT_FORMATS.get(g.unit)),
-        slices: seriesWords(c, g.names, `${f}.names`, facet && g.names.length === 1).map(
-          (word, i) => {
-            const value = one.values[i] ?? null;
-            if (value !== null && value < 0) {
-              fail(
-                `${f}.series[0].values[${String(i)}] cannot be negative; a slice is a part of the whole`,
-                RangeError,
-              );
-            }
-            return { ...word, value };
-          },
-        ),
+        slices: seriesWords(c, g.names, `${f}.names`, alone).map((word, i) => {
+          const value = one.values[i] ?? null;
+          if (value !== null && value < 0) {
+            fail(
+              `${f}.series[0].values[${String(i)}] cannot be negative; a slice is a part of the whole`,
+              RangeError,
+            );
+          }
+          return { ...word, value };
+        }),
       };
     }
     case "tree": {
@@ -1210,18 +1209,16 @@ interface PanelRead {
 }
 
 function readPanel(
-  v: unknown,
+  frame: Frame,
   f: string,
   c: MarkCopy,
-  d: Door,
   spec: Rec,
   words: Words,
   most: Room,
-  facet: boolean,
+  alone: boolean,
 ): PanelRead {
-  const frame = readFrame(v, f, d, MARKS[c.kind][0]);
   const scales = scalesOf(spec, frame, c);
-  const input = dataInput(frame, f, c, most, facet);
+  const input = dataInput(frame, f, c, most, alone);
   checkPlot(spec, scales, c, input, f, most);
   const [axis] = refAxes(c, frame);
   const refsOnX = (frame.refs ?? []).some(
@@ -1343,7 +1340,7 @@ function readFacets(facets: unknown, c: MarkCopy, words: Words, d: Door, spec: R
   const before = d.count();
   const most = room(list.length);
   const seen = new Set<string>();
-  const read = list.map((panel, k) => {
+  const panelFrames = list.map((panel, k) => {
     const at = `facets.panels[${String(k)}]`;
     if (!isObject(panel)) {
       return fail(`${at} must be an object`);
@@ -1360,9 +1357,20 @@ function readFacets(facets: unknown, c: MarkCopy, words: Words, d: Door, spec: R
     optional(p["name"], "string", `${at}.name`);
     return {
       name: p["name"],
-      read: readPanel(p["data"], `${at}.data`, c, d, spec, words, most, true),
+      f: `${at}.data`,
+      frame: readFrame(p["data"], `${at}.data`, d, MARKS[c.kind][0]),
     };
   });
+  const lists = panelFrames.map((p) => seriesKeys(p.frame, c.kind));
+  const [first = []] = lists;
+  const alike = lists.every((l) => l.length === first.length && l.every((n, i) => n === first[i]));
+  const perSeries = lists.every((l) => l.length === 1);
+  // Per-category panels that each hold the same one series key it as one chart would.
+  const alone = perSeries && !alike;
+  const read = panelFrames.map((p) => ({
+    name: p.name,
+    read: readPanel(p.frame, p.f, c, spec, words, most, alone),
+  }));
   if (own["context"] === true) {
     d.add(Math.max(0, read.length - 1) * (d.count() - before), "facets.context");
   }
@@ -1393,10 +1401,6 @@ function readFacets(facets: unknown, c: MarkCopy, words: Words, d: Door, spec: R
       }
     });
   }
-  const lists = read.map((p) => seriesKeys(p.read.frame, c.kind));
-  const [first = []] = lists;
-  const alike = lists.every((l) => l.length === first.length && l.every((n, i) => n === first[i]));
-  const perSeries = lists.every((l) => l.length === 1);
   if (!perSeries && !alike) {
     fail("facets.panels must each hold one series, or all the same series in the same order");
   }
@@ -1531,7 +1535,15 @@ export function check(given: unknown): Plot {
   let most: Room;
   if (facets === undefined) {
     most = room(1);
-    const p = readPanel(spec["data"], "data", c, d, spec, words, most, false);
+    const p = readPanel(
+      readFrame(spec["data"], "data", d, MARKS[c.kind][0]),
+      "data",
+      c,
+      spec,
+      words,
+      most,
+      false,
+    );
     const { marks, unplaced } = marksOf(
       p.frame.refs ?? [],
       p.frame.notes ?? [],

@@ -3010,6 +3010,11 @@ describe("a series' slot", () => {
       [2, 1],
       [2, 1],
     ]);
+    // Per-category panels each holding the same one series keep its key's slot.
+    expect(faceted([panel(["5xx"]), panel(["5xx"])], [{ key: "2xx" }, { key: "5xx" }])).toEqual([
+      [2],
+      [2],
+    ]);
     const twelve = index(12).map((k) => `s${String(k)}`);
     expect(
       faceted(
