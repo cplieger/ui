@@ -1,14 +1,20 @@
 import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { fragmentOnly, gate, payloadShaped, withheld, written } from "./gate.js";
+import { gate } from "../link/link.js";
+import { fragmentOnly, payloadShaped, withheld, written } from "./gate.js";
 import { createParser } from "./parser.js";
 
 const BASE = new URL("https://app.example/chat/1");
 
+/** The gate as the renderer runs it, with or without a base. */
+function judged(raw: string, base: URL | null = BASE): ReturnType<typeof gate> {
+  return gate(raw, base === null ? { mailto: true } : { base, mailto: true });
+}
+
 /** What the gate makes of a destination: the URL it checked, or null. */
 function href(raw: string, base: URL | null = BASE): string | null {
-  return gate(raw, base)?.url.href ?? null;
+  return judged(raw, base)?.url.href ?? null;
 }
 
 /** The `href` or `src` the parser hands the sink for one markdown line. */
@@ -38,78 +44,7 @@ function destination(markdown: string): string {
   return values[0] ?? "";
 }
 
-describe("gate: schemes", () => {
-  it.each([
-    ["http://e.example/a", "http://e.example/a"],
-    ["https://e.example/a?q=1#f", "https://e.example/a?q=1#f"],
-    ["HTTPS://E.EXAMPLE/a b", "https://e.example/a%20b"],
-    ["mailto:a@b.example", "mailto:a@b.example"],
-    ["MailTo:a@b.example", "mailto:a@b.example"],
-    ["https:\\\\e.example\\a", "https://e.example/a"],
-    ["https:e.example/a", "https://e.example/a"],
-  ])("admits %j as %j", (raw, want) => {
-    expect(href(raw)).toBe(want);
-    expect(href(raw, null)).toBe(want);
-    expect(gate(raw, BASE)?.relative).toBe(false);
-  });
-
-  it.each([
-    "javascript:alert(1)",
-    "JavaScript:alert(1)",
-    "vbscript:msgbox(1)",
-    "data:text/html,<script>alert(1)</script>",
-    "data:image/png;base64,AAAA",
-    "file:///etc/passwd",
-    "ftp://e.example/a",
-    "blob:https://app.example/1",
-    "about:blank",
-    "tel:+1555",
-    "web+app:x",
-    "c:\\windows",
-    "x:",
-    "http://",
-    "https://e.example:99999/",
-    "https://[::1/",
-  ])("refuses %j", (raw) => {
-    expect(href(raw)).toBeNull();
-    expect(href(raw, null)).toBeNull();
-  });
-});
-
-describe("gate: whitespace and controls", () => {
-  it.each([
-    ["  https://e.example/  ", "https://e.example/"],
-    ["\x00https://e.example/", "https://e.example/"],
-    ["ht\x01tps://e.example/", "https://e.example/"],
-    ["ht\ttps://e.example/", "https://e.example/"],
-    ["https://e.\nexample/", "https://e.example/"],
-    ["\u00a0https://e.example/", "https://e.example/"],
-  ])("strips them from %j before the scheme is read", (raw, want) => {
-    expect(href(raw)).toBe(want);
-  });
-
-  it.each([
-    "java\x01script:alert(1)",
-    "\x00javascript:alert(1)",
-    "\x1fjavascript:alert(1)",
-    " javascript:alert(1)",
-    "java\tscript:alert(1)",
-    "java\nscript:alert(1)",
-    "javascript\r:alert(1)",
-    "\u00a0javascript:alert(1)",
-    "\ufeffjavascript:alert(1)",
-    "\u3000data:text/html,x",
-  ])("refuses the hidden scheme in %j, with or without a base", (raw) => {
-    expect(href(raw)).toBeNull();
-    expect(href(raw, null)).toBeNull();
-  });
-
-  it.each(["", "   ", "\x00\x01", "\t\n"])("refuses the empty destination %j", (raw) => {
-    expect(href(raw)).toBeNull();
-  });
-});
-
-describe("gate: character references", () => {
+describe("character references", () => {
   it.each([
     ["[x](&#106;avascript:alert(1))", "javascript:alert(1)"],
     ["[x](&#x6A;avascript:alert(1))", "javascript:alert(1)"],
@@ -139,80 +74,7 @@ describe("gate: character references", () => {
   });
 });
 
-describe("gate: protocol-relative and backslash hosts", () => {
-  it.each([
-    ["//e.example/x", "https://e.example/x"],
-    ["\\\\e.example\\x", "https://e.example/x"],
-    ["/\\e.example/x", "https://e.example/x"],
-    ["\\/e.example/x", "https://e.example/x"],
-    ["  //E.example", "https://e.example/"],
-  ])("reads %j as https, needing no base", (raw, want) => {
-    expect(href(raw, null)).toBe(want);
-    expect(href(raw)).toBe(want);
-    expect(gate(raw, BASE)?.relative).toBe(false);
-  });
-
-  it.each(["//", "\\\\", "///", "//e.example:99999/"])(
-    "refuses the hostless or invalid %j",
-    (raw) => {
-      expect(href(raw)).toBeNull();
-    },
-  );
-});
-
-describe("gate: relative destinations", () => {
-  it.each([
-    ["docs/a.md", "https://app.example/chat/docs/a.md"],
-    ["/workspace/a.md", "https://app.example/workspace/a.md"],
-    ["?page=2", "https://app.example/chat/1?page=2"],
-    ["#section", "https://app.example/chat/1#section"],
-    [".../x", "https://app.example/chat/.../x"],
-    ["a..b/.c", "https://app.example/chat/a..b/.c"],
-    ["%252e%252e/x", "https://app.example/chat/%252e%252e/x"],
-    ["a?q=../x", "https://app.example/chat/a?q=../x"],
-    ["a#../x", "https://app.example/chat/a#../x"],
-  ])("admits %j against the base", (raw, want) => {
-    expect(href(raw)).toBe(want);
-    expect(gate(raw, BASE)?.relative).toBe(true);
-  });
-
-  it.each(["docs/a.md", "/workspace/a.md", "?page=2", "#section"])(
-    "refuses %j with no base",
-    (raw) => {
-      expect(href(raw, null)).toBeNull();
-    },
-  );
-
-  it.each([
-    ".",
-    "..",
-    "./a",
-    "../a",
-    "a/./b",
-    "a/../b",
-    "a/..",
-    "/workspace/../config/x",
-    "%2e/a",
-    "%2E%2e/a",
-    "%2e%2E/a",
-    ".%2e/a",
-    "%2e./a",
-    "a/%2E%2E",
-    "a\\..\\b",
-    "..\\a",
-    "a\\.",
-    ".\t./a",
-    "%2e%2e?q=1",
-    "..#f",
-  ])("refuses the dot segment in %j", (raw) => {
-    expect(href(raw)).toBeNull();
-  });
-
-  it("refuses a relative destination that a non-web base would resolve", () => {
-    expect(href("a.md", new URL("file:///home/u/"))).toBeNull();
-    expect(href("https://e.example/", new URL("file:///home/u/"))).toBe("https://e.example/");
-  });
-
+describe("fragmentOnly", () => {
   it.each([
     ["#section", BASE, BASE, true],
     ["#", BASE, BASE, true],
@@ -224,24 +86,24 @@ describe("gate: relative destinations", () => {
     ["#section", new URL("https://forge.example/o/r/"), BASE, false],
     ["#section", new URL("https://app.example/chat/1?q=1"), BASE, false],
   ])("judges %j against base %s on page %s as fragment-only: %s", (raw, base, page, only) => {
-    const g = gate(raw, base);
+    const g = judged(raw, base);
     expect(g === null ? null : fragmentOnly(g, page)).toBe(only);
   });
 });
 
 describe("written", () => {
   it("writes an absolute destination as the gate serialized it", () => {
-    const g = gate(" HTTPS://E.example/a b ", BASE);
+    const g = judged(" HTTPS://E.example/a b ");
     expect(g === null ? null : written(g, BASE)).toBe("https://e.example/a%20b");
   });
 
   it("keeps a relative destination's own text when the document base agrees", () => {
-    const g = gate(" docs/a%20b.md ", BASE);
+    const g = judged(" docs/a%20b.md ");
     expect(g === null ? null : written(g, BASE)).toBe("docs/a%20b.md");
   });
 
   it("writes the resolved URL when the document base would resolve elsewhere", () => {
-    const g = gate("docs/a.md", new URL("https://forge.example/o/r/blob/main/"));
+    const g = judged("docs/a.md", new URL("https://forge.example/o/r/blob/main/"));
     expect(g === null ? null : written(g, new URL("https://app.example/chat/1"))).toBe(
       "https://forge.example/o/r/blob/main/docs/a.md",
     );
@@ -283,7 +145,7 @@ describe("written", () => {
   it("hands the browser a value it resolves to the URL the gate checked", () => {
     fc.assert(
       fc.property(destinationText, fc.boolean(), (raw, withBase) => {
-        const g = gate(raw, withBase ? BASE : null);
+        const g = judged(raw, withBase ? BASE : null);
         if (g === null) {
           return;
         }
@@ -291,18 +153,6 @@ describe("written", () => {
         const other = new URL("https://other.example/");
         expect(new URL(written(g, BASE), BASE).href).toBe(g.url.href);
         expect(new URL(written(g, other), other).href).toBe(g.url.href);
-      }),
-      { numRuns: 3000 },
-    );
-  });
-
-  it("calls relative only what this engine cannot parse without a base", () => {
-    fc.assert(
-      fc.property(destinationText, (raw) => {
-        const g = gate(raw, BASE);
-        if (g?.relative === true) {
-          expect(() => new URL(g.text)).toThrow(TypeError);
-        }
       }),
       { numRuns: 3000 },
     );
@@ -321,7 +171,7 @@ describe("withheld", () => {
   });
 
   function judge(raw: string, withhold: false | ((url: URL) => boolean) = always): boolean {
-    const g = gate(raw, BASE);
+    const g = judged(raw);
     expect(g).not.toBeNull();
     return g !== null && withheld(g, withhold, ORIGIN);
   }

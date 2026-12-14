@@ -6,6 +6,7 @@
  */
 
 import type { Confirm } from "../../buttons/confirm/confirm.js";
+import { gate } from "../../content/link/link.js";
 import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { ask } from "../../overlays/ask/ask.js";
@@ -380,17 +381,14 @@ export async function readState(client: {
 }
 
 /**
- * `raw` as an `https:` origin, or undefined for anything else (another
- * scheme, credentials, a path, a query or a fragment), so a server's
- * answer becomes a link only to an HTTPS address.
+ * `raw` as an `https:` origin, or undefined for anything `gate` refuses or
+ * anything more than an origin (another scheme, a path, a query or a
+ * fragment), so a server's answer becomes a link only to an HTTPS address.
  */
 export function httpsOriginOf(raw: string | undefined): string | undefined {
-  const u = raw === undefined ? null : URL.parse(raw);
+  const u = raw === undefined ? undefined : gate(raw)?.url;
   const bare =
-    u !== null &&
-    u.protocol === "https:" &&
-    u.username === "" &&
-    u.password === "" &&
+    u?.protocol === "https:" &&
     u.host !== "" &&
     u.pathname === "/" &&
     u.search === "" &&

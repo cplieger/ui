@@ -7,6 +7,7 @@
  */
 
 import type { Confirm } from "../../buttons/confirm/confirm.js";
+import { gate } from "../../content/link/link.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
@@ -157,17 +158,12 @@ function keyOf(search: string): number | undefined {
 const paramsOf = (key: number | undefined): URLSearchParams =>
   new URLSearchParams(key === undefined ? {} : { key: String(key) });
 
-/** `path` against this page; throws a `RangeError` where it reads as no
- *  URL or leads off this app (another origin, a scheme other than http or
- *  https, a sign-in in the address), so a bad path is found before an
+/** `path` against this page; throws a `RangeError` where `gate` refuses
+ *  it or it leads to another origin, so a bad path is found before an
  *  invite is issued. */
 function inviteLink(path: string): URL {
-  const url = URL.parse(path, location.href);
-  if (url === null) {
-    throw new RangeError(`invitePath "${path}" is not a URL`);
-  }
-  const web = url.protocol === "https:" || url.protocol === "http:";
-  if (!web || url.origin !== location.origin || url.username !== "" || url.password !== "") {
+  const url = gate(path, { base: new URL(location.href) })?.url;
+  if (url?.origin !== location.origin) {
     throw new RangeError(`invitePath "${path}" is not a page of this app`);
   }
   return url;

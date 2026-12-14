@@ -500,6 +500,12 @@ describe("links", () => {
     "file:///etc/passwd",
     "relative/path",
     "#frag",
+    "https://github.com@evil.example/",
+    "<https://git\thub.com/>",
+    String.raw`\\\\evil.example`,
+    String.raw`https:\\\\evil.example/x`,
+    "https://e.example/\u202ex",
+    "https://e.example/\u0085x",
   ])("refuses %j: no href, no rel, no target, the label as text", (dest) => {
     const a = render(`[label](${dest})`).querySelector("a");
     expect(attrSet(a)).toEqual({});

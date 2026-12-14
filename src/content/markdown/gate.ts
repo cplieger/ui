@@ -1,71 +1,11 @@
 /**
- * gate.ts — the URL gate every `href` and `src` the renderer writes passes,
- * the withhold rule, and the `payloadShaped` heuristic it applies by default.
+ * gate.ts — what the renderer writes for a destination `@cplieger/ui/link`
+ * admitted, the withhold rule, and the `payloadShaped` heuristic it applies
+ * by default.
  * @module
  */
 
-/** A destination the gate admitted. */
-export interface Gated {
-  /** The URL the gate checked: `href` for an absolute destination. */
-  readonly url: URL;
-  /** The destination named no scheme and no host, and resolved against `base`. */
-  readonly relative: boolean;
-  /** The destination without surrounding whitespace and C0 controls. */
-  readonly text: string;
-}
-
-const ADMITTED = new Set(["http:", "https:", "mailto:"]);
-const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
-// eslint-disable-next-line no-control-regex -- the C0 range is the point.
-const C0 = /[\u0000-\u001f]/g;
-const PROTOCOL_RELATIVE = /^[/\\]{2}/;
-// The URL Standard's single- and double-dot path segments, lowercased.
-const DOT_SEGMENTS = new Set([".", "%2e", "..", ".%2e", "%2e.", "%2e%2e"]);
-
-function parse(text: string, base?: URL): URL | null {
-  try {
-    return new URL(text, base);
-  } catch {
-    return null;
-  }
-}
-
-function hasDotSegment(text: string): boolean {
-  const end = text.search(/[?#]/);
-  const path = end < 0 ? text : text.slice(0, end);
-  return path.split(/[/\\]/).some((segment) => DOT_SEGMENTS.has(segment.toLowerCase()));
-}
-
-/**
- * Judges a destination as written, its character references already decoded
- * once. Only `http:`, `https:` and `mailto:` pass, `//host` as `https:`; a
- * relative destination passes only with `base`, and never with a `.` or `..`
- * segment in any spelling the URL Standard reads as one, since resolving
- * would hide it. `null` means refused.
- */
-export function gate(raw: string, base: URL | null): Gated | null {
-  const text = raw.replaceAll(C0, "").trim();
-  if (text === "") {
-    return null;
-  }
-  const scheme = SCHEME.exec(text)?.[1];
-  if (scheme !== undefined) {
-    const url = ADMITTED.has(`${scheme.toLowerCase()}:`) ? parse(text) : null;
-    return url === null ? null : { url, relative: false, text };
-  }
-  if (PROTOCOL_RELATIVE.test(text)) {
-    const url = parse(`https:${text}`);
-    return url === null ? null : { url, relative: false, text };
-  }
-  if (base === null || hasDotSegment(text)) {
-    return null;
-  }
-  const url = parse(text, base);
-  // A `file:` or other non-web base would carry the destination off the web.
-  return url === null || (url.protocol !== "http:" && url.protocol !== "https:")
-    ? null
-    : { url, relative: true, text };
-}
+import type { Gated } from "../link/link.js";
 
 /**
  * The attribute value for an admitted destination: the gate's own
@@ -74,7 +14,7 @@ export function gate(raw: string, base: URL | null): Gated | null {
  * gate checked either way.
  */
 export function written(gated: Gated, documentBase: URL): string {
-  if (gated.relative && parse(gated.text, documentBase)?.href === gated.url.href) {
+  if (gated.relative && URL.parse(gated.text, documentBase)?.href === gated.url.href) {
     return gated.text;
   }
   return gated.url.href;
