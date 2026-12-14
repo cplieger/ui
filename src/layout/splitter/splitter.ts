@@ -7,6 +7,7 @@
  */
 
 import { instances, until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { SLOP } from "../../core/press/slop.js";
 
 export interface SplitterOptions {
   /** "vertical": a handle between side-by-side panes, moved along x with Left
@@ -77,8 +78,6 @@ interface Drag {
 
 const DRAGGING = "data-cp-dragging";
 const COLLAPSING = "data-cp-collapsing";
-/** The travel, in px, before a press becomes a drag: `./press`'s touch slop. */
-const SLOP = 8;
 const WRITES = [
   "role",
   "aria-orientation",
