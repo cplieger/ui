@@ -35,8 +35,10 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 }
 
 /** Sets `el`'s `name` attribute to `value`, or removes it for null, only
- *  when it holds another value. A write of the held value still runs a
- *  style update in Blink and queues a mutation record. */
+ *  when it holds another value. A write of the held value still queues a
+ *  mutation record, and in Blink a `hidden` write still dirties style and
+ *  a `tabindex` on the focused element still updates style and layout
+ *  (`Element::AttributeChanged`, https://source.chromium.org/chromium/chromium/src/+/main:third_party/blink/renderer/core/dom/element.cc). */
 export function setAttr(el: Element, name: string, value: string | null): void {
   if (el.getAttribute(name) === value) {
     return;
