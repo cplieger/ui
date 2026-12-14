@@ -666,7 +666,13 @@ describe("createRecorder and replay", () => {
     await received;
     channel.port1.close();
     sink.end();
-    expect(el.innerHTML).toBe(oneShot(md));
+    const one = host();
+    renderMarkdown(one, md);
+    // A scroll region drops its tab stop at the first layout that finds its
+    // content fits, which may fall between two messages, so both are read laid out.
+    await frame();
+    await frame();
+    expect(el.innerHTML).toBe(one.innerHTML);
   });
 
   it("records plain data that survives a JSON round trip", () => {

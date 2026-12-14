@@ -49,6 +49,16 @@ function frameFor(): HTMLIFrameElement {
   return frame;
 }
 
+/** Resolves once `frame` loads /__submit-hit/`id`, which the server counts before it answers. */
+const landed = (frame: HTMLIFrameElement, id: string): Promise<void> =>
+  new Promise((resolve) => {
+    frame.addEventListener("load", () => {
+      if (frame.contentWindow?.location.pathname === `/__submit-hit/${id}`) {
+        resolve();
+      }
+    });
+  });
+
 const hits = async (id: string): Promise<number> =>
   (await (await fetch(`/__submit-log/${id}`)).json()) as number;
 
@@ -104,8 +114,10 @@ export async function sendsOnSubmitCall(form: HTMLFormElement): Promise<boolean>
     control.target = controlFrame.name;
     control.append(Object.assign(document.createElement("input"), { name: "dummy", value: "x" }));
     document.body.append(control);
+    const controlLanded = landed(controlFrame, `${id}-control`);
     control.submit();
-    await expect.poll(() => hits(`${id}-control`), { timeout: 10_000 }).toBe(1);
+    await controlLanded;
+    expect(await hits(`${id}-control`)).toBe(1);
     expect(location.href).toBe(before);
     return await sentWithin(id, LATE_MS);
   } finally {

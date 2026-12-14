@@ -550,6 +550,7 @@ describe("mountSetup: creating the account", () => {
 
   it("draws the newest state when two re-reads answer out of order", async () => {
     const late = Promise.withResolvers<unknown>();
+    let readsAtResend = 0;
     const fake = new Fake()
       .answer(
         "state",
@@ -560,17 +561,28 @@ describe("mountSetup: creating the account", () => {
           secure: false,
         }),
       )
-      .always("setupPassword", NO_STEP);
+      .answer(
+        "setupPassword",
+        () => {
+          // The re-read's skeleton replaces the form 150 ms in, so the second
+          // submit goes in a timer queued before that one, which waits for it
+          // (https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timers),
+          // and in a task: a submit made while the first one's event fires is dropped.
+          setTimeout(() => {
+            readsAtResend = fake.named("state").length;
+            (region.querySelector("form") as HTMLFormElement).requestSubmit();
+          }, 0);
+          return NO_STEP;
+        },
+        NO_STEP,
+      );
     const { region } = mount(fake);
     await drawn(region);
     await create(region);
     await vi.waitFor(() => {
-      expect(fake.named("state")).toHaveLength(2);
-    });
-    (region.querySelector("form") as HTMLFormElement).requestSubmit();
-    await vi.waitFor(() => {
       expect(region.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
     });
+    expect([readsAtResend, fake.named("state").length]).toEqual([2, 3]);
     late.resolve(ok(SETUP));
     // The older read settles on microtasks; a task tick lets it draw.
     await new Promise((resolve) => setTimeout(resolve, 0));

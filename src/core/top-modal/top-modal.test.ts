@@ -16,6 +16,11 @@ afterEach(() => {
 });
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Resolves at `d`'s next close event. */
+const closed = (d: HTMLDialogElement) =>
+  new Promise((r) => {
+    d.addEventListener("close", r, { once: true });
+  });
 const polite = (host: Element) =>
   host.querySelector(':scope > [data-cp-live-regions] > [aria-live="polite"]')?.textContent;
 
@@ -73,14 +78,17 @@ describe("a dialog the page closes and opens again in one task", () => {
     d.close();
     d.showModal();
     const now = dialogOpening(d);
+    // Added after the new opening's close listener, so it runs after it.
+    const queuedClose = closed(d);
     expect(old.live()).toBe(false);
     expect(old.signal.aborted).toBe(true);
     expect(now.live()).toBe(true);
-    await wait(50);
+    await queuedClose;
     expect(now.signal.aborted).toBe(false);
     expect(dialogOpening(d).signal).toBe(now.signal);
+    const ownClose = closed(d);
     d.close();
-    await wait(50);
+    await ownClose;
     expect(now.signal.aborted).toBe(true);
   });
 });

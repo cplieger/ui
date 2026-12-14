@@ -546,10 +546,14 @@ describe("toast in modal dialogs", () => {
     const a = document.createElement("dialog");
     const b = document.createElement("dialog");
     document.body.append(a, b);
+    // The stack follows a dialog's toggle in a document capture listener, ahead of this one.
+    const shown = new Promise((r) => {
+      a.addEventListener("toggle", r, { once: true });
+    });
     b.showModal();
     a.showModal();
     toast({ title: "second" });
-    await wait(50);
+    await shown;
     expect(stack().parentElement).toBe(a);
   });
 });
