@@ -34,7 +34,8 @@ import type {
   SetupClient,
   StateResponse,
 } from "./client.js";
-import { accountForm, actionButton, field, heading, line, notice, passwordField } from "./dom.js";
+import { accountForm, actionButton, field, heading, line, passwordField } from "./dom.js";
+import { notice } from "../../feedback/notice/notice.js";
 import { showRecoveryCode } from "./factor.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";

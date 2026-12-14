@@ -42,13 +42,13 @@ import {
   clockIf,
   field,
   heading,
-  notice,
   plainButton,
   stateMark,
   table,
   time,
   accountId,
 } from "./dom.js";
+import { notice } from "../../feedback/notice/notice.js";
 import { drawKeys, type KeysSection } from "./keys.js";
 import { screenPart } from "./part.js";
 import { holding, reopen, resumed, returnPath } from "./resume.js";

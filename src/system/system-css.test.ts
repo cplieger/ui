@@ -2680,8 +2680,8 @@ describe("css/system.css", () => {
   it("ends a palette's action with its keys as muted words, and fills the active action", () => {
     theme("light");
     const el = build(
-      '<div class="cp-palette"><ul role="listbox"><li class="cp-list-row" role="option" aria-selected="true"><span>Go to the library</span><kbd>G L</kbd></li><li class="cp-list-row" role="option" aria-selected="false"><span>Open settings</span><kbd>,</kbd></li>' +
-        '<li class="cp-list-row" role="option" aria-selected="false"><span>Search</span><kbd><kbd>Ctrl</kbd> <kbd>F</kbd></kbd></li></ul></div>',
+      '<div class="cp-palette"><ul role="listbox"><li class="cp-list-row" role="option" data-cp-active><span>Go to the library</span><kbd>G L</kbd></li><li class="cp-list-row" role="option"><span>Open settings</span><kbd>,</kbd></li>' +
+        '<li class="cp-list-row" role="option"><span>Search</span><kbd><kbd>Ctrl</kbd> <kbd>F</kbd></kbd></li></ul></div>',
     );
     const [on, off, combo] = [...el.querySelectorAll("li")];
     expect((combo as Element).querySelectorAll("kbd kbd").length).toBe(2);
@@ -5864,7 +5864,7 @@ describe("css/system.css feedback and steps", () => {
     );
   });
 
-  it("puts a tooltip above its control by the anchor the tooltip script names", () => {
+  it("puts a tooltip above its control, the source that opened it", () => {
     theme("light");
     const el = build(
       '<button class="cp-button" type="button" id="tipped">Go</button><div class="cp-tooltip" popover="manual">Go there</div>',
@@ -5872,9 +5872,8 @@ describe("css/system.css feedback and steps", () => {
     const b = el.querySelector("#tipped") as HTMLElement;
     const tip = el.querySelector(".cp-tooltip") as HTMLElement;
     tip.style.transition = "none";
-    b.style.setProperty("anchor-name", "--cp-tip-anchor");
     b.style.marginBlockStart = "120px";
-    tip.showPopover();
+    tip.showPopover({ source: b });
     expect(tip.getBoundingClientRect().bottom).toBeLessThanOrEqual(b.getBoundingClientRect().top);
     tip.hidePopover();
   });

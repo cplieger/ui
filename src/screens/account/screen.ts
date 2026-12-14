@@ -14,7 +14,7 @@ import { glyph, type Tone } from "../../foundations/icons/glyph.js";
 import { h } from "../../core/tree/tree.js";
 import { clock, codeOf } from "./answer.js";
 import type { Refusal, Result, StateResponse } from "./client.js";
-import { notice } from "./dom.js";
+import { notice } from "../../feedback/notice/notice.js";
 import { redrawKeepingFocus, type Heading } from "./focus.js";
 import type { Runner } from "./run.js";
 import type { AccountWords } from "./words.js";
@@ -194,7 +194,7 @@ export function slot(root: HTMLElement, heading: Heading = () => undefined): Slo
   return {
     root,
     show(tone, text, action) {
-      const box = notice(tone, text, action);
+      const box = notice(tone, text, action === undefined ? {} : { action });
       redrawKeepingFocus(root, heading, () => {
         root.replaceChildren(box);
       });

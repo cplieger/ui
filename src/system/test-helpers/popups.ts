@@ -4,9 +4,9 @@ import { q } from "./css.js";
 export function popupRows(build: (markup: string) => HTMLElement): HTMLElement[] {
   const el = build(
     '<div class="cp-menu" role="menu"><button class="cp-list-row" role="menuitem" type="button">Edit<kbd>E</kbd></button><button class="cp-list-row" role="menuitem" type="button">Report<span class="cp-badge" data-variant="quiet">suggested</span></button><button class="cp-list-row" role="menuitem" type="button" data-tone="danger">Remove</button></div>' +
-      '<ul class="cp-listbox" role="listbox"><li class="cp-list-row" role="option" aria-selected="true">French<small>fr</small></li><li class="cp-list-row" role="option" aria-selected="false">German<small>de</small></li></ul>' +
+      '<ul class="cp-listbox" role="listbox"><li class="cp-list-row" role="option" aria-selected="true" data-cp-active>French<small>fr</small></li><li class="cp-list-row" role="option" aria-selected="false">German<small>de</small></li></ul>' +
       '<div class="cp-select-panel"><ul role="listbox"><li class="cp-list-row" role="option" aria-selected="false" data-cp-active><span class="cp-checkbox" aria-hidden="true"></span>Watch next</li><li class="cp-list-row" role="option" aria-selected="true"><span class="cp-checkbox" aria-hidden="true"></span>Rewatch</li></ul></div>' +
-      '<div class="cp-palette"><ul role="listbox"><li class="cp-list-row" role="option" aria-selected="true"><span class="cp-icon" data-cp-icon="settings" aria-hidden="true"></span><span>Open settings</span><kbd>,</kbd></li><li class="cp-list-row" role="option" aria-selected="false"><span>Search</span></li></ul></div>',
+      '<div class="cp-palette"><ul role="listbox"><li class="cp-list-row" role="option" data-cp-active><span class="cp-icon" data-cp-icon="settings" aria-hidden="true"></span><span>Open settings</span><kbd>,</kbd></li><li class="cp-list-row" role="option"><span>Search</span></li></ul></div>',
   );
   q(el, '[role="menuitem"]').focus();
   return [

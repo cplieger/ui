@@ -24,7 +24,8 @@ import type {
 } from "./client.js";
 import { deviceName } from "./device.js";
 import { parseInstant, readInstant } from "./instant.js";
-import { cell, cellStack, heading, notice, table, time, accountId } from "./dom.js";
+import { cell, cellStack, heading, table, time, accountId } from "./dom.js";
+import { notice } from "../../feedback/notice/notice.js";
 import { screenPart, type Part } from "./part.js";
 import {
   endsSession,

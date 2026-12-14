@@ -10655,7 +10655,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 }
 
 /* A notice with reasons stacks its head (a <strong> with its glyph), the
- * list, and a <small> foot holding its one way to act. */
+ * list, and its foot holding its one way to act. */
 .cp-notice:has(> ul) {
   display: grid;
   gap: var(--cp-space-2);
@@ -10679,10 +10679,17 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   line-height: var(--cp-leading-body);
 }
 
-.cp-notice > ul ~ small,
-.cp-notice > small:has(~ ul) {
+/* The foot, the notice's own <small> or its body's: what the person can do
+ * about it, one line in the tone's ink at one size in every notice. */
+.cp-notice > small,
+.cp-notice > :not(ul, ol) > small {
+  display: block;
   color: var(--cp-tone-11);
   font-size: var(--cp-text-xs);
+}
+
+.cp-notice > [data-part="body"] > small {
+  margin-block-start: var(--cp-space-1);
 }
 
 /* A foot's link is the notice's one way to act, so a press reaches it across
@@ -10842,14 +10849,6 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
  * spaces it by its own gap. */
 [data-cp-load]:not(.cp-stack) > [data-cp-load-notice]:not(:only-child) {
   margin-block-end: var(--cp-space-3);
-}
-
-/* What the person can do about the failure, on its own line under it. */
-[data-cp-load-notice] > [data-part="text"] > small {
-  display: block;
-  margin-block-start: var(--cp-space-1);
-  color: var(--cp-tone-11);
-  font-size: var(--cp-text-xs);
 }
 
 /* Four runs end in 4.8 s, on the last run's end, where the line rests:

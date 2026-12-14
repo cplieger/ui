@@ -6,7 +6,7 @@
  */
 
 import type { IconName } from "../../foundations/icons/icons.js";
-import { glyph, toneGlyph, type Tone } from "../../foundations/icons/glyph.js";
+import { glyph, type Tone } from "../../foundations/icons/glyph.js";
 import { htmlInstant, instantDate, readInstant } from "./instant.js";
 import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
 import { h, uid } from "../../core/tree/tree.js";
@@ -14,20 +14,6 @@ import { h, uid } from "../../core/tree/tree.js";
 /** An id unique on the page. */
 export function accountId(part: string): string {
   return uid(`account-${part}`);
-}
-
-/** A `.cp-notice` in `tone`, with `action` at its end. */
-export function notice(tone: Tone, body: string | Node, action?: HTMLElement): HTMLDivElement {
-  const box = h("div", { class: "cp-notice" });
-  box.dataset["tone"] = tone;
-  const text = h("div");
-  text.dataset["part"] = "body";
-  text.append(body);
-  box.append(glyph(toneGlyph(tone)), text);
-  if (action !== undefined) {
-    box.append(action);
-  }
-  return box;
 }
 
 export function heading(level: number, text: string): HTMLHeadingElement {

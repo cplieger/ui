@@ -348,13 +348,13 @@ describe("enhanceLoadingRegion: a refresh", () => {
     const first = handle.load();
     loads[0]?.reject(new Error("auth"));
     await first;
-    const line = notice(region)?.querySelector("small");
+    const line = notice(region)?.querySelector('[data-part="body"] > small');
     expect(line?.textContent).toBe("Sign in to Sonarr again in Settings.");
-    const sentence = getComputedStyle(line?.previousElementSibling as Element);
+    expect(line?.previousSibling?.textContent).toBe("The content did not load.");
     const style = getComputedStyle(line as Element);
     expect(style.display).toBe("block");
     expect(parseFloat(style.fontSize)).toBeGreaterThanOrEqual(13);
-    expect(style.color).not.toBe(sentence.color);
+    expect(style.color).not.toBe(getComputedStyle(line?.parentElement as Element).color);
     await sleep(150);
     expect(polite()).toBe("The content did not load.");
 
@@ -547,7 +547,7 @@ describe("enhanceLoadingRegion: the refresh failure's time", () => {
     const done = handle.load();
     loads[0]?.reject(new Error("no"));
     await done;
-    expect(notice(region)?.querySelector('[data-part="text"]')?.textContent).toBe(
+    expect(notice(region)?.querySelector('[data-part="body"]')?.textContent).toBe(
       "The refresh failed. What you see is from 14 Nov 2025, 14:02.",
     );
   });
@@ -562,7 +562,7 @@ describe("enhanceLoadingRegion: the refresh failure's time", () => {
     expect(region.getAttribute("aria-busy")).toBe("false");
     expect(region.querySelector("p")?.textContent).toBe("Old");
     expect(notice(region)?.getAttribute("data-tone")).toBe("warning");
-    expect(notice(region)?.querySelector('[data-part="text"]')?.textContent).toBe(
+    expect(notice(region)?.querySelector('[data-part="body"]')?.textContent).toBe(
       "The refresh failed.",
     );
     expect(retryIn(region)).not.toBeNull();
@@ -582,7 +582,7 @@ describe("enhanceLoadingRegion: the refresh failure's time", () => {
     expect(await done).toBe(false);
     expect(handle.state).toBe("stale");
     expect(region.getAttribute("aria-busy")).toBe("false");
-    expect(notice(region)?.querySelector('[data-part="text"]')?.textContent).toBe(
+    expect(notice(region)?.querySelector('[data-part="body"]')?.textContent).toBe(
       "The refresh failed.",
     );
     expect(retryIn(region)).not.toBeNull();

@@ -47,10 +47,10 @@ import {
   field,
   heading,
   line,
-  notice,
   passwordField,
   accountId,
 } from "./dom.js";
+import { notice } from "../../feedback/notice/notice.js";
 import {
   adminLinkForm,
   confirmFirst,

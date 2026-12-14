@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A notice's foot is one line, and a loading region's sentence is in `[data-part="body"]`
+
+- **Before and now.** A `<small>` in a `.cp-notice` drew two ways: after reasons, and as a loading region's remedy, a 13px line in the tone's ink; anywhere else, such as a banner's "Last seen" line, the browser's smaller size inline in the words' ink. Now a `<small>` that is the notice's own child or its body's child is its foot, always one block line at `--cp-text-xs` in the tone's 11th step. A loading region's failure notice holds its sentence and remedy in `[data-part="body"]`, as every notice the library writes, where it was `[data-part="text"]`; the header status's urgent banner without reasons puts its title and its foot in `[data-part="body"]`, the foot under the title.
+- **Why.** The line under a notice's words says what the person can do about it, and it was drawn at two sizes depending on which module wrote the notice.
+- **Search for.** `[data-part="text"]` or `data-part='text'` next to `data-cp-load-notice` or `.cp-notice` in app CSS, TypeScript, JavaScript and tests; a `<small>` an app puts inline among a notice's words.
+- **Write instead.** `[data-cp-load-notice] > [data-part="body"]`. A `<small>` in a notice only for its foot, last in its body.
+- **Left alone.** A `[data-part="text"]` rule or query on a loading region's notice matches nothing. An inline `<small>` in a notice's words moves onto its own line.
+- **Apps affected.** None known; no app outside ui writes a `.cp-notice`.
+- **Check.** The navigation page's header status banner without reasons shows its "Seen" line under its title, at the size of the banner with reasons beside it.
+- **Page templates.** None changed.
+
 ## Popovers sit on their implicit anchor, and the combobox is the one filtered list
 
 - **Before and now.** `installAnchors()` named each opener and its popover as a pair on every press, writing `anchor-name` and `position-anchor` inline, and `anchorTo`, `anchorOf`, `addAnchorName` and `removeAnchorName` named pairs by hand. Now a popover sits on its implicit anchor, the button whose `popovertarget` or `commandfor` opened it or the `source` passed to `showPopover({ source })`, and the four functions are gone. `installAnchors()` only gives focus back to the opener in Safari, and the library's own popovers do that without it. The tooltip writes no `--cp-tip-anchor`. The select panel and the palette run on the combobox: `enhanceCombobox` gains `filter` and `multiple`, marks the option the keys reach `data-cp-active`, and says its `empty` line to a screen reader as it shows. Library ids now all read `cp-<stem>-<n>`, one counter for the page: an account screen's `cp-account-<part>-<n>`, a panel heading's `cp-panel-heading-<n>` and an option's `cp-option-<n>` where it was `<listbox id>-opt-<n>`.

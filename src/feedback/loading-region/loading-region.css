@@ -41,14 +41,6 @@
   margin-block-end: var(--cp-space-3);
 }
 
-/* What the person can do about the failure, on its own line under it. */
-[data-cp-load-notice] > [data-part="text"] > small {
-  display: block;
-  margin-block-start: var(--cp-space-1);
-  color: var(--cp-tone-11);
-  font-size: var(--cp-text-xs);
-}
-
 /* Four runs end in 4.8 s, on the last run's end, where the line rests:
  * motion stops within 5 seconds (WCAG 2.2.2,
  * https://www.w3.org/TR/WCAG22/#pause-stop-hide), while aria-busy and the

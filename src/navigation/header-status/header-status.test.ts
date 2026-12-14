@@ -1957,9 +1957,9 @@ describe("the urgent banner", () => {
     );
     const [a, b] = banners(banner) as [HTMLElement, HTMLElement];
     expect(a.querySelector(":scope > .cp-icon")).not.toBeNull();
-    expect(a.querySelector(":scope > span > strong")?.textContent).toBe("Store full");
+    expect(a.querySelector(':scope > [data-part="body"] > strong')?.textContent).toBe("Store full");
     expect(a.querySelector("ul")).toBeNull();
-    const foot = a.querySelector(":scope > span > small") as HTMLElement;
+    const foot = a.querySelector(':scope > [data-part="body"] > small') as HTMLElement;
     expect(foot.textContent.startsWith(`Seen ${ago(40, "minute")}`)).toBe(true);
     expect(foot.textContent).toMatch(/ Details and fix$/);
     expect(foot.querySelector("a")?.getAttribute("href")).toBe("/settings/access");

@@ -12,7 +12,8 @@ import { shownOnce } from "../../forms/secret/secret.js";
 import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/dialog.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { h } from "../../core/tree/tree.js";
-import { heading, notice, accountId } from "./dom.js";
+import { heading, accountId } from "./dom.js";
+import { notice } from "../../feedback/notice/notice.js";
 import { isHeld } from "./screen.js";
 import type { AccountWords } from "./words.js";
 

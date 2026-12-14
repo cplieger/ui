@@ -35,7 +35,8 @@ import type {
 } from "./client.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { h } from "../../core/tree/tree.js";
-import { accountForm, actionButton, heading, line, notice, passwordField } from "./dom.js";
+import { accountForm, actionButton, heading, line, passwordField } from "./dom.js";
+import { notice } from "../../feedback/notice/notice.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
 import { continueSignIn, stepOf } from "./pending.js";

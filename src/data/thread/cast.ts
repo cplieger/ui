@@ -10,6 +10,7 @@
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { instances, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
+import { notice } from "../../feedback/notice/notice.js";
 import { reportErrors, type ReportedError } from "../../forms/form/form.js";
 import { enhanceTextarea } from "../../forms/textarea/textarea.js";
 import { glyph } from "../../foundations/icons/glyph.js";
@@ -55,14 +56,9 @@ const deadline = (mine: PollBallot | undefined): number | undefined =>
   mine?.replaceBy === undefined ? undefined : new Date(mine.replaceBy).getTime();
 
 function danger(): HTMLDivElement {
-  const notice = document.createElement("div");
-  notice.className = "cp-notice";
-  notice.dataset["tone"] = "danger";
-  notice.hidden = true;
-  const body = document.createElement("div");
-  body.dataset["part"] = "body";
-  notice.append(glyph("circle-x"), body);
-  return notice;
+  const box = notice("danger", []);
+  box.hidden = true;
+  return box;
 }
 
 function castLine(form: HTMLFormElement, said: string): HTMLParagraphElement {

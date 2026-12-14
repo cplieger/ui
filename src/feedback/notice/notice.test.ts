@@ -35,7 +35,7 @@ describe("notice", () => {
     expect(getComputedStyle(plain).display).toBe("flex");
     expect(getComputedStyle(plain).paddingBlockStart).toBe("8px");
     expect(getComputedStyle(q(plain, "strong")).display).toBe("block");
-    expect(getComputedStyle(q(plain, "small")).color).toBe(getComputedStyle(plain).color);
+    expect(getComputedStyle(q(plain, "small")).color).toBe(resolved("var(--cp-warning-11)"));
     const box = getComputedStyle(reasons);
     expect([box.display, box.paddingBlockStart, box.paddingInlineStart]).toEqual([
       "grid",
@@ -148,25 +148,25 @@ describe("a notice with reasons", () => {
     },
   );
 
-  it("follows its list as its foot moves before it and the list is removed", () => {
+  it("follows its list as its foot moves before it and the list is removed, its foot one look", () => {
     const el = notice(HEAD + LIST + FOOT);
     const foot = (): string => getComputedStyle(q(el, "small")).fontSize;
     el.prepend(q(el, "small"));
     expect(foot()).toBe("13px");
     expect(getComputedStyle(q(el, "strong")).display).toBe("flex");
     q(el, "ul").remove();
-    expect(getComputedStyle(q(el, "small")).color).toBe(getComputedStyle(el).color);
+    expect(foot()).toBe("13px");
+    expect(getComputedStyle(q(el, "small")).color).toBe(resolved("var(--cp-warning-11)"));
     expect(getComputedStyle(q(el, "strong")).display).toBe("block");
   });
 
-  it("leaves a notice with no list its words' own look, and an app's icon colour", () => {
+  it("leaves a notice with no list its head's own look and an app's icon colour", () => {
     const el = notice(
       '<style>.app-icon { color: orange; }</style><strong><span class="cp-icon app-icon"></span>Restart</strong><span class="cp-icon"></span>' +
         FOOT,
     );
     expect(getComputedStyle(q(el, "strong")).display).toBe("block");
     expect(getComputedStyle(q(el, ".app-icon")).color).toBe(resolved("orange"));
-    expect(getComputedStyle(q(el, "small")).color).toBe(getComputedStyle(el).color);
   });
 
   it("inks a head icon of its own tone in that tone", () => {
@@ -175,4 +175,43 @@ describe("a notice with reasons", () => {
     );
     expect(getComputedStyle(q(el, ".cp-icon")).color).toBe(resolved("var(--cp-danger-11)"));
   });
+});
+
+describe("a notice's foot", () => {
+  const GLYPH = '<span class="cp-icon" data-cp-icon="circle-x"></span>';
+  const BODY = '<div data-part="body">The content did not load.<small>Sign in again.</small></div>';
+  const BANNER_BODY =
+    '<div data-part="body"><strong>Store full</strong><small>Seen today. <a href="#a">Details and fix</a></small></div>';
+  const STACKED = `<strong>${GLYPH}Store full</strong><ul><li>No room left.</li></ul><small>Seen today.</small>`;
+
+  it.each([
+    ["light", "a notice's body", "", GLYPH + BODY],
+    ["light", "a banner's body", ' data-variant="banner"', GLYPH + BANNER_BODY],
+    ["light", "a notice with reasons", "", STACKED],
+    ["dark", "a notice's body", "", GLYPH + BODY],
+    ["dark", "a banner's body", ' data-variant="banner"', GLYPH + BANNER_BODY],
+    ["dark", "a banner with reasons", ' data-variant="banner"', STACKED],
+  ] as const)(
+    "draws the foot of %s %s as one line, the tone's ink at the extra-small size",
+    (theme, _, variant, inner) => {
+      const el = q(
+        build(`<div class="cp-notice" data-tone="danger"${variant}>${inner}</div>`, theme),
+        ".cp-notice",
+      );
+      const foot = q(el, "small");
+      const cs = getComputedStyle(foot);
+      expect([cs.display, cs.fontSize, cs.color]).toEqual([
+        "block",
+        "13px",
+        resolved("var(--cp-danger-11)"),
+      ]);
+      const above = foot.previousSibling;
+      if (foot.parentElement?.dataset["part"] === "body" && above !== null) {
+        const range = document.createRange();
+        range.selectNode(above);
+        const gap = foot.getBoundingClientRect().top - range.getBoundingClientRect().bottom;
+        expect(gap).toBeGreaterThanOrEqual(4);
+      }
+    },
+  );
 });

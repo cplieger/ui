@@ -11,7 +11,8 @@ import { clearError, reportErrors, type FieldError } from "../../forms/form/form
 import { h } from "../../core/tree/tree.js";
 import { codeOf, generic, oidcOffWords, reasonOf, usernameWords, type Said } from "./answer.js";
 import type { MeView, PendingLinkView, Refusal, Result, SignInClient, SignedIn } from "./client.js";
-import { accountForm, actionButton, field, heading, line, notice } from "./dom.js";
+import { accountForm, actionButton, field, heading, line } from "./dom.js";
+import { notice } from "../../feedback/notice/notice.js";
 import type { AccountAction } from "./run.js";
 import { cycle, read, readState, type Slot } from "./screen.js";
 import { send as dispatch, sendable, watched } from "./send.js";
