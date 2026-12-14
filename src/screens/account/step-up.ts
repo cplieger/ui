@@ -2,7 +2,7 @@
  * step-up.ts — "Confirm it is you": runs a write that needs a recent
  * sign-in through `@cplieger/access`'s `withStepUp`, asking in one
  * `.cp-dialog` with the methods the account holds, as
- * docs/design-account.md "Step-up" lists them.
+ * docs/guide/screens.md "Step-up" lists them.
  * @module
  */
 

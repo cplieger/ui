@@ -1,7 +1,7 @@
 /**
  * register.ts — the registration screen: a person creates their own
  * account, by password or passkey, while access's registration mode takes
- * new accounts, with each answer's words as docs/design-account.md "First
+ * new accounts, with each answer's words as docs/guide/screens.md "First
  * run and invites" lists them.
  * @module
  */

@@ -1,7 +1,7 @@
 /**
  * actions.ts — a table row's actions cell on Account and security: its one
  * action as a small button, or a quiet ⋯ button opening a menu of them, as
- * docs/design-patterns.md "Row actions" holds a row to one worded action.
+ * docs/guide/lists.md "Tables" holds a row to one worded action.
  * @module
  */
 

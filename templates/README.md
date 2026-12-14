@@ -43,7 +43,7 @@ Scripts: the app page's, and [list-detail](../docs/layout/list-detail.md), which
 
 ## Settings: `settings.html`
 
-The app page with no rail, whose main holds the heading and `.cp-settings`, as [Settings](../docs/design-settings.md) describes.
+The app page with no rail, whose main holds the heading and `.cp-settings`, as [Settings](../docs/guide/layouts.md#settings) describes.
 
 | Slot | What it holds |
 | --- | --- |

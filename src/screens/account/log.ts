@@ -2,7 +2,7 @@
  * log.ts — the security log: one `.cp-table` of what succeeded and what
  * changed, filtered by kind and person, newest or oldest first, paged by
  * the entries' `seq` with Newer and Older, the view held in the address,
- * as docs/design-account.md "Security log" says. Account and security
+ * as docs/guide/screens.md "Security log" says. Account and security
  * shows it for the viewer; an admin's screen mounts it for everyone.
  * @module
  */

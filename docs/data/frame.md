@@ -2,7 +2,7 @@
 
 `@cplieger/ui/frame`
 
-The types of the chart data frames a Go service builds with [`github.com/cplieger/go/chartdata/v2`](https://github.com/cplieger/go/blob/chartdata/v2.0.0-dev.1/chartdata/docs/frames.md) and sends as JSON. A frame holds the data one chart draws and nothing about how it looks: the page picks the mark, the words and the colours. The subpath holds those types, `applyEvent`, which applies an event the service sends to a frame already drawn, and `readCount`, `readRead` and `describeRead` for a read beside a figure ([Read state](#read-state)). The module is `github.com/cplieger/go/chartdata/v2`.
+The types of the chart data frames a Go service builds with [`github.com/cplieger/go/chartdata/v2`](https://github.com/cplieger/go/blob/chartdata/v2.0.0-dev.1/chartdata/docs/frames.md) and sends as JSON. A frame holds the data one chart draws and nothing about how it looks: the page picks the mark, the words and the colours. The subpath holds those types, `applyEvent`, which applies an event the service sends to a frame already drawn, and `readCount`, `readRead` and `describeRead` for a read beside a figure ([Read state](#read-state)). The module is `github.com/cplieger/go/chartdata/v2`. The [charts guide](../guide/charts.md) says when to use it.
 
 ```ts
 import type { BinsFrame } from "@cplieger/ui/frame";

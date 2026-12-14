@@ -102,8 +102,9 @@ Every page below ships in the package, without its images, under `docs/` on npm 
 - The [principles](docs/principles.md) are the decisions every part follows.
 - [Accessibility](docs/accessibility.md) is the bar every part is built and reviewed against: each WCAG 2.2, WCAG 3 draft and ARIA ruling, how ui meets it and how it is tested.
 - The [design language](docs/design.md) covers type, layout, touch, shape and motion, and [colour](docs/design-colour.md) the seeds, steps, tones, harmony colours and series colours.
-- [Components](docs/design-components.md) lists every class the stylesheet ships.
-- [Design patterns](docs/design-patterns.md) covers loading, forms, tables, lists, tabs, dialogs, notifications, the header status, messages, first run, navigation and words, with [settings](docs/design-settings.md) and [account screens](docs/design-account.md) on their own pages.
+- The [inventory](docs/guide/inventory.md) lists every element and class by group, with each group's pages and guide.
+- The guides say which element does which job: [lists and tables](docs/guide/lists.md), [layouts and settings](docs/guide/layouts.md), [charts](docs/guide/charts.md), [text](docs/guide/text.md) and the [account screens](docs/guide/screens.md).
+- [Design patterns](docs/design-patterns.md) covers loading, forms, tabs, dialogs, notifications, the header status and navigation, and [settings controls](docs/design-settings.md) which control a setting takes.
 - The [app conventions](docs/app-conventions.md) name the screen paths, settings categories, theme key, words and jobs screen every app shares.
 - The [page templates](templates/README.md) are whole screens to copy: the app page, list and detail, settings, not found, and the gate pages, one of them for a message with no script.
 - [Upgrading](docs/migrating.md) lists the changes a newer dev tag asks of an app, and maps each subpath earlier releases carried to its replacement.

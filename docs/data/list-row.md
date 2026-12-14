@@ -2,7 +2,7 @@
 
 `@cplieger/ui/list-row`
 
-The list: one element for every set of items a person scans, picks or opens, such as conversations, problems, jobs, the day's history, uploaded files, a rail's filters, a settings page's categories and a library's posters. A `.cp-list` holds `li` items, each holding one `.cp-list-row`. The list's attributes set what every row in it looks like, and each row fills the same slots: a lead, a body, an end and a part under them. Messages are a list of cards whose sentences wrap, each body the markdown renderer's `.cp-prose` ([design patterns](../design-patterns.md#messages)), and values compared down columns are a [table](table.md).
+The list: one element for every set of items a person scans, picks or opens, such as conversations, problems, jobs, the day's history, uploaded files, a rail's filters, a settings page's categories and a library's posters. A `.cp-list` holds `li` items, each holding one `.cp-list-row`. The list's attributes set what every row in it looks like, and each row fills the same slots: a lead, a body, an end and a part under them. Messages are a list of cards whose sentences wrap, each body the markdown renderer's `.cp-prose`. The [lists guide](../guide/lists.md) says when a set is a list, a table or a conversation.
 
 ```html
 <h3 class="cp-list-heading">Today</h3>

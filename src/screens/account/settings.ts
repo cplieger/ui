@@ -1,7 +1,7 @@
 /**
  * settings.ts — the access settings: how single sign-on sits beside local
  * sign-in, each choice checked with the server for any admin and applied
- * by an owner, as docs/design-account.md "Admin" describes. The app's own
+ * by an owner, as docs/guide/screens.md "Admin" describes. The app's own
  * second-factor settings take their words from `AccountWords`.
  * @module
  */

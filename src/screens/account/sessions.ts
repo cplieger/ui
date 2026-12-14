@@ -2,7 +2,7 @@
  * sessions.ts — Account and security's Sessions: a `.cp-table` of the
  * person's signed-in devices, this one first, each with Rename… and Sign
  * out, and "Sign out everywhere else…" naming the count, as
- * docs/design-account.md "Account and security" says.
+ * docs/guide/screens.md "Account and security" says.
  * @module
  */
 

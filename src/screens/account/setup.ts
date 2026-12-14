@@ -1,7 +1,7 @@
 /**
  * setup.ts — the first-run screen: the setup token, the first account by
  * password, and the passkey offer after it, with each answer's words as
- * docs/design-account.md "First run and invites" lists them.
+ * docs/guide/screens.md "First run and invites" lists them.
  * @module
  */
 

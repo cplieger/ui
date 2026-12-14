@@ -1,7 +1,7 @@
 /**
  * invite.ts — the invite screen: a new account from an invite link, by
  * password or, when the client has the call, by single sign-on, with each
- * answer's words as docs/design-account.md "First run and invites" lists
+ * answer's words as docs/guide/screens.md "First run and invites" lists
  * them.
  * @module
  */

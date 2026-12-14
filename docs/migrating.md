@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The design pages are an inventory and guides in `docs/guide/`
+
+- **Before and now.** `docs/design-components.md` is `docs/guide/inventory.md`, which lists every element by group with its pages and guide. `docs/design-account.md` is `docs/guide/screens.md`. `docs/design-patterns.md` "Lists", "Tables" and "Messages" are `docs/guide/lists.md`; "First run" and `docs/design-settings.md` "The page", "Saving", "Appearance" and "Words" are `docs/guide/layouts.md`, which also says which region of a screen holds what; "Language and direction" and "Words on screen" are `docs/guide/text.md`; "Not yet decided" is the inventory's last section. `docs/data/chart.md` "Choosing a chart" and the picks of `docs/design-patterns.md` "Charts" are `docs/guide/charts.md`, and the charts' drawing rules (zero baselines, five series to a stack, the duration ladder, a shared x) are `chart.md`'s "Drawing rules", "The duration ladder" and "Charts together". `docs/design-settings.md` keeps its controls, and `docs/design-patterns.md` its other sections.
+- **Why.** One inventory names every element, and one guide per group says which element does which job, so an element's page holds only its reference.
+- **Search for.** `design-components.md`, `design-account.md`, `design-patterns.md#tables`, `#lists`, `#messages`, `#charts`, `#first-run`, `#language-and-direction`, `#words-on-screen`, `design-settings.md` and `chart.md#choosing-a-chart` in an app's design docs, comments and links.
+- **Write instead.** The page named above, under `node_modules/@cplieger/ui/docs/guide/`.
+- **Left alone.** A link to a moved page or section opens nothing or the page's top.
+- **Apps affected.** None known; one comment in a grelot web UI test names `design-components.md` ".cp-figure", which is now the inventory's "Charts and figures".
+- **Check.** None on screen: no markup or style changed.
+- **Page templates.** None changed; `templates/README.md` links the new pages.
+
 ## A notice's foot is one line, and a loading region's sentence is in `[data-part="body"]`
 
 - **Before and now.** A `<small>` in a `.cp-notice` drew two ways: after reasons, and as a loading region's remedy, a 13px line in the tone's ink; anywhere else, such as a banner's "Last seen" line, the browser's smaller size inline in the words' ink. Now a `<small>` that is the notice's own child or its body's child is its foot, always one block line at `--cp-text-xs` in the tone's 11th step. A loading region's failure notice holds its sentence and remedy in `[data-part="body"]`, as every notice the library writes, where it was `[data-part="text"]`; the header status's urgent banner without reasons puts its title and its foot in `[data-part="body"]`, the foot under the title.

@@ -2,7 +2,7 @@
 
 `@cplieger/ui/active-filters`
 
-The filters in force over a table or a list, as a row of chips that each end their filter, with Clear filters after them and the result count nearby. [Design patterns](../design-patterns.md) "Tables" says where the row sits, and [Components](../design-components.md) lists its classes.
+The filters in force over a table or a list, as a row of chips that each end their filter, with Clear filters after them and the result count nearby. The [lists guide](../guide/lists.md#tables) says where the row sits, and the [inventory](../guide/inventory.md#lists-and-tables) lists its classes.
 
 ## Markup
 

@@ -2,7 +2,7 @@
 
 `@cplieger/ui/highlight`
 
-Source text coloured by language. The tokenizer, language resolution and detection take no DOM and run in a worker. `highlightInto` writes the tokens into an element as text nodes inside spans, so no text in the source can become an element. [markdown](markdown.md) calls it for each code block, and a file view or a diff can call it alone.
+Source text coloured by language. The tokenizer, language resolution and detection take no DOM and run in a worker. `highlightInto` writes the tokens into an element as text nodes inside spans, so no text in the source can become an element. [markdown](markdown.md) calls it for each code block, and a file view or a diff can call it alone. The [text guide](../guide/text.md) says when to use it.
 
 ```html
 <pre><code id="file"></code></pre>

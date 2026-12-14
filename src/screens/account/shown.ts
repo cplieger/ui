@@ -1,6 +1,6 @@
 /**
  * shown.ts — a secret shown once in its own `.cp-dialog`, as
- * docs/design-account.md "Secrets shown once" says: the warning, the
+ * docs/guide/screens.md "Secrets shown once" says: the warning, the
  * secret in a `.cp-code` with Copy, and held open until it is copied or,
  * with `saved`, until the person says they saved it.
  * @module

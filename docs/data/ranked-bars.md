@@ -2,7 +2,7 @@
 
 `@cplieger/ui/ranked-bars`
 
-A bar beside each number in a table column, sized against the column's largest. It suits a table ranked by count, such as who posts and reads, or which threads are busiest. The numbers stay exact and the names stay whole, and the bars show the ranking at a glance.
+A bar beside each number in a table column, sized against the column's largest. It suits a table ranked by count, such as who posts and reads, or which threads are busiest. The numbers stay exact and the names stay whole, and the bars show the ranking at a glance. The [charts guide](../guide/charts.md) says when to use it.
 
 ```html
 <h2 id="posters-h">Who posts and reads</h2>

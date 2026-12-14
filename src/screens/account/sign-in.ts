@@ -1,7 +1,7 @@
 /**
  * sign-in.ts — the sign-in screen: password, passkey and single sign-on, in
  * the gate page's panel, with each answer's words as
- * docs/design-account.md "Sign-in" lists them, the states the single
+ * docs/guide/screens.md "Sign-in" lists them, the states the single
  * sign-on mode gives it, and the steps after a password that needs more
  * (`pending.ts`).
  * @module

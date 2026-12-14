@@ -1,6 +1,6 @@
 # Design language
 
-This page covers the foundations of the design language that `@cplieger/ui/css/system` implements, for type, layout, touch, shape and motion. [Colour](design-colour.md) covers its colours and [Components](design-components.md) its classes. [Design patterns](design-patterns.md) covers loading, forms, tables, lists, tabs, dialogs, notifications, messages, first run, navigation and language, [Settings](design-settings.md) the settings page, and [Account and sign-in](design-account.md) the screens around accounts. Read this page and the patterns before you build a screen with the stylesheet. [Principles](principles.md) covers how the parts are built, and [Accessibility](accessibility.md) the bar every part is built and reviewed against.
+This page covers the foundations of the design language that `@cplieger/ui/css/system` implements, for type, layout, touch, shape and motion. [Colour](design-colour.md) covers its colours and the [inventory](guide/inventory.md) its elements and classes. The [guides](guide/inventory.md) say which element does which job, and [Design patterns](design-patterns.md) covers loading, forms, tabs, dialogs, notifications and navigation. Read this page, the guides and the patterns before you build a screen with the stylesheet. [Principles](principles.md) covers how the parts are built, and [Accessibility](accessibility.md) the bar every part is built and reviewed against.
 
 [App conventions](app-conventions.md) names the screen paths, settings categories, theme key, words and jobs screen every app shares.
 
@@ -103,7 +103,7 @@ Four gaps have no fill and are recorded so nobody adds one blind:
 - The fonts cover Latin scripts. Other scripts, such as a Japanese title, use the system's fonts.
 - Mono is for machine text only. Labels, numbers and headings stay in the text face.
 - The scale steps by about 1.2: 13, 14, 16, 19, 23, 28 and 34px, from `--cp-text-xs` to `--cp-text-3xl`. Interface text is 14px and metadata 13px, and no sans text is smaller. Machine text in `.cp-mono` is set at 0.92em of the text around it, because its letters run about 30% wider than the sans at the same x-height.
-- Headings are `h1` 23px, `h2` 19px, `h3` 16px and `h4` 14px, at one weight (700) and one colour, balanced over their lines. A setup step's `h1`, under its steps on a gate page, is 19px. The 28px step is a [figure's](design-components.md) number, and the 34px step is for an app's own larger figures.
+- Headings are `h1` 23px, `h2` 19px, `h3` 16px and `h4` 14px, at one weight (700) and one colour, balanced over their lines. A setup step's `h1`, under its steps on a gate page, is 19px. The 28px step is a [figure's](guide/inventory.md#charts-and-figures) number, and the 34px step is for an app's own larger figures.
 - Prose lines stop at 68 characters.
 - Numbers that line up in a column use tabular figures: `data-col="num"` in a table, `.cp-badge`, `<time>`, `<data>` and `<output>`.
 - Labels, table heads and captions are sentence case at normal letter spacing, never tracked capitals.
@@ -185,7 +185,7 @@ Motion shows what changed.
 
 ## Components
 
-[Components](design-components.md) lists every class the stylesheet ships and what it is for.
+The [inventory](guide/inventory.md) lists every element and class the library ships, by group, and what each is for.
 
 ## Icons
 
@@ -193,7 +193,7 @@ Icons come from `@cplieger/ui/icons`, which holds Lucide's drawings plus a few o
 
 ## Reference screens
 
-The pages in `docs/system/` render the screens on these pages, on [Settings](design-settings.md) and on [Account and sign-in](design-account.md) from the shipped stylesheet, with no script. After a change to the stylesheet, the pages, the fonts or the icons, run `npm run system:screens` to capture them again into `docs/images/`, and a test fails until you do.
+The pages in `docs/system/` render the screens on these pages, on the [settings page](guide/layouts.md#settings) and on the [account screens](guide/screens.md) from the shipped stylesheet, with no script. After a change to the stylesheet, the pages, the fonts or the icons, run `npm run system:screens` to capture them again into `docs/images/`, and a test fails until you do.
 
 ![A subtitle item page in the light theme: a terracotta header, breadcrumbs, tabs, a neutral notice and a table of episodes with subtitle states and skeleton rows](images/system-item-light.png)
 

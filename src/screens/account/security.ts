@@ -2,7 +2,7 @@
  * security.ts — Account and security, the signed-in person's own screen:
  * the session line, then a section each for the profile, the sign-in
  * methods, the sessions, the API keys and the security log, each heading at
- * the host's level, as docs/design-account.md
+ * the host's level, as docs/guide/screens.md
  * "Account and security" lays it out.
  * @module
  */

@@ -245,7 +245,7 @@ describe("the page templates", () => {
     },
   );
 
-  // docs/design-components.md: the account button opens a .cp-menu.
+  // docs/guide/inventory.md: the account button opens a .cp-menu.
   it.each(APP_PAGES)("%s opens the account menu from the account button", async (name) => {
     const doc = await load(name, 1600);
     const button = doc.querySelector<HTMLButtonElement>(".cp-header > .cp-toolbar > .cp-account");

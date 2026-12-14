@@ -1,6 +1,6 @@
 # App frame
 
-The frame of a screen: `.cp-app` lays out a header, an optional rail, the work area and a status line. It needs no script. [design.md](../design.md#space-and-layout) gives what each region holds and the width tiers.
+The frame of a screen: `.cp-app` lays out a header, an optional rail, the work area and a status line. It needs no script. [design.md](../design.md#space-and-layout) gives what each region holds and the width tiers. The [layouts guide](../guide/layouts.md) says when to use it.
 
 ## Markup
 
@@ -37,7 +37,7 @@ A page whose viewport meta carries `viewport-fit=cover`, as webbundle writes it,
 
 The insets are physical sides: `--cp-safe-left` is the left edge in a right-to-left page too. Each is `0px` on a browser with no inset, so the frame draws there as it would without them.
 
-- A region whose padding is a gutter takes the larger of the gutter and the inset, with `max()`: the header, main, the status line, the rail on the side it meets the window and at its foot, and a [gate](../design-account.md#the-gate-page) page on both sides and at its foot. Its background still runs to the window's edge, under the notch.
+- A region whose padding is a gutter takes the larger of the gutter and the inset, with `max()`: the header, main, the status line, the rail on the side it meets the window and at its foot, and a [gate](../guide/screens.md#the-gate-page) page on both sides and at its foot. Its background still runs to the window's edge, under the notch.
 - An element fixed at a distance from an edge adds the inset to that distance: the skip link, the toast stack and the bottom bar.
 - A modal sheet pads the side and the foot it meets; under 40rem every modal dialog pads both sides and its foot.
 - The status line's foot clears `--cp-safe-bottom`, except over the bottom bar, whose height already holds it.

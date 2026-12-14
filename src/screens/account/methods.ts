@@ -1,7 +1,7 @@
 /**
  * methods.ts — Account and security's sign-in methods: a `.cp-table` of
  * each method the person holds or may add, its state and its actions,
- * then the passkeys, as docs/design-account.md "Account and security"
+ * then the passkeys, as docs/guide/screens.md "Account and security"
  * says which shows when.
  * @module
  */
