@@ -2977,13 +2977,20 @@ describe("a series' slot", () => {
     ).toThrow(
       new RangeError("renderChart: mark.keys[2].slot 2 is mark.keys[0]'s; each slot names one key"),
     );
-    // A tree's one level takes the mark's slot, so its parts may list any number.
+    // A tree's one level may list any number of parts, sharing slots.
     const parts = index(12).map((k) => ({ key: `p${String(k)}`, value: 1 }));
     const tenParts = {
       data: tree({ parts }),
       mark: { mark: "tree", keys: parts.map((p) => ({ key: p.key })) },
     };
     expect(build(tenParts).empty).toBe(false);
+    // A treemap's groups are checked even while its frame holds none.
+    const tenGroups = index(10).map((g) => ({ key: `G${String(g)}` }));
+    expect(() =>
+      build({ data: tree({ groups: [] }), mark: { mark: "tree", keys: tenGroups } }),
+    ).toThrow(
+      new RangeError("renderChart: mark.keys must list at most nine keys, one per series colour"),
+    );
   });
 
   it("draws a series in the overflow slot, never throwing, when the nine are held", () => {
@@ -3036,8 +3043,16 @@ describe("a series' slot", () => {
     expect(
       faceted(
         twelve.map((key) => panel([key])),
-        [{ key: "s3", slot: 4 }],
+        twelve.map((key) => (key === "s3" ? { key, slot: 4 } : { key })),
       ),
     ).toEqual(twelve.map((key) => [key === "s3" ? 4 : 1]));
+    // Per-series panels each draw alone, so they may share one slot.
+    const brand = ["a", "b", "c"];
+    expect(
+      faceted(
+        brand.map((key) => panel([key])),
+        brand.map((key) => ({ key, slot: 3 })),
+      ),
+    ).toEqual([[3], [3], [3]]);
   });
 });

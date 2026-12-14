@@ -408,16 +408,15 @@ function readMark(v: unknown, d: Door): MarkCopy {
     }
     checkSlot(k["below"], `${at}.below`);
   }
-  if (kind !== "dot" && kind !== "tree") {
-    checkDeclared(keys);
-  }
   checkUnit(m["unit"], "mark");
   checkFormat(m["format"], "mark");
   return { kind, m, keys };
 }
 
 // The series rule gives nine slots, so a list it cannot fit is refused
-// whatever the frame holds; a refresh then never throws for a slot.
+// whatever the frame holds, except a treemap's, checked once its frame holds
+// groups, and per-series facet panels', which each draw alone; a refresh
+// then never throws for a slot.
 function checkDeclared(keys: ReadonlyMap<string, Rec>): void {
   if (keys.size > 9) {
     fail("mark.keys must list at most nine keys, one per series colour", RangeError);
@@ -444,11 +443,11 @@ const nameFor = (c: MarkCopy, key: string): string => {
   return typeof name === "string" ? name : key;
 };
 
-// The page's name and slot for each of `keys`, a frame's series in its order
-// at field `at`. A slot an entry names is its key's. The entries without one
-// take the lowest slots left in their order, whether or not the frame holds
-// their key, so a key keeps its colour as the others come and go; then a key
-// no entry lists takes the lowest slot no entry and no earlier key holds. A
+// The page's name and slot for each of `keys`, a frame's series in its order.
+// A slot an entry names is its key's. The entries without one take the
+// lowest slots left in their order, whether or not the frame holds their
+// key, so a key keeps its colour as the others come and go; then a key no
+// entry lists takes the lowest slot no entry and no earlier key holds. A
 // per-series facet panel's series takes its entry's slot or 1. A key left
 // no slot draws in "overflow", which the summary and the legend name.
 function seriesWords(c: MarkCopy, keys: readonly string[], alone: boolean): Rec[] {
@@ -800,6 +799,9 @@ const shareFormat = (m: Rec, unit: string): Rec =>
 // `alone` marks a per-series facet panel.
 function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: boolean): Rec {
   const { kind, m } = c;
+  if (!alone && kind !== "dot" && kind !== "tree") {
+    checkDeclared(c.keys);
+  }
   const seriesOf = (list: readonly { key: string }[]) =>
     seriesWords(
       c,
@@ -1033,7 +1035,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: bool
         fail("mark.slot has no place beside groups, which take a slot each");
       }
       const value = (v: number | null | undefined) => v ?? null;
-      if (groups) {
+      if (t.groups !== undefined) {
         checkDeclared(c.keys);
       }
       const tied = seriesOf(groups ? (t.groups ?? []) : []);
