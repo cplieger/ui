@@ -50,7 +50,7 @@ function stretchOf(e: Event): Element | null {
  *  under the action's box, found by place, else the action's own tip. */
 function pointed(stretch: Element, e: PointerEvent): HTMLElement | null {
   const row = stretch.closest("[data-cp-row-action]");
-  const part = document
+  const part = stretch.ownerDocument
     .elementsFromPoint(e.clientX, e.clientY)
     .find((el) => !stretch.contains(el))
     ?.closest<HTMLElement>(TIP);
@@ -147,18 +147,19 @@ function trees(el: HTMLElement): Set<Node> {
   return new Set(Array.from(lineage(el), (n) => n.getRootNode()));
 }
 
-/** How long a mouse rests before a tip or a hover panel opens: the
- *  installed delay while the tips are installed. */
-let restDelay = 500;
+/** How long a mouse rests before a tip or a hover panel opens, for each
+ *  document whose tips are installed. */
+const restDelays = new WeakMap<Document, number>();
 // The page's one rest timer, so a mouse rests on one control at a time.
 let restingOn: Element | null = null;
 let restTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * @internal Calls `rested` once a mouse has rested on `el` for the tips'
- * delay, the one installTooltips was given, else 500ms, unless endRest or
- * a rest on another control, a tipped one included, ends it first. A rest
- * already waiting on `el` keeps its start. The caller hears the mouse.
+ * delay, the one installTooltips was given for `el`'s document, else 500ms,
+ * unless endRest or a rest on another control, a tipped one included, ends
+ * it first. A rest already waiting on `el` keeps its start. The caller hears
+ * the mouse.
  */
 export function restOn(el: Element, rested: () => void): void {
   if (el === restingOn) {
@@ -166,10 +167,13 @@ export function restOn(el: Element, rested: () => void): void {
   }
   clearTimeout(restTimer);
   restingOn = el;
-  restTimer = setTimeout(() => {
-    restingOn = null;
-    rested();
-  }, restDelay);
+  restTimer = setTimeout(
+    () => {
+      restingOn = null;
+      rested();
+    },
+    restDelays.get(el.ownerDocument) ?? 500,
+  );
 }
 
 /** @internal Ends the rest waiting on `el`, or on any control without one. */
@@ -202,18 +206,18 @@ export function graceMs(doc: Document): number {
  *  (anchorTip). */
 type Opened = "mouse" | "keys" | "press" | "caller";
 
-let anchored: ((anchor: HTMLElement, words: string) => void) | undefined;
+const anchored = new WeakMap<Document, (anchor: HTMLElement, words: string) => void>();
 
-function listen(signal: AbortSignal, delay: number): void {
-  restDelay = delay;
-  const tip = document.createElement("div");
+function listen(doc: Document, signal: AbortSignal, delay: number): void {
+  restDelays.set(doc, delay);
+  const tip = doc.createElement("div");
   tip.className = "cp-tooltip";
   tip.id = "cp-tooltip";
   // Not a hint: a hint closes on any press outside it, the control's own
   // included, and a press keeps a keyboard tip and toggles a toggle's.
   tip.popover = "manual";
   tip.setAttribute("role", "tooltip");
-  document.body.append(tip);
+  doc.body.append(tip);
   holdPopup(tip, signal);
   let shownFor: HTMLElement | null = null;
   let opened: Opened = "mouse";
@@ -222,7 +226,7 @@ function listen(signal: AbortSignal, delay: number): void {
   let mouseAt: { readonly x: number; readonly y: number } | null = null;
   // An ID reference does not cross a shadow root, so a control in one is
   // described by a hidden copy of the tip's words in its own tree.
-  const copy = document.createElement("span");
+  const copy = doc.createElement("span");
   copy.id = tip.id;
   copy.hidden = true;
 
@@ -351,7 +355,7 @@ function listen(signal: AbortSignal, delay: number): void {
     // The tips outlive a page replacing its body's children, which takes
     // the tip with them; showPopover throws on a disconnected popover.
     if (!tip.isConnected) {
-      document.body.append(tip);
+      doc.body.append(tip);
     }
     tip.showPopover({ source: el });
   };
@@ -400,7 +404,7 @@ function listen(signal: AbortSignal, delay: number): void {
         } else {
           close();
         }
-      }, graceMs(document));
+      }, graceMs(doc));
     }
   };
   const gone = (): void => {
@@ -408,7 +412,7 @@ function listen(signal: AbortSignal, delay: number): void {
       hide();
     }
   };
-  anchored = (anchor, words) => {
+  anchored.set(doc, (anchor, words) => {
     if (words === "") {
       if (shownFor === anchor) {
         hide();
@@ -420,7 +424,7 @@ function listen(signal: AbortSignal, delay: number): void {
     if (shownFor !== anchor || !tip.matches(":popover-open")) {
       show(anchor, "caller");
     }
-  };
+  });
 
   // Inside a stretched row action no boundary event tells its row's parts
   // apart, so the mouse's moves there aim at the part under it.
@@ -444,7 +448,7 @@ function listen(signal: AbortSignal, delay: number): void {
 
   const on = { capture: true, signal };
   const at = (e: Event): EventTarget | undefined => e.composedPath()[0];
-  document.addEventListener(
+  doc.addEventListener(
     "pointermove",
     (e) => {
       gone();
@@ -458,7 +462,7 @@ function listen(signal: AbortSignal, delay: number): void {
     },
     { ...on, passive: true },
   );
-  document.addEventListener(
+  doc.addEventListener(
     "pointerover",
     (e) => {
       gone();
@@ -495,7 +499,7 @@ function listen(signal: AbortSignal, delay: number): void {
       return;
     }
     const t = at(e);
-    mouseAt = t === document.documentElement ? null : { x: e.clientX, y: e.clientY };
+    mouseAt = t === doc.documentElement ? null : { x: e.clientX, y: e.clientY };
     if (t === restingOn) {
       unrest();
     }
@@ -506,7 +510,7 @@ function listen(signal: AbortSignal, delay: number): void {
       aim(null);
     }
   };
-  document.addEventListener("pointerleave", onLeave, on);
+  doc.addEventListener("pointerleave", onLeave, on);
   const heard = new WeakSet<ShadowRoot>();
   const hear = (el: HTMLElement): void => {
     for (let r = el.getRootNode(); isShadowRoot(r); r = r.host.getRootNode()) {
@@ -516,7 +520,7 @@ function listen(signal: AbortSignal, delay: number): void {
       }
     }
   };
-  document.addEventListener(
+  doc.addEventListener(
     "focusin",
     (e) => {
       gone();
@@ -537,7 +541,7 @@ function listen(signal: AbortSignal, delay: number): void {
     },
     on,
   );
-  document.addEventListener(
+  doc.addEventListener(
     "focusout",
     (e) => {
       gone();
@@ -549,7 +553,7 @@ function listen(signal: AbortSignal, delay: number): void {
     },
     on,
   );
-  document.addEventListener(
+  doc.addEventListener(
     "keydown",
     (e) => {
       gone();
@@ -582,7 +586,7 @@ function listen(signal: AbortSignal, delay: number): void {
       press.ok = false;
     }
   };
-  document.addEventListener(
+  doc.addEventListener(
     "pointerdown",
     (e) => {
       gone();
@@ -615,7 +619,7 @@ function listen(signal: AbortSignal, delay: number): void {
     },
     on,
   );
-  document.addEventListener(
+  doc.addEventListener(
     "pointerup",
     (e) => {
       gone();
@@ -639,7 +643,7 @@ function listen(signal: AbortSignal, delay: number): void {
     },
     on,
   );
-  document.addEventListener(
+  doc.addEventListener(
     "pointercancel",
     (e) => {
       contacts.delete(e.pointerId);
@@ -649,8 +653,8 @@ function listen(signal: AbortSignal, delay: number): void {
     },
     on,
   );
-  document.addEventListener("contextmenu", spoil, on);
-  document.addEventListener(
+  doc.addEventListener("contextmenu", spoil, on);
+  doc.addEventListener(
     "click",
     (e) => {
       gone();
@@ -705,8 +709,8 @@ function listen(signal: AbortSignal, delay: number): void {
     () => {
       hide();
       tip.remove();
-      anchored = undefined;
-      restDelay = 500;
+      anchored.delete(doc);
+      restDelays.delete(doc);
     },
     { once: true },
   );
@@ -717,15 +721,37 @@ function listen(signal: AbortSignal, delay: number): void {
  * a caller that draws its own pointing, as a chart's selection does. The
  * pointer passes through the tip. The caller says the words itself, so its
  * anchor is `aria-hidden`. The tip stays until this is called with empty
- * words, another tip shows, Escape, or a tap. Needs installTooltips().
+ * words, another tip shows, Escape, or a tap. Needs installTipsFor(anchor).
  */
 export function anchorTip(anchor: HTMLElement, words: string): void {
-  anchored?.(anchor, words);
+  anchored.get(anchor.ownerDocument)?.(anchor, words);
 }
 
-const page = shared<{ readonly delay?: number }>((signal, o) => {
-  listen(signal, o.delay ?? 500);
-});
+type Tips = ReturnType<typeof shared<{ readonly delay?: number }>>;
+const pages = new WeakMap<Document, Tips>();
+
+function tipsIn(doc: Document): Tips {
+  let page = pages.get(doc);
+  if (page === undefined) {
+    page = shared<{ readonly delay?: number }>((signal, o) => {
+      listen(doc, signal, o.delay ?? 500);
+    });
+    pages.set(doc, page);
+  }
+  return page;
+}
+
+/** @internal installTooltips for the document `node` is in, for an element
+ *  module whose element may be in a same-origin frame's document. A frame's
+ *  tips run without radio-focus, which serves this module's document. */
+export function installTipsFor(node: Node, options: TooltipOptions = {}): void {
+  const doc = node.ownerDocument ?? document;
+  if (doc === document) {
+    installTooltips(options);
+  } else {
+    tipsIn(doc).install(options);
+  }
+}
 
 /**
  * Starts the tips, once for the page however many parts of it call this.
@@ -735,5 +761,5 @@ const page = shared<{ readonly delay?: number }>((signal, o) => {
  */
 export function installTooltips(options: TooltipOptions = {}): void {
   installRadioFocus(options.signal === undefined ? {} : { signal: options.signal });
-  page.install(options);
+  tipsIn(document).install(options);
 }

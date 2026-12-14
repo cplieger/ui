@@ -8,7 +8,7 @@
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
 import { h } from "../../core/tree/tree.js";
-import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { installTipsFor } from "../../overlays/tooltip/tooltip.js";
 import { fillEntry, legendList } from "../legend/legend.js";
 import { tableView } from "../table/view.js";
 import { isElement, isHTML, isNode, isTag } from "../../core/realm/realm.js";
@@ -168,7 +168,7 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
   bar.setAttribute("aria-hidden", "true");
   const legend = legendList();
   view.before(bar, legend);
-  installTooltips(signal === undefined ? {} : { signal });
+  installTipsFor(table, signal === undefined ? {} : { signal });
   // What each chip took from the last draw, the only names a redraw removes:
   // the tip writes the chip's style (its anchor) and aria-describedby.
   const written = new WeakMap<Element, readonly string[]>();

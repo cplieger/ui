@@ -407,4 +407,17 @@ describe("enhanceShareBar in a second document", () => {
     enhanceShareBar(box, { signal: life.signal });
     expect(segments(box).map((s) => s.style.flexGrow)).toEqual(["402", "58", "9"]);
   });
+  it("shows a focused chip's tip in the frame's own tip", () => {
+    const { doc } = frame();
+    const made = share();
+    const wrap = copyInto(doc, made.box.parentElement as HTMLElement);
+    const box = wrap.querySelector(".cp-share") as HTMLElement;
+    enhanceShareBar(box, { signal: life.signal });
+    const best = chips(box)[0] as HTMLElement;
+    best.focus({ focusVisible: true });
+    const tip = doc.querySelector(".cp-tooltip");
+    expect(tip?.matches(":popover-open")).toBe(true);
+    expect(tip?.textContent).toBe(best.dataset["cpTip"]);
+    expect(document.querySelector(".cp-tooltip")).toBeNull();
+  });
 });

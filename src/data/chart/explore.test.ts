@@ -4,6 +4,7 @@ import { cdp, server, userEvent } from "vitest/browser";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { spoken } from "../../feedback/test-helpers/spoken.js";
 import { forgetMeasures } from "../scale/measure.js";
+import { frame as iframe, systemSheetIn } from "../../core/test-helpers/frame.js";
 
 import type { ChartFrame } from "./spec.js";
 import { renderChart, type Chart, type ChartSpec } from "./chart.js";
@@ -510,6 +511,36 @@ describe("a segment's tip", () => {
     expect(selection(b)).not.toBe(null);
     await new Promise((r) => setTimeout(r, 50));
     expect(tipText()).toBe("");
+  });
+
+  it("shows a mouse's segment in the tip of the chart's own document, a frame's", async () => {
+    const { doc, el } = iframe();
+    hosts.push(el);
+    Object.assign(el.style, { inlineSize: "640px", blockSize: "480px" });
+    await systemSheetIn(doc);
+    const box = doc.createElement("div");
+    box.style.inlineSize = "600px";
+    box.innerHTML = `<figure class="cp-chart" lang="en"><figcaption>Posts</figcaption></figure>`;
+    doc.body.append(box);
+    const figure = box.querySelector("figure") as HTMLElement;
+    const life = new AbortController();
+    lives.push(life);
+    const chart = renderChart(figure, segmented, { signal: life.signal, timeZone: "UTC" });
+    const b: Built = {
+      figure,
+      get plot() {
+        return figure.querySelector<HTMLElement>(':scope > [data-part="plot"]') as HTMLElement;
+      },
+      legend: figure.querySelector<HTMLElement>(':scope > [data-part="legend"]') as HTMLElement,
+      life,
+      chart,
+    };
+    point(b, "pointermove", bottom(b).x, bottom(b).y);
+    const own = () => doc.querySelector<HTMLElement>("#cp-tooltip");
+    await expect
+      .poll(() => (own()?.matches(":popover-open") === true ? own()?.textContent : ""))
+      .toBe(`${span(0, 15)}: Announce 12.`);
+    expect(tip()).toBeNull();
   });
 
   it("Up and Down show the segment they choose in the tip as they say it", async () => {

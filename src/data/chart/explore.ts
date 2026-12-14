@@ -6,7 +6,7 @@
  */
 
 import { announce } from "../../feedback/announce/announce.js";
-import { anchorTip, installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { anchorTip, installTipsFor } from "../../overlays/tooltip/tooltip.js";
 
 import { drawSelection, writeLegend } from "./draw.js";
 import type { Layout } from "./layout.js";
@@ -120,7 +120,7 @@ export function explore(
       return;
     }
     if (anchor === undefined) {
-      installTooltips({ signal });
+      installTipsFor(plot, { signal });
       anchor = document.createElement("span");
       anchor.dataset["part"] = "anchor";
       anchor.setAttribute("aria-hidden", "true");
