@@ -159,3 +159,45 @@ describe.each(["UTC", "America/New_York", "Europe/Paris", "Australia/Lord_Howe"]
     });
   },
 );
+
+// Each zone skipped `now`'s midnight, so its date starts at `now`; `turn` is
+// the next date's midnight, and `at` lies over 23.5 hours after it.
+describe.each([
+  // Lord Howe went from +10:00 to +10:30 at 00:00 on 1 March 1981.
+  [
+    "Australia/Lord_Howe",
+    352_216_800_000,
+    352_216_800_000 + 169_199_500,
+    Date.UTC(1981, 2, 1, 13, 30),
+  ],
+  // Kathmandu went from +05:30 to +05:45 at 00:00 on 1 January 1986.
+  [
+    "Asia/Kathmandu",
+    Date.UTC(1985, 11, 31, 18, 30),
+    Date.UTC(1986, 0, 2, 18),
+    Date.UTC(1986, 0, 1, 18, 15),
+  ],
+  // Santiago goes from -04:00 to -03:00 at 00:00 on 6 September 2026.
+  [
+    "America/Santiago",
+    Date.UTC(2026, 8, 6, 4),
+    Date.UTC(2026, 8, 8, 2, 45),
+    Date.UTC(2026, 8, 7, 3),
+  ],
+])("relative times from a skipped midnight in %s", (zone, now, at, turn) => {
+  const was = process.env["TZ"];
+  beforeAll(() => {
+    process.env["TZ"] = zone;
+  });
+  afterAll(() => {
+    process.env["TZ"] = was;
+  });
+  const long = (t: number): string => relative(at, { now: t, locale: "en", style: "long" });
+
+  it("counts a day ahead until the next date starts, then hours", () => {
+    expect(long(now)).toBe("in 1\u00A0day");
+    expect(relativeChange(at, now)).toBe(turn);
+    expect(long(turn - 1)).toBe("in 1\u00A0day");
+    expect(long(turn)).toMatch(/^in \d+\u00A0hours$/u);
+  });
+});
