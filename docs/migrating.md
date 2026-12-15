@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## `@cplieger/ui/keyed-list` needs `@cplieger/reactive`
+
+- **Before and now.** `@cplieger/ui/keyed-list` carried its own copy of the rule that keeps a reordered row's focus. Now it imports that rule from `@cplieger/reactive/dom`, and `@cplieger/reactive` 3.0.0-dev.6 or later is an optional peer of ui. npm does not install an optional peer, so an app that imports `@cplieger/ui/keyed-list` lists `@cplieger/reactive` in its own `dependencies`. No other subpath imports it. A keyed list inside a shadow root now also keeps its focused row in place on a reorder.
+- **Why.** reactive's keyed rendering and ui's keyed list keep focus through a reorder by the same rule, so one copy serves both, and a fix to it reaches both.
+- **Search for.** `@cplieger/ui/keyed-list` in TypeScript and JavaScript, in an app whose `package.json` lists no `@cplieger/reactive`.
+- **Write instead.** `npm install @cplieger/reactive@^3.0.0-dev.6`, beside ui.
+- **Left alone.** The app's build fails to resolve `@cplieger/reactive/dom`, naming the package.
+- **Apps affected.** None known: no local clone outside ui imports `@cplieger/ui/keyed-list`.
+- **Check.** The app builds, and `npm ls @cplieger/reactive` lists one copy.
+- **Page templates.** None.
+
 ## A series keeps its colour by its key, not its place in the frame
 
 - **Before and now.** A series, a pie's slice or a treemap's group without a `slot` in `mark.keys` took its place in the frame plus 1, so when a live frame gained or lost a series, every series after it changed colour. Now a `slot` an entry names is its key's alone, the entries without one take the lowest slots left in the list's order, whether or not the frame holds their key, and a key no entry lists takes the lowest slot no entry and no series before it holds. `mark.keys` with more than nine entries, or two entries naming one `slot`, is a `RangeError` at the spec check, whatever the frame holds, outside a dot mark and a treemap's one level, whose parts may share a slot and number more than nine; a treemap's list is checked whenever its frame holds `groups`. `facets` now takes a required `by`, `"series"` or `"category"`, and a panel that does not hold the declared form is a `TypeError` naming `facets.by`; the form is no longer read from the frames, so a live grid that drops to one panel keeps its colours. Under `by: "series"` each panel draws alone, so its entries may share a slot and number more than nine. A key that finds no slot left on a refresh draws in the overflow colour, `--cp-series-overflow` (the muted ink), with the overflow swatch in the legend and its name in the summary through the new `overflow(names)` word, where a tenth series without a slot was a `RangeError`. A panel under `facets.by: "series"` still takes its entry's `slot` or 1.
@@ -1898,7 +1909,7 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20
 | `@cplieger/ui/actions`, `@cplieger/ui/actions/testing` | `@cplieger/reactive/actions`, `@cplieger/reactive/actions/testing` |
 | `@cplieger/ui/css` | `@cplieger/ui/css/system`, which styles every component itself |
 
-The components here need no foundation. Each takes an `AbortSignal` for its lifetime, so an app on `@cplieger/reactive` passes its owner's `signal`.
+The components here need no foundation, except keyed-list, which imports `@cplieger/reactive/dom`. Each takes an `AbortSignal` for its lifetime, so an app on `@cplieger/reactive` passes its owner's `signal`.
 
 ### The widgets
 

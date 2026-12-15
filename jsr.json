@@ -85,7 +85,8 @@
     "./wordmark": "./src/navigation/wordmark/wordmark.ts"
   },
   "imports": {
-    "@cplieger/httpwire": "npm:@cplieger/httpwire@^1.0.0-dev.23"
+    "@cplieger/httpwire": "npm:@cplieger/httpwire@^1.0.0-dev.23",
+    "@cplieger/reactive": "npm:@cplieger/reactive@^3.0.0-dev.6"
   },
   "publish": {
     "include": [

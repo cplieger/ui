@@ -22,7 +22,11 @@ const run = promisify(execFile);
 const MENU_BUDGET = 3_419;
 
 // Modules a /menu import must never pull in: each is a screen's worth of code.
-const HEAVY = ["src/data/chart/", "src/screens/account/"];
+const HEAVY = ["@cplieger/ui/src/data/chart/", "@cplieger/ui/src/screens/account/"];
+
+// The subpaths that reach @cplieger/reactive, an optional peer an app installs
+// only for these, as the README says.
+const REACTIVE_SUBPATHS = ["@cplieger/ui/keyed-list"];
 
 // An app's compiler options. ui ships TypeScript source, so an app's own tsc
 // checks every ui file it imports under these.
@@ -56,6 +60,8 @@ const CHECK_MS = 120_000;
 
 interface Manifest {
   exports: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
 }
 
 async function docPages(): Promise<string[]> {
@@ -82,13 +88,13 @@ async function specifiers(exports: Manifest["exports"]): Promise<string[]> {
   return out;
 }
 
-/** The shortest import chain from `entry` to an input under one of `targets`, or none. */
+/** The shortest import chain from `entry` to an input under `node_modules/` and one of `targets`, or none. */
 function chainTo(meta: Metafile, entry: string, targets: readonly string[]): string[] | null {
   const back = new Map<string, string>([[entry, ""]]);
   const queue = [entry];
   for (let at = queue.shift(); at !== undefined; at = queue.shift()) {
     const path = at;
-    if (targets.some((t) => path.includes(`/@cplieger/ui/${t}`))) {
+    if (targets.some((t) => path.includes(`node_modules/${t}`))) {
       const chain = [path];
       for (let from = back.get(path); from; from = back.get(from)) {
         chain.unshift(from);
@@ -123,11 +129,12 @@ describe("the published package", () => {
   let manifest: Manifest = { exports: {} };
 
   // The tarball itself, listed by tar: npm's --json shape differs between npm
-  // majors. Then installed as an app installs it, with the optional peer its
-  // instant readers import, into a project outside the repo, so nothing
-  // resolves through ui's own tree. The peer is packed from ui's own install:
-  // npm ci caches tarballs, not the registry's metadata, so an offline install
-  // by version finds nothing on a fresh runner.
+  // majors. Then installed as an app installs it, with every first-party peer
+  // at the version ui tests against, into a project outside the repo, so
+  // nothing resolves through ui's own tree. Each peer is packed from ui's own
+  // install: npm ci caches tarballs, not the registry's metadata, so an offline
+  // install by version finds nothing on a fresh runner. eslint stays out, since
+  // only an app's eslint config loads it.
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "cp-ui-pack-"));
     await run("npm", ["pack", "--ignore-scripts", "--pack-destination", dir], { cwd: ROOT });
@@ -143,10 +150,18 @@ describe("the published package", () => {
 
     const peer = join(dir, "peer");
     await mkdir(peer);
-    await run("npm", ["pack", "--ignore-scripts", "--pack-destination", peer], {
-      cwd: join(ROOT, "node_modules", "@cplieger", "httpwire"),
-    });
-    const [peerTarball = ""] = (await readdir(peer)).filter((f) => f.endsWith(".tgz"));
+    const names = Object.keys(manifest.peerDependencies ?? {}).filter((name) =>
+      name.startsWith("@cplieger/"),
+    );
+    for (const name of names) {
+      if (manifest.devDependencies?.[name] === undefined) {
+        throw new Error(`peer ${name} has no devDependency to test against`);
+      }
+      await run("npm", ["pack", "--ignore-scripts", "--pack-destination", peer], {
+        cwd: join(ROOT, "node_modules", name),
+      });
+    }
+    const peers = (await readdir(peer)).filter((f) => f.endsWith(".tgz")).map((f) => join(peer, f));
 
     app = join(dir, "app");
     await mkdir(app);
@@ -163,7 +178,7 @@ describe("the published package", () => {
         "--no-audit",
         "--no-fund",
         join(dir, tarball),
-        join(peer, peerTarball),
+        ...peers,
       ],
       { cwd: app },
     );
@@ -270,7 +285,7 @@ describe("the published package", () => {
   );
 
   it(
-    "bundles every module subpath from the installed files",
+    "bundles every module subpath from the installed files, reaching reactive only from keyed-list",
     async () => {
       const modules = Object.entries(manifest.exports)
         .filter(([key, target]) => /\.ts$/.test(target) && !key.includes("*"))
@@ -280,6 +295,10 @@ describe("the published package", () => {
         modules.map((m, i) => `export * as m${String(i)} from "@cplieger/ui/${m}";\n`).join(""),
       );
       expect(out.errors).toEqual([]);
+      const reach = (out.metafile.inputs["all.js"]?.imports ?? [])
+        .filter((imp) => chainTo(out.metafile, imp.path, ["@cplieger/reactive/"]) !== null)
+        .map((imp) => imp.original);
+      expect(reach).toEqual(REACTIVE_SUBPATHS);
     },
     CHECK_MS,
   );
