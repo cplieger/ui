@@ -601,11 +601,12 @@ The tier follows the primary pointer or the tier the app states, and no input is
 
 ### 2.5.7 Dragging movements
 
-Level AA. Adopted. Met by ui and the app. [Understanding 2.5.7](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)
+Level AA. Adopted. Met by ui. [Understanding 2.5.7](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)
 
-Every drag ui runs has a single-pointer alternative: reorder's Move up and Move down, a range's track press and its stepper, a drop zone's file button. A splitter's drag is the app's to pair: it gives a way to size the panes with one press, such as a pane toggle or a menu of sizes, as [splitter](layout/splitter.md#what-the-app-writes) says.
+Every drag ui runs has a single-pointer alternative: reorder's Move up and Move down, a range's track press and its stepper, a drop zone's file button, and a splitter's [step panel](layout/splitter.md#the-step-panel), which a click on the handle opens with buttons that move it one step at a time, close a pane, restore it and reset it. The handle's keys do not meet the criterion, as Understanding 2.5.7's keyboard section says, so every splitter has the panel.
 
-- Manual: the choice cards, the picker and file cards, the list cards.
+- Unit: src/layout/splitter/splitter.test.ts, "enhanceSplitter: step panel".
+- Manual: the choice cards, the picker and file cards, the list cards, the layouts page's Splitter card.
 
 ### 2.5.8 Target size (minimum)
 
