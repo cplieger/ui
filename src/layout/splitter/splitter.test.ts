@@ -1213,6 +1213,113 @@ describe("enhanceSplitter: reset", () => {
   });
 });
 
+describe("enhanceSplitter: cancel", () => {
+  it("ends a drag on cancel() with no call back, drops its markers and rewrites the aria values", async () => {
+    const s = split();
+    const onCollapse = vi.fn(() => true);
+    const onReset = vi.fn();
+    const splitter = enhanceSplitter(
+      s.handle,
+      s.options({ onReset, collapse: { restore: "handle", grace: 20, onCollapse } }),
+    );
+    const at = await hold(s, [-400]);
+    expect(s.handle.getAttribute("data-cp-collapsing")).toBe("primary");
+    expect(s.moves).toEqual([0]);
+    s.size = 450;
+    splitter.cancel();
+    for (const name of ["data-cp-pressed", "data-cp-dragging", "data-cp-collapsing"]) {
+      expect(s.handle.hasAttribute(name)).toBe(false);
+    }
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("45");
+    pointer(document.body, "pointermove", { x: at.x + 300, y: at.y });
+    await frame();
+    pointer(document.body, "pointerup", { x: at.x + 300, y: at.y });
+    await frame();
+    expect(s.moves).toEqual([0]);
+    expect(s.commits).toEqual([]);
+    expect(onCollapse).not.toHaveBeenCalled();
+    expect(onReset).not.toHaveBeenCalled();
+  });
+
+  it("ends a press on cancel() before any travel, its later moves and release ignored", async () => {
+    const s = split();
+    const splitter = enhanceSplitter(s.handle, s.options());
+    const at = centre(s.handle);
+    pointer(s.handle, "pointerdown", at);
+    expect(s.handle.getAttribute("data-cp-pressed")).toBe("");
+    splitter.cancel();
+    expect(s.handle.hasAttribute("data-cp-pressed")).toBe(false);
+    pointer(document.body, "pointermove", { x: at.x + 40, y: at.y });
+    await frame();
+    pointer(document.body, "pointerup", { x: at.x + 40, y: at.y });
+    expect(s.handle.hasAttribute("data-cp-dragging")).toBe(false);
+    expect(s.moves).toEqual([]);
+    expect(s.commits).toEqual([]);
+  });
+
+  it("stays live after cancel(): the next press drags and commits", async () => {
+    const s = split();
+    const splitter = enhanceSplitter(s.handle, s.options());
+    await hold(s, [60]);
+    splitter.cancel();
+    s.size = 300;
+    const at = await hold(s, [40]);
+    pointer(document.body, "pointerup", at);
+    expect(s.moves).toEqual([360, 340]);
+    expect(s.commits).toEqual([340]);
+  });
+
+  it("drops an arrow run on cancel(), so a blur after it commits nothing", () => {
+    const s = split();
+    const splitter = enhanceSplitter(s.handle, s.options());
+    s.handle.focus();
+    key(s.handle, "keydown", "ArrowRight");
+    expect(s.moves).toEqual([316]);
+    s.size = 300;
+    splitter.cancel();
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("30");
+    key(s.handle, "keyup", "ArrowRight");
+    s.handle.blur();
+    expect(s.moves).toEqual([316]);
+    expect(s.commits).toEqual([]);
+  });
+
+  it("keeps the size Enter restores across cancel()", () => {
+    const s = split();
+    const splitter = enhanceSplitter(
+      s.handle,
+      s.options({
+        collapse: {
+          restore: "handle",
+          grace: 50,
+          onCollapse: () => {
+            s.size = 0;
+            return true;
+          },
+        },
+      }),
+    );
+    tap(s.handle, "Enter");
+    splitter.cancel();
+    tap(s.handle, "Enter");
+    expect(s.commits).toEqual([300]);
+  });
+
+  it("does nothing on cancel() after its abort, or on an already-aborted signal", () => {
+    const s = split();
+    const before = s.handle.outerHTML;
+    const splitter = enhanceSplitter(s.handle, s.options());
+    life.abort();
+    splitter.cancel();
+    expect(s.handle.outerHTML).toBe(before);
+    const dead = enhanceSplitter(s.handle, s.options({ signal: AbortSignal.abort() }));
+    dead.cancel();
+    expect(s.handle.outerHTML).toBe(before);
+    expect(s.moves).toEqual([]);
+    expect(s.commits).toEqual([]);
+  });
+});
+
 describe(".cp-splitter", () => {
   async function sheet(): Promise<void> {
     document.documentElement.classList.add("cp");

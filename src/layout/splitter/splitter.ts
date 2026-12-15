@@ -60,6 +60,11 @@ export interface Splitter {
    *  changed, for a host whose limits move with the window or whose size
    *  another control set. */
   refresh(): void;
+  /** Ends a press, a drag and an arrow run not yet committed with no call
+   *  back, then rewrites the aria values as refresh() does; the splitter stays
+   *  live, that pointer's later moves and release are ignored, and after the
+   *  abort it does nothing. */
+  cancel(): void;
 }
 
 type Pane = "primary" | "secondary";
@@ -152,7 +157,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     options;
   const ends = record.replace(handle, options.signal);
   if (ends === null) {
-    return { refresh: () => undefined };
+    return { refresh: () => undefined, cancel: () => undefined };
   }
   const served = WRITES.map((name) => [name, handle.getAttribute(name)] as const);
   const listen = until(ends);
@@ -318,7 +323,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     }
     commit(keep);
   };
-  const cancel = (e: PointerEvent): void => {
+  const lost = (e: PointerEvent): void => {
     const d = drag;
     if (d?.id === e.pointerId) {
       abandon(d);
@@ -366,7 +371,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       const gesture = { passive: true, signal: d.gesture.signal };
       win.addEventListener("pointermove", move, gesture);
       win.addEventListener("pointerup", release, gesture);
-      win.addEventListener("pointercancel", cancel, gesture);
+      win.addEventListener("pointercancel", lost, gesture);
     },
     listen,
   );
@@ -456,5 +461,14 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       }
     }
   });
-  return { refresh };
+  return {
+    refresh,
+    cancel: () => {
+      if (!ends.aborted) {
+        stop();
+        run = null;
+        refresh();
+      }
+    },
+  };
 }
