@@ -6230,6 +6230,105 @@ export function galleryTests(name: string): void {
       expect(pills).toEqual([1]);
     }, 60_000);
 
+    it("opens the splitter card's step panel at a click on its line, each button working", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/layouts.html`);
+      const split = tab.locator("#splitter [data-splitter-demo]");
+      const handle = split.locator(".cp-splitter");
+      const panel = tab.locator("body > .cp-splitter-panel");
+      const side = (): Promise<number> =>
+        split
+          .locator(".f-box")
+          .first()
+          .evaluate((b) => b.getBoundingClientRect().width);
+      const click = async (): Promise<string[]> => {
+        await handle.scrollIntoViewIfNeeded();
+        const box = await handle.boundingBox();
+        if (box === null) {
+          throw new TypeError("the splitter card's handle has no box");
+        }
+        await tab.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await expect.poll(() => panel.evaluate((p) => p.matches(":popover-open"))).toBe(true);
+        return panel.evaluate((p) =>
+          [...p.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? ""),
+        );
+      };
+      const press = async (name: string): Promise<boolean> => {
+        await panel.getByRole("button", { name, exact: true }).click();
+        return panel.evaluate((p) => p.matches(":popover-open"));
+      };
+      const open = await click();
+      const named = await panel.evaluate((p) => [
+        p.getAttribute("role"),
+        p.getAttribute("aria-label"),
+      ]);
+      const from = await side();
+      const stepOpen = await press("Move divider right");
+      const stepped = (await side()) - from;
+      const closeMainOpen = await press("Close right pane");
+      const mainShown = await split.locator(".f-mid").isVisible();
+      const mainClosed = await click();
+      const restoreMainOpen = await press("Restore right pane");
+      const mainBack = await split.locator(".f-mid").isVisible();
+      await click();
+      await press("Close left pane");
+      const sideShown = await split.locator(".f-box").first().isVisible();
+      const sideClosed = await click();
+      await press("Restore left pane");
+      const sideBack = await side();
+      await click();
+      const resetOpen = await press("Reset divider");
+      const reset = await side();
+      await tab.close();
+      expect({
+        open,
+        named,
+        stepOpen,
+        stepped,
+        closeMainOpen,
+        mainShown,
+        mainClosed,
+        restoreMainOpen,
+        mainBack,
+        sideShown,
+        sideClosed,
+        sideBack: Math.round(sideBack),
+        resetOpen,
+        reset,
+      }).toEqual({
+        open: [
+          "Move divider left",
+          "Move divider right",
+          "Close left pane",
+          "Close right pane",
+          "Reset divider",
+        ],
+        named: ["group", "Side"],
+        stepOpen: true,
+        stepped: 16,
+        closeMainOpen: false,
+        mainShown: false,
+        mainClosed: [
+          "Move divider left",
+          "Move divider right",
+          "Restore right pane",
+          "Reset divider",
+        ],
+        restoreMainOpen: false,
+        mainBack: true,
+        sideShown: false,
+        sideClosed: [
+          "Move divider left",
+          "Move divider right",
+          "Restore left pane",
+          "Reset divider",
+        ],
+        sideBack: Math.round(from) + 16,
+        resetOpen: false,
+        reset: from,
+      });
+    }, 60_000);
+
     it("rolls the buttons page's zoom up, down and back to 100% on a press", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/buttons.html`);

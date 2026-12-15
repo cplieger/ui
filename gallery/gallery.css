@@ -579,8 +579,15 @@ html:has(.g-header) {
   min-inline-size: 0;
 }
 
-.g-split[data-closed] > .f-box:first-child {
+.g-split[data-closed="side"] > .f-box:first-child,
+.g-split[data-closed="main"] > .f-box:last-child {
   display: none;
+}
+
+/* The side fills the row, so its size stays past the maximum, closing the
+   main pane, at any width the card takes. */
+.g-split[data-closed="main"] > .f-box:first-child {
+  flex: 1;
 }
 
 .g-split > .f-box:has(+ [data-cp-collapsing="primary"]),
