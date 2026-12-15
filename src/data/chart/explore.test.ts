@@ -896,8 +896,10 @@ describe("keys and the pointer on a slope chart", () => {
 
   it("chooses a series with Up and Down, says its change, and marks it by weight", async () => {
     const b = build(pets);
-    // A face that loads late measures the legend row again; compare after it.
+    // A face that loads late measures the legend row again in the next
+    // frame; compare after it.
     await document.fonts.ready;
+    await new Promise((done) => requestAnimationFrame(done));
     b.plot.focus();
     const widths = () =>
       [...b.legend.querySelectorAll(".cp-chip")].map((c) => c.getBoundingClientRect().width);

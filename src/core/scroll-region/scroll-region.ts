@@ -105,7 +105,7 @@ export function enhanceScrollRegion(
           "focusout",
           () => {
             held = false;
-            sync();
+            read()?.();
           },
           { once: true, ...(signal === undefined ? {} : { signal }) },
         );
