@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { createTokenLimit, enhanceTokens, type TokensOptions } from "./tokens.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { imeKey } from "../../core/ime/test-helpers/sequence.js";
 
 let life = new AbortController();
 
@@ -97,6 +98,15 @@ describe("enhanceTokens", () => {
     expect(submits).toBe(0);
     const [first] = chipButtons(f.box);
     expect([first?.getAttribute("aria-label"), first?.tabIndex]).toEqual(["Remove 1080p", -1]);
+  });
+
+  it("leaves an input method's Enter to it, in WebKit's order too", async () => {
+    const f = field();
+    const { t, seen } = make(f);
+    f.input.focus();
+    await userEvent.keyboard("1080p");
+    expect(imeKey(f.input, "Enter").defaultPrevented).toBe(false);
+    expect([t.values, f.input.value, seen]).toEqual([[], "1080p", []]);
   });
 
   it("shakes a value already there instead of adding it twice", async () => {

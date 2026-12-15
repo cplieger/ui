@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { enhanceTextarea, utf8Length } from "./textarea.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { imeKey } from "../../core/ime/test-helpers/sequence.js";
 
 let life = new AbortController();
 
@@ -157,6 +158,20 @@ describe("enhanceTextarea", () => {
     send.disabled = true;
     await userEvent.keyboard("{Control>}{Enter}{/Control}");
     expect(submitters).toHaveLength(2);
+  });
+
+  it("leaves an input method's Ctrl Enter to it, in WebKit's order too", () => {
+    const form = document.createElement("form");
+    const { a } = area("Hello");
+    form.append(a, document.createElement("button"));
+    document.body.append(form);
+    let sent = 0;
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sent++;
+    });
+    enhanceTextarea(a, { submitOnModEnter: true, signal: life.signal });
+    expect([imeKey(a, "Enter", { ctrlKey: true }).defaultPrevented, sent]).toEqual([false, 0]);
   });
 
   it("leaves Ctrl Enter alone without submitOnModEnter", async () => {

@@ -57,5 +57,5 @@ A mouse dragged off its control hides the press and brings it back on return, as
 - A component can call it for itself without stacking listeners, since a second call joins the first.
 - The listeners are passive and run in the capture phase, so a handler that stops a `pointerup` does not leave a press showing, and none of them blocks scrolling.
 - One press shows at a time, plus the last one finishing its 150ms.
-- A key held down repeats no press, and a key with Ctrl, Alt or Meta, or one composing text, presses nothing.
+- A key held down repeats no press, and a key with Ctrl, Alt or Meta, or one an input method sends (Safari's after the composition ends included), presses nothing.
 - The module installs nothing when it is imported.

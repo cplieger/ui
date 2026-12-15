@@ -9,6 +9,7 @@
 
 import { shared } from "../lifetime/lifetime.js";
 import { isElement, isNode } from "../realm/realm.js";
+import { isImeKey } from "../ime/ime.js";
 import { SLOP } from "./slop.js";
 
 export interface PressOptions {
@@ -69,7 +70,7 @@ function origin(e: Event): Element | null {
 
 /** The element a key press activates, or null for a key that presses nothing. */
 function keyTarget(e: KeyboardEvent): Element | null {
-  if (e.repeat || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) {
+  if (e.repeat || isImeKey(e) || e.altKey || e.ctrlKey || e.metaKey) {
     return null;
   }
   const t = origin(e);

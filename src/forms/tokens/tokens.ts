@@ -14,6 +14,7 @@ import { registerPiece, touched } from "../form/pieces.js";
 import { chipsOf, dressRemove, removeChip, removesChip } from "./chip.js";
 import { ensureId } from "../../core/tree/tree.js";
 import { isElement, isHTML, isInputEvent, isText } from "../../core/realm/realm.js";
+import { isImeKey } from "../../core/ime/ime.js";
 
 /** The words the field writes and says, each given the value or number. */
 export interface TokensWords {
@@ -463,7 +464,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   input.addEventListener(
     "keydown",
     (e) => {
-      if (e.isComposing) {
+      if (isImeKey(e)) {
         return;
       }
       const atStart = input.selectionStart === 0 && input.selectionEnd === 0;

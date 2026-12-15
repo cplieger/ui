@@ -12,6 +12,7 @@ import { holdPopup } from "../../overlays/popup/popup.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { ensureId } from "../../core/tree/tree.js";
 import { isElement, isNode } from "../../core/realm/realm.js";
+import { isImeKey } from "../../core/ime/ime.js";
 
 export interface ComboboxOptions {
   /** Hides each option whose words do not hold the field's trimmed text,
@@ -249,7 +250,7 @@ export function enhanceCombobox(
   input.addEventListener(
     "keydown",
     (e) => {
-      if (e.isComposing) {
+      if (isImeKey(e)) {
         return;
       }
       const list = visible();

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cdp, server, userEvent } from "vitest/browser";
 
 import { installPress } from "./press.js";
+import { imeKey } from "../ime/test-helpers/sequence.js";
 
 type Kind = "mouse" | "touch" | "pen";
 
@@ -400,6 +401,14 @@ describe("installPress with keys", () => {
     const b = mount<HTMLButtonElement>("<button>Go</button>", "button");
     b.focus();
     key("keydown", b, " ", init);
+    expect(pressed(b)).toBe(false);
+  });
+
+  it.each(["Enter", " "])("ignores an input method's %j in WebKit's order too", (k) => {
+    install();
+    const b = mount<HTMLButtonElement>("<button>Go</button>", "button");
+    b.focus();
+    imeKey(b, k);
     expect(pressed(b)).toBe(false);
   });
 

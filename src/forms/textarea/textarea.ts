@@ -10,6 +10,7 @@
 import { until } from "../../core/lifetime/lifetime.js";
 import { ensureId } from "../../core/tree/tree.js";
 import { isTag } from "../../core/realm/realm.js";
+import { isImeKey } from "../../core/ime/ime.js";
 
 export interface TextareaOptions {
   /** The most the area takes, as `measure` counts, before it reads as
@@ -118,7 +119,7 @@ export function enhanceTextarea(area: HTMLTextAreaElement, options: TextareaOpti
     area.addEventListener(
       "keydown",
       (e) => {
-        if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.isComposing) {
+        if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || isImeKey(e)) {
           return;
         }
         // A held chord sends once.

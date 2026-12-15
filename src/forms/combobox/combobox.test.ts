@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceCombobox, type ComboboxOptions } from "./combobox.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { imeKey } from "../../core/ime/test-helpers/sequence.js";
 
 let life = new AbortController();
 
@@ -120,6 +121,19 @@ describe("enhanceCombobox", () => {
     expect(accepted).toEqual(["Mushishi"]);
     expect(open(list)).toBe(false);
     expect(submits()).toBe(0);
+  });
+
+  it("leaves an input method's Enter and Escape to it, in WebKit's order too", async () => {
+    const { input, list, accepted } = combo();
+    input.focus();
+    await userEvent.keyboard("Mu{ArrowDown}");
+    const keys = ["Enter", "Escape"].map((key) => imeKey(input, key).defaultPrevented);
+    expect([keys, accepted, open(list), active(input)]).toEqual([
+      [false, false],
+      [],
+      true,
+      "Mushishi",
+    ]);
   });
 
   it("gives Enter with no active option to onText, or else to the form", async () => {
