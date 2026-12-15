@@ -47,6 +47,7 @@ const PURE = [
   "/markdown",
   "/menu",
   "/meter",
+  "/notifications",
   "/outcome",
   "/overflow",
   "/pairs",

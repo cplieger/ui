@@ -1266,10 +1266,11 @@ describe("css/system.css", () => {
   });
 
   // The one cp- name in each of these files that is no class: theme.ts's
-  // localStorage key, the toast's click message type and the command's name.
+  // localStorage keys, the toast's click message type and the command's name.
   const NOT_CLASSES = new Map([
     ["src/core/theme/theme.ts", "cp-theme"],
     ["src/core/worker/protocol.ts", "cp-toast-click"],
+    ["src/feedback/notifications/notifications.ts", "cp-notifications-asked"],
     ["src/foundations/colour/shell-colours.cli.ts", "cp-shell-colours"],
   ]);
 
