@@ -74,7 +74,7 @@ A menu's items and the options of a [combobox](../forms/combobox.md), a [select 
 
 ## Context menu
 
-`enhanceContextMenu(zone, menu, { touch, onOpen, onSelect, hold, decline, signal })` opens a `popover="manual"` menu inside `zone`: at the pointer on a right click, a pen's barrel button or a Control-click, at the pressed element's box on the menu key, and on a touch as `touch` says. `onOpen` gets the element pressed, so the menu can be filled for that row, and `onSelect` gets it as its opener. The menu draws the pressed row's hidden primary first, as above. A press outside or Escape closes it.
+`enhanceContextMenu(zone, menu, { touch, onOpen, onSelect, hold, decline, signal })` opens a `popover="manual"` menu inside `zone`: at the pointer on a right click, a pen's barrel button or a Control-click, at the pressed element's box on the menu key, on a touch as `touch` says, and on a pen's long press under `"hold"` only. `onOpen` gets the element pressed, so the menu can be filled for that row, and `onSelect` gets it as its opener. The menu draws the pressed row's hidden primary first, as above. A press outside or Escape closes it.
 
 ```ts
 import { enhanceContextMenu } from "@cplieger/ui/menu";
@@ -85,8 +85,8 @@ enhanceContextMenu(output, menu, { touch: "release", decline: (press) => claimed
 
 `touch` is required, `"hold"` or `"release"`. A call without it, or with another value, throws a `TypeError` and binds nothing, so a zone of selectable text never falls through to the row gesture.
 
-- `"hold"` is for a list of rows. A finger held still for `hold` ms (500 by default) opens the menu while it is down, or the browser's touch `contextmenu` does if it comes first, as Android's does at 400 ms. The hold selects no text and opens no browser menu. The call marks `zone` with `data-cp-context`, so at the coarse tier the stylesheet turns off text selection and iOS's callout there, the root included. A link keeps its callout and an editable field its selection. At the fine tier it still selects. Aborting `signal` removes the mark.
-- `"release"` is for a zone whose long press already means something: selecting a word, a link's preview, or lifting an item to drag it. There is no timer and no mark, nothing cancels a selection, and a touch `contextmenu` before the lift stays the browser's. The menu opens at the lift point when the finger lifts, if the press lasted strictly longer than `hold` ms, stayed still, was the only finger, was not cancelled by the browser's own menu, a scroll or a drag, left the document's selection where it was, and `decline` let it.
+- `"hold"` is for a list of rows. A finger held still for `hold` ms (500 by default) opens the menu while it is down, or the browser's touch `contextmenu` does if it comes first, as Android's does at 400 ms. A pen held still opens it where the browser sends a long press for it, as Chromium does. The hold selects no text and opens no browser menu. The call marks `zone` with `data-cp-context`, so at the coarse tier the stylesheet turns off text selection and iOS's callout there, the root included. A link keeps its callout and an editable field its selection. At the fine tier it still selects. Aborting `signal` removes the mark.
+- `"release"` is for a zone whose long press already means something: selecting a word, a link's preview, or lifting an item to drag it. There is no timer and no mark, nothing cancels a selection, and a long press's `contextmenu`, a finger's before the lift or a pen's, stays the browser's. The menu opens at the lift point when the finger lifts, if the press lasted strictly longer than `hold` ms, stayed still, was the only finger, was not cancelled by the browser's own menu, a scroll or a drag, left the document's selection where it was, and `decline` let it.
 
 In both modes:
 

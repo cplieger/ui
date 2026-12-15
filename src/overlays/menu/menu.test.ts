@@ -979,7 +979,7 @@ describe("enhanceContextMenu", () => {
     expect(pressed[0]).toBe(button);
   });
 
-  it("holds no pen, whose menu comes from its barrel button", async () => {
+  it("holds no pen, whose menu comes from its barrel button or the browser's long press", async () => {
     const { panel } = menu(["Pin"], "manual");
     const z = zone();
     const row = z.firstElementChild as HTMLElement;
@@ -988,6 +988,29 @@ describe("enhanceContextMenu", () => {
     await wait(60);
     expect(open(panel)).toBe(false);
   });
+
+  // Chromium sends a pen's long-press contextmenu with button -1, its barrel button's with 2.
+  for (const [touch, opens] of [
+    ["hold", true],
+    ["release", false],
+  ] as const) {
+    it(`takes a pen's long press as a finger's under "${touch}", and opens on its barrel button`, () => {
+      const { panel } = menu(["Pin"], "manual");
+      const z = zone();
+      const row = z.firstElementChild as HTMLElement;
+      let opened = 0;
+      enhanceContextMenu(z, panel, { touch, signal: life.signal, onOpen: () => (opened += 1) });
+      const pen = { pointerType: "pen", pointerId: 5 } as const;
+      finger(row, "pointerdown", { ...pen, button: 2 });
+      expect(rightClick(row, { ...pen, button: 2 })).toBe(false);
+      expect(open(panel)).toBe(true);
+      panel.hidePopover();
+      finger(row, "pointerdown", pen);
+      expect(rightClick(row, { ...pen, button: -1 })).toBe(!opens);
+      expect(open(panel)).toBe(opens);
+      expect(opened).toBe(opens ? 2 : 1);
+    });
+  }
 
   /** Another pointer's move far off, lift and cancel on `at`, during a held touch. */
   const otherPointers = (at: Element): void => {

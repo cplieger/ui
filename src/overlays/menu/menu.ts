@@ -590,9 +590,9 @@ function pressOf(
 /**
  * Opens the `role="menu"` popover `menu`, marked `popover="manual"`, once per press in `zone`:
  * at the pointer on a right click, a pen's barrel button or a Control-click, at the focused
- * element's box on the menu key, and on a touch as `touch` decides. It calls `onOpen` with the
- * element pressed, draws that row's hidden primary first as `enhanceMenu` does, and swallows the
- * click that ends the press. A press on a link or an editable field, or one `decline` refuses,
+ * element's box on the menu key, on a touch as `touch` decides, and on a pen's long press under
+ * "hold" only. It calls `onOpen` with the element pressed, draws that row's hidden primary first
+ * as `enhanceMenu` does, and swallows the click that ends the press. A press on a link or an editable field, or one `decline` refuses,
  * keeps the platform's menu. Throws a `TypeError`, binding nothing, without a valid `touch`.
  */
 export function enhanceContextMenu(
@@ -683,15 +683,19 @@ export function enhanceContextMenu(
       }
       const p = pressOf(e, t, menu, held?.p.pointerId ?? null);
       const mine = p.pointerType === "" ? null : press;
+      // A pen's long press comes with no button, its barrel button's with 2
+      // (https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/input/gesture_manager.cc,
+      // GestureManager::SendContextMenuEventForGesture).
+      const long = p.pointerType === "touch" || (p.pointerType === "pen" && e.button === -1);
       if (mine?.settled === "opened") {
         e.preventDefault();
       } else if (
         mine?.settled !== "declined" &&
-        // Under "release" a touch's contextmenu stays the platform's: Gecko
-        // selects the word only once it goes uncancelled
+        // Under "release" a long press's contextmenu stays the platform's:
+        // Gecko selects the word only once it goes uncancelled
         // (https://raw.githubusercontent.com/mozilla-firefox/firefox/main/gfx/layers/apz/util/APZEventState.cpp,
         // APZEventState::FireContextmenuEvents).
-        (p.pointerType !== "touch" || options.touch === "hold") &&
+        (!long || options.touch === "hold") &&
         decide(p, mine)
       ) {
         e.preventDefault();
