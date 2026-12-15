@@ -42,6 +42,7 @@ if (split != null && side !== null && handle != null) {
     },
     valueText: (px) => `${String(Math.round(px))} pixels`,
     collapse: {
+      restore: "handle",
       grace: 48,
       onCollapse: (pane) => {
         if (pane === "secondary") {

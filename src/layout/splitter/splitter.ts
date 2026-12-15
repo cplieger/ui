@@ -37,8 +37,12 @@ export interface SplitterOptions {
   readonly onReset?: () => void;
   /** Lets a pane close: a drag released more than `grace` px past a pane's
    *  minimum, or Enter, calls onCollapse with that pane; returning false
-   *  refuses the close. */
+   *  refuses the close. `restore` names what reopens a closed pane: "handle"
+   *  keeps the handle beside it and Enter toggles, "host" means a close takes
+   *  the handle out of the layout and the host reopens the pane, so Enter is
+   *  left to the page. */
   readonly collapse?: {
+    readonly restore: "handle" | "host";
     readonly grace: number;
     readonly onCollapse: (pane: "primary" | "secondary") => boolean;
   };
@@ -112,6 +116,10 @@ function check(handle: HTMLElement, o: SplitterOptions): Window {
   }
   if (o.step !== undefined && !(Number.isFinite(o.step) && o.step > 0)) {
     fail(`step is a positive number of px, not ${String(o.step)}`);
+  }
+  const restore = o.collapse?.restore;
+  if (o.collapse !== undefined && restore !== "handle" && restore !== "host") {
+    fail(`collapse.restore is "handle" or "host", not ${String(restore)}`);
   }
   const grace = o.collapse?.grace;
   if (grace !== undefined && !(Number.isFinite(grace) && grace >= 0)) {
@@ -373,7 +381,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
         if (to !== now || pending) {
           commit(to);
         }
-      } else if (e.key === "Enter" && collapse !== undefined) {
+      } else if (e.key === "Enter" && collapse?.restore === "handle") {
         e.preventDefault();
         commitRun();
         if (now < lim.min) {

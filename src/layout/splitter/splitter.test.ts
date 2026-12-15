@@ -232,10 +232,30 @@ describe("enhanceSplitter: markup", () => {
     ["a negative step", (s) => s.options({ step: -4 })],
     ["a step that is not a number", (s) => s.options({ step: Number.NaN })],
     ["an endless step", (s) => s.options({ step: Number.POSITIVE_INFINITY })],
-    ["a negative grace", (s) => s.options({ collapse: { grace: -1, onCollapse: () => true } })],
+    [
+      "a negative grace",
+      (s) => s.options({ collapse: { restore: "handle", grace: -1, onCollapse: () => true } }),
+    ],
     [
       "a grace that is not a number",
-      (s) => s.options({ collapse: { grace: Number.NaN, onCollapse: () => true } }),
+      (s) =>
+        s.options({ collapse: { restore: "handle", grace: Number.NaN, onCollapse: () => true } }),
+    ],
+    [
+      "a collapse with no restore",
+      (s) =>
+        s.options({
+          collapse: { grace: 50, onCollapse: () => true } as unknown as NonNullable<
+            SplitterOptions["collapse"]
+          >,
+        }),
+    ],
+    [
+      "a restore it has not",
+      (s) =>
+        s.options({
+          collapse: { restore: "pane" as "host", grace: 50, onCollapse: () => true },
+        }),
     ],
   ])("throws a TypeError before any write on %s", (_, options) => {
     const s = split();
@@ -290,7 +310,10 @@ describe("enhanceSplitter: markup", () => {
 
   it("starts a closable pane's range at 0 and widens it over a drag past the maximum", async () => {
     const s = split();
-    enhanceSplitter(s.handle, s.options({ collapse: { grace: 50, onCollapse: () => false } }));
+    enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse: () => false } }),
+    );
     expect(range(s)).toEqual([0, 300, 600]);
     const at = await hold(s, [370]);
     expect(range(s)).toEqual([0, 670, 670]);
@@ -624,7 +647,10 @@ describe("enhanceSplitter: pointer", () => {
 
   it("ends a drag when it aborts, calling nothing back", async () => {
     const s = split();
-    enhanceSplitter(s.handle, s.options({ collapse: { grace: 20, onCollapse: () => true } }));
+    enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 20, onCollapse: () => true } }),
+    );
     const at = await hold(s, [-400]);
     expect(s.handle.getAttribute("data-cp-dragging")).toBe("");
     expect(s.handle.getAttribute("data-cp-collapsing")).toBe("primary");
@@ -667,7 +693,10 @@ describe("enhanceSplitter: collapse", () => {
   it("lets the primary pane follow the pointer past the grace and closes it on release", async () => {
     const s = split();
     const onCollapse = vi.fn(() => true);
-    enhanceSplitter(s.handle, s.options({ collapse: { grace: 50, onCollapse } }));
+    enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse } }),
+    );
     const at = centre(s.handle);
     const to = (dx: number) => ({ x: at.x + dx, y: at.y });
     pointer(s.handle, "pointerdown", at);
@@ -692,7 +721,10 @@ describe("enhanceSplitter: collapse", () => {
   it("offers the secondary pane's close past the grace beyond the maximum", async () => {
     const s = split();
     const onCollapse = vi.fn(() => true);
-    enhanceSplitter(s.handle, s.options({ collapse: { grace: 50, onCollapse } }));
+    enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse } }),
+    );
     const at = await hold(s, [370]);
     expect(s.moves.at(-1)).toBe(670);
     expect(collapsing(s)).toBe("secondary");
@@ -702,7 +734,10 @@ describe("enhanceSplitter: collapse", () => {
 
   it("commits the gesture's start size when the close is refused", async () => {
     const s = split();
-    enhanceSplitter(s.handle, s.options({ collapse: { grace: 50, onCollapse: () => false } }));
+    enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse: () => false } }),
+    );
     const at = await hold(s, [-260]);
     pointer(document.body, "pointerup", at);
     expect(s.moves).toEqual([40, 300]);
@@ -713,7 +748,10 @@ describe("enhanceSplitter: collapse", () => {
   it("commits the start size for a drag that dipped past the grace and came back", async () => {
     const s = split();
     const onCollapse = vi.fn(() => true);
-    enhanceSplitter(s.handle, s.options({ collapse: { grace: 50, onCollapse } }));
+    enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse } }),
+    );
     const at = await hold(s, [-260, -40]);
     expect(collapsing(s)).toBeNull();
     pointer(document.body, "pointerup", at);
@@ -724,7 +762,10 @@ describe("enhanceSplitter: collapse", () => {
 
   it("commits the minimum for a drag held there inside the grace, after a dip", async () => {
     const s = split();
-    enhanceSplitter(s.handle, s.options({ collapse: { grace: 50, onCollapse: () => true } }));
+    enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse: () => true } }),
+    );
     const at = await hold(s, [-260, -130]);
     pointer(document.body, "pointerup", at);
     expect(s.commits).toEqual([200]);
@@ -746,7 +787,10 @@ describe("enhanceSplitter: collapse", () => {
       s.size = 0;
       return true;
     });
-    const splitter = enhanceSplitter(s.handle, s.options({ collapse: { grace: 50, onCollapse } }));
+    const splitter = enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse } }),
+    );
     tap(s.handle, "Enter");
     expect(onCollapse).toHaveBeenCalledOnce();
     splitter.refresh();
@@ -763,6 +807,7 @@ describe("enhanceSplitter: collapse", () => {
       s.handle,
       s.options({
         collapse: {
+          restore: "handle",
           grace: 50,
           onCollapse: () => {
             s.size = 0;
@@ -783,7 +828,10 @@ describe("enhanceSplitter: collapse", () => {
       s.size = 0;
       return true;
     });
-    const splitter = enhanceSplitter(s.handle, s.options({ collapse: { grace: 50, onCollapse } }));
+    const splitter = enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse } }),
+    );
     tap(s.handle, "Enter");
     s.size = 300;
     splitter.refresh();
@@ -796,7 +844,10 @@ describe("enhanceSplitter: collapse", () => {
   it("opens on Enter a pane the app closed, at its minimum", () => {
     const s = split();
     const onCollapse = vi.fn(() => true);
-    const splitter = enhanceSplitter(s.handle, s.options({ collapse: { grace: 50, onCollapse } }));
+    const splitter = enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse } }),
+    );
     s.size = 0;
     splitter.refresh();
     tap(s.handle, "Enter");
@@ -808,7 +859,10 @@ describe("enhanceSplitter: collapse", () => {
   it("closes again on Enter after a commit moved the size since the close", () => {
     const s = split();
     const onCollapse = vi.fn(() => true);
-    enhanceSplitter(s.handle, s.options({ collapse: { grace: 50, onCollapse } }));
+    enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse } }),
+    );
     tap(s.handle, "Enter");
     tap(s.handle, "End");
     tap(s.handle, "Enter");
@@ -817,11 +871,30 @@ describe("enhanceSplitter: collapse", () => {
 
   it("keeps the size when Enter's close is refused", () => {
     const s = split();
-    enhanceSplitter(s.handle, s.options({ collapse: { grace: 50, onCollapse: () => false } }));
+    enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse: () => false } }),
+    );
     tap(s.handle, "Enter");
     tap(s.handle, "Enter");
     expect(s.moves).toEqual([]);
     expect(s.commits).toEqual([]);
+  });
+
+  it("leaves Enter to the page when the host restores a closed pane", async () => {
+    const s = split();
+    const onCollapse = vi.fn(() => true);
+    enhanceSplitter(s.handle, s.options({ collapse: { restore: "host", grace: 50, onCollapse } }));
+    const ev = key(s.handle, "keydown", "Enter");
+    expect(ev.defaultPrevented).toBe(false);
+    s.size = 0;
+    expect(key(s.handle, "keydown", "Enter").defaultPrevented).toBe(false);
+    expect(onCollapse).not.toHaveBeenCalled();
+    expect(s.moves).toEqual([]);
+    expect(s.commits).toEqual([]);
+    const at = await hold(s, [-260]);
+    pointer(document.body, "pointerup", at);
+    expect(onCollapse).toHaveBeenCalledExactlyOnceWith("primary");
   });
 
   it("does nothing on Enter without a collapse option", () => {
