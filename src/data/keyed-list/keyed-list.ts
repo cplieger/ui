@@ -532,7 +532,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   /** The container's child that holds focus, if any. */
   const focused = (): Element | undefined => {
     const n = focusedChild(container);
-    return n instanceof Element ? n : undefined;
+    return isElement(n) ? n : undefined;
   };
 
   /**
