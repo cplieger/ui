@@ -2,14 +2,15 @@
  * nav-feedback.ts — the gallery's wiring for the navigation and feedback
  * cards that run on the library: the header's status demo, the jump field,
  * the content tabs, the accordion, the toasts in and away from the page,
- * the status chip that changes, and the look of the frames that show the
- * bottom bar.
+ * the notification ask, the status chip that changes, and the look of the
+ * frames that show the bottom bar.
  */
 
 import { announce, installAnnouncer } from "@cplieger/ui/announce";
 import { flashChip } from "@cplieger/ui/chip";
 import { enhanceCombobox } from "@cplieger/ui/combobox";
 import { createHeaderStatus, type StatusModel, type StatusWork } from "@cplieger/ui/header-status";
+import { askNotifications } from "@cplieger/ui/notifications";
 import { enhanceShortcuts } from "@cplieger/ui/shortcuts";
 import { enhanceTabs } from "@cplieger/ui/tabs";
 import { closeToasts, toast, type ToastKind, type ToastOptions } from "@cplieger/ui/toast";
@@ -289,6 +290,29 @@ document.querySelector("[data-toast-again]")?.addEventListener("click", () => {
 document.querySelector("[data-toast-close]")?.addEventListener("click", () => {
   void closeToasts("check");
 });
+
+const NOTIFY_HINTS = {
+  granted: "Toasts reach this browser while you are away from the page.",
+  denied: "This browser blocks notifications from this page. Allow them in its site settings.",
+  default: "The browser gave no answer. Turn this on to ask again.",
+  unsupported: "This browser cannot show notifications.",
+  insecure: "Notifications need a secure page: open this one over HTTPS.",
+} as const;
+const notify = document.querySelector<HTMLInputElement>("[data-notify-ask]");
+const notifyHelp = document.getElementById("t-notify-help");
+if (notify !== null && notifyHelp !== null) {
+  notify.addEventListener("click", () => {
+    if (notify.checked) {
+      void askNotifications().then((answer) => {
+        notify.checked = answer === "granted";
+        notifyHelp.textContent = NOTIFY_HINTS[answer];
+        if (answer !== "granted") {
+          announce(NOTIFY_HINTS[answer]);
+        }
+      });
+    }
+  });
+}
 
 const CHIP_STATES = [
   { tone: "success", icon: "check", word: "Up" },

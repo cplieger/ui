@@ -64,7 +64,7 @@ toast({
 });
 ```
 
-- A browser notification can show when the page holds the `Notification` permission. It cannot without the API, without the grant, or where the constructor throws or shows nothing.
+- A browser notification can show when the page holds the `Notification` permission, which [notifications](notifications.md) asks for. It cannot without the API, without the grant, or where the constructor throws or shows nothing.
 - It shows through the page's service-worker registration when a worker controls the page, found with `navigator.serviceWorker.getRegistration()`, else through the `Notification` constructor. Chrome and Samsung Internet on Android throw from the constructor, and an iOS Home Screen app's constructor shows nothing, so there it shows through the registration the page has, a worker controlling it or not. When the registration does not show it, `shown` moves to what the table gives for "it cannot", and a `"browser-or-page"` toast then shows in the page.
 - The words go to the Notification API alone and never enter the page, so a host can pass text it did not write.
 - A replacement on the same subject shows again under the same `tag`, with `silent: true`, so it asks for no sound or vibration. A raise on a subject whose toast is on the other surface closes that one, so one stays. A raise that shows nowhere, such as a `"browser-only"` one while the person looks, still updates its subject's open toast where it is, and shows nothing new.

@@ -1373,6 +1373,33 @@ export function galleryTests(name: string): void {
       });
     }, 60_000);
 
+    it("asks from the feedback page's Allow notifications switch and says the answer", async () => {
+      // Granted, so no engine leaves a prompt open that a headless run never
+      // answers; Chromium's headless shell and WebKit refuse it still.
+      const tab = await (browser as Browser).newPage({
+        viewport: { width: 1440, height: 900 },
+        permissions: ["notifications"],
+      });
+      await recordHeard(tab);
+      await tab.goto(`${origin}/feedback.html`);
+      const ask = tab.getByRole("switch", { name: "Browser notifications" });
+      const help = tab.locator(`#${(await ask.getAttribute("aria-describedby")) ?? ""}`);
+      const resting = await help.textContent();
+      const granted = "Toasts reach this browser while you are away from the page.";
+      const refusal =
+        "This browser blocks notifications from this page. Allow them in its site settings.";
+      const held = await tab.evaluate(() => Notification.permission);
+      await ask.click();
+      const said = held === "granted" ? granted : refusal;
+      await expect.poll(() => help.textContent(), { timeout: 10_000 }).toBe(said);
+      await expect
+        .poll(async () => (await heardSoFar(tab))?.includes(refusal), { timeout: 5_000 })
+        .toBe(held !== "granted");
+      const checked = await ask.isChecked();
+      await tab.close();
+      expect({ resting, checked }).toEqual({ resting: granted, checked: held === "granted" });
+    }, 60_000);
+
     it("counts in the tab's title and swaps the tab icon from the navigation page's Outside the page", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/navigation.html`);
