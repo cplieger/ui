@@ -31,8 +31,9 @@ export interface HeldListOptions {
   readonly edge?: "start" | "end";
   /** `"hold"` keeps a change behind the offer while the reader is in the
    *  list, until Show; `"insert"` puts it in at once, following the edge
-   *  when the reader is at it and counting it otherwise. Default `"hold"`
-   *  at the start edge, `"insert"` at the end. */
+   *  when the reader is within 2rem of it in the scroller's view and
+   *  counting it otherwise. Default `"hold"` at the start edge, `"insert"`
+   *  at the end. */
   readonly arrive?: "hold" | "insert";
   /** The element the offer line goes before at the start edge, and after
    *  at the end. Default: the list; for a tbody, the `.cp-panel` its table
@@ -104,10 +105,8 @@ const isRow = (el: Element): boolean =>
  * while the reader is in it. In hold mode the reader is in it while focus
  * or the pointer is in the list or the view has scrolled past its start,
  * and once one change is held every later one waits behind it, in order,
- * until Show or `discard()`. In insert mode the reader is at the new-rows
- * edge while it lies within 2rem of the scroller's view. A second call on
- * the same list replaces the first, whose handle then acts as after its
- * signal.
+ * until Show or `discard()`. A second call on the same list replaces the
+ * first.
  */
 export function enhanceHeldList(
   list: HTMLUListElement | HTMLOListElement | HTMLTableSectionElement,
