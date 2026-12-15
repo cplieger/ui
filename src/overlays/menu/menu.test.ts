@@ -4,7 +4,7 @@ import { userEvent } from "vitest/browser";
 import { showPopoverAt } from "../anchor/anchor.js";
 import { frame } from "../../core/test-helpers/frame.js";
 import { attributeWrites } from "../../core/test-helpers/writes.js";
-import { enhanceContextMenu, enhanceMenu } from "./menu.js";
+import { enhanceContextMenu, enhanceMenu, isStill, PRESS_SLOP_PX } from "./menu.js";
 
 let life = new AbortController();
 
@@ -473,6 +473,28 @@ describe("one menu that a button and a right click both open", () => {
     expect(document.activeElement).toBe(items[0]);
     await userEvent.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(items[1]);
+  });
+});
+
+describe("the still-press rule", () => {
+  it("counts a press still within 10px on each axis, the boundary included, and not one past", () => {
+    expect(PRESS_SLOP_PX).toBe(10);
+    for (const [dx, dy] of [
+      [0, 0],
+      [10, 0],
+      [0, -10],
+      [-10, 10],
+    ] as const) {
+      expect(isStill(dx, dy)).toBe(true);
+    }
+    for (const [dx, dy] of [
+      [11, 0],
+      [0, 11],
+      [-11, 0],
+      [0, -11],
+    ] as const) {
+      expect(isStill(dx, dy)).toBe(false);
+    }
   });
 });
 

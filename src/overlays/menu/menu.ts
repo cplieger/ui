@@ -515,6 +515,16 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
   );
 }
 
+/** How far a press may travel on each axis, in CSS pixels, and still count
+ *  as held still. */
+export const PRESS_SLOP_PX = 10;
+
+/** Whether a press that travelled `dx` and `dy` CSS pixels from where it
+ *  started is still: at most `PRESS_SLOP_PX` on each axis. A host that tells
+ *  a tap from a press in the same zone asks this, so the two agree. */
+export const isStill = (dx: number, dy: number): boolean =>
+  Math.abs(dx) <= PRESS_SLOP_PX && Math.abs(dy) <= PRESS_SLOP_PX;
+
 export interface ContextMenuOptions extends MenuOptions {
   /** How long a finger held still opens the menu, in ms. Default 500. */
   readonly hold?: number;
@@ -611,7 +621,7 @@ export function enhanceContextMenu(
   zone.addEventListener(
     "pointermove",
     (e) => {
-      if (start !== null && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) {
+      if (start !== null && !isStill(e.clientX - start.x, e.clientY - start.y)) {
         drop();
       }
     },
