@@ -25,6 +25,10 @@ export interface Shortcut {
   readonly group: string;
   /** Runs on the key, whose own action is prevented. */
   readonly run: (event: KeyboardEvent) => void;
+  /** The control the key stands for, read at each press. While it has
+   *  `aria-disabled="true"` the key runs nothing and focuses it, so its
+   *  reason shows. */
+  readonly control?: () => HTMLElement | null;
 }
 
 export interface ShortcutsWords {
@@ -451,7 +455,12 @@ export function enhanceShortcuts(map: readonly Shortcut[], options: ShortcutsOpt
         );
       if (done !== undefined) {
         event.preventDefault();
-        done.run(event);
+        const control = done.control?.();
+        if (control?.getAttribute("aria-disabled") === "true") {
+          control.focus();
+        } else {
+          done.run(event);
+        }
       } else if (first.length > 0 && fresh) {
         event.preventDefault();
         pending = { from: first, at: now };

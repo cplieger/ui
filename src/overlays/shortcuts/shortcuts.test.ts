@@ -610,6 +610,59 @@ describe("enhanceShortcuts", () => {
     expect(ran).toEqual(["Ctrl+Alt+@"]);
   });
 
+  it("runs nothing on a key whose control cannot act now, and moves focus to the control so it says why", async () => {
+    const ran: string[] = [];
+    const hand = field(
+      '<button type="button" aria-disabled="true" data-cp-tip="Only the task\'s owner hands it on">Hand on</button>',
+    );
+    enhanceShortcuts(
+      [
+        {
+          keys: "h",
+          label: "Hand on the task",
+          group: "Task",
+          control: () => hand,
+          run: () => ran.push("hand on"),
+        },
+        {
+          keys: "g h",
+          label: "Hand on from the board",
+          group: "Task",
+          control: () => hand,
+          run: () => ran.push("board"),
+        },
+      ],
+      { list: listDialog(), signal: life.signal },
+    );
+    expect(press({ key: "h" }).defaultPrevented).toBe(true);
+    expect([ran, document.activeElement]).toEqual([[], hand]);
+    hand.blur();
+    await userEvent.keyboard("gh");
+    expect([ran, document.activeElement]).toEqual([[], hand]);
+    hand.blur();
+    hand.removeAttribute("aria-disabled");
+    await userEvent.keyboard("hgh");
+    expect(ran).toEqual(["hand on", "board"]);
+  });
+
+  it("runs a key whose control is not on the page", () => {
+    const ran: string[] = [];
+    enhanceShortcuts(
+      [
+        {
+          keys: "h",
+          label: "Hand on",
+          group: "Task",
+          control: () => null,
+          run: () => ran.push("h"),
+        },
+      ],
+      { list: listDialog(), signal: life.signal },
+    );
+    press({ key: "h" });
+    expect(ran).toEqual(["h"]);
+  });
+
   it("leaves a key a focused element already took", async () => {
     const { ran } = page();
     const b = field('<button type="button">Own</button>');

@@ -224,7 +224,16 @@
             <div class="cp-dialog-body"><div class="cp-keys"><p>Release tracker 3.0.0</p></div></div>
           </div>
         </dialog>
-        <footer>One map holds every key; the list ? opens is drawn from it. G then P goes to the palette, J and K move between the rows and X selects one. No single key fires while typing in a field, and the switch turns them all off, leaving Ctrl K.</footer>
+        <footer>One map holds every key; the list ? opens is drawn from it. G then P goes to the palette, J and K move between the rows, X selects one, and H hands on the task on the next card. No single key fires while typing in a field, and the switch turns them all off, leaving Ctrl K.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Cannot use now</h2>
+        <div class="stage"><div class="cp-stack">
+          <div class="cp-setting"><div><label class="cp-label" for="own-task">You own the task</label></div><input class="cp-switch" id="own-task" type="checkbox" role="switch" data-demo-own></div>
+          <div class="cp-stack"><button class="cp-button" type="button" aria-disabled="true" aria-describedby="hand-why" data-demo-hand>Hand on</button><small id="hand-why">Only the task's owner hands it on.</small></div>
+          <div class="cp-group"><button class="cp-button" data-variant="quiet" type="button" aria-label="Delete the task" aria-disabled="true" data-cp-tip="Sign in again to delete the task"><span class="cp-icon" data-cp-icon="trash-2" aria-hidden="true"></span></button></div>
+        </div></div>
+        <footer>A control the person may not use now keeps its focus and says why: Hand on under itself, the icon-only Delete in its tip, which a tap shows too. A click, Enter, Space and the H shortcut do nothing, and the shortcut moves focus to Hand on, where its reason is read. Turn on the switch and Hand on acts.</footer>
       </div>
     </div>
   </section>
