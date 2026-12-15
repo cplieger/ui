@@ -1089,7 +1089,7 @@ describe("enhanceContextMenu", () => {
     });
   }
 
-  /** Another pointer's move far off, lift and cancel on `at`, during a held touch. */
+  /** During a held touch: a mouse's move far off and lift, and a pen's cancel. */
   const otherPointers = (at: Element): void => {
     const mouse = { pointerType: "mouse", pointerId: 1, clientX: 50, clientY: 50 } as const;
     finger(at, "pointermove", mouse);
