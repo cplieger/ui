@@ -4,6 +4,7 @@
  * @module
  */
 
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { shared } from "../../core/lifetime/lifetime.js";
 import { dialogOpening } from "../../core/top-modal/top-modal.js";
 import { ask } from "../../overlays/ask/ask.js";
@@ -599,20 +600,6 @@ function placeNote(anchor: Element, note: HTMLElement): void {
   }
 }
 
-function describe(el: Element, id: string, on: boolean): void {
-  const ids = (el.getAttribute("aria-describedby") ?? "")
-    .split(/\s+/)
-    .filter((t) => t !== "" && t !== id);
-  if (on) {
-    ids.push(id);
-  }
-  if (ids.length > 0) {
-    el.setAttribute("aria-describedby", ids.join(" "));
-  } else {
-    el.removeAttribute("aria-describedby");
-  }
-}
-
 /**
  * Guards `form`'s unsaved changes, each field whose value differs from what
  * a reset puts back, so the form's saved values are its defaults. While one
@@ -681,7 +668,7 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
     const n = notes.get(anchor);
     if (n !== undefined) {
       for (const c of n.controls) {
-        describe(c, n.note.id, false);
+        toggleId(c, "aria-describedby", n.note.id, false);
       }
       n.note.remove();
       notes.delete(anchor);
@@ -700,7 +687,7 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
     el.textContent = words.elsewhere(shown);
     placeNote(p.anchor, el);
     for (const control of p.controls) {
-      describe(control, el.id, true);
+      toggleId(control, "aria-describedby", el.id, true);
     }
     notes.set(p.anchor, { note: el, controls: p.controls });
   };

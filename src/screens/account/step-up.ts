@@ -12,6 +12,7 @@ import { clearError, showError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
 import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/dialog.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
 import {
   aboutRequest,
@@ -552,7 +553,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
     const stack = h("div", { class: "cp-stack" });
     const sentence = h("p", {}, options.reason);
     sentence.id = `${headline.id}-reason`;
-    dialog.setAttribute("aria-describedby", sentence.id);
+    toggleId(dialog, "aria-describedby", sentence.id, true);
     const notices = slot(h("div"));
     notices.root.dataset["part"] = "notice";
     stack.append(sentence, notices.root);
@@ -699,10 +700,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
     f.sentence.after(fullLine);
     const describe = (full: boolean): void => {
       fullLine.hidden = !full;
-      f.dialog.setAttribute(
-        "aria-describedby",
-        full ? `${f.sentence.id} ${fullLine.id}` : f.sentence.id,
-      );
+      toggleId(f.dialog, "aria-describedby", fullLine.id, full);
     };
     describe(firstFull);
     const password = passwordField(

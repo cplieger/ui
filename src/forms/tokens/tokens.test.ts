@@ -339,6 +339,17 @@ describe("enhanceTokens", () => {
     expect(shown()).toEqual([]);
   });
 
+  it("takes only its note out of the field's description once its signal aborts", () => {
+    const own = new AbortController();
+    const f = field([]);
+    f.input.setAttribute("aria-describedby", "tags-hint");
+    enhanceTokens(f.box, { max: 3, signal: own.signal });
+    const note = f.box.nextElementSibling as HTMLElement;
+    expect(f.input.getAttribute("aria-describedby")).toBe(`tags-hint ${note.id}`);
+    own.abort();
+    expect(f.input.getAttribute("aria-describedby")).toBe("tags-hint");
+  });
+
   it("lets go of a shared limit once its signal aborts", () => {
     const limit = createTokenLimit(2);
     const own = new AbortController();

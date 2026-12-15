@@ -8,6 +8,7 @@
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { dialogOpening, type Opening } from "../../core/top-modal/top-modal.js";
 import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/dialog.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
 import { accountForm, actionButton, heading } from "./dom.js";
 import { cycle, slot, type Slot } from "./screen.js";
@@ -72,7 +73,7 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
   if (spec.sentence !== undefined) {
     const p = h("p", {}, spec.sentence);
     p.id = `${headline.id}-sentence`;
-    dialog.setAttribute("aria-describedby", p.id);
+    toggleId(dialog, "aria-describedby", p.id, true);
     stack.append(p);
   }
   const notices = slot(h("div"));

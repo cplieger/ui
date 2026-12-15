@@ -7,6 +7,7 @@
  * @module
  */
 
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { ensureId } from "../../core/tree/tree.js";
 import { isTag } from "../../core/realm/realm.js";
@@ -71,10 +72,7 @@ export function enhanceTextarea(area: HTMLTextAreaElement, options: TextareaOpti
       m === undefined ? String(n) : `${String(n)} / ${String(m)}`);
   if (count !== undefined) {
     ensureId(count, "textarea-count");
-    const ids = (area.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
-    if (!ids.includes(count.id)) {
-      area.setAttribute("aria-describedby", [...ids, count.id].join(" "));
-    }
+    toggleId(area, "aria-describedby", count.id, true);
   }
   // Only the limit's own mark is cleared here, so an error a form check
   // set stays until that check clears it.
@@ -100,6 +98,15 @@ export function enhanceTextarea(area: HTMLTextAreaElement, options: TextareaOpti
   };
   const listen = until(signal);
   area.addEventListener("input", update, listen);
+  if (count !== undefined) {
+    signal?.addEventListener(
+      "abort",
+      () => {
+        toggleId(area, "aria-describedby", count.id, false);
+      },
+      { once: true },
+    );
+  }
   // A form's reset fires no input event and runs after its listeners, any
   // of which may cancel it, so the area is counted again a task later.
   area.ownerDocument.addEventListener(

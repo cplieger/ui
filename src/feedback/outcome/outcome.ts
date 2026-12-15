@@ -11,6 +11,7 @@ import { parseInstant } from "@cplieger/httpwire";
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { date } from "../../core/format/format.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { safely } from "../../core/safely/safely.js";
 import { glyph, toneGlyph } from "../../foundations/icons/glyph.js";
@@ -313,19 +314,6 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
   };
   whenAborted(life.signal, quiet);
 
-  // Only the line's own id: the app's descriptions stay.
-  const describe = (c: HTMLElement, on: boolean): void => {
-    const ids = (c.getAttribute("aria-describedby") ?? "")
-      .split(/\s+/)
-      .filter((id) => id !== "" && id !== state.id);
-    const all = on ? [state.id, ...ids] : ids;
-    if (all.length === 0) {
-      c.removeAttribute("aria-describedby");
-    } else {
-      c.setAttribute("aria-describedby", all.join(" "));
-    }
-  };
-
   // Focus follows only when it was in the cell, or on the page under a
   // press; a reader who moved on keeps their place, and a line the app
   // draws on load takes no focus. Read before the cell changes, since
@@ -343,7 +331,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
   const land = (to: HTMLElement, own: boolean, described: boolean): boolean => {
     const was = button.ownerDocument.activeElement;
     for (const c of controls) {
-      describe(c, described && c === to);
+      toggleId(c, "aria-describedby", state.id, described && c === to, true);
       c.inert = c !== to;
     }
     if (own) {

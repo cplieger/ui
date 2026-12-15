@@ -8,6 +8,7 @@
  */
 
 import { announce } from "../../feedback/announce/announce.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { enhanceCombobox } from "../combobox/combobox.js";
 import { registerPiece, touched } from "../form/pieces.js";
@@ -227,10 +228,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   }
   if (note !== undefined) {
     ensureId(note, "tokens-note");
-    const ids = (input.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
-    if (!ids.includes(note.id)) {
-      input.setAttribute("aria-describedby", [...ids, note.id].join(" "));
-    }
+    toggleId(input, "aria-describedby", note.id, true);
   }
   const placeholder = input.placeholder;
   let wasFull = false;
@@ -615,6 +613,9 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     "abort",
     () => {
       disabling.disconnect();
+      if (note !== undefined) {
+        toggleId(input, "aria-describedby", note.id, false);
+      }
       if (made) {
         note?.remove();
       }

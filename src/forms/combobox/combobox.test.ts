@@ -77,6 +77,25 @@ describe("enhanceCombobox", () => {
     expect(list.getAttribute("role")).toBe("listbox");
   });
 
+  it("adds its listbox to the ids the field already controls, and takes only that one out at the end", () => {
+    const own = new AbortController();
+    const input = document.createElement("input");
+    input.setAttribute("aria-label", "Jump to an entry");
+    input.setAttribute("aria-controls", "results");
+    const list = document.createElement("ul");
+    list.id = "entries";
+    list.className = "cp-popover cp-listbox";
+    document.body.append(input, list);
+    enhanceCombobox(input, list, {
+      onQuery: () => undefined,
+      onAccept: () => undefined,
+      signal: own.signal,
+    });
+    expect(input.getAttribute("aria-controls")).toBe("results entries");
+    own.abort();
+    expect(input.getAttribute("aria-controls")).toBe("results");
+  });
+
   it("shows the options typing leaves, and closes when none is left", async () => {
     const { input, list } = combo();
     input.focus();

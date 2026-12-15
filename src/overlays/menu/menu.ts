@@ -15,6 +15,7 @@
 
 import { showPopoverAt } from "../anchor/anchor.js";
 import { holdPopup } from "../popup/popup.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { shared, until } from "../../core/lifetime/lifetime.js";
 import { ensureId } from "../../core/tree/tree.js";
 import { isElement, isNode, isShadowRoot, isTag } from "../../core/realm/realm.js";
@@ -385,7 +386,7 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
   };
   const mark = (b: Element): void => {
     b.setAttribute("aria-haspopup", "menu");
-    b.setAttribute("aria-controls", id);
+    toggleId(b, "aria-controls", id, true);
     if (!b.hasAttribute("aria-expanded")) {
       b.setAttribute("aria-expanded", "false");
     }
@@ -502,7 +503,8 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
         enhanced.delete(menu);
       }
       for (const b of root.querySelectorAll(OPENER)) {
-        for (const a of ["aria-haspopup", "aria-controls", "aria-expanded"]) {
+        toggleId(b, "aria-controls", id, false);
+        for (const a of ["aria-haspopup", "aria-expanded"]) {
           b.removeAttribute(a);
         }
       }

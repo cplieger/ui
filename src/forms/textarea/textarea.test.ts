@@ -34,6 +34,16 @@ describe("enhanceTextarea", () => {
     expect(a.getAttribute("aria-describedby")).toBe(count.id);
   });
 
+  it("keeps the page's description beside the count, and takes only the count out once its signal aborts", () => {
+    const { a, count } = area("Dual audio");
+    a.setAttribute("aria-describedby", "note-hint");
+    const own = new AbortController();
+    enhanceTextarea(a, { max: 20, count, signal: own.signal });
+    expect(a.getAttribute("aria-describedby")).toBe(`note-hint ${count.id}`);
+    own.abort();
+    expect(a.getAttribute("aria-describedby")).toBe("note-hint");
+  });
+
   it("marks the area invalid and the count over once past the limit, and clears both under it", async () => {
     const { a, count } = area("12345");
     enhanceTextarea(a, { max: 6, count, signal: life.signal });

@@ -7,6 +7,7 @@
  * @module
  */
 
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { flipRows, leave } from "../../core/flip-rows/flip-rows.js";
 import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
@@ -147,7 +148,7 @@ export function enhanceHeldList(
   button.className = "cp-button";
   button.dataset["size"] = "sm";
   button.textContent = options.words?.show ?? "Show";
-  button.setAttribute("aria-describedby", words.id);
+  toggleId(button, "aria-describedby", words.id, true);
   line.append(words, button);
   if (insert) {
     line.dataset["edge"] = atEnd ? "end" : "start";

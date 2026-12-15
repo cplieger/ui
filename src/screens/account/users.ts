@@ -11,6 +11,7 @@ import { gate } from "../../content/link/link.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
 import {
@@ -1015,7 +1016,7 @@ export function mountUsers<C extends UsersClient>(
     if (u.methods?.role_from_provider === true) {
       const help = h("p", { class: "cp-help" }, w["users.roleSynced"]);
       help.id = `${select.id}-help`;
-      select.setAttribute("aria-describedby", help.id);
+      toggleId(select, "aria-describedby", help.id, true);
       roleField.append(help);
     }
     const [enabled, box] = choice(w["users.canSignIn"], u.enabled);

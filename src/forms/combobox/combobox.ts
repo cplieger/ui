@@ -9,6 +9,7 @@
 
 import { announce } from "../../feedback/announce/announce.js";
 import { holdPopup } from "../../overlays/popup/popup.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { instances, until } from "../../core/lifetime/lifetime.js";
 import { ensureId } from "../../core/tree/tree.js";
 import { isElement, isNode } from "../../core/realm/realm.js";
@@ -226,7 +227,7 @@ export function enhanceCombobox(
   }
   input.setAttribute("role", "combobox");
   input.setAttribute("aria-autocomplete", "list");
-  input.setAttribute("aria-controls", listbox.id);
+  toggleId(input, "aria-controls", listbox.id, true);
   input.setAttribute("aria-expanded", String(inline));
 
   input.addEventListener(
@@ -355,13 +356,8 @@ export function enhanceCombobox(
       if (!ownTab) {
         listbox.removeAttribute("tabindex");
       }
-      for (const a of [
-        "role",
-        "aria-autocomplete",
-        "aria-controls",
-        "aria-expanded",
-        "aria-activedescendant",
-      ]) {
+      toggleId(input, "aria-controls", listbox.id, false);
+      for (const a of ["role", "aria-autocomplete", "aria-expanded", "aria-activedescendant"]) {
         input.removeAttribute(a);
       }
     },

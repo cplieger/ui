@@ -35,7 +35,7 @@ enhanceCombobox(input, list, {
 - `inline` keeps the listbox in place and shown, as in a [command palette](../overlays/palette.md): it is no popover, the field stays expanded, `autoActivate` makes the first option active even with no text, and Escape is left to what holds the field, such as its dialog.
 - `popup` and `empty` show a line in place of the options while the typed text matches none. `popup` is the `.cp-popover.cp-listbox` that becomes the popover in the listbox's place, holding the listbox and `empty`, a `<p class="cp-empty" hidden>` whose words you write, one muted line at an option's height and inset. Its words are said to a screen reader through [announce](../feedback/announce.md) as it shows, on a page that called `installAnnouncer()`, since focus stays in the field. Without `empty`, the popup closes when no option is left.
 - The listbox takes no Tab stop, since focus belongs in the field, and keeps its scrollbar's room as typing shows and hides the scrollbar, so the options never change width.
-- `signal` removes the listeners and the field's combobox attributes, and closes the popup. A second call on the same field replaces the first, and a call under an aborted `signal` writes nothing. Once its call is replaced or its `signal` aborts, the `refresh()` and `close()` it returned do nothing.
+- `signal` removes the listeners and the field's combobox attributes, and closes the popup. The listbox joins the ids the field's `aria-controls` already holds, and only its id leaves. A second call on the same field replaces the first, and a call under an aborted `signal` writes nothing. Once its call is replaced or its `signal` aborts, the `refresh()` and `close()` it returned do nothing.
 
 ## An option's end word
 

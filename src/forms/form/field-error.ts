@@ -5,6 +5,7 @@
  * @module
  */
 
+import { listIds, toggleId } from "../../core/aria-list/aria-list.js";
 import { byId, ensureId } from "../../core/tree/tree.js";
 import { isElement, isTag } from "../../core/realm/realm.js";
 
@@ -31,20 +32,6 @@ export function idOf(field: Control): string {
   return ensureId(field, "field");
 }
 
-function describedBy(field: Control, id: string, on: boolean): void {
-  const ids = (field.getAttribute("aria-describedby") ?? "")
-    .split(/\s+/)
-    .filter((t) => t !== "" && t !== id);
-  if (on) {
-    ids.push(id);
-  }
-  if (ids.length > 0) {
-    field.setAttribute("aria-describedby", ids.join(" "));
-  } else {
-    field.removeAttribute("aria-describedby");
-  }
-}
-
 /** The field's error: a `.cp-field-error` its `aria-describedby` names,
  *  else the element whose id is the field's id followed by `-error`. */
 function errorOf(field: Control): HTMLElement | null {
@@ -52,8 +39,8 @@ function errorOf(field: Control): HTMLElement | null {
   if (kept?.isConnected === true) {
     return kept;
   }
-  for (const id of (field.getAttribute("aria-describedby") ?? "").split(/\s+/)) {
-    const el = id === "" ? null : byId(field, id);
+  for (const id of listIds(field, "aria-describedby")) {
+    const el = byId(field, id);
     if (el?.classList.contains("cp-field-error") === true) {
       return el;
     }
@@ -82,7 +69,7 @@ export function clearError(field: Control, owner?: Owner): void {
   field.removeAttribute("aria-invalid");
   field.removeAttribute(MARK);
   if (error !== null) {
-    describedBy(field, error.id, false);
+    toggleId(field, "aria-describedby", error.id, false);
     error.hidden = true;
   }
 }
@@ -116,5 +103,5 @@ export function showError(
   known.set(field, el);
   field.setAttribute("aria-invalid", "true");
   field.setAttribute(MARK, owner);
-  describedBy(field, el.id, true);
+  toggleId(field, "aria-describedby", el.id, true);
 }

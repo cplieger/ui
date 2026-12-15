@@ -8,6 +8,7 @@
  */
 
 import { holdPopup } from "../popup/popup.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { shared } from "../../core/lifetime/lifetime.js";
 import { installRadioFocus } from "../../core/radio-focus/radio-focus.js";
 import { isElement, isNode, isPointerEvent, isShadowRoot, isTag } from "../../core/realm/realm.js";
@@ -89,22 +90,6 @@ function ownDescription(d: HTMLElement, id: string): string {
     .filter((t) => t !== "" && t !== id)
     .map((t) => root.getElementById(t)?.textContent ?? "")
     .join(" ");
-}
-
-/** `d`'s `aria-describedby` with the token `id` added or removed, the
- *  page's own tokens kept. */
-function describeBy(d: HTMLElement, id: string, on: boolean): void {
-  const tokens = (d.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((t) => t !== "");
-  const kept = tokens.filter((t) => t !== id);
-  const next = on ? [...kept, id] : kept;
-  if (next.join(" ") === tokens.join(" ")) {
-    return;
-  }
-  if (next.length === 0) {
-    d.removeAttribute("aria-describedby");
-  } else {
-    d.setAttribute("aria-describedby", next.join(" "));
-  }
 }
 
 /** A computed CSS time, which every engine gives in seconds, in ms. */
@@ -255,7 +240,7 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
     } else {
       copy.remove();
     }
-    describeBy(d, tip.id, more);
+    toggleId(d, "aria-describedby", tip.id, more);
     return true;
   };
   // A control that changes face while its tip shows, Send to Cancel, takes
@@ -291,7 +276,7 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
     ends?.abort();
     ends = null;
     if (shownFor !== null) {
-      describeBy(described(shownFor), tip.id, false);
+      toggleId(described(shownFor), "aria-describedby", tip.id, false);
     }
     copy.remove();
     shownFor = null;

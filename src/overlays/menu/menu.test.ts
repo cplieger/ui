@@ -62,6 +62,16 @@ describe("enhanceMenu", () => {
     expect(document.activeElement).toBe(items[0]);
   });
 
+  it("adds the menu to the ids its button already controls, and takes only that one out at the end", () => {
+    const { button, panel } = menu();
+    button.setAttribute("aria-controls", "filters");
+    const own = new AbortController();
+    enhanceMenu(panel, { signal: own.signal });
+    expect(button.getAttribute("aria-controls")).toBe("filters actions");
+    own.abort();
+    expect(button.getAttribute("aria-controls")).toBe("filters");
+  });
+
   it("ties the button to its menu and says whether it is open", async () => {
     const { button, panel } = menu();
     enhanceMenu(panel, { signal: life.signal });

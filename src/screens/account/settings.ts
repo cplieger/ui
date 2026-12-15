@@ -10,6 +10,7 @@ import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import type { Tone } from "../../foundations/icons/glyph.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
 import { codeOf, failedReturn, genericSignedIn, reasonOf, type Said } from "./answer.js";
 import type {
@@ -297,7 +298,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     const help = line("cp-help", owns ? w["settings.help"] : w["auth_forbidden.not_owner"]);
     help.id = accountId("sso-help");
     const parts: HTMLElement[] = [set, help];
-    set.setAttribute("aria-describedby", help.id);
+    toggleId(set, "aria-describedby", help.id, true);
     const readiness = slot(h("div"), () => radios.find((r) => r.checked));
     readiness.root.dataset["part"] = "readiness";
     const apply = actionButton(w["settings.apply"], { primary: true, type: "submit" });

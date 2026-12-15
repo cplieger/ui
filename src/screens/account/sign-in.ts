@@ -12,6 +12,7 @@ import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
 import {
   codeOf,
@@ -934,11 +935,7 @@ export function mountSignIn<C extends SignInClient>(
       help.textContent = on ? w["signIn.temporaryHelp"] : "";
       help.hidden = !on;
       // A description is read even from a hidden node.
-      if (on) {
-        input.setAttribute("aria-describedby", help.id);
-      } else {
-        input.removeAttribute("aria-describedby");
-      }
+      toggleId(input, "aria-describedby", help.id, on);
       set(on);
     };
     root.append(help);
