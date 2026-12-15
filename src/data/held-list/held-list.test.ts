@@ -6,6 +6,7 @@ import { enhanceKeyedList } from "../keyed-list/keyed-list.js";
 import { enhanceBatchBar } from "../table/table.js";
 import { enhanceHeldList, type HeldListOptions } from "./held-list.js";
 import { copyInto, frame } from "../../core/test-helpers/frame.js";
+import { reported } from "../../feedback/test-helpers/reported.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -520,6 +521,26 @@ describe("enhanceHeldList", () => {
     await userEvent.click(showButton() as HTMLButtonElement);
     expect(body.rows[0]).toBe(moved);
     expect(document.activeElement).toBe(moved.querySelector("a"));
+  });
+
+  it("says the default count in place of a count that throws, and reports it", async () => {
+    const errors = reported();
+    const fault = new Error("no words");
+    const ul = list();
+    const held = enhance(ul, {
+      settle: 10,
+      words: {
+        count: () => {
+          throw fault;
+        },
+      },
+    });
+    ul.querySelector("a")?.focus();
+    held.change(() => undefined);
+    expect(line()?.querySelector("span")?.textContent).toBe("1 newer row");
+    await expect.poll(polite).toBe("1 newer row");
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.every((e) => e === fault)).toBe(true);
   });
 
   it("offers a table body's changes right above its table under a heading its panel holds", () => {

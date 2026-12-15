@@ -5,6 +5,7 @@ import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { createTokenLimit, enhanceTokens, type TokensOptions } from "./tokens.js";
 import { frame } from "../../core/test-helpers/frame.js";
 import { imeKey } from "../../core/ime/test-helpers/sequence.js";
+import { reported } from "../../feedback/test-helpers/reported.js";
 
 let life = new AbortController();
 
@@ -388,6 +389,30 @@ describe("enhanceTokens", () => {
       false,
       "Add a tag",
     ]);
+  });
+
+  it("rewrites every field on a shared limit when one field's words throw", () => {
+    const errors = reported();
+    const limit = createTokenLimit(3);
+    const fault = new Error("no words");
+    const a = field(["a"]);
+    const b = field(["b"]);
+    const c = field([]);
+    const ta = make(a, { limit });
+    make(b, {
+      limit,
+      words: {
+        limited: () => {
+          throw fault;
+        },
+      },
+    });
+    make(c, { limit });
+    expect(ta.t.add("x")).toBe(true);
+    const limited = "3 chosen, the most allowed. You can still add one chosen in another field.";
+    expect([ta.seen.at(-1), b.box.nextElementSibling?.textContent]).toEqual([["a", "x"], limited]);
+    expect(c.box.nextElementSibling?.textContent).toBe(limited);
+    expect(errors).toEqual([fault]);
   });
 
   it("lets go of a shared limit once its signal aborts", () => {

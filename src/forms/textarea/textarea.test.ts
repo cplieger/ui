@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { enhanceTextarea, utf8Length } from "./textarea.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { reported } from "../../feedback/test-helpers/reported.js";
 import { imeKey } from "../../core/ime/test-helpers/sequence.js";
 
 let life = new AbortController();
@@ -170,6 +171,28 @@ describe("enhanceTextarea", () => {
       signal: life.signal,
     });
     expect(count.textContent).toBe("7 left");
+  });
+
+  it("takes the defaults in place of a words or measure that throws, and reports it", async () => {
+    const errors = reported();
+    const { a, count } = area("12345");
+    const fault = new Error("no words");
+    enhanceTextarea(a, {
+      max: 6,
+      count,
+      measure: () => {
+        throw fault;
+      },
+      words: () => {
+        throw fault;
+      },
+      signal: life.signal,
+    });
+    a.focus();
+    await userEvent.keyboard("{End}67");
+    expect([count.textContent, a.getAttribute("aria-invalid")]).toEqual(["7 / 6", "true"]);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.every((e) => e === fault)).toBe(true);
   });
 
   it("counts what measure counts, such as the UTF-8 bytes a body limit sees", async () => {

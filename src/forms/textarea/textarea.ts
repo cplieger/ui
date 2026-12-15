@@ -12,6 +12,7 @@ import { instances, until } from "../../core/lifetime/lifetime.js";
 import { ensureId } from "../../core/tree/tree.js";
 import { isTag } from "../../core/realm/realm.js";
 import { isImeKey } from "../../core/ime/ime.js";
+import { safely } from "../../core/safely/safely.js";
 
 export interface TextareaOptions {
   /** The most the area takes, as `measure` counts, before it reads as
@@ -34,6 +35,8 @@ export interface TextareaOptions {
 }
 
 const OVER = "data-cp-over";
+const counted = (n: number, m: number | undefined): string =>
+  m === undefined ? String(n) : `${String(n)} / ${String(m)}`;
 const record = instances();
 /** The length of `text` in UTF-8 bytes, without encoding it. A form sends
  *  each line break as CR and LF, where this counts one byte. */
@@ -64,16 +67,12 @@ export function utf8Length(text: string): number {
 
 /** A second call on the same area replaces the first. */
 export function enhanceTextarea(area: HTMLTextAreaElement, options: TextareaOptions = {}): void {
-  const { max, count, measure = (t: string) => t.length } = options;
+  const { max, count, measure = (t: string) => t.length, words = counted } = options;
   const signal = record.replace(area, options.signal);
   if (signal === null) {
     return;
   }
   const grows = CSS.supports("field-sizing", "content");
-  const words =
-    options.words ??
-    ((n: number, m: number | undefined) =>
-      m === undefined ? String(n) : `${String(n)} / ${String(m)}`);
   if (count !== undefined) {
     ensureId(count, "textarea-count");
     toggleId(area, "aria-describedby", count.id, true);
@@ -82,10 +81,16 @@ export function enhanceTextarea(area: HTMLTextAreaElement, options: TextareaOpti
   // set stays until that check clears it.
   let marked = false;
   const update = (): void => {
-    const n = measure(area.value);
+    const n = safely(
+      () => measure(area.value),
+      () => area.value.length,
+    );
     const over = max !== undefined && n > max;
     if (count !== undefined) {
-      count.textContent = words(n, max);
+      count.textContent = safely(
+        () => words(n, max),
+        () => counted(n, max),
+      );
       count.toggleAttribute(OVER, over);
     }
     if (over && !marked) {

@@ -13,6 +13,7 @@ import { instances, reducedMotion, until, whenAborted } from "../../core/lifetim
 import { announce } from "../../feedback/announce/announce.js";
 import { focusOn, landing } from "../list-row/row.js";
 import { coveredEnd, endUnseen, scrollerOf, seenOf, viewOf } from "../../core/scroller/scroller.js";
+import { safely } from "../../core/safely/safely.js";
 import { uid } from "../../core/tree/tree.js";
 import { isHTML, isTag, windowOf } from "../../core/realm/realm.js";
 
@@ -117,7 +118,14 @@ export function enhanceHeldList(
   const signal = record.replace(list, options.signal) ?? options.signal;
   const atEnd = options.edge === "end";
   const insert = (options.arrive ?? (atEnd ? "insert" : "hold")) === "insert";
-  const count = options.words?.count ?? defaultCount;
+  const own = options.words?.count ?? defaultCount;
+  // Run from the settle timer and the scroll listeners, where a throw would
+  // leave the offer's words behind its count.
+  const count = (n: number): string =>
+    safely(
+      () => own(n),
+      () => defaultCount(n),
+    );
   const region = isTag(list, "thead", "tbody", "tfoot") ? (list.closest("table") ?? list) : list;
   // The line sits right above the table's frame: its panel when the table
   // opens it, else the table, below a heading or toolbar the panel holds.

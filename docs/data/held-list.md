@@ -69,7 +69,7 @@ markKept(row, null); // fresh again
   - `edge` is where the list's new rows go: `"start"`, by default, for a list newest first, or `"end"` for one oldest first.
   - `arrive` is `"hold"`, by default at the start edge, which holds a change while the reader is in the list until Show, or `"insert"`, by default at the end edge, which puts it in at once and counts what the reader is away from.
   - `beside` is the element the line goes before at the start edge, and after at the end, by default the list, or for a table body the `.cp-panel` its table opens, else the table.
-  - `words` = `{ count?, show? }`. `count(n)` gives the count's words, by default "1 newer row" and "3 newer rows". `show` is the button's word, by default "Show".
+  - `words` = `{ count?, show? }`. `count(n)` gives the count's words, by default "1 newer row" and "3 newer rows". `show` is the button's word, by default "Show". A `count` that throws is reported to the page as an uncaught error, and the default words take its place.
   - `settle` is how long, in ms, the count stays the same before it is said, by default 500.
   - `signal` drops what is held or counted, removes the line, and removes the listeners and every `tabindex` the module gave. Focus on the offer moves as Show's would. A change after it runs at once and is not counted.
   - A second `enhanceHeldList` on the same list ends the first, as its `signal` would, so a change through the first handle then runs at once.

@@ -30,6 +30,7 @@ enhanceTextarea(body, {
 
 - `count` shows the count, by default "52 / 140" with `max` and "52" without, and describes the area through `aria-describedby`. `words(length, max)` gives other words, with `max` undefined when there is no limit.
 - `measure(text)` gives what the count and the limit count, by default the text's length as `maxlength` counts it. `utf8Length`, from the same module, counts the text's UTF-8 bytes without encoding it. A form sends each line break as CR and LF, where `utf8Length` counts one byte.
+- A `words` or `measure` that throws is reported to the page as an uncaught error, and its default takes its place, so the count, the limit's mark and the height still follow the text.
 - `submitOnModEnter` sends the area's form on Ctrl+Enter, or Command+Enter on a Mac, through its first submit button, as Enter does in a field. Enter alone still breaks the line. A disabled first submit button sends nothing, and neither does an input method's own Ctrl+Enter, Safari's after the composition ends included.
 - Past `max`, the area carries `aria-invalid="true"` and the count turns red with `data-cp-over`. Both clear once the text is back within the limit, and nothing the person typed is cut. An `aria-invalid` the form's own checks set stays until those checks clear it.
 - After its form's reset, once no listener cancelled it, the count, the limit's mark and, where the script sizes the area, its height follow the text the reset put back: the markup's text, or the one `guardChanges`' `saved()` made the default.

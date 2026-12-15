@@ -17,6 +17,7 @@ import { chipsOf, dressRemove, removeChip, removesChip } from "./chip.js";
 import { ensureId } from "../../core/tree/tree.js";
 import { isElement, isHTML, isInputEvent, isText } from "../../core/realm/realm.js";
 import { isImeKey } from "../../core/ime/ime.js";
+import { safely } from "../../core/safely/safely.js";
 
 /** The words the field writes and says, each given the value or number. */
 export interface TokensWords {
@@ -127,6 +128,9 @@ const record = instances();
 const NEW = "data-cp-new";
 const commas = (text: string): number => text.split(",").length - 1;
 const LINES = /\r\n?|\n/g;
+const fullWords = (n: number): string => `${String(n)} chosen, the most allowed.`;
+const limitedWords = (n: number): string =>
+  `${String(n)} chosen, the most allowed. You can still add one chosen in another field.`;
 
 /** An option's value: its `data-value`, else its text before any element. */
 function valueOf(option: HTMLElement): string {
@@ -154,11 +158,8 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     removed: options.words?.removed ?? ((v: string) => `${v} removed`),
     already: options.words?.already ?? ((v: string) => `${v} is already chosen`),
     addNew: options.words?.addNew ?? ((t: string) => `Add “${t}”`),
-    full: options.words?.full ?? ((n: number) => `${String(n)} chosen, the most allowed.`),
-    limited:
-      options.words?.limited ??
-      ((n: number) =>
-        `${String(n)} chosen, the most allowed. You can still add one chosen in another field.`),
+    full: options.words?.full ?? fullWords,
+    limited: options.words?.limited ?? limitedWords,
   };
   const input = box.querySelector<HTMLInputElement>(":scope > input");
   if (input === null) {
@@ -253,7 +254,19 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     input.setAttribute("aria-disabled", String(f));
     input.placeholder = f ? "" : placeholder;
     const most = ownFull || shared === undefined ? max : shared.max;
-    const said = f ? words.full(most) : limited ? words.limited(most) : "";
+    // Another field's change runs this for every field on the limit, so one
+    // field's words that throw must not stop the others.
+    const said = f
+      ? safely(
+          () => words.full(most),
+          () => fullWords(most),
+        )
+      : limited
+        ? safely(
+            () => words.limited(most),
+            () => limitedWords(most),
+          )
+        : "";
     if (note !== undefined) {
       note.textContent = said;
       note.hidden = said === "";
