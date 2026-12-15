@@ -114,8 +114,8 @@ export function enhanceStepper(stepper: HTMLElement, options: StepperOptions = {
     });
     if (!stepper.hasAttribute(ROLLING)) {
       line.replaceChildren(before);
+      stepper.setAttribute(ROLLING, "");
     }
-    stepper.setAttribute(ROLLING, "");
     roll(line, after, { down });
     void Promise.all(line.getAnimations({ subtree: true }).map((a) => a.finished)).then(
       () => {

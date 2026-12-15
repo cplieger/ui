@@ -3,7 +3,8 @@ import { cdp, page, server, userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { enhancePanel } from "../panel/panel.js";
-import { installTooltips } from "./tooltip.js";
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
+import { anchorTip, installTipsFor, installTooltips } from "./tooltip.js";
 
 declare module "vitest/browser" {
   interface BrowserCommands {
@@ -1510,5 +1511,19 @@ describe("installTooltips with the system sheet", () => {
     b.focus({ focusVisible: true });
     expect(showing()).toBe(true);
     expect(tip().scrollWidth).toBeLessThanOrEqual(tip().clientWidth);
+  });
+});
+
+describe("anchorTip writes only what changed", () => {
+  it("rewrites no data-cp-tip when its caller asks again in the same words", async () => {
+    const anchor = document.createElement("span");
+    anchor.setAttribute("aria-hidden", "true");
+    document.body.append(anchor);
+    installTipsFor(anchor, { signal: life.signal });
+    anchorTip(anchor, "Tuesday: 42 episodes");
+    const writes = await sameValueWrites(anchor, () => {
+      anchorTip(anchor, "Tuesday: 42 episodes");
+    }, ["data-cp-tip"]);
+    expect([writes, showing()]).toEqual([[], true]);
   });
 });

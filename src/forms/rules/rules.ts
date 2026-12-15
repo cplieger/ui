@@ -71,7 +71,7 @@ interface Held {
 /** Names an icon-only button, and gives it the same words as its tip. */
 function name(b: Element, words: string): void {
   setAttr(b, "aria-label", words);
-  b.setAttribute("data-cp-tip", words);
+  setAttr(b, "data-cp-tip", words);
 }
 
 /** A quiet button holding only its glyph, + to add a target, × to remove. */

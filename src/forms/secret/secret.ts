@@ -160,7 +160,7 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
   let sent = 0;
   const show = (next: typeof view): void => {
     view = next;
-    secret.dataset["cpState"] = next;
+    setAttr(secret, "data-cp-state", next);
     setProp(input, "disabled", next !== "edit");
     if (box !== null) {
       const on = next === "clear";
@@ -171,7 +171,10 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
       setProp(box, "disabled", !on);
     }
     const look = next === "edit" ? wire : next;
-    saved.querySelector(".cp-icon")?.setAttribute("data-cp-icon", ICONS[look]);
+    const icon = saved.querySelector(".cp-icon");
+    if (icon !== null) {
+      setAttr(icon, "data-cp-icon", ICONS[look]);
+    }
     const words = saved.querySelector("[data-part='state']");
     if (words !== null) {
       words.textContent = states[look];

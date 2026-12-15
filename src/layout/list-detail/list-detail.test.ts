@@ -8,6 +8,7 @@ import {
   enhanceListDetail,
   type ListDetailOptions,
 } from "./list-detail.js";
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -314,6 +315,20 @@ describe("enhanceListDetail", () => {
     expect(dialog.getAnimations(), "no entrance").toHaveLength(0);
     await frames(3);
     expect(dialog.hasAttribute("data-cp-still")).toBe(false);
+  });
+
+  it("writes no same-value data-cp-still when a still open moves before it paints", async () => {
+    const { root, api } = mount(400);
+    const writes = await sameValueWrites(
+      document.body,
+      async () => {
+        api.show("entry", { still: true });
+        root.style.inlineSize = "1000px";
+        await frames(3);
+      },
+      ["data-cp-still"],
+    );
+    expect([writes, root.hasAttribute("data-cp-docked")]).toEqual([[], true]);
   });
 
   it("opens still docked and keeps still after it paints; the next open plays the entrance", async () => {

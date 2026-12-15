@@ -5,6 +5,7 @@ import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { guardChanges } from "../form/form.js";
 import { enhanceRules, type RulesOptions } from "./rules.js";
 import { copyInto, frame } from "../../core/test-helpers/frame.js";
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 
 let life = new AbortController();
 
@@ -192,6 +193,18 @@ describe("enhanceRules", () => {
     life.abort();
     q<HTMLButtonElement>(box, "[data-add-target]").click();
     expect(box.querySelectorAll(".cp-rule-target")).toHaveLength(2);
+  });
+
+  it("rewrites no same-value name or tip on the buttons a picker change leaves as they are", async () => {
+    const { box } = rules();
+    make(box);
+    await userEvent.click(q<HTMLButtonElement>(box, "[data-add-target]"));
+    const writes = await sameValueWrites(
+      box,
+      () => userEvent.selectOptions(q<HTMLSelectElement>(box, "select"), "German"),
+      ["data-cp-tip", "aria-label"],
+    );
+    expect(writes).toEqual([]);
   });
 
   it("gives each button it makes its name as its tip, and takes a rule remove's words", async () => {

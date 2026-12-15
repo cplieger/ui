@@ -79,7 +79,7 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
       return;
     }
     if (still) {
-      pill.setAttribute(STILL, "");
+      setAttr(pill, STILL, "");
     }
     pill.style.setProperty("--cp-pill-x", `${String(c.offsetLeft)}px`);
     pill.style.setProperty("--cp-pill-y", `${String(c.offsetTop)}px`);

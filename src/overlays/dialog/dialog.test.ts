@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { cdp, server, userEvent } from "vitest/browser";
 
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 import { closeDialog, holdDialog, installDialogs } from "./dialog.js";
 
 let life = new AbortController();
@@ -916,6 +917,16 @@ describe("closeDialog", () => {
     closeDialog(d, "saved");
     closeDialog(d, "twice");
     expect([d.open, d.returnValue]).toEqual([false, "saved"]);
+  });
+
+  it("writes no same-value data-cp-shut as it closes a dialog drawn in place", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog();
+    d.show();
+    const writes = await sameValueWrites(d, () => {
+      closeDialog(d, "saved");
+    }, ["data-cp-shut"]);
+    expect([writes, d.open, d.hasAttribute("data-cp-shut")]).toEqual([[], false, false]);
   });
 
   it("leaves a closed dialog alone", () => {

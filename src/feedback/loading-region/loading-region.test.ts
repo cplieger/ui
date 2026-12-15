@@ -4,6 +4,7 @@ import { installAnnouncer } from "../announce/announce.js";
 import { reported } from "../test-helpers/reported.js";
 import { enhanceLoadingRegion, type LoadingRegionOptions } from "./loading-region.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -334,6 +335,20 @@ describe("enhanceLoadingRegion: a refresh", () => {
     expect(notice(region)).toBe(box);
     expect(region.querySelectorAll(".cp-notice")).toHaveLength(1);
     expect(document.activeElement).toBe(button);
+  });
+
+  it("rewrites no notice tone on a second failure of the same kind", async () => {
+    const region = panel("Old");
+    const { handle, loads } = wired(region);
+    const first = handle.load();
+    loads[0]?.reject(new Error("Sonarr did not answer"));
+    await first;
+    const writes = await attributeWrites(region, async () => {
+      const second = handle.load();
+      loads[1]?.reject(new Error("again"));
+      await second;
+    }, ["data-tone"]);
+    expect(writes).toEqual([]);
   });
 
   it("shows the host's remedy under a failure's sentence, unsaid, and drops it when none", async () => {

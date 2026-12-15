@@ -9,6 +9,7 @@
 
 import { shared } from "../lifetime/lifetime.js";
 import { isElement, isNode } from "../realm/realm.js";
+import { setAttr } from "../tree/tree.js";
 import { SLOP } from "./slop.js";
 
 export interface PressOptions {
@@ -106,7 +107,7 @@ function listen(): () => void {
       }
     }, MIN_HOLD);
     showing.set(el, entry);
-    el.setAttribute(ATTR, "");
+    setAttr(el, ATTR, "");
   };
 
   const cancel = (): void => {

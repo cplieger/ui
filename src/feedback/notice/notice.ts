@@ -4,7 +4,7 @@
  * @internal
  */
 
-import { h, type Child } from "../../core/tree/tree.js";
+import { h, setAttr, type Child } from "../../core/tree/tree.js";
 import { glyph, toneGlyph, type Tone } from "../../foundations/icons/glyph.js";
 
 export interface NoticeParts {
@@ -61,7 +61,7 @@ export function fillNotice(
   words: readonly Child[],
   foot?: readonly Child[],
 ): void {
-  box.dataset["tone"] = tone;
+  setAttr(box, "data-tone", tone);
   box.querySelector(":scope > .cp-icon")?.replaceWith(glyph(toneGlyph(tone)));
   box.querySelector(':scope > [data-part="body"]')?.replaceWith(bodyOf(words, foot));
 }

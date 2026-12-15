@@ -14,6 +14,7 @@ import {
   type OutcomeWait,
 } from "./outcome.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -1035,6 +1036,17 @@ describe("an act still on its way", () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect([said("polite"), said("assertive")]).toEqual(["", ""]);
+  });
+
+  it("rewrites no line state on a next-check update", async () => {
+    const { cell, button } = row();
+    const { outcome } = wired(button);
+    outcome.wait(SENT);
+    const later = new Date(NEXT.getTime() + 2 * 60_000);
+    const writes = await attributeWrites(cell, () => {
+      outcome.wait({ ...SENT, nextCheck: later });
+    }, ["data-cp-state"]);
+    expect(writes).toEqual([]);
   });
 
   it("says the line of each act that appears, then writes a refresh of the second silently", async () => {

@@ -5,6 +5,7 @@ import { changesIn } from "./changed.js";
 import { clearError, reportErrors, showError } from "./form.js";
 import { registerPiece, type Values } from "./pieces.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -247,6 +248,17 @@ describe("reportErrors", () => {
       error.hidden,
       url.hasAttribute("aria-describedby"),
     ]).toEqual([false, true, false]);
+  });
+});
+
+describe("showError writes only what changed", () => {
+  it("rewrites no data-cp-error when a field shows a second error", async () => {
+    const { url } = source();
+    showError(url, "Enter the address.");
+    const writes = await sameValueWrites(url, () => {
+      showError(url, "Enter a full address.");
+    }, ["data-cp-error"]);
+    expect([writes, url.getAttribute("data-cp-error")]).toEqual([[], "form"]);
   });
 });
 

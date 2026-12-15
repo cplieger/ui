@@ -12,7 +12,7 @@ import { timing } from "../../foundations/motion/motion.js";
 import { announce, installAnnouncer } from "../announce/announce.js";
 import { sentences } from "../announce/region.js";
 import { topModal } from "../../core/top-modal/top-modal.js";
-import { h } from "../../core/tree/tree.js";
+import { h, setAttr } from "../../core/tree/tree.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 import { isElement, isHTML, isSVG, isTag } from "../../core/realm/realm.js";
@@ -282,11 +282,7 @@ export function toast(options: ToastOptions): ToastHandle {
     document.activeElement?.closest(".cp[data-theme]") ??
     document.querySelector(".cp[data-theme]:not(.cp-toaster)")
   )?.getAttribute("data-theme");
-  if (theme == null) {
-    s.removeAttribute("data-theme");
-  } else {
-    s.dataset["theme"] = theme;
-  }
+  setAttr(s, "data-theme", theme ?? null);
   const el = h("div", { class: "cp-toast" });
   const lead = h("span", { class: "cp-toast-lead" });
   lead.setAttribute("aria-hidden", "true");
@@ -320,19 +316,14 @@ export function toast(options: ToastOptions): ToastHandle {
   // its body. The draining line starts again with each update.
   const render = (o: ToastOptions): void => {
     const kind = o.kind ?? "info";
-    el.dataset["kind"] = kind;
+    setAttr(el, "data-kind", kind);
     if (lead.classList.contains("cp-loader") !== (o.busy === true)) {
       lead.classList.toggle("cp-loader", o.busy === true);
       lead.replaceChildren(...(o.busy === true ? [document.createElement("span")] : []));
     }
     lead.classList.toggle("cp-icon", o.busy !== true);
-    if (o.busy === true) {
-      delete lead.dataset["cpIcon"];
-      lead.dataset["size"] = "ui";
-    } else {
-      lead.dataset["cpIcon"] = LEAD[kind];
-      delete lead.dataset["size"];
-    }
+    setAttr(lead, "data-cp-icon", o.busy === true ? null : LEAD[kind]);
+    setAttr(lead, "data-size", o.busy === true ? "ui" : null);
     if (title.textContent !== o.title) {
       title.textContent = o.title;
     }

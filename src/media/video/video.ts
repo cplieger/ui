@@ -196,8 +196,8 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
     const playing = !video.paused && !video.ended;
     const name = playing ? words.pause : words.play;
     setAttr(play, "aria-label", name);
-    play.dataset["cpTip"] = name;
-    glyph.dataset["cpIcon"] = busy ? "spinner-arc" : playing ? "pause" : "play";
+    setAttr(play, "data-cp-tip", name);
+    setAttr(glyph, "data-cp-icon", busy ? "spinner-arc" : playing ? "pause" : "play");
     setAttr(root, "aria-busy", busy ? "true" : null);
   };
 
@@ -233,7 +233,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
 
   /** Marks a failed source and turns its controls off until `clearError`. */
   const showError = (): void => {
-    root.setAttribute(ERROR, "");
+    setAttr(root, ERROR, "");
     setProp(play, "disabled", true);
     busy = false;
   };

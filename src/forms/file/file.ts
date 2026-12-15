@@ -14,7 +14,7 @@ import { until } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
 import { clearError, showError } from "../form/field-error.js";
 import { glyph } from "../../foundations/icons/glyph.js";
-import { uid } from "../../core/tree/tree.js";
+import { setAttr, uid } from "../../core/tree/tree.js";
 import { isDragEvent } from "../../core/realm/realm.js";
 
 /** The words the field writes and says. */
@@ -193,7 +193,7 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
       (e) => {
         if (e.dataTransfer?.types.includes("Files") === true) {
           e.preventDefault();
-          zone.setAttribute(OVER, "");
+          setAttr(zone, OVER, "");
         }
       },
       listen,

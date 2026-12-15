@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { sameValueWrites } from "../test-helpers/writes.js";
 import { enhancePill } from "./pill.js";
 
 let life = new AbortController();
@@ -55,6 +56,13 @@ describe("enhancePill", () => {
     // The resize observer's first call lands it still once more.
     await frames(6);
     expect(pill.hasAttribute("data-cp-still")).toBe(false);
+  });
+
+  it("writes no same-value data-cp-still when its resize observer lands it again", async () => {
+    const { group } = segmented(1);
+    enhancePill(group, { signal: life.signal });
+    const writes = await sameValueWrites(group, () => frames(6), ["data-cp-still"]);
+    expect(writes).toEqual([]);
   });
 
   it("slides to a new choice", async () => {

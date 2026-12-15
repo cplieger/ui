@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { DUR, EASE } from "../../foundations/motion/motion.js";
 import { announce, installAnnouncer } from "../announce/announce.js";
 import { useSystemSheet } from "../../system/test-helpers/css.js";
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 import { toast } from "./toast.js";
 
 afterEach(async () => {
@@ -64,6 +65,25 @@ describe("toast", () => {
     expect(t?.dataset["kind"]).toBe("success");
     expect(t?.querySelector("strong")?.textContent).toBe("Saved");
     expect(t?.querySelector("p")?.textContent).toBe("The next check uses the new interval.");
+  });
+
+  it("writes no same-value kind, icon, size or stack theme on an update or a second toast", async () => {
+    const page = document.createElement("div");
+    page.className = "cp";
+    page.dataset["theme"] = "dark";
+    document.body.append(page);
+    const plain = toast({ kind: "success", title: "Saved" });
+    const working = toast({ title: "Exporting 0 of 40", busy: true });
+    const same = await sameValueWrites(
+      document.body,
+      () => {
+        plain.update({ kind: "success", title: "Saved again" });
+        working.update({ title: "Exporting 20 of 40", busy: true });
+        toast({ title: "Synced" });
+      },
+      ["data-kind", "data-cp-icon", "data-size", "data-theme"],
+    );
+    expect(same).toEqual([]);
   });
 
   it("says a toast's words through regions in the page before they arrive, a danger assertively", async () => {

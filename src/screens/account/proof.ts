@@ -96,11 +96,7 @@ export async function withProof<C, T>(
   const draw = (): void => {
     setAttr(code.root, "hidden", codeOffered ? null : "");
     setAttr(d.submit, "hidden", codeOffered ? null : "");
-    if (codeOffered) {
-      delete passkey.dataset["variant"];
-    } else {
-      passkey.dataset["variant"] = "primary";
-    }
+    setAttr(passkey, "data-variant", codeOffered ? null : "primary");
   };
   d.stack.append(code.root);
   if (spec.passkey && passkeysWork("get")) {

@@ -108,9 +108,13 @@ export function enhanceCombobox(
   const wordsOf = typeof filter === "function" ? filter : (o: HTMLElement): string => o.textContent;
   const isOpen = (): boolean => inline || popup.matches(":popover-open");
   const mark = (option: HTMLElement | null): void => {
-    active?.removeAttribute(ACTIVE);
+    if (active !== option) {
+      active?.removeAttribute(ACTIVE);
+    }
     active = option;
-    option?.setAttribute(ACTIVE, "");
+    if (option !== null) {
+      setAttr(option, ACTIVE, "");
+    }
     // In a choice of several, aria-selected says what is checked.
     if (!multiple) {
       for (const o of all()) {

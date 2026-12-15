@@ -520,13 +520,13 @@ describe("enhanceSecret and shownOnce in a second document", () => {
 });
 
 describe("enhanceSecret and shownOnce write only what changed", () => {
-  it("rewrites no disabled state or default value on a read of the state it shows", async () => {
+  it("rewrites no disabled state, look or default value on a read of the state it shows", async () => {
     const { secret } = saved();
     const field = enhanceSecret(secret, { signal: life.signal });
     field.read("set");
     const writes = await attributeWrites(secret, () => {
       field.read("set");
-    }, ["disabled", "value"]);
+    }, ["disabled", "value", "data-cp-state", "data-cp-icon"]);
     expect(writes).toEqual([]);
   });
 

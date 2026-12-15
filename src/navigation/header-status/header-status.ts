@@ -314,7 +314,7 @@ const severity = (conditions: readonly StatusCondition[]): number =>
   conditions.some(isProblem) ? 2 : conditions.length > 0 ? 1 : 0;
 
 function writePill(button: HTMLButtonElement, pill: Pill): void {
-  button.dataset["state"] = pill.state;
+  setAttr(button, "data-state", pill.state);
   let words = button.querySelector<HTMLElement>(":scope > span:not([data-part])");
   if (words === null) {
     words = document.createElement("span");

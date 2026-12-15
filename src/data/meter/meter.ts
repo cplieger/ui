@@ -71,7 +71,7 @@ export function enhanceMeter(host: HTMLElement, options: MeterOptions = {}): voi
       const range = meter.max - meter.min;
       meter.style.flexGrow = String(range);
       const level = meterLevel(meter);
-      meter.dataset["cpLevel"] = level;
+      setAttr(meter, "data-cp-level", level);
       if (RANK[level] > RANK[worst]) {
         worst = level;
       }
@@ -91,7 +91,7 @@ export function enhanceMeter(host: HTMLElement, options: MeterOptions = {}): voi
     });
     marks.replaceChildren(...labels);
     setAttr(marks, "hidden", labels.length === 0 ? "" : null);
-    host.dataset["cpLevel"] = worst;
+    setAttr(host, "data-cp-level", worst);
   };
 
   draw();

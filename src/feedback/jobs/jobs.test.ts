@@ -488,4 +488,15 @@ describe("enhanceJobs writes only what changed", () => {
     }, ["max", "value"]);
     expect(past).toEqual([]);
   });
+
+  it("rewrites no data-ended on a second outcome for a row", async () => {
+    const ul = list();
+    const { jobs } = wire(ul);
+    const row = first(ul);
+    jobs.end(row, { words: "Finished", tone: "success" });
+    const writes = await attributeWrites(row, () => {
+      jobs.end(row, { words: "Failed", tone: "danger" });
+    }, ["data-ended"]);
+    expect(writes).toEqual([]);
+  });
 });

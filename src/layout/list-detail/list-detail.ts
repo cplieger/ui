@@ -295,7 +295,7 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
 
   /** Stops the sheet's motion until the still state has painted. */
   const holdStill = (): void => {
-    dialog.setAttribute(STILL, "");
+    setAttr(dialog, STILL, "");
     cancelAnimationFrame(still);
     // Two frames: the still state paints before the motion returns.
     still = requestAnimationFrame(() => {
@@ -342,7 +342,7 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
     if (moving) {
       // The docked detail keeps it until the next open, since dropping
       // `animation: none` would start its entrance.
-      detail.setAttribute(STILL, "");
+      setAttr(detail, STILL, "");
       holdStill();
     }
     at = want;

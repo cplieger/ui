@@ -392,7 +392,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     keep = false,
   ): void => {
     const own = owned();
-    state.dataset["cpState"] = tone;
+    setAttr(state, "data-cp-state", tone);
     state.textContent = text;
     // Re-seating a focused line would blur it.
     if (state.parentElement !== outcome) {

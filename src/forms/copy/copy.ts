@@ -92,7 +92,7 @@ export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): vo
         clearTimeout(hintTimer);
         if (wrote) {
           setAttr(shown, "hidden", "");
-          button.dataset["cpState"] = "done";
+          setAttr(button, "data-cp-state", "done");
           announce(options.copied ?? "Copied");
           options.onCopy?.();
           // How long the done look shows is a length of time, so a timer measures it.

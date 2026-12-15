@@ -2496,4 +2496,18 @@ describe("enhanceVideo writes only what changed", () => {
     }, ["disabled", "max"]);
     expect(again).toEqual([]);
   });
+
+  it("rewrites no play button's tip or glyph, or the error mark, to the value it held", async () => {
+    const { root, video } = await pane();
+    const button = await attributeWrites(root, () => {
+      video.dispatchEvent(new Event("pause"));
+      video.dispatchEvent(new Event("pause"));
+    }, ["data-cp-tip", "data-cp-icon"]);
+    expect(button).toEqual([]);
+    video.dispatchEvent(new Event("error"));
+    const again = await attributeWrites(root, () => {
+      video.dispatchEvent(new Event("error"));
+    }, ["data-cp-error"]);
+    expect(again).toEqual([]);
+  });
 });

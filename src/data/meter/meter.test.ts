@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 import { enhanceMeter } from "./meter.js";
 
 let life = new AbortController();
@@ -51,6 +52,17 @@ describe("enhanceMeter", () => {
     expect(await level(450)).toEqual(["suboptimum", "suboptimum"]);
     expect(await level(451)).toEqual(["even-less-good", "even-less-good"]);
     expect(await level(399)).toEqual(["optimum", "optimum"]);
+  });
+
+  it("writes no same-value data-cp-level for a value that keeps its level", async () => {
+    const box = meter(STORE);
+    enhanceMeter(box, { signal: life.signal });
+    const [m] = meters(box) as [HTMLMeterElement];
+    const writes = await sameValueWrites(box, async () => {
+      m.setAttribute("value", "310");
+      await settle();
+    }, ["data-cp-level"]);
+    expect(writes).toEqual([]);
   });
 
   it("levels a high optimum and a middle one, and takes the worst of several", () => {

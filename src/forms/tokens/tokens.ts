@@ -584,7 +584,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
         }
         if (fresh !== null) {
           setAttr(fresh, "hidden", q === "" || exact || taken.has(q) || !room(q) ? "" : null);
-          fresh.dataset["value"] = text;
+          setAttr(fresh, "data-value", text);
           fresh.textContent = words.addNew(text);
         }
       },

@@ -16,6 +16,7 @@ import {
   plainLocalhost,
   refuse,
 } from "./test-helpers/fake.js";
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 import { reduceMotion } from "./test-helpers/motion.js";
 import { firstNotice } from "./test-helpers/notices.js";
 import { defaultAccountWords } from "./words.js";
@@ -548,6 +549,23 @@ describe("stepUp: a write that needs a full sign-in", () => {
     await userEvent.click(button(d, "Use a passkey"));
     expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
     expect(sent()).toBe(2);
+  });
+
+  it("writes the new primary method's variant once when the password drops out", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith()))
+      .always("me", ok(withApp))
+      .answer("stepUpPassword", refuse(403, "auth_second_factor_required", "second_factor_held"));
+    start(fake, [full]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    const writes = await attributeWrites(d, async () => {
+      await userEvent.click(button(d, "Confirm"));
+      await vi.waitFor(() => {
+        expect(buttons(d)).toEqual(["Use a passkey", "Cancel"]);
+      });
+    }, ["data-variant"]);
+    expect(writes).toEqual(['button# data-variant: null -> "primary"']);
   });
 
   it("keeps the code out when fresh methods hold one after a second factor held", async () => {

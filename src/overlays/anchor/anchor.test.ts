@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { frame } from "../../core/test-helpers/frame.js";
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 import { installAnchors, showPopoverAt } from "./anchor.js";
 
 let life = new AbortController();
@@ -105,6 +106,18 @@ describe("showPopoverAt", () => {
     expect(pop.hasAttribute("data-cp-at")).toBe(false);
     expect(pop.style.inset).toBe("auto");
     expect(pop.getBoundingClientRect().top).toBeCloseTo(b.getBoundingClientRect().bottom, 0);
+  });
+
+  it("rewrites no data-cp-at when it opens a placed popover at another point", async () => {
+    installAnchors({ signal: life.signal });
+    const { pop } = menuFor("Open");
+    placed(pop);
+    showPopoverAt(pop, 40, 40);
+    const writes = await attributeWrites(pop, () => {
+      showPopoverAt(pop, 80, 60);
+    }, ["data-cp-at"]);
+    expect(writes).toEqual([]);
+    expect(pop.getBoundingClientRect().top).toBeCloseTo(60, 0);
   });
 
   it("frees a popover opened at a point from its opener's size where position-anchor takes only auto or a name, as Safari 26.4", async () => {

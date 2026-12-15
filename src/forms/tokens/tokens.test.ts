@@ -710,4 +710,17 @@ describe("enhanceTokens writes only what changed", () => {
     );
     expect(writes).toEqual([]);
   });
+
+  it("rewrites no new value's data-value on a key that leaves the typed part as it is", async () => {
+    const f = field([], ["favourite", "rewatch"]);
+    make(f, { allowNew: true });
+    f.input.focus();
+    await userEvent.keyboard("fav");
+    const writes = await attributeWrites(
+      f.suggestions as HTMLElement,
+      () => userEvent.keyboard(" "),
+      ["data-value"],
+    );
+    expect(writes).toEqual([]);
+  });
 });

@@ -9,6 +9,7 @@
 
 import { shared } from "../../core/lifetime/lifetime.js";
 import { bone, drawnSize, shownLines, sizedAt, stackBones } from "../../feedback/skeleton/bone.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { holdFocus, rowOf } from "./row.js";
 import { isElement, isHTML, isTag, isText } from "../../core/realm/realm.js";
 
@@ -57,7 +58,9 @@ function mark(row: Element): void {
     }
   }
   row.toggleAttribute(ROW, only !== null);
-  only?.setAttribute(STRETCH, "");
+  if (only !== null) {
+    setAttr(only, STRETCH, "");
+  }
   // Each element round the stretched action is marked, in place of a :has()
   // on a cut line, which would restyle every line on any write. Below the
   // row every one is, so a class write that makes one a cut line needs no
@@ -69,10 +72,10 @@ function mark(row: Element): void {
     return;
   }
   for (let up = only.parentElement; up !== null && up !== row; up = up.parentElement) {
-    up.setAttribute(CUT_HOLDS, "");
+    setAttr(up, CUT_HOLDS, "");
   }
   for (const line of above(row, CUT)) {
-    line.setAttribute(CUT_HOLDS, "");
+    setAttr(line, CUT_HOLDS, "");
   }
 }
 
@@ -329,11 +332,11 @@ export function markKept(el: Element, kept: Kept | null, options: KeptOptions = 
     throw new TypeError("list-row: not a valid date");
   }
   const text = (options.words ?? defaultKept)(clock(at, options.locale), kept.reason);
-  target.setAttribute("data-kept", "");
+  setAttr(target, "data-kept", "");
   if (prior !== undefined) {
     prior.line.textContent = text;
     if (prior.line.dataset["cpTip"] !== undefined) {
-      prior.line.dataset["cpTip"] = text;
+      setAttr(prior.line, "data-cp-tip", text);
     }
     marked.set(target, prior);
     return;

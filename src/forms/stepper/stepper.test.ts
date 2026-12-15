@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceStepper } from "./stepper.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 
 let life = new AbortController();
 
@@ -131,6 +132,17 @@ describe("enhanceStepper", () => {
     input.focus();
     await userEvent.keyboard("{ArrowUp}");
     expect(s.hasAttribute("data-cp-rolling")).toBe(false);
+  });
+
+  it("writes no same-value data-cp-rolling for a step while it rolls", async () => {
+    const { s, input, plus } = stepper("3");
+    enhanceStepper(s, { signal: life.signal });
+    plus.click();
+    expect(s.hasAttribute("data-cp-rolling")).toBe(true);
+    const writes = await sameValueWrites(s, () => {
+      plus.click();
+    }, ["data-cp-rolling"]);
+    expect([writes, input.value]).toEqual([[], "5"]);
   });
 
   it("removes its roll and the end marks once its signal aborts", async () => {

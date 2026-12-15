@@ -763,12 +763,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
       methods.replaceChildren(...others);
       setAttr(rule, "hidden", mode === undefined || others.length === 0 ? "" : null);
       // One primary: the field's Confirm, or else the first method.
-      for (const b of others) {
-        delete b.dataset["variant"];
-      }
       const lead = others[0];
-      if (mode === undefined && lead !== undefined) {
-        lead.dataset["variant"] = "primary";
+      for (const b of others) {
+        setAttr(b, "data-variant", mode === undefined && b === lead ? "primary" : null);
       }
       if (focus) {
         (mode === "password" ? password.input : mode === "totp" ? code.input : lead)?.focus();

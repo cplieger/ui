@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { build, q, useSystemSheet } from "../../system/test-helpers/css.js";
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 import { enhanceRange } from "./range.js";
 
 let life = new AbortController();
@@ -52,6 +53,16 @@ describe("enhanceRange", () => {
     expect(r.hasAttribute("data-cp-held")).toBe(true);
     document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
     expect(r.hasAttribute("data-cp-held")).toBe(false);
+  });
+
+  it("writes no same-value data-cp-held for a second finger while one holds it", async () => {
+    const { range, r } = row("25");
+    enhanceRange(range, { signal: life.signal });
+    range.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 }));
+    const writes = await sameValueWrites(r, () => {
+      range.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 2 }));
+    }, ["data-cp-held"]);
+    expect([writes, r.hasAttribute("data-cp-held")]).toEqual([[], true]);
   });
 
   it("says its value once, in the caller's words, as the slider's own value", async () => {

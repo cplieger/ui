@@ -69,7 +69,9 @@ export function enhanceRange(range: HTMLInputElement, options: RangeOptions = {}
   range.addEventListener(
     "pointerdown",
     () => {
-      row?.setAttribute(HELD, "");
+      if (row !== null) {
+        setAttr(row, HELD, "");
+      }
     },
     listen,
   );

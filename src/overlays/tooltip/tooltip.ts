@@ -8,6 +8,7 @@
  */
 
 import { holdPopup } from "../popup/popup.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { shared } from "../../core/lifetime/lifetime.js";
 import { installRadioFocus } from "../../core/radio-focus/radio-focus.js";
 import { isElement, isNode, isPointerEvent, isShadowRoot, isTag } from "../../core/realm/realm.js";
@@ -420,7 +421,7 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
       return;
     }
     // While it shows, the watch rewrites its words with no fade.
-    anchor.dataset["cpTip"] = words;
+    setAttr(anchor, "data-cp-tip", words);
     if (shownFor !== anchor || !tip.matches(":popover-open")) {
       show(anchor, "caller");
     }

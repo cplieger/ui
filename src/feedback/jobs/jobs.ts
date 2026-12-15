@@ -139,7 +139,7 @@ export function enhanceJobs(list: HTMLElement, options: JobsOptions = {}): Jobs 
 
   const end = (item: Element, how: JobEnd): void => {
     const row = rowOf(item);
-    row.setAttribute("data-ended", "");
+    setAttr(row, "data-ended", "");
     const bar = row.querySelector(":scope > progress");
     const going = [
       ...row.querySelectorAll(':scope > [data-part="stop"]'),

@@ -15,6 +15,7 @@ import {
   type StatusWork,
 } from "./header-status.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -249,6 +250,17 @@ describe("the pill's words", () => {
     expect([...button.children].map((c) => c.textContent)).toEqual(["1 warning", "a"]);
     status.update(model({ conditions: [warning("w")] }));
     expect([...button.children].map((c) => c.textContent)).toEqual(["1 warning"]);
+  });
+});
+
+describe("createHeaderStatus writes only what changed", () => {
+  it("rewrites no pill state on an update that keeps it", async () => {
+    const { button, status } = mount();
+    status.update(model({ conditions: [problem("a")] }));
+    const writes = await sameValueWrites(button, () => {
+      status.update(model({ conditions: [problem("a"), problem("b")] }));
+    }, ["data-state"]);
+    expect(writes).toEqual([]);
   });
 });
 

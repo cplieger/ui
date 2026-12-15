@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceCopy } from "./copy.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -61,6 +62,24 @@ describe("enhanceCopy", () => {
     expect(written).toEqual(["cpk_test-key"]);
     await expect.poll(polite).toBe("Copied");
     expect(button.textContent).toBe("Copy");
+  });
+
+  it("writes no same-value data-cp-state for a second copy while the first shows done", async () => {
+    installAnnouncer({ signal: life.signal });
+    const written: string[] = [];
+    vi.spyOn(Clipboard.prototype, "writeText").mockImplementation(async (t) => {
+      written.push(t);
+    });
+    const { code, button } = key();
+    enhanceCopy(button, { source: code, signal: life.signal });
+    await userEvent.click(button);
+    await expect.poll(() => button.dataset["cpState"]).toBe("done");
+    const writes = await sameValueWrites(button, async () => {
+      await userEvent.click(button);
+      await expect.poll(() => written).toHaveLength(2);
+      await new Promise((r) => setTimeout(r, 0));
+    }, ["data-cp-state"]);
+    expect([writes, button.dataset["cpState"]]).toEqual([[], "done"]);
   });
 
   it("selects the text and names the copy keys when the clipboard refuses", async () => {

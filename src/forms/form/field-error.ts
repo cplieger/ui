@@ -111,6 +111,6 @@ export function showError(
   writeError(el, message);
   known.set(field, el);
   setAttr(field, "aria-invalid", "true");
-  field.setAttribute(MARK, owner);
+  setAttr(field, MARK, owner);
   describedBy(field, el.id, true);
 }

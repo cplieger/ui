@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { dateWords } from "../../core/format/intl.js";
 import { markReplaced } from "./thread.js";
 import { copyInto, frame } from "../../core/test-helpers/frame.js";
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 
 interface Comment {
   readonly at: string;
@@ -69,6 +70,16 @@ describe("markReplaced", () => {
     expect(mark.dataset["cpTip"]).toBe(exact);
     expect(mark.textContent).toBe(`Replaced ${exact}`);
     expect(mark.querySelector(".cp-visually-hidden")?.textContent).toBe(` ${exact}`);
+  });
+
+  it("writes no same-value part, tip or datetime when it marks an end again at the same time", async () => {
+    const li = message(["time"]);
+    const at = Date.parse(replacedAt);
+    markReplaced(li, at);
+    const writes = await sameValueWrites(li, () => {
+      markReplaced(li, at);
+    }, ["data-part", "data-cp-tip", "datetime"]);
+    expect(writes).toEqual([]);
   });
 
   it("leads an end that holds no time", () => {

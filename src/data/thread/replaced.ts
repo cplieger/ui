@@ -7,6 +7,7 @@
 
 import { dateWords } from "../../core/format/intl.js";
 import { localeOf } from "../../core/locale/locale.js";
+import { setAttr, setProp } from "../../core/tree/tree.js";
 import { endOf } from "./end.js";
 import { wordsOf, type ThreadWords } from "./words.js";
 
@@ -49,9 +50,9 @@ export function markReplaced(
   hidden.className = "cp-visually-hidden";
   hidden.textContent = ` ${exact}`;
   const mark = prior ?? document.createElement("time");
-  mark.dataset["part"] = "replaced";
-  mark.dateTime = new Date(ms).toISOString();
-  mark.dataset["cpTip"] = exact;
+  setAttr(mark, "data-part", "replaced");
+  setProp(mark, "dateTime", new Date(ms).toISOString());
+  setAttr(mark, "data-cp-tip", exact);
   mark.replaceChildren(wordsOf(options.words).replaced, hidden);
   if (prior === null) {
     const time = end.querySelector(":scope > time:not([data-part])");

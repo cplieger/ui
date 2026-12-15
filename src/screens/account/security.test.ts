@@ -2027,6 +2027,43 @@ describe("mountSecurity: a page that cannot run a passkey", () => {
     expect(document.body.textContent).not.toContain("Sign in with a passkey");
   });
 
+  it("rewrites no passkey variant when the code is refused as off a second time", async () => {
+    const fake = new Fake()
+      .always(
+        "me",
+        ok(
+          meWith({
+            recovery_code: true,
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer(
+        "regenerateRecoveryCode",
+        refuse(403, "auth_totp_disabled"),
+        refuse(403, "auth_totp_disabled"),
+      );
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Recovery code"), "Replace recovery code…");
+    await answerQuestion("Replace your recovery code?", "Replace code");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.fill(field(d, "code"), "246810");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(button(d, "Use a passkey").dataset["variant"]).toBe("primary");
+    });
+    const writes = await attributeWrites(d, async () => {
+      await userEvent.click(button(d, "Use a passkey"));
+      await vi.waitFor(() => {
+        expect(fake.named("regenerateRecoveryCode")).toHaveLength(2);
+      });
+      await new Promise((r) => setTimeout(r, 0));
+    }, ["data-variant"]);
+    expect(writes).toEqual([]);
+  });
+
   it("offers no Remove password on an IP address when its only other way is a passkey", async () => {
     _resetForTest("https://192.168.1.10/");
     const fake = new Fake().answer(

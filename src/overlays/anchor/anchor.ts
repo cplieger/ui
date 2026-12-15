@@ -7,7 +7,7 @@
  * @module
  */
 
-import { holdPopup, holdPopups, place, release, showPlaced } from "../popup/popup.js";
+import { holdPopup, holdPopups, place, showPlaced } from "../popup/popup.js";
 import { windowOf } from "../../core/realm/realm.js";
 
 export interface AnchorOptions {
@@ -67,7 +67,6 @@ function axis(
  */
 export function showPopoverAt(popover: HTMLElement, x: number, y: number): void {
   holdPopup(popover);
-  release(popover);
   place(popover);
   // Safari 26.4 drops `none` here, so the popover is pointed at a name no
   // element declares, in place of its implicit anchor.

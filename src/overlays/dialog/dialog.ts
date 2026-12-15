@@ -12,6 +12,7 @@ import { announce } from "../../feedback/announce/announce.js";
 import { changesIn } from "../../forms/form/changed.js";
 import { askThenDrop, askersOf } from "./asker.js";
 import { isElement, isTag } from "../../core/realm/realm.js";
+import { setAttr } from "../../core/tree/tree.js";
 
 export interface DialogOptions {
   /** Ends this call's hold on the listeners. Default: none, held for the
@@ -361,7 +362,7 @@ function listen(signal: AbortSignal): void {
         return;
       }
       if (e.newState === "closed" && !d.matches(":modal")) {
-        d.setAttribute(SHUT, "");
+        setAttr(d, SHUT, "");
       } else {
         d.removeAttribute(SHUT);
       }

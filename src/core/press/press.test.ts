@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cdp, server, userEvent } from "vitest/browser";
 
+import { sameValueWrites } from "../test-helpers/writes.js";
 import { installPress } from "./press.js";
 
 type Kind = "mouse" | "touch" | "pen";
@@ -91,6 +92,18 @@ describe("installPress with a mouse", () => {
     expect(pressed(b)).toBe(true);
     vi.advanceTimersByTime(1);
     expect(pressed(b)).toBe(false);
+  });
+
+  it("writes no same-value data-cp-pressed for a second press inside the hold", async () => {
+    fake();
+    install();
+    const b = mount<HTMLButtonElement>("<button>Go</button>", "button");
+    pointer("pointerdown", b);
+    pointer("pointerup", b);
+    const writes = await sameValueWrites(b, () => {
+      pointer("pointerdown", b);
+    }, ["data-cp-pressed"]);
+    expect([writes, pressed(b)]).toEqual([[], true]);
   });
 
   it("lets go of a long press as soon as the button comes up", () => {

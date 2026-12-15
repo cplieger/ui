@@ -14,6 +14,7 @@ import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import { installRowActions, markKept, skeletonListRow } from "./list-row.js";
 import { copyInto, frame } from "../../core/test-helpers/frame.js";
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 
 let sheet: HTMLLinkElement;
 
@@ -517,6 +518,21 @@ describe("markKept", () => {
     expect(row.querySelector(".cp-kept")).toBeNull();
   });
 
+  it("writes no same-value data-kept or tip when a row is marked again as it is", async () => {
+    const { row } = libraryRow();
+    const stack = row.querySelector(".cp-cell-stack") as HTMLElement;
+    const cell = document.createElement("div");
+    cell.className = "cp-title-cell";
+    stack.replaceWith(cell);
+    cell.append(stack);
+    const kept = { from: today(3, 0), reason: "Sonarr walk partial" };
+    markKept(row, kept, { locale: "en-GB" });
+    const writes = await sameValueWrites(row, () => {
+      markKept(row, kept, { locale: "en-GB" });
+    }, ["data-kept", "data-cp-tip"]);
+    expect(writes).toEqual([]);
+  });
+
   it("gives a list row's kept line, which wraps, no tip", () => {
     const ul = list();
     markKept(ul.firstElementChild as Element, { from: today(3, 0), reason: "Partial" });
@@ -889,6 +905,17 @@ describe("installRowActions", () => {
     await userEvent.hover(r, { position: farEnd(r) });
     expect(fill(r)).toBe(colour("--cp-wash-hover", "backgroundColor"));
     expect(fill(r)).not.toBe(rest);
+  });
+
+  it("writes no same-value stretch marks when a marked row changes", async () => {
+    const r = row('<span class="cp-truncate"><a href="#frieren">Frieren</a></span>');
+    await settle();
+    expect(r.querySelector(".cp-truncate")?.hasAttribute("data-cp-stretch-line")).toBe(true);
+    const writes = await sameValueWrites(r, async () => {
+      (r.querySelector("small") as HTMLElement).textContent = "Checked now";
+      await settle();
+    }, ["data-cp-stretch", "data-cp-stretch-line"]);
+    expect(writes).toEqual([]);
   });
 
   it("makes a row whose one link is on its muted line that link, whole", async () => {

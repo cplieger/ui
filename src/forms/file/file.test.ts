@@ -5,6 +5,7 @@ import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { showError } from "../form/form.js";
 import { enhanceFiles, uploadFile, type UploadResult } from "./file.js";
 import { copyInto, frame } from "../../core/test-helpers/frame.js";
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 
 let life = new AbortController();
 
@@ -148,6 +149,16 @@ describe("enhanceFiles", () => {
     expect(drop.hasAttribute("data-cp-over")).toBe(false);
     expect([...(input.files ?? [])].map((x) => x.name)).toEqual(["a.ass"]);
     expect([list.children.length, changes]).toEqual([1, 1]);
+  });
+
+  it("writes no same-value data-cp-over as a drag goes on over its zone", async () => {
+    const { drop, input, list } = zone();
+    enhanceFiles(input, { list, signal: life.signal });
+    drag(drop, "dragover", [file("a.ass")]);
+    const writes = await sameValueWrites(drop, () => {
+      drag(drop, "dragover", [file("a.ass")]);
+    }, ["data-cp-over"]);
+    expect([writes, drop.hasAttribute("data-cp-over")]).toEqual([[], true]);
   });
 
   it("empties its list and its refusal when its form resets", async () => {

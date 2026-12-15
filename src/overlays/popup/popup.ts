@@ -12,6 +12,7 @@
 
 import { shared, until } from "../../core/lifetime/lifetime.js";
 import { isHTML } from "../../core/realm/realm.js";
+import { setAttr } from "../../core/tree/tree.js";
 
 /** Marks a popover the script placed at a point. */
 const AT = "data-cp-at";
@@ -41,13 +42,18 @@ const holds = new WeakMap<HTMLElement, number>();
 const forLife = new WeakSet<HTMLElement>();
 
 /** Takes `popover` off the place the script wrote. */
-export function release(popover: HTMLElement): void {
+function release(popover: HTMLElement): void {
   const own = placed.get(popover);
   if (own === undefined) {
     return;
   }
   placed.delete(popover);
   popover.removeAttribute(AT);
+  restore(popover, own);
+}
+
+/** Puts back the page's own inline style for each property the script writes. */
+function restore(popover: HTMLElement, own: ReadonlyMap<string, readonly [string, string]>): void {
   for (const p of PLACED) {
     popover.style.removeProperty(p);
     const was = own.get(p);
@@ -58,9 +64,13 @@ export function release(popover: HTMLElement): void {
 }
 
 /** Marks `popover` as placed at a point, keeping what the page's inline
- *  style gave the properties the script then writes. */
+ *  style gave the properties the script then writes, or puts that style
+ *  back on one placed already. */
 export function place(popover: HTMLElement): void {
-  if (!placed.has(popover)) {
+  const was = placed.get(popover);
+  if (was !== undefined) {
+    restore(popover, was);
+  } else {
     const s = popover.style;
     const own = new Map<string, readonly [string, string]>();
     for (const p of PLACED) {
@@ -70,7 +80,7 @@ export function place(popover: HTMLElement): void {
     }
     placed.set(popover, own);
   }
-  popover.setAttribute(AT, "");
+  setAttr(popover, AT, "");
 }
 
 /** Opens `popover` where the script placed it, keeping that place. */
