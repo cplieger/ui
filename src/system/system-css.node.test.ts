@@ -1265,8 +1265,8 @@ describe("css/system.css", () => {
     expect(listed.toSorted()).toEqual(onDisk.toSorted());
   });
 
-  // The one cp- name in each of these files that is no class: theme.ts's
-  // localStorage keys, the toast's click message type and the command's name.
+  // The one cp- name in each of these files that is no class: a localStorage
+  // key, the toast's click message type, or the command's name.
   const NOT_CLASSES = new Map([
     ["src/core/theme/theme.ts", "cp-theme"],
     ["src/core/worker/protocol.ts", "cp-toast-click"],

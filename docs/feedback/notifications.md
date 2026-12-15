@@ -49,7 +49,7 @@ An insecure page answers `"insecure"` before anything else is read, a browser wi
 
 ## The deferred ask
 
-`"next-click"` is for marotte and web-terminal, the two apps the fleet's toast rules exempt from asking only on a press. It asks on the person's next click after a toast whose `surface` is `"browser-or-nothing"` or `"browser-only"` showed nowhere for want of the grant. A `"browser-or-page"` toast that showed in the page instead does not wait for it, since the person sees it on return.
+`"next-click"` is for marotte and web-terminal, the two apps exempt from asking only on a press. It asks on the person's next click after a toast whose `surface` is `"browser-or-nothing"` or `"browser-only"` showed nowhere for want of the grant. A `"browser-or-page"` toast that showed in the page instead does not wait for it, since the person sees it on return.
 
 - It asks once per device: the first ask is remembered in `localStorage` under `cp-notifications-asked`, and a later call resolves with the permission as it stands. A store that cannot be read or written leaves the ask unspent, so the next page load may ask again.
 - One capture-phase click listener on `document` waits for the click, added only once such a toast showed nowhere. A click with no user activation, such as one a script dispatched, is passed by and the listener stays.

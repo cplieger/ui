@@ -124,8 +124,6 @@ describe('askNotifications "now"', () => {
   });
 });
 
-// The grant-wanted mark is the page's and stays set once a toast sets it, so
-// these cases run in order: the first before any toast wants it.
 describe('askNotifications "next-click"', () => {
   it("waits past clicks and a page fallback, then asks once on the next click", async () => {
     const request = permits("default");
@@ -151,6 +149,7 @@ describe('askNotifications "next-click"', () => {
 
   it("answers at once and asks nothing once this device's ask is spent", async () => {
     const request = permits("default");
+    raisedAway("browser-only");
     localStorage.setItem(SPENT, "1");
     await expect(askNotifications({ when: "next-click" })).resolves.toBe("default");
     await press();
@@ -159,6 +158,7 @@ describe('askNotifications "next-click"', () => {
 
   it("keeps waiting past a click that carries no user activation", async () => {
     const request = permits("default");
+    raisedAway("browser-only");
     Object.defineProperty(navigator, "userActivation", {
       configurable: true,
       value: { isActive: false },
@@ -178,6 +178,7 @@ describe('askNotifications "next-click"', () => {
 
   it("removes its listener on an abort and answers the permission as it stands", async () => {
     const request = permits("default");
+    raisedAway("browser-only");
     const life = new AbortController();
     const asked = askNotifications({ when: "next-click", signal: life.signal });
     await expect(settled(asked)).resolves.toBe("pending");
@@ -189,6 +190,7 @@ describe('askNotifications "next-click"', () => {
 
   it("installs nothing under an already-aborted signal", async () => {
     const request = permits("default");
+    raisedAway("browser-only");
     const asked = askNotifications({ when: "next-click", signal: AbortSignal.abort() });
     await expect(asked).resolves.toBe("default");
     await press();
@@ -197,6 +199,7 @@ describe('askNotifications "next-click"', () => {
 
   it("reads a store that throws as an ask not yet spent", async () => {
     const request = permits("default");
+    raisedAway("browser-only");
     const refuse = () => {
       throw new DOMException("The store is blocked.", "SecurityError");
     };

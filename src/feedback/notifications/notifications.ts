@@ -67,7 +67,7 @@ function inactive(): boolean {
 export function askNotifications(
   options: { when?: "now" | "next-click"; signal?: AbortSignal } = {},
 ): Promise<Answer> {
-  // http://localhost is a secure context, yet the fleet's rule needs https:.
+  // http://localhost is a secure context, yet only an https: page may ask.
   if (!(globalThis.isSecureContext && globalThis.origin.startsWith("https:"))) {
     return Promise.resolve("insecure");
   }
