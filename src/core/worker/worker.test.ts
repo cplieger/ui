@@ -192,7 +192,9 @@ const away = () => {
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
   vi.stubGlobal(
     "Notification",
-    Object.assign(() => undefined, { permission: "granted" }),
+    class extends EventTarget {
+      static permission = "granted";
+    },
   );
 };
 

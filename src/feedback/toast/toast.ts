@@ -16,6 +16,7 @@ import { topModal } from "../../core/top-modal/top-modal.js";
 import { h } from "../../core/tree/tree.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { wantGrant } from "./grant.js";
+import { CLICK, MARK } from "../../core/worker/protocol.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 import { isElement, isHTML, isSVG, isTag } from "../../core/realm/realm.js";
 
@@ -54,7 +55,7 @@ export interface ToastOptions {
    *  Default `"page"`. */
   readonly surface?: "page" | "browser-or-page" | "browser-or-nothing" | "browser-only";
   /** The person is on this subject's screen: asked only while they are
-   *  looking, and true raises nothing. */
+   *  looking, and true raises nothing new. */
   readonly here?: () => boolean;
   /** The click target: a press on the title or the body runs it and closes
    *  the toast. Without it, a press dismisses. */
@@ -128,6 +129,10 @@ function seen(key: string): boolean {
 interface Entry {
   readonly slot?: HTMLElement;
   readonly handle: ToastHandle;
+  /** A browser notification's update for a new raise on its subject. */
+  readonly again?: (next: ToastOptions) => void;
+  /** Settles once a browser notification's queued steps have run. */
+  readonly settled?: () => Promise<unknown>;
 }
 
 /** The open toast of each subject, until it starts to leave or ends. */
@@ -369,40 +374,33 @@ function wanted(o: ToastOptions): "page" | "away" | "none" {
 
 /** Shows a toast where its options and the person's attention say, or
  *  updates its subject's open toast on the surface it now goes to, closing
- *  one on the other surface. Returns its handle. */
+ *  one on the other surface. A raise that shows nowhere updates its
+ *  subject's open toast where it is. Returns the handle. */
 export function toast(options: ToastOptions): ToastHandle {
   if (options.once !== undefined && seen(options.once)) {
     return NOWHERE;
   }
-  const where = wanted(options);
-  if (where === "none") {
-    return NOWHERE;
-  }
   const subject = options.subject;
   const entry = subject === undefined ? undefined : bySubject.get(subject);
-  const open = entry?.slot?.isConnected === false ? undefined : entry?.handle;
-  let made: Entry | undefined;
-  if (where === "away") {
-    if (open?.shown === "browser") {
-      open.update(options);
-      return open;
-    }
-    made = away(options);
-    if (made === undefined && options.surface !== "browser-or-page") {
-      if (api()?.permission === "default") {
-        wantGrant();
-      }
-      return NOWHERE;
-    }
+  const open = entry?.slot?.isConnected === false ? undefined : entry;
+  const where = wanted(options);
+  if (where === "away" && open?.again !== undefined) {
+    open.again(options);
+    return open.handle;
   }
-  if (made === undefined) {
-    if (open?.shown === "page") {
-      open.update(options);
-      return open;
-    }
-    made = raise(options);
+  let made = where === "away" ? away(options) : undefined;
+  const inPage =
+    where === "page" ||
+    (where === "away" && made === undefined && options.surface === "browser-or-page");
+  if (where === "away" && made === undefined && !inPage && api()?.permission === "default") {
+    wantGrant();
   }
-  open?.dismiss();
+  if (made === undefined && (!inPage || open?.handle.shown === "page")) {
+    open?.handle.update(options);
+    return open?.handle ?? NOWHERE;
+  }
+  made ??= raise(options);
+  open?.handle.dismiss();
   if (subject !== undefined) {
     bySubject.set(subject, made);
   }
@@ -424,15 +422,20 @@ function worker(): ServiceWorkerContainer | undefined {
   return (navigator as { readonly serviceWorker?: ServiceWorkerContainer }).serviceWorker;
 }
 
-/** The key of the marker every toast's browser notification carries in its
- *  `data`, read by `closeToasts` and by a worker's `toastClicked`. */
-const MARK = "cp-toast";
 let pageToken: string | undefined;
 let made = 0;
 
-/** This page's toasts shown through the worker's registration, by id: what
- *  a worker's `toastClicked` message for each one runs. */
-const pressed = new Map<number, () => void>();
+/** A toast shown through the worker's registration, as the page reaches it. */
+interface Listing {
+  /** What a worker's click message for it runs. */
+  readonly press: () => void;
+  readonly forget: () => void;
+  /** How many steps were ever queued on it, or undefined while one is pending. */
+  readonly idle: () => number | undefined;
+}
+
+/** This page's toasts shown through the worker's registration, by id. */
+const listed = new Map<number, Listing>();
 const answering = new WeakSet<ServiceWorkerContainer>();
 
 /** Answers a worker's click message on its port: true, then the toast's
@@ -442,14 +445,14 @@ function answer(e: MessageEvent): void {
   if (
     typeof data !== "object" ||
     data === null ||
-    (data as Record<string, unknown>)["type"] !== "cp-toast-click"
+    (data as Record<string, unknown>)["type"] !== CLICK
   ) {
     return;
   }
   const id = (data as Record<string, unknown>)["id"];
   const run =
     (data as Record<string, unknown>)["page"] === pageToken && typeof id === "number"
-      ? pressed.get(id)
+      ? listed.get(id)?.press
       : undefined;
   e.ports[0]?.postMessage(run !== undefined);
   run?.();
@@ -461,6 +464,25 @@ function markOf(data: unknown): Readonly<Record<string, unknown>> | undefined {
   return typeof mark === "object" && mark !== null ? (mark as Record<string, unknown>) : undefined;
 }
 
+/** Forgets this page's registration toasts the person or the system closed,
+ *  which only the worker hears of: each one the list misses that was idle
+ *  from before the read until now, since a step in between may show it. */
+async function sweep(r: ServiceWorkerRegistration): Promise<void> {
+  const judged = [...listed].map(([id, t]) => [id, t, t.idle()] as const);
+  const showing = new Set<unknown>();
+  for (const n of await r.getNotifications()) {
+    const mark = markOf(n.data);
+    if (mark !== undefined && mark["page"] === pageToken) {
+      showing.add(mark["id"]);
+    }
+  }
+  for (const [id, t, at] of judged) {
+    if (at !== undefined && !showing.has(id) && t.idle() === at) {
+      t.forget();
+    }
+  }
+}
+
 /** The notification's options: the words go to the Notification API as data
  *  and never enter the page, since a host may pass untrusted text. */
 function notice(
@@ -468,6 +490,7 @@ function notice(
   id: number,
   tag: string | undefined,
   quiet: boolean,
+  rev: number,
 ): NotificationOptions {
   pageToken ??= crypto.randomUUID();
   return {
@@ -475,13 +498,26 @@ function notice(
     ...(tag === undefined ? {} : { tag }),
     ...(config.icon === undefined ? {} : { icon: config.icon }),
     ...(quiet ? { silent: true } : {}),
-    data: { [MARK]: { page: pageToken, id, ...(tag === undefined ? {} : { subject: tag }) } },
+    data: {
+      [MARK]: { page: pageToken, id, rev, ...(tag === undefined ? {} : { subject: tag }) },
+    },
   };
+}
+
+/** How a browser notification toast reaches its notification. */
+interface Channel {
+  dismiss(): void;
+  /** With `anew`, a raise on its subject, which shows it again as new once
+   *  the person closed it; else an update, which then does nothing. */
+  update(next: ToastOptions, anew: boolean): void;
+  /** Settles once the steps queued so far have run. */
+  settled(): Promise<unknown>;
 }
 
 /** Shows the toast as a browser notification: through the service worker's
  *  registration when a worker controls the page, else through the
- *  constructor. Undefined when it cannot show now. */
+ *  constructor, else through the registration the page has. Undefined when
+ *  it cannot show now. */
 function away(first: ToastOptions): Entry | undefined {
   const N = api();
   if (N?.permission !== "granted") {
@@ -490,92 +526,29 @@ function away(first: ToastOptions): Entry | undefined {
   const id = ++made;
   const tag = first.subject;
   let current = first;
+  let rev = 0;
   let ended = false;
   let fallen: ToastHandle | undefined;
+  let shown: "browser" | "none" = "browser";
+  /** `ended` read through a call: TS keeps it narrowed past an await, where
+   *  a dismiss may have set it. */
+  const over = (): boolean => ended;
   const forget = (): void => {
     ended = true;
-    pressed.delete(id);
+    listed.delete(id);
     if (tag !== undefined && bySubject.get(tag)?.handle === handle) {
       bySubject.delete(tag);
     }
   };
-  const sw = worker();
-  let dismiss: () => void;
-  let update: (next: ToastOptions) => void;
-  let shown: "browser" | "none" = "browser";
   const press = (): void => {
     const go = current.open;
     if (go !== undefined) {
       safely(go, () => undefined);
     }
-    dismiss();
+    handle.dismiss();
   };
 
-  if (sw?.controller != null) {
-    // getRegistration, never ready: ready never settles on a page whose
-    // worker went away.
-    let chain = sw
-      .getRegistration()
-      .then(async (r) => {
-        await r?.showNotification(first.title, notice(first, id, tag, false));
-        if (r !== undefined && !ended) {
-          pressed.set(id, press);
-          if (!answering.has(sw)) {
-            answering.add(sw);
-            sw.addEventListener("message", answer);
-          }
-        }
-        return r;
-      })
-      .catch(() => undefined)
-      .then((r) => {
-        if (r === undefined && !ended) {
-          fallBack();
-        }
-        return r;
-      });
-    const step = (f: (r: ServiceWorkerRegistration) => Promise<void>): void => {
-      chain = chain.then(async (r) => {
-        if (r !== undefined) {
-          await f(r).catch(() => undefined);
-        }
-        return r;
-      });
-    };
-    const closeMine = async (r: ServiceWorkerRegistration): Promise<void> => {
-      for (const n of await r.getNotifications(tag === undefined ? undefined : { tag })) {
-        const mark = markOf(n.data);
-        if (mark?.["page"] === pageToken && mark?.["id"] === id) {
-          n.close();
-        }
-      }
-    };
-    const fallBack = (): void => {
-      if (current.surface !== "browser-or-page") {
-        shown = "none";
-        forget();
-        return;
-      }
-      const page = raise(current);
-      fallen = page.handle;
-      if (tag !== undefined && bySubject.get(tag)?.handle === handle) {
-        bySubject.set(tag, { slot: page.slot, handle });
-      }
-    };
-    dismiss = () => {
-      forget();
-      step(closeMine);
-    };
-    update = (next) => {
-      current = next;
-      step(async (r) => {
-        if (tag === undefined) {
-          await closeMine(r);
-        }
-        await r.showNotification(next.title, notice(next, id, tag, true));
-      });
-    };
-  } else {
+  const constructed = (): Channel | undefined => {
     // Safari on iOS 16.4 to 26.5, in a Home Screen app: the constructor shows
     // nothing and throws nothing (WebKit Notification::show, edfcd213 L247-L268).
     // Goes, with its test, when a Home Screen app shows a constructed one.
@@ -584,7 +557,7 @@ function away(first: ToastOptions): Entry | undefined {
     }
     let posted: Notification | undefined;
     const post = (o: ToastOptions, quiet: boolean): void => {
-      const n = new N(o.title, notice(o, id, tag, quiet));
+      const n = new N(o.title, notice(o, id, tag, quiet, rev));
       n.addEventListener("click", () => {
         if (n === posted) {
           window.focus();
@@ -606,27 +579,145 @@ function away(first: ToastOptions): Entry | undefined {
       // api.Notification.Notification). Goes when that entry drops the throw.
       return undefined;
     }
-    dismiss = () => {
-      const n = posted;
-      posted = undefined;
-      forget();
-      n?.close();
-    };
-    update = (next) => {
-      current = next;
-      if (tag === undefined) {
-        const old = posted;
+    return {
+      dismiss: () => {
+        const n = posted;
         posted = undefined;
-        old?.close();
-      }
-      try {
-        post(next, true);
-      } catch {
         forget();
+        n?.close();
+      },
+      update: (next) => {
+        // A tagged one stays open: Chromium replaces it under its tag, and a
+        // close before or after the post shows the repeat as new or closes it.
+        if (tag === undefined) {
+          const old = posted;
+          posted = undefined;
+          old?.close();
+        }
+        rev += 1;
+        try {
+          post(next, true);
+        } catch {
+          forget();
+        }
+      },
+      settled: () => Promise.resolve(),
+    };
+  };
+
+  const registered = (sw: ServiceWorkerContainer): Channel => {
+    let queued = 0;
+    let done = 0;
+    // getRegistration, never ready: ready never settles on a page whose
+    // worker went away.
+    let chain = sw
+      .getRegistration()
+      .then(async (r) => {
+        if (r === undefined || ended) {
+          return r;
+        }
+        await sweep(r).catch(() => undefined);
+        if (over()) {
+          return r;
+        }
+        await r.showNotification(first.title, notice(first, id, tag, false, rev));
+        if (!over()) {
+          listed.set(id, { press, forget, idle: () => (queued === done ? queued : undefined) });
+          if (!answering.has(sw)) {
+            answering.add(sw);
+            sw.addEventListener("message", answer);
+          }
+        }
+        return r;
+      })
+      .catch(() => undefined)
+      .then((r) => {
+        if (r === undefined && !ended) {
+          fallBack();
+        }
+        return r;
+      });
+    const step = (f: (r: ServiceWorkerRegistration) => Promise<void>): void => {
+      queued += 1;
+      chain = chain.then(async (r) => {
+        if (r !== undefined) {
+          await f(r).catch(() => undefined);
+        }
+        done += 1;
+        return r;
+      });
+    };
+    const mine = async (r: ServiceWorkerRegistration): Promise<Notification[]> =>
+      (await r.getNotifications(tag === undefined ? undefined : { tag })).filter((n) => {
+        const mark = markOf(n.data);
+        return mark?.["page"] === pageToken && mark?.["id"] === id;
+      });
+    const fallBack = (): void => {
+      if (current.surface !== "browser-or-page") {
+        shown = "none";
+        forget();
+        return;
+      }
+      const page = raise(current);
+      fallen = page.handle;
+      if (tag !== undefined && bySubject.get(tag)?.handle === handle) {
+        bySubject.set(tag, { slot: page.slot, handle });
       }
     };
-  }
+    return {
+      dismiss: () => {
+        forget();
+        step(async (r) => {
+          for (const n of await mine(r)) {
+            n.close();
+          }
+        });
+      },
+      update: (next, anew) => {
+        step(async (r) => {
+          if (ended) {
+            return;
+          }
+          const before = await mine(r);
+          if (before.length === 0 && !anew) {
+            forget();
+            return;
+          }
+          const now = ++rev;
+          await r.showNotification(next.title, notice(next, id, tag, before.length > 0, now));
+          // A toast without a tag leaves the one it replaces listed, and so
+          // does any in Safari from 16.4, which ignores tag (WebKit bug 258922).
+          // The Safari half goes when the floor's Safari replaces by tag; the
+          // test "keeps one notification per toast where the browser ignores
+          // tag" then keeps only its toast without a subject.
+          for (const n of await mine(r)) {
+            const was = markOf(n.data)?.["rev"];
+            if (typeof was === "number" && was < now) {
+              n.close();
+            }
+          }
+        });
+      },
+      settled: () => chain,
+    };
+  };
 
+  const sw = worker();
+  const channel =
+    sw?.controller != null
+      ? registered(sw)
+      : (constructed() ?? (sw === undefined ? undefined : registered(sw)));
+  if (channel === undefined) {
+    return undefined;
+  }
+  const change = (next: ToastOptions, anew: boolean): void => {
+    if (fallen !== undefined) {
+      fallen.update(next);
+    } else if (!ended) {
+      current = next;
+      channel.update(next, anew);
+    }
+  };
   const handle: ToastHandle = {
     get shown() {
       return fallen?.shown ?? shown;
@@ -635,34 +726,40 @@ function away(first: ToastOptions): Entry | undefined {
       if (fallen !== undefined) {
         fallen.dismiss();
       } else if (!ended) {
-        dismiss();
+        channel.dismiss();
       }
     },
     update: (next) => {
-      if (fallen !== undefined) {
-        fallen.update(next);
-      } else if (!ended) {
-        update(next);
-      }
+      change(next, false);
     },
   };
-  return { handle };
+  return {
+    handle,
+    again: (next) => {
+      change(next, true);
+    },
+    settled: () => channel.settled(),
+  };
 }
 
 /** Closes the toasts whose subject matches, in the page and as browser
  *  notifications, and the registration's other notifications whose marker
  *  subject or, without a marker, whose tag matches, such as a service
- *  worker's own. Resolves once those are closed. */
+ *  worker's own. Resolves once those are closed, a matched toast's
+ *  notification still on its way to showing included. */
 export async function closeToasts(
   subjects: string | ((subject: string) => boolean),
 ): Promise<void> {
   const match = (s: string): boolean =>
     typeof subjects === "string" ? s === subjects : safely(() => subjects(s), never);
+  const closing: Promise<unknown>[] = [];
   for (const [subject, open] of [...bySubject]) {
     if (match(subject)) {
       open.handle.dismiss();
+      closing.push(open.settled?.() ?? Promise.resolve());
     }
   }
+  await Promise.all(closing);
   const r = await Promise.resolve(worker()?.getRegistration()).catch(() => undefined);
   for (const n of (await r?.getNotifications().catch(() => [])) ?? []) {
     const mark = markOf(n.data);

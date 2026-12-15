@@ -2,7 +2,7 @@
 
 `@cplieger/ui/worker`
 
-What a service worker calls for its pages' toasts. A click on a toast's browser notification shown through the page's service-worker registration reaches the worker, not the page, so the worker hands it back to the page that raised the toast. The module imports nothing and names only types the DOM and WebWorker libs both declare, so it type-checks in a worker compiled with `lib: ["ESNext", "WebWorker"]`. The app shell cache and the update prompt are not built yet.
+What a service worker calls for its pages' toasts. A click on a toast's browser notification shown through the page's service-worker registration reaches the worker, not the page, so the worker hands it back to the page that raised the toast. The module imports nothing but the two names it shares with the page, and names only types the DOM and WebWorker libs both declare, so it type-checks in a worker compiled with `lib: ["ESNext", "WebWorker"]`. The app shell cache and the update prompt are not built yet.
 
 ## Usage
 

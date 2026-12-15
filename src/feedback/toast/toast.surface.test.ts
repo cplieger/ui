@@ -40,13 +40,25 @@ interface Listed {
   close(): void;
 }
 
-/** A service worker that controls the page, and its registration's
- *  notifications, a shown one with a tag replacing the one before. */
-const worker = (how: { none?: boolean; rejects?: boolean } = {}) => {
+/** The page's service worker container and its registration's notifications:
+ *  a worker controls the page unless `uncontrolled`, a shown one with a tag
+ *  replaces the one before unless `tagless` (WebKit), and a `slow` show is
+ *  listed once it resolves, a tenth of a second later. */
+const worker = (
+  how: {
+    none?: boolean;
+    rejects?: boolean;
+    uncontrolled?: boolean;
+    tagless?: boolean;
+    slow?: boolean;
+  } = {},
+) => {
   const list: Listed[] = [];
+  const log: string[] = [];
   const add = (title: string, options: NotificationOptions = {}) => {
+    log.push(`+${title}`);
     const tag = options.tag ?? "";
-    if (tag !== "") {
+    if (tag !== "" && how.tagless !== true) {
       list.splice(0, list.length, ...list.filter((n) => n.tag !== tag));
     }
     const n: Listed = {
@@ -57,6 +69,7 @@ const worker = (how: { none?: boolean; rejects?: boolean } = {}) => {
       close: () => {
         if (list.includes(n)) {
           list.splice(list.indexOf(n), 1);
+          log.push(`-${title}`);
         }
       },
     };
@@ -66,6 +79,14 @@ const worker = (how: { none?: boolean; rejects?: boolean } = {}) => {
     showNotification: vi.fn((title: string, options?: NotificationOptions) => {
       if (how.rejects === true) {
         return Promise.reject(new TypeError("No active registration."));
+      }
+      if (how.slow === true) {
+        return new Promise<void>((done) =>
+          setTimeout(() => {
+            add(title, options);
+            done();
+          }, 100),
+        );
       }
       add(title, options);
       return Promise.resolve();
@@ -77,11 +98,11 @@ const worker = (how: { none?: boolean; rejects?: boolean } = {}) => {
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
     value: Object.assign(new EventTarget(), {
-      controller: {},
+      controller: how.uncontrolled === true ? null : {},
       getRegistration: () => Promise.resolve(how.none === true ? undefined : reg),
     }),
   });
-  return { reg, list, add };
+  return { reg, list, add, log };
 };
 
 /** The person's attention as the page reads it. */
@@ -104,6 +125,7 @@ beforeEach(() => {
   Shown.permission = "granted";
   Shown.made = [];
   vi.stubGlobal("Notification", Shown);
+  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: undefined });
 });
 
 afterEach(async () => {
@@ -199,6 +221,41 @@ describe("through the service worker's registration", () => {
   });
 
   it.each([
+    [
+      "a constructor that throws",
+      () => {
+        vi.stubGlobal("Notification", Refused);
+      },
+    ],
+    [
+      "an iOS Home Screen page",
+      () => {
+        Object.defineProperty(navigator, "standalone", { configurable: true, value: true });
+      },
+    ],
+  ])("shows through a registration no worker controls, on %s", async (_, cannot) => {
+    away();
+    cannot();
+    const { list } = worker({ uncontrolled: true });
+    const handle = toast({ title: "Run 3 waits", surface: "browser-only" });
+    expect(handle.shown).toBe("browser");
+    await settle();
+    expect(list.map((n) => n.title)).toEqual(["Run 3 waits"]);
+    expect([Shown.made.length, handle.shown]).toEqual([0, "browser"]);
+  });
+
+  it("falls back where the constructor throws and the page has no registration", async () => {
+    away();
+    vi.stubGlobal("Notification", Refused);
+    worker({ uncontrolled: true, none: true });
+    const kept = toast({ title: "Run 3 waits", surface: "browser-or-page" });
+    const lost = toast({ title: "Run 4 waits", surface: "browser-or-nothing" });
+    await settle();
+    expect([kept.shown, lost.shown]).toEqual(["page", "none"]);
+    expect(titles()).toEqual(["Run 3 waits"]);
+  });
+
+  it.each([
     ["no registration", { none: true }],
     ["a rejected showNotification", { rejects: true }],
   ])("falls back on %s: to the page, or to nothing", async (_, how) => {
@@ -214,19 +271,92 @@ describe("through the service worker's registration", () => {
     expect(toasts()).toHaveLength(0);
   });
 
-  it("closes its notification on dismiss, one dismissed before it showed included", async () => {
+  it("closes its notification on dismiss, and shows none dismissed before it showed", async () => {
     away();
-    const { list } = worker();
+    const { list, reg } = worker();
     const shown = toast({ title: "Run 3 waits", surface: "browser-only" });
     await settle();
     const early = toast({ title: "Run 4 waits", surface: "browser-only" });
     early.dismiss();
+    shown.update({ title: "Run 3 asks" });
     shown.dismiss();
     await settle();
     expect(list).toHaveLength(0);
+    expect(reg.showNotification.mock.calls.map((c) => c[0])).toEqual(["Run 3 waits"]);
   });
 
-  it("shows an update again, quietly, a toast without a subject closing the old first", async () => {
+  it("shows a raise on a subject the person cleared as new, with the same handle", async () => {
+    away();
+    const { list } = worker();
+    const first = toast({ title: "Run 3 waits", subject: "run-3", surface: "browser-only" });
+    await settle();
+    list[0]?.close();
+    expect(toast({ title: "Run 3 asks", subject: "run-3", surface: "browser-only" })).toBe(first);
+    await settle();
+    expect(list.map((n) => [n.title, n.options.silent])).toEqual([["Run 3 asks", undefined]]);
+  });
+
+  it("does nothing on an update once the person cleared its notification", async () => {
+    away();
+    const { list } = worker();
+    const first = toast({ title: "Run 3 waits", subject: "run-3", surface: "browser-only" });
+    await settle();
+    list[0]?.close();
+    first.update({ title: "Run 3 still waits" });
+    await settle();
+    expect([list.length, first.shown]).toEqual([0, "browser"]);
+    const again = toast({ title: "Run 3 asks", subject: "run-3", surface: "browser-only" });
+    expect(again).not.toBe(first);
+  });
+
+  it("forgets the ones the person cleared at its next show", async () => {
+    away();
+    const { list } = worker();
+    const first = toast({ title: "Run 3 waits", subject: "run-3", surface: "browser-only" });
+    await settle();
+    list[0]?.close();
+    toast({ title: "Run 4 waits", subject: "run-4", surface: "browser-only" });
+    await settle();
+    const again = toast({ title: "Run 3 asks", subject: "run-3", surface: "browser-only" });
+    expect(again).not.toBe(first);
+    await settle();
+    expect(list.map((n) => [n.title, n.options.silent])).toEqual([
+      ["Run 4 waits", undefined],
+      ["Run 3 asks", undefined],
+    ]);
+  });
+
+  it("keeps one notification per toast where the browser ignores tag", async () => {
+    away();
+    const { list } = worker({ tagless: true });
+    toast({ title: "1 check failed", subject: "checks", surface: "browser-only" });
+    const plain = toast({ title: "Copied", surface: "browser-only" });
+    await settle();
+    toast({ title: "2 checks failed", subject: "checks", surface: "browser-only" });
+    plain.update({ title: "Copied twice" });
+    await settle();
+    expect(list.map((n) => [n.title, n.options.silent])).toEqual([
+      ["2 checks failed", true],
+      ["Copied twice", true],
+    ]);
+  });
+
+  it("updates its subject's notification quietly when a raise shows nowhere", async () => {
+    away();
+    const { list } = worker();
+    const shown = toast({ title: "Run 3 waits", subject: "run-3", surface: "browser-only" });
+    await settle();
+    attention(true);
+    const again = toast({ title: "Run 3 asks", subject: "run-3", surface: "browser-only" });
+    expect(again).toBe(shown);
+    await settle();
+    expect(list.map((n) => [n.title, n.tag, n.options.silent])).toEqual([
+      ["Run 3 asks", "run-3", true],
+    ]);
+    expect(titles()).toEqual([]);
+  });
+
+  it("shows an update again, quietly, closing the notification it replaces", async () => {
     away();
     const { list, reg } = worker();
     const tagged = toast({ title: "Run 3 waits", subject: "run-3", surface: "browser-only" });
@@ -260,12 +390,19 @@ describe("the browser notification", () => {
       tag: "build-7",
       icon: "/icon-192.png",
       data: {
-        "cp-toast": { page: expect.any(String), id: expect.any(Number), subject: "build-7" },
+        "cp-toast": {
+          page: expect.any(String),
+          id: expect.any(Number),
+          rev: 0,
+          subject: "build-7",
+        },
       },
     });
     expect(second?.options).toEqual({
       icon: "/icon-192.png",
-      data: { "cp-toast": { page: marker(first?.options.data)["page"], id: expect.any(Number) } },
+      data: {
+        "cp-toast": { page: marker(first?.options.data)["page"], id: expect.any(Number), rev: 0 },
+      },
     });
     expect(marker(second?.options.data)["id"]).not.toBe(marker(first?.options.data)["id"]);
   });
@@ -347,16 +484,45 @@ describe("the browser notification", () => {
     expect(titles()).toEqual(["Run 3 done"]);
   });
 
-  it("leaves the subject's open toast alone when the raise shows nowhere", () => {
+  it("updates its subject's notification quietly when a raise shows nowhere", () => {
     away();
     const shown = toast({ title: "Run 3 waits", subject: "run-3", surface: "browser-only" });
     attention(true);
-    expect(toast({ title: "Run 3 asks", subject: "run-3", surface: "browser-only" }).shown).toBe(
-      "none",
-    );
-    expect(Shown.made.map((n) => [n.title, n.closed])).toEqual([["Run 3 waits", false]]);
-    expect(shown.shown).toBe("browser");
+    expect(toast({ title: "Run 3 asks", subject: "run-3", surface: "browser-only" })).toBe(shown);
+    expect(Shown.made.map((n) => [n.title, n.options.tag, n.options.silent])).toEqual([
+      ["Run 3 waits", "run-3", undefined],
+      ["Run 3 asks", "run-3", true],
+    ]);
+    expect(titles()).toEqual([]);
   });
+
+  it.each([
+    [
+      "while the person looks",
+      () => {
+        attention(true);
+      },
+      "browser-only",
+    ],
+    [
+      "while away, under a denied permission",
+      () => {
+        away();
+        Shown.permission = "denied";
+      },
+      "browser-or-nothing",
+    ],
+  ] as const)(
+    "updates its subject's page toast when a raise shows nowhere, %s",
+    (_, then, surface) => {
+      attention(true);
+      const page = toast({ title: "Run 3 waits", subject: "run-3", surface: "browser-or-page" });
+      then();
+      expect(toast({ title: "Run 3 asks", subject: "run-3", surface })).toBe(page);
+      expect(titles()).toEqual(["Run 3 asks"]);
+      expect(Shown.made).toHaveLength(0);
+    },
+  );
 });
 
 describe("closeToasts", () => {
@@ -374,6 +540,18 @@ describe("closeToasts", () => {
       ["Run 4 waits", false],
     ]);
     expect(titles()).toEqual(["Build 8 failed"]);
+  });
+
+  it("resolves after a matched toast's show still on its way is closed", async () => {
+    away();
+    const { log, reg } = worker({ slow: true });
+    toast({ title: "Run 3 waits", subject: "run-3", surface: "browser-only" });
+    await settle();
+    expect(reg.showNotification).toHaveBeenCalledOnce();
+    await closeToasts("run-3");
+    log.push("resolved");
+    await new Promise((r) => setTimeout(r, 150));
+    expect(log).toEqual(["+Run 3 waits", "-Run 3 waits", "resolved"]);
   });
 
   it("takes a predicate, closing the worker's own notifications by their tag", async () => {

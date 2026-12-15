@@ -4,10 +4,8 @@
  * @module
  */
 
-/** The marker key and click message type `./toast` writes and answers; the
- *  end-to-end case in worker.test.ts breaks if the two drift. */
-const MARK = "cp-toast";
-const CLICK = "cp-toast-click";
+import { CLICK, MARK } from "./protocol.js";
+
 /** How long the worker waits for the raising page to answer. */
 const REPLY_MS = 1000;
 

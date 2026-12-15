@@ -1269,8 +1269,7 @@ describe("css/system.css", () => {
   // localStorage key, the toast's click message type and the command's name.
   const NOT_CLASSES = new Map([
     ["src/core/theme/theme.ts", "cp-theme"],
-    ["src/core/worker/worker.ts", "cp-toast-click"],
-    ["src/feedback/toast/toast.ts", "cp-toast-click"],
+    ["src/core/worker/protocol.ts", "cp-toast-click"],
     ["src/foundations/colour/shell-colours.cli.ts", "cp-shell-colours"],
   ]);
 
