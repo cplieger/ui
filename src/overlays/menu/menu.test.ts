@@ -679,7 +679,11 @@ describe("enhanceContextMenu", () => {
     const { panel } = menu(["Pin"], "manual");
     const z = zone();
     const row = z.firstElementChild as HTMLElement;
-    for (const options of [undefined, { signal: life.signal }, { touch: "tap" }] as const) {
+    expect(() => {
+      // @ts-expect-error: options is required; a JavaScript call gets the TypeError.
+      enhanceContextMenu(z, panel);
+    }).toThrow(TypeError);
+    for (const options of [{ signal: life.signal }, { touch: "tap" }] as const) {
       expect(() => {
         enhanceContextMenu(z, panel, options as unknown as ContextMenuOptions);
       }).toThrow(TypeError);

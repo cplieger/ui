@@ -598,9 +598,11 @@ function pressOf(
 export function enhanceContextMenu(
   zone: HTMLElement,
   menu: HTMLElement,
-  options?: ContextMenuOptions,
+  options: ContextMenuOptions,
 ): void {
-  if (options?.touch !== "hold" && options?.touch !== "release") {
+  // A JavaScript caller can omit options or pass any touch.
+  const touch: unknown = (options as Partial<ContextMenuOptions> | undefined)?.touch;
+  if (touch !== "hold" && touch !== "release") {
     throw new TypeError('enhanceContextMenu: touch must be "hold" or "release"');
   }
   const { onOpen, onSelect, signal, decline } = options;
