@@ -4809,7 +4809,9 @@ export function galleryTests(name: string): void {
       await tab.locator("#st-session").fill("30");
       await save.click();
       // The made-up save takes 900 ms, then Saved holds before the bar recounts.
-      await expect.poll(() => save.getAttribute("data-async-status"), { timeout: 10_000 }).toBe("success");
+      await expect
+        .poll(() => save.getAttribute("data-async-status"), { timeout: 10_000 })
+        .toBe("success");
       await expect.poll(() => bar.isHidden(), { timeout: 10_000 }).toBe(true);
       const saved = { summary: await summary.isHidden(), dots: await dots() };
       // A save elsewhere with a change waiting asks first; with none, loads at once.

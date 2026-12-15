@@ -70,11 +70,11 @@ export interface LoadingRegionOptions<T> {
 export interface LoadingRegion {
   /**
    * Loads the region's content. The failure notice's Retry as `from` runs
-   * through confirm's busy cycle; any other button as `from`, the one
-   * pressed, turns through `turnWhile` until the load painted or failed.
-   * A load already running is aborted and its call resolves false; one
-   * replacing a load from the same button keeps that button busy. Resolves true once the content is rendered, false
-   * when it failed or the signal aborted.
+   * through confirm's busy cycle; any other button as `from` turns through
+   * `turnWhile` until the load painted or failed. A load already running is
+   * aborted and its call resolves false; one replacing a load from the same
+   * button keeps that button busy. Resolves true once the content is
+   * rendered, false when it failed or the signal aborted.
    */
   load(from?: Element): Promise<boolean>;
   readonly state: LoadingState;

@@ -57,12 +57,10 @@ export function turn(button: Element, options: TurnOptions = {}): void {
 
 /**
  * Turns `button`'s icon while `work` runs, five turns or two pulses at
- * most, through `@cplieger/reactive/dom`'s `withAsyncFeedback` cycle with
- * no success state: `aria-busy="true"` once the work has run 150ms, held
- * at least 400ms once shown, then the turn in progress finishes as the
- * button rests. A call on a button already pending or busy leaves its
- * turn and busy mark to the run that holds them. Settles as `work` does,
- * after any busy hold of its own run.
+ * most, through `withAsyncFeedback` with no success state, and finishes
+ * the turn in progress as the button rests. A call on a button already
+ * pending or busy leaves its turn and busy mark to the run that holds
+ * them. Settles as `work` does, after any busy hold of its own run.
  */
 export async function turnWhile<T>(button: HTMLButtonElement, work: Promise<T>): Promise<T> {
   let anim: Animation | null = null;
