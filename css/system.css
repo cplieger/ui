@@ -14148,8 +14148,8 @@ button.cp-figure[aria-expanded="true"]::after {
   min-inline-size: 12rem;
 }
 
-/* A zone enhanceContextMenu opens a menu in: at the coarse tier a hold opens
- * it, so the hold selects no text and raises no callout; at the fine tier it
+/* A zone enhanceContextMenu opens a menu in on a touch hold: at the coarse
+ * tier the hold selects no text and raises no callout; at the fine tier it
  * still selects. The root cannot query the tier, so a root zone's body does. */
 @container style(--cp-pointer: coarse) {
   [data-cp-context],
