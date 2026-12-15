@@ -6,8 +6,9 @@
  * @module
  */
 
+import { ASYNC_TIMING } from "@cplieger/reactive/dom";
+
 import { announce } from "../../feedback/announce/announce.js";
-import { DONE_HOLD_MS } from "../../buttons/confirm/cycle.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
 import { onApple } from "../../core/platform/platform.js";
@@ -98,7 +99,7 @@ export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): vo
           // How long the done look shows is a length of time, so a timer measures it.
           doneTimer = setTimeout(() => {
             button.removeAttribute("data-async-status");
-          }, DONE_HOLD_MS);
+          }, ASYNC_TIMING.successHold);
           return;
         }
         button.removeAttribute("data-async-status");

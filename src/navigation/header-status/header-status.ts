@@ -6,6 +6,8 @@
  * @module
  */
 
+import { ASYNC_TIMING } from "@cplieger/reactive/dom";
+
 import { copyInlineStyle } from "../../core/inline-style/inline-style.js";
 import { h, setAttr, type Child, uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
@@ -14,7 +16,6 @@ import { cancelRegion, writeRegion } from "../../feedback/announce/region.js";
 import { markKept } from "../../data/list-row/list-row.js";
 import { focusOn, landing } from "../../data/list-row/row.js";
 import { enhanceRelativeTime } from "../../data/relative-time/relative-time.js";
-import { BUSY_DELAY_MS } from "../../buttons/confirm/cycle.js";
 import { turnWhile } from "../../buttons/turn/turn.js";
 import { ask, type AskOptions } from "../../overlays/ask/ask.js";
 import { enhancePanel } from "../../overlays/panel/panel.js";
@@ -1040,7 +1041,7 @@ export function createHeaderStatus(
         mine.busy = true;
         render();
       }
-    }, BUSY_DELAY_MS);
+    }, ASYNC_TIMING.busyDelay);
     let reason: string | undefined;
     try {
       const button =
