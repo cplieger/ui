@@ -42,6 +42,9 @@ lifecycle<Split>({
         s.size = size;
       },
       onCommit: hit,
+      onRevert: (size) => {
+        s.size = size;
+      },
       signal,
     });
   },

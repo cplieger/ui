@@ -37,6 +37,7 @@ interface Split {
   readonly primary: HTMLElement;
   readonly moves: number[];
   readonly commits: number[];
+  readonly reverts: number[];
   size: number;
   /** What span() returns. */
   span: number;
@@ -83,6 +84,7 @@ function split(
     primary,
     moves: [],
     commits: [],
+    reverts: [],
     size: o.start ?? 300,
     span: 1000,
     min: o.min ?? 200,
@@ -100,6 +102,11 @@ function split(
       },
       onCommit: (size) => {
         s.commits.push(size);
+      },
+      onRevert: (size) => {
+        s.reverts.push(size);
+        s.size = size;
+        primary.style.flex = `0 0 ${String(Math.max(0, size))}px`;
       },
       signal: life.signal,
       ...more,
@@ -280,6 +287,7 @@ describe("enhanceSplitter: markup", () => {
     ["an orientation it has not", (s) => s.options({ orientation: "diagonal" as "vertical" })],
     ["a primary pane side it has not", (s) => s.options({ primary: "left" as "before" })],
     ["no span", (s) => s.options({ span: undefined as unknown as () => number })],
+    ["no onRevert", (s) => s.options({ onRevert: undefined as unknown as () => void })],
     ["a step of 0", (s) => s.options({ step: 0 })],
     ["a negative step", (s) => s.options({ step: -4 })],
     ["a step that is not a number", (s) => s.options({ step: Number.NaN })],
@@ -742,7 +750,7 @@ describe("enhanceSplitter: pointer", () => {
     expect(s.commits).toEqual([340]);
   });
 
-  it("ends a drag whose release never reached the window at the pointer's next press", async () => {
+  it("reverts a drag whose release never reached the window at the pointer's next press, before it reads the new start", async () => {
     const s = split();
     vi.spyOn(s.handle, "setPointerCapture").mockImplementation(() => {
       throw new DOMException("No active pointer", "NotFoundError");
@@ -752,7 +760,8 @@ describe("enhanceSplitter: pointer", () => {
     expect(s.moves).toEqual([340]);
     pointer(s.handle, "pointerdown", at);
     expect(s.handle.hasAttribute("data-cp-dragging")).toBe(false);
-    expect(s.moves).toEqual([340, 300]);
+    expect(s.moves).toEqual([340]);
+    expect(s.reverts).toEqual([300]);
     pointer(document.body, "pointermove", { x: at.x + 20, y: at.y });
     await frame();
     pointer(document.body, "pointerup", { x: at.x + 20, y: at.y });
@@ -761,33 +770,68 @@ describe("enhanceSplitter: pointer", () => {
     expect(s.commits).toEqual([320, 336]);
   });
 
-  it("ends a drag whose pointer moves with no button down", async () => {
+  it("reverts a drag whose pointer moves with no button down, with no move or commit", async () => {
     const s = split();
     enhanceSplitter(s.handle, s.options());
     const at = await hold(s, [40]);
     pointer(document.body, "pointermove", { x: at.x + 20, y: at.y }, { buttons: 0 });
     expect(s.handle.hasAttribute("data-cp-dragging")).toBe(false);
-    expect(s.moves).toEqual([340, 300]);
+    expect(s.reverts).toEqual([300]);
     await frame();
     pointer(document.body, "pointerup", at);
-    expect(s.moves).toEqual([340, 300]);
+    expect(s.moves).toEqual([340]);
+    expect(s.reverts).toEqual([300]);
     expect(s.commits).toEqual([]);
     tap(s.handle, "ArrowRight");
     expect(s.commits).toEqual([316]);
   });
 
-  it("puts a cancelled drag back where it started and commits nothing", async () => {
+  it("puts a cancelled drag back through onRevert, with no move or commit", async () => {
     const s = split();
     enhanceSplitter(s.handle, s.options());
     const at = await hold(s, [60]);
     expect(s.handle.getAttribute("data-cp-dragging")).toBe("");
     pointer(document.body, "pointercancel", at);
     expect(s.handle.hasAttribute("data-cp-dragging")).toBe(false);
-    expect(s.moves).toEqual([360, 300]);
+    expect(s.reverts).toEqual([300]);
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("30");
     pointer(document.body, "pointerup", at);
     await frame();
     expect(s.commits).toEqual([]);
-    expect(s.moves).toEqual([360, 300]);
+    expect(s.moves).toEqual([360]);
+    expect(s.reverts).toEqual([300]);
+  });
+
+  it("reverts a cancelled drag that has come back to its press size", async () => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options());
+    const at = await hold(s, [40, 0]);
+    expect(s.moves).toEqual([340, 300]);
+    pointer(document.body, "pointercancel", at);
+    expect(s.reverts).toEqual([300]);
+    expect(s.moves).toEqual([340, 300]);
+    expect(s.commits).toEqual([]);
+  });
+
+  it("commits a drag released at its press size, reverting nothing", async () => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options());
+    const at = await hold(s, [40, 0]);
+    pointer(document.body, "pointerup", at);
+    expect(s.moves).toEqual([340, 300]);
+    expect(s.commits).toEqual([300]);
+    expect(s.reverts).toEqual([]);
+  });
+
+  it("calls nothing back for a press cancelled before any travel", () => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options());
+    const at = centre(s.handle);
+    pointer(s.handle, "pointerdown", at);
+    pointer(document.body, "pointercancel", at);
+    expect(s.moves).toEqual([]);
+    expect(s.commits).toEqual([]);
+    expect(s.reverts).toEqual([]);
   });
 
   it("ends a drag when it aborts, calling nothing back", async () => {
@@ -807,6 +851,7 @@ describe("enhanceSplitter: pointer", () => {
     pointer(document.body, "pointerup", at);
     expect(s.moves).toEqual([0]);
     expect(s.commits).toEqual([]);
+    expect(s.reverts).toEqual([]);
   });
 
   it("runs in the document and window its handle is in", async () => {
@@ -877,7 +922,7 @@ describe("enhanceSplitter: collapse", () => {
     expect(onCollapse).toHaveBeenCalledExactlyOnceWith("secondary");
   });
 
-  it("commits the gesture's start size when the close is refused", async () => {
+  it("reverts to the gesture's start size when the close is refused, committing nothing", async () => {
     const s = split();
     enhanceSplitter(
       s.handle,
@@ -885,12 +930,14 @@ describe("enhanceSplitter: collapse", () => {
     );
     const at = await hold(s, [-260]);
     pointer(document.body, "pointerup", at);
-    expect(s.moves).toEqual([40, 300]);
-    expect(s.commits).toEqual([300]);
+    expect(s.moves).toEqual([40]);
+    expect(s.reverts).toEqual([300]);
+    expect(s.commits).toEqual([]);
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("30");
     expect(collapsing(s)).toBeNull();
   });
 
-  it("commits the start size for a drag that dipped past the grace and came back", async () => {
+  it("reverts to the start size for a drag that dipped past the grace and came back", async () => {
     const s = split();
     const onCollapse = vi.fn(() => true);
     enhanceSplitter(
@@ -901,8 +948,9 @@ describe("enhanceSplitter: collapse", () => {
     expect(collapsing(s)).toBeNull();
     pointer(document.body, "pointerup", at);
     expect(onCollapse).not.toHaveBeenCalled();
-    expect(s.moves).toEqual([40, 260, 300]);
-    expect(s.commits).toEqual([300]);
+    expect(s.moves).toEqual([40, 260]);
+    expect(s.reverts).toEqual([300]);
+    expect(s.commits).toEqual([]);
   });
 
   it("commits the minimum for a drag held there inside the grace, after a dip", async () => {
@@ -1257,7 +1305,7 @@ describe("enhanceSplitter: reset", () => {
 });
 
 describe("enhanceSplitter: cancel", () => {
-  it("ends a drag on cancel() with no call back, drops its markers and rewrites the aria values", async () => {
+  it("reverts a drag on cancel(), calling nothing else back, drops its markers and rewrites the aria values", async () => {
     const s = split();
     const onCollapse = vi.fn(() => true);
     const onReset = vi.fn();
@@ -1268,17 +1316,18 @@ describe("enhanceSplitter: cancel", () => {
     const at = await hold(s, [-400]);
     expect(s.handle.getAttribute("data-cp-collapsing")).toBe("primary");
     expect(s.moves).toEqual([0]);
-    s.size = 450;
     splitter.cancel();
     for (const name of ["data-cp-pressed", "data-cp-dragging", "data-cp-collapsing"]) {
       expect(s.handle.hasAttribute(name)).toBe(false);
     }
-    expect(s.handle.getAttribute("aria-valuenow")).toBe("45");
+    expect(s.reverts).toEqual([300]);
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("30");
     pointer(document.body, "pointermove", { x: at.x + 300, y: at.y });
     await frame();
     pointer(document.body, "pointerup", { x: at.x + 300, y: at.y });
     await frame();
     expect(s.moves).toEqual([0]);
+    expect(s.reverts).toEqual([300]);
     expect(s.commits).toEqual([]);
     expect(onCollapse).not.toHaveBeenCalled();
     expect(onReset).not.toHaveBeenCalled();
@@ -1298,6 +1347,7 @@ describe("enhanceSplitter: cancel", () => {
     expect(s.handle.hasAttribute("data-cp-dragging")).toBe(false);
     expect(s.moves).toEqual([]);
     expect(s.commits).toEqual([]);
+    expect(s.reverts).toEqual([]);
   });
 
   it("stays live after cancel(): the next press drags and commits", async () => {
@@ -1305,7 +1355,6 @@ describe("enhanceSplitter: cancel", () => {
     const splitter = enhanceSplitter(s.handle, s.options());
     await hold(s, [60]);
     splitter.cancel();
-    s.size = 300;
     const at = await hold(s, [40]);
     pointer(document.body, "pointerup", at);
     expect(s.moves).toEqual([360, 340]);

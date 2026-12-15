@@ -51,10 +51,16 @@ export interface SplitterOptions {
    *  the size to show, clamped to the limits except past a collapse grace,
    *  where it is the size the pointer asks for, never under 0. */
   readonly onMove: (size: number) => void;
-  /** Once per finished gesture: a release after a drag that travelled, the
-   *  release of an arrow key (a held key commits once), Home, End, Enter's
-   *  restore, a step panel press, or blur with a key step pending. */
+  /** Once per finished gesture: a release after a drag that travelled and
+   *  was not reverted, the release of an arrow key (a held key commits once),
+   *  Home, End, Enter's restore, a step panel press, or blur with a key step
+   *  pending. */
   readonly onCommit: (size: number) => void;
+  /** The press size, when a drag that travelled is put back to it: a pointer
+   *  cancel, cancel(), a release the window missed, a new press from the same
+   *  pointer, a release after a dip past a grace, or a refused close. No
+   *  onMove or onCommit is called for that revert. */
+  readonly onRevert: (size: number) => void;
   /** One arrow press, in CSS px. Default: the root font size (1rem). */
   readonly step?: number;
   /** The spoken value, written to aria-valuetext. Default: none. */
@@ -84,9 +90,10 @@ export interface Splitter {
    *  another control set; a drag under way is clamped at its next frame. */
   refresh(): void;
   /** Ends a press, a drag and an arrow run not yet committed and closes the
-   *  step panel, with no call back, then rewrites the aria values as
-   *  refresh() does; the splitter stays live, that pointer's later moves and
-   *  release are ignored, and after the abort it does nothing. */
+   *  step panel, calling back only onRevert for a drag that travelled, then
+   *  rewrites the aria values as refresh() does; the splitter stays live,
+   *  that pointer's later moves and release are ignored, and after the abort
+   *  it does nothing. */
   cancel(): void;
 }
 
@@ -192,6 +199,9 @@ function check(handle: HTMLElement, o: SplitterOptions): Window {
   if (typeof o.span !== "function") {
     fail(`span is a function, not ${typeof o.span}`);
   }
+  if (typeof o.onRevert !== "function") {
+    fail(`onRevert is a function, not ${typeof o.onRevert}`);
+  }
   if (o.step !== undefined && !(Number.isFinite(o.step) && o.step > 0)) {
     fail(`step is a positive number of px, not ${String(o.step)}`);
   }
@@ -216,8 +226,18 @@ function check(handle: HTMLElement, o: SplitterOptions): Window {
  */
 export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): Splitter {
   const win = check(handle, options);
-  const { orientation, primary, size, span, limits, onMove, onCommit, valueText, collapse } =
-    options;
+  const {
+    orientation,
+    primary,
+    size,
+    span,
+    limits,
+    onMove,
+    onCommit,
+    onRevert,
+    valueText,
+    collapse,
+  } = options;
   const ends = record.replace(handle, options.signal);
   if (ends === null) {
     return { refresh: () => undefined, cancel: () => undefined };
@@ -524,10 +544,16 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     }
   };
 
+  const revert = (d: Drag): void => {
+    const lim = limits();
+    write(d.start, lim);
+    onRevert(d.start);
+    sync(d.start, lim);
+  };
   const abandon = (d: Drag): void => {
     stop();
-    if (d.shown !== d.start) {
-      show(d.start, d.lim);
+    if (d.moving) {
+      revert(d);
     }
   };
 
@@ -570,14 +596,14 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       return;
     }
     // A drag past a grace was a close: released inside the range, or refused,
-    // it keeps the start size. Held past a limit inside the grace, it keeps
-    // that limit.
+    // it is reverted. Held past a limit inside the grace, it commits that
+    // limit.
     const held = d.raw < d.lim.min || d.raw > d.lim.max;
-    const keep = d.zone === null && (!d.dipped || held) ? d.shown : d.start;
-    if (keep !== d.shown) {
-      show(keep, d.lim);
+    if (d.zone !== null || (d.dipped && !held)) {
+      revert(d);
+    } else {
+      commit(d.shown);
     }
-    commit(keep);
   };
   const lost = (e: PointerEvent): void => {
     const d = drag;
@@ -719,7 +745,9 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     refresh,
     cancel: () => {
       if (!ends.aborted) {
-        stop();
+        if (drag !== null) {
+          abandon(drag);
+        }
         run = null;
         tap = null;
         hide();

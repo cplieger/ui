@@ -46,6 +46,7 @@ const splitter = enhanceSplitter(handle, {
   limits: () => ({ min: 192, max: Math.max(192, innerWidth / 2) }),
   onMove: (px) => sizeSidebar(px),
   onCommit: (px) => storeSidebar(px),
+  onRevert: (px) => sizeSidebar(px),
   onReset: () => sizeSidebar(null),
   valueText: (px) => `${String(Math.round(px))} pixels`,
   signal: page.signal,
@@ -63,7 +64,8 @@ addEventListener("resize", () => splitter.refresh(), { signal: page.signal });
 | `span` | required | The length the two panes share along the handle's axis now, in CSS px, of which the aria values are percentages. Read with `size` at each move and refresh. |
 | `limits` | required | Its range now, `{ min, max }` in CSS px, read at each press, each drag frame, the release, each key and each refresh, so a drag clamps to the range of the frame it is in. |
 | `onMove` | required | The size to show, clamped to the limits except past a collapse grace, where it is the size the pointer asks for, never under 0: each drag position, at most once per animation frame, and each key step. The app sizes the pane here. |
-| `onCommit` | required | The size to keep, once per finished gesture: a release after a drag, an arrow key's release, so a held key commits once, Home, End, Enter's restore, each press of a step panel's Move or Restore button, and the handle's blur with an arrow step not yet committed. The app stores it here. |
+| `onCommit` | required | The size to keep, once per finished gesture: a release after a drag that is not put back, an arrow key's release, so a held key commits once, Home, End, Enter's restore, each press of a step panel's Move or Restore button, and the handle's blur with an arrow step not yet committed. The app stores it here. |
+| `onRevert` | required | The size from the press, in CSS px, when a drag that travelled is put back to it: a pointer cancel, `cancel()`, a release the window missed, a new press from the same pointer, a release after a trip past a grace, or a refused close. No `onMove` or `onCommit` is called for that revert, so the app shows the size here, as in `onMove`, and stores nothing. A drag released at the press size is a commit, not a revert. |
 | `step` | the root font size, read at each press | One arrow press, in CSS px. |
 | `valueText` | none | The spoken value, written to `aria-valuetext` when a move or a refresh changes it. |
 | `onReset` | none | Runs on a double-click on the handle or the step panel's Reset divider, after which the module re-reads the size. |
@@ -73,15 +75,15 @@ addEventListener("resize", () => splitter.refresh(), { signal: page.signal });
 
 `refresh()` re-reads `size()`, `span()` and `limits()` and writes the aria values that changed, for a host whose limits move with the window or whose size another control set. A drag under way is clamped to the new limits at its next frame, even with the pointer still.
 
-`cancel()` ends a press, a drag, an arrow run not yet committed and the step panel with no `onMove`, `onCommit`, `onCollapse` or `onReset`, then rewrites the aria values as `refresh()` does. That pointer's later moves and release are ignored, the size Enter restores is kept, and the splitter stays live for the next press. A host calls it when it must end a gesture, such as a split it closes under the pointer.
+`cancel()` ends a press, a drag, an arrow run not yet committed and the step panel with no `onMove`, `onCommit`, `onCollapse` or `onReset`, calling `onRevert` with the size from the press for a drag that travelled, then rewrites the aria values as `refresh()` does. That pointer's later moves and release are ignored, the size Enter restores is kept, and the splitter stays live for the next press. A host calls it when it must end a gesture, such as a split it closes under the pointer.
 
 Both do nothing once the signal aborts.
 
-`enhanceSplitter` throws a `TypeError` before it writes anything when the handle has no `aria-label` or `aria-labelledby`, or no `aria-controls`, when `orientation` or `primary` is another value, when `span` is not a function, when `step` is not a positive number, when `collapse.restore` is missing or another value, or when `collapse.grace` is negative or not a number. A second call on the same handle replaces the first.
+`enhanceSplitter` throws a `TypeError` before it writes anything when the handle has no `aria-label` or `aria-labelledby`, or no `aria-controls`, when `orientation` or `primary` is another value, when `span` or `onRevert` is not a function, when `step` is not a positive number, when `collapse.restore` is missing or another value, or when `collapse.grace` is negative or not a number. A second call on the same handle replaces the first.
 
 ## Behaviour
 
-- **A drag.** A primary pointer's main-button press on the handle takes pointer capture and follows that pointer on the window too, so a pointer the browser no longer captures still drags. The press moves no focus and selects no text. The handle carries `data-cp-pressed` from the press until its release, its cancel, the missed release below or `cancel()`, for a host that draws its own handle. The drag starts after 8px of travel along the handle's axis, and the handle carries `data-cp-dragging` from then until the same end, for a host that holds a transition still or blocks selection while it runs. A press released before 8px commits nothing: it is a click, which opens the [step panel](#the-step-panel). The release reports the last position through `onMove` first, then commits it. A cancel, such as the system taking the pointer, puts the size from the press back through `onMove` and commits nothing. A release that never reaches the window, over another frame or outside the browser with no capture, ends the drag the same way at the pointer's next move with no button down or its next press. A press during an uncommitted arrow run commits that run first.
+- **A drag.** A primary pointer's main-button press on the handle takes pointer capture and follows that pointer on the window too, so a pointer the browser no longer captures still drags. The press moves no focus and selects no text. The handle carries `data-cp-pressed` from the press until its release, its cancel, the missed release below or `cancel()`, for a host that draws its own handle. The drag starts after 8px of travel along the handle's axis, and the handle carries `data-cp-dragging` from then until the same end, for a host that holds a transition still or blocks selection while it runs. A press released before 8px commits nothing: it is a click, which opens the [step panel](#the-step-panel). The release reports the last position through `onMove` first, then commits it. A cancel, such as the system taking the pointer, puts the size from the press back through `onRevert` and commits nothing. A release that never reaches the window, over another frame or outside the browser with no capture, ends the drag the same way at the pointer's next move with no button down or its next press, before that press reads its own start. A press during an uncommitted arrow run commits that run first.
 - **Keys**, while no drag runs and with no modifier held: the orientation's two arrows move the handle by `step` the way the arrow points, so Left moves a vertical handle left whichever pane is primary. Home gives the primary pane its minimum and End its maximum, each committed at once. A key never takes the size past a limit, and a key at a limit reports nothing. Enter closes and restores a pane under `collapse.restore: "handle"`, and is left to the page under `"host"` or without `collapse`. No key opens the step panel.
 - **Double-click** runs `onReset`, for a host that puts its default size back, and commits nothing. Its first click opens the step panel and its second press closes it, so it ends with the panel closed.
 - The module runs in the handle's own document and window, so a handle in another frame takes that frame's animation frames and root font size, and its step panel opens in that frame's document.
@@ -92,8 +94,8 @@ Both do nothing once the signal aborts.
 With `collapse` set, a drag more than `grace` px under the primary pane's minimum reports the size the pointer asks for, down to 0, so the pane follows the pointer. A drag more than `grace` px over its maximum, the other pane's minimum, does the same for the other pane. While a release there would close a pane, the handle carries `data-cp-collapsing="primary"` or `"secondary"`, for the host to dim that pane.
 
 - A release there calls `onCollapse(pane)`. Returning `true` means the host closed it: nothing is committed, and under `restore: "handle"` Enter or the step panel's Restore brings back the size from the press.
-- Returning `false` refuses the close: the size from the press is shown and committed.
-- A drag that went past a grace and came back inside the range also puts the size from the press back. One released past a limit but inside the grace commits that limit.
+- Returning `false` refuses the close: the size from the press is put back through `onRevert` and nothing is committed.
+- A drag that went past a grace and came back inside the range also puts the size from the press back through `onRevert`. One released past a limit but inside the grace commits that limit.
 
 Each close, by a drag, Enter or the step panel, rewrites the aria values once `onCollapse` returns `true`.
 
@@ -120,7 +122,7 @@ A click on the handle, a primary pointer's main-button press released before 8px
 
 ## What the app writes
 
-- The panes' sizes, in its own stylesheet, from `onMove`, and the stored size, from `onCommit`. A host whose own follow-up work is heavier than a paint, such as a terminal's resize, throttles it in `onMove`.
+- The panes' sizes, in its own stylesheet, from `onMove` and `onRevert`, and the stored size, from `onCommit`. A host whose own follow-up work is heavier than a paint, such as a terminal's resize, throttles it in `onMove`.
 - `span`, the panes' shared length, such as a row's width less the line the handle takes, and `collapse.restore` where a pane can close: `"host"` with its own control to reopen it when a close takes the handle out of the layout, `"handle"` otherwise.
 - `splitter.cancel()` when it must end a gesture, such as closing a split under the pointer, in place of aborting the splitter and enhancing the handle again.
 - The step panel's look, from ui's stylesheet or the host's own `.cp-splitter-panel` rules, and its `words` in a language other than English.

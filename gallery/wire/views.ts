@@ -38,6 +38,7 @@ if (split != null && side !== null && handle != null) {
     limits: () => ({ min: MIN, max: Math.max(MIN, split.clientWidth - share() - MIN) }),
     onMove: width,
     onCommit: width,
+    onRevert: width,
     onReset: () => {
       width(null);
     },
