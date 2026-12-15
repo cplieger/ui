@@ -19,6 +19,11 @@ export interface SplitterOptions {
   readonly primary: "before" | "after";
   /** The primary pane's size now, in CSS px. */
   readonly size: () => number;
+  /** The length the primary pane's size is a share of, in CSS px: the two
+   *  panes together along the handle's axis. The aria values are percentages
+   *  of it, read with size() at each move and refresh; while it is not a
+   *  positive number, as on a handle not laid out, no aria value is written. */
+  readonly span: () => number;
   /** Its allowed range now, in CSS px; read at each gesture and each refresh. */
   readonly limits: () => { readonly min: number; readonly max: number };
   /** Each drag position (at most once per animation frame) and each key step:
@@ -51,9 +56,9 @@ export interface SplitterOptions {
 }
 
 export interface Splitter {
-  /** Re-reads size() and limits() and writes the aria values that changed,
-   *  for a host whose limits move with the window or whose size another
-   *  control set. */
+  /** Re-reads size(), span() and limits() and writes the aria values that
+   *  changed, for a host whose limits move with the window or whose size
+   *  another control set. */
   refresh(): void;
 }
 
@@ -114,6 +119,9 @@ function check(handle: HTMLElement, o: SplitterOptions): Window {
   if (!["before", "after"].includes(o.primary)) {
     fail(`primary is "before" or "after", not ${o.primary}`);
   }
+  if (typeof o.span !== "function") {
+    fail(`span is a function, not ${typeof o.span}`);
+  }
   if (o.step !== undefined && !(Number.isFinite(o.step) && o.step > 0)) {
     fail(`step is a positive number of px, not ${String(o.step)}`);
   }
@@ -138,7 +146,8 @@ function check(handle: HTMLElement, o: SplitterOptions): Window {
  */
 export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): Splitter {
   const win = check(handle, options);
-  const { orientation, primary, size, limits, onMove, onCommit, valueText, collapse } = options;
+  const { orientation, primary, size, span, limits, onMove, onCommit, valueText, collapse } =
+    options;
   const ends = record.replace(handle, options.signal);
   if (ends === null) {
     return { refresh: () => undefined };
@@ -165,13 +174,20 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       handle.setAttribute(name, value);
     }
   };
-  // A closable pane's range reaches 0, and a size past a limit widens it, so
-  // aria-valuenow never falls outside the range a screen reader announces.
+  // A closable pane's range is 0 to 100, a closed pane on either side, and a
+  // size past the range widens it, so aria-valuenow never falls outside the
+  // range a screen reader announces.
   const write = (n: number, lim: Limits): void => {
-    const floor = collapse === undefined ? lim.min : Math.min(lim.min, 0);
-    put("aria-valuenow", String(Math.round(n)));
-    put("aria-valuemin", String(Math.round(Math.min(floor, n))));
-    put("aria-valuemax", String(Math.round(Math.max(lim.max, n))));
+    const whole = span();
+    if (!(Number.isFinite(whole) && whole > 0)) {
+      return;
+    }
+    const share = (px: number): number => Math.round((px / whole) * 1000) / 10;
+    const now = share(n);
+    const [low, high] = collapse === undefined ? [share(lim.min), share(lim.max)] : [0, 100];
+    put("aria-valuenow", String(now));
+    put("aria-valuemin", String(Math.min(low, now)));
+    put("aria-valuemax", String(Math.max(high, now)));
     if (valueText !== undefined) {
       put("aria-valuetext", valueText(n));
     }

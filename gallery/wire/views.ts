@@ -34,6 +34,7 @@ if (split != null && side !== null && handle != null) {
     orientation: "vertical",
     primary: "before",
     size: () => side.getBoundingClientRect().width,
+    span: () => split.clientWidth - share(),
     limits: () => ({ min: MIN, max: Math.max(MIN, split.clientWidth - share() - MIN) }),
     onMove: width,
     onCommit: width,

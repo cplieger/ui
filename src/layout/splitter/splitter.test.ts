@@ -36,6 +36,8 @@ interface Split {
   readonly moves: number[];
   readonly commits: number[];
   size: number;
+  /** What span() returns. */
+  span: number;
   min: number;
   max: number;
   /** The options a test passes, the fixture's callbacks filled in. */
@@ -80,12 +82,14 @@ function split(
     moves: [],
     commits: [],
     size: o.start ?? 300,
+    span: 1000,
     min: o.min ?? 200,
     max: o.max ?? 600,
     options: (more = {}) => ({
       orientation,
       primary: o.primary ?? "before",
       size: () => s.size,
+      span: () => s.span,
       limits: () => ({ min: s.min, max: s.max }),
       onMove: (size) => {
         s.moves.push(size);
@@ -185,9 +189,9 @@ describe("enhanceSplitter: markup", () => {
     expect(s.handle.getAttribute("role")).toBe("separator");
     expect(s.handle.getAttribute("aria-orientation")).toBe("vertical");
     expect(s.handle.getAttribute("tabindex")).toBe("0");
-    expect(s.handle.getAttribute("aria-valuenow")).toBe("300");
-    expect(s.handle.getAttribute("aria-valuemin")).toBe("200");
-    expect(s.handle.getAttribute("aria-valuemax")).toBe("600");
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("30");
+    expect(s.handle.getAttribute("aria-valuemin")).toBe("20");
+    expect(s.handle.getAttribute("aria-valuemax")).toBe("60");
     expect(s.handle.hasAttribute("aria-valuetext")).toBe(false);
     expect(s.handle.getAttribute("aria-label")).toBe("Resize the list");
     expect(s.handle.getAttribute("aria-controls")).toBe("primary-pane");
@@ -211,6 +215,51 @@ describe("enhanceSplitter: markup", () => {
     expect(s.handle.getAttribute("role")).toBe("separator");
   });
 
+  it("writes the size and the limits as percentages of span, to one decimal place", () => {
+    const s = split({ start: 491, min: 360, max: 630 });
+    s.span = 990;
+    const splitter = enhanceSplitter(s.handle, s.options({ valueText: (n) => `${String(n)} px` }));
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("49.6");
+    expect(s.handle.getAttribute("aria-valuemin")).toBe("36.4");
+    expect(s.handle.getAttribute("aria-valuemax")).toBe("63.6");
+    expect(s.handle.getAttribute("aria-valuetext")).toBe("491 px");
+    s.size = 475.2;
+    splitter.refresh();
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("48");
+  });
+
+  it("writes a range of 0 to 100 when a pane can close, widened past it", () => {
+    const s = split({ start: 491, min: 360, max: 630 });
+    s.span = 990;
+    const splitter = enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse: () => true } }),
+    );
+    expect(range(s)).toEqual([0, 49.6, 100]);
+    s.size = 1089;
+    splitter.refresh();
+    expect(range(s)).toEqual([0, 110, 110]);
+  });
+
+  it.each([0, -990, Number.NaN, Number.POSITIVE_INFINITY])(
+    "writes no aria value while span is %s, keeping the ones before",
+    (bad) => {
+      const s = split();
+      s.span = bad;
+      const splitter = enhanceSplitter(s.handle, s.options({ valueText: String }));
+      for (const name of ["aria-valuenow", "aria-valuemin", "aria-valuemax", "aria-valuetext"]) {
+        expect(s.handle.hasAttribute(name)).toBe(false);
+      }
+      s.span = 1000;
+      splitter.refresh();
+      s.span = bad;
+      s.size = 500;
+      splitter.refresh();
+      expect(range(s)).toEqual([20, 30, 60]);
+      expect(s.handle.getAttribute("aria-valuetext")).toBe("300");
+    },
+  );
+
   it.each<[string, (s: Split) => SplitterOptions]>([
     [
       "no accessible name",
@@ -228,6 +277,7 @@ describe("enhanceSplitter: markup", () => {
     ],
     ["an orientation it has not", (s) => s.options({ orientation: "diagonal" as "vertical" })],
     ["a primary pane side it has not", (s) => s.options({ primary: "left" as "before" })],
+    ["no span", (s) => s.options({ span: undefined as unknown as () => number })],
     ["a step of 0", (s) => s.options({ step: 0 })],
     ["a negative step", (s) => s.options({ step: -4 })],
     ["a step that is not a number", (s) => s.options({ step: Number.NaN })],
@@ -280,16 +330,17 @@ describe("enhanceSplitter: markup", () => {
     expect(s.handle.outerHTML).toBe(before);
   });
 
-  it("rewrites the aria values from size and limits on refresh, and nothing after its abort", () => {
+  it("rewrites the aria values from size, span and limits on refresh, and nothing after its abort", () => {
     const s = split();
     const splitter = enhanceSplitter(s.handle, s.options({ valueText: (n) => `${String(n)} px` }));
     s.size = 420;
+    s.span = 800;
     s.min = 100;
     s.max = 700;
     splitter.refresh();
-    expect(s.handle.getAttribute("aria-valuenow")).toBe("420");
-    expect(s.handle.getAttribute("aria-valuemin")).toBe("100");
-    expect(s.handle.getAttribute("aria-valuemax")).toBe("700");
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("52.5");
+    expect(s.handle.getAttribute("aria-valuemin")).toBe("12.5");
+    expect(s.handle.getAttribute("aria-valuemax")).toBe("87.5");
     expect(s.handle.getAttribute("aria-valuetext")).toBe("420 px");
     life.abort();
     s.size = 500;
@@ -302,30 +353,30 @@ describe("enhanceSplitter: markup", () => {
     const splitter = enhanceSplitter(s.handle, s.options());
     s.size = 650;
     splitter.refresh();
-    expect(range(s)).toEqual([200, 650, 650]);
+    expect(range(s)).toEqual([20, 65, 65]);
     s.size = 150;
     splitter.refresh();
-    expect(range(s)).toEqual([150, 150, 600]);
+    expect(range(s)).toEqual([15, 15, 60]);
   });
 
-  it("starts a closable pane's range at 0 and widens it over a drag past the maximum", async () => {
+  it("keeps a closable pane's range at 0 to 100 over a drag past the maximum", async () => {
     const s = split();
     enhanceSplitter(
       s.handle,
       s.options({ collapse: { restore: "handle", grace: 50, onCollapse: () => false } }),
     );
-    expect(range(s)).toEqual([0, 300, 600]);
+    expect(range(s)).toEqual([0, 30, 100]);
     const at = await hold(s, [370]);
-    expect(range(s)).toEqual([0, 670, 670]);
+    expect(range(s)).toEqual([0, 67, 100]);
     pointer(document.body, "pointerup", at);
-    expect(range(s)).toEqual([0, 300, 600]);
+    expect(range(s)).toEqual([0, 30, 100]);
   });
 
   it("writes the reported size to aria-valuenow as it moves", async () => {
     const s = split();
     enhanceSplitter(s.handle, s.options());
     await hold(s, [40]);
-    expect(s.handle.getAttribute("aria-valuenow")).toBe("340");
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("34");
     pointer(document.body, "pointerup", centre(s.handle));
   });
 
@@ -794,7 +845,7 @@ describe("enhanceSplitter: collapse", () => {
     tap(s.handle, "Enter");
     expect(onCollapse).toHaveBeenCalledOnce();
     splitter.refresh();
-    expect(range(s)).toEqual([0, 0, 600]);
+    expect(range(s)).toEqual([0, 0, 100]);
     tap(s.handle, "Enter");
     expect(onCollapse).toHaveBeenCalledOnce();
     expect(s.moves).toEqual([300]);
@@ -916,7 +967,7 @@ describe("enhanceSplitter: collapse", () => {
       }),
     );
     tap(s.handle, "Enter");
-    expect(range(s)).toEqual([0, 0, 600]);
+    expect(range(s)).toEqual([0, 0, 100]);
   });
 
   it("restores on Enter a secondary pane a drag closed, closing no primary pane", async () => {
@@ -1107,7 +1158,7 @@ describe("enhanceSplitter: reset", () => {
     await userEvent.dblClick(s.handle);
     expect(onReset).toHaveBeenCalledOnce();
     expect(s.commits).toEqual([]);
-    expect(s.handle.getAttribute("aria-valuenow")).toBe("250");
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("25");
   });
 });
 
