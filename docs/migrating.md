@@ -113,6 +113,28 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** Press Save twice in a row. The button turns busy, then "Saved", once for each press, at the same width.
 - **Page templates.** None changed.
 
+### `enhanceOutcome` writes nothing under a signal that has already aborted
+
+- **Before and now.** `enhanceOutcome` under a `signal` that had already aborted laid out its Retry, its Check status and its act offered again in the cell, and set the button's `data-cp-confirm` and hidden cell. It now writes nothing, and its handle's calls do nothing, as they did.
+- **Why.** A row the page has already left is enhanced under an aborted signal, and its cell should stay as the server wrote it.
+- **Search for.** `enhanceOutcome(` called with a signal that may have aborted, followed by code that reads the cell's Retry.
+- **Write instead.** Call it under a live signal.
+- **Left alone.** A call under a live signal works as before.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/outcome`.
+- **Check.** None by hand: an app calls it under the live page's signal.
+- **Page templates.** None changed.
+
+### A second `enhanceOutcome` on one button replaces the first
+
+- **Before and now.** A second `enhanceOutcome` on the same button laid out a second Retry and a second set of controls in the cell, and one press ran both calls' `run`. Now the second call ends the first, as its `signal` would, and lays the cell out anew; the first handle's calls do nothing. Aborting the `signal` now also takes back what the cell made: its line, its link and every control besides the button, which is on show again.
+- **Why.** A page that replaces a fragment on every live update enhances the same button again, and one press should run the action once.
+- **Search for.** `enhanceOutcome(` in TypeScript and JavaScript, where two calls share one button, or code that moves the cell through the first handle after a second call; and code that reads the cell's line or Retry after the call's `signal` aborted.
+- **Write instead.** Keep the handle of the latest call, and move the cell through it from the app's record.
+- **Left alone.** One call per button works as before.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/outcome`.
+- **Check.** Press Download on a row, then let a live update redraw the table. The press runs once, and the cell holds one Retry when it fails.
+- **Page templates.** None changed.
+
 ## A series keeps its colour by its key, not its place in the frame
 
 - **Before and now.** A series, a pie's slice or a treemap's group without a `slot` in `mark.keys` took its place in the frame plus 1, so when a live frame gained or lost a series, every series after it changed colour. Now a `slot` an entry names is its key's alone, the entries without one take the lowest slots left in the list's order, whether or not the frame holds their key, and a key no entry lists takes the lowest slot no entry and no series before it holds. `mark.keys` with more than nine entries, or two entries naming one `slot`, is a `RangeError` at the spec check, whatever the frame holds, outside a dot mark and a treemap's one level, whose parts may share a slot and number more than nine; a treemap's list is checked whenever its frame holds `groups`. `facets` now takes a required `by`, `"series"` or `"category"`, and a panel that does not hold the declared form is a `TypeError` naming `facets.by`; the form is no longer read from the frames, so a live grid that drops to one panel keeps its colours. Under `by: "series"` each panel draws alone, so its entries may share a slot and number more than nine. A key that finds no slot left on a refresh draws in the overflow colour, `--cp-series-overflow` (the muted ink), with the overflow swatch in the legend and its name in the summary through the new `overflow(names)` word, where a tenth series without a slot was a `RangeError`. A panel under `facets.by: "series"` still takes its entry's `slot` or 1.

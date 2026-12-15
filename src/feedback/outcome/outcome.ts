@@ -12,7 +12,7 @@ import { parseInstant } from "@cplieger/httpwire";
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { date } from "../../core/format/format.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
-import { until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { instances, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { safely } from "../../core/safely/safely.js";
 import { glyph, toneGlyph } from "../../foundations/icons/glyph.js";
 import { announce, type Politeness } from "../announce/announce.js";
@@ -129,7 +129,8 @@ export interface OutcomeOptions {
   /** Runs each time a control is back at rest after a run, such as a batch
    *  bar's `sync`, which relabels its action. */
   readonly onRest?: () => void;
-  /** Ends the wiring and any action under way, which then writes nothing. */
+  /** Ends the wiring and any action under way, which then writes nothing,
+   *  and takes back the controls and the line the cell made. */
   readonly signal?: AbortSignal;
 }
 
@@ -213,6 +214,7 @@ function unresolvedOf(reason: unknown): OutcomeUnresolved | undefined {
 }
 
 let lines = 0;
+const record = instances();
 
 // The longest delay setTimeout holds; a longer one fires at once.
 const LONGEST_MS = 2 ** 31 - 1;
@@ -233,6 +235,7 @@ interface Held {
  * `run` through the button's busy cycle, then shows its result, failure,
  * not-sent line or checking line. Answers the handle the app moves the cell
  * with. Throws a TypeError without the `.cp-roll`, or outside a `.cp-outcome`.
+ * A second call on the same button replaces the first.
  */
 export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOptions): Outcome {
   if (button.querySelector(".cp-roll") === null) {
@@ -245,10 +248,16 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     );
   }
   const { words } = options;
+  const signal = record.replace(button, options.signal);
+  if (signal === null) {
+    const none = (): void => undefined;
+    return { wait: none, rest: none, succeed: none, fail: none, check: none };
+  }
   const life = new AbortController();
-  whenAborted(options.signal, () => {
+  whenAborted(signal, () => {
     life.abort();
   });
+  const inert = button.inert;
 
   // Every control is made and laid out now, hidden, and a control that
   // leaves stays hidden in place: the cell then holds the width of every
@@ -312,7 +321,18 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     checking = undefined;
     clearTimeout(bound);
   };
-  whenAborted(life.signal, quiet);
+  whenAborted(life.signal, () => {
+    quiet();
+    for (const c of controls) {
+      if (c !== button) {
+        c.remove();
+      }
+    }
+    link?.remove();
+    state.remove();
+    toggleId(button, "aria-describedby", state.id, false);
+    button.inert = inert;
+  });
 
   // Focus follows only when it was in the cell, or on the page under a
   // press; a reader who moved on keeps their place, and a line the app
