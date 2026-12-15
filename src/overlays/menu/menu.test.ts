@@ -528,20 +528,29 @@ describe("enhanceContextMenu", () => {
   const liftClick = (at: Element): boolean =>
     at.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
 
-  /** A finger's event of `type` at (20, 20) unless `init` says otherwise;
-   *  whether nothing cancelled it. */
-  const finger = (at: Element, type: string, init: PointerEventInit = {}): boolean =>
-    at.dispatchEvent(
-      new PointerEvent(type, {
-        bubbles: true,
-        cancelable: true,
-        pointerType: "touch",
-        pointerId: 2,
-        clientX: 20,
-        clientY: 20,
-        ...init,
-      }),
-    );
+  /** A lone finger's event of `type` at (20, 20) unless `init` says
+   *  otherwise, at `timeStamp` if given; whether nothing cancelled it. */
+  const finger = (
+    at: Element,
+    type: string,
+    { timeStamp, ...init }: PointerEventInit & { timeStamp?: number } = {},
+  ): boolean => {
+    const e = new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerType: "touch",
+      pointerId: 2,
+      isPrimary: true,
+      clientX: 20,
+      clientY: 20,
+      ...init,
+    });
+    // A constructed event's timeStamp is its creation time, and read-only.
+    if (timeStamp !== undefined) {
+      Object.defineProperty(e, "timeStamp", { value: timeStamp });
+    }
+    return at.dispatchEvent(e);
+  };
 
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   it("opens at the pointer on a right click, for the row pressed, with focus on its first item", async () => {
@@ -949,6 +958,133 @@ describe("enhanceContextMenu", () => {
     expect(rows.hasAttribute("data-cp-context")).toBe(true);
     expect(text.hasAttribute("data-cp-context")).toBe(false);
   });
+
+  /** A "release" zone with a 30 ms hold, and the elements its menu opened for. */
+  function released(options: Partial<ContextMenuOptions> = {}) {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    const opened: Element[] = [];
+    enhanceContextMenu(z, panel, {
+      touch: "release",
+      hold: 30,
+      signal: life.signal,
+      onOpen: (t) => opened.push(t),
+      ...options,
+    });
+    /** A finger on `at` lifted `ms` after it went down, `dx` and `dy` from there. */
+    const press = (at: Element, ms: number, dx = 0, dy = 0): void => {
+      finger(at, "pointerdown", { timeStamp: 1000 });
+      finger(at, "pointerup", { timeStamp: 1000 + ms, clientX: 20 + dx, clientY: 20 + dy });
+    };
+    return { panel, row, opened, press };
+  }
+
+  it(`leaves a touch contextmenu before the lift to the platform and opens at the lift under "release"`, async () => {
+    const { panel, row, opened } = released();
+    let clicked = 0;
+    row.addEventListener("click", () => (clicked += 1));
+    finger(row, "pointerdown");
+    // Gecko selects the word only after an uncancelled contextmenu.
+    expect(finger(row, "contextmenu")).toBe(true);
+    await wait(60);
+    expect(open(panel)).toBe(false);
+    finger(row, "pointerup", { clientX: 24, clientY: 27 });
+    expect(open(panel)).toBe(true);
+    expect(opened).toEqual([row]);
+    const at = panel.getBoundingClientRect();
+    expect([Math.round(at.left), Math.round(at.top)]).toEqual([24, 27]);
+    // Windows fires it at the lift instead.
+    expect(finger(row, "contextmenu")).toBe(false);
+    expect(liftClick(row)).toBe(false);
+    expect(clicked).toBe(0);
+    expect(opened).toHaveLength(1);
+  });
+
+  it(`opens at the lift only past the hold and within PRESS_SLOP_PX on each axis under "release"`, () => {
+    const { row, opened, press } = released();
+    press(row, 30);
+    press(row, 31, PRESS_SLOP_PX + 1, 0);
+    press(row, 31, 0, -(PRESS_SLOP_PX + 1));
+    expect(opened).toHaveLength(0);
+    press(row, 31);
+    press(row, 31, PRESS_SLOP_PX, 0);
+    press(row, 31, 0, -PRESS_SLOP_PX);
+    press(row, 31, -PRESS_SLOP_PX, PRESS_SLOP_PX);
+    expect(opened).toHaveLength(4);
+  });
+
+  it(`opens nothing at the lift for a press that moved off, met a second finger, was cancelled or was a pen's`, () => {
+    const { row, opened } = released();
+    const down = { timeStamp: 1000 };
+    const up = { timeStamp: 1031 };
+    finger(row, "pointerdown", down);
+    finger(row, "pointermove", { clientX: 20, clientY: 20 + PRESS_SLOP_PX + 1 });
+    finger(row, "pointermove");
+    finger(row, "pointerup", up);
+    finger(row, "pointerdown", { ...down, isPrimary: false });
+    finger(row, "pointerup", up);
+    for (const other of [row, document.body]) {
+      finger(row, "pointerdown", down);
+      finger(other, "pointerdown", { pointerId: 3, isPrimary: false });
+      finger(other, "pointerup", { pointerId: 3, ...up });
+      finger(row, "pointerup", up);
+    }
+    finger(row, "pointerdown", down);
+    finger(row, "pointercancel");
+    finger(row, "pointerup", up);
+    finger(row, "pointerdown", { ...down, pointerType: "pen" });
+    finger(row, "pointerup", { ...up, pointerType: "pen" });
+    expect(opened).toHaveLength(0);
+    finger(row, "pointerdown", down);
+    finger(row, "pointerup", up);
+    expect(opened).toEqual([row]);
+  });
+
+  it(`opens nothing at the lift for a press on a link or a field, or one that changed the selection`, () => {
+    const { row, opened, press } = released();
+    const link = document.createElement("a");
+    link.href = "#frieren";
+    const word = document.createElement("span");
+    word.textContent = "Frieren";
+    link.append(word);
+    const input = document.createElement("input");
+    const editable = document.createElement("div");
+    editable.contentEditable = "true";
+    const inner = document.createElement("b");
+    inner.textContent = "Himmel";
+    editable.append(inner);
+    row.append(link, input, editable);
+    for (const at of [word, input, inner]) {
+      press(at, 31);
+    }
+    const selection = document.getSelection() as Selection;
+    finger(row, "pointerdown", { timeStamp: 1000 });
+    selection.selectAllChildren(word);
+    finger(row, "pointerup", { timeStamp: 1031 });
+    expect(opened).toHaveLength(0);
+    press(row, 31);
+    expect(opened).toEqual([row]);
+  });
+
+  it(`asks decline at the lift with the touch press there, then leaves that press to the platform`, () => {
+    const presses: ContextPress[] = [];
+    const { panel, row, opened } = released({ decline: (p) => (presses.push(p), true) });
+    let clicked = 0;
+    row.addEventListener("click", () => (clicked += 1));
+    finger(row, "pointerdown", { pointerId: 4, clientX: 30, clientY: 25, timeStamp: 1000 });
+    expect(presses).toHaveLength(0);
+    finger(row, "pointerup", { pointerId: 4, clientX: 33, clientY: 27, timeStamp: 1031 });
+    expect(presses).toHaveLength(1);
+    const [p] = presses;
+    expect(p?.target).toBe(row);
+    expect([p?.x, p?.y, p?.pointerType, p?.pointerId]).toEqual([33, 27, "touch", 4]);
+    expect(finger(row, "contextmenu", { pointerId: 4 })).toBe(true);
+    expect(liftClick(row)).toBe(true);
+    expect(clicked).toBe(1);
+    expect(open(panel)).toBe(false);
+    expect(opened).toHaveLength(0);
+  });
 });
 
 describe("a row's primary, copied into its menu while the row hides it", () => {
@@ -1346,5 +1482,44 @@ describe("a menu in a second document", () => {
     items[0]?.click();
     expect(open(panel)).toBe(false);
     expect(pressed).toEqual([z]);
+  });
+
+  it(`judges a touch press at its lift by its own document's fingers and selection`, () => {
+    const { doc, win } = frame();
+    const { panel } = menuIn(doc, "manual");
+    const z = doc.createElement("p");
+    z.textContent = "Frieren";
+    doc.body.prepend(z);
+    let opened = 0;
+    enhanceContextMenu(z, panel, {
+      touch: "release",
+      hold: 30,
+      signal: life.signal,
+      onOpen: () => (opened += 1),
+    });
+    const finger = (at: EventTarget, type: string, pointerId: number, timeStamp: number) => {
+      const e = new win.PointerEvent(type, {
+        bubbles: true,
+        pointerType: "touch",
+        pointerId,
+        isPrimary: pointerId === 2,
+        clientX: 20,
+        clientY: 20,
+      });
+      Object.defineProperty(e, "timeStamp", { value: timeStamp });
+      at.dispatchEvent(e);
+    };
+    finger(z, "pointerdown", 2, 1000);
+    finger(doc.body, "pointerdown", 3, 1010);
+    finger(doc.body, "pointerup", 3, 1020);
+    finger(z, "pointerup", 2, 1031);
+    finger(z, "pointerdown", 2, 1000);
+    doc.getSelection()?.selectAllChildren(z);
+    finger(z, "pointerup", 2, 1031);
+    expect(opened).toBe(0);
+    finger(z, "pointerdown", 2, 1000);
+    document.getSelection()?.selectAllChildren(document.body);
+    finger(z, "pointerup", 2, 1031);
+    expect(opened).toBe(1);
   });
 });
