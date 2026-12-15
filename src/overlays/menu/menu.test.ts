@@ -1001,6 +1001,51 @@ describe("enhanceContextMenu", () => {
     expect(opened).toHaveLength(1);
   });
 
+  /** iOS Safari's contextmenu, which is no PointerEvent (BCD
+   *  `contextmenu_event.type_pointerevent`); whether nothing cancelled it. */
+  const plainContextmenu = (at: Element): boolean =>
+    at.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+    );
+
+  it(`leaves a held touch's plain contextmenu to the platform and opens once at the lift under "release"`, () => {
+    const { panel, row, opened } = released();
+    finger(row, "pointerdown", { timeStamp: 1000 });
+    expect(plainContextmenu(row)).toBe(true);
+    expect(open(panel)).toBe(false);
+    finger(row, "pointerup", { timeStamp: 1031 });
+    expect(opened).toEqual([row]);
+  });
+
+  it(`opens nothing at the lift of a press whose contextmenu already opened the menu under "release"`, () => {
+    const { panel, row, opened } = released();
+    finger(row, "pointerdown", { timeStamp: 1000 });
+    expect(rightClick(row)).toBe(false);
+    expect(open(panel)).toBe(true);
+    finger(row, "pointerup", { timeStamp: 1031 });
+    expect(opened).toHaveLength(1);
+  });
+
+  it(`opens once for a held touch's plain contextmenu under "hold"`, async () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    const presses: ContextPress[] = [];
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      hold: 30,
+      signal: life.signal,
+      decline: (p) => (presses.push(p), false),
+    });
+    finger(row, "pointerdown", { pointerId: 4 });
+    expect(plainContextmenu(row)).toBe(false);
+    expect(open(panel)).toBe(true);
+    await wait(60);
+    finger(row, "pointerup", { pointerId: 4 });
+    expect(liftClick(row)).toBe(false);
+    expect(presses.map((p) => [p.pointerType, p.pointerId])).toEqual([["touch", 4]]);
+  });
+
   it(`opens at the lift only past the hold and within PRESS_SLOP_PX on each axis under "release"`, () => {
     const { row, opened, press } = released();
     press(row, 30);

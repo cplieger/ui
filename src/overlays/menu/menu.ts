@@ -532,8 +532,9 @@ export interface ContextPress {
   readonly x: number;
   readonly y: number;
   /** "mouse", "pen" or "touch", or "" for a keyboard or assistive technology;
-   *  a pointer of another type, or a `contextmenu` that is no `PointerEvent`
-   *  (iOS Safari), reads "mouse". */
+   *  a pointer of another type reads "mouse", and a `contextmenu` that is no
+   *  `PointerEvent` (iOS Safari) reads as the touch held in the zone, if any,
+   *  else "mouse". */
   readonly pointerType: "mouse" | "pen" | "touch" | "";
   /** The pointer's id, -1 for a keyboard. */
   readonly pointerId: number;
@@ -554,8 +555,14 @@ export interface ContextMenuOptions extends MenuOptions {
 /** A press here keeps the platform's menu: a link's, or an editable field's. */
 const PLATFORM = ":any-link, :read-write";
 
-/** The press `e` makes on `target`, at the point `menu` would open. */
-function pressOf(e: MouseEvent, target: Element, menu: HTMLElement): ContextPress {
+/** The press `e` makes on `target`, at the point `menu` would open, while the
+ *  touch `held` is down in the zone, if any. */
+function pressOf(
+  e: MouseEvent,
+  target: Element,
+  menu: HTMLElement,
+  held: number | null,
+): ContextPress {
   const p = isPointerEvent(e) ? e : null;
   // A keyboard's contextmenu has pointerType "" and pointerId -1
   // (https://www.w3.org/TR/pointerevents/#click-auxclick-and-contextmenu);
@@ -567,13 +574,16 @@ function pressOf(e: MouseEvent, target: Element, menu: HTMLElement): ContextPres
     const x = menu.matches(":dir(rtl)") ? box.right : box.left;
     return { target, x, y: box.bottom, pointerType: "", pointerId: -1 };
   }
-  const type = p?.pointerType;
+  // iOS Safari's contextmenu is no PointerEvent
+  // (https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/Element.json,
+  // contextmenu_event.type_pointerevent), so one during a held touch is that touch's.
+  const type = p === null ? (held === null ? "mouse" : "touch") : p.pointerType;
   return {
     target,
     x: e.clientX,
     y: e.clientY,
     pointerType: type === "pen" || type === "touch" ? type : "mouse",
-    pointerId: p?.pointerId ?? 1,
+    pointerId: p?.pointerId ?? held ?? 1,
   };
 }
 
@@ -671,7 +681,7 @@ export function enhanceContextMenu(
       if (!isElement(t) || t.closest(PLATFORM) !== null) {
         return;
       }
-      const p = pressOf(e, t, menu);
+      const p = pressOf(e, t, menu, held?.p.pointerId ?? null);
       const mine = p.pointerType === "" ? null : press;
       if (mine?.settled === "opened") {
         e.preventDefault();
@@ -743,6 +753,7 @@ export function enhanceContextMenu(
       if (
         options.touch === "release" &&
         h?.alone === true &&
+        h.mine.settled === null &&
         h.p.pointerId === e.pointerId &&
         e.timeStamp - h.at > holdMs &&
         isStill(e.clientX - h.p.x, e.clientY - h.p.y) &&
