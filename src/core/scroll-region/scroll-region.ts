@@ -6,6 +6,7 @@
  * @internal
  */
 
+import { measure } from "../measure/measure.js";
 import { setAttr } from "../tree/tree.js";
 
 export interface ScrollRegionOptions {
@@ -91,12 +92,8 @@ export function enhanceScrollRegion(
     }
   };
   let held = false;
-  const sync = (): void => {
-    if (!scroller.isConnected) {
-      return;
-    }
-    const over =
-      scroller.scrollWidth > scroller.clientWidth || scroller.scrollHeight > scroller.clientHeight;
+  let stopped = false;
+  const apply = (over: boolean): void => {
     if (over) {
       on();
     } else if (scroller === scroller.ownerDocument.activeElement) {
@@ -117,27 +114,45 @@ export function enhanceScrollRegion(
       restore();
     }
   };
+  const read = (): (() => void) | undefined => {
+    if (stopped || !scroller.isConnected) {
+      return undefined;
+    }
+    const over =
+      scroller.scrollWidth > scroller.clientWidth || scroller.scrollHeight > scroller.clientHeight;
+    return () => {
+      apply(over);
+    };
+  };
+  // An observer's callback reading here would follow another region's writes.
+  const sync = (): void => {
+    measure(scroller, read);
+  };
   on();
   const resized = new RO(sync);
+  resized.observe(scroller);
+  // observe() resets a watched target's last size and so reports it again.
+  // https://drafts.csswg.org/resize-observer/#dom-resizeobserver-observe
+  const watched = new Set<Element>();
   const watchChildren = (): void => {
-    resized.observe(scroller);
+    for (const child of watched) {
+      if (child.parentElement !== scroller) {
+        resized.unobserve(child);
+        watched.delete(child);
+      }
+    }
     for (const child of scroller.children) {
-      resized.observe(child);
+      if (!watched.has(child)) {
+        resized.observe(child);
+        watched.add(child);
+      }
     }
   };
   watchChildren();
-  // A text or a row added inside the content moves its overflow without
-  // resizing the box; one read a frame keeps a stream of them from forcing
-  // a layout each.
-  let frame = 0;
+  // A text or a row added inside the content moves its overflow, not the box.
   const changed = new MO(() => {
     watchChildren();
-    if (frame === 0) {
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        sync();
-      });
-    }
+    sync();
   });
   changed.observe(scroller, { childList: true, characterData: true, subtree: true });
   if (namedBy !== null) {
@@ -146,9 +161,9 @@ export function enhanceScrollRegion(
   signal?.addEventListener(
     "abort",
     () => {
+      stopped = true;
       resized.disconnect();
       changed.disconnect();
-      cancelAnimationFrame(frame);
       restore();
     },
     { once: true },
