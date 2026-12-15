@@ -9,7 +9,7 @@
 
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { flipRows, leave } from "../../core/flip-rows/flip-rows.js";
-import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { instances, reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { focusOn, landing } from "../list-row/row.js";
 import { coveredEnd, endUnseen, scrollerOf, seenOf, viewOf } from "../../core/scroller/scroller.js";
@@ -76,6 +76,8 @@ export interface HeldList {
   discard(): void;
 }
 
+const record = instances();
+
 const defaultCount = (n: number): string => (n === 1 ? "1 newer row" : `${String(n)} newer rows`);
 
 /** How near its new-rows edge a reader is still at it, in rem. */
@@ -102,13 +104,17 @@ const isRow = (el: Element): boolean =>
  * or the pointer is in the list or the view has scrolled past its start,
  * and once one change is held every later one waits behind it, in order,
  * until Show or `discard()`. In insert mode the reader is at the new-rows
- * edge while it lies within 2rem of the scroller's view.
+ * edge while it lies within 2rem of the scroller's view. A second call on
+ * the same list replaces the first, whose handle then acts as after its
+ * signal.
  */
 export function enhanceHeldList(
   list: HTMLUListElement | HTMLOListElement | HTMLTableSectionElement,
   options: HeldListOptions = {},
 ): HeldList {
-  const { signal, settle = 500 } = options;
+  const { settle = 500 } = options;
+  // Null only for a signal that has already aborted, which installs nothing.
+  const signal = record.replace(list, options.signal) ?? options.signal;
   const atEnd = options.edge === "end";
   const insert = (options.arrive ?? (atEnd ? "insert" : "hold")) === "insert";
   const count = options.words?.count ?? defaultCount;

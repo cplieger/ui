@@ -543,6 +543,32 @@ describe("enhanceHeldList", () => {
     expect(line()?.nextElementSibling).toBe(table);
   });
 
+  it("ends the first call on a second one on the same list, and hands its anchoring back", () => {
+    const ul = list();
+    ul.style.overflowAnchor = "auto";
+    const first = new AbortController();
+    const second = new AbortController();
+    life.signal.addEventListener("abort", () => {
+      first.abort();
+    });
+    const a = enhanceHeldList(ul, { signal: first.signal });
+    ul.querySelector("a")?.focus();
+    a.change(() => undefined);
+    expect(line()).not.toBeNull();
+    const b = enhanceHeldList(ul, { signal: second.signal });
+    expect([line(), a.held]).toEqual([null, 0]);
+    let ran = false;
+    a.change(() => {
+      ran = true;
+      return undefined;
+    });
+    expect([ran, line()]).toEqual([true, null]);
+    b.change(() => undefined);
+    expect(b.held).toBe(1);
+    second.abort();
+    expect(ul.style.overflowAnchor).toBe("auto");
+  });
+
   it("drops the line on abort, and runs a later change at once", () => {
     const ul = list();
     const own = new AbortController();

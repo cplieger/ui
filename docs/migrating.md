@@ -135,6 +135,17 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** Press Download on a row, then let a live update redraw the table. The press runs once, and the cell holds one Retry when it fails.
 - **Page templates.** None changed.
 
+### A second `enhanceHeldList` on one list replaces the first
+
+- **Before and now.** A second `enhanceHeldList` on the same list left the first running: its held rows and its offer stayed, and the second call read the first's `overflow-anchor: none` as the list's own, so ending it left the list's served anchoring lost. Now the second call ends the first, as its `signal` would: the first's offer goes, and a change through its handle runs at once.
+- **Why.** A page that replaces a fragment on every live update enhances the same list again, and one list shows one offer.
+- **Search for.** `enhanceHeldList(` in TypeScript and JavaScript, where two calls share one list, or code that sends changes through the first handle after a second call.
+- **Write instead.** Keep the handle of the latest call and send every change through it.
+- **Left alone.** One call per list works as before.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/held-list`.
+- **Check.** With a log open and scrolled, let new rows arrive, then let a live update redraw the screen. One "newer rows" offer shows.
+- **Page templates.** None changed.
+
 ## A series keeps its colour by its key, not its place in the frame
 
 - **Before and now.** A series, a pie's slice or a treemap's group without a `slot` in `mark.keys` took its place in the frame plus 1, so when a live frame gained or lost a series, every series after it changed colour. Now a `slot` an entry names is its key's alone, the entries without one take the lowest slots left in the list's order, whether or not the frame holds their key, and a key no entry lists takes the lowest slot no entry and no series before it holds. `mark.keys` with more than nine entries, or two entries naming one `slot`, is a `RangeError` at the spec check, whatever the frame holds, outside a dot mark and a treemap's one level, whose parts may share a slot and number more than nine; a treemap's list is checked whenever its frame holds `groups`. `facets` now takes a required `by`, `"series"` or `"category"`, and a panel that does not hold the declared form is a `TypeError` naming `facets.by`; the form is no longer read from the frames, so a live grid that drops to one panel keeps its colours. Under `by: "series"` each panel draws alone, so its entries may share a slot and number more than nine. A key that finds no slot left on a refresh draws in the overflow colour, `--cp-series-overflow` (the muted ink), with the overflow swatch in the legend and its name in the summary through the new `overflow(names)` word, where a tenth series without a slot was a `RangeError`. A panel under `facets.by: "series"` still takes its entry's `slot` or 1.
