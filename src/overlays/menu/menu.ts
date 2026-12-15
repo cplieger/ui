@@ -790,7 +790,7 @@ export function enhanceContextMenu(
       },
       listen,
     );
-    // menu.css stops a hold here raising iOS's link callout, which no event
+    // menu.css stops a hold here raising iOS's callout, which no event
     // cancels (https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/-webkit-touch-callout).
     zone.toggleAttribute("data-cp-context", true);
   }
