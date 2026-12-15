@@ -1,7 +1,6 @@
 import { expect, it, onTestFinished } from "vitest";
 import { page, server, userEvent } from "vitest/browser";
 
-import system from "../../css/system.css?raw";
 import { TARGET, TIER } from "../core/test-helpers/tier.js";
 import { enhanceShareBar } from "../data/share-bar/share-bar.js";
 import { toast } from "../feedback/toast/toast.js";
@@ -506,35 +505,41 @@ it(`${coarse ? "stops a context menu zone selecting" : "lets a context menu zone
 // No engine Playwright drives computes -webkit-touch-callout, an iOS-only
 // property, so the sheet is read again with it spelled as a custom property,
 // which inherits as the callout does.
-it.runIf(coarse)("keeps a link's callout and a field's selection in a context menu zone", () => {
-  const probe = document.createElement("style");
-  probe.textContent = system.replaceAll("-webkit-touch-callout", "--callout");
-  document.head.append(probe);
-  onTestFinished(() => {
-    probe.remove();
-    document.documentElement.removeAttribute("data-cp-context");
-  });
-  const zone = q(
-    build(
-      '<div data-cp-context><a href="#f"><span>Frieren</span></a><span contenteditable>Himmel</span><a href="#z" data-cp-context>Fern</a></div>',
-    ),
-    "[data-cp-context]",
-  );
-  const field = q(zone, "[contenteditable]");
-  const callout = (el: Element) => getComputedStyle(el).getPropertyValue("--callout").trim();
-  expect([zone, q(zone, "a > span"), q(zone, "a[data-cp-context]"), field].map(callout)).toEqual([
-    "none",
-    "default",
-    "default",
-    "default",
-  ]);
-  const s = getComputedStyle(field);
-  expect([s.userSelect, s.getPropertyValue("-webkit-user-select")]).toEqual(["text", "text"]);
+it.runIf(coarse)(
+  "keeps a link's callout and a field's selection in a context menu zone",
+  async () => {
+    // Vite answers a fetch that accepts any type with the sheet as a module.
+    const sheet = new URL("../../css/system.css", import.meta.url);
+    const system = await (await fetch(sheet, { headers: { accept: "text/css" } })).text();
+    const probe = document.createElement("style");
+    probe.textContent = system.replaceAll("-webkit-touch-callout", "--callout");
+    document.head.append(probe);
+    onTestFinished(() => {
+      probe.remove();
+      document.documentElement.removeAttribute("data-cp-context");
+    });
+    const zone = q(
+      build(
+        '<div data-cp-context><a href="#f"><span>Frieren</span></a><span contenteditable>Himmel</span><a href="#z" data-cp-context>Fern</a></div>',
+      ),
+      "[data-cp-context]",
+    );
+    const field = q(zone, "[contenteditable]");
+    const callout = (el: Element) => getComputedStyle(el).getPropertyValue("--callout").trim();
+    expect([zone, q(zone, "a > span"), q(zone, "a[data-cp-context]"), field].map(callout)).toEqual([
+      "none",
+      "default",
+      "default",
+      "default",
+    ]);
+    const s = getComputedStyle(field);
+    expect([s.userSelect, s.getPropertyValue("-webkit-user-select")]).toEqual(["text", "text"]);
 
-  zone.removeAttribute("data-cp-context");
-  document.documentElement.toggleAttribute("data-cp-context", true);
-  expect([document.body, q(zone, "a > span")].map(callout)).toEqual(["none", "default"]);
-});
+    zone.removeAttribute("data-cp-context");
+    document.documentElement.toggleAttribute("data-cp-context", true);
+    expect([document.body, q(zone, "a > span")].map(callout)).toEqual(["none", "default"]);
+  },
+);
 
 it.runIf(coarse)(
   "fills no hovered one-action row under a finger, nor lifts its plain button",
