@@ -4,6 +4,8 @@
 
 A button whose icon acts out its word, such as Refresh. Its icon turns once per press, speeding up and slowing down. While work runs, it keeps turning, five turns at most so it stops moving within 5 seconds, and finishes the turn in progress when the button comes to rest, so the icon always rests upright. The work runs through the same cycle as a [confirm](confirm.md) button, `withAsyncFeedback` from `@cplieger/reactive/dom`, with no done state: the button stays enabled and focused, reads `data-async-status="pending"` from the press, and turns `busy`, with `aria-busy="true"`, once the work has run 150ms, held at least 400ms once shown. A fast answer plays its one turn and marks nothing busy. Under reduced motion the icon pulses instead, twice at most, and rests at full opacity while the button stays busy. The [buttons guide](../guide/buttons.md) says when to use it.
 
+The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
+
 ```ts
 import { turn, turnWhile } from "@cplieger/ui/turn";
 

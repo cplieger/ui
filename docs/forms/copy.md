@@ -4,6 +4,8 @@
 
 A Copy button that says Copied only for a write that happened. The clipboard exists only in a secure context and can still refuse, as on an app served over plain http on a LAN address. Then the text is selected and a hint names the platform's own copy keys. The [forms guide](../guide/forms.md) says when to use it.
 
+The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
+
 ```html
 <div class="cp-field">
   <span class="cp-label" id="key-l">API key, shown once</span>

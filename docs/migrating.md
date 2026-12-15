@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Thirteen more subpaths need `@cplieger/reactive`
+
+- **Before and now.** Only `@cplieger/ui/keyed-list` imported `@cplieger/reactive`. Now a confirm and a turn button run their work through `withAsyncFeedback` from `@cplieger/reactive/dom`, and Copy and the header's status time their moments from its `ASYNC_TIMING`, so every subpath that draws one of them imports it too: `@cplieger/ui/account`, `batch-report`, `confirm`, `copy`, `file`, `header-status`, `load-more`, `loading-region`, `markdown`, `outcome`, `proposal`, `thread` and `turn`. `@cplieger/reactive` 3.0.0-dev.11 or later stays an optional peer, so an app that imports any of these lists it in its own `dependencies`. None of them reaches `@cplieger/httpwire` through it.
+- **Why.** Every app's buttons share one busy, done and rest cycle with one set of timings, kept in reactive beside the rest of its DOM helpers.
+- **Search for.** Any of those fourteen subpaths, keyed-list included, in TypeScript and JavaScript, in an app whose `package.json` lists no `@cplieger/reactive` or one older than 3.0.0-dev.11.
+- **Write instead.** `npm install @cplieger/reactive@^3.0.0-dev.11`, beside ui.
+- **Left alone.** The app's build fails to resolve `@cplieger/reactive/dom`, naming the package, or, on an older reactive, its `withAsyncFeedback` or `ASYNC_TIMING` export.
+- **Apps affected.** marotte, which imports `@cplieger/ui/markdown` and pins `@cplieger/reactive` 3.0.0-dev.7: it moves to 3.0.0-dev.11, whose own release note lists the `withAsyncFeedback` changes marotte's `async-button.ts` makes.
+- **Check.** The app builds, `npm ls @cplieger/reactive` lists one copy at 3.0.0-dev.11 or later, and a code block's Copy says Copied.
+- **Page templates.** None.
+
 ## `@cplieger/ui/keyed-list` needs `@cplieger/reactive`
 
 - **Before and now.** `@cplieger/ui/keyed-list` carried its own copy of the rule that keeps a reordered row's focus. Now it imports that rule from `@cplieger/reactive/dom`, and `@cplieger/reactive` 3.0.0-dev.11 or later is an optional peer of ui. npm does not install an optional peer, so an app that imports `@cplieger/ui/keyed-list` lists `@cplieger/reactive` in its own `dependencies`. No other subpath imports it. A keyed list inside a shadow root now also keeps its focused row in place on a reorder.
@@ -1909,7 +1920,7 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20
 | `@cplieger/ui/actions`, `@cplieger/ui/actions/testing` | `@cplieger/reactive/actions`, `@cplieger/reactive/actions/testing` |
 | `@cplieger/ui/css` | `@cplieger/ui/css/system`, which styles every component itself |
 
-The components here need no foundation, except keyed-list, which imports `@cplieger/reactive/dom`. Each takes an `AbortSignal` for its lifetime, so an app on `@cplieger/reactive` passes its owner's `signal`.
+The components here need no foundation, except the subpaths that import `@cplieger/reactive/dom`: account, batch-report, confirm, copy, file, header-status, keyed-list, load-more, loading-region, markdown, outcome, proposal, thread and turn. Each takes an `AbortSignal` for its lifetime, so an app on `@cplieger/reactive` passes its owner's `signal`.
 
 ### The widgets
 
