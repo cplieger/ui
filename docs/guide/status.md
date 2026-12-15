@@ -1,6 +1,6 @@
 # Status
 
-How a screen says what it is doing and what went wrong, while it loads, when something needs saying, and in the header's status. Each element's page holds its markup and API: [header-status](../navigation/header-status.md), [announce](../feedback/announce.md), [batch-report](../feedback/batch-report.md), [chip](../feedback/chip.md), [jobs](../feedback/jobs.md), [loader](../feedback/loader.md), [loading-region](../feedback/loading-region.md), [outcome](../feedback/outcome.md), [proposal](../feedback/proposal.md), [skeleton](../feedback/skeleton.md) and [toast](../feedback/toast.md). The [inventory](inventory.md#status) lists the classes.
+How a screen says what it is doing and what went wrong, while it loads, when something needs saying, and in the header's status. Each element's page holds its markup and API: [header-status](../navigation/header-status.md), [announce](../feedback/announce.md), [attention](../feedback/attention.md), [batch-report](../feedback/batch-report.md), [chip](../feedback/chip.md), [jobs](../feedback/jobs.md), [loader](../feedback/loader.md), [loading-region](../feedback/loading-region.md), [outcome](../feedback/outcome.md), [proposal](../feedback/proposal.md), [skeleton](../feedback/skeleton.md) and [toast](../feedback/toast.md). The [inventory](inventory.md#status) lists the classes.
 
 ## Loading
 
@@ -76,6 +76,7 @@ A field's error stays a `.cp-field-error` under its field.
 - Toasts are said through the announcer, confirmations politely and danger toasts assertively, so use a danger toast (`kind: "danger"`) only for a failure of what the person just did. A working toast is said as it starts and at its outcome, never at each count. A failure of background work, such as a refresh, is a notice, announced politely.
 - A notice that appears announces through `@cplieger/ui/announce`, politely, and only one that blocks the person's current task uses `role="alert"`.
 - One message per event. A problem shown in a notice is not also a toast.
+- The count of what needs the person, such as the header status's problems, shows outside the page through [attention](../feedback/attention.md): first in the tab's title, as the installed app's icon badge and as a variant of the tab icon. That badge is the one the OS draws on the installed app's icon, not a badge in the header, so the header status keeps no badge to clear.
 
 ## Header status
 
