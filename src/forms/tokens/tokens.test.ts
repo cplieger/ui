@@ -350,6 +350,14 @@ describe("enhanceTokens", () => {
     expect(f.input.getAttribute("aria-describedby")).toBe("tags-hint");
   });
 
+  it("writes nothing under a signal that has already aborted", () => {
+    const f = field(["winter"]);
+    const before = document.body.innerHTML;
+    const t = enhanceTokens(f.box, { max: 3, name: "tag", signal: AbortSignal.abort() });
+    expect(document.body.innerHTML).toBe(before);
+    expect(t.add("spring")).toBe(false);
+  });
+
   it("lets go of a shared limit once its signal aborts", () => {
     const limit = createTokenLimit(2);
     const own = new AbortController();

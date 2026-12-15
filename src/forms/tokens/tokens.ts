@@ -160,6 +160,9 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   if (input === null) {
     throw new TypeError("enhanceTokens needs an <input> inside the field");
   }
+  if (signal?.aborted === true) {
+    return { values: [], add: () => false, remove: () => undefined };
+  }
   const chips = (): HTMLElement[] => chipsOf(box);
   const values = (): string[] => chips().map((c) => c.dataset["value"] ?? "");
   const has = (v: string): HTMLElement | undefined =>
@@ -355,9 +358,6 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   const buttonOf = (chip: HTMLElement | undefined): HTMLElement | undefined =>
     chip?.querySelector("button") ?? undefined;
 
-  if (signal?.aborted === true) {
-    return { values: [], add: () => false, remove: () => undefined };
-  }
   const listen = until(signal);
   let combo: { refresh(): void } | undefined;
   const self: Member = {
