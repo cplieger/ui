@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { attributeWrites, sameValueWrites } from "../../core/test-helpers/writes.js";
+import { layoutPasses } from "../../core/test-helpers/layout-passes.js";
 import { enhanceTabs } from "./tabs.js";
 import { frame } from "../../core/test-helpers/frame.js";
 
@@ -785,5 +786,28 @@ describe("enhanceTabs in a second document", () => {
     tabs[2]?.click();
     expect(chosen(tabs)).toEqual(["false", "false", "true"]);
     expect(shown(panels)).toEqual([false, false, true]);
+  });
+});
+
+describe("enhanceTabs on a page of strips", () => {
+  it("reveals every resized strip's tab from one pass a frame over their layout", async () => {
+    const all = Array.from({ length: 8 }, () => {
+      const made = strip(2);
+      narrow(made.list, made.tabs);
+      made.list.style.inlineSize = "20rem";
+      enhanceTabs(made.list, { signal: life.signal });
+      return made;
+    });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const passes = await layoutPasses(
+      document.body,
+      () => {
+        for (const { list } of all) {
+          list.style.inlineSize = "6rem";
+        }
+      },
+      () => all.every(({ list, tabs }) => inView(list, tabs[2])),
+    );
+    expect(Math.max(...passes)).toBe(1);
   });
 });

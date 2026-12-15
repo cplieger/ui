@@ -134,55 +134,72 @@ function drop(stand: HTMLElement): void {
   }
 }
 
-/** Drops `stand`'s sizes unless it sits its recorded number of levels under
- *  the holder they were taken in, at that holder's width then. `widths`
- *  keeps each holder's width for one pass. */
-function check(stand: HTMLElement, widths: Map<Element, string>): void {
+/** Whether `stand`'s sizes go: unless it sits its recorded number of levels
+ *  under the holder they were taken in, at that holder's width then.
+ *  `widths` keeps each holder's width for one pass. */
+function stale(stand: HTMLElement, widths: Map<Element, string>): boolean {
   let holder: Element | null = stand;
   for (let up = Number(stand.dataset["cpSizedUp"]); up > 0 && holder !== null; up -= 1) {
     holder = holder.parentElement;
   }
   if (holder === null || holder === stand || holders.get(holder) !== stand.dataset["cpSizedIn"]) {
-    drop(stand);
-    return;
+    return true;
   }
   let width = widths.get(holder);
   if (width === undefined) {
     width = widthOf(holder);
     widths.set(holder, width);
   }
-  if (stand.dataset["cpSizedAt"] !== width) {
+  return stand.dataset["cpSizedAt"] !== width;
+}
+
+/** Adds to `out` every stand at or under `from` whose sizes go. */
+function staleUnder(from: Element, widths: Map<Element, string>, out: HTMLElement[]): void {
+  const stands = [...from.querySelectorAll<HTMLElement>("[data-cp-sized-at]")];
+  if (isHTML(from) && from.dataset["cpSizedAt"] !== undefined) {
+    stands.unshift(from);
+  }
+  for (const stand of stands) {
+    if (stale(stand, widths)) {
+      out.push(stand);
+    }
+  }
+}
+
+// Every width is read before any stand drops, so no read follows a drop.
+function dropAll(stands: readonly HTMLElement[]): void {
+  for (const stand of stands) {
     drop(stand);
   }
 }
 
-function checkAll(from: Element, widths: Map<Element, string>): void {
-  if (isHTML(from) && from.dataset["cpSizedAt"] !== undefined) {
-    check(from, widths);
+function resized(targets: readonly Element[]): void {
+  const widths = new Map<Element, string>();
+  const out: HTMLElement[] = [];
+  for (const holder of targets) {
+    staleUnder(holder, widths, out);
   }
-  for (const stand of from.querySelectorAll<HTMLElement>("[data-cp-sized-at]")) {
-    check(stand, widths);
-  }
-}
-
-function resized(holder: Element): void {
-  checkAll(holder, new Map());
-  if (!holder.isConnected) {
-    resizes?.unobserve(holder);
-    observed.delete(holder);
+  dropAll(out);
+  for (const holder of targets) {
+    if (!holder.isConnected) {
+      resizes?.unobserve(holder);
+      observed.delete(holder);
+    }
   }
 }
 
 function inserted(records: MutationRecord[]): void {
   const widths = new Map<Element, string>();
+  const out: HTMLElement[] = [];
   for (const record of records) {
     for (const node of record.addedNodes) {
       // A node moved on since is checked where it went.
       if (isElement(node) && node.isConnected) {
-        checkAll(node, widths);
+        staleUnder(node, widths, out);
       }
     }
   }
+  dropAll(out);
 }
 
 function watch(root: Node): void {
@@ -215,9 +232,7 @@ export function sizedAt(stand: HTMLElement, holder: Element | null | undefined, 
   if (!observed.has(holder)) {
     observed.add(holder);
     resizes ??= new ResizeObserver((entries) => {
-      for (const { target } of entries) {
-        resized(target);
-      }
+      resized(entries.map((e) => e.target));
     });
     resizes.observe(holder);
   }

@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { enhancePill } from "./pill.js";
+import { layoutPasses } from "../test-helpers/layout-passes.js";
 
 let life = new AbortController();
 
@@ -267,5 +268,40 @@ describe("enhancePill with the stylesheet", () => {
     await Promise.all(current.getAnimations().map((a) => a.finished));
     expect(links.map((a) => getComputedStyle(a).zIndex)).toEqual(["1", "1"]);
     expect(getComputedStyle(current).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  });
+});
+
+describe("enhancePill on a page of groups", () => {
+  const strips = (n: number) =>
+    Array.from({ length: n }, () => {
+      const list = document.createElement("div");
+      list.setAttribute("role", "tablist");
+      list.style.cssText = "display: flex; gap: 4px; padding: 4px; position: relative";
+      const tabs = ["Episodes", "Subtitles", "History"].map((word, i) => {
+        const tab = document.createElement("button");
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-selected", String(i === 0));
+        tab.textContent = word;
+        list.append(tab);
+        return tab;
+      });
+      document.body.append(list);
+      enhancePill(list, { signal: life.signal });
+      return { list, tabs };
+    });
+
+  it("lands every resized group's pill from one pass a frame over their layout", async () => {
+    const all = strips(12);
+    await frames(6);
+    const passes = await layoutPasses(
+      document.body,
+      () => {
+        for (const { list } of all) {
+          list.style.padding = "12px";
+        }
+      },
+      () => all.every(({ list, tabs }) => at(pillOf(list))[0] === box(tabs[0] as HTMLElement)[0]),
+    );
+    expect(Math.max(...passes)).toBe(1);
   });
 });

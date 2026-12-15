@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { build, q, useSystemSheet } from "../../system/test-helpers/css.js";
+import { layoutPasses } from "../../core/test-helpers/layout-passes.js";
 import { enhanceRange } from "./range.js";
 
 let life = new AbortController();
@@ -162,4 +163,30 @@ describe("a slider's tip", () => {
       expect(tip()).toBe("1");
     },
   );
+});
+
+describe("enhanceRange on a page of sliders", () => {
+  useSystemSheet();
+
+  it("places every resized slider's tip from one pass a frame over their layout", async () => {
+    const all = Array.from({ length: 12 }, () => {
+      const made = row("25");
+      enhanceRange(made.range, { output: made.output, signal: life.signal });
+      return made;
+    });
+    const tipOf = (r: HTMLElement) =>
+      r.querySelector<HTMLElement>(".cp-range-tip")?.style.getPropertyValue("--cp-range-tip-x");
+    await expect.poll(() => all.every(({ r }) => tipOf(r) !== "")).toBe(true);
+    const before = all.map(({ r }) => tipOf(r));
+    const passes = await layoutPasses(
+      document.body,
+      () => {
+        for (const { range } of all) {
+          range.style.inlineSize = "240px";
+        }
+      },
+      () => all.every(({ r }, i) => tipOf(r) !== before[i]),
+    );
+    expect(Math.max(...passes)).toBe(1);
+  });
 });

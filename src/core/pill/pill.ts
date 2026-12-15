@@ -8,6 +8,7 @@
  */
 
 import { instances, until } from "../lifetime/lifetime.js";
+import { measure } from "../measure/measure.js";
 import { setAttr } from "../tree/tree.js";
 
 export interface PillOptions {
@@ -72,32 +73,47 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
 
   const kind = kindOf(group);
   let frame = 0;
-  const place = (still: boolean): void => {
+  const read = (still: boolean): (() => void) => {
     const c = chosen(group, kind);
-    setAttr(pill, "hidden", c === null ? "" : null);
-    if (c === null) {
-      return;
-    }
-    if (still) {
-      pill.setAttribute(STILL, "");
-    }
-    pill.style.setProperty("--cp-pill-x", `${String(c.offsetLeft)}px`);
-    pill.style.setProperty("--cp-pill-y", `${String(c.offsetTop)}px`);
-    pill.style.setProperty("--cp-pill-w", `${String(c.offsetWidth)}px`);
-    pill.style.setProperty("--cp-pill-h", `${String(c.offsetHeight)}px`);
-    if (still) {
-      cancelAnimationFrame(frame);
-      // Two frames: the still position paints before the transition returns.
-      frame = requestAnimationFrame(() => {
+    const at =
+      c === null ? {} : { x: c.offsetLeft, y: c.offsetTop, w: c.offsetWidth, h: c.offsetHeight };
+    return () => {
+      setAttr(pill, "hidden", c === null ? "" : null);
+      if (c === null) {
+        return;
+      }
+      if (still) {
+        pill.setAttribute(STILL, "");
+      }
+      for (const [k, n] of Object.entries(at)) {
+        pill.style.setProperty(`--cp-pill-${k}`, `${String(n)}px`);
+      }
+      if (still) {
+        cancelAnimationFrame(frame);
+        // Two frames: the still position paints before the transition returns.
         frame = requestAnimationFrame(() => {
-          pill.removeAttribute(STILL);
+          frame = requestAnimationFrame(() => {
+            pill.removeAttribute(STILL);
+          });
         });
-      });
-    }
+      }
+    };
   };
-
+  let queued = false;
+  const place = (still: boolean): void => {
+    queued = false;
+    read(still)();
+  };
+  // An observer's landing waits for the shared frame, so a page of groups
+  // reads their layout in one pass; a placing since makes it moot.
+  const land = (): (() => void) | undefined => {
+    const due = queued && !signal.aborted;
+    queued = false;
+    return due ? read(true) : undefined;
+  };
   const resize = new ResizeObserver(() => {
-    place(true);
+    queued = true;
+    measure(group, land);
   });
   resize.observe(group);
   const selection = new MutationObserver(() => {

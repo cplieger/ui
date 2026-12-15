@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { sameValueWrites } from "../../core/test-helpers/writes.js";
+import { layoutPasses } from "../../core/test-helpers/layout-passes.js";
 import { spoken } from "../../feedback/test-helpers/spoken.js";
 import { forgetMeasures } from "../scale/measure.js";
 
@@ -1940,5 +1941,37 @@ describe("renderChart in a second document", () => {
     chart.update(nothing);
     expect(toggle.hidden).toBe(true);
     expect(doc.activeElement).toBe(figure);
+  });
+});
+
+describe("a page of charts under resize", () => {
+  it("draws every resized chart from one pass a frame over their layout", async () => {
+    const all = Array.from({ length: 6 }, () => {
+      const b = build();
+      start(full, b);
+      return b;
+    });
+    await resize(all.at(-1) as Built, 600);
+    let left = all.length;
+    const seen = all.map(
+      () =>
+        new ResizeObserver((_, o) => {
+          o.disconnect();
+          requestAnimationFrame(() => {
+            left -= 1;
+          });
+        }),
+    );
+    const passes = await layoutPasses(
+      document.body,
+      () => {
+        all.forEach((b, i) => {
+          (b.figure.parentElement as HTMLElement).style.inlineSize = "420px";
+          seen[i]?.observe(b.figure);
+        });
+      },
+      () => left === 0,
+    );
+    expect(Math.max(...passes)).toBe(1);
   });
 });
