@@ -881,6 +881,78 @@ describe("enhanceSplitter: collapse", () => {
     expect(s.commits).toEqual([]);
   });
 
+  it("closes once for a held Enter, its auto-repeats doing nothing", () => {
+    const s = split();
+    const onCollapse = vi.fn(() => {
+      s.size = 0;
+      return true;
+    });
+    enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse } }),
+    );
+    key(s.handle, "keydown", "Enter");
+    const repeats = [1, 2, 3].map(() => key(s.handle, "keydown", "Enter", { repeat: true }));
+    key(s.handle, "keyup", "Enter");
+    expect(onCollapse).toHaveBeenCalledOnce();
+    expect(repeats.map((ev) => ev.defaultPrevented)).toEqual([true, true, true]);
+    expect(s.moves).toEqual([]);
+    expect(s.commits).toEqual([]);
+  });
+
+  it("rewrites the aria values after Enter's close, as the drag close does", () => {
+    const s = split();
+    enhanceSplitter(
+      s.handle,
+      s.options({
+        collapse: {
+          restore: "handle",
+          grace: 50,
+          onCollapse: () => {
+            s.size = 0;
+            return true;
+          },
+        },
+      }),
+    );
+    tap(s.handle, "Enter");
+    expect(range(s)).toEqual([0, 0, 600]);
+  });
+
+  it("restores on Enter a secondary pane a drag closed, closing no primary pane", async () => {
+    const s = split();
+    const onCollapse = vi.fn(() => {
+      s.size = 800;
+      return true;
+    });
+    enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse } }),
+    );
+    const at = await hold(s, [370]);
+    pointer(document.body, "pointerup", at);
+    s.moves.length = 0;
+    tap(s.handle, "Enter");
+    expect(onCollapse).toHaveBeenCalledExactlyOnceWith("secondary");
+    expect(s.moves).toEqual([300]);
+    expect(s.commits).toEqual([300]);
+  });
+
+  it("opens on Enter a secondary pane the app closed, at the primary pane's maximum", () => {
+    const s = split();
+    const onCollapse = vi.fn(() => true);
+    const splitter = enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 50, onCollapse } }),
+    );
+    s.size = 800;
+    splitter.refresh();
+    tap(s.handle, "Enter");
+    expect(onCollapse).not.toHaveBeenCalled();
+    expect(s.moves).toEqual([600]);
+    expect(s.commits).toEqual([600]);
+  });
+
   it("leaves Enter to the page when the host restores a closed pane", async () => {
     const s = split();
     const onCollapse = vi.fn(() => true);

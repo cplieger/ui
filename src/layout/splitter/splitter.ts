@@ -382,14 +382,22 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
           commit(to);
         }
       } else if (e.key === "Enter" && collapse?.restore === "handle") {
+        // An auto-repeat is still claimed, so a page's own Enter does not
+        // fire partway through the press, but toggles nothing.
         e.preventDefault();
+        if (e.repeat) {
+          return;
+        }
         commitRun();
-        if (now < lim.min) {
-          const to = clamp(restore ?? lim.min, lim);
+        // Under the minimum the primary pane is closed, over the maximum the
+        // secondary one is.
+        if (now < lim.min || now > lim.max) {
+          const to = clamp(restore ?? (now < lim.min ? lim.min : lim.max), lim);
           show(to, lim);
           commit(to);
         } else if (collapse.onCollapse("primary")) {
           restore = now;
+          refresh();
         }
       }
     },
