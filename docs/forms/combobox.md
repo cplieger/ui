@@ -23,7 +23,8 @@ enhanceCombobox(input, list, {
 ```
 
 - `filter` hides each option whose words do not hold the field's trimmed text, matched without case and anywhere in them: its text with `true`, or the words a function you pass reads from each option, as the palette leaves out an action's keys. Off by default.
-- `onQuery(text)` runs on each edit, after `filter` and before the options are read. Show, hide or render the listbox's `role="option"` rows there. An option that is hidden or inside a hidden group is out of the list; one with `aria-disabled="true"` shows, but the keys and a press skip it.
+- `onQuery(text)` runs on each edit, after `filter` and before the options are read. Show, hide or render the listbox's `role="option"` rows there, the matches that start with the typed text first, in the [forms guide's match order](../guide/forms.md#a-form). An option that is hidden or inside a hidden group is out of the list; one with `aria-disabled="true"` shows, but the keys and a press skip it.
+- After you replace the rows, or show and hide them, anywhere but in `onQuery`, as when a server's results arrive, call `refresh()`. Until then, Enter on the active option takes nothing once its row is gone or hidden, as a press on it would, so a value the list no longer shows never reaches `onAccept`.
 - `onAccept(option)` runs after Enter on the active option or a press on one. The popup has closed, unless `multiple`. Call `refresh()` to run `onQuery` again and show the options, as a field that takes several values does.
 - `multiple` makes it a choice of several: each option's `aria-selected` says whether it is checked, the listbox is `aria-multiselectable`, Enter or a press checks or unchecks the option and the popup stays, and Enter with no active option does nothing, so it never submits the field's form.
 - `onText(text)` takes Enter with no active option. Without it, Enter does what the field does alone, such as submitting its form.
@@ -87,7 +88,7 @@ enhanceCombobox(input, list, {
 | Up | open with the last option active | the previous option, wrapping; the last with none active |
 | Alt+Down | open with no option active | nothing |
 | Alt+Up | nothing | close, keeping the text |
-| Enter | `onText`, or else the field's own | accept the active option, or else `onText`; with `multiple`, check or uncheck it, or nothing |
+| Enter | `onText`, or else the field's own | accept the active option, or else `onText`; with `multiple`, check or uncheck it, or nothing; nothing when the active option's row is gone or hidden |
 | Escape | clear the text, or let it pass when the field is empty | close, keeping the text |
 | Tab | the field's own | close, and move focus on |
 

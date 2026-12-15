@@ -13,6 +13,14 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Search for.** `enhanceCombobox(` in TypeScript and JavaScript, where two calls share one `<input>` and the code relied on the first staying live, or kept the first call's handle to call `refresh()` after a second call or after its signal aborted.
 - **Write instead.** Keep the handle of the latest call and call `refresh()` on that one. A field that needs two behaviours on Enter takes them through one call's options.
 - **Left alone.** One call per field works as before. After a second call, the first call's `onAccept`, `onQuery`, `onText` and `onSettle` no longer run, and its signal no longer ends the second.
+
+### Enter takes only an option the combobox still offers
+
+- **Before and now.** Enter accepted the option the keys had reached even after the host replaced or hid its row outside `onQuery`, as when a server's results arrive, so a value the list no longer showed reached `onAccept`. Now that Enter takes nothing: it clears the active option and goes neither to `onAccept` nor to `onText` or the form, as a press on the gone row would. The select panel, the palette and tokens run on combobox and do the same.
+- **Why.** The person pressed Enter on a row they saw, and once it is gone the value under it is not theirs to commit.
+- **Search for.** Code that changes a combobox's rows outside `onQuery`, such as in a fetch's callback, and does not call the handle's `refresh()` after.
+- **Write instead.** Call `refresh()` on the handle `enhanceCombobox` returned after you replace, show or hide the rows. With `autoActivate` and typed text, it makes the first new row active, so Enter takes it.
+- **Left alone.** Rows changed in `onQuery`, and Enter on an option still in the list, work as before.
 - **Apps affected.** None known. No app's default branch imports `@cplieger/ui/combobox`, `@cplieger/ui/select-panel`, `@cplieger/ui/palette` or `@cplieger/ui/tokens`.
 - **Check.** Open a search field with suggestions, type, and press Enter on a suggestion. It is taken once.
 - **Page templates.** None changed.

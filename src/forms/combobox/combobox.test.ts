@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
-import { enhanceCombobox, type ComboboxOptions } from "./combobox.js";
+import { enhanceCombobox, type Combobox, type ComboboxOptions } from "./combobox.js";
 import { frame } from "../../core/test-helpers/frame.js";
 import { imeKey } from "../../core/ime/test-helpers/sequence.js";
 
@@ -26,6 +26,7 @@ function combo(
   texts: string[];
   form: HTMLFormElement;
   submits: () => number;
+  handle: Combobox;
 } {
   const form = doc.createElement("form");
   let submits = 0;
@@ -49,7 +50,7 @@ function combo(
   doc.body.append(form);
   const accepted: string[] = [];
   const texts: string[] = [];
-  enhanceCombobox(input, list, {
+  const handle = enhanceCombobox(input, list, {
     onQuery: (text) => {
       for (const li of list.querySelectorAll<HTMLElement>("li")) {
         li.hidden = text !== "" && !li.textContent.toLowerCase().startsWith(text.toLowerCase());
@@ -59,7 +60,7 @@ function combo(
     signal: life.signal,
     ...options,
   });
-  return { input, list, accepted, texts, form, submits: () => submits };
+  return { input, list, accepted, texts, form, submits: () => submits, handle };
 }
 
 const open = (list: HTMLElement) => list.matches(":popover-open");
@@ -121,6 +122,45 @@ describe("enhanceCombobox", () => {
     expect(accepted).toEqual(["Mushishi"]);
     expect(open(list)).toBe(false);
     expect(submits()).toBe(0);
+  });
+
+  it("accepts on Enter only an option the list still offers, once its rows are replaced or hidden", async () => {
+    const texts: string[] = [];
+    const { input, list, accepted, submits, handle } = combo({ onText: (t) => texts.push(t) });
+    const row = (text: string): HTMLLIElement => {
+      const li = document.createElement("li");
+      li.className = "cp-list-row";
+      li.setAttribute("role", "option");
+      li.textContent = text;
+      return li;
+    };
+    input.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    list.replaceChildren(row("Mononoke"), row("Mushishi"));
+    await userEvent.keyboard("{Enter}");
+    expect([accepted, texts, submits(), active(input)]).toEqual([[], [], 0, null]);
+    await userEvent.keyboard("{ArrowDown}");
+    (list.firstElementChild as HTMLElement).hidden = true;
+    await userEvent.keyboard("{Enter}");
+    expect([accepted, texts, submits(), active(input)]).toEqual([[], [], 0, null]);
+    handle.refresh();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect(accepted).toEqual(["Mononoke"]);
+  });
+
+  it("checks on Enter only an option the list still offers, with multiple", async () => {
+    const { input, list, accepted, submits } = combo({ multiple: true });
+    input.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    const old = list.firstElementChild as HTMLElement;
+    list.replaceChildren(...[...list.children].slice(1));
+    await userEvent.keyboard("{Enter}");
+    expect([accepted, old.getAttribute("aria-selected"), submits(), active(input)]).toEqual([
+      [],
+      null,
+      0,
+      null,
+    ]);
   });
 
   it("leaves an input method's Enter and Escape to it, in WebKit's order too", async () => {

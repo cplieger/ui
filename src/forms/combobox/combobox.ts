@@ -71,7 +71,8 @@ export interface ComboboxOptions {
  *  it, or its signal aborts, both do nothing. */
 export interface Combobox {
   /** Runs `onQuery` with the field's text and reads the options again, as
-   *  after the host changed them. */
+   *  after the host changed them. Until then, Enter takes nothing for an
+   *  active option the host removed or hid. */
   refresh(): void;
   /** Closes the popup, keeping the text. */
   close(): void;
@@ -279,7 +280,13 @@ export function enhanceCombobox(
           mark(list.at(at <= 0 ? -1 : at - 1) ?? null);
         }
       } else if (e.key === "Enter") {
-        if (multiple) {
+        if (active !== null && !list.includes(active)) {
+          // The host replaced or hid the row the keys reached: the Enter was
+          // aimed at it, so it takes nothing, as a press on it would, rather
+          // than reaching onText or the form.
+          e.preventDefault();
+          mark(null);
+        } else if (multiple) {
           // A filter that matched nothing would apply a choice nobody
           // looked at.
           e.preventDefault();
