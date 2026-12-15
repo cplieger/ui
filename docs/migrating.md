@@ -91,6 +91,28 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** Fill a tag field to its limit, then leave the screen and come back. The field shows its chips and takes one more only once one is removed.
 - **Page templates.** None changed.
 
+### `enhanceConfirm` writes nothing under a signal that has already aborted
+
+- **Before and now.** `enhanceConfirm` under a `signal` that had already aborted set the button's `data-cp-confirm`, gave a fixed button its hidden cell of faces, and wrapped the words in their line. It now writes nothing, and its `run` resolves `false` as before.
+- **Why.** A fragment the page has already left is enhanced under an aborted signal, and its markup should stay as the server wrote it.
+- **Search for.** `enhanceConfirm(` called with a signal that may have aborted, followed by code that reads `data-cp-confirm` or the `[data-part="faces"]` cell.
+- **Write instead.** Call it under a live signal.
+- **Left alone.** A call under a live signal works as before.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/confirm`.
+- **Check.** None by hand: an app calls it under the live page's signal.
+- **Page templates.** None changed.
+
+### A second `enhanceConfirm` on one button replaces the first
+
+- **Before and now.** A second `enhanceConfirm` on the same button gave a fixed button a second hidden cell of faces, and both handles ran their cycles on the one button. Now the second call ends the first, as its `signal` would, so the first handle's `run` resolves `false`. Aborting the `signal` now also takes back the button's `data-cp-confirm` and a fixed button's hidden cell, besides putting it back at rest.
+- **Why.** A page that replaces a fragment on every live update enhances the same button again, and one button runs one cycle at a time.
+- **Search for.** `enhanceConfirm(` in TypeScript and JavaScript, where two calls share one button, or code that calls `run` on the first handle after a second call; and code or CSS that reads `data-cp-confirm` after the call's `signal` aborted.
+- **Write instead.** Keep the handle of the latest call.
+- **Left alone.** One call per button works as before.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/confirm`.
+- **Check.** Press Save twice in a row. The button turns busy, then "Saved", once for each press, at the same width.
+- **Page templates.** None changed.
+
 ## A series keeps its colour by its key, not its place in the frame
 
 - **Before and now.** A series, a pie's slice or a treemap's group without a `slot` in `mark.keys` took its place in the frame plus 1, so when a live frame gained or lost a series, every series after it changed colour. Now a `slot` an entry names is its key's alone, the entries without one take the lowest slots left in the list's order, whether or not the frame holds their key, and a key no entry lists takes the lowest slot no entry and no series before it holds. `mark.keys` with more than nine entries, or two entries naming one `slot`, is a `RangeError` at the spec check, whatever the frame holds, outside a dot mark and a treemap's one level, whose parts may share a slot and number more than nine; a treemap's list is checked whenever its frame holds `groups`. `facets` now takes a required `by`, `"series"` or `"category"`, and a panel that does not hold the declared form is a `TypeError` naming `facets.by`; the form is no longer read from the frames, so a live grid that drops to one panel keeps its colours. Under `by: "series"` each panel draws alone, so its entries may share a slot and number more than nine. A key that finds no slot left on a refresh draws in the overflow colour, `--cp-series-overflow` (the muted ink), with the overflow swatch in the legend and its name in the summary through the new `overflow(names)` word, where a tenth series without a slot was a `RangeError`. A panel under `facets.by: "series"` still takes its entry's `slot` or 1.
