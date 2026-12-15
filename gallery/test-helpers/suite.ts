@@ -1329,6 +1329,28 @@ export function galleryTests(name: string): void {
       expect(left).toBe(1);
     }, 60_000);
 
+    it("counts in the tab's title and swaps the tab icon from the navigation page's Outside the page", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/navigation.html`);
+      const title = await tab.title();
+      const icons = () =>
+        tab.evaluate(() =>
+          [...document.querySelectorAll('link[rel~="icon"]')].map((l) => l.getAttribute("href")),
+        );
+      await tab.getByRole("button", { name: "Add one" }).click();
+      await tab.getByRole("button", { name: "Add one" }).click();
+      const counted = await tab.title();
+      await tab.getByRole("switch", { name: "Variant icon" }).check();
+      const variant = await icons();
+      await tab.getByRole("button", { name: "Clear" }).click();
+      await tab.getByRole("switch", { name: "Variant icon" }).uncheck();
+      const after = { title: await tab.title(), icons: await icons() };
+      await tab.close();
+      expect(counted).toBe(`(2) ${title}`);
+      expect(variant).toEqual([expect.stringMatching(/^data:image\/svg\+xml,/)]);
+      expect(after).toEqual({ title, icons: ["data:,"] });
+    }, 60_000);
+
     // A final failure leaves its sentence in the cell with no Retry and no link.
     it("fails the data page's third Download for good, its sentence alone in the cell", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
