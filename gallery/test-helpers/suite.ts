@@ -6242,12 +6242,9 @@ export function galleryTests(name: string): void {
           .first()
           .evaluate((b) => b.getBoundingClientRect().width);
       const click = async (): Promise<string[]> => {
-        await handle.scrollIntoViewIfNeeded();
-        const box = await handle.boundingBox();
-        if (box === null) {
-          throw new TypeError("the splitter card's handle has no box");
-        }
-        await tab.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        // The locator's click waits out the page's smooth scroll; a box read
+        // as the scroll starts sends the press beside the line under load.
+        await handle.click();
         await expect.poll(() => panel.evaluate((p) => p.matches(":popover-open"))).toBe(true);
         return panel.evaluate((p) =>
           [...p.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? ""),
