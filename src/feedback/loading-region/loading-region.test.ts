@@ -188,7 +188,7 @@ describe("enhanceLoadingRegion: a first load", () => {
     retry.click();
     // The second cycle starts once the replaced one rests, then shows busy
     // after confirm's delay, so a loaded host needs more than a fixed wait.
-    await expect.poll(() => retry.getAttribute("data-cp-state")).toBe("busy");
+    await expect.poll(() => retry.getAttribute("data-async-status")).toBe("busy");
     expect(loads).toHaveLength(3);
     expect(retry.getAttribute("aria-busy")).toBe("true");
     expect(region.getAttribute("aria-busy")).toBe("true");
@@ -655,7 +655,7 @@ describe("enhanceLoadingRegion: a host callback that throws", () => {
     expect(handle.state).toBe("stale");
     expect(retryIn(region)).toBe(retry);
     expect(retry.getAttribute("aria-busy") ?? "false").toBe("false");
-    expect(retry.hasAttribute("data-cp-state")).toBe(false);
+    expect(retry.hasAttribute("data-async-status")).toBe(false);
     // The words roll back to rest; the outgoing ones leave with the roll.
     const end = performance.now() + 3000;
     while (retry.textContent !== atRest && performance.now() < end) {

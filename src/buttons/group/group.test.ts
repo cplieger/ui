@@ -22,12 +22,12 @@ describe("a split button", () => {
     expect(look(el)).toEqual(REST);
     const main = q(el, ".cp-split > :first-child");
     const caret = q(el, ".cp-split > :last-child");
-    main.dataset["cpState"] = "busy";
+    main.setAttribute("data-async-status", "busy");
     expect(look(el)).toEqual(WORKING);
-    main.removeAttribute("data-cp-state");
-    caret.dataset["cpState"] = "busy";
+    main.removeAttribute("data-async-status");
+    caret.setAttribute("data-async-status", "busy");
     expect(look(el)).toEqual(WORKING);
-    caret.removeAttribute("data-cp-state");
+    caret.removeAttribute("data-async-status");
     expect(look(el)).toEqual(REST);
   });
 });

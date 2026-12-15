@@ -1,3 +1,4 @@
+import { ASYNC_TIMING } from "@cplieger/reactive/dom";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { cdp, page, server, userEvent } from "vitest/browser";
 
@@ -44,6 +45,7 @@ beforeEach(async () => {
 const emulates = server.browser === "chromium";
 
 afterEach(async () => {
+  vi.useRealTimers();
   if (emulates) {
     await cdp().send("Emulation.setEmulatedMedia", { features: [] });
   }
@@ -323,7 +325,7 @@ describe("done fill", () => {
     const el = host("cp-split");
     const main = document.createElement("button");
     main.className = "cp-button";
-    main.dataset["cpState"] = "done";
+    main.setAttribute("data-async-status", "success");
     el.append(main);
     return el;
   };
@@ -2081,7 +2083,7 @@ describe("css/system.css", () => {
   it("turns a done Copy green with white words, and keeps the box one control tall", () => {
     theme("light");
     const el = build(
-      '<input class="cp-input" id="line"><div class="cp-code"><code>key</code><button class="cp-button cp-copy" type="button" data-cp-state="done">Copy</button></div>',
+      '<input class="cp-input" id="line"><div class="cp-code"><code>key</code><button class="cp-button cp-copy" type="button" data-async-status="success">Copy</button></div>',
     );
     const copy = el.querySelector(".cp-copy") as HTMLElement;
     copy.style.transition = "none";
@@ -3691,7 +3693,7 @@ describe("css/system.css", () => {
         one("plain", '<button class="cp-button" type="button">Grab</button>') +
         one(
           "done",
-          '<button class="cp-button" type="button" data-cp-confirm data-cp-state="done">Grabbed</button>',
+          '<button class="cp-button" type="button" data-cp-confirm data-async-status="success">Grabbed</button>',
         ) +
         one("quiet", '<button class="cp-button" data-variant="quiet" type="button">More</button>') +
         "</tbody></table>" +
@@ -4444,7 +4446,7 @@ describe("css/system.css buttons and arrangements", () => {
     it(`writes a confirmed button's done words at 4.5:1 on its green in ${t}`, () => {
       theme(t);
       const el = build(
-        '<button class="cp-button" data-variant="primary" data-cp-confirm="glide" data-cp-state="done" type="button"><span class="cp-roll">Saved</span></button>',
+        '<button class="cp-button" data-variant="primary" data-cp-confirm="glide" data-async-status="success" type="button"><span class="cp-roll">Saved</span></button>',
       );
       const b = el.querySelector("button") as HTMLElement;
       b.style.transition = "none";
@@ -4462,11 +4464,11 @@ describe("css/system.css buttons and arrangements", () => {
     const shown = () =>
       [...b.querySelectorAll(".cp-icon")].map((i) => getComputedStyle(i).display !== "none");
     expect(shown()).toEqual([true, false, false]);
-    b.dataset["cpState"] = "busy";
+    b.setAttribute("data-async-status", "busy");
     expect(shown()).toEqual([false, true, false]);
-    b.dataset["cpState"] = "done";
+    b.setAttribute("data-async-status", "success");
     expect(shown()).toEqual([false, false, true]);
-    b.dataset["cpState"] = "pending";
+    b.setAttribute("data-async-status", "pending");
     expect(shown()).toEqual([true, false, false]);
   });
 
@@ -4485,7 +4487,7 @@ describe("css/system.css buttons and arrangements", () => {
     expect(fill(copy)).toEqual(fill(save));
     expect(fill(save)).toEqual(["0.6s", "0.6s"]);
     for (const b of [copy, save]) {
-      (b as HTMLElement).dataset["cpState"] = "done";
+      (b as HTMLElement).setAttribute("data-async-status", "success");
     }
     expect(fill(copy)).toEqual(fill(save));
     expect(fill(save)).toEqual(["0.16s", "0.16s"]);
@@ -4494,7 +4496,7 @@ describe("css/system.css buttons and arrangements", () => {
   it("keeps a confirmed delete red", () => {
     theme("light");
     const el = build(
-      '<button class="cp-button" data-tone="danger" data-cp-confirm="glide" type="button">Delete</button><button class="cp-button" data-tone="danger" data-cp-confirm="glide" data-cp-state="done" type="button">Deleted</button>',
+      '<button class="cp-button" data-tone="danger" data-cp-confirm="glide" type="button">Delete</button><button class="cp-button" data-tone="danger" data-cp-confirm="glide" data-async-status="success" type="button">Deleted</button>',
     );
     const [rest, done] = [...el.querySelectorAll("button")] as HTMLElement[];
     for (const b of [rest, done]) {
@@ -4521,7 +4523,7 @@ describe("css/system.css buttons and arrangements", () => {
     expect(getComputedStyle(main as Element).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     expect(getComputedStyle(caret as Element).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     const width = split.getBoundingClientRect().width;
-    (main as HTMLElement).dataset["cpState"] = "busy";
+    (main as HTMLElement).setAttribute("data-async-status", "busy");
     expect(getComputedStyle(main as Element).marginInlineEnd).toBe(
       `-${getComputedStyle(caret as Element).inlineSize}`,
     );
@@ -4556,8 +4558,18 @@ describe("css/system.css buttons and arrangements", () => {
   const faces = (lead: boolean, words: string) =>
     `<button class="cp-button" data-variant="primary" type="button">${lead ? '<span class="cp-icon"></span>' : ""}<span class="cp-icon" data-part="busy"></span><span class="cp-icon" data-part="done"></span><span class="cp-roll">${words}</span></button>`;
 
-  /** Runs `button`'s cycle `cycles` times and returns every frame's
-   *  reading of `read`. */
+  /** Resolves once every animation and transition in `el` has played out,
+   *  on the real clock while the cycle's timers are faked. */
+  const played = async (el: Element) => {
+    await new Promise(requestAnimationFrame);
+    await Promise.all(
+      el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined)),
+    );
+    await new Promise(requestAnimationFrame);
+  };
+
+  /** Runs `button`'s cycle `cycles` times, letting each state's motion play
+   *  out, and returns every frame's reading of `read`. */
   const everyFrame = async (
     button: HTMLButtonElement,
     read: () => string,
@@ -4566,9 +4578,6 @@ describe("css/system.css buttons and arrangements", () => {
     const c = enhanceConfirm(button, {
       busy: "Grabbing…",
       done: "Grabbed",
-      busyDelay: 0,
-      busyMin: 500,
-      hold: 600,
       ...(more.width === undefined ? {} : { width: more.width }),
     });
     const seen = new Set<string>();
@@ -4580,12 +4589,22 @@ describe("css/system.css buttons and arrangements", () => {
       }
     };
     sample();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     for (let i = 0; i < (more.cycles ?? 1); i++) {
-      await c.run(() => new Promise((r) => setTimeout(r, 100)));
-      await new Promise((r) => setTimeout(r, 600 + 800));
+      const run = c.run(() => new Promise((r) => setTimeout(r, ASYNC_TIMING.busyDelay + 100)));
+      await vi.advanceTimersByTimeAsync(ASYNC_TIMING.busyDelay);
+      expect(button.getAttribute("data-async-status")).toBe("busy");
+      await played(button);
+      await vi.advanceTimersByTimeAsync(ASYNC_TIMING.busyMin);
+      await run;
+      expect(button.getAttribute("data-async-status")).toBe("success");
+      await played(button);
+      await vi.advanceTimersByTimeAsync(ASYNC_TIMING.successHold);
+      await played(button);
     }
+    vi.useRealTimers();
     sampling = false;
-    expect(button.hasAttribute("data-cp-state")).toBe(false);
+    expect(button.hasAttribute("data-async-status")).toBe(false);
     return seen;
   };
 
@@ -4630,7 +4649,7 @@ describe("css/system.css buttons and arrangements", () => {
       const b = build(
         `<button class="cp-button" data-size="sm" type="button">${icon ? '<span class="cp-icon" data-cp-icon="download"></span>' : ""}<span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy"></span><span class="cp-roll">${rest}</span></button>`,
       ).querySelector("button") as HTMLButtonElement;
-      const c = enhanceConfirm(b, { busy, done: false, busyDelay: 0, width: "fixed" });
+      const c = enhanceConfirm(b, { busy, done: false, width: "fixed" });
       const inner = b.getBoundingClientRect();
       const first = (
         b.querySelector(":scope > .cp-icon:not([data-part]), :scope > .cp-roll") as Element
@@ -4640,29 +4659,37 @@ describe("css/system.css buttons and arrangements", () => {
       const seen = new Map<string, string>();
       let sampling = true;
       const sample = () => {
-        const words = b.dataset["cpState"] ?? (b.querySelector(".cp-roll") as Element).textContent;
+        const words =
+          b.getAttribute("data-async-status") ??
+          (b.querySelector(".cp-roll") as Element).textContent;
         seen.set(String(b.getBoundingClientRect().width), words);
         if (sampling) {
           requestAnimationFrame(sample);
         }
       };
       sample();
-      await c
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const run = c
         .run(async () => {
-          await new Promise((r) => setTimeout(r, 300));
+          await new Promise((r) => setTimeout(r, ASYNC_TIMING.busyDelay + 150));
           if (fails) {
             c.setRest("Retry");
             throw new Error("failed");
           }
         })
         .catch(() => undefined);
-      await new Promise((r) => setTimeout(r, 900));
+      await vi.advanceTimersByTimeAsync(ASYNC_TIMING.busyDelay);
+      expect(b.getAttribute("data-async-status")).toBe("busy");
+      await played(b);
+      await vi.advanceTimersByTimeAsync(ASYNC_TIMING.busyMin);
+      await run;
+      vi.useRealTimers();
       // The old words leave the roll when its slide's finished promise
       // resolves, in a rendering update a loaded host can run after a timer.
+      await played(b);
       const words = b.querySelector(".cp-roll") as Element;
-      await Promise.all(words.getAnimations({ subtree: true }).map((a) => a.finished));
       sampling = false;
-      expect(b.hasAttribute("data-cp-state")).toBe(false);
+      expect(b.hasAttribute("data-async-status")).toBe(false);
       expect(words.textContent).toBe(fails ? "Retry" : rest);
       expect([...seen.entries()], JSON.stringify([...seen.entries()])).toHaveLength(1);
     });
@@ -6259,7 +6286,7 @@ describe("css/system.css feedback and steps", () => {
   // on a whole cycle, so it rests on the frame it started from.
   const BUSY =
     '<span class="cp-icon" data-cp-icon="spinner-arc" aria-hidden="true"></span>' +
-    '<button class="cp-button" type="button" data-cp-state="busy" aria-busy="true"><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span>Saving…</button>' +
+    '<button class="cp-button" type="button" data-async-status="busy" aria-busy="true"><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span>Saving…</button>' +
     '<span class="cp-state" data-cp-state="busy">Uploading…</span>' +
     '<div class="cp-skeleton"></div>';
   const runs = (el: HTMLElement) =>
@@ -8639,9 +8666,6 @@ describe("css/system.css a row's primary beside its menu", () => {
       const cycle = enhanceConfirm(source, {
         busy: "Merging…",
         done: "Merged",
-        hold: 100,
-        busyDelay: 0,
-        busyMin: 0,
         signal: life.signal,
       });
       source.addEventListener(
@@ -8653,14 +8677,17 @@ describe("css/system.css a row's primary beside its menu", () => {
       );
       expect(source.checkVisibility(), String(n)).toBe(false);
       await userEvent.click(q(el, `[aria-label="More for #${String(n)}"]`));
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       await userEvent.click(menu.querySelector('[role="menuitem"]') as HTMLElement);
-      await expect
-        .poll(() => source.getAttribute("aria-busy"), { message: String(n) })
-        .toBe("true");
+      await vi.advanceTimersByTimeAsync(ASYNC_TIMING.busyDelay);
+      expect(source.getAttribute("aria-busy"), String(n)).toBe("true");
       expect(source.checkVisibility(), String(n)).toBe(true);
       work.resolve(undefined);
-      await expect.poll(() => source.dataset["cpState"], { message: String(n) }).toBe("done");
+      await vi.advanceTimersByTimeAsync(ASYNC_TIMING.busyMin);
+      expect(source.getAttribute("data-async-status"), String(n)).toBe("success");
       expect(source.checkVisibility(), String(n)).toBe(true);
+      await vi.advanceTimersByTimeAsync(ASYNC_TIMING.successHold);
+      vi.useRealTimers();
       await expect.poll(() => source.checkVisibility(), { message: String(n) }).toBe(false);
     }
   });

@@ -243,7 +243,7 @@ describe(".cp-code[data-variant=block]", () => {
     expect(decodeURIComponent(css(check).maskImage)).toContain("M20 6 9 17l-5-5");
     expect(css(glyph).display).not.toBe("none");
     expect(css(check).display).toBe("none");
-    copy.dataset["cpState"] = "done";
+    copy.setAttribute("data-async-status", "success");
     expect(css(glyph).display).toBe("none");
     expect(css(check).display).not.toBe("none");
   });

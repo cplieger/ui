@@ -56,7 +56,7 @@
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
-.cp-split:has(> [data-cp-state="done"]) {
+.cp-split:has(> [data-async-status="success"]) {
   background: var(--cp-done-fill);
   transition:
     background-color 160ms var(--cp-ease-out),
@@ -75,15 +75,15 @@
 
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
-    .cp-split > .cp-button:hover:not(:disabled, [aria-disabled="true"], [data-cp-state]) {
+    .cp-split > .cp-button:hover:not(:disabled, [aria-disabled="true"], [data-async-status]) {
       background-color: var(--cp-tone-10);
       background-image: none;
     }
   }
 }
 
-.cp-split > .cp-button[data-cp-pressed]:not([data-cp-state]),
-.cp-split > .cp-button:active:not(:disabled, [data-cp-state]) {
+.cp-split > .cp-button[data-cp-pressed]:not([data-async-status]),
+.cp-split > .cp-button:active:not(:disabled, [data-async-status]) {
   background-color: var(--cp-tone-10);
   background-image: none;
 }
@@ -115,8 +115,8 @@
     border-radius 0s var(--cp-dur-medium);
 }
 
-.cp-split > .cp-button[data-cp-state]:first-child,
-.cp-split > .cp-button:first-child:has(~ [data-cp-state]) {
+.cp-split > .cp-button[data-async-status]:first-child,
+.cp-split > .cp-button:first-child:has(~ [data-async-status]) {
   margin-inline-end: calc(-1 * var(--cp-caret-w));
   padding-inline-end: calc(var(--cp-control-pad-x) + var(--cp-caret-w));
   border-start-end-radius: var(--cp-radius-control);
@@ -130,8 +130,8 @@
     border-radius 0s;
 }
 
-.cp-split > [data-cp-state] ~ .cp-button:last-child,
-.cp-split > .cp-button[data-cp-state]:last-child {
+.cp-split > [data-async-status] ~ .cp-button:last-child,
+.cp-split > .cp-button[data-async-status]:last-child {
   visibility: hidden;
   border-inline-start-color: transparent;
   transition:
@@ -145,8 +145,8 @@
   transition: opacity 120ms var(--cp-ease-out) 120ms;
 }
 
-.cp-split > [data-cp-state] ~ :last-child > .cp-icon,
-.cp-split > [data-cp-state]:last-child > .cp-icon {
+.cp-split > [data-async-status] ~ :last-child > .cp-icon,
+.cp-split > [data-async-status]:last-child > .cp-icon {
   opacity: 0;
   transition: opacity 90ms var(--cp-ease-out);
 }

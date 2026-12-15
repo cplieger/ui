@@ -56,8 +56,8 @@
 /* The words follow an icon whenever one shows: in every state when the
  * button has its own, else only while busy or done. */
 [data-cp-confirm="fixed"] > .cp-icon:not([data-part]) ~ .cp-roll,
-.cp-button[data-cp-confirm="fixed"][data-cp-state="busy"] > .cp-roll,
-.cp-button[data-cp-confirm="fixed"][data-cp-state="done"] > .cp-roll {
+.cp-button[data-cp-confirm="fixed"][data-async-status="busy"] > .cp-roll,
+.cp-button[data-cp-confirm="fixed"][data-async-status="success"] > .cp-roll {
   margin-inline-start: var(--cp-space-2);
 }
 
@@ -86,41 +86,40 @@
 /* (0,4,1) lifts this over the primary and quiet hover fills, (0,4,0) rules
  * that win a tie by scope proximity. Inside a split button the split paints
  * the fill, so it sets --cp-done-paint to transparent for its parts. */
-button.cp-button:is([data-cp-confirm], .cp-copy)[data-cp-state="done"]:not(:disabled) {
+button.cp-button:is([data-cp-confirm], .cp-copy)[data-async-status="success"]:not(:disabled) {
   background: var(--cp-done-paint, var(--cp-done-fill));
   color: oklch(100% 0 0deg);
   transition-duration: 160ms, 160ms, var(--cp-dur-press);
 }
 
-button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
+button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled) {
   background: var(--cp-done-paint, var(--cp-danger-9));
   color: var(--cp-danger-on);
 }
 
-/* Only a button's parts: a row, a form or a state also takes a
- * data-cp-state, and its own icons stay. Any button's busy and done parts
- * are hidden from the first paint, before the script marks it. */
+/* Any button's busy and done parts are hidden from the first paint, before
+ * the script marks it. */
 :where(.cp-button[data-cp-confirm]) > .cp-icon[data-part],
 :where(.cp-button) > .cp-icon:is([data-part="busy"], [data-part="done"]),
-.cp-button[data-cp-state="busy"] > .cp-icon:not([data-part="busy"]),
-.cp-button[data-cp-state="done"] > .cp-icon:not([data-part="done"]) {
+.cp-button[data-async-status="busy"] > .cp-icon:not([data-part="busy"]),
+.cp-button[data-async-status="success"] > .cp-icon:not([data-part="done"]) {
   display: none;
 }
 
-.cp-button[data-cp-state="busy"] > .cp-icon[data-part="busy"] {
+.cp-button[data-async-status="busy"] > .cp-icon[data-part="busy"] {
   display: inline-block;
   animation: var(--cp-spin);
 }
 
-.cp-button[data-cp-state="done"] > .cp-icon[data-part="done"] {
+.cp-button[data-async-status="success"] > .cp-icon[data-part="done"] {
   display: inline-block;
   animation: cp-check-draw 320ms var(--cp-ease-out);
 }
 
-/* A busy or done button takes no second press, so it never starts an action
- * it cannot show. */
-.cp-button[data-cp-state="busy"],
-.cp-button[data-cp-state="done"] {
+/* A busy button ignores a press, and a done one is showing its outcome, so
+ * neither invites one. */
+.cp-button[data-async-status="busy"],
+.cp-button[data-async-status="success"] {
   cursor: default;
 }
 
@@ -131,8 +130,8 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cp-button[data-cp-state="busy"] > .cp-icon[data-part],
-  .cp-button[data-cp-state="done"] > .cp-icon[data-part] {
+  .cp-button[data-async-status="busy"] > .cp-icon[data-part],
+  .cp-button[data-async-status="success"] > .cp-icon[data-part] {
     animation: none;
   }
 }

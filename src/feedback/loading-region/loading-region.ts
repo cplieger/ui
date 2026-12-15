@@ -361,7 +361,7 @@ export function enhanceLoadingRegion<T>(
           // A replaced cycle refuses this run until its own settling puts
           // the button at rest; a task tick, not a microtask loop, so a
           // cycle holding busy on a timer can reach its end.
-          while (button.hasAttribute("data-cp-state")) {
+          while (button.hasAttribute("data-async-status")) {
             await new Promise((resolve) => setTimeout(resolve, 0));
             if (life.signal.aborted) {
               return;

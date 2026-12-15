@@ -220,7 +220,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   background: var(--cp-wash-hover);
 }
 
-.cp-table tbody tr:has(:focus-visible) .cp-button:not([data-variant], [data-cp-state]) {
+.cp-table tbody tr:has(:focus-visible) .cp-button:not([data-variant], [data-async-status]) {
   --cp-surface: var(--cp-surface-raised);
 
   background: var(--cp-surface-raised);
@@ -365,7 +365,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   .cp-table
     [data-col="actions"]
     > .cp-toolbar
-    > [data-part="primary"]:where(:not([data-cp-state], :has([data-cp-state]))) {
+    > [data-part="primary"]:where(:not([data-async-status], :has([data-async-status]))) {
     display: none;
   }
 }
@@ -492,7 +492,7 @@ th[aria-sort="descending"] > .cp-sort::after {
     /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
     .cp-table
       tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
-      .cp-button:not([data-variant], [data-cp-state]) {
+      .cp-button:not([data-variant], [data-async-status]) {
       --cp-surface: var(--cp-surface-raised);
 
       background: var(--cp-surface-raised);

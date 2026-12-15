@@ -699,7 +699,7 @@ describe("stepUp: a passkey and single sign-on", () => {
     const d = await dialogOf();
     await userEvent.click(button(d, "Use a passkey"));
     await vi.waitFor(() => {
-      expect(button(d, "Use a passkey").hasAttribute("data-cp-state")).toBe(false);
+      expect(button(d, "Use a passkey").hasAttribute("data-async-status")).toBe(false);
     });
     expect(d.open).toBe(true);
     expect(noticeOf(d)).toBe("");

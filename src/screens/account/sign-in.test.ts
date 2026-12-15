@@ -738,7 +738,7 @@ describe("mountSignIn: passkey", () => {
     await userEvent.click(press);
     await vi.waitFor(() => {
       expect(fake.named("signInWithPasskey")).toHaveLength(1);
-      expect(press.hasAttribute("data-cp-state")).toBe(false);
+      expect(press.hasAttribute("data-async-status")).toBe(false);
     });
     expect(noticeOf(panel)?.dataset["tone"] ?? null).toBe(tone);
     expect(noticeOf(panel)?.textContent ?? null).toBe(words);
@@ -2375,7 +2375,7 @@ describe("mountSignIn: single sign-on", () => {
     // (https://github.com/vitest-dev/vitest/blob/v5.1.2/packages/browser-playwright/src/locators.ts).
     await inState(press, "busy");
     await userEvent.click(press);
-    expect(press.getAttribute("data-cp-state")).toBe("busy");
+    expect(press.getAttribute("data-async-status")).toBe("busy");
     expect(fake.named("oidcStartSignIn")).toHaveLength(1);
     release();
     await vi.waitFor(() => {
@@ -2494,10 +2494,10 @@ describe("mountSignIn: single sign-on", () => {
     await vi.waitFor(() => {
       expect(went).toEqual(["/"]);
     });
-    expect(press.hasAttribute("data-cp-state")).toBe(true);
+    expect(press.hasAttribute("data-async-status")).toBe(true);
     started.resolve(ok({ url: SIGN_IN_URL }));
     await vi.waitFor(() => {
-      expect(press.hasAttribute("data-cp-state")).toBe(false);
+      expect(press.hasAttribute("data-async-status")).toBe(false);
     });
     await nextTask();
     expect(navigated).toEqual([]);

@@ -671,7 +671,7 @@ class Save implements Command {
     if (this.refused) {
       await drawnBy(() => {
         expect(e.input.isConnected, `${r.s.name}: a refused name keeps its field`).toBe(true);
-        expect(r.region.querySelector("[data-cp-state='busy']")).toBeNull();
+        expect(r.region.querySelector("[data-async-status='busy']")).toBeNull();
         expect(document.activeElement).toBe(e.input);
       });
     } else {

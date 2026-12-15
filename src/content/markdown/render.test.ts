@@ -1192,7 +1192,7 @@ describe("code blocks", () => {
     expect(el.querySelector("code")?.textContent).toBe("def f():\n    return 1");
     const copy = el.querySelector<HTMLButtonElement>(".cp-copy");
     copy?.click();
-    await expect.poll(() => copy?.dataset["cpState"]).toBe("done");
+    await expect.poll(() => copy?.getAttribute("data-async-status")).toBe("success");
     expect(written).toEqual(["def f():\n    return 1"]);
   });
 
@@ -1218,7 +1218,7 @@ describe("code blocks", () => {
     const el = render("```go\nfunc main() {}\n```");
     const copy = el.querySelector<HTMLButtonElement>(".cp-copy");
     copy?.click();
-    await expect.poll(() => copy?.dataset["cpState"]).toBe("done");
+    await expect.poll(() => copy?.getAttribute("data-async-status")).toBe("success");
     expect(written).toEqual(["func main() {}"]);
   });
 

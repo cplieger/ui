@@ -57,7 +57,7 @@ describe("enhanceCopy", () => {
     const { code, button } = key();
     enhanceCopy(button, { source: code, signal: life.signal });
     await userEvent.click(button);
-    await expect.poll(() => button.dataset["cpState"]).toBe("done");
+    await expect.poll(() => button.getAttribute("data-async-status")).toBe("success");
     expect(written).toEqual(["cpk_test-key"]);
     await expect.poll(polite).toBe("Copied");
     expect(button.textContent).toBe("Copy");
@@ -74,7 +74,7 @@ describe("enhanceCopy", () => {
     await expect.poll(() => hint().hidden).toBe(false);
     expect(hint().textContent).toMatch(/^Selected\. Press (Ctrl\+C|⌘C) to copy\.$/);
     expect(getSelection()?.toString()).toBe("cpk_test-key");
-    expect(button.hasAttribute("data-cp-state")).toBe(false);
+    expect(button.hasAttribute("data-async-status")).toBe(false);
   });
 
   it("copies a text that is not on the page, and its words are the caller's", async () => {

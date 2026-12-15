@@ -34,10 +34,11 @@ button.addEventListener("click", async () => {
 });
 ```
 
-- `run(work)` resolves `true` once the button shows its done state, or once it is back at rest when `done` is `false`. It resolves `false`, without calling `work`, while the button is busy (its work running, or its `busyMin` still holding after the work ended) or after `signal` aborts, so one request goes at a time. Work handed to it then is dropped, never queued: a second control that must always act, such as a Retry beside it, starts its request itself and checks the `false`. It also resolves `false` when `signal` aborts before `work` ends, as soon as `work` ends, and at once when `signal` aborts while `busyMin` holds.
+- `run(work)` runs `work` through `withAsyncFeedback` from `@cplieger/reactive/dom`, the cycle every app's buttons share, so `@cplieger/ui/confirm` needs `@cplieger/reactive` installed. The button stays enabled and keeps focus throughout.
+- `run(work)` resolves `true` once `work` succeeded, after any busy hold. It resolves `false`, without calling `work`, while the button is pending or busy or after `signal` aborts, so one request goes at a time. Work handed to it then is dropped, never queued: a second control that must always act, such as a Retry beside it, starts its request itself and checks the `false`.
 - A run during the done state ends it and starts at once, so a press while "Saved" shows saves the change made since.
 - When `work` rejects, the button returns to rest at once and the rejection passes through. Show the error with a notice or a toast.
-- Work that ends within 150ms skips the busy state. A busy state that shows lasts at least 400ms, so it never flashes.
+- The button carries `data-async-status`: `pending` from the press, `busy` once the work has run 150ms, held at least 400ms once shown so it never flashes, `success` for 1.6 seconds, and none at rest. `aria-busy="true"` is set exactly while it is `busy`. Work that ends within 150ms shows no busy state. These numbers are reactive's `ASYNC_TIMING`, the same for every button.
 - The button returns to the words it had when it was pressed, so a label such as "Grab 3" that follows a selection comes back right.
 - `setRest(text)` gives the button new words to rest on, such as "Retry" after work that failed or "Show the last 3" after a page loaded. At rest it rolls to them at once. During a run it rests on them when the run ends.
 - The words change in sight but are not announced. Announce the outcome yourself.
@@ -46,10 +47,8 @@ button.addEventListener("click", async () => {
 | --- | --- | --- |
 | `busy`, `done` | | The words while the work runs and once it is done. `done: false` is for a button whose success replaces it, such as Create in a dialog that then shows what it made: busy, then straight back to rest. |
 | `width` | see below | `"glide"` follows each word's width. `"fixed"` is as wide as its widest state, icon and words, from the moment it is enhanced, and shows each state's content centred in it, so nothing beside it moves at any frame of a cycle, under reduced motion too, and its words only roll up and down. |
-| `hold` | `1600` | How long the done state shows, in ms. |
-| `busyDelay`, `busyMin` | `150`, `400` | When the busy state starts, and how long it lasts once it shows, in ms. |
 | `onRest` | none | Runs each time the button is back at rest after a run, done, failed or ended by `signal`, such as for a save bar that leaves then. A run started during the done state goes on without a rest, so `onRest` waits for it. |
-| `signal` | none | Aborting it puts the button back at rest and ends the cycle. |
+| `signal` | none | Aborting it puts the button back at rest at once, a busy hold included, and later runs resolve `false`. |
 
 The width defaults to `"fixed"` inside a `.cp-split`, so the caret never moves, and in a table's `data-col="actions"` cell, so the other columns never move. [load-more](../data/load-more.md) asks for it too, and it is `"glide"` elsewhere. A fixed button lays every state's icon and words in one hidden cell across it, and the browser sizes the button from that cell, so a web font that loads late, zoom and text spacing change its width with no script measuring. Its width is one exact value in every state, so nothing beside it moves even by a fraction of a pixel, and its words stay on one line. Change a fixed button's rest words through `setRest`, or before a press: its hidden cell takes the words on the button at each press. A rule that shows a fixed button's icon alone, such as a narrow table's row action, hides its words with `> .cp-roll { display: none; }`, which hides its hidden cell too, so the button then holds its icon's width through every state.
 
