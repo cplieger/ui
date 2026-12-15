@@ -2,7 +2,7 @@
 
 `@cplieger/ui/attention`
 
-Shows outside the page how many things want the person: a count first in the tab's title, the installed app's badge, and a variant of the tab icon. The host feeds it one count, such as the header status's needs-you count in a fleet app, or a terminal's tab cues. The [status guide](../guide/status.md#notifications) says when it shows.
+Shows outside the page how many things want the person: a count first in the tab's title, the installed app's badge, and a variant of the tab icon. The host feeds it one count, such as the header status's needs-you count in an app on `@cplieger/ui`, or a terminal's tab cues. The [status guide](../guide/status.md#notifications) says when it shows.
 
 ```ts
 import { createAttention } from "@cplieger/ui/attention";
