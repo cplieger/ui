@@ -187,6 +187,31 @@ async function heardIn(tab: Page, region: string, want: string): Promise<string 
   return tab.evaluate((sel) => document.querySelector(sel)?.textContent.trim(), region);
 }
 
+/** Records every nonempty write to an announcer region from the page's start,
+ *  which `heardSoFar` reads. */
+async function recordHeard(tab: Page): Promise<void> {
+  await tab.addInitScript(() => {
+    const heard: string[] = [];
+    Object.assign(globalThis, { cpHeard: heard });
+    new MutationObserver((records) => {
+      for (const record of records) {
+        const node = record.target;
+        const region = (node instanceof Element ? node : node.parentElement)?.closest(
+          "[data-cp-live-regions] > [aria-live]",
+        );
+        const words = region?.textContent.trim() ?? "";
+        if (words !== "") {
+          heard.push(words);
+        }
+      }
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+}
+
+function heardSoFar(tab: Page): Promise<string[] | undefined> {
+  return tab.evaluate(() => (globalThis as { cpHeard?: string[] }).cpHeard);
+}
+
 // WCAG 2.5.3 Label in Name: an account button is named by the initials it
 // shows then ", account", or "Account" alone over an avatar with no text.
 // Runs in the page, so it closes over nothing.
@@ -1281,23 +1306,7 @@ export function galleryTests(name: string): void {
     // polite messages said over whatever the reader does on another card.
     it("keeps the data page's jobs still and silent until Run the jobs is pressed", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      // Every nonempty write to an announcer region from the page's start.
-      await tab.addInitScript(() => {
-        const heard: string[] = [];
-        Object.assign(globalThis, { cpHeard: heard });
-        new MutationObserver((records) => {
-          for (const record of records) {
-            const node = record.target;
-            const region = (node instanceof Element ? node : node.parentElement)?.closest(
-              "[data-cp-live-regions] > [aria-live]",
-            );
-            const words = region?.textContent.trim() ?? "";
-            if (words !== "") {
-              heard.push(words);
-            }
-          }
-        }).observe(document, { subtree: true, childList: true, characterData: true });
-      });
+      await recordHeard(tab);
       await tab.clock.install();
       await tab.goto(`${origin}/data.html`);
       const jobs = tab.locator("#jobs");
@@ -1309,7 +1318,7 @@ export function galleryTests(name: string): void {
       // controlled time goes past both seeded endings.
       await tab.clock.runFor(30_000);
       expect(await bars()).toEqual(before);
-      expect(await tab.evaluate(() => (globalThis as { cpHeard?: string[] }).cpHeard)).toEqual([]);
+      expect(await heardSoFar(tab)).toEqual([]);
       await tab.getByRole("button", { name: "Run the jobs" }).click();
       await tab.clock.runFor(1_400);
       expect((await bars())[0] ?? 0).toBeGreaterThan(before[0] ?? 0);
@@ -1327,6 +1336,41 @@ export function galleryTests(name: string): void {
       const left = await raised.count();
       await tab.close();
       expect(left).toBe(1);
+    }, 60_000);
+
+    // The tab has no notification grant, so a browser-or-page toast shows in
+    // the page whether or not the engine reads it as looking.
+    it("raises, replaces, opens and closes the feedback page's Away from the page toast", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await recordHeard(tab);
+      await tab.goto(`${origin}/feedback.html`);
+      const raised = tab.locator(".cp-toast");
+      await tab.getByRole("button", { name: "Raise in 5 seconds" }).click();
+      const early = await raised.count();
+      await expect.poll(() => raised.count(), { timeout: 10_000 }).toBe(1);
+      const first = await raised.locator(".cp-toast-open").textContent();
+      await tab.getByRole("button", { name: "Raise again, same subject" }).click();
+      const again = {
+        count: await raised.count(),
+        title: await raised.locator(".cp-toast-open").textContent(),
+      };
+      await raised.locator(".cp-toast-open").click();
+      await expect.poll(() => raised.count(), { timeout: 5_000 }).toBe(0);
+      await expect
+        .poll(async () => (await heardSoFar(tab))?.includes("Opening the check"), {
+          timeout: 5_000,
+        })
+        .toBe(true);
+      await tab.getByRole("button", { name: "Raise again, same subject" }).click();
+      await expect.poll(() => raised.count(), { timeout: 5_000 }).toBe(1);
+      await tab.getByRole("button", { name: "Close the check's toasts" }).click();
+      await expect.poll(() => raised.count(), { timeout: 5_000 }).toBe(0);
+      await tab.close();
+      expect({ early, first, again }).toEqual({
+        early: 0,
+        first: "Check finished",
+        again: { count: 1, title: "Check finished again" },
+      });
     }, 60_000);
 
     it("counts in the tab's title and swaps the tab icon from the navigation page's Outside the page", async () => {

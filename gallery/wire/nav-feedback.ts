@@ -1,8 +1,9 @@
 /**
  * nav-feedback.ts — the gallery's wiring for the navigation and feedback
  * cards that run on the library: the header's status demo, the jump field,
- * the content tabs, the accordion, the toasts, the status
- * chip that changes, and the look of the frames that show the bottom bar.
+ * the content tabs, the accordion, the toasts in and away from the page,
+ * the status chip that changes, and the look of the frames that show the
+ * bottom bar.
  */
 
 import { announce, installAnnouncer } from "@cplieger/ui/announce";
@@ -11,7 +12,7 @@ import { enhanceCombobox } from "@cplieger/ui/combobox";
 import { createHeaderStatus, type StatusModel, type StatusWork } from "@cplieger/ui/header-status";
 import { enhanceShortcuts } from "@cplieger/ui/shortcuts";
 import { enhanceTabs } from "@cplieger/ui/tabs";
-import { toast, type ToastKind, type ToastOptions } from "@cplieger/ui/toast";
+import { closeToasts, toast, type ToastKind, type ToastOptions } from "@cplieger/ui/toast";
 
 installAnnouncer();
 
@@ -269,6 +270,24 @@ document.querySelector("[data-toast-busy]")?.addEventListener("click", () => {
       body: "33 entries have a better release.",
     });
   }, 600);
+});
+
+const finished = (title: string, body: string): ToastOptions => ({
+  kind: "success",
+  title,
+  body,
+  subject: "check",
+  surface: "browser-or-page",
+  open: () => announce("Opening the check"),
+});
+document.querySelector("[data-toast-away]")?.addEventListener("click", () => {
+  setTimeout(() => toast(finished("Check finished", "33 entries have a better release.")), 5000);
+});
+document.querySelector("[data-toast-again]")?.addEventListener("click", () => {
+  toast(finished("Check finished again", "34 entries have a better release."));
+});
+document.querySelector("[data-toast-close]")?.addEventListener("click", () => {
+  void closeToasts("check");
 });
 
 const CHIP_STATES = [

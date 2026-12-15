@@ -73,6 +73,7 @@ A field's error stays a `.cp-field-error` under its field.
 | The outcome of background work, such as a finished check | the app's activity history (one `.cp-list[data-divider="timeline"]`, a heading item per day), and a toast only when the person started it | in the history |
 
 - Show each toast with `toast()` from `@cplieger/ui/toast`. A passing toast stays 7 seconds, and a danger toast or a toast with an action, such as Undo, stays until dismissed on its own.
+- A toast raised for a person who is away from the page, such as the end of an export they started and then left, can show as a browser notification instead, with the same words and click target, through its `surface` option on [toast](../feedback/toast.md#away-from-the-page). It shows on one surface: the page while they are looking, the browser notification while they are away. A page with a service worker hands a click on that notification back to the page through [worker](../core/worker.md).
 - Toasts are said through the announcer, confirmations politely and danger toasts assertively, so use a danger toast (`kind: "danger"`) only for a failure of what the person just did. A working toast is said as it starts and at its outcome, never at each count. A failure of background work, such as a refresh, is a notice, announced politely.
 - A notice that appears announces through `@cplieger/ui/announce`, politely, and only one that blocks the person's current task uses `role="alert"`.
 - One message per event. A problem shown in a notice is not also a toast.
