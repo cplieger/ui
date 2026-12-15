@@ -58,6 +58,12 @@
   background: var(--cp-accent);
 }
 
+/* The step panel a click on the handle opens: its buttons in one row. */
+.cp-splitter-panel:popover-open {
+  display: flex;
+  gap: var(--cp-space-1);
+}
+
 @media (forced-colors: active) {
   .cp-splitter::before {
     background: CanvasText;

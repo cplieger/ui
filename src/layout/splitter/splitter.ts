@@ -1,13 +1,32 @@
 /**
  * splitter.ts — `enhanceSplitter()` makes a handle between two panes a
  * window splitter: a pointer drags it, the arrow keys, Home and End move it,
- * Enter can close and restore a pane, and the host hears the primary pane's
- * size on each move and once per finished gesture.
+ * Enter can close and restore a pane, a click opens a panel of step buttons,
+ * and the host hears the primary pane's size on each move and once per
+ * finished gesture.
  * @module
  */
 
 import { instances, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { SLOP } from "../../core/press/slop.js";
+import { glyph } from "../../foundations/icons/glyph.js";
+import type { IconName } from "../../foundations/icons/icons.js";
+import { showPopoverAt } from "../../overlays/anchor/anchor.js";
+
+/** A side of the handle on screen. */
+export type SplitterSide = "left" | "right" | "top" | "bottom";
+
+/** The step panel's button names; each one not given keeps its default. */
+export interface SplitterWords {
+  /** A step button's name. Default "Move divider left" and so on. */
+  readonly move?: (toward: SplitterSide) => string;
+  /** A close button's name. Default "Close left pane" and so on. */
+  readonly close?: (pane: SplitterSide) => string;
+  /** The restore button's name. Default "Restore left pane" and so on. */
+  readonly restore?: (pane: SplitterSide) => string;
+  /** The reset button's name. Default "Reset divider". */
+  readonly reset?: string;
+}
 
 export interface SplitterOptions {
   /** "vertical": a handle between side-by-side panes, moved along x with Left
@@ -32,26 +51,28 @@ export interface SplitterOptions {
   readonly onMove: (size: number) => void;
   /** Once per finished gesture: a release after a drag that travelled, the
    *  release of an arrow key (a held key commits once), Home, End, Enter's
-   *  restore, or blur with a key step pending. */
+   *  restore, a step panel press, or blur with a key step pending. */
   readonly onCommit: (size: number) => void;
   /** One arrow press, in CSS px. Default: the root font size (1rem). */
   readonly step?: number;
   /** The spoken value, written to aria-valuetext. Default: none. */
   readonly valueText?: (size: number) => string;
-  /** A double-click on the handle. Default: none. */
+  /** A double-click on the handle, or the step panel's Reset. Default: none. */
   readonly onReset?: () => void;
   /** Lets a pane close: a drag released more than `grace` px past a pane's
-   *  minimum, or Enter, calls onCollapse with that pane; returning false
-   *  refuses the close. `restore` names what reopens a closed pane: "handle"
-   *  keeps the handle beside it and Enter toggles, "host" means a close takes
-   *  the handle out of the layout and the host reopens the pane, so Enter is
-   *  left to the page. */
+   *  minimum, Enter, or the step panel's Close calls onCollapse with that
+   *  pane; returning false refuses the close. `restore` names what reopens a
+   *  closed pane: "handle" keeps the handle beside it, Enter toggles and the
+   *  panel offers Restore; "host" means a close takes the handle out of the
+   *  layout and the host reopens the pane, so Enter is left to the page. */
   readonly collapse?: {
     readonly restore: "handle" | "host";
     readonly grace: number;
     readonly onCollapse: (pane: "primary" | "secondary") => boolean;
   };
-  /** Removes the listeners and ends a drag in progress. */
+  /** The step panel's button names, as a host's language words them. */
+  readonly words?: SplitterWords;
+  /** Removes the listeners and the step panel, and ends a drag in progress. */
   readonly signal?: AbortSignal;
 }
 
@@ -60,10 +81,10 @@ export interface Splitter {
    *  changed, for a host whose limits move with the window or whose size
    *  another control set. */
   refresh(): void;
-  /** Ends a press, a drag and an arrow run not yet committed with no call
-   *  back, then rewrites the aria values as refresh() does; the splitter stays
-   *  live, that pointer's later moves and release are ignored, and after the
-   *  abort it does nothing. */
+  /** Ends a press, a drag and an arrow run not yet committed and closes the
+   *  step panel, with no call back, then rewrites the aria values as
+   *  refresh() does; the splitter stays live, that pointer's later moves and
+   *  release are ignored, and after the abort it does nothing. */
   cancel(): void;
 }
 
@@ -105,6 +126,46 @@ const WRITES = [
 ] as const;
 const record = instances();
 
+const MOVE: Readonly<Record<SplitterSide, IconName>> = {
+  left: "arrow-left",
+  right: "arrow-right",
+  top: "arrow-up",
+  bottom: "arrow-down",
+};
+/** A close points the way the divider goes, a restore the way it comes back. */
+const TOWARD: Readonly<Record<SplitterSide, IconName>> = {
+  left: "chevron-left",
+  right: "chevron-right",
+  top: "chevron-up",
+  bottom: "chevron-down",
+};
+/** The default step words, which say up and down for top and bottom. */
+const WAY: Readonly<Record<SplitterSide, string>> = {
+  left: "left",
+  right: "right",
+  top: "up",
+  bottom: "down",
+};
+/** How far under the release point the step panel opens, so a double-click's
+ *  second press lands on the handle, not on the panel. */
+const CLEAR = 8;
+const ACROSS: Readonly<Record<SplitterSide, SplitterSide>> = {
+  left: "right",
+  right: "left",
+  top: "bottom",
+  bottom: "top",
+};
+
+/** One of the step panel's buttons; `key` is the same for the same button. */
+interface Part {
+  readonly key: string;
+  readonly name: string;
+  readonly icon: IconName;
+  readonly act: () => void;
+  /** A step button's way along the axis. */
+  readonly dir?: -1 | 1;
+}
+
 const clamp = (n: number, { min, max }: Limits): number => Math.min(max, Math.max(min, n));
 
 const named = (el: Element, name: string): boolean => (el.getAttribute(name) ?? "").trim() !== "";
@@ -144,12 +205,11 @@ function check(handle: HTMLElement, o: SplitterOptions): Window {
 
 /**
  * Makes `handle`, labelled and with `aria-controls` naming the primary pane, a
- * focusable `role="separator"` carrying that pane's size and range.
- * `data-cp-pressed` marks a press from the press to its release or cancel,
- * `data-cp-dragging` the same press from 8px of travel;
- * `data-cp-collapsing` names the pane a release would close. The host sizes
- * and stores the pane in `onMove` and `onCommit`. Throws a `TypeError` before
- * any write on unusable markup or options; a second call replaces the first.
+ * focusable `role="separator"` with that pane's size and range, marked
+ * `data-cp-pressed` while pressed, `data-cp-dragging` from 8px of travel and
+ * `data-cp-collapsing` with the pane a release would close; a click opens a
+ * step panel that takes no focus. Throws a `TypeError` before any write on
+ * unusable markup or options; a second call replaces the first.
  */
 export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): Splitter {
   const win = check(handle, options);
@@ -171,6 +231,15 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   let run: number | null = null;
   // The size from before a close this element made, for Enter to restore.
   let restore: number | null = null;
+  const doc = handle.ownerDocument;
+  const words = options.words ?? {};
+  const [start, end]: readonly [SplitterSide, SplitterSide] = vertical
+    ? ["left", "right"]
+    : ["top", "bottom"];
+  let panel: HTMLElement | null = null;
+  const buttons = new Map<string, HTMLButtonElement>();
+  // Where a press released before any travel let go, for its click.
+  let tap: { readonly x: number; readonly y: number } | null = null;
 
   // A same-value write still queues a mutation record, and in Blink a tabindex
   // one on the focused element forces any pending style update
@@ -202,6 +271,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   const show = (n: number, lim: Limits): void => {
     write(n, lim);
     onMove(n);
+    sync(n, lim);
   };
   const commit = (n: number): void => {
     restore = null;
@@ -216,8 +286,191 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   };
   const refresh = (): void => {
     if (!ends.aborted) {
-      write(size(), limits());
+      const lim = limits();
+      const n = size();
+      write(n, lim);
+      sync(n, lim);
     }
+  };
+  const shut = (pane: Pane, from: number): boolean => {
+    if (collapse?.onCollapse(pane) !== true) {
+      return false;
+    }
+    restore = from;
+    hide();
+    refresh();
+    return true;
+  };
+  // Under the minimum the primary pane is closed, over the maximum the
+  // secondary one is.
+  const closedOf = (n: number, lim: Limits): Pane | null =>
+    n < lim.min ? "primary" : n > lim.max ? "secondary" : null;
+  const reopen = (now: number, lim: Limits): void => {
+    const to = clamp(restore ?? (now < lim.min ? lim.min : lim.max), lim);
+    show(to, lim);
+    commit(to);
+  };
+  const reset = (): void => {
+    if (options.onReset !== undefined) {
+      restore = null;
+      options.onReset();
+      refresh();
+    }
+  };
+  const stepPx = (): number =>
+    options.step ?? parseFloat(win.getComputedStyle(doc.documentElement).fontSize);
+  const stepped = (now: number, lim: Limits, dir: number): number =>
+    clamp(now + grows * dir * stepPx(), lim);
+  const nudge = (dir: -1 | 1): void => {
+    commitRun();
+    const lim = limits();
+    const now = size();
+    const to = stepped(now, lim, dir);
+    if (to !== now) {
+      show(to, lim);
+      commit(to);
+    }
+  };
+
+  const before = primary === "before";
+  const paneAt = (side: SplitterSide): Pane =>
+    (side === start) === before ? "primary" : "secondary";
+  const sideOf = (pane: Pane): SplitterSide => ((pane === "primary") === before ? start : end);
+  const parts = (n: number, lim: Limits): Part[] => {
+    const move = words.move ?? ((side: SplitterSide) => `Move divider ${WAY[side]}`);
+    const list: Part[] = [
+      {
+        key: start,
+        name: move(start),
+        icon: MOVE[start],
+        act: () => {
+          nudge(-1);
+        },
+        dir: -1,
+      },
+      {
+        key: end,
+        name: move(end),
+        icon: MOVE[end],
+        act: () => {
+          nudge(1);
+        },
+        dir: 1,
+      },
+    ];
+    const closed = closedOf(n, lim);
+    if (collapse !== undefined && closed === null) {
+      const close = words.close ?? ((side: SplitterSide) => `Close ${side} pane`);
+      for (const side of [start, end]) {
+        list.push({
+          key: `close ${side}`,
+          name: close(side),
+          icon: TOWARD[side],
+          act: () => {
+            commitRun();
+            shut(paneAt(side), size());
+          },
+        });
+      }
+    }
+    if (collapse?.restore === "handle" && closed !== null) {
+      const side = sideOf(closed);
+      const name = words.restore ?? ((pane: SplitterSide) => `Restore ${pane} pane`);
+      list.push({
+        key: `restore ${side}`,
+        name: name(side),
+        icon: TOWARD[ACROSS[side]],
+        act: () => {
+          commitRun();
+          hide();
+          reopen(size(), limits());
+        },
+      });
+    }
+    if (options.onReset !== undefined) {
+      list.push({
+        key: "reset",
+        name: words.reset ?? "Reset divider",
+        icon: "rotate-ccw",
+        act: () => {
+          hide();
+          reset();
+        },
+      });
+    }
+    return list;
+  };
+  const make = (p: Part): HTMLButtonElement => {
+    const b = doc.createElement("button");
+    b.type = "button";
+    b.className = "cp-button";
+    b.dataset["variant"] = "quiet";
+    b.setAttribute("aria-label", p.name);
+    b.setAttribute("data-cp-tip", p.name);
+    b.append(glyph(p.icon, undefined, doc));
+    b.addEventListener("click", p.act, listen);
+    return b;
+  };
+  const fill = (box: HTMLElement, n: number, lim: Limits): void => {
+    const list = parts(n, lim);
+    const want = list.map((p) => {
+      const b = buttons.get(p.key) ?? make(p);
+      buttons.set(p.key, b);
+      if (p.dir !== undefined) {
+        if (stepped(n, lim, p.dir) === n) {
+          b.setAttribute("aria-disabled", "true");
+        } else {
+          b.removeAttribute("aria-disabled");
+        }
+      }
+      return b;
+    });
+    // Only a change of set moves the buttons, so a focused one keeps focus.
+    if (want.length !== box.children.length || want.some((b, i) => box.children[i] !== b)) {
+      box.replaceChildren(...want);
+    }
+  };
+  function sync(n: number, lim: Limits): void {
+    if (panel?.matches(":popover-open") === true) {
+      fill(panel, n, lim);
+    }
+  }
+  function hide(): void {
+    if (panel?.matches(":popover-open") === true) {
+      panel.hidePopover();
+    }
+  }
+  const open = (at: { readonly x: number; readonly y: number }): void => {
+    const box = panel ?? doc.createElement("div");
+    if (panel === null) {
+      panel = box;
+      box.setAttribute("popover", "auto");
+      box.className = "cp-popover cp-splitter-panel";
+      box.setAttribute("role", "group");
+      box.addEventListener(
+        "keydown",
+        (e) => {
+          if (e.key === "Escape" && !e.defaultPrevented) {
+            // Focus moves before the close, so neither the platform nor the
+            // popup's hold gives it back to what had it at the opening.
+            e.preventDefault();
+            handle.focus({ preventScroll: true });
+            hide();
+          }
+        },
+        listen,
+      );
+    }
+    for (const name of ["aria-labelledby", "aria-label"]) {
+      box.removeAttribute(name);
+    }
+    const by = named(handle, "aria-labelledby") ? "aria-labelledby" : "aria-label";
+    box.setAttribute(by, handle.getAttribute(by) ?? "");
+    if (!box.isConnected) {
+      doc.body.append(box);
+    }
+    fill(box, size(), limits());
+    showPopoverAt(box, at.x, at.y + CLEAR);
   };
 
   put("role", "separator");
@@ -306,11 +559,10 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     }
     stop();
     if (!d.moving) {
+      tap = { x: e.clientX, y: e.clientY };
       return;
     }
-    if (d.zone !== null && collapse?.onCollapse(d.zone) === true) {
-      restore = d.start;
-      refresh();
+    if (d.zone !== null && shut(d.zone, d.start)) {
       return;
     }
     // A drag past a grace was a close: released inside the range, or refused,
@@ -340,9 +592,11 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
         // A new press from the dragging pointer: its release never reached the window.
         abandon(drag);
       }
+      tap = null;
       if (e.button !== 0 || !e.isPrimary) {
         return;
       }
+      hide();
       // No text selection and no focus move under the dragging pointer.
       e.preventDefault();
       commitRun();
@@ -387,10 +641,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       const dir = Object.hasOwn(arrows, e.key) ? arrows[e.key] : undefined;
       if (dir !== undefined) {
         e.preventDefault();
-        const step =
-          options.step ??
-          parseFloat(win.getComputedStyle(handle.ownerDocument.documentElement).fontSize);
-        const to = clamp(now + grows * dir * step, lim);
+        const to = stepped(now, lim, dir);
         if (to !== now) {
           run = to;
           show(to, lim);
@@ -414,15 +665,10 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
           return;
         }
         commitRun();
-        // Under the minimum the primary pane is closed, over the maximum the
-        // secondary one is.
-        if (now < lim.min || now > lim.max) {
-          const to = clamp(restore ?? (now < lim.min ? lim.min : lim.max), lim);
-          show(to, lim);
-          commit(to);
-        } else if (collapse.onCollapse("primary")) {
-          restore = now;
-          refresh();
+        if (closedOf(now, lim) === null) {
+          shut("primary", now);
+        } else {
+          reopen(now, lim);
         }
       }
     },
@@ -439,20 +685,24 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   );
   handle.addEventListener("blur", commitRun, listen);
   handle.addEventListener(
-    "dblclick",
-    () => {
-      if (options.onReset !== undefined) {
-        restore = null;
-        options.onReset();
-        refresh();
+    "click",
+    (e) => {
+      const at = tap;
+      tap = null;
+      // The second click of a double-click opens nothing.
+      if (at !== null && e.detail < 2) {
+        open(at);
       }
     },
     listen,
   );
+  handle.addEventListener("dblclick", reset, listen);
 
   whenAborted(ends, () => {
     stop();
     run = null;
+    hide();
+    panel?.remove();
     for (const [name, value] of served) {
       if (value === null) {
         handle.removeAttribute(name);
@@ -467,6 +717,8 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       if (!ends.aborted) {
         stop();
         run = null;
+        tap = null;
+        hide();
         refresh();
       }
     },

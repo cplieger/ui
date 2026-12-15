@@ -11232,6 +11232,12 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   background: var(--cp-accent);
 }
 
+/* The step panel a click on the handle opens: its buttons in one row. */
+.cp-splitter-panel:popover-open {
+  display: flex;
+  gap: var(--cp-space-1);
+}
+
 @media (forced-colors: active) {
   .cp-splitter::before {
     background: CanvasText;
@@ -15374,6 +15380,10 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   --cp-icon-image: url("../icons/svg/arrow-down.svg");
 }
 
+:where(.cp) .cp-icon:where([data-cp-icon="arrow-left"]) {
+  --cp-icon-image: url("../icons/svg/arrow-left.svg");
+}
+
 :where(.cp) .cp-icon:where([data-cp-icon="arrow-right"]) {
   --cp-icon-image: url("../icons/svg/arrow-right.svg");
 }
@@ -15418,8 +15428,16 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   --cp-icon-image: url("../icons/svg/chevron-down.svg");
 }
 
+:where(.cp) .cp-icon:where([data-cp-icon="chevron-left"]) {
+  --cp-icon-image: url("../icons/svg/chevron-left.svg");
+}
+
 :where(.cp) .cp-icon:where([data-cp-icon="chevron-right"]) {
   --cp-icon-image: url("../icons/svg/chevron-right.svg");
+}
+
+:where(.cp) .cp-icon:where([data-cp-icon="chevron-up"]) {
+  --cp-icon-image: url("../icons/svg/chevron-up.svg");
 }
 
 :where(.cp) .cp-icon:where([data-cp-icon="circle-alert"]) {
@@ -15572,6 +15590,10 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 
 :where(.cp) .cp-icon:where([data-cp-icon="refresh-cw"]) {
   --cp-icon-image: url("../icons/svg/refresh-cw.svg");
+}
+
+:where(.cp) .cp-icon:where([data-cp-icon="rotate-ccw"]) {
+  --cp-icon-image: url("../icons/svg/rotate-ccw.svg");
 }
 
 :where(.cp) .cp-icon:where([data-cp-icon="save"]) {

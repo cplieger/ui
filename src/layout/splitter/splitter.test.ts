@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { server, userEvent } from "vitest/browser";
 
+import { frame as inFrame } from "../../core/test-helpers/frame.js";
 import { enhanceSplitter, type SplitterOptions } from "./splitter.js";
 
 declare module "vitest/browser" {
@@ -1320,6 +1321,459 @@ describe("enhanceSplitter: cancel", () => {
   });
 });
 
+/** The step panel in `doc`'s body, open or not. */
+const panelIn = (doc: Document = document): HTMLElement | null =>
+  doc.body.querySelector<HTMLElement>(':scope > [popover][role="group"]');
+
+const isOpen = (doc: Document = document): boolean =>
+  panelIn(doc)?.matches(":popover-open") === true;
+
+/** The panel's buttons' names, in order. */
+const names = (doc: Document = document): (string | null)[] =>
+  [...(panelIn(doc)?.querySelectorAll("button") ?? [])].map((b) => b.getAttribute("aria-label"));
+
+/** The panel's button named `name`. */
+function button(name: string, doc: Document = document): HTMLButtonElement {
+  const b = [...(panelIn(doc)?.querySelectorAll("button") ?? [])].find(
+    (x) => x.getAttribute("aria-label") === name,
+  );
+  if (b === undefined) {
+    throw new Error(`no button named ${name}`);
+  }
+  return b;
+}
+
+/** A synthetic click on the handle as an engine fires one: a press, its
+ *  release where it was, and the click, the `detail`th in a row. */
+function click(
+  s: Split,
+  at = centre(s.handle),
+  detail = 1,
+  win: Window & typeof globalThis = window,
+): void {
+  pointer(s.handle, "pointerdown", at, {}, win);
+  pointer(s.handle.ownerDocument.body, "pointerup", at, {}, win);
+  s.handle.dispatchEvent(
+    new win.MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      detail,
+      clientX: at.x,
+      clientY: at.y,
+    }),
+  );
+}
+
+/** A real mouse's press and release at `at`, in the test frame's coordinates. */
+async function press(at: { x: number; y: number }): Promise<void> {
+  await server.commands.press(at, "down");
+  await server.commands.press(at, "up");
+}
+
+/** How far `at` is from `el`'s box, 0 inside it. */
+function gap(el: Element, at: { x: number; y: number }): number {
+  const r = el.getBoundingClientRect();
+  const dx = Math.max(r.left - at.x, 0, at.x - r.right);
+  const dy = Math.max(r.top - at.y, 0, at.y - r.bottom);
+  return Math.hypot(dx, dy);
+}
+
+describe("enhanceSplitter: step panel", () => {
+  it("opens a step panel at a real click's release point, and none for a drag", async () => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options());
+    const at = centre(s.handle);
+    await server.commands.press(at, "down");
+    await server.commands.move({ x: at.x + 60, y: at.y });
+    await server.commands.press({ x: at.x + 60, y: at.y }, "up");
+    expect(isOpen()).toBe(false);
+    s.size = 300;
+    s.primary.style.flex = "0 0 300px";
+    const here = centre(s.handle);
+    await server.commands.press(here, "down");
+    await server.commands.move({ x: here.x + 3, y: here.y });
+    expect(isOpen()).toBe(false);
+    await server.commands.press({ x: here.x + 3, y: here.y }, "up");
+    const panel = panelIn();
+    expect(isOpen()).toBe(true);
+    expect(panel?.getAttribute("popover")).toBe("auto");
+    expect(panel?.classList.contains("cp-splitter-panel")).toBe(true);
+    expect(s.handle.contains(panel)).toBe(false);
+    expect(gap(panel as HTMLElement, { x: here.x + 3, y: here.y })).toBeLessThanOrEqual(16);
+  });
+
+  it("names the panel like the handle, by its aria-label or its aria-labelledby", () => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options());
+    click(s);
+    expect(panelIn()?.getAttribute("aria-label")).toBe("Resize the list");
+    life.abort();
+    life = new AbortController();
+    s.handle.removeAttribute("aria-label");
+    s.handle.setAttribute("aria-labelledby", "primary-pane");
+    enhanceSplitter(s.handle, s.options());
+    click(s);
+    expect(panelIn()?.getAttribute("aria-labelledby")).toBe("primary-pane");
+    expect(panelIn()?.hasAttribute("aria-label")).toBe(false);
+  });
+
+  it.each<[string, Parameters<typeof split>[0], (s: Split) => Partial<SplitterOptions>, string[]]>([
+    ["a vertical handle", {}, () => ({}), ["Move divider left", "Move divider right"]],
+    [
+      "a horizontal handle",
+      { orientation: "horizontal" },
+      () => ({}),
+      ["Move divider up", "Move divider down"],
+    ],
+    [
+      "a vertical handle that closes panes and resets",
+      {},
+      () => ({
+        onReset: vi.fn(),
+        collapse: { restore: "handle", grace: 20, onCollapse: () => true },
+      }),
+      [
+        "Move divider left",
+        "Move divider right",
+        "Close left pane",
+        "Close right pane",
+        "Reset divider",
+      ],
+    ],
+    [
+      "a horizontal handle whose primary pane is after it",
+      { orientation: "horizontal", primary: "after" },
+      () => ({ collapse: { restore: "host", grace: 20, onCollapse: () => true } }),
+      ["Move divider up", "Move divider down", "Close top pane", "Close bottom pane"],
+    ],
+    [
+      "a closed primary pane before the handle",
+      { start: 0 },
+      () => ({ collapse: { restore: "handle", grace: 20, onCollapse: () => true } }),
+      ["Move divider left", "Move divider right", "Restore left pane"],
+    ],
+    [
+      "a closed primary pane after the handle",
+      { start: 0, primary: "after" },
+      () => ({ collapse: { restore: "handle", grace: 20, onCollapse: () => true } }),
+      ["Move divider left", "Move divider right", "Restore right pane"],
+    ],
+    [
+      "a closed secondary pane",
+      { start: 1000 },
+      () => ({ collapse: { restore: "handle", grace: 20, onCollapse: () => true } }),
+      ["Move divider left", "Move divider right", "Restore right pane"],
+    ],
+    [
+      "a closed pane the host restores",
+      { start: 0 },
+      () => ({ collapse: { restore: "host", grace: 20, onCollapse: () => true } }),
+      ["Move divider left", "Move divider right"],
+    ],
+  ])("holds the buttons the item names for %s", (_, at, more, want) => {
+    const s = split(at);
+    enhanceSplitter(s.handle, s.options(more(s)));
+    click(s);
+    expect(names()).toEqual(want);
+    for (const b of panelIn()?.querySelectorAll("button") ?? []) {
+      expect(b.type).toBe("button");
+      expect(b.classList.contains("cp-button")).toBe(true);
+      expect(b.getAttribute("data-cp-tip")).toBe(b.getAttribute("aria-label"));
+    }
+  });
+
+  it("moves one step per press, committing each, and stays open", () => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options({ step: 16 }));
+    click(s);
+    button("Move divider right").click();
+    button("Move divider right").click();
+    button("Move divider left").click();
+    expect(s.moves).toEqual([316, 332, 316]);
+    expect(s.commits).toEqual([316, 332, 316]);
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("31.6");
+    expect(isOpen()).toBe(true);
+  });
+
+  it("moves the other way for a primary pane after the handle", () => {
+    const s = split({ primary: "after" });
+    enhanceSplitter(s.handle, s.options({ step: 16 }));
+    click(s);
+    button("Move divider right").click();
+    expect(s.commits).toEqual([284]);
+  });
+
+  it("marks a step button at a limit aria-disabled, and it does nothing", () => {
+    const s = split({ start: 590 });
+    enhanceSplitter(s.handle, s.options({ step: 16 }));
+    click(s);
+    expect(button("Move divider right").getAttribute("aria-disabled")).not.toBe("true");
+    button("Move divider right").click();
+    expect(s.commits).toEqual([600]);
+    expect(button("Move divider right").getAttribute("aria-disabled")).toBe("true");
+    expect(button("Move divider left").getAttribute("aria-disabled")).not.toBe("true");
+    button("Move divider right").click();
+    expect(s.moves).toEqual([600]);
+    expect(s.commits).toEqual([600]);
+  });
+
+  it.each<["before" | "after", string, "primary" | "secondary"]>([
+    ["before", "Close left pane", "primary"],
+    ["before", "Close right pane", "secondary"],
+    ["after", "Close left pane", "secondary"],
+    ["after", "Close right pane", "primary"],
+  ])(
+    "with the primary pane %s, %s calls onCollapse for the %s pane, closing the panel",
+    (primary, name, pane) => {
+      const s = split({ primary });
+      const onCollapse = vi.fn(() => {
+        s.size = pane === "primary" ? 0 : 1000;
+        return true;
+      });
+      enhanceSplitter(
+        s.handle,
+        s.options({ collapse: { restore: "handle", grace: 20, onCollapse } }),
+      );
+      click(s);
+      button(name).click();
+      expect(onCollapse).toHaveBeenCalledExactlyOnceWith(pane);
+      expect(isOpen()).toBe(false);
+      expect(s.handle.getAttribute("aria-valuenow")).toBe(pane === "primary" ? "0" : "100");
+    },
+  );
+
+  it("keeps the panel and the size when onCollapse refuses a close", () => {
+    const s = split();
+    const onCollapse = vi.fn(() => false);
+    enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 20, onCollapse } }),
+    );
+    click(s);
+    button("Close left pane").click();
+    expect(onCollapse).toHaveBeenCalledExactlyOnceWith("primary");
+    expect(isOpen()).toBe(true);
+    expect(s.moves).toEqual([]);
+    expect(s.commits).toEqual([]);
+  });
+
+  it("restores a closed pane as Enter does, and closes the panel", () => {
+    const s = split();
+    enhanceSplitter(
+      s.handle,
+      s.options({
+        collapse: {
+          restore: "handle",
+          grace: 20,
+          onCollapse: () => {
+            s.size = 0;
+            return true;
+          },
+        },
+      }),
+    );
+    click(s);
+    button("Close left pane").click();
+    click(s);
+    expect(names()).toEqual(["Move divider left", "Move divider right", "Restore left pane"]);
+    button("Restore left pane").click();
+    expect(s.commits).toEqual([300]);
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("30");
+    expect(isOpen()).toBe(false);
+  });
+
+  it("resets as a double-click does, and closes the panel", () => {
+    const s = split();
+    const onReset = vi.fn(() => {
+      s.size = 250;
+    });
+    enhanceSplitter(s.handle, s.options({ onReset }));
+    click(s);
+    button("Reset divider").click();
+    expect(onReset).toHaveBeenCalledOnce();
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("25");
+    expect(s.commits).toEqual([]);
+    expect(isOpen()).toBe(false);
+  });
+
+  it.each([
+    ["with onReset", true],
+    ["without onReset", false],
+  ])("leaves the panel closed after a real double-click %s", async (_, resets) => {
+    const s = split();
+    const onReset = vi.fn();
+    enhanceSplitter(s.handle, s.options(resets ? { onReset } : {}));
+    await userEvent.dblClick(s.handle);
+    expect(isOpen()).toBe(false);
+    expect(onReset).toHaveBeenCalledTimes(resets ? 1 : 0);
+  });
+
+  it("closes at a real press on the handle and opens again at the new point", async () => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options());
+    const r = s.handle.getBoundingClientRect();
+    const first = { x: r.left + r.width / 2, y: r.top + 100 };
+    const second = { x: first.x, y: r.top + 400 };
+    await press(first);
+    expect(isOpen()).toBe(true);
+    await server.commands.press(second, "down");
+    expect(isOpen()).toBe(false);
+    await server.commands.press(second, "up");
+    expect(isOpen()).toBe(true);
+    expect(gap(panelIn() as HTMLElement, second)).toBeLessThanOrEqual(16);
+  });
+
+  it("closes on Escape from inside it, giving focus to the handle", async () => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options());
+    click(s);
+    button("Move divider right").focus();
+    await userEvent.keyboard("{Escape}");
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(s.handle);
+  });
+
+  it("closes on a close by Enter, on cancel() and at abort, which removes it", () => {
+    const s = split();
+    const splitter = enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 20, onCollapse: () => true } }),
+    );
+    s.handle.focus();
+    click(s);
+    tap(s.handle, "Enter");
+    expect(isOpen()).toBe(false);
+    click(s);
+    expect(isOpen()).toBe(true);
+    splitter.cancel();
+    expect(isOpen()).toBe(false);
+    click(s);
+    expect(isOpen()).toBe(true);
+    life.abort();
+    expect(panelIn()).toBeNull();
+  });
+
+  it("opens for no key on the handle", () => {
+    const s = split();
+    enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 20, onCollapse: () => false } }),
+    );
+    s.handle.focus();
+    for (const name of ["ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape"]) {
+      tap(s.handle, name);
+    }
+    expect(isOpen()).toBe(false);
+  });
+
+  it.each<[Parameters<typeof split>[0], string[]]>([
+    [{}, ["Pousser vers left", "Pousser vers right", "Fermer left", "Fermer right", "Remettre"]],
+    [
+      { orientation: "horizontal" },
+      ["Pousser vers top", "Pousser vers bottom", "Fermer top", "Fermer bottom", "Remettre"],
+    ],
+    [{ start: 0 }, ["Pousser vers left", "Pousser vers right", "Rouvrir left", "Remettre"]],
+  ])("rewords every name with words (%o)", (at, want) => {
+    const s = split(at);
+    enhanceSplitter(
+      s.handle,
+      s.options({
+        onReset: vi.fn(),
+        collapse: { restore: "handle", grace: 20, onCollapse: () => true },
+        words: {
+          move: (toward) => `Pousser vers ${toward}`,
+          close: (pane) => `Fermer ${pane}`,
+          restore: (pane) => `Rouvrir ${pane}`,
+          reset: "Remettre",
+        },
+      }),
+    );
+    click(s);
+    expect(names()).toEqual(want);
+    for (const b of panelIn()?.querySelectorAll("button") ?? []) {
+      expect(b.getAttribute("data-cp-tip")).toBe(b.getAttribute("aria-label"));
+    }
+  });
+
+  it("H1: moves no focus as it opens, or as a press outside, Escape outside, cancel() or abort closes it", async () => {
+    const field = document.createElement("input");
+    const pad = document.createElement("div");
+    Object.assign(pad.style, { inlineSize: "100px", blockSize: "100px" });
+    // A surface such as a terminal that keeps focus where it is under a press.
+    pad.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+    });
+    document.body.append(field, pad);
+    const s = split();
+    const splitter = enhanceSplitter(s.handle, s.options());
+    field.focus();
+    const at = centre(s.handle);
+    await press(at);
+    expect(isOpen()).toBe(true);
+    expect(document.activeElement).toBe(field);
+    await press(centre(pad));
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(field);
+    await press(at);
+    expect(isOpen()).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(field);
+    await press(at);
+    expect(isOpen()).toBe(true);
+    splitter.cancel();
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(field);
+    await press(at);
+    expect(isOpen()).toBe(true);
+    life.abort();
+    expect(panelIn()).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("H2: puts the panel in the handle's own document and places and closes it by that document's window", async () => {
+    const { doc, win, el } = inFrame();
+    const s = split({ doc });
+    s.box.style.blockSize = "200px";
+    const field = doc.createElement("input");
+    const pad = doc.createElement("div");
+    Object.assign(pad.style, { inlineSize: "100px", blockSize: "30px" });
+    pad.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+    });
+    doc.body.prepend(field, pad);
+    doc.body.style.margin = "0";
+    enhanceSplitter(s.handle, s.options({ onReset: vi.fn() }));
+    field.focus();
+    const outer = el.getBoundingClientRect();
+    const page = (p: { x: number; y: number }) => ({ x: outer.left + p.x, y: outer.top + p.y });
+    const at = centre(s.handle);
+    await press(page(at));
+    const panel = panelIn(doc);
+    expect(panel?.parentNode).toBe(doc.body);
+    expect(panelIn()).toBeNull();
+    expect(isOpen(doc)).toBe(true);
+    expect(doc.activeElement).toBe(field);
+    // The frame's view is 320 px wide; the panel keeps 8 px inside it.
+    const box = (panel as HTMLElement).getBoundingClientRect();
+    expect(box.right).toBeLessThanOrEqual(win.innerWidth - 8);
+    expect(box.left).toBeGreaterThanOrEqual(8);
+    button("Move divider left", doc).focus();
+    button("Move divider left", doc).dispatchEvent(
+      new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    expect(isOpen(doc)).toBe(false);
+    expect(doc.activeElement).toBe(s.handle);
+    field.focus();
+    await press(page(at));
+    expect(isOpen(doc)).toBe(true);
+    await press(page(centre(pad)));
+    expect(isOpen(doc)).toBe(false);
+    expect(doc.activeElement).toBe(field);
+  });
+});
+
 describe(".cp-splitter", () => {
   async function sheet(): Promise<void> {
     document.documentElement.classList.add("cp");
@@ -1371,5 +1825,32 @@ describe(".cp-splitter", () => {
     expect(line()).toBe(getComputedStyle(accent).backgroundColor);
     await server.commands.press(at, "up");
     expect(line()).not.toBe(getComputedStyle(accent).backgroundColor);
+  });
+
+  it("lays the step panel's buttons in one row, each at least the hit minimum", async () => {
+    await sheet();
+    const s = split();
+    s.handle.removeAttribute("style");
+    s.handle.className = "cp-splitter";
+    enhanceSplitter(
+      s.handle,
+      s.options({
+        onReset: vi.fn(),
+        collapse: { restore: "handle", grace: 20, onCollapse: () => true },
+      }),
+    );
+    click(s);
+    const panel = panelIn() as HTMLElement;
+    expect(panel.classList.contains("cp-popover")).toBe(true);
+    const boxes = [...panel.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
+    expect(boxes).toHaveLength(5);
+    for (const [i, b] of boxes.entries()) {
+      expect(b.top).toBe(boxes[0]?.top);
+      expect(b.width).toBeGreaterThanOrEqual(24);
+      expect(b.height).toBeGreaterThanOrEqual(24);
+      if (i > 0) {
+        expect(b.left).toBeGreaterThanOrEqual(boxes[i - 1]?.right ?? Infinity);
+      }
+    }
   });
 });
