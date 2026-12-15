@@ -60,6 +60,7 @@ import {
   type Model,
   type ScatterModel,
 } from "./model.js";
+import type { SeriesSlot } from "./plot.js";
 import { MARKER_RADIUS } from "./notes.js";
 import { guides } from "./scene.js";
 import { sliceAngles } from "./pie.js";
@@ -632,7 +633,7 @@ const SPOT_RADIUS = 4;
 function spots(model: Model, lay: Layout, sel: Selection): SVGElement[] {
   const f = lay.projection;
   const m = model.primary;
-  const at: { slot: number; y: number }[] = [];
+  const at: { slot: SeriesSlot; y: number }[] = [];
   if (sel.kind === "area" && m?.kind === "area" && drawnTotal(m, sel.i) !== null) {
     let top = 0;
     m.series.forEach((s, k) => {

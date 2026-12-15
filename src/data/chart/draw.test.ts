@@ -862,6 +862,7 @@ describe("small multiples' context", () => {
     y: { label: "Rate", domain: [0, 10] },
     mark: { mark },
     facets: {
+      by: "series",
       context: true,
       panels: ["North", "South", "East"].map((key, k) => ({
         key,
@@ -936,6 +937,29 @@ describe("the legend row", () => {
       token(swatch, "var(--cp-series-1)", "backgroundColor"),
     );
     expect(d.legend.querySelector('[data-part="total"]')?.textContent).toBe("Total 178");
+  });
+
+  it("gives a key past the nine series colours the overflow swatch and paints it so", () => {
+    const keys = Array.from({ length: 9 }, (_, k) => ({ key: `k${String(k)}` }));
+    const spec: ChartSpec = {
+      ...stacked,
+      data: binsFrame(
+        starts,
+        starts.map((t) => t + 900_000),
+        [],
+        { series: named(["k0", per(24, () => 1)], ["late", per(24, () => 2)]) },
+      ),
+      mark: posts({ keys }),
+    };
+    const d = draw(spec);
+    const chips = [...d.legend.querySelectorAll(".cp-chip")];
+    expect(chips.map((c) => c.getAttribute("data-series"))).toEqual(["1", "overflow"]);
+    const swatch = chips[1]?.querySelector(".cp-swatch") as Element;
+    expect(getComputedStyle(swatch).backgroundColor).toBe(
+      token(swatch, "var(--cp-ink-muted)", "backgroundColor"),
+    );
+    const path = d.svg.querySelector('[data-part="rect"] path[data-series="overflow"]') as Element;
+    expect(getComputedStyle(path).fill).toBe(token(path, "var(--cp-ink-muted)", "color"));
   });
 
   it("keeps its box the same size across every selection", () => {
@@ -1251,6 +1275,7 @@ describe("surfaces", () => {
         y: { label: "Rate", domain: [0, 4] },
         mark: { mark: "line" },
         facets: {
+          by: "series",
           context: true,
           panels: ["North", "South"].map((key, k) => ({
             key,
@@ -1646,7 +1671,7 @@ describe("a pie", () => {
   it("fills one path per slice above 0 in its slot, with no axis, gridline or tick", () => {
     const d = draw(land(), 600);
     const paths = series(d, "pie");
-    expect(paths.map((p) => p.getAttribute("data-series"))).toEqual(["1", "5", "4", "6"]);
+    expect(paths.map((p) => p.getAttribute("data-series"))).toEqual(["1", "5", "3", "6"]);
     const forest = paths[1] as Element;
     expect(getComputedStyle(forest).fill).toBe(token(forest, "var(--cp-series-5)"));
     for (const part of ["grid", "zero", "rows"]) {

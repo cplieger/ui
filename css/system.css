@@ -2394,6 +2394,18 @@
   );
 }
 
+/* A chart key the nine series slots left out: no series hue, so it reads as
+ * apart from them, and the muted ink clears 3:1 on every surface
+ * (system-css.node.test.ts holds it). */
+:root {
+  --cp-series-overflow: var(--cp-ink-muted);
+}
+[data-series="overflow"] {
+  --cp-tone-h: var(--cp-neutral-h);
+  --cp-tone-c: var(--cp-neutral-c);
+  --cp-tone-9: var(--cp-series-overflow);
+}
+
 /* At lightness 0.43 at most, white words on the done fill clear 7:1 in both
  * themes. */
 @media (prefers-contrast: more) {

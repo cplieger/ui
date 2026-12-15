@@ -1257,6 +1257,7 @@ describe("keys, the pointer and the synced selection in small multiples", () => 
     y: { label: "Unemployment", format: "percent" },
     mark: { mark: "line" },
     facets: {
+      by: "series",
       unit: { one: "region", other: "regions" },
       panels: [
         panel("North", months, [5, 6, 7, 8, 9, 10]),
@@ -1383,6 +1384,7 @@ describe("keys, the pointer and the synced selection in small multiples", () => 
       {
         mark: { mark: "bar" },
         facets: {
+          by: "series",
           panels: ["Lyon", "Nice"].map((name) => ({
             key: name,
             name,

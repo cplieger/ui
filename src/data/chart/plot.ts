@@ -11,6 +11,9 @@ import type { Format } from "../scale/format.js";
 
 import type { ChartSpec } from "./spec.js";
 
+/** A series colour, 1 to 9, or the one colour of a key the nine left out. */
+export type SeriesSlot = number | "overflow";
+
 /** Every value, `null` or `NaN` a gap. */
 type Values = readonly (number | null)[];
 
@@ -20,7 +23,7 @@ type SizeScale = NonNullable<ChartSpec["r"]>;
 
 interface Series {
   readonly name: string;
-  readonly slot?: number;
+  readonly slot: SeriesSlot;
   readonly y: Values;
 }
 
@@ -82,7 +85,7 @@ export interface BarInput {
   readonly format?: Format;
   readonly series: readonly {
     readonly name: string;
-    readonly slot?: number;
+    readonly slot: SeriesSlot;
     readonly below?: number;
     readonly x: Values;
   }[];
@@ -92,7 +95,11 @@ export interface PointInput {
   readonly mark: "point";
   readonly y: readonly string[];
   readonly link?: "range" | "arrow";
-  readonly series: readonly { readonly name: string; readonly slot?: number; readonly x: Values }[];
+  readonly series: readonly {
+    readonly name: string;
+    readonly slot: SeriesSlot;
+    readonly x: Values;
+  }[];
 }
 
 interface SlopeInput {
@@ -106,7 +113,7 @@ export interface ScatterInput {
   readonly unit?: Unit;
   readonly series: readonly {
     readonly name: string;
-    readonly slot?: number;
+    readonly slot: SeriesSlot;
     readonly names: readonly string[];
     readonly x: Values;
     readonly y: Values;
@@ -133,7 +140,7 @@ export interface BoxInput {
   readonly whiskers?: string;
   readonly series: readonly {
     readonly name: string;
-    readonly slot?: number;
+    readonly slot: SeriesSlot;
     readonly low: Values;
     readonly q1: Values;
     readonly median: Values;
@@ -150,7 +157,7 @@ export interface PieInput {
   readonly format?: Format;
   readonly slices: readonly {
     readonly name: string;
-    readonly slot?: number;
+    readonly slot: SeriesSlot;
     readonly value: number | null;
   }[];
 }
@@ -170,7 +177,7 @@ export interface TreeInput {
     | readonly TreePart[]
     | readonly {
         readonly name: string;
-        readonly slot?: number;
+        readonly slot: SeriesSlot;
         readonly children: readonly TreePart[];
       }[];
 }

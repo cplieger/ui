@@ -78,7 +78,7 @@ it("heads small multiples' column groups in a row above their columns, each over
       {
         x: { label: "Hour" },
         mark: { mark: "rect" },
-        facets: { panels: [panel("Germany", 2), panel("France", 3)] },
+        facets: { by: "category", panels: [panel("Germany", 2), panel("France", 3)] },
       },
       "en",
       "UTC",
@@ -132,7 +132,7 @@ it("heads each scatter panel's <tbody> with its name across every column", () =>
         x: { label: "Income" },
         y: { label: "Age" },
         mark: { mark: "scatter" },
-        facets: { panels: [dots("Europe"), dots("Africa")] },
+        facets: { by: "series", panels: [dots("Europe"), dots("Africa")] },
       },
       "en",
       "UTC",

@@ -39,12 +39,13 @@ import {
   type SeriesModel,
   type SlopeModel,
 } from "./model.js";
+import type { SeriesSlot } from "./plot.js";
 import { classOf } from "./classes.js";
 import type { Words } from "./words.js";
 
 /** One legend entry: a series' chip with its value, or a bare value. */
 interface Entry {
-  readonly slot: number | undefined;
+  readonly slot: SeriesSlot | undefined;
   readonly name: string | undefined;
   readonly value: string;
 }

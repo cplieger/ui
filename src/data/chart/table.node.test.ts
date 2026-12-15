@@ -1010,6 +1010,7 @@ describe("the table of small multiples", () => {
         mark: { mark: "line" },
         x: { label: "Week" },
         facets: {
+          by: "series",
           panels: [
             line(
               "North",
@@ -1045,6 +1046,7 @@ describe("the table of small multiples", () => {
       model({
         mark: { mark: "line" },
         facets: {
+          by: "series",
           panels: [
             line(
               "North",
@@ -1078,7 +1080,10 @@ describe("the table of small multiples", () => {
   });
   const stepTable = (panels: Panel[], x: ChartSpec["x"] = {}) =>
     cells(
-      tableModel(model({ mark: { mark: "line", curve: "step" }, x, facets: { panels } }), words),
+      tableModel(
+        model({ mark: { mark: "line", curve: "step" }, x, facets: { by: "series", panels } }),
+        words,
+      ),
     );
 
   it("gives a step-line panel the level its line holds at another panel's change point", () => {
@@ -1133,7 +1138,10 @@ describe("the table of small multiples", () => {
   const areaTable = (panels: Panel[], arrange: "stack" | "share" = "stack") =>
     cells(
       tableModel(
-        model({ mark: { mark: "area", curve: "step", arrange }, facets: { panels } }),
+        model({
+          mark: { mark: "area", curve: "step", arrange },
+          facets: { by: "category", panels },
+        }),
         words,
       ),
     );
@@ -1205,6 +1213,7 @@ describe("the table of small multiples", () => {
       model({
         mark: { mark: "rect" },
         facets: {
+          by: "series",
           panels: [
             buckets("North", [0, 10], [10, 20], [1, 2]),
             buckets("South", [0, 5], [5, 20], [9, 8]),
@@ -1234,7 +1243,10 @@ describe("the table of small multiples", () => {
     const t = tableModel(
       model({
         mark: { mark: "rect" },
-        facets: { panels: [panel("Germany", [3, 4], [1, 2]), panel("France", [1, 0], [5, 6])] },
+        facets: {
+          by: "category",
+          panels: [panel("Germany", [3, 4], [1, 2]), panel("France", [1, 0], [5, 6])],
+        },
       }),
       words,
     );
@@ -1267,7 +1279,10 @@ describe("the table of small multiples", () => {
       ),
     });
     const t = tableModel(
-      model({ mark: { mark: "box" }, facets: { panels: [box("EU", 4), box("US", 5)] } }),
+      model({
+        mark: { mark: "box" },
+        facets: { by: "category", panels: [box("EU", 4), box("US", 5)] },
+      }),
       words,
     );
     expect(t.lead).toBe(1);
@@ -1289,7 +1304,10 @@ describe("the table of small multiples", () => {
       data: categories(["Wind", "Solar"], [[a, b]]),
     });
     const t = tableModel(
-      model({ mark: { mark: "pie" }, facets: { panels: [pie("2023", 3, 1), pie("2024", 1, 1)] } }),
+      model({
+        mark: { mark: "pie" },
+        facets: { by: "category", panels: [pie("2023", 3, 1), pie("2024", 1, 1)] },
+      }),
       words,
     );
     expect(t.bands?.map((b) => b.text)).toEqual(["2023", "2024"]);
@@ -1316,7 +1334,10 @@ describe("the table of small multiples", () => {
         mark: { mark: "scatter" },
         x: { label: "Income" },
         y: { label: "Age" },
-        facets: { panels: [dots("Europe", ["Albania", "Monaco"]), dots("Africa", ["Chad"])] },
+        facets: {
+          by: "series",
+          panels: [dots("Europe", ["Albania", "Monaco"]), dots("Africa", ["Chad"])],
+        },
       }),
       words,
     );

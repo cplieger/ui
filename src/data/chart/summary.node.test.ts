@@ -1361,6 +1361,7 @@ describe("the summary of small multiples", () => {
       mark: { mark: "line" },
       refs: [{ key: "target", label: "Target" }],
       facets: {
+        by: "series",
         unit: regions,
         panels: [
           line("North", [0.042, 0.098, 0.07, 0.061], [["target", 0.05]], [[1, "Strike"]], "ratio"),
@@ -1384,7 +1385,10 @@ describe("the summary of small multiples", () => {
     });
     const m = model({
       mark: { mark: "rect" },
-      facets: { panels: [panel("Germany", [3, 4], [1, 2]), panel("France", [1, 0], [5, 6])] },
+      facets: {
+        by: "category",
+        panels: [panel("Germany", [3, 4], [1, 2]), panel("France", [1, 0], [5, 6])],
+      },
     });
     expect(generatedSummary(m, words)).toBe(
       "2 panels. Germany. 10, every 10 from 0 to 20: Coal 7, Gas 3. Busiest: 10 to 20, 6. France. 12, every 10 from 0 to 20: Coal 1, Gas 11. Busiest: 0 to 10, 6.",
@@ -1399,7 +1403,7 @@ describe("the summary of small multiples", () => {
     });
     const m = model({
       mark: { mark: "bar" },
-      facets: { panels: [panel("2023", 3), panel("2024", 1)] },
+      facets: { by: "series", panels: [panel("2023", 3), panel("2024", 1)] },
     });
     expect(generatedSummary(m, words)).toBe(
       "2 panels. 2 categories. 2023. Highest Coal 3, lowest Gas 2. 2024. Highest Gas 2, lowest Coal 1.",
@@ -1415,6 +1419,7 @@ describe("the summary of small multiples", () => {
         { key: "south", label: "Only south", axis: "x" },
       ],
       facets: {
+        by: "series",
         panels: [
           line(
             "North",
@@ -1442,7 +1447,10 @@ describe("the summary of small multiples", () => {
     const own = model({
       mark: { mark: "line" },
       refs: [{ key: "cap", label: "Cap" }],
-      facets: { panels: [line("North", [1, 2, 3, 4], [["cap", 2]]), line("South", [4, 3, 2, 1])] },
+      facets: {
+        by: "series",
+        panels: [line("North", [1, 2, 3, 4], [["cap", 2]]), line("South", [4, 3, 2, 1])],
+      },
     });
     expect(generatedSummary(own, chartWords({ panelAt: (p, at) => `${at} (${p})` }))).toContain(
       "Cap (North) 2.",
@@ -1450,7 +1458,10 @@ describe("the summary of small multiples", () => {
   });
 
   it("shares nothing in a grid of one, so the panel's series sentence leads and names it once", () => {
-    const m = model({ mark: { mark: "line" }, facets: { panels: [line("North", [1, 2, 3, 4])] } });
+    const m = model({
+      mark: { mark: "line" },
+      facets: { by: "series", panels: [line("North", [1, 2, 3, 4])] },
+    });
     expect(generatedSummary(m, words)).toBe(
       "1 panel. North: last 4, low 1, high 4. 0 to 3, every 1.",
     );
@@ -1464,6 +1475,7 @@ describe("the summary of small multiples", () => {
     const m = model({
       mark: { mark: "pie" },
       facets: {
+        by: "category",
         panels: ["A", "B"].map((name, k): Panel => ({
           key: name,
           name,
@@ -1474,5 +1486,41 @@ describe("the summary of small multiples", () => {
     expect(generatedSummary(m, own)).toBe(
       "Panels: 2 panels. [A] 2: X 50%, Y 50%. [B] 3: X 67%, Y 33%.",
     );
+  });
+});
+
+describe("the summary of keys past the nine series colours", () => {
+  const keys = Array.from({ length: 9 }, (_, k) => ({ key: `k${String(k)}` }));
+  const frame = (order: readonly string[]) =>
+    seriesFrame([START, END], [], { series: order.map((key) => ({ key, values: [1, 2] })) });
+
+  it("names each key drawn in the overflow colour, through the overflow words", () => {
+    const spec: ChartSpec = {
+      data: frame(["k0", "late", "later"]),
+      mark: { mark: "line", keys },
+    };
+    expect(generatedSummary(model(spec), words)).toContain(
+      "Past the nine series colours, drawn in grey: late, later.",
+    );
+    const own = chartWords({ overflow: (names) => `Grey: ${names}.` });
+    expect(generatedSummary(model(spec), own)).toContain("Grey: late, later.");
+  });
+
+  it("names a key once under facets and nothing when every key has a colour", () => {
+    const spec: ChartSpec = {
+      mark: { mark: "line", keys },
+      facets: {
+        by: "category",
+        panels: [
+          { key: "a", name: "A", data: frame(["k0", "late"]) },
+          { key: "b", name: "B", data: frame(["k0", "late"]) },
+        ],
+      },
+    };
+    const text = generatedSummary(model(spec), words);
+    expect(text.split("drawn in grey").length).toBe(2);
+    expect(text).toContain("drawn in grey: late.");
+    const plain: ChartSpec = { data: frame(["k0", "k1"]), mark: { mark: "line", keys } };
+    expect(generatedSummary(model(plain), words)).not.toContain("grey");
   });
 });

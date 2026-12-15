@@ -42,6 +42,7 @@ import type {
   PointInput,
   RectInput,
   ScatterInput,
+  SeriesSlot,
   TreeInput,
   Unplaced,
 } from "./plot.js";
@@ -83,7 +84,7 @@ type Kind =
 
 export interface SeriesModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   /** Every value, a gap (`null` or `NaN`) as `null`. */
   readonly y: readonly (number | null)[];
 }
@@ -220,9 +221,9 @@ export interface DotModel {
 
 export interface BarSeriesModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   /** The slot of its bars below 0; its own slot unless `below` names one. */
-  readonly below: number;
+  readonly below: SeriesSlot;
   /** A value per row of the band, a gap (`null` or `NaN`) as `null`. */
   readonly x: readonly (number | null)[];
 }
@@ -288,7 +289,7 @@ export function barLengths(m: BarModel, i: number): number[] {
 
 export interface PointSeriesModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   /** A value per row of the band, a gap (`null` or `NaN`) as `null`. */
   readonly x: readonly (number | null)[];
 }
@@ -330,7 +331,7 @@ export function slopeChange(s: SeriesModel): number | null {
 
 interface ScatterSeriesModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   readonly names: readonly string[];
   /** A value per dot, a gap (`null` or `NaN`) as `null`. */
   readonly x: readonly (number | null)[];
@@ -372,7 +373,7 @@ interface Five {
 
 export interface BoxSeriesModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   /** Per row of the band, its five numbers, or `null` where all five are gaps. */
   readonly boxes: readonly (Five | null)[];
   /** Per row of the band, its outliers in ascending order. */
@@ -436,7 +437,7 @@ export interface CalendarModel {
 
 interface SliceModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   /** Its value, a gap (`null` or `NaN`) as `null`. */
   readonly value: number | null;
 }
@@ -454,7 +455,7 @@ export interface PieModel {
 
 interface TreePartModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   /** Its value, a gap (`null` or `NaN`) as `null`. */
   readonly value: number | null;
   /** Its group's index, -1 with one level. */
@@ -463,7 +464,7 @@ interface TreePartModel {
 
 interface TreeGroupModel {
   readonly name: string;
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   /** The sum of its parts' values. */
   readonly value: number;
   /** Its parts are `parts[first]` to `parts[first + count - 1]`. */
@@ -619,7 +620,7 @@ const gaps = (y: readonly (number | null)[], log: boolean): (number | null)[] =>
   Array.from(y, (v) => (v === null || Number.isNaN(v) || (log && v <= 0) ? null : v));
 
 function series(list: RectInput["series"], log = false): SeriesModel[] {
-  return list.map((s, i) => ({ name: s.name, slot: s.slot ?? i + 1, y: gaps(s.y, log) }));
+  return list.map((s) => ({ name: s.name, slot: s.slot, y: gaps(s.y, log) }));
 }
 
 // The index of the first of `xs` at or after each reset instant, past the
@@ -663,18 +664,15 @@ function areaSeries(list: RectInput["series"], length: number) {
 }
 
 const barSeries = (list: BarInput["series"]): BarSeriesModel[] =>
-  list.map((s, i) => {
-    const slot = s.slot ?? i + 1;
-    return { name: s.name, slot, below: s.below ?? slot, x: gaps(s.x, false) };
-  });
+  list.map((s) => ({ name: s.name, slot: s.slot, below: s.below ?? s.slot, x: gaps(s.x, false) }));
 
 const pointSeries = (list: PointInput["series"]): PointSeriesModel[] =>
-  list.map((s, i) => ({ name: s.name, slot: s.slot ?? i + 1, x: gaps(s.x, false) }));
+  list.map((s) => ({ name: s.name, slot: s.slot, x: gaps(s.x, false) }));
 
 const boxSeries = (list: BoxInput["series"]): BoxSeriesModel[] =>
-  list.map((s, i) => ({
+  list.map((s) => ({
     name: s.name,
-    slot: s.slot ?? i + 1,
+    slot: s.slot,
     // The check holds a category's five all or none, so its low tells.
     boxes: Array.from(s.low, (low, r) =>
       low === null || Number.isNaN(low)
@@ -698,9 +696,9 @@ function scatterModel(
   y: Continuous,
   size: Size | undefined,
 ): ScatterModel {
-  const series = mark.series.map((s, i) => ({
+  const series = mark.series.map((s) => ({
     name: s.name,
-    slot: s.slot ?? i + 1,
+    slot: s.slot,
     names: s.names,
     x: gaps(s.x, false),
     y: gaps(s.y, false),
@@ -723,9 +721,9 @@ function scatterModel(
 }
 
 function pieModel(mark: PieInput): PieModel {
-  const slices = mark.slices.map((s, i) => ({
+  const slices = mark.slices.map((s) => ({
     name: s.name,
-    slot: s.slot ?? i + 1,
+    slot: s.slot,
     value: s.value === null || Number.isNaN(s.value) ? null : s.value,
   }));
   const total = slices.reduce((n, s) => n + (s.value ?? 0), 0);
@@ -762,7 +760,7 @@ function treeModel(mark: TreeInput): TreeModel {
       });
       return;
     }
-    const slot = node.slot ?? g + 1;
+    const { slot } = node;
     const first = parts.length;
     let value = 0;
     for (const p of node.children) {

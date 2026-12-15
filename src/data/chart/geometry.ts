@@ -35,6 +35,7 @@ import {
   type SlopeModel,
   type TreeModel,
 } from "./model.js";
+import type { SeriesSlot } from "./plot.js";
 import type { Box } from "./notes.js";
 import type { Continuous } from "./scales.js";
 
@@ -608,7 +609,7 @@ function divergeSegments(
 
 /** A path in its series slot, the rectangles of every segment it fills. */
 interface BarPath {
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   readonly d: string;
 }
 
@@ -829,7 +830,7 @@ const circle = (c: Point, r: number, tail = arcs(r)): string =>
 
 /** A path of bubbles in one slot. */
 interface BubblePath {
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   readonly d: string;
 }
 
@@ -841,9 +842,9 @@ interface BubblePath {
  * bubble would, in a few elements: each element's styles cost the page.
  */
 export function bubblePaths(m: ScatterModel, f: Projection): BubblePath[] {
-  const paths: { slot: number; circles: string[] }[] = [];
+  const paths: { slot: SeriesSlot; circles: string[] }[] = [];
   // Per slot, its paths' indices, ascending.
-  const bySlot = new Map<number, number[]>();
+  const bySlot = new Map<SeriesSlot, number[]>();
   const reach = 2 * (f.bubble ?? 0) + 1;
   // A cell's key packs its column and row; two cells sharing a key only add
   // neighbours the distance test then drops.
@@ -1077,7 +1078,7 @@ export function boxSegment(
 /** Series `k`'s paths: its boxes, cut round each median; its whiskers; its
  *  outliers, those in one device px drawn once. */
 interface BoxPaths {
-  readonly slot: number;
+  readonly slot: SeriesSlot;
   readonly boxes: string;
   readonly whiskers: string;
   readonly outliers: string;
@@ -1231,7 +1232,7 @@ function sliceOutline(p: Disc, from: number, to: number, g: number): string {
 }
 
 /** Each slice `m` draws on `p`, with its slot. */
-export const piePaths = (m: PieModel, p: Disc): { slot: number; d: string }[] =>
+export const piePaths = (m: PieModel, p: Disc): { slot: SeriesSlot; d: string }[] =>
   sliceAngles(m).map((s) => ({
     slot: m.slices[s.index]?.slot ?? 1,
     d: slicePath(p, s.from, s.to),
@@ -1241,8 +1242,8 @@ export const piePaths = (m: PieModel, p: Disc): { slot: number; d: string }[] =>
 export function treePaths(
   m: TreeModel,
   tiles: readonly (Box | undefined)[],
-): { slot: number; d: string }[] {
-  const paths = new Map<number, string>();
+): { slot: SeriesSlot; d: string }[] {
+  const paths = new Map<SeriesSlot, string>();
   tiles.forEach((b, i) => {
     if (b === undefined || b.right <= b.left || b.bottom <= b.top) {
       return;

@@ -276,6 +276,10 @@ export interface ChartWords {
   readonly most?: (name: string, n: string) => string;
   /** Summary, rows with no dot. Default "None: {names}." */
   readonly silent?: (names: string) => string;
+  /** Summary, the keys drawn in the one overflow colour because the nine
+   *  series colours were taken, joined by ", ". Default "Past the nine
+   *  series colours, drawn in grey: {names}." */
+  readonly overflow?: (names: string) => string;
   /** After the fifth silent name, or a tree of one level's fifth part in
    *  the summary. Default "and {n} more". */
   readonly more?: (n: string) => string;
@@ -423,6 +427,7 @@ const DEFAULTS: Words = {
   fall: (name, change) => `Largest fall: ${name} ${change}.`,
   most: (name, n) => `Most: ${name}, ${n}.`,
   silent: (names) => `None: ${names}.`,
+  overflow: (names) => `Past the nine series colours, drawn in grey: ${names}.`,
   more: (n) => `and ${n} more`,
   read: (state, asOf, _reason, panel) =>
     panel === "" ? readLine(state, asOf) : `${panel}: ${readLine(state, asOf)}`,

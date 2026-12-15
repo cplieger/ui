@@ -78,8 +78,6 @@ const bars = (values: Values, data: Partial<CategoriesFrame> = {}, mark: object 
 
 const dots = { data: events({ ana: [0] }), mark: { mark: "dot" } };
 
-const ten = Array.from({ length: 10 }, () => [1]);
-
 describe("spec errors", () => {
   it.each<[string, unknown, ErrorConstructor]>([
     ["a repeated line x", line([[1, 2]], { x: [0, 0] }), RangeError],
@@ -96,7 +94,11 @@ describe("spec errors", () => {
     ["a negative value under a rect", rect([[-1]]), RangeError],
     ["a slot of 0", rect([[1]], {}, { keys: [{ key: "a", slot: 0 }] }), RangeError],
     ["a slot of 10", { data: events({}), mark: { mark: "dot", slot: 10 } }, RangeError],
-    ["a tenth series with no slot", rect(ten), RangeError],
+    [
+      "ten mark.keys entries",
+      rect([[1]], {}, { keys: index(10).map((k) => ({ key: `k${String(k)}` })) }),
+      RangeError,
+    ],
     [
       "a log domain at 0",
       { ...rect([[1]], { x1: [1], x2: [2] }), x: { type: "log", domain: [0, 10] } },
@@ -332,6 +334,7 @@ describe("spec errors", () => {
     const panels = (n: number) => ({
       mark: { mark: "cell", weekStart: 4 },
       facets: {
+        by: "category",
         panels: ["p", "q"].map((key) => ({
           key,
           name: key,
@@ -354,13 +357,12 @@ describe("spec errors", () => {
   it("names the most sub-rows a band's series may take, and the most series a slope names", () => {
     const names = (n: number) => Array.from({ length: n }, (_, i) => `r${String(i)}`);
     const ones = (n: number) => names(n).map(() => 1);
-    const keys = (k: number) => names(k).map((key) => ({ key, slot: 1 }));
     const grouped = (n: number, k: number, arrange: "group" | "split" | "stack") => ({
       data: {
         ...categories(names(n), []),
         series: names(k).map((key) => ({ key, values: ones(n) })),
       },
-      mark: { mark: "bar", arrange, keys: keys(k) },
+      mark: { mark: "bar", arrange },
     });
     const boxed = (n: number, k: number) => {
       const v = ones(n);
@@ -369,7 +371,7 @@ describe("spec errors", () => {
           names(n),
           names(k).map((key) => ({ key, low: v, q1: v, median: v, q3: v, high: v })),
         ),
-        mark: { mark: "box", keys: keys(k) },
+        mark: { mark: "box" },
       };
     };
     expect(MAX_SUB_ROWS).toBe(2_500);
@@ -394,7 +396,7 @@ describe("spec errors", () => {
         ...categories(["2005", "2015"], []),
         series: index(k).map((s) => ({ key: `s${String(s)}`, values: [s, s + 1] })),
       },
-      mark: { mark: "slope", keys: index(k).map((s) => ({ key: `s${String(s)}`, slot: 1 })) },
+      mark: { mark: "slope" },
     });
     expect(() => build(ends(1_001))).toThrow(
       new RangeError(
@@ -451,7 +453,16 @@ describe("spec errors", () => {
       }),
     ).not.toThrow();
     expect(() =>
-      check({ data: lines(100_000, 10), mark: { mark: "line", keys: [{ key: "j", slot: 1 }] } }),
+      check({
+        data: lines(100_000, 10),
+        mark: {
+          mark: "line",
+          keys: [
+            { key: "i", name: "I" },
+            { key: "j", name: "J" },
+          ],
+        },
+      }),
     ).not.toThrow();
   });
 
@@ -572,7 +583,7 @@ describe("spec errors", () => {
         key: `p${String(k)}`,
         data: { ...seriesFrame([], []), x: shared.list },
       }));
-      expect(() => build({ mark: { mark }, facets: { panels } }), mark).toThrow(
+      expect(() => build({ mark: { mark }, facets: { by: "category", panels } }), mark).toThrow(
         past("facets.panels[5].data.x"),
       );
       expect(shared.read.n, mark).toBe(5 * 181_819);
@@ -1601,11 +1612,6 @@ describe("the scatter mark", () => {
       ]),
       RangeError,
     ],
-    [
-      "a tenth group with no slot",
-      scatter(index(10).map((k) => ({ names: [`d${String(k)}`], x: [1], y: [2] }))),
-      RangeError,
-    ],
     ["a time x", scatter(one(1, 2), { x: { label: "a", type: "time" } }), TypeError],
     ["a time y", scatter(one(1, 2), { y: { label: "b", type: "time" } }), TypeError],
     ["a band y", scatter(one(1, 2), { y: { label: "b", type: "band" } }), TypeError],
@@ -2523,8 +2529,8 @@ describe("the pie mark", () => {
     expect(m.slices).toEqual([
       { name: "Agriculture", slot: 1, value: 182_637 },
       { name: "Forest", slot: 5, value: 106_000 },
-      { name: "Water", slot: 3, value: null },
-      { name: "Other", slot: 4, value: null },
+      { name: "Water", slot: 2, value: null },
+      { name: "Other", slot: 3, value: null },
     ]);
     expect(m.total).toBe(288_637);
     expect(m.hole).toBe(false);
@@ -2666,7 +2672,7 @@ describe("the tree mark", () => {
     expect(m.groups).toEqual([
       { name: "Asia", slot: 1, value: 22e12, first: 0, count: 3 },
       { name: "Europe", slot: 7, value: 4.5e12, first: 3, count: 2 },
-      { name: "Americas", slot: 3, value: 27.4e12, first: 5, count: 1 },
+      { name: "Americas", slot: 2, value: 27.4e12, first: 5, count: 1 },
     ]);
     expect(m.parts).toEqual([
       { name: "China", slot: 1, value: 17.8e12, group: 0 },
@@ -2674,7 +2680,7 @@ describe("the tree mark", () => {
       { name: "Other", slot: 1, value: null, group: 0 },
       { name: "Germany", slot: 7, value: 4.5e12, group: 1 },
       { name: "Other", slot: 7, value: null, group: 1 },
-      { name: "United States", slot: 3, value: 27.4e12, group: 2 },
+      { name: "United States", slot: 2, value: 27.4e12, group: 2 },
     ]);
     expect(m.total).toBe(53.9e12);
     expect(model.kind).toBe("treemap");
@@ -2819,10 +2825,10 @@ describe("the tree mark", () => {
       ],
       [
         regions(
-          {},
+          { keys: index(10).map((g) => ({ key: `G${String(g)}` })) },
           index(10).map((g) => ({ key: `G${String(g)}`, children: [{ key: "a", value: 1 }] })),
         ),
-        "data.groups[9] needs a slot in mark.keys, since series past the ninth take none of their own",
+        "mark.keys must list at most nine keys, one per series colour",
       ],
     ];
     for (const [bad, message] of cases) {
@@ -2843,5 +2849,267 @@ describe("the tree mark", () => {
     expect(() => build(countries({}, big))).toThrow(
       new RangeError("renderChart: the total of a tree's nodes must lie within ±1e300"),
     );
+  });
+});
+
+describe("a series' slot", () => {
+  type Keys = readonly { readonly key: string; readonly slot?: number }[];
+
+  // The slots of the data mark's series, a pie's slices or a tree's groups,
+  // in the frame's order.
+  const slotsOf = (spec: unknown): (number | string)[] => {
+    const m = build(spec).marks[0];
+    switch (m?.kind) {
+      case "pie":
+        return m.slices.map((s) => s.slot);
+      case "tree":
+        return m.groups.map((g) => g.slot);
+      case "rect":
+      case "line":
+      case "area":
+      case "bar":
+      case "point":
+      case "slope":
+      case "scatter":
+      case "box":
+        return m.series.map((s) => s.slot);
+      default:
+        return [];
+    }
+  };
+
+  // A line over two samples, a series per key in `order`.
+  const live = (order: readonly string[], keys: Keys) => ({
+    data: seriesFrame([0, 1], [], {
+      series: order.map((key) => ({ key, values: [1, 2] })),
+    }),
+    mark: { mark: "line", keys },
+  });
+
+  const STATUS: Keys = [{ key: "2xx" }, { key: "4xx" }, { key: "5xx" }];
+
+  it("keeps a listed key's slot as the frame's other series come and go", () => {
+    expect(slotsOf(live(["2xx", "5xx"], STATUS))).toEqual([1, 3]);
+    expect(slotsOf(live(["5xx"], STATUS))).toEqual([3]);
+    expect(slotsOf(live(["4xx", "5xx", "2xx"], STATUS))).toEqual([2, 3, 1]);
+  });
+
+  it("gives a slot an entry names to its key alone", () => {
+    expect(slotsOf(live(["a", "b", "c"], [{ key: "a", slot: 2 }]))).toEqual([2, 1, 3]);
+    expect(slotsOf(live(["b", "a"], [{ key: "a" }, { key: "b", slot: 1 }]))).toEqual([1, 2]);
+  });
+
+  it("gives a series mark.keys does not list the lowest slot no entry and no earlier series holds", () => {
+    expect(slotsOf(live(["z", "x", "w"], [{ key: "x" }, { key: "y" }]))).toEqual([3, 1, 4]);
+  });
+
+  it("follows the rule on every mark whose series take slots, a pie's slices and a tree's groups", () => {
+    const keys: Keys = [{ key: "b" }];
+    const two: [string, unknown][] = [
+      ["rect", rect([[1], [2]], {}, { keys })],
+      ["area", area([[1], [2]], {}, { keys })],
+      ["bar", { data: categories(["c0"], [[1], [2]]), mark: { mark: "bar", keys } }],
+      ["point", { data: categories(["c0"], [[1], [2]]), mark: { mark: "point", keys } }],
+      [
+        "slope",
+        {
+          data: categories(
+            ["2013", "2023"],
+            [
+              [1, 2],
+              [3, 4],
+            ],
+          ),
+          mark: { mark: "slope", keys },
+        },
+      ],
+      [
+        "scatter",
+        {
+          data: points([
+            { key: "a", names: ["d0"], x: [1], y: [2] },
+            { key: "b", names: ["d1"], x: [3], y: [4] },
+          ]),
+          mark: { mark: "scatter", keys },
+          x: { label: "x" },
+          y: { label: "y" },
+        },
+      ],
+      [
+        "box",
+        {
+          data: boxes(
+            ["c0"],
+            ["a", "b"].map((key) => ({
+              key,
+              low: [1],
+              q1: [2],
+              median: [3],
+              q3: [4],
+              high: [5],
+            })),
+          ),
+          mark: { mark: "box", keys },
+        },
+      ],
+      ["pie", { data: categories(["a", "b"], [[1, 2]]), mark: { mark: "pie", keys } }],
+      [
+        "tree",
+        {
+          data: tree({
+            groups: ["a", "b"].map((key) => ({ key, children: [{ key: "p", value: 1 }] })),
+          }),
+          mark: { mark: "tree", keys },
+        },
+      ],
+    ];
+    for (const [mark, spec] of two) {
+      expect(slotsOf(spec), mark).toEqual([2, 1]);
+    }
+  });
+
+  it("refuses at the spec more than nine entries or two entries naming one slot", () => {
+    const listed = index(10).map((k) => ({ key: `k${String(k)}` }));
+    expect(() => build(live(["k0"], listed))).toThrow(
+      new RangeError("renderChart: mark.keys must list at most nine keys, one per series colour"),
+    );
+    expect(() =>
+      build(live(["a"], [{ key: "a", slot: 2 }, { key: "b" }, { key: "c", slot: 2 }])),
+    ).toThrow(
+      new RangeError("renderChart: mark.keys[2].slot 2 is mark.keys[0]'s; each slot names one key"),
+    );
+    // A tree's one level may list any number of parts, sharing slots.
+    const parts = index(12).map((k) => ({ key: `p${String(k)}`, value: 1 }));
+    const tenParts = {
+      data: tree({ parts }),
+      mark: { mark: "tree", keys: parts.map((p) => ({ key: p.key })) },
+    };
+    expect(build(tenParts).empty).toBe(false);
+    // A treemap's groups are checked even while its frame holds none.
+    const tenGroups = index(10).map((g) => ({ key: `G${String(g)}` }));
+    expect(() =>
+      build({ data: tree({ groups: [] }), mark: { mark: "tree", keys: tenGroups } }),
+    ).toThrow(
+      new RangeError("renderChart: mark.keys must list at most nine keys, one per series colour"),
+    );
+    // So is a mark slot beside groups, none sent yet.
+    expect(() => build({ data: tree({ groups: [] }), mark: { mark: "tree", slot: 2 } })).toThrow(
+      new TypeError("renderChart: mark.slot has no place beside groups, which take a slot each"),
+    );
+  });
+
+  it("draws a series in the overflow slot, never throwing, when the nine are held", () => {
+    const nine = index(9).map((k) => ({ key: `k${String(k)}`, slot: k + 1 }));
+    expect(slotsOf(live(["k0", "extra"], nine))).toEqual([1, "overflow"]);
+    const listed = index(9).map((k) => ({ key: `k${String(k)}` }));
+    expect(slotsOf(live(["extra", "k8", "more"], listed))).toEqual(["overflow", 9, "overflow"]);
+    // With no mark.keys, the tenth series and past it overflow.
+    expect(
+      slotsOf(
+        live(
+          index(11).map((k) => `s${String(k)}`),
+          [],
+        ),
+      ),
+    ).toEqual([...index(9).map((k) => k + 1), "overflow", "overflow"]);
+    const groups = index(10).map((g) => ({
+      key: `G${String(g)}`,
+      children: [{ key: "a", value: 1 }],
+    }));
+    expect(slotsOf({ data: tree({ groups }), mark: { mark: "tree" } }).at(-1)).toBe("overflow");
+    const names = index(10).map((k) => `n${String(k)}`);
+    expect(
+      slotsOf({ data: categories(names, [names.map(() => 1)]), mark: { mark: "pie" } }).at(-1),
+    ).toBe("overflow");
+  });
+
+  it("keys every panel's series alike, and gives per-series panels slot 1 unless an entry names one", () => {
+    const panel = (keys: readonly string[]) =>
+      seriesFrame([0, 1], [], { series: keys.map((key) => ({ key, values: [1, 2] })) });
+    const faceted = (by: "series" | "category", frames: readonly SeriesFrame[], keys: Keys) =>
+      build({
+        mark: { mark: "line", keys },
+        facets: {
+          by,
+          panels: frames.map((data, k) => ({ key: `p${String(k)}`, name: `P${String(k)}`, data })),
+        },
+      }).facets?.panels.map((p) =>
+        p.model.primary?.kind === "line" ? p.model.primary.series.map((s) => s.slot) : [],
+      );
+    expect(faceted("category", [panel(["a", "b"]), panel(["a", "b"])], [{ key: "b" }])).toEqual([
+      [2, 1],
+      [2, 1],
+    ]);
+    // Per-category panels each holding the same one series keep its key's slot,
+    // one panel as much as two.
+    const status: Keys = [{ key: "2xx" }, { key: "5xx" }];
+    expect(faceted("category", [panel(["5xx"]), panel(["5xx"])], status)).toEqual([[2], [2]]);
+    expect(faceted("category", [panel(["5xx"])], status)).toEqual([[2]]);
+    const twelve = index(12).map((k) => `s${String(k)}`);
+    const entries = twelve.map((key) => (key === "s3" ? { key, slot: 4 } : { key }));
+    expect(
+      faceted(
+        "series",
+        twelve.map((key) => panel([key])),
+        entries,
+      ),
+    ).toEqual(twelve.map((key) => [key === "s3" ? 4 : 1]));
+    // Per-series panels each draw alone, so they may share one slot, and a
+    // refresh down to one panel neither throws nor changes its colour.
+    const brand = ["a", "b", "c"];
+    const three = brand.map((key) => ({ key, slot: 3 }));
+    expect(
+      faceted(
+        "series",
+        brand.map((key) => panel([key])),
+        three,
+      ),
+    ).toEqual([[3], [3], [3]]);
+    expect(faceted("series", [panel(["c"])], three)).toEqual([[3]]);
+    expect(faceted("series", [panel(["s0"])], entries)).toEqual([[1]]);
+    expect(
+      faceted(
+        "series",
+        [panel(["c"])],
+        brand.map((key) => ({ key })),
+      ),
+    ).toEqual([[1]]);
+  });
+
+  it("refuses panels that do not hold the form facets.by declares", () => {
+    const panel = (keys: readonly string[]) =>
+      seriesFrame([0, 1], [], { series: keys.map((key) => ({ key, values: [1, 2] })) });
+    const spec = (by: unknown, frames: readonly SeriesFrame[]) => ({
+      mark: { mark: "line" },
+      facets: {
+        by,
+        panels: frames.map((data, k) => ({ key: `p${String(k)}`, name: `P${String(k)}`, data })),
+      },
+    });
+    expect(() => build(spec("series", [panel(["a"]), panel(["a", "b"])]))).toThrow(
+      new TypeError(
+        'renderChart: facets.panels[1].data must hold one series under facets.by "series"',
+      ),
+    );
+    expect(() => build(spec("category", [panel(["a", "b"]), panel(["b", "a"])]))).toThrow(
+      new TypeError(
+        'renderChart: facets.panels[1].data must hold facets.panels[0]\'s series in its order under facets.by "category"',
+      ),
+    );
+    // A category panel's name never follows its frame, so one series is no name.
+    const unnamed = (frames: readonly SeriesFrame[]) => ({
+      mark: { mark: "line" },
+      facets: { by: "category", panels: frames.map((data, k) => ({ key: `p${String(k)}`, data })) },
+    });
+    expect(() => build(unnamed([panel(["5xx"])]))).toThrow(
+      new TypeError('renderChart: facets.panels[0].name is required under facets.by "category"'),
+    );
+    for (const by of [undefined, "panel"]) {
+      expect(() => build(spec(by, [panel(["a"])]))).toThrow(
+        new TypeError(
+          'renderChart: facets.by must be "series", a panel per series, or "category", a panel per category',
+        ),
+      );
+    }
   });
 });

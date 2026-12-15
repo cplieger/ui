@@ -1452,6 +1452,24 @@ describe("css/system.css", () => {
     expect(report).toEqual([]);
   });
 
+  it("keeps the series overflow colour, the muted ink, at 3:1 on every surface of its theme", async () => {
+    const roles = await readFile(join(ROOT, "src", "foundations", "colour", "roles.css"), "utf8");
+    expect(roles).toContain("--cp-series-overflow: var(--cp-ink-muted);");
+    expect(roles).toContain("--cp-ink-muted: var(--cp-neutral-11);");
+    const report: string[] = [];
+    for (const theme of ["light", "dark"] as const) {
+      for (const [h, c] of NEUTRALS) {
+        const muted = steps("neutral", theme, "normal", h, c, LADDER)[10] as Colour;
+        const y = luminance(linearSrgb(...muted));
+        const worst = Math.min(...surfacesOf(theme, h, c).map((s) => ratio(y, s)));
+        if (worst < 3) {
+          report.push(`${theme} neutral ${String(h)} ${String(c)} is ${worst.toFixed(2)}:1`);
+        }
+      }
+    }
+    expect(report).toEqual([]);
+  });
+
   it("keeps neighbouring series slots apart under protanopia, deuteranopia and tritanopia", () => {
     const report: string[] = [];
     for (const theme of ["light", "dark"] as const) {

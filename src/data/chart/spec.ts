@@ -58,13 +58,18 @@ interface Scale {
 }
 
 /** The page's words and colour for one of the frame's keys. An entry for a
- *  key the frame does not hold is ignored, since a live frame's keys come
- *  and go. */
+ *  key the frame does not hold draws nothing and keeps its slot, since a
+ *  live frame's keys come and go. A mark's list holds at most nine, no slot
+ *  named twice, else a `RangeError` (a dot mark's rows, a treemap's one level
+ *  and per-series facet panels excepted); a key no slot is left for draws in
+ *  `--cp-series-overflow`. */
 interface Key {
   readonly key: string;
   /** Default the key itself. */
   readonly name?: string;
-  /** Default the series rule, slot i + 1; past the ninth it is required. */
+  /** Default the lowest slot left, in the list's order, once every entry's
+   *  own is taken, whether or not the frame holds the key, so its colour
+   *  stays as the frame's series come and go. */
   readonly slot?: Slot;
 }
 
@@ -288,7 +293,8 @@ interface NoteEncoding {
 interface FacetPanel {
   /** Unique across the panels; a `FrameEvent`'s key names it. */
   readonly key: string;
-  /** Default its frame's one series' name; required with more series. */
+  /** Default its frame's one series' name under `by: "series"`; required
+   *  under `by: "category"`. */
   readonly name?: string;
   readonly data: ChartFrame;
 }
@@ -297,6 +303,12 @@ interface FacetPanel {
  *  figure's width, every panel on the chart's scales. Every panel holds one
  *  series, or the same series in the same order. */
 interface Facets {
+  /** What a panel holds: "series", one series each, which takes its entry's
+   *  slot or 1 and its own name; or "category", every panel the same series
+   *  in the same order, each key one slot across the grid. Panels that do
+   *  not hold the declared form are a `TypeError`; the form never follows
+   *  the frames, so a refresh keeps every colour. */
+  readonly by: "series" | "category";
   /** The panels' noun ("regions"); default "panels". */
   readonly unit?: Unit;
   /** Each one-series line or scatter panel draws every other panel's
