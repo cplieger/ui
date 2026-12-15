@@ -9,6 +9,7 @@
 
 import { instances, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { SLOP } from "../../core/press/slop.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 import { showPopoverAt } from "../../overlays/anchor/anchor.js";
@@ -417,11 +418,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       const b = buttons.get(p.key) ?? make(p);
       buttons.set(p.key, b);
       if (p.dir !== undefined) {
-        if (stepped(n, lim, p.dir) === n) {
-          b.setAttribute("aria-disabled", "true");
-        } else {
-          b.removeAttribute("aria-disabled");
-        }
+        setAttr(b, "aria-disabled", stepped(n, lim, p.dir) === n ? "true" : null);
       }
       return b;
     });
@@ -461,11 +458,9 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
         listen,
       );
     }
-    for (const name of ["aria-labelledby", "aria-label"]) {
-      box.removeAttribute(name);
-    }
-    const by = named(handle, "aria-labelledby") ? "aria-labelledby" : "aria-label";
-    box.setAttribute(by, handle.getAttribute(by) ?? "");
+    const by = named(handle, "aria-labelledby");
+    setAttr(box, "aria-labelledby", by ? handle.getAttribute("aria-labelledby") : null);
+    setAttr(box, "aria-label", by ? null : (handle.getAttribute("aria-label") ?? ""));
     if (!box.isConnected) {
       doc.body.append(box);
     }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { server, userEvent } from "vitest/browser";
 
 import { frame as inFrame } from "../../core/test-helpers/frame.js";
+import { attributeWrites, sameValueWrites } from "../../core/test-helpers/writes.js";
 import { enhanceSplitter, type SplitterOptions } from "./splitter.js";
 
 declare module "vitest/browser" {
@@ -1516,6 +1517,35 @@ describe("enhanceSplitter: step panel", () => {
     button("Move divider right").click();
     expect(s.moves).toEqual([600]);
     expect(s.commits).toEqual([600]);
+  });
+
+  it("rewrites no panel button's marks to the values they hold on a refresh", async () => {
+    const s = split({ start: 600 });
+    const splitter = enhanceSplitter(s.handle, s.options({ step: 16 }));
+    click(s);
+    const same = await sameValueWrites(
+      document.body,
+      () => {
+        splitter.refresh();
+        splitter.refresh();
+      },
+      ["aria-disabled", "aria-label", "data-cp-tip"],
+    );
+    expect(same).toEqual([]);
+    expect(button("Move divider right").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("rewrites none of the panel's name on its next opening", async () => {
+    const s = split();
+    s.handle.setAttribute("aria-label", "Side");
+    enhanceSplitter(s.handle, s.options());
+    click(s);
+    const writes = await attributeWrites(document.body, () => click(s), [
+      "aria-label",
+      "aria-labelledby",
+    ]);
+    expect(writes).toEqual([]);
+    expect(panelIn(document)?.getAttribute("aria-label")).toBe("Side");
   });
 
   it.each<["before" | "after", string, "primary" | "secondary"]>([
