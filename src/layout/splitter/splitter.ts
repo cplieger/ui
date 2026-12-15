@@ -264,15 +264,6 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   // Where a press released before any travel let go, for its click.
   let tap: { readonly x: number; readonly y: number } | null = null;
 
-  // A same-value write still queues a mutation record, and in Blink a tabindex
-  // one on the focused element forces any pending style update
-  // (`Element::AttributeChanged`,
-  // https://source.chromium.org/chromium/chromium/src/+/main:third_party/blink/renderer/core/dom/element.cc).
-  const put = (name: string, value: string): void => {
-    if (handle.getAttribute(name) !== value) {
-      handle.setAttribute(name, value);
-    }
-  };
   // A closable pane's range is 0 to 100, a closed pane on either side, and a
   // size past the range widens it, so aria-valuenow never falls outside the
   // range a screen reader announces.
@@ -284,11 +275,11 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     const share = (px: number): number => Math.round((px / whole) * 1000) / 10;
     const now = share(n);
     const [low, high] = collapse === undefined ? [share(lim.min), share(lim.max)] : [0, 100];
-    put("aria-valuenow", String(now));
-    put("aria-valuemin", String(Math.min(low, now)));
-    put("aria-valuemax", String(Math.max(high, now)));
+    setAttr(handle, "aria-valuenow", String(now));
+    setAttr(handle, "aria-valuemin", String(Math.min(low, now)));
+    setAttr(handle, "aria-valuemax", String(Math.max(high, now)));
     if (valueText !== undefined) {
-      put("aria-valuetext", valueText(n));
+      setAttr(handle, "aria-valuetext", valueText(n));
     }
   };
   const show = (n: number, lim: Limits): void => {
@@ -493,9 +484,9 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     showPopoverAt(box, at.x, at.y + CLEAR);
   };
 
-  put("role", "separator");
-  put("aria-orientation", orientation);
-  put("tabindex", "0");
+  setAttr(handle, "role", "separator");
+  setAttr(handle, "aria-orientation", orientation);
+  setAttr(handle, "tabindex", "0");
   write(size(), limits());
 
   const place = (d: Drag): number => {
@@ -512,11 +503,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     d.frame = 0;
     d.lim = limits();
     const n = place(d);
-    if (d.zone === null) {
-      handle.removeAttribute(COLLAPSING);
-    } else {
-      put(COLLAPSING, d.zone);
-    }
+    setAttr(handle, COLLAPSING, d.zone);
     if (n !== d.shown) {
       d.shown = n;
       show(n, d.lim);
@@ -573,7 +560,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
         return;
       }
       d.moving = true;
-      put(DRAGGING, "");
+      setAttr(handle, DRAGGING, "");
     }
     d.raw = d.start + grows * travel;
     ask(d);
@@ -734,11 +721,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     hide();
     panel?.remove();
     for (const [name, value] of served) {
-      if (value === null) {
-        handle.removeAttribute(name);
-      } else {
-        put(name, value);
-      }
+      setAttr(handle, name, value);
     }
   });
   return {
