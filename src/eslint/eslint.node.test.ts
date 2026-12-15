@@ -38,6 +38,8 @@ const one = (messageId: string) => [{ messageId }];
 
 // The element factory an app imports.
 const EL = 'import { el } from "@cplieger/reactive/dom";\n';
+// The permission ask an app imports.
+const ASK = 'import { askNotifications } from "@cplieger/ui/notifications";\n';
 
 // Patterns, type members, comments and data, which a source holds without drawing.
 const SHAPES = [
@@ -394,6 +396,54 @@ tester.run("no-custom-element", rule("no-custom-element"), {
   ],
 });
 
+tester.run("ask-on-press", rule("ask-on-press"), {
+  valid: [
+    `${ASK}askNotifications();`,
+    `${ASK}askNotifications({ signal });`,
+    `${ASK}askNotifications({ when: "now" });`,
+    `${ASK}askNotifications({ when: \`now\`, signal: controller.signal });`,
+    `${ASK}askNotifications({ "when": "now" } satisfies Options);`,
+    `${ASK}void askNotifications({ when: "now" }).then(show);`,
+    'import { askNotifications } from "./notify";\naskNotifications({ when: "next-click" });',
+    'function askNotifications(o) {}\naskNotifications({ when: "next-click" });',
+    'import { toast } from "@cplieger/ui/notifications";\ntoast({ when: "next-click" });',
+    'import * as n from "@cplieger/ui/notifications";\nn.other({ when: mode });',
+  ],
+  invalid: [
+    { code: `${ASK}askNotifications({ when: "next-click" });`, errors: one("deferred") },
+    {
+      code: 'import { askNotifications as ask } from "@cplieger/ui/notifications";\nask({ when: "next-click" });',
+      errors: one("deferred"),
+    },
+    {
+      code: `${ASK}const a = askNotifications;\na({ when: "next-click" });`,
+      errors: one("deferred"),
+    },
+    {
+      code: 'import * as n from "@cplieger/ui/notifications";\nn.askNotifications({ when: "next-click" });',
+      errors: one("deferred"),
+    },
+    {
+      code: 'import * as n from "@cplieger/ui/notifications";\nn["askNotifications"]({ when: "next-click" });',
+      errors: one("deferred"),
+    },
+    { code: `${ASK}askNotifications({ when: mode });`, errors: one("deferred") },
+    { code: `${ASK}askNotifications({ when });`, errors: one("deferred") },
+    {
+      code: `${ASK}const mode = "now";\naskNotifications({ when: mode });`,
+      errors: one("deferred"),
+    },
+    {
+      code: `${ASK}askNotifications({ when: "now", when: "next-click" });`,
+      errors: one("deferred"),
+    },
+    { code: `${ASK}askNotifications({ [key]: "now" });`, errors: one("deferred") },
+    { code: `${ASK}askNotifications(options);`, errors: one("deferred") },
+    { code: `${ASK}askNotifications({ ...o });`, errors: one("deferred") },
+    { code: `${ASK}askNotifications?.({ when: "next-click" });`, errors: one("deferred") },
+  ],
+});
+
 describe("configs.recommended", () => {
   it("turns every rule on as an error, under the plugin's name", () => {
     const rules = ui.configs.recommended.rules ?? {};
@@ -432,6 +482,8 @@ describe("configs.recommended", () => {
         'node.style.color = "red";',
         "new CSSStyleSheet();",
         'customElements.define("app-card", Card);',
+        'import { askNotifications } from "@cplieger/ui/notifications";',
+        'askNotifications({ when: "next-click" });',
       ].join("\n");
       expect(lint(src, file)).toEqual([
         ...(jsx === "" ? [] : ["@cplieger/ui/known-class"]),
@@ -440,6 +492,7 @@ describe("configs.recommended", () => {
         "@cplieger/ui/no-inline-style",
         "@cplieger/ui/no-own-sheet",
         "@cplieger/ui/no-custom-element",
+        "@cplieger/ui/ask-on-press",
       ]);
     },
   );

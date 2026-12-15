@@ -1,6 +1,7 @@
 /**
  * An ESLint plugin that reports an app's source drawing outside the design
- * language. JavaScript, since Node loads no TypeScript from node_modules.
+ * language or asking for the notification permission away from a press.
+ * JavaScript, since Node loads no TypeScript from node_modules.
  * @module
  */
 
@@ -402,50 +403,62 @@ function analysis(/** @type {SourceCode} */ source) {
     }
   };
 
-  /** Whether a callee is an element factory, imported or bound to a `const`.
+  /** The import a name binds, as its module and the name it imports. */
+  const imported = (/** @type {Node} */ id) => {
+    const d = id.type === "Identifier" ? variable(id)?.defs[0] : undefined;
+    if (d?.type !== "ImportBinding") {
+      return undefined;
+    }
+    const from = String(/** @type {{ source: { value: unknown } }} */ (d.parent).source.value);
+    const spec = d.node;
+    if (spec.type === "ImportNamespaceSpecifier") {
+      return { from, name: "*" };
+    }
+    if (spec.type === "ImportSpecifier") {
+      const i = spec.imported;
+      return { from, name: i.type === "Identifier" ? i.name : String(i.value) };
+    }
+    return { from, name: "default" };
+  };
+
+  /** Whether a callee is the export `name` of `module`: its import under any
+   *  local name, a namespace member, or a `const` bound to either.
    *  @returns {boolean} */
-  const isFactory = (/** @type {Node} */ node, /** @type {Set<Node>} */ seen = new Set()) => {
+  const importedAs = (
+    /** @type {Node} */ node,
+    /** @type {string} */ module,
+    /** @type {string} */ name,
+    /** @type {Set<Node>} */ seen = new Set(),
+  ) => {
     const n = unwrap(node);
     if (seen.has(n)) {
       return false;
     }
     seen.add(n);
-    /** The import a name binds, as its module and the name it imports. */
-    const imported = (/** @type {Node} */ id) => {
-      const d = id.type === "Identifier" ? variable(id)?.defs[0] : undefined;
-      if (d?.type !== "ImportBinding") {
-        return undefined;
-      }
-      const from = String(/** @type {{ source: { value: unknown } }} */ (d.parent).source.value);
-      const spec = d.node;
-      if (spec.type === "ImportNamespaceSpecifier") {
-        return { from, name: "*" };
-      }
-      if (spec.type === "ImportSpecifier") {
-        const i = spec.imported;
-        return { from, name: i.type === "Identifier" ? i.name : String(i.value) };
-      }
-      return { from, name: "default" };
-    };
     if (n.type === "Identifier") {
       const i = imported(n);
       if (i !== undefined) {
-        return FACTORIES.get(i.from) === i.name;
+        return i.from === module && i.name === name;
       }
       const init = constant(n);
-      return init !== undefined && isFactory(init, seen);
+      return init !== undefined && importedAs(init, module, name, seen);
     }
     if (n.type === "MemberExpression") {
       const i = imported(unwrap(/** @type {Node} */ (n.object)));
-      return i?.name === "*" && FACTORIES.get(i.from) === memberName(n);
+      return i?.name === "*" && i.from === module && memberName(n) === name;
     }
     return false;
   };
+
+  /** Whether a callee is an element factory, imported or bound to a `const`. */
+  const isFactory = (/** @type {Node} */ node) =>
+    [...FACTORIES].some(([module, name]) => importedAs(node, module, name));
 
   return {
     values,
     markup,
     isFactory,
+    importedAs,
     isGlobal,
     constant,
     pieces: (/** @type {Parts} */ parts, /** @type {Mode} */ mode, /** @type {Node} */ node) =>
@@ -1002,12 +1015,68 @@ const noCustomElement = {
   },
 };
 
+/** The page the `ask-on-press` message links. */
+const ASK_DOCS = "https://github.com/cplieger/ui/blob/dev/docs/feedback/notifications.md";
+
+/** Whether an `askNotifications` options argument leaves `when` out or sets
+ *  it to `"now"`, read from an object literal alone. */
+function asksNow(/** @type {Node | undefined} */ node) {
+  if (node === undefined) {
+    return true;
+  }
+  const n = unwrap(node);
+  return (
+    n.type === "ObjectExpression" &&
+    n.properties.every((p) => {
+      const key = keyName(/** @type {Node} */ (p));
+      return (
+        key !== undefined &&
+        (key !== "when" ||
+          (p.type === "Property" &&
+            p.kind === "init" &&
+            staticText(/** @type {Node} */ (p.value)) === "now"))
+      );
+    })
+  );
+}
+
+/** @type {Rule.RuleModule} */
+const askOnPress = {
+  meta: {
+    type: "problem",
+    docs: {
+      description: "The app asks for the notification permission only from a press",
+      url: ASK_DOCS,
+    },
+    schema: [],
+    messages: {
+      deferred: `Ask for the notification permission only from a press, on the control that turns this device's browser notifications on or on an offer beside work the person waits on: call \`askNotifications()\` first in that click handler. \`when\` must be left out or \`"now"\`. See ${ASK_DOCS}`,
+    },
+  },
+  create(context) {
+    const a = analysis(context.sourceCode);
+    return {
+      CallExpression(node) {
+        const callee = /** @type {Node} */ (node.callee);
+        const [options] = node.arguments;
+        if (
+          a.importedAs(callee, "@cplieger/ui/notifications", "askNotifications") &&
+          !asksNow(/** @type {Node | undefined} */ (options))
+        ) {
+          context.report({ node, messageId: "deferred" });
+        }
+      },
+    };
+  },
+};
+
 const rules = {
   "known-class": knownClass,
   "known-icon": knownIcon,
   "no-inline-style": noInlineStyle,
   "no-own-sheet": noOwnSheet,
   "no-custom-element": noCustomElement,
+  "ask-on-press": askOnPress,
 };
 
 /** @type {Linter.Config} */
