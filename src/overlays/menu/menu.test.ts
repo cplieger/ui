@@ -864,6 +864,59 @@ describe("enhanceContextMenu", () => {
     expect(opened).toBe(1);
   });
 
+  it("hears a click forwarded into the zone after a press outside it", () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    const outside = document.createElement("label");
+    document.body.append(outside);
+    enhanceContextMenu(z, panel, { touch: "hold", signal: life.signal });
+    const mouse = { pointerType: "mouse", pointerId: 1 } as const;
+    finger(row, "pointerdown", { ...mouse, button: 2 });
+    expect(rightClick(row)).toBe(false);
+    finger(row, "pointerup", { ...mouse, button: 2 });
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    finger(outside, "pointerdown", { ...mouse, button: 0 });
+    finger(outside, "pointerup", { ...mouse, button: 0 });
+    // A label's activation forwards its click to its control
+    // (https://html.spec.whatwg.org/multipage/forms.html#the-label-element).
+    expect(liftClick(row)).toBe(true);
+  });
+
+  it("opens on a right click whose press went down outside the zone", () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    let opened = 0;
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      signal: life.signal,
+      onOpen: () => (opened += 1),
+    });
+    const mouse = { pointerType: "mouse", pointerId: 1, button: 2 } as const;
+    finger(row, "pointerdown", mouse);
+    expect(rightClick(row)).toBe(false);
+    finger(row, "pointerup", mouse);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    finger(document.body, "pointerdown", mouse);
+    expect(rightClick(row)).toBe(false);
+    expect(opened).toBe(2);
+    expect(open(panel)).toBe(true);
+  });
+
+  it("swallows a held touch's lift click through a second finger outside the zone", async () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    enhanceContextMenu(z, panel, { touch: "hold", signal: life.signal, hold: 30 });
+    finger(row, "pointerdown");
+    await wait(60);
+    expect(open(panel)).toBe(true);
+    finger(document.body, "pointerdown", { pointerId: 3, isPrimary: false });
+    finger(row, "pointerup");
+    expect(liftClick(row)).toBe(false);
+  });
+
   it("asks decline at the hold with the touch press, then leaves that press to the platform", async () => {
     const { panel } = menu(["Pin"], "manual");
     const z = zone();

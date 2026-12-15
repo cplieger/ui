@@ -643,8 +643,8 @@ export function enhanceContextMenu(
   interface Press {
     settled: "opened" | "declined" | null;
   }
-  // The zone's latest pointer press, from its pointerdown to the next one, so
-  // a contextmenu or click that comes after its lift still finds it.
+  // The zone's latest pointer press, from its pointerdown to the next one in
+  // its document, so a contextmenu or click that comes after its lift still finds it.
   let press: Press | null = null;
   /** A touch held still, from its pointerdown until it lifts, moves off or is cancelled. */
   let held: {
@@ -724,10 +724,15 @@ export function enhanceContextMenu(
     },
     listen,
   );
-  // A second finger outside the zone makes a held one no lone press either.
+  // A press outside the zone ends its last one, unless a finger is held in
+  // it, whose lift click is still to swallow; a second finger outside makes
+  // a held one no lone press either.
   doc.addEventListener(
     "pointerdown",
     (e) => {
+      if (held === null && !e.composedPath().includes(zone)) {
+        press = null;
+      }
       if (held !== null && e.pointerType === "touch" && e.pointerId !== held.p.pointerId) {
         held.alone = false;
       }
