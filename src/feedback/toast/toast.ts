@@ -1,9 +1,9 @@
 /**
  * toast.ts — short notices stacked at the window's inline-end corner in a
  * `popover="manual"`, inside the topmost modal dialog while one is open, one
- * per subject. A passing toast leaves after its time (paused by a pointer or
- * focus on the stack); a danger toast, one with an action and a working toast
- * stay until dismissed or updated. Its words are said through `./announce`.
+ * per subject, or a browser notification for a person who is away. A passing
+ * toast leaves after its time; a danger, action or working toast stays until
+ * dismissed or updated. Its words are said through `./announce`.
  * @module
  */
 
@@ -15,6 +15,7 @@ import { sentences } from "../announce/region.js";
 import { topModal } from "../../core/top-modal/top-modal.js";
 import { h } from "../../core/tree/tree.js";
 import { glyph } from "../../foundations/icons/glyph.js";
+import { wantGrant } from "./grant.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 import { isElement, isHTML, isSVG, isTag } from "../../core/realm/realm.js";
 
@@ -123,8 +124,14 @@ function seen(key: string): boolean {
   return false;
 }
 
-/** The open toast of each subject, until it starts to leave. */
-const bySubject = new Map<string, { readonly slot: HTMLElement; readonly handle: ToastHandle }>();
+/** A raised toast: its slot while it is in the page. */
+interface Entry {
+  readonly slot?: HTMLElement;
+  readonly handle: ToastHandle;
+}
+
+/** The open toast of each subject, until it starts to leave or ends. */
+const bySubject = new Map<string, Entry>();
 
 const NOWHERE: ToastHandle = Object.freeze({
   shown: "none",
@@ -347,36 +354,293 @@ function spoken(o: ToastOptions): string {
   return o.body === undefined || o.body === "" ? o.title : sentences(o.title, o.body);
 }
 
-function inPage(o: ToastOptions): boolean {
+/** Where a raise goes before any browser try: the page, nowhere, or the
+ *  away surface its options name. */
+function wanted(o: ToastOptions): "page" | "away" | "none" {
   const surface = o.surface ?? "page";
   if (surface === "page" && o.here === undefined) {
-    return true;
+    return "page";
   }
   if (looking()) {
-    return surface !== "browser-only" && !safely(() => o.here?.() === true, never);
+    return surface === "browser-only" || safely(() => o.here?.() === true, never) ? "none" : "page";
   }
-  return surface === "page" || surface === "browser-or-page";
+  return surface === "page" ? "page" : "away";
 }
 
 /** Shows a toast where its options and the person's attention say, or
- *  updates its subject's open toast. Returns its handle. */
+ *  updates its subject's open toast on the surface it now goes to, closing
+ *  one on the other surface. Returns its handle. */
 export function toast(options: ToastOptions): ToastHandle {
-  if ((options.once !== undefined && seen(options.once)) || !inPage(options)) {
+  if (options.once !== undefined && seen(options.once)) {
     return NOWHERE;
   }
-  const open = options.subject === undefined ? undefined : bySubject.get(options.subject);
-  if (open?.slot.isConnected === true) {
-    open.handle.update(options);
-    return open.handle;
+  const where = wanted(options);
+  if (where === "none") {
+    return NOWHERE;
   }
-  const handle = raise(options);
-  if (options.subject !== undefined) {
-    bySubject.set(options.subject, { slot: handle.slot, handle: handle.handle });
+  const subject = options.subject;
+  const entry = subject === undefined ? undefined : bySubject.get(subject);
+  const open = entry?.slot?.isConnected === false ? undefined : entry?.handle;
+  let made: Entry | undefined;
+  if (where === "away") {
+    if (open?.shown === "browser") {
+      open.update(options);
+      return open;
+    }
+    made = away(options);
+    if (made === undefined && options.surface !== "browser-or-page") {
+      if (api()?.permission === "default") {
+        wantGrant();
+      }
+      return NOWHERE;
+    }
   }
-  return handle.handle;
+  if (made === undefined) {
+    if (open?.shown === "page") {
+      open.update(options);
+      return open;
+    }
+    made = raise(options);
+  }
+  open?.dismiss();
+  if (subject !== undefined) {
+    bySubject.set(subject, made);
+  }
+  return made.handle;
 }
 
-function raise(options: ToastOptions): { slot: HTMLElement; handle: ToastHandle } {
+type Ctor = new (title: string, options?: NotificationOptions) => Notification;
+
+/** The page's `Notification`, absent on iOS Safari outside a Home Screen app
+ *  and on a page that shadows it with a non-callable value. */
+function api(): (Ctor & { readonly permission?: unknown }) | undefined {
+  const value = (globalThis as { readonly Notification?: unknown }).Notification;
+  return typeof value === "function"
+    ? (value as Ctor & { readonly permission?: unknown })
+    : undefined;
+}
+
+function worker(): ServiceWorkerContainer | undefined {
+  return (navigator as { readonly serviceWorker?: ServiceWorkerContainer }).serviceWorker;
+}
+
+/** The key of the marker every toast's browser notification carries in its
+ *  `data`, read by `closeToasts` and by a worker's `toastClicked`. */
+const MARK = "cp-toast";
+let pageToken: string | undefined;
+let made = 0;
+
+function markOf(data: unknown): Readonly<Record<string, unknown>> | undefined {
+  const mark: unknown =
+    typeof data === "object" && data !== null ? (data as Record<string, unknown>)[MARK] : undefined;
+  return typeof mark === "object" && mark !== null ? (mark as Record<string, unknown>) : undefined;
+}
+
+/** The notification's options: the words go to the Notification API as data
+ *  and never enter the page, since a host may pass untrusted text. */
+function notice(
+  o: ToastOptions,
+  id: number,
+  tag: string | undefined,
+  quiet: boolean,
+): NotificationOptions {
+  pageToken ??= crypto.randomUUID();
+  return {
+    ...(o.body === undefined || o.body === "" ? {} : { body: o.body }),
+    ...(tag === undefined ? {} : { tag }),
+    ...(config.icon === undefined ? {} : { icon: config.icon }),
+    ...(quiet ? { silent: true } : {}),
+    data: { [MARK]: { page: pageToken, id, ...(tag === undefined ? {} : { subject: tag }) } },
+  };
+}
+
+/** Shows the toast as a browser notification: through the service worker's
+ *  registration when a worker controls the page, else through the
+ *  constructor. Undefined when it cannot show now. */
+function away(first: ToastOptions): Entry | undefined {
+  const N = api();
+  if (N?.permission !== "granted") {
+    return undefined;
+  }
+  const id = ++made;
+  const tag = first.subject;
+  let current = first;
+  let ended = false;
+  let fallen: ToastHandle | undefined;
+  const forget = (): void => {
+    ended = true;
+    if (tag !== undefined && bySubject.get(tag)?.handle === handle) {
+      bySubject.delete(tag);
+    }
+  };
+  const sw = worker();
+  let dismiss: () => void;
+  let update: (next: ToastOptions) => void;
+  let shown: "browser" | "none" = "browser";
+
+  if (sw?.controller != null) {
+    // getRegistration, never ready: ready never settles on a page whose
+    // worker went away.
+    let chain = sw
+      .getRegistration()
+      .then(async (r) => {
+        await r?.showNotification(first.title, notice(first, id, tag, false));
+        return r;
+      })
+      .catch(() => undefined)
+      .then((r) => {
+        if (r === undefined && !ended) {
+          fallBack();
+        }
+        return r;
+      });
+    const step = (f: (r: ServiceWorkerRegistration) => Promise<void>): void => {
+      chain = chain.then(async (r) => {
+        if (r !== undefined) {
+          await f(r).catch(() => undefined);
+        }
+        return r;
+      });
+    };
+    const closeMine = async (r: ServiceWorkerRegistration): Promise<void> => {
+      for (const n of await r.getNotifications(tag === undefined ? undefined : { tag })) {
+        const mark = markOf(n.data);
+        if (mark?.["page"] === pageToken && mark?.["id"] === id) {
+          n.close();
+        }
+      }
+    };
+    const fallBack = (): void => {
+      if (current.surface !== "browser-or-page") {
+        shown = "none";
+        forget();
+        return;
+      }
+      const page = raise(current);
+      fallen = page.handle;
+      if (tag !== undefined && bySubject.get(tag)?.handle === handle) {
+        bySubject.set(tag, { slot: page.slot, handle });
+      }
+    };
+    dismiss = () => {
+      forget();
+      step(closeMine);
+    };
+    update = (next) => {
+      current = next;
+      step(async (r) => {
+        if (tag === undefined) {
+          await closeMine(r);
+        }
+        await r.showNotification(next.title, notice(next, id, tag, true));
+      });
+    };
+  } else {
+    // Safari on iOS 16.4 to 26.5, in a Home Screen app: the constructor shows
+    // nothing and throws nothing (WebKit Notification::show, edfcd213 L247-L268).
+    // Goes, with its test, when a Home Screen app shows a constructed one.
+    if ((navigator as { readonly standalone?: unknown }).standalone === true) {
+      return undefined;
+    }
+    let posted: Notification | undefined;
+    const post = (o: ToastOptions, quiet: boolean): void => {
+      const n = new N(o.title, notice(o, id, tag, quiet));
+      n.addEventListener("click", () => {
+        if (n === posted) {
+          window.focus();
+          const go = current.open;
+          if (go !== undefined) {
+            safely(go, () => undefined);
+          }
+          dismiss();
+        }
+      });
+      n.addEventListener("close", () => {
+        if (n === posted) {
+          forget();
+        }
+      });
+      posted = n;
+    };
+    try {
+      post(first, false);
+    } catch {
+      // Chrome and Samsung Internet on Android throw a TypeError: they show a
+      // page's notification only from a service worker (MDN browser-compat-data
+      // api.Notification.Notification). Goes when that entry drops the throw.
+      return undefined;
+    }
+    dismiss = () => {
+      const n = posted;
+      posted = undefined;
+      forget();
+      n?.close();
+    };
+    update = (next) => {
+      current = next;
+      if (tag === undefined) {
+        const old = posted;
+        posted = undefined;
+        old?.close();
+      }
+      try {
+        post(next, true);
+      } catch {
+        forget();
+      }
+    };
+  }
+
+  const handle: ToastHandle = {
+    get shown() {
+      return fallen?.shown ?? shown;
+    },
+    dismiss: () => {
+      if (fallen !== undefined) {
+        fallen.dismiss();
+      } else if (!ended) {
+        dismiss();
+      }
+    },
+    update: (next) => {
+      if (fallen !== undefined) {
+        fallen.update(next);
+      } else if (!ended) {
+        update(next);
+      }
+    },
+  };
+  return { handle };
+}
+
+/** Closes the toasts whose subject matches, in the page and as browser
+ *  notifications, and the registration's other notifications whose marker
+ *  subject or, without a marker, whose tag matches, such as a service
+ *  worker's own. Resolves once those are closed. */
+export async function closeToasts(
+  subjects: string | ((subject: string) => boolean),
+): Promise<void> {
+  const match = (s: string): boolean =>
+    typeof subjects === "string" ? s === subjects : safely(() => subjects(s), never);
+  for (const [subject, open] of [...bySubject]) {
+    if (match(subject)) {
+      open.handle.dismiss();
+    }
+  }
+  const r = await Promise.resolve(worker()?.getRegistration()).catch(() => undefined);
+  for (const n of (await r?.getNotifications().catch(() => [])) ?? []) {
+    const mark = markOf(n.data);
+    const subject = mark === undefined ? n.tag : mark["subject"];
+    if (typeof subject === "string" && subject !== "" && match(subject)) {
+      n.close();
+    }
+  }
+}
+
+function raise(options: ToastOptions): {
+  readonly slot: HTMLElement;
+  readonly handle: ToastHandle;
+} {
   // A live region inserted already holding its words is missed by some
   // browser and reader pairs, so the words go to the announcer's regions,
   // which are in the page before they arrive. A toast is heard on a page
