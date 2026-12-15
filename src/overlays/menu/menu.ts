@@ -665,6 +665,7 @@ export function enhanceContextMenu(
     readonly p: ContextPress;
     readonly mine: Press;
     readonly at: number;
+    readonly roots: ShadowRoot[];
     readonly selection: readonly unknown[];
     alone: boolean;
   } | null = null;
@@ -674,11 +675,12 @@ export function enhanceContextMenu(
     held = null;
   };
   const doc = zone.ownerDocument;
-  const selection = (): unknown[] => {
-    const s = doc.getSelection();
-    return s === null ? [] : [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset];
+  /** The selection's ends, inside `roots` too: anchorNode and focusNode stop at
+   *  the document tree (https://w3c.github.io/selection-api/#dom-selection-anchornode). */
+  const selection = (roots: ShadowRoot[]): unknown[] => {
+    const r = doc.getSelection()?.getComposedRanges({ shadowRoots: roots })[0];
+    return [r?.startContainer, r?.startOffset, r?.endContainer, r?.endOffset];
   };
-  const kept = (was: readonly unknown[]): boolean => selection().every((v, i) => v === was[i]);
   /** Whether the menu opens for `p`, settling `mine`, the press it ends. */
   const decide = (p: ContextPress, mine: Press | null): boolean => {
     clearTimeout(timer);
@@ -730,7 +732,8 @@ export function enhanceContextMenu(
       }
       const { clientX: x, clientY: y, pointerId } = e;
       const p: ContextPress = { target: t, x, y, pointerType: "touch", pointerId };
-      held = { p, mine, at: e.timeStamp, selection: selection(), alone: e.isPrimary };
+      const roots = e.composedPath().filter(isShadowRoot);
+      held = { p, mine, at: e.timeStamp, roots, selection: selection(roots), alone: e.isPrimary };
       if (options.touch === "hold") {
         // A hold is a length of time, so it is the one thing here a timer measures.
         timer = setTimeout(() => {
@@ -785,7 +788,7 @@ export function enhanceContextMenu(
         h.mine.settled === null &&
         e.timeStamp - h.at > holdMs &&
         isStill(e.clientX - h.p.x, e.clientY - h.p.y) &&
-        kept(h.selection)
+        selection(h.roots).every((v, i) => v === h.selection[i])
       ) {
         const p = { ...h.p, x: e.clientX, y: e.clientY };
         if (decide(p, h.mine)) {

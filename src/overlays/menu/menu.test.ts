@@ -1299,6 +1299,42 @@ describe("enhanceContextMenu", () => {
     expect(opened).toEqual([row]);
   });
 
+  for (const where of ["in the zone", "around the zone"] as const) {
+    it(`opens nothing at the lift for a press that changed a selection in a shadow tree ${where}`, () => {
+      const { row, opened } = released();
+      const words = ["Himmel", "Heiter"].map((w) => {
+        const s = document.createElement("span");
+        s.textContent = w;
+        return s;
+      });
+      const [himmel, heiter] = words as [HTMLSpanElement, HTMLSpanElement];
+      const host = document.createElement("div");
+      if (where === "in the zone") {
+        host.attachShadow({ mode: "open" }).append(...words);
+        row.append(host);
+      } else {
+        row.append(...words);
+        document.body.append(host);
+        host.attachShadow({ mode: "open" }).append(row.parentElement as HTMLElement);
+      }
+      const selection = document.getSelection() as Selection;
+      const select = (s: HTMLSpanElement): void => {
+        const text = s.firstChild as Text;
+        selection.setBaseAndExtent(text, 0, text, text.length);
+      };
+      // WebKit names a selection in a shadow tree by its outermost host in
+      // anchorNode and focusNode, so this move leaves both unchanged there.
+      select(himmel);
+      finger(himmel, "pointerdown", { composed: true, timeStamp: 1000 });
+      select(heiter);
+      finger(himmel, "pointerup", { composed: true, timeStamp: 1031 });
+      expect(opened).toHaveLength(0);
+      finger(himmel, "pointerdown", { composed: true, timeStamp: 2000 });
+      finger(himmel, "pointerup", { composed: true, timeStamp: 2031 });
+      expect(opened).toEqual([himmel]);
+    });
+  }
+
   it(`asks decline at the lift with the touch press there, then leaves that press to the platform`, () => {
     const presses: ContextPress[] = [];
     const { panel, row, opened } = released({ decline: (p) => (presses.push(p), true) });
