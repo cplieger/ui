@@ -1952,25 +1952,16 @@ describe("a page of charts under resize", () => {
       return b;
     });
     await resize(all.at(-1) as Built, 600);
-    let left = all.length;
-    const seen = all.map(
-      () =>
-        new ResizeObserver((_, o) => {
-          o.disconnect();
-          requestAnimationFrame(() => {
-            left -= 1;
-          });
-        }),
-    );
+    const width = (b: Built) => get(b.figure, "plot")?.querySelector("svg")?.getAttribute("width");
+    const before = all.map(width);
     const passes = await layoutPasses(
       document.body,
       () => {
-        all.forEach((b, i) => {
+        for (const b of all) {
           (b.figure.parentElement as HTMLElement).style.inlineSize = "420px";
-          seen[i]?.observe(b.figure);
-        });
+        }
       },
-      () => left === 0,
+      () => all.every((b, i) => width(b) !== before[i]),
     );
     expect(Math.max(...passes)).toBe(1);
   });
