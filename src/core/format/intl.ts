@@ -353,11 +353,14 @@ function amount(at: number, now: number): Amount | undefined {
   return unit === undefined ? undefined : [unit[0], Math.round(s / unit[1])];
 }
 
-// The local midnight `k` dates after `now`'s.
+// The first instant of the date `k` dates after `now`'s. The date moves at
+// noon: on a date whose midnight was skipped, setHours(0) gives a later
+// time, which setDate would keep.
 function midnightAfter(now: number, k: number): number {
   const m = new Date(now);
-  m.setHours(0, 0, 0, 0);
+  m.setHours(12, 0, 0, 0);
   m.setDate(m.getDate() + k);
+  m.setHours(0, 0, 0, 0);
   return m.getTime();
 }
 

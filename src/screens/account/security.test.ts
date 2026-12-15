@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { AccountView, Result } from "./client.js";
-import { clockAt } from "./dom.js";
 import { _resetForTest } from "./passkey-page.js";
 import { mountAccessSettings } from "./settings.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
@@ -12,8 +11,10 @@ import {
   actions,
   answerQuestion,
   button,
+  clockFrom,
   dialogOf,
   endScreen,
+  englishAt,
   errorOf,
   field,
   mount,
@@ -29,7 +30,13 @@ import {
 
 useScreen();
 
-const SIGNED_IN = `Signed in as mika with a passkey at ${clockAt("2026-11-14T09:00:00Z")}.`;
+// The session's sign-in, at 09:00, and its step-up, at 09:40, are today's.
+beforeEach(() => {
+  clockFrom("2026-11-14T09:45:00Z");
+});
+
+const TODAY = { timeStyle: "short" } as const;
+const SIGNED_IN = `Signed in as mika with a passkey at ${englishAt("2026-11-14T09:00:00Z", TODAY)}.`;
 
 describe("mountSecurity: the screen", () => {
   it("says the sign-in time is unknown when the provider stated none", async () => {
@@ -46,7 +53,7 @@ describe("mountSecurity: the screen", () => {
     const { region } = mount(new Fake().answer("me", ok(meWith({}, { session: later }))));
     await ready(region);
     expect(region.querySelector("[data-part='session']")?.textContent).toBe(
-      `${SIGNED_IN} Last confirmed at ${clockAt("2026-11-14T09:40:00Z")}.`,
+      `${SIGNED_IN} Last confirmed at ${englishAt("2026-11-14T09:40:00Z", TODAY)}.`,
     );
   });
 
