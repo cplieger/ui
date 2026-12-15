@@ -53,6 +53,7 @@ import {
 } from "./screen.js";
 import { PLAIN, secureTransport, send, type Gate } from "./send.js";
 import { wordsOf } from "./words.js";
+import { isHTML } from "../../core/realm/realm.js";
 
 export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOptions, "search"> {
   /** The host's `@cplieger/access` client. */
@@ -222,8 +223,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
   };
   signal?.addEventListener("abort", onAbort, { once: true });
   const opener =
-    options.opener ??
-    (document.activeElement instanceof HTMLElement ? document.activeElement : undefined);
+    options.opener ?? (isHTML(document.activeElement) ? document.activeElement : undefined);
   installAnnouncer(life);
   installDialogs(life);
   installTooltips(life);

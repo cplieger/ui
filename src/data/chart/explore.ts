@@ -6,7 +6,7 @@
  */
 
 import { announce } from "../../feedback/announce/announce.js";
-import { anchorTip, installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { anchorTip, installTipsFor } from "../../overlays/tooltip/tooltip.js";
 
 import { drawSelection, writeLegend } from "./draw.js";
 import type { Layout } from "./layout.js";
@@ -25,6 +25,7 @@ import {
   type Selection,
 } from "./select.js";
 import type { Words } from "./words.js";
+import { isNode } from "../../core/realm/realm.js";
 
 /** A touch that moves this far is a drag, not a tap, in px: along x on a
  *  chart a drag explores, in any direction on one that only taps select. */
@@ -119,7 +120,7 @@ export function explore(
       return;
     }
     if (anchor === undefined) {
-      installTooltips({ signal });
+      installTipsFor(plot, { signal });
       anchor = document.createElement("span");
       anchor.dataset["part"] = "anchor";
       anchor.setAttribute("aria-hidden", "true");
@@ -316,10 +317,10 @@ export function explore(
       clear();
     }
   });
-  document.addEventListener(
+  plot.ownerDocument.addEventListener(
     "pointerup",
     (e) => {
-      if (e.pointerType !== "mouse" && !(e.target instanceof Node && plot.contains(e.target))) {
+      if (e.pointerType !== "mouse" && !(isNode(e.target) && plot.contains(e.target))) {
         clear();
       }
     },

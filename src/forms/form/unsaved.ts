@@ -33,6 +33,7 @@ import {
 } from "./pieces.js";
 import { holdsFocus, refocus } from "./refocus.js";
 import { uid } from "../../core/tree/tree.js";
+import { isElement, isTag } from "../../core/realm/realm.js";
 
 /** The guard's words. */
 export interface UnsavedWords {
@@ -197,11 +198,8 @@ const links = shared((signal) => {
         return;
       }
       const start = e.composedPath()[0];
-      const link = start instanceof Element ? start.closest("a[href], area[href]") : null;
-      if (
-        !(link instanceof HTMLAnchorElement || link instanceof HTMLAreaElement) ||
-        link === passing
-      ) {
+      const link = isElement(start) ? start.closest("a[href], area[href]") : null;
+      if (!(isTag(link, "a") || isTag(link, "area")) || link === passing) {
         return;
       }
       const to = leavingTo(link);
@@ -224,7 +222,7 @@ const links = shared((signal) => {
 });
 
 function commitControl(c: Control): void {
-  if (c instanceof HTMLSelectElement) {
+  if (isTag(c, "select")) {
     const now = [...c.options].map((o) => o.selected);
     for (const [i, o] of [...c.options].entries()) {
       o.defaultSelected = now[i] === true;
@@ -232,11 +230,11 @@ function commitControl(c: Control): void {
     for (const [i, o] of [...c.options].entries()) {
       o.selected = now[i] === true;
     }
-  } else if (c instanceof HTMLInputElement && (c.type === "checkbox" || c.type === "radio")) {
+  } else if (isTag(c, "input") && (c.type === "checkbox" || c.type === "radio")) {
     const now = c.checked;
     c.defaultChecked = now;
     c.checked = now;
-  } else if (c instanceof HTMLInputElement && c.type === "file") {
+  } else if (isTag(c, "input") && c.type === "file") {
     // Saved files are sent, so the field empties, and a file list that
     // follows its change event, such as `./file`'s, empties with it.
     if ((c.files?.length ?? 0) > 0) {
@@ -255,7 +253,7 @@ const sameList = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((v, i) => v === b[i]);
 
 const labelOf = (el: HTMLInputElement | HTMLOptionElement): string =>
-  (el instanceof HTMLOptionElement ? el.label : (el.labels?.[0]?.textContent ?? el.value)).trim();
+  (isTag(el, "option") ? el.label : (el.labels?.[0]?.textContent ?? el.value)).trim();
 
 interface Plan {
   /** The field the plan writes, where its note goes. */
@@ -426,11 +424,11 @@ function planTexts(
   }
   return fields.map((f, i) => {
     const next = at(i);
-    if (f instanceof HTMLInputElement && !holds(f, next)) {
+    if (isTag(f, "input") && !holds(f, next)) {
       throw wrong(name, `a value a ${f.type} field holds`);
     }
     const mine = f.value;
-    const was = f instanceof HTMLTextAreaElement ? textDefault(f) : resetValue(f);
+    const was = isTag(f, "textarea") ? textDefault(f) : resetValue(f);
     const kept = mine !== was;
     return {
       anchor: f,
@@ -445,7 +443,7 @@ function planTexts(
         f.value = now;
       },
       ...(kept && next !== was && next !== mine
-        ? { shown: f instanceof HTMLInputElement && f.type === "password" ? null : next }
+        ? { shown: isTag(f, "input") && f.type === "password" ? null : next }
         : {}),
     };
   });
@@ -539,8 +537,8 @@ function plansFor(form: HTMLFormElement, name: string, v: FreshValue): Plan[] {
   if (first === undefined) {
     return [];
   }
-  const inputs = controls.filter((c): c is HTMLInputElement => c instanceof HTMLInputElement);
-  if (first instanceof HTMLInputElement && inputs.length === controls.length) {
+  const inputs = controls.filter((c): c is HTMLInputElement => isTag(c, "input"));
+  if (isTag(first, "input") && inputs.length === controls.length) {
     if (inputs.every((c) => c.type === "radio")) {
       return [planRadios(name, first, inputs, v)];
     }
@@ -548,13 +546,12 @@ function plansFor(form: HTMLFormElement, name: string, v: FreshValue): Plan[] {
       return [planChecks(name, first, inputs, v)];
     }
   }
-  if (controls.length === 1 && first instanceof HTMLSelectElement) {
+  if (controls.length === 1 && isTag(first, "select")) {
     return [planSelect(name, first, v)];
   }
   const texts = controls.filter(
     (c): c is HTMLInputElement | HTMLTextAreaElement =>
-      c instanceof HTMLTextAreaElement ||
-      (c instanceof HTMLInputElement && c.type !== "checkbox" && c.type !== "radio"),
+      isTag(c, "textarea") || (isTag(c, "input") && c.type !== "checkbox" && c.type !== "radio"),
   );
   if (texts.length !== controls.length) {
     throw new TypeError(`${name} names fields of different kinds`);
@@ -678,9 +675,7 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
     }
   };
   const guarding = (): boolean =>
-    form.isConnected &&
-    (!(dialog instanceof HTMLDialogElement) || dialog.open) &&
-    changesIn(form).length > 0;
+    form.isConnected && (!isTag(dialog, "dialog") || dialog.open) && changesIn(form).length > 0;
 
   const unnote = (anchor: Element): void => {
     const n = notes.get(anchor);
@@ -724,8 +719,7 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
   const show = (): Shown => {
     const n = changesIn(form).length;
     const answer = typeof words.discard === "function" ? words.discard(n) : words.discard;
-    const opening =
-      dialog instanceof HTMLDialogElement && dialog.open ? dialogOpening(dialog) : null;
+    const opening = isTag(dialog, "dialog") && dialog.open ? dialogOpening(dialog) : null;
     const gone = new AbortController();
     const ends = [opening?.signal, signal, gone.signal].filter((s) => s !== undefined);
     const opts = {
@@ -883,7 +877,7 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
   const root = form.ownerDocument;
   const joined = (e: Event): void => {
     const t = e.target;
-    if (t instanceof Element && isControl(t) && t.form === form && !form.contains(t)) {
+    if (isElement(t) && isControl(t) && t.form === form && !form.contains(t)) {
       recount();
     }
   };
@@ -908,7 +902,7 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
       recount();
     }
   }, signal);
-  if (dialog instanceof HTMLDialogElement) {
+  if (isTag(dialog, "dialog")) {
     installDialogs(hold);
     addAsker(dialog, self, signal);
   }

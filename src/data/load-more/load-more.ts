@@ -12,6 +12,7 @@ import { rollText } from "../../core/roll/roll.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { focusOn, landing } from "../list-row/row.js";
+import { isTag, isText } from "../../core/realm/realm.js";
 
 export interface LoadMorePage {
   /** The items to add, in their order: rows and a group's heading items, or
@@ -62,7 +63,7 @@ const HEADING = "li:has(> .cp-list-heading)";
 const more = (n: number): string => (n === 1 ? "1 more row" : `${String(n)} more rows`);
 
 const isBody = (el: Element): el is HTMLTableSectionElement =>
-  el instanceof HTMLTableSectionElement && el.tagName === "TBODY";
+  isTag(el, "thead", "tbody", "tfoot") && el.tagName === "TBODY";
 
 /** The rows `el` stands for: itself when it is one, else its own rows as a
  *  list, a table or a body, or those of the table directly inside it, as a
@@ -71,7 +72,7 @@ function rowsOf(el: Element): readonly Element[] {
   if (el.matches("li, tr")) {
     return el.matches(`${MARKS}, ${HEADING}`) ? [] : [el];
   }
-  if (el instanceof HTMLTableElement) {
+  if (isTag(el, "table")) {
     return [...el.tBodies].flatMap((body) => [...body.rows]);
   }
   if (isBody(el)) {
@@ -147,12 +148,12 @@ function inTable(table: HTMLTableElement): Place {
 }
 
 function placeIn(list: Element): Place {
-  return list instanceof HTMLTableElement ? inTable(list) : inList(list);
+  return isTag(list, "table") ? inTable(list) : inList(list);
 }
 
 function placeOf(button: HTMLButtonElement): Place | null {
   const foot = button.closest(".cp-list-foot");
-  if (foot instanceof HTMLLIElement) {
+  if (isTag(foot, "li")) {
     return foot.parentElement === null ? null : inList(foot.parentElement);
   }
   const before = foot?.previousElementSibling ?? null;
@@ -162,9 +163,8 @@ function placeOf(button: HTMLButtonElement): Place | null {
   if (before.matches("ul, ol")) {
     return inList(before);
   }
-  const table =
-    before instanceof HTMLTableElement ? before : before.querySelector(":scope > table");
-  return table instanceof HTMLTableElement ? inTable(table) : null;
+  const table = isTag(before, "table") ? before : before.querySelector(":scope > table");
+  return isTag(table, "table") ? inTable(table) : null;
 }
 
 /** Gives `button` the `.cp-roll` its words roll in and the busy spinner,
@@ -175,7 +175,7 @@ function prepare(button: HTMLButtonElement): void {
     words = document.createElement("span");
     words.className = "cp-roll";
     for (const node of [...button.childNodes]) {
-      if (node instanceof Text) {
+      if (isText(node)) {
         words.append(node.data);
         node.remove();
       }
@@ -227,7 +227,8 @@ export function enhanceLoadMore(button: HTMLButtonElement, options: LoadMoreOpti
   });
 
   const waiting = (): boolean =>
-    button.contains(document.activeElement) || document.activeElement === document.body;
+    button.contains(button.ownerDocument.activeElement) ||
+    button.ownerDocument.activeElement === button.ownerDocument.body;
 
   const page = async (): Promise<boolean> => {
     let next: LoadMorePage;
@@ -272,7 +273,9 @@ export function enhanceLoadMore(button: HTMLButtonElement, options: LoadMoreOpti
             if (!ran || more || life.signal.aborted) {
               return;
             }
-            const to = button.contains(document.activeElement) ? place.lastRow() : undefined;
+            const to = button.contains(button.ownerDocument.activeElement)
+              ? place.lastRow()
+              : undefined;
             part.remove();
             if (to !== undefined) {
               focusOn(landing(to));

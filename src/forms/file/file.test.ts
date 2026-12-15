@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { showError } from "../form/form.js";
 import { enhanceFiles, uploadFile, type UploadResult } from "./file.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -524,5 +525,40 @@ describe("a file field's list, drawn by the stylesheet", () => {
     );
     expect(icons[0]).not.toBe("none");
     expect(icons[1]).toBe("none");
+  });
+});
+
+describe("the file field in a second document", () => {
+  it("keeps the zone marked while a drag moves onto a part inside it", () => {
+    const { doc, win } = frame();
+    const field = copyInto(doc, zone().field);
+    const drop = field.querySelector(".cp-drop") as HTMLElement;
+    const input = field.querySelector("input") as HTMLInputElement;
+    enhanceFiles(input, { list: field.querySelector("ul") as HTMLElement, signal: life.signal });
+    const dt = new win.DataTransfer();
+    dt.items.add(new win.File(["x"], "a.ass"));
+    drop.dispatchEvent(
+      new win.DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true }),
+    );
+    expect(drop.hasAttribute("data-cp-over")).toBe(true);
+    drop.dispatchEvent(new win.DragEvent("dragleave", { relatedTarget: input, bubbles: true }));
+    expect(drop.hasAttribute("data-cp-over")).toBe(true);
+  });
+
+  it("focuses the row once a focused Retry's upload goes through", async () => {
+    const { doc } = frame();
+    const list = copyInto(doc, uploads());
+    const { send, answer } = server();
+    const row = uploadFile(list, file("a.ass"), send, { signal: life.signal })
+      .firstElementChild as HTMLElement;
+    const state = row.querySelector(".cp-state") as HTMLElement;
+    answer({ ok: false, message: "No answer." });
+    await expect.poll(() => state.dataset["cpState"]).toBe("failed");
+    const retry = row.querySelector(":scope > button.cp-button") as HTMLButtonElement;
+    retry.focus();
+    retry.click();
+    answer({ ok: true });
+    await expect.poll(() => state.dataset["cpState"]).toBe("done");
+    expect(doc.activeElement).toBe(row);
   });
 });

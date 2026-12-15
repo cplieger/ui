@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { frame } from "../test-helpers/frame.js";
 import { enhanceRovingFocus } from "./roving-focus.js";
 
 let life = new AbortController();
@@ -11,25 +12,28 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function toolbar(words = ["Bold", "Italic", "Link"]): {
+function toolbar(
+  words = ["Bold", "Italic", "Link"],
+  doc: Document = document,
+): {
   bar: HTMLElement;
   buttons: HTMLButtonElement[];
   after: HTMLButtonElement;
 } {
-  const before = document.createElement("button");
+  const before = doc.createElement("button");
   before.textContent = "Before";
-  const bar = document.createElement("div");
+  const bar = doc.createElement("div");
   bar.setAttribute("role", "toolbar");
   const buttons = words.map((w) => {
-    const b = document.createElement("button");
+    const b = doc.createElement("button");
     b.type = "button";
     b.textContent = w;
     return b;
   });
   bar.append(...buttons);
-  const after = document.createElement("button");
+  const after = doc.createElement("button");
   after.textContent = "After";
-  document.body.append(before, bar, after);
+  doc.body.append(before, bar, after);
   before.focus();
   return { bar, buttons, after };
 }
@@ -448,5 +452,16 @@ describe("enhanceRovingFocus", () => {
     life.abort();
     expect(buttons.map((b) => b.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
     expect(later.hasAttribute("tabindex")).toBe(false);
+  });
+});
+
+describe("enhanceRovingFocus in a second document", () => {
+  it("moves by its handle from the item that has focus", () => {
+    const { doc } = frame();
+    const { bar, buttons } = toolbar(["Bold", "Italic", "Link"], doc);
+    const roving = enhanceRovingFocus(bar, { signal: life.signal });
+    buttons[1]?.focus();
+    roving.move(1);
+    expect(doc.activeElement).toBe(buttons[2]);
   });
 });

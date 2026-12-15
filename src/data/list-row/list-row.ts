@@ -10,6 +10,7 @@
 import { shared } from "../../core/lifetime/lifetime.js";
 import { bone, drawnSize, shownLines, sizedAt, stackBones } from "../../feedback/skeleton/bone.js";
 import { holdFocus, rowOf } from "./row.js";
+import { isElement, isHTML, isTag, isText } from "../../core/realm/realm.js";
 
 export interface RowActionsOptions {
   /** Ends the hold this call takes. Default: none, held for the page's life. */
@@ -114,13 +115,13 @@ const page = shared((signal) => {
     }
     const rows = new Set<Element>();
     for (const t of targets) {
-      const own = t instanceof Element ? t.closest(ROWS) : null;
+      const own = isElement(t) ? t.closest(ROWS) : null;
       if (own !== null) {
         rows.add(own);
       }
     }
     for (const n of added) {
-      if (n instanceof Element && n.isConnected && !under(n, added)) {
+      if (isElement(n) && n.isConnected && !under(n, added)) {
         if (n.matches(ROWS)) {
           rows.add(n);
         }
@@ -215,13 +216,13 @@ const SLOTS =
 const CONTROL_COLS = '[data-col="select"], [data-col="expand"], [data-col="actions"]';
 
 const shows = (n: Node): boolean =>
-  n instanceof Text ? n.data.trim() !== "" : n instanceof Element && !n.matches(SLOTS);
+  isText(n) ? n.data.trim() !== "" : isElement(n) && !n.matches(SLOTS);
 
 /** The nodes of `row`'s title when it has no stack: a table row's first
  *  cell that is not a control column, whole, or a list row's first run of
  *  text and elements that are none of its slots. */
 function titleOf(row: Element): { readonly nodes: readonly ChildNode[]; readonly block: boolean } {
-  if (row instanceof HTMLTableRowElement) {
+  if (isTag(row, "tr")) {
     const cell = row.querySelector(`:scope > :is(td, th):not(${CONTROL_COLS})`);
     return { nodes: cell === null ? [] : [...cell.childNodes], block: true };
   }
@@ -230,7 +231,7 @@ function titleOf(row: Element): { readonly nodes: readonly ChildNode[]; readonly
   if (start === -1) {
     return { nodes: [], block: false };
   }
-  const end = kids.findIndex((n, i) => i > start && n instanceof Element && n.matches(SLOTS));
+  const end = kids.findIndex((n, i) => i > start && isElement(n) && n.matches(SLOTS));
   const run = kids.slice(start, end === -1 ? undefined : end);
   return { nodes: run.slice(0, run.findLastIndex(shows) + 1), block: false };
 }
@@ -250,11 +251,9 @@ function makeStack(row: Element): Marked["made"] {
   const stack = document.createElement(block ? "div" : "span");
   stack.className = "cp-cell-stack";
   first.before(stack);
-  const shown = nodes.filter(
-    (n) => n instanceof Element || (n instanceof Text && n.data.trim() !== ""),
-  );
+  const shown = nodes.filter((n) => isElement(n) || (isText(n) && n.data.trim() !== ""));
   let title: HTMLElement | null = null;
-  if (shown.length === 1 && shown[0] instanceof Element) {
+  if (shown.length === 1 && isElement(shown[0])) {
     stack.append(...nodes);
   } else {
     title = document.createElement("span");
@@ -291,9 +290,7 @@ function written(block: Element): Marked | undefined {
     return undefined;
   }
   const line = block.matches(".cp-figure") ? block.lastElementChild : block.nextElementSibling;
-  return line instanceof HTMLElement && line.matches(".cp-kept")
-    ? { line, hid: [], made: null }
-    : undefined;
+  return isHTML(line) && line.matches(".cp-kept") ? { line, hid: [], made: null } : undefined;
 }
 
 /**
@@ -462,7 +459,7 @@ export function skeletonListRow(
       part != null && part !== body;
       part = part.nextElementSibling
     ) {
-      if (!(part instanceof HTMLElement && part.hidden)) {
+      if (!(isHTML(part) && part.hidden)) {
         const stand = standOf(part);
         const width = drawnSize(part, "width");
         if (width !== undefined) {
@@ -489,7 +486,7 @@ export function skeletonListRow(
   }
   const after = body ?? lead ?? null;
   for (let part = after?.nextElementSibling; part != null; part = part.nextElementSibling) {
-    if (part !== end && !(part instanceof HTMLElement && part.hidden)) {
+    if (part !== end && !(isHTML(part) && part.hidden)) {
       row.append(partBones(part));
     }
   }

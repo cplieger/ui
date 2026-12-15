@@ -8,6 +8,7 @@ import { syncTable } from "./view.js";
 import { DUR } from "../../foundations/motion/motion.js";
 import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import { HEAD } from "./test-helpers/markup.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 import { enhanceBatchBar, enhanceRowDetail, enhanceSort, type BatchSelection } from "./table.js";
 
 useSystemSheet();
@@ -403,8 +404,8 @@ interface Bar {
   count: HTMLElement;
 }
 
-function batch(rows = 3): Bar {
-  const box = document.createElement("div");
+function batch(rows = 3, doc: Document = document): Bar {
+  const box = doc.createElement("div");
   // Static test markup, never caller text.
   box.setHTMLUnsafe(
     '<section class="cp-batchbar" aria-label="Selected entries" hidden><span class="cp-batch-count"></span>' +
@@ -415,7 +416,7 @@ function batch(rows = 3): Bar {
       '<tr><td data-col="select"><input type="checkbox"></td></tr>'.repeat(rows) +
       "</tbody></table>",
   );
-  document.body.append(box);
+  doc.body.append(box);
   const all = box.querySelector("#all") as HTMLInputElement;
   const boxes = [...box.querySelectorAll<HTMLInputElement>("tbody input")];
   enhanceSelectAll(all, () => boxes, { signal: life.signal });
@@ -1078,5 +1079,34 @@ describe("a worded row action in a narrow table", () => {
     expect(getComputedStyle(roll).display).not.toBe("none");
     roll.before(icon);
     expect(getComputedStyle(roll).display).toBe("none");
+  });
+});
+
+describe("the table's enhancements in a second document", () => {
+  it("sorts by a header's button", () => {
+    const { doc } = frame();
+    const table = copyInto(doc, sortable());
+    enhanceSort(table, { signal: life.signal });
+    table.querySelectorAll<HTMLButtonElement>(".cp-sort")[1]?.click();
+    expect(ids(table)).toEqual(["c", "a", "a-why", "b"]);
+    expect(sorts(table)).toEqual([null, "ascending", null]);
+  });
+
+  it("opens a detail row from its button", () => {
+    const { doc } = frame();
+    const table = copyInto(doc, detailed());
+    enhanceRowDetail(table, { signal: life.signal });
+    opener(table, 0).click();
+    expect(opener(table, 0).getAttribute("aria-expanded")).toBe("true");
+    expect(row(table, "why-a").hidden).toBe(false);
+  });
+
+  it("shows the bar once a row is selected", () => {
+    const { doc } = frame();
+    const b = batch(3, doc);
+    enhanceBatchBar(b.bar, { boxes: () => b.boxes, all: b.all, signal: life.signal });
+    b.boxes[0]?.click();
+    expect(b.bar.hidden).toBe(false);
+    expect(b.count.textContent).toBe("1 selected");
   });
 });

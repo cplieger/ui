@@ -19,6 +19,7 @@ import { screenPart } from "./part.js";
 import { nameRefused } from "./rename.js";
 import { cycle, question, read, retryButton, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
+import { isTag } from "../../core/realm/realm.js";
 
 export interface SessionsSection {
   /** Reads the sessions again and redraws them. */
@@ -286,7 +287,7 @@ const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "shor
  *  when HTML has no spelling for it. */
 function ago(iso: string, life: Ctx<SecurityClient>["life"]): Node {
   const t = time(iso, WHEN);
-  if (t instanceof HTMLTimeElement) {
+  if (isTag(t, "time")) {
     enhanceRelativeTime(t, life);
   }
   return t;

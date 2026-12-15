@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { dateWords } from "../../core/format/intl.js";
 import { markReplaced } from "./thread.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 interface Comment {
   readonly at: string;
@@ -130,5 +131,19 @@ describe("markReplaced", () => {
     expect(() => {
       markReplaced(message([]), Date.parse(replacedAt));
     }).toThrow(TypeError);
+  });
+});
+
+describe("markReplaced in a second document", () => {
+  it("takes its own page's language for a row with none around it", () => {
+    const { doc } = frame();
+    doc.documentElement.lang = "de";
+    const li = copyInto(doc, message());
+    li.remove();
+    const at = Date.parse(replacedAt);
+    markReplaced(li, at);
+    expect((marks(li)[0] as HTMLTimeElement).dataset["cpTip"]).toBe(
+      dateWords(at, "datetime", "de"),
+    );
   });
 });

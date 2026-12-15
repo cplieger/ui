@@ -13,6 +13,7 @@ import { announce } from "../../feedback/announce/announce.js";
 import { focusOn, landing } from "../list-row/row.js";
 import { coveredEnd, endUnseen, scrollerOf, seenOf, viewOf } from "../../core/scroller/scroller.js";
 import { uid } from "../../core/tree/tree.js";
+import { isHTML, isTag, windowOf } from "../../core/realm/realm.js";
 
 export interface HeldListWords {
   /** The offer's count of `n` rows. Default "1 newer row", "3 newer
@@ -85,8 +86,8 @@ const inPageOrder = (a: Node, b: Node): number =>
 const marginEnd = (el: Element): number =>
   Number.parseFloat(getComputedStyle(el).scrollMarginBlockEnd) || 0;
 
-const remPx = (): number =>
-  Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+const remPx = (el: Element): number =>
+  Number.parseFloat(getComputedStyle(el.ownerDocument.documentElement).fontSize) || 16;
 
 /** A row Show may focus: never a group heading item, a since line, the
  *  foot or a leaving row. */
@@ -110,7 +111,7 @@ export function enhanceHeldList(
   const atEnd = options.edge === "end";
   const insert = (options.arrive ?? (atEnd ? "insert" : "hold")) === "insert";
   const count = options.words?.count ?? defaultCount;
-  const region = list instanceof HTMLTableSectionElement ? (list.closest("table") ?? list) : list;
+  const region = isTag(list, "thead", "tbody", "tfoot") ? (list.closest("table") ?? list) : list;
   // The line sits right above the table's frame: its panel when the table
   // opens it, else the table, below a heading or toolbar the panel holds.
   const panel = region === list ? null : region.parentElement;
@@ -163,14 +164,14 @@ export function enhanceHeldList(
   };
 
   const focus = (el: Element, preventScroll = false): void => {
-    if (focusOn(el, { preventScroll }) && el instanceof HTMLElement) {
+    if (focusOn(el, { preventScroll }) && isHTML(el)) {
       given.add(el);
       el.addEventListener("blur", () => given.delete(el), { once: true });
     }
   };
 
   const inList = (): boolean => {
-    const active = document.activeElement;
+    const active = list.ownerDocument.activeElement;
     if ((active !== null && region.contains(active)) || region.matches(":hover")) {
       return true;
     }
@@ -207,7 +208,7 @@ export function enhanceHeldList(
   };
 
   const atEdge = (): boolean => {
-    if (away() <= EDGE_REM * remPx()) {
+    if (away() <= EDGE_REM * remPx(list)) {
       return true;
     }
     const last = [...list.children].findLast(isRow);
@@ -236,7 +237,7 @@ export function enhanceHeldList(
     }
     const box = row.getBoundingClientRect();
     // An entering row is drawn up to its 0.25rem settle above its place.
-    const slack = 0.25 * remPx() + 1;
+    const slack = 0.25 * remPx(list) + 1;
     return (
       (box.top >= top - slack && box.bottom <= bottom + slack) ||
       (box.top <= top + slack && box.bottom >= bottom - slack)
@@ -330,7 +331,7 @@ export function enhanceHeldList(
     counted.clear();
     said = undefined;
     clearTimeout(timer);
-    const had = line.contains(document.activeElement);
+    const had = line.contains(list.ownerDocument.activeElement);
     line.remove();
     return had;
   };
@@ -431,7 +432,7 @@ export function enhanceHeldList(
 
   /** Hold mode's Show: puts in what is held, and focuses its first row. */
   const putIn = (move: boolean): void => {
-    const had = line.contains(document.activeElement);
+    const had = line.contains(list.ownerDocument.activeElement);
     const applies = queue.splice(0);
     // One change that names no rows makes the new children the rows placed.
     const placed = run((go) => {
@@ -490,9 +491,12 @@ export function enhanceHeldList(
       going &&= !atEdge();
       recount();
     };
-    document.addEventListener("scroll", scrolled, { ...until(signal, true), passive: true });
-    window.visualViewport?.addEventListener("resize", recount, listen);
-    addEventListener(
+    list.ownerDocument.addEventListener("scroll", scrolled, {
+      ...until(signal, true),
+      passive: true,
+    });
+    windowOf(list).visualViewport?.addEventListener("resize", recount, listen);
+    windowOf(list).addEventListener(
       "resize",
       () => {
         if (line.isConnected && atEnd) {
@@ -504,7 +508,7 @@ export function enhanceHeldList(
     );
     // The reader taking the scroll over ends Show's scroll to the end.
     for (const type of ["wheel", "touchstart", "pointerdown", "keydown"] as const) {
-      document.addEventListener(
+      list.ownerDocument.addEventListener(
         type,
         () => {
           going = false;
@@ -556,7 +560,7 @@ export function enhanceHeldList(
     }
     if (counted.size > 0) {
       offerIt();
-    } else if (waiting() === 0 && !line.contains(document.activeElement)) {
+    } else if (waiting() === 0 && !line.contains(list.ownerDocument.activeElement)) {
       drop();
     }
   };

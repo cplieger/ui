@@ -113,7 +113,7 @@ function followButton(
             if (!ran || !on || life.aborted) {
               return;
             }
-            const focused = button.contains(document.activeElement);
+            const focused = button.contains(button.ownerDocument.activeElement);
             const word = followingWord(w);
             button.replaceWith(word);
             if (focused) {

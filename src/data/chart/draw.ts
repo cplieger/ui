@@ -114,7 +114,7 @@ export function readMetrics(plot: HTMLElement, locale: string | undefined): Metr
     labelGroup: px(style, "--cp-chart-label-gutter", 0),
     height: px(style, "--cp-chart-height", 240),
     hit: px(style, "--cp-hit-min", 24),
-    rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16,
+    rem: Number.parseFloat(getComputedStyle(plot.ownerDocument.documentElement).fontSize) || 16,
   };
   const measure = fontMeasure(plot, locale);
   const mono = fontMeasure(probe, locale);

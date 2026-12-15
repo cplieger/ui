@@ -21,6 +21,7 @@ import {
   settle,
   writeField,
 } from "../rows/rows.js";
+import { isElement, isTag } from "../../core/realm/realm.js";
 
 /** The words the rules write and say. `when` is a rule's `data-when`, such
  *  as "when the audio is Japanese", and `name` a target's chosen text. */
@@ -88,10 +89,10 @@ function button(part: string): HTMLButtonElement {
  *  value or its words. */
 function nameOf(target: Element): string {
   const control = target.querySelector("select, input, [role='combobox']");
-  if (control instanceof HTMLSelectElement) {
+  if (isTag(control, "select")) {
     return control.selectedOptions[0]?.text ?? control.value;
   }
-  if (control instanceof HTMLInputElement) {
+  if (isTag(control, "input")) {
     return control.value;
   }
   return (control?.textContent ?? target.textContent).trim();
@@ -234,7 +235,7 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
    *  fixed rule is never dropped, and a rule nothing can make again is
    *  left out. */
   const put = (held: readonly Held[]): void => {
-    const focused = document.activeElement;
+    const focused = rules.ownerDocument.activeElement;
     settle(list);
     const fixed = rulesOf().filter((r) => r.hasAttribute("data-fixed"));
     for (const r of rulesOf()) {
@@ -284,7 +285,7 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
   rules.addEventListener(
     "click",
     (e) => {
-      const t = e.target instanceof Element ? e.target : null;
+      const t = isElement(e.target) ? e.target : null;
       const b = t?.closest<HTMLButtonElement>("button");
       if (b === null || b === undefined || !rules.contains(b)) {
         return;
@@ -338,7 +339,7 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
   rules.addEventListener(
     "change",
     (e) => {
-      const row = e.target instanceof Element ? e.target.closest<HTMLElement>("ol > li") : null;
+      const row = isElement(e.target) ? e.target.closest<HTMLElement>("ol > li") : null;
       if (row !== null) {
         sync(row);
       }

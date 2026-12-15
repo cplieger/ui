@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { enhanceShareBar } from "./share-bar.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -394,5 +395,29 @@ describe("enhanceShareBar", () => {
     gone.abort();
     enhanceShareBar(box, { signal: gone.signal });
     expect(box.querySelector(".cp-share-bar")).toBeNull();
+  });
+});
+
+describe("enhanceShareBar in a second document", () => {
+  it("draws one segment per part above zero", () => {
+    const { doc } = frame();
+    const made = share();
+    const wrap = copyInto(doc, made.box.parentElement as HTMLElement);
+    const box = wrap.querySelector(".cp-share") as HTMLElement;
+    enhanceShareBar(box, { signal: life.signal });
+    expect(segments(box).map((s) => s.style.flexGrow)).toEqual(["402", "58", "9"]);
+  });
+  it("shows a focused chip's tip in the frame's own tip", () => {
+    const { doc } = frame();
+    const made = share();
+    const wrap = copyInto(doc, made.box.parentElement as HTMLElement);
+    const box = wrap.querySelector(".cp-share") as HTMLElement;
+    enhanceShareBar(box, { signal: life.signal });
+    const best = chips(box)[0] as HTMLElement;
+    best.focus({ focusVisible: true });
+    const tip = doc.querySelector(".cp-tooltip");
+    expect(tip?.matches(":popover-open")).toBe(true);
+    expect(tip?.textContent).toBe(best.dataset["cpTip"]);
+    expect(document.querySelector(".cp-tooltip")).toBeNull();
   });
 });

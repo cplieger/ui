@@ -5,6 +5,7 @@ import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { reported } from "../../feedback/test-helpers/reported.js";
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { enhanceRootRow, eventRow, rootView, type RootViewOptions } from "./thread.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 interface Wire {
   readonly at: string;
@@ -283,5 +284,26 @@ describe("rootView", () => {
       expect(() => rootView(el, options)).toThrow(TypeError);
     }
     expect(el.textContent).toBe("kept");
+  });
+});
+
+describe("rootView in a second document", () => {
+  it("puts the root's row on top, the composer under it, then the comments", () => {
+    const { doc } = frame();
+    const page = pages.post;
+    const root = doc.importNode(message(rootOf(page)), true);
+    const composer = doc.createElement("form");
+    composer.className = "cp-form";
+    const el = doc.createElement("section");
+    doc.body.append(el);
+    const v = rootView(el, {
+      name: "post",
+      root,
+      composer,
+      comments: page.items.map((m) => doc.importNode(item(m), true)),
+      signal: life.signal,
+    });
+    expect([...el.children]).toEqual([root.parentElement, composer, v.list]);
+    expect(refs(v.list)).toEqual(page.items.map((i) => i.ref.id));
   });
 });

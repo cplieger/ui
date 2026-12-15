@@ -6,15 +6,15 @@
  * @module
  */
 
+import { isCSSAnimation } from "../../core/realm/realm.js";
+
 const FLASH = "data-cp-flash";
 
 /** The flash's own animations, while one runs. */
 function flashing(chip: HTMLElement): CSSAnimation[] {
   return chip
     .getAnimations()
-    .filter(
-      (a): a is CSSAnimation => a instanceof CSSAnimation && a.animationName.startsWith("cp-chip-"),
-    );
+    .filter((a): a is CSSAnimation => isCSSAnimation(a) && a.animationName.startsWith("cp-chip-"));
 }
 
 /**

@@ -10,6 +10,7 @@
 import { enhanceCombobox } from "../../forms/combobox/combobox.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { closeDialog } from "../dialog/dialog.js";
+import { isHTML } from "../../core/realm/realm.js";
 
 export interface PaletteOptions {
   /** An action was chosen, by Enter or a press. The palette is closing and
@@ -28,7 +29,7 @@ export interface Palette {
 function words(option: HTMLElement): string {
   let text = "";
   for (const n of option.childNodes) {
-    if (!(n instanceof HTMLElement && n.localName === "kbd")) {
+    if (!(isHTML(n) && n.localName === "kbd")) {
       text += ` ${n.textContent ?? ""}`;
     }
   }

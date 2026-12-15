@@ -7,6 +7,7 @@
  */
 
 import { until } from "../../core/lifetime/lifetime.js";
+import { isElement } from "../../core/realm/realm.js";
 
 export interface ChoiceFieldOptions {
   /** Removes the listeners, and the state written on the fields. */
@@ -47,7 +48,7 @@ export function enhanceChoiceFields(
   group.addEventListener(
     "focusin",
     (e) => {
-      const f = e.target instanceof Element ? e.target.closest(FIELD) : null;
+      const f = isElement(e.target) ? e.target.closest(FIELD) : null;
       const radio = f === null ? null : radioOf(f);
       if (radio !== null && !radio.checked) {
         radio.checked = true;

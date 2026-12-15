@@ -123,19 +123,22 @@ export const forgetMeasures = (): void => {
   fonts.clear();
 };
 
-const settling = new Set<() => void>();
+const settling = new WeakMap<Document, Set<() => void>>();
 
-/** Runs `run` once the page's fonts settle, in the settle's first
+/** Runs `run` once `doc`'s fonts settle, in the settle's first
  *  continuation, after every cached measure is forgotten once for all the
- *  runs that settle holds: a caller that awaits `document.fonts.ready`
+ *  runs that settle holds: a caller that awaits `doc.fonts.ready`
  *  after registering sees the run done. A run already waiting is not added
  *  again. A run that throws is reported and the later runs still go. */
-export function afterFontsSettle(run: () => void): void {
-  if (settling.size === 0) {
-    void document.fonts.ready.then(() => {
+export function afterFontsSettle(doc: Document, run: () => void): void {
+  let waiting = settling.get(doc);
+  if (waiting === undefined) {
+    const runs = new Set<() => void>();
+    waiting = runs;
+    settling.set(doc, runs);
+    void doc.fonts.ready.then(() => {
       forgetMeasures();
-      const runs = [...settling];
-      settling.clear();
+      settling.delete(doc);
       for (const r of runs) {
         try {
           r();
@@ -145,5 +148,5 @@ export function afterFontsSettle(run: () => void): void {
       }
     });
   }
-  settling.add(run);
+  waiting.add(run);
 }

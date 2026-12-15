@@ -10,6 +10,7 @@
 import { announce } from "../../feedback/announce/announce.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { chipsOf, dressRemove, removeChip, removesChip } from "../../forms/tokens/chip.js";
+import { isElement } from "../../core/realm/realm.js";
 
 /** The words the row writes, each given the filter's words. */
 export interface ActiveFiltersWords {
@@ -93,8 +94,7 @@ export function enhanceActiveFilters(
 
   /** The chip in force whose Remove `target` is in, if any. */
   const chipOf = (target: EventTarget | null): HTMLElement | undefined => {
-    const chip =
-      target instanceof Element ? target.closest(".cp-token > button")?.parentElement : null;
+    const chip = isElement(target) ? target.closest(".cp-token > button")?.parentElement : null;
     return chips().find((c) => c === chip);
   };
   const end = (chip: HTMLElement): void => {
@@ -121,7 +121,7 @@ export function enhanceActiveFilters(
   row.addEventListener(
     "click",
     (e) => {
-      const t = e.target instanceof Element ? e.target : null;
+      const t = isElement(e.target) ? e.target : null;
       const chip = chipOf(t);
       if (chip !== undefined) {
         end(chip);

@@ -17,6 +17,7 @@ import { showPopoverAt } from "../anchor/anchor.js";
 import { holdPopup } from "../popup/popup.js";
 import { shared, until } from "../../core/lifetime/lifetime.js";
 import { ensureId } from "../../core/tree/tree.js";
+import { isElement, isNode, isShadowRoot, isTag } from "../../core/realm/realm.js";
 
 export interface MenuOptions {
   /** The person chose an item: a `menuitem` after the menu closed, a
@@ -91,7 +92,7 @@ function menuOf(caret: Element): HTMLElement | null {
 
 /** A menu item standing for `source`, a button, a link or a menu item. */
 function copyOf(source: HTMLElement, caret: Copy["caret"]): HTMLElement {
-  const link = source instanceof HTMLAnchorElement && source.hasAttribute("href");
+  const link = isTag(source, "a") && source.hasAttribute("href");
   const item = source.ownerDocument.createElement(link ? "a" : "button");
   item.className = "cp-list-row";
   item.setAttribute("role", "menuitem");
@@ -164,20 +165,20 @@ function drawCopy(menu: HTMLElement, opener: Element): void {
   drawn.set(menu, nodes);
 }
 
-/** One enhancement of a menu: how it closes, who hears a choice, and what
- *  it gives up when another enhancement opens the menu. */
+/** One enhancement of a menu: who hears a choice, and what it gives up
+ *  when another enhancement or a script opens the menu. */
 interface Owner {
-  readonly close: () => void;
   readonly onSelect: ((item: HTMLElement) => void) | undefined;
   /** Whether a press on `node` belongs to this opening, as its opener does. */
   readonly holds: (node: Node) => boolean;
+  /** Whether the opening `e` announces is this enhancement's own. */
+  readonly opens: (e: ToggleEvent) => boolean;
   readonly release: () => void;
 }
 
 // A row menu that a ⋯ button and a right click both open is enhanced twice
 // but has one set of item listeners, so a key moves once and a check
-// toggles once; the enhancement that opened it last closes it and hears
-// the choice.
+// toggles once; the enhancement that opened it last hears the choice.
 const owners = new WeakMap<HTMLElement, Owner>();
 const wirings = new WeakMap<HTMLElement, ReturnType<typeof shared>>();
 
@@ -193,14 +194,6 @@ function own(menu: HTMLElement, owner: Owner): void {
 function listenItems(menu: HTMLElement, signal: AbortSignal): void {
   const listen = { signal };
   const capture = { capture: true, signal };
-  const close = (): void => {
-    const o = owners.get(menu);
-    if (o === undefined) {
-      hide(menu);
-    } else {
-      o.close();
-    }
-  };
   let typed = "";
   let typedAt = -Infinity;
 
@@ -222,10 +215,10 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
       } else if (e.key === "End") {
         go(-1);
       } else if (e.key === "Tab") {
-        close();
+        hide(menu);
         return;
       } else if (e.key === "Escape" && menu.popover === "auto") {
-        close();
+        hide(menu);
       } else if (e.key.length === 1 && /\S/.test(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey) {
         const k = e.key.toLowerCase();
         typed = e.timeStamp - typedAt < TYPEAHEAD_MS ? typed + k : k;
@@ -251,7 +244,7 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
     "click",
     (e) => {
       const t = e.target;
-      const item = t instanceof Element ? t.closest<HTMLElement>(ITEM) : null;
+      const item = isElement(t) ? t.closest<HTMLElement>(ITEM) : null;
       if (item === null || !menu.contains(item)) {
         return;
       }
@@ -260,18 +253,6 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
         return;
       }
       const onSelect = owners.get(menu)?.onSelect;
-      const copy = copies.get(item);
-      if (copy !== undefined) {
-        close();
-        if (!(item instanceof HTMLAnchorElement)) {
-          if (copy.caret !== null) {
-            enhanced.get(copy.caret.menu)?.take(copy.caret.button);
-          }
-          copy.source.click();
-        }
-        onSelect?.(item);
-        return;
-      }
       const role = item.getAttribute("role");
       if (role === "menuitemcheckbox") {
         item.setAttribute("aria-checked", String(item.getAttribute("aria-checked") !== "true"));
@@ -286,47 +267,65 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
         onSelect?.(item);
         return;
       }
-      close();
+      // A click gives a button no focus in Safari, so the chosen item takes
+      // it for the close to give back (https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus).
+      item.focus({ preventScroll: true });
+      hide(menu);
+      const copy = copies.get(item);
+      if (copy !== undefined && !isTag(item, "a")) {
+        if (copy.caret !== null) {
+          enhanced.get(copy.caret.menu)?.take(copy.caret.button);
+        }
+        copy.source.click();
+      }
       onSelect?.(item);
     },
     listen,
   );
 
-  // An auto popover closes itself on Escape and on a press outside; a
-  // manual one, as a context menu must be, gets both here. Armed now, never
-  // on a timer: a busy page starves timers, and a menu whose dismissal waits
-  // behind them ignores Escape.
+  menu.addEventListener(
+    "beforetoggle",
+    (e) => {
+      const o = owners.get(menu);
+      if (e.newState === "open" && o?.opens(e) === false) {
+        o.release();
+      }
+    },
+    listen,
+  );
   menu.addEventListener(
     "toggle",
     (e) => {
       if (e.newState === "closed" && !menu.matches(":popover-open")) {
         clearCopy(menu);
+      } else if (e.newState === "open" && !menu.matches(":focus-within")) {
+        itemsOf(menu)[0]?.focus();
       }
     },
     listen,
   );
+  // An auto popover closes itself on Escape and on a press outside; a
+  // manual one, as a context menu must be, gets both here. Armed now, never
+  // on a timer: a busy page starves timers, and a menu whose dismissal waits
+  // behind them ignores Escape.
   const manualOpen = (): boolean => menu.popover === "manual" && menu.matches(":popover-open");
-  document.addEventListener(
+  const doc = menu.ownerDocument;
+  doc.addEventListener(
     "pointerdown",
     (e) => {
       const t = e.composedPath()[0];
-      if (
-        manualOpen() &&
-        t instanceof Node &&
-        !menu.contains(t) &&
-        owners.get(menu)?.holds(t) !== true
-      ) {
-        close();
+      if (manualOpen() && isNode(t) && !menu.contains(t) && owners.get(menu)?.holds(t) !== true) {
+        hide(menu);
       }
     },
     capture,
   );
-  document.addEventListener(
+  doc.addEventListener(
     "keydown",
     (e) => {
       if (e.key === "Escape" && manualOpen()) {
         e.preventDefault();
-        close();
+        hide(menu);
       }
     },
     capture,
@@ -378,10 +377,10 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
   holdPopup(menu, signal);
   // A menu built before it joins the document listens on its document.
   const tree = menu.getRootNode();
-  const root = tree instanceof ShadowRoot ? tree : menu.ownerDocument;
+  const root = isShadowRoot(tree) ? tree : menu.ownerDocument;
   const OPENER = `[popovertarget="${CSS.escape(id)}"], [commandfor="${CSS.escape(id)}"]`;
   const openerOf = (t: EventTarget | null): HTMLElement | null => {
-    const b = t instanceof Element ? t.closest<HTMLElement>(OPENER) : null;
+    const b = isElement(t) ? t.closest<HTMLElement>(OPENER) : null;
     return b === null || menu.contains(b) ? null : b;
   };
   const mark = (b: Element): void => {
@@ -397,18 +396,17 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
   let opener: HTMLElement | null = null;
   let focusLast = false;
   const me: Owner = {
-    close: () => {
-      hide(menu);
-    },
     onSelect:
       onSelect === undefined
         ? undefined
         : (item) => {
             onSelect(item, opener);
           },
-    holds: (node) => node instanceof Element && openerOf(node) !== null,
+    holds: (node) => isElement(node) && openerOf(node) !== null,
+    opens: (e) => opener !== null && e.source === opener,
     release: () => {
       opener?.setAttribute("aria-expanded", "false");
+      opener = null;
     },
   };
   // The opener pressed last owns the menu: only it reads as expanded, and
@@ -469,14 +467,25 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
     },
     capture,
   );
+  // A script opening has no press to take its opener on: its source names it.
+  menu.addEventListener(
+    "beforetoggle",
+    (e) => {
+      const b = e.newState === "open" ? openerOf(e.source) : null;
+      if (b !== null && b !== opener) {
+        take(b);
+      }
+    },
+    listen,
+  );
   menu.addEventListener(
     "toggle",
     (e) => {
       if (owners.get(menu) === me) {
         const open = e.newState === "open";
         opener?.setAttribute("aria-expanded", String(open));
-        if (open) {
-          (focusLast ? itemsOf(menu).at(-1) : itemsOf(menu)[0])?.focus();
+        if (open && focusLast) {
+          itemsOf(menu).at(-1)?.focus();
         }
       }
       focusLast = false;
@@ -527,21 +536,9 @@ export function enhanceContextMenu(
   const holdMs = options.hold ?? 500;
   const listen = until(signal);
   const capture = until(signal, true);
-  let opener: Element | null = null;
   let pressed: Element | null = null;
-  const close = (): void => {
-    hide(menu);
-    if (
-      opener instanceof HTMLElement &&
-      opener.isConnected &&
-      (menu.contains(document.activeElement) || document.activeElement === document.body)
-    ) {
-      opener.focus();
-    }
-    opener = null;
-  };
+  let opening = false;
   const me: Owner = {
-    close,
     onSelect:
       onSelect === undefined
         ? undefined
@@ -549,17 +546,23 @@ export function enhanceContextMenu(
             onSelect(item, pressed);
           },
     holds: () => false,
+    opens: () => opening,
     release: () => {
-      opener = null;
+      pressed = null;
     },
   };
   const open = (x: number, y: number, at: Element): void => {
     onOpen?.(at);
     drawCopy(menu, at);
     pressed = at;
-    opener = document.activeElement;
     own(menu, me);
-    showPopoverAt(menu, x, y);
+    // beforetoggle fires inside showPopover, so the flag spans it exactly.
+    opening = true;
+    try {
+      showPopoverAt(menu, x, y);
+    } finally {
+      opening = false;
+    }
     menu.querySelector<HTMLElement>(ITEM)?.focus();
   };
 
@@ -574,7 +577,7 @@ export function enhanceContextMenu(
     "contextmenu",
     (e) => {
       e.preventDefault();
-      if (!held && e.target instanceof Element) {
+      if (!held && isElement(e.target)) {
         open(e.clientX, e.clientY, e.target);
       }
     },
@@ -585,7 +588,7 @@ export function enhanceContextMenu(
     (e) => {
       if (
         e.pointerType === "mouse" ||
-        !(e.target instanceof Element) ||
+        !isElement(e.target) ||
         e.target.closest("button, a, input, select, textarea") !== null
       ) {
         return;

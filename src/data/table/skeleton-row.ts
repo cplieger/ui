@@ -5,6 +5,7 @@
  */
 
 import { bone, boxOf, drawnSize, sizedAt, stackBones } from "../../feedback/skeleton/bone.js";
+import { isTag } from "../../core/realm/realm.js";
 
 type Shape =
   | { readonly kind: "bar" }
@@ -140,7 +141,7 @@ interface Placed extends Spot {
  *  `loaded`: a cell's column turns only on the rows above it. */
 function startsOf(loaded: HTMLTableRowElement): ReadonlyMap<HTMLTableCellElement, number> {
   const section = loaded.parentElement;
-  const rows = section instanceof HTMLTableSectionElement ? [...section.rows] : [loaded];
+  const rows = isTag(section, "thead", "tbody", "tfoot") ? [...section.rows] : [loaded];
   return layOut(rows.slice(0, rows.indexOf(loaded) + 1)).start;
 }
 
@@ -248,7 +249,7 @@ export function skeletonRows(
   return rows.map((row) => {
     const section = row.parentElement;
     let start: ReadonlyMap<HTMLTableCellElement, number> | undefined;
-    if (section instanceof HTMLTableSectionElement) {
+    if (isTag(section, "thead", "tbody", "tfoot")) {
       start = sections.get(section);
       if (start === undefined) {
         start = layOut([...section.rows]).start;

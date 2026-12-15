@@ -9,6 +9,7 @@
 
 import { until } from "../../core/lifetime/lifetime.js";
 import { ensureId } from "../../core/tree/tree.js";
+import { isTag } from "../../core/realm/realm.js";
 
 export interface TextareaOptions {
   /** The most the area takes, as `measure` counts, before it reads as
@@ -133,8 +134,8 @@ export function enhanceTextarea(area: HTMLTextAreaElement, options: TextareaOpti
         // The default button, as implicit submission picks it.
         const button = [...form.elements].find(
           (el): el is HTMLButtonElement | HTMLInputElement =>
-            (el instanceof HTMLButtonElement && el.type === "submit") ||
-            (el instanceof HTMLInputElement && (el.type === "submit" || el.type === "image")),
+            (isTag(el, "button") && el.type === "submit") ||
+            (isTag(el, "input") && (el.type === "submit" || el.type === "image")),
         );
         if (button?.disabled === true) {
           return;

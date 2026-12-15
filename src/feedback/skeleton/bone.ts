@@ -1,3 +1,5 @@
+import { isElement, isHTML } from "../../core/realm/realm.js";
+
 /** One `.cp-skeleton` bar, in `variant` when given. */
 export function bone(variant?: string): HTMLSpanElement {
   const span = document.createElement("span");
@@ -24,7 +26,7 @@ interface Lines {
  *  has no style, so there only the hidden attribute is read. */
 export function boxOf(el: Element): "line" | "contents" | "none" | "out" {
   if (!el.isConnected) {
-    return el instanceof HTMLElement && el.hidden ? "none" : "line";
+    return isHTML(el) && el.hidden ? "none" : "line";
   }
   const style = getComputedStyle(el);
   if (style.display === "none") {
@@ -38,7 +40,7 @@ export function boxOf(el: Element): "line" | "contents" | "none" | "out" {
 
 function countLines(from: Element, into: Lines): void {
   for (const n of from.childNodes) {
-    if (n instanceof Element) {
+    if (isElement(n)) {
       const box = boxOf(n);
       if (box === "contents") {
         countLines(n, into);
@@ -126,7 +128,7 @@ function drop(stand: HTMLElement): void {
   delete stand.dataset["cpSizedUp"];
   stand.style.removeProperty("block-size");
   for (const part of stand.children) {
-    if (part instanceof HTMLElement) {
+    if (isHTML(part)) {
       part.style.removeProperty("min-inline-size");
     }
   }
@@ -155,7 +157,7 @@ function check(stand: HTMLElement, widths: Map<Element, string>): void {
 }
 
 function checkAll(from: Element, widths: Map<Element, string>): void {
-  if (from instanceof HTMLElement && from.dataset["cpSizedAt"] !== undefined) {
+  if (isHTML(from) && from.dataset["cpSizedAt"] !== undefined) {
     check(from, widths);
   }
   for (const stand of from.querySelectorAll<HTMLElement>("[data-cp-sized-at]")) {
@@ -176,7 +178,7 @@ function inserted(records: MutationRecord[]): void {
   for (const record of records) {
     for (const node of record.addedNodes) {
       // A node moved on since is checked where it went.
-      if (node instanceof Element && node.isConnected) {
+      if (isElement(node) && node.isConnected) {
         checkAll(node, widths);
       }
     }

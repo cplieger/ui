@@ -9,6 +9,7 @@ import type { Continuation, Result } from "./client.js";
 import { plainButton } from "./dom.js";
 import { cleanAddress, read, type Slot } from "./screen.js";
 import type { AccountWords } from "./words.js";
+import { isTag } from "../../core/realm/realm.js";
 
 /** The screens that open a held action again. */
 type ResumeScreen = "security" | "users";
@@ -133,11 +134,7 @@ function blank(focused: Element | null): void {
   const box = focused?.closest("form, dialog") ?? focused;
   const fields = box === null ? [] : [box, ...box.querySelectorAll(TYPED)];
   for (const f of fields) {
-    if (
-      (f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement) &&
-      f.matches(TYPED) &&
-      f.value !== ""
-    ) {
+    if ((isTag(f, "input") || isTag(f, "textarea")) && f.matches(TYPED) && f.value !== "") {
       f.value = "";
       f.dispatchEvent(new Event("input", { bubbles: true }));
     }
@@ -148,7 +145,7 @@ function blank(focused: Element | null): void {
 const nameOf = (c: HTMLElement): string =>
   (
     c.getAttribute("aria-label") ??
-    (c instanceof HTMLInputElement ? c.labels?.[0]?.textContent : undefined) ??
+    (isTag(c, "input") ? c.labels?.[0]?.textContent : undefined) ??
     c.textContent
   )
     .trim()

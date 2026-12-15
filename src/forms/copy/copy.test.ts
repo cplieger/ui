@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceCopy } from "./copy.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -30,14 +31,14 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function key(): { code: HTMLElement; button: HTMLButtonElement } {
-  const box = document.createElement("div");
+function key(doc: Document = document): { code: HTMLElement; button: HTMLButtonElement } {
+  const box = doc.createElement("div");
   box.className = "cp-code";
   // Static test markup, never caller text.
   box.setHTMLUnsafe(
     '<code>cpk_test-key</code><button class="cp-button cp-copy" type="button">Copy</button>',
   );
-  document.body.append(box);
+  doc.body.append(box);
   return {
     code: box.querySelector("code") as HTMLElement,
     button: box.querySelector("button") as HTMLButtonElement,
@@ -270,5 +271,20 @@ describe("enhanceCopy", () => {
     expect(document.querySelectorAll(".cp-help")).toHaveLength(1);
     life.abort();
     expect(document.querySelectorAll(".cp-help")).toHaveLength(0);
+  });
+});
+
+describe("enhanceCopy in a second document", () => {
+  it("selects the text in its own page when the clipboard refuses", async () => {
+    vi.spyOn(Clipboard.prototype, "writeText").mockRejectedValue(
+      new DOMException("denied", "NotAllowedError"),
+    );
+    const { doc } = frame();
+    const { code, button } = key(doc);
+    enhanceCopy(button, { source: code, signal: life.signal });
+    button.click();
+    const hint = () => code.parentElement?.nextElementSibling as HTMLElement;
+    await expect.poll(() => hint().hidden).toBe(false);
+    expect(doc.getSelection()?.toString()).toBe("cpk_test-key");
   });
 });

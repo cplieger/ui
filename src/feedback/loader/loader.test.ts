@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cdp, server } from "vitest/browser";
 
 import { enhanceLoader } from "./loader.js";
+import { frame, systemSheetIn } from "../../core/test-helpers/frame.js";
 
 let sheet: HTMLLinkElement;
 
@@ -28,11 +29,11 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-function loader(markup: string): HTMLElement {
-  const host = document.createElement("div");
+function loader(markup: string, doc: Document = document): HTMLElement {
+  const host = doc.createElement("div");
   // Static test markup, never caller text.
   host.setHTMLUnsafe(markup);
-  document.body.append(host);
+  doc.body.append(host);
   return host.firstElementChild as HTMLElement;
 }
 
@@ -41,7 +42,7 @@ const trio =
   '<span class="cp-loader" data-variant="trio" role="progressbar" aria-label="Loading"><span></span><span></span><span></span></span>';
 
 const scripted = (el: Element): Animation[] =>
-  el.getAnimations({ subtree: true }).filter((a) => !(a instanceof CSSAnimation));
+  el.getAnimations({ subtree: true }).filter((a) => !("animationName" in a));
 
 const playing = (el: Element): Animation[] => scripted(el).filter((a) => a.playState === "running");
 
@@ -337,5 +338,15 @@ describe("enhanceLoader", () => {
     enhanceLoader(el);
     enhanceLoader(el);
     await expect.poll(() => scripted(el).length).toBe(3);
+  });
+});
+
+describe("enhanceLoader in a second document", () => {
+  it("moves the shape on the compositor", async () => {
+    const { doc } = frame();
+    await systemSheetIn(doc);
+    const el = loader(single, doc);
+    enhanceLoader(el);
+    await expect.poll(() => scripted(el).length).toBeGreaterThan(0);
   });
 });

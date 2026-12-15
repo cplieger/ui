@@ -18,6 +18,7 @@ import { BUSY_DELAY_MS } from "../../buttons/confirm/cycle.js";
 import { turnWhile } from "../../buttons/turn/turn.js";
 import { ask, type AskOptions } from "../../overlays/ask/ask.js";
 import { enhancePanel } from "../../overlays/panel/panel.js";
+import { isElement, isHTML, isTag } from "../../core/realm/realm.js";
 
 export type StatusLevel = "problem" | "warning";
 
@@ -347,7 +348,7 @@ const copyIcon = (from: Element): HTMLElement => {
     "data-cp-icon-size": from.getAttribute("data-cp-icon-size") ?? undefined,
     "aria-hidden": "true",
   });
-  if (from instanceof HTMLElement) {
+  if (isHTML(from)) {
     copyInlineStyle(from, span);
   }
   return span;
@@ -391,7 +392,7 @@ function place(parent: Element, kids: readonly Element[]): void {
   for (const child of [...parent.children]) {
     // A question asked from the panel, `@cplieger/ui/ask`'s, is mounted in
     // it so the panel stays open under it.
-    if (!keep.has(child) && !(child instanceof HTMLDialogElement)) {
+    if (!keep.has(child) && !isTag(child, "dialog")) {
       child.remove();
     }
   }
@@ -418,10 +419,10 @@ function patch(old: Element, fresh: Element): Element {
   if (old.tagName !== fresh.tagName) {
     return fresh;
   }
-  if (old instanceof HTMLTimeElement && old.dateTime === (fresh as HTMLTimeElement).dateTime) {
+  if (isTag(old, "time") && old.dateTime === (fresh as HTMLTimeElement).dateTime) {
     return old;
   }
-  const focused = old === document.activeElement;
+  const focused = old === old.ownerDocument.activeElement;
   for (const { name, value } of [...old.attributes]) {
     if (fresh.hasAttribute(name) || (focused && name === "tabindex") || foreign(name, value)) {
       continue;
@@ -433,7 +434,7 @@ function patch(old: Element, fresh: Element): Element {
       continue;
     }
     // A strict content policy refuses a `style` set as an attribute.
-    if (name === "style" && old instanceof HTMLElement && fresh instanceof HTMLElement) {
+    if (name === "style" && isHTML(old) && isHTML(fresh)) {
       copyInlineStyle(fresh, old);
     } else {
       old.setAttribute(name, value);
@@ -446,7 +447,7 @@ function patch(old: Element, fresh: Element): Element {
     was.every(
       (n, i) =>
         n.nodeType === now[i]?.nodeType &&
-        (!(n instanceof Element) || n.tagName === (now[i] as Element).tagName),
+        (!isElement(n) || n.tagName === (now[i] as Element).tagName),
     );
   if (!alike) {
     old.replaceChildren(...now);
@@ -454,7 +455,7 @@ function patch(old: Element, fresh: Element): Element {
   }
   was.forEach((n, i) => {
     const m = now[i] as Node;
-    if (n instanceof Element) {
+    if (isElement(n)) {
       const kept = patch(n, m as Element);
       if (kept !== n) {
         n.replaceWith(kept);
@@ -884,7 +885,7 @@ export function createHeaderStatus(
   const spotOf = (el: Element): Spot => {
     const li = el.closest<HTMLElement>("li[data-cp-key]");
     const after: string[] = [];
-    for (let n = li?.nextElementSibling; n instanceof HTMLElement; n = n.nextElementSibling) {
+    for (let n = li?.nextElementSibling; isHTML(n); n = n.nextElementSibling) {
       const key = n.dataset["cpKey"];
       if (key !== undefined) {
         after.push(key);
@@ -911,10 +912,8 @@ export function createHeaderStatus(
   };
   /** The element focus is on in the panel, if any. */
   const focusIn = (): HTMLElement | null => {
-    const active = document.activeElement;
-    return active instanceof HTMLElement && active !== panel && panel.contains(active)
-      ? active
-      : null;
+    const active = panel.ownerDocument.activeElement;
+    return isHTML(active) && active !== panel && panel.contains(active) ? active : null;
   };
 
   /** Renders, keeping focus in the panel: a focused row that leaves hands
@@ -929,7 +928,7 @@ export function createHeaderStatus(
     renderPanel(shown);
     renderBanner();
     releaseTimes();
-    if (active === null || spot === undefined || document.activeElement === active) {
+    if (active === null || spot === undefined || panel.ownerDocument.activeElement === active) {
       return;
     }
     if (active.isConnected && panel.contains(active)) {
@@ -1078,7 +1077,7 @@ export function createHeaderStatus(
   panel.addEventListener(
     "click",
     (e) => {
-      const target = e.target instanceof Element ? e.target : null;
+      const target = isElement(e.target) ? e.target : null;
       const stopper = target?.closest<HTMLElement>("[data-cp-stop]");
       const starter = target?.closest<HTMLElement>("[data-cp-start]");
       if (stopper !== null && stopper !== undefined) {

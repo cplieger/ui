@@ -10,6 +10,7 @@ import { instances } from "../../core/lifetime/lifetime.js";
 import { enhanceHeldList, type HeldList } from "../held-list/held-list.js";
 import { enhanceLoadMore, type LoadMorePage } from "../load-more/load-more.js";
 import { wordsOf, type ThreadWords } from "./words.js";
+import { isTag } from "../../core/realm/realm.js";
 
 export interface RootViewOptions {
   /** What the root is, as its row names it, in the lists' names. */
@@ -64,10 +65,10 @@ function cards(label: string): HTMLOListElement {
 export function rootView(el: Element, options: RootViewOptions): RootView {
   const { root, composer, older, name } = options;
   const items = [...options.comments];
-  if (!(root instanceof HTMLLIElement) || root.querySelector(":scope > .cp-list-row") === null) {
+  if (!isTag(root, "li") || root.querySelector(":scope > .cp-list-row") === null) {
     throw new TypeError("thread: the root is no li holding a .cp-list-row");
   }
-  if (items.some((li) => !(li instanceof HTMLLIElement))) {
+  if (items.some((li) => !isTag(li, "li"))) {
     throw new TypeError("thread: a comment is no li");
   }
   const w = wordsOf(options.words);

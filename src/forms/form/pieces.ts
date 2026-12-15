@@ -6,6 +6,7 @@
  */
 
 import { shared } from "../../core/lifetime/lifetime.js";
+import { isElement, isTag } from "../../core/realm/realm.js";
 
 /** A piece's values by the name each saves under; `""` for a piece with no
  *  name. */
@@ -49,23 +50,30 @@ export function sameValues(a: Values, b: Values): boolean {
 
 // A form's reset puts each piece inside it back, a task later as `./file`
 // does, so a listener that cancels the reset keeps the piece too.
-const resets = shared((signal) => {
-  document.addEventListener(
-    "reset",
-    (e) => {
-      const form = e.target;
-      if (!(form instanceof HTMLFormElement)) {
-        return;
-      }
-      setTimeout(() => {
-        if (!e.defaultPrevented) {
-          resetPieces(form);
-        }
-      });
-    },
-    { capture: true, signal },
-  );
-});
+const resets = new WeakMap<Document, ReturnType<typeof shared>>();
+function resetsOf(doc: Document): ReturnType<typeof shared> {
+  const r =
+    resets.get(doc) ??
+    shared((signal) => {
+      doc.addEventListener(
+        "reset",
+        (e) => {
+          const form = e.target;
+          if (!isTag(form, "form")) {
+            return;
+          }
+          setTimeout(() => {
+            if (!e.defaultPrevented) {
+              resetPieces(form);
+            }
+          });
+        },
+        { capture: true, signal },
+      );
+    });
+  resets.set(doc, r);
+  return r;
+}
 
 /** Holds `piece`, its values now taken as the ones a reset puts back. */
 export function registerPiece(piece: Piece, signal?: AbortSignal): void {
@@ -75,7 +83,7 @@ export function registerPiece(piece: Piece, signal?: AbortSignal): void {
   const ref = new WeakRef(piece.element);
   held.set(piece.element, { piece, saved: piece.value() });
   boxes.add(ref);
-  resets.install(signal === undefined ? {} : { signal });
+  resetsOf(piece.element.ownerDocument).install(signal === undefined ? {} : { signal });
   signal?.addEventListener(
     "abort",
     () => {
@@ -108,7 +116,7 @@ export function piecesIn(root: Element): Piece[] {
 /** The registered piece whose box holds `node`, if any. */
 export function pieceOf(node: Node): Piece | undefined {
   for (let n: Node | null = node; n !== null; n = n.parentNode) {
-    const h = n instanceof Element ? held.get(n) : undefined;
+    const h = isElement(n) ? held.get(n) : undefined;
     if (h !== undefined) {
       return h.piece;
     }

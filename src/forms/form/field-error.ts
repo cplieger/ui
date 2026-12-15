@@ -6,6 +6,7 @@
  */
 
 import { byId, ensureId } from "../../core/tree/tree.js";
+import { isElement, isTag } from "../../core/realm/realm.js";
 
 export type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -20,16 +21,11 @@ export type Owner = "form" | "test" | "date-range" | "file" | "secret";
  *  after clearError took it out of the field's aria-describedby. */
 const known = new WeakMap<Control, HTMLElement>();
 export function isControl(el: Element): el is Control {
-  return (
-    el instanceof HTMLInputElement ||
-    el instanceof HTMLSelectElement ||
-    el instanceof HTMLTextAreaElement
-  );
+  return isTag(el, "input") || isTag(el, "select") || isTag(el, "textarea");
 }
 
 /** A radio, whose set is its `fieldset`. */
-export const isRadio = (field: Control): boolean =>
-  field instanceof HTMLInputElement && field.type === "radio";
+export const isRadio = (field: Control): boolean => isTag(field, "input") && field.type === "radio";
 
 export function idOf(field: Control): string {
   return ensureId(field, "field");
@@ -68,7 +64,7 @@ function errorOf(field: Control): HTMLElement | null {
 /** Writes `message` into `error`, keeping an icon the markup gave it. */
 export function writeError(error: HTMLElement, message: string): void {
   for (const n of [...error.childNodes]) {
-    if (!(n instanceof Element && n.classList.contains("cp-icon"))) {
+    if (!(isElement(n) && n.classList.contains("cp-icon"))) {
       n.remove();
     }
   }

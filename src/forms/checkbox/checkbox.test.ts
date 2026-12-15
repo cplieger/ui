@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { enhanceSelectAll } from "./checkbox.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -11,12 +12,15 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function group(states: readonly ("on" | "off" | "locked")[]): {
+function group(
+  states: readonly ("on" | "off" | "locked")[],
+  doc: Document = document,
+): {
   all: HTMLInputElement;
   boxes: HTMLInputElement[];
 } {
   const box = (): HTMLInputElement => {
-    const b = document.createElement("input");
+    const b = doc.createElement("input");
     b.type = "checkbox";
     b.className = "cp-checkbox";
     return b;
@@ -29,7 +33,7 @@ function group(states: readonly ("on" | "off" | "locked")[]): {
     b.disabled = s === "locked";
     return b;
   });
-  document.body.append(all, ...boxes);
+  doc.body.append(all, ...boxes);
   return { all, boxes };
 }
 
@@ -131,5 +135,15 @@ describe("enhanceSelectAll", () => {
     life.abort();
     await userEvent.click(all);
     expect(boxes.map((b) => b.checked)).toEqual([false, false]);
+  });
+});
+
+describe("enhanceSelectAll in a second document", () => {
+  it("shows a dash once some of the group are on", () => {
+    const { doc } = frame();
+    const { all, boxes } = group(["off", "off"], doc);
+    enhanceSelectAll(all, () => boxes, { signal: life.signal });
+    boxes[0]?.click();
+    expect([all.checked, all.indeterminate]).toEqual([false, true]);
   });
 });

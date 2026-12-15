@@ -10,6 +10,7 @@ import { endGlides, flipRows } from "../../core/flip-rows/flip-rows.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { scrollerOf, seenOf } from "../../core/scroller/scroller.js";
+import { isElement, isHTML, isTag } from "../../core/realm/realm.js";
 
 export interface ReorderOptions {
   /** An item's name in what is said. Default: its `data-name`, else its
@@ -67,13 +68,13 @@ const defaultWords = (name: string, position: number, count: number): string =>
 /** Whether Alt with an arrow already means something where focus is: a
  *  caret, a choice or a value to step. */
 function takesArrows(t: Element): boolean {
-  if (t instanceof HTMLInputElement) {
+  if (isTag(t, "input")) {
     return !["checkbox", "radio", "button", "submit", "reset"].includes(t.type);
   }
   return (
-    t instanceof HTMLTextAreaElement ||
-    t instanceof HTMLSelectElement ||
-    (t instanceof HTMLElement && t.isContentEditable) ||
+    isTag(t, "textarea") ||
+    isTag(t, "select") ||
+    (isHTML(t) && t.isContentEditable) ||
     t.closest('[role="combobox"], [role="listbox"]') !== null
   );
 }
@@ -105,7 +106,7 @@ export function enhanceReorder(
   const nameOf =
     options.name ?? ((item: HTMLLIElement) => item.dataset["name"] ?? item.textContent.trim());
   const items = (): HTMLLIElement[] =>
-    [...list.children].filter((c): c is HTMLLIElement => c instanceof HTMLLIElement);
+    [...list.children].filter((c): c is HTMLLIElement => isTag(c, "li"));
   let drag: Drag | null = null;
   // A union of element types resolves addEventListener to its Event overload.
   const box: HTMLElement = list;
@@ -193,7 +194,7 @@ export function enhanceReorder(
       }
       list.removeAttribute(DRAGGING);
       unslide(all);
-      if (item.contains(document.activeElement)) {
+      if (item.contains(list.ownerDocument.activeElement)) {
         item.scrollIntoView({ block: "nearest", behavior: "instant" });
       }
     });
@@ -223,7 +224,7 @@ export function enhanceReorder(
   box.addEventListener(
     "click",
     (e) => {
-      const b = e.target instanceof Element ? e.target.closest("[data-move]") : null;
+      const b = isElement(e.target) ? e.target.closest("[data-move]") : null;
       const item = b === null || e.defaultPrevented ? null : partOf(b);
       if (item === null || b === null) {
         return;
@@ -251,7 +252,7 @@ export function enhanceReorder(
         e.shiftKey ||
         e.defaultPrevented ||
         drag !== null ||
-        !(t instanceof Element) ||
+        !isElement(t) ||
         takesArrows(t)
       ) {
         return;
@@ -313,7 +314,8 @@ export function enhanceReorder(
       cancel();
       return;
     }
-    const near = EDGE_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const near =
+      EDGE_REM * parseFloat(getComputedStyle(list.ownerDocument.documentElement).fontSize);
     const { top, bottom } = seenOf(list);
     const into = drag.y < top + near ? drag.y - top - near : Math.max(0, drag.y - bottom + near);
     if (into !== 0) {
@@ -327,7 +329,7 @@ export function enhanceReorder(
   box.addEventListener(
     "pointerdown",
     (e) => {
-      const handle = e.target instanceof Element ? e.target.closest('[data-part="handle"]') : null;
+      const handle = isElement(e.target) ? e.target.closest('[data-part="handle"]') : null;
       const item = handle === null || e.defaultPrevented ? null : partOf(handle);
       if (
         item === null ||
@@ -415,13 +417,13 @@ export function enhanceReorder(
   // its item, or the mark set on it. A rank's text is sync's own write, and
   // running again on it would never end.
   const ranked = (r: MutationRecord): boolean =>
-    r.type === "childList" && r.target instanceof Element && r.target.matches('[data-part="rank"]');
+    r.type === "childList" && isElement(r.target) && r.target.matches('[data-part="rank"]');
   // Whether `r` shows one of this list's items start loading: its row marked,
   // a marked row put in it or a placeholder item put in the list. It may have
   // loaded again by the time the observer runs, so the list alone cannot say.
   const entered = (r: MutationRecord): boolean => {
     const t = r.target;
-    if (!(t instanceof Element)) {
+    if (!isElement(t)) {
       return false;
     }
     if (r.type === "attributes") {
@@ -429,8 +431,8 @@ export function enhanceReorder(
     }
     return [...r.addedNodes].some((n) =>
       t === list
-        ? n instanceof HTMLLIElement && loading(n)
-        : t.parentElement === list && n instanceof Element && n.hasAttribute("data-skeleton"),
+        ? isTag(n, "li") && loading(n)
+        : t.parentElement === list && isElement(n) && n.hasAttribute("data-skeleton"),
     );
   };
   const changes = new MutationObserver((records) => {

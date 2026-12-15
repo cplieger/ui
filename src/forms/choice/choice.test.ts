@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import { enhanceChoiceFields } from "./choice.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -12,13 +13,13 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function cadence(): {
+function cadence(doc: Document = document): {
   group: HTMLElement;
   every: HTMLInputElement;
   never: HTMLInputElement;
   minutes: HTMLInputElement;
 } {
-  const group = document.createElement("fieldset");
+  const group = doc.createElement("fieldset");
   group.className = "cp-choices";
   // Static test markup, never caller text.
   group.setHTMLUnsafe(
@@ -26,7 +27,7 @@ function cadence(): {
       '<div class="cp-list-row"><input class="cp-radio" type="radio" name="c" id="every" aria-label="Every"><span data-part="field"><input class="cp-input" id="min" type="number" value="30" aria-label="Minutes"></span></div>' +
       '<label class="cp-list-row"><input class="cp-radio" type="radio" name="c" id="never" checked><span>Only when triggered</span></label>',
   );
-  document.body.append(group);
+  doc.body.append(group);
   const get = (id: string) => group.querySelector(`#${id}`) as HTMLInputElement;
   return { group, every: get("every"), never: get("never"), minutes: get("min") };
 }
@@ -136,5 +137,15 @@ describe("a choice's look", () => {
       "not-allowed",
     );
     expect(getComputedStyle(q(build(html.replace("{d}", "")), "label")).cursor).toBe("pointer");
+  });
+});
+
+describe("enhanceChoiceFields in a second document", () => {
+  it("chooses the radio when its field takes focus", () => {
+    const { doc, win } = frame();
+    const { group, every, minutes } = cadence(doc);
+    enhanceChoiceFields(group, { signal: life.signal });
+    minutes.dispatchEvent(new win.FocusEvent("focusin", { bubbles: true }));
+    expect(every.checked).toBe(true);
   });
 });

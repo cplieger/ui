@@ -13,6 +13,7 @@ import { enhanceCombobox } from "../combobox/combobox.js";
 import { registerPiece, touched } from "../form/pieces.js";
 import { chipsOf, dressRemove, removeChip, removesChip } from "./chip.js";
 import { ensureId } from "../../core/tree/tree.js";
+import { isElement, isHTML, isInputEvent, isText } from "../../core/realm/realm.js";
 
 /** The words the field writes and says, each given the value or number. */
 export interface TokensWords {
@@ -128,7 +129,7 @@ function valueOf(option: HTMLElement): string {
     return own;
   }
   const first = option.firstChild;
-  return (first instanceof Text ? first.data : option.textContent).trim();
+  return (isText(first) ? first.data : option.textContent).trim();
 }
 
 /**
@@ -377,7 +378,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       element: box,
       value: () => ({ [key]: values() }),
       set: (next) => {
-        const chip = document.activeElement?.closest(".cp-token");
+        const chip = box.ownerDocument.activeElement?.closest(".cp-token");
         const focused = chip !== null && chip !== undefined && box.contains(chip);
         for (const c of box.querySelectorAll(":scope > .cp-token")) {
           c.remove();
@@ -425,10 +426,10 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       if (input.disabled) {
         return;
       }
-      const t = e.target instanceof Element ? e.target : null;
+      const t = isElement(e.target) ? e.target : null;
       const x = t?.closest(".cp-token > button");
       const chip = x?.parentElement;
-      if (chip instanceof HTMLElement && chips().includes(chip)) {
+      if (isHTML(chip) && chips().includes(chip)) {
         drop(chip, input);
       } else if (t !== null && t.closest(".cp-token") === null) {
         input.focus();
@@ -439,7 +440,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   box.addEventListener(
     "keydown",
     (e) => {
-      const t = e.target instanceof Element ? e.target : null;
+      const t = isElement(e.target) ? e.target : null;
       const chip = t?.closest<HTMLElement>(".cp-token");
       if (chip === null || chip === undefined || input.disabled) {
         return;
@@ -512,7 +513,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     input.addEventListener(
       "drop",
       (e) => {
-        const p = document.caretPositionFromPoint(e.clientX, e.clientY);
+        const p = box.ownerDocument.caretPositionFromPoint(e.clientX, e.clientY);
         const n = p?.offsetNode === input ? p.offset : input.value.length;
         lines(e, e.dataTransfer?.getData("text/plain") ?? "", [n, n], "insertFromDrop");
       },
@@ -532,7 +533,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     input.addEventListener(
       "input",
       (e) => {
-        const pasted = e instanceof InputEvent && e.inputType.startsWith("insertFrom");
+        const pasted = isInputEvent(e) && e.inputType.startsWith("insertFrom");
         if (pasted || commas(input.value) > before) {
           input.value = commit(input.value, false);
         }

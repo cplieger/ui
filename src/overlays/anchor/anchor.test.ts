@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { frame } from "../../core/test-helpers/frame.js";
 import { installAnchors, showPopoverAt } from "./anchor.js";
 
 let life = new AbortController();
@@ -248,5 +249,34 @@ describe("showPopoverAt in the part of the window in view", () => {
     inView(0, 0, 150, innerHeight);
     showPopoverAt(pop, 100, 40);
     expect(at(pop).right).toBeCloseTo(142, 0);
+  });
+});
+
+describe("showPopoverAt in a second document", () => {
+  it("keeps a popover 8px inside its own frame's view", () => {
+    const { doc } = frame();
+    const pop = doc.createElement("div");
+    pop.popover = "manual";
+    Object.assign(pop.style, { inlineSize: "100px", blockSize: "60px", padding: "0", border: "0" });
+    doc.body.append(pop);
+    showPopoverAt(pop, 316, 236);
+    const box = pop.getBoundingClientRect();
+    expect(box.right).toBeLessThanOrEqual(312);
+    expect(box.bottom).toBeLessThanOrEqual(232);
+  });
+
+  it("holds a popover a frame's document made once it moves into the page", () => {
+    installAnchors({ signal: life.signal });
+    const { doc } = frame();
+    const pop = doc.createElement("div");
+    pop.popover = "manual";
+    const inner = doc.createElement("button");
+    pop.append(inner);
+    const opener = document.createElement("button");
+    document.body.append(opener, pop);
+    pop.showPopover({ source: opener });
+    inner.focus();
+    pop.hidePopover();
+    expect(document.activeElement).toBe(opener);
   });
 });

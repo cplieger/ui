@@ -7,6 +7,7 @@
  */
 
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { isTag, isVTTCue, windowOf } from "../../core/realm/realm.js";
 
 export interface VideoWords {
   /** The play button's name. Default "Play". */
@@ -118,7 +119,7 @@ const setLine = (cue: VTTCue, [snap, line, align]: Line): void => {
 
 /** A horizontal cue the browser places, as against one the app gave a line. */
 const autoPlaced = (cue: TextTrackCue): cue is VTTCue =>
-  cue instanceof VTTCue && cue.line === "auto" && cue.vertical === "";
+  isVTTCue(cue) && cue.line === "auto" && cue.vertical === "";
 
 /** `root` is a `.cp-video` holding the `<video>`, which carries `controls`
  *  so a page with no script still plays it. */
@@ -253,12 +254,42 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
     seek.disabled = false;
   };
 
-  /** Failed `<source>` children fire `error` at each one, not at the video,
-   *  and leave `video.error` null; after the last one the video has no
-   *  source (https://html.spec.whatwg.org/multipage/media.html#concept-media-load-algorithm). */
-  const sourcesFailed = (): boolean =>
-    video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE &&
-    video.querySelector(":scope > source") !== null;
+  /** The selection skips a `<source>` with no `src`, a `media` that does not
+   *  match, a `src` that does not parse or a `type` the browser cannot play,
+   *  before it sets `currentSrc`
+   *  (https://html.spec.whatwg.org/multipage/media.html#concept-media-load-algorithm,
+   *  "Process candidate"). */
+  const skipped = (s: HTMLSourceElement): boolean =>
+    (s.getAttribute("src") ?? "") === "" ||
+    (s.media !== "" && !windowOf(s).matchMedia(s.media).matches) ||
+    !URL.canParse(s.getAttribute("src") ?? "", s.baseURI) ||
+    (s.type !== "" && video.canPlayType(s.type) === "");
+  const sources = (): HTMLSourceElement[] => [
+    ...video.querySelectorAll<HTMLSourceElement>(":scope > source"),
+  ];
+  /** A `<source>`'s `error` leaves `video.error` null and is queued before
+   *  NETWORK_NO_SOURCE is set (https://html.spec.whatwg.org/multipage/media.html#concept-media-load-algorithm,
+   *  "Failed with elements"), so it marks once no later source can be tried. */
+  const failedAt = (s: HTMLSourceElement): boolean => {
+    const all = sources();
+    return all.includes(s) && all.slice(all.indexOf(s) + 1).every(skipped);
+  };
+  /** After a failed selection the video has no source. The task that
+   *  inserted the video reads NETWORK_NO_SOURCE too, before a source is
+   *  tried; a fetch that failed set `currentSrc`, and a selection that skips
+   *  every `<source>` never sets it. A `srcObject` or `src` attribute takes
+   *  the selection off the children
+   *  (https://html.spec.whatwg.org/multipage/media.html#location-of-the-media-resource). */
+  const sourcesFailed = (): boolean => {
+    const all = sources();
+    return (
+      video.srcObject === null &&
+      !video.hasAttribute("src") &&
+      video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE &&
+      all.length > 0 &&
+      (video.currentSrc !== "" || all.every(skipped))
+    );
+  };
 
   const seekTo = (at: number): void => {
     const end = total();
@@ -325,7 +356,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
    *  https://searchfox.org/mozilla-central/source/dom/media/webvtt/vtt.sys.mjs),
    *  so the line is where the box ends; the caption tests catch a change. */
   const seat = (cue: TextTrackCue): void => {
-    if (!(cue instanceof VTTCue)) {
+    if (!isVTTCue(cue)) {
       return;
     }
     const s = seated.get(cue);
@@ -450,7 +481,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
         }
       };
       track.removeCue = (cue: TextTrackCue): void => {
-        if (cue instanceof VTTCue) {
+        if (isVTTCue(cue)) {
           unseat(cue);
         }
         TextTrack.prototype.removeCue.call(track, cue);
@@ -525,7 +556,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
   video.addEventListener(
     "error",
     (e) => {
-      if (e.target === video || (e.target instanceof HTMLSourceElement && sourcesFailed())) {
+      if (e.target === video || (isTag(e.target, "source") && failedAt(e.target))) {
         showError();
         draw();
       }
@@ -541,7 +572,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
     listen,
   );
   for (const type of ["pointerup", "pointercancel"]) {
-    document.addEventListener(
+    root.ownerDocument.addEventListener(
       type,
       () => {
         held = false;
@@ -602,7 +633,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
   root.addEventListener(
     "load",
     (e) => {
-      if (e.target instanceof HTMLTrackElement) {
+      if (isTag(e.target, "track")) {
         applyOffset();
       }
     },

@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, server, userEvent } from "vitest/browser";
 
 import { enhanceVideo, type Video } from "./video.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 declare module "vitest/browser" {
   interface BrowserCommands {
@@ -132,9 +133,9 @@ function cues(video: HTMLVideoElement): TextTrackCue[] {
 
 /** Resolves at the next `type` event. Armed before the call that causes it,
  *  since a media event can fire before an await after that call returns. */
-function next(video: HTMLVideoElement, type: string): Promise<unknown> {
+function next(target: EventTarget, type: string): Promise<unknown> {
   return new Promise((resolve) => {
-    video.addEventListener(type, resolve, { once: true });
+    target.addEventListener(type, resolve, { once: true });
   });
 }
 
@@ -171,6 +172,18 @@ function failingSources(): {
   video.append(source);
   root.append(video);
   document.body.append(root);
+  return { root, video, source };
+}
+
+/** A pane whose video lists one `<source>` of a type no browser plays, which
+ *  the selection rejects without fetching or setting `currentSrc`. */
+function rejectedSource(): {
+  root: HTMLElement;
+  video: HTMLVideoElement;
+  source: HTMLSourceElement;
+} {
+  const { root, video, source } = failingSources();
+  source.type = "video/x-cp-unknown";
   return { root, video, source };
 }
 
@@ -1741,6 +1754,108 @@ describe("enhanceVideo", () => {
     expect([play.disabled, seek.disabled]).toEqual([true, true]);
   });
 
+  it("marks a video whose one <source> has a type it cannot play, enhanced in the task that inserted it", async () => {
+    const { root, source } = rejectedSource();
+    const rejected = next(source, "error");
+    enhanceVideo(root, { signal: life.signal });
+    await rejected;
+    const { play, seek } = controls(root);
+    expect(root.hasAttribute("data-cp-error")).toBe(true);
+    expect([play.disabled, seek.disabled]).toEqual([true, true]);
+  });
+
+  it("marks a video whose one <source> has a type it cannot play, enhanced after the rejection", async () => {
+    const { root, video, source } = rejectedSource();
+    await next(source, "error");
+    await expect.poll(() => video.networkState).toBe(HTMLMediaElement.NETWORK_NO_SOURCE);
+    enhanceVideo(root, { signal: life.signal });
+    const { play, seek } = controls(root);
+    expect(root.hasAttribute("data-cp-error")).toBe(true);
+    expect([play.disabled, seek.disabled]).toEqual([true, true]);
+  });
+
+  it("marks a video whose one <source> has a src that does not parse, enhanced after the rejection", async () => {
+    const { root, video, source } = failingSources();
+    source.setAttribute("src", "http://[");
+    await next(source, "error");
+    await expect.poll(() => video.networkState).toBe(HTMLMediaElement.NETWORK_NO_SOURCE);
+    enhanceVideo(root, { signal: life.signal });
+    const { play, seek } = controls(root);
+    expect(root.hasAttribute("data-cp-error")).toBe(true);
+    expect([play.disabled, seek.disabled]).toEqual([true, true]);
+  });
+
+  it("marks a video at its fetched <source>'s error when the one after it is skipped", async () => {
+    const { root, video, source } = failingSources();
+    const after = document.createElement("source");
+    after.type = "video/x-cp-unknown";
+    after.src = source.src;
+    video.append(after);
+    const failed = next(source, "error");
+    enhanceVideo(root, { signal: life.signal });
+    await failed;
+    const { play, seek } = controls(root);
+    expect(root.hasAttribute("data-cp-error")).toBe(true);
+    expect([play.disabled, seek.disabled]).toEqual([true, true]);
+  });
+
+  it("leaves a video unmarked at its first <source>'s error while a later one loads", async () => {
+    const url = await sample();
+    const { root, video, source } = failingSources();
+    const good = document.createElement("source");
+    good.type = "video/webm";
+    good.src = url;
+    video.append(good);
+    const failed = next(source, "error");
+    enhanceVideo(root, { signal: life.signal });
+    const loaded = metadata(video);
+    const { play, seek } = controls(root);
+    await failed;
+    expect(root.hasAttribute("data-cp-error")).toBe(false);
+    await loaded;
+    expect(root.hasAttribute("data-cp-error")).toBe(false);
+    expect([play.disabled, seek.disabled]).toEqual([false, false]);
+  });
+
+  for (const mode of ["srcObject", "src"] as const) {
+    it(`leaves a video given a ${mode} unmarked beside <source> children it would skip`, async () => {
+      const url = await sample();
+      const { root, video } = rejectedSource();
+      if (mode === "srcObject") {
+        const canvas = document.createElement("canvas");
+        canvas.getContext("2d");
+        video.srcObject = canvas.captureStream();
+      } else {
+        video.src = url;
+      }
+      enhanceVideo(root, { signal: life.signal });
+      const { play, seek } = controls(root);
+      expect(root.hasAttribute("data-cp-error")).toBe(false);
+      expect([play.disabled, seek.disabled]).toEqual([false, false]);
+    });
+  }
+
+  it("leaves a video with a good <source> unmarked when enhanced in the task that inserted it", async () => {
+    const url = await sample();
+    const root = document.createElement("div");
+    root.className = "cp-video";
+    const video = document.createElement("video");
+    video.muted = true;
+    const source = document.createElement("source");
+    source.type = "video/webm";
+    source.src = url;
+    video.append(source);
+    root.append(video);
+    document.body.append(root);
+    enhanceVideo(root, { signal: life.signal });
+    const { play, seek } = controls(root);
+    expect(root.hasAttribute("data-cp-error")).toBe(false);
+    expect(play.disabled).toBe(false);
+    await metadata(video);
+    expect(root.hasAttribute("data-cp-error")).toBe(false);
+    expect([play.disabled, seek.disabled]).toEqual([false, false]);
+  });
+
   it("clears the mark once the app adds a <source> and calls load()", async () => {
     const { root, video, source } = failingSources();
     enhanceVideo(root, { signal: life.signal });
@@ -2344,5 +2459,24 @@ describe("enhanceVideo captions", () => {
     expect(Math.abs(japanese.below - japaneseAlone.below), "below").toBeLessThanOrEqual(1);
     expect(Math.abs(japanese.wide - japaneseAlone.wide), "wide").toBeLessThanOrEqual(1);
     expect(scan(shot, other).rows.length, "no plate in the other hue").toBe(0);
+  });
+});
+
+describe("enhanceVideo in a second document", () => {
+  it("marks the video once the <source> the app adds fails", async () => {
+    const { doc } = frame();
+    const root = doc.createElement("div");
+    root.className = "cp-video";
+    const video = doc.createElement("video");
+    video.muted = true;
+    root.append(video);
+    doc.body.append(root);
+    enhanceVideo(root, { signal: life.signal });
+    expect(root.hasAttribute("data-cp-error")).toBe(false);
+    const source = doc.createElement("source");
+    source.type = "video/webm";
+    source.src = objectUrl(new Blob(["not a video"], { type: "video/webm" }));
+    video.append(source);
+    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
   });
 });

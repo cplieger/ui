@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { showPopoverAt } from "../anchor/anchor.js";
+import { frame } from "../../core/test-helpers/frame.js";
 import { enhanceContextMenu, enhanceMenu } from "./menu.js";
 
 let life = new AbortController();
@@ -266,6 +268,96 @@ describe("enhanceMenu", () => {
     expect(open(panel)).toBe(false);
   });
 
+  for (const popover of ["auto", "manual"]) {
+    it(`gives focus back to what had it when a script opened the ${popover} menu, on Escape and on a choice`, async () => {
+      const { button, panel, items } = menu(["Pin", "Remove"], popover);
+      button.remove();
+      const host = document.createElement("button");
+      host.type = "button";
+      host.textContent = "Terminal";
+      document.body.prepend(host);
+      const chosen: string[] = [];
+      enhanceMenu(panel, { signal: life.signal, onSelect: (i) => chosen.push(i.textContent) });
+      const focused: string[] = [];
+      for (const key of ["{Escape}", "{Enter}", "click"]) {
+        host.focus();
+        showPopoverAt(panel, 40, 40);
+        await expect.poll(() => panel.contains(document.activeElement)).toBe(true);
+        await (key === "click"
+          ? userEvent.click(items[1] as HTMLElement)
+          : userEvent.keyboard(key));
+        expect(open(panel)).toBe(false);
+        focused.push(document.activeElement === host ? "host" : String(document.activeElement));
+      }
+      expect(focused).toEqual(["host", "host", "host"]);
+      expect(chosen).toEqual(["Pin", "Remove"]);
+    });
+  }
+
+  for (const popover of ["auto", "manual"]) {
+    it(`gives focus back to what had it and reports no opener when a script opens the ${popover} menu after a press`, async () => {
+      const { button, panel } = menu(["Pin", "Remove"], popover);
+      const host = document.createElement("button");
+      host.type = "button";
+      host.textContent = "Terminal";
+      document.body.prepend(host);
+      const openers: (Element | null)[] = [];
+      enhanceMenu(panel, { signal: life.signal, onSelect: (_, o) => openers.push(o) });
+      await userEvent.click(button);
+      await userEvent.keyboard("{Escape}");
+      host.focus();
+      showPopoverAt(panel, 40, 40);
+      await expect.poll(() => panel.contains(document.activeElement)).toBe(true);
+      expect(button.getAttribute("aria-expanded")).toBe("false");
+      await userEvent.keyboard("{Enter}");
+      expect(open(panel)).toBe(false);
+      expect(document.activeElement).toBe(host);
+      expect(openers).toEqual([null]);
+    });
+  }
+
+  for (const popover of ["auto", "manual"]) {
+    it(`gives focus back to what had it in a shadow root when a script opened the ${popover} menu`, async () => {
+      const { button, panel } = menu(["Pin", "Remove"], popover);
+      button.remove();
+      const shadow = document.createElement("div");
+      document.body.prepend(shadow);
+      const tree = shadow.attachShadow({ mode: "open" });
+      const host = document.createElement("button");
+      host.type = "button";
+      host.textContent = "Terminal";
+      tree.append(host, panel);
+      enhanceMenu(panel, { signal: life.signal });
+      for (const key of ["{Escape}", "{Enter}"]) {
+        host.focus();
+        showPopoverAt(panel, 40, 40);
+        await expect.poll(() => panel.contains(tree.activeElement)).toBe(true);
+        await userEvent.keyboard(key);
+        expect(open(panel)).toBe(false);
+        expect(tree.activeElement).toBe(host);
+      }
+    });
+  }
+
+  it("gives focus back to what had it when a script opens the menu after a press that opened nothing", async () => {
+    const { button, panel } = menu(["Pin", "Remove"]);
+    button.setAttribute("popovertargetaction", "hide");
+    const host = document.createElement("button");
+    host.type = "button";
+    host.textContent = "Terminal";
+    document.body.prepend(host);
+    enhanceMenu(panel, { signal: life.signal });
+    await userEvent.click(button);
+    expect(open(panel)).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    host.focus();
+    showPopoverAt(panel, 40, 40);
+    await expect.poll(() => panel.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    expect(open(panel)).toBe(false);
+    expect(document.activeElement).toBe(host);
+  });
+
   it("removes its ARIA and closes once its signal aborts", async () => {
     const { button, panel } = menu();
     enhanceMenu(panel, { signal: life.signal });
@@ -328,6 +420,29 @@ describe("one menu that a button and a right click both open", () => {
     expect(open(panel)).toBe(true);
   });
 
+  it("gives focus back to what had it and reports no opener when a script opens it after a right click", async () => {
+    const { panel } = menu(["Edit"], "manual");
+    const zone = document.createElement("div");
+    zone.textContent = "Frieren";
+    const host = document.createElement("button");
+    host.type = "button";
+    document.body.prepend(zone, host);
+    const openers: (Element | null)[] = [];
+    enhanceMenu(panel, { signal: life.signal });
+    enhanceContextMenu(zone, panel, { signal: life.signal, onSelect: (_, o) => openers.push(o) });
+    zone.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 30 }),
+    );
+    await userEvent.keyboard("{Escape}");
+    host.focus();
+    showPopoverAt(panel, 40, 40);
+    await expect.poll(() => panel.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Enter}");
+    expect(open(panel)).toBe(false);
+    expect(document.activeElement).toBe(host);
+    expect(openers).toEqual([null]);
+  });
+
   it("keeps the other enhancement working once one's signal aborts", async () => {
     const { panel, items } = menu(["Edit", "Export"], "manual");
     const zone = document.createElement("div");
@@ -374,6 +489,22 @@ describe("enhanceContextMenu", () => {
     expect(for_).toEqual(["frieren"]);
     expect(document.activeElement).toBe(items[0]);
     expect(panel.getBoundingClientRect().left).toBeCloseTo(50, 0);
+  });
+
+  it("gives focus back to what had it once a click chooses an item", async () => {
+    const { panel, items } = menu(["Pin", "Remove"], "manual");
+    const z = zone();
+    const host = document.createElement("button");
+    host.type = "button";
+    document.body.prepend(host);
+    enhanceContextMenu(z, panel, { signal: life.signal });
+    host.focus();
+    (z.firstElementChild as HTMLElement).dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 30 }),
+    );
+    await userEvent.click(items[1] as HTMLElement);
+    expect(open(panel)).toBe(false);
+    expect(document.activeElement).toBe(host);
   });
 
   it("closes on Escape and on a press outside, armed with no timer", () => {
@@ -649,6 +780,28 @@ describe("a row's primary, copied into its menu while the row hides it", () => {
     expect(heard).toEqual(["Close More for #482", "Close More for #483"]);
   });
 
+  it("hands a shared ⋯ menu to the row a script opens it for with source", async () => {
+    const { a, b, more } = pulls();
+    const heard: string[] = [];
+    const opened: string[] = [];
+    enhanceMenu(more, {
+      signal: life.signal,
+      onOpen: (opener) => opened.push(opener.getAttribute("aria-label") ?? ""),
+      onSelect: (i, opener) =>
+        heard.push(`${i.textContent} ${opener?.getAttribute("aria-label") ?? ""}`),
+    });
+    await userEvent.click(a.more);
+    await userEvent.keyboard("{Escape}");
+    expect(open(more)).toBe(false);
+    more.showPopover({ source: b.more });
+    expect(open(more)).toBe(true);
+    await expect.poll(() => b.more.getAttribute("aria-expanded")).toBe("true");
+    expect(a.more.getAttribute("aria-expanded")).toBe("false");
+    await userEvent.click(more.querySelector("[role=menuitem]:nth-child(2)") as HTMLElement);
+    expect(heard).toEqual(["Close More for #483"]);
+    expect(opened).toEqual(["More for #482", "More for #483"]);
+  });
+
   it("passes the pressed element to a context menu's onSelect, and draws the copy first", async () => {
     const { a, caretMenu, pressed } = pulls();
     narrow(a);
@@ -732,5 +885,92 @@ describe("a row's primary, copied into its menu while the row hides it", () => {
     a.more.focus();
     await userEvent.keyboard("{ArrowDown}");
     expect(document.activeElement?.textContent).toBe("Re-run failed jobs");
+  });
+});
+
+describe("a menu in a second document", () => {
+  function menuIn(
+    doc: Document,
+    popover: string,
+  ): { button: HTMLElement; panel: HTMLElement; items: HTMLElement[] } {
+    const button = doc.createElement("button");
+    button.textContent = "Actions";
+    button.setAttribute("popovertarget", "actions");
+    const panel = doc.createElement("div");
+    panel.id = "actions";
+    panel.popover = popover;
+    panel.setAttribute("role", "menu");
+    const items = ["Pin", "Remove"].map((w) => {
+      const b = doc.createElement("button");
+      b.setAttribute("role", "menuitem");
+      b.textContent = w;
+      return b;
+    });
+    panel.append(...items);
+    doc.body.append(button, panel);
+    return { button, panel, items };
+  }
+
+  it("takes its opener's press and runs a chosen item", async () => {
+    const { doc } = frame();
+    const { button, panel, items } = menuIn(doc, "auto");
+    const chosen: [string, Element | null][] = [];
+    enhanceMenu(panel, {
+      signal: life.signal,
+      onSelect: (i, o) => chosen.push([i.textContent, o]),
+    });
+    button.click();
+    expect(open(panel)).toBe(true);
+    // The toggle event that reports the opening runs in a later task.
+    await expect.poll(() => button.getAttribute("aria-expanded")).toBe("true");
+    items[1]?.click();
+    expect(open(panel)).toBe(false);
+    expect(chosen).toEqual([["Remove", button]]);
+  });
+
+  it("gives focus back to its opener once a click chooses an item", async () => {
+    const { doc } = frame();
+    const { button, panel, items } = menuIn(doc, "auto");
+    enhanceMenu(panel, { signal: life.signal });
+    button.click();
+    await expect.poll(() => panel.matches(":focus-within")).toBe(true);
+    items[0]?.click();
+    expect(doc.activeElement).toBe(button);
+  });
+
+  it("closes a manual menu on Escape and on a press outside", () => {
+    const { doc, win } = frame();
+    const { button, panel } = menuIn(doc, "manual");
+    enhanceMenu(panel, { signal: life.signal });
+    button.click();
+    expect(open(panel)).toBe(true);
+    doc.body.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(open(panel)).toBe(false);
+    button.click();
+    expect(open(panel)).toBe(true);
+    doc.body.dispatchEvent(new win.PointerEvent("pointerdown", { bubbles: true, composed: true }));
+    expect(open(panel)).toBe(false);
+  });
+
+  it("opens a context menu on a right click in its zone", () => {
+    const { doc, win } = frame();
+    const { panel, items } = menuIn(doc, "manual");
+    const z = doc.createElement("p");
+    z.textContent = "Frieren";
+    doc.body.prepend(z);
+    const pressed: (Element | null)[] = [];
+    enhanceContextMenu(z, panel, { signal: life.signal, onSelect: (_, o) => pressed.push(o) });
+    z.dispatchEvent(
+      new win.MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 20,
+        clientY: 20,
+      }),
+    );
+    expect(open(panel)).toBe(true);
+    items[0]?.click();
+    expect(open(panel)).toBe(false);
+    expect(pressed).toEqual([z]);
   });
 });

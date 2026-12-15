@@ -24,6 +24,7 @@ import {
 } from "./poll.js";
 import { wordsOf, type ThreadWords } from "./words.js";
 import { uid } from "../../core/tree/tree.js";
+import { isTag } from "../../core/realm/realm.js";
 
 /** What a cast sends. */
 export interface Ballot {
@@ -90,7 +91,7 @@ export function enhancePollCast(
   poll: ThreadPoll,
   options: PollCastOptions,
 ): void {
-  if (!(form instanceof HTMLFormElement)) {
+  if (!isTag(form, "form")) {
     throw new TypeError("thread: the cast form is not a <form>");
   }
   checkPoll(poll);
@@ -187,7 +188,7 @@ export function enhancePollCast(
   let casting = false;
   const close = (said: string): void => {
     clearTimeout(timer);
-    const focused = form.contains(document.activeElement);
+    const focused = form.contains(form.ownerDocument.activeElement);
     const line = castLine(form, said);
     if (focused) {
       focusOn(line);

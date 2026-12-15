@@ -7,6 +7,7 @@
 
 import { until } from "../../core/lifetime/lifetime.js";
 import { onApple } from "../../core/platform/platform.js";
+import { isElement, isHTML, isTag } from "../../core/realm/realm.js";
 
 export interface Shortcut {
   /** One key as `KeyboardEvent.key` names it (`"/"`, `"j"`, `"Escape"`),
@@ -256,20 +257,17 @@ function exact(
 
 /** `t` takes typed text. */
 function editing(t: EventTarget | undefined): boolean {
-  if (t instanceof HTMLInputElement) {
+  if (isTag(t, "input")) {
     return !KEYLESS.has(t.type);
   }
-  return (
-    t instanceof Element &&
-    ((t instanceof HTMLElement && t.isContentEditable) || t.closest(TEXT) !== null)
-  );
+  return isElement(t) && ((isHTML(t) && t.isContentEditable) || t.closest(TEXT) !== null);
 }
 
 /** Focus is where a letter types or picks, or on a control that acts on
  *  the key itself. */
 function typing(e: KeyboardEvent): boolean {
   const t = e.composedPath()[0];
-  if (!(t instanceof Element)) {
+  if (!isElement(t)) {
     return false;
   }
   const native = NATIVE.get(e.key);
@@ -297,7 +295,7 @@ function typesText(e: KeyboardEvent, apple: boolean): boolean {
 function overlaid(e: KeyboardEvent): boolean {
   return (
     document.querySelector("dialog:modal") !== null ||
-    e.composedPath().some((n) => n instanceof Element && n.matches("dialog:modal, :popover-open"))
+    e.composedPath().some((n) => isElement(n) && n.matches("dialog:modal, :popover-open"))
   );
 }
 

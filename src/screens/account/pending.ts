@@ -45,6 +45,7 @@ import type { AccountAction, Runner } from "./run.js";
 import { cycle, holdFor, read, type AccountPart, type Hold, type Slot } from "./screen.js";
 import { send as dispatch, sendable, watched } from "./send.js";
 import type { AccountWords } from "./words.js";
+import { isTag } from "../../core/realm/realm.js";
 
 interface PendingContext<C extends PendingClient> {
   readonly client: C;
@@ -273,7 +274,7 @@ export function continueSignIn<C extends PendingClient>(
       secondFactor(current, methods);
       return;
     }
-    if (button.previousElementSibling instanceof HTMLHRElement) {
+    if (isTag(button.previousElementSibling, "hr")) {
       button.previousElementSibling.remove();
     }
     button.remove();

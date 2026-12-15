@@ -8,6 +8,7 @@
  */
 
 import { holdPopup, holdPopups, place, release, showPlaced } from "../popup/popup.js";
+import { windowOf } from "../../core/realm/realm.js";
 
 export interface AnchorOptions {
   /** Ends this call's hold on the page's popovers. Default: none, held for
@@ -26,10 +27,11 @@ const GAP = 16;
 
 /** The part of the window in view, in viewport pixels: what an on-screen
  *  keyboard and a pinch zoom leave of it. */
-function view(): { left: number; top: number; width: number; height: number } {
-  const vv = visualViewport;
+function view(popover: HTMLElement): { left: number; top: number; width: number; height: number } {
+  const win = windowOf(popover);
+  const vv = win.visualViewport;
   return vv === null
-    ? { left: 0, top: 0, width: innerWidth, height: innerHeight }
+    ? { left: 0, top: 0, width: win.innerWidth, height: win.innerHeight }
     : { left: vv.offsetLeft, top: vv.offsetTop, width: vv.width, height: vv.height };
 }
 
@@ -80,7 +82,7 @@ export function showPopoverAt(popover: HTMLElement, x: number, y: number): void 
   if (!popover.matches(":popover-open")) {
     showPlaced(popover);
   }
-  const v = view();
+  const v = view(popover);
   const room = v.height - 2 * EDGE;
   if (popover.offsetHeight > room) {
     const style = getComputedStyle(popover);

@@ -11,6 +11,7 @@ import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.
 import { enhancePill } from "../../core/pill/pill.js";
 import { enhanceRovingFocus } from "../../core/roving-focus/roving-focus.js";
 import { byId } from "../../core/tree/tree.js";
+import { isElement, isNode, windowOf } from "../../core/realm/realm.js";
 
 export interface TabsOptions {
   /** `"automatic"` selects the tab focus moves to, for panels already on
@@ -52,7 +53,7 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
   const listen = until(signal);
   const tabs = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>(item)];
   const tabOf = (t: EventTarget | null): HTMLElement | null => {
-    const tab = t instanceof Element ? t.closest<HTMLElement>(links ? "a" : '[role="tab"]') : null;
+    const tab = isElement(t) ? t.closest<HTMLElement>(links ? "a" : '[role="tab"]') : null;
     return tab?.parentElement === list ? tab : null;
   };
   const panelOf = (tab: HTMLElement): HTMLElement | null => {
@@ -121,7 +122,7 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
     // does not (Element::scrollTo and setScrollLeft in
     // https://github.com/WebKit/WebKit/blob/a9c38fef44566a736c188f0cbeabd8203a1b0879/Source/WebCore/dom/Element.cpp).
     // Firefox never runs a smooth scroll of a strip off screen, so that one jumps.
-    const seen = port.bottom > 0 && port.top < innerHeight;
+    const seen = port.bottom > 0 && port.top < windowOf(list).innerHeight;
     // The temporary behaviour is important so a stylesheet's important one
     // cannot override it; the strip's own declaration comes back with its
     // priority.
@@ -227,7 +228,7 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
     (e) => {
       const to = e.relatedTarget;
       const tab = selected();
-      if (tab !== null && !(to instanceof Node && list.contains(to))) {
+      if (tab !== null && !(isNode(to) && list.contains(to))) {
         for (const t of tabs()) {
           t.tabIndex = t === tab ? 0 : -1;
         }

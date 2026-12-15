@@ -11,6 +11,7 @@ import { safely } from "../../core/safely/safely.js";
 import { focusOn, landing, rowOf } from "../../data/list-row/row.js";
 import { glyph, toneGlyph, type Tone } from "../../foundations/icons/glyph.js";
 import { announce } from "../announce/announce.js";
+import { isElement, isHTML, isTag } from "../../core/realm/realm.js";
 
 /** The outcome's tone, which picks its glyph. */
 export type JobTone = Tone;
@@ -96,7 +97,7 @@ export function enhanceJobs(list: HTMLElement, options: JobsOptions = {}): Jobs 
   /** The bar's place written in the list's language, or none without one. */
   const place = (row: Element): readonly [string, string] | null => {
     const bar = row.querySelector(":scope > progress");
-    return bar instanceof HTMLProgressElement ? [format(bar.value), format(bar.max)] : null;
+    return isTag(bar, "progress") ? [format(bar.value), format(bar.max)] : null;
   };
   const countWords = (at: readonly [string, string]): string => {
     const plain = (): string => `${at[0]} of ${at[1]}`;
@@ -111,7 +112,7 @@ export function enhanceJobs(list: HTMLElement, options: JobsOptions = {}): Jobs 
     }
     const row = rowOf(item);
     const bar = row.querySelector(":scope > progress");
-    if (!(bar instanceof HTMLProgressElement)) {
+    if (!isTag(bar, "progress")) {
       return;
     }
     if (total !== undefined) {
@@ -140,7 +141,7 @@ export function enhanceJobs(list: HTMLElement, options: JobsOptions = {}): Jobs 
       ...row.querySelectorAll(':scope > [data-part="stop"]'),
       ...(bar === null ? [] : [bar, ...row.querySelectorAll(":scope > progress ~ *")]),
     ];
-    const hadFocus = going.some((el) => el.contains(document.activeElement));
+    const hadFocus = going.some((el) => el.contains(list.ownerDocument.activeElement));
 
     const state = document.createElement("span");
     state.className = "cp-state";
@@ -208,9 +209,9 @@ export function enhanceJobs(list: HTMLElement, options: JobsOptions = {}): Jobs 
     list.addEventListener(
       "click",
       (e) => {
-        const button = e.target instanceof Element ? e.target.closest('[data-part="stop"]') : null;
+        const button = isElement(e.target) ? e.target.closest('[data-part="stop"]') : null;
         const row = button?.closest(".cp-list-row");
-        if (button == null || !(row instanceof HTMLElement) || !list.contains(row)) {
+        if (button == null || !isHTML(row) || !list.contains(row)) {
           return;
         }
         if (stopping.has(row) || row.hasAttribute("data-ended")) {

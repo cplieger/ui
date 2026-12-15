@@ -8,6 +8,7 @@
  */
 
 import { until } from "../../core/lifetime/lifetime.js";
+import { isTag } from "../../core/realm/realm.js";
 
 export interface SelectAllOptions {
   /** Removes the listeners. */
@@ -64,7 +65,7 @@ export function enhanceSelectAll(
     "change",
     (e) => {
       const t = e.target;
-      if (t !== all && t instanceof HTMLInputElement && [...boxes()].includes(t)) {
+      if (t !== all && isTag(t, "input") && [...boxes()].includes(t)) {
         sync();
       }
     },

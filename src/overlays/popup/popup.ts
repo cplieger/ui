@@ -1,8 +1,9 @@
 /**
  * popup.ts — what a popover needs past what the platform does: focus in it
- * goes back to the element that opened it as it closes, where the platform
- * gives it to what had focus before, which after a press in Safari is not
- * the button (https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus);
+ * goes back as it closes to the element that opened it, or, opened with
+ * none, to what had focus as it opened. The platform gives a manual
+ * popover's focus to nothing, and an auto one's to what had focus before,
+ * which after a press in Safari is not the button (https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus);
  * and one `showPopoverAt` opened at a point is placed by its anchor again
  * the next time something opens it. `installAnchors()` holds every popover
  * in the document's own tree this way.
@@ -10,6 +11,7 @@
  */
 
 import { shared, until } from "../../core/lifetime/lifetime.js";
+import { isHTML } from "../../core/realm/realm.js";
 
 /** Marks a popover the script placed at a point. */
 const AT = "data-cp-at";
@@ -26,7 +28,8 @@ const PLACED = [
   "transform-origin",
 ];
 
-const sources = new WeakMap<HTMLElement, HTMLElement | null>();
+/** What each open popover gives focus back to as it closes. */
+const sources = new WeakMap<HTMLElement, (Element & HTMLOrSVGElement) | null>();
 /** What the page's own inline style gave each property the script writes
  *  on a placed popover, put back as its anchor places it again. */
 const placed = new WeakMap<HTMLElement, Map<string, readonly [string, string]>>();
@@ -80,9 +83,20 @@ export function showPlaced(popover: HTMLElement): void {
   }
 }
 
+/** The focused element of `popover`'s document, inside every shadow root
+ *  that holds it, where the document reads the shadow host. */
+function focused(popover: HTMLElement): (Element & HTMLOrSVGElement) | null {
+  let at = popover.ownerDocument.activeElement;
+  while (at?.shadowRoot?.activeElement != null) {
+    at = at.shadowRoot.activeElement;
+  }
+  // Whatever holds focus is an HTMLOrSVGElement, so it has focus().
+  return at as (Element & HTMLOrSVGElement) | null;
+}
+
 function toggled(popover: HTMLElement, e: ToggleEvent): void {
   if (e.newState === "open") {
-    sources.set(popover, e.source instanceof HTMLElement ? e.source : null);
+    sources.set(popover, isHTML(e.source) ? e.source : focused(popover));
     if (!pointing.has(popover)) {
       release(popover);
     }
@@ -127,7 +141,7 @@ const page = shared((signal) => {
     "beforetoggle",
     (e) => {
       const t = e.target;
-      if (t instanceof HTMLElement && (holds.get(t) ?? 0) === 0) {
+      if (isHTML(t) && (holds.get(t) ?? 0) === 0) {
         toggled(t, e);
       }
     },

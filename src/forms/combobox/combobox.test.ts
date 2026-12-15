@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceCombobox, type ComboboxOptions } from "./combobox.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -14,7 +15,10 @@ afterEach(() => {
 
 const WORDS = ["Frieren", "Fruits Basket", "Mushishi", "Monster"];
 
-function combo(options: Partial<ComboboxOptions> = {}): {
+function combo(
+  options: Partial<ComboboxOptions> = {},
+  doc: Document = document,
+): {
   input: HTMLInputElement;
   list: HTMLElement;
   accepted: string[];
@@ -22,26 +26,26 @@ function combo(options: Partial<ComboboxOptions> = {}): {
   form: HTMLFormElement;
   submits: () => number;
 } {
-  const form = document.createElement("form");
+  const form = doc.createElement("form");
   let submits = 0;
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     submits += 1;
   });
-  const input = document.createElement("input");
+  const input = doc.createElement("input");
   input.setAttribute("aria-label", "Jump to an entry");
-  const list = document.createElement("ul");
+  const list = doc.createElement("ul");
   list.id = "entries";
   list.className = "cp-popover cp-listbox";
   for (const w of WORDS) {
-    const li = document.createElement("li");
+    const li = doc.createElement("li");
     li.className = "cp-list-row";
     li.setAttribute("role", "option");
     li.textContent = w;
     list.append(li);
   }
   form.append(input, list);
-  document.body.append(form);
+  doc.body.append(form);
   const accepted: string[] = [];
   const texts: string[] = [];
   enhanceCombobox(input, list, {
@@ -559,5 +563,16 @@ describe("an entry option", () => {
     expect(getComputedStyle(el.querySelector("small") as HTMLElement).marginInlineStart).toBe(
       "0px",
     );
+  });
+});
+
+describe("enhanceCombobox in a second document", () => {
+  it("accepts an option on a press", () => {
+    const { doc, win } = frame();
+    const { input, list, accepted } = combo({}, doc);
+    input.focus();
+    input.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    (list.querySelectorAll("li")[2] as HTMLElement).click();
+    expect(accepted).toEqual(["Mushishi"]);
   });
 });

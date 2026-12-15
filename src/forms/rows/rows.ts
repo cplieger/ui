@@ -8,6 +8,7 @@
 
 import { flipRows, leave } from "../../core/flip-rows/flip-rows.js";
 import { placeKey } from "../form/pieces.js";
+import { isTag } from "../../core/realm/realm.js";
 
 export type RowControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -71,7 +72,7 @@ export function fieldsOf(row: Element): [string, RowControl][] {
 }
 
 const ticked = (c: RowControl): c is HTMLInputElement =>
-  c instanceof HTMLInputElement && (c.type === "checkbox" || c.type === "radio");
+  isTag(c, "input") && (c.type === "checkbox" || c.type === "radio");
 
 /** A field's value as the guard holds it: a box or a radio by whether it
  *  is checked. */

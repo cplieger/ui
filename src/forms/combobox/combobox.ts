@@ -11,6 +11,7 @@ import { announce } from "../../feedback/announce/announce.js";
 import { holdPopup } from "../../overlays/popup/popup.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { ensureId } from "../../core/tree/tree.js";
+import { isElement, isNode } from "../../core/realm/realm.js";
 
 export interface ComboboxOptions {
   /** Hides each option whose words do not hold the field's trimmed text,
@@ -317,8 +318,7 @@ export function enhanceCombobox(
   listbox.addEventListener(
     "click",
     (e) => {
-      const o =
-        e.target instanceof Element ? e.target.closest<HTMLElement>('[role="option"]') : null;
+      const o = isElement(e.target) ? e.target.closest<HTMLElement>('[role="option"]') : null;
       if (o !== null && visible().includes(o)) {
         accept(o);
       }
@@ -328,7 +328,7 @@ export function enhanceCombobox(
   input.addEventListener(
     "focusout",
     (e) => {
-      if (!(e.relatedTarget instanceof Node && popup.contains(e.relatedTarget))) {
+      if (!(isNode(e.relatedTarget) && popup.contains(e.relatedTarget))) {
         close();
       }
     },

@@ -20,6 +20,7 @@ import type { Gated } from "../link/link.js";
 import { fragmentOnly, payloadShaped, withheld, written } from "./gate.js";
 import { createParser } from "./parser.js";
 import type { AttrName, Kind, Sink } from "./parser.js";
+import { isNode } from "../../core/realm/realm.js";
 
 export interface LinkNode {
   /** The gated URL; `null` when the gate or `urls` refused the destination. */
@@ -596,7 +597,7 @@ export function domSink(
         const kept =
           result === undefined
             ? img.parentNode !== null
-            : result === img || (result instanceof Node && result.contains(img));
+            : result === img || (isNode(result) && result.contains(img));
         if (kept) {
           img.setAttribute("src", written(gated, new URL(doc.baseURI)));
         }

@@ -8,6 +8,7 @@
  */
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
+import { isHTML } from "../../core/realm/realm.js";
 
 export interface LoaderOptions {
   /** Stops the moves and gives the loader back to the stylesheet's twirl. */
@@ -120,7 +121,7 @@ export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}):
   const rest: readonly [number, number] = trio ? [220, 1000] : [70, 330];
   const timers = new Set<number>();
   const running = new Set<Animation>();
-  const shapes = [...loader.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
+  const shapes = [...loader.children].filter((c): c is HTMLElement => isHTML(c));
   // The stylesheet's turns already playing start the clock. A rendered
   // loader with none, pending ones included, has played them out, so its
   // 5 seconds are spent and it rests in the colour they left it in.

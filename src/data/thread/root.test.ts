@@ -4,6 +4,7 @@ import { rollText } from "../../core/roll/roll.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { reported } from "../../feedback/test-helpers/reported.js";
 import { enhanceRootRow, type RootState } from "./thread.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 interface Root {
   readonly subject: string;
@@ -343,5 +344,23 @@ describe("enhanceRootRow", () => {
     expect(narrow.stacked).toBe(true);
     expect(narrow.text).toBeGreaterThan(150);
     expect(widths(720).stacked).toBe(false);
+  });
+});
+
+describe("enhanceRootRow in a second document", () => {
+  it("moves focus to Following once a focused Follow ends", async () => {
+    const { doc } = frame();
+    const row = copyInto(doc, rootRow().parentElement as HTMLLIElement)
+      .firstElementChild as HTMLDivElement;
+    const f = pending();
+    enhanceRootRow(row, state(post), { follow: f.run, signal: life.signal });
+    const button = follow(row) as HTMLButtonElement;
+    button.focus();
+    button.click();
+    f.answer(true);
+    await wait(450);
+    const word = followingWord(row) as HTMLElement;
+    expect(word.textContent).toBe("Following");
+    expect(doc.activeElement).toBe(word);
   });
 });

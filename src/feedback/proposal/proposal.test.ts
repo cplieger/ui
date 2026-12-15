@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import { installAnnouncer } from "../announce/announce.js";
 import { reported } from "../test-helpers/reported.js";
 import { enhanceProposal, type ProposalOptions } from "./proposal.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -64,32 +65,32 @@ async function until(check: () => boolean, ms = 2000): Promise<void> {
 const said = (politeness: "polite" | "assertive"): string =>
   document.querySelector(`[aria-live="${politeness}"]`)?.textContent ?? "";
 
-function proposal(unverified = false): HTMLDivElement {
-  const host = document.createElement("section");
-  const card = document.createElement("div");
+function proposal(unverified = false, doc: Document = document): HTMLDivElement {
+  const host = doc.createElement("section");
+  const card = doc.createElement("div");
   card.className = "cp-proposal";
   if (unverified) {
     card.dataset["variant"] = "unverified";
   }
-  const p = document.createElement("p");
-  const head = document.createElement("strong");
+  const p = doc.createElement("p");
+  const head = doc.createElement("strong");
   head.textContent = "Proposed:";
   p.append(head, " +1.250 s with drift corrected.");
-  const cluster = document.createElement("div");
+  const cluster = doc.createElement("div");
   cluster.className = "cp-cluster";
-  const apply = document.createElement("button");
+  const apply = doc.createElement("button");
   apply.className = "cp-button";
   apply.type = "button";
   apply.dataset["part"] = "apply";
-  const busy = document.createElement("span");
+  const busy = doc.createElement("span");
   busy.className = "cp-icon";
   busy.dataset["cpIcon"] = "spinner-arc";
   busy.dataset["part"] = "busy";
-  const roll = document.createElement("span");
+  const roll = doc.createElement("span");
   roll.className = "cp-roll";
   roll.textContent = "Apply";
   apply.append(busy, roll);
-  const discard = document.createElement("button");
+  const discard = doc.createElement("button");
   discard.className = "cp-button";
   discard.type = "button";
   discard.dataset["part"] = "discard";
@@ -97,7 +98,7 @@ function proposal(unverified = false): HTMLDivElement {
   cluster.append(apply, discard);
   card.append(p, cluster);
   host.append(card);
-  document.body.append(host);
+  doc.body.append(host);
   return card;
 }
 
@@ -599,5 +600,18 @@ describe(".cp-proposal", () => {
     expect(getComputedStyle(lead).color).toBe(
       getComputedStyle(box.querySelector(".cp-icon") as Element).color,
     );
+  });
+});
+
+describe("enhanceProposal in a second document", () => {
+  it("focuses Undo once Apply pressed from the keys has applied", async () => {
+    const { doc } = frame();
+    const card = proposal(false, doc);
+    const calls = wire(card, { undo: () => deferred().promise });
+    part(card, "apply").focus();
+    part(card, "apply").click();
+    calls[0]?.resolve();
+    await until(() => card.dataset["cpState"] === "applied");
+    expect(doc.activeElement).toBe(card.querySelector(".cp-cluster > button"));
   });
 });

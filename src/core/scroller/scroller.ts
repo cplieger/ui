@@ -5,6 +5,8 @@
  * @internal
  */
 
+import { isElement, isHTML, isShadowRoot, windowOf } from "../realm/realm.js";
+
 /** A band of the viewport in px; empty when its bottom is at or above its
  *  top. */
 interface Band {
@@ -12,10 +14,10 @@ interface Band {
   readonly bottom: number;
 }
 
-/** The page's own scroller. */
-export function pageScroller(): HTMLElement {
-  const root = document.scrollingElement;
-  return root instanceof HTMLElement ? root : document.documentElement;
+/** The scroller of the page `doc` shows. */
+export function pageScroller(doc: Document): HTMLElement {
+  const root = doc.scrollingElement;
+  return isHTML(root) ? root : doc.documentElement;
 }
 
 /** Whether `el` scrolls its own content now. */
@@ -27,11 +29,11 @@ function scrolls(el: Element): boolean {
  *  now, else the page. */
 export function scrollerOf(el: Element, self = false): HTMLElement {
   for (let at = self ? el : el.parentElement; at !== null; at = at.parentElement) {
-    if (at instanceof HTMLElement && scrolls(at)) {
+    if (isHTML(at) && scrolls(at)) {
       return at;
     }
   }
-  return pageScroller();
+  return pageScroller(el.ownerDocument);
 }
 
 /** A `scroll-padding` value at its used length for a scrollport `port` px
@@ -39,15 +41,15 @@ export function scrollerOf(el: Element, self = false): HTMLElement {
  *  min() or max(), so such a value is measured as a box's height in a block
  *  as tall as the scrollport, its basis
  *  (https://drafts.csswg.org/css-scroll-snap-1/#scroll-padding). */
-function used(value: string, port: number): number {
+function used(value: string, port: number, doc: Document): number {
   if (value === "auto" || value === "") {
     return 0;
   }
   if (/^[\d.]+px$/.test(value)) {
     return Number.parseFloat(value);
   }
-  const block = document.createElement("div");
-  const probe = document.createElement("div");
+  const block = doc.createElement("div");
+  const probe = doc.createElement("div");
   // The page's own rules must not pad or bound either box.
   block.style.all = "initial";
   block.style.position = "fixed";
@@ -57,7 +59,7 @@ function used(value: string, port: number): number {
   probe.style.display = "block";
   probe.style.blockSize = value;
   block.append(probe);
-  document.documentElement.append(block);
+  doc.documentElement.append(block);
   const length = probe.getBoundingClientRect().height;
   const full = block.getBoundingClientRect().height;
   block.remove();
@@ -71,15 +73,16 @@ function used(value: string, port: number): number {
 function padOf(scroller: Element, side: "start" | "end"): number {
   const style = getComputedStyle(scroller);
   const value = side === "start" ? style.scrollPaddingBlockStart : style.scrollPaddingBlockEnd;
-  if (scroller !== pageScroller()) {
-    return used(value, scroller.clientHeight);
+  const doc = scroller.ownerDocument;
+  if (scroller !== pageScroller(doc)) {
+    return used(value, scroller.clientHeight, doc);
   }
   // The viewport's offsets are in screen px, the root's lengths in its own,
   // its computed zoom apart. A transform on the root does not move where the
   // browser rests a target, so it is left out.
-  const raw = Number.parseFloat(getComputedStyle(document.documentElement).zoom);
+  const raw = Number.parseFloat(getComputedStyle(doc.documentElement).zoom);
   const zoom = Number.isFinite(raw) && raw > 0 ? raw : 1;
-  return used(value, document.documentElement.clientHeight / zoom) * zoom;
+  return used(value, doc.documentElement.clientHeight / zoom, doc) * zoom;
 }
 
 /** The part of `scroller`'s start its `scroll-padding-block-start` covers,
@@ -98,7 +101,7 @@ export function coveredEnd(scroller: Element): number {
  *  host. */
 function parentBox(el: Element): Element | null {
   const up = el.assignedSlot ?? el.parentNode;
-  return up instanceof ShadowRoot ? up.host : up instanceof Element ? up : null;
+  return isShadowRoot(up) ? up.host : isElement(up) ? up : null;
 }
 
 /** Every box whose scroll moves `el`, innermost first, then the page's
@@ -106,18 +109,18 @@ function parentBox(el: Element): Element | null {
  *  since its scroll does not move it. */
 export function scrollersOf(el: Element): HTMLElement[] {
   const out: HTMLElement[] = [];
-  const page = pageScroller();
-  const html = document.documentElement;
+  const page = pageScroller(el.ownerDocument);
+  const html = el.ownerDocument.documentElement;
   // The body's overflow is the viewport's while the root's is visible.
   const bodyScrolls = getComputedStyle(html).overflowY !== "visible";
   for (let at: Element | null = el; at !== null && at !== html && at !== page; at = parentBox(at)) {
     const { overflowY, position } = getComputedStyle(at);
     if (
       at !== el &&
-      at instanceof HTMLElement &&
+      isHTML(at) &&
       overflowY !== "visible" &&
       overflowY !== "clip" &&
-      (at !== document.body || bodyScrolls)
+      (at !== el.ownerDocument.body || bodyScrolls)
     ) {
       out.push(at);
     }
@@ -142,10 +145,11 @@ const further = (scroller: Element): number =>
  */
 export function endUnseen(el: Element, margin = 0): boolean {
   const end = el.getBoundingClientRect().bottom + margin - 1;
-  const page = pageScroller();
-  const root = getComputedStyle(document.documentElement);
+  const doc = el.ownerDocument;
+  const page = pageScroller(doc);
+  const root = getComputedStyle(doc.documentElement);
   for (let at = el.parentElement; at !== null && at !== page; at = at.parentElement) {
-    const propagated = at === document.body && root.overflowY === "visible";
+    const propagated = at === doc.body && root.overflowY === "visible";
     if (propagated || !scrolls(at)) {
       continue;
     }
@@ -154,10 +158,11 @@ export function endUnseen(el: Element, margin = 0): boolean {
       return true;
     }
   }
-  const vv = window.visualViewport;
-  const shown = vv === null ? innerHeight : vv.offsetTop + vv.height;
-  const bottom = Math.min(shown, innerHeight - coveredEnd(page));
-  return end > bottom && (further(page) > 1 || shown < innerHeight - 1);
+  const win = windowOf(doc);
+  const vv = win.visualViewport;
+  const shown = vv === null ? win.innerHeight : vv.offsetTop + vv.height;
+  const bottom = Math.min(shown, win.innerHeight - coveredEnd(page));
+  return end > bottom && (further(page) > 1 || shown < win.innerHeight - 1);
 }
 
 /**
@@ -168,8 +173,8 @@ export function endUnseen(el: Element, margin = 0): boolean {
  */
 export function viewOf(scroller: HTMLElement): Band {
   const pad = padOf(scroller, "start");
-  if (scroller === document.scrollingElement) {
-    return { top: pad, bottom: innerHeight };
+  if (scroller === scroller.ownerDocument.scrollingElement) {
+    return { top: pad, bottom: windowOf(scroller).innerHeight };
   }
   const top = scroller.getBoundingClientRect().top + scroller.clientTop;
   return { top: top + pad, bottom: top + scroller.clientHeight };
@@ -188,16 +193,18 @@ function scrollsItself(el: Element): boolean {
  * it too, for what `el` shows of its content.
  */
 export function seenOf(el: Element, inside = false): Band {
-  const vv = window.visualViewport;
-  const page = pageScroller();
-  const root = getComputedStyle(document.documentElement);
+  const doc = el.ownerDocument;
+  const win = windowOf(doc);
+  const vv = win.visualViewport;
+  const page = pageScroller(doc);
+  const root = getComputedStyle(doc.documentElement);
   let top = Math.max(vv?.offsetTop ?? 0, padOf(page, "start"));
-  let bottom = vv === null ? innerHeight : vv.offsetTop + vv.height;
+  let bottom = vv === null ? win.innerHeight : vv.offsetTop + vv.height;
   const from = inside ? el : el.parentElement;
   for (let at = from; at !== null && at !== page; at = at.parentElement) {
     const style = getComputedStyle(at);
     // The body's overflow is the viewport's while the root's is visible.
-    const propagated = at === document.body && root.overflowY === "visible";
+    const propagated = at === doc.body && root.overflowY === "visible";
     if (style.display === "contents" || style.overflowY === "visible" || propagated) {
       continue;
     }

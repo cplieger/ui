@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { frame } from "../../core/test-helpers/frame.js";
 import { enhanceToggle } from "./toggle.js";
 
 afterEach(() => {
   document.body.replaceChildren();
 });
 
-function pin(pressed?: "true" | "false"): HTMLButtonElement {
-  const b = document.createElement("button");
+function pin(pressed?: "true" | "false", doc: Document = document): HTMLButtonElement {
+  const b = doc.createElement("button");
   b.type = "button";
   b.className = "cp-button cp-toggle";
   b.dataset["kind"] = "pin";
@@ -15,13 +16,13 @@ function pin(pressed?: "true" | "false"): HTMLButtonElement {
   if (pressed !== undefined) {
     b.setAttribute("aria-pressed", pressed);
   }
-  const off = document.createElement("span");
+  const off = doc.createElement("span");
   off.className = "cp-icon";
-  const on = document.createElement("span");
+  const on = doc.createElement("span");
   on.className = "cp-icon";
   on.dataset["part"] = "on";
   b.append(off, on);
-  document.body.append(b);
+  doc.body.append(b);
   return b;
 }
 
@@ -90,5 +91,18 @@ describe("enhanceToggle", () => {
     life.abort();
     b.click();
     expect(b.getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("enhanceToggle in a second document", () => {
+  it("clears the motion once the drawing's animation ends", () => {
+    const { doc, win } = frame();
+    const b = pin("false", doc);
+    enhanceToggle(b);
+    b.click();
+    b.querySelector(".cp-icon")?.dispatchEvent(
+      new win.AnimationEvent("animationend", { bubbles: true }),
+    );
+    expect(b.hasAttribute("data-cp-toggled")).toBe(false);
   });
 });

@@ -5,6 +5,7 @@ import { spoken } from "../../feedback/test-helpers/spoken.js";
 import { forgetMeasures } from "../scale/measure.js";
 
 import { renderChart, type Chart, type ChartOptions, type ChartSpec } from "./chart.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 import { AREA_ROOM } from "./draw.js";
 import type { ChartFrame } from "./spec.js";
 import {
@@ -1886,5 +1887,20 @@ describe("a frame read not whole", () => {
       `North: Partial read, last complete read at ${when}`,
       "East: Left out of the read",
     ]);
+  });
+});
+
+describe("renderChart in a second document", () => {
+  it("moves focus to the figure when the toggle that holds it hides", () => {
+    const { doc } = frame();
+    const b = build();
+    const box = copyInto(doc, b.figure.parentElement as HTMLElement);
+    const figure = box.querySelector("figure") as HTMLElement;
+    const toggle = figure.querySelector("button") as HTMLButtonElement;
+    const chart = renderChart(figure, full, { signal: b.life.signal, toggle });
+    toggle.focus();
+    chart.update(nothing);
+    expect(toggle.hidden).toBe(true);
+    expect(doc.activeElement).toBe(figure);
   });
 });

@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { installAnnouncer } from "../announce/announce.js";
 import { reported } from "../test-helpers/reported.js";
 import { enhanceLoadingRegion, type LoadingRegionOptions } from "./loading-region.js";
+import { frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -891,5 +892,27 @@ describe("enhanceLoadingRegion: a popover that loads when it opens", () => {
     expect(await first).toBe(true);
     expect(handle.state).toBe("ready");
     expect(document.activeElement).toBe(elsewhere);
+  });
+});
+
+describe("enhanceLoadingRegion in a second document", () => {
+  it("moves focus from its opener to the content's heading once it loads", async () => {
+    const { doc } = frame();
+    const region = doc.createElement("div");
+    region.className = "cp-panel";
+    region.popover = "auto";
+    region.id = "readers";
+    const invoker = doc.createElement("button");
+    invoker.type = "button";
+    invoker.textContent = "Read by 2 of 4";
+    invoker.setAttribute("popovertarget", "readers");
+    doc.body.append(invoker, region);
+    const { handle, loads } = wired(region);
+    invoker.focus();
+    invoker.click();
+    const done = handle.load();
+    loads[0]?.resolve("Read");
+    expect(await done).toBe(true);
+    expect(doc.activeElement).toBe(region.querySelector("h3"));
   });
 });

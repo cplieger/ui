@@ -13,6 +13,7 @@
 import { shared } from "../../core/lifetime/lifetime.js";
 import { topModal } from "../../core/top-modal/top-modal.js";
 import { sentences } from "./region.js";
+import { isHTML, isTag } from "../../core/realm/realm.js";
 
 export type Politeness = "polite" | "assertive";
 
@@ -47,9 +48,7 @@ const remade = new WeakSet<HTMLElement>();
 /** The pair of regions directly inside `host`, made, or made whole, if it
  *  is missing or has lost a region; each region made goes in `made`. */
 function pairIn(host: Element, made?: WeakSet<HTMLElement>): HTMLElement {
-  let pair = [...host.children].find(
-    (c): c is HTMLElement => c instanceof HTMLElement && c.hasAttribute(PAIR),
-  );
+  let pair = [...host.children].find((c): c is HTMLElement => isHTML(c) && c.hasAttribute(PAIR));
   if (pair === undefined) {
     pair = document.createElement("div");
     pair.className = "cp-visually-hidden";
@@ -165,7 +164,7 @@ const page = shared((signal) => {
     "beforetoggle",
     (e) => {
       const t = e.target;
-      if (t instanceof HTMLDialogElement && e.newState === "open") {
+      if (isTag(t, "dialog") && e.newState === "open") {
         pairIn(t);
       }
     },
@@ -177,7 +176,7 @@ const page = shared((signal) => {
     "close",
     (e) => {
       const t = e.target;
-      if (t instanceof HTMLDialogElement) {
+      if (isTag(t, "dialog")) {
         for (const r of pairIn(t).children) {
           r.textContent = "";
         }

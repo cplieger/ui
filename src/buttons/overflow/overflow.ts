@@ -8,9 +8,11 @@
  */
 
 import { afterFontLoads, until } from "../../core/lifetime/lifetime.js";
+import { byId } from "../../core/tree/tree.js";
 import { rollText } from "../../core/roll/roll.js";
 import { timing } from "../../foundations/motion/motion.js";
 import { enhanceMenu } from "../../overlays/menu/menu.js";
+import { isTag } from "../../core/realm/realm.js";
 
 export interface OverflowOptions {
   /** Ends the enhancement: shows every button again and hides More. */
@@ -105,7 +107,7 @@ export function enhanceOverflow(bar: HTMLElement, options: OverflowOptions = {})
   const { signal } = options;
   const more = bar.querySelector<HTMLButtonElement>(':scope > button[data-part="more"]');
   const id = more?.getAttribute("popovertarget");
-  const menu = id === null || id === undefined ? null : document.getElementById(id);
+  const menu = id === null || id === undefined ? null : byId(bar, id);
   if (more === null || menu === null) {
     throw new TypeError("enhanceOverflow: the bar has no More button with its menu");
   }
@@ -156,18 +158,18 @@ export function enhanceOverflow(bar: HTMLElement, options: OverflowOptions = {})
     if (changed && menu.matches(":popover-open")) {
       // The popover gives focus back only to a More that took it, which a
       // click in Safari never does (https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus).
-      const inside = menu.contains(document.activeElement);
+      const inside = menu.contains(bar.ownerDocument.activeElement);
       menu.hidePopover();
       if (inside) {
         more.focus();
       }
     }
-    const focused = document.activeElement;
+    const focused = bar.ownerDocument.activeElement;
     for (const b of out) {
       b.hidden = true;
     }
     more.hidden = out.size === 0;
-    if (focused instanceof HTMLButtonElement && out.has(focused)) {
+    if (isTag(focused, "button") && out.has(focused)) {
       more.focus();
     } else if (focused === more && more.hidden) {
       list.at(-1)?.focus();
@@ -223,7 +225,7 @@ export function enhanceOverflow(bar: HTMLElement, options: OverflowOptions = {})
   const observer = new ResizeObserver(fit);
   observer.observe(bar);
   // A web font that loads after the first fit changes every button's width.
-  afterFontLoads(fit, signal);
+  afterFontLoads(bar.ownerDocument, fit, signal);
 
   signal?.addEventListener(
     "abort",

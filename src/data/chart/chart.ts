@@ -25,6 +25,7 @@ import type { ChartSpec } from "./spec.js";
 import { shortDescription, summaryOf } from "./summary.js";
 import { namedRows, tableModel } from "./table.js";
 import { chartWords, type ChartWords, type Words } from "./words.js";
+import { isHTML } from "../../core/realm/realm.js";
 
 export type { ChartFrame, ChartSpec, Mark } from "./spec.js";
 export type { ChartWords } from "./words.js";
@@ -254,18 +255,16 @@ export function renderChart(
   // Runs `change`, then moves focus to the figure when the part that held
   // it was removed, hidden or made unfocusable, so it never falls to the body.
   const guard = (change: () => void): void => {
-    const active = document.activeElement;
+    const active = figure.ownerDocument.activeElement;
     const watched =
-      active instanceof HTMLElement &&
-      active !== figure &&
-      (figure.contains(active) || active === toggle);
+      isHTML(active) && active !== figure && (figure.contains(active) || active === toggle);
     change();
     if (
       watched &&
       (!active.isConnected ||
         !active.checkVisibility() ||
         ((active === plot || panels.contains(active)) && !active.hasAttribute("tabindex")) ||
-        document.activeElement !== active)
+        figure.ownerDocument.activeElement !== active)
     ) {
       figure.focus({ preventScroll: true });
     }
@@ -633,10 +632,10 @@ export function renderChart(
     }
   };
   const onFonts = (): void => {
-    afterFontsSettle(remeasure);
+    afterFontsSettle(figure.ownerDocument, remeasure);
   };
-  document.fonts.addEventListener("loading", onFonts, { signal: life.signal });
-  if (document.fonts.status === "loading") {
+  figure.ownerDocument.fonts.addEventListener("loading", onFonts, { signal: life.signal });
+  if (figure.ownerDocument.fonts.status === "loading") {
     onFonts();
   }
 

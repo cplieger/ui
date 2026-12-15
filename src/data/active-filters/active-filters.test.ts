@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceActiveFilters } from "./active-filters.js";
+import { copyInto, frame } from "../../core/test-helpers/frame.js";
 
 let life = new AbortController();
 
@@ -220,5 +221,17 @@ describe("enhanceActiveFilters", () => {
     expect(removeOf(late.row, 0).getAttribute("aria-label")).toBe("Remove B");
     await userEvent.click(removeOf(late.row, 0));
     expect(seen).toEqual([]);
+  });
+});
+
+describe("enhanceActiveFilters in a second document", () => {
+  it("ends the filter whose Remove is pressed", () => {
+    const { doc } = frame();
+    const made = filters("A", "B");
+    const row = copyInto(doc, made.row);
+    const count = copyInto(doc, made.count);
+    const active = enhanceActiveFilters(row, { count, signal: life.signal });
+    removeOf(row, 0).click();
+    expect(active.values).toEqual(["b"]);
   });
 });
