@@ -26,18 +26,21 @@ const COMPACT =
   "a write outside any list 5.6/4.9, 8.0/8.0, 7.0/8.0; inside a 300-row compact list 7.2/6.6, 10/11, 545/586";
 const ALLOWED = new Map([
   [".cp-table tbody tr:has(:focus-visible) > :is(td, th)", ROW],
-  [".cp-table tbody tr:has(:focus-visible) .cp-button:not([data-variant], [data-async-status])", ROW],
+  [
+    '.cp-table tbody tr:has(:focus-visible) .cp-button:not([data-variant], [data-async-status="success"])',
+    ROW,
+  ],
   ['.cp-table tr:has(> td[data-col="select"] input:checked) > :is(td, th)', ROW],
   [
     ".cp-table tbody tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover) > :is(td, th)",
     ROW,
   ],
   [
-    ".cp-table tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover) .cp-button:not([data-variant], [data-async-status])",
+    '.cp-table tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover) .cp-button:not([data-variant], [data-async-status="success"])',
     ROW,
   ],
   [
-    ".cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover) .cp-button:not([data-variant], [data-async-status])",
+    '.cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover) .cp-button:not([data-variant], [data-async-status="success"])',
     LIST_ROW,
   ],
   ['.cp-table tr:has([aria-current="true"]) > :is(td, th)', ROW],

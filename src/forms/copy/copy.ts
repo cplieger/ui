@@ -54,7 +54,7 @@ async function write(text: string): Promise<boolean> {
 }
 
 /**
- * `button` keeps its word, Copy. It holds the copy drawing and a check
+ * `button` keeps its word, Copy. It holds the copy drawing and, after it, a check
  * marked `data-part="done"`, shown while `data-async-status="success"` turns it
  * green. Give `source`, `text` or both. With no `source`, a refused write
  * shows the text in the hint and selects it there. A `source` that is its

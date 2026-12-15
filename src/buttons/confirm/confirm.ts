@@ -77,7 +77,7 @@ function face(button: HTMLElement, icon: string, text: string): HTMLElement {
 }
 
 /**
- * `button` holds a `.cp-roll` with its words at rest and, beside its icon at
+ * `button` holds a `.cp-roll` with its words at rest and, after its icon at
  * rest, two `.cp-icon`s marked `data-part="busy"` (the spinner-arc) and
  * `data-part="done"` (the check). Throws a TypeError without the
  * `.cp-roll`.

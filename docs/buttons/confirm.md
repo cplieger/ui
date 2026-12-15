@@ -17,7 +17,7 @@ The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](
 </button>
 ```
 
-Build the three icons with `createIcons` from `@cplieger/ui/icons`. The stylesheet shows the one that matches the button's state.
+Build the three icons with `createIcons` from `@cplieger/ui/icons`, the busy and done ones after the button's own. The stylesheet shows the one that matches the button's state, and hides an icon only for a face that follows it.
 
 ## Script
 
