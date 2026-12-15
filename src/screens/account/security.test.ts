@@ -6,6 +6,7 @@ import { attributeWrites } from "../../core/test-helpers/writes.js";
 import type { AccountView, Result } from "./client.js";
 import { _resetForTest } from "./passkey-page.js";
 import { mountAccessSettings } from "./settings.js";
+import { whileBusy } from "./test-helpers/busy.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
 import { Fake, PHONE, meWith, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
@@ -582,17 +583,21 @@ describe("mountSecurity: the profile", () => {
     const input = field(region, "display_name");
     await userEvent.fill(input, " Mika ");
     const save = button(region, "Save profile");
-    await userEvent.click(save);
+    let reads = 0;
+    let signals = 0;
     // Released once the busy state shows, so its minimum hold still waits.
-    await vi.waitFor(() => {
-      expect(save.getAttribute("data-cp-state")).toBe("busy");
-    });
-    const reads = fake.named("me").length;
-    const signals = fake.named("sendSignals").length;
-    release();
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(save.getAttribute("data-cp-state")).toBe("busy");
-    endScreen();
+    const during = whileBusy(
+      save,
+      () => {
+        reads = fake.named("me").length;
+        signals = fake.named("sendSignals").length;
+        release();
+      },
+      () => null,
+      endScreen,
+    );
+    await userEvent.click(save);
+    expect(await during).toEqual({ state: "busy", seen: null });
     await atRest(region);
     expect([input.value, input.defaultValue]).toEqual([" Mika ", ""]);
     expect(fake.named("me")).toHaveLength(reads);

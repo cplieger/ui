@@ -1713,7 +1713,6 @@ describe("enhanceListDetail", () => {
         case "wheel": {
           const moved = new Promise((r) => {
             addEventListener("scroll", r, { once: true });
-            setTimeout(r, 1000);
           });
           // Over the list: WebKit scrolls no page for a wheel over the heading here.
           await userEvent.wheel(s.rows[1]!, { delta: { y: 1500 } });

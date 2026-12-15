@@ -6,8 +6,10 @@ import type { Plugin } from "vite";
 // query breaks it on purpose: stale sends an older cursor, restart's feed
 // worker ends on a "fl6-restart" broadcast, norecord records nothing;
 // window.behind sends a tab's own stream an older cursor, and window.deaf
-// names a frame type its record loses. The items read needs the fl6 cookie;
-// each fl6store cookie has its own store, as engines share one server.
+// names a frame type its record loses; control/greet-late?ms= has the next
+// stream write its first frames that long after its head. The items read
+// needs the fl6 cookie; each fl6store cookie has its own store, as engines
+// share one server.
 
 // `sse` is the package's source and `stale` fl6-stale.ts, as the dev server
 // serves them.
@@ -82,8 +84,16 @@ interface Store {
   wired: Set<Wired>;
   connections: Connection[];
   held: boolean;
+  /** How long the next stream waits after its head to write its first frames. */
+  greetLateMs: number;
   /** The /api/hang requests whose client went away before the answer ended. */
   aborted: number;
+  /** The /api/hang answers not yet ended or aborted. */
+  hanging: number;
+  /** The `n` of each /api/slow request that reached the server. */
+  slow: string[];
+  /** Each waiting control answer, checked again when what it reads changes. */
+  waits: Set<() => void>;
   /** The cache-control header of each items read. */
   itemsCacheControl: (string | null)[];
 }
@@ -124,7 +134,11 @@ export function fl6Server(): Plugin {
       wired: new Set(),
       connections: [],
       held: false,
+      greetLateMs: 0,
       aborted: 0,
+      hanging: 0,
+      slow: [],
+      waits: new Set(),
     };
   }
   const changed = (own: Store): void => {
@@ -153,6 +167,29 @@ export function fl6Server(): Plugin {
     });
   const json = (res: ServerResponse, body: unknown): void => {
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
+  };
+  // Answers once `ready` holds, so a test awaits what the server saw instead
+  // of polling for it within a fixed time.
+  const when = (
+    own: Store,
+    res: ServerResponse,
+    ready: () => boolean,
+    answer: () => void,
+  ): void => {
+    const check = (): void => {
+      if (ready()) {
+        own.waits.delete(check);
+        answer();
+      }
+    };
+    own.waits.add(check);
+    res.on("close", () => own.waits.delete(check));
+    check();
+  };
+  const woke = (own: Store): void => {
+    for (const check of [...own.waits]) {
+      check();
+    }
   };
   type Route = (req: IncomingMessage, res: ServerResponse, q: URLSearchParams) => void;
   const routes = new Map<string, Route>(
@@ -205,22 +242,28 @@ export function fl6Server(): Plugin {
           })
           .end(JSON.stringify({ rows }));
       },
-      "GET /api/hang": (_req, res) => {
+      "GET /api/hang": (_req, res, q) => {
         // Answers its head at once and its body after 2 s: a slow endpoint.
+        // With ?keep the body never comes, so only the client's leaving ends it.
         const own = store;
+        own.hanging++;
         res.writeHead(200, { "content-type": "application/json" }).write(" ");
-        const end = setTimeout(() => res.end("{}"), 2000);
+        const end = q.has("keep") ? undefined : setTimeout(() => res.end("{}"), 2000);
         res.on("close", () => {
+          own.hanging--;
           if (!res.writableFinished) {
             clearTimeout(end);
             own.aborted++;
           }
+          woke(own);
         });
       },
       "GET /api/reset": (req) => {
         req.socket.destroy();
       },
-      "GET /api/slow": (_req, res) => {
+      "GET /api/slow": (_req, res, q) => {
+        store.slow.push(q.get("n") ?? "");
+        woke(store);
         setTimeout(() => res.writeHead(200, { "content-type": "application/json" }).end("{}"), 500);
       },
       "GET /events": (req, res) => {
@@ -253,12 +296,22 @@ export function fl6Server(): Plugin {
           keepalive_ms: KEEPALIVE_MS,
           keepalive_event: "sse:keepalive",
         };
-        res.write(event("sse:hello", JSON.stringify(hello)));
-        res.write(event("listening", listening()));
-        if (resumed) {
-          own.log.slice(offset).forEach((each, i) => {
-            res.write(event(each.event, each.data, `${own.hub}:${String(offset + i + 1)}`));
-          });
+        const greet = (): void => {
+          res.write(event("sse:hello", JSON.stringify(hello)));
+          res.write(event("listening", listening()));
+          if (resumed) {
+            own.log.slice(offset).forEach((each, i) => {
+              res.write(event(each.event, each.data, `${own.hub}:${String(offset + i + 1)}`));
+            });
+          }
+        };
+        let greeting: ReturnType<typeof setTimeout> | undefined;
+        if (own.greetLateMs > 0) {
+          res.flushHeaders();
+          greeting = setTimeout(greet, own.greetLateMs);
+          own.greetLateMs = 0;
+        } else {
+          greet();
         }
         const beat = setInterval(() => {
           if (!own.held) {
@@ -266,10 +319,16 @@ export function fl6Server(): Plugin {
           }
         }, KEEPALIVE_MS);
         res.on("close", () => {
+          clearTimeout(greeting);
           clearInterval(beat);
           connection.closed = Date.now();
           own.wired.delete(wired);
+          woke(own);
         });
+      },
+      "POST /control/greet-late": (_req, res, q) => {
+        store.greetLateMs = Number(q.get("ms"));
+        res.writeHead(204).end();
       },
       "POST /control/hold": (_req, res) => {
         store.held = true;
@@ -287,14 +346,48 @@ export function fl6Server(): Plugin {
           dropped: dropped.map((each) => each.connection.id),
         });
       },
-      "GET /control/connections": (_req, res) => {
-        json(res, { connections: store.connections });
+      "GET /api/arrived": (_req, res, q) => {
+        // Answers once the /api/slow request with this n has reached the server.
+        const own = store;
+        const n = q.get("n") ?? "";
+        when(
+          own,
+          res,
+          () => own.slow.includes(n),
+          () => res.writeHead(204).end(),
+        );
+      },
+      "GET /control/aborted": (_req, res) => {
+        // Answers the aborted count once every /api/hang answer has ended or been aborted.
+        const own = store;
+        when(
+          own,
+          res,
+          () => own.hanging === 0,
+          () => {
+            json(res, { aborted: own.aborted });
+          },
+        );
+      },
+      "GET /control/connections": (_req, res, q) => {
+        // With ?open=n, answers once at most n streams are open.
+        const own = store;
+        const open = q.get("open");
+        when(
+          own,
+          res,
+          () =>
+            open === null ||
+            own.connections.filter((each) => each.closed === null).length <= Number(open),
+          () => {
+            json(res, { connections: own.connections });
+          },
+        );
       },
       "GET /control/state": (_req, res) => {
         res.writeHead(200, { "content-type": "application/json" }).end(
           JSON.stringify({
             rev: store.rev,
-            aborted: store.aborted,
             itemsCacheControl: store.itemsCacheControl,
           }),
         );

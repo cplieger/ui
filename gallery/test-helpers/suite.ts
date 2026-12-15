@@ -4031,19 +4031,26 @@ export function galleryTests(name: string): void {
 
     it("says a read receipt's loading once and lists who read it, then who has not, at a press", async () => {
       const tab = await (browser as Browser).newPage();
+      const start = new Date("2026-01-01T00:00:00Z").getTime();
+      await tab.clock.install({ time: start });
       await tab.goto(`${origin}/messages.html`);
+      await tab.clock.pauseAt(start + 10_000);
       const button = tab.locator('#msg-thread button[data-part="read"][data-read="some"]').first();
       const panel = tab.locator(`#${(await button.getAttribute("popovertarget")) ?? ""}`);
-      // The thread sits under the composer: scrolled to first, so the click
-      // lands inside the load's 600ms.
       await button.scrollIntoViewIfNeeded();
       const name = await button.getAttribute("aria-label");
       await button.click();
+      // The panel starts its load at its toggle event, a task after the press.
+      // On the page's paused clock the skeleton shows 200 ms after that and the
+      // names at 600 ms, so the loading read lands between them on any runner.
+      await panel.locator('[data-cp-load="loading"]').waitFor({ state: "attached" });
+      await tab.clock.runFor(300);
       await panel.locator(".cp-skeleton").first().waitFor({ state: "attached" });
       const loading = {
         items: await panel.getByRole("listitem").count(),
         said: await panel.ariaSnapshot(),
       };
+      await tab.clock.runFor(400);
       await panel.locator(".cp-list-row time").first().waitFor();
       const loaded = {
         heading: await panel.locator("h2").textContent(),

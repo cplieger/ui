@@ -6167,7 +6167,7 @@ describe("css/system.css feedback and steps", () => {
     const ends = all().map((a) => Number(a.effect?.getComputedTiming().endTime));
     expect(ends.length).toBe(10);
     expect(ends.filter((end) => !(end <= 5000))).toEqual([]);
-    await new Promise((r) => setTimeout(r, 6000));
+    await Promise.all(all().map((a) => a.finished));
     expect(all().filter((a) => a.playState === "running")).toEqual([]);
     const opacity = (e: Element, p: string) => getComputedStyle(e, p).opacity;
     const shape = single.firstElementChild as HTMLElement;

@@ -72,7 +72,8 @@ describe("enhanceConnectionTest, as its guide sends the check", () => {
     form.append(button, status);
     document.body.append(form);
     const id = crypto.randomUUID();
-    const test = enhanceConnectionTest(button, status, {
+    const { promise: ended, resolve: end } = Promise.withResolvers<string>();
+    enhanceConnectionTest(button, status, {
       run: async (signal) => {
         const r = await fetch(`/__submit-redirect/${id}`, {
           method: "POST",
@@ -82,10 +83,15 @@ describe("enhanceConnectionTest, as its guide sends the check", () => {
         });
         return (await r.json()) as ConnectionTestResult;
       },
+      onChange: (state) => {
+        if (state !== "busy") {
+          end(state);
+        }
+      },
       signal: life.signal,
     });
     await userEvent.click(button);
-    await expect.poll(() => test.state()).toBe("failed");
+    expect(await ended).toBe("failed");
     const hits = (await (await fetch(`/__submit-log/${id}`)).json()) as number;
     expect(hits).toBe(0);
   });

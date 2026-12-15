@@ -239,9 +239,12 @@ describe("enhancePanel with hover, under the system sheet", () => {
   it("keeps a panel a rest opened open at a press on its opener, focuses its heading, and then stays as the mouse leaves", async () => {
     const { line, opener, panel } = receipt();
     enhancePanel(panel, { hover: true, signal: life.signal });
+    const shown = new Promise((r) => {
+      panel.addEventListener("toggle", r, { once: true });
+    });
     await userEvent.hover(opener);
     await expect.poll(() => open(panel), { timeout: 3000 }).toBe(true);
-    await wait(100);
+    await shown;
     await userEvent.click(opener);
     expect(open(panel)).toBe(true);
     await expect.poll(() => document.activeElement?.tagName).toBe("H2");
