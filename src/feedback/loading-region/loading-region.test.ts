@@ -218,8 +218,9 @@ describe("enhanceLoadingRegion: a refresh", () => {
     loads[0]?.resolve("New");
     expect(await done).toBe(true);
     expect(region.textContent).toBe("New");
-    expect(button.hasAttribute("aria-busy")).toBe(false);
     expect(getComputedStyle(region, "::before").content).toBe("none");
+    await expect.poll(() => button.hasAttribute("data-async-status")).toBe(false);
+    expect(button.hasAttribute("aria-busy")).toBe(false);
   });
 
   it("rests the line and the button's turn within 5 seconds while the refresh still runs", async () => {
@@ -289,7 +290,22 @@ describe("enhanceLoadingRegion: a refresh", () => {
     await expect.poll(() => button.getAttribute("aria-busy")).toBe("true");
     loads[1]?.resolve("New");
     expect(await second).toBe(true);
+    await expect.poll(() => button.hasAttribute("data-async-status")).toBe(false);
     expect(button.hasAttribute("aria-busy")).toBe(false);
+  });
+
+  it("puts the pressed button at rest when a load from elsewhere replaces its load", async () => {
+    const region = panel("Old");
+    const button = refreshButton();
+    const { handle, loads } = wired(region, { render: (text) => region.replaceChildren(text) });
+    const first = handle.load(button);
+    await expect.poll(() => button.getAttribute("aria-busy")).toBe("true");
+    const second = handle.load();
+    expect(await first).toBe(false);
+    await expect.poll(() => button.hasAttribute("data-async-status")).toBe(false);
+    expect(button.hasAttribute("aria-busy")).toBe(false);
+    loads[1]?.resolve("New");
+    expect(await second).toBe(true);
   });
 
   it("starts a superseded first load over, behind its placeholder", async () => {

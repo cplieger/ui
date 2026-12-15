@@ -70,10 +70,10 @@ export interface LoadingRegionOptions<T> {
 export interface LoadingRegion {
   /**
    * Loads the region's content. The failure notice's Retry as `from` runs
-   * through confirm's busy cycle; any other `from`, the button pressed,
-   * turns through `turnWhile`. A load already running is aborted and its
-   * call resolves false; one replacing a load from the same button keeps
-   * that button busy. Resolves true once the content is rendered, false
+   * through confirm's busy cycle; any other button as `from`, the one
+   * pressed, turns through `turnWhile` until the load painted or failed.
+   * A load already running is aborted and its call resolves false; one
+   * replacing a load from the same button keeps that button busy. Resolves true once the content is rendered, false
    * when it failed or the signal aborted.
    */
   load(from?: Element): Promise<boolean>;
@@ -169,6 +169,11 @@ export function enhanceLoadingRegion<T>(
   let retry: HTMLButtonElement | null = null;
   let retryCycle: Confirm | null = null;
   let tracking: AbortController | null = null;
+  let turning: {
+    readonly from: HTMLButtonElement;
+    owner: Promise<boolean>;
+    readonly end: PromiseWithResolvers<void>;
+  } | null = null;
 
   const mark = (next: LoadingState): void => {
     state = next;
@@ -371,7 +376,7 @@ export function enhanceLoadingRegion<T>(
         })().catch(() => undefined);
         data = await work;
       } else {
-        data = from === undefined ? await work : await turnWhile(from, work);
+        data = await work;
       }
     } catch (reason) {
       if (life.signal.aborted) {
@@ -421,10 +426,40 @@ export function enhanceLoadingRegion<T>(
     });
   };
 
+  /** Turns `from` through `turnWhile` until `result` settles. A load from
+   *  the same button that replaces it takes the turn over, since the cycle
+   *  ignores a second run on a busy button; the button stays busy until
+   *  the newest load from it painted or failed. */
+  const turnFrom = (from: HTMLButtonElement, result: Promise<boolean>): void => {
+    if (turning?.from !== from) {
+      turning?.end.reject(new Error("The load was replaced."));
+      const end: PromiseWithResolvers<void> = Promise.withResolvers();
+      void turnWhile(from, end.promise).catch(() => undefined);
+      turning = { from, owner: result, end };
+    } else {
+      turning.owner = result;
+    }
+    const mine = turning;
+    void result.then((painted) => {
+      if (turning !== mine || mine.owner !== result) {
+        return;
+      }
+      turning = null;
+      if (painted) {
+        mine.end.resolve();
+      } else {
+        mine.end.reject(new Error("The load did not paint."));
+      }
+    });
+  };
+
   const run = (from: Element | undefined): Promise<boolean> => {
     const whole: PromiseWithResolvers<void> = Promise.withResolvers();
     whole.promise.catch(() => undefined);
     const result = attempt(from, whole.promise);
+    if (isTag(from, "button") && from !== retry) {
+      turnFrom(from, result);
+    }
     void result.then((painted) => {
       if (painted) {
         whole.resolve();

@@ -1579,7 +1579,10 @@ describe("the starts", () => {
         ],
       }),
     );
-    expect(f.getAttribute("aria-busy")).toBe("true");
+    expect([f.getAttribute("aria-busy"), f.getAttribute("data-async-status")]).toEqual([
+      "true",
+      "busy",
+    ]);
     const turning = glyph(f).getAnimations();
     expect(turning).toHaveLength(1);
     // Held half a turn in, so a slow machine neither reaches a second turn

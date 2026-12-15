@@ -3696,6 +3696,10 @@ describe("css/system.css", () => {
           '<button class="cp-button" type="button" data-cp-confirm data-async-status="success">Grabbed</button>',
         ) +
         one("quiet", '<button class="cp-button" data-variant="quiet" type="button">More</button>') +
+        one(
+          "busy",
+          '<button class="cp-button" type="button" data-async-status="busy" aria-busy="true">Refresh</button>',
+        ) +
         "</tbody></table>" +
         "<style>.cp-button { transition: none; }</style>",
     );
@@ -3713,6 +3717,9 @@ describe("css/system.css", () => {
     const row = getComputedStyle(rowOf("plain").cells[0] as Element).backgroundColor;
     expect(fill("plain")).not.toBe(row);
     expect(fill("plain")).not.toBe(rest);
+    const lifted = fill("plain");
+    await userEvent.hover(rowOf("busy"));
+    expect(fill("busy")).toBe(lifted);
     await userEvent.hover(rowOf("done"));
     expect(fill("done")).toBe(token("--cp-done-fill"));
     await userEvent.hover(rowOf("quiet"));
@@ -4470,6 +4477,19 @@ describe("css/system.css buttons and arrangements", () => {
     expect(shown()).toEqual([false, false, true]);
     b.setAttribute("data-async-status", "pending");
     expect(shown()).toEqual([true, false, false]);
+  });
+
+  it("keeps a turn button's own icon in sight while it is busy or done", () => {
+    theme("light");
+    const el = build(
+      '<button class="cp-button" type="button"><span class="cp-icon" data-cp-icon="refresh-cw"></span>Refresh</button>',
+    );
+    const b = el.querySelector("button") as HTMLElement;
+    const icon = b.querySelector(".cp-icon") as Element;
+    for (const status of ["pending", "busy", "success"]) {
+      b.setAttribute("data-async-status", status);
+      expect(getComputedStyle(icon).display, status).not.toBe("none");
+    }
   });
 
   it("flashes a done Copy in and fades it back on a confirmed button's durations", () => {

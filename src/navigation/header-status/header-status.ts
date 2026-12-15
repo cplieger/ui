@@ -406,11 +406,14 @@ function place(parent: Element, kids: readonly Element[]): void {
 
 /** Whether another module wrote this attribute on a node the panel keeps,
  *  so the patch leaves it: the tooltip sets its anchor in `style` and its
- *  own `aria-describedby` on a control with none. The panel writes `style`
- *  only on a copied icon, whose drawing from `@cplieger/ui/icons` always
- *  has one, and describes only by its own `cp-status-` ids. */
+ *  own `aria-describedby` on a control with none, and a turning start's
+ *  cycle its `data-async-status`. The panel writes `style` only on a
+ *  copied icon, whose drawing from `@cplieger/ui/icons` always has one,
+ *  and describes only by its own `cp-status-` ids. */
 const foreign = (name: string, value: string): boolean =>
-  name === "style" || (name === "aria-describedby" && !value.startsWith("cp-status-"));
+  name === "style" ||
+  name === "data-async-status" ||
+  (name === "aria-describedby" && !value.startsWith("cp-status-"));
 
 /** Makes `old` read as `fresh`, keeping every node whose tag holds, so a
  *  focused control keeps its focus. A time whose moment holds keeps the
@@ -1042,7 +1045,7 @@ export function createHeaderStatus(
     try {
       const button =
         s.turn === true && s.icon !== undefined
-          ? panel.querySelector(`[data-cp-start="${CSS.escape(key)}"]`)
+          ? panel.querySelector<HTMLButtonElement>(`[data-cp-start="${CSS.escape(key)}"]`)
           : null;
       await (button === null ? s.run() : turnWhile(button, s.run()));
     } catch (error) {
@@ -1053,8 +1056,7 @@ export function createHeaderStatus(
       return;
     }
     // update() drops the entry of a start that left, so a late answer to
-    // one that left, or to an earlier press, ends here. Its turnWhile
-    // cleared aria-busy, which the render gives back to a press pending.
+    // one that left, or to an earlier press, ends here.
     if (starting.get(key) !== mine) {
       render();
       return;

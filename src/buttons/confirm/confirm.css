@@ -98,13 +98,17 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
 }
 
 /* Any button's busy and done parts are hidden from the first paint, before
- * the script marks it. */
+ * the script marks it. A busy or done state swaps in only a face the button
+ * has, so a turn button's icon goes on turning while it is busy. */
+/* stylelint-disable selector-max-attribute, selector-max-specificity -- the state, the face it swaps in and the icon it hides are each an attribute */
 :where(.cp-button[data-cp-confirm]) > .cp-icon[data-part],
 :where(.cp-button) > .cp-icon:is([data-part="busy"], [data-part="done"]),
-.cp-button[data-async-status="busy"] > .cp-icon:not([data-part="busy"]),
-.cp-button[data-async-status="success"] > .cp-icon:not([data-part="done"]) {
+.cp-button[data-async-status="busy"]:has(> [data-part="busy"]) > .cp-icon:not([data-part="busy"]),
+.cp-button[data-async-status="success"]:has(> [data-part="done"])
+  > .cp-icon:not([data-part="done"]) {
   display: none;
 }
+/* stylelint-enable selector-max-attribute, selector-max-specificity */
 
 .cp-button[data-async-status="busy"] > .cp-icon[data-part="busy"] {
   display: inline-block;

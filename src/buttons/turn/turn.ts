@@ -7,10 +7,10 @@
  * @module
  */
 
+import { withAsyncFeedback } from "@cplieger/reactive/dom";
+
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
 import { EASE } from "../../foundations/motion/motion.js";
-import { BUSY_DELAY_MS } from "../confirm/cycle.js";
-import { setAttr } from "../../core/tree/tree.js";
 
 export interface TurnOptions {
   /** The share of a full turn, 1 by default. A part turn lands on a
@@ -55,45 +55,32 @@ export function turn(button: Element, options: TurnOptions = {}): void {
   play(target, 1, options.by);
 }
 
-/** Each busy button's latest `turnWhile` call and the one animation its
- *  busy stretch plays. */
-const busy = new WeakMap<Element, { readonly token: object; readonly anim: Animation | null }>();
-
 /**
  * Turns `button`'s icon while `work` runs, five turns or two pulses at
- * most, marks the button `aria-busy="true"` once the work has run 150ms
- * until it settles, then finishes the turn in progress. A later call on a busy button keeps its
- * turn or pulse playing and takes over its busy mark, so only the latest
- * call's settling clears them. Resolves or rejects as `work` does.
+ * most, through `@cplieger/reactive/dom`'s `withAsyncFeedback` cycle with
+ * no success state: `aria-busy="true"` once the work has run 150ms, held
+ * at least 400ms once shown, then the turn in progress finishes as the
+ * button rests. A call on a button already pending or busy leaves its
+ * turn and busy mark to the run that holds them. Settles as `work` does,
+ * after any busy hold of its own run.
  */
-export async function turnWhile<T>(button: Element, work: Promise<T>): Promise<T> {
-  const token = {};
-  let anim = busy.get(button)?.anim;
-  if (anim === undefined) {
-    const target = icon(button);
-    for (const a of target?.getAnimations() ?? []) {
-      a.cancel();
-    }
-    anim = target === null ? null : play(target, reducedMotion() ? PULSES : TURNS);
-  }
-  busy.set(button, { token, anim });
-  const mark = setTimeout(() => {
-    if (busy.get(button)?.token === token) {
-      setAttr(button, "aria-busy", "true");
-    }
-  }, BUSY_DELAY_MS);
-  try {
-    return await work;
-  } finally {
-    clearTimeout(mark);
-    if (busy.get(button)?.token === token) {
-      busy.delete(button);
-      button.removeAttribute("aria-busy");
-      if (anim !== null) {
+export async function turnWhile<T>(button: HTMLButtonElement, work: Promise<T>): Promise<T> {
+  let anim: Animation | null = null;
+  await withAsyncFeedback(button, () => work, {
+    successHold: 0,
+    draw: (status) => {
+      if (status === "pending") {
+        const target = icon(button);
+        for (const a of target?.getAnimations() ?? []) {
+          a.cancel();
+        }
+        anim = target === null ? null : play(target, reducedMotion() ? PULSES : TURNS);
+      } else if (status === "rest" && anim !== null) {
         const length = Number(anim.effect?.getTiming().duration ?? 1);
         const done = Math.max(1, Math.ceil(Number(anim.currentTime ?? 0) / length));
         anim.effect?.updateTiming({ iterations: done });
       }
-    }
-  }
+    },
+  });
+  return work;
 }
