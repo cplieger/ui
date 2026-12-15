@@ -47,6 +47,17 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** In the gallery's palette, type `se`. Open settings comes before Go to releases, and Enter runs it.
 - **Page templates.** None changed.
 
+### A second `enhanceTextarea` on one area replaces the first
+
+- **Before and now.** A second `enhanceTextarea` on the same area added a second set of listeners, so Ctrl+Enter sent the form twice and the count was written twice per key. The first call's limit mark stayed: once the text was back within the limit, the area still read invalid. Now the second call ends the first, as its `signal` would, and counts anew. Aborting the `signal` now also takes back the limit's `aria-invalid` and the count's `data-cp-over`, and puts back the area's own inline height where the script sized it.
+- **Why.** A page that replaces a fragment on every live update enhances the same area again, and one Ctrl+Enter should send once.
+- **Search for.** `enhanceTextarea(` in TypeScript and JavaScript, where two calls share one `<textarea>` for two behaviours, such as one with `count` and one with `submitOnModEnter`; and code that reads the area's `aria-invalid` after the call's `signal` aborted.
+- **Write instead.** One call with every option the area needs.
+- **Left alone.** One call per area works as before, and an `aria-invalid` the form's own checks set stays.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/textarea`.
+- **Check.** Type past a message's limit, then delete back under it. The area stops reading invalid, and Ctrl+Enter sends the message once.
+- **Page templates.** None changed.
+
 ## A series keeps its colour by its key, not its place in the frame
 
 - **Before and now.** A series, a pie's slice or a treemap's group without a `slot` in `mark.keys` took its place in the frame plus 1, so when a live frame gained or lost a series, every series after it changed colour. Now a `slot` an entry names is its key's alone, the entries without one take the lowest slots left in the list's order, whether or not the frame holds their key, and a key no entry lists takes the lowest slot no entry and no series before it holds. `mark.keys` with more than nine entries, or two entries naming one `slot`, is a `RangeError` at the spec check, whatever the frame holds, outside a dot mark and a treemap's one level, whose parts may share a slot and number more than nine; a treemap's list is checked whenever its frame holds `groups`. `facets` now takes a required `by`, `"series"` or `"category"`, and a panel that does not hold the declared form is a `TypeError` naming `facets.by`; the form is no longer read from the frames, so a live grid that drops to one panel keeps its colours. Under `by: "series"` each panel draws alone, so its entries may share a slot and number more than nine. A key that finds no slot left on a refresh draws in the overflow colour, `--cp-series-overflow` (the muted ink), with the overflow swatch in the legend and its name in the summary through the new `overflow(names)` word, where a tenth series without a slot was a `RangeError`. A panel under `facets.by: "series"` still takes its entry's `slot` or 1.

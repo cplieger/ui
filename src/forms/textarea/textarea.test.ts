@@ -71,6 +71,47 @@ describe("enhanceTextarea", () => {
     expect(second.a.getAttribute("aria-describedby")).toBe(second.count.id);
   });
 
+  it("ends the first call on a second one, which sends its form once and clears the first's mark", async () => {
+    const form = document.createElement("form");
+    const { a, count } = area("12345");
+    form.append(a, count, document.createElement("button"));
+    document.body.append(form);
+    let sent = 0;
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sent++;
+    });
+    enhanceTextarea(a, { max: 6, count, submitOnModEnter: true, signal: life.signal });
+    a.focus();
+    await userEvent.keyboard("{End}67");
+    expect(a.getAttribute("aria-invalid")).toBe("true");
+    enhanceTextarea(a, { max: 6, count, submitOnModEnter: true, signal: life.signal });
+    expect(a.getAttribute("aria-describedby")).toBe(count.id);
+    await userEvent.keyboard("{Backspace}");
+    expect([a.hasAttribute("aria-invalid"), count.textContent]).toEqual([false, "6 / 6"]);
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    expect(sent).toBe(1);
+  });
+
+  it("takes its limit's marks and its height back once its signal aborts", async () => {
+    const { a, count } = area("12345");
+    a.style.blockSize = "5rem";
+    const own = new AbortController();
+    enhanceTextarea(a, { max: 4, count, signal: own.signal });
+    a.focus();
+    await userEvent.keyboard("{End}{Enter}6{Enter}7{Enter}8");
+    expect([a.getAttribute("aria-invalid"), count.hasAttribute("data-cp-over")]).toEqual([
+      "true",
+      true,
+    ]);
+    own.abort();
+    expect([
+      a.hasAttribute("aria-invalid"),
+      count.hasAttribute("data-cp-over"),
+      a.style.blockSize,
+    ]).toEqual([false, false, "5rem"]);
+  });
+
   it("leaves an error a form check set while the text is within the limit", async () => {
     const { a, count } = area("ok");
     a.setAttribute("aria-invalid", "true");

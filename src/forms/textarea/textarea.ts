@@ -8,7 +8,7 @@
  */
 
 import { toggleId } from "../../core/aria-list/aria-list.js";
-import { until } from "../../core/lifetime/lifetime.js";
+import { instances, until } from "../../core/lifetime/lifetime.js";
 import { ensureId } from "../../core/tree/tree.js";
 import { isTag } from "../../core/realm/realm.js";
 import { isImeKey } from "../../core/ime/ime.js";
@@ -28,11 +28,13 @@ export interface TextareaOptions {
   readonly count?: HTMLElement;
   /** The count's words. Default as `count` says. */
   readonly words?: (length: number, max: number | undefined) => string;
-  /** Removes the listeners. */
+  /** Removes the listeners, and takes back the count's id, the limit's
+   *  marks and the height the script gave. */
   readonly signal?: AbortSignal;
 }
 
 const OVER = "data-cp-over";
+const record = instances();
 /** The length of `text` in UTF-8 bytes, without encoding it. A form sends
  *  each line break as CR and LF, where this counts one byte. */
 export function utf8Length(text: string): number {
@@ -60,9 +62,11 @@ export function utf8Length(text: string): number {
   return n;
 }
 
+/** A second call on the same area replaces the first. */
 export function enhanceTextarea(area: HTMLTextAreaElement, options: TextareaOptions = {}): void {
-  const { max, count, signal, measure = (t: string) => t.length } = options;
-  if (signal?.aborted === true) {
+  const { max, count, measure = (t: string) => t.length } = options;
+  const signal = record.replace(area, options.signal);
+  if (signal === null) {
     return;
   }
   const grows = CSS.supports("field-sizing", "content");
@@ -98,15 +102,23 @@ export function enhanceTextarea(area: HTMLTextAreaElement, options: TextareaOpti
   };
   const listen = until(signal);
   area.addEventListener("input", update, listen);
-  if (count !== undefined) {
-    signal?.addEventListener(
-      "abort",
-      () => {
+  const height = area.style.blockSize;
+  signal.addEventListener(
+    "abort",
+    () => {
+      if (count !== undefined) {
         toggleId(area, "aria-describedby", count.id, false);
-      },
-      { once: true },
-    );
-  }
+        count.removeAttribute(OVER);
+      }
+      if (marked) {
+        area.removeAttribute("aria-invalid");
+      }
+      if (!grows) {
+        area.style.blockSize = height;
+      }
+    },
+    { once: true },
+  );
   // A form's reset fires no input event and runs after its listeners, any
   // of which may cancel it, so the area is counted again a task later.
   area.ownerDocument.addEventListener(
@@ -114,7 +126,7 @@ export function enhanceTextarea(area: HTMLTextAreaElement, options: TextareaOpti
     (e) => {
       if (e.target === area.form) {
         setTimeout(() => {
-          if (!e.defaultPrevented && signal?.aborted !== true) {
+          if (!e.defaultPrevented && !signal.aborted) {
             update();
           }
         });
