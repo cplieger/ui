@@ -98,7 +98,7 @@ export function enhanceScrollRegion(
       on();
     } else if (scroller === scroller.ownerDocument.activeElement) {
       // A window losing focus fires focusout with the box still active, so
-      // sync runs again and holds on until focus really moves.
+      // the check runs again at once and holds on until focus really moves.
       if (!held) {
         held = true;
         scroller.addEventListener(

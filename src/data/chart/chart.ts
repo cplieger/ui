@@ -619,7 +619,7 @@ export function renderChart(
 
   let observed: number | undefined;
   // A redraw from an observer or a font takes the sizes read in the page's
-  // shared pass, so a page of charts reads no layout after another's draw.
+  // shared pass; only an open tip reads layout again after the draw.
   const afresh = (): (() => void) => {
     const sizes = hasDrawing() && !plot.hidden && plot.isConnected ? readSizes() : undefined;
     return () => {

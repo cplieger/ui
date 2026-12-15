@@ -166,13 +166,13 @@ function staleUnder(from: Element, widths: Map<Element, string>, out: HTMLElemen
   }
 }
 
-// Every width is read before any stand drops, so no read follows a drop.
 function dropAll(stands: readonly HTMLElement[]): void {
   for (const stand of stands) {
     drop(stand);
   }
 }
 
+// resized and inserted read every width before any stand drops, so no read follows a drop.
 function resized(targets: readonly Element[]): void {
   const widths = new Map<Element, string>();
   const out: HTMLElement[] = [];
