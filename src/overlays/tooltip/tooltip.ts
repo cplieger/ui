@@ -8,7 +8,7 @@
  */
 
 import { holdPopup } from "../popup/popup.js";
-import { toggleId } from "../../core/aria-list/aria-list.js";
+import { listIds, toggleId } from "../../core/aria-list/aria-list.js";
 import { shared } from "../../core/lifetime/lifetime.js";
 import { installRadioFocus } from "../../core/radio-focus/radio-focus.js";
 import { isElement, isNode, isPointerEvent, isShadowRoot, isTag } from "../../core/realm/realm.js";
@@ -85,9 +85,8 @@ function nameOf(d: HTMLElement, el: HTMLElement): string {
  *  tree besides `id`: the description the page gave it. */
 function ownDescription(d: HTMLElement, id: string): string {
   const root = d.getRootNode() as Document | ShadowRoot;
-  return (d.getAttribute("aria-describedby") ?? "")
-    .split(/\s+/)
-    .filter((t) => t !== "" && t !== id)
+  return listIds(d, "aria-describedby")
+    .filter((t) => t !== id)
     .map((t) => root.getElementById(t)?.textContent ?? "")
     .join(" ");
 }
