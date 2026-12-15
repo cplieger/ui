@@ -6,10 +6,10 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 ## `@cplieger/ui/keyed-list` needs `@cplieger/reactive`
 
-- **Before and now.** `@cplieger/ui/keyed-list` carried its own copy of the rule that keeps a reordered row's focus. Now it imports that rule from `@cplieger/reactive/dom`, and `@cplieger/reactive` 3.0.0-dev.6 or later is an optional peer of ui. npm does not install an optional peer, so an app that imports `@cplieger/ui/keyed-list` lists `@cplieger/reactive` in its own `dependencies`. No other subpath imports it. A keyed list inside a shadow root now also keeps its focused row in place on a reorder.
+- **Before and now.** `@cplieger/ui/keyed-list` carried its own copy of the rule that keeps a reordered row's focus. Now it imports that rule from `@cplieger/reactive/dom`, and `@cplieger/reactive` 3.0.0-dev.11 or later is an optional peer of ui. npm does not install an optional peer, so an app that imports `@cplieger/ui/keyed-list` lists `@cplieger/reactive` in its own `dependencies`. No other subpath imports it. A keyed list inside a shadow root now also keeps its focused row in place on a reorder.
 - **Why.** reactive's keyed rendering and ui's keyed list keep focus through a reorder by the same rule, so one copy serves both, and a fix to it reaches both.
 - **Search for.** `@cplieger/ui/keyed-list` in TypeScript and JavaScript, in an app whose `package.json` lists no `@cplieger/reactive`.
-- **Write instead.** `npm install @cplieger/reactive@^3.0.0-dev.6`, beside ui.
+- **Write instead.** `npm install @cplieger/reactive@^3.0.0-dev.11`, beside ui.
 - **Left alone.** The app's build fails to resolve `@cplieger/reactive/dom`, naming the package.
 - **Apps affected.** None known: no local clone outside ui imports `@cplieger/ui/keyed-list`.
 - **Check.** The app builds, and `npm ls @cplieger/reactive` lists one copy.
