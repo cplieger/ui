@@ -90,6 +90,7 @@ Each module is one subpath, grouped here by what it is for:
 - Media: [qr](docs/media/qr.md) and [video](docs/media/video.md).
 - Screens: [account](docs/screens/account.md).
 - Behaviour every page shares: [press](docs/core/press.md), [radio-focus](docs/core/radio-focus.md), [roving-focus](docs/core/roving-focus.md), [roll](docs/core/roll.md), [pill](docs/core/pill.md), [sparkle](docs/core/sparkle.md), [theme](docs/core/theme.md) and [view-transition](docs/core/view-transition.md).
+- Service worker: [worker](docs/core/worker.md), the click on a toast's browser notification.
 - Tests: [testing](docs/testing/testing.md), the checks that an app draws with the design language only and the tabs of a live screen, and [eslint](docs/eslint/eslint.md), the same check over its sources.
 - [icons](docs/foundations/icons.md): `createIcons`, `iconNames` and `ownIconNames`, and the glyphs the stylesheet paints [with no script](docs/foundations/icons.md#with-no-script).
 

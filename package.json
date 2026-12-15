@@ -87,6 +87,7 @@
     "./video": "./src/media/video/video.ts",
     "./view-transition": "./src/core/view-transition/view-transition.ts",
     "./wordmark": "./src/navigation/wordmark/wordmark.ts",
+    "./worker": "./src/core/worker/worker.ts",
     "./icons/svg/*": "./icons/svg/*",
     "./icons/marks/*": "./icons/marks/*",
     "./fonts/*": "./fonts/*",

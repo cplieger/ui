@@ -91,6 +91,7 @@ const PURE = [
   "/video",
   "/view-transition",
   "/wordmark",
+  "/worker",
 ];
 
 type Bundle = (entry: string) => Promise<string>;

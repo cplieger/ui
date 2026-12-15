@@ -430,6 +430,31 @@ const MARK = "cp-toast";
 let pageToken: string | undefined;
 let made = 0;
 
+/** This page's toasts shown through the worker's registration, by id: what
+ *  a worker's `toastClicked` message for each one runs. */
+const pressed = new Map<number, () => void>();
+const answering = new WeakSet<ServiceWorkerContainer>();
+
+/** Answers a worker's click message on its port: true, then the toast's
+ *  press runs, when the click is for one of this page's open toasts. */
+function answer(e: MessageEvent): void {
+  const data: unknown = e.data;
+  if (
+    typeof data !== "object" ||
+    data === null ||
+    (data as Record<string, unknown>)["type"] !== "cp-toast-click"
+  ) {
+    return;
+  }
+  const id = (data as Record<string, unknown>)["id"];
+  const run =
+    (data as Record<string, unknown>)["page"] === pageToken && typeof id === "number"
+      ? pressed.get(id)
+      : undefined;
+  e.ports[0]?.postMessage(run !== undefined);
+  run?.();
+}
+
 function markOf(data: unknown): Readonly<Record<string, unknown>> | undefined {
   const mark: unknown =
     typeof data === "object" && data !== null ? (data as Record<string, unknown>)[MARK] : undefined;
@@ -469,6 +494,7 @@ function away(first: ToastOptions): Entry | undefined {
   let fallen: ToastHandle | undefined;
   const forget = (): void => {
     ended = true;
+    pressed.delete(id);
     if (tag !== undefined && bySubject.get(tag)?.handle === handle) {
       bySubject.delete(tag);
     }
@@ -477,6 +503,13 @@ function away(first: ToastOptions): Entry | undefined {
   let dismiss: () => void;
   let update: (next: ToastOptions) => void;
   let shown: "browser" | "none" = "browser";
+  const press = (): void => {
+    const go = current.open;
+    if (go !== undefined) {
+      safely(go, () => undefined);
+    }
+    dismiss();
+  };
 
   if (sw?.controller != null) {
     // getRegistration, never ready: ready never settles on a page whose
@@ -485,6 +518,13 @@ function away(first: ToastOptions): Entry | undefined {
       .getRegistration()
       .then(async (r) => {
         await r?.showNotification(first.title, notice(first, id, tag, false));
+        if (r !== undefined && !ended) {
+          pressed.set(id, press);
+          if (!answering.has(sw)) {
+            answering.add(sw);
+            sw.addEventListener("message", answer);
+          }
+        }
         return r;
       })
       .catch(() => undefined)
@@ -548,11 +588,7 @@ function away(first: ToastOptions): Entry | undefined {
       n.addEventListener("click", () => {
         if (n === posted) {
           window.focus();
-          const go = current.open;
-          if (go !== undefined) {
-            safely(go, () => undefined);
-          }
-          dismiss();
+          press();
         }
       });
       n.addEventListener("close", () => {

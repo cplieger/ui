@@ -83,7 +83,8 @@
     "./turn": "./src/buttons/turn/turn.ts",
     "./video": "./src/media/video/video.ts",
     "./view-transition": "./src/core/view-transition/view-transition.ts",
-    "./wordmark": "./src/navigation/wordmark/wordmark.ts"
+    "./wordmark": "./src/navigation/wordmark/wordmark.ts",
+    "./worker": "./src/core/worker/worker.ts"
   },
   "imports": {
     "@cplieger/httpwire": "npm:@cplieger/httpwire@^1.0.0-dev.23",

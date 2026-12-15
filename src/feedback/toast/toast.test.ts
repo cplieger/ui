@@ -856,6 +856,12 @@ describe("subject", () => {
 });
 
 describe("open", () => {
+  // The announcer's regions say the same words, so a locator by text can
+  // match two elements once they are heard.
+  const byTestId = (el: Element | null) => {
+    (el as HTMLElement).dataset["testid"] = "pressed";
+    return page.getByTestId("pressed");
+  };
   const opener = (more: Partial<Parameters<typeof toast>[0]> = {}) => {
     const opened = vi.fn();
     toast({ title: "Build 7 failed", body: "2 tests failed.", open: opened, ...more });
@@ -890,7 +896,7 @@ describe("open", () => {
 
   it("runs open and closes the toast on a press on its body", async () => {
     const { opened, t } = opener();
-    await userEvent.click(t.querySelector("p") as HTMLElement);
+    await userEvent.click(byTestId(t.querySelector("p")));
     expect(opened).toHaveBeenCalledTimes(1);
     expect(toasts()).toHaveLength(0);
   });
@@ -941,7 +947,7 @@ describe("open", () => {
     toast({ title: "Copied" });
     const t = toasts()[0] as HTMLElement;
     expect(t.querySelector(".cp-toast-open")).toBeNull();
-    await userEvent.click(t.querySelector("strong") as HTMLElement);
+    await userEvent.click(byTestId(t.querySelector("strong")));
     expect(toasts()).toHaveLength(0);
   });
 });

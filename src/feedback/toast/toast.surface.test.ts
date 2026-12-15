@@ -76,10 +76,10 @@ const worker = (how: { none?: boolean; rejects?: boolean } = {}) => {
   };
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
-    value: {
+    value: Object.assign(new EventTarget(), {
       controller: {},
       getRegistration: () => Promise.resolve(how.none === true ? undefined : reg),
-    },
+    }),
   });
   return { reg, list, add };
 };
