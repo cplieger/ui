@@ -2358,7 +2358,7 @@ describe("mountSignIn: single sign-on", () => {
     });
   });
 
-  it("starts one flow for a double click, holding the button while the start runs", async () => {
+  it("starts one flow for repeated presses, holding the button while the start runs", async () => {
     const fake = new Fake();
     const release = fake.hold("oidcStartSignIn");
     const navigated: string[] = [];
@@ -2369,8 +2369,9 @@ describe("mountSignIn: single sign-on", () => {
     });
     await drawn(panel);
     const press = button(panel, "Continue with Authelia");
-    await userEvent.dblClick(press);
-    await userEvent.click(press);
+    // Each userEvent call finds the button again by its role and name, which the busy
+    // words replace 150 ms into the start, so all three presses go in one call.
+    await userEvent.tripleClick(press);
     expect(press.getAttribute("data-cp-state")).not.toBeNull();
     expect(fake.named("oidcStartSignIn")).toHaveLength(1);
     release();
