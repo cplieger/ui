@@ -737,7 +737,10 @@ export function enhanceContextMenu(
   zone.addEventListener(
     "pointermove",
     (e) => {
-      if (held !== null && !isStill(e.clientX - held.p.x, e.clientY - held.p.y)) {
+      if (
+        held?.p.pointerId === e.pointerId &&
+        !isStill(e.clientX - held.p.x, e.clientY - held.p.y)
+      ) {
         drop();
       }
     },
@@ -747,14 +750,16 @@ export function enhanceContextMenu(
     "pointerup",
     (e) => {
       const h = held;
+      if (h?.p.pointerId !== e.pointerId) {
+        return;
+      }
       drop();
       // Timed by the events' own clock, the one a host telling a tap from a
       // press in this zone reads, so the two agree at `hold`.
       if (
         options.touch === "release" &&
-        h?.alone === true &&
+        h.alone &&
         h.mine.settled === null &&
-        h.p.pointerId === e.pointerId &&
         e.timeStamp - h.at > holdMs &&
         isStill(e.clientX - h.p.x, e.clientY - h.p.y) &&
         kept(h.selection)
@@ -767,7 +772,15 @@ export function enhanceContextMenu(
     },
     listen,
   );
-  zone.addEventListener("pointercancel", drop, listen);
+  zone.addEventListener(
+    "pointercancel",
+    (e) => {
+      if (held?.p.pointerId === e.pointerId) {
+        drop();
+      }
+    },
+    listen,
+  );
   // A keyboard's or a script's click has a detail of 0 and ends no press
   // (https://w3c.github.io/uievents/#event-type-click).
   zone.addEventListener(

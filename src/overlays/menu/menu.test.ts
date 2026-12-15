@@ -936,6 +936,32 @@ describe("enhanceContextMenu", () => {
     expect(open(panel)).toBe(false);
   });
 
+  /** Another pointer's move far off, lift and cancel on `at`, during a held touch. */
+  const otherPointers = (at: Element): void => {
+    const mouse = { pointerType: "mouse", pointerId: 1, clientX: 50, clientY: 50 } as const;
+    finger(at, "pointermove", mouse);
+    finger(at, "pointerup", mouse);
+    finger(at, "pointercancel", { pointerType: "pen", pointerId: 5 });
+  };
+
+  it(`keeps a held touch's hold through another pointer's move, lift and cancel under "hold"`, async () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    let opened = 0;
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      hold: 30,
+      signal: life.signal,
+      onOpen: () => (opened += 1),
+    });
+    finger(row, "pointerdown");
+    otherPointers(row);
+    await wait(60);
+    expect(open(panel)).toBe(true);
+    expect(opened).toBe(1);
+  });
+
   it(`cancels selectstart only while a touch is held under "hold", and marks only that zone`, () => {
     const { panel } = menu(["Pin"], "manual");
     const rows = zone();
@@ -1083,6 +1109,14 @@ describe("enhanceContextMenu", () => {
     expect(opened).toHaveLength(0);
     finger(row, "pointerdown", down);
     finger(row, "pointerup", up);
+    expect(opened).toEqual([row]);
+  });
+
+  it(`keeps a held touch's lift through another pointer's move, lift and cancel under "release"`, () => {
+    const { row, opened } = released();
+    finger(row, "pointerdown", { timeStamp: 1000 });
+    otherPointers(row);
+    finger(row, "pointerup", { timeStamp: 1031 });
     expect(opened).toEqual([row]);
   });
 
