@@ -545,6 +545,27 @@ describe("installPress on a control that cannot act now", () => {
     expect(heard).toEqual([b]);
   });
 
+  it("lets a capture listener on the window hear the click, and not a bubble one", () => {
+    install();
+    const b = mount<HTMLButtonElement>(
+      '<button type="button" aria-disabled="true">Hand on</button>',
+      "button",
+    );
+    const heard: string[] = [];
+    const capture = (): void => {
+      heard.push("capture");
+    };
+    const bubble = (): void => {
+      heard.push("bubble");
+    };
+    window.addEventListener("click", capture, { capture: true });
+    window.addEventListener("click", bubble);
+    b.click();
+    window.removeEventListener("click", capture, { capture: true });
+    window.removeEventListener("click", bubble);
+    expect(heard).toEqual(["capture"]);
+  });
+
   it("lets the click and the keys through once the control can act, read at the event", async () => {
     install();
     const b = mount<HTMLButtonElement>(

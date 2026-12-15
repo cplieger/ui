@@ -254,8 +254,8 @@ function listen(): () => void {
       cancel();
     }
   });
-  // Not passive, since it prevents the control's own action. A listener on
-  // the window, or on the document in its capture phase, still hears it.
+  // Not passive, since it prevents the control's own action. Only a capture
+  // listener on the window or the document still hears it.
   const refuse = (e: Event): void => {
     if (cannotAct(e) && (!isKeyboardEvent(e) || e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
