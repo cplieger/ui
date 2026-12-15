@@ -805,6 +805,79 @@ describe("enhanceContextMenu", () => {
     expect(at.top).toBeCloseTo(box.bottom, 0);
   });
 
+  for (const touch of ["hold", "release"] as const) {
+    it(`leaves a press on a link or a field in a shadow tree to the platform under "${touch}"`, async () => {
+      const { panel } = menu(["Pin"], "manual");
+      const z = zone();
+      const row = z.firstElementChild as HTMLElement;
+      const host = document.createElement("span");
+      const shadow = host.attachShadow({ mode: "open" });
+      const link = document.createElement("a");
+      link.href = "#frieren";
+      const word = document.createElement("span");
+      word.textContent = "Frieren";
+      link.append(word);
+      const editable = document.createElement("div");
+      editable.contentEditable = "true";
+      const inner = document.createElement("b");
+      inner.textContent = "Himmel";
+      editable.append(inner);
+      shadow.append(link, editable);
+      const slotted = document.createElement("span");
+      slotted.textContent = "Fern";
+      const linkHost = document.createElement("span");
+      linkHost.append(slotted);
+      const slotLink = document.createElement("a");
+      slotLink.href = "#fern";
+      slotLink.append(document.createElement("slot"));
+      linkHost.attachShadow({ mode: "open" }).append(slotLink);
+      row.append(host, linkHost);
+      const opened: Element[] = [];
+      enhanceContextMenu(z, panel, {
+        touch,
+        hold: 30,
+        signal: life.signal,
+        onOpen: (t) => opened.push(t),
+      });
+      for (const at of [word, inner, slotted]) {
+        expect(rightClick(at, { composed: true })).toBe(true);
+        finger(at, "pointerdown", { composed: true, timeStamp: 1000 });
+        await wait(60);
+        finger(at, "pointerup", { composed: true, timeStamp: 1031 });
+      }
+      expect(opened).toHaveLength(0);
+      expect(open(panel)).toBe(false);
+      expect(rightClick(row)).toBe(false);
+      expect(opened).toEqual([row]);
+    });
+  }
+
+  it("names the focused element in a shadow tree as a keyboard's press, at its box", () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    const host = document.createElement("span");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Play";
+    host.attachShadow({ mode: "open" }).append(button);
+    row.append(host);
+    button.focus();
+    const presses: ContextPress[] = [];
+    const opened: Element[] = [];
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      signal: life.signal,
+      onOpen: (t) => opened.push(t),
+      decline: (p) => (presses.push(p), false),
+    });
+    expect(rightClick(button, { pointerType: "", pointerId: -1, composed: true })).toBe(false);
+    const box = button.getBoundingClientRect();
+    expect(presses[0]?.target).toBe(button);
+    expect(opened).toEqual([button]);
+    expect([presses[0]?.x, presses[0]?.y]).toEqual([box.left, box.bottom]);
+  });
+
   // The engines' own long press needs a touchscreen and a gesture timer, so
   // these build the events it sends; a held finger is one Playwright's
   // touchscreen cannot make, since it only taps.

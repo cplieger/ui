@@ -528,7 +528,8 @@ export const isStill = (dx: number, dy: number): boolean =>
 
 /** One press that would open a context menu, as `decline` is asked about it. */
 export interface ContextPress {
-  /** The element pressed; for a keyboard, the focused element. */
+  /** The element pressed, inside an open shadow root too; for a keyboard,
+   *  the focused element. */
   readonly target: Element;
   /** Where the menu would open, in viewport pixels. */
   readonly x: number;
@@ -557,6 +558,14 @@ export interface ContextMenuOptions extends MenuOptions {
 
 /** A press here keeps the platform's menu: a link's, or an editable field's. */
 const PLATFORM = ":any-link, :read-write";
+
+/** The element `e` pressed, inside any open shadow tree, which `e.target`
+ *  names only by its host; null for a press on or in a `PLATFORM` element. */
+function pressedBy(e: Event): Element | null {
+  const path = e.composedPath();
+  const t = path[0];
+  return isElement(t) && !path.some((n) => isElement(n) && n.matches(PLATFORM)) ? t : null;
+}
 
 /** The press `e` makes on `target`, at the point `menu` would open, while the
  *  touch `held` is down in the zone, if any. */
@@ -591,13 +600,12 @@ function pressOf(
 }
 
 /**
- * Opens the `role="menu"` popover `menu`, marked `popover="manual"`, once per press in
- * `zone`: at the pointer on a right click, a pen's barrel button or a Control-click, at the
- * focused element's box on the menu key, on a touch as `touch` decides, and on a pen's long
- * press under "hold" only. It calls `onOpen` with the element pressed, draws that row's hidden
- * primary first as `enhanceMenu` does, and swallows the click that ends the press. A press on
- * a link or an editable field, or one `decline` refuses, keeps the platform's menu. Throws a
- * `TypeError`, binding nothing, without a valid `touch`.
+ * Opens the `role="menu"` popover `menu` (`popover="manual"`) once per press in `zone`: at the
+ * pointer on a right click, a pen's barrel button or a Control-click, at the focused element's
+ * box on the menu key, on a touch as `touch` decides, and on a pen's long press under "hold".
+ * It calls `onOpen` with the element pressed, draws its row's hidden primary first, and
+ * swallows the click that ends the press. A link, an editable field or a press `decline`
+ * refuses keeps the platform's menu. Without a valid `touch` it throws a `TypeError`.
  */
 export function enhanceContextMenu(
   zone: HTMLElement,
@@ -683,8 +691,8 @@ export function enhanceContextMenu(
   zone.addEventListener(
     "contextmenu",
     (e) => {
-      const t = e.target;
-      if (!isElement(t) || t.closest(PLATFORM) !== null) {
+      const t = pressedBy(e);
+      if (t === null) {
         return;
       }
       const p = pressOf(e, t, menu, held?.p.pointerId ?? null);
@@ -716,8 +724,8 @@ export function enhanceContextMenu(
       drop();
       const mine: Press = { settled: null };
       press = mine;
-      const t = e.target;
-      if (e.pointerType !== "touch" || !isElement(t) || t.closest(PLATFORM) !== null) {
+      const t = pressedBy(e);
+      if (e.pointerType !== "touch" || t === null) {
         return;
       }
       const { clientX: x, clientY: y, pointerId } = e;

@@ -90,8 +90,8 @@ enhanceContextMenu(output, menu, { touch: "release", decline: (press) => claimed
 
 In both modes:
 
-- A press that starts on a link (`:any-link`) or in an editable field (`:read-write`) is the browser's: no menu opens, and the browser's link or text menu shows.
-- `decline(press)` is asked as the menu is about to open, at the `contextmenu`, the hold or the lift. True leaves the press to the browser: no menu, and nothing cancelled. `press` is a `ContextPress`: the `target` pressed (for a keyboard, the focused element), the `x` and `y` the menu would open at, the `pointerType`, `"mouse"`, `"pen"`, `"touch"` or `""` for a keyboard or assistive technology, and the `pointerId`, -1 for a keyboard.
+- A press that starts on a link (`:any-link`) or in an editable field (`:read-write`), inside an open shadow root too, is the browser's: no menu opens, and the browser's link or text menu shows.
+- `decline(press)` is asked as the menu is about to open, at the `contextmenu`, the hold or the lift. True leaves the press to the browser: no menu, and nothing cancelled. `press` is a `ContextPress`: the `target` pressed, inside an open shadow root too (for a keyboard, the focused element), the `x` and `y` the menu would open at, the `pointerType`, `"mouse"`, `"pen"`, `"touch"` or `""` for a keyboard or assistive technology, and the `pointerId`, -1 for a keyboard.
 - One press opens the menu once, whichever event comes first. A later `contextmenu` for the same press, as Windows sends at the lift, opens nothing. The click that ends a press that opened the menu clicks nothing, whatever the pointer.
 - Still means at most `PRESS_SLOP_PX`, 10 CSS pixels, from where the press started on each axis, as `isStill(dx, dy)` answers. A host that tells a tap from a press in the same zone imports `isStill` and passes its longest tap as `hold`, so the two agree at both edges.
 
