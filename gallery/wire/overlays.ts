@@ -41,7 +41,7 @@ for (const zone of document.querySelectorAll<HTMLElement>("[data-context]")) {
   const id = zone.querySelector("[popovertarget]")?.getAttribute("popovertarget");
   const menu = id === null || id === undefined ? null : document.getElementById(id);
   if (menu !== null) {
-    enhanceContextMenu(zone, menu, { onSelect: say });
+    enhanceContextMenu(zone, menu, { touch: "hold", onSelect: say });
   }
 }
 

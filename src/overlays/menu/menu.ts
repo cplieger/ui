@@ -17,7 +17,7 @@ import { showPopoverAt } from "../anchor/anchor.js";
 import { holdPopup } from "../popup/popup.js";
 import { shared, until } from "../../core/lifetime/lifetime.js";
 import { ensureId, setAttr } from "../../core/tree/tree.js";
-import { isElement, isNode, isShadowRoot, isTag } from "../../core/realm/realm.js";
+import { isElement, isNode, isPointerEvent, isShadowRoot, isTag } from "../../core/realm/realm.js";
 
 export interface MenuOptions {
   /** The person chose an item: a `menuitem` after the menu closed, a
@@ -525,25 +525,76 @@ export const PRESS_SLOP_PX = 10;
 export const isStill = (dx: number, dy: number): boolean =>
   Math.abs(dx) <= PRESS_SLOP_PX && Math.abs(dy) <= PRESS_SLOP_PX;
 
+export interface ContextPress {
+  /** The element pressed; for a keyboard, the focused element. */
+  readonly target: Element;
+  /** Where the menu would open, in viewport pixels. */
+  readonly x: number;
+  readonly y: number;
+  /** "mouse", "pen" or "touch", or "" for a keyboard or assistive technology;
+   *  a pointer of another type, or a `contextmenu` that is no `PointerEvent`
+   *  (iOS Safari), reads "mouse". */
+  readonly pointerType: "mouse" | "pen" | "touch" | "";
+  /** The pointer's id, -1 for a keyboard. */
+  readonly pointerId: number;
+}
+
 export interface ContextMenuOptions extends MenuOptions {
-  /** How long a finger held still opens the menu, in ms. Default 500. */
+  /** When a touch press opens the menu. Required: a zone of selectable
+   *  text that fell through to "hold" would lose native selection. */
+  readonly touch: "hold" | "release";
+  /** How long a still finger counts as a hold, in ms. Default 500. */
   readonly hold?: number;
+  /** Asked as the menu is about to open; true leaves the press to the
+   *  platform: no menu, and the browser's own default goes ahead. */
+  readonly decline?: (press: ContextPress) => boolean;
+}
+
+/** A press here keeps the platform's menu: a link's, or an editable field's. */
+const PLATFORM = ":any-link, :read-write";
+
+/** The press `e` makes on `target`, at the point `menu` would open. */
+function pressOf(e: MouseEvent, target: Element, menu: HTMLElement): ContextPress {
+  const p = isPointerEvent(e) ? e : null;
+  // A keyboard's contextmenu has pointerType "" and pointerId -1
+  // (https://www.w3.org/TR/pointerevents/#click-auxclick-and-contextmenu);
+  // Blink sends it as a mouse with no button, at the focused element's centre
+  // (https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/input/event_handler.cc,
+  // EventHandler::ShowNonLocatedContextMenu).
+  if (p !== null && (p.pointerType === "" || (p.pointerType === "mouse" && p.button === -1))) {
+    const box = target.getBoundingClientRect();
+    const x = menu.matches(":dir(rtl)") ? box.right : box.left;
+    return { target, x, y: box.bottom, pointerType: "", pointerId: -1 };
+  }
+  const type = p?.pointerType;
+  return {
+    target,
+    x: e.clientX,
+    y: e.clientY,
+    pointerType: type === "pen" || type === "touch" ? type : "mouse",
+    pointerId: p?.pointerId ?? 1,
+  };
 }
 
 /**
  * Opens the `role="menu"` popover `menu`, marked `popover="manual"`, at the
- * pointer on a right click or a finger held still inside `zone`, and calls
- * `onOpen` with the element pressed so the host can fill the menu for it;
- * the menu draws that row's hidden primary first, as `enhanceMenu` does.
- * A press outside or Escape closes it; the hold selects no text, opens no
- * browser menu, and the lift that ends it clicks nothing.
+ * pointer on a right click, a pen's barrel button or a Control-click inside
+ * `zone`, at the focused element's box on the menu key, and on a touch press
+ * as `touch` decides; it calls `onOpen` with the element pressed so the host
+ * can fill the menu for it, and draws that row's hidden primary first, as
+ * `enhanceMenu` does. A press on a link or an editable field, or one
+ * `decline` refuses, keeps the platform's menu. A press outside or Escape
+ * closes it. Throws a `TypeError`, binding nothing, without a valid `touch`.
  */
 export function enhanceContextMenu(
   zone: HTMLElement,
   menu: HTMLElement,
-  options: ContextMenuOptions = {},
+  options?: ContextMenuOptions,
 ): void {
-  const { onOpen, onSelect, signal } = options;
+  if (options?.touch !== "hold" && options?.touch !== "release") {
+    throw new TypeError('enhanceContextMenu: touch must be "hold" or "release"');
+  }
+  const { onOpen, onSelect, signal, decline } = options;
   if (signal?.aborted === true) {
     return;
   }
@@ -590,10 +641,20 @@ export function enhanceContextMenu(
   zone.addEventListener(
     "contextmenu",
     (e) => {
-      e.preventDefault();
-      if (!held && isElement(e.target)) {
-        open(e.clientX, e.clientY, e.target);
+      const t = e.target;
+      if (held) {
+        e.preventDefault();
+        return;
       }
+      if (!isElement(t) || t.closest(PLATFORM) !== null) {
+        return;
+      }
+      const press = pressOf(e, t, menu);
+      if (decline?.(press) === true) {
+        return;
+      }
+      e.preventDefault();
+      open(press.x, press.y, t);
     },
     listen,
   );
