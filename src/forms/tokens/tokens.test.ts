@@ -358,6 +358,38 @@ describe("enhanceTokens", () => {
     expect(t.add("spring")).toBe(false);
   });
 
+  it("ends the first call on a second one on the same field", async () => {
+    const f = field(["winter"]);
+    const first: (readonly string[])[] = [];
+    const second: (readonly string[])[] = [];
+    enhanceTokens(f.box, { max: 3, onChange: (v) => first.push(v), signal: life.signal });
+    enhanceTokens(f.box, { max: 3, onChange: (v) => second.push(v), signal: life.signal });
+    const notes = document.querySelectorAll(".cp-help");
+    expect([notes.length, f.input.getAttribute("aria-describedby")]).toEqual([1, notes[0]?.id]);
+    f.input.focus();
+    await userEvent.keyboard("spring{Enter}");
+    expect([first, second]).toEqual([[], [["winter", "spring"]]]);
+    await userEvent.keyboard("{Backspace}{Backspace}");
+    expect([first.length, second.at(-1)]).toEqual([0, ["winter"]]);
+  });
+
+  it("gives the input back its served state once its signal aborts at the limit", () => {
+    const own = new AbortController();
+    const f = field(["winter"]);
+    enhanceTokens(f.box, { max: 1, signal: own.signal });
+    expect([f.input.readOnly, f.input.getAttribute("aria-disabled"), f.input.placeholder]).toEqual([
+      true,
+      "true",
+      "",
+    ]);
+    own.abort();
+    expect([f.input.readOnly, f.input.hasAttribute("aria-disabled"), f.input.placeholder]).toEqual([
+      false,
+      false,
+      "Add a tag",
+    ]);
+  });
+
   it("lets go of a shared limit once its signal aborts", () => {
     const limit = createTokenLimit(2);
     const own = new AbortController();

@@ -9,7 +9,7 @@
 
 import { announce } from "../../feedback/announce/announce.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
-import { until } from "../../core/lifetime/lifetime.js";
+import { instances, until } from "../../core/lifetime/lifetime.js";
 import { enhanceCombobox } from "../combobox/combobox.js";
 import { matchOrder, matches, rankBy } from "../combobox/match.js";
 import { registerPiece, touched } from "../form/pieces.js";
@@ -106,7 +106,9 @@ export interface TokensOptions {
   readonly words?: TokensWords;
   /** Runs after each add and removal, with the values in order. */
   readonly onChange?: (values: readonly string[]) => void;
-  /** Removes the listeners, and a note this call made. */
+  /** Removes the listeners and a note this call made, and gives the
+   *  input back the read-only state, `aria-disabled` and placeholder it
+   *  was served with. */
   readonly signal?: AbortSignal;
 }
 
@@ -121,6 +123,7 @@ export interface Tokens {
 }
 
 const AGAIN = "data-cp-again";
+const record = instances();
 const NEW = "data-cp-new";
 const commas = (text: string): number => text.split(",").length - 1;
 const LINES = /\r\n?|\n/g;
@@ -139,10 +142,10 @@ function valueOf(option: HTMLElement): string {
  * `box` holds its chips, each a `.cp-token` with `data-value`, its words and
  * a remove `<button>`, then the text `<input>`. Chips in the markup are
  * taken as they are. Throws a TypeError, before any write, without the
- * input.
+ * input. A second call on the same box replaces the first.
  */
 export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): Tokens {
-  const { max = Infinity, name, suggestions, signal } = options;
+  const { max = Infinity, name, suggestions } = options;
   const shared = options.limit;
   const allowNew = options.allowNew ?? suggestions === undefined;
   const words = {
@@ -161,7 +164,8 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   if (input === null) {
     throw new TypeError("enhanceTokens: the field has no <input>");
   }
-  if (signal?.aborted === true) {
+  const signal = record.replace(box, options.signal);
+  if (signal === null) {
     return { values: [], add: () => false, remove: () => undefined };
   }
   const chips = (): HTMLElement[] => chipsOf(box);
@@ -236,6 +240,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     toggleId(input, "aria-describedby", note.id, true);
   }
   const placeholder = input.placeholder;
+  const served = { readOnly: input.readOnly, disabled: input.getAttribute("aria-disabled") };
   let wasFull = false;
   let wasLimited = false;
   /** Writes the limit's state. `quiet` says nothing, for the opening state
@@ -607,9 +612,9 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
           combo?.refresh();
         }
       },
-      ...(signal === undefined ? {} : { signal }),
+      signal,
     });
-    signal?.addEventListener(
+    signal.addEventListener(
       "abort",
       () => {
         order.restore();
@@ -618,10 +623,17 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       { once: true },
     );
   }
-  signal?.addEventListener(
+  signal.addEventListener(
     "abort",
     () => {
       disabling.disconnect();
+      input.readOnly = served.readOnly;
+      input.placeholder = placeholder;
+      if (served.disabled === null) {
+        input.removeAttribute("aria-disabled");
+      } else {
+        input.setAttribute("aria-disabled", served.disabled);
+      }
       if (note !== undefined) {
         toggleId(input, "aria-describedby", note.id, false);
       }

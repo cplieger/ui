@@ -80,6 +80,17 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** None by hand.
 - **Page templates.** None changed.
 
+### A second `enhanceTokens` on one box replaces the first
+
+- **Before and now.** A second `enhanceTokens` on the same box added a second set of listeners and a second note, so the field's description named two notes and the first call's `onChange` still ran for a chip removed with Backspace. Now the second call ends the first, as its `signal` would, and takes the chips it finds as they are. Aborting the `signal` now also gives the input back the read-only state, `aria-disabled` and placeholder it was served with, so a field at its limit takes typing again once the script lets go.
+- **Why.** A page that replaces a fragment on every live update enhances the same box again, and one change should reach one `onChange`.
+- **Search for.** `enhanceTokens(` in TypeScript and JavaScript, where two calls share one box, or the code relied on the first call's `onChange`, `add()` or `remove()` after a second call; and code that reads the input's `readOnly` after the call's `signal` aborted.
+- **Write instead.** Keep the handle of the latest call. A form's reset after a second call puts back the chips the second call found.
+- **Left alone.** One call per box works as before. The chips stay on abort, each with its Remove and hidden input, so the form still sends them.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/tokens`.
+- **Check.** Fill a tag field to its limit, then leave the screen and come back. The field shows its chips and takes one more only once one is removed.
+- **Page templates.** None changed.
+
 ## A series keeps its colour by its key, not its place in the frame
 
 - **Before and now.** A series, a pie's slice or a treemap's group without a `slot` in `mark.keys` took its place in the frame plus 1, so when a live frame gained or lost a series, every series after it changed colour. Now a `slot` an entry names is its key's alone, the entries without one take the lowest slots left in the list's order, whether or not the frame holds their key, and a key no entry lists takes the lowest slot no entry and no series before it holds. `mark.keys` with more than nine entries, or two entries naming one `slot`, is a `RangeError` at the spec check, whatever the frame holds, outside a dot mark and a treemap's one level, whose parts may share a slot and number more than nine; a treemap's list is checked whenever its frame holds `groups`. `facets` now takes a required `by`, `"series"` or `"category"`, and a panel that does not hold the declared form is a `TypeError` naming `facets.by`; the form is no longer read from the frames, so a live grid that drops to one panel keeps its colours. Under `by: "series"` each panel draws alone, so its entries may share a slot and number more than nine. A key that finds no slot left on a refresh draws in the overflow colour, `--cp-series-overflow` (the muted ink), with the overflow swatch in the legend and its name in the summary through the new `overflow(names)` word, where a tenth series without a slot was a `RangeError`. A panel under `facets.by: "series"` still takes its entry's `slot` or 1.

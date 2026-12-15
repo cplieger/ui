@@ -43,4 +43,5 @@ for (const picker of pickers) enhanceTokens(picker, { limit: tags, signal: page.
 - A box with no `<input>` of its own throws a `TypeError`, "enhanceTokens: the field has no <input>", before the field writes anything.
 - `words` gives other words for `remove`, `added`, `removed`, `already`, `addNew`, `full` and `limited`.
 - `add(value)` adds a value as a press would, and returns false when it is empty, already there or past a limit. `remove(value)` removes one.
-- `signal` removes the listeners, the note's id from `aria-describedby`, and a note the field made. The ids the page put there stay. A `signal` that has already aborted writes nothing, and its `add()` takes nothing.
+- `signal` removes the listeners, the note's id from `aria-describedby`, and a note the field made, and gives the input back the read-only state, `aria-disabled` and placeholder it was served with. The ids the page put there stay, and so do the chips, each with its Remove and hidden input. A `signal` that has already aborted writes nothing, and its `add()` takes nothing.
+- A second `enhanceTokens` on the same box ends the first, as its `signal` would, and takes the chips it finds as they are.
