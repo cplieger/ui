@@ -319,6 +319,107 @@ describe("enhanceSplitter: markup", () => {
   });
 });
 
+describe("enhanceSplitter: writes", () => {
+  /** The names of the module's attributes written on `el` since the call,
+   *  in order, each time `written()` is read. */
+  const watch = (el: Element): (() => string[]) => {
+    let seen: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => {
+      seen.push(...records);
+    });
+    observer.observe(el, {
+      attributeFilter: [
+        "role",
+        "aria-orientation",
+        "tabindex",
+        "aria-valuenow",
+        "aria-valuemin",
+        "aria-valuemax",
+        "aria-valuetext",
+        "data-cp-dragging",
+        "data-cp-collapsing",
+      ],
+    });
+    life.signal.addEventListener("abort", () => {
+      observer.disconnect();
+    });
+    return () => {
+      const names = [...seen, ...observer.takeRecords()].map((r) => r.attributeName ?? "");
+      seen = [];
+      return names;
+    };
+  };
+
+  it("writes nothing on a refresh that leaves every value as it was", () => {
+    const s = split();
+    const splitter = enhanceSplitter(s.handle, s.options({ valueText: (n) => `${String(n)} px` }));
+    const written = watch(s.handle);
+    splitter.refresh();
+    expect(written()).toEqual([]);
+  });
+
+  it("writes only the values a drag changes, and its markers once", async () => {
+    const s = split();
+    enhanceSplitter(
+      s.handle,
+      s.options({
+        valueText: (n) => (n < 100 ? "narrow" : "wide"),
+        collapse: { grace: 50, onCollapse: () => false },
+      }),
+    );
+    const written = watch(s.handle);
+    const at = centre(s.handle);
+    await hold(s, [40]);
+    expect(written()).toEqual(["data-cp-dragging", "aria-valuenow"]);
+    pointer(document.body, "pointermove", { x: at.x - 160, y: at.y });
+    await frame();
+    expect(written()).toEqual(["data-cp-collapsing", "aria-valuenow"]);
+    pointer(document.body, "pointermove", { x: at.x - 170, y: at.y });
+    await frame();
+    expect(s.moves.at(-1)).toBe(130);
+    expect(written()).toEqual(["aria-valuenow"]);
+    pointer(document.body, "pointerup", at);
+  });
+
+  it("writes nothing for a key step that rounds to the same whole px", () => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options({ step: 0.4 }));
+    const written = watch(s.handle);
+    tap(s.handle, "ArrowRight");
+    expect(s.moves).toEqual([300.4]);
+    expect(written()).toEqual([]);
+  });
+
+  it("rewrites none of the served markup when a second call replaces the first", () => {
+    const s = split();
+    s.handle.setAttribute("role", "separator");
+    s.handle.setAttribute("aria-orientation", "vertical");
+    s.handle.setAttribute("tabindex", "0");
+    enhanceSplitter(s.handle, s.options());
+    const written = watch(s.handle);
+    enhanceSplitter(s.handle, s.options());
+    const values = ["aria-valuenow", "aria-valuemin", "aria-valuemax"];
+    expect(written()).toEqual([...values, ...values]);
+  });
+
+  it("leaves a served role unwritten when the signal aborts", () => {
+    const s = split();
+    s.handle.setAttribute("role", "separator");
+    const own = new AbortController();
+    enhanceSplitter(s.handle, s.options({ signal: own.signal }));
+    const written = watch(s.handle);
+    own.abort();
+    expect(written()).toEqual([
+      "aria-orientation",
+      "tabindex",
+      "aria-valuenow",
+      "aria-valuemin",
+      "aria-valuemax",
+    ]);
+    expect(s.handle.getAttribute("role")).toBe("separator");
+  });
+});
+
 describe("enhanceSplitter: pointer", () => {
   it("drags under a real mouse, marking the drag from its start to its release", async () => {
     const s = split();
