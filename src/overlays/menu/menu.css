@@ -92,7 +92,8 @@
 
 /* A zone enhanceContextMenu opens a menu in on a touch hold: at the coarse
  * tier the hold selects no text and raises no callout, except on a link or
- * a field, whose press stays the browser's; at the fine tier it still
+ * a field, whose press stays the browser's. These selectors stop at a
+ * shadow root, so a shadow tree restores its own. At the fine tier it still
  * selects. The root cannot query the tier, so a root zone's body does. */
 @container style(--cp-pointer: coarse) {
   [data-cp-context],

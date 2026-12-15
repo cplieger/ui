@@ -660,7 +660,10 @@ export function enhanceContextMenu(
   // The zone's latest pointer press, from its pointerdown to the next one in
   // its document, so a contextmenu or click that comes after its lift still finds it.
   let press: Press | null = null;
-  /** A touch held still, from its pointerdown until it lifts, moves off or is cancelled. */
+  /**
+   * A touch held still, from its pointerdown until it lifts, moves off, is
+   * cancelled, or another press starts in the zone.
+   */
   let held: {
     readonly p: ContextPress;
     readonly mine: Press;
