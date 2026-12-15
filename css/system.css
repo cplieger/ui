@@ -11226,7 +11226,9 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   }
 }
 
-.cp-splitter[data-cp-dragging]::before {
+/* From the press, not the drag's 8px, so a finger, which has no hover,
+ * sees the handle take it at once. */
+.cp-splitter[data-cp-pressed]::before {
   background: var(--cp-accent);
 }
 
@@ -11236,7 +11238,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
     forced-color-adjust: none;
   }
 
-  .cp-splitter[data-cp-dragging]::before {
+  .cp-splitter[data-cp-pressed]::before {
     background: Highlight;
   }
 }

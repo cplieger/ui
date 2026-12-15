@@ -52,7 +52,9 @@
   }
 }
 
-.cp-splitter[data-cp-dragging]::before {
+/* From the press, not the drag's 8px, so a finger, which has no hover,
+ * sees the handle take it at once. */
+.cp-splitter[data-cp-pressed]::before {
   background: var(--cp-accent);
 }
 
@@ -62,7 +64,7 @@
     forced-color-adjust: none;
   }
 
-  .cp-splitter[data-cp-dragging]::before {
+  .cp-splitter[data-cp-pressed]::before {
     background: Highlight;
   }
 }

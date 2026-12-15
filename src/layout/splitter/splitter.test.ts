@@ -512,6 +512,56 @@ describe("enhanceSplitter: pointer", () => {
     expect(s.primary.getBoundingClientRect().width).toBe(400);
   });
 
+  it("marks a real mouse's press from the press, before any travel, to its release", async () => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options());
+    const at = centre(s.handle);
+    await server.commands.press(at, "down");
+    expect(s.handle.getAttribute("data-cp-pressed")).toBe("");
+    expect(s.handle.hasAttribute("data-cp-dragging")).toBe(false);
+    await server.commands.move({ x: at.x + 4, y: at.y });
+    expect(s.handle.getAttribute("data-cp-pressed")).toBe("");
+    expect(s.handle.hasAttribute("data-cp-dragging")).toBe(false);
+    await server.commands.press({ x: at.x + 4, y: at.y }, "up");
+    expect(s.handle.hasAttribute("data-cp-pressed")).toBe(false);
+  });
+
+  it.each<[string, (at: { x: number; y: number }) => void]>([
+    [
+      "its release",
+      (at) => {
+        pointer(document.body, "pointerup", at);
+      },
+    ],
+    [
+      "its cancel",
+      (at) => {
+        pointer(document.body, "pointercancel", at);
+      },
+    ],
+    [
+      "a move with no button down",
+      (at) => {
+        pointer(document.body, "pointermove", at, { buttons: 0 });
+      },
+    ],
+    [
+      "the splitter's abort",
+      () => {
+        life.abort();
+      },
+    ],
+  ])("keeps a drag's press marked until %s", async (_, end) => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options());
+    const at = await hold(s, [60]);
+    expect(s.handle.getAttribute("data-cp-pressed")).toBe("");
+    expect(s.handle.getAttribute("data-cp-dragging")).toBe("");
+    end(at);
+    expect(s.handle.hasAttribute("data-cp-pressed")).toBe(false);
+    expect(s.handle.hasAttribute("data-cp-dragging")).toBe(false);
+  });
+
   it("commits nothing for a real tap and keeps the press from selecting text or moving focus", async () => {
     const s = split();
     s.primary.textContent = "Some words to select";
@@ -615,6 +665,7 @@ describe("enhanceSplitter: pointer", () => {
     enhanceSplitter(s.handle, s.options());
     const at = centre(s.handle);
     pointer(s.handle, "pointerdown", at, more);
+    expect(s.handle.hasAttribute("data-cp-pressed")).toBe(false);
     pointer(document.body, "pointermove", { x: at.x + 50, y: at.y }, more);
     await frame();
     pointer(document.body, "pointerup", { x: at.x + 50, y: at.y }, more);
@@ -1195,16 +1246,23 @@ describe(".cp-splitter", () => {
     },
   );
 
-  it("draws its line in another colour while dragged", async () => {
+  it("draws its line in the accent from a real press, before any travel", async () => {
     await sheet();
     const s = split();
     s.handle.removeAttribute("style");
     s.handle.className = "cp-splitter";
     enhanceSplitter(s.handle, s.options());
+    const accent = document.createElement("div");
+    accent.style.background = "var(--cp-accent)";
+    document.body.append(accent);
     const line = (): string => getComputedStyle(s.handle, "::before").backgroundColor;
     const idle = line();
     expect(idle).not.toBe("rgba(0, 0, 0, 0)");
-    s.handle.setAttribute("data-cp-dragging", "");
-    expect(line()).not.toBe(idle);
+    expect(idle).not.toBe(getComputedStyle(accent).backgroundColor);
+    const at = centre(s.handle);
+    await server.commands.press(at, "down");
+    expect(line()).toBe(getComputedStyle(accent).backgroundColor);
+    await server.commands.press(at, "up");
+    expect(line()).not.toBe(getComputedStyle(accent).backgroundColor);
   });
 });

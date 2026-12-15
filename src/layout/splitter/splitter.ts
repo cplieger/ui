@@ -86,6 +86,7 @@ interface Drag {
   dipped: boolean;
 }
 
+const PRESSED = "data-cp-pressed";
 const DRAGGING = "data-cp-dragging";
 const COLLAPSING = "data-cp-collapsing";
 const WRITES = [
@@ -139,7 +140,8 @@ function check(handle: HTMLElement, o: SplitterOptions): Window {
 /**
  * Makes `handle`, labelled and with `aria-controls` naming the primary pane, a
  * focusable `role="separator"` carrying that pane's size and range.
- * `data-cp-dragging` marks a drag from 8px of travel to release or cancel;
+ * `data-cp-pressed` marks a press from the press to its release or cancel,
+ * `data-cp-dragging` the same press from 8px of travel;
  * `data-cp-collapsing` names the pane a release would close. The host sizes
  * and stores the pane in `onMove` and `onCommit`. Throws a `TypeError` before
  * any write on unusable markup or options; a second call replaces the first.
@@ -247,6 +249,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       drag = null;
       win.cancelAnimationFrame(d.frame);
       d.gesture.abort();
+      handle.removeAttribute(PRESSED);
       handle.removeAttribute(DRAGGING);
       handle.removeAttribute(COLLAPSING);
       if (handle.hasPointerCapture(d.id)) {
@@ -359,6 +362,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
         dipped: false,
       };
       drag = d;
+      handle.setAttribute(PRESSED, "");
       const gesture = { passive: true, signal: d.gesture.signal };
       win.addEventListener("pointermove", move, gesture);
       win.addEventListener("pointerup", release, gesture);
