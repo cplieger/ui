@@ -630,6 +630,47 @@ describe("enhanceSplitter: pointer", () => {
     expect(s.commits).toEqual([320]);
   });
 
+  it("writes and clamps to the range a resize brings in mid-drag, at the next frame", async () => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options());
+    const at = await hold(s, [100]);
+    expect(range(s)).toEqual([20, 40, 60]);
+    s.span = 800;
+    s.max = 380;
+    pointer(document.body, "pointermove", { x: at.x + 50, y: at.y });
+    await frame();
+    expect(s.moves).toEqual([400, 380]);
+    expect(range(s)).toEqual([25, 47.5, 47.5]);
+    pointer(document.body, "pointerup", { x: at.x + 50, y: at.y });
+    expect(s.moves).toEqual([400, 380]);
+    expect(s.commits).toEqual([380]);
+  });
+
+  it("clamps a drag to the range of a refresh mid-drag at the next frame, with no move", async () => {
+    const s = split();
+    const splitter = enhanceSplitter(s.handle, s.options());
+    const at = await hold(s, [200]);
+    expect(s.moves).toEqual([500]);
+    s.max = 400;
+    splitter.refresh();
+    await frame();
+    expect(s.moves).toEqual([500, 400]);
+    expect(range(s)).toEqual([20, 40, 40]);
+    pointer(document.body, "pointerup", at);
+    expect(s.commits).toEqual([400]);
+  });
+
+  it("clamps a release to the range read at the release", async () => {
+    const s = split();
+    enhanceSplitter(s.handle, s.options());
+    const at = await hold(s, [200]);
+    s.max = 450;
+    pointer(document.body, "pointerup", at);
+    expect(s.moves).toEqual([500, 450]);
+    expect(range(s)).toEqual([20, 45, 45]);
+    expect(s.commits).toEqual([450]);
+  });
+
   it("grows a primary pane after the handle as the handle moves away from it", async () => {
     const s = split({ primary: "after" });
     enhanceSplitter(s.handle, s.options());

@@ -61,7 +61,7 @@ addEventListener("resize", () => splitter.refresh(), { signal: page.signal });
 | `primary` | required | Where the primary pane is: `"before"` is left or top, `"after"` right or bottom. Moving the handle away from it grows it. |
 | `size` | required | The primary pane's size now, in CSS px. |
 | `span` | required | The length the two panes share along the handle's axis now, in CSS px, of which the aria values are percentages. Read with `size` at each move and refresh. |
-| `limits` | required | Its range now, `{ min, max }` in CSS px, read at each press, each key and each refresh. |
+| `limits` | required | Its range now, `{ min, max }` in CSS px, read at each press, each drag frame, the release, each key and each refresh, so a drag clamps to the range of the frame it is in. |
 | `onMove` | required | The size to show, clamped to the limits except past a collapse grace, where it is the size the pointer asks for, never under 0: each drag position, at most once per animation frame, and each key step. The app sizes the pane here. |
 | `onCommit` | required | The size to keep, once per finished gesture: a release after a drag, an arrow key's release, so a held key commits once, Home, End, Enter's restore, each press of a step panel's Move or Restore button, and the handle's blur with an arrow step not yet committed. The app stores it here. |
 | `step` | the root font size, read at each press | One arrow press, in CSS px. |
@@ -71,7 +71,7 @@ addEventListener("resize", () => splitter.refresh(), { signal: page.signal });
 | `words` | English | The step panel's button names, as [The step panel](#the-step-panel) lists them: `{ move?, close?, restore?, reset? }`, where `move(toward)`, `close(pane)` and `restore(pane)` take the side on screen, `"left"`, `"right"`, `"top"` or `"bottom"`, and `reset` is a string. Each one left out keeps its default. |
 | `signal` | none | Aborting it removes the listeners and the step panel, ends a drag under way with no call, and puts back the attributes the module wrote as the page served them. |
 
-`refresh()` re-reads `size()`, `span()` and `limits()` and writes the aria values that changed, for a host whose limits move with the window or whose size another control set.
+`refresh()` re-reads `size()`, `span()` and `limits()` and writes the aria values that changed, for a host whose limits move with the window or whose size another control set. A drag under way is clamped to the new limits at its next frame, even with the pointer still.
 
 `cancel()` ends a press, a drag, an arrow run not yet committed and the step panel with no `onMove`, `onCommit`, `onCollapse` or `onReset`, then rewrites the aria values as `refresh()` does. That pointer's later moves and release are ignored, the size Enter restores is kept, and the splitter stays live for the next press. A host calls it when it must end a gesture, such as a split it closes under the pointer.
 

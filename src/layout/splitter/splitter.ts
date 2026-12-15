@@ -44,7 +44,8 @@ export interface SplitterOptions {
    *  of it, read with size() at each move and refresh; while it is not a
    *  positive number, as on a handle not laid out, no aria value is written. */
   readonly span: () => number;
-  /** Its allowed range now, in CSS px; read at each gesture and each refresh. */
+  /** Its allowed range now, in CSS px; read at each press, each drag frame,
+   *  the release, each key and each refresh. */
   readonly limits: () => { readonly min: number; readonly max: number };
   /** Each drag position (at most once per animation frame) and each key step:
    *  the size to show, clamped to the limits except past a collapse grace,
@@ -80,7 +81,7 @@ export interface SplitterOptions {
 export interface Splitter {
   /** Re-reads size(), span() and limits() and writes the aria values that
    *  changed, for a host whose limits move with the window or whose size
-   *  another control set. */
+   *  another control set; a drag under way is clamped at its next frame. */
   refresh(): void;
   /** Ends a press, a drag and an arrow run not yet committed and closes the
    *  step panel, with no call back, then rewrites the aria values as
@@ -101,7 +102,8 @@ interface Drag {
   /** The pointer's coordinate along the axis at the press. */
   readonly from: number;
   readonly start: number;
-  readonly lim: Limits;
+  /** The limits as last read, at the press and then at each frame. */
+  lim: Limits;
   readonly gesture: AbortController;
   moving: boolean;
   /** The size the pointer asks for, unclamped. */
@@ -291,6 +293,9 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       const n = size();
       write(n, lim);
       sync(n, lim);
+      if (drag?.moving === true) {
+        ask(drag);
+      }
     }
   };
   const shut = (pane: Pane, from: number): boolean => {
@@ -485,6 +490,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   };
   const paint = (d: Drag): void => {
     d.frame = 0;
+    d.lim = limits();
     const n = place(d);
     if (d.zone === null) {
       handle.removeAttribute(COLLAPSING);
@@ -496,6 +502,13 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       show(n, d.lim);
     }
   };
+  function ask(d: Drag): void {
+    if (d.frame === 0) {
+      d.frame = win.requestAnimationFrame(() => {
+        paint(d);
+      });
+    }
+  }
   const stop = (): void => {
     const d = drag;
     if (d !== null) {
@@ -537,19 +550,15 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       put(DRAGGING, "");
     }
     d.raw = d.start + grows * travel;
-    if (d.frame === 0) {
-      d.frame = win.requestAnimationFrame(() => {
-        paint(d);
-      });
-    }
+    ask(d);
   };
   const release = (e: PointerEvent): void => {
     const d = drag;
     if (d?.id !== e.pointerId) {
       return;
     }
-    if (d.frame !== 0) {
-      win.cancelAnimationFrame(d.frame);
+    win.cancelAnimationFrame(d.frame);
+    if (d.moving) {
       paint(d);
     }
     stop();
