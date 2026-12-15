@@ -1,14 +1,15 @@
 /**
  * toast.ts — short notices stacked at the window's inline-end corner in a
- * `popover="manual"`, inside the topmost modal dialog while one is open. A
- * passing toast leaves after its time (paused by a pointer or focus on the
- * stack); a danger toast, one with an action and a working toast stay until
- * dismissed or updated. A toast's words are said through `./announce`.
+ * `popover="manual"`, inside the topmost modal dialog while one is open, one
+ * per subject. A passing toast leaves after its time (paused by a pointer or
+ * focus on the stack); a danger toast, one with an action and a working toast
+ * stay until dismissed or updated. Its words are said through `./announce`.
  * @module
  */
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
 import { timing } from "../../foundations/motion/motion.js";
+import { safely } from "../../core/safely/safely.js";
 import { announce, installAnnouncer } from "../announce/announce.js";
 import { sentences } from "../announce/region.js";
 import { topModal } from "../../core/top-modal/top-modal.js";
@@ -39,9 +40,30 @@ export interface ToastOptions {
   /** Work in progress: a loader instead of the kind's glyph, and it stays
    *  until `update` gives it an outcome. */
   readonly busy?: boolean;
+  /** What the toast is about: a raise with the subject of an open toast
+   *  updates that toast in place and returns its handle. */
+  readonly subject?: string;
+  /** A key this page shows at most once, remembered for its last 256 keys
+   *  whatever the raise showed. Checked before `subject`. */
+  readonly once?: string;
+  /** Where the toast may show. Every value but `"browser-only"` shows it in
+   *  the page to a person who is looking; the value names what a person who
+   *  is away gets: the page, a browser notification or else the page, a
+   *  browser notification or else nothing, or a browser notification alone.
+   *  Default `"page"`. */
+  readonly surface?: "page" | "browser-or-page" | "browser-or-nothing" | "browser-only";
+  /** The person is on this subject's screen: asked only while they are
+   *  looking, and true raises nothing. */
+  readonly here?: () => boolean;
+  /** The click target: a press on the title or the body runs it and closes
+   *  the toast. Without it, a press dismisses. */
+  readonly open?: () => void;
 }
 
 export interface ToastHandle {
+  /** Where the toast showed: `"none"` when it was not raised, and then the
+   *  handle does nothing. */
+  readonly shown: "page" | "browser" | "none";
   /** Takes the toast away. */
   dismiss(): void;
   /** Gives the toast new words, a new kind or an outcome; a busy toast that
@@ -56,6 +78,59 @@ export interface ToastHandle {
 /** How many toasts show at once; the oldest passing one makes room. */
 const MAX = 4;
 const SWIPE_PX = 80;
+
+let config: {
+  readonly looking?: "focused" | "visible" | (() => boolean);
+  readonly icon?: string;
+} = {};
+
+/** Sets the page's rule for when the person is looking, `"focused"` (the
+ *  page focused and visible) by default, `"visible"`, or the host's own
+ *  answer, and the browser notification's icon URL. Each call sets the whole
+ *  configuration: an option left out takes its default. */
+export function configureToasts(options: {
+  readonly looking?: "focused" | "visible" | (() => boolean);
+  readonly icon?: string;
+}): void {
+  config = options;
+}
+
+const never = (): boolean => false;
+
+function looking(): boolean {
+  const rule = config.looking ?? "focused";
+  if (typeof rule === "function") {
+    return safely(rule, never);
+  }
+  return document.visibilityState === "visible" && (rule === "visible" || document.hasFocus());
+}
+
+const ONCE_MAX = 256;
+/** Insertion-ordered, so the first key is the oldest. */
+const onceKeys = new Set<string>();
+
+function seen(key: string): boolean {
+  if (onceKeys.has(key)) {
+    return true;
+  }
+  onceKeys.add(key);
+  for (const oldest of onceKeys) {
+    if (onceKeys.size <= ONCE_MAX) {
+      break;
+    }
+    onceKeys.delete(oldest);
+  }
+  return false;
+}
+
+/** The open toast of each subject, until it starts to leave. */
+const bySubject = new Map<string, { readonly slot: HTMLElement; readonly handle: ToastHandle }>();
+
+const NOWHERE: ToastHandle = Object.freeze({
+  shown: "none",
+  dismiss: () => undefined,
+  update: () => undefined,
+});
 
 let stack: HTMLElement | null = null;
 /** The control focus came from as it entered the stack. */
@@ -183,6 +258,11 @@ function leave(slot: HTMLElement): void {
     return;
   }
   slot.setAttribute("data-cp-leaving", "");
+  for (const [subject, open] of bySubject) {
+    if (open.slot === slot) {
+      bySubject.delete(subject);
+    }
+  }
   if (slot.contains(document.activeElement)) {
     refocus(slot);
   }
@@ -267,8 +347,36 @@ function spoken(o: ToastOptions): string {
   return o.body === undefined || o.body === "" ? o.title : sentences(o.title, o.body);
 }
 
-/** Shows a toast. Returns its handle. */
+function inPage(o: ToastOptions): boolean {
+  const surface = o.surface ?? "page";
+  if (surface === "page" && o.here === undefined) {
+    return true;
+  }
+  if (looking()) {
+    return surface !== "browser-only" && !safely(() => o.here?.() === true, never);
+  }
+  return surface === "page" || surface === "browser-or-page";
+}
+
+/** Shows a toast where its options and the person's attention say, or
+ *  updates its subject's open toast. Returns its handle. */
 export function toast(options: ToastOptions): ToastHandle {
+  if ((options.once !== undefined && seen(options.once)) || !inPage(options)) {
+    return NOWHERE;
+  }
+  const open = options.subject === undefined ? undefined : bySubject.get(options.subject);
+  if (open?.slot.isConnected === true) {
+    open.handle.update(options);
+    return open.handle;
+  }
+  const handle = raise(options);
+  if (options.subject !== undefined) {
+    bySubject.set(options.subject, { slot: handle.slot, handle: handle.handle });
+  }
+  return handle.handle;
+}
+
+function raise(options: ToastOptions): { slot: HTMLElement; handle: ToastHandle } {
   // A live region inserted already holding its words is missed by some
   // browser and reader pairs, so the words go to the announcer's regions,
   // which are in the page before they arrive. A toast is heard on a page
@@ -307,12 +415,15 @@ export function toast(options: ToastOptions): ToastHandle {
   };
 
   const title = h("strong");
+  // With open, the title is a button, so a keyboard reaches the click target.
+  const press = h("button", { class: "cp-toast-open" });
+  press.type = "button";
   const body = h("p");
   text.append(title);
   let actions: readonly ToastAction[] = [];
   let row: HTMLElement | null = null;
   let said = "";
-  let shown = options;
+  let current = options;
 
   // An update keeps the loader, the body and the buttons whose labels did
   // not change, and leaves unchanged words alone, so a working toast that
@@ -333,8 +444,14 @@ export function toast(options: ToastOptions): ToastHandle {
       lead.dataset["cpIcon"] = LEAD[kind];
       delete lead.dataset["size"];
     }
-    if (title.textContent !== o.title) {
-      title.textContent = o.title;
+    if (o.open === undefined) {
+      press.remove();
+    } else if (press.parentNode !== title) {
+      title.replaceChildren(press);
+    }
+    const named = o.open === undefined ? title : press;
+    if (named.textContent !== o.title) {
+      named.textContent = o.title;
     }
     if (o.body !== undefined && o.body !== "") {
       if (body.textContent !== o.body) {
@@ -415,11 +532,17 @@ export function toast(options: ToastOptions): ToastHandle {
   close.addEventListener("click", dismiss);
   el.addEventListener("click", (e) => {
     const t = e.target;
+    const control = isElement(t) ? t.closest("button, a") : null;
     if (
-      (isElement(t) && t.closest("button, a") !== null) ||
-      String(getSelection() ?? "").length > 0
+      slot.hasAttribute("data-cp-leaving") ||
+      (control !== null && control !== press) ||
+      (control === null && String(getSelection() ?? "").length > 0)
     ) {
       return;
+    }
+    const go = current.open;
+    if (go !== undefined) {
+      safely(go, () => undefined);
     }
     dismiss();
   });
@@ -434,7 +557,8 @@ export function toast(options: ToastOptions): ToastHandle {
     }
   }
   say(options);
-  return {
+  const handle: ToastHandle = {
+    shown: "page",
     dismiss,
     update: (next) => {
       if (slot.hasAttribute("data-cp-leaving") || !slot.isConnected) {
@@ -442,10 +566,10 @@ export function toast(options: ToastOptions): ToastHandle {
       }
       // A working toast's progress is on screen to read on request: a count
       // said at each update talks over the page.
-      const working = shown.busy === true;
+      const working = current.busy === true;
       const progress =
-        working && next.busy === true && (next.kind !== "danger" || shown.kind === "danger");
-      shown = next;
+        working && next.busy === true && (next.kind !== "danger" || current.kind === "danger");
+      current = next;
       render(next);
       if (progress) {
         return;
@@ -458,4 +582,5 @@ export function toast(options: ToastOptions): ToastHandle {
       say(next);
     },
   };
+  return { slot, handle };
 }
