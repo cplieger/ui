@@ -19,6 +19,7 @@ import { shared, until } from "../../core/lifetime/lifetime.js";
 import { ensureId, setAttr } from "../../core/tree/tree.js";
 import { isElement, isNode, isPointerEvent, isShadowRoot, isTag } from "../../core/realm/realm.js";
 
+/** What `enhanceMenu` calls back, and the signal that undoes it. */
 export interface MenuOptions {
   /** The person chose an item: a `menuitem` after the menu closed, a
    *  `menuitemcheckbox` or `menuitemradio` after its `aria-checked` changed,
@@ -525,6 +526,7 @@ export const PRESS_SLOP_PX = 10;
 export const isStill = (dx: number, dy: number): boolean =>
   Math.abs(dx) <= PRESS_SLOP_PX && Math.abs(dy) <= PRESS_SLOP_PX;
 
+/** One press that would open a context menu, as `decline` is asked about it. */
 export interface ContextPress {
   /** The element pressed; for a keyboard, the focused element. */
   readonly target: Element;
@@ -540,6 +542,7 @@ export interface ContextPress {
   readonly pointerId: number;
 }
 
+/** How `enhanceContextMenu` takes a press: `touch` is required. */
 export interface ContextMenuOptions extends MenuOptions {
   /** When a touch press opens the menu. Required: a zone of selectable
    *  text that fell through to "hold" would lose native selection. */
@@ -588,12 +591,13 @@ function pressOf(
 }
 
 /**
- * Opens the `role="menu"` popover `menu`, marked `popover="manual"`, once per press in `zone`:
- * at the pointer on a right click, a pen's barrel button or a Control-click, at the focused
- * element's box on the menu key, on a touch as `touch` decides, and on a pen's long press under
- * "hold" only. It calls `onOpen` with the element pressed, draws that row's hidden primary first
- * as `enhanceMenu` does, and swallows the click that ends the press. A press on a link or an editable field, or one `decline` refuses,
- * keeps the platform's menu. Throws a `TypeError`, binding nothing, without a valid `touch`.
+ * Opens the `role="menu"` popover `menu`, marked `popover="manual"`, once per press in
+ * `zone`: at the pointer on a right click, a pen's barrel button or a Control-click, at the
+ * focused element's box on the menu key, on a touch as `touch` decides, and on a pen's long
+ * press under "hold" only. It calls `onOpen` with the element pressed, draws that row's hidden
+ * primary first as `enhanceMenu` does, and swallows the click that ends the press. A press on
+ * a link or an editable field, or one `decline` refuses, keeps the platform's menu. Throws a
+ * `TypeError`, binding nothing, without a valid `touch`.
  */
 export function enhanceContextMenu(
   zone: HTMLElement,
