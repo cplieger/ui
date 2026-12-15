@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
+import { layoutPasses } from "../test-helpers/layout-passes.js";
 import { attributeWrites } from "../test-helpers/writes.js";
 import { enhanceScrollRegion } from "./scroll-region.js";
 
@@ -90,6 +91,46 @@ describe("enhanceScrollRegion", () => {
     document.body.append(list);
     enhanceScrollRegion(list, { signal: life.signal });
     await expect.poll(() => stop(list)).toEqual(["0", "region", null, "Entries"]);
+  });
+
+  it("reads every changed region's overflow in one pass a frame, before any writes", async () => {
+    const boxes = Array.from({ length: 12 }, () => {
+      const box = document.createElement("div");
+      Object.assign(box.style, { inlineSize: "10rem", blockSize: "3rem", overflow: "hidden" });
+      box.append(Object.assign(document.createElement("span"), { textContent: "short" }));
+      document.body.append(box);
+      enhanceScrollRegion(box, { label: "Log", signal: life.signal });
+      return box;
+    });
+    await expect.poll(() => boxes.every((b) => !b.hasAttribute("role"))).toBe(true);
+    const passes = await layoutPasses(
+      document.body,
+      () => {
+        for (const box of boxes) {
+          box.firstElementChild!.textContent = "x".repeat(200);
+        }
+      },
+      () => boxes.every((b) => b.getAttribute("role") === "region"),
+    );
+    expect(Math.max(...passes)).toBe(1);
+  });
+
+  it("reads every resized region's overflow in one pass a frame, before any writes", async () => {
+    const panels = Array.from({ length: 12 }, () => panel("60rem"));
+    for (const p of panels) {
+      enhanceScrollRegion(p.panel, { signal: life.signal });
+    }
+    await expect.poll(() => panels.every((p) => !p.panel.hasAttribute("role"))).toBe(true);
+    const passes = await layoutPasses(
+      document.body,
+      () => {
+        for (const p of panels) {
+          p.box.style.inlineSize = "16rem";
+        }
+      },
+      () => panels.every((p) => p.panel.getAttribute("role") === "region"),
+    );
+    expect(Math.max(...passes)).toBe(1);
   });
 
   it("keeps following a box that is removed and put back", async () => {
