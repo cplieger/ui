@@ -442,4 +442,28 @@ describe("enhancePollCast writes only what changed", () => {
     }, ["checked"]);
     expect(writes).toEqual([]);
   });
+
+  it("rewrites no default reason when a replace lands the reason it held", async () => {
+    const f = form();
+    const c = pending();
+    const held = open.mine?.choice ?? "";
+    const poll = { ...open, mine: { ...open.mine, body } } as ThreadPoll;
+    enhancePollCast(f, poll, { cast: c.run, signal: life.signal });
+    button(f).click();
+    await wait(50);
+    expect(c.ballots).toEqual([{ choice: held, body, replace: true }]);
+    // A textarea's default is its child text, so a write shows as a
+    // childList record, not an attribute one.
+    const records: MutationRecord[] = [];
+    const watch = new MutationObserver((taken) => records.push(...taken));
+    watch.observe(area(f), { childList: true, characterData: true, subtree: true });
+    c.answer(committed(held, Date.now() + 3_600_000));
+    await wait(450);
+    records.push(...watch.takeRecords());
+    watch.disconnect();
+    expect(words(f)).toBe("Replace your ballot");
+    expect(area(f).defaultValue).toBe(body);
+    const text = (nodes: NodeList) => [...nodes].map((n) => n.textContent);
+    expect(records.map((r) => [r.type, text(r.removedNodes), text(r.addedNodes)])).toEqual([]);
+  });
 });
