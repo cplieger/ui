@@ -551,13 +551,12 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
   );
   // A press toggles at the click the engine makes for it, so the engine's
   // own rules (slop, long press, capture, a lift off the control) decide
-  // what a press is (WCAG 2.5.2). Chromium sends a tap's click from a later
-  // task than the lift, after a frame under load, so the press waits for it
-  // until the next press or its pointercancel. WebKit's touch click says
-  // "mouse", id 1. Another contact, a button other than the tip (a pen's
-  // barrel or eraser), a long press's contextmenu, a key or a keyboard
-  // focus move spoils it. `from` is the tip, the tipped control it began
-  // on, or null: a click on another control is not this press's.
+  // what a press is (WCAG 2.5.2). Chromium sends a tap's click a task or a
+  // frame after the lift, so the press waits until the next press or its
+  // pointercancel. WebKit's touch click says "mouse", id 1. Another contact,
+  // a pen's barrel or eraser, a long press's contextmenu, a key or a
+  // keyboard focus move spoils it. `from` is the tip, the tipped control it
+  // began on, or null: a click on another control is not this press's.
   let press: {
     readonly id: number;
     readonly type: string;
