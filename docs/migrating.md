@@ -4,6 +4,19 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Fields act once on a key or a press
+
+### A second `enhanceCombobox` on one field replaces the first
+
+- **Before and now.** A second `enhanceCombobox` on the same field added a second set of listeners, so one Enter moved two active options and accepted twice, and a first call's `refresh()` could open the list after its signal had aborted. Now the second call ends the first, which closes its popup and removes the field's combobox attributes before the second writes them again, and the `refresh()` and `close()` a replaced or aborted call returned do nothing. `enhanceSelectPanel`, `enhancePalette` and `enhanceTokens` run on it, so a second of those on the same field replaces the first's list keys too.
+- **Why.** A page that replaces a fragment on every live update enhances the same field again, and one Enter should accept one option.
+- **Search for.** `enhanceCombobox(` in TypeScript and JavaScript, where two calls share one `<input>` and the code relied on the first staying live, or kept the first call's handle to call `refresh()` after a second call or after its signal aborted.
+- **Write instead.** Keep the handle of the latest call and call `refresh()` on that one. A field that needs two behaviours on Enter takes them through one call's options.
+- **Left alone.** One call per field works as before. After a second call, the first call's `onAccept`, `onQuery`, `onText` and `onSettle` no longer run, and its signal no longer ends the second.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/combobox`, `@cplieger/ui/select-panel`, `@cplieger/ui/palette` or `@cplieger/ui/tokens`.
+- **Check.** Open a search field with suggestions, type, and press Enter on a suggestion. It is taken once.
+- **Page templates.** None changed.
+
 ## A series keeps its colour by its key, not its place in the frame
 
 - **Before and now.** A series, a pie's slice or a treemap's group without a `slot` in `mark.keys` took its place in the frame plus 1, so when a live frame gained or lost a series, every series after it changed colour. Now a `slot` an entry names is its key's alone, the entries without one take the lowest slots left in the list's order, whether or not the frame holds their key, and a key no entry lists takes the lowest slot no entry and no series before it holds. `mark.keys` with more than nine entries, or two entries naming one `slot`, is a `RangeError` at the spec check, whatever the frame holds, outside a dot mark and a treemap's one level, whose parts may share a slot and number more than nine; a treemap's list is checked whenever its frame holds `groups`. `facets` now takes a required `by`, `"series"` or `"category"`, and a panel that does not hold the declared form is a `TypeError` naming `facets.by`; the form is no longer read from the frames, so a live grid that drops to one panel keeps its colours. Under `by: "series"` each panel draws alone, so its entries may share a slot and number more than nine. A key that finds no slot left on a refresh draws in the overflow colour, `--cp-series-overflow` (the muted ink), with the overflow swatch in the legend and its name in the summary through the new `overflow(names)` word, where a tenth series without a slot was a `RangeError`. A panel under `facets.by: "series"` still takes its entry's `slot` or 1.

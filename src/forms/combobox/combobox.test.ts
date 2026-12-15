@@ -384,6 +384,44 @@ describe("enhanceCombobox", () => {
     expect(list.hasAttribute("tabindex")).toBe(false);
   });
 
+  it("replaces its first call on the same field with a second", async () => {
+    const { input, list, accepted } = combo();
+    const again: string[] = [];
+    enhanceCombobox(input, list, {
+      onAccept: (o) => again.push(o.textContent),
+      signal: life.signal,
+    });
+    input.focus();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect(accepted).toEqual([]);
+    expect(again).toEqual(["Frieren"]);
+    expect(open(list)).toBe(false);
+  });
+
+  it("leaves the field alone through the first call's handle once replaced or aborted", () => {
+    const input = document.createElement("input");
+    const list = document.createElement("ul");
+    list.className = "cp-popover cp-listbox";
+    const li = document.createElement("li");
+    li.setAttribute("role", "option");
+    li.textContent = "Frieren";
+    list.append(li);
+    document.body.append(input, list);
+    const first = enhanceCombobox(input, list, { onAccept: () => undefined, signal: life.signal });
+    const own = new AbortController();
+    const second = enhanceCombobox(input, list, { onAccept: () => undefined, signal: own.signal });
+    input.focus();
+    first.refresh();
+    expect(open(list)).toBe(false);
+    second.refresh();
+    expect(open(list)).toBe(true);
+    first.close();
+    expect(open(list)).toBe(true);
+    own.abort();
+    second.refresh();
+    expect(open(list)).toBe(false);
+  });
+
   it("removes its attributes and closes once its signal aborts", async () => {
     const { input, list } = combo();
     input.focus();
