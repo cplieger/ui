@@ -30,7 +30,7 @@ enhanceShortcuts([{ keys: "Mod+K", label: "Command palette", group: "Anywhere", 
 ```
 
 - `onRun(option)` runs after Enter on the active action or a press on one, as the palette closes. Focus goes back to where it was before the palette opened.
-- Typing shows the actions whose words hold the text, ignoring case and the keys a `<kbd>` names. The first action shown is active, so Enter runs the best match.
+- Typing shows the actions whose words hold the text, ignoring case and the keys a `<kbd>` names, in the [forms guide's match order](../guide/forms.md#a-form): those that start with the text first, then those where a later word does. The first action shown is active, so Enter runs the best match. The list is back in your order once the palette closes.
 - While no action matches, the `p.cp-empty` shows, one muted line where the first action would be, and its words are said to a screen reader through [announce](../feedback/announce.md).
 - `open()` opens it, from the page's [shortcuts](shortcuts.md) map for Ctrl+K, or Command+K on a Mac, or from a menu's item.
 - Each open starts with the field empty and every action shown. Escape and, with `closedby="any"`, a press outside close it.

@@ -14,11 +14,13 @@ import { instances, until } from "../../core/lifetime/lifetime.js";
 import { ensureId } from "../../core/tree/tree.js";
 import { isElement, isNode } from "../../core/realm/realm.js";
 import { isImeKey } from "../../core/ime/ime.js";
+import { matchOrder, matches, rankBy } from "./match.js";
 
 export interface ComboboxOptions {
-  /** Hides each option whose words do not hold the field's trimmed text,
-   *  matched without case, before `onQuery` runs: its text, or the words
-   *  this function reads from it. Default: the host filters in `onQuery`. */
+  /** Hides each option whose words do not hold the field's text, matched
+   *  without case, and puts those that do in the forms guide's match order
+   *  inside their group, before `onQuery` runs: its text, or the words this
+   *  function reads from it. Default: the host filters in `onQuery`. */
   readonly filter?: boolean | ((option: HTMLElement) => string);
   /** Runs on each edit with the field's text, before the options are read:
    *  the host shows and hides the listbox's options for it. */
@@ -183,12 +185,16 @@ export function enhanceCombobox(
         : auto === true && (inline || input.value.trim() !== "");
     return on ? "first" : "keep";
   };
+  const filtering = filter !== undefined && filter !== false;
+  const order = matchOrder(listbox);
   const query = (): void => {
-    if (filter !== undefined && filter !== false) {
-      const q = input.value.trim().toLocaleLowerCase();
-      for (const o of all()) {
-        o.hidden = !wordsOf(o).toLocaleLowerCase().includes(q);
+    if (filtering) {
+      const rank = rankBy(input.value);
+      const ranks = new Map(all().map((o) => [o, rank(wordsOf(o))]));
+      for (const [o, r] of ranks) {
+        o.hidden = !matches(r);
       }
+      order.sort((o) => ranks.get(o) ?? Number.POSITIVE_INFINITY);
     }
     onQuery?.(input.value);
   };
@@ -353,6 +359,7 @@ export function enhanceCombobox(
     () => {
       clearTimeout(timer);
       close();
+      order.restore();
       if (!ownTab) {
         listbox.removeAttribute("tabindex");
       }

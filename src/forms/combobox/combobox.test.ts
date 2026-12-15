@@ -63,6 +63,36 @@ function combo(
   return { input, list, accepted, texts, form, submits: () => submits, handle };
 }
 
+/** A filtered combobox over options with these words, the first active on typing. */
+function rows(items: readonly string[]): { input: HTMLInputElement; list: HTMLElement } {
+  const input = document.createElement("input");
+  input.setAttribute("aria-label", "Find an item");
+  const list = document.createElement("ul");
+  list.className = "cp-popover cp-listbox";
+  for (const w of items) {
+    const li = document.createElement("li");
+    li.className = "cp-list-row";
+    li.setAttribute("role", "option");
+    li.textContent = w;
+    list.append(li);
+  }
+  document.body.append(input, list);
+  enhanceCombobox(input, list, {
+    filter: true,
+    autoActivate: true,
+    onAccept: () => undefined,
+    signal: life.signal,
+  });
+  return { input, list };
+}
+
+const words = (list: HTMLElement): string[] =>
+  [...list.querySelectorAll<HTMLElement>('[role="option"]')].map((o) => o.textContent);
+const shownWords = (list: HTMLElement): string[] =>
+  [...list.querySelectorAll<HTMLElement>('[role="option"]')]
+    .filter((o) => o.closest("[hidden]") === null)
+    .map((o) => o.textContent);
+
 const open = (list: HTMLElement) => list.matches(":popover-open");
 const active = (input: HTMLInputElement) =>
   document.getElementById(input.getAttribute("aria-activedescendant") ?? "")?.textContent ?? null;
@@ -375,6 +405,57 @@ describe("enhanceCombobox", () => {
     await userEvent.keyboard("manga");
     const shown = [...list.querySelectorAll<HTMLElement>("li")].filter((o) => !o.hidden);
     expect(shown.map((o) => o.textContent)).toEqual(["Mushishi", "Monster"]);
+  });
+
+  it("puts the options that start with the text first, then a later word's, with filter", async () => {
+    const { input, list } = rows(["Handbag", "Old bag", "Bag of holding", "Baggage", "Garbage"]);
+    input.focus();
+    await userEvent.keyboard("bag");
+    expect(shownWords(list)).toEqual([
+      "Bag of holding",
+      "Baggage",
+      "Old bag",
+      "Handbag",
+      "Garbage",
+    ]);
+    expect(active(input)).toBe("Bag of holding");
+    await userEvent.keyboard("{Backspace}{Backspace}{Backspace}");
+    expect(words(list)).toEqual(["Handbag", "Old bag", "Bag of holding", "Baggage", "Garbage"]);
+  });
+
+  it("orders each group's options alone and keeps its other children in place", async () => {
+    const { input, list } = rows([]);
+    // Static test markup, never caller text.
+    list.setHTMLUnsafe(
+      '<li role="group" aria-label="Shelf"><span>Shelf</span>' +
+        '<div role="option">Old bag</div><div role="option">Bag</div></li>' +
+        '<li role="group" aria-label="Kitchen"><div role="option">Bagel</div></li>',
+    );
+    input.focus();
+    await userEvent.keyboard("bag");
+    expect(shownWords(list)).toEqual(["Bag", "Old bag", "Bagel"]);
+    expect(list.querySelector("[role=group]")?.firstElementChild?.textContent).toBe("Shelf");
+  });
+
+  it("puts a row added while the order is changed after the row it follows", async () => {
+    const { input, list } = rows(["Handbag", "Old bag", "Bag of holding"]);
+    input.focus();
+    await userEvent.keyboard("bag");
+    const added = list.querySelector("li")?.cloneNode() as HTMLElement;
+    added.textContent = "Bags";
+    // In the order the text gave: Bag of holding, Old bag, Handbag.
+    list.children[0]?.after(added);
+    await userEvent.keyboard("{Backspace}{Backspace}{Backspace}");
+    expect(words(list)).toEqual(["Handbag", "Old bag", "Bag of holding", "Bags"]);
+  });
+
+  it("puts the list's own order back when its signal aborts", async () => {
+    const { input, list } = rows(["Handbag", "Bag of holding"]);
+    input.focus();
+    await userEvent.keyboard("bag");
+    expect(words(list)).toEqual(["Bag of holding", "Handbag"]);
+    life.abort();
+    expect(words(list)).toEqual(["Handbag", "Bag of holding"]);
   });
 
   it("marks the option the keys reach data-cp-active, and only that one", async () => {

@@ -418,6 +418,29 @@ describe("enhanceTokens", () => {
     expect((f.suggestions as HTMLElement).matches(":popover-open")).toBe(true);
   });
 
+  it("shows the suggestions that start with the part typed first, with the offer to add last", async () => {
+    const f = field(["winter"], ["handbag", "old bag", "bag of holding", "winter bag"]);
+    const { t } = make(f, { allowNew: true });
+    f.input.focus();
+    const shown = () =>
+      [...(f.suggestions as HTMLElement).querySelectorAll<HTMLElement>("li:not([hidden])")].map(
+        (l) => l.firstChild?.textContent,
+      );
+    await userEvent.keyboard("x, bag");
+    expect(shown()).toEqual(["bag of holding", "old bag", "winter bag", "handbag", "Add “bag”"]);
+    await userEvent.keyboard("{Enter}");
+    expect(t.values).toEqual(["winter", "x", "bag of holding"]);
+    expect(shown()).toEqual(["handbag", "old bag", "winter bag"]);
+    await userEvent.keyboard("bag");
+    expect(shown()[0]).toBe("old bag");
+    life.abort();
+    expect(
+      [...(f.suggestions as HTMLElement).querySelectorAll("li")].map(
+        (l) => l.firstChild?.textContent,
+      ),
+    ).toEqual(["handbag", "old bag", "bag of holding", "winter bag"]);
+  });
+
   it("with suggestions, matches and adds only the part after the last comma, keeping a refused part", async () => {
     const f = field(["winter"], ["autumn", "spring"]);
     const { t } = make(f, { allowNew: true });

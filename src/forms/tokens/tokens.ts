@@ -11,6 +11,7 @@ import { announce } from "../../feedback/announce/announce.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { enhanceCombobox } from "../combobox/combobox.js";
+import { matchOrder, matches, rankBy } from "../combobox/match.js";
 import { registerPiece, touched } from "../form/pieces.js";
 import { chipsOf, dressRemove, removeChip, removesChip } from "./chip.js";
 import { ensureId } from "../../core/tree/tree.js";
@@ -557,6 +558,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       const i = allowNew ? text.lastIndexOf(",") : -1;
       return [text.slice(0, i + 1), text.slice(i + 1).trim()];
     };
+    const order = matchOrder(suggestions);
     combo = enhanceCombobox(input, suggestions, {
       anchor: box,
       openOnFocus: true,
@@ -567,15 +569,20 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
         const text = cut(whole)[1];
         const q = text.toLowerCase();
         const taken = new Set(values().map((v) => v.toLowerCase()));
+        const rank = rankBy(text);
+        // The offer to add takes no rank, so it sorts after every match.
+        const ranks = new Map<HTMLElement, number>();
         let exact = false;
         for (const o of suggestions.querySelectorAll<HTMLElement>(
           `[role="option"]:not([${NEW}])`,
         )) {
           const v = valueOf(o).toLowerCase();
+          const r = rank(o.textContent);
           exact ||= v === q;
-          o.hidden =
-            taken.has(v) || !room(v) || (q !== "" && !o.textContent.toLowerCase().includes(q));
+          ranks.set(o, r);
+          o.hidden = taken.has(v) || !room(v) || !matches(r);
         }
+        order.sort((o) => ranks.get(o) ?? Number.POSITIVE_INFINITY);
         if (fresh !== null) {
           fresh.hidden = q === "" || exact || taken.has(q) || !room(q);
           fresh.dataset["value"] = text;
@@ -604,6 +611,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     signal?.addEventListener(
       "abort",
       () => {
+        order.restore();
         fresh?.remove();
       },
       { once: true },
