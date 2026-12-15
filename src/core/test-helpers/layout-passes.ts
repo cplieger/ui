@@ -6,6 +6,7 @@ const READS = [
 ] as const;
 const WRITES = ["setAttribute", "removeAttribute", "toggleAttribute"] as const;
 const STYLE_WRITES = ["setProperty", "removeProperty"] as const;
+const SCROLLS = ["scrollLeft", "scrollTop"] as const;
 
 const frame = (): Promise<void> =>
   new Promise((r) => {
@@ -18,8 +19,8 @@ const frame = (): Promise<void> =>
  * Each animation frame's passes over the layout of elements under `root`,
  * from `act` until `settled` holds (its own reads uncounted) and two frames
  * more, one entry per frame that read: a pass is a run of reads that no
- * attribute or style write there splits, so a count above 1 is a layout the
- * frame forced after its own writes.
+ * attribute, style or scroll write there splits, so a count above 1 is a
+ * layout the frame forced after its own writes.
  */
 export async function layoutPasses(
   root: Node,
@@ -44,6 +45,26 @@ export async function layoutPasses(
       });
     }
   }
+  // Not vi.spyOn per accessor: restoreAllMocks restores in spying order, so
+  // the setter spy's saved descriptor would put the getter spy back.
+  const scrolls = SCROLLS.map((name) => {
+    const was = Object.getOwnPropertyDescriptor(Element.prototype, name)!;
+    Object.defineProperty(Element.prototype, name, {
+      ...was,
+      get(this: Element) {
+        note(this, "r");
+        return was.get!.call(this) as number;
+      },
+      // Every engine lays out before a scroll write, to clamp it to the
+      // box's scroll range, so the write reads first.
+      set(this: Element, value: number) {
+        note(this, "r");
+        note(this, "w");
+        was.set!.call(this, value);
+      },
+    });
+    return [name, was] as const;
+  });
   const rect = Element.prototype.getBoundingClientRect;
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     note(this, "r");
@@ -97,6 +118,9 @@ export async function layoutPasses(
   } finally {
     cancelAnimationFrame(id);
     vi.restoreAllMocks();
+    for (const [name, was] of scrolls) {
+      Object.defineProperty(Element.prototype, name, was);
+    }
   }
   return frames.filter((f) => f.includes("r")).map((f) => f.split("r").length - 1);
 }

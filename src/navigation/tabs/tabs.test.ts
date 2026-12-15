@@ -790,7 +790,7 @@ describe("enhanceTabs in a second document", () => {
 });
 
 describe("enhanceTabs on a page of strips", () => {
-  it("reveals every resized strip's tab from one pass a frame over their layout", async () => {
+  it("reads every resized strip's tab in one pass, then lays out once a strip it scrolls", async () => {
     const all = Array.from({ length: 8 }, () => {
       const made = strip(2);
       narrow(made.list, made.tabs);
@@ -808,6 +808,7 @@ describe("enhanceTabs on a page of strips", () => {
       },
       () => all.every(({ list, tabs }) => inView(list, tabs[2])),
     );
-    expect(Math.max(...passes)).toBe(1);
+    // Each scrollLeft write lays out first, after the other strips' writes.
+    expect(Math.max(...passes)).toBe(1 + all.length);
   });
 });

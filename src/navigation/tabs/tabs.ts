@@ -116,6 +116,7 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
     }
     // Firefox never runs a smooth scroll of a strip off screen, so that one jumps.
     const seen = port.bottom > 0 && port.top < windowOf(list).innerHeight;
+    const to = list.scrollLeft + dx;
     return () => {
       // The temporary behaviour is important so a stylesheet's important one
       // cannot override it; the strip's own declaration comes back with its
@@ -129,7 +130,7 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
       // cancel the page's pending scroll to a focused element and the setter
       // does not (Element::scrollTo and setScrollLeft in
       // https://github.com/WebKit/WebKit/blob/a9c38fef44566a736c188f0cbeabd8203a1b0879/Source/WebCore/dom/Element.cpp).
-      list.scrollLeft += dx;
+      list.scrollLeft = to;
       if (was === "") {
         list.style.removeProperty("scroll-behavior");
       } else {
