@@ -12,7 +12,7 @@ import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
-import { h } from "../../core/tree/tree.js";
+import { h, setAttr } from "../../core/tree/tree.js";
 import {
   codeOf,
   generic,
@@ -932,13 +932,9 @@ export function mountSignIn<C extends SignInClient>(
       // A temporary password is spent once: no manager should keep it.
       input.setAttribute("autocomplete", on ? "one-time-code" : "current-password");
       help.textContent = on ? w["signIn.temporaryHelp"] : "";
-      help.hidden = !on;
+      setAttr(help, "hidden", on ? null : "");
       // A description is read even from a hidden node.
-      if (on) {
-        input.setAttribute("aria-describedby", help.id);
-      } else {
-        input.removeAttribute("aria-describedby");
-      }
+      setAttr(input, "aria-describedby", on ? help.id : null);
       set(on);
     };
     root.append(help);

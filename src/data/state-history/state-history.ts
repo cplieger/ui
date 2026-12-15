@@ -8,7 +8,7 @@
  */
 
 import { whenAborted } from "../../core/lifetime/lifetime.js";
-import { h } from "../../core/tree/tree.js";
+import { h, setAttr } from "../../core/tree/tree.js";
 import { legendEntry, legendList } from "../legend/legend.js";
 import { syncTable, tableView, type TableModel } from "../table/view.js";
 
@@ -125,9 +125,9 @@ export function createStateHistory<K extends string>(
   syncTable(panel, t, { label: name }, true);
 
   const show = (on: boolean): void => {
-    strip.toggleAttribute("hidden", on);
-    legend.hidden = on;
-    panel.hidden = !on;
+    setAttr(strip, "hidden", on ? "" : null);
+    setAttr(legend, "hidden", on ? "" : null);
+    setAttr(panel, "hidden", on ? null : "");
   };
   const view = tableView(toggle, show, signal);
   show(view.on);

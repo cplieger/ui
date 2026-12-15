@@ -6,6 +6,7 @@
  * @module
  */
 
+import { setAttr } from "../../core/tree/tree.js";
 import { enhanceCombobox } from "../../forms/combobox/combobox.js";
 import { holdPopup } from "../popup/popup.js";
 import { until } from "../../core/lifetime/lifetime.js";
@@ -74,7 +75,7 @@ export function enhanceSelectPanel(panel: HTMLElement, options: SelectPanelOptio
       }
       if (!applied) {
         for (const [o, was] of kept) {
-          o.setAttribute("aria-selected", String(was));
+          setAttr(o, "aria-selected", String(was));
         }
       }
       combo.close();

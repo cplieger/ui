@@ -10,7 +10,7 @@
 import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { enhancePill } from "../../core/pill/pill.js";
 import { enhanceRovingFocus } from "../../core/roving-focus/roving-focus.js";
-import { byId } from "../../core/tree/tree.js";
+import { byId, setAttr } from "../../core/tree/tree.js";
 import { isElement, isNode, windowOf } from "../../core/realm/realm.js";
 
 export interface TabsOptions {
@@ -71,18 +71,14 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
     for (const t of tabs()) {
       const on = t === tab;
       if (links) {
-        if (on) {
-          t.setAttribute("aria-current", "page");
-        } else {
-          t.removeAttribute("aria-current");
-        }
+        setAttr(t, "aria-current", on ? "page" : null);
         continue;
       }
-      t.setAttribute("aria-selected", String(on));
-      t.tabIndex = on ? 0 : -1;
+      setAttr(t, "aria-selected", String(on));
+      setAttr(t, "tabindex", on ? "0" : "-1");
       const panel = panelOf(t);
       if (panel !== null) {
-        panel.hidden = !on;
+        setAttr(panel, "hidden", on ? null : "");
       }
     }
   };
@@ -230,7 +226,7 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
       const tab = selected();
       if (tab !== null && !(isNode(to) && list.contains(to))) {
         for (const t of tabs()) {
-          t.tabIndex = t === tab ? 0 : -1;
+          setAttr(t, "tabindex", t === tab ? "0" : "-1");
         }
       }
     },

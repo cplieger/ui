@@ -11,7 +11,7 @@ import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { ask } from "../../overlays/ask/ask.js";
 import { glyph, type Tone } from "../../foundations/icons/glyph.js";
-import { h } from "../../core/tree/tree.js";
+import { h, setAttr } from "../../core/tree/tree.js";
 import { clock, codeOf } from "./answer.js";
 import type { Refusal, Result, StateResponse } from "./client.js";
 import { notice } from "../../feedback/notice/notice.js";
@@ -241,7 +241,7 @@ export function holdFor(
   const box = into.show("warning", words.text(clock(left)));
   const body = box.querySelector<HTMLElement>("[data-part='body']") ?? box;
   for (const b of buttons) {
-    b.setAttribute("aria-disabled", "true");
+    setAttr(b, "aria-disabled", "true");
   }
   let running = true;
   const end = (say: boolean): void => {

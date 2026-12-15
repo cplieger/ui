@@ -7,6 +7,7 @@
  */
 
 import { until } from "../../core/lifetime/lifetime.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { dateAt } from "../scale/time.js";
 
 /** Text, or an instant written in a `<time datetime>`, as a calendar date
@@ -321,9 +322,9 @@ export function syncTable(
     table.className = "cp-table";
     table.dataset["head"] = headSignature(t);
     if ("by" in name) {
-      table.setAttribute("aria-labelledby", name.by);
+      setAttr(table, "aria-labelledby", name.by);
     } else {
-      table.setAttribute("aria-label", name.label);
+      setAttr(table, "aria-label", name.label);
     }
     writeHead(table, t);
     // Filled before it is shown, so its rows cost no layout.
@@ -378,12 +379,14 @@ export function tableView(
     },
     set(next) {
       on = next;
-      toggle?.setAttribute("aria-pressed", String(on));
+      if (toggle !== undefined) {
+        setAttr(toggle, "aria-pressed", String(on));
+      }
       show(on);
     },
     offer(drawing) {
       if (toggle !== undefined) {
-        toggle.hidden = !drawing;
+        setAttr(toggle, "hidden", drawing ? null : "");
       }
     },
   };

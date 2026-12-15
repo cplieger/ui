@@ -13,6 +13,7 @@ import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { date } from "../../core/format/format.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { safely } from "../../core/safely/safely.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { glyph, toneGlyph } from "../../foundations/icons/glyph.js";
 import { announce, type Politeness } from "../announce/announce.js";
 
@@ -319,11 +320,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
       .split(/\s+/)
       .filter((id) => id !== "" && id !== state.id);
     const all = on ? [state.id, ...ids] : ids;
-    if (all.length === 0) {
-      c.removeAttribute("aria-describedby");
-    } else {
-      c.setAttribute("aria-describedby", all.join(" "));
-    }
+    setAttr(c, "aria-describedby", all.length === 0 ? null : all.join(" "));
   };
 
   // Focus follows only when it was in the cell, or on the page under a
@@ -344,7 +341,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     const was = button.ownerDocument.activeElement;
     for (const c of controls) {
       describe(c, described && c === to);
-      c.inert = c !== to;
+      c.toggleAttribute("inert", c !== to);
     }
     if (own) {
       to.focus();
@@ -406,7 +403,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
       }
     }
     if (offer === undefined) {
-      state.tabIndex = -1;
+      setAttr(state, "tabindex", "-1");
     } else {
       state.removeAttribute("tabindex");
     }

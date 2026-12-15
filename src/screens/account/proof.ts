@@ -6,6 +6,7 @@
  */
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import {
   aboutRequest,
@@ -93,8 +94,8 @@ export async function withProof<C, T>(
   let codeOffered = spec.code;
   let hold: Hold | undefined;
   const draw = (): void => {
-    code.root.hidden = !codeOffered;
-    d.submit.hidden = !codeOffered;
+    setAttr(code.root, "hidden", codeOffered ? null : "");
+    setAttr(d.submit, "hidden", codeOffered ? null : "");
     if (codeOffered) {
       delete passkey.dataset["variant"];
     } else {

@@ -7,7 +7,7 @@
 
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
-import { h } from "../../core/tree/tree.js";
+import { h, setAttr } from "../../core/tree/tree.js";
 import { installTipsFor } from "../../overlays/tooltip/tooltip.js";
 import { fillEntry, legendList } from "../legend/legend.js";
 import { tableView } from "../table/view.js";
@@ -255,7 +255,7 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
       return;
     }
     if (target === legend) {
-      legend.tabIndex = -1;
+      setAttr(legend, "tabindex", "-1");
     }
     target.focus({ focusVisible: visible });
   };
@@ -343,9 +343,9 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
   };
 
   const show = (on: boolean): void => {
-    view.hidden = !on;
-    bar.hidden = on;
-    legend.hidden = on;
+    setAttr(view, "hidden", on ? null : "");
+    setAttr(bar, "hidden", on ? "" : null);
+    setAttr(legend, "hidden", on ? "" : null);
   };
   const switcher = tableView(toggle, show, signal);
 

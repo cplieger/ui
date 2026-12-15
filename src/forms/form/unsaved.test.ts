@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 
 import { codec, defineRoutes, query, startRouter } from "@cplieger/reactive/router";
 import type { Router } from "@cplieger/reactive/router";
@@ -1799,5 +1800,35 @@ describe("guardChanges: focus a paint hides", () => {
       expect(painted).toEqual([1, 0]);
     });
     expect(document.activeElement).toBe(discard);
+  });
+});
+
+describe("guardChanges writes only what changed", () => {
+  it("rewrites no field default to the value it held on a second saved() or rebase", async () => {
+    const f = form(FIELDS);
+    const guard = guardChanges(f, { signal: life.signal });
+    const names = ["value", "checked", "selected"];
+    guard.saved();
+    expect(await attributeWrites(f, () => guard.saved(), names)).toEqual([]);
+    guard.rebase({
+      name: "Tracker (home)",
+      every: "30",
+      langs: ["en", "fr"],
+      notify: true,
+      q: "uhd",
+    });
+    const again = await attributeWrites(
+      f,
+      () =>
+        guard.rebase({
+          name: "Tracker (home)",
+          every: "30",
+          langs: ["en", "fr"],
+          notify: true,
+          q: "uhd",
+        }),
+      names,
+    );
+    expect(again).toEqual([]);
   });
 });

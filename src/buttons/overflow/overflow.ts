@@ -8,7 +8,7 @@
  */
 
 import { afterFontLoads, until } from "../../core/lifetime/lifetime.js";
-import { byId } from "../../core/tree/tree.js";
+import { byId, setAttr } from "../../core/tree/tree.js";
 import { rollText } from "../../core/roll/roll.js";
 import { timing } from "../../foundations/motion/motion.js";
 import { enhanceMenu } from "../../overlays/menu/menu.js";
@@ -214,7 +214,7 @@ export function enhanceOverflow(bar: HTMLElement, options: OverflowOptions = {})
       }
       b.click();
       if (item.getAttribute("role") === "menuitemcheckbox") {
-        item.setAttribute("aria-checked", String(b.getAttribute("aria-pressed") === "true"));
+        setAttr(item, "aria-checked", String(b.getAttribute("aria-pressed") === "true"));
       }
     },
     ...(signal === undefined ? {} : { signal }),

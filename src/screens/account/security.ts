@@ -11,7 +11,7 @@ import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { skeletonTiming } from "../../feedback/skeleton/skeleton.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
-import { h } from "../../core/tree/tree.js";
+import { h, setAttr } from "../../core/tree/tree.js";
 import {
   clock,
   codeOf,
@@ -459,7 +459,7 @@ export function mountSecurity<C extends SecurityClient>(
   // Runs only while no section is mounted: a second mount would leave the
   // first copies' focus, timer and popstate listeners running.
   const load = async (): Promise<void> => {
-    region.setAttribute("aria-busy", "true");
+    setAttr(region, "aria-busy", "true");
     const current = loads.start();
     const skeleton = skeletonTiming(() => {
       redrawKeepingFocus(top, lead, () => {

@@ -10,7 +10,7 @@
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
-import { h } from "../../core/tree/tree.js";
+import { h, setAttr } from "../../core/tree/tree.js";
 import {
   checkLength,
   codeOf,
@@ -808,7 +808,7 @@ export function continueSignIn<C extends PendingClient>(
     const begin = (): void => {
       const mine = (drawing += 1);
       into.replaceChildren(sketch());
-      into.setAttribute("aria-busy", "true");
+      setAttr(into, "aria-busy", "true");
       const sent = dispatch(gate, "pending-totp-begin", client, { ticket: p.ticket });
       void attempt("auth.enrol_totp", () => read(sent)).then((begun) => {
         if (!gone() && mine === drawing) {

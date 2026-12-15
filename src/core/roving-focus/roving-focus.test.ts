@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { frame } from "../test-helpers/frame.js";
+import { attributeWrites, sameValueWrites } from "../test-helpers/writes.js";
 import { enhanceRovingFocus } from "./roving-focus.js";
 
 let life = new AbortController();
@@ -47,6 +48,25 @@ describe("enhanceRovingFocus", () => {
     expect(document.activeElement).toBe(buttons[0]);
     await userEvent.keyboard("{Tab}");
     expect(document.activeElement).toBe(after);
+  });
+
+  it("moves the Tab stop with an arrow by rewriting only the two items it moves between", async () => {
+    const { bar, buttons } = toolbar(["Bold", "Italic", "Link", "Code"]);
+    enhanceRovingFocus(bar, { signal: life.signal });
+    await userEvent.keyboard("{Tab}");
+    expect(await sameValueWrites(bar, () => userEvent.keyboard("{ArrowRight}"))).toEqual([]);
+    expect(document.activeElement).toBe(buttons[1]);
+    expect(buttons.map((b) => b.tabIndex)).toEqual([-1, 0, -1, -1]);
+  });
+
+  it("writes no tab order for a key, a press or a focus that leaves the Tab stop where it is", async () => {
+    const { bar, buttons } = toolbar();
+    enhanceRovingFocus(bar, { signal: life.signal });
+    const writes = await attributeWrites(bar, async () => {
+      await userEvent.keyboard("{Tab}{Home}");
+      await userEvent.click(buttons[0] as HTMLButtonElement);
+    });
+    expect(writes).toEqual([]);
   });
 
   it("moves with the arrows, wrapping, and with Home and End, and Tab comes back to the last used", async () => {

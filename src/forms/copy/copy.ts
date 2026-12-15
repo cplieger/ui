@@ -11,6 +11,7 @@ import { DONE_HOLD_MS } from "../../buttons/confirm/cycle.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
 import { onApple } from "../../core/platform/platform.js";
+import { setAttr } from "../../core/tree/tree.js";
 
 export interface CopyOptions {
   /** The element whose text is copied, and selected when the write is
@@ -90,7 +91,7 @@ export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): vo
         clearTimeout(doneTimer);
         clearTimeout(hintTimer);
         if (wrote) {
-          shown.hidden = true;
+          setAttr(shown, "hidden", "");
           button.dataset["cpState"] = "done";
           announce(options.copied ?? "Copied");
           options.onCopy?.();
@@ -119,7 +120,7 @@ export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): vo
         button.ownerDocument.getSelection()?.addRange(range);
         announce(words);
         hintTimer = setTimeout(() => {
-          shown.hidden = true;
+          setAttr(shown, "hidden", "");
         }, HINT_MS);
       });
     },

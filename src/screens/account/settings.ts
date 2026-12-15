@@ -10,7 +10,7 @@ import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import type { Tone } from "../../foundations/icons/glyph.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
-import { h } from "../../core/tree/tree.js";
+import { h, setAttr } from "../../core/tree/tree.js";
 import { codeOf, failedReturn, genericSignedIn, reasonOf, type Said } from "./answer.js";
 import type {
   AccessSettingsClient,
@@ -347,7 +347,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     };
 
     async function choose(mode: SSOMode): Promise<void> {
-      apply.hidden = true;
+      setAttr(apply, "hidden", "");
       readiness.clear();
       chosen = mode;
       const fresh = checks.start();
@@ -361,7 +361,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       if (ask === undefined) {
         return;
       }
-      readiness.root.setAttribute("aria-busy", "true");
+      setAttr(readiness.root, "aria-busy", "true");
       readiness.root.replaceChildren(line("cp-help", w["settings.checking"]));
       const r = await read(() => ask(mode));
       if (!fresh()) {
@@ -385,7 +385,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       }
       const said = outcome(mode, r.data);
       readiness.show(said.tone, said.node);
-      apply.hidden = !owns;
+      setAttr(apply, "hidden", owns ? null : "");
     }
 
     async function standOff(): Promise<void> {
@@ -455,7 +455,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         const r = a.result;
         if (r.ok) {
           current = mode;
-          apply.hidden = true;
+          setAttr(apply, "hidden", "");
           readiness.clear();
           notices.show("success", w["settings.applied"](label(mode)));
           return;
@@ -465,7 +465,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         }
         // A change refused for the state it meets, the readiness read's own
         // refusal, holds until the owner fixes that state and chooses again.
-        apply.hidden = !passing(r);
+        setAttr(apply, "hidden", passing(r) ? null : "");
         const said = wordsFor(r);
         readiness.show(said.tone, said.text);
       });

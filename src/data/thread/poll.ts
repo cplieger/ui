@@ -9,6 +9,7 @@
 import { numbers } from "../../core/format/intl.js";
 import { instances, until } from "../../core/lifetime/lifetime.js";
 import { safely } from "../../core/safely/safely.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { glyph, toneGlyph } from "../../foundations/icons/glyph.js";
 import { enhanceRankedBars } from "../ranked-bars/ranked-bars.js";
 import { wordsOf, type ThreadWords } from "./words.js";
@@ -237,7 +238,7 @@ export function enhancePollChips(el: Element, poll: ThreadPoll, options: PollChi
   ];
   const press = (on: HTMLButtonElement): void => {
     for (const c of chips) {
-      c.setAttribute("aria-pressed", String(c === on));
+      setAttr(c, "aria-pressed", String(c === on));
     }
   };
   for (const c of chips) {

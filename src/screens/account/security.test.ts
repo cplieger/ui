@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { attributeWrites } from "../../core/test-helpers/writes.js";
+
 import type { AccountView, Result } from "./client.js";
 import { _resetForTest } from "./passkey-page.js";
 import { mountAccessSettings } from "./settings.js";
@@ -285,6 +287,21 @@ describe("mountSecurity: the profile", () => {
     for (const form of formsOf(region)) {
       expect(await submitsNatively(form)).toBe(false);
     }
+  });
+
+  it("rewrites no field default when a save and the read after it store the name it held", async () => {
+    const fake = storing("Mika", "Mika");
+    const { region } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    const reads = fake.named("me").length;
+    const writes = await attributeWrites(input, async () => {
+      await userEvent.click(button(region, "Save profile"));
+      await vi.waitFor(() => {
+        expect(fake.named("me").length).toBeGreaterThan(reads);
+      });
+    }, ["value"]);
+    expect([writes, input.value]).toEqual([[], "Mika"]);
   });
 
   it("saves the display name as typed through the runner, then shows the one stored", async () => {

@@ -6,6 +6,8 @@
  * @internal
  */
 
+import { setAttr } from "../tree/tree.js";
+
 export interface ScrollRegionOptions {
   /** The region's name, when the scroller has no `aria-labelledby` or
    *  `aria-label` of its own. Default: the name of `namedBy`. */
@@ -60,11 +62,7 @@ export function enhanceScrollRegion(
     }
   };
   const put = (name: Stop, value: string | null | undefined, mine: boolean): void => {
-    if (value === null || value === undefined) {
-      scroller.removeAttribute(name);
-    } else {
-      scroller.setAttribute(name, value);
-    }
+    setAttr(scroller, name, value ?? null);
     if (mine) {
       wrote.set(name, value ?? null);
     } else {

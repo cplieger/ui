@@ -16,7 +16,7 @@
 import { showPopoverAt } from "../anchor/anchor.js";
 import { holdPopup } from "../popup/popup.js";
 import { shared, until } from "../../core/lifetime/lifetime.js";
-import { ensureId } from "../../core/tree/tree.js";
+import { ensureId, setAttr } from "../../core/tree/tree.js";
 import { isElement, isNode, isShadowRoot, isTag } from "../../core/realm/realm.js";
 
 export interface MenuOptions {
@@ -262,7 +262,7 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
       if (role === "menuitemradio") {
         const group = item.closest('[role="group"]') ?? menu;
         for (const r of group.querySelectorAll('[role="menuitemradio"]')) {
-          r.setAttribute("aria-checked", String(r === item));
+          setAttr(r, "aria-checked", String(r === item));
         }
         onSelect?.(item);
         return;
@@ -384,8 +384,8 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
     return b === null || menu.contains(b) ? null : b;
   };
   const mark = (b: Element): void => {
-    b.setAttribute("aria-haspopup", "menu");
-    b.setAttribute("aria-controls", id);
+    setAttr(b, "aria-haspopup", "menu");
+    setAttr(b, "aria-controls", id);
     if (!b.hasAttribute("aria-expanded")) {
       b.setAttribute("aria-expanded", "false");
     }
@@ -405,15 +405,17 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
     holds: (node) => isElement(node) && openerOf(node) !== null,
     opens: (e) => opener !== null && e.source === opener,
     release: () => {
-      opener?.setAttribute("aria-expanded", "false");
+      if (opener !== null) {
+        setAttr(opener, "aria-expanded", "false");
+      }
       opener = null;
     },
   };
   // The opener pressed last owns the menu: only it reads as expanded, and
   // the menu sits by it.
   const take = (b: HTMLElement): void => {
-    if (opener !== b) {
-      opener?.setAttribute("aria-expanded", "false");
+    if (opener !== null && opener !== b) {
+      setAttr(opener, "aria-expanded", "false");
     }
     mark(b);
     opener = b;
@@ -483,7 +485,9 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
     (e) => {
       if (owners.get(menu) === me) {
         const open = e.newState === "open";
-        opener?.setAttribute("aria-expanded", String(open));
+        if (opener !== null) {
+          setAttr(opener, "aria-expanded", String(open));
+        }
         if (open && focusLast) {
           itemsOf(menu).at(-1)?.focus();
         }

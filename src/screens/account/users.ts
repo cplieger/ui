@@ -11,7 +11,7 @@ import { gate } from "../../content/link/link.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
-import { h } from "../../core/tree/tree.js";
+import { h, setAttr } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
 import {
   codeOf,
@@ -606,7 +606,7 @@ export function mountUsers<C extends UsersClient>(
   function drawBar(me: AccountView): void {
     bar.replaceChildren();
     if (me.single_user === true) {
-      bar.hidden = true;
+      setAttr(bar, "hidden", "");
       return;
     }
     bar.hidden = false;

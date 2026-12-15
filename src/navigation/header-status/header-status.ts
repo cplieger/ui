@@ -7,7 +7,7 @@
  */
 
 import { copyInlineStyle } from "../../core/inline-style/inline-style.js";
-import { h, type Child, uid } from "../../core/tree/tree.js";
+import { h, setAttr, type Child, uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { notice } from "../../feedback/notice/notice.js";
 import { cancelRegion, writeRegion } from "../../feedback/announce/region.js";
@@ -733,7 +733,7 @@ export function createHeaderStatus(
     }
     const urgent = conditionOrder(model.conditions).filter((c) => c.urgent === true);
     syncList(banner, urgent.map(bannerOf));
-    banner.hidden = urgent.length === 0;
+    setAttr(banner, "hidden", urgent.length === 0 ? "" : null);
     enhanceTimes(banner);
   };
 

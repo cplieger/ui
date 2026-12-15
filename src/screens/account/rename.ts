@@ -6,7 +6,7 @@
  */
 
 import { clearError, showError } from "../../forms/form/form.js";
-import { h } from "../../core/tree/tree.js";
+import { h, setAttr } from "../../core/tree/tree.js";
 import { codeOf, reasonOf } from "./answer.js";
 import type { Refusal } from "./client.js";
 import type { Slot } from "./screen.js";
@@ -113,7 +113,7 @@ function renameInPlace(spec: RenameSpec): HTMLInputElement {
     unnote();
     saving = true;
     input.readOnly = true;
-    input.setAttribute("aria-busy", "true");
+    setAttr(input, "aria-busy", "true");
     void spec.save(value, edit).then((refused) => {
       saving = false;
       input.readOnly = false;

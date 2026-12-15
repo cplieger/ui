@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, server, userEvent } from "vitest/browser";
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 
 import { enhanceVideo, type Video } from "./video.js";
 import { frame } from "../../core/test-helpers/frame.js";
@@ -2478,5 +2479,21 @@ describe("enhanceVideo in a second document", () => {
     source.src = objectUrl(new Blob(["not a video"], { type: "video/webm" }));
     video.append(source);
     await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+  });
+});
+
+describe("enhanceVideo writes only what changed", () => {
+  it("rewrites no bar's max or disabled state to the value it held on a timeupdate or a second error", async () => {
+    const { root, video } = await pane();
+    const ticks = await attributeWrites(root, () => {
+      video.dispatchEvent(new Event("timeupdate"));
+      video.dispatchEvent(new Event("timeupdate"));
+    }, ["disabled", "max"]);
+    expect(ticks).toEqual([]);
+    video.dispatchEvent(new Event("error"));
+    const again = await attributeWrites(root, () => {
+      video.dispatchEvent(new Event("error"));
+    }, ["disabled", "max"]);
+    expect(again).toEqual([]);
   });
 });

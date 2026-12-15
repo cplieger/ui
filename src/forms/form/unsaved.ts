@@ -32,7 +32,7 @@ import {
   watchPieces,
 } from "./pieces.js";
 import { holdsFocus, refocus } from "./refocus.js";
-import { uid } from "../../core/tree/tree.js";
+import { setAttr, setProp, uid } from "../../core/tree/tree.js";
 import { isElement, isTag } from "../../core/realm/realm.js";
 
 /** The guard's words. */
@@ -225,14 +225,14 @@ function commitControl(c: Control): void {
   if (isTag(c, "select")) {
     const now = [...c.options].map((o) => o.selected);
     for (const [i, o] of [...c.options].entries()) {
-      o.defaultSelected = now[i] === true;
+      setProp(o, "defaultSelected", now[i] === true);
     }
     for (const [i, o] of [...c.options].entries()) {
       o.selected = now[i] === true;
     }
   } else if (isTag(c, "input") && (c.type === "checkbox" || c.type === "radio")) {
     const now = c.checked;
-    c.defaultChecked = now;
+    setProp(c, "defaultChecked", now);
     c.checked = now;
   } else if (isTag(c, "input") && c.type === "file") {
     // Saved files are sent, so the field empties, and a file list that
@@ -242,7 +242,7 @@ function commitControl(c: Control): void {
       c.dispatchEvent(new Event("change", { bubbles: true }));
     }
   } else {
-    c.defaultValue = c.value;
+    setProp(c, "defaultValue", c.value);
   }
 }
 
@@ -294,7 +294,7 @@ function planRadios(
     apply: () => {
       const checked = radios.find((r) => r.checked);
       for (const r of radios) {
-        r.defaultChecked = r === pick;
+        setProp(r, "defaultChecked", r === pick);
       }
       for (const r of radios) {
         r.checked = kept ? r === checked : r === pick;
@@ -303,7 +303,7 @@ function planRadios(
     commit: () => {
       const checked = radios.find((r) => r.checked);
       for (const r of radios) {
-        r.defaultChecked = r === pick;
+        setProp(r, "defaultChecked", r === pick);
       }
       for (const r of radios) {
         r.checked = r === checked;
@@ -339,14 +339,14 @@ function planChecks(
       for (const b of boxes) {
         const mine = b.checked;
         const kept = mine !== b.defaultChecked;
-        b.defaultChecked = on(b);
+        setProp(b, "defaultChecked", on(b));
         b.checked = kept ? mine : on(b);
       }
     },
     commit: () => {
       for (const b of boxes) {
         const mine = b.checked;
-        b.defaultChecked = on(b);
+        setProp(b, "defaultChecked", on(b));
         b.checked = mine;
       }
     },
@@ -380,7 +380,7 @@ function planSelect(name: string, select: HTMLSelectElement, v: FreshValue): Pla
     controls: [select],
     apply: () => {
       for (const [i, o] of options.entries()) {
-        o.defaultSelected = next[i] === true;
+        setProp(o, "defaultSelected", next[i] === true);
       }
       for (const [i, o] of options.entries()) {
         o.selected = (kept ? mine : next)[i] === true;
@@ -389,7 +389,7 @@ function planSelect(name: string, select: HTMLSelectElement, v: FreshValue): Pla
     commit: () => {
       const now = options.map((o) => o.selected);
       for (const [i, o] of options.entries()) {
-        o.defaultSelected = next[i] === true;
+        setProp(o, "defaultSelected", next[i] === true);
       }
       for (const [i, o] of options.entries()) {
         o.selected = now[i] === true;
@@ -434,12 +434,12 @@ function planTexts(
       anchor: f,
       controls: [f],
       apply: () => {
-        f.defaultValue = next;
+        setProp(f, "defaultValue", next);
         f.value = kept ? mine : next;
       },
       commit: () => {
         const now = f.value;
-        f.defaultValue = next;
+        setProp(f, "defaultValue", next);
         f.value = now;
       },
       ...(kept && next !== was && next !== mine
@@ -606,11 +606,7 @@ function describe(el: Element, id: string, on: boolean): void {
   if (on) {
     ids.push(id);
   }
-  if (ids.length > 0) {
-    el.setAttribute("aria-describedby", ids.join(" "));
-  } else {
-    el.removeAttribute("aria-describedby");
-  }
+  setAttr(el, "aria-describedby", ids.length > 0 ? ids.join(" ") : null);
 }
 
 /**

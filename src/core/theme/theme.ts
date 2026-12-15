@@ -136,6 +136,13 @@ function resolve(choice: ThemeChoice, system: Resolved): Resolved {
   return choice === "system" ? system : choice;
 }
 
+/** `setAttr` from core/tree, kept here since the module imports nothing. */
+function put(el: Element, name: string, value: string): void {
+  if (el.getAttribute(name) !== value) {
+    el.setAttribute(name, value);
+  }
+}
+
 /** Point webbundle's two `theme-color` metas at the choice: both at a pinned
  *  theme's colour, or each back at its own under system, so the media picks.
  *  A head without exactly the light and the dark meta is left alone.
@@ -155,8 +162,8 @@ function repaint(choice: ThemeChoice): void {
     }
     const lightColour = light.getAttribute(RECORD) ?? "";
     const darkColour = dark.getAttribute(RECORD) ?? "";
-    light.setAttribute("content", choice === "dark" ? darkColour : lightColour);
-    dark.setAttribute("content", choice === "light" ? lightColour : darkColour);
+    put(light, "content", choice === "dark" ? darkColour : lightColour);
+    put(dark, "content", choice === "light" ? lightColour : darkColour);
   } catch {
     // A document with no head: the metas, if any, keep their colours.
   }
@@ -172,7 +179,7 @@ export function applyTheme(opts: Pick<ThemeOptions, "storage" | "attribute"> = {
   const choice = readChoice(opts.storage ?? defaultStorage());
   const value = resolve(choice, systemTheme());
   try {
-    document.documentElement.setAttribute(opts.attribute ?? DEFAULT_ATTRIBUTE, value);
+    put(document.documentElement, opts.attribute ?? DEFAULT_ATTRIBUTE, value);
     repaint(choice);
   } catch {
     // An attribute name the DOM refuses leaves the page on its default theme.
@@ -200,7 +207,7 @@ export function createTheme(opts: ThemeOptions = {}): ThemeController {
 
   const apply = (): void => {
     const value = resolved();
-    document.documentElement.setAttribute(attribute, value);
+    put(document.documentElement, attribute, value);
     repaint(choice);
     opts.onChange?.(value);
   };

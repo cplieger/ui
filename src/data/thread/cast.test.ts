@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { rollText } from "../../core/roll/roll.js";
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { reported } from "../../feedback/test-helpers/reported.js";
 import { useSystemSheet } from "../../system/test-helpers/css.js";
@@ -424,5 +425,21 @@ describe("enhancePollCast in a second document", () => {
     const line = f.querySelector(':scope > p[data-part="cast"]');
     expect(line?.textContent).toBe("Your ballot is in");
     expect(doc.activeElement).toBe(line);
+  });
+});
+
+describe("enhancePollCast writes only what changed", () => {
+  it("rewrites no default choice when a replace lands the choice it held", async () => {
+    const f = form();
+    const c = pending();
+    enhancePollCast(f, open, { cast: c.run, signal: life.signal });
+    const held = open.mine?.choice ?? "";
+    button(f).click();
+    await wait(50);
+    const writes = await attributeWrites(f, async () => {
+      c.answer(committed(held, Date.now() + 3_600_000));
+      await wait(450);
+    }, ["checked"]);
+    expect(writes).toEqual([]);
   });
 });

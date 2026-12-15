@@ -5,7 +5,7 @@
  * @module
  */
 
-import { byId, ensureId } from "../../core/tree/tree.js";
+import { byId, ensureId, setAttr } from "../../core/tree/tree.js";
 import { isElement, isTag } from "../../core/realm/realm.js";
 
 export type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -38,11 +38,7 @@ function describedBy(field: Control, id: string, on: boolean): void {
   if (on) {
     ids.push(id);
   }
-  if (ids.length > 0) {
-    field.setAttribute("aria-describedby", ids.join(" "));
-  } else {
-    field.removeAttribute("aria-describedby");
-  }
+  setAttr(field, "aria-describedby", ids.length > 0 ? ids.join(" ") : null);
 }
 
 /** The field's error: a `.cp-field-error` its `aria-describedby` names,
@@ -83,7 +79,7 @@ export function clearError(field: Control, owner?: Owner): void {
   field.removeAttribute(MARK);
   if (error !== null) {
     describedBy(field, error.id, false);
-    error.hidden = true;
+    setAttr(error, "hidden", "");
   }
 }
 
@@ -114,7 +110,7 @@ export function showError(
   }
   writeError(el, message);
   known.set(field, el);
-  field.setAttribute("aria-invalid", "true");
+  setAttr(field, "aria-invalid", "true");
   field.setAttribute(MARK, owner);
   describedBy(field, el.id, true);
 }

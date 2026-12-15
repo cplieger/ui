@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { createTokenLimit, enhanceTokens, type TokensOptions } from "./tokens.js";
@@ -694,5 +695,19 @@ describe("enhanceTokens in a second document", () => {
     form.reset();
     await expect.poll(() => t.values).toEqual(["a", "b", "c"]);
     expect(doc.activeElement).toBe(f.input);
+  });
+});
+
+describe("enhanceTokens writes only what changed", () => {
+  it("rewrites no readonly or placeholder state on a token change below the limit", async () => {
+    const f = field();
+    make(f, { max: 4 });
+    f.input.focus();
+    const writes = await attributeWrites(
+      f.box,
+      () => userEvent.keyboard("winter{Enter}spring{Enter}"),
+      ["readonly", "placeholder"],
+    );
+    expect(writes).toEqual([]);
   });
 });

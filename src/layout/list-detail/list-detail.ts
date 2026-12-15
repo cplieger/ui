@@ -8,6 +8,7 @@
  */
 
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { closeDialog, installDialogs } from "../../overlays/dialog/dialog.js";
 import {
   isElement,
@@ -305,7 +306,7 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
   };
 
   const stow = (): void => {
-    detail.hidden = true;
+    setAttr(detail, "hidden", "");
     root.append(detail);
   };
 
