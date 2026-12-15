@@ -440,7 +440,7 @@ describe("enhanceSplitter: writes", () => {
       s.handle,
       s.options({
         valueText: (n) => (n < 100 ? "narrow" : "wide"),
-        collapse: { grace: 50, onCollapse: () => false },
+        collapse: { restore: "handle", grace: 50, onCollapse: () => false },
       }),
     );
     const written = watch(s.handle);
@@ -457,7 +457,7 @@ describe("enhanceSplitter: writes", () => {
     pointer(document.body, "pointerup", at);
   });
 
-  it("writes nothing for a key step that rounds to the same whole px", () => {
+  it("writes nothing for a key step that rounds to the same tenth of a percent", () => {
     const s = split();
     enhanceSplitter(s.handle, s.options({ step: 0.4 }));
     const written = watch(s.handle);
