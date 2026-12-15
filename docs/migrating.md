@@ -69,6 +69,17 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** None by hand: an app calls it under the live page's signal.
 - **Page templates.** None changed.
 
+### `enhanceTokens`' `TypeError` begins with its name
+
+- **Before and now.** A box with no `<input>` of its own threw a `TypeError` reading "enhanceTokens needs an <input> inside the field". It now reads "enhanceTokens: the field has no <input>", as the other modules' errors begin with the function's name.
+- **Why.** A `TypeError` for bad markup names the module and the missing hook, so a page's error log says which template broke.
+- **Search for.** In tests, a `toThrow` matcher on "enhanceTokens needs an <input>".
+- **Write instead.** Match "enhanceTokens: the field has no <input>", or only the `TypeError`.
+- **Left alone.** A box with its input works as before.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/tokens`.
+- **Check.** None by hand.
+- **Page templates.** None changed.
+
 ## A series keeps its colour by its key, not its place in the frame
 
 - **Before and now.** A series, a pie's slice or a treemap's group without a `slot` in `mark.keys` took its place in the frame plus 1, so when a live frame gained or lost a series, every series after it changed colour. Now a `slot` an entry names is its key's alone, the entries without one take the lowest slots left in the list's order, whether or not the frame holds their key, and a key no entry lists takes the lowest slot no entry and no series before it holds. `mark.keys` with more than nine entries, or two entries naming one `slot`, is a `RangeError` at the spec check, whatever the frame holds, outside a dot mark and a treemap's one level, whose parts may share a slot and number more than nine; a treemap's list is checked whenever its frame holds `groups`. `facets` now takes a required `by`, `"series"` or `"category"`, and a panel that does not hold the declared form is a `TypeError` naming `facets.by`; the form is no longer read from the frames, so a live grid that drops to one panel keeps its colours. Under `by: "series"` each panel draws alone, so its entries may share a slot and number more than nine. A key that finds no slot left on a refresh draws in the overflow colour, `--cp-series-overflow` (the muted ink), with the overflow swatch in the legend and its name in the summary through the new `overflow(names)` word, where a tenth series without a slot was a `RangeError`. A panel under `facets.by: "series"` still takes its entry's `slot` or 1.

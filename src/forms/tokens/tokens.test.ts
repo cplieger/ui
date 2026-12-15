@@ -515,7 +515,12 @@ describe("enhanceTokens", () => {
 
   it("needs a text input, and removes its note and its listeners once its signal aborts", async () => {
     const empty = document.createElement("div");
-    expect(() => enhanceTokens(empty)).toThrow(TypeError);
+    expect(() => enhanceTokens(empty)).toThrow(
+      expect.objectContaining({
+        name: "TypeError",
+        message: "enhanceTokens: the field has no <input>",
+      }) as Error,
+    );
     const f = field();
     const { t } = make(f, { max: 3 });
     expect(document.querySelectorAll(".cp-help")).toHaveLength(1);

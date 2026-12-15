@@ -138,7 +138,8 @@ function valueOf(option: HTMLElement): string {
 /**
  * `box` holds its chips, each a `.cp-token` with `data-value`, its words and
  * a remove `<button>`, then the text `<input>`. Chips in the markup are
- * taken as they are.
+ * taken as they are. Throws a TypeError, before any write, without the
+ * input.
  */
 export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): Tokens {
   const { max = Infinity, name, suggestions, signal } = options;
@@ -158,7 +159,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   };
   const input = box.querySelector<HTMLInputElement>(":scope > input");
   if (input === null) {
-    throw new TypeError("enhanceTokens needs an <input> inside the field");
+    throw new TypeError("enhanceTokens: the field has no <input>");
   }
   if (signal?.aborted === true) {
     return { values: [], add: () => false, remove: () => undefined };
