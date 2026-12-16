@@ -15,10 +15,12 @@
 
 import { showPopoverAt } from "../anchor/anchor.js";
 import { holdPopup } from "../popup/popup.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { shared, until } from "../../core/lifetime/lifetime.js";
 import { ensureId, setAttr } from "../../core/tree/tree.js";
-import { isElement, isNode, isShadowRoot, isTag } from "../../core/realm/realm.js";
+import { isElement, isNode, isPointerEvent, isShadowRoot, isTag } from "../../core/realm/realm.js";
 
+/** What `enhanceMenu` calls back, and the signal that undoes it. */
 export interface MenuOptions {
   /** The person chose an item: a `menuitem` after the menu closed, a
    *  `menuitemcheckbox` or `menuitemradio` after its `aria-checked` changed,
@@ -385,7 +387,7 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
   };
   const mark = (b: Element): void => {
     setAttr(b, "aria-haspopup", "menu");
-    setAttr(b, "aria-controls", id);
+    toggleId(b, "aria-controls", id, true);
     if (!b.hasAttribute("aria-expanded")) {
       b.setAttribute("aria-expanded", "false");
     }
@@ -506,7 +508,8 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
         enhanced.delete(menu);
       }
       for (const b of root.querySelectorAll(OPENER)) {
-        for (const a of ["aria-haspopup", "aria-controls", "aria-expanded"]) {
+        toggleId(b, "aria-controls", id, false);
+        for (const a of ["aria-haspopup", "aria-expanded"]) {
           b.removeAttribute(a);
         }
       }
@@ -515,25 +518,108 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
   );
 }
 
+/** How far a press may travel on each axis, in CSS pixels, and still count
+ *  as held still. */
+export const PRESS_SLOP_PX = 10;
+
+/** Whether a press that travelled `dx` and `dy` CSS pixels from where it
+ *  started is still: at most `PRESS_SLOP_PX` on each axis. A host that tells
+ *  a tap from a press in the same zone asks this, so the two agree. */
+export const isStill = (dx: number, dy: number): boolean =>
+  Math.abs(dx) <= PRESS_SLOP_PX && Math.abs(dy) <= PRESS_SLOP_PX;
+
+/** One press that would open a context menu, as `decline` is asked about it. */
+export interface ContextPress {
+  /** The element pressed, inside an open shadow root too; for a keyboard,
+   *  the focused element. */
+  readonly target: Element;
+  /** Where the menu would open, in viewport pixels. */
+  readonly x: number;
+  readonly y: number;
+  /** "mouse", "pen" or "touch", or "" for a keyboard or assistive technology;
+   *  a pointer of another type reads "mouse", and a `contextmenu` that is no
+   *  `PointerEvent` (iOS Safari) reads as the touch held in the zone, if any,
+   *  else "mouse". */
+  readonly pointerType: "mouse" | "pen" | "touch" | "";
+  /** The pointer's id, -1 for a keyboard. */
+  readonly pointerId: number;
+}
+
+/** How `enhanceContextMenu` takes a press: `touch` is required. */
 export interface ContextMenuOptions extends MenuOptions {
-  /** How long a finger held still opens the menu, in ms. Default 500. */
+  /** When a touch press opens the menu. Required: a zone of selectable
+   *  text that fell through to "hold" would lose native selection. */
+  readonly touch: "hold" | "release";
+  /** How long a still finger counts as a hold, in ms; under "release" the
+   *  menu opens only for a press strictly longer. Default 500. */
   readonly hold?: number;
+  /** Asked as the menu is about to open; true leaves the press to the
+   *  platform: no menu, and the browser's own default goes ahead. */
+  readonly decline?: (press: ContextPress) => boolean;
+}
+
+/** A press here keeps the platform's menu: a link's, or an editable field's. */
+const PLATFORM = ":any-link, :read-write";
+
+/** The element `e` pressed, inside any open shadow tree, which `e.target`
+ *  names only by its host; null for a press on or in a `PLATFORM` element. */
+function pressedBy(e: Event): Element | null {
+  const path = e.composedPath();
+  const t = path[0];
+  return isElement(t) && !path.some((n) => isElement(n) && n.matches(PLATFORM)) ? t : null;
+}
+
+/** The press `e` makes on `target`, at the point `menu` would open, while the
+ *  touch `held` is down in the zone, if any. */
+function pressOf(
+  e: MouseEvent,
+  target: Element,
+  menu: HTMLElement,
+  held: number | null,
+): ContextPress {
+  const p = isPointerEvent(e) ? e : null;
+  // A keyboard's contextmenu has pointerType "" and pointerId -1
+  // (https://www.w3.org/TR/pointerevents/#click-auxclick-and-contextmenu);
+  // Blink sends it as a mouse with no button, at the focused element's centre
+  // (https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/input/event_handler.cc,
+  // EventHandler::ShowNonLocatedContextMenu).
+  if (p !== null && (p.pointerType === "" || (p.pointerType === "mouse" && p.button === -1))) {
+    const box = target.getBoundingClientRect();
+    const x = menu.matches(":dir(rtl)") ? box.right : box.left;
+    return { target, x, y: box.bottom, pointerType: "", pointerId: -1 };
+  }
+  // iOS Safari's contextmenu is no PointerEvent
+  // (https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/Element.json,
+  // contextmenu_event.type_pointerevent), so one during a held touch is that touch's.
+  const type = p === null ? (held === null ? "mouse" : "touch") : p.pointerType;
+  return {
+    target,
+    x: e.clientX,
+    y: e.clientY,
+    pointerType: type === "pen" || type === "touch" ? type : "mouse",
+    pointerId: p?.pointerId ?? held ?? 1,
+  };
 }
 
 /**
- * Opens the `role="menu"` popover `menu`, marked `popover="manual"`, at the
- * pointer on a right click or a finger held still inside `zone`, and calls
- * `onOpen` with the element pressed so the host can fill the menu for it;
- * the menu draws that row's hidden primary first, as `enhanceMenu` does.
- * A press outside or Escape closes it; the hold selects no text, opens no
- * browser menu, and the lift that ends it clicks nothing.
+ * Opens the `role="menu"` popover `menu` (`popover="manual"`) once per press in `zone`: at the
+ * pointer on a right click, a pen's barrel button or a Control-click, at the focused element's
+ * box on the menu key, on a touch as `touch` decides, and on a pen's long press under "hold".
+ * It calls `onOpen` with the element pressed, draws its row's hidden primary first, and
+ * swallows the click that ends the press. A link, an editable field or a press `decline`
+ * refuses keeps the platform's menu. Without a valid `touch` it throws a `TypeError`.
  */
 export function enhanceContextMenu(
   zone: HTMLElement,
   menu: HTMLElement,
-  options: ContextMenuOptions = {},
+  options: ContextMenuOptions,
 ): void {
-  const { onOpen, onSelect, signal } = options;
+  // A JavaScript caller can omit options or pass any touch.
+  const touch: unknown = (options as Partial<ContextMenuOptions> | undefined)?.touch;
+  if (touch !== "hold" && touch !== "release") {
+    throw new TypeError('enhanceContextMenu: touch must be "hold" or "release"');
+  }
+  const { onOpen, onSelect, signal, decline } = options;
   if (signal?.aborted === true) {
     return;
   }
@@ -570,19 +656,71 @@ export function enhanceContextMenu(
     menu.querySelector<HTMLElement>(ITEM)?.focus();
   };
 
-  let held = false;
-  let start: { x: number; y: number; at: Element } | null = null;
+  interface Press {
+    settled: "opened" | "declined" | null;
+  }
+  // The zone's latest pointer press, from its pointerdown to the next one in
+  // its document, so a contextmenu or click that comes after its lift still finds it.
+  let press: Press | null = null;
+  /**
+   * A touch held still, from its pointerdown until it lifts, moves off, is
+   * cancelled, or another press starts in the zone.
+   */
+  let held: {
+    readonly p: ContextPress;
+    readonly mine: Press;
+    readonly at: number;
+    readonly roots: ShadowRoot[];
+    readonly selection: readonly unknown[];
+    alone: boolean;
+  } | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const drop = (): void => {
     clearTimeout(timer);
-    start = null;
+    held = null;
+  };
+  const doc = zone.ownerDocument;
+  /** The selection's ends, inside `roots` too: anchorNode and focusNode stop at
+   *  the document tree (https://w3c.github.io/selection-api/#dom-selection-anchornode). */
+  const selection = (roots: ShadowRoot[]): unknown[] => {
+    const r = doc.getSelection()?.getComposedRanges({ shadowRoots: roots })[0];
+    return [r?.startContainer, r?.startOffset, r?.endContainer, r?.endOffset];
+  };
+  /** Whether the menu opens for `p`, settling `mine`, the press it ends. */
+  const decide = (p: ContextPress, mine: Press | null): boolean => {
+    clearTimeout(timer);
+    const opens = decline?.(p) !== true;
+    if (mine !== null) {
+      mine.settled = opens ? "opened" : "declined";
+    }
+    return opens;
   };
   zone.addEventListener(
     "contextmenu",
     (e) => {
-      e.preventDefault();
-      if (!held && isElement(e.target)) {
-        open(e.clientX, e.clientY, e.target);
+      const t = pressedBy(e);
+      if (t === null) {
+        return;
+      }
+      const p = pressOf(e, t, menu, held?.p.pointerId ?? null);
+      const mine = p.pointerType === "" ? null : press;
+      // A pen's long press comes with no button, its barrel button's with 2
+      // (https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/input/gesture_manager.cc,
+      // GestureManager::SendContextMenuEventForGesture).
+      const long = p.pointerType === "touch" || (p.pointerType === "pen" && e.button === -1);
+      if (mine?.settled === "opened") {
+        e.preventDefault();
+      } else if (
+        mine?.settled !== "declined" &&
+        // Under "release" a long press's contextmenu stays the platform's:
+        // Gecko selects the word only once it goes uncancelled
+        // (https://raw.githubusercontent.com/mozilla-firefox/firefox/main/gfx/layers/apz/util/APZEventState.cpp,
+        // APZEventState::FireContextmenuEvents).
+        (!long || options.touch === "hold") &&
+        decide(p, mine)
+      ) {
+        e.preventDefault();
+        open(p.x, p.y, t);
       }
     },
     listen,
@@ -590,59 +728,116 @@ export function enhanceContextMenu(
   zone.addEventListener(
     "pointerdown",
     (e) => {
-      if (
-        e.pointerType === "mouse" ||
-        !isElement(e.target) ||
-        e.target.closest("button, a, input, select, textarea") !== null
-      ) {
+      drop();
+      const mine: Press = { settled: null };
+      press = mine;
+      const t = pressedBy(e);
+      if (e.pointerType !== "touch" || t === null) {
         return;
       }
-      held = false;
-      start = { x: e.clientX, y: e.clientY, at: e.target };
-      const from = start;
-      // A hold is a length of time, so it is the one thing here a timer measures.
-      timer = setTimeout(() => {
-        held = true;
-        open(from.x, from.y, from.at);
-      }, holdMs);
+      const { clientX: x, clientY: y, pointerId } = e;
+      const p: ContextPress = { target: t, x, y, pointerType: "touch", pointerId };
+      const roots = e.composedPath().filter(isShadowRoot);
+      held = { p, mine, at: e.timeStamp, roots, selection: selection(roots), alone: e.isPrimary };
+      if (options.touch === "hold") {
+        // A hold is a length of time, so it is the one thing here a timer measures.
+        timer = setTimeout(() => {
+          if (decide(p, mine)) {
+            open(x, y, t);
+          }
+        }, holdMs);
+      }
     },
     listen,
+  );
+  // A press outside the zone ends its last one, unless a finger is held in
+  // it, whose lift click is still to swallow; a second finger outside makes
+  // a held one no lone press either.
+  doc.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (held === null && !e.composedPath().includes(zone)) {
+        press = null;
+      }
+      if (held !== null && e.pointerType === "touch" && e.pointerId !== held.p.pointerId) {
+        held.alone = false;
+      }
+    },
+    capture,
   );
   zone.addEventListener(
     "pointermove",
     (e) => {
-      if (start !== null && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) {
+      if (
+        held?.p.pointerId === e.pointerId &&
+        !isStill(e.clientX - held.p.x, e.clientY - held.p.y)
+      ) {
         drop();
       }
     },
     listen,
   );
-  for (const type of ["pointerup", "pointercancel"]) {
-    zone.addEventListener(type, drop, listen);
-  }
+  zone.addEventListener(
+    "pointerup",
+    (e) => {
+      const h = held;
+      if (h?.p.pointerId !== e.pointerId) {
+        return;
+      }
+      drop();
+      // Timed by the events' own clock, the one a host telling a tap from a
+      // press in this zone reads, so the two agree at `hold`.
+      if (
+        options.touch === "release" &&
+        h.alone &&
+        h.mine.settled === null &&
+        e.timeStamp - h.at > holdMs &&
+        isStill(e.clientX - h.p.x, e.clientY - h.p.y) &&
+        selection(h.roots).every((v, i) => v === h.selection[i])
+      ) {
+        const p = { ...h.p, x: e.clientX, y: e.clientY };
+        if (decide(p, h.mine)) {
+          open(p.x, p.y, p.target);
+        }
+      }
+    },
+    listen,
+  );
+  zone.addEventListener(
+    "pointercancel",
+    (e) => {
+      if (held?.p.pointerId === e.pointerId) {
+        drop();
+      }
+    },
+    listen,
+  );
+  // A keyboard's or a script's click has a detail of 0 and ends no press
+  // (https://w3c.github.io/uievents/#event-type-click).
   zone.addEventListener(
     "click",
     (e) => {
-      if (held) {
-        held = false;
+      if (press?.settled === "opened" && e.detail > 0) {
         e.preventDefault();
         e.stopPropagation();
       }
     },
     capture,
   );
-  zone.addEventListener(
-    "selectstart",
-    (e) => {
-      if (start !== null) {
-        e.preventDefault();
-      }
-    },
-    listen,
-  );
-  // menu.css stops a hold here raising iOS's link callout, which no event
-  // cancels (https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/-webkit-touch-callout).
-  zone.toggleAttribute("data-cp-context", true);
+  if (options.touch === "hold") {
+    zone.addEventListener(
+      "selectstart",
+      (e) => {
+        if (held !== null) {
+          e.preventDefault();
+        }
+      },
+      listen,
+    );
+    // menu.css stops a hold here raising iOS's callout, which no event
+    // cancels (https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/-webkit-touch-callout).
+    zone.toggleAttribute("data-cp-context", true);
+  }
   wireItems(menu, me, signal);
   signal?.addEventListener(
     "abort",

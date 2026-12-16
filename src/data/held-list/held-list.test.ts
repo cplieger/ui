@@ -6,6 +6,7 @@ import { enhanceKeyedList } from "../keyed-list/keyed-list.js";
 import { enhanceBatchBar } from "../table/table.js";
 import { enhanceHeldList, type HeldListOptions } from "./held-list.js";
 import { copyInto, frame } from "../../core/test-helpers/frame.js";
+import { reported } from "../../feedback/test-helpers/reported.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -522,6 +523,26 @@ describe("enhanceHeldList", () => {
     expect(document.activeElement).toBe(moved.querySelector("a"));
   });
 
+  it("says the default count in place of a count that throws, and reports it", async () => {
+    const errors = reported();
+    const fault = new Error("no words");
+    const ul = list();
+    const held = enhance(ul, {
+      settle: 10,
+      words: {
+        count: () => {
+          throw fault;
+        },
+      },
+    });
+    ul.querySelector("a")?.focus();
+    held.change(() => undefined);
+    expect(line()?.querySelector("span")?.textContent).toBe("1 newer row");
+    await expect.poll(polite).toBe("1 newer row");
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.every((e) => e === fault)).toBe(true);
+  });
+
   it("offers a table body's changes right above its table under a heading its panel holds", () => {
     const panel = document.createElement("section");
     panel.className = "cp-panel";
@@ -541,6 +562,32 @@ describe("enhanceHeldList", () => {
     held.change(() => undefined);
     expect(line()?.parentElement).toBe(panel);
     expect(line()?.nextElementSibling).toBe(table);
+  });
+
+  it("ends the first call on a second one on the same list, and hands its anchoring back", () => {
+    const ul = list();
+    ul.style.overflowAnchor = "auto";
+    const first = new AbortController();
+    const second = new AbortController();
+    life.signal.addEventListener("abort", () => {
+      first.abort();
+    });
+    const a = enhanceHeldList(ul, { signal: first.signal });
+    ul.querySelector("a")?.focus();
+    a.change(() => undefined);
+    expect(line()).not.toBeNull();
+    const b = enhanceHeldList(ul, { signal: second.signal });
+    expect([line(), a.held]).toEqual([null, 0]);
+    let ran = false;
+    a.change(() => {
+      ran = true;
+      return undefined;
+    });
+    expect([ran, line()]).toEqual([true, null]);
+    b.change(() => undefined);
+    expect(b.held).toBe(1);
+    second.abort();
+    expect(ul.style.overflowAnchor).toBe("auto");
   });
 
   it("drops the line on abort, and runs a later change at once", () => {

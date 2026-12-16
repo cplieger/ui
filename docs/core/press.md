@@ -33,6 +33,10 @@ page.abort(); // removes the listeners and every data-cp-pressed they set
 - An enabled `button`, a `[role="button"]`, a `summary` and an `a[href]`, a checkbox or radio through the `label` that wraps it, from the box or from the words, and a listbox's `[role="option"]` under a pointer. `disabled` or a disabled `fieldset` takes a button or a checkbox out, and `aria-disabled="true"` takes out any of them.
 - The nearest of those from the event's target. An element inside a shadow root is not supported, as [Principles](../principles.md#the-platform-first) says.
 
+## A control that cannot act now
+
+A control with `aria-disabled="true"` takes no click, middle click, Enter or Space. The control is the nearest, from the event's target, of a `button`, an `input` a click acts on (a button, submit, reset, image, checkbox or radio), a `summary`, an `a[href]`, or an element whose role is `button`, `link`, `checkbox`, `radio`, `switch`, `tab`, `option` or a `menuitem` role. Its own action is prevented, a link's navigation and a box's check among them, and the event stops in the document's capture phase, so none of the app's handlers on the control or above it runs. Enter in a form's field that would submit through such a button submits nothing. Whether the control can act is read at each event, so removing the attribute lets the next press through. A field that takes text keeps every click and key, and a control inside an unavailable one, such as a button in an unavailable option, is its own. Only a capture listener on the window or the document still hears the event, as the [tooltips](../overlays/tooltip.md) do to show the control's reason on a tap. [A control that cannot act now](../guide/buttons.md#a-control-that-cannot-act-now) says what the control shows.
+
 ## When the press shows
 
 | Input | The press shows | It ends |
@@ -57,5 +61,6 @@ A mouse dragged off its control hides the press and brings it back on return, as
 - A component can call it for itself without stacking listeners, since a second call joins the first.
 - The listeners are passive and run in the capture phase, so a handler that stops a `pointerup` does not leave a press showing, and none of them blocks scrolling.
 - One press shows at a time, plus the last one finishing its 150ms.
-- A key held down repeats no press, and a key with Ctrl, Alt or Meta, or one composing text, presses nothing.
+- A key held down repeats no press, and a key with Ctrl, Alt or Meta, or one an input method sends (Safari's after the composition ends included), presses nothing.
+- The guard holds while any call holds the listeners, and goes with them.
 - The module installs nothing when it is imported.

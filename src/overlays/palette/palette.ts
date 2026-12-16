@@ -83,7 +83,9 @@ export function enhancePalette(dialog: HTMLDialogElement, options: PaletteOption
   dialog.addEventListener(
     "close",
     () => {
+      // Back to every action, in the list's own order.
       field.value = "";
+      combo.refresh();
     },
     listen,
   );

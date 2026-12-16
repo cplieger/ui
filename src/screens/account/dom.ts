@@ -10,6 +10,7 @@ import { glyph, type Tone } from "../../foundations/icons/glyph.js";
 import { date } from "../../core/format/format.js";
 import { htmlInstant, instantDate, readInstant } from "./instant.js";
 import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h, uid } from "../../core/tree/tree.js";
 
 /** An id unique on the page. */
@@ -72,7 +73,7 @@ export function field(spec: FieldSpec): Field {
   if (helpText !== undefined) {
     const help = h("p", { class: "cp-help" }, helpText);
     help.id = `${input.id}-help`;
-    input.setAttribute("aria-describedby", help.id);
+    toggleId(input, "aria-describedby", help.id, true);
     root.append(help);
   }
   return { root, input };

@@ -3,8 +3,9 @@ import { page, userEvent } from "vitest/browser";
 
 import { sameValueWrites } from "../../core/test-helpers/writes.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
-import { enhanceCombobox, type ComboboxOptions } from "./combobox.js";
+import { enhanceCombobox, type Combobox, type ComboboxOptions } from "./combobox.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { imeKey } from "../../core/ime/test-helpers/sequence.js";
 
 let life = new AbortController();
 
@@ -26,6 +27,7 @@ function combo(
   texts: string[];
   form: HTMLFormElement;
   submits: () => number;
+  handle: Combobox;
 } {
   const form = doc.createElement("form");
   let submits = 0;
@@ -49,7 +51,7 @@ function combo(
   doc.body.append(form);
   const accepted: string[] = [];
   const texts: string[] = [];
-  enhanceCombobox(input, list, {
+  const handle = enhanceCombobox(input, list, {
     onQuery: (text) => {
       for (const li of list.querySelectorAll<HTMLElement>("li")) {
         li.hidden = text !== "" && !li.textContent.toLowerCase().startsWith(text.toLowerCase());
@@ -59,8 +61,38 @@ function combo(
     signal: life.signal,
     ...options,
   });
-  return { input, list, accepted, texts, form, submits: () => submits };
+  return { input, list, accepted, texts, form, submits: () => submits, handle };
 }
+
+/** A filtered combobox over options with these words, the first active on typing. */
+function rows(items: readonly string[]): { input: HTMLInputElement; list: HTMLElement } {
+  const input = document.createElement("input");
+  input.setAttribute("aria-label", "Find an item");
+  const list = document.createElement("ul");
+  list.className = "cp-popover cp-listbox";
+  for (const w of items) {
+    const li = document.createElement("li");
+    li.className = "cp-list-row";
+    li.setAttribute("role", "option");
+    li.textContent = w;
+    list.append(li);
+  }
+  document.body.append(input, list);
+  enhanceCombobox(input, list, {
+    filter: true,
+    autoActivate: true,
+    onAccept: () => undefined,
+    signal: life.signal,
+  });
+  return { input, list };
+}
+
+const words = (list: HTMLElement): string[] =>
+  [...list.querySelectorAll<HTMLElement>('[role="option"]')].map((o) => o.textContent);
+const shownWords = (list: HTMLElement): string[] =>
+  [...list.querySelectorAll<HTMLElement>('[role="option"]')]
+    .filter((o) => o.closest("[hidden]") === null)
+    .map((o) => o.textContent);
 
 const open = (list: HTMLElement) => list.matches(":popover-open");
 const active = (input: HTMLInputElement) =>
@@ -74,6 +106,25 @@ describe("enhanceCombobox", () => {
     expect(input.getAttribute("aria-controls")).toBe("entries");
     expect(input.getAttribute("aria-expanded")).toBe("false");
     expect(list.getAttribute("role")).toBe("listbox");
+  });
+
+  it("adds its listbox to the ids the field already controls, and takes only that one out at the end", () => {
+    const own = new AbortController();
+    const input = document.createElement("input");
+    input.setAttribute("aria-label", "Jump to an entry");
+    input.setAttribute("aria-controls", "results");
+    const list = document.createElement("ul");
+    list.id = "entries";
+    list.className = "cp-popover cp-listbox";
+    document.body.append(input, list);
+    enhanceCombobox(input, list, {
+      onQuery: () => undefined,
+      onAccept: () => undefined,
+      signal: own.signal,
+    });
+    expect(input.getAttribute("aria-controls")).toBe("results entries");
+    own.abort();
+    expect(input.getAttribute("aria-controls")).toBe("results");
   });
 
   it("shows the options typing leaves, and closes when none is left", async () => {
@@ -131,6 +182,58 @@ describe("enhanceCombobox", () => {
     expect(accepted).toEqual(["Mushishi"]);
     expect(open(list)).toBe(false);
     expect(submits()).toBe(0);
+  });
+
+  it("accepts on Enter only an option the list still offers, once its rows are replaced or hidden", async () => {
+    const texts: string[] = [];
+    const { input, list, accepted, submits, handle } = combo({ onText: (t) => texts.push(t) });
+    const row = (text: string): HTMLLIElement => {
+      const li = document.createElement("li");
+      li.className = "cp-list-row";
+      li.setAttribute("role", "option");
+      li.textContent = text;
+      return li;
+    };
+    input.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    list.replaceChildren(row("Mononoke"), row("Mushishi"));
+    await userEvent.keyboard("{Enter}");
+    expect([accepted, texts, submits(), active(input)]).toEqual([[], [], 0, null]);
+    await userEvent.keyboard("{ArrowDown}");
+    (list.firstElementChild as HTMLElement).hidden = true;
+    await userEvent.keyboard("{Enter}");
+    expect([accepted, texts, submits(), active(input)]).toEqual([[], [], 0, null]);
+    handle.refresh();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect(accepted).toEqual(["Mononoke"]);
+  });
+
+  it("checks on Enter only an option the list still offers, with multiple", async () => {
+    const { input, list, accepted, submits } = combo({ multiple: true });
+    input.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    const old = list.firstElementChild as HTMLElement;
+    list.replaceChildren(...[...list.children].slice(1));
+    await userEvent.keyboard("{Enter}");
+    expect([accepted, old.getAttribute("aria-selected"), submits(), active(input)]).toEqual([
+      [],
+      null,
+      0,
+      null,
+    ]);
+  });
+
+  it("leaves an input method's Enter and Escape to it, in WebKit's order too", async () => {
+    const { input, list, accepted } = combo();
+    input.focus();
+    await userEvent.keyboard("Mu{ArrowDown}");
+    const keys = ["Enter", "Escape"].map((key) => imeKey(input, key).defaultPrevented);
+    expect([keys, accepted, open(list), active(input)]).toEqual([
+      [false, false],
+      [],
+      true,
+      "Mushishi",
+    ]);
   });
 
   it("gives Enter with no active option to onText, or else to the form", async () => {
@@ -315,6 +418,57 @@ describe("enhanceCombobox", () => {
     expect(shown.map((o) => o.textContent)).toEqual(["Mushishi", "Monster"]);
   });
 
+  it("puts the options that start with the text first, then a later word's, with filter", async () => {
+    const { input, list } = rows(["Handbag", "Old bag", "Bag of holding", "Baggage", "Garbage"]);
+    input.focus();
+    await userEvent.keyboard("bag");
+    expect(shownWords(list)).toEqual([
+      "Bag of holding",
+      "Baggage",
+      "Old bag",
+      "Handbag",
+      "Garbage",
+    ]);
+    expect(active(input)).toBe("Bag of holding");
+    await userEvent.keyboard("{Backspace}{Backspace}{Backspace}");
+    expect(words(list)).toEqual(["Handbag", "Old bag", "Bag of holding", "Baggage", "Garbage"]);
+  });
+
+  it("orders each group's options alone and keeps its other children in place", async () => {
+    const { input, list } = rows([]);
+    // Static test markup, never caller text.
+    list.setHTMLUnsafe(
+      '<li role="group" aria-label="Shelf"><span>Shelf</span>' +
+        '<div role="option">Old bag</div><div role="option">Bag</div></li>' +
+        '<li role="group" aria-label="Kitchen"><div role="option">Bagel</div></li>',
+    );
+    input.focus();
+    await userEvent.keyboard("bag");
+    expect(shownWords(list)).toEqual(["Bag", "Old bag", "Bagel"]);
+    expect(list.querySelector("[role=group]")?.firstElementChild?.textContent).toBe("Shelf");
+  });
+
+  it("puts a row added while the order is changed after the row it follows", async () => {
+    const { input, list } = rows(["Handbag", "Old bag", "Bag of holding"]);
+    input.focus();
+    await userEvent.keyboard("bag");
+    const added = list.querySelector("li")?.cloneNode() as HTMLElement;
+    added.textContent = "Bags";
+    // In the order the text gave: Bag of holding, Old bag, Handbag.
+    list.children[0]?.after(added);
+    await userEvent.keyboard("{Backspace}{Backspace}{Backspace}");
+    expect(words(list)).toEqual(["Handbag", "Old bag", "Bag of holding", "Bags"]);
+  });
+
+  it("puts the list's own order back when its signal aborts", async () => {
+    const { input, list } = rows(["Handbag", "Bag of holding"]);
+    input.focus();
+    await userEvent.keyboard("bag");
+    expect(words(list)).toEqual(["Bag of holding", "Handbag"]);
+    life.abort();
+    expect(words(list)).toEqual(["Handbag", "Bag of holding"]);
+  });
+
   it("marks the option the keys reach data-cp-active, and only that one", async () => {
     const { input, list } = combo();
     input.focus();
@@ -379,6 +533,44 @@ describe("enhanceCombobox", () => {
     expect(list.tabIndex).toBe(-1);
     life.abort();
     expect(list.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("replaces its first call on the same field with a second", async () => {
+    const { input, list, accepted } = combo();
+    const again: string[] = [];
+    enhanceCombobox(input, list, {
+      onAccept: (o) => again.push(o.textContent),
+      signal: life.signal,
+    });
+    input.focus();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect(accepted).toEqual([]);
+    expect(again).toEqual(["Frieren"]);
+    expect(open(list)).toBe(false);
+  });
+
+  it("leaves the field alone through the first call's handle once replaced or aborted", () => {
+    const input = document.createElement("input");
+    const list = document.createElement("ul");
+    list.className = "cp-popover cp-listbox";
+    const li = document.createElement("li");
+    li.setAttribute("role", "option");
+    li.textContent = "Frieren";
+    list.append(li);
+    document.body.append(input, list);
+    const first = enhanceCombobox(input, list, { onAccept: () => undefined, signal: life.signal });
+    const own = new AbortController();
+    const second = enhanceCombobox(input, list, { onAccept: () => undefined, signal: own.signal });
+    input.focus();
+    first.refresh();
+    expect(open(list)).toBe(false);
+    second.refresh();
+    expect(open(list)).toBe(true);
+    first.close();
+    expect(open(list)).toBe(true);
+    own.abort();
+    second.refresh();
+    expect(open(list)).toBe(false);
   });
 
   it("removes its attributes and closes once its signal aborts", async () => {

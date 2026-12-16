@@ -1,6 +1,6 @@
 # Upgrading
 
-The first part lists the changes an app makes when it moves to a newer dev tag, one section per change, newest first. The release note of the dev tag that shipped each change links its section. An app moving its pin reads every section linked from the release notes after its pin, and runs each row's check.
+The first part lists the changes an app makes when it moves to a newer dev tag, one section per change, newest first. The release note of the dev tag that shipped each change links its section. An app moving its pin reads every section linked from the release notes after its pin, and runs each row's check. To see the steps between two pins, run `git diff <old tag>..<new tag> -- docs/migrating.md` in a clone of `cplieger/ui`, and do them oldest first.
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
@@ -26,6 +26,159 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Left alone.** A call with no `span` or no `onRevert`, or a `collapse` with no `restore`, fails the type check and throws a `TypeError` before any write, so the handle stays as served. A pressed class of the app's own keeps working beside `data-cp-pressed`. A click on the handle opens the step panel, which a page without ui's stylesheet shows as bare buttons with no glyphs.
 - **Apps affected.** None breaks: no app outside ui imports `@cplieger/ui/splitter` on its default branch. web-terminal-ui writes `restore: "host"`, `span`, `onRevert`, `[data-cp-pressed]`, `cancel()` and the panel's styles as it moves to the splitter, and web-terminal-server's and web-terminal-kiro's vendor lists add the new imports. marotte, as it moves its sidebar and Shell panel handles to ui's, writes `span` for each, the `#app` row and the Shell panel's share of `#chat-area`, an `onRevert` that sizes the sidebar or the Shell panel as its `onMove` does, and `[data-cp-pressed]` in place of `.dragging`. Its users see a click on either handle that does not drag, which does nothing today, open the step panel with Move divider left and right, or up and down, and Reset divider where the handle has `onReset`.
 - **Check.** On the layouts page's Splitter card, a click on the line opens a panel of Move divider left, Move divider right, Close left pane, Close right pane and Reset divider, each Move press moves the line one step and keeps the panel open, and a press outside closes it.
+
+## Fields act once on a key or a press
+
+### A second `enhanceCombobox` on one field replaces the first
+
+- **Before and now.** A second `enhanceCombobox` on the same field added a second set of listeners, so one Enter moved two active options and accepted twice, and a first call's `refresh()` could open the list after its signal had aborted. Now the second call ends the first, which closes its popup and removes the field's combobox attributes before the second writes them again, and the `refresh()` and `close()` a replaced or aborted call returned do nothing. `enhanceSelectPanel`, `enhancePalette` and `enhanceTokens` run on it, so a second of those on the same field replaces the first's list keys too.
+- **Why.** A page that replaces a fragment on every live update enhances the same field again, and one Enter should accept one option.
+- **Search for.** `enhanceCombobox(` in TypeScript and JavaScript, where two calls share one `<input>` and the code relied on the first staying live, or kept the first call's handle to call `refresh()` after a second call or after its signal aborted.
+- **Write instead.** Keep the handle of the latest call and call `refresh()` on that one. A field that needs two behaviours on Enter takes them through one call's options.
+- **Left alone.** One call per field works as before. After a second call, the first call's `onAccept`, `onQuery`, `onText` and `onSettle` no longer run, and its signal no longer ends the second.
+
+### Enter takes only an option the combobox still offers
+
+- **Before and now.** Enter accepted the option the keys had reached even after the host replaced or hid its row outside `onQuery`, as when a server's results arrive, so a value the list no longer showed reached `onAccept`. Now that Enter takes nothing: it clears the active option and goes neither to `onAccept` nor to `onText` or the form, as a press on the gone row would. The select panel, the palette and tokens run on combobox and do the same.
+- **Why.** The person pressed Enter on a row they saw, and once it is gone the value under it is not theirs to commit.
+- **Search for.** Code that changes a combobox's rows outside `onQuery`, such as in a fetch's callback, and does not call the handle's `refresh()` after.
+- **Write instead.** Call `refresh()` on the handle `enhanceCombobox` returned after you replace, show or hide the rows. With `autoActivate` and typed text, it makes the first new row active, so Enter takes it.
+- **Left alone.** Rows changed in `onQuery`, and Enter on an option still in the list, work as before.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/combobox`, `@cplieger/ui/select-panel`, `@cplieger/ui/palette` or `@cplieger/ui/tokens`.
+- **Check.** Open a search field with suggestions, type, and press Enter on a suggestion. It is taken once.
+- **Page templates.** None changed.
+
+### A control with `aria-disabled="true"` takes no click, Enter or Space
+
+- **Before and now.** `installPress()` drew no press on a control with `aria-disabled="true"`, but its click, Enter and Space still reached the control's action and the app's handlers, so a link still navigated, a box still checked and a form still submitted. Now, while `installPress()` holds its listeners, they stop in the document's capture phase: the control's action is prevented and no handler on it or above it runs. A shortcut entry takes a new `control` that names the control its key stands for; while that control has `aria-disabled="true"`, the key runs nothing and focuses it.
+- **Why.** A control the person may not use now keeps its focus so it can say why, and every way of pressing it must then do nothing, rather than each handler checking the attribute.
+- **Search for.** `aria-disabled` in markup, TypeScript and JavaScript, on a control whose click handler does something while the attribute is set, such as a Retry that counts presses or a handler that explains the refusal itself; and `enhanceShortcuts(` entries whose `run` checks a control's `aria-disabled`.
+- **Write instead.** Say the reason under the control or in its `data-cp-tip`, as the [buttons guide](guide/buttons.md#a-control-that-cannot-act-now) says, and remove `aria-disabled` once it can act. Listen on the document in the capture phase only for a press that must still be heard. A shortcut names the control as `control: () => button` in place of its own check.
+- **Left alone.** A control without `aria-disabled="true"`, a field that takes text, and a page that does not call `installPress()`.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/press` or `@cplieger/ui/shortcuts`.
+- **Check.** Press an unavailable control with a mouse, a finger, Enter and its shortcut. Nothing acts, its reason shows, and focus stays on it.
+- **Page templates.** None changed.
+
+### A filtered list puts the options that start with the typed text first
+
+- **Before and now.** `enhanceCombobox` with `filter`, the select panel, the palette and tokens' suggestions hid the options that did not hold the typed text and left the rest in the listbox's order, so an option holding the text inside a word could sit above one that starts with it, and `autoActivate` made it active. Now the options left move into the [forms guide's match order](guide/forms.md#a-form) inside their group: those that start with the text, then those where a later word does, then the rest, each in the listbox's order, and a run of spaces counts as one. The listbox's own order comes back as the text is cleared, as the select panel and the palette close, and when the call's `signal` aborts.
+- **Why.** The person typed the start of what they want, and Enter should take it.
+- **Search for.** `enhanceCombobox(` with `filter`, and `enhanceSelectPanel(`, `enhancePalette(` and `enhanceTokens(` with `suggestions`, where code reads the options' order in the listbox while text is typed, or keeps an index into it.
+- **Write instead.** Read an option's place from its own data, such as a `data-value`, never from its index in the listbox while the field holds text. A row added while the order is changed follows the row it follows in the listbox.
+- **Left alone.** A combobox without `filter`, whose `onQuery` orders its own rows; an empty field; and the order of the options the select panel's `onApply` takes.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/combobox`, `@cplieger/ui/select-panel`, `@cplieger/ui/palette` or `@cplieger/ui/tokens`. A combobox that filters its rows in `onQuery` is left alone, and can pass `filter` with a function reading each row's words to take this order.
+- **Check.** In the gallery's palette, type `se`. Open settings comes before Go to releases, and Enter runs it.
+- **Page templates.** None changed.
+
+### A second `enhanceTextarea` on one area replaces the first
+
+- **Before and now.** A second `enhanceTextarea` on the same area added a second set of listeners, so Ctrl+Enter sent the form twice and the count was written twice per key. The first call's limit mark stayed: once the text was back within the limit, the area still read invalid. Now the second call ends the first, as its `signal` would, and counts anew. Aborting the `signal` now also takes back the limit's `aria-invalid` and the count's `data-cp-over`, and puts back the area's own inline height where the script sized it.
+- **Why.** A page that replaces a fragment on every live update enhances the same area again, and one Ctrl+Enter should send once.
+- **Search for.** `enhanceTextarea(` in TypeScript and JavaScript, where two calls share one `<textarea>` for two behaviours, such as one with `count` and one with `submitOnModEnter`; and code that reads the area's `aria-invalid` after the call's `signal` aborted.
+- **Write instead.** One call with every option the area needs.
+- **Left alone.** One call per area works as before, and an `aria-invalid` the form's own checks set stays.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/textarea`.
+- **Check.** Type past a message's limit, then delete back under it. The area stops reading invalid, and Ctrl+Enter sends the message once.
+- **Page templates.** None changed.
+
+### `enhanceTokens` writes nothing under a signal that has already aborted
+
+- **Before and now.** `enhanceTokens` under a `signal` that had already aborted made its limit's note and put its id in the field's `aria-describedby`, gave each chip's Remove its glyph and `tabindex="-1"`, and gave each chip its hidden input. It now writes nothing, as its listeners never start.
+- **Why.** A fragment the page has already left is enhanced under an aborted signal, and its markup should stay as the server wrote it.
+- **Search for.** `enhanceTokens(` called with a signal that may have aborted, followed by code that reads the note, a chip's hidden input or its Remove's glyph.
+- **Write instead.** Call it under a live signal.
+- **Left alone.** A call under a live signal works as before.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/tokens`.
+- **Check.** None by hand: an app calls it under the live page's signal.
+- **Page templates.** None changed.
+
+### `enhanceTokens`' `TypeError` begins with its name
+
+- **Before and now.** A box with no `<input>` of its own threw a `TypeError` reading `enhanceTokens needs an <input> inside the field`. It now reads `enhanceTokens: the field has no <input>`, as the other modules' errors begin with the function's name.
+- **Why.** A `TypeError` for bad markup names the module and the missing hook, so a page's error log says which template broke.
+- **Search for.** In tests, a `toThrow` matcher on `enhanceTokens needs an <input>`.
+- **Write instead.** Match `enhanceTokens: the field has no <input>`, or only the `TypeError`.
+- **Left alone.** A box with its input works as before.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/tokens`.
+- **Check.** None by hand.
+- **Page templates.** None changed.
+
+### A second `enhanceTokens` on one box replaces the first
+
+- **Before and now.** A second `enhanceTokens` on the same box added a second set of listeners and a second note, so the field's description named two notes and the first call's `onChange` still ran for a chip removed with Backspace. Now the second call ends the first, as its `signal` would, and takes the chips it finds as they are. Aborting the `signal` now also gives the input back the read-only state, `aria-disabled` and placeholder it was served with, so a field at its limit takes typing again once the script lets go.
+- **Why.** A page that replaces a fragment on every live update enhances the same box again, and one change should reach one `onChange`.
+- **Search for.** `enhanceTokens(` in TypeScript and JavaScript, where two calls share one box, or the code relied on the first call's `onChange`, `add()` or `remove()` after a second call; and code that reads the input's `readOnly` after the call's `signal` aborted.
+- **Write instead.** Keep the handle of the latest call. A form's reset after a second call puts back the chips the second call found.
+- **Left alone.** One call per box works as before. The chips stay on abort, each with its Remove and hidden input, so the form still sends them.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/tokens`.
+- **Check.** Fill a tag field to its limit, then leave the screen and come back. The field shows its chips and takes one more only once one is removed.
+- **Page templates.** None changed.
+
+### `enhanceConfirm` writes nothing under a signal that has already aborted
+
+- **Before and now.** `enhanceConfirm` under a `signal` that had already aborted set the button's `data-cp-confirm`, gave a fixed button its hidden cell of faces, and wrapped the words in their line. It now writes nothing, and its `run` resolves `false` as before.
+- **Why.** A fragment the page has already left is enhanced under an aborted signal, and its markup should stay as the server wrote it.
+- **Search for.** `enhanceConfirm(` called with a signal that may have aborted, followed by code that reads `data-cp-confirm` or the `[data-part="faces"]` cell.
+- **Write instead.** Call it under a live signal.
+- **Left alone.** A call under a live signal works as before.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/confirm`.
+- **Check.** None by hand: an app calls it under the live page's signal.
+- **Page templates.** None changed.
+
+### A second `enhanceConfirm` on one button replaces the first
+
+- **Before and now.** A second `enhanceConfirm` on the same button gave a fixed button a second hidden cell of faces, and both handles ran their cycles on the one button. Now the second call ends the first, as its `signal` would, so the first handle's `run` resolves `false`. Aborting the `signal` now also takes back the button's `data-cp-confirm` and a fixed button's hidden cell, besides putting it back at rest.
+- **Why.** A page that replaces a fragment on every live update enhances the same button again, and one button runs one cycle at a time.
+- **Search for.** `enhanceConfirm(` in TypeScript and JavaScript, where two calls share one button, or code that calls `run` on the first handle after a second call; and code or CSS that reads `data-cp-confirm` after the call's `signal` aborted.
+- **Write instead.** Keep the handle of the latest call.
+- **Left alone.** One call per button works as before.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/confirm`.
+- **Check.** Press Save twice in a row. The button turns busy, then "Saved", once for each press, at the same width.
+- **Page templates.** None changed.
+
+### `enhanceOutcome` writes nothing under a signal that has already aborted
+
+- **Before and now.** `enhanceOutcome` under a `signal` that had already aborted laid out its Retry, its Check status and its act offered again in the cell, and set the button's `data-cp-confirm` and hidden cell. It now writes nothing, and its handle's calls do nothing, as they did.
+- **Why.** A row the page has already left is enhanced under an aborted signal, and its cell should stay as the server wrote it.
+- **Search for.** `enhanceOutcome(` called with a signal that may have aborted, followed by code that reads the cell's Retry.
+- **Write instead.** Call it under a live signal.
+- **Left alone.** A call under a live signal works as before.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/outcome`.
+- **Check.** None by hand: an app calls it under the live page's signal.
+- **Page templates.** None changed.
+
+### A second `enhanceOutcome` on one button replaces the first
+
+- **Before and now.** A second `enhanceOutcome` on the same button laid out a second Retry and a second set of controls in the cell, and one press ran both calls' `run`. Now the second call ends the first, as its `signal` would, and lays the cell out anew; the first handle's calls do nothing. Aborting the `signal` now also takes back what the cell made: its line, its link and every control besides the button, which is on show again.
+- **Why.** A page that replaces a fragment on every live update enhances the same button again, and one press should run the action once.
+- **Search for.** `enhanceOutcome(` in TypeScript and JavaScript, where two calls share one button, or code that moves the cell through the first handle after a second call; and code that reads the cell's line or Retry after the call's `signal` aborted.
+- **Write instead.** Keep the handle of the latest call, and move the cell through it from the app's record.
+- **Left alone.** One call per button works as before.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/outcome`.
+- **Check.** Press Download on a row, then let a live update redraw the table. The press runs once, and the cell holds one Retry when it fails.
+- **Page templates.** None changed.
+
+### A second `enhanceHeldList` on one list replaces the first
+
+- **Before and now.** A second `enhanceHeldList` on the same list left the first running: its held rows and its offer stayed, and the second call read the first's `overflow-anchor: none` as the list's own, so ending it left the list's served anchoring lost. Now the second call ends the first, as its `signal` would: the first's offer goes, and a change through its handle runs at once.
+- **Why.** A page that replaces a fragment on every live update enhances the same list again, and one list shows one offer.
+- **Search for.** `enhanceHeldList(` in TypeScript and JavaScript, where two calls share one list, or code that sends changes through the first handle after a second call.
+- **Write instead.** Keep the handle of the latest call and send every change through it.
+- **Left alone.** One call per list works as before.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/held-list`.
+- **Check.** With a log open and scrolled, let new rows arrive, then let a live update redraw the screen. One "newer rows" offer shows.
+- **Page templates.** None changed.
+
+## A context menu takes a required `touch`, and leaves links and fields to the browser
+
+- **Before and now.** `enhanceContextMenu(zone, menu, { onOpen, onSelect, hold, signal })` opened the menu on a right click and on a touch or a pen held still for `hold` ms. It cancelled every `contextmenu` in the zone, a link's and a field's included, and marked the zone `data-cp-context`. By its code it could open twice on one press in Chromium on Android, once at the browser's touch `contextmenu` and again at its own timer. Now `touch` is required. `"hold"` keeps that row gesture for a finger. `"release"` opens the menu at the lift of a still press strictly longer than `hold` that the browser did not take for a selection, a scroll or a drag. It sets no timer and no mark, and cancels no selection. A call without `touch`, or with another value, throws a `TypeError` and binds nothing. In both modes a press on a link or an editable field keeps the browser's menu, and the new `decline(press)` lets the host refuse a press, given as a `ContextPress`. One press opens the menu once, and the menu key opens it at the focused element's box. A pen opens it with its barrel button, and under `"hold"` also with a long press where the browser sends one, as Chromium does. `PRESS_SLOP_PX` and `isStill(dx, dy)` are the rule for a still press: at most 10 CSS pixels on each axis.
+- **Why.** Some zones hold text a person selects or items a person drags, such as a terminal's output or a tab strip. Such a zone needs the browser's selection, its link menu and its long press kept, and a menu only for a press none of them took. Under the row gesture alone each such app wrote its own touch rule, lift-click swallow and `contextmenu` cancel beside the menu.
+- **Search for.** `enhanceContextMenu(` in TypeScript, JavaScript and tests, and in a zone that will call it, the app's own long-press rule, the click it swallows after a menu, and its `contextmenu` cancel.
+- **Write instead.** Add `touch: "hold"` to a list of rows and `touch: "release"` to a zone of selectable or draggable content. A press the app claims itself returns true from `decline`. A host that tells a tap from a press in the same zone imports `isStill` and passes its longest tap as `hold`, then deletes its own rule, swallow and cancel.
+- **Left alone.** A call without `touch` throws a `TypeError`. A right click on a link or in a field shows the browser's menu where it showed the app's. A pen held still opens the menu only under `"hold"`, where the browser sends a long press for it.
+- **Apps affected.** None known; no app outside ui calls `enhanceContextMenu` on its default branch.
+- **Check.** On the overlays page's Context menu card, a right click on a row opens the menu once, and on a phone a finger held still on a row opens it once.
+- **Page templates.** None changed.
 
 ## `@cplieger/ui/attention` shows a count outside the page, in place of an app's own title, badge and icon code
 

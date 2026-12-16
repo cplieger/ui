@@ -78,6 +78,9 @@ export function enhanceSelectPanel(panel: HTMLElement, options: SelectPanelOptio
           setAttr(o, "aria-selected", String(was));
         }
       }
+      // The filter's match order goes, so `onApply` reads the list's own.
+      field.value = "";
+      combo.refresh();
       combo.close();
     },
     listen,
