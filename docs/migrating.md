@@ -1,6 +1,6 @@
 # Upgrading
 
-The first part lists the changes an app makes when it moves to a newer dev tag, one section per change, newest first. The release note of the dev tag that shipped each change links its section. An app moving its pin reads every section linked from the release notes after its pin, and runs each row's check.
+The first part lists the changes an app makes when it moves to a newer dev tag, one section per change, newest first. The release note of the dev tag that shipped each change links its section. An app moving its pin reads every section linked from the release notes after its pin, and runs each row's check. To see the steps between two pins, run `git diff <old tag>..<new tag> -- docs/migrating.md` in a clone of `cplieger/ui`, and do them oldest first.
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
@@ -145,6 +145,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Apps affected.** None known. No app's default branch imports `@cplieger/ui/held-list`.
 - **Check.** With a log open and scrolled, let new rows arrive, then let a live update redraw the screen. One "newer rows" offer shows.
 - **Page templates.** None changed.
+
 ## A context menu takes a required `touch`, and leaves links and fields to the browser
 
 - **Before and now.** `enhanceContextMenu(zone, menu, { onOpen, onSelect, hold, signal })` opened the menu on a right click and on a touch or a pen held still for `hold` ms. It cancelled every `contextmenu` in the zone, a link's and a field's included, and marked the zone `data-cp-context`. By its code it could open twice on one press in Chromium on Android, once at the browser's touch `contextmenu` and again at its own timer. Now `touch` is required. `"hold"` keeps that row gesture for a finger. `"release"` opens the menu at the lift of a still press strictly longer than `hold` that the browser did not take for a selection, a scroll or a drag. It sets no timer and no mark, and cancels no selection. A call without `touch`, or with another value, throws a `TypeError` and binds nothing. In both modes a press on a link or an editable field keeps the browser's menu, and the new `decline(press)` lets the host refuse a press, given as a `ContextPress`. One press opens the menu once, and the menu key opens it at the focused element's box. A pen opens it with its barrel button, and under `"hold"` also with a long press where the browser sends one, as Chromium does. `PRESS_SLOP_PX` and `isStill(dx, dy)` are the rule for a still press: at most 10 CSS pixels on each axis.
