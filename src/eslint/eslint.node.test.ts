@@ -407,8 +407,7 @@ tester.run("ask-on-press", rule("ask-on-press"), {
     'import { askOnNextClick } from "./notifications-next-click";',
     'const require = (m) => m;\nrequire("@cplieger/ui/notifications-next-click");',
     "import(path);",
-    'import { type askOnNextClick } from "@cplieger/ui/notifications-next-click";',
-    'export { type askOnNextClick } from "@cplieger/ui/notifications-next-click";',
+    'const require = (m: string) => m;\n{\n  type require = string;\n  require("@cplieger/ui/notifications-next-click");\n}',
     'import type next = require("@cplieger/ui/notifications-next-click");',
   ],
   invalid: [
@@ -453,6 +452,15 @@ tester.run("ask-on-press", rule("ask-on-press"), {
     },
     {
       code: 'type require = string;\nrequire("@cplieger/ui/notifications-next-click");',
+      errors: one("deferred"),
+    },
+    // Kept as `import {} from` under verbatimModuleSyntax, so the module still loads.
+    {
+      code: 'import { type askOnNextClick } from "@cplieger/ui/notifications-next-click";',
+      errors: one("deferred"),
+    },
+    {
+      code: 'export { type askOnNextClick } from "@cplieger/ui/notifications-next-click";',
       errors: one("deferred"),
     },
   ],

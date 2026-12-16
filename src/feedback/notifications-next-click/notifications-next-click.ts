@@ -29,28 +29,23 @@ function spend(): void {
   try {
     globalThis.localStorage.setItem(SPENT, "1");
   } catch {
-    // spent() reads the device as unspent.
+    // A device that cannot keep the mark may be asked again: the browser
+    // still never prompts after a refusal.
   }
 }
 
-/** Clears the mark once a request this wait joined decides the permission. */
-function follow(answer: Promise<Answer>): Promise<Answer> {
-  void answer.then((a) => {
-    if (a !== "default") {
-      claimGrant();
-    }
-  });
-  return answer;
-}
-
 interface Waiter {
-  settle(answer: Answer | Promise<Answer>): void;
+  finish(answer: Answer): void;
+  // The request this wait joined, so an abort can leave it.
+  joined?: Promise<Answer>;
 }
 
 // The waits for a click: the document listener is there exactly while one is.
 const waiters = new Set<Waiter>();
+// The waits that joined each open request, settled by one reaction to it.
+const joins = new Map<Promise<Answer>, Set<Waiter>>();
 
-function join(w: Waiter): void {
+function wait(w: Waiter): void {
   waiters.add(w);
   if (waiters.size === 1) {
     document.addEventListener("click", onClick, { capture: true, passive: true });
@@ -61,11 +56,41 @@ function leave(w: Waiter): void {
   if (waiters.delete(w) && waiters.size === 0) {
     document.removeEventListener("click", onClick, true);
   }
+  if (w.joined !== undefined) {
+    joins.get(w.joined)?.delete(w);
+  }
+}
+
+/** Settles `w` with `answer`, at once or when the request answers. A
+ *  request that decides the permission clears the tab's mark. */
+function settle(w: Waiter, answer: Answer | Promise<Answer>): void {
+  leave(w);
+  if (typeof answer === "string") {
+    w.finish(answer);
+    return;
+  }
+  let set = joins.get(answer);
+  if (set === undefined) {
+    const joined = new Set<Waiter>();
+    set = joined;
+    joins.set(answer, joined);
+    void answer.then((a) => {
+      joins.delete(answer);
+      if (a !== "default") {
+        claimGrant();
+      }
+      for (const j of joined) {
+        j.finish(a);
+      }
+    });
+  }
+  w.joined = answer;
+  set.add(w);
 }
 
 function settleAll(answer: Answer | Promise<Answer>): void {
   for (const w of [...waiters]) {
-    w.settle(answer);
+    settle(w, answer);
   }
 }
 
@@ -79,22 +104,28 @@ function onClick(event: Event): void {
     return;
   }
   const held = read(N.permission);
-  const open = pending();
-  if (held !== "default" || (open === undefined && spent())) {
+  if (held !== "default") {
     claimGrant();
     settleAll(held);
+    return;
+  }
+  const open = pending();
+  if (spent()) {
+    if (open === undefined) {
+      claimGrant();
+    }
+    settleAll(open ?? held);
     return;
   }
   if (!grantWanted()) {
     return;
   }
-  if (open !== undefined) {
-    settleAll(follow(open));
-    return;
-  }
-  spend();
-  claimGrant();
-  settleAll(request(N, event));
+  settleAll(
+    request(N, event, () => {
+      spend();
+      claimGrant();
+    }),
+  );
 }
 
 /** Asks for the notification permission once per device, on the first
@@ -107,8 +138,12 @@ export function askOnNextClick(options: { signal?: AbortSignal } = {}): Promise<
   if (typeof N === "string") {
     return Promise.resolve(N);
   }
+  // A signal of its own, so another listener on the app's signal that stops
+  // propagation cannot keep this wait from ending.
+  const given = options.signal;
+  const ends = given === undefined ? undefined : AbortSignal.any([given]);
   const now = read(N.permission);
-  if (options.signal?.aborted === true) {
+  if (ends?.aborted === true) {
     return Promise.resolve(now);
   }
   const open = pending();
@@ -117,32 +152,25 @@ export function askOnNextClick(options: { signal?: AbortSignal } = {}): Promise<
     return Promise.resolve(now);
   }
   return new Promise((resolve) => {
-    // A signal of its own, so another listener on the app's signal that
-    // stops propagation cannot keep this wait from ending.
-    const ends = options.signal === undefined ? undefined : AbortSignal.any([options.signal]);
     let done = false;
-    const finish = (answer: Answer): void => {
-      if (!done) {
-        done = true;
-        ends?.removeEventListener("abort", onAbort);
-        resolve(answer);
-      }
-    };
     const waiter: Waiter = {
-      settle: (answer) => {
-        leave(waiter);
-        void Promise.resolve(answer).then(finish);
+      finish: (answer) => {
+        if (!done) {
+          done = true;
+          ends?.removeEventListener("abort", onAbort);
+          resolve(answer);
+        }
       },
     };
     const onAbort = (): void => {
       leave(waiter);
-      finish(read(N.permission));
+      waiter.finish(read(N.permission));
     };
     ends?.addEventListener("abort", onAbort, { once: true });
     if (open === undefined) {
-      join(waiter);
+      wait(waiter);
     } else {
-      waiter.settle(follow(open));
+      settle(waiter, open);
     }
   });
 }

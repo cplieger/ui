@@ -203,35 +203,69 @@ describe("askOnNextClick", () => {
     await expect(Promise.all([pressed, asked])).resolves.toEqual(["granted", "granted"]);
     expect(request).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(SPENT)).toBeNull();
+    expect(sessionStorage.getItem(WANTED)).toBeNull();
   });
 
-  it("ends a wait that joined an open prompt at its abort, before the prompt answers", async () => {
+  it("ends each wait at its abort while the prompt is open, and keeps the others", async () => {
     const request = permits("default", "hold");
-    await pressWith((b) => {
-      b.addEventListener("click", (event) => {
-        void askNotifications(event);
-      });
+    raisedAway("browser-only");
+    const first = new AbortController();
+    // The app's own listener on the signal stops the abort event there.
+    first.signal.addEventListener("abort", (e) => {
+      e.stopImmediatePropagation();
     });
-    const one = new AbortController();
-    const asked = next(one.signal);
-    one.abort();
-    await expect(asked).resolves.toBe("default");
-    request.answer("granted");
+    const queued = next(first.signal);
+    const kept = next();
+    try {
+      await pressWith();
+      expect(request).toHaveBeenCalledTimes(1);
+      const late = new AbortController();
+      const joined = next(late.signal);
+      first.abort();
+      late.abort();
+      await expect(Promise.all([queued, joined])).resolves.toEqual(["default", "default"]);
+      await expect(settled(kept)).resolves.toBe("pending");
+    } finally {
+      request.answer("granted");
+    }
+    await expect(kept).resolves.toBe("granted");
   });
 
-  it("keeps the tab's mark when a prompt it joined closes with no answer", async () => {
+  /** A wait armed before any toast wanted the grant, then a prompt the
+   *  person's press opened, held. */
+  const armedThenPressed = async () => {
     const request = permits("default", "hold");
-    await pressWith((b) => {
-      b.addEventListener("click", (event) => {
-        void askNotifications(event);
-      });
-    });
-    sessionStorage.setItem(WANTED, "1");
     const asked = next();
+    await pressWith((b) => {
+      b.addEventListener("click", (event) => {
+        void askNotifications(event);
+      });
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    return { request, asked };
+  };
+
+  it.each([
+    ["closes with no answer, keeping the tab's mark", "default", false],
+    ["decides the permission, clearing the tab's mark", "granted", true],
+  ] as const)("joins at a click a prompt that %s", async (_name, given, cleared) => {
+    const { request, asked } = await armedThenPressed();
+    sessionStorage.setItem(WANTED, "1");
+    await pressWith();
+    request.answer(given);
+    await expect(asked).resolves.toBe(given);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(WANTED) === null).toBe(cleared);
+    expect(localStorage.getItem(SPENT)).toBeNull();
+  });
+
+  it("settles a wait at a click once another tab spent the device, with no toast and a prompt open", async () => {
+    const { request, asked } = await armedThenPressed();
+    localStorage.setItem(SPENT, "1");
+    await pressWith();
     request.answer("default");
     await expect(asked).resolves.toBe("default");
-    expect(sessionStorage.getItem(WANTED)).not.toBeNull();
-    expect(localStorage.getItem(SPENT)).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it("lets a press in the same click join the prompt it opened", async () => {

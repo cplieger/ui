@@ -25,6 +25,9 @@ export function wantGrant(): void {
 
 /** Whether the tab wants the grant, read at each call. */
 export function grantWanted(): boolean {
+  if (held === false) {
+    claimGrant();
+  }
   if (held !== undefined) {
     return held;
   }
@@ -35,13 +38,13 @@ export function grantWanted(): boolean {
   }
 }
 
-/** Clears the mark, once the deferred ask is spent or moot. */
+/** Clears the mark, once the deferred ask is spent or moot. Until the store
+ *  lets it go, the page reads the mark as claimed and tries again. */
 export function claimGrant(): void {
-  held = false;
   try {
     globalThis.sessionStorage.removeItem(WANTED);
     held = undefined;
   } catch {
-    // held stays false.
+    held = false;
   }
 }

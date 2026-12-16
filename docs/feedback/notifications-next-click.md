@@ -2,7 +2,7 @@
 
 `@cplieger/ui/notifications-next-click`
 
-Asks the browser's permission to show notifications on the person's next click, for marotte and web-terminal only. These are the two apps exempt from asking only on a press. Every other app asks from the press with [`askNotifications(event)`](notifications.md), and the [`ask-on-press`](../eslint/eslint.md) lint rule reports any import of this subpath.
+Asks the browser's permission to show notifications on the person's next click, for marotte and web-terminal only. These are the two apps exempt from asking only on a press. Every other app asks from the press with [`askNotifications(event)`](notifications.md), and the [`ask-on-press`](../eslint/eslint.md) lint rule reports each value import of this subpath, in the forms it lists.
 
 ```ts
 import { askOnNextClick } from "@cplieger/ui/notifications-next-click";

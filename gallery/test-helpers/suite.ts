@@ -1416,8 +1416,10 @@ export function galleryTests(name: string): void {
       await tab.addInitScript(() => {
         class Asked {
           static permission = "default";
+          static asks = 0;
           static answer: (value: string) => void = () => undefined;
           static requestPermission(): Promise<string> {
+            Asked.asks += 1;
             return new Promise((resolve) => {
               Asked.answer = (value) => {
                 Asked.permission = value;
@@ -1431,17 +1433,27 @@ export function galleryTests(name: string): void {
       await tab.goto(`${origin}/feedback.html`);
       const ask = tab.getByRole("switch", { name: "Browser notifications" });
       await ask.click();
+      const on = {
+        asks: await tab.evaluate(() => (Notification as unknown as { asks: number }).asks),
+        checked: await ask.isChecked(),
+      };
       await ask.click();
-      await tab.evaluate(() => {
-        (Notification as unknown as { answer: (value: string) => void }).answer("granted");
-      });
-      // The answer lands in a later task; one frame and a timer pass after it.
+      const off = await ask.isChecked();
+      // The answer's reaction runs before the timer task this waits for.
       await tab.evaluate(
-        () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 50))),
+        () =>
+          new Promise((resolve) => {
+            (Notification as unknown as { answer: (value: string) => void }).answer("granted");
+            setTimeout(resolve);
+          }),
       );
-      const checked = await ask.isChecked();
+      const after = await ask.isChecked();
       await tab.close();
-      expect(checked).toBe(false);
+      expect({ on, off, after }).toEqual({
+        on: { asks: 1, checked: true },
+        off: false,
+        after: false,
+      });
     }, 60_000);
 
     it("counts in the tab's title and swaps the tab icon from the navigation page's Outside the page", async () => {

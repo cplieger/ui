@@ -118,15 +118,21 @@ describe("askNotifications from the press", () => {
     request.mockImplementation(() => {
       throw new TypeError("no activation");
     });
-    let second: Promise<Answer> | undefined;
-    const first = onPress((press) => {
-      const asked = askNotifications(press);
-      second = askNotifications(press);
-      return asked;
-    });
-    await expect(first).resolves.toMatchObject({ answer: "default", before: 1 });
-    await expect(second).resolves.toBe("default");
+    const asked: Promise<Answer>[] = [];
+    // Two listeners on one press, with the browser's microtask checkpoint
+    // between them, then a second press.
+    const both = (b: HTMLButtonElement): void => {
+      for (let i = 0; i < 2; i++) {
+        b.addEventListener("click", (event) => {
+          asked.push(askNotifications(event));
+        });
+      }
+    };
+    await pressWith(both);
     expect(request).toHaveBeenCalledTimes(1);
+    await pressWith(both);
+    expect(request).toHaveBeenCalledTimes(2);
+    await expect(Promise.all(asked)).resolves.toEqual(["default", "default", "default", "default"]);
   });
 
   it("asks nothing under an aborted signal", async () => {

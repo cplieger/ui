@@ -627,5 +627,15 @@ describe("the grant", () => {
     claimGrant();
     expect(grantWanted()).toBe(false);
     expect(kept.has("cp-notifications-wanted")).toBe(true);
+    // The store recovers: the next read lets the mark go, so a reload finds none.
+    vi.stubGlobal("sessionStorage", {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => kept.set(k, v),
+      removeItem: (k: string) => kept.delete(k),
+    });
+    expect(grantWanted()).toBe(false);
+    expect(kept.has("cp-notifications-wanted")).toBe(false);
+    toast({ title: "Session 2 rang again", surface: "browser-only" });
+    expect(grantWanted()).toBe(true);
   });
 });

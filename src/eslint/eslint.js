@@ -259,8 +259,16 @@ function readMarkup(/** @type {Parts} */ parts) {
  *  same-module `const` bindings. A value it cannot resolve yields no name,
  *  leaving it to the rendered check. */
 function analysis(/** @type {SourceCode} */ source) {
-  /** @returns {Scope.Variable | undefined} */
+  /** The variable a name resolves to: through its reference, which skips
+   *  type-only declarations, else by name for a name with no reference.
+   *  @returns {Scope.Variable | undefined} */
   const variable = (/** @type {Node & { type: "Identifier" }} */ id) => {
+    for (let s = /** @type {Scope.Scope | null} */ (source.getScope(id)); s !== null; s = s.upper) {
+      const r = s.references.find((x) => x.identifier === id);
+      if (r !== undefined) {
+        return r.resolved ?? undefined;
+      }
+    }
     for (let s = /** @type {Scope.Scope | null} */ (source.getScope(id)); s !== null; s = s.upper) {
       const v = s.set.get(id.name);
       if (v !== undefined) {
@@ -1036,15 +1044,6 @@ const nextClick = (/** @type {Node | null | undefined} */ source) =>
   source !== undefined &&
   staticText(unwrap(source))?.replace(/[?#].*/s, "") === NEXT_CLICK;
 
-/** Whether a named import or export list brings in types alone. */
-const typesOnly = (/** @type {Node} */ node) => {
-  const specifiers = /** @type {{ specifiers?: object[] }} */ (node).specifiers ?? [];
-  return (
-    specifiers.length > 0 &&
-    specifiers.every((s) => kind(s, "importKind") === "type" || kind(s, "exportKind") === "type")
-  );
-};
-
 /** @type {Rule.RuleModule} */
 const askOnPress = {
   meta: {
@@ -1055,7 +1054,7 @@ const askOnPress = {
     },
     schema: [],
     messages: {
-      deferred: `Ask for the notification permission only from a press, on the control that turns this device's browser notifications on or on an offer beside work the person waits on: call \`askNotifications(event)\` from \`@cplieger/ui/notifications\` first in that click handler. \`${NEXT_CLICK}\` asks on a later click, which only the two exempt apps may do. See ${ASK_DOCS}`,
+      deferred: `Ask for the notification permission only from a press, on the control that turns this device's browser notifications on or on an offer beside work the person waits on: call \`askNotifications(event)\` from \`@cplieger/ui/notifications\` first in that click handler. \`${NEXT_CLICK}\` asks on a later click, which only the two exempt apps may do; a type alone comes in through \`import type\`. See ${ASK_DOCS}`,
     },
   },
   create(context) {
@@ -1067,12 +1066,12 @@ const askOnPress = {
     };
     return {
       ImportDeclaration(node) {
-        if (kind(node, "importKind") !== "type" && !typesOnly(node)) {
+        if (kind(node, "importKind") !== "type") {
           imports(node, /** @type {Node} */ (node.source));
         }
       },
       ExportNamedDeclaration(node) {
-        if (kind(node, "exportKind") !== "type" && !typesOnly(node)) {
+        if (kind(node, "exportKind") !== "type") {
           imports(node, /** @type {Node | null | undefined} */ (node.source));
         }
       },

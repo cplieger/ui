@@ -40,9 +40,9 @@ export function active(): boolean {
 }
 
 let open: Promise<Answer> | undefined;
-// The click that made the latest attempt, so another listener of that click
-// joins it even after a synchronous throw settled it.
-let last: { readonly press: Event; readonly answer: Promise<Answer> } | undefined;
+// Each click's attempt, so another listener of that click joins it even after
+// a synchronous throw settled it; weak, so a click is not kept past its use.
+const attempts = new WeakMap<Event, Promise<Answer>>();
 
 /** The request still open, which a call that would ask joins. */
 export function pending(): Promise<Answer> | undefined {
@@ -50,15 +50,15 @@ export function pending(): Promise<Answer> | undefined {
 }
 
 /** Calls `requestPermission()` before it returns, at most once per click,
- *  or joins the request already open. A throw or a rejection answers the
- *  permission as it stands. */
-export function request(N: Asking, press: Event): Promise<Answer> {
-  if (open !== undefined) {
-    return open;
+ *  or joins the request already open or the click's own attempt. `starting`
+ *  runs only when this call makes the request. A throw or a rejection
+ *  answers the permission as it stands. */
+export function request(N: Asking, press: Event, starting?: () => void): Promise<Answer> {
+  const joined = open ?? attempts.get(press);
+  if (joined !== undefined) {
+    return joined;
   }
-  if (last?.press === press) {
-    return last.answer;
-  }
+  starting?.();
   let asked: Promise<Answer>;
   try {
     asked = Promise.resolve(Reflect.apply(N.requestPermission as () => unknown, N, [])).then(
@@ -69,7 +69,7 @@ export function request(N: Asking, press: Event): Promise<Answer> {
     asked = Promise.resolve(read(N.permission));
   }
   open = asked;
-  last = { press, answer: asked };
+  attempts.set(press, asked);
   void asked.finally(() => {
     if (open === asked) {
       open = undefined;

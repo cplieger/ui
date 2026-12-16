@@ -13,7 +13,13 @@ import { createHeaderStatus, type StatusModel, type StatusWork } from "@cplieger
 import { askNotifications } from "@cplieger/ui/notifications";
 import { enhanceShortcuts } from "@cplieger/ui/shortcuts";
 import { enhanceTabs } from "@cplieger/ui/tabs";
-import { closeToasts, toast, type ToastKind, type ToastOptions } from "@cplieger/ui/toast";
+import {
+  closeToasts,
+  toast,
+  type ToastHandle,
+  type ToastKind,
+  type ToastOptions,
+} from "@cplieger/ui/toast";
 
 installAnnouncer();
 
@@ -286,11 +292,15 @@ const finished = (title: string, body: string): ToastOptions => ({
   surface: delivered(),
   open: () => announce("Opening the check"),
 });
+// The demo's latest raise, so turning the switch off takes back its browser notification.
+let raised: ToastHandle | undefined;
 document.querySelector("[data-toast-away]")?.addEventListener("click", () => {
-  setTimeout(() => toast(finished("Check finished", "33 entries have a better release.")), 5000);
+  setTimeout(() => {
+    raised = toast(finished("Check finished", "33 entries have a better release."));
+  }, 5000);
 });
 document.querySelector("[data-toast-again]")?.addEventListener("click", () => {
-  toast(finished("Check finished again", "34 entries have a better release."));
+  raised = toast(finished("Check finished again", "34 entries have a better release."));
 });
 document.querySelector("[data-toast-close]")?.addEventListener("click", () => {
   void closeToasts("check");
@@ -309,6 +319,9 @@ if (notify !== null && notifyHelp !== null) {
   let presses = 0;
   notify.addEventListener("click", (event) => {
     const press = ++presses;
+    if (!notify.checked && raised?.shown === "browser") {
+      raised.dismiss();
+    }
     if (notify.checked) {
       void askNotifications(event).then((answer) => {
         if (press !== presses) {
