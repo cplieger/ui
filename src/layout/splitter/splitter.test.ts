@@ -192,9 +192,10 @@ function key(
 
 /** aria-valuemin, aria-valuenow and aria-valuemax, in that order. */
 const range = (s: Split): number[] =>
-  ["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((name) =>
-    Number(s.handle.getAttribute(name)),
-  );
+  ["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((name) => {
+    const v = s.handle.getAttribute(name);
+    return v === null ? Number.NaN : Number(v);
+  });
 
 const tap = (el: Element, name: string): void => {
   key(el, "keydown", name);
@@ -429,14 +430,22 @@ describe("enhanceSplitter: markup", () => {
   it("reads its getters once more for a refresh a getter asks for, never recursing", () => {
     const s = split();
     let reads = 0;
+    let depth = 0;
+    let deepest = 0;
     const ref: { current?: Splitter } = {};
     const splitter = enhanceSplitter(
       s.handle,
       s.options({
         limits: () => {
           reads += 1;
+          depth += 1;
+          deepest = Math.max(deepest, depth);
+          const now = { min: s.min, max: s.max };
+          // The first read is stale: the host has moved on by the time it asks.
+          s.max = 550;
           ref.current?.refresh();
-          return { min: s.min, max: s.max };
+          depth -= 1;
+          return now;
         },
       }),
     );
@@ -445,7 +454,8 @@ describe("enhanceSplitter: markup", () => {
     s.size = 420;
     splitter.refresh();
     expect(reads).toBe(2);
-    expect(s.handle.getAttribute("aria-valuenow")).toBe("42");
+    expect(deepest).toBe(1);
+    expect(range(s)).toEqual([20, 42, 55]);
   });
 
   it("ends the first call's listeners when called again on the handle", async () => {
@@ -1011,8 +1021,9 @@ describe("enhanceSplitter: pointer", () => {
     pointer(document.body, "pointermove", at);
     await frame();
     expect(range(s)).toEqual([25, 50, 62.5]);
+    s.span = 500;
     pointer(document.body, "pointerup", at);
-    expect(range(s)).toEqual([25, 50, 62.5]);
+    expect(range(s)).toEqual([40, 80, 100]);
     expect(s.moves).toEqual([400]);
     expect(s.commits).toEqual([400]);
   });
@@ -1081,9 +1092,10 @@ describe("enhanceSplitter: pointer", () => {
     );
     const at = await hold(s, [40]);
     releasing = true;
+    const asks = vi.spyOn(window, "requestAnimationFrame");
     pointer(document.body, "pointerup", { x: at.x + 20, y: at.y });
-    await frame();
-    await frame();
+    expect(asks).not.toHaveBeenCalled();
+    asks.mockRestore();
     expect(s.moves).toEqual([340, 360]);
     expect(s.commits).toEqual([360]);
   });
@@ -2399,6 +2411,311 @@ describe("enhanceSplitter: step panel", () => {
     const flipped = landed(panelIn(doc) as HTMLElement).getBoundingClientRect();
     expect(flipped.bottom).toBeLessThanOrEqual(Math.min(low.y, win.innerHeight - 8));
     expect(flipped.top).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe("enhanceSplitter: host callbacks that end or change the action", () => {
+  it("asks no close when the focus move to the handle cancels it", () => {
+    const s = split();
+    const onCollapse = vi.fn(() => true);
+    const ref: { current?: Splitter } = {};
+    ref.current = enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 20, onCollapse } }),
+    );
+    s.handle.addEventListener(
+      "focus",
+      () => {
+        ref.current?.cancel();
+      },
+      { once: true },
+    );
+    click(s);
+    button("Close left pane").focus();
+    button("Close left pane").click();
+    expect(onCollapse).not.toHaveBeenCalled();
+    expect(s.commits).toEqual([]);
+  });
+
+  it("resets nothing when the focus move as the panel closes cancels it", () => {
+    const s = split();
+    const onReset = vi.fn();
+    const ref: { current?: Splitter } = {};
+    ref.current = enhanceSplitter(s.handle, s.options({ onReset }));
+    s.handle.addEventListener(
+      "focus",
+      () => {
+        ref.current?.cancel();
+      },
+      { once: true },
+    );
+    click(s);
+    button("Reset divider").focus();
+    button("Reset divider").click();
+    expect(onReset).not.toHaveBeenCalled();
+  });
+
+  it("keeps the values cancel() put back when span() at the release cancels", async () => {
+    const s = split();
+    let releasing = false;
+    const ref: { current?: Splitter } = {};
+    ref.current = enhanceSplitter(
+      s.handle,
+      s.options({
+        span: () => {
+          if (releasing) {
+            releasing = false;
+            ref.current?.cancel();
+          }
+          return s.span;
+        },
+      }),
+    );
+    const at = await hold(s, [40]);
+    expect(range(s)).toEqual([20, 34, 60]);
+    releasing = true;
+    pointer(document.body, "pointerup", { x: at.x + 40, y: at.y });
+    expect(s.reverts).toEqual([300]);
+    expect(s.commits).toEqual([]);
+    expect(range(s)).toEqual([20, 30, 60]);
+  });
+
+  it("releases to the limits a refresh asked for inside the release's own read", async () => {
+    const s = split();
+    let releasing = false;
+    const ref: { current?: Splitter } = {};
+    ref.current = enhanceSplitter(
+      s.handle,
+      s.options({
+        limits: () => {
+          const now = { min: s.min, max: s.max };
+          if (releasing) {
+            releasing = false;
+            s.max = 450;
+            ref.current?.refresh();
+          }
+          return now;
+        },
+      }),
+    );
+    const at = await hold(s, [40]);
+    releasing = true;
+    pointer(document.body, "pointerup", { x: at.x + 200, y: at.y });
+    expect(s.commits).toEqual([450]);
+    expect(range(s)).toEqual([20, 45, 45]);
+  });
+
+  it("starts no press when the old press's onRevert cancels at a re-press", async () => {
+    const s = split();
+    const ref: { current?: Splitter } = {};
+    const base = s.options();
+    ref.current = enhanceSplitter(s.handle, {
+      ...base,
+      onRevert: (n) => {
+        base.onRevert(n);
+        ref.current?.cancel();
+      },
+    });
+    const at = await hold(s, [40]);
+    pointer(s.handle, "pointerdown", at);
+    expect(s.reverts).toEqual([300]);
+    expect(s.handle.hasAttribute("data-cp-pressed")).toBe(false);
+    pointer(document.body, "pointermove", { x: at.x + 40, y: at.y });
+    await frame();
+    pointer(document.body, "pointerup", { x: at.x + 40, y: at.y });
+    expect(s.moves).toEqual([340]);
+    expect(s.commits).toEqual([]);
+  });
+
+  it("writes the values from the size and span onRevert restored", async () => {
+    const s = split();
+    const base = s.options();
+    enhanceSplitter(s.handle, {
+      ...base,
+      onRevert: (n) => {
+        base.onRevert(n);
+        s.span = 900;
+      },
+    });
+    const at = await hold(s, [40]);
+    pointer(document.body, "pointercancel", at);
+    expect(s.reverts).toEqual([300]);
+    expect(s.handle.getAttribute("aria-valuenow")).toBe("33.3");
+  });
+
+  it("reverts a drag whose frame showed a close that a resize brought under a still pointer", async () => {
+    const s = split();
+    const splitter = enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 20, onCollapse: () => true } }),
+    );
+    const at = await hold(s, [-20]);
+    s.min = 320;
+    splitter.refresh();
+    await frame();
+    expect(s.handle.getAttribute("data-cp-collapsing")).toBe("primary");
+    s.min = 200;
+    pointer(document.body, "pointermove", { x: at.x + 60, y: at.y });
+    await frame();
+    pointer(document.body, "pointerup", { x: at.x + 60, y: at.y });
+    expect(s.reverts).toEqual([300]);
+    expect(s.commits).toEqual([]);
+  });
+
+  it("sends no step a blur inside span() ended, and commits none ahead of its move", () => {
+    const s = split();
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    let stepping = false;
+    enhanceSplitter(
+      s.handle,
+      s.options({
+        span: () => {
+          if (stepping) {
+            stepping = false;
+            outside.focus();
+          }
+          return s.span;
+        },
+      }),
+    );
+    s.handle.focus();
+    stepping = true;
+    key(s.handle, "keydown", "ArrowRight");
+    expect(s.moves).toEqual([]);
+    expect(s.commits).toEqual([]);
+  });
+
+  it("keeps a closed pane through a refused drag close of the other pane", async () => {
+    const s = split({ min: 0 });
+    const asked: string[] = [];
+    enhanceSplitter(
+      s.handle,
+      s.options({
+        collapse: {
+          restore: "handle",
+          grace: 20,
+          onCollapse: (pane) => {
+            asked.push(pane);
+            if (pane === "primary") {
+              s.size = 0;
+            }
+            return pane === "primary";
+          },
+        },
+      }),
+    );
+    s.handle.focus();
+    tap(s.handle, "Enter");
+    expect(asked).toEqual(["primary"]);
+    const at = await hold(s, [700]);
+    pointer(document.body, "pointerup", at);
+    expect(asked).toEqual(["primary", "secondary"]);
+    expect(s.reverts).toEqual([0]);
+    tap(s.handle, "Enter");
+    expect(asked).toEqual(["primary", "secondary"]);
+    expect(s.commits).toEqual([300]);
+  });
+
+  it("offers the closes in the open panel once an arrow commits the closed pane open", async () => {
+    const s = split();
+    enhanceSplitter(
+      s.handle,
+      s.options({ collapse: { restore: "handle", grace: 20, onCollapse: () => true } }),
+    );
+    const at = await hold(s, [-150]);
+    pointer(document.body, "pointerup", at);
+    click(s);
+    expect(names()).toContain("Restore left pane");
+    s.handle.focus();
+    key(s.handle, "keydown", "ArrowRight");
+    key(s.handle, "keyup", "ArrowRight");
+    expect(s.commits).toEqual([200]);
+    expect(names()).toEqual([
+      "Move divider left",
+      "Move divider right",
+      "Close left pane",
+      "Close right pane",
+    ]);
+  });
+
+  it("names the panel with an image's alt in a shadow-root label", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = host.attachShadow({ mode: "open" });
+    const s = split();
+    root.append(s.box);
+    const name = document.createElement("span");
+    name.id = "pane-name";
+    const img = document.createElement("img");
+    img.alt = "Files";
+    const hidden = document.createElement("span");
+    hidden.setAttribute("aria-hidden", "true");
+    hidden.textContent = "Not the name";
+    name.append(img, hidden);
+    const more = document.createElement("span");
+    more.id = "pane-more";
+    more.textContent = "list";
+    root.append(name, more);
+    s.handle.removeAttribute("aria-label");
+    s.handle.setAttribute("aria-labelledby", "pane-name pane-more");
+    enhanceSplitter(s.handle, s.options());
+    click(s);
+    expect(panelIn()?.getAttribute("aria-label")).toBe("Files list");
+    expect(page.getByRole("group", { name: "Files list", exact: true }).query()).toBe(panelIn());
+  });
+
+  it("places the open panel again in view when Restore adds buttons", () => {
+    const s = split({ start: 0 });
+    Object.assign(s.box.style, {
+      position: "fixed",
+      top: "0",
+      left: `${String(window.innerWidth - 24)}px`,
+    });
+    s.primary.style.flex = "0 0 0px";
+    enhanceSplitter(
+      s.handle,
+      s.options({
+        onReset: vi.fn(),
+        collapse: { restore: "handle", grace: 20, onCollapse: () => true },
+      }),
+    );
+    click(s);
+    expect(names()).toContain("Restore left pane");
+    button("Restore left pane").click();
+    expect(isOpen()).toBe(true);
+    expect(names()).toHaveLength(5);
+    const box = landed(panelIn() as HTMLElement).getBoundingClientRect();
+    expect(box.right).toBeLessThanOrEqual(window.innerWidth - 8);
+  });
+
+  it.each<[string, (s: Split) => void]>([
+    [
+      "a minimum over the maximum",
+      (s) => {
+        s.min = 400;
+        s.max = 100;
+      },
+    ],
+    [
+      "a size that is not a number",
+      (s) => {
+        s.size = Number.NaN;
+      },
+    ],
+    [
+      "an endless span",
+      (s) => {
+        s.span = Number.POSITIVE_INFINITY;
+      },
+    ],
+  ])("writes no aria value for %s", (_, change) => {
+    const s = split();
+    const splitter = enhanceSplitter(s.handle, s.options());
+    expect(range(s)).toEqual([20, 30, 60]);
+    change(s);
+    splitter.refresh();
+    expect(range(s)).toEqual([20, 30, 60]);
   });
 });
 

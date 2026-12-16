@@ -9,7 +9,7 @@
 
 import { instances, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { SLOP } from "../../core/press/slop.js";
-import { isHTML, isShadowRoot } from "../../core/realm/realm.js";
+import { isElement, isHTML, isShadowRoot, isText } from "../../core/realm/realm.js";
 import { setAttr } from "../../core/tree/tree.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
@@ -182,8 +182,12 @@ const ACROSS: Readonly<Record<SplitterSide, SplitterSide>> = {
   bottom: "top",
 };
 
+interface Held {
+  readonly key: string;
+  readonly live: () => boolean;
+}
+
 interface Part {
-  /** The same for the same button across fills. */
   readonly key: string;
   readonly name: string;
   readonly icon: IconName;
@@ -278,7 +282,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   let drag: Gesture | null = null;
   // An arrow run's size not yet committed, and the keypress whose repeats extend it.
   let run: number | null = null;
-  let held: { readonly key: string; readonly live: () => boolean } | null = null;
+  let held: Held | null = null;
   // The pane a close here shut and the size before it, kept while the size
   // stays at or past that pane's edge, so a close to an inclusive limit is
   // still a closed pane.
@@ -287,9 +291,10 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   const buttons = new Map<string, HTMLButtonElement>();
   // Where a press released before any travel let go, for its click.
   let tap: Point | null = null;
+  // Where the panel opened, for its placement when its buttons change.
+  let at: Point | null = null;
   let turn = 0;
-  let refreshing = false;
-  // Refreshes asked for while one runs.
+  let reading = false;
   let asked = 0;
 
   /** Starts an action; it holds while no later action, cancel() or the abort came. */
@@ -299,26 +304,52 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     return () => mine === turn && !gone();
   };
   const owns = (g: Gesture): boolean => drag === g && !gone();
+  // A refresh a host getter asks for runs `get` once more after it, not
+  // inside it, so the newest values are the ones used; then, outside a
+  // refresh's own read, the refresh itself, for what `get` no longer owns.
+  const read = <T>(get: () => T, own = false): T => {
+    if (reading) {
+      return get();
+    }
+    reading = true;
+    const seen = asked;
+    let value: T;
+    try {
+      value = get();
+      if (asked !== seen && !gone()) {
+        value = get();
+      }
+    } finally {
+      reading = false;
+    }
+    if (asked !== seen && !own) {
+      refresh();
+    }
+    return value;
+  };
 
   // The range is 0 to 100 with collapse, else the limits; the size is
   // clamped into it, so aria-valuenow never falls outside what is announced.
-  const write = (n: number, lim: Limits): void => {
-    const whole = span();
-    if (gone() || !(Number.isFinite(whole) && whole > 0)) {
-      return;
-    }
-    const text = valueText?.(n);
-    if (gone()) {
-      return;
-    }
-    const share = (px: number): number => Math.round((px / whole) * 1000) / 10;
-    const [low, high] = collapse === undefined ? [share(lim.min), share(lim.max)] : [0, 100];
-    setAttr(handle, "aria-valuenow", String(Math.min(high, Math.max(low, share(n)))));
-    setAttr(handle, "aria-valuemin", String(low));
-    setAttr(handle, "aria-valuemax", String(high));
-    if (text !== undefined) {
-      setAttr(handle, "aria-valuetext", text);
-    }
+  const write = (n: number, lim: Limits, still: () => boolean = () => !gone()): void => {
+    read(() => {
+      const whole = span();
+      const usable = Number.isFinite(n) && lim.min <= lim.max && whole > 0 && whole < Infinity;
+      if (!still() || !usable) {
+        return;
+      }
+      const text = valueText?.(n);
+      if (!still()) {
+        return;
+      }
+      const share = (px: number): number => Math.round((px / whole) * 1000) / 10;
+      const [low, high] = collapse === undefined ? [share(lim.min), share(lim.max)] : [0, 100];
+      setAttr(handle, "aria-valuenow", String(Math.min(high, Math.max(low, share(n)))));
+      setAttr(handle, "aria-valuemin", String(low));
+      setAttr(handle, "aria-valuemax", String(high));
+      if (text !== undefined) {
+        setAttr(handle, "aria-valuetext", text);
+      }
+    });
   };
   const atEdge = (pane: Pane, n: number, lim: Limits): boolean =>
     pane === "primary" ? n <= lim.min : n >= lim.max;
@@ -356,11 +387,15 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       run = null;
       held = null;
       commit(n);
+      // The commit may have opened a closed pane the open panel still offers.
+      if (panel?.matches(":popover-open") === true) {
+        refresh();
+      }
     }
   };
-  /** Shows `n`; whether `still` holds once the host has heard it. */
+  // Whether `still` holds once the host has heard `n`.
   const preview = (n: number, lim: Limits, still: () => boolean): boolean => {
-    write(n, lim);
+    write(n, lim, still);
     if (!still()) {
       return false;
     }
@@ -371,7 +406,6 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     sync(n, lim);
     return still();
   };
-  /** A key or panel step to `to`: its preview when it moves, then its commit. */
   const settle = (to: number, now: number, lim: Limits, still: () => boolean): void => {
     if (to !== now && !preview(to, lim, still)) {
       return;
@@ -385,37 +419,26 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     if (gone()) {
       return;
     }
-    if (refreshing) {
+    if (reading) {
       asked += 1;
       return;
     }
-    refreshing = true;
-    try {
-      // A refresh asked for from inside a getter reads once more after this
-      // read, so its values win without the getter recursing.
-      for (let pass = 0; pass < 2; pass += 1) {
-        const seen = asked;
-        const lim = limits();
-        if (gone()) {
-          return;
-        }
-        const n = size();
-        if (gone()) {
-          return;
-        }
-        // A preview under way keeps the closed pane, which its revert may need.
-        if (drag === null && run === null && closed !== null && !atEdge(closed.pane, n, lim)) {
-          closed = null;
-        }
-        write(n, lim);
-        sync(n, lim);
-        if (asked === seen) {
-          break;
-        }
+    read(() => {
+      const lim = limits();
+      if (gone()) {
+        return;
       }
-    } finally {
-      refreshing = false;
-    }
+      const n = size();
+      if (gone()) {
+        return;
+      }
+      // A preview under way keeps the closed pane, which its revert may need.
+      if (drag === null && run === null && closed !== null && !atEdge(closed.pane, n, lim)) {
+        closed = null;
+      }
+      write(n, lim);
+      sync(n, lim);
+    }, true);
     if (drag?.phase === "dragging") {
       ask(drag);
     }
@@ -431,9 +454,14 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     handle.focus({ preventScroll: true });
     return f;
   };
-  /** Asks the host to close `pane`, `from` the size before it; whether it did. */
-  const shut = (pane: Pane, from: number): boolean => {
+  /** Asks the host to close `pane`, `from` the size before it, while `still`
+   *  holds after focus moves; whether it did. A refusal writes nothing, so a
+   *  drag's revert finds the closed pane it started from. */
+  const shut = (pane: Pane, from: number, still: () => boolean): boolean => {
     const was = home();
+    if (!still()) {
+      return false;
+    }
     const ok = collapse?.onCollapse(pane) === true;
     if (gone()) {
       return false;
@@ -441,11 +469,16 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     if (ok) {
       closed = { pane, from };
       hide();
+      refresh();
     } else if (isHTML(was) && was.isConnected && handle.matches(":focus")) {
       was.focus({ preventScroll: true });
     }
-    refresh();
     return ok;
+  };
+  const request = (pane: Pane, now: number, still: () => boolean): void => {
+    if (!shut(pane, now, still) && still()) {
+      refresh();
+    }
   };
   const reopen = (pane: Pane, now: number, lim: Limits, still: () => boolean): void => {
     const to = closed?.pane === pane ? closed.from : pane === "primary" ? lim.min : lim.max;
@@ -455,6 +488,9 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     if (onReset !== undefined) {
       const still = take();
       hide();
+      if (!still()) {
+        return;
+      }
       closed = null;
       onReset();
       if (still()) {
@@ -469,13 +505,12 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     if (!still()) {
       return;
     }
-    const lim = limits();
-    if (!still()) {
-      return;
-    }
-    const now = size();
-    if (still()) {
-      then(now, lim, still);
+    const got = read(() => {
+      const lim = limits();
+      return still() ? { lim, now: size() } : null;
+    });
+    if (got !== null && still()) {
+      then(got.now, got.lim, still);
     }
   };
   const nudge = (dir: -1 | 1): void => {
@@ -514,8 +549,8 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
           name: close(side),
           icon: TOWARD[side],
           act: () => {
-            act((now) => {
-              shut(paneAt(side), now);
+            act((now, _lim, still) => {
+              request(paneAt(side), now, still);
             });
           },
         });
@@ -557,14 +592,17 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     b.addEventListener("click", p.act, listen);
     return b;
   };
-  const fill = (box: HTMLElement, list: readonly Part[], n: number, lim: Limits): void => {
+  /** Whether the buttons changed. */
+  const fill = (box: HTMLElement, list: readonly Part[], n: number, lim: Limits): boolean => {
     const keys = new Set(list.map((p) => p.key));
     let lost = false;
+    let changed = false;
     for (const [key, b] of buttons) {
       if (!keys.has(key)) {
         lost ||= b.contains(doc.activeElement);
         b.remove();
         buttons.delete(key);
+        changed = true;
       }
     }
     list.forEach((p, i) => {
@@ -576,9 +614,10 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
         setAttr(b, "aria-disabled", stepTo(n, lim, p.dir) === n ? "true" : null);
       }
       // Only a new button is inserted, so a kept one, maybe focused, never leaves.
-      const at = box.children[i] ?? null;
-      if (at !== b) {
-        box.insertBefore(b, at);
+      const next = box.children[i] ?? null;
+      if (next !== b) {
+        box.insertBefore(b, next);
+        changed = true;
       }
     });
     if (lost) {
@@ -587,13 +626,15 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
         preventScroll: true,
       });
     }
+    return changed;
   };
+  // A panel whose buttons changed is placed again, so it stays in view.
   function sync(n: number, lim: Limits): void {
     const box = panel;
     if (box?.matches(":popover-open") === true) {
-      const list = parts(n, lim);
-      if (!gone() && box.matches(":popover-open")) {
-        fill(box, list, n, lim);
+      const list = read(() => parts(n, lim));
+      if (!gone() && box.matches(":popover-open") && fill(box, list, n, lim) && at !== null) {
+        showPopoverAt(box, at.x, at.y + CLEAR);
       }
     }
   }
@@ -642,31 +683,48 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       const el = id === "" ? null : root.getElementById(id);
       return el === null ? [] : [el];
     });
-    const text = (el: Element): string => {
-      const own = el.getAttribute("aria-label")?.trim() ?? "";
-      return (own !== "" ? own : el.textContent).replace(/\s+/g, " ").trim();
+    // Name from content (accname 1.2, steps 2C to 2G): a node's own
+    // aria-label, an image's alt, else its children's names, hidden ones left out.
+    const text = (node: Node, top: boolean): string => {
+      if (isText(node)) {
+        return node.data;
+      }
+      if (!isElement(node) || (!top && node.getAttribute("aria-hidden") === "true")) {
+        return "";
+      }
+      const own = node.getAttribute("aria-label")?.trim() ?? "";
+      if (own !== "") {
+        return own;
+      }
+      if (node.localName === "img") {
+        return node.getAttribute("alt") ?? "";
+      }
+      return [...node.childNodes].map((c) => text(c, false)).join("");
     };
+    const name = refs.map((el) => text(el, true)).join(" ");
     setAttr(box, "aria-labelledby", null);
     setAttr(
       box,
       "aria-label",
-      refs.length > 0 ? refs.map(text).join(" ") : (handle.getAttribute("aria-label") ?? "").trim(),
+      (refs.length > 0 ? name : (handle.getAttribute("aria-label") ?? ""))
+        .replace(/\s+/g, " ")
+        .trim(),
     );
   };
-  const open = (at: Point): void => {
+  const open = (point: Point): void => {
     const still = take();
-    const lim = limits();
-    if (!still()) {
+    const got = read(() => {
+      const lim = limits();
+      if (!still()) {
+        return null;
+      }
+      const n = size();
+      return still() ? { lim, n, list: parts(n, lim) } : null;
+    });
+    if (got === null || !still()) {
       return;
     }
-    const n = size();
-    if (!still()) {
-      return;
-    }
-    const list = parts(n, lim);
-    if (!still()) {
-      return;
-    }
+    const { lim, n, list } = got;
     const box = panel ?? makePanel();
     panel = box;
     label(box);
@@ -674,7 +732,8 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       doc.body.append(box);
     }
     fill(box, list, n, lim);
-    showPopoverAt(box, at.x, at.y + CLEAR);
+    at = point;
+    showPopoverAt(box, point.x, point.y + CLEAR);
   };
 
   const along = (e: PointerEvent): number => (vertical ? e.clientX : e.clientY);
@@ -690,6 +749,8 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     g.low = Number.POSITIVE_INFINITY;
     g.high = Number.NEGATIVE_INFINITY;
     g.zone = g.raw < lim.min - grace ? "primary" : g.raw > lim.max + grace ? "secondary" : null;
+    // A zone a resize brought under a still pointer was shown, so it is a dip too.
+    g.dipped ||= g.zone !== null;
     if (g.zone === "primary") {
       return Math.max(0, g.raw);
     }
@@ -700,13 +761,13 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     if (!owns(g)) {
       return;
     }
-    const lim = limits();
+    const lim = read(limits);
     if (!owns(g)) {
       return;
     }
     const n = place(g, lim);
     setAttr(handle, COLLAPSING, g.zone);
-    write(n, lim);
+    write(n, lim, () => owns(g));
     if (owns(g) && n !== g.published) {
       g.published = n;
       onMove(n);
@@ -730,19 +791,12 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       handle.releasePointerCapture(g.id);
     }
   };
-  /** Puts back what `g` showed: its press size when it sent onMove, else the aria values. */
+  // The aria values are read after onRevert, from the geometry it restored.
   const revert = (g: Gesture): void => {
-    if (g.published === null) {
-      refresh();
-      return;
-    }
-    const lim = limits();
-    if (!gone()) {
-      write(g.start, lim);
-    }
-    if (!gone()) {
+    if (g.published !== null) {
       onRevert(g.start);
     }
+    refresh();
   };
   const abandon = (g: Gesture): void => {
     finish(g);
@@ -784,7 +838,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     g.phase = "releasing";
     win.cancelAnimationFrame(g.frame);
     sample(g, e);
-    const lim = limits();
+    const lim = read(limits);
     if (!owns(g)) {
       return;
     }
@@ -792,7 +846,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     const pane = g.zone;
     if (pane !== null) {
       finish(g);
-      if (!shut(pane, g.start) && !gone()) {
+      if (!shut(pane, g.start, () => !gone()) && !gone()) {
         revert(g);
       }
       return;
@@ -803,7 +857,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       abandon(g);
       return;
     }
-    write(n, lim);
+    write(n, lim, () => owns(g));
     if (owns(g) && n !== g.published) {
       g.published = n;
       onMove(n);
@@ -843,26 +897,27 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     "pointerdown",
     (e) => {
       const old = drag;
+      if (old !== null && old.id !== e.pointerId) {
+        return;
+      }
+      tap = null;
+      // Claimed before the old press's onRevert, so a cancel() there ends this press too.
+      const still = take();
       if (old !== null) {
-        if (old.id !== e.pointerId) {
-          return;
-        }
         // A new press from the dragging pointer: its release never reached the window.
         abandon(old);
       }
-      tap = null;
-      if (e.button !== 0 || !e.isPrimary || gone()) {
+      if (e.button !== 0 || !e.isPrimary || !still()) {
         return;
       }
       // No text selection and no focus move under the dragging pointer.
       e.preventDefault();
-      const still = take();
       hide();
       commitRun();
       if (!still()) {
         return;
       }
-      const at = size();
+      const from = read(size);
       if (!still()) {
         return;
       }
@@ -872,13 +927,16 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
         // A pointer the browser no longer tracks throws; the window
         // listeners below still follow it.
       }
+      if (!still()) {
+        return;
+      }
       const g: Gesture = {
         id: e.pointerId,
         from: along(e),
-        start: at,
+        start: from,
         listeners: new AbortController(),
         phase: "pressed",
-        raw: at,
+        raw: from,
         low: Number.POSITIVE_INFINITY,
         high: Number.NEGATIVE_INFINITY,
         dipped: false,
@@ -905,36 +963,45 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       const dir = Object.hasOwn(arrows, e.key) ? arrows[e.key] : undefined;
       if (dir !== undefined) {
         e.preventDefault();
-        // A repeat extends only its own press, so one cancel() ended starts nothing.
+        // A repeat extends only its own press, which cancel(), a blur or its
+        // keyup ends.
         if (!e.repeat) {
-          held = { key: e.key, live: take() };
+          const mine = take();
+          const fresh: Held = { key: e.key, live: () => mine() && held === fresh };
+          held = fresh;
         }
         const press = held;
         if (press?.key !== e.key || !press.live()) {
           return;
         }
-        const lim = limits();
+        const lim = read(limits);
         if (!press.live()) {
           return;
         }
-        const now = run ?? size();
-        if (!press.live()) {
-          return;
-        }
+        const now = run ?? read(size);
         const to = stepTo(now, lim, dir);
-        if (to !== now) {
-          run = to;
-          preview(to, lim, press.live);
+        if (!press.live() || to === now) {
+          return;
+        }
+        write(to, lim, press.live);
+        if (!press.live()) {
+          return;
+        }
+        // Pending from here, so a blur inside onMove commits it.
+        run = to;
+        onMove(to);
+        if (press.live()) {
+          sync(to, lim);
         }
       } else if (e.key === "Home" || e.key === "End") {
         e.preventDefault();
         const still = take();
         const pending = run !== null;
-        const lim = limits();
+        const lim = read(limits);
         if (!still()) {
           return;
         }
-        const now = run ?? size();
+        const now = run ?? read(size);
         if (!still()) {
           return;
         }
@@ -952,7 +1019,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
           act((now, lim, still) => {
             const pane = shutAt(now, lim);
             if (pane === null) {
-              shut("primary", now);
+              request("primary", now, still);
             } else {
               reopen(pane, now, lim, still);
             }
@@ -962,17 +1029,20 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     },
     listen,
   );
+  const letKey = (): void => {
+    held = null;
+    commitRun();
+  };
   handle.addEventListener(
     "keyup",
     (e) => {
       if (held?.key === e.key) {
-        held = null;
-        commitRun();
+        letKey();
       }
     },
     listen,
   );
-  handle.addEventListener("blur", commitRun, listen);
+  handle.addEventListener("blur", letKey, listen);
   handle.addEventListener(
     "click",
     () => {
@@ -999,8 +1069,9 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       hide();
       if (drag !== null) {
         abandon(drag);
+      } else {
+        refresh();
       }
-      refresh();
     },
   };
 }
