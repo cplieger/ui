@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { sameValueWrites } from "../../core/test-helpers/writes.js";
+import { layoutPasses, mostPasses, readInOneFrame } from "../../core/test-helpers/layout-passes.js";
 import { spoken } from "../../feedback/test-helpers/spoken.js";
 import { forgetMeasures } from "../scale/measure.js";
 
@@ -1940,5 +1941,34 @@ describe("renderChart in a second document", () => {
     chart.update(nothing);
     expect(toggle.hidden).toBe(true);
     expect(doc.activeElement).toBe(figure);
+  });
+});
+
+describe("a page of charts under resize", () => {
+  it("draws every resized chart from one pass a frame over their layout", async () => {
+    const all = Array.from({ length: 6 }, () => {
+      const b = build();
+      start(full, b);
+      return b;
+    });
+    await resize(all.at(-1) as Built, 600);
+    const width = (b: Built) => get(b.figure, "plot")?.querySelector("svg")?.getAttribute("width");
+    const before = all.map(width);
+    const passes = await layoutPasses(
+      document.body,
+      () => {
+        for (const b of all) {
+          (b.figure.parentElement as HTMLElement).style.inlineSize = "420px";
+        }
+      },
+      () => all.every((b, i) => width(b) !== before[i]),
+    );
+    expect(mostPasses(passes)).toBe(1);
+    expect(
+      readInOneFrame(
+        passes,
+        all.map((b) => get(b.figure, "plot") as HTMLElement),
+      ),
+    ).toBe(true);
   });
 });

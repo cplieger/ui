@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { attributeWrites, sameValueWrites } from "../../core/test-helpers/writes.js";
+import { layoutPasses, mostPasses, readInOneFrame } from "../../core/test-helpers/layout-passes.js";
 import { enhanceTabs } from "./tabs.js";
 import { frame } from "../../core/test-helpers/frame.js";
 
@@ -785,5 +786,189 @@ describe("enhanceTabs in a second document", () => {
     tabs[2]?.click();
     expect(chosen(tabs)).toEqual(["false", "false", "true"]);
     expect(shown(panels)).toEqual([false, false, true]);
+  });
+});
+
+// Each strip's own geometry read, scroll-behavior writes and scroll, as
+// `<frame> <what> <strip>`, through the methods the layout recorder
+// instruments, so it records them too. `onSet` runs inside each temporary
+// behaviour's write; `quiet` runs a test's own check unrecorded.
+function stages(
+  lists: readonly HTMLElement[],
+  onSet: (i: number) => void = () => undefined,
+): { trace: string[]; stop: () => void; quiet: <T>(check: () => T) => T } {
+  const trace: string[] = [];
+  let at = 0;
+  let checking = false;
+  let id = requestAnimationFrame(function tick() {
+    at += 1;
+    id = requestAnimationFrame(tick);
+  });
+  const note = (what: string, i: number): void => {
+    if (checking) {
+      return;
+    }
+    trace.push(`${String(at)} ${what} ${String(i)}`);
+  };
+  for (const [i, list] of lists.entries()) {
+    for (const name of ["setProperty", "removeProperty"] as const) {
+      Object.defineProperty(list.style, name, {
+        configurable: true,
+        value(this: CSSStyleDeclaration, ...args: [string, string?, string?]) {
+          const set = name === "setProperty" && args[2] === "important";
+          if (args[0] === "scroll-behavior") {
+            note(set ? "set" : "restore", i);
+          }
+          const done = (CSSStyleDeclaration.prototype[name] as (...a: unknown[]) => unknown).apply(
+            this,
+            args,
+          );
+          if (set && args[0] === "scroll-behavior") {
+            onSet(i);
+          }
+          return done;
+        },
+      });
+    }
+    Object.defineProperty(list, "getBoundingClientRect", {
+      configurable: true,
+      value(this: Element) {
+        note("read", i);
+        return Element.prototype.getBoundingClientRect.call(this);
+      },
+    });
+    Object.defineProperty(list, "scrollLeft", {
+      configurable: true,
+      get(this: Element) {
+        return Object.getOwnPropertyDescriptor(Element.prototype, "scrollLeft")!.get!.call(this);
+      },
+      set(this: Element, value: number) {
+        note(this.ownerDocument === document ? "scroll" : "scroll-elsewhere", i);
+        Object.getOwnPropertyDescriptor(Element.prototype, "scrollLeft")!.set!.call(this, value);
+      },
+    });
+  }
+  return {
+    trace,
+    stop() {
+      cancelAnimationFrame(id);
+    },
+    quiet(check) {
+      checking = true;
+      try {
+        return check();
+      } finally {
+        checking = false;
+      }
+    },
+  };
+}
+
+/** The kinds `trace` holds of `kinds`, in order. */
+const only = (trace: readonly string[], kinds: readonly string[]): string[] =>
+  trace.map((t) => t.split(" ")[1]!).filter((k) => kinds.includes(k));
+
+describe("enhanceTabs on a page of strips", () => {
+  it("reads every resized strip's tab in one group, then sets every strip's scroll in one more", async () => {
+    const all = Array.from({ length: 8 }, () => {
+      const made = strip(2);
+      narrow(made.list, made.tabs);
+      made.list.style.inlineSize = "20rem";
+      enhanceTabs(made.list, { signal: life.signal });
+      return made;
+    });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const staged = stages(all.map(({ list }) => list));
+    const passes = await layoutPasses(
+      document.body,
+      () => {
+        for (const { list } of all) {
+          list.style.inlineSize = "6rem";
+        }
+      },
+      () => staged.quiet(() => all.every(({ list, tabs }) => inView(list, tabs[2]))),
+    );
+    staged.stop();
+    // One frame reads every strip, sets every strip's behaviour, scrolls
+    // every strip, then puts every strip's own behaviour back.
+    const strips = all.map((_, i) => String(i));
+    const frameOf = staged.trace.find((t) => t.split(" ")[1] === "set")!.split(" ")[0];
+    const inFrame = staged.trace
+      .filter((t) => t.split(" ")[0] === frameOf)
+      .map((t) => t.split(" ").slice(1).join(" "));
+    expect(inFrame).toEqual([
+      ...strips.map((i) => `read ${i}`),
+      ...strips.map((i) => `set ${i}`),
+      ...strips.map((i) => `scroll ${i}`),
+      ...strips.map((i) => `restore ${i}`),
+    ]);
+    expect(only(staged.trace, ["set", "scroll", "restore"])).toHaveLength(3 * strips.length);
+    expect(mostPasses(passes)).toBe(2);
+    expect(
+      readInOneFrame(
+        passes,
+        all.map(({ list }) => list),
+      ),
+    ).toBe(true);
+  });
+
+  it("scrolls a strip enhanced twice once, and gives its own behaviour back after both reveals", async () => {
+    const { list, tabs } = strip(2);
+    narrow(list, tabs);
+    list.style.inlineSize = "20rem";
+    enhanceTabs(list, { signal: life.signal });
+    enhanceTabs(list, { signal: life.signal });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const staged = stages([list]);
+    list.style.inlineSize = "6rem";
+    await expect.poll(() => inView(list, tabs[2])).toBe(true);
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    staged.stop();
+    expect(only(staged.trace, ["set", "scroll", "restore"])).toEqual(["set", "scroll", "restore"]);
+    expect(list.style.getPropertyValue("scroll-behavior")).toBe("");
+  });
+
+  it("still scrolls a strip whose other enhancement aborts as its behaviour is set", async () => {
+    const { list, tabs } = strip(2);
+    narrow(list, tabs);
+    list.style.inlineSize = "20rem";
+    const other = new AbortController();
+    enhanceTabs(list, { signal: life.signal });
+    enhanceTabs(list, { signal: other.signal });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const staged = stages([list], () => {
+      other.abort();
+    });
+    list.style.inlineSize = "6rem";
+    await expect.poll(() => inView(list, tabs[2])).toBe(true);
+    staged.stop();
+    expect([other.signal.aborted, only(staged.trace, ["set", "scroll", "restore"])]).toEqual([
+      true,
+      ["set", "scroll", "restore"],
+    ]);
+  });
+
+  it("scrolls a strip moved to another document between its stages only once measured there", async () => {
+    const { doc, win } = frame();
+    const { list, tabs } = strip(2);
+    narrow(list, tabs);
+    list.style.inlineSize = "20rem";
+    enhanceTabs(list, { signal: life.signal });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    let moved = false;
+    const staged = stages([list], () => {
+      if (!moved) {
+        moved = true;
+        doc.body.append(list);
+      }
+    });
+    list.style.inlineSize = "6rem";
+    await expect.poll(() => inView(list, tabs[2])).toBe(true);
+    await new Promise((done) => win.requestAnimationFrame(() => win.requestAnimationFrame(done)));
+    staged.stop();
+    expect([
+      list.ownerDocument === doc,
+      only(staged.trace, ["set", "scroll", "scroll-elsewhere", "restore"]),
+    ]).toEqual([true, ["set", "restore", "set", "scroll-elsewhere", "restore"]]);
   });
 });

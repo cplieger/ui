@@ -8,8 +8,10 @@
  */
 
 import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { apply, frameRead, type Write } from "../../core/measure/measure.js";
 import { enhancePill } from "../../core/pill/pill.js";
 import { enhanceRovingFocus } from "../../core/roving-focus/roving-focus.js";
+import { safely } from "../../core/safely/safely.js";
 import { byId, setAttr } from "../../core/tree/tree.js";
 import { isElement, isNode, windowOf } from "../../core/realm/realm.js";
 
@@ -38,6 +40,66 @@ export interface Tabs {
 
 const TAB = ':scope > [role="tab"]';
 const LINK = ":scope > a";
+
+interface Declared {
+  readonly styled: boolean;
+  readonly was: string;
+  readonly priority: string;
+  /** The reveals of the strip whose temporary behaviour stands. */
+  reveals: number;
+}
+// A strip's own scroll-behavior while the reveals' temporary ones stand.
+const declared = new WeakMap<HTMLElement, Declared>();
+// The number of each strip's latest selection or started reveal, from
+// whichever enhancement of it: a reveal whose read came before it is moot.
+const turns = new WeakMap<HTMLElement, number>();
+
+const turnOn = (list: HTMLElement): number => {
+  const turn = (turns.get(list) ?? 0) + 1;
+  turns.set(list, turn);
+  return turn;
+};
+
+/** Gives `list` a reveal's temporary scroll-behavior. It is important so a
+ *  stylesheet's important one cannot override it. */
+function declare(list: HTMLElement, behavior: string): void {
+  let own = declared.get(list);
+  if (own === undefined) {
+    own = {
+      styled: list.hasAttribute("style"),
+      was: list.style.getPropertyValue("scroll-behavior"),
+      priority: list.style.getPropertyPriority("scroll-behavior"),
+      reveals: 0,
+    };
+    declared.set(list, own);
+  }
+  list.style.setProperty("scroll-behavior", behavior, "important");
+  own.reveals += 1;
+}
+
+/** Ends a reveal's temporary scroll-behavior, and puts back `list`'s own
+ *  once no other reveal's stands. */
+function undeclare(list: HTMLElement): void {
+  const own = declared.get(list);
+  if (own === undefined) {
+    return;
+  }
+  own.reveals -= 1;
+  if (own.reveals > 0) {
+    return;
+  }
+  declared.delete(list);
+  if (own.was === "") {
+    list.style.removeProperty("scroll-behavior");
+  } else {
+    list.style.setProperty("scroll-behavior", own.was, own.priority);
+  }
+  // Clearing the last declaration leaves style="" behind. Reading the
+  // attribute writes the pending inline style first, so the removal stays.
+  if (!own.styled && list.getAttribute("style") === "") {
+    list.removeAttribute("style");
+  }
+}
 
 /**
  * `list` is a `role="tablist"` whose `role="tab"` children name their
@@ -88,12 +150,13 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
   // "Motion"). A tab wider than the strip shows its reading start. The tab
   // stops at the strip's padding, as at rest, so the pill's corner keeps the
   // same inset on both edges and nests in the strip's.
-  const reveal = (glide: boolean): void => {
+  const aim = (glide: boolean): Write | undefined => {
+    const since = turns.get(list);
     const tab = selected();
     // A strip with no box (in a closed dialog or a hidden panel) measures 0
     // at both edges; the observer reveals once it has a width.
     if (tab === null || list.clientWidth === 0) {
-      return;
+      return undefined;
     }
     const pad = getComputedStyle(list);
     const port = list.getBoundingClientRect();
@@ -111,33 +174,61 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
     }
     // Writing even a zero delta would stop a scroll the strip is running.
     if (dx === 0) {
-      return;
+      return undefined;
     }
-    // The scrollLeft setter, never scrollBy() or scrollTo(): in WebKit those
-    // cancel the page's pending scroll to a focused element and the setter
-    // does not (Element::scrollTo and setScrollLeft in
-    // https://github.com/WebKit/WebKit/blob/a9c38fef44566a736c188f0cbeabd8203a1b0879/Source/WebCore/dom/Element.cpp).
     // Firefox never runs a smooth scroll of a strip off screen, so that one jumps.
     const seen = port.bottom > 0 && port.top < windowOf(list).innerHeight;
-    // The temporary behaviour is important so a stylesheet's important one
-    // cannot override it; the strip's own declaration comes back with its
-    // priority.
-    const styled = list.hasAttribute("style");
-    const was = list.style.getPropertyValue("scroll-behavior");
-    const priority = list.style.getPropertyPriority("scroll-behavior");
+    const to = list.scrollLeft + dx;
     const behavior = glide && seen && !reducedMotion() ? "smooth" : "auto";
-    list.style.setProperty("scroll-behavior", behavior, "important");
-    list.scrollLeft += dx;
-    if (was === "") {
-      list.style.removeProperty("scroll-behavior");
-    } else {
-      list.style.setProperty("scroll-behavior", was, priority);
-    }
-    // Clearing the last declaration leaves style="" behind. Reading the
-    // attribute writes the pending inline style first, so the removal stays.
-    if (!styled && list.getAttribute("style") === "") {
-      list.removeAttribute("style");
-    }
+    const doc = list.ownerDocument;
+    // In stages, so every strip's temporary behaviour is set before any
+    // strip scrolls, and the strip's own comes back after every scroll.
+    return () => {
+      if (turns.get(list) !== since) {
+        return undefined;
+      }
+      const mine = turnOn(list);
+      declare(list, behavior);
+      // A selection or an abort since makes the scroll moot, and so can a
+      // reaction to setting the behaviour again. A strip moved to another
+      // document since is measured again there.
+      const live = (): boolean =>
+        turns.get(list) === mine && signal?.aborted !== true && list.isConnected;
+      return () => {
+        safely(
+          () => {
+            // Another reveal of the strip since may have set its own behaviour.
+            if (live() && list.style.getPropertyValue("scroll-behavior") !== behavior) {
+              list.style.setProperty("scroll-behavior", behavior, "important");
+            }
+            if (!live()) {
+              return;
+            }
+            if (list.ownerDocument !== doc) {
+              revealing.queue();
+              return;
+            }
+            // The scrollLeft setter, never scrollBy() or scrollTo(): in WebKit those
+            // cancel the page's pending scroll to a focused element and the setter
+            // does not (Element::scrollTo and setScrollLeft in
+            // https://github.com/WebKit/WebKit/blob/a9c38fef44566a736c188f0cbeabd8203a1b0879/Source/WebCore/dom/Element.cpp).
+            list.scrollLeft = to;
+          },
+          () => undefined,
+        );
+        return () => {
+          undeclare(list);
+        };
+      };
+    };
+  };
+  const revealing = frameRead(list, () => aim(false));
+  // A reveal at once, which may start a glide, makes a resize's reveal in
+  // the shared frame moot.
+  const reveal = (glide: boolean): void => {
+    revealing.cancel();
+    turnOn(list);
+    apply(aim(glide));
   };
   const pick = (tab: HTMLElement, glide: boolean): void => {
     show(tab);
@@ -160,7 +251,7 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
   // too: a strip held to its width keeps its size while a tab grows, as
   // when its font arrives.
   const sized = new ResizeObserver(() => {
-    reveal(false);
+    revealing.queue();
   });
   sized.observe(list);
   for (const t of tabs()) {
@@ -175,6 +266,7 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
     current.observe(list, { subtree: true, attributeFilter: ["aria-current"] });
   }
   whenAborted(signal, () => {
+    revealing.cancel();
     sized.disconnect();
     current.disconnect();
   });

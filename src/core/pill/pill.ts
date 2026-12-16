@@ -8,6 +8,7 @@
  */
 
 import { instances, until } from "../lifetime/lifetime.js";
+import { frameRead, type Write } from "../measure/measure.js";
 import { setAttr } from "../tree/tree.js";
 
 export interface PillOptions {
@@ -72,32 +73,41 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
 
   const kind = kindOf(group);
   let frame = 0;
-  const place = (still: boolean): void => {
+  const read = (still: boolean): Write => {
     const c = chosen(group, kind);
-    setAttr(pill, "hidden", c === null ? "" : null);
-    if (c === null) {
-      return;
-    }
-    if (still) {
-      pill.setAttribute(STILL, "");
-    }
-    pill.style.setProperty("--cp-pill-x", `${String(c.offsetLeft)}px`);
-    pill.style.setProperty("--cp-pill-y", `${String(c.offsetTop)}px`);
-    pill.style.setProperty("--cp-pill-w", `${String(c.offsetWidth)}px`);
-    pill.style.setProperty("--cp-pill-h", `${String(c.offsetHeight)}px`);
-    if (still) {
-      cancelAnimationFrame(frame);
-      // Two frames: the still position paints before the transition returns.
-      frame = requestAnimationFrame(() => {
+    const at =
+      c === null ? null : { x: c.offsetLeft, y: c.offsetTop, w: c.offsetWidth, h: c.offsetHeight };
+    return () => {
+      setAttr(pill, "hidden", at === null ? "" : null);
+      if (at === null) {
+        return;
+      }
+      if (still) {
+        pill.setAttribute(STILL, "");
+      }
+      pill.style.setProperty("--cp-pill-x", `${String(at.x)}px`);
+      pill.style.setProperty("--cp-pill-y", `${String(at.y)}px`);
+      pill.style.setProperty("--cp-pill-w", `${String(at.w)}px`);
+      pill.style.setProperty("--cp-pill-h", `${String(at.h)}px`);
+      if (still) {
+        cancelAnimationFrame(frame);
+        // Two frames: the still position paints before the transition returns.
         frame = requestAnimationFrame(() => {
-          pill.removeAttribute(STILL);
+          frame = requestAnimationFrame(() => {
+            pill.removeAttribute(STILL);
+          });
         });
-      });
-    }
+      }
+    };
   };
-
+  const landing = frameRead(group, () => read(true));
+  // A placing at once makes a resize's landing in the shared frame moot.
+  const place = (still: boolean): void => {
+    landing.cancel();
+    read(still)();
+  };
   const resize = new ResizeObserver(() => {
-    place(true);
+    landing.queue();
   });
   resize.observe(group);
   const selection = new MutationObserver(() => {
@@ -143,6 +153,7 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
   signal.addEventListener(
     "abort",
     () => {
+      landing.cancel();
       resize.disconnect();
       selection.disconnect();
       cancelAnimationFrame(frame);

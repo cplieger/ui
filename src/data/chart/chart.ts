@@ -7,6 +7,7 @@
 
 import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
+import { frameRead, type Write } from "../../core/measure/measure.js";
 import { h, setAttr, uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { skeletonTiming, type SkeletonTimingController } from "../../feedback/skeleton/skeleton.js";
@@ -18,7 +19,7 @@ import { syncTable, tableView } from "../table/view.js";
 import { colourKey, drawPlot, frameLegend, readMetrics, sizeKey } from "./draw.js";
 import { explore } from "./explore.js";
 import { facetLayout, facetWidths, panelGrid } from "./facets.js";
-import { layout, type Floors, type Layout, type TreeKept } from "./layout.js";
+import { layout, type Floors, type Layout, type Metrics, type TreeKept } from "./layout.js";
 import { chartModel, type Model } from "./model.js";
 import { chipChosen, overall, readoutWidths, totalWord, type Widths } from "./readout.js";
 import type { ChartSpec } from "./spec.js";
@@ -26,6 +27,13 @@ import { shortDescription, summaryOf } from "./summary.js";
 import { namedRows, tableModel } from "./table.js";
 import { chartWords, type ChartWords, type Words } from "./words.js";
 import { isHTML } from "../../core/realm/realm.js";
+
+/** What a draw reads of the plot's layout. */
+interface Sizes {
+  readonly metrics: Metrics;
+  readonly box: number;
+  readonly width: number;
+}
 
 export type { ChartFrame, ChartSpec, Mark } from "./spec.js";
 export type { ChartWords } from "./words.js";
@@ -367,7 +375,13 @@ export function renderChart(
     }
   };
 
-  const drawGeometry = (): void => {
+  const readSizes = (): Sizes => ({
+    metrics: readMetrics(plot, locale),
+    box: chartWidth(),
+    width: plot.clientWidth,
+  });
+
+  const drawGeometry = (sizes?: Sizes): void => {
     if (drawn === undefined) {
       return;
     }
@@ -376,11 +390,11 @@ export function renderChart(
       return;
     }
     plotStale = false;
-    const metrics = readMetrics(plot, locale);
-    drawnBox = chartWidth();
+    const { metrics, box, width } = sizes ?? readSizes();
+    drawnBox = box;
     const facets = drawn.facets;
     if (facets !== undefined) {
-      const at = facetLayout(drawn, facets, words, metrics, plot.clientWidth, floors, drawnBox);
+      const at = facetLayout(drawn, facets, words, metrics, width, floors, drawnBox);
       floors = at.gutters;
       if (panels.parentElement !== plot) {
         svg.replaceWith(panels);
@@ -398,7 +412,7 @@ export function renderChart(
     if (panels.parentElement === plot) {
       panels.replaceWith(svg);
     }
-    const lay = layout(drawn, words, metrics, plot.clientWidth, floors, drawnBox, kept);
+    const lay = layout(drawn, words, metrics, width, floors, drawnBox, kept);
     floors = lay.gutters;
     kept = lay.tree?.kept;
     drawPlot(svg, drawn, lay);
@@ -416,12 +430,12 @@ export function renderChart(
   };
 
   // Drops the kept gutters and slot widths, then draws now or once shown.
-  const measureAfresh = (): void => {
+  const measureAfresh = (sizes?: Sizes): void => {
     floors = { axis: 0, label: 0 };
     widths = undefined;
     plotStale = true;
     if (hasDrawing() && !plot.hidden) {
-      drawGeometry();
+      drawGeometry(sizes);
     }
   };
 
@@ -604,21 +618,29 @@ export function renderChart(
   };
 
   let observed: number | undefined;
-  let frame = 0;
+  // A resize or a settled font redraws with the sizes read in the page's
+  // shared pass; only an open tip reads layout again after the draw. Both
+  // in one frame draw once.
+  let refont = false;
+  const redraw = (): Write | undefined => {
+    const font = refont;
+    refont = false;
+    if (!font && (!hasDrawing() || chartWidth() === drawnBox)) {
+      return undefined;
+    }
+    const sizes = hasDrawing() && !plot.hidden && plot.isConnected ? readSizes() : undefined;
+    return () => {
+      measureAfresh(sizes);
+    };
+  };
+  const redrawing = frameRead(figure, redraw);
   const resize = new ResizeObserver((entries) => {
     const width = entries.at(-1)?.contentRect.width;
     if (width === undefined || width === observed) {
       return;
     }
     observed = width;
-    if (frame === 0) {
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        if (hasDrawing() && chartWidth() !== drawnBox) {
-          measureAfresh();
-        }
-      });
-    }
+    redrawing.queue();
   });
   resize.observe(figure);
 
@@ -628,7 +650,8 @@ export function renderChart(
   // chart.test.ts "measures the chart again once the face has loaded" pins it.
   const remeasure = (): void => {
     if (!life.signal.aborted) {
-      measureAfresh();
+      refont = true;
+      redrawing.queue();
     }
   };
   const onFonts = (): void => {
@@ -706,8 +729,8 @@ export function renderChart(
   }
   whenAborted(signal, () => {
     life.abort();
+    redrawing.cancel();
     resize.disconnect();
-    cancelAnimationFrame(frame);
     live.delete(figure);
     guard(() => {
       if (state === "loading" || state === "settling") {

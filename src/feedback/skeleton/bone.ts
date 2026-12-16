@@ -1,3 +1,4 @@
+import { frameRead, type FrameRead, type Write } from "../../core/measure/measure.js";
 import { isElement, isHTML } from "../../core/realm/realm.js";
 
 /** One `.cp-skeleton` bar, in `variant` when given. */
@@ -134,54 +135,107 @@ function drop(stand: HTMLElement): void {
   }
 }
 
-/** Drops `stand`'s sizes unless it sits its recorded number of levels under
- *  the holder they were taken in, at that holder's width then. `widths`
- *  keeps each holder's width for one pass. */
-function check(stand: HTMLElement, widths: Map<Element, string>): void {
+/** Whether `stand`'s sizes go: unless it sits its recorded number of levels
+ *  under the holder they were taken in, at that holder's width then.
+ *  `widths` keeps each holder's width for one pass. */
+function stale(stand: HTMLElement, widths: Map<Element, string>): boolean {
   let holder: Element | null = stand;
   for (let up = Number(stand.dataset["cpSizedUp"]); up > 0 && holder !== null; up -= 1) {
     holder = holder.parentElement;
   }
   if (holder === null || holder === stand || holders.get(holder) !== stand.dataset["cpSizedIn"]) {
-    drop(stand);
-    return;
+    return true;
   }
   let width = widths.get(holder);
   if (width === undefined) {
     width = widthOf(holder);
     widths.set(holder, width);
   }
-  if (stand.dataset["cpSizedAt"] !== width) {
-    drop(stand);
-  }
+  return stand.dataset["cpSizedAt"] !== width;
 }
 
-function checkAll(from: Element, widths: Map<Element, string>): void {
+function staleUnder(from: Element, widths: Map<Element, string>, out: HTMLElement[]): void {
+  const stands = [...from.querySelectorAll<HTMLElement>("[data-cp-sized-at]")];
   if (isHTML(from) && from.dataset["cpSizedAt"] !== undefined) {
-    check(from, widths);
+    stands.unshift(from);
   }
-  for (const stand of from.querySelectorAll<HTMLElement>("[data-cp-sized-at]")) {
-    check(stand, widths);
-  }
-}
-
-function resized(holder: Element): void {
-  checkAll(holder, new Map());
-  if (!holder.isConnected) {
-    resizes?.unobserve(holder);
-    observed.delete(holder);
+  for (const stand of stands) {
+    if (stale(stand, widths)) {
+      out.push(stand);
+    }
   }
 }
 
+interface Due {
+  readonly resized: Set<Element>;
+  readonly check: FrameRead;
+}
+
+// Each document's holders resized since its last check, which reads every
+// width in the page's shared frame, before any drops.
+const dues = new WeakMap<Document, Due>();
+
+function queue(holder: Element): void {
+  const doc = holder.ownerDocument;
+  let due = dues.get(doc);
+  if (due === undefined) {
+    const resized = new Set<Element>();
+    due = { resized, check: frameRead(doc, () => check(doc, resized)) };
+    dues.set(doc, due);
+  }
+  due.resized.add(holder);
+  due.check.queue();
+}
+
+// Each sizedAt() call's number, so a check can tell sizes taken again since
+// its read, even at the same width under the same holder.
+const takes = new WeakMap<HTMLElement, number>();
+let taken = 0;
+
+function check(doc: Document, resized: Set<Element>): Write {
+  const widths = new Map<Element, string>();
+  const out: HTMLElement[] = [];
+  const here: Element[] = [];
+  for (const holder of resized) {
+    if (holder.ownerDocument === doc) {
+      here.push(holder);
+      staleUnder(holder, widths, out);
+    } else {
+      queue(holder);
+    }
+  }
+  resized.clear();
+  const read = out.map((stand) => [stand, takes.get(stand)] as const);
+  return () => {
+    for (const [stand, was] of read) {
+      if (takes.get(stand) === was) {
+        drop(stand);
+      }
+    }
+    for (const holder of here) {
+      if (!holder.isConnected) {
+        resizes?.unobserve(holder);
+        observed.delete(holder);
+      }
+    }
+  };
+}
+
+// A copy put in is checked at the layout the observer's callback sees, before
+// it paints, so this reads every width there before any drop.
 function inserted(records: MutationRecord[]): void {
   const widths = new Map<Element, string>();
+  const out: HTMLElement[] = [];
   for (const record of records) {
     for (const node of record.addedNodes) {
       // A node moved on since is checked where it went.
       if (isElement(node) && node.isConnected) {
-        checkAll(node, widths);
+        staleUnder(node, widths, out);
       }
     }
+  }
+  for (const stand of out) {
+    drop(stand);
   }
 }
 
@@ -209,6 +263,8 @@ export function sizedAt(stand: HTMLElement, holder: Element | null | undefined, 
     id = String(held);
     holders.set(holder, id);
   }
+  taken += 1;
+  takes.set(stand, taken);
   stand.dataset["cpSizedAt"] = widthOf(holder);
   stand.dataset["cpSizedIn"] = id;
   stand.dataset["cpSizedUp"] = String(up);
@@ -216,7 +272,7 @@ export function sizedAt(stand: HTMLElement, holder: Element | null | undefined, 
     observed.add(holder);
     resizes ??= new ResizeObserver((entries) => {
       for (const { target } of entries) {
-        resized(target);
+        queue(target);
       }
     });
     resizes.observe(holder);
