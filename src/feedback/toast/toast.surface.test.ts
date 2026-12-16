@@ -610,4 +610,22 @@ describe("the grant", () => {
     claimGrant();
     expect(grantWanted()).toBe(false);
   });
+
+  it("reads as claimed when the tab's store keeps the mark it could not remove", () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => kept.set(k, v),
+      removeItem: () => {
+        throw new DOMException("The store is blocked.", "SecurityError");
+      },
+    });
+    Shown.permission = "default";
+    away();
+    toast({ title: "Session 2 rang", surface: "browser-only" });
+    expect(grantWanted()).toBe(true);
+    claimGrant();
+    expect(grantWanted()).toBe(false);
+    expect(kept.has("cp-notifications-wanted")).toBe(true);
+  });
 });

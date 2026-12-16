@@ -1411,6 +1411,39 @@ export function galleryTests(name: string): void {
       });
     }, 60_000);
 
+    it("keeps the feedback page's Allow notifications switch off when it was turned off while the prompt was open", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.addInitScript(() => {
+        class Asked {
+          static permission = "default";
+          static answer: (value: string) => void = () => undefined;
+          static requestPermission(): Promise<string> {
+            return new Promise((resolve) => {
+              Asked.answer = (value) => {
+                Asked.permission = value;
+                resolve(value);
+              };
+            });
+          }
+        }
+        Object.defineProperty(window, "Notification", { configurable: true, value: Asked });
+      });
+      await tab.goto(`${origin}/feedback.html`);
+      const ask = tab.getByRole("switch", { name: "Browser notifications" });
+      await ask.click();
+      await ask.click();
+      await tab.evaluate(() => {
+        (Notification as unknown as { answer: (value: string) => void }).answer("granted");
+      });
+      // The answer lands in a later task; one frame and a timer pass after it.
+      await tab.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 50))),
+      );
+      const checked = await ask.isChecked();
+      await tab.close();
+      expect(checked).toBe(false);
+    }, 60_000);
+
     it("counts in the tab's title and swaps the tab icon from the navigation page's Outside the page", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/navigation.html`);

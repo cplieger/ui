@@ -30,5 +30,5 @@ export function askNotifications(
   if (now !== "default" || options.signal?.aborted === true || !pressed(press)) {
     return Promise.resolve(now);
   }
-  return request(N);
+  return request(N, press);
 }

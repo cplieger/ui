@@ -286,7 +286,10 @@ function analysis(/** @type {SourceCode} */ source) {
   const isGlobal = (/** @type {Node} */ node, /** @type {readonly string[]} */ names) => {
     const n = unwrap(node);
     return (
-      n.type === "Identifier" && names.includes(n.name) && (variable(n)?.defs.length ?? 0) === 0
+      n.type === "Identifier" &&
+      names.includes(n.name) &&
+      // typescript-eslint adds "Type" definitions, which ESLint's types omit.
+      !(variable(n)?.defs ?? []).some((d) => /** @type {string} */ (d.type) !== "Type")
     );
   };
 
@@ -409,6 +412,13 @@ function analysis(/** @type {SourceCode} */ source) {
     if (d?.type !== "ImportBinding") {
       return undefined;
     }
+    // typescript-eslint also binds `import x = require()` as an ImportBinding,
+    // which ESLint's types omit.
+    /** @type {string} */
+    const holder = d.parent.type;
+    if (holder !== "ImportDeclaration") {
+      return undefined;
+    }
     const from = String(/** @type {{ source: { value: unknown } }} */ (d.parent).source.value);
     const spec = d.node;
     if (spec.type === "ImportNamespaceSpecifier") {
@@ -458,7 +468,6 @@ function analysis(/** @type {SourceCode} */ source) {
     values,
     markup,
     isFactory,
-    importedAs,
     isGlobal,
     constant,
     pieces: (/** @type {Parts} */ parts, /** @type {Mode} */ mode, /** @type {Node} */ node) =>
@@ -1015,11 +1024,26 @@ const noCustomElement = {
   },
 };
 
-/** The page the `ask-on-press` message links. */
 const ASK_DOCS = "https://github.com/cplieger/ui/blob/dev/docs/feedback/notifications.md";
 
 /** The subpath only the two apps exempt from asking on a press may import. */
 const NEXT_CLICK = "@cplieger/ui/notifications-next-click";
+
+/** Whether a module specifier names the deferred ask, a query or hash a
+ *  bundler resolves past included. */
+const nextClick = (/** @type {Node | null | undefined} */ source) =>
+  source !== null &&
+  source !== undefined &&
+  staticText(unwrap(source))?.replace(/[?#].*/s, "") === NEXT_CLICK;
+
+/** Whether a named import or export list brings in types alone. */
+const typesOnly = (/** @type {Node} */ node) => {
+  const specifiers = /** @type {{ specifiers?: object[] }} */ (node).specifiers ?? [];
+  return (
+    specifiers.length > 0 &&
+    specifiers.every((s) => kind(s, "importKind") === "type" || kind(s, "exportKind") === "type")
+  );
+};
 
 /** @type {Rule.RuleModule} */
 const askOnPress = {
@@ -1037,18 +1061,18 @@ const askOnPress = {
   create(context) {
     const a = analysis(context.sourceCode);
     const imports = (/** @type {Node} */ node, /** @type {Node | null | undefined} */ source) => {
-      if (source !== null && source !== undefined && staticText(source) === NEXT_CLICK) {
+      if (nextClick(source)) {
         context.report({ node, messageId: "deferred" });
       }
     };
     return {
       ImportDeclaration(node) {
-        if (kind(node, "importKind") !== "type") {
+        if (kind(node, "importKind") !== "type" && !typesOnly(node)) {
           imports(node, /** @type {Node} */ (node.source));
         }
       },
       ExportNamedDeclaration(node) {
-        if (kind(node, "exportKind") !== "type") {
+        if (kind(node, "exportKind") !== "type" && !typesOnly(node)) {
           imports(node, /** @type {Node | null | undefined} */ (node.source));
         }
       },
@@ -1065,7 +1089,6 @@ const askOnPress = {
           imports(node, /** @type {Node | undefined} */ (node.arguments[0]));
         }
       },
-      /** `import x = require("…")` in TypeScript. */
       TSImportEqualsDeclaration(/** @type {Node} */ node) {
         const ref = /** @type {{ moduleReference?: { type: string; expression?: Node } }} */ (node)
           .moduleReference;

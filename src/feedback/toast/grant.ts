@@ -5,15 +5,17 @@
  * @internal
  */
 
-// sessionStorage keeps the mark through a reload of this tab and never shows
-// it to another tab, where the toast did not show.
+// sessionStorage keeps the mark through a reload of this tab; a tab opened
+// from this one with an opener starts with a copy of it.
 const WANTED = "cp-notifications-wanted";
 
-// Stands in for the page's life when the store throws.
-let held = false;
+// The page's own answer while the store fails it: wanted, or claimed so a
+// key left behind cannot read as wanted.
+let held: boolean | undefined;
 
 /** Marks the tab as wanting the grant. */
 export function wantGrant(): void {
+  held = undefined;
   try {
     globalThis.sessionStorage.setItem(WANTED, "1");
   } catch {
@@ -23,10 +25,13 @@ export function wantGrant(): void {
 
 /** Whether the tab wants the grant, read at each call. */
 export function grantWanted(): boolean {
-  try {
-    return held || globalThis.sessionStorage.getItem(WANTED) !== null;
-  } catch {
+  if (held !== undefined) {
     return held;
+  }
+  try {
+    return globalThis.sessionStorage.getItem(WANTED) !== null;
+  } catch {
+    return false;
   }
 }
 
@@ -35,7 +40,8 @@ export function claimGrant(): void {
   held = false;
   try {
     globalThis.sessionStorage.removeItem(WANTED);
+    held = undefined;
   } catch {
-    // Nothing was stored.
+    // held stays false.
   }
 }

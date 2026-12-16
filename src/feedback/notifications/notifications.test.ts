@@ -14,8 +14,8 @@ async function onPress(
   await pressWith((b) => {
     b.addEventListener("click", (event) => {
       const asked = ask(event);
-      const N = globalThis.Notification as unknown as { requestPermission?: unknown };
-      const calls = vi.isMockFunction(N.requestPermission) ? N.requestPermission.mock.calls : [];
+      const N = globalThis.Notification as unknown as { requestPermission?: unknown } | undefined;
+      const calls = vi.isMockFunction(N?.requestPermission) ? N.requestPermission.mock.calls : [];
       got = { asked, before: calls.length };
     });
   });
@@ -41,6 +41,7 @@ describe("askNotifications refuses", () => {
   it.each([
     ["a plain http: page", () => served("http://app.example", false)],
     ["http://localhost, a secure context", () => served("http://localhost:8080")],
+    ["an https: page outside a secure context", () => served("https://app.example", false)],
   ])("on %s with insecure, asking nothing", async (_name, serve) => {
     const request = permits("default");
     serve();
@@ -112,6 +113,22 @@ describe("askNotifications from the press", () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it("makes one request per click even when the browser's call throws at once", async () => {
+    const request = permits("default");
+    request.mockImplementation(() => {
+      throw new TypeError("no activation");
+    });
+    let second: Promise<Answer> | undefined;
+    const first = onPress((press) => {
+      const asked = askNotifications(press);
+      second = askNotifications(press);
+      return asked;
+    });
+    await expect(first).resolves.toMatchObject({ answer: "default", before: 1 });
+    await expect(second).resolves.toBe("default");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it("asks nothing under an aborted signal", async () => {
     const request = permits("default");
     await expect(
@@ -124,6 +141,8 @@ describe("askNotifications from the press", () => {
 describe("askNotifications asks nothing outside the press", () => {
   it("for a press kept and used from a timer", async () => {
     const request = permits("default");
+    // The activation still lasts, so the press's ended dispatch is what refuses.
+    activation(true);
     let kept: Event | undefined;
     await pressWith((b) => {
       b.addEventListener("click", (event) => {

@@ -407,6 +407,9 @@ tester.run("ask-on-press", rule("ask-on-press"), {
     'import { askOnNextClick } from "./notifications-next-click";',
     'const require = (m) => m;\nrequire("@cplieger/ui/notifications-next-click");',
     "import(path);",
+    'import { type askOnNextClick } from "@cplieger/ui/notifications-next-click";',
+    'export { type askOnNextClick } from "@cplieger/ui/notifications-next-click";',
+    'import type next = require("@cplieger/ui/notifications-next-click");',
   ],
   invalid: [
     { code: `${NEXT}askOnNextClick();`, errors: one("deferred") },
@@ -433,7 +436,23 @@ tester.run("ask-on-press", rule("ask-on-press"), {
       errors: one("deferred"),
     },
     {
-      code: 'import next = require("@cplieger/ui/notifications-next-click");',
+      code: 'import next = require("@cplieger/ui/notifications-next-click");\nnext.askOnNextClick();',
+      errors: one("deferred"),
+    },
+    {
+      code: 'import { type Answer, askOnNextClick } from "@cplieger/ui/notifications-next-click";',
+      errors: one("deferred"),
+    },
+    {
+      code: 'void import("@cplieger/ui/notifications-next-click" as string);',
+      errors: one("deferred"),
+    },
+    {
+      code: 'void import("@cplieger/ui/notifications-next-click?v=1");',
+      errors: one("deferred"),
+    },
+    {
+      code: 'type require = string;\nrequire("@cplieger/ui/notifications-next-click");',
       errors: one("deferred"),
     },
   ],
@@ -490,4 +509,12 @@ describe("configs.recommended", () => {
       ]);
     },
   );
+
+  it("reads a used TypeScript import-equals binding without failing any rule", () => {
+    const src = [
+      'import next = require("@cplieger/ui/notifications-next-click");',
+      "next.askOnNextClick();",
+    ].join("\n");
+    expect(lint(src, "src/screen.ts")).toEqual(["@cplieger/ui/ask-on-press"]);
+  });
 });

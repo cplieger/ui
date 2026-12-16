@@ -52,6 +52,7 @@ describe("askOnNextClick refuses", () => {
   it.each([
     ["a plain http: page", () => served("http://app.example", false)],
     ["http://localhost, a secure context", () => served("http://localhost:8080")],
+    ["an https: page outside a secure context", () => served("https://app.example", false)],
   ])("on %s with insecure, asking nothing", async (_name, serve) => {
     const request = permits("default");
     serve();
@@ -150,6 +151,15 @@ describe("askOnNextClick", () => {
     expect(sessionStorage.getItem(WANTED)).toBeNull();
   });
 
+  it("answers a permission set meanwhile at the next click, with no toast wanting the grant", async () => {
+    const request = permits("default");
+    const asked = next();
+    permission("granted");
+    await pressWith();
+    expect(request).not.toHaveBeenCalled();
+    await expect(asked).resolves.toBe("granted");
+  });
+
   it("settles every wait one click finds with one request, whatever runs between listeners", async () => {
     const request = permits("default", "hold");
     raisedAway("browser-only");
@@ -192,6 +202,35 @@ describe("askOnNextClick", () => {
     request.answer("granted");
     await expect(Promise.all([pressed, asked])).resolves.toEqual(["granted", "granted"]);
     expect(request).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(SPENT)).toBeNull();
+  });
+
+  it("ends a wait that joined an open prompt at its abort, before the prompt answers", async () => {
+    const request = permits("default", "hold");
+    await pressWith((b) => {
+      b.addEventListener("click", (event) => {
+        void askNotifications(event);
+      });
+    });
+    const one = new AbortController();
+    const asked = next(one.signal);
+    one.abort();
+    await expect(asked).resolves.toBe("default");
+    request.answer("granted");
+  });
+
+  it("keeps the tab's mark when a prompt it joined closes with no answer", async () => {
+    const request = permits("default", "hold");
+    await pressWith((b) => {
+      b.addEventListener("click", (event) => {
+        void askNotifications(event);
+      });
+    });
+    sessionStorage.setItem(WANTED, "1");
+    const asked = next();
+    request.answer("default");
+    await expect(asked).resolves.toBe("default");
+    expect(sessionStorage.getItem(WANTED)).not.toBeNull();
     expect(localStorage.getItem(SPENT)).toBeNull();
   });
 

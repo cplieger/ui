@@ -31,9 +31,9 @@ delivery.addEventListener("click", (event) => {
 });
 ```
 
-Call it on the press that turns this device's browser notifications on, such as the Settings → Notifications switch, or on an offer beside work the person will wait on. Pass the press's own `click` event, and call it first and synchronously in that event's listener, before any `await`: Firefox and Safari show the prompt only while the press's activation lasts. A `<button>` inside a form needs `type="button"`, so the press does not also submit the form.
+Call it on the press that turns this device's browser notifications on, such as the switch under Notifications in Settings, or on an offer beside work the person will wait on. Pass the press's own `click` event, and call it first and synchronously in that event's listener, before any `await`. Firefox and Safari show the prompt only while the press's activation lasts. A `<button>` inside a form needs `type="button"`, so the press does not also submit the form.
 
-`askNotifications(press)` prompts only when `press` is a trusted `click` still being dispatched and the person's activation is live (`navigator.userActivation.isActive`). Anything else answers the permission as it stands, with no prompt: an event a script dispatched, another type of event, a click kept and used later from a timer or after an `await`, or a click whose activation an earlier listener already used up, by opening a popup for example. A call with no event does not compile.
+`askNotifications(press)` prompts only when `press` is a trusted `click` still being dispatched and the person's activation is live (`navigator.userActivation.isActive`). Anything else answers the permission as it stands, with no prompt: an event a script dispatched, another type of event, a click used after its dispatch ended (from a timer or a later task), or a click whose activation an earlier listener already used up, by opening a popup for example. A call after an `await` of a promise that was already settled still runs while the click is being dispatched, so it may still ask, but the call belongs first all the same. One click makes at most one request, whatever its listeners call. A call with no event does not compile.
 
 | Option | Default | What it does |
 | --- | --- | --- |
@@ -45,11 +45,11 @@ Call it on the press that turns this device's browser notifications on, such as 
 
 | Answer | When |
 | --- | --- |
-| `"granted"` | The browser shows this page's notifications. |
+| `"granted"` | The browser lets this page show notifications. |
 | `"denied"` | The person or the browser refused, now or earlier. It is never asked again, so the words say where to allow it: the browser's site settings. |
-| `"default"` | The prompt closed with no answer, or the browser declined to show it. A later press may ask again. |
+| `"default"` | The prompt closed with no answer, the browser declined to show it, or the call asked nothing: no press, or a signal already aborted. A later press may ask again. |
 | `"unsupported"` | The browser has no `Notification` API that can ask, such as Safari on iOS outside an app added to the Home Screen. |
-| `"insecure"` | The page's origin is not `https:`. `http://localhost` and a sandboxed frame answer this too, though a browser treats localhost as secure. |
+| `"insecure"` | The page's origin is not `https:`. `http://localhost` and a sandboxed frame with an opaque origin answer this too, though a browser treats localhost as secure. |
 
 An insecure page answers `"insecure"` before anything else is read, a browser with no API `"unsupported"`, and a page that already holds an answer, granted or denied, gets it back with no prompt. A `requestPermission()` that throws or rejects answers the permission as it stands, and an answer the browser does not document reads as `"denied"`.
 

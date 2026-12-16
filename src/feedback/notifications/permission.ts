@@ -40,18 +40,24 @@ export function active(): boolean {
 }
 
 let open: Promise<Answer> | undefined;
+// The click that made the latest attempt, so another listener of that click
+// joins it even after a synchronous throw settled it.
+let last: { readonly press: Event; readonly answer: Promise<Answer> } | undefined;
 
-/** Whether a request is open, so a call that would ask joins it. */
-export function requesting(): boolean {
-  return open !== undefined;
+/** The request still open, which a call that would ask joins. */
+export function pending(): Promise<Answer> | undefined {
+  return open;
 }
 
-/** Calls `requestPermission()` before it returns, or joins the request
- *  already open, so one click makes at most one request. A throw or a
- *  rejection answers the permission as it stands. */
-export function request(N: Asking): Promise<Answer> {
+/** Calls `requestPermission()` before it returns, at most once per click,
+ *  or joins the request already open. A throw or a rejection answers the
+ *  permission as it stands. */
+export function request(N: Asking, press: Event): Promise<Answer> {
   if (open !== undefined) {
     return open;
+  }
+  if (last?.press === press) {
+    return last.answer;
   }
   let asked: Promise<Answer>;
   try {
@@ -63,8 +69,11 @@ export function request(N: Asking): Promise<Answer> {
     asked = Promise.resolve(read(N.permission));
   }
   open = asked;
+  last = { press, answer: asked };
   void asked.finally(() => {
-    open = undefined;
+    if (open === asked) {
+      open = undefined;
+    }
   });
   return asked;
 }

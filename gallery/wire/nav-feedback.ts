@@ -273,12 +273,17 @@ document.querySelector("[data-toast-busy]")?.addEventListener("click", () => {
   }, 600);
 });
 
+// The demo reaches the browser only while its Browser notifications switch is on.
+const delivered = (): "browser-or-page" | "page" =>
+  document.querySelector<HTMLInputElement>("[data-notify-ask]")?.checked === true
+    ? "browser-or-page"
+    : "page";
 const finished = (title: string, body: string): ToastOptions => ({
   kind: "success",
   title,
   body,
   subject: "check",
-  surface: "browser-or-page",
+  surface: delivered(),
   open: () => announce("Opening the check"),
 });
 document.querySelector("[data-toast-away]")?.addEventListener("click", () => {
