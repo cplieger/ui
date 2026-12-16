@@ -18,7 +18,7 @@ const handle = split?.querySelector<HTMLElement>(".cp-splitter");
 if (split != null && side !== null && handle != null) {
   const MIN = 96;
   const width = (px: number | null): void => {
-    split.toggleAttribute("data-closed", px === 0);
+    delete split.dataset["closed"];
     if (px === null) {
       split.style.removeProperty("--g-split-side");
     } else {
@@ -34,20 +34,20 @@ if (split != null && side !== null && handle != null) {
     orientation: "vertical",
     primary: "before",
     size: () => side.getBoundingClientRect().width,
+    span: () => split.clientWidth - share(),
     limits: () => ({ min: MIN, max: Math.max(MIN, split.clientWidth - share() - MIN) }),
     onMove: width,
     onCommit: width,
+    onRevert: width,
     onReset: () => {
       width(null);
     },
     valueText: (px) => `${String(Math.round(px))} pixels`,
     collapse: {
+      restore: "handle",
       grace: 48,
       onCollapse: (pane) => {
-        if (pane === "secondary") {
-          return false;
-        }
-        width(0);
+        split.dataset["closed"] = pane === "primary" ? "side" : "main";
         return true;
       },
     },

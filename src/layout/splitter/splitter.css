@@ -26,10 +26,12 @@
   cursor: row-resize;
 }
 
+/* A boundary's token, 3:1 or more on every surface in both themes, so the
+ * handle is found before any hover. */
 .cp-splitter::before {
   content: "";
   position: absolute;
-  background: var(--cp-line);
+  background: var(--cp-border-strong);
 }
 
 .cp-splitter[aria-orientation="vertical"]::before {
@@ -47,13 +49,29 @@
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
     .cp-splitter:hover::before {
-      background: var(--cp-border-strong);
+      background: var(--cp-ink-muted);
     }
   }
 }
 
-.cp-splitter[data-cp-dragging]::before {
+/* From the press, not the drag's 8px, so a finger, which has no hover,
+ * sees the handle take it at once. */
+.cp-splitter[data-cp-pressed]::before {
   background: var(--cp-accent);
+}
+
+/* The step panel a click on the handle opens: its buttons in rows that wrap
+ * inside the view's width less the 8px the anchor keeps from each edge. */
+.cp-splitter-panel:popover-open {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cp-space-1);
+  max-inline-size: calc(100vw - 16px);
+}
+
+.cp-splitter-panel > .cp-button {
+  min-inline-size: var(--cp-hit-min);
+  min-block-size: var(--cp-hit-min);
 }
 
 @media (forced-colors: active) {
@@ -62,7 +80,7 @@
     forced-color-adjust: none;
   }
 
-  .cp-splitter[data-cp-dragging]::before {
+  .cp-splitter[data-cp-pressed]::before {
     background: Highlight;
   }
 }

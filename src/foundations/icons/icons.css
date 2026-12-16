@@ -33,6 +33,10 @@
   --cp-icon-image: url("../icons/svg/arrow-down.svg");
 }
 
+:where(.cp) .cp-icon:where([data-cp-icon="arrow-left"]) {
+  --cp-icon-image: url("../icons/svg/arrow-left.svg");
+}
+
 :where(.cp) .cp-icon:where([data-cp-icon="arrow-right"]) {
   --cp-icon-image: url("../icons/svg/arrow-right.svg");
 }
@@ -77,8 +81,16 @@
   --cp-icon-image: url("../icons/svg/chevron-down.svg");
 }
 
+:where(.cp) .cp-icon:where([data-cp-icon="chevron-left"]) {
+  --cp-icon-image: url("../icons/svg/chevron-left.svg");
+}
+
 :where(.cp) .cp-icon:where([data-cp-icon="chevron-right"]) {
   --cp-icon-image: url("../icons/svg/chevron-right.svg");
+}
+
+:where(.cp) .cp-icon:where([data-cp-icon="chevron-up"]) {
+  --cp-icon-image: url("../icons/svg/chevron-up.svg");
 }
 
 :where(.cp) .cp-icon:where([data-cp-icon="circle-alert"]) {
@@ -231,6 +243,10 @@
 
 :where(.cp) .cp-icon:where([data-cp-icon="refresh-cw"]) {
   --cp-icon-image: url("../icons/svg/refresh-cw.svg");
+}
+
+:where(.cp) .cp-icon:where([data-cp-icon="rotate-ccw"]) {
+  --cp-icon-image: url("../icons/svg/rotate-ccw.svg");
 }
 
 :where(.cp) .cp-icon:where([data-cp-icon="save"]) {

@@ -36,11 +36,15 @@ lifecycle<Split>({
       orientation: "vertical",
       primary: "before",
       size: () => s.size,
+      span: () => 100_000,
       limits: () => ({ min: 0, max: 100_000 }),
       onMove: (size) => {
         s.size = size;
       },
       onCommit: hit,
+      onRevert: (size) => {
+        s.size = size;
+      },
       signal,
     });
   },
