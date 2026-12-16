@@ -8,6 +8,7 @@
     "./anchor": "./src/overlays/anchor/anchor.ts",
     "./announce": "./src/feedback/announce/announce.ts",
     "./ask": "./src/overlays/ask/ask.ts",
+    "./attention": "./src/feedback/attention/attention.ts",
     "./batch-report": "./src/feedback/batch-report/batch-report.ts",
     "./chart": "./src/data/chart/chart.ts",
     "./checkbox": "./src/forms/checkbox/checkbox.ts",
@@ -85,7 +86,8 @@
     "./wordmark": "./src/navigation/wordmark/wordmark.ts"
   },
   "imports": {
-    "@cplieger/httpwire": "npm:@cplieger/httpwire@^1.0.0-dev.23"
+    "@cplieger/httpwire": "npm:@cplieger/httpwire@^1.0.0-dev.23",
+    "@cplieger/reactive": "npm:@cplieger/reactive@^3.0.0-dev.6"
   },
   "publish": {
     "include": [

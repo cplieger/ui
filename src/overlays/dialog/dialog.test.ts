@@ -170,10 +170,17 @@ describe("installDialogs", () => {
         `<form method="dialog"><button type="submit" formmethod="get" formaction="/__submit-hit/${id}" formtarget="${target}">Send</button></form>`,
       );
       d.showModal();
+      // The frame loads the answer only after the server counted the request.
+      const sent = new Promise<void>((resolve) => {
+        frame.addEventListener("load", () => {
+          if (frame.contentWindow?.location.pathname === `/__submit-hit/${id}`) {
+            resolve();
+          }
+        });
+      });
       await userEvent.click(d.querySelector("button") as HTMLElement);
-      await expect
-        .poll(async () => (await (await fetch(`/__submit-log/${id}`)).json()) as number)
-        .toBe(1);
+      await sent;
+      expect((await (await fetch(`/__submit-log/${id}`)).json()) as number).toBe(1);
       await settled();
       expect(d.open).toBe(true);
     });

@@ -11,6 +11,7 @@ import { copyInlineStyle } from "../../core/inline-style/inline-style.js";
 import { instances } from "../../core/lifetime/lifetime.js";
 import { roll, rollText } from "../../core/roll/roll.js";
 import { BUSY_DELAY_MS, BUSY_MIN_MS, DONE_HOLD_MS } from "./cycle.js";
+import { setAttr } from "../../core/tree/tree.js";
 
 /** How the button's width follows its words. */
 export type ConfirmWidth = "glide" | "fixed";
@@ -152,7 +153,7 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
   const show = (state: "busy" | "done", text: string): void => {
     button.setAttribute(STATE, state);
     if (state === "busy") {
-      button.setAttribute("aria-busy", "true");
+      setAttr(button, "aria-busy", "true");
     } else {
       button.removeAttribute("aria-busy");
     }

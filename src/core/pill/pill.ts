@@ -8,6 +8,7 @@
  */
 
 import { instances, until } from "../lifetime/lifetime.js";
+import { setAttr } from "../tree/tree.js";
 
 export interface PillOptions {
   /** Removes the pill it made, or puts a served one back as it came, and
@@ -73,7 +74,7 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
   let frame = 0;
   const place = (still: boolean): void => {
     const c = chosen(group, kind);
-    pill.hidden = c === null;
+    setAttr(pill, "hidden", c === null ? "" : null);
     if (c === null) {
       return;
     }

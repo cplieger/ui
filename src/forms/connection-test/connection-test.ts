@@ -7,6 +7,7 @@
  */
 
 import { instances, until } from "../../core/lifetime/lifetime.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { clearError, isControl, showError, writeError } from "../form/field-error.js";
 
 export type ConnectionTestState = "idle" | "busy" | "done" | "failed";
@@ -103,7 +104,7 @@ export function enhanceConnectionTest(
     } else {
       f?.input?.removeAttribute("aria-invalid");
       if (f?.mark !== undefined) {
-        f.mark.hidden = true;
+        setAttr(f.mark, "hidden", "");
       }
     }
     marked = null;
@@ -122,7 +123,7 @@ export function enhanceConnectionTest(
     }
     status.textContent = message;
     if (next === "busy") {
-      button.setAttribute("aria-disabled", "true");
+      setAttr(button, "aria-disabled", "true");
     } else {
       button.removeAttribute("aria-disabled");
     }
@@ -153,7 +154,9 @@ export function enhanceConnectionTest(
             if (f?.input !== undefined && isControl(f.input)) {
               showError(f.input, result.fix ?? result.message, f.mark, "test");
             } else {
-              f?.input?.setAttribute("aria-invalid", "true");
+              if (f?.input !== undefined) {
+                setAttr(f.input, "aria-invalid", "true");
+              }
               if (f?.mark !== undefined) {
                 writeError(f.mark, result.fix ?? result.message);
               }

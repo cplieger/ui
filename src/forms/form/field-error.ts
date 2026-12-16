@@ -6,7 +6,7 @@
  */
 
 import { listIds, toggleId } from "../../core/aria-list/aria-list.js";
-import { byId, ensureId } from "../../core/tree/tree.js";
+import { byId, ensureId, setAttr } from "../../core/tree/tree.js";
 import { isElement, isTag } from "../../core/realm/realm.js";
 
 export type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -70,7 +70,7 @@ export function clearError(field: Control, owner?: Owner): void {
   field.removeAttribute(MARK);
   if (error !== null) {
     toggleId(field, "aria-describedby", error.id, false);
-    error.hidden = true;
+    setAttr(error, "hidden", "");
   }
 }
 
@@ -101,7 +101,7 @@ export function showError(
   }
   writeError(el, message);
   known.set(field, el);
-  field.setAttribute("aria-invalid", "true");
+  setAttr(field, "aria-invalid", "true");
   field.setAttribute(MARK, owner);
   toggleId(field, "aria-describedby", el.id, true);
 }

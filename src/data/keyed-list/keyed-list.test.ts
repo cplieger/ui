@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { server, userEvent } from "vitest/browser";
 
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { installRowActions } from "../list-row/list-row.js";
 import { enhanceKeyedList, type KeyedListKeys, type KeyedListOptions } from "./keyed-list.js";
@@ -371,6 +372,72 @@ describe("enhanceKeyedList", () => {
     expect(blurred).toBe(false);
   });
 
+  it("keeps the focused row in place on a reorder inside a shadow root", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const ul = document.createElement("ul");
+    ul.className = "cp-list";
+    ul.setAttribute("aria-label", "Titles");
+    host.attachShadow({ mode: "open" }).append(ul);
+    const keys = keysOf(10);
+    const list = enhance(ul, { keys, window: false });
+    const focused = list.rowOf("t3") as HTMLElement;
+    const link = focused.querySelector("a") as HTMLAnchorElement;
+    link.focus();
+    let blurred = false;
+    link.addEventListener("blur", () => {
+      blurred = true;
+    });
+    list.update(["t3", ...keys.filter((k) => k !== "t3")]);
+    expect(keysIn(ul).slice(0, 3)).toEqual(["t3", "t0", "t1"]);
+    expect(list.rowOf("t3")).toBe(focused);
+    expect(host.shadowRoot?.activeElement).toBe(link);
+    expect(blurred).toBe(false);
+  });
+
+  it("keeps the focused row in place when an update() inside a shadow root throws on a later round", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const ul = document.createElement("ul");
+    ul.className = "cp-list";
+    ul.setAttribute("aria-label", "Titles");
+    host.attachShadow({ mode: "open" }).append(ul);
+    // A kept row is 30px and a new one 10px: the first round draws the new
+    // rows at the kept ones' estimate, and the next asks for more, which
+    // row() refuses.
+    const row = (key: string): HTMLElement => {
+      if (key.startsWith("n") && ul.querySelector('[data-key^="n"]') !== null) {
+        throw new Error("no row");
+      }
+      const el = titleItem(key);
+      el.style.blockSize = key.startsWith("n") ? "10px" : "30px";
+      el.style.overflow = "hidden";
+      return el;
+    };
+    const keys = keysOf(300);
+    const list = enhance(ul, { keys, row });
+    const focused = list.rowOf("t2") as HTMLElement;
+    const link = focused.querySelector("a") as HTMLAnchorElement;
+    link.focus();
+    const before = keysIn(ul);
+    let moved = false;
+    const watch = new MutationObserver((records) => {
+      moved ||= records.some((r) => [...r.removedNodes].includes(focused));
+    });
+    watch.observe(ul, { childList: true });
+    const fresh = Array.from({ length: 100 }, (_, i) => `n${String(i)}`);
+    // The first round moves t3 to t9 before t2, so putting them back moves
+    // t2 unless the rollback holds it.
+    expect(() => {
+      list.update([...keys.slice(0, 2), ...keys.slice(3, 10), "t2", ...fresh, ...keys.slice(10)]);
+    }).toThrow("no row");
+    moved ||= watch.takeRecords().some((r) => [...r.removedNodes].includes(focused));
+    watch.disconnect();
+    expect(keysIn(ul)).toEqual(before);
+    expect(moved).toBe(false);
+    expect(host.shadowRoot?.activeElement).toBe(link);
+  });
+
   it("moves focus to the row now in a removed row's place, never to the page", () => {
     const ul = virtualList();
     const list = enhance(ul, { keys: keysOf(20) });
@@ -402,6 +469,19 @@ describe("enhanceKeyedList", () => {
     list.rowOf("t4")?.querySelector("a")?.focus();
     list.update(keysOf(20).filter((k) => k !== "t4"));
     expect(document.activeElement).toBe(list.rowOf("t5")?.querySelector("a"));
+  });
+
+  it("writes no tab order, role or aria-* attribute on an update that changes nothing", async () => {
+    const ul = virtualList();
+    const keys: (string | undefined)[] = [...keysOf(3), ...Array<undefined>(997)];
+    const list = enhance(ul, { keys, need: () => undefined });
+    await frames();
+    const writes = await attributeWrites(document.body, async () => {
+      list.update(keys);
+      list.update([...keys], 1000);
+      await frames();
+    });
+    expect(writes).toEqual([]);
   });
 
   it("draws a skeleton where a row is not loaded, asks the app for it, and is busy until it comes", () => {

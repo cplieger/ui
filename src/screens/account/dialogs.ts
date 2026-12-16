@@ -9,7 +9,7 @@ import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { dialogOpening, type Opening } from "../../core/top-modal/top-modal.js";
 import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/dialog.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
-import { h } from "../../core/tree/tree.js";
+import { h, setAttr } from "../../core/tree/tree.js";
 import { accountForm, actionButton, heading } from "./dom.js";
 import { cycle, slot, type Slot } from "./screen.js";
 import { isHTML } from "../../core/realm/realm.js";
@@ -140,7 +140,7 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
         return undefined;
       }
       running += 1;
-      cancel.setAttribute("aria-disabled", "true");
+      setAttr(cancel, "aria-disabled", "true");
       try {
         return await cycle(confirm, work, ok);
       } finally {

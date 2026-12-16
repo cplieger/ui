@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cdp, server, userEvent } from "vitest/browser";
 
+import { sameValueWrites } from "../../core/test-helpers/writes.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { spoken } from "../../feedback/test-helpers/spoken.js";
 import { forgetMeasures } from "../scale/measure.js";
@@ -698,6 +699,22 @@ describe("a selection at the plot's ends", () => {
       expect(box.y - stroke).toBeGreaterThanOrEqual(clip.y - 1e-3);
       expect(box.y + box.height + stroke).toBeLessThanOrEqual(clip.y + clip.height + 1e-3);
     }
+  });
+});
+
+describe("a selection move writes only what changed", () => {
+  it("rewrites no mark's mask to the value it held on an arrow", async () => {
+    const b = build(bars);
+    b.plot.focus();
+    const writes = await sameValueWrites(
+      b.plot,
+      () => {
+        key(b.plot, "ArrowRight");
+        key(b.plot, "ArrowLeft");
+      },
+      ["mask"],
+    );
+    expect(writes).toEqual([]);
   });
 });
 

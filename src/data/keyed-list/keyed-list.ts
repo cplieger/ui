@@ -6,6 +6,8 @@
  * @module
  */
 
+import { focusedChild, steady } from "@cplieger/reactive/dom";
+
 import { count, number } from "../../core/format/format.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
@@ -134,30 +136,6 @@ function past(sums: Float64Array, y: number): number {
   return lo;
 }
 
-/** The rows a reconcile can leave where they are: a longest increasing
- *  subsequence of `seq` through the members of `must` that rise in it. */
-function steady(seq: readonly number[], must: ReadonlySet<number>): Set<number> {
-  const out = new Set<number>();
-  let low = -1;
-  let run: number[] = [];
-  for (const v of seq) {
-    if (must.has(v) && v > low) {
-      for (const r of rising(run.filter((x) => x > low && x < v))) {
-        out.add(r);
-      }
-      out.add(v);
-      low = v;
-      run = [];
-    } else {
-      run.push(v);
-    }
-  }
-  for (const r of rising(run.filter((x) => x > low))) {
-    out.add(r);
-  }
-  return out;
-}
-
 /** The followers of a leaving row past the last drawn one: the tail
  *  spacer, the foot or the list's end. */
 const FOOT = Symbol("foot");
@@ -167,31 +145,6 @@ interface Leaver {
   readonly key: string;
   readonly next: string | typeof FOOT | undefined;
   readonly prev: string | undefined;
-}
-
-/** A longest strictly increasing subsequence of `seq`. */
-function rising(seq: readonly number[]): number[] {
-  const tails: number[] = [];
-  const from: number[] = Array.from({ length: seq.length }, () => -1);
-  seq.forEach((v, i) => {
-    let lo = 0;
-    let hi = tails.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if ((seq[tails[mid] ?? 0] ?? 0) < v) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    from[i] = lo > 0 ? (tails[lo - 1] ?? -1) : -1;
-    tails[lo] = i;
-  });
-  const out: number[] = [];
-  for (let i = tails.at(-1) ?? -1; i !== -1; i = from[i] ?? -1) {
-    out.push(seq[i] ?? 0);
-  }
-  return out.reverse();
 }
 
 /** Puts `nodes` back as `container`'s children, in order, moving the fewest
@@ -578,14 +531,8 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
 
   /** The container's child that holds focus, if any. */
   const focused = (): Element | undefined => {
-    let el: Element | null = container.ownerDocument.activeElement;
-    if (el === null || el === container || !container.contains(el)) {
-      return undefined;
-    }
-    while (el !== null && el.parentElement !== container) {
-      el = el.parentElement;
-    }
-    return el ?? undefined;
+    const n = focusedChild(container);
+    return isElement(n) ? n : undefined;
   };
 
   /**
@@ -1208,11 +1155,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       // A skeleton the change fit anew is put back with its new cells.
       fits = new WeakMap();
       stale = true;
-      let hold: Node | null = container.ownerDocument.activeElement;
-      while (hold !== null && hold.parentNode !== container) {
-        hold = hold.parentNode;
-      }
-      putBack(container, nodes, hold ?? undefined);
+      putBack(container, nodes, focusedChild(container));
       for (const [el, names] of writes) {
         for (const [name, value] of names) {
           if (value === null) {

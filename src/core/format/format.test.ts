@@ -335,6 +335,13 @@ describe("relative", () => {
     ]);
   });
 
+  it("counts the age in whole seconds, a half second rounding toward the future", () => {
+    const midnight = local(0, 0);
+    const age = 23 * HOUR + 29 * MIN + 59_500;
+    expect(long(midnight + age, midnight)).toBe(`in 24${NB}hours`);
+    expect(long(midnight, midnight + age)).toBe(`23${NB}hours ago`);
+  });
+
   it("moves to the larger unit before the smaller one's count would reach it", () => {
     const at = (s: number): string => long(NOON - s * 1000);
     expect([at(3569), at(3571), at(84_599)]).toEqual([

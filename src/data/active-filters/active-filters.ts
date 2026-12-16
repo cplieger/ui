@@ -9,6 +9,7 @@
 
 import { announce } from "../../feedback/announce/announce.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { chipsOf, dressRemove, removeChip, removesChip } from "../../forms/tokens/chip.js";
 import { isElement } from "../../core/realm/realm.js";
 
@@ -72,7 +73,7 @@ export function enhanceActiveFilters(
       dressRemove(chip, removeWords(chip.textContent.trim()));
     }
     if (clearButton !== null) {
-      clearButton.hidden = chips().length === 0;
+      setAttr(clearButton, "hidden", chips().length === 0 ? "" : null);
     }
   };
 

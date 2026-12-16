@@ -7,6 +7,7 @@
 
 import { instances, until } from "../lifetime/lifetime.js";
 import { isElement, isHTML } from "../realm/realm.js";
+import { setAttr } from "../tree/tree.js";
 
 export interface RovingFocusOptions {
   /** The items, matched inside the group at each key. Default: its
@@ -92,7 +93,7 @@ export function enhanceRovingFocus(
     const list = items();
     const keep = current ?? list.find((i) => i.tabIndex === 0) ?? list[0];
     for (const i of group.querySelectorAll<HTMLElement>(selector)) {
-      i.tabIndex = i === keep ? 0 : -1;
+      setAttr(i, "tabindex", i === keep ? "0" : "-1");
     }
   };
   settle();

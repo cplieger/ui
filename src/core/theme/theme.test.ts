@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { cdp, server } from "vitest/browser";
 
+import { attributeWrites } from "../test-helpers/writes.js";
 import { applyTheme, createTheme, themeInitSnippet } from "./theme.js";
 import type { ThemeStorage } from "./theme.js";
 
@@ -686,6 +687,23 @@ describe("the theme-color metas", () => {
       [painted[0], LIGHT],
       [painted[1], DARK],
     ]);
+  });
+
+  it("rewrites no colour or theme attribute when the choice it holds is set again", async () => {
+    shell();
+    localStorage.setItem(KEY, "dark");
+    const theme = createTheme({ storage: memoryStorage() });
+    theme.set("dark");
+    const writes = await attributeWrites(
+      document.documentElement,
+      () => {
+        theme.set("dark");
+        applyTheme();
+      },
+      ["content", "data-theme"],
+    );
+    theme.dispose();
+    expect(writes).toEqual([]);
   });
 
   it("never loses a colour across dark, light, system and dark", () => {

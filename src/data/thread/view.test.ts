@@ -135,7 +135,6 @@ const refs = (list: Element) =>
 const foot = (list: Element) =>
   list.querySelector<HTMLButtonElement>(":scope > li.cp-list-foot > button");
 const polite = () => document.querySelector('[aria-live="polite"]')?.textContent;
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("rootView", () => {
   it.each(["post", "poll", "task"] as const)(
@@ -240,8 +239,11 @@ describe("rootView", () => {
       words: { newComments: (n) => `${String(n)} nouveaux` },
     });
     box.append(el);
+    const scrolled = new Promise((r) => {
+      box.addEventListener("scroll", r, { once: true });
+    });
     box.scrollTop = box.scrollHeight;
-    await wait(50);
+    await scrolled;
     const fresh = message({ ...wire, ref: { id: 2 } });
     v.held.change(() => {
       v.list.prepend(fresh);

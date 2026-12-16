@@ -40,3 +40,18 @@ export function whileBusy<T>(
     turned.observe(control, { attributeFilter: ["data-cp-state"] });
   });
 }
+
+/** Resolves once `control`'s data-cp-state is `state`, at once when it is already. */
+export function inState(control: Element, state: string): Promise<void> {
+  return new Promise((resolve) => {
+    const reached = (): void => {
+      if (control.getAttribute("data-cp-state") === state) {
+        seen.disconnect();
+        resolve();
+      }
+    };
+    const seen = new MutationObserver(reached);
+    seen.observe(control, { attributeFilter: ["data-cp-state"] });
+    reached();
+  });
+}

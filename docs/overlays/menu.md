@@ -74,6 +74,31 @@ A menu's items and the options of a [combobox](../forms/combobox.md), a [select 
 
 ## Context menu
 
-`enhanceContextMenu(zone, menu, { onOpen, onSelect, hold, signal })` opens a `popover="manual"` menu at the pointer on a right click inside `zone`, or on a finger held still for `hold` ms (500 by default). `onOpen` gets the element pressed, so the menu can be filled for that row, and `onSelect` gets it as its opener. The menu draws the pressed row's hidden primary first, as above. A press outside or Escape closes it. The hold selects no text and opens no browser menu, and the lift that ends it clicks nothing. The call marks `zone` with `data-cp-context`, so at the coarse tier the stylesheet turns off text selection and iOS's link callout there, the root included. At the fine tier it still selects. Aborting `signal` removes the mark.
+`enhanceContextMenu(zone, menu, { touch, onOpen, onSelect, hold, decline, signal })` opens a `popover="manual"` menu inside `zone`. It opens at the pointer on a right click, a pen's barrel button or a Control-click, at the pressed element's box on the menu key, and on a touch as `touch` says. Under `"hold"`, a pen's long press opens it too. `onOpen` gets the element pressed, so the menu can be filled for that row, and `onSelect` gets it as its opener. The menu draws the pressed row's hidden primary first, as above. A press outside or Escape closes it.
+
+```ts
+import { enhanceContextMenu } from "@cplieger/ui/menu";
+
+enhanceContextMenu(list, menu, { touch: "hold", onSelect: (item, row) => run(item, row), signal: page.signal });
+enhanceContextMenu(output, menu, { touch: "release", decline: (press) => claimed(press.pointerId), signal: page.signal });
+```
+
+`touch` is required, `"hold"` or `"release"`. A call without it, or with another value, throws a `TypeError` and binds nothing, so a zone of selectable text never falls through to the row gesture.
+
+- `"hold"` is for a list of rows. A finger held still for `hold` ms (500 by default) opens the menu while it is down, or the browser's touch `contextmenu` does if it comes first, as Android's does at 400 ms. A pen held still opens it where the browser sends a long press for it, as Chromium does. The hold selects no text and opens no browser menu. The call marks `zone` with `data-cp-context`, so at the coarse tier the stylesheet turns off text selection and iOS's callout there, the root included. A link keeps its callout and an editable field its selection. The stylesheet does not reach into a shadow tree, so a shadow tree in a `"hold"` zone restores them in its own stylesheet. It sets `-webkit-touch-callout: default` on its links and fields, and `-webkit-user-select: text` and `user-select: text` on its fields. At the fine tier it still selects. Aborting `signal` removes the mark.
+- `"release"` is for a zone whose long press already means something: selecting a word, a link's preview, or lifting an item to drag it. There is no timer and no mark, and nothing cancels a selection. A long press's `contextmenu`, a finger's before the lift or a pen's, stays the browser's. The menu opens where the finger lifts, once all of these hold:
+  - The press lasted strictly longer than `hold` ms.
+  - It stayed still.
+  - It was the only press in the zone and the only finger.
+  - The browser's own menu, a scroll or a drag did not cancel it.
+  - It left the document's selection where it was, inside an open shadow root too.
+  - `decline` let it.
+
+In both modes:
+
+- A press that starts on a link (`:any-link`) or in an editable field (`:read-write`) is the browser's, inside an open shadow root too, so no menu opens. The browser's link or text menu shows for it. In a `"hold"` zone on iPhone and iPad, a shadow tree's link or field shows that menu only once the tree's own stylesheet restores it, as `"hold"` says.
+- `decline(press)` is asked as the menu is about to open, at the `contextmenu`, the hold or the lift. A true answer leaves the press to the browser, so no menu opens and nothing is cancelled. `press` is a `ContextPress`. Its `target` is the element pressed, inside an open shadow root too. For a keyboard, `target` is the focused element. Its `x` and `y` are where the menu would open. Its `pointerType` is `"mouse"`, `"pen"`, `"touch"`, or `""` for a keyboard or assistive technology. Its `pointerId` is the pointer's id, or -1 for a keyboard.
+- One press opens the menu once, whichever event comes first. A later `contextmenu` for the same press, as Windows sends at the lift, opens nothing. The click that ends a press that opened the menu clicks nothing, whatever the pointer.
+- Still means at most `PRESS_SLOP_PX`, 10 CSS pixels, from where the press started on each axis, as `isStill(dx, dy)` answers. A host that tells a tap from a press in the same zone imports `isStill` and passes its longest tap as `hold`, so the two agree at both edges.
 
 One `popover="manual"` menu can take both calls, so a row's ⋯ button and a right click on the row open the same menu. The menu keeps one set of item listeners, so a key moves once and a check toggles once, and the call that opened it last closes it and gets `onSelect`.

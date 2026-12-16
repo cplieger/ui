@@ -8,6 +8,7 @@
 
 import { until } from "../../core/lifetime/lifetime.js";
 import { isElement } from "../../core/realm/realm.js";
+import { setAttr } from "../../core/tree/tree.js";
 
 export interface ChoiceFieldOptions {
   /** Removes the listeners, and the state written on the fields. */
@@ -36,8 +37,8 @@ export function enhanceChoiceFields(
   const sync = (): void => {
     for (const f of fields()) {
       const live = radioOf(f)?.checked === true;
-      f.setAttribute("aria-disabled", String(!live));
-      f.tabIndex = live ? 0 : -1;
+      setAttr(f, "aria-disabled", String(!live));
+      setAttr(f, "tabindex", live ? "0" : "-1");
     }
   };
   if (signal?.aborted === true) {

@@ -115,6 +115,7 @@ type Down =
   | { readonly t: "armed"; readonly hold: number }
   | { readonly t: "reserved"; readonly hold: number; readonly id: number }
   | { readonly t: "held"; readonly hold: number; readonly id: number }
+  | { readonly t: "sync"; readonly sync: number }
   | { readonly t: "fail"; readonly id: number; readonly error: string };
 
 interface Session {
@@ -191,6 +192,10 @@ function record(s: Session, message: Down): void {
     s.activity[tab] = now;
   }
   switch (message.t) {
+    case "sync": {
+      s.port.postMessage({ t: "synced", sync: message.sync });
+      return;
+    }
     case "req": {
       const url = new URL(message.url);
       const rec: Entry = {
@@ -314,7 +319,8 @@ async function poll(
  *  on its cookie jar, and closes the tabs a previous call opened. The test
  *  server must answer `Service-Worker-Allowed: /`, since the recording
  *  service worker is registered on the whole origin. Rejects, closing the
- *  tabs, when a tab's page answers an error status or fails to arrive. */
+ *  tabs, when a tab's page answers an error status or is not answered
+ *  within 5 s; an answered page is awaited until it has loaded. */
 export async function openTabs(
   count: number,
   url: string,
@@ -468,9 +474,10 @@ async function openTab(s: Session, index: number): Promise<Tab> {
   return tab;
 }
 
-/** Why tab `index`'s page did not arrive, or undefined once it has loaded.
- *  A window shows an error page for an error status too, so the recorded
- *  navigation tells whether the page arrived. */
+/** Why tab `index`'s page did not arrive, or undefined once it has loaded:
+ *  no answer within 5 s, or an error status. A window shows an error page
+ *  for an error status too, so the recorded navigation tells whether the
+ *  page arrived. */
 async function arrival(s: Session, index: number, win: Window): Promise<string | undefined> {
   const start = performance.now();
   for (;;) {
@@ -483,13 +490,28 @@ async function arrival(s: Session, index: number, win: Window): Promise<string |
     if (status >= 400) {
       return String(status);
     }
-    if (status >= 200 && loaded(win)) {
-      return undefined;
-    }
-    if (performance.now() - start >= 5000) {
+    if (status >= 200) {
+      // Once answered, the page's load waits on its scripts, which a slow
+      // host can stretch past any fixed bound, so this waits for the load
+      // with no bound of its own.
+      if (loaded(win)) {
+        return undefined;
+      }
+    } else if (performance.now() - start >= 5000) {
       return "no page arrived within 5 s";
     }
     await sleep(25);
+  }
+}
+
+/** Whether open tab `index`'s page called recordFeed. */
+function recording(s: Session, index: number): boolean {
+  try {
+    return Array.isArray(
+      (s.windows[index] as unknown as Record<string, unknown> | null)?.[RECORDS],
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -559,26 +581,31 @@ function sessionOf(tab: Tab): Session {
   return s;
 }
 
-/** Resolves once none of `tabs` has a request in flight and none of them
- *  has sent, received or been delivered anything for `quietMs` (200).
- *  Rejects after `timeoutMs` (10000), naming each tab's in-flight requests
- *  and its last three frames. */
+/** Resolves once none of `tabs` has a request in flight, each whose page
+ *  calls recordFeed has recorded a frame, and none of them has sent,
+ *  received or been delivered anything for `quietMs` (200). Rejects after
+ *  `timeoutMs` (10000), naming each tab's in-flight requests and its last
+ *  three frames. */
 export async function settle(tabs: readonly Tab[], options: SettleOptions = {}): Promise<void> {
   const quietMs = options.quietMs ?? 200;
   const timeoutMs = options.timeoutMs ?? 10000;
-  const sessions = tabs.map(sessionOf);
+  const owned = tabs.map((tab) => ({ tab, s: sessionOf(tab) }));
   const start = performance.now();
   for (;;) {
     const now = performance.now();
-    const inFlight = tabs.some((tab) =>
-      tab.requests().some((each) => each.inFlight && !each.stream),
+    // A feed opens its stream on its own once its page has loaded, which can
+    // be after a quiet spell, so a recording tab is busy until its first frame.
+    const busy = owned.some(
+      ({ tab, s }) =>
+        tab.requests().some((each) => each.inFlight && !each.stream) ||
+        (recording(s, tab.index) && tab.frames().length === 0),
     );
     const quietFrom = Math.max(
       start,
-      ...tabs.map((tab, i) => sessions[i]?.activity[tab.index] ?? start),
+      ...owned.map(({ tab, s }) => s.activity[tab.index] ?? start),
       ...tabs.map((tab) => (tab.frames().at(-1)?.at ?? 0) - performance.timeOrigin),
     );
-    if (!inFlight && now - quietFrom >= quietMs) {
+    if (!busy && now - quietFrom >= quietMs) {
       return;
     }
     if (now - start >= timeoutMs) {
@@ -697,9 +724,9 @@ async function control(base: URL, path: string, method: "GET" | "POST"): Promise
  *  each open tab's next stream, a shared one counted once, must carry as
  *  Last-Event-ID the last cursor that tab's feed delivered, and a listening
  *  frame must reach each of `tabs`; then it waits for the tabs to settle.
- *  Rejects before holding when a tab recorded no frame or the server has no
- *  open stream, and after when the server dropped no stream or withheld no
- *  event. */
+ *  It first waits up to 10 s for a logged stream and each recordFeed tab's
+ *  first frame, rejecting without them; after the hold it rejects when the
+ *  server dropped no stream or withheld no event, or a cursor differs. */
 export async function missFrame(
   tabs: readonly Tab[],
   during: () => void | Promise<void>,
@@ -713,11 +740,24 @@ export async function missFrame(
     throw new Error("missFrame: openTabs was given no control URL");
   }
   const base = new URL(s.options.control, location.href);
+  for (const tab of tabs) {
+    sessionOf(tab);
+  }
+  // A feed opens its stream on its own after its page loads, so missFrame
+  // may run before it; a page that records frames has one once its stream is open.
+  const waiting = performance.now();
+  while (
+    performance.now() - waiting < 10000 &&
+    ((await log(base)).length === 0 ||
+      tabs.some((tab) => recording(s, tab.index) && tab.frames().length === 0))
+  ) {
+    check(s);
+    await sleep(50);
+  }
   if ((await log(base)).every((each) => each.closed !== null)) {
     throw new Error("missFrame: the server has no open stream to hold");
   }
   for (const tab of tabs) {
-    sessionOf(tab);
     if (tab.frames().length === 0) {
       throw new Error(
         `missFrame: tab ${String(tab.index)} recorded no frame; its page must call recordFeed`,
@@ -777,7 +817,10 @@ export async function missFrame(
     if (resumed && deaf.length === 0) {
       break;
     }
-    if (performance.now() - start >= 10000) {
+    // Each tab's first stream since the drop is the one judged, so once every
+    // one has arrived a wrong cursor stays wrong.
+    const judged = replacements.every((each) => each !== undefined) && !resumed;
+    if (judged || performance.now() - start >= 10000) {
       throw new Error(
         resumed
           ? `missFrame: no listening frame reached ${deaf.map((tab) => `tab ${String(tab.index)}`).join(", ")} within 10 s`

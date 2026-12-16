@@ -11,6 +11,7 @@
     "./anchor": "./src/overlays/anchor/anchor.ts",
     "./announce": "./src/feedback/announce/announce.ts",
     "./ask": "./src/overlays/ask/ask.ts",
+    "./attention": "./src/feedback/attention/attention.ts",
     "./batch-report": "./src/feedback/batch-report/batch-report.ts",
     "./chart": "./src/data/chart/chart.ts",
     "./checkbox": "./src/forms/checkbox/checkbox.ts",
@@ -100,7 +101,6 @@
     "typecheck:tests": "tsc -p tsconfig.test.json",
     "icons:sync": "node scripts/sync-icons.mjs",
     "frames:sync": "vitest --run --project node src/data/frame/frame.node.test.ts",
-    "cases:sync": "vitest --run --project node src/data/keyed-list/reconcile-cases.node.test.ts",
     "system:sync": "vitest --run --project node src/system/system-css.node.test.ts src/foundations/colour/shell-colours.bin.node.test.ts",
     "testing:sync": "vitest --run --project node src/testing/lists.node.test.ts",
     "system:screens": "vitest --run --project node src/system/system-screens.node.test.ts",
@@ -116,7 +116,7 @@
   "devDependencies": {
     "@cplieger/access": "1.0.0-dev.31",
     "@cplieger/httpwire": "1.0.0-dev.23",
-    "@cplieger/reactive": "3.0.0-dev.7",
+    "@cplieger/reactive": "3.0.0-dev.11",
     "@cplieger/sse": "3.0.0-dev.6",
     "@eslint/js": "10.0.1",
     "@fontsource-variable/atkinson-hyperlegible-mono": "5.3.1",
@@ -135,7 +135,7 @@
     "fast-check": "4.11.0",
     "html-validate": "11.28.0",
     "knip": "6.55.0",
-    "lucide-static": "1.90.0",
+    "lucide-static": "1.91.0",
     "playwright": "1.66.0",
     "postcss": "8.5.35",
     "postcss-selector-parser": "7.2.1",
@@ -149,10 +149,14 @@
   },
   "peerDependencies": {
     "@cplieger/httpwire": "^1.0.0-dev.23",
+    "@cplieger/reactive": "^3.0.0-dev.6",
     "eslint": ">=9"
   },
   "peerDependenciesMeta": {
     "@cplieger/httpwire": {
+      "optional": true
+    },
+    "@cplieger/reactive": {
       "optional": true
     },
     "eslint": {
@@ -182,7 +186,6 @@
     "!src/**/test-helpers/**",
     "!src/**/testdata/**",
     "!src/data/frame/contract/**/*.json",
-    "!src/data/keyed-list/reconcile-cases.json",
     "!src/foundations/colour/shell-colours*.ts"
   ],
   "description": "A design language and the components built on it, for browser apps that draw their interface with plain HTML and DOM code",

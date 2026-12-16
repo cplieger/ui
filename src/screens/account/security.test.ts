@@ -1,10 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { attributeWrites } from "../../core/test-helpers/writes.js";
+
 import type { AccountView, Result } from "./client.js";
-import { clockAt } from "./dom.js";
 import { _resetForTest } from "./passkey-page.js";
 import { mountAccessSettings } from "./settings.js";
+import { whileBusy } from "./test-helpers/busy.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
 import { Fake, PHONE, meWith, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
@@ -12,8 +14,10 @@ import {
   actions,
   answerQuestion,
   button,
+  clockFrom,
   dialogOf,
   endScreen,
+  englishAt,
   errorOf,
   field,
   mount,
@@ -29,7 +33,13 @@ import {
 
 useScreen();
 
-const SIGNED_IN = `Signed in as mika with a passkey at ${clockAt("2026-11-14T09:00:00Z")}.`;
+// The session's sign-in, at 09:00, and its step-up, at 09:40, are today's.
+beforeEach(() => {
+  clockFrom("2026-11-14T09:45:00Z");
+});
+
+const TODAY = { timeStyle: "short" } as const;
+const SIGNED_IN = `Signed in as mika with a passkey at ${englishAt("2026-11-14T09:00:00Z", TODAY)}.`;
 
 describe("mountSecurity: the screen", () => {
   it("says the sign-in time is unknown when the provider stated none", async () => {
@@ -46,7 +56,7 @@ describe("mountSecurity: the screen", () => {
     const { region } = mount(new Fake().answer("me", ok(meWith({}, { session: later }))));
     await ready(region);
     expect(region.querySelector("[data-part='session']")?.textContent).toBe(
-      `${SIGNED_IN} Last confirmed at ${clockAt("2026-11-14T09:40:00Z")}.`,
+      `${SIGNED_IN} Last confirmed at ${englishAt("2026-11-14T09:40:00Z", TODAY)}.`,
     );
   });
 
@@ -278,6 +288,21 @@ describe("mountSecurity: the profile", () => {
     for (const form of formsOf(region)) {
       expect(await submitsNatively(form)).toBe(false);
     }
+  });
+
+  it("rewrites no field default when a save and the read after it store the name it held", async () => {
+    const fake = storing("Mika", "Mika");
+    const { region } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    const reads = fake.named("me").length;
+    const writes = await attributeWrites(input, async () => {
+      await userEvent.click(button(region, "Save profile"));
+      await vi.waitFor(() => {
+        expect(fake.named("me").length).toBeGreaterThan(reads);
+      });
+    }, ["value"]);
+    expect([writes, input.value]).toEqual([[], "Mika"]);
   });
 
   it("saves the display name as typed through the runner, then shows the one stored", async () => {
@@ -558,17 +583,21 @@ describe("mountSecurity: the profile", () => {
     const input = field(region, "display_name");
     await userEvent.fill(input, " Mika ");
     const save = button(region, "Save profile");
-    await userEvent.click(save);
+    let reads = 0;
+    let signals = 0;
     // Released once the busy state shows, so its minimum hold still waits.
-    await vi.waitFor(() => {
-      expect(save.getAttribute("data-cp-state")).toBe("busy");
-    });
-    const reads = fake.named("me").length;
-    const signals = fake.named("sendSignals").length;
-    release();
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(save.getAttribute("data-cp-state")).toBe("busy");
-    endScreen();
+    const during = whileBusy(
+      save,
+      () => {
+        reads = fake.named("me").length;
+        signals = fake.named("sendSignals").length;
+        release();
+      },
+      () => null,
+      endScreen,
+    );
+    await userEvent.click(save);
+    expect(await during).toEqual({ state: "busy", seen: null });
     await atRest(region);
     expect([input.value, input.defaultValue]).toEqual([" Mika ", ""]);
     expect(fake.named("me")).toHaveLength(reads);

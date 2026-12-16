@@ -6,6 +6,7 @@
  */
 
 import { localeOf } from "../../core/locale/locale.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { writer } from "../scale/format.js";
 import { reduce } from "../scale/reduce.js";
 
@@ -91,10 +92,10 @@ export function renderSparkline(
   const plot = document.createElement("span");
   plot.dataset["part"] = "plot";
   plot.append(svg);
-  host.setAttribute("role", "img");
+  setAttr(host, "role", "img");
 
   if (known.length === 0) {
-    host.setAttribute("aria-label", (words.empty ?? emptyWords)(range));
+    setAttr(host, "aria-label", (words.empty ?? emptyWords)(range));
     host.replaceChildren(plot);
     return;
   }
@@ -132,7 +133,7 @@ export function renderSparkline(
     low: format(low),
     high: format(high),
   };
-  host.setAttribute("aria-label", (words.summary ?? summaryWords)(parts));
+  setAttr(host, "aria-label", (words.summary ?? summaryWords)(parts));
   if (showLast) {
     const text = document.createElement("data");
     text.dataset["part"] = "last";

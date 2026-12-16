@@ -9,7 +9,7 @@
 import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { coveredStart, pageScroller, scrollersOf } from "../../core/scroller/scroller.js";
 import { holdsFocus, refocus } from "../../forms/form/refocus.js";
-import { uid } from "../../core/tree/tree.js";
+import { setAttr, uid } from "../../core/tree/tree.js";
 import { isElement, isShadowRoot } from "../../core/realm/realm.js";
 
 export interface SettingsWords {
@@ -415,7 +415,7 @@ export function enhanceSettings(form: HTMLFormElement, options: SettingsOptions 
     const holding = bar.contains(held) && holdsFocus(held);
     // While Save changes plays its busy and done words the bar stays; it
     // recounts once the button is back at rest.
-    bar.hidden = n === 0 && !playing();
+    setAttr(bar, "hidden", n === 0 && !playing() ? "" : null);
     if (holding) {
       refocus(form, held, waited);
     }
@@ -453,7 +453,7 @@ export function enhanceSettings(form: HTMLFormElement, options: SettingsOptions 
     }
     for (const other of targets.keys()) {
       if (other === link) {
-        other.setAttribute("aria-current", "location");
+        setAttr(other, "aria-current", "location");
       } else if (other.getAttribute("aria-current") === "location") {
         other.removeAttribute("aria-current");
       }

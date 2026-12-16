@@ -14,6 +14,7 @@ import { date } from "../../core/format/format.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { instances, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { safely } from "../../core/safely/safely.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { glyph, toneGlyph } from "../../foundations/icons/glyph.js";
 import { announce, type Politeness } from "../announce/announce.js";
 
@@ -331,7 +332,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     link?.remove();
     state.remove();
     toggleId(button, "aria-describedby", state.id, false);
-    button.inert = inert;
+    button.toggleAttribute("inert", inert);
   });
 
   // Focus follows only when it was in the cell, or on the page under a
@@ -352,7 +353,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     const was = button.ownerDocument.activeElement;
     for (const c of controls) {
       toggleId(c, "aria-describedby", state.id, described && c === to, true);
-      c.inert = c !== to;
+      c.toggleAttribute("inert", c !== to);
     }
     if (own) {
       to.focus();
@@ -414,7 +415,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
       }
     }
     if (offer === undefined) {
-      state.tabIndex = -1;
+      setAttr(state, "tabindex", "-1");
     } else {
       state.removeAttribute("tabindex");
     }

@@ -47,8 +47,9 @@ export interface SplitterOptions {
 }
 
 export interface Splitter {
-  /** Re-reads size() and limits() and rewrites the aria values, for a host
-   *  whose limits move with the window or whose size another control set. */
+  /** Re-reads size() and limits() and writes the aria values that changed,
+   *  for a host whose limits move with the window or whose size another
+   *  control set. */
   refresh(): void;
 }
 
@@ -147,15 +148,24 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   // The size from before a close this element made, for Enter to restore.
   let restore: number | null = null;
 
+  // A same-value write still queues a mutation record, and in Blink a tabindex
+  // one on the focused element forces any pending style update
+  // (`Element::AttributeChanged`,
+  // https://source.chromium.org/chromium/chromium/src/+/main:third_party/blink/renderer/core/dom/element.cc).
+  const put = (name: string, value: string): void => {
+    if (handle.getAttribute(name) !== value) {
+      handle.setAttribute(name, value);
+    }
+  };
   // A closable pane's range reaches 0, and a size past a limit widens it, so
   // aria-valuenow never falls outside the range a screen reader announces.
   const write = (n: number, lim: Limits): void => {
     const floor = collapse === undefined ? lim.min : Math.min(lim.min, 0);
-    handle.setAttribute("aria-valuenow", String(Math.round(n)));
-    handle.setAttribute("aria-valuemin", String(Math.round(Math.min(floor, n))));
-    handle.setAttribute("aria-valuemax", String(Math.round(Math.max(lim.max, n))));
+    put("aria-valuenow", String(Math.round(n)));
+    put("aria-valuemin", String(Math.round(Math.min(floor, n))));
+    put("aria-valuemax", String(Math.round(Math.max(lim.max, n))));
     if (valueText !== undefined) {
-      handle.setAttribute("aria-valuetext", valueText(n));
+      put("aria-valuetext", valueText(n));
     }
   };
   const show = (n: number, lim: Limits): void => {
@@ -179,9 +189,9 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     }
   };
 
-  handle.setAttribute("role", "separator");
-  handle.setAttribute("aria-orientation", orientation);
-  handle.setAttribute("tabindex", "0");
+  put("role", "separator");
+  put("aria-orientation", orientation);
+  put("tabindex", "0");
   write(size(), limits());
 
   const place = (d: Drag): number => {
@@ -200,7 +210,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     if (d.zone === null) {
       handle.removeAttribute(COLLAPSING);
     } else {
-      handle.setAttribute(COLLAPSING, d.zone);
+      put(COLLAPSING, d.zone);
     }
     if (n !== d.shown) {
       d.shown = n;
@@ -244,7 +254,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
         return;
       }
       d.moving = true;
-      handle.setAttribute(DRAGGING, "");
+      put(DRAGGING, "");
     }
     d.raw = d.start + grows * travel;
     if (d.frame === 0) {
@@ -406,7 +416,7 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       if (value === null) {
         handle.removeAttribute(name);
       } else {
-        handle.setAttribute(name, value);
+        put(name, value);
       }
     }
   });

@@ -8,6 +8,7 @@
 
 import { endGlides, flipRows } from "../../core/flip-rows/flip-rows.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { setAttr } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { scrollerOf, seenOf } from "../../core/scroller/scroller.js";
 import { isElement, isHTML, isTag } from "../../core/realm/realm.js";
@@ -173,7 +174,7 @@ export function enhanceReorder(
         }
         const end = b.getAttribute("data-move") === "up" ? i === 0 : i === all.length - 1;
         if (held || (b.hasAttribute("data-move") && end)) {
-          b.setAttribute("aria-disabled", "true");
+          setAttr(b, "aria-disabled", "true");
         } else {
           b.removeAttribute("aria-disabled");
         }

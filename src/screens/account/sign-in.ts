@@ -13,7 +13,7 @@ import { clearError, reportErrors, type FieldError } from "../../forms/form/form
 import { enhanceReveal } from "../../forms/secret/secret.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
-import { h } from "../../core/tree/tree.js";
+import { h, setAttr } from "../../core/tree/tree.js";
 import {
   codeOf,
   generic,
@@ -933,7 +933,7 @@ export function mountSignIn<C extends SignInClient>(
       // A temporary password is spent once: no manager should keep it.
       input.setAttribute("autocomplete", on ? "one-time-code" : "current-password");
       help.textContent = on ? w["signIn.temporaryHelp"] : "";
-      help.hidden = !on;
+      setAttr(help, "hidden", on ? null : "");
       // A description is read even from a hidden node.
       toggleId(input, "aria-describedby", help.id, on);
       set(on);

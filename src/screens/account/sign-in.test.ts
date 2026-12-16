@@ -6,7 +6,7 @@ import type { StateResponse } from "./client.js";
 import { accountRunner, type DefineAction, type Runner } from "./run.js";
 import { _resetForTest, noteRefusal } from "./passkey-page.js";
 import { mountSetup } from "./setup.js";
-import { whileBusy } from "./test-helpers/busy.js";
+import { inState, whileBusy } from "./test-helpers/busy.js";
 import {
   everyMethod,
   Fake,
@@ -2394,8 +2394,12 @@ describe("mountSignIn: single sign-on", () => {
     await drawn(panel);
     const press = button(panel, "Continue with Authelia");
     await userEvent.dblClick(press);
+    // vitest's userEvent finds an element again by role and name in the
+    // driver, and the busy words rename the button, so the press waits for them
+    // (https://github.com/vitest-dev/vitest/blob/v5.1.2/packages/browser-playwright/src/locators.ts).
+    await inState(press, "busy");
     await userEvent.click(press);
-    expect(press.getAttribute("data-cp-state")).not.toBeNull();
+    expect(press.getAttribute("data-cp-state")).toBe("busy");
     expect(fake.named("oidcStartSignIn")).toHaveLength(1);
     release();
     await vi.waitFor(() => {

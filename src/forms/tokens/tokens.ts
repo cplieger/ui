@@ -14,7 +14,7 @@ import { enhanceCombobox } from "../combobox/combobox.js";
 import { matchOrder, matches, rankBy } from "../combobox/match.js";
 import { registerPiece, touched } from "../form/pieces.js";
 import { chipsOf, dressRemove, removeChip, removesChip } from "./chip.js";
-import { ensureId } from "../../core/tree/tree.js";
+import { ensureId, setAttr, setProp } from "../../core/tree/tree.js";
 import { isElement, isHTML, isInputEvent, isText } from "../../core/realm/realm.js";
 import { isImeKey } from "../../core/ime/ime.js";
 import { safely } from "../../core/safely/safely.js";
@@ -250,9 +250,9 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     const f = full();
     const ownFull = chips().length >= max;
     const limited = !f && atShared();
-    input.readOnly = f;
-    input.setAttribute("aria-disabled", String(f));
-    input.placeholder = f ? "" : placeholder;
+    setProp(input, "readOnly", f);
+    setAttr(input, "aria-disabled", String(f));
+    setProp(input, "placeholder", f ? "" : placeholder);
     const most = ownFull || shared === undefined ? max : shared.max;
     // Another field's change runs this for every field on the limit, so one
     // field's words that throw must not stop the others.
@@ -269,7 +269,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
         : "";
     if (note !== undefined) {
       note.textContent = said;
-      note.hidden = said === "";
+      setAttr(note, "hidden", said === "" ? "" : null);
     }
     if (!quiet && ((f && !wasFull) || (limited && !wasLimited))) {
       say(said, true);
@@ -292,7 +292,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   // A disabled field's Remove reads as unavailable, since its press does nothing.
   const unavailable = (button: HTMLButtonElement): void => {
     if (input.disabled) {
-      button.setAttribute("aria-disabled", "true");
+      setAttr(button, "aria-disabled", "true");
     } else {
       button.removeAttribute("aria-disabled");
     }
@@ -307,7 +307,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     }
     const button = dressRemove(chip, words.remove(chip.dataset["value"] ?? ""));
     if (button !== null) {
-      button.tabIndex = -1;
+      setAttr(button, "tabindex", "-1");
       unavailable(button);
     }
   };
@@ -599,11 +599,11 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
           const r = rank(o.textContent);
           exact ||= v === q;
           ranks.set(o, r);
-          o.hidden = taken.has(v) || !room(v) || !matches(r);
+          setAttr(o, "hidden", taken.has(v) || !room(v) || !matches(r) ? "" : null);
         }
         order.sort((o) => ranks.get(o) ?? Number.POSITIVE_INFINITY);
         if (fresh !== null) {
-          fresh.hidden = q === "" || exact || taken.has(q) || !room(q);
+          setAttr(fresh, "hidden", q === "" || exact || taken.has(q) || !room(q) ? "" : null);
           fresh.dataset["value"] = text;
           fresh.textContent = words.addNew(text);
         }

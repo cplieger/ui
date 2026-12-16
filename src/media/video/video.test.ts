@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, server, userEvent } from "vitest/browser";
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 
 import { enhanceVideo, type Video } from "./video.js";
 import { frame } from "../../core/test-helpers/frame.js";
@@ -139,6 +140,53 @@ function next(target: EventTarget, type: string): Promise<unknown> {
   });
 }
 
+/** Resolves once `check` holds, read now and after each listed event, so it
+ *  waits for the event that brings a media change: a loaded host can space
+ *  that event past a poll's 1 s. Listening after the module, it reads once
+ *  the module's own listeners have run. */
+function when(
+  check: () => boolean,
+  ...on: readonly (readonly [EventTarget, string])[]
+): Promise<void> {
+  return new Promise((resolve) => {
+    const read = (): void => {
+      if (check()) {
+        for (const [target, type] of on) {
+          target.removeEventListener(type, read);
+        }
+        resolve();
+      }
+    };
+    for (const [target, type] of on) {
+      target.addEventListener(type, read);
+    }
+    read();
+  });
+}
+
+/** Resolves once `check` holds, read now and after each change under `node`,
+ *  where the module draws what a media event brought. */
+function drawn(node: Node, check: () => boolean): Promise<void> {
+  return new Promise((resolve) => {
+    const changes = new MutationObserver(() => {
+      if (check()) {
+        changes.disconnect();
+        resolve();
+      }
+    });
+    changes.observe(node, {
+      subtree: true,
+      attributes: true,
+      childList: true,
+      characterData: true,
+    });
+    if (check()) {
+      changes.disconnect();
+      resolve();
+    }
+  });
+}
+
 // Registered after load(), so the module's own loadedmetadata listener has run
 // when this resolves; a move it defers to later comes at the next `seeked`.
 function metadata(video: HTMLVideoElement): Promise<unknown> {
@@ -213,6 +261,17 @@ function twoLanguages(): {
   root.append(video);
   document.body.append(root);
   return { root, video, en: en.track, ja: ja.track };
+}
+
+/** The events after which a track's shown cues can have moved: a `<track>`'s
+ *  load, and the list's pick of a track or change of mode. */
+function shown(root: HTMLElement): (readonly [EventTarget, string])[] {
+  const video = root.querySelector("video") as HTMLVideoElement;
+  return [
+    ...[...video.querySelectorAll("track")].map((t) => [t, "load"] as const),
+    [video.textTracks, "addtrack"],
+    [video.textTracks, "change"],
+  ];
 }
 
 /** Resolves once `count` addtrack events fired, by when the browser has made
@@ -342,7 +401,7 @@ describe("enhanceVideo", () => {
   it("swaps the native controls for its bar and shows both times of a blob source", async () => {
     const { video, seek, time, play } = await pane();
     expect(video.controls).toBe(false);
-    await expect.poll(() => time.textContent).toBe("0:00 / 0:12");
+    await drawn(time, () => time.textContent === "0:00 / 0:12");
     expect(seek.getAttribute("aria-label")).toBe("Seek");
     expect(seek.getAttribute("aria-valuetext")).toBe("0:00 of 0:12");
     expect(seek.max).toBe(String(video.duration));
@@ -353,10 +412,10 @@ describe("enhanceVideo", () => {
   it("plays and pauses from its button, and follows the host's own calls", async () => {
     const { video, play } = await pane();
     await userEvent.click(play);
-    await expect.poll(() => video.paused).toBe(false);
-    await expect.poll(() => play.getAttribute("aria-label")).toBe("Pause");
+    await when(() => !video.paused, [video, "play"]);
+    await drawn(play, () => play.getAttribute("aria-label") === "Pause");
     video.pause();
-    await expect.poll(() => play.getAttribute("aria-label")).toBe("Play");
+    await drawn(play, () => play.getAttribute("aria-label") === "Play");
     await expect
       .poll(() => play.querySelector(".cp-icon")?.getAttribute("data-cp-icon"))
       .toBe("play");
@@ -407,7 +466,7 @@ describe("enhanceVideo", () => {
     document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
     seek.dispatchEvent(new Event("change", { bubbles: true }));
     expect(video.currentTime).toBeCloseTo(6, 1);
-    await expect.poll(() => seek.getAttribute("aria-valuetext")).toBe("0:06 of 0:12");
+    await drawn(seek, () => seek.getAttribute("aria-valuetext") === "0:06 of 0:12");
   });
 
   it("seeks by keys, by its step, to either end, and mirrored right to left", async () => {
@@ -432,31 +491,40 @@ describe("enhanceVideo", () => {
     expect(await press("Home")).toBe(0);
     root.dir = "rtl";
     expect(await press("ArrowLeft")).toBeCloseTo(2, 1);
-    await expect.poll(() => seek.getAttribute("aria-valuetext")).toBe("0:02 of 0:12");
+    await drawn(seek, () => seek.getAttribute("aria-valuetext") === "0:02 of 0:12");
   });
 
   it("moves every cue by the offset and redraws the showing caption while paused", async () => {
     const { video, handle } = await pane();
-    await expect.poll(() => cues(video).length).toBe(2);
+    await when(
+      () => cues(video).length === 2,
+      [video.querySelector("track") as HTMLTrackElement, "load"],
+    );
     const track = video.textTracks[0] as TextTrack;
     expect(track.mode).toBe("showing");
     await seeked(video, 2.5);
-    await expect.poll(() => track.activeCues?.length).toBe(0);
+    await when(() => track.activeCues?.length === 0, [track, "cuechange"]);
     handle.offset = 1;
     expect(handle.offset).toBe(1);
     expect(cues(video).map((c) => [c.startTime, c.endTime])).toEqual([
       [2, 3],
       [4, 5],
     ]);
-    await expect.poll(() => (track.activeCues?.[0] as VTTCue | undefined)?.text).toBe("One");
+    await when(
+      () => (track.activeCues?.[0] as VTTCue | undefined)?.text === "One",
+      [track, "cuechange"],
+    );
     handle.offset = -2;
     expect(cues(video).map((c) => c.startTime)).toEqual([0, 1]);
-    await expect.poll(() => track.activeCues?.length).toBe(0);
+    await when(() => track.activeCues?.length === 0, [track, "cuechange"]);
   });
 
   it("ignores an offset that is not a finite number, keeping every cue in place", async () => {
     const { video, handle } = await pane();
-    await expect.poll(() => cues(video).length).toBe(2);
+    await when(
+      () => cues(video).length === 2,
+      [video.querySelector("track") as HTMLTrackElement, "load"],
+    );
     handle.offset = 1;
     // A signed stepper's text for one second earlier, read without its minus.
     expect(() => {
@@ -594,17 +662,27 @@ describe("enhanceVideo", () => {
 
   it("gives a replaced track the current offset", async () => {
     const { video, handle } = await pane({ offset: 0.5 });
-    await expect.poll(() => cues(video)[0]?.startTime).toBe(1.5);
+    await when(
+      () => cues(video)[0]?.startTime === 1.5,
+      [video.querySelector("track") as HTMLTrackElement, "load"],
+    );
+    expect(cues(video)[0]?.startTime).toBe(1.5);
     handle.offset = 1;
     video.querySelector("track")?.remove();
-    video.append(trackElement());
-    await expect.poll(() => [...video.textTracks].at(-1)?.cues?.[0]?.startTime).toBe(2);
+    const added = trackElement();
+    video.append(added);
+    await when(
+      () => [...video.textTracks].at(-1)?.cues?.[0]?.startTime === 2,
+      [added, "load"],
+      [video.textTracks, "addtrack"],
+    );
+    expect([...video.textTracks].at(-1)?.cues?.[0]?.startTime).toBe(2);
   });
 
   it("pauses where it is when the app hides its pane through the handle", async () => {
     const { root, video, play, handle } = await pane();
     await userEvent.click(play);
-    await expect.poll(() => video.currentTime).toBeGreaterThan(0.2);
+    await when(() => video.currentTime > 0.2, [video, "timeupdate"]);
     root.hidden = true;
     handle.pause();
     expect(video.paused).toBe(true);
@@ -1077,10 +1155,12 @@ describe("enhanceVideo", () => {
       await loaded;
       expect(log, "no seek while nothing is seekable").toEqual([]);
       buffer.timestampOffset = 30;
+      const moved = next(video, "seeked");
       await append(media);
       expect(video.duration, "the stream still has no end").toBe(Infinity);
-      await expect.poll(() => log, { timeout: 5000 }).toEqual([30]);
-      await expect.poll(() => video.seeking).toBe(false);
+      await moved;
+      expect(log).toEqual([30]);
+      expect(video.seeking).toBe(false);
       expect(video.currentTime).toBeCloseTo(30, 0);
     },
   );
@@ -1122,10 +1202,12 @@ describe("enhanceVideo", () => {
     );
     const log = seeks(video);
     const release = [late(video, "loadeddata"), late(video, "canplay")];
+    const landed = next(video, "seeked");
     handle.load(a);
-    await expect.poll(() => log).toEqual([7.5]);
+    await landed;
+    expect(log).toEqual([7.5]);
     expect(video.currentSrc).toBe(b);
-    await expect.poll(() => video.seeking).toBe(false);
+    expect(video.seeking).toBe(false);
     expect(video.currentTime).toBeCloseTo(7.5, 1);
     for (const r of release) {
       r();
@@ -1264,7 +1346,7 @@ describe("enhanceVideo", () => {
     root.hidden = true;
     handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
     root.hidden = false;
-    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    await drawn(root, () => root.hasAttribute("data-cp-error"));
     const moved = next(video, "seeked");
     handle.load(await sample());
     await moved;
@@ -1282,7 +1364,7 @@ describe("enhanceVideo", () => {
     expect(log.writes, "no seek on a source with no length").toEqual([]);
     expect(log.plays, "one play(), at load()").toEqual(["load"]);
     expect(video.paused).toBe(false);
-    await expect.poll(() => video.played.length).toBeGreaterThan(0);
+    await when(() => video.played.length > 0, [video, "timeupdate"]);
     expect(video.played.start(0), "playback starts at 0").toBe(0);
     expect(handle.position).toBeCloseTo(video.currentTime, 1);
   });
@@ -1355,7 +1437,7 @@ describe("enhanceVideo", () => {
     const log = seeks(video);
     handle.load(`${await sample()}#t=8`, 0);
     await afterModule(video, "canplay");
-    await expect.poll(() => video.seeking).toBe(false);
+    await when(() => !video.seeking, [video, "seeked"]);
     expect(log, "one seek, to 0").toEqual([0]);
     expect(video.currentTime).toBe(0);
   });
@@ -1396,12 +1478,12 @@ describe("enhanceVideo", () => {
   it("carries on playing a video that was playing when a new source loads", async () => {
     const { video, play, handle } = await pane();
     await userEvent.click(play);
-    await expect.poll(() => video.currentTime).toBeGreaterThan(0.2);
+    await when(() => video.currentTime > 0.2, [video, "timeupdate"]);
     const playing = next(video, "playing");
     handle.load(await sample());
     await playing;
     expect(video.paused).toBe(false);
-    await expect.poll(() => play.getAttribute("aria-label")).toBe("Pause");
+    await drawn(play, () => play.getAttribute("aria-label") === "Pause");
   });
 
   it("moves a playing stream's video to the place and playback of the source load() gives", async () => {
@@ -1415,7 +1497,7 @@ describe("enhanceVideo", () => {
       const url = await sample();
       const moved = next(video, "seeked");
       handle.load(url, 4);
-      await expect.poll(() => video.currentSrc).toBe(url);
+      await when(() => video.currentSrc === url, [video, "loadedmetadata"]);
       expect(video.srcObject).toBeNull();
       await moved;
       expect(video.currentTime).toBeCloseTo(4, 1);
@@ -1474,7 +1556,7 @@ describe("enhanceVideo", () => {
     const log = seeks(video);
     const before = video.currentTime;
     handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
-    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    await drawn(root, () => root.hasAttribute("data-cp-error"));
     expect(handle.position, "the failed source reset the element").toBeLessThan(before);
     const ready = await sample();
     const landed = landing(video, ready);
@@ -1488,7 +1570,7 @@ describe("enhanceVideo", () => {
     const { root, video, play, handle } = await pane();
     await playingAt(video, play, 1);
     handle.load(await failsMidway(), 0);
-    await expect.poll(() => root.hasAttribute("data-cp-error"), { timeout: 10_000 }).toBe(true);
+    await drawn(root, () => root.hasAttribute("data-cp-error"));
     const moved = next(video, "seeked");
     handle.load(await sample());
     await moved;
@@ -1500,7 +1582,7 @@ describe("enhanceVideo", () => {
     await playingAt(video, play, 3);
     handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
     play.click();
-    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    await drawn(root, () => root.hasAttribute("data-cp-error"));
     const moved = next(video, "seeked");
     handle.load(await sample());
     await moved;
@@ -1513,7 +1595,7 @@ describe("enhanceVideo", () => {
     const deliver = late(video, "pause");
     handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
     play.click();
-    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    await drawn(root, () => root.hasAttribute("data-cp-error"));
     deliver();
     const moved = next(video, "seeked");
     handle.load(await sample());
@@ -1527,7 +1609,7 @@ describe("enhanceVideo", () => {
     const deliver = late(video, "play");
     handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
     play.click();
-    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    await drawn(root, () => root.hasAttribute("data-cp-error"));
     deliver();
     const moved = next(video, "seeked");
     handle.load(await sample());
@@ -1543,7 +1625,7 @@ describe("enhanceVideo", () => {
     root.hidden = true;
     handle.pause();
     root.hidden = false;
-    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    await drawn(root, () => root.hasAttribute("data-cp-error"));
     deliver();
     const moved = next(video, "seeked");
     handle.load(await sample());
@@ -1555,7 +1637,7 @@ describe("enhanceVideo", () => {
     const { root, video, play, handle } = await pane();
     await playingAt(video, play, 3);
     handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
-    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    await drawn(root, () => root.hasAttribute("data-cp-error"));
     handle.pause();
     const moved = next(video, "seeked");
     handle.load(await sample());
@@ -1661,7 +1743,7 @@ describe("enhanceVideo", () => {
   it("drops the move of a source that failed, so the next one starts where it asks", async () => {
     const { root, video, handle } = await pane();
     handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })), 9);
-    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    await drawn(root, () => root.hasAttribute("data-cp-error"));
     const ready = next(video, "canplay");
     handle.load(await sample(), 0);
     await ready;
@@ -1700,7 +1782,7 @@ describe("enhanceVideo", () => {
   it("marks a source that fails and turns its controls off", async () => {
     const { root, video, play, seek, handle } = await pane();
     handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
-    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    await drawn(root, () => root.hasAttribute("data-cp-error"));
     expect(video.error).not.toBeNull();
     expect([play.disabled, seek.disabled]).toEqual([true, true]);
     expect(root.hasAttribute("aria-busy")).toBe(false);
@@ -1735,7 +1817,7 @@ describe("enhanceVideo", () => {
     const { root } = failingSources();
     enhanceVideo(root, { signal: life.signal });
     const { play, seek } = controls(root);
-    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    await drawn(root, () => root.hasAttribute("data-cp-error"));
     expect(root.hasAttribute("aria-busy")).toBe(false);
     expect([play.disabled, seek.disabled]).toEqual([true, true]);
   });
@@ -1884,7 +1966,7 @@ describe("enhanceVideo", () => {
     await new Promise((resolve) => {
       source.addEventListener("error", resolve, { once: true });
     });
-    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    await drawn(root, () => root.hasAttribute("data-cp-error"));
     const { play, seek } = controls(root);
     const started = new Promise((resolve) => {
       video.addEventListener(
@@ -1902,7 +1984,7 @@ describe("enhanceVideo", () => {
   it("draws the seek bar from a mark that clears on loadedmetadata", async () => {
     const { root, video } = failingSources();
     enhanceVideo(root, { signal: life.signal });
-    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    await drawn(root, () => root.hasAttribute("data-cp-error"));
     video.dispatchEvent(new Event("loadedmetadata"));
     const { play, seek } = controls(root);
     expect(root.hasAttribute("data-cp-error")).toBe(false);
@@ -1929,7 +2011,12 @@ describe("enhanceVideo", () => {
     handle.load(await sample());
     handle.offset = 2;
     const showing = (): TextTrack[] => [en, ja].filter((t) => t.mode === "showing");
-    await expect.poll(() => showing().map((t) => t.cues?.[0]?.startTime)).toEqual([3]);
+    const starts = (): string =>
+      showing()
+        .map((t) => t.cues?.[0]?.startTime)
+        .join();
+    await when(() => starts() === "3", ...shown(root));
+    expect(starts()).toBe("3");
   });
 
   it("moves the default of two languages alone, and gives every mode back once it aborts", async () => {
@@ -1939,7 +2026,7 @@ describe("enhanceVideo", () => {
     const handle = enhanceVideo(root, { signal: life.signal });
     handle.load(await sample());
     handle.offset = 2;
-    await expect.poll(() => ja.cues?.[0]?.startTime).toBe(3);
+    await when(() => ja.cues?.[0]?.startTime === 3, ...shown(root));
     const cue = ja.cues?.[0] as TextTrackCue;
     expect([en.mode, ja.mode]).toEqual(["disabled", "showing"]);
     life.abort();
@@ -1957,7 +2044,8 @@ describe("enhanceVideo", () => {
     expect(times(a as TextTrack)).toEqual([[2, 3]]);
     const cue = a?.cues?.[0] as TextTrackCue;
     (b as TextTrack).mode = "showing";
-    await expect.poll(() => times(b as TextTrack)).toEqual([[6, 7]]);
+    await when(() => times(b as TextTrack)[0]?.[0] === 6, ...shown(root));
+    expect(times(b as TextTrack)).toEqual([[6, 7]]);
     expect(a?.mode).toBe("disabled");
     expect([cue.startTime, cue.endTime]).toEqual([1, 2]);
   });
@@ -2023,7 +2111,10 @@ describe("enhanceVideo", () => {
 
   it("gives back the native controls and the cues' own times once its signal aborts", async () => {
     const { root, video, handle } = await pane();
-    await expect.poll(() => cues(video).length).toBe(2);
+    await when(
+      () => cues(video).length === 2,
+      [video.querySelector("track") as HTMLTrackElement, "load"],
+    );
     const own = cues(video);
     handle.offset = 2;
     life.abort();
@@ -2478,5 +2569,21 @@ describe("enhanceVideo in a second document", () => {
     source.src = objectUrl(new Blob(["not a video"], { type: "video/webm" }));
     video.append(source);
     await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+  });
+});
+
+describe("enhanceVideo writes only what changed", () => {
+  it("rewrites no bar's max or disabled state to the value it held on a timeupdate or a second error", async () => {
+    const { root, video } = await pane();
+    const ticks = await attributeWrites(root, () => {
+      video.dispatchEvent(new Event("timeupdate"));
+      video.dispatchEvent(new Event("timeupdate"));
+    }, ["disabled", "max"]);
+    expect(ticks).toEqual([]);
+    video.dispatchEvent(new Event("error"));
+    const again = await attributeWrites(root, () => {
+      video.dispatchEvent(new Event("error"));
+    }, ["disabled", "max"]);
+    expect(again).toEqual([]);
   });
 });

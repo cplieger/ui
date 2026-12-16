@@ -11,7 +11,7 @@ import { announce } from "../../feedback/announce/announce.js";
 import { holdPopup } from "../../overlays/popup/popup.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { instances, until } from "../../core/lifetime/lifetime.js";
-import { ensureId } from "../../core/tree/tree.js";
+import { ensureId, setAttr } from "../../core/tree/tree.js";
 import { isElement, isNode } from "../../core/realm/realm.js";
 import { isImeKey } from "../../core/ime/ime.js";
 import { matchOrder, matches, rankBy } from "./match.js";
@@ -123,14 +123,14 @@ export function enhanceCombobox(
     // In a choice of several, aria-selected says what is checked.
     if (!multiple) {
       for (const o of all()) {
-        o.setAttribute("aria-selected", String(o === option));
+        setAttr(o, "aria-selected", String(o === option));
       }
     }
     if (option === null) {
       input.removeAttribute("aria-activedescendant");
       return;
     }
-    input.setAttribute("aria-activedescendant", ensureId(option, "option"));
+    setAttr(input, "aria-activedescendant", ensureId(option, "option"));
     option.scrollIntoView({ block: "nearest" });
   };
   const close = (): void => {
@@ -138,7 +138,7 @@ export function enhanceCombobox(
     if (inline) {
       return;
     }
-    input.setAttribute("aria-expanded", "false");
+    setAttr(input, "aria-expanded", "false");
     if (isOpen()) {
       popup.hidePopover();
     }
@@ -167,7 +167,7 @@ export function enhanceCombobox(
       if (!isOpen()) {
         popup.showPopover({ source: anchor });
       }
-      input.setAttribute("aria-expanded", "true");
+      setAttr(input, "aria-expanded", "true");
     }
     if (activate === "first") {
       mark(list[0] ?? null);
@@ -192,7 +192,7 @@ export function enhanceCombobox(
       const rank = rankBy(input.value);
       const ranks = new Map(all().map((o) => [o, rank(wordsOf(o))]));
       for (const [o, r] of ranks) {
-        o.hidden = !matches(r);
+        setAttr(o, "hidden", matches(r) ? null : "");
       }
       order.sort((o) => ranks.get(o) ?? Number.POSITIVE_INFINITY);
     }

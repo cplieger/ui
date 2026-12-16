@@ -7,6 +7,7 @@
  * @module
  */
 
+import { setAttr } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { reducedMotion, until } from "../../core/lifetime/lifetime.js";
 import { roll } from "../../core/roll/roll.js";
@@ -84,7 +85,7 @@ export function enhanceStepper(stepper: HTMLElement, options: StepperOptions = {
         input.disabled ||
         (limit !== "" && !Number.isNaN(v) && (up ? v >= Number(limit) : v <= Number(limit)));
       if (stuck) {
-        b.setAttribute("aria-disabled", "true");
+        setAttr(b, "aria-disabled", "true");
       } else {
         b.removeAttribute("aria-disabled");
       }

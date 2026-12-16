@@ -318,6 +318,19 @@ export function enhanceHeldList(
     line.style.insetBlockEnd = covered > 0 ? `${String(covered)}px` : "";
   };
 
+  /** Says the count once its words have stayed the same for `settle` ms. */
+  const arm = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = undefined;
+      const now = count(waiting());
+      if (now !== said && waiting() > 0) {
+        said = now;
+        announce(now, "polite", { from: list });
+      }
+    }, settle);
+  };
+
   /** Shows the offer with the count, said once it settles. */
   const offerIt = (): void => {
     words.textContent = count(waiting());
@@ -327,14 +340,7 @@ export function enhanceHeldList(
     } else if (!line.isConnected) {
       putLine();
     }
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      const now = count(waiting());
-      if (now !== said && waiting() > 0) {
-        said = now;
-        announce(now, "polite", { from: list });
-      }
-    }, settle);
+    arm();
   };
 
   /** Drops what is held or counted and the offer, and says whether the
@@ -345,6 +351,7 @@ export function enhanceHeldList(
     counted.clear();
     said = undefined;
     clearTimeout(timer);
+    timer = undefined;
     const had = line.contains(list.ownerDocument.activeElement);
     line.remove();
     return had;
@@ -399,10 +406,16 @@ export function enhanceHeldList(
       }
       return;
     }
-    // Lowered by the reader's own reading: the words change, unsaid.
+    // Lowered by the reader's own reading: the words change, unsaid. A count
+    // still waiting to settle waits again from the change, since keeping the
+    // reader's place scrolls the view before it settles.
     const text = count(waiting());
+    if (timer === undefined) {
+      said = text;
+    } else if (text !== words.textContent) {
+      arm();
+    }
     words.textContent = text;
-    said = text;
   };
 
   /** A row the reader sees fades out; one out of view goes at once, so

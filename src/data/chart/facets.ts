@@ -4,6 +4,7 @@
  * @module
  */
 
+import { setAttr } from "../../core/tree/tree.js";
 import type { Measure } from "../scale/measure.js";
 
 import { colourKey, drawPlot, frameLegend, sizeKey, writeLegend } from "./draw.js";
@@ -436,14 +437,11 @@ export function panelGrid(
           return;
         }
         it.name.textContent = p.name;
-        it.frame.setAttribute("role", "application");
-        it.frame.setAttribute("aria-roledescription", words.chart);
-        it.frame.setAttribute("aria-describedby", howTo);
-        it.frame.setAttribute(
-          "aria-label",
-          words.panelLabel(p.name, shortDescription(p.model, words)),
-        );
-        it.frame.tabIndex = 0;
+        setAttr(it.frame, "role", "application");
+        setAttr(it.frame, "aria-roledescription", words.chart);
+        setAttr(it.frame, "aria-describedby", howTo);
+        setAttr(it.frame, "aria-label", words.panelLabel(p.name, shortDescription(p.model, words)));
+        setAttr(it.frame, "tabindex", "0");
         it.explorer.data(p.model);
       });
     },

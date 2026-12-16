@@ -7,7 +7,7 @@
 
 import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
-import { h, uid } from "../../core/tree/tree.js";
+import { h, setAttr, uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { skeletonTiming, type SkeletonTimingController } from "../../feedback/skeleton/skeleton.js";
 import { asOfWords } from "../frame/describe.js";
@@ -273,7 +273,7 @@ export function renderChart(
   const setSummary = (text: string, visible: boolean): void => {
     summary = text;
     summaryEl.textContent = text;
-    summaryEl.hidden = !visible;
+    setAttr(summaryEl, "hidden", visible ? null : "");
   };
 
   // The figure's description is the summary, then these lines.
@@ -296,7 +296,7 @@ export function renderChart(
     } else if (reads.parentElement === null) {
       summaryEl.after(reads);
     }
-    figure.setAttribute("aria-describedby", any ? `${summaryEl.id} ${reads.id}` : summaryEl.id);
+    setAttr(figure, "aria-describedby", any ? `${summaryEl.id} ${reads.id}` : summaryEl.id);
   };
   // A read's change since the last paint is said once, a recovery included,
   // since a reader on the plot hears no change to the figure's description.
@@ -437,10 +437,10 @@ export function renderChart(
       syncTable(panel, tableModel(drawn, words), { by: title.id }, namedRows(drawn));
       tableStale = false;
     }
-    panel.hidden = !view.on;
-    legend.hidden = view.on;
-    list.hidden = view.on;
-    plot.hidden = view.on;
+    setAttr(panel, "hidden", view.on ? null : "");
+    setAttr(legend, "hidden", view.on ? "" : null);
+    setAttr(list, "hidden", view.on ? "" : null);
+    setAttr(plot, "hidden", view.on ? "" : null);
     if (!view.on && plotStale) {
       drawGeometry();
     }
@@ -452,7 +452,7 @@ export function renderChart(
 
   // Enters empty or ready with `model`, in the same task.
   const paint = (model: Model): void => {
-    figure.setAttribute("aria-busy", "false");
+    setAttr(figure, "aria-busy", "false");
     notice?.remove();
     notice = undefined;
     shown = model.empty ? "empty" : "ready";
@@ -476,11 +476,11 @@ export function renderChart(
         grid.reset();
         explorer.data(model);
         howTo.textContent = words.howTo;
-        plot.setAttribute("role", "application");
-        plot.setAttribute("aria-roledescription", words.chart);
-        plot.setAttribute("aria-describedby", howTo.id);
-        plot.setAttribute("aria-label", shortDescription(model, words));
-        plot.tabIndex = 0;
+        setAttr(plot, "role", "application");
+        setAttr(plot, "aria-roledescription", words.chart);
+        setAttr(plot, "aria-describedby", howTo.id);
+        setAttr(plot, "aria-label", shortDescription(model, words));
+        setAttr(plot, "tabindex", "0");
       } else {
         // Each panel's plot is the region and the tab stop.
         explorer.reset();
@@ -507,7 +507,7 @@ export function renderChart(
   };
 
   const fail = (el: HTMLElement): void => {
-    figure.setAttribute("aria-busy", "false");
+    setAttr(figure, "aria-busy", "false");
     const old = notice;
     notice = el;
     old?.remove();
@@ -557,7 +557,7 @@ export function renderChart(
     notice?.remove();
     notice = undefined;
     tableStale = true;
-    figure.setAttribute("aria-busy", "true");
+    setAttr(figure, "aria-busy", "true");
     setSummary("", false);
     setReads([]);
     heard = undefined;

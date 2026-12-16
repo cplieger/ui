@@ -1329,6 +1329,28 @@ export function galleryTests(name: string): void {
       expect(left).toBe(1);
     }, 60_000);
 
+    it("counts in the tab's title and swaps the tab icon from the navigation page's Outside the page", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/navigation.html`);
+      const title = await tab.title();
+      const icons = () =>
+        tab.evaluate(() =>
+          [...document.querySelectorAll('link[rel~="icon"]')].map((l) => l.getAttribute("href")),
+        );
+      await tab.getByRole("button", { name: "Add one" }).click();
+      await tab.getByRole("button", { name: "Add one" }).click();
+      const counted = await tab.title();
+      await tab.getByRole("switch", { name: "Variant icon" }).check();
+      const variant = await icons();
+      await tab.getByRole("button", { name: "Clear" }).click();
+      await tab.getByRole("switch", { name: "Variant icon" }).uncheck();
+      const after = { title: await tab.title(), icons: await icons() };
+      await tab.close();
+      expect(counted).toBe(`(2) ${title}`);
+      expect(variant).toEqual([expect.stringMatching(/^data:image\/svg\+xml,/)]);
+      expect(after).toEqual({ title, icons: ["data:,"] });
+    }, 60_000);
+
     // A final failure leaves its sentence in the cell with no Retry and no link.
     it("fails the data page's third Download for good, its sentence alone in the cell", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
@@ -4031,19 +4053,26 @@ export function galleryTests(name: string): void {
 
     it("says a read receipt's loading once and lists who read it, then who has not, at a press", async () => {
       const tab = await (browser as Browser).newPage();
+      const start = new Date("2026-01-01T00:00:00Z").getTime();
+      await tab.clock.install({ time: start });
       await tab.goto(`${origin}/messages.html`);
+      await tab.clock.pauseAt(start + 10_000);
       const button = tab.locator('#msg-thread button[data-part="read"][data-read="some"]').first();
       const panel = tab.locator(`#${(await button.getAttribute("popovertarget")) ?? ""}`);
-      // The thread sits under the composer: scrolled to first, so the click
-      // lands inside the load's 600ms.
       await button.scrollIntoViewIfNeeded();
       const name = await button.getAttribute("aria-label");
       await button.click();
+      // The panel starts its load at its toggle event, a task after the press.
+      // On the page's paused clock the skeleton shows 200 ms after that and the
+      // names at 600 ms, so the loading read lands between them on any runner.
+      await panel.locator('[data-cp-load="loading"]').waitFor({ state: "attached" });
+      await tab.clock.runFor(300);
       await panel.locator(".cp-skeleton").first().waitFor({ state: "attached" });
       const loading = {
         items: await panel.getByRole("listitem").count(),
         said: await panel.ariaSnapshot(),
       };
+      await tab.clock.runFor(400);
       await panel.locator(".cp-list-row time").first().waitFor();
       const loaded = {
         heading: await panel.locator("h2").textContent(),

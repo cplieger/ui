@@ -43,6 +43,7 @@ export function useScreen(): void {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     endScreen();
     _resetForTest();
@@ -52,6 +53,18 @@ export function useScreen(): void {
     document.body.replaceChildren();
   });
 }
+
+/** Runs the page's clock on from `iso`; `useScreen` puts the real one back
+ *  after the test. */
+export function clockFrom(iso: string): void {
+  vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+  vi.setSystemTime(new Date(iso));
+}
+
+/** `iso` as `Intl.DateTimeFormat` writes it in English under `options`, its
+ *  plain spaces made no-break: the test page's `lang` is "en". */
+export const englishAt = (iso: string, options: Intl.DateTimeFormatOptions): string =>
+  new Intl.DateTimeFormat("en", options).format(new Date(iso)).replaceAll(" ", "\u00a0");
 
 /** Aborts the screen's signal, as a host ending the page does. */
 export function endScreen(): void {

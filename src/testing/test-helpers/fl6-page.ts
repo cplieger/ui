@@ -11,7 +11,14 @@ interface Row {
 }
 
 const params = new URLSearchParams(location.search);
-const page = window as Window & { streamMode?: string; deaf?: string; behind?: boolean };
+const page = window as Window & {
+  streamMode?: string;
+  deaf?: string;
+  behind?: boolean;
+  listening?: Promise<void>;
+  deliveredRev?: number;
+  drawnRev?: number;
+};
 staleCursors(globalThis, () => params.has("stale") || page.behind === true);
 const list = document.querySelector("[data-collection=items]");
 if (list === null) {
@@ -32,6 +39,11 @@ const items = {
         return row;
       }),
     );
+    const at = /items=(\d+)/.exec(answer.headers.get("feed-position") ?? "");
+    if (at !== null) {
+      page.drawnRev = Number(at[1]);
+      page.dispatchEvent(new Event("fl6:rev"));
+    }
   },
   clear() {
     list.replaceChildren();
@@ -53,6 +65,24 @@ const feed = createFeed<{ items: Row }>({
   },
 });
 page.streamMode = feed.attachment?.mode() === "worker" ? "shared" : "tab";
+// The server logs a connection before it writes the listening frame, so a
+// test that awaits this reads the stream in the connection log.
+page.listening = new Promise((resolve) => {
+  feed.onDelivered((frame) => {
+    if (frame.type === "listening") {
+      resolve();
+    }
+  });
+});
+// The highest revision a changed frame brought and the one the rows show,
+// with an fl6:rev event at each, so a test waits for a commit to reach a tab.
+feed.onDelivered((frame) => {
+  if (frame.type === "changed") {
+    const { rev } = JSON.parse(frame.data) as { rev: number };
+    page.deliveredRev = Math.max(page.deliveredRev ?? 0, rev);
+    page.dispatchEvent(new Event("fl6:rev"));
+  }
+});
 feed.watch("items", items);
 if (!params.has("norecord")) {
   const delivering: DeliveringFeed = feed;

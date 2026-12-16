@@ -14,7 +14,9 @@ The handle between two panes the person sizes, such as a sidebar beside the work
 </div>
 ```
 
-The handle sits between the two panes, a `role="separator"` so the page reads it as one before the script runs. Its `aria-label`, or an `aria-labelledby`, names the primary pane, the one whose size it reports, and `aria-controls` names that pane's `id`. The module writes the role too, with `aria-orientation`, `tabindex="0"`, `aria-valuenow`, `aria-valuemin` and `aria-valuemax`, the primary pane's size and range in whole px, and `aria-valuetext` when `valueText` is given. The range starts at 0 when `collapse` is set, since a closed pane is 0 across, and widens to take in a size past a limit, so the value never falls outside it.
+The handle sits between the two panes, a `role="separator"` so the page reads it as one before the script runs. Its `aria-label`, or an `aria-labelledby`, names the primary pane, the one whose size it reports, and `aria-controls` names that pane's `id`. The module writes the role too, with `aria-orientation`, `tabindex="0"`, `aria-valuenow`, `aria-valuemin` and `aria-valuemax`, the primary pane's size and range in whole px, and `aria-valuetext` when `valueText` is given. It writes each one only when its value changes, so a move or a refresh that leaves it as it was writes nothing.
+
+The range starts at 0 when `collapse` is set, since a closed pane is 0 across, and widens to take in a size past a limit, so the value never falls outside it.
 
 `.cp-splitter` draws the handle, on a flex or grid row or column of the app's own:
 
@@ -58,12 +60,12 @@ addEventListener("resize", () => splitter.refresh(), { signal: page.signal });
 | `onMove` | required | The size to show, clamped to the limits except past a collapse grace, where it is the size the pointer asks for, never under 0: each drag position, at most once per animation frame, and each key step. The app sizes the pane here. |
 | `onCommit` | required | The size to keep, once per finished gesture: a release after a drag, an arrow key's release, so a held key commits once, Home, End, Enter's restore, and the handle's blur with an arrow step not yet committed. The app stores it here. |
 | `step` | the root font size, read at each press | One arrow press, in CSS px. |
-| `valueText` | none | The spoken value, written to `aria-valuetext` at each move and refresh. |
+| `valueText` | none | The spoken value, written to `aria-valuetext` when a move or a refresh changes it. |
 | `onReset` | none | Runs on a double-click on the handle, after which the module re-reads the size. |
 | `collapse` | none | `{ grace, onCollapse }` lets a pane close, as [Closing a pane](#closing-a-pane) says. `grace` is 0 or more px. |
 | `signal` | none | Aborting it removes the listeners, ends a drag under way with no call, and puts back the attributes the module wrote as the page served them. |
 
-`refresh()` re-reads `size()` and `limits()` and rewrites the aria values, for a host whose limits move with the window or whose size another control set. It does nothing once the signal aborts.
+`refresh()` re-reads `size()` and `limits()` and writes the aria values that changed, for a host whose limits move with the window or whose size another control set. It does nothing once the signal aborts.
 
 `enhanceSplitter` throws a `TypeError` before it writes anything when the handle has no `aria-label` or `aria-labelledby`, or no `aria-controls`, when `orientation` or `primary` is another value, when `step` is not a positive number, or when `collapse.grace` is negative or not a number. A second call on the same handle replaces the first.
 

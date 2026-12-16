@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
+import { attributeWrites } from "../../core/test-helpers/writes.js";
 import { enhanceChoiceFields } from "./choice.js";
 import { frame } from "../../core/test-helpers/frame.js";
 
@@ -69,6 +70,16 @@ describe("enhanceChoiceFields", () => {
     expect((group.querySelector("#at") as HTMLInputElement).getAttribute("aria-disabled")).toBe(
       "true",
     );
+  });
+
+  it("writes no state when a change or sync() leaves every field as it was", async () => {
+    const { group, never } = cadence();
+    const sync = enhanceChoiceFields(group, { signal: life.signal });
+    const writes = await attributeWrites(group, () => {
+      never.dispatchEvent(new Event("change", { bubbles: true }));
+      sync();
+    });
+    expect(writes).toEqual([]);
   });
 
   it("removes the state it wrote once its signal aborts", () => {

@@ -8,6 +8,7 @@
 
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { isTag, isVTTCue, windowOf } from "../../core/realm/realm.js";
+import { setAttr, setProp } from "../../core/tree/tree.js";
 
 export interface VideoWords {
   /** The play button's name. Default "Play". */
@@ -194,14 +195,10 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
   const drawButton = (): void => {
     const playing = !video.paused && !video.ended;
     const name = playing ? words.pause : words.play;
-    play.setAttribute("aria-label", name);
+    setAttr(play, "aria-label", name);
     play.dataset["cpTip"] = name;
     glyph.dataset["cpIcon"] = busy ? "spinner-arc" : playing ? "pause" : "play";
-    if (busy) {
-      root.setAttribute("aria-busy", "true");
-    } else {
-      root.removeAttribute("aria-busy");
-    }
+    setAttr(root, "aria-busy", busy ? "true" : null);
   };
 
   /** Until the total is known the seek bar is marked unavailable, not
@@ -211,13 +208,9 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
   const drawTime = (at: number): void => {
     const end = total();
     const known = Number.isFinite(end) && end > 0;
-    seek.disabled = root.hasAttribute(ERROR);
-    if (known) {
-      seek.removeAttribute("aria-disabled");
-    } else {
-      seek.setAttribute("aria-disabled", "true");
-    }
-    seek.max = known ? String(end) : "0";
+    setProp(seek, "disabled", root.hasAttribute(ERROR));
+    setAttr(seek, "aria-disabled", known ? null : "true");
+    setProp(seek, "max", known ? String(end) : "0");
     if (!held) {
       seek.value = String(at);
     }
@@ -225,7 +218,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
     seek.style.setProperty("--cp-range-fill", `${String(share * 100)}%`);
     const now = clock(held ? seek.valueAsNumber : at);
     time.textContent = known ? `${now} / ${clock(end)}` : now;
-    seek.setAttribute("aria-valuetext", known ? `${now} of ${clock(end)}` : now);
+    setAttr(seek, "aria-valuetext", known ? `${now} of ${clock(end)}` : now);
   };
 
   const draw = (): void => {
@@ -241,7 +234,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
   /** Marks a failed source and turns its controls off until `clearError`. */
   const showError = (): void => {
     root.setAttribute(ERROR, "");
-    play.disabled = true;
+    setProp(play, "disabled", true);
     busy = false;
   };
 
