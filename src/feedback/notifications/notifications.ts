@@ -15,9 +15,12 @@ interface Asking {
 
 const SPENT = "cp-notifications-asked";
 
+/** The page's `Notification`, when it can ask. */
 function api(): Asking | undefined {
   const value = (globalThis as { readonly Notification?: unknown }).Notification;
-  return typeof value === "function" ? (value as Asking) : undefined;
+  return typeof value === "function" && typeof (value as Asking).requestPermission === "function"
+    ? (value as Asking)
+    : undefined;
 }
 
 function read(permission: unknown): "granted" | "denied" | "default" {
@@ -37,8 +40,15 @@ function request(N: Asking): Promise<Answer> {
   }
 }
 
-/** An unreadable store reads as not spent, so the ask still comes once a page. */
+// The deferred ask while its prompt is open: each wait the same click finds
+// settles with it.
+let asked: Promise<Answer> | undefined;
+
+/** An unreadable store reads as not spent, so each later wait may ask again. */
 function spent(): boolean {
+  if (asked !== undefined) {
+    return true;
+  }
   try {
     return globalThis.localStorage.getItem(SPENT) !== null;
   } catch {
@@ -46,14 +56,20 @@ function spent(): boolean {
   }
 }
 
-function spend(): void {
+function spend(N: Asking): Promise<Answer> {
   try {
     globalThis.localStorage.setItem(SPENT, "1");
   } catch {
-    // The ask stays unspent on this device, so a later page asks once more.
+    // The ask stays unspent on this device, so a later wait asks once more.
   }
+  asked = request(N).finally(() => {
+    asked = undefined;
+  });
+  return asked;
 }
 
+/** Whether the person's activation has run out; an engine without
+ *  `navigator.userActivation` leaves the prompt to its own check. */
 function inactive(): boolean {
   const nav = (globalThis as { readonly navigator?: { readonly userActivation?: unknown } })
     .navigator;
@@ -61,9 +77,10 @@ function inactive(): boolean {
 }
 
 /** Asks for the notification permission, never after a denial: `"now"` prompts
- *  before it returns, so call it first in the switch's click handler, and
- *  `"next-click"` prompts once per device, on the first activated click after a
- *  browser-surface toast showed nowhere for want of the grant. */
+ *  before it returns, so call it first in the switch's click handler, and asks
+ *  nothing outside a press; `"next-click"` prompts once per device, on the
+ *  first trusted, activated click after a browser-surface toast showed nowhere
+ *  in this page for want of the grant. */
 export function askNotifications(
   options: { when?: "now" | "next-click"; signal?: AbortSignal } = {},
 ): Promise<Answer> {
@@ -80,8 +97,9 @@ export function askNotifications(
   if (now !== "default" || signal?.aborted === true) {
     return Promise.resolve(now);
   }
-  if (options.when !== "next-click") {
-    return request(N);
+  // Only the call's own options choose the mode, never an inherited one.
+  if (!Object.hasOwn(options, "when") || options.when !== "next-click") {
+    return inactive() ? Promise.resolve(now) : request(N);
   }
   if (spent()) {
     return Promise.resolve(now);
@@ -93,13 +111,14 @@ export function askNotifications(
       document.removeEventListener("click", onClick, true);
       signal?.removeEventListener("abort", onAbort);
     };
-    const onClick = (): void => {
-      if (inactive()) {
+    const onClick = (event: Event): void => {
+      if (!event.isTrusted || inactive()) {
         return;
       }
       stop();
-      spend();
-      resolve(request(N));
+      // Another tab or a refusal in the site settings may have come first.
+      const held = read(N.permission);
+      resolve(asked ?? (held !== "default" || spent() ? held : spend(N)));
     };
     const onAbort = (): void => {
       stop();

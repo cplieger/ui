@@ -33,6 +33,30 @@ const press = async (): Promise<void> => {
   b.remove();
 };
 
+/** What `ask` returns when called from a person's press on a button. */
+const onPress = async <T>(ask: () => T): Promise<T> => {
+  const b = document.body.appendChild(document.createElement("button"));
+  b.textContent = "Notifications";
+  let got: { value: T } | undefined;
+  b.addEventListener("click", () => {
+    got = { value: ask() };
+  });
+  await userEvent.click(b);
+  b.remove();
+  if (got === undefined) {
+    throw new Error("the press reached no click handler");
+  }
+  return got.value;
+};
+
+const activation = (isActive: boolean): void => {
+  Object.defineProperty(navigator, "userActivation", { configurable: true, value: { isActive } });
+};
+
+const permission = (p: string): void => {
+  (globalThis.Notification as unknown as { permission: string }).permission = p;
+};
+
 /** A toast raised while the person looks elsewhere, under a permission still
  *  to ask, so its browser notification cannot show. */
 const raisedAway = (surface: "browser-or-page" | "browser-only"): void => {
@@ -75,6 +99,13 @@ describe("askNotifications refuses", () => {
     await expect(askNotifications()).resolves.toBe("unsupported");
     vi.stubGlobal("Notification", {});
     await expect(askNotifications({ when: "next-click" })).resolves.toBe("unsupported");
+    vi.stubGlobal(
+      "Notification",
+      class {
+        static permission = "default";
+      },
+    );
+    await expect(onPress(() => askNotifications())).resolves.toBe("unsupported");
   });
 
   it.each(["denied", "granted"])("with %s as it stands, never asking again", async (p) => {
@@ -108,13 +139,31 @@ describe('askNotifications "now"', () => {
     ["an unknown answer", "denied"],
   ] as const)("maps %s to %s", async (given, want) => {
     permits("default", given === "an unknown answer" ? "maybe" : given);
-    await expect(askNotifications({ when: "now" })).resolves.toBe(want);
+    await expect(onPress(() => askNotifications({ when: "now" }))).resolves.toBe(want);
   });
 
   it("answers the permission as it stands when the browser refuses to ask", async () => {
     const request = permits("default");
-    request.mockImplementation(() => Promise.reject(new TypeError("no activation")));
+    request.mockImplementation(() => {
+      permission("denied");
+      return Promise.reject(new TypeError("no activation"));
+    });
+    await expect(onPress(() => askNotifications())).resolves.toBe("denied");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks nothing outside a press, once the person's activation ran out", async () => {
+    const request = permits("default");
+    activation(false);
     await expect(askNotifications()).resolves.toBe("default");
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("chooses the mode from its own options, never an inherited when", async () => {
+    const request = permits("default");
+    const inherited = Object.create({ when: "next-click" }) as { when?: "next-click" };
+    await expect(onPress(() => askNotifications(inherited))).resolves.toBe("granted");
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it("asks nothing under an aborted signal", async () => {
@@ -174,6 +223,46 @@ describe('askNotifications "next-click"', () => {
     await press();
     expect(request).toHaveBeenCalledTimes(1);
     await expect(asked).resolves.toBe("granted");
+  });
+
+  it("keeps waiting past a click a script dispatched, during the person's activation", async () => {
+    const request = permits("default");
+    raisedAway("browser-only");
+    activation(true);
+    const asked = askNotifications({ when: "next-click" });
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(request).not.toHaveBeenCalled();
+    expect(localStorage.getItem(SPENT)).toBeNull();
+    await press();
+    expect(request).toHaveBeenCalledTimes(1);
+    await expect(asked).resolves.toBe("granted");
+  });
+
+  it("answers a permission set meanwhile at the click, asking nothing", async () => {
+    const request = permits("default");
+    raisedAway("browser-only");
+    const asked = askNotifications({ when: "next-click" });
+    permission("denied");
+    await press();
+    expect(request).not.toHaveBeenCalled();
+    await expect(asked).resolves.toBe("denied");
+  });
+
+  it("settles every wait one click finds with one ask, and asks nothing once another tab spent it", async () => {
+    const request = permits("default");
+    raisedAway("browser-only");
+    const first = askNotifications({ when: "next-click" });
+    const second = askNotifications({ when: "next-click" });
+    await press();
+    expect(request).toHaveBeenCalledTimes(1);
+    await expect(Promise.all([first, second])).resolves.toEqual(["granted", "granted"]);
+    permission("default");
+    localStorage.removeItem(SPENT);
+    const other = askNotifications({ when: "next-click" });
+    localStorage.setItem(SPENT, "1");
+    await press();
+    expect(request).toHaveBeenCalledTimes(1);
+    await expect(other).resolves.toBe("default");
   });
 
   it("removes its listener on an abort and answers the permission as it stands", async () => {

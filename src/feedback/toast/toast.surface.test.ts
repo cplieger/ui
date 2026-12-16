@@ -568,6 +568,20 @@ describe("closeToasts", () => {
 });
 
 describe("the grant", () => {
+  // The mark is sticky for the page, so this case runs before any raise wants it.
+  it("is not wanted by a raise that updates its subject's open toast in the page", () => {
+    const wanted = vi.fn();
+    const stop = whenGrantWanted(wanted);
+    Shown.permission = "default";
+    attention(true);
+    toast({ title: "Session 2 rang", subject: "s2", surface: "browser-or-page" });
+    away();
+    toast({ title: "Session 2 rang again", subject: "s2", surface: "browser-only" });
+    stop();
+    expect(titles()).toEqual(["Session 2 rang again"]);
+    expect(wanted).not.toHaveBeenCalled();
+  });
+
   it("is wanted only after a browser-or-nothing toast showed nowhere for want of it", () => {
     const wanted = vi.fn();
     const stop = whenGrantWanted(wanted);

@@ -1019,9 +1019,13 @@ const noCustomElement = {
 const ASK_DOCS = "https://github.com/cplieger/ui/blob/dev/docs/feedback/notifications.md";
 
 /** Whether an `askNotifications` options argument leaves `when` out or sets
- *  it to `"now"`, read from an object literal alone. */
-function asksNow(/** @type {Node | undefined} */ node) {
-  if (node === undefined) {
+ *  it to `"now"`, read from an object literal alone, or is the global
+ *  `undefined`. */
+function asksNow(
+  /** @type {Node | undefined} */ node,
+  /** @type {(node: Node, names: readonly string[]) => boolean} */ isGlobal,
+) {
+  if (node === undefined || isGlobal(node, ["undefined"])) {
     return true;
   }
   const n = unwrap(node);
@@ -1034,7 +1038,7 @@ function asksNow(/** @type {Node | undefined} */ node) {
         (key !== "when" ||
           (p.type === "Property" &&
             p.kind === "init" &&
-            staticText(/** @type {Node} */ (p.value)) === "now"))
+            staticText(unwrap(/** @type {Node} */ (p.value))) === "now"))
       );
     })
   );
@@ -1061,7 +1065,7 @@ const askOnPress = {
         const [options] = node.arguments;
         if (
           a.importedAs(callee, "@cplieger/ui/notifications", "askNotifications") &&
-          !asksNow(/** @type {Node | undefined} */ (options))
+          !asksNow(/** @type {Node | undefined} */ (options), a.isGlobal)
         ) {
           context.report({ node, messageId: "deferred" });
         }

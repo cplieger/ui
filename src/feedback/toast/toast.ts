@@ -392,7 +392,13 @@ export function toast(options: ToastOptions): ToastHandle {
   const inPage =
     where === "page" ||
     (where === "away" && made === undefined && options.surface === "browser-or-page");
-  if (where === "away" && made === undefined && !inPage && api()?.permission === "default") {
+  if (
+    where === "away" &&
+    made === undefined &&
+    !inPage &&
+    open === undefined &&
+    api()?.permission === "default"
+  ) {
     wantGrant();
   }
   if (made === undefined && (!inPage || open?.handle.shown === "page")) {

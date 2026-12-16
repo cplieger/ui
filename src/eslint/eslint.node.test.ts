@@ -404,6 +404,8 @@ tester.run("ask-on-press", rule("ask-on-press"), {
     `${ASK}askNotifications({ when: \`now\`, signal: controller.signal });`,
     `${ASK}askNotifications({ "when": "now" } satisfies Options);`,
     `${ASK}void askNotifications({ when: "now" }).then(show);`,
+    `${ASK}askNotifications(undefined);`,
+    `${ASK}askNotifications({ when: "now" as const });`,
     'import { askNotifications } from "./notify";\naskNotifications({ when: "next-click" });',
     'function askNotifications(o) {}\naskNotifications({ when: "next-click" });',
     'import { toast } from "@cplieger/ui/notifications";\ntoast({ when: "next-click" });',
@@ -428,6 +430,10 @@ tester.run("ask-on-press", rule("ask-on-press"), {
       errors: one("deferred"),
     },
     { code: `${ASK}askNotifications({ when: mode });`, errors: one("deferred") },
+    {
+      code: `${ASK}const undefined = { when: "next-click" };\naskNotifications(undefined);`,
+      errors: one("deferred"),
+    },
     { code: `${ASK}askNotifications({ when });`, errors: one("deferred") },
     {
       code: `${ASK}const mode = "now";\naskNotifications({ when: mode });`,

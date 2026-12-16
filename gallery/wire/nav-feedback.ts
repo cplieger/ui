@@ -301,9 +301,14 @@ const NOTIFY_HINTS = {
 const notify = document.querySelector<HTMLInputElement>("[data-notify-ask]");
 const notifyHelp = document.getElementById("t-notify-help");
 if (notify !== null && notifyHelp !== null) {
+  let presses = 0;
   notify.addEventListener("click", () => {
+    const press = ++presses;
     if (notify.checked) {
       void askNotifications().then((answer) => {
+        if (press !== presses) {
+          return;
+        }
         notify.checked = answer === "granted";
         notifyHelp.textContent = NOTIFY_HINTS[answer];
         if (answer !== "granted") {
