@@ -90,6 +90,17 @@ describe("enhancePalette", () => {
     expect(shown(dialog)).toEqual([]);
   });
 
+  it("shows the actions that start with the text first, runs the first on Enter, and opens in the list's order", async () => {
+    const { opener, dialog, ran } = page();
+    await userEvent.click(opener);
+    await userEvent.keyboard("se");
+    expect(shown(dialog)).toEqual(["Open settings", "Go to releases"]);
+    await userEvent.keyboard("{Enter}");
+    expect(ran).toEqual(["Open settings"]);
+    await expect.poll(() => dialog.open).toBe(false);
+    expect(shown(dialog)).toEqual(["Go to the library", "Go to releases", "Open settings"]);
+  });
+
   it("runs an action pressed, and opens again with its field empty", async () => {
     const { opener, dialog, field, ran } = page();
     await userEvent.click(opener);

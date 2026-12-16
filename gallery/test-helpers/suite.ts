@@ -4472,7 +4472,7 @@ export function galleryTests(name: string): void {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/overlays.html`);
       await tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
-      const card = tab.locator("#keys-sec .card");
+      const card = tab.locator("#keys-sec .card").first();
       const list = tab.locator("#keys");
       const groups = () =>
         list
@@ -4512,12 +4512,77 @@ export function galleryTests(name: string): void {
         drawn: [
           "Anywhere, Command palette, Go to the command palette, This list",
           "Library, Next row, Previous row, Select the row",
+          "Task, Hand on the task",
         ],
         row: "Mushishi",
         boxes: [false, true, false],
         off: ["Anywhere, Command palette"],
         still: "body",
         palette: true,
+      });
+    }, 60_000);
+
+    it("keeps the overlays page's unavailable Hand on from a click, its keys and its shortcut, and says why", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/overlays.html`);
+      await tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
+      await tab.evaluate(() => {
+        const said: string[] = [];
+        Object.assign(window, { said });
+        new MutationObserver((records) => {
+          for (const r of records) {
+            const region = r.target;
+            if (
+              region instanceof HTMLElement &&
+              region.parentElement?.hasAttribute("data-cp-live-regions") === true &&
+              region.textContent !== ""
+            ) {
+              said.push(region.textContent);
+            }
+          }
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+      const card = tab.locator(".card", { hasText: "Cannot use now" });
+      const hand = card.getByRole("button", { name: "Hand on" });
+      const focused = () => tab.evaluate(() => document.activeElement?.textContent ?? "");
+      const blur = () =>
+        tab.evaluate(() => {
+          (document.activeElement as HTMLElement).blur();
+        });
+      const why = await hand.evaluate((b) => [
+        b.getAttribute("aria-disabled"),
+        document.getElementById(b.getAttribute("aria-describedby") ?? "")?.textContent,
+      ]);
+      await hand.click({ force: true });
+      await hand.focus();
+      await tab.keyboard.press("Enter");
+      await tab.keyboard.press("Space");
+      await blur();
+      await tab.keyboard.press("h");
+      const shortcut = await focused();
+      await card.getByRole("button", { name: "Delete the task" }).focus();
+      const tip = await tab.locator(".cp-tooltip:popover-open").textContent();
+      await tab.waitForTimeout(300);
+      const before = await tab.evaluate(() => [...(window as unknown as { said: string[] }).said]);
+      await card.getByRole("switch", { name: "You own the task" }).click();
+      await hand.click();
+      await tab.waitForTimeout(300);
+      await blur();
+      await tab.keyboard.press("h");
+      await tab.waitForTimeout(300);
+      const after = await tab.evaluate(() => (window as unknown as { said: string[] }).said);
+      const owned = await hand.evaluate((b) => [
+        b.hasAttribute("aria-disabled"),
+        b.hasAttribute("aria-describedby"),
+      ]);
+      await tab.close();
+      expect({ why, shortcut, tip, before, after, owned }).toEqual({
+        why: ["true", "Only the task's owner hands it on."],
+        shortcut: "Hand on",
+        tip: "Sign in again to delete the task",
+        before: [],
+        after: ["Handed on to Sam", "Handed on to Sam"],
+        owned: [false, false],
       });
     }, 60_000);
 
