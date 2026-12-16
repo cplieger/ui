@@ -44,6 +44,7 @@
     "./menu": "./src/overlays/menu/menu.ts",
     "./meter": "./src/data/meter/meter.ts",
     "./notifications": "./src/feedback/notifications/notifications.ts",
+    "./notifications-next-click": "./src/feedback/notifications-next-click/notifications-next-click.ts",
     "./outcome": "./src/feedback/outcome/outcome.ts",
     "./overflow": "./src/buttons/overflow/overflow.ts",
     "./pairs": "./src/forms/pairs/pairs.ts",

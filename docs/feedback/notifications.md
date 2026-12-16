@@ -18,10 +18,10 @@ const HINTS = {
 // delivery is the switch's input, hint the line under its label. An answer
 // comes back only to the latest press, so an Off in the meantime stays off.
 let presses = 0;
-delivery.addEventListener("click", () => {
+delivery.addEventListener("click", (event) => {
   const press = ++presses;
   if (delivery.checked) {
-    void askNotifications().then((answer) => {
+    void askNotifications(event).then((answer) => {
       if (press === presses) {
         delivery.checked = answer === "granted";
         hint.textContent = HINTS[answer];
@@ -31,16 +31,17 @@ delivery.addEventListener("click", () => {
 });
 ```
 
-Call it on the press that turns this device's browser notifications on, such as the Settings → Notifications switch, or on an offer beside work the person will wait on. The call comes first in that `click` handler, before any `await`, since Firefox and Safari show the prompt only while the press's activation lasts. A call once the person's activation has run out, such as at start, on load or from a timer, asks nothing and answers the permission as it stands.
+Call it on the press that turns this device's browser notifications on, such as the Settings → Notifications switch, or on an offer beside work the person will wait on. Pass the press's own `click` event, and call it first and synchronously in that event's listener, before any `await`: Firefox and Safari show the prompt only while the press's activation lasts. A `<button>` inside a form needs `type="button"`, so the press does not also submit the form.
+
+`askNotifications(press)` prompts only when `press` is a trusted `click` still being dispatched and the person's activation is live (`navigator.userActivation.isActive`). Anything else answers the permission as it stands, with no prompt: an event a script dispatched, another type of event, a click kept and used later from a timer or after an `await`, or a click whose activation an earlier listener already used up, by opening a popup for example. A call with no event does not compile.
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `when` | `"now"` | `"now"` asks at once. `"next-click"` waits for the person's next click, as [The deferred ask](#the-deferred-ask) says. |
-| `signal` | none | Its abort stops a `"next-click"` wait, which then resolves with the permission as it stands. Under a signal already aborted, nothing is asked or installed. |
+| `signal` | none | Under a signal already aborted, nothing is asked. |
 
 ## The answers
 
-`askNotifications()` resolves with one of five answers, and the app writes its own words for each, such as the line under the switch:
+`askNotifications(press)` and `askOnNextClick()` resolve with one of five answers, and the app writes its own words for each, such as the line under the switch:
 
 | Answer | When |
 | --- | --- |
@@ -54,12 +55,8 @@ An insecure page answers `"insecure"` before anything else is read, a browser wi
 
 ## The deferred ask
 
-`"next-click"` is for marotte and web-terminal, the two apps exempt from asking only on a press. It asks on the person's next click after a toast whose `surface` is `"browser-or-nothing"` or `"browser-only"` showed nowhere in this page for want of the grant. A `"browser-or-page"` toast that showed in the page instead does not wait for it, since the person sees it on return, and nor does a raise that updated its subject's open toast in the page. A new page, a reload included, waits for such a toast of its own.
-
-- It asks once per device: the first ask is remembered in `localStorage` under `cp-notifications-asked`, and a later call resolves with the permission as it stands. Every wait the same click finds settles with that one ask, and a wait in another tab finds it spent at its click. A store that cannot be read or written leaves the ask unspent, so a later wait may ask again.
-- One capture-phase click listener per wait on `document` waits for the click, added only once such a toast showed nowhere. A click a script dispatched, or one with no user activation, is passed by and the listener stays. A permission granted or denied meanwhile, in another tab or the site settings, is answered at the click with no prompt.
-- The listener goes with its click or the signal's abort.
+marotte and web-terminal, the two apps exempt from asking only on a press, ask on the person's next click with [`askOnNextClick()`](notifications-next-click.md) from `@cplieger/ui/notifications-next-click`. Both functions share one request: while the browser's prompt is open, a call of either that would ask settles with that prompt's answer.
 
 ## The lint rule
 
-[`@cplieger/ui/ask-on-press`](../eslint/eslint.md), on in `configs.recommended`, reports an `askNotifications` call whose `when` is not left out or the literal `"now"`, in the import forms [its row](../eslint/eslint.md) lists, so a deferred ask written plainly fails an app's lint wherever the preset runs. An exempt app that runs the preset turns this one rule off in its ESLint config, with a comment naming the exemption.
+[`@cplieger/ui/ask-on-press`](../eslint/eslint.md), on in `configs.recommended`, reports any import of `@cplieger/ui/notifications-next-click`, in the forms [its row](../eslint/eslint.md) lists, so a deferred ask fails an app's lint wherever the preset runs. An exempt app that runs the preset turns this one rule off in its ESLint config, with a comment naming the exemption.

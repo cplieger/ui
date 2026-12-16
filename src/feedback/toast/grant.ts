@@ -1,35 +1,41 @@
 /**
- * grant.ts — the page's sticky "a toast wanted the notification grant" mark,
- * set by the toast and read by `./notifications`.
+ * grant.ts — the tab's "a toast wanted the notification grant" mark, set by
+ * the toast and read by `./notifications-next-click`.
  * @module
  * @internal
  */
 
-let wanted = false;
-const waiting = new Set<() => void>();
+// sessionStorage keeps the mark through a reload of this tab and never shows
+// it to another tab, where the toast did not show.
+const WANTED = "cp-notifications-wanted";
 
-/** Marks the page as wanting the grant; later calls do nothing. */
+// Stands in for the page's life when the store throws.
+let held = false;
+
+/** Marks the tab as wanting the grant. */
 export function wantGrant(): void {
-  if (wanted) {
-    return;
-  }
-  wanted = true;
-  const now = [...waiting];
-  waiting.clear();
-  for (const run of now) {
-    run();
+  try {
+    globalThis.sessionStorage.setItem(WANTED, "1");
+  } catch {
+    held = true;
   }
 }
 
-/** Runs `then` once the page wants the grant, at once when it already does.
- *  Returns the call that cancels a wait still pending. */
-export function whenGrantWanted(then: () => void): () => void {
-  if (wanted) {
-    then();
-    return () => undefined;
+/** Whether the tab wants the grant, read at each call. */
+export function grantWanted(): boolean {
+  try {
+    return held || globalThis.sessionStorage.getItem(WANTED) !== null;
+  } catch {
+    return held;
   }
-  waiting.add(then);
-  return () => {
-    waiting.delete(then);
-  };
+}
+
+/** Clears the mark, once the deferred ask is spent or moot. */
+export function claimGrant(): void {
+  held = false;
+  try {
+    globalThis.sessionStorage.removeItem(WANTED);
+  } catch {
+    // Nothing was stored.
+  }
 }

@@ -1018,31 +1018,8 @@ const noCustomElement = {
 /** The page the `ask-on-press` message links. */
 const ASK_DOCS = "https://github.com/cplieger/ui/blob/dev/docs/feedback/notifications.md";
 
-/** Whether an `askNotifications` options argument leaves `when` out or sets
- *  it to `"now"`, read from an object literal alone, or is the global
- *  `undefined`. */
-function asksNow(
-  /** @type {Node | undefined} */ node,
-  /** @type {(node: Node, names: readonly string[]) => boolean} */ isGlobal,
-) {
-  if (node === undefined || isGlobal(node, ["undefined"])) {
-    return true;
-  }
-  const n = unwrap(node);
-  return (
-    n.type === "ObjectExpression" &&
-    n.properties.every((p) => {
-      const key = keyName(/** @type {Node} */ (p));
-      return (
-        key !== undefined &&
-        (key !== "when" ||
-          (p.type === "Property" &&
-            p.kind === "init" &&
-            staticText(unwrap(/** @type {Node} */ (p.value))) === "now"))
-      );
-    })
-  );
-}
+/** The subpath only the two apps exempt from asking on a press may import. */
+const NEXT_CLICK = "@cplieger/ui/notifications-next-click";
 
 /** @type {Rule.RuleModule} */
 const askOnPress = {
@@ -1054,20 +1031,46 @@ const askOnPress = {
     },
     schema: [],
     messages: {
-      deferred: `Ask for the notification permission only from a press, on the control that turns this device's browser notifications on or on an offer beside work the person waits on: call \`askNotifications()\` first in that click handler. \`when\` must be left out or \`"now"\`. See ${ASK_DOCS}`,
+      deferred: `Ask for the notification permission only from a press, on the control that turns this device's browser notifications on or on an offer beside work the person waits on: call \`askNotifications(event)\` from \`@cplieger/ui/notifications\` first in that click handler. \`${NEXT_CLICK}\` asks on a later click, which only the two exempt apps may do. See ${ASK_DOCS}`,
     },
   },
   create(context) {
     const a = analysis(context.sourceCode);
+    const imports = (/** @type {Node} */ node, /** @type {Node | null | undefined} */ source) => {
+      if (source !== null && source !== undefined && staticText(source) === NEXT_CLICK) {
+        context.report({ node, messageId: "deferred" });
+      }
+    };
     return {
+      ImportDeclaration(node) {
+        if (kind(node, "importKind") !== "type") {
+          imports(node, /** @type {Node} */ (node.source));
+        }
+      },
+      ExportNamedDeclaration(node) {
+        if (kind(node, "exportKind") !== "type") {
+          imports(node, /** @type {Node | null | undefined} */ (node.source));
+        }
+      },
+      ExportAllDeclaration(node) {
+        if (kind(node, "exportKind") !== "type") {
+          imports(node, /** @type {Node} */ (node.source));
+        }
+      },
+      ImportExpression(node) {
+        imports(node, /** @type {Node} */ (node.source));
+      },
       CallExpression(node) {
-        const callee = /** @type {Node} */ (node.callee);
-        const [options] = node.arguments;
-        if (
-          a.importedAs(callee, "@cplieger/ui/notifications", "askNotifications") &&
-          !asksNow(/** @type {Node | undefined} */ (options), a.isGlobal)
-        ) {
-          context.report({ node, messageId: "deferred" });
+        if (a.isGlobal(/** @type {Node} */ (node.callee), ["require"])) {
+          imports(node, /** @type {Node | undefined} */ (node.arguments[0]));
+        }
+      },
+      /** `import x = require("…")` in TypeScript. */
+      TSImportEqualsDeclaration(/** @type {Node} */ node) {
+        const ref = /** @type {{ moduleReference?: { type: string; expression?: Node } }} */ (node)
+          .moduleReference;
+        if (kind(node, "importKind") !== "type" && ref?.type === "TSExternalModuleReference") {
+          imports(node, ref.expression);
         }
       },
     };

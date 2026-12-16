@@ -160,7 +160,7 @@ Pages: [tabs](../navigation/tabs.md), [disclosure](../navigation/disclosure.md),
 
 When to use each: [Status](status.md).
 
-Pages: [header-status](../navigation/header-status.md), [announce](../feedback/announce.md), [attention](../feedback/attention.md), [batch-report](../feedback/batch-report.md), [chip](../feedback/chip.md), [jobs](../feedback/jobs.md), [loader](../feedback/loader.md), [loading-region](../feedback/loading-region.md), [notifications](../feedback/notifications.md), [outcome](../feedback/outcome.md), [proposal](../feedback/proposal.md), [skeleton](../feedback/skeleton.md), [toast](../feedback/toast.md), [worker](../core/worker.md).
+Pages: [header-status](../navigation/header-status.md), [announce](../feedback/announce.md), [attention](../feedback/attention.md), [batch-report](../feedback/batch-report.md), [chip](../feedback/chip.md), [jobs](../feedback/jobs.md), [loader](../feedback/loader.md), [loading-region](../feedback/loading-region.md), [notifications](../feedback/notifications.md), [notifications-next-click](../feedback/notifications-next-click.md), [outcome](../feedback/outcome.md), [proposal](../feedback/proposal.md), [skeleton](../feedback/skeleton.md), [toast](../feedback/toast.md), [worker](../core/worker.md).
 
 | Class | What it is |
 | --- | --- |

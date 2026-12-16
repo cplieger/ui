@@ -1,0 +1,266 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { askNotifications } from "../notifications/notifications.js";
+import {
+  activation,
+  permission,
+  permits,
+  pressWith,
+  served,
+} from "../notifications/test-helpers/permits.js";
+import { closeToasts, toast } from "../toast/toast.js";
+import { askOnNextClick } from "./notifications-next-click.js";
+
+const SPENT = "cp-notifications-asked";
+const WANTED = "cp-notifications-wanted";
+
+/** A toast raised while the person looks elsewhere, under a permission still
+ *  to ask, so its browser notification cannot show. */
+const raisedAway = (surface: "browser-or-page" | "browser-only"): void => {
+  vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  toast({ title: "Session 2 rang", subject: `s-${surface}`, surface });
+  vi.mocked(document.hasFocus).mockRestore();
+};
+
+const settled = <T>(p: Promise<T>): Promise<T | "pending"> =>
+  Promise.race([p, new Promise<"pending">((r) => setTimeout(() => r("pending"), 30))]);
+
+// Every wait a test leaves open ends with it.
+let life: AbortController;
+const next = (signal: AbortSignal = life.signal) => askOnNextClick({ signal });
+
+beforeEach(() => {
+  served("https://app.example");
+  localStorage.removeItem(SPENT);
+  sessionStorage.removeItem(WANTED);
+  life = new AbortController();
+});
+
+afterEach(async () => {
+  life.abort();
+  await closeToasts(() => true);
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, "userActivation");
+  localStorage.removeItem(SPENT);
+  sessionStorage.removeItem(WANTED);
+  document.body.replaceChildren(
+    ...document.body.querySelectorAll(":scope > [data-cp-live-regions]"),
+  );
+});
+
+describe("askOnNextClick refuses", () => {
+  it.each([
+    ["a plain http: page", () => served("http://app.example", false)],
+    ["http://localhost, a secure context", () => served("http://localhost:8080")],
+  ])("on %s with insecure, asking nothing", async (_name, serve) => {
+    const request = permits("default");
+    serve();
+    await expect(next()).resolves.toBe("insecure");
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("with unsupported where the page has no Notification that can ask", async () => {
+    vi.stubGlobal("Notification", {});
+    await expect(next()).resolves.toBe("unsupported");
+  });
+
+  it.each(["denied", "granted"])("with %s as it stands, never asking again", async (p) => {
+    const request = permits(p);
+    sessionStorage.setItem(WANTED, "1");
+    await expect(next()).resolves.toBe(p);
+    await pressWith();
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe("askOnNextClick", () => {
+  it("waits past clicks and a page fallback, then asks once on the next click", async () => {
+    const request = permits("default");
+    const asked = next();
+    await pressWith();
+    raisedAway("browser-or-page");
+    await pressWith();
+    expect(request).not.toHaveBeenCalled();
+    await expect(settled(asked)).resolves.toBe("pending");
+    raisedAway("browser-only");
+    expect(request).not.toHaveBeenCalled();
+    await pressWith();
+    expect(request).toHaveBeenCalledTimes(1);
+    await expect(asked).resolves.toBe("granted");
+    expect(localStorage.getItem(SPENT)).not.toBeNull();
+    expect(sessionStorage.getItem(WANTED)).toBeNull();
+    await pressWith();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the wanted mark through a reload of the tab", async () => {
+    const request = permits("default");
+    sessionStorage.setItem(WANTED, "1");
+    const asked = next();
+    await pressWith();
+    expect(request).toHaveBeenCalledTimes(1);
+    await expect(asked).resolves.toBe("granted");
+  });
+
+  it("answers at once and asks nothing once this device's ask is spent", async () => {
+    const request = permits("default");
+    raisedAway("browser-only");
+    localStorage.setItem(SPENT, "1");
+    await expect(next()).resolves.toBe("default");
+    await pressWith();
+    expect(request).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(WANTED)).toBeNull();
+  });
+
+  it("keeps waiting past a click that carries no user activation", async () => {
+    const request = permits("default");
+    raisedAway("browser-only");
+    activation(false);
+    const asked = next();
+    await pressWith();
+    expect(request).not.toHaveBeenCalled();
+    expect(localStorage.getItem(SPENT)).toBeNull();
+    activation(true);
+    await pressWith();
+    expect(request).toHaveBeenCalledTimes(1);
+    await expect(asked).resolves.toBe("granted");
+  });
+
+  it("keeps waiting past a click a script dispatched, during the person's activation", async () => {
+    const request = permits("default");
+    raisedAway("browser-only");
+    activation(true);
+    const asked = next();
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(request).not.toHaveBeenCalled();
+    expect(localStorage.getItem(SPENT)).toBeNull();
+    await pressWith();
+    expect(request).toHaveBeenCalledTimes(1);
+    await expect(asked).resolves.toBe("granted");
+  });
+
+  it("answers a permission set meanwhile at the click, asking nothing", async () => {
+    const request = permits("default");
+    raisedAway("browser-only");
+    const asked = next();
+    permission("denied");
+    await pressWith();
+    expect(request).not.toHaveBeenCalled();
+    await expect(asked).resolves.toBe("denied");
+    expect(sessionStorage.getItem(WANTED)).toBeNull();
+  });
+
+  it("settles every wait one click finds with one request, whatever runs between listeners", async () => {
+    const request = permits("default", "hold");
+    raisedAway("browser-only");
+    const first = next();
+    const second = next();
+    // A listener after the ask's own, with a microtask checkpoint before it.
+    document.addEventListener("click", () => void next(), { capture: true, once: true });
+    await pressWith();
+    expect(request).toHaveBeenCalledTimes(1);
+    const late = next();
+    request.answer("granted");
+    await expect(Promise.all([first, second, late])).resolves.toEqual([
+      "granted",
+      "granted",
+      "granted",
+    ]);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks nothing at the click once another tab spent the device", async () => {
+    const request = permits("default");
+    raisedAway("browser-only");
+    const asked = next();
+    localStorage.setItem(SPENT, "1");
+    await pressWith();
+    expect(request).not.toHaveBeenCalled();
+    await expect(asked).resolves.toBe("default");
+  });
+
+  it("joins a prompt the press opened, writing no device mark", async () => {
+    const request = permits("default", "hold");
+    let pressed: Promise<string> | undefined;
+    await pressWith((b) => {
+      b.addEventListener("click", (event) => {
+        pressed = askNotifications(event);
+      });
+    });
+    sessionStorage.setItem(WANTED, "1");
+    const asked = next();
+    request.answer("granted");
+    await expect(Promise.all([pressed, asked])).resolves.toEqual(["granted", "granted"]);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(SPENT)).toBeNull();
+  });
+
+  it("lets a press in the same click join the prompt it opened", async () => {
+    const request = permits("default", "hold");
+    raisedAway("browser-only");
+    const asked = next();
+    let pressed: Promise<string> | undefined;
+    await pressWith((b) => {
+      b.addEventListener("click", (event) => {
+        pressed = askNotifications(event);
+      });
+    });
+    request.answer("denied");
+    await expect(Promise.all([asked, pressed])).resolves.toEqual(["denied", "denied"]);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(SPENT)).not.toBeNull();
+  });
+
+  it("ends one wait at its abort, answering the permission as it stands, and keeps the others", async () => {
+    const request = permits("default");
+    raisedAway("browser-only");
+    const one = new AbortController();
+    const dropped = next(one.signal);
+    const kept = next();
+    await expect(settled(dropped)).resolves.toBe("pending");
+    one.abort();
+    await expect(dropped).resolves.toBe("default");
+    expect(request).not.toHaveBeenCalled();
+    await pressWith();
+    expect(request).toHaveBeenCalledTimes(1);
+    await expect(kept).resolves.toBe("granted");
+  });
+
+  it("removes its listener when the last wait ends", async () => {
+    const request = permits("default");
+    raisedAway("browser-only");
+    const one = new AbortController();
+    const dropped = next(one.signal);
+    one.abort();
+    await expect(dropped).resolves.toBe("default");
+    await pressWith();
+    expect(request).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(WANTED)).not.toBeNull();
+  });
+
+  it("waits for nothing under an already-aborted signal", async () => {
+    const request = permits("default");
+    raisedAway("browser-only");
+    await expect(next(AbortSignal.abort())).resolves.toBe("default");
+    await pressWith();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("reads a store that throws as a device not yet spent, asking again on a later click", async () => {
+    const request = permits("default", "default");
+    raisedAway("browser-only");
+    const refuse = () => {
+      throw new DOMException("The store is blocked.", "SecurityError");
+    };
+    vi.stubGlobal("localStorage", { getItem: refuse, setItem: refuse, removeItem: refuse });
+    const first = next();
+    await pressWith();
+    expect(request).toHaveBeenCalledTimes(1);
+    await expect(first).resolves.toBe("default");
+    raisedAway("browser-only");
+    const second = next();
+    await pressWith();
+    expect(request).toHaveBeenCalledTimes(2);
+    await expect(second).resolves.toBe("default");
+  });
+});

@@ -302,10 +302,10 @@ const notify = document.querySelector<HTMLInputElement>("[data-notify-ask]");
 const notifyHelp = document.getElementById("t-notify-help");
 if (notify !== null && notifyHelp !== null) {
   let presses = 0;
-  notify.addEventListener("click", () => {
+  notify.addEventListener("click", (event) => {
     const press = ++presses;
     if (notify.checked) {
-      void askNotifications().then((answer) => {
+      void askNotifications(event).then((answer) => {
         if (press !== presses) {
           return;
         }

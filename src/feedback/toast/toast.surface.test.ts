@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { whenGrantWanted } from "./grant.js";
+import { claimGrant, grantWanted } from "./grant.js";
 import { closeToasts, configureToasts, toast } from "./toast.js";
 import type { ToastOptions } from "./toast.js";
 
@@ -568,23 +568,20 @@ describe("closeToasts", () => {
 });
 
 describe("the grant", () => {
-  // The mark is sticky for the page, so this case runs before any raise wants it.
+  beforeEach(claimGrant);
+  afterEach(claimGrant);
+
   it("is not wanted by a raise that updates its subject's open toast in the page", () => {
-    const wanted = vi.fn();
-    const stop = whenGrantWanted(wanted);
     Shown.permission = "default";
     attention(true);
     toast({ title: "Session 2 rang", subject: "s2", surface: "browser-or-page" });
     away();
     toast({ title: "Session 2 rang again", subject: "s2", surface: "browser-only" });
-    stop();
     expect(titles()).toEqual(["Session 2 rang again"]);
-    expect(wanted).not.toHaveBeenCalled();
+    expect(grantWanted()).toBe(false);
   });
 
   it("is wanted only after a browser-or-nothing toast showed nowhere for want of it", () => {
-    const wanted = vi.fn();
-    const stop = whenGrantWanted(wanted);
     Shown.permission = "default";
     away();
     toast({ title: "Saved", surface: "browser-or-page" });
@@ -594,13 +591,23 @@ describe("the grant", () => {
     away();
     Shown.permission = "denied";
     toast({ title: "Session 2 rang", surface: "browser-or-nothing" });
-    expect(wanted).not.toHaveBeenCalled();
+    expect(grantWanted()).toBe(false);
     Shown.permission = "default";
     toast({ title: "Session 2 rang", surface: "browser-or-nothing" });
-    expect(wanted).toHaveBeenCalledTimes(1);
-    stop();
-    const later = vi.fn();
-    whenGrantWanted(later);
-    expect(later).toHaveBeenCalledTimes(1);
+    expect(grantWanted()).toBe(true);
+    expect(sessionStorage.getItem("cp-notifications-wanted")).not.toBeNull();
+  });
+
+  it("is held for the page when the tab's store throws", () => {
+    const refuse = () => {
+      throw new DOMException("The store is blocked.", "SecurityError");
+    };
+    vi.stubGlobal("sessionStorage", { getItem: refuse, setItem: refuse, removeItem: refuse });
+    Shown.permission = "default";
+    away();
+    toast({ title: "Session 2 rang", surface: "browser-only" });
+    expect(grantWanted()).toBe(true);
+    claimGrant();
+    expect(grantWanted()).toBe(false);
   });
 });
