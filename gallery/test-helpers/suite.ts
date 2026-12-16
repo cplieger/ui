@@ -1456,6 +1456,89 @@ export function galleryTests(name: string): void {
       });
     }, 60_000);
 
+    it("takes back the feedback page's Away from the page notification when Browser notifications turns off", async () => {
+      // A stand-in Notification holds the grant and counts what it shows and
+      // closes, and the page reads as not looked at, so the raise goes there.
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.addInitScript(() => {
+        class Shown {
+          static permission = "granted";
+          static shown = 0;
+          static closed = 0;
+          static requestPermission(): Promise<string> {
+            return Promise.resolve("granted");
+          }
+          constructor() {
+            Shown.shown += 1;
+          }
+          addEventListener(): void {
+            // Neither a click nor a close comes from this stand-in.
+          }
+          close(): void {
+            Shown.closed += 1;
+          }
+        }
+        Object.defineProperty(window, "Notification", { configurable: true, value: Shown });
+        Object.defineProperty(document, "hasFocus", { configurable: true, value: () => false });
+      });
+      await tab.goto(`${origin}/feedback.html`);
+      const counts = () =>
+        tab.evaluate(() => {
+          const n = Notification as unknown as { shown: number; closed: number };
+          return { shown: n.shown, closed: n.closed };
+        });
+      const ask = tab.getByRole("switch", { name: "Browser notifications" });
+      await ask.click();
+      await expect.poll(() => ask.isChecked(), { timeout: 5_000 }).toBe(true);
+      await tab.getByRole("button", { name: "Raise again, same subject" }).click();
+      await expect.poll(counts, { timeout: 5_000 }).toEqual({ shown: 1, closed: 0 });
+      await ask.click();
+      await expect.poll(counts, { timeout: 5_000 }).toEqual({ shown: 1, closed: 1 });
+      const inPage = await tab.locator(".cp-toast").count();
+      await tab.close();
+      expect(inPage).toBe(0);
+    }, 60_000);
+
+    it("keeps the feedback page's Away from the page toast that fell back to the page when Browser notifications turns off", async () => {
+      // A stand-in Notification holds the grant but, as on Android, shows
+      // only from a worker registration, and the page has none, so the raise
+      // starts as the browser's and falls back to the page.
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.addInitScript(() => {
+        class WorkerOnly {
+          static permission = "granted";
+          static requestPermission(): Promise<string> {
+            return Promise.resolve("granted");
+          }
+          constructor() {
+            throw new TypeError("Illegal constructor");
+          }
+        }
+        Object.defineProperty(window, "Notification", { configurable: true, value: WorkerOnly });
+        Object.defineProperty(navigator, "serviceWorker", {
+          configurable: true,
+          value: {
+            controller: null,
+            getRegistration: () => Promise.resolve(undefined),
+            addEventListener: () => undefined,
+          },
+        });
+        Object.defineProperty(document, "hasFocus", { configurable: true, value: () => false });
+      });
+      await tab.goto(`${origin}/feedback.html`);
+      const showing = tab.locator(".cp-toast-slot:not([data-cp-leaving])");
+      const ask = tab.getByRole("switch", { name: "Browser notifications" });
+      await ask.click();
+      await expect.poll(() => ask.isChecked(), { timeout: 5_000 }).toBe(true);
+      await tab.getByRole("button", { name: "Raise again, same subject" }).click();
+      await expect.poll(() => showing.count(), { timeout: 5_000 }).toBe(1);
+      await ask.click();
+      const off = await ask.isChecked();
+      const kept = await showing.count();
+      await tab.close();
+      expect({ off, kept }).toEqual({ off: false, kept: 1 });
+    }, 60_000);
+
     it("counts in the tab's title and swaps the tab icon from the navigation page's Outside the page", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/navigation.html`);

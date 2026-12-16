@@ -63,4 +63,4 @@ marotte and web-terminal, the two apps exempt from asking only on a press, ask o
 
 ## The lint rule
 
-[`@cplieger/ui/ask-on-press`](../eslint/eslint.md), on in `configs.recommended`, reports each value import of `@cplieger/ui/notifications-next-click`, in the forms [its row](../eslint/eslint.md) lists, so a deferred ask fails an app's lint wherever the preset runs. An exempt app that runs the preset turns this one rule off in its ESLint config, with a comment naming the exemption.
+[`@cplieger/ui/ask-on-press`](../eslint/eslint.md), on in `configs.recommended`, reports the references to `@cplieger/ui/notifications-next-click` that [its row](../eslint/eslint.md) lists, so an app that runs the preset fails its lint on them. An exempt app that runs the preset turns this one rule off in its ESLint config, with a comment naming the exemption.

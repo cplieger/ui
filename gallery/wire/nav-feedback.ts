@@ -292,17 +292,22 @@ const finished = (title: string, body: string): ToastOptions => ({
   surface: delivered(),
   open: () => announce("Opening the check"),
 });
-// The demo's latest raise, so turning the switch off takes back its browser notification.
+// The demo's browser notification, so turning the switch off takes it back.
+// A raise that fell back to the page by then stays: the person sees it there.
 let raised: ToastHandle | undefined;
+const keep = (handle: ToastHandle): void => {
+  raised = handle.shown === "browser" ? handle : undefined;
+};
 document.querySelector("[data-toast-away]")?.addEventListener("click", () => {
   setTimeout(() => {
-    raised = toast(finished("Check finished", "33 entries have a better release."));
+    keep(toast(finished("Check finished", "33 entries have a better release.")));
   }, 5000);
 });
 document.querySelector("[data-toast-again]")?.addEventListener("click", () => {
-  raised = toast(finished("Check finished again", "34 entries have a better release."));
+  keep(toast(finished("Check finished again", "34 entries have a better release.")));
 });
 document.querySelector("[data-toast-close]")?.addEventListener("click", () => {
+  raised = undefined;
   void closeToasts("check");
 });
 
@@ -319,8 +324,11 @@ if (notify !== null && notifyHelp !== null) {
   let presses = 0;
   notify.addEventListener("click", (event) => {
     const press = ++presses;
-    if (!notify.checked && raised?.shown === "browser") {
-      raised.dismiss();
+    if (!notify.checked) {
+      if (raised?.shown === "browser") {
+        raised.dismiss();
+      }
+      raised = undefined;
     }
     if (notify.checked) {
       void askNotifications(event).then((answer) => {

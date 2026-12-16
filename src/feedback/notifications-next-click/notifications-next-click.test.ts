@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { askNotifications } from "../notifications/notifications.js";
 import {
@@ -28,6 +28,14 @@ const settled = <T>(p: Promise<T>): Promise<T | "pending"> =>
 // Every wait a test leaves open ends with it.
 let life: AbortController;
 const next = (signal: AbortSignal = life.signal) => askOnNextClick({ signal });
+/** A controller of the test's own, aborted at its end if the test has not. */
+const own = (): AbortController => {
+  const c = new AbortController();
+  onTestFinished(() => {
+    c.abort();
+  });
+  return c;
+};
 
 beforeEach(() => {
   served("https://app.example");
@@ -209,26 +217,23 @@ describe("askOnNextClick", () => {
   it("ends each wait at its abort while the prompt is open, and keeps the others", async () => {
     const request = permits("default", "hold");
     raisedAway("browser-only");
-    const first = new AbortController();
+    const first = own();
     // The app's own listener on the signal stops the abort event there.
     first.signal.addEventListener("abort", (e) => {
       e.stopImmediatePropagation();
     });
     const queued = next(first.signal);
     const kept = next();
-    try {
-      await pressWith();
-      expect(request).toHaveBeenCalledTimes(1);
-      const late = new AbortController();
-      const joined = next(late.signal);
-      first.abort();
-      late.abort();
-      await expect(Promise.all([queued, joined])).resolves.toEqual(["default", "default"]);
-      await expect(settled(kept)).resolves.toBe("pending");
-    } finally {
-      request.answer("granted");
-    }
-    await expect(kept).resolves.toBe("granted");
+    await pressWith();
+    expect(request).toHaveBeenCalledTimes(1);
+    const late = own();
+    const joined = next(late.signal);
+    first.abort();
+    late.abort();
+    await expect(settled(Promise.all([queued, joined]))).resolves.toEqual(["default", "default"]);
+    await expect(settled(kept)).resolves.toBe("pending");
+    request.answer("granted");
+    await expect(settled(kept)).resolves.toBe("granted");
   });
 
   /** A wait armed before any toast wanted the grant, then a prompt the
@@ -252,20 +257,89 @@ describe("askOnNextClick", () => {
     const { request, asked } = await armedThenPressed();
     sessionStorage.setItem(WANTED, "1");
     await pressWith();
+    await expect(settled(asked)).resolves.toBe("pending");
     request.answer(given);
-    await expect(asked).resolves.toBe(given);
+    await expect(settled(asked)).resolves.toBe(given);
     expect(request).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem(WANTED) === null).toBe(cleared);
     expect(localStorage.getItem(SPENT)).toBeNull();
+    // The last wait gone, its listener is too: a click under the mark asks nothing.
+    sessionStorage.setItem(WANTED, "1");
+    await pressWith();
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it("settles a wait at a click once another tab spent the device, with no toast and a prompt open", async () => {
-    const { request, asked } = await armedThenPressed();
+  it.each([
+    ["with no toast wanting the grant", false],
+    ["clearing the tab's mark", true],
+  ] as const)(
+    "joins the open prompt at a click once another tab spent the device, %s",
+    async (_name, wanted) => {
+      const { request, asked } = await armedThenPressed();
+      if (wanted) {
+        sessionStorage.setItem(WANTED, "1");
+      }
+      localStorage.setItem(SPENT, "1");
+      await pressWith();
+      expect(sessionStorage.getItem(WANTED)).toBeNull();
+      await expect(settled(asked)).resolves.toBe("pending");
+      request.answer("granted");
+      await expect(settled(asked)).resolves.toBe("granted");
+      expect(request).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("claims the tab's mark for a new wait once another tab spent the device, a prompt open", async () => {
+    const { request } = await armedThenPressed();
+    sessionStorage.setItem(WANTED, "1");
     localStorage.setItem(SPENT, "1");
-    await pressWith();
+    const asked = next();
+    expect(sessionStorage.getItem(WANTED)).toBeNull();
+    await expect(settled(asked)).resolves.toBe("pending");
     request.answer("default");
-    await expect(asked).resolves.toBe("default");
+    await expect(settled(asked)).resolves.toBe("default");
+    expect(sessionStorage.getItem(WANTED)).toBeNull();
+  });
+
+  it.each(["granted", "denied"])(
+    "ends a joined wait at the next click once the permission is %s elsewhere, the prompt still open",
+    async (p) => {
+      const request = permits("default", "hold");
+      raisedAway("browser-only");
+      const queued = next();
+      await pressWith();
+      expect(request).toHaveBeenCalledTimes(1);
+      const late = next();
+      permission(p);
+      await expect(settled(Promise.all([queued, late]))).resolves.toBe("pending");
+      await pressWith();
+      await expect(settled(Promise.all([queued, late]))).resolves.toEqual([p, p]);
+      expect(request).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("reuses a click's attempt that threw at once for every wait, spending nothing", async () => {
+    const request = permits("default");
+    request.mockImplementation(() => {
+      throw new TypeError("no activation");
+    });
+    raisedAway("browser-only");
+    const queued = next();
+    let late: Promise<string> | undefined;
+    // The direct ask runs first, in window capture, and a wait joins its attempt.
+    window.addEventListener(
+      "click",
+      (event) => {
+        void askNotifications(event);
+        late = next();
+      },
+      { capture: true, once: true },
+    );
+    await pressWith();
     expect(request).toHaveBeenCalledTimes(1);
+    await expect(settled(Promise.all([queued, late]))).resolves.toEqual(["default", "default"]);
+    expect(localStorage.getItem(SPENT)).toBeNull();
+    expect(sessionStorage.getItem(WANTED)).not.toBeNull();
   });
 
   it("lets a press in the same click join the prompt it opened", async () => {
@@ -287,7 +361,7 @@ describe("askOnNextClick", () => {
   it("ends one wait at its abort, answering the permission as it stands, and keeps the others", async () => {
     const request = permits("default");
     raisedAway("browser-only");
-    const one = new AbortController();
+    const one = own();
     const dropped = next(one.signal);
     const kept = next();
     await expect(settled(dropped)).resolves.toBe("pending");
@@ -302,7 +376,7 @@ describe("askOnNextClick", () => {
   it("removes its listener when the last wait ends", async () => {
     const request = permits("default");
     raisedAway("browser-only");
-    const one = new AbortController();
+    const one = own();
     const dropped = next(one.signal);
     one.abort();
     await expect(dropped).resolves.toBe("default");

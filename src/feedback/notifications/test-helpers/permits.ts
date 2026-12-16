@@ -1,32 +1,37 @@
-import { vi } from "vitest";
+import { onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 /** The page's `Notification` at the platform boundary: its permission as it
  *  stands, and the answer the person gives the browser's prompt. A `hold`
- *  answer keeps the prompt open until `answer()` is called. */
+ *  answer keeps every prompt open until `answer()` answers them all, or
+ *  until the test ends, so a failed test leaves no prompt open for the next. */
 export function permits(permission: string, given: unknown = "granted") {
-  let answer: (value: unknown) => void = () => undefined;
+  const held: ((value: unknown) => void)[] = [];
   class Asked {
     static permission = permission;
     static requestPermission = vi.fn((): Promise<unknown> => {
       if (given === "hold") {
         return new Promise((resolve) => {
-          answer = (value) => {
-            Asked.permission = typeof value === "string" ? value : "default";
-            resolve(value);
-          };
+          held.push(resolve);
         });
       }
       Asked.permission = typeof given === "string" ? given : "default";
       return Promise.resolve(given);
     });
   }
+  const answer = (value: unknown): void => {
+    if (held.length > 0) {
+      Asked.permission = typeof value === "string" ? value : "default";
+    }
+    for (const resolve of held.splice(0)) {
+      resolve(value);
+    }
+  };
   vi.stubGlobal("Notification", Asked);
-  return Object.assign(Asked.requestPermission, {
-    answer: (value: unknown) => {
-      answer(value);
-    },
+  onTestFinished(() => {
+    answer("default");
   });
+  return Object.assign(Asked.requestPermission, { answer });
 }
 
 export const served = (origin: string, secure = true): void => {

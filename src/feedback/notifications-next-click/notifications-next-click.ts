@@ -29,68 +29,69 @@ function spend(): void {
   try {
     globalThis.localStorage.setItem(SPENT, "1");
   } catch {
-    // A device that cannot keep the mark may be asked again: the browser
-    // still never prompts after a refusal.
+    // The mark is the device's only memory of the ask, so a later click may ask
+    // again while the permission is undecided and a toast wants the grant.
   }
 }
 
-interface Waiter {
-  finish(answer: Answer): void;
-  // The request this wait joined, so an abort can leave it.
-  joined?: Promise<Answer>;
+interface Wait {
+  readonly end: (answer: Answer) => void;
+  // The request it joined; a click that finds the permission decided ends it first.
+  on?: Promise<Answer>;
 }
 
-// The waits for a click: the document listener is there exactly while one is.
-const waiters = new Set<Waiter>();
-// The waits that joined each open request, settled by one reaction to it.
-const joins = new Map<Promise<Answer>, Set<Waiter>>();
+// Every live wait, queued or joined, until it finishes: the document listener
+// is there exactly while one is, so a click can end any of them.
+const waits = new Set<Wait>();
 
-function wait(w: Waiter): void {
-  waiters.add(w);
-  if (waiters.size === 1) {
-    document.addEventListener("click", onClick, { capture: true, passive: true });
-  }
-}
-
-function leave(w: Waiter): void {
-  if (waiters.delete(w) && waiters.size === 0) {
-    document.removeEventListener("click", onClick, true);
-  }
-  if (w.joined !== undefined) {
-    joins.get(w.joined)?.delete(w);
-  }
-}
-
-/** Settles `w` with `answer`, at once or when the request answers. A
- *  request that decides the permission clears the tab's mark. */
-function settle(w: Waiter, answer: Answer | Promise<Answer>): void {
-  leave(w);
-  if (typeof answer === "string") {
-    w.finish(answer);
+function finish(w: Wait, answer: Answer): void {
+  if (!waits.delete(w)) {
     return;
   }
-  let set = joins.get(answer);
-  if (set === undefined) {
-    const joined = new Set<Waiter>();
-    set = joined;
-    joins.set(answer, joined);
-    void answer.then((a) => {
-      joins.delete(answer);
-      if (a !== "default") {
-        claimGrant();
-      }
-      for (const j of joined) {
-        j.finish(a);
-      }
-    });
+  if (waits.size === 0) {
+    document.removeEventListener("click", onClick, true);
   }
-  w.joined = answer;
-  set.add(w);
+  w.end(answer);
 }
 
-function settleAll(answer: Answer | Promise<Answer>): void {
-  for (const w of [...waiters]) {
-    settle(w, answer);
+function finishAll(answer: Answer): void {
+  for (const w of [...waits]) {
+    finish(w, answer);
+  }
+}
+
+// One reaction per joined request, and its answer once given, so a wait that
+// joins it later (the click's settled attempt) gets that answer at once.
+const requests = new WeakMap<Promise<Answer>, { answer?: Answer }>();
+
+function join(w: Wait, asked: Promise<Answer>): void {
+  w.on = asked;
+  const known = requests.get(asked);
+  if (known !== undefined) {
+    if (known.answer !== undefined) {
+      finish(w, known.answer);
+    }
+    return;
+  }
+  const record: { answer?: Answer } = {};
+  requests.set(asked, record);
+  void asked.then((answer) => {
+    record.answer = answer;
+    // A decided permission makes the mark moot, even with every wait gone.
+    if (answer !== "default") {
+      claimGrant();
+    }
+    for (const x of [...waits]) {
+      if (x.on === asked) {
+        finish(x, answer);
+      }
+    }
+  });
+}
+
+function joinAll(asked: Promise<Answer>): void {
+  for (const w of [...waits]) {
+    join(w, asked);
   }
 }
 
@@ -100,39 +101,39 @@ function onClick(event: Event): void {
   }
   const N = asking();
   if (typeof N === "string") {
-    settleAll(N);
+    finishAll(N);
     return;
   }
-  const held = read(N.permission);
-  if (held !== "default") {
+  const now = read(N.permission);
+  if (now !== "default") {
     claimGrant();
-    settleAll(held);
+    finishAll(now);
     return;
   }
   const open = pending();
   if (spent()) {
+    claimGrant();
     if (open === undefined) {
-      claimGrant();
+      finishAll(now);
+    } else {
+      joinAll(open);
     }
-    settleAll(open ?? held);
-    return;
+  } else if (grantWanted()) {
+    joinAll(
+      request(N, event, () => {
+        spend();
+        claimGrant();
+      }),
+    );
   }
-  if (!grantWanted()) {
-    return;
-  }
-  settleAll(
-    request(N, event, () => {
-      spend();
-      claimGrant();
-    }),
-  );
 }
 
 /** Asks for the notification permission once per device, on the first
- *  trusted, activated click after a browser-surface toast showed nowhere in
- *  this tab for want of the grant, and never after a refusal. A permission
- *  the browser settles meanwhile is answered at the next such click. The
- *  signal's abort ends this wait with the permission as it stands. */
+ *  trusted, activated click the document receives after a browser-surface
+ *  toast showed nowhere in this tab for want of the grant, and never after a
+ *  refusal. A wait that joined an open prompt gets its answer, unless a click
+ *  while it waits finds the permission decided elsewhere and answers it so.
+ *  The signal's abort ends this wait with the permission as it stands. */
 export function askOnNextClick(options: { signal?: AbortSignal } = {}): Promise<Answer> {
   const N = asking();
   if (typeof N === "string") {
@@ -147,30 +148,30 @@ export function askOnNextClick(options: { signal?: AbortSignal } = {}): Promise<
     return Promise.resolve(now);
   }
   const open = pending();
-  if (now !== "default" || (open === undefined && spent())) {
+  const used = spent();
+  if (now !== "default" || used) {
     claimGrant();
+  }
+  if (now !== "default" || (used && open === undefined)) {
     return Promise.resolve(now);
   }
   return new Promise((resolve) => {
-    let done = false;
-    const waiter: Waiter = {
-      finish: (answer) => {
-        if (!done) {
-          done = true;
-          ends?.removeEventListener("abort", onAbort);
-          resolve(answer);
-        }
+    const w: Wait = {
+      end: (answer) => {
+        ends?.removeEventListener("abort", onAbort);
+        resolve(answer);
       },
     };
     const onAbort = (): void => {
-      leave(waiter);
-      waiter.finish(read(N.permission));
+      finish(w, read(N.permission));
     };
     ends?.addEventListener("abort", onAbort, { once: true });
-    if (open === undefined) {
-      wait(waiter);
-    } else {
-      settle(waiter, open);
+    if (waits.size === 0) {
+      document.addEventListener("click", onClick, { capture: true, passive: true });
+    }
+    waits.add(w);
+    if (open !== undefined) {
+      join(w, open);
     }
   });
 }
