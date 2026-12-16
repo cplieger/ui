@@ -76,18 +76,19 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
   const read = (still: boolean): Write => {
     const c = chosen(group, kind);
     const at =
-      c === null ? {} : { x: c.offsetLeft, y: c.offsetTop, w: c.offsetWidth, h: c.offsetHeight };
+      c === null ? null : { x: c.offsetLeft, y: c.offsetTop, w: c.offsetWidth, h: c.offsetHeight };
     return () => {
-      setAttr(pill, "hidden", c === null ? "" : null);
-      if (c === null) {
+      setAttr(pill, "hidden", at === null ? "" : null);
+      if (at === null) {
         return;
       }
       if (still) {
         pill.setAttribute(STILL, "");
       }
-      for (const [k, n] of Object.entries(at)) {
-        pill.style.setProperty(`--cp-pill-${k}`, `${String(n)}px`);
-      }
+      pill.style.setProperty("--cp-pill-x", `${String(at.x)}px`);
+      pill.style.setProperty("--cp-pill-y", `${String(at.y)}px`);
+      pill.style.setProperty("--cp-pill-w", `${String(at.w)}px`);
+      pill.style.setProperty("--cp-pill-h", `${String(at.h)}px`);
       if (still) {
         cancelAnimationFrame(frame);
         // Two frames: the still position paints before the transition returns.
