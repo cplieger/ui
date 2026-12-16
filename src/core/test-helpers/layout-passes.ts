@@ -16,7 +16,7 @@ const frame = (): Promise<void> =>
   });
 
 /** One animation frame's instrumented calls. */
-export interface FrameReads {
+interface FrameReads {
   /** The runs of layout reads and scroll setter calls on nodes under the
    *  root that no instrumented write splits: an attribute write under the
    *  root, or any `setProperty()` or `removeProperty()` call in the page.
