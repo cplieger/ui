@@ -7,9 +7,6 @@ import { describe, expect, it } from "vitest";
 const SRC = join(import.meta.dirname, "..", "..");
 const READERS = ["screens/account", "data/frame", "feedback/outcome"];
 
-// answer.ts reads Retry-After, an HTTP-date (RFC 9110 section 10.2.3), not a wire instant.
-const HTTP_DATE = "screens/account/answer.ts";
-
 /** Each `Date.parse(text)` and `new Date(text)` in `files` whose argument may be a string. */
 function textReads(files: string[]): string[] {
   const program = ts.createProgram(files, {
@@ -22,10 +19,10 @@ function textReads(files: string[]): string[] {
     skipLibCheck: true,
   });
   const checker = program.getTypeChecker();
-  const textual = (e: ts.Expression): boolean =>
-    (checker.getTypeAtLocation(e).flags &
-      (ts.TypeFlags.StringLike | ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !==
-    0;
+  const TEXT = ts.TypeFlags.StringLike | ts.TypeFlags.Any | ts.TypeFlags.Unknown;
+  const holdsText = (t: ts.Type): boolean =>
+    (t.flags & TEXT) !== 0 || (t.isUnion() && t.types.some(holdsText));
+  const textual = (e: ts.Expression): boolean => holdsText(checker.getTypeAtLocation(e));
   const found: string[] = [];
   for (const file of files) {
     const source = program.getSourceFile(file);
@@ -51,12 +48,12 @@ function textReads(files: string[]): string[] {
 }
 
 describe("the wire instants of the account screens, the frame reader and the outcome cell", () => {
-  it("are read through httpwire's parseInstant, never through Date.parse or new Date(text)", async () => {
+  it("are never read through Date.parse or a new Date of a value that may be text", async () => {
     const files: string[] = [];
     for (const dir of READERS) {
       for (const f of await readdir(join(SRC, dir))) {
         const path = join(SRC, dir, f);
-        if (f.endsWith(".ts") && !f.endsWith(".test.ts") && relative(SRC, path) !== HTTP_DATE) {
+        if (f.endsWith(".ts") && !f.endsWith(".test.ts")) {
           files.push(path);
         }
       }

@@ -6,6 +6,7 @@
  * @internal
  */
 
+import { apply, frameRead, type Write } from "../measure/measure.js";
 import { setAttr } from "../tree/tree.js";
 
 export interface ScrollRegionOptions {
@@ -90,54 +91,66 @@ export function enhanceScrollRegion(
       }
     }
   };
-  let held = false;
-  const sync = (): void => {
-    if (!scroller.isConnected) {
-      return;
-    }
-    const over =
-      scroller.scrollWidth > scroller.clientWidth || scroller.scrollHeight > scroller.clientHeight;
+  const follow = (over: boolean): void => {
     if (over) {
       on();
-    } else if (scroller === scroller.ownerDocument.activeElement) {
-      // A window losing focus fires focusout with the box still active, so
-      // sync runs again and holds on until focus really moves.
-      if (!held) {
-        held = true;
-        scroller.addEventListener(
-          "focusout",
-          () => {
-            held = false;
-            sync();
-          },
-          { once: true, ...(signal === undefined ? {} : { signal }) },
-        );
-      }
-    } else {
+    } else if (scroller !== scroller.ownerDocument.activeElement) {
       restore();
     }
   };
+  const read = (): Write | undefined => {
+    if (!scroller.isConnected) {
+      return undefined;
+    }
+    const over =
+      scroller.scrollWidth > scroller.clientWidth || scroller.scrollHeight > scroller.clientHeight;
+    return () => {
+      follow(over);
+    };
+  };
+  const check = frameRead(scroller, read);
+  const sync = (): void => {
+    check.queue();
+  };
+  // The box keeps its stop while it has focus, and its own focusout checks
+  // at once. A window losing focus fires focusout with the box still active,
+  // so the check holds on until focus really moves.
+  scroller.addEventListener(
+    "focusout",
+    (e) => {
+      if (e.target === scroller) {
+        check.cancel();
+        apply(read());
+      }
+    },
+    signal === undefined ? {} : { signal },
+  );
   on();
   const resized = new RO(sync);
+  resized.observe(scroller);
+  // observe() resets a watched target's last size and so reports it again.
+  // https://drafts.csswg.org/resize-observer/#dom-resizeobserver-observe
+  const watched = new Set<Element>();
   const watchChildren = (): void => {
-    resized.observe(scroller);
+    for (const child of watched) {
+      if (child.parentElement !== scroller) {
+        resized.unobserve(child);
+        watched.delete(child);
+      }
+    }
     for (const child of scroller.children) {
-      resized.observe(child);
+      if (!watched.has(child)) {
+        resized.observe(child);
+        watched.add(child);
+      }
     }
   };
   watchChildren();
-  // A text or a row added inside the content moves its overflow without
-  // resizing the box; one read a frame keeps a stream of them from forcing
-  // a layout each.
-  let frame = 0;
+  // A text or a row added inside the content can change its overflow without
+  // resizing the box or any child it watches.
   const changed = new MO(() => {
     watchChildren();
-    if (frame === 0) {
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        sync();
-      });
-    }
+    sync();
   });
   changed.observe(scroller, { childList: true, characterData: true, subtree: true });
   if (namedBy !== null) {
@@ -146,9 +159,9 @@ export function enhanceScrollRegion(
   signal?.addEventListener(
     "abort",
     () => {
+      check.cancel();
       resized.disconnect();
       changed.disconnect();
-      cancelAnimationFrame(frame);
       restore();
     },
     { once: true },

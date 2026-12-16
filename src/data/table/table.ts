@@ -402,8 +402,9 @@ export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): Bat
     bar.ownerDocument.defaultView as { readonly ResizeObserver?: typeof ResizeObserver } | null
   )?.ResizeObserver;
   if (holder !== null && RO !== undefined) {
-    const sized = new RO(() => {
-      const h = bar.hidden ? 0 : bar.getBoundingClientRect().height;
+    // The entry's size, so a page of bars reads no layout after another's write.
+    const sized = new RO(([entry]) => {
+      const h = bar.hidden ? 0 : (entry?.borderBoxSize[0]?.blockSize ?? 0);
       if (h > 0) {
         holder.style.setProperty("--cp-batch-h", `calc(${String(h)}px + var(--cp-space-1))`);
       } else {

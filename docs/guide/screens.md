@@ -38,7 +38,7 @@ After a password sign-in, call `storePasswordCredential` so the browser offers t
 | Answer | Shows | Words |
 | --- | --- | --- |
 | `auth_invalid_credentials` | a danger notice, and focus on the password with its text selected | "The username or password is wrong." |
-| `auth_rate_limited` | a warning notice with a countdown from `Retry-After`, the submit held until it ends | "Too many attempts. Try again in 0:42." |
+| `auth_rate_limited` | a warning notice with a countdown when `Retry-After` gives a wait of a second or more, the submit held until it ends; otherwise the notice says to try again later | "Too many attempts. Try again in 0:42." |
 | `auth_busy` | one silent retry after a second, then a danger notice | "The server is busy. Try again in a moment." |
 | `auth_unavailable` | a danger notice | "Sign-in is unavailable right now. Try again in a few seconds." |
 | `auth_username_invalid` | a field error on Username | "Enter your username." for `empty`, "This username contains a character that cannot be used." for `disallowed_character` |
@@ -89,7 +89,7 @@ A password sign-in that needs more answers with a pending sign-in: a ticket, the
 | `auth_code_invalid` `code_invalid` | on the field, "That code is not right." |
 | `auth_code_invalid` `code_reused` | on the field, "That code was already used. Wait for the next one. If you did not just sign in elsewhere, someone else may have, and you should change your password." |
 | `auth_code_invalid` `method_locked` | "Too many wrong codes. Sign in with a passkey, or ask the app's owner to reset your authenticator app.", the passkey part only when one is allowed, and the way is dropped |
-| `auth_rate_limited` | the countdown, with the submit held |
+| `auth_rate_limited` | the countdown, with the submit held, when `Retry-After` gives a wait; otherwise "Try again later" |
 | `auth_totp_disabled` | the code field goes, the ticket stays |
 | `auth_second_factor_unavailable` | "Codes from an authenticator app cannot be checked right now. Try again later, or confirm it is you another way." |
 | `auth_password_rejected` `is_temporary_password` | "This is the temporary password you were given. Choose your own." |

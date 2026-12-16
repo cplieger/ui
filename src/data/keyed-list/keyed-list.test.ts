@@ -1097,6 +1097,9 @@ describe("enhanceKeyedList", () => {
     const ul = virtualList();
     const list = enhance(ul, { keys: ["a", ...Array<undefined>(200)], window: false });
     await settle();
+    // The list's first size check runs in the shared frame after its
+    // resize observer first reports, so the spy goes on once that is done.
+    await frames();
     // The spy is on before the patch: a list drawn whole may reshape on
     // the model's resize, before update() runs.
     const scans = vi.spyOn(Element.prototype, "querySelectorAll");

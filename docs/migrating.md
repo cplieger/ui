@@ -25,6 +25,19 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Apps affected.** None must change. marotte and web-terminal-ui move their notifiers to `toast()` when they adopt it, as Write instead says.
 - **Check.** On the feedback page's Away from the page card, Raise in 5 seconds, then Raise again, same subject, leaves one toast with the new words, and a press on its title says "Opening the check" and closes it.
 
+## The account screens read `Retry-After` as RFC 9110 defines it
+
+### A `Retry-After` the RFC does not define no longer starts a countdown
+
+- **Before and now.** On a refusal for too many attempts, the account screens read `Retry-After` as whole seconds or as any date `Date.parse` accepted, ISO 8601 included. Now they read it through `parseRetryAfter` from `@cplieger/reactive/fetch`: delay-seconds, or a date in one of the three forms RFC 9110 defines, the IMF-fixdate, RFC 850 and asctime. Any other value shows the notice's "Try again later" with no countdown and no held submit.
+- **Why.** One reader of `Retry-After` for every app, by the RFC, in place of a copy that read dates by the engine's own rules.
+- **Search for.** A server route behind the account screens that sets `Retry-After` to an ISO 8601 date, a date with a numeric zone, or a date with no time.
+- **Write instead.** Send delay-seconds, such as `Retry-After: 42`, or an IMF-fixdate, such as `Retry-After: Wed, 16 Dec 2026 12:00:42 GMT`.
+- **Left alone.** Each refusal for too many attempts shows "Try again later" and lets the person submit at once.
+- **Apps affected.** None known: the fleet's servers send whole seconds.
+- **Check.** Refused for too many attempts, the sign-in screen counts down from the server's wait and holds the submit until it ends.
+- **Page templates.** None.
+
 ## Every button runs reactive's one busy, done and rest cycle
 
 ### Thirteen more subpaths need `@cplieger/reactive`

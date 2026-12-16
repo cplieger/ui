@@ -5,6 +5,8 @@ export const MEASURED = {
   // Every account screen with the form, dialog, menu, table, tooltip, QR and
   // relative-time modules it imports.
   account: 87_506,
+  // The chart with its marks, facets, explorer, table view and readout, and
+  // the scale, frame and tooltip code it draws through.
   chart: 82_601,
   // Every app loads the stylesheet whole, a cost the library accepts over
   // splitting it.

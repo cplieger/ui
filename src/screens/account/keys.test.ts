@@ -156,8 +156,11 @@ describe("mountSecurity: API keys", () => {
     await vi.waitFor(() => {
       expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
     });
-    // Two frames: the observer's report, then the engines' focus fixup.
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    // Three frames: the observer's report, the shared read pass, then the
+    // engines' focus fixup.
+    await new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
     expect(document.activeElement).toBe(panel);
     expect(panel.getAttribute("role")).toBe("region");
     expect(panel.getAttribute("aria-label")).toBe("API keys, table");
