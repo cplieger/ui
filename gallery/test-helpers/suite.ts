@@ -6376,7 +6376,7 @@ export function galleryTests(name: string): void {
           "Restore right pane",
           "Reset divider",
         ],
-        restoreMainOpen: false,
+        restoreMainOpen: true,
         mainBack: true,
         sideShown: false,
         sideClosed: [

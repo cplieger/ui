@@ -9,6 +9,7 @@
 
 import { instances, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { SLOP } from "../../core/press/slop.js";
+import { isHTML, isShadowRoot } from "../../core/realm/realm.js";
 import { setAttr } from "../../core/tree/tree.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
@@ -41,31 +42,33 @@ export interface SplitterOptions {
   readonly size: () => number;
   /** The length the primary pane's size is a share of, in CSS px: the two
    *  panes together along the handle's axis. The aria values are percentages
-   *  of it, read with size() at each move and refresh; while it is not a
-   *  positive number, as on a handle not laid out, no aria value is written. */
+   *  of it, read at each write; while it is not a positive number, as on a
+   *  handle not laid out, no aria value is written. */
   readonly span: () => number;
-  /** Its allowed range now, in CSS px; read at each press, each drag frame,
-   *  the release, each key and each refresh. */
+  /** Its allowed range now, in CSS px; read at each drag frame, the release,
+   *  each key, each panel press and each refresh. */
   readonly limits: () => { readonly min: number; readonly max: number };
-  /** Each drag position (at most once per animation frame) and each key step:
-   *  the size to show, clamped to the limits except past a collapse grace,
-   *  where it is the size the pointer asks for, never under 0. */
+  /** Each drag position (at most once per animation frame, and the release's
+   *  own when it differs) and each key or panel step: the size to show,
+   *  clamped to the limits except past a collapse grace, where it is the size
+   *  the pointer asks for, never under 0. */
   readonly onMove: (size: number) => void;
   /** Once per finished gesture: a release after a drag that travelled and
    *  was not reverted, the release of an arrow key (a held key commits once),
-   *  Home, End, Enter's restore, a step panel press, or blur with a key step
+   *  Home, End, a restore, a step panel move, or blur with a key step
    *  pending. */
   readonly onCommit: (size: number) => void;
-  /** The press size, when a drag that travelled is put back to it: a pointer
-   *  cancel, cancel(), a release the window missed, a new press from the same
-   *  pointer, a release after a dip past a grace, or a refused close. No
-   *  onMove or onCommit is called for that revert. */
+  /** The press size, when a drag that sent onMove is put back to it: a
+   *  pointer cancel, cancel(), a release the window missed, a new press from
+   *  the same pointer, a release after a trip past a grace, or a refused
+   *  close. No onMove or onCommit is called for that revert. */
   readonly onRevert: (size: number) => void;
   /** One arrow press, in CSS px. Default: the root font size (1rem). */
   readonly step?: number;
   /** The spoken value, written to aria-valuetext. Default: none. */
   readonly valueText?: (size: number) => string;
-  /** A double-click on the handle, or the step panel's Reset. Default: none. */
+  /** A double-click on the handle, or the step panel's Reset, which closes
+   *  the panel. Default: none. */
   readonly onReset?: () => void;
   /** Lets a pane close: a drag released more than `grace` px past a pane's
    *  minimum, Enter, or the step panel's Close calls onCollapse with that
@@ -90,10 +93,10 @@ export interface Splitter {
    *  another control set; a drag under way is clamped at its next frame. */
   refresh(): void;
   /** Ends a press, a drag and an arrow run not yet committed and closes the
-   *  step panel, calling back only onRevert for a drag that travelled, then
-   *  rewrites the aria values as refresh() does; the splitter stays live,
-   *  that pointer's later moves and release are ignored, and after the abort
-   *  it does nothing. */
+   *  step panel, calling back only onRevert for a drag that sent onMove,
+   *  then rewrites the aria values as refresh() does; the splitter stays
+   *  live, that pointer's later moves and release and that key's repeats are
+   *  ignored, and after the abort it does nothing. */
   cancel(): void;
 }
 
@@ -104,22 +107,32 @@ interface Limits {
   readonly max: number;
 }
 
-interface Drag {
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** One pointer gesture, from an accepted press to its end. */
+interface Gesture {
   readonly id: number;
   /** The pointer's coordinate along the axis at the press. */
   readonly from: number;
+  /** The size at the press. */
   readonly start: number;
-  /** The limits as last read, at the press and then at each frame. */
-  lim: Limits;
-  readonly gesture: AbortController;
-  moving: boolean;
+  readonly listeners: AbortController;
+  phase: "pressed" | "dragging" | "releasing";
   /** The size the pointer asks for, unclamped. */
   raw: number;
-  shown: number;
-  frame: number;
-  zone: Pane | null;
-  /** Whether the drag has been past a grace. */
+  /** The extremes of `raw` that no frame has checked against a grace yet,
+   *  so a trip past one and back between two frames still counts. */
+  low: number;
+  high: number;
+  /** Whether a frame or the release saw the drag past a grace. */
   dipped: boolean;
+  zone: Pane | null;
+  /** The last size sent through onMove; null while none was. */
+  published: number | null;
+  frame: number;
 }
 
 const PRESSED = "data-cp-pressed";
@@ -133,6 +146,9 @@ const WRITES = [
   "aria-valuemin",
   "aria-valuemax",
   "aria-valuetext",
+  PRESSED,
+  DRAGGING,
+  COLLAPSING,
 ] as const;
 const record = instances();
 
@@ -156,8 +172,8 @@ const WAY: Readonly<Record<SplitterSide, string>> = {
   top: "up",
   bottom: "down",
 };
-/** How far under the release point the step panel opens, so a double-click's
- *  second press lands on the handle, not on the panel. */
+/** How far under the release point the step panel's box starts, so a
+ *  double-click's second press lands on the handle, not on the panel. */
 const CLEAR = 8;
 const ACROSS: Readonly<Record<SplitterSide, SplitterSide>> = {
   left: "right",
@@ -166,8 +182,8 @@ const ACROSS: Readonly<Record<SplitterSide, SplitterSide>> = {
   bottom: "top",
 };
 
-/** One of the step panel's buttons; `key` is the same for the same button. */
 interface Part {
+  /** The same for the same button across fills. */
   readonly key: string;
   readonly name: string;
   readonly icon: IconName;
@@ -221,8 +237,10 @@ function check(handle: HTMLElement, o: SplitterOptions): Window {
  * focusable `role="separator"` with that pane's size and range, marked
  * `data-cp-pressed` while pressed, `data-cp-dragging` from 8px of travel and
  * `data-cp-collapsing` with the pane a release would close; a click opens a
- * step panel that takes no focus. Throws a `TypeError` before any write on
- * unusable markup or options; a second call replaces the first.
+ * step panel that takes no focus. Every host callback may call back into the
+ * splitter: what was under way stops when it no longer owns the handle, the
+ * press or the key. Throws a `TypeError` before any write on unusable markup
+ * or options; a second call replaces the first.
  */
 export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): Splitter {
   const win = check(handle, options);
@@ -237,116 +255,236 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
     onRevert,
     valueText,
     collapse,
+    onReset,
   } = options;
   const ends = record.replace(handle, options.signal);
   if (ends === null) {
     return { refresh: () => undefined, cancel: () => undefined };
   }
+  // A call, not a read, so a check after a host callback is not narrowed away.
+  const gone = (): boolean => ends.aborted;
   const served = WRITES.map((name) => [name, handle.getAttribute(name)] as const);
+  const doc = handle.ownerDocument;
   const listen = until(ends);
   const vertical = orientation === "vertical";
   const grows = primary === "before" ? 1 : -1;
-  const arrows: Readonly<Record<string, number>> = vertical
+  const arrows: Readonly<Record<string, -1 | 1>> = vertical
     ? { ArrowLeft: -1, ArrowRight: 1 }
     : { ArrowUp: -1, ArrowDown: 1 };
-  let drag: Drag | null = null;
-  // The size of an arrow run not yet committed.
-  let run: number | null = null;
-  // The size from before a close this element made, for Enter to restore.
-  let restore: number | null = null;
-  const doc = handle.ownerDocument;
   const words = options.words ?? {};
   const [start, end]: readonly [SplitterSide, SplitterSide] = vertical
     ? ["left", "right"]
     : ["top", "bottom"];
+  let drag: Gesture | null = null;
+  // An arrow run's size not yet committed, and the keypress whose repeats extend it.
+  let run: number | null = null;
+  let held: { readonly key: string; readonly live: () => boolean } | null = null;
+  // The pane a close here shut and the size before it, kept while the size
+  // stays at or past that pane's edge, so a close to an inclusive limit is
+  // still a closed pane.
+  let closed: { readonly pane: Pane; readonly from: number } | null = null;
   let panel: HTMLElement | null = null;
   const buttons = new Map<string, HTMLButtonElement>();
   // Where a press released before any travel let go, for its click.
-  let tap: { readonly x: number; readonly y: number } | null = null;
+  let tap: Point | null = null;
+  let turn = 0;
+  let refreshing = false;
+  // Refreshes asked for while one runs.
+  let asked = 0;
 
-  // A closable pane's range is 0 to 100, a closed pane on either side, and a
-  // size past the range widens it, so aria-valuenow never falls outside the
-  // range a screen reader announces.
+  /** Starts an action; it holds while no later action, cancel() or the abort came. */
+  const take = (): (() => boolean) => {
+    turn += 1;
+    const mine = turn;
+    return () => mine === turn && !gone();
+  };
+  const owns = (g: Gesture): boolean => drag === g && !gone();
+
+  // The range is 0 to 100 with collapse, else the limits; the size is
+  // clamped into it, so aria-valuenow never falls outside what is announced.
   const write = (n: number, lim: Limits): void => {
     const whole = span();
-    if (!(Number.isFinite(whole) && whole > 0)) {
+    if (gone() || !(Number.isFinite(whole) && whole > 0)) {
+      return;
+    }
+    const text = valueText?.(n);
+    if (gone()) {
       return;
     }
     const share = (px: number): number => Math.round((px / whole) * 1000) / 10;
-    const now = share(n);
     const [low, high] = collapse === undefined ? [share(lim.min), share(lim.max)] : [0, 100];
-    setAttr(handle, "aria-valuenow", String(now));
-    setAttr(handle, "aria-valuemin", String(Math.min(low, now)));
-    setAttr(handle, "aria-valuemax", String(Math.max(high, now)));
-    if (valueText !== undefined) {
-      setAttr(handle, "aria-valuetext", valueText(n));
+    setAttr(handle, "aria-valuenow", String(Math.min(high, Math.max(low, share(n)))));
+    setAttr(handle, "aria-valuemin", String(low));
+    setAttr(handle, "aria-valuemax", String(high));
+    if (text !== undefined) {
+      setAttr(handle, "aria-valuetext", text);
     }
   };
-  const show = (n: number, lim: Limits): void => {
-    write(n, lim);
-    onMove(n);
-    sync(n, lim);
+  const atEdge = (pane: Pane, n: number, lim: Limits): boolean =>
+    pane === "primary" ? n <= lim.min : n >= lim.max;
+  const shutAt = (n: number, lim: Limits): Pane | null =>
+    closed !== null && atEdge(closed.pane, n, lim)
+      ? closed.pane
+      : n < lim.min
+        ? "primary"
+        : n > lim.max
+          ? "secondary"
+          : null;
+  const stepPx = (): number =>
+    options.step ?? parseFloat(win.getComputedStyle(doc.documentElement).fontSize);
+  // From a closed pane only the step that opens it moves, to the limit first
+  // when past it; enablement and activation both read this one rule.
+  const stepTo = (n: number, lim: Limits, dir: -1 | 1): number => {
+    const way = grows * dir;
+    const pane = shutAt(n, lim);
+    if (pane !== null && (pane === "primary") !== way > 0) {
+      return n;
+    }
+    if (pane !== null && clamp(n, lim) !== n) {
+      return clamp(n, lim);
+    }
+    return clamp(n + way * stepPx(), lim);
   };
+
   const commit = (n: number): void => {
-    restore = null;
+    closed = null;
     onCommit(n);
   };
   const commitRun = (): void => {
     if (run !== null) {
       const n = run;
       run = null;
+      held = null;
       commit(n);
     }
   };
+  /** Shows `n`; whether `still` holds once the host has heard it. */
+  const preview = (n: number, lim: Limits, still: () => boolean): boolean => {
+    write(n, lim);
+    if (!still()) {
+      return false;
+    }
+    onMove(n);
+    if (!still()) {
+      return false;
+    }
+    sync(n, lim);
+    return still();
+  };
+  /** A key or panel step to `to`: its preview when it moves, then its commit. */
+  const settle = (to: number, now: number, lim: Limits, still: () => boolean): void => {
+    if (to !== now && !preview(to, lim, still)) {
+      return;
+    }
+    commit(to);
+    if (still()) {
+      sync(to, lim);
+    }
+  };
   const refresh = (): void => {
-    if (!ends.aborted) {
-      const lim = limits();
-      const n = size();
-      write(n, lim);
-      sync(n, lim);
-      if (drag?.moving === true) {
-        ask(drag);
+    if (gone()) {
+      return;
+    }
+    if (refreshing) {
+      asked += 1;
+      return;
+    }
+    refreshing = true;
+    try {
+      // A refresh asked for from inside a getter reads once more after this
+      // read, so its values win without the getter recursing.
+      for (let pass = 0; pass < 2; pass += 1) {
+        const seen = asked;
+        const lim = limits();
+        if (gone()) {
+          return;
+        }
+        const n = size();
+        if (gone()) {
+          return;
+        }
+        // A preview under way keeps the closed pane, which its revert may need.
+        if (drag === null && run === null && closed !== null && !atEdge(closed.pane, n, lim)) {
+          closed = null;
+        }
+        write(n, lim);
+        sync(n, lim);
+        if (asked === seen) {
+          break;
+        }
+      }
+    } finally {
+      refreshing = false;
+    }
+    if (drag?.phase === "dragging") {
+      ask(drag);
+    }
+  };
+  // Focus inside the panel goes to the handle before the panel closes or a
+  // close is asked for, so a host that moves focus at a close finds it there
+  // and the platform gives it back to nothing else.
+  const home = (): Element | null => {
+    const f = doc.activeElement;
+    if (panel === null || f === null || !panel.contains(f)) {
+      return null;
+    }
+    handle.focus({ preventScroll: true });
+    return f;
+  };
+  /** Asks the host to close `pane`, `from` the size before it; whether it did. */
+  const shut = (pane: Pane, from: number): boolean => {
+    const was = home();
+    const ok = collapse?.onCollapse(pane) === true;
+    if (gone()) {
+      return false;
+    }
+    if (ok) {
+      closed = { pane, from };
+      hide();
+    } else if (isHTML(was) && was.isConnected && handle.matches(":focus")) {
+      was.focus({ preventScroll: true });
+    }
+    refresh();
+    return ok;
+  };
+  const reopen = (pane: Pane, now: number, lim: Limits, still: () => boolean): void => {
+    const to = closed?.pane === pane ? closed.from : pane === "primary" ? lim.min : lim.max;
+    settle(clamp(to, lim), now, lim, still);
+  };
+  const reset = (): void => {
+    if (onReset !== undefined) {
+      const still = take();
+      hide();
+      closed = null;
+      onReset();
+      if (still()) {
+        refresh();
       }
     }
   };
-  const shut = (pane: Pane, from: number): boolean => {
-    if (collapse?.onCollapse(pane) !== true) {
-      return false;
-    }
-    restore = from;
-    hide();
-    refresh();
-    return true;
-  };
-  // Under the minimum the primary pane is closed, over the maximum the
-  // secondary one is.
-  const closedOf = (n: number, lim: Limits): Pane | null =>
-    n < lim.min ? "primary" : n > lim.max ? "secondary" : null;
-  const reopen = (now: number, lim: Limits): void => {
-    const to = clamp(restore ?? (now < lim.min ? lim.min : lim.max), lim);
-    show(to, lim);
-    commit(to);
-  };
-  const reset = (): void => {
-    if (options.onReset !== undefined) {
-      restore = null;
-      options.onReset();
-      refresh();
-    }
-  };
-  const stepPx = (): number =>
-    options.step ?? parseFloat(win.getComputedStyle(doc.documentElement).fontSize);
-  const stepped = (now: number, lim: Limits, dir: number): number =>
-    clamp(now + grows * dir * stepPx(), lim);
-  const nudge = (dir: -1 | 1): void => {
+  /** A key or panel action on the size and limits after an arrow run ends. */
+  const act = (then: (now: number, lim: Limits, still: () => boolean) => void): void => {
+    const still = take();
     commitRun();
-    const lim = limits();
-    const now = size();
-    const to = stepped(now, lim, dir);
-    if (to !== now) {
-      show(to, lim);
-      commit(to);
+    if (!still()) {
+      return;
     }
+    const lim = limits();
+    if (!still()) {
+      return;
+    }
+    const now = size();
+    if (still()) {
+      then(now, lim, still);
+    }
+  };
+  const nudge = (dir: -1 | 1): void => {
+    act((now, lim, still) => {
+      const to = stepTo(now, lim, dir);
+      if (to !== now) {
+        settle(to, now, lim, still);
+      }
+    });
   };
 
   const before = primary === "before";
@@ -355,28 +493,20 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   const sideOf = (pane: Pane): SplitterSide => ((pane === "primary") === before ? start : end);
   const parts = (n: number, lim: Limits): Part[] => {
     const move = words.move ?? ((side: SplitterSide) => `Move divider ${WAY[side]}`);
-    const list: Part[] = [
-      {
-        key: start,
-        name: move(start),
-        icon: MOVE[start],
+    const list: Part[] = [start, end].map((side) => {
+      const dir = side === start ? -1 : 1;
+      return {
+        key: side,
+        name: move(side),
+        icon: MOVE[side],
         act: () => {
-          nudge(-1);
+          nudge(dir);
         },
-        dir: -1,
-      },
-      {
-        key: end,
-        name: move(end),
-        icon: MOVE[end],
-        act: () => {
-          nudge(1);
-        },
-        dir: 1,
-      },
-    ];
-    const closed = closedOf(n, lim);
-    if (collapse !== undefined && closed === null) {
+        dir,
+      };
+    });
+    const pane = shutAt(n, lim);
+    if (collapse !== undefined && pane === null) {
       const close = words.close ?? ((side: SplitterSide) => `Close ${side} pane`);
       for (const side of [start, end]) {
         list.push({
@@ -384,68 +514,87 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
           name: close(side),
           icon: TOWARD[side],
           act: () => {
-            commitRun();
-            shut(paneAt(side), size());
+            act((now) => {
+              shut(paneAt(side), now);
+            });
           },
         });
       }
     }
-    if (collapse?.restore === "handle" && closed !== null) {
-      const side = sideOf(closed);
-      const name = words.restore ?? ((pane: SplitterSide) => `Restore ${pane} pane`);
+    if (collapse?.restore === "handle" && pane !== null) {
+      const side = sideOf(pane);
+      const name = words.restore ?? ((p: SplitterSide) => `Restore ${p} pane`);
       list.push({
         key: `restore ${side}`,
         name: name(side),
         icon: TOWARD[ACROSS[side]],
         act: () => {
-          commitRun();
-          hide();
-          reopen(size(), limits());
+          act((now, lim2, still) => {
+            const shutNow = shutAt(now, lim2);
+            if (shutNow !== null) {
+              reopen(shutNow, now, lim2, still);
+            }
+          });
         },
       });
     }
-    if (options.onReset !== undefined) {
+    if (onReset !== undefined) {
       list.push({
         key: "reset",
         name: words.reset ?? "Reset divider",
         icon: "rotate-ccw",
-        act: () => {
-          hide();
-          reset();
-        },
+        act: reset,
       });
     }
     return list;
   };
   const make = (p: Part): HTMLButtonElement => {
     const b = doc.createElement("button");
-    b.type = "button";
-    b.className = "cp-button";
-    b.dataset["variant"] = "quiet";
-    b.setAttribute("aria-label", p.name);
-    b.setAttribute("data-cp-tip", p.name);
+    setAttr(b, "type", "button");
+    setAttr(b, "class", "cp-button");
+    setAttr(b, "data-variant", "quiet");
     b.append(glyph(p.icon, undefined, doc));
     b.addEventListener("click", p.act, listen);
     return b;
   };
-  const fill = (box: HTMLElement, n: number, lim: Limits): void => {
-    const list = parts(n, lim);
-    const want = list.map((p) => {
+  const fill = (box: HTMLElement, list: readonly Part[], n: number, lim: Limits): void => {
+    const keys = new Set(list.map((p) => p.key));
+    let lost = false;
+    for (const [key, b] of buttons) {
+      if (!keys.has(key)) {
+        lost ||= b.contains(doc.activeElement);
+        b.remove();
+        buttons.delete(key);
+      }
+    }
+    list.forEach((p, i) => {
       const b = buttons.get(p.key) ?? make(p);
       buttons.set(p.key, b);
+      setAttr(b, "aria-label", p.name);
+      setAttr(b, "data-cp-tip", p.name);
       if (p.dir !== undefined) {
-        setAttr(b, "aria-disabled", stepped(n, lim, p.dir) === n ? "true" : null);
+        setAttr(b, "aria-disabled", stepTo(n, lim, p.dir) === n ? "true" : null);
       }
-      return b;
+      // Only a new button is inserted, so a kept one, maybe focused, never leaves.
+      const at = box.children[i] ?? null;
+      if (at !== b) {
+        box.insertBefore(b, at);
+      }
     });
-    // Only a change of set moves the buttons, so a focused one keeps focus.
-    if (want.length !== box.children.length || want.some((b, i) => box.children[i] !== b)) {
-      box.replaceChildren(...want);
+    if (lost) {
+      const steps = [buttons.get(start), buttons.get(end)];
+      (steps.find((b) => b?.getAttribute("aria-disabled") !== "true") ?? steps[0])?.focus({
+        preventScroll: true,
+      });
     }
   };
   function sync(n: number, lim: Limits): void {
-    if (panel?.matches(":popover-open") === true) {
-      fill(panel, n, lim);
+    const box = panel;
+    if (box?.matches(":popover-open") === true) {
+      const list = parts(n, lim);
+      if (!gone() && box.matches(":popover-open")) {
+        fill(box, list, n, lim);
+      }
     }
   }
   function hide(): void {
@@ -453,195 +602,295 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       panel.hidePopover();
     }
   }
-  const open = (at: { readonly x: number; readonly y: number }): void => {
-    const box = panel ?? doc.createElement("div");
-    if (panel === null) {
-      panel = box;
-      box.setAttribute("popover", "auto");
-      box.className = "cp-popover cp-splitter-panel";
-      box.setAttribute("role", "group");
-      box.addEventListener(
-        "keydown",
-        (e) => {
-          if (e.key === "Escape" && !e.defaultPrevented) {
-            // Focus moves before the close, so neither the platform nor the
-            // popup's hold gives it back to what had it at the opening.
-            e.preventDefault();
-            handle.focus({ preventScroll: true });
-            hide();
-          }
-        },
-        listen,
-      );
+  const makePanel = (): HTMLElement => {
+    const box = doc.createElement("div");
+    setAttr(box, "popover", "auto");
+    setAttr(box, "class", "cp-popover cp-splitter-panel");
+    setAttr(box, "role", "group");
+    box.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key === "Escape" && !e.defaultPrevented) {
+          e.preventDefault();
+          hide();
+        }
+      },
+      listen,
+    );
+    box.addEventListener(
+      "beforetoggle",
+      (e) => {
+        if (e.newState === "closed") {
+          home();
+        }
+      },
+      listen,
+    );
+    return box;
+  };
+  // The panel is in the document's body: a handle in that tree lends it its
+  // own references, one in a shadow root its accessible name, since an id
+  // there names nothing in the body (accname 1.2, steps 2B and 2C).
+  const label = (box: HTMLElement): void => {
+    const root = handle.getRootNode();
+    if (!isShadowRoot(root)) {
+      setAttr(box, "aria-labelledby", handle.getAttribute("aria-labelledby"));
+      setAttr(box, "aria-label", handle.getAttribute("aria-label"));
+      return;
     }
-    const by = named(handle, "aria-labelledby");
-    setAttr(box, "aria-labelledby", by ? handle.getAttribute("aria-labelledby") : null);
-    setAttr(box, "aria-label", by ? null : (handle.getAttribute("aria-label") ?? ""));
+    const refs = (handle.getAttribute("aria-labelledby") ?? "").split(/\s+/).flatMap((id) => {
+      const el = id === "" ? null : root.getElementById(id);
+      return el === null ? [] : [el];
+    });
+    const text = (el: Element): string => {
+      const own = el.getAttribute("aria-label")?.trim() ?? "";
+      return (own !== "" ? own : el.textContent).replace(/\s+/g, " ").trim();
+    };
+    setAttr(box, "aria-labelledby", null);
+    setAttr(
+      box,
+      "aria-label",
+      refs.length > 0 ? refs.map(text).join(" ") : (handle.getAttribute("aria-label") ?? "").trim(),
+    );
+  };
+  const open = (at: Point): void => {
+    const still = take();
+    const lim = limits();
+    if (!still()) {
+      return;
+    }
+    const n = size();
+    if (!still()) {
+      return;
+    }
+    const list = parts(n, lim);
+    if (!still()) {
+      return;
+    }
+    const box = panel ?? makePanel();
+    panel = box;
+    label(box);
     if (!box.isConnected) {
       doc.body.append(box);
     }
-    fill(box, size(), limits());
+    fill(box, list, n, lim);
     showPopoverAt(box, at.x, at.y + CLEAR);
   };
 
-  setAttr(handle, "role", "separator");
-  setAttr(handle, "aria-orientation", orientation);
-  setAttr(handle, "tabindex", "0");
-  write(size(), limits());
-
-  const place = (d: Drag): number => {
-    const { min, max } = d.lim;
+  const along = (e: PointerEvent): number => (vertical ? e.clientX : e.clientY);
+  const sample = (g: Gesture, e: PointerEvent): void => {
+    g.raw = g.start + grows * (along(e) - g.from);
+    g.low = Math.min(g.low, g.raw);
+    g.high = Math.max(g.high, g.raw);
+  };
+  /** Checks the unchecked samples against `lim` once, then gives the zone and the size to show. */
+  const place = (g: Gesture, lim: Limits): number => {
     const grace = collapse?.grace ?? Number.POSITIVE_INFINITY;
-    d.zone = d.raw < min - grace ? "primary" : d.raw > max + grace ? "secondary" : null;
-    d.dipped ||= d.zone !== null;
-    if (d.zone === "primary") {
-      return Math.max(0, d.raw);
+    g.dipped ||= g.low < lim.min - grace || g.high > lim.max + grace;
+    g.low = Number.POSITIVE_INFINITY;
+    g.high = Number.NEGATIVE_INFINITY;
+    g.zone = g.raw < lim.min - grace ? "primary" : g.raw > lim.max + grace ? "secondary" : null;
+    if (g.zone === "primary") {
+      return Math.max(0, g.raw);
     }
-    return d.zone === "secondary" ? d.raw : clamp(d.raw, d.lim);
+    return g.zone === "secondary" ? g.raw : clamp(g.raw, lim);
   };
-  const paint = (d: Drag): void => {
-    d.frame = 0;
-    d.lim = limits();
-    const n = place(d);
-    setAttr(handle, COLLAPSING, d.zone);
-    if (n !== d.shown) {
-      d.shown = n;
-      show(n, d.lim);
+  const paint = (g: Gesture): void => {
+    g.frame = 0;
+    if (!owns(g)) {
+      return;
+    }
+    const lim = limits();
+    if (!owns(g)) {
+      return;
+    }
+    const n = place(g, lim);
+    setAttr(handle, COLLAPSING, g.zone);
+    write(n, lim);
+    if (owns(g) && n !== g.published) {
+      g.published = n;
+      onMove(n);
     }
   };
-  function ask(d: Drag): void {
-    if (d.frame === 0) {
-      d.frame = win.requestAnimationFrame(() => {
-        paint(d);
+  function ask(g: Gesture): void {
+    if (g.frame === 0) {
+      g.frame = win.requestAnimationFrame(() => {
+        paint(g);
       });
     }
   }
-  const stop = (): void => {
-    const d = drag;
-    if (d !== null) {
-      drag = null;
-      win.cancelAnimationFrame(d.frame);
-      d.gesture.abort();
-      handle.removeAttribute(PRESSED);
-      handle.removeAttribute(DRAGGING);
-      handle.removeAttribute(COLLAPSING);
-      if (handle.hasPointerCapture(d.id)) {
-        handle.releasePointerCapture(d.id);
-      }
+  const finish = (g: Gesture): void => {
+    drag = null;
+    win.cancelAnimationFrame(g.frame);
+    g.listeners.abort();
+    setAttr(handle, PRESSED, null);
+    setAttr(handle, DRAGGING, null);
+    setAttr(handle, COLLAPSING, null);
+    if (handle.hasPointerCapture(g.id)) {
+      handle.releasePointerCapture(g.id);
     }
   };
-
-  const revert = (d: Drag): void => {
+  /** Puts back what `g` showed: its press size when it sent onMove, else the aria values. */
+  const revert = (g: Gesture): void => {
+    if (g.published === null) {
+      refresh();
+      return;
+    }
     const lim = limits();
-    write(d.start, lim);
-    onRevert(d.start);
-    sync(d.start, lim);
-  };
-  const abandon = (d: Drag): void => {
-    stop();
-    if (d.moving) {
-      revert(d);
+    if (!gone()) {
+      write(g.start, lim);
+    }
+    if (!gone()) {
+      onRevert(g.start);
     }
   };
+  const abandon = (g: Gesture): void => {
+    finish(g);
+    revert(g);
+  };
 
-  const move = (e: PointerEvent): void => {
-    const d = drag;
-    if (d?.id !== e.pointerId) {
+  const follow = (e: PointerEvent): void => {
+    const g = drag;
+    if (g?.id !== e.pointerId || g.phase === "releasing") {
       return;
     }
     // No button down: the release went where the window got no pointerup.
     if (e.buttons === 0) {
-      abandon(d);
+      abandon(g);
       return;
     }
-    const travel = (vertical ? e.clientX : e.clientY) - d.from;
-    if (!d.moving) {
-      if (Math.abs(travel) < SLOP) {
+    if (g.phase === "pressed") {
+      if (Math.abs(along(e) - g.from) < SLOP) {
         return;
       }
-      d.moving = true;
+      g.phase = "dragging";
       setAttr(handle, DRAGGING, "");
     }
-    d.raw = d.start + grows * travel;
-    ask(d);
+    sample(g, e);
+    ask(g);
   };
-  const release = (e: PointerEvent): void => {
-    const d = drag;
-    if (d?.id !== e.pointerId) {
+  const letGo = (e: PointerEvent): void => {
+    const g = drag;
+    if (g?.id !== e.pointerId || g.phase === "releasing") {
       return;
     }
-    win.cancelAnimationFrame(d.frame);
-    if (d.moving) {
-      paint(d);
-    }
-    stop();
-    if (!d.moving) {
+    if (g.phase === "pressed" && Math.abs(along(e) - g.from) < SLOP) {
+      finish(g);
       tap = { x: e.clientX, y: e.clientY };
       return;
     }
-    if (d.zone !== null && shut(d.zone, d.start)) {
+    // The outcome is decided before anything is published, and from here a
+    // refresh a callback asks for schedules no frame.
+    g.phase = "releasing";
+    win.cancelAnimationFrame(g.frame);
+    sample(g, e);
+    const lim = limits();
+    if (!owns(g)) {
       return;
     }
-    // A drag past a grace was a close: released inside the range, or refused,
-    // it is reverted. Held past a limit inside the grace, it commits that
-    // limit.
-    const held = d.raw < d.lim.min || d.raw > d.lim.max;
-    if (d.zone !== null || (d.dipped && !held)) {
-      revert(d);
-    } else {
-      commit(d.shown);
+    const n = place(g, lim);
+    const pane = g.zone;
+    if (pane !== null) {
+      finish(g);
+      if (!shut(pane, g.start) && !gone()) {
+        revert(g);
+      }
+      return;
+    }
+    // A drag past a grace was a close: released inside the range it is
+    // reverted, held past a limit inside the grace it commits that limit.
+    if (g.dipped && n === g.raw) {
+      abandon(g);
+      return;
+    }
+    write(n, lim);
+    if (owns(g) && n !== g.published) {
+      g.published = n;
+      onMove(n);
+    }
+    if (owns(g)) {
+      finish(g);
+      commit(n);
     }
   };
   const lost = (e: PointerEvent): void => {
-    const d = drag;
-    if (d?.id === e.pointerId) {
-      abandon(d);
+    const g = drag;
+    if (g?.id === e.pointerId) {
+      abandon(g);
     }
   };
+
+  whenAborted(ends, () => {
+    if (drag !== null) {
+      finish(drag);
+    }
+    run = null;
+    held = null;
+    tap = null;
+    home();
+    hide();
+    panel?.remove();
+    for (const [name, value] of served) {
+      setAttr(handle, name, value);
+    }
+  });
+  setAttr(handle, "role", "separator");
+  setAttr(handle, "aria-orientation", orientation);
+  setAttr(handle, "tabindex", "0");
+  refresh();
 
   handle.addEventListener(
     "pointerdown",
     (e) => {
-      if (drag !== null) {
-        if (drag.id !== e.pointerId) {
+      const old = drag;
+      if (old !== null) {
+        if (old.id !== e.pointerId) {
           return;
         }
         // A new press from the dragging pointer: its release never reached the window.
-        abandon(drag);
+        abandon(old);
       }
       tap = null;
-      if (e.button !== 0 || !e.isPrimary) {
+      if (e.button !== 0 || !e.isPrimary || gone()) {
         return;
       }
-      hide();
       // No text selection and no focus move under the dragging pointer.
       e.preventDefault();
+      const still = take();
+      hide();
       commitRun();
+      if (!still()) {
+        return;
+      }
+      const at = size();
+      if (!still()) {
+        return;
+      }
       try {
         handle.setPointerCapture(e.pointerId);
       } catch {
         // A pointer the browser no longer tracks throws; the window
         // listeners below still follow it.
       }
-      const start = size();
-      const d: Drag = {
+      const g: Gesture = {
         id: e.pointerId,
-        from: vertical ? e.clientX : e.clientY,
-        start,
-        lim: limits(),
-        gesture: new AbortController(),
-        moving: false,
-        raw: start,
-        shown: start,
-        frame: 0,
-        zone: null,
+        from: along(e),
+        start: at,
+        listeners: new AbortController(),
+        phase: "pressed",
+        raw: at,
+        low: Number.POSITIVE_INFINITY,
+        high: Number.NEGATIVE_INFINITY,
         dipped: false,
+        zone: null,
+        published: null,
+        frame: 0,
       };
-      drag = d;
-      handle.setAttribute(PRESSED, "");
-      const gesture = { passive: true, signal: d.gesture.signal };
-      win.addEventListener("pointermove", move, gesture);
-      win.addEventListener("pointerup", release, gesture);
+      drag = g;
+      setAttr(handle, PRESSED, "");
+      const gesture = { passive: true, signal: g.listeners.signal };
+      win.addEventListener("pointermove", follow, gesture);
+      win.addEventListener("pointerup", letGo, gesture);
       win.addEventListener("pointercancel", lost, gesture);
     },
     listen,
@@ -653,39 +902,61 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
       if (drag !== null || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) {
         return;
       }
-      const lim = limits();
-      const now = run ?? size();
       const dir = Object.hasOwn(arrows, e.key) ? arrows[e.key] : undefined;
       if (dir !== undefined) {
         e.preventDefault();
-        const to = stepped(now, lim, dir);
+        // A repeat extends only its own press, so one cancel() ended starts nothing.
+        if (!e.repeat) {
+          held = { key: e.key, live: take() };
+        }
+        const press = held;
+        if (press?.key !== e.key || !press.live()) {
+          return;
+        }
+        const lim = limits();
+        if (!press.live()) {
+          return;
+        }
+        const now = run ?? size();
+        if (!press.live()) {
+          return;
+        }
+        const to = stepTo(now, lim, dir);
         if (to !== now) {
           run = to;
-          show(to, lim);
+          preview(to, lim, press.live);
         }
       } else if (e.key === "Home" || e.key === "End") {
         e.preventDefault();
-        const to = e.key === "Home" ? lim.min : lim.max;
+        const still = take();
         const pending = run !== null;
-        run = null;
-        if (to !== now) {
-          show(to, lim);
+        const lim = limits();
+        if (!still()) {
+          return;
         }
+        const now = run ?? size();
+        if (!still()) {
+          return;
+        }
+        run = null;
+        held = null;
+        const to = e.key === "Home" ? lim.min : lim.max;
         if (to !== now || pending) {
-          commit(to);
+          settle(to, now, lim, still);
         }
       } else if (e.key === "Enter" && collapse?.restore === "handle") {
         // An auto-repeat is still claimed, so a page's own Enter does not
         // fire partway through the press, but toggles nothing.
         e.preventDefault();
-        if (e.repeat) {
-          return;
-        }
-        commitRun();
-        if (closedOf(now, lim) === null) {
-          shut("primary", now);
-        } else {
-          reopen(now, lim);
+        if (!e.repeat) {
+          act((now, lim, still) => {
+            const pane = shutAt(now, lim);
+            if (pane === null) {
+              shut("primary", now);
+            } else {
+              reopen(pane, now, lim, still);
+            }
+          });
         }
       }
     },
@@ -694,7 +965,8 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   handle.addEventListener(
     "keyup",
     (e) => {
-      if (Object.hasOwn(arrows, e.key)) {
+      if (held?.key === e.key) {
+        held = null;
         commitRun();
       }
     },
@@ -703,11 +975,10 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   handle.addEventListener("blur", commitRun, listen);
   handle.addEventListener(
     "click",
-    (e) => {
+    () => {
       const at = tap;
       tap = null;
-      // The second click of a double-click opens nothing.
-      if (at !== null && e.detail < 2) {
+      if (at !== null) {
         open(at);
       }
     },
@@ -715,27 +986,21 @@ export function enhanceSplitter(handle: HTMLElement, options: SplitterOptions): 
   );
   handle.addEventListener("dblclick", reset, listen);
 
-  whenAborted(ends, () => {
-    stop();
-    run = null;
-    hide();
-    panel?.remove();
-    for (const [name, value] of served) {
-      setAttr(handle, name, value);
-    }
-  });
   return {
     refresh,
     cancel: () => {
-      if (!ends.aborted) {
-        if (drag !== null) {
-          abandon(drag);
-        }
-        run = null;
-        tap = null;
-        hide();
-        refresh();
+      if (gone()) {
+        return;
       }
+      turn += 1;
+      run = null;
+      held = null;
+      tap = null;
+      hide();
+      if (drag !== null) {
+        abandon(drag);
+      }
+      refresh();
     },
   };
 }
