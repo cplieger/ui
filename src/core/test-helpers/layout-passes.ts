@@ -17,8 +17,9 @@ const frame = (): Promise<void> =>
 
 /** One animation frame's reads of layout under the root. */
 export interface FrameReads {
-  /** The runs of reads that no attribute, style or scroll write there
-   *  splits: above 1, the frame read layout again after its own writes. */
+  /** The runs of reads that no attribute or style write there splits (a
+   *  scroll write counts as a read): above 1, the frame read layout again
+   *  after its own writes. */
   readonly passes: number;
   /** The elements whose layout the frame read. */
   readonly read: ReadonlySet<Node>;
@@ -78,9 +79,7 @@ export async function layoutPasses(
         note(this, "r");
         return was.get!.call(this) as number;
       },
-      // Every engine lays out before a scroll write, to clamp it to the
-      // box's scroll range; the scroll moves the content without laying
-      // it out again.
+      // Counted as a read: a scroll write lays out to clamp its value.
       set(this: Element, value: number) {
         note(this, "r");
         was.set!.call(this, value);

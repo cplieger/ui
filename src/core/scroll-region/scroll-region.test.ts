@@ -16,6 +16,15 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+const twoFrames = (): Promise<void> =>
+  new Promise((done) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        done();
+      });
+    });
+  });
+
 const stop = (el: Element): (string | null)[] =>
   ["tabindex", "role", "aria-labelledby", "aria-label"].map((n) => el.getAttribute(n));
 
@@ -198,6 +207,33 @@ describe("enhanceScrollRegion", () => {
     await userEvent.tab();
     expect(document.activeElement).toBe(after);
     await expect.poll(() => stop(p.panel)).toEqual([null, null, null, null]);
+  });
+
+  it("keeps the stop of a box that fits only while focus moves out of its content", async () => {
+    const p = panel("16rem");
+    const inner = document.createElement("button");
+    inner.textContent = "Inside";
+    p.panel.append(inner);
+    const after = document.createElement("button");
+    after.textContent = "After";
+    document.body.append(after);
+    enhanceScrollRegion(p.panel, { signal: life.signal });
+    await expect.poll(() => stop(p.panel).slice(0, 2)).toEqual(["0", "region"]);
+    inner.focus();
+    inner.addEventListener("blur", () => {
+      p.box.style.inlineSize = "60rem";
+    });
+    after.addEventListener("focus", () => {
+      p.box.style.inlineSize = "16rem";
+    });
+    after.focus();
+    const atOnce = stop(p.panel).slice(0, 2);
+    await twoFrames();
+    await twoFrames();
+    expect([atOnce, stop(p.panel).slice(0, 2)]).toEqual([
+      ["0", "region"],
+      ["0", "region"],
+    ]);
   });
 
   it("takes a given label, keeps a name of the box's own, and follows its name's holder", async () => {

@@ -111,14 +111,16 @@ export function enhanceScrollRegion(
   const sync = (): void => {
     measure(scroller, read);
   };
-  // The box keeps its stop while it has focus, and its focusout checks at
-  // once. A window losing focus fires focusout with the box still active,
+  // The box keeps its stop while it has focus, and its own focusout checks
+  // at once. A window losing focus fires focusout with the box still active,
   // so the check holds on until focus really moves.
   scroller.addEventListener(
     "focusout",
-    () => {
-      withdraw(read);
-      apply(read());
+    (e) => {
+      if (e.target === scroller) {
+        withdraw(read);
+        apply(read());
+      }
     },
     signal === undefined ? {} : { signal },
   );

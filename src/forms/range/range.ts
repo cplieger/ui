@@ -68,29 +68,51 @@ export function enhanceRange(range: HTMLInputElement, options: RangeOptions = {}
       tip.textContent = words;
     }
   };
+  const placeTip = (x: number): void => {
+    tip.style.setProperty("--cp-range-tip-x", `${String(x)}px`);
+  };
+  // New words can move the slider in its row, so a tip under new words is
+  // placed by a read of its own after they are written.
+  const place = (): Write | undefined => {
+    if (row === null || signal?.aborted === true) {
+      return undefined;
+    }
+    const x = tipX(row, share());
+    return () => {
+      placeTip(x);
+    };
+  };
   // Everything the slider shows of its value, which a page may set without
-  // an input event. New words can move the slider in its row, so the tip is
-  // placed by a read after they are written.
-  const read = (): Write => {
+  // an input event.
+  const read = (): Write | undefined => {
     const value = range.valueAsNumber;
     const fill = share();
     const words = format(value);
-    const x = row !== null && tip.textContent === words ? tipX(row, fill) : undefined;
+    if (signal?.aborted === true) {
+      return undefined;
+    }
+    const same = tip.textContent === words && (output === undefined || output.value === words);
+    const x = row !== null && same ? tipX(row, fill) : undefined;
     return () => {
       show(value, words, fill);
       if (x !== undefined) {
-        tip.style.setProperty("--cp-range-tip-x", `${String(x)}px`);
+        placeTip(x);
       } else if (row !== null) {
-        measure(range, read);
+        measure(range, place);
       }
     };
   };
   // An update at once makes a resize's placing in the shared frame moot.
   const update = (): void => {
     withdraw(read);
+    withdraw(place);
     const value = range.valueAsNumber;
-    show(value, format(value), share());
-    apply(read());
+    const words = format(value);
+    if (signal?.aborted === true) {
+      return;
+    }
+    show(value, words, share());
+    apply(place());
   };
   range.addEventListener("input", update, listen);
   range.addEventListener(
@@ -132,6 +154,7 @@ export function enhanceRange(range: HTMLInputElement, options: RangeOptions = {}
     "abort",
     () => {
       withdraw(read);
+      withdraw(place);
       resize.disconnect();
       tip.remove();
       row?.removeAttribute(HELD);

@@ -808,8 +808,6 @@ describe("enhanceTabs on a page of strips", () => {
       },
       () => all.every(({ list, tabs }) => inView(list, tabs[2])),
     );
-    // Every strip's temporary behaviour is set before the first scroll, so
-    // the scrolls read as one group of calls after it.
     expect(mostPasses(passes)).toBe(2);
     expect(
       readInOneFrame(

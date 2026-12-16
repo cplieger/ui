@@ -156,6 +156,11 @@ describe("enhanceRange", () => {
   it("paints nothing from a resize's frame once an earlier read there aborts it", async () => {
     const { range } = row("10");
     let armed = false;
+    let late = 0;
+    const format = (v: number): string => {
+      late += armed ? 1 : 0;
+      return String(v);
+    };
     // Observed before the slider's own observer, so its read comes first in the frame.
     const first = new ResizeObserver(() => {
       if (armed) {
@@ -166,7 +171,7 @@ describe("enhanceRange", () => {
       }
     });
     first.observe(range);
-    enhanceRange(range, { signal: life.signal });
+    enhanceRange(range, { format, signal: life.signal });
     // The slider's first observation queues a read for the frame after the
     // next, which would read the value set below before the aborting read.
     await twoFrames();
@@ -177,7 +182,41 @@ describe("enhanceRange", () => {
     await expect.poll(() => life.signal.aborted).toBe(true);
     await twoFrames();
     first.disconnect();
-    expect(range.style.getPropertyValue("--cp-range-fill")).toBe("20%");
+    expect([range.style.getPropertyValue("--cp-range-fill"), late]).toEqual(["20%", 0]);
+  });
+
+  it("puts its value in words once per input", async () => {
+    const { range, output } = row("10");
+    let calls = 0;
+    const format = (v: number): string => {
+      calls += 1;
+      return `${String(v)} seeders`;
+    };
+    enhanceRange(range, { output, format, signal: life.signal });
+    await twoFrames();
+    calls = 0;
+    range.value = "30";
+    range.dispatchEvent(new Event("input", { bubbles: true }));
+    expect([calls, output.value]).toEqual([1, "30 seeders"]);
+  });
+
+  it("places its tip and stops reading when its words differ at every call", async () => {
+    const { range, r } = row("10");
+    let calls = 0;
+    const format = (v: number): string => {
+      calls += 1;
+      return `${String(v)} (${String(calls)})`;
+    };
+    enhanceRange(range, { format, signal: life.signal });
+    await twoFrames();
+    range.style.inlineSize = "200px";
+    await twoFrames();
+    await twoFrames();
+    const settled = calls;
+    await twoFrames();
+    await twoFrames();
+    const tip = r.querySelector(".cp-range-tip") as HTMLElement;
+    expect([calls, tip.style.getPropertyValue("--cp-range-tip-x") !== ""]).toEqual([settled, true]);
   });
 
   it("paints nothing from a resize's frame once its own words abort it", async () => {
