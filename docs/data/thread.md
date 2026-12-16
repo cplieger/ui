@@ -4,6 +4,8 @@
 
 The parts of a thread whose roots, such as posts, polls and tasks, take comments, on the message rows of a [list](list-row.md) of cards. A message the reader read before it was replaced says Replaced after its time. A root's row counts its comments, as the link to its view, and offers a quiet Follow that waits for the server's word. A status post, such as a task taken, is one line among the comments. A poll shows its tally, its cast form and a chip for each choice's ballots. A root's view puts its row on top, the composer under it, then its comments newest first. The app fetches every row and writes each message's markup itself; ui ships no words for the app's status codes or option keys, which the app gives. The [lists guide](../guide/lists.md) says when to use it.
 
+The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
+
 ```html
 <ol class="cp-list" role="list" data-surface="card" data-lines="wrap" aria-label="Comments on Feed scroll">
   <li>

@@ -136,7 +136,7 @@
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "fast-check": "4.11.0",
-    "html-validate": "11.28.0",
+    "html-validate": "11.29.0",
     "knip": "6.55.0",
     "lucide-static": "1.91.0",
     "playwright": "1.66.0",
@@ -152,7 +152,7 @@
   },
   "peerDependencies": {
     "@cplieger/httpwire": "^1.0.0-dev.23",
-    "@cplieger/reactive": "^3.0.0-dev.6",
+    "@cplieger/reactive": "^3.0.0-dev.11",
     "eslint": ">=9"
   },
   "peerDependenciesMeta": {

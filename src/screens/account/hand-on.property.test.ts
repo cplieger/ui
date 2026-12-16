@@ -1,3 +1,4 @@
+import { ASYNC_TIMING } from "@cplieger/reactive/dom";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
@@ -109,10 +110,9 @@ interface Held {
   readonly resolve: (v: unknown) => void;
 }
 
-const BUSY = "[data-cp-state='busy']";
-/** The longest a confirm holds an answer in its shown busy state: its
- *  default `busyMin`. */
-const BUSY_MIN = 400;
+const BUSY = "[data-async-status='busy']";
+/** The longest a confirm holds an answer in its shown busy state. */
+const BUSY_MIN = ASYNC_TIMING.busyMin;
 
 /** A first move: send the form at this index, or answer the first held
  *  call of this name with its answer at this index. */
@@ -413,7 +413,7 @@ class Run {
         }
       });
       for (const b of busy) {
-        states.observe(b, { attributeFilter: ["data-cp-state"] });
+        states.observe(b, { attributeFilter: ["data-async-status"] });
       }
       function done(): void {
         clearTimeout(timer);

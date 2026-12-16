@@ -405,7 +405,7 @@ export function enhanceSettings(form: HTMLFormElement, options: SettingsOptions 
   };
 
   const playing = (): boolean =>
-    bar !== null && bar.querySelector("button[data-cp-state]") !== null;
+    bar !== null && bar.querySelector("button[data-async-status]") !== null;
   const paintBar = (): void => {
     if (bar === null) {
       return;
@@ -779,7 +779,7 @@ export function enhanceSettings(form: HTMLFormElement, options: SettingsOptions 
   });
   if (signal?.aborted !== true) {
     if (bar !== null) {
-      rest.observe(bar, { subtree: true, attributeFilter: ["data-cp-state"] });
+      rest.observe(bar, { subtree: true, attributeFilter: ["data-async-status"] });
       size.observe(bar);
     }
     read();

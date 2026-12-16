@@ -50,7 +50,7 @@ const FILLS = [
   ".cp-segmented > label:has(:disabled):hover",
   ":is(button, a).cp-figure:hover",
   ".cp-steps > li > a:hover",
-  '.cp-split > .cp-button:hover:not(:disabled, [aria-disabled="true"], [data-cp-state])',
+  '.cp-split > .cp-button:hover:not(:disabled, [aria-disabled="true"], [data-async-status])',
   ":where(.cp-toggle):hover:enabled > .cp-icon",
   ":where(a).cp-filter-chip:hover",
   ".cp-button.cp-account:hover:enabled",

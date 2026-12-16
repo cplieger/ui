@@ -56,7 +56,7 @@
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
-.cp-split:has(> [data-cp-state="done"]) {
+.cp-split:has(> [data-async-status="success"]) {
   background: var(--cp-done-fill);
   transition:
     background-color 160ms var(--cp-ease-out),
@@ -75,15 +75,15 @@
 
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
-    .cp-split > .cp-button:hover:not(:disabled, [aria-disabled="true"], [data-cp-state]) {
+    .cp-split > .cp-button:hover:not(:disabled, [aria-disabled="true"], [data-async-status]) {
       background-color: var(--cp-tone-10);
       background-image: none;
     }
   }
 }
 
-.cp-split > .cp-button[data-cp-pressed]:not([data-cp-state]),
-.cp-split > .cp-button:active:not(:disabled, [data-cp-state]) {
+.cp-split > .cp-button[data-cp-pressed]:not([data-async-status]),
+.cp-split > .cp-button:active:not(:disabled, [data-async-status]) {
   background-color: var(--cp-tone-10);
   background-image: none;
 }
@@ -103,7 +103,8 @@
  * colour, and the split keeps one width. Once done it slides back and
  * squares its corners when its end reaches the seam. The covered caret
  * leaves the tab order, and its line and chevron fade so the parts read as
- * one button. */
+ * one button. A caret that holds focus, or runs work of its own, stays in
+ * view and uncovered. */
 .cp-split > .cp-button:first-child {
   z-index: 1;
   transition:
@@ -115,8 +116,9 @@
     border-radius 0s var(--cp-dur-medium);
 }
 
-.cp-split > .cp-button[data-cp-state]:first-child,
-.cp-split > .cp-button:first-child:has(~ [data-cp-state]) {
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-specificity -- the working main action, unless its caret holds focus or works */
+.cp-split
+  > .cp-button[data-async-status]:first-child:not(:has(~ :is(:focus, [data-async-status]))) {
   margin-inline-end: calc(-1 * var(--cp-caret-w));
   padding-inline-end: calc(var(--cp-control-pad-x) + var(--cp-caret-w));
   border-start-end-radius: var(--cp-radius-control);
@@ -130,8 +132,8 @@
     border-radius 0s;
 }
 
-.cp-split > [data-cp-state] ~ .cp-button:last-child,
-.cp-split > .cp-button[data-cp-state]:last-child {
+/* stylelint-disable-next-line selector-max-specificity -- the caret beside a working action, unless it holds focus or works */
+.cp-split > [data-async-status] ~ .cp-button:last-child:not(:focus, [data-async-status]) {
   visibility: hidden;
   border-inline-start-color: transparent;
   transition:
@@ -145,8 +147,8 @@
   transition: opacity 120ms var(--cp-ease-out) 120ms;
 }
 
-.cp-split > [data-cp-state] ~ :last-child > .cp-icon,
-.cp-split > [data-cp-state]:last-child > .cp-icon {
+/* stylelint-disable-next-line selector-max-specificity -- the chevron of that caret */
+.cp-split > [data-async-status] ~ :last-child:not(:focus, [data-async-status]) > .cp-icon {
   opacity: 0;
   transition: opacity 90ms var(--cp-ease-out);
 }

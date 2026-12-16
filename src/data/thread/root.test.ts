@@ -226,7 +226,7 @@ describe("enhanceRootRow", () => {
     f.answer(false);
     await wait(100);
     expect(button.isConnected).toBe(true);
-    expect(button.hasAttribute("data-cp-state")).toBe(false);
+    expect(button.hasAttribute("data-async-status")).toBe(false);
     expect(followingWord(row)).toBeNull();
     await expect.poll(polite).toBe("Could not follow Feed scroll. Try again.");
   });

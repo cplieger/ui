@@ -20,8 +20,23 @@ const run = promisify(execFile);
 const HEAVY = ["@cplieger/ui/src/data/chart/", "@cplieger/ui/src/screens/account/"];
 
 // The subpaths that reach @cplieger/reactive, an optional peer an app installs
-// only for these, as the README says.
-const REACTIVE_SUBPATHS = ["@cplieger/ui/keyed-list"];
+// only for these, as the README and each one's doc say.
+const REACTIVE_SUBPATHS = [
+  "@cplieger/ui/account",
+  "@cplieger/ui/batch-report",
+  "@cplieger/ui/confirm",
+  "@cplieger/ui/copy",
+  "@cplieger/ui/file",
+  "@cplieger/ui/header-status",
+  "@cplieger/ui/keyed-list",
+  "@cplieger/ui/load-more",
+  "@cplieger/ui/loading-region",
+  "@cplieger/ui/markdown",
+  "@cplieger/ui/outcome",
+  "@cplieger/ui/proposal",
+  "@cplieger/ui/thread",
+  "@cplieger/ui/turn",
+];
 
 // An app's compiler options. ui ships TypeScript source, so an app's own tsc
 // checks every ui file it imports under these.
@@ -298,7 +313,7 @@ describe("the published package", () => {
   );
 
   it(
-    "bundles every module subpath from the installed files, reaching reactive only from keyed-list",
+    "bundles every module subpath from the installed files, reaching reactive only from its subpaths",
     async () => {
       const modules = Object.entries(manifest.exports)
         .filter(([key, target]) => /\.ts$/.test(target) && !key.includes("*"))
@@ -311,7 +326,7 @@ describe("the published package", () => {
       const reach = (out.metafile.inputs["all.js"]?.imports ?? [])
         .filter((imp) => chainTo(out.metafile, imp.path, ["@cplieger/reactive/"]) !== null)
         .map((imp) => imp.original);
-      expect(reach).toEqual(REACTIVE_SUBPATHS);
+      expect(reach.sort()).toEqual(REACTIVE_SUBPATHS);
     },
     CHECK_MS,
   );

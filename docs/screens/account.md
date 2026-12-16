@@ -4,7 +4,7 @@
 
 The account screens of an app built on [`@cplieger/access`](https://github.com/cplieger/access): sign-in, first setup, invites, registration, step-up, Account and security, the security log, the users list and the access settings, each with the states and words the [screens guide](../guide/screens.md) describes. A screen fills an element the app gives it, using DOM calls and `textContent` only, so a strict content policy accepts its markup. It is drawn by the classes in `css/system.css`, its glyphs from the [icon list](../foundations/icons.md#with-no-script).
 
-The subpath imports `parseInstant` from `@cplieger/httpwire`, an optional peer of ui, so install it beside ui.
+The subpath imports `parseInstant` from `@cplieger/httpwire` and the button cycle from `@cplieger/reactive/dom`, both optional peers of ui, so install them beside ui: reactive at 3.0.0-dev.11 or later.
 
 ```ts
 import * as access from "@cplieger/access";

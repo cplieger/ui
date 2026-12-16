@@ -1,3 +1,4 @@
+import { ASYNC_TIMING } from "@cplieger/reactive/dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cdp, page as frame, server, userEvent } from "vitest/browser";
 
@@ -10,6 +11,7 @@ import { enhanceSettings } from "./settings.js";
 let life = new AbortController();
 
 afterEach(async () => {
+  vi.useRealTimers();
   life.abort();
   life = new AbortController();
   document.body.replaceChildren();
@@ -183,16 +185,16 @@ describe("enhanceSettings", () => {
     const s = enhanceSettings(form, { signal: life.signal });
     s.paint(fields.slice(0, 2));
     const save = bar.querySelector('[type="submit"]') as HTMLButtonElement;
-    save.setAttribute("data-cp-state", "busy");
+    save.setAttribute("data-async-status", "busy");
     s.paint([]);
     expect([bar.hidden, bar.querySelector('[data-part="count"]')?.textContent]).toEqual([
       false,
       "2 unsaved changes",
     ]);
-    save.setAttribute("data-cp-state", "done");
+    save.setAttribute("data-async-status", "success");
     await task();
     expect(bar.hidden).toBe(false);
-    save.removeAttribute("data-cp-state");
+    save.removeAttribute("data-async-status");
     await vi.waitFor(() => {
       expect(bar.hidden).toBe(true);
     });
@@ -204,10 +206,10 @@ describe("enhanceSettings", () => {
     s.paint(fields.slice(1, 3));
     const save = bar.querySelector('[type="submit"]') as HTMLButtonElement;
     save.focus();
-    save.setAttribute("data-cp-state", "busy");
+    save.setAttribute("data-async-status", "busy");
     s.paint([]);
     expect(document.activeElement).toBe(save);
-    save.removeAttribute("data-cp-state");
+    save.removeAttribute("data-async-status");
     await vi.waitFor(() => {
       expect(bar.hidden).toBe(true);
     });
@@ -1386,8 +1388,6 @@ describe("enhanceSettings on the unsaved-changes guard", () => {
     const save = enhanceConfirm(button, {
       busy: "Saving…",
       done: "Saved",
-      busyDelay: 0,
-      hold: 50,
       onRest: rested,
       signal: life.signal,
     });
@@ -1395,20 +1395,24 @@ describe("enhanceSettings on the unsaved-changes guard", () => {
     await vi.waitFor(() => {
       expect(count()).toBe("1 unsaved change");
     });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { promise, resolve: answer } = Promise.withResolvers<undefined>();
     const done = save.run(() => promise);
+    await vi.advanceTimersByTimeAsync(ASYNC_TIMING.busyDelay);
     type(fields[3] as HTMLInputElement, "dark");
-    await vi.waitFor(() => {
-      expect(count()).toBe("2 unsaved changes");
-    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(count()).toBe("2 unsaved changes");
     guard.saved({ every: "45" });
     answer(undefined);
+    await vi.advanceTimersByTimeAsync(ASYNC_TIMING.busyMin);
     await done;
-    expect([bar.hidden, button.getAttribute("data-cp-state")]).toEqual([false, "done"]);
+    expect([bar.hidden, button.getAttribute("data-async-status")]).toEqual([false, "success"]);
     expect(dots(links)).toEqual(["", "", "Display, unsaved changes"]);
-    await vi.waitFor(() => {
-      expect(rested).toHaveBeenCalled();
-    });
+    await vi.advanceTimersByTimeAsync(ASYNC_TIMING.successHold - 1);
+    expect(rested).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(rested).toHaveBeenCalledOnce();
+    vi.useRealTimers();
     expect([bar.hidden, count()]).toEqual([false, "1 unsaved change"]);
     expect(form.querySelector<HTMLInputElement>('[name="every"]')?.defaultValue).toBe("45");
     guard.saved();

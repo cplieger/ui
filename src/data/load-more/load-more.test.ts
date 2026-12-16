@@ -377,7 +377,7 @@ describe("enhanceLoadMore", () => {
     press(button);
     press(button);
     wait.resolve(page([row()]));
-    await expect.poll(() => button.hasAttribute("data-cp-state")).toBe(false);
+    await expect.poll(() => button.hasAttribute("data-async-status")).toBe(false);
     expect(calls).toBe(1);
   });
 

@@ -547,7 +547,7 @@ describe("mountSecurity: the profile", () => {
   /** Waits until Save profile is back at rest and its answer's callback ran. */
   const atRest = async (region: HTMLElement): Promise<void> => {
     await vi.waitFor(() => {
-      expect(button(region, "Save profile").hasAttribute("data-cp-state")).toBe(false);
+      expect(button(region, "Save profile").hasAttribute("data-async-status")).toBe(false);
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
   };

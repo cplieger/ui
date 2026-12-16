@@ -1492,6 +1492,15 @@ describe("a list row's parts", () => {
     expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(raised);
   });
 
+  it("keeps a busy plain button lifted under the mouse, as a turn button running its work", async () => {
+    const el = row(ONE, " data-cp-row-action");
+    q(el, ".cp-button").setAttribute("data-async-status", "busy");
+    await userEvent.hover(q(el, ".cp-button"));
+    expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(
+      resolved("var(--cp-surface-raised)"),
+    );
+  });
+
   it("lifts it over a later rule a class short of its own", async () => {
     const el = build(
       `<style>.app .cp-list li .cp-button:not([data-variant]) { background: red; }</style><div class="app"><ul class="cp-list"><li><div class="cp-list-row" data-cp-row-action>${ONE}</div></li></ul></div>`,
