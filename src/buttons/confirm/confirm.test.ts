@@ -444,6 +444,33 @@ describe("enhanceConfirm", () => {
     expect([status(b), rested]).toEqual([null, "ab"]);
   });
 
+  it("resolves a run under way that a second call ends as its work did, a success", async () => {
+    const b = button();
+    const run = confirm(b).run(() => sleep(busyDelay + 200));
+    await tick(busyDelay);
+    expect(status(b)).toBe("busy");
+    confirm(b);
+    expect(status(b)).toBeNull();
+    await tick(200);
+    await expect(run).resolves.toBe(true);
+    expect(status(b), "never shows done once replaced").toBeNull();
+  });
+
+  it("rejects a run under way that a second call ends as its work did, a failure", async () => {
+    const b = button();
+    const lost = new Error("lost");
+    const run = confirm(b).run(async () => {
+      await sleep(busyDelay + 200);
+      throw lost;
+    });
+    const settled = expect(run).rejects.toBe(lost);
+    await tick(busyDelay);
+    confirm(b);
+    await tick(200);
+    await settled;
+    expect(status(b)).toBeNull();
+  });
+
   it("takes back its faces and its width mark once its signal aborts", () => {
     const life = new AbortController();
     const b = button();

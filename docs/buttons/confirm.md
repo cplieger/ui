@@ -45,6 +45,7 @@ button.addEventListener("click", async () => {
 - `setRest(text)` gives the button new words to rest on, such as "Retry" after work that failed or "Show the last 3" after a page loaded. At rest it rolls to them at once. During a run it rests on them when the run ends.
 - The words change in sight but are not announced. Announce the outcome yourself.
 - A second `enhanceConfirm` on the same button ends the first, as its `signal` would, so the first handle's `run` resolves `false` from then on.
+- A run under way when its call ends, by `signal` or by a second call, still settles as its work did: `true` once the work succeeds, or the work's rejection, while the button is already back at rest and shows no done state. Read `signal.aborted` to tell such an end apart, as the example does.
 
 | Option | Default | What it does |
 | --- | --- | --- |
