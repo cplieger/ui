@@ -4,9 +4,12 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
+import { gzipSync } from "node:zlib";
 
 import { build, type Metafile } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { ceiling, MEASURED } from "./system/test-helpers/budgets.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DOCS = join(ROOT, "docs");
@@ -296,11 +299,15 @@ describe("the published package", () => {
   );
 
   it(
-    "bundles a live menu that reaches neither chart nor account",
+    "bundles a live menu that reaches neither chart nor account, within its budget",
     async () => {
       const out = await bundle("live-menu.ts", LIVE_MENU, true);
       const entry = Object.keys(out.metafile.inputs).find((p) => p.endsWith("live-menu.ts")) ?? "";
       expect(chainTo(out.metafile, entry, HEAVY)?.join(" -> ") ?? null).toBeNull();
+      const bytes = gzipSync(out.outputFiles.map((f) => f.text).join("")).length;
+      expect(bytes, `measured at ${String(bytes)} bytes`).toBeLessThanOrEqual(
+        ceiling(MEASURED.menu),
+      );
     },
     CHECK_MS,
   );
