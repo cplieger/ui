@@ -348,7 +348,7 @@ export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): Bat
       label(every, words.every(total));
     }
     for (const b of bar.querySelectorAll<HTMLElement>("[data-batch-action]")) {
-      if (!b.hasAttribute("data-cp-state")) {
+      if (!b.hasAttribute("data-async-status")) {
         label(b, words.action(b.dataset["batchAction"] ?? "", n));
       }
     }

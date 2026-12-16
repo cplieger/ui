@@ -4891,12 +4891,14 @@ export function galleryTests(name: string): void {
         focused: await tab.evaluate(() => document.activeElement?.id),
         said: await tab.getByText("Enter how many days a session lasts.").count(),
         summary: await summary.isHidden(),
-        busy: await save.getAttribute("data-cp-state"),
+        busy: await save.getAttribute("data-async-status"),
       };
       await tab.locator("#st-session").fill("30");
       await save.click();
       // The made-up save takes 900 ms, then Saved holds before the bar recounts.
-      await expect.poll(() => save.getAttribute("data-cp-state"), { timeout: 10_000 }).toBe("done");
+      await expect
+        .poll(() => save.getAttribute("data-async-status"), { timeout: 10_000 })
+        .toBe("success");
       await expect.poll(() => bar.isHidden(), { timeout: 10_000 }).toBe(true);
       const saved = { summary: await summary.isHidden(), dots: await dots() };
       // A save elsewhere with a change waiting asks first; with none, loads at once.
@@ -4986,7 +4988,7 @@ export function galleryTests(name: string): void {
         const refused = {
           said: await summary.innerText(),
           focused: await tab.evaluate(() => document.activeElement?.id),
-          state: await save.getAttribute("data-cp-state"),
+          state: await save.getAttribute("data-async-status"),
         };
         await summary.getByRole("link", { name: "Security: Session length" }).click();
         const linked = await tab.evaluate(() => document.activeElement?.id);
@@ -5064,8 +5066,8 @@ export function galleryTests(name: string): void {
         await tab.locator("#st-appearance label", { hasText: "Violet" }).click();
         await tab.locator("#st-n2").click();
         await expect
-          .poll(() => save.getAttribute("data-cp-state"), { timeout: 10_000 })
-          .toBe("done");
+          .poll(() => save.getAttribute("data-async-status"), { timeout: 10_000 })
+          .toBe("success");
         await expect
           .poll(() => bar.locator('[data-part="count"]').innerText(), { timeout: 10_000 })
           .toBe("1 unsaved change");
@@ -5204,8 +5206,8 @@ export function galleryTests(name: string): void {
         await frame.locator("#st-session").fill("30");
         await save.click();
         await expect
-          .poll(() => save.getAttribute("data-cp-state"), { timeout: 10_000 })
-          .toBe("done");
+          .poll(() => save.getAttribute("data-async-status"), { timeout: 10_000 })
+          .toBe("success");
         await tab.close();
         expect(invalid).toBe("true");
       }, 60_000);

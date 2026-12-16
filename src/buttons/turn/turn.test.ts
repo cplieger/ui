@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { ASYNC_TIMING } from "@cplieger/reactive/dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { turn, turnWhile } from "./turn.js";
 
@@ -54,73 +55,112 @@ describe("turn", () => {
 });
 
 describe("turnWhile", () => {
-  it("marks the button busy only once the work runs past the busy delay, turning at once", async () => {
+  const { busyDelay, busyMin } = ASYNC_TIMING;
+  const status = (b: Element) => b.getAttribute("data-async-status");
+
+  beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  it("turns at once, pending, busy only past the busy delay, enabled and focused, and holds busy once shown", async () => {
     const { button, icon } = refresh();
+    button.focus();
     const work = Promise.withResolvers<number>();
     const run = turnWhile(button, work.promise);
     expect(icon.getAnimations()).toHaveLength(1);
-    vi.advanceTimersByTime(149);
+    expect(status(button)).toBe("pending");
+    vi.advanceTimersByTime(busyDelay - 1);
     expect(button.hasAttribute("aria-busy")).toBe(false);
     vi.advanceTimersByTime(1);
-    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect([status(button), button.getAttribute("aria-busy")]).toEqual(["busy", "true"]);
+    expect([button.disabled, button.hasAttribute("aria-disabled")]).toEqual([false, false]);
+    expect(document.activeElement).toBe(button);
     work.resolve(1);
+    await vi.advanceTimersByTimeAsync(busyMin - 1);
+    expect([status(button), button.getAttribute("aria-busy")]).toEqual(["busy", "true"]);
+    await vi.advanceTimersByTimeAsync(1);
     await expect(run).resolves.toBe(1);
-    expect(button.hasAttribute("aria-busy")).toBe(false);
+    expect([status(button), button.hasAttribute("aria-busy")]).toEqual([null, false]);
   });
 
-  it("never marks the button busy for a fast answer, and still plays the press's turn", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  it("never marks a fast answer busy, shows no success state, and still plays the press's turn", async () => {
     const { button, icon } = refresh();
+    const changes: (string | null)[][] = [];
+    const record = (records: MutationRecord[]) => {
+      changes.push(...records.map((r) => [r.attributeName, r.oldValue]));
+    };
+    const seen = new MutationObserver(record);
+    seen.observe(button, {
+      attributeFilter: ["aria-busy", "data-async-status"],
+      attributeOldValue: true,
+    });
     const run = turnWhile(button, Promise.resolve(1));
-    expect(button.hasAttribute("aria-busy")).toBe(false);
     await expect(run).resolves.toBe(1);
     vi.advanceTimersByTime(1000);
-    expect(button.hasAttribute("aria-busy")).toBe(false);
+    record(seen.takeRecords());
+    // Each change with the value it replaced: pending from rest, then rest.
+    expect(changes).toEqual([
+      ["data-async-status", null],
+      ["data-async-status", "pending"],
+    ]);
+    expect([status(button), button.hasAttribute("aria-busy")]).toEqual([null, false]);
     expect(icon.getAnimations()[0]?.effect?.getTiming().iterations).toBe(1);
   });
 
   it("turns while the work runs, marked busy, then finishes the turn in progress", async () => {
     const { button, icon } = refresh();
     const work = Promise.withResolvers<number>();
-    const finish = work.resolve;
     const run = turnWhile(button, work.promise);
     const [a] = icon.getAnimations();
-    await expect.poll(() => button.getAttribute("aria-busy")).toBe("true");
+    vi.advanceTimersByTime(busyDelay);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    (a as Animation).pause();
     (a as Animation).currentTime = 1000;
-    finish(42);
+    work.resolve(42);
+    await vi.advanceTimersByTimeAsync(busyMin);
     await expect(run).resolves.toBe(42);
     expect(button.hasAttribute("aria-busy")).toBe(false);
     // 1000ms into 900ms turns: the second turn finishes, and the icon rests upright.
     expect(a?.effect?.getTiming().iterations).toBe(2);
   });
 
-  it("finishes the turn and clears busy when the work fails", async () => {
+  it("goes back to rest at once when the work fails, rejecting with its reason, and finishes the turn", async () => {
     const { button, icon } = refresh();
     const boom = new Error("no answer");
-    await expect(turnWhile(button, Promise.reject(boom))).rejects.toBe(boom);
-    expect(button.hasAttribute("aria-busy")).toBe(false);
+    const work = Promise.withResolvers<never>();
+    const run = turnWhile(button, work.promise);
+    vi.advanceTimersByTime(busyDelay);
+    expect(status(button)).toBe("busy");
+    work.reject(boom);
+    await expect(run).rejects.toBe(boom);
+    expect([status(button), button.hasAttribute("aria-busy")]).toEqual([null, false]);
     expect(icon.getAnimations()[0]?.effect?.getTiming().iterations).toBe(1);
   });
 
-  it("leaves the busy mark and the turn to a later call on the same button", async () => {
+  it("leaves the turn and the busy mark to the run that holds them, settling a later call as its own work does", async () => {
     const { button, icon } = refresh();
     const first = Promise.withResolvers<number>();
     const second = Promise.withResolvers<number>();
     const one = turnWhile(button, first.promise);
-    const two = turnWhile(button, second.promise);
-    first.reject(new Error("replaced"));
-    await expect(one).rejects.toThrow("replaced");
-    await expect.poll(() => button.getAttribute("aria-busy")).toBe("true");
     const [a] = icon.getAnimations();
-    (a as Animation).currentTime = 1000;
+    const two = turnWhile(button, second.promise);
+    expect(icon.getAnimations()).toHaveLength(1);
+    expect(icon.getAnimations()[0]).toBe(a);
+    vi.advanceTimersByTime(busyDelay);
     second.resolve(2);
     await expect(two).resolves.toBe(2);
-    expect(button.hasAttribute("aria-busy")).toBe(false);
-    expect(a?.effect?.getTiming().iterations).toBe(2);
+    expect([status(button), button.getAttribute("aria-busy")]).toEqual(["busy", "true"]);
+    const boom = new Error("refused");
+    const three = turnWhile(button, Promise.reject(boom));
+    await expect(three).rejects.toBe(boom);
+    expect(status(button)).toBe("busy");
+    first.resolve(1);
+    await vi.advanceTimersByTimeAsync(busyMin);
+    await expect(one).resolves.toBe(1);
+    expect([status(button), button.hasAttribute("aria-busy")]).toEqual([null, false]);
   });
 
-  it("stops turning upright within 5 seconds while the work still runs, still busy", async () => {
+  it("stops turning upright within 5 seconds while the work still runs, still busy", () => {
     const { button, icon } = refresh();
     void turnWhile(button, Promise.withResolvers<never>().promise);
     const [a] = icon.getAnimations() as [Animation];
@@ -130,7 +170,8 @@ describe("turnWhile", () => {
     a.currentTime = 6000;
     expect(icon.getAnimations().filter((x) => x.playState === "running")).toEqual([]);
     expect(getComputedStyle(icon).rotate).toBe("none");
-    await expect.poll(() => button.getAttribute("aria-busy")).toBe("true");
+    vi.advanceTimersByTime(busyDelay);
+    expect(button.getAttribute("aria-busy")).toBe("true");
   });
 
   it("pulses instead of turning under reduced motion, twice, at rest after, busy until the work settles", async () => {
@@ -149,14 +190,16 @@ describe("turnWhile", () => {
     a.currentTime = 6000;
     expect(icon.getAnimations().filter((x) => x.playState === "running")).toEqual([]);
     expect(getComputedStyle(icon).opacity).toBe("1");
-    await expect.poll(() => button.getAttribute("aria-busy")).toBe("true");
+    vi.advanceTimersByTime(busyDelay);
+    expect(button.getAttribute("aria-busy")).toBe("true");
     work.resolve(1);
+    await vi.advanceTimersByTimeAsync(busyMin);
     await expect(done).resolves.toBe(1);
     expect(button.hasAttribute("aria-busy")).toBe(false);
   });
 
   it.each([[false], [true]])(
-    "keeps one turn or pulse for one busy stretch when later work replaces the work, reduced motion %s",
+    "keeps one turn or pulse for one busy stretch while later calls come, reduced motion %s",
     async (reduce) => {
       vi.stubGlobal(
         "matchMedia",
@@ -167,17 +210,16 @@ describe("turnWhile", () => {
       void turnWhile(button, first.promise);
       const [a] = icon.getAnimations() as [Animation];
       a.currentTime = 1000;
-      const second = Promise.withResolvers<number>();
-      const two = turnWhile(button, second.promise);
-      expect(icon.getAnimations()).toEqual([a]);
+      void turnWhile(button, Promise.withResolvers<number>().promise);
+      expect(icon.getAnimations()).toHaveLength(1);
       expect(icon.getAnimations()[0]).toBe(a);
       a.currentTime = 4800;
       void turnWhile(button, Promise.withResolvers<never>().promise);
       expect(icon.getAnimations().filter((x) => x.playState === "running")).toEqual([]);
+      vi.advanceTimersByTime(busyDelay);
       first.resolve(1);
-      second.resolve(2);
-      await two;
-      await expect.poll(() => button.getAttribute("aria-busy")).toBe("true");
+      await vi.advanceTimersByTimeAsync(busyMin);
+      expect([status(button), button.hasAttribute("aria-busy")]).toEqual([null, false]);
     },
   );
 });

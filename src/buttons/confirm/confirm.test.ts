@@ -1,7 +1,14 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ASYNC_TIMING } from "@cplieger/reactive/dom";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { rollText } from "../../core/roll/roll.js";
 import { enhanceConfirm, type ConfirmOptions } from "./confirm.js";
+
+const { busyDelay, busyMin, successHold } = ASYNC_TIMING;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+});
 
 afterEach(() => {
   vi.useRealTimers();
@@ -9,9 +16,7 @@ afterEach(() => {
 });
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/** Short timings, so a whole cycle runs in a test. */
-const QUICK = { busyDelay: 20, busyMin: 60, hold: 80 } as const;
+const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 
 function button(words = "Save changes", parent: HTMLElement = document.body): HTMLButtonElement {
   const b = document.createElement("button");
@@ -41,130 +46,204 @@ function button(words = "Save changes", parent: HTMLElement = document.body): HT
 }
 
 function confirm(b: HTMLButtonElement, more: Partial<ConfirmOptions> = {}) {
-  return enhanceConfirm(b, { busy: "Saving…", done: "Saved", ...QUICK, ...more });
+  return enhanceConfirm(b, { busy: "Saving…", done: "Saved", ...more });
 }
 
 const words = (b: HTMLButtonElement) => rollText(b.querySelector(".cp-roll") as HTMLElement);
+const status = (b: HTMLButtonElement) => b.getAttribute("data-async-status");
+
+/** Reads each `data-async-status` the button has taken since, null at rest.
+ *  Records come in batches, so each value is the next record's old value. */
+function statuses(b: HTMLButtonElement): () => (string | null)[] {
+  const olds: (string | null)[] = [];
+  const seen = new MutationObserver((records) => {
+    olds.push(...records.map((r) => r.oldValue));
+  });
+  seen.observe(b, { attributeFilter: ["data-async-status"], attributeOldValue: true });
+  return () => {
+    olds.push(...seen.takeRecords().map((r) => r.oldValue));
+    return olds.length === 0 ? [] : [...olds.slice(1), status(b)];
+  };
+}
 
 describe("enhanceConfirm", () => {
-  it("shows busy while slow work runs, then done, then rest by itself", async () => {
+  // The amendment's own numbers, so a change to the shared timings fails here.
+  it("is pending from the press, busy once the work has run 150ms, done 1600ms, then at rest", async () => {
     const b = button();
+    const old: string[] = [];
+    new MutationObserver((records) => {
+      old.push(...records.map((r) => r.attributeName ?? ""));
+    }).observe(b, { attributeFilter: ["data-cp-state"] });
     const c = confirm(b);
     const work = Promise.withResolvers<undefined>();
-    const finish = () => {
-      work.resolve(undefined);
-    };
     const run = c.run(() => work.promise);
-    await sleep(40);
-    expect(b.dataset["cpState"]).toBe("busy");
-    expect(b.getAttribute("aria-busy")).toBe("true");
-    expect(words(b)).toBe("Saving…");
-    finish();
+    expect([status(b), b.hasAttribute("aria-busy"), words(b)]).toEqual([
+      "pending",
+      false,
+      "Save changes",
+    ]);
+    await tick(149);
+    expect(status(b)).toBe("pending");
+    await tick(1);
+    expect([status(b), b.getAttribute("aria-busy"), words(b)]).toEqual(["busy", "true", "Saving…"]);
+    work.resolve(undefined);
+    await tick(399);
+    expect(status(b)).toBe("busy");
+    await tick(1);
     await expect(run).resolves.toBe(true);
-    expect(b.dataset["cpState"]).toBe("done");
-    expect(b.hasAttribute("aria-busy")).toBe(false);
-    expect(words(b)).toBe("Saved");
-    await sleep(QUICK.hold + 20);
-    expect(b.hasAttribute("data-cp-state")).toBe(false);
-    expect(words(b)).toBe("Save changes");
+    expect([status(b), b.hasAttribute("aria-busy"), words(b)]).toEqual(["success", false, "Saved"]);
+    await tick(1599);
+    expect(status(b)).toBe("success");
+    await tick(1);
+    expect([status(b), words(b)]).toEqual([null, "Save changes"]);
+    expect(old, "writes no state of its own at any moment").toEqual([]);
   });
 
-  it("goes straight to done when the work ends before the busy delay", async () => {
+  it("stays enabled and keeps focus through every state", async () => {
+    const b = button();
+    b.focus();
+    const c = confirm(b);
+    const looks = () => [b.disabled, b.hasAttribute("aria-disabled"), document.activeElement === b];
+    const run = c.run(() => sleep(busyDelay + 10));
+    expect(looks()).toEqual([false, false, true]);
+    await tick(busyDelay);
+    expect([status(b), ...looks()]).toEqual(["busy", false, false, true]);
+    await tick(busyMin);
+    await run;
+    expect([status(b), ...looks()]).toEqual(["success", false, false, true]);
+    await tick(successHold);
+    expect([status(b), ...looks()]).toEqual([null, false, false, true]);
+  });
+
+  it("goes straight to done, never busy, when the work ends before the busy delay", async () => {
     const b = button();
     const seen: (string | null)[] = [];
     new MutationObserver(() => seen.push(b.getAttribute("aria-busy"))).observe(b, {
-      attributes: true,
       attributeFilter: ["aria-busy"],
     });
-    await confirm(b).run(() => Promise.resolve());
-    await sleep(0);
+    const states = statuses(b);
+    const run = confirm(b).run(() => sleep(busyDelay - 1));
+    await tick(busyDelay);
+    await expect(run).resolves.toBe(true);
     expect(seen).toEqual([]);
-    expect(b.dataset["cpState"]).toBe("done");
+    expect(states()).toEqual(["pending", "success"]);
   });
 
-  it("keeps a busy state that showed for at least busyMin", async () => {
-    // A faked clock: WebKit's performance.now() ticks in whole milliseconds,
-    // so timing the states on the real one reads up to 2ms short.
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  it("keeps a busy state that showed for at least 400ms", async () => {
     const b = button();
-    const run = confirm(b).run(() => sleep(30));
-    await vi.advanceTimersByTimeAsync(QUICK.busyDelay);
-    expect(b.dataset["cpState"]).toBe("busy");
-    await vi.advanceTimersByTimeAsync(QUICK.busyMin - 1);
-    expect(b.dataset["cpState"]).toBe("busy");
-    await vi.advanceTimersByTimeAsync(1);
-    expect(b.dataset["cpState"]).toBe("done");
+    const run = confirm(b).run(() => sleep(busyDelay + 30));
+    await tick(busyDelay);
+    expect(status(b)).toBe("busy");
+    await tick(busyMin - 1);
+    expect(status(b)).toBe("busy");
+    await tick(1);
+    expect(status(b)).toBe("success");
     await expect(run).resolves.toBe(true);
   });
 
-  it("ignores a second run while the work runs and never calls its work", async () => {
+  it("ignores a run while pending or busy and never calls its work", async () => {
     const b = button();
     const c = confirm(b);
-    const first = c.run(() => sleep(10));
-    let called = false;
-    await expect(
+    const first = c.run(() => sleep(busyDelay + 100));
+    let called = 0;
+    const again = () =>
       c.run(() => {
-        called = true;
+        called += 1;
         return Promise.resolve();
-      }),
-    ).resolves.toBe(false);
-    await first;
-    expect(called).toBe(false);
+      });
+    expect(status(b)).toBe("pending");
+    await expect(again()).resolves.toBe(false);
+    await tick(busyDelay);
+    expect(status(b)).toBe("busy");
+    await expect(again()).resolves.toBe(false);
+    await tick(busyMin);
+    await expect(first).resolves.toBe(true);
+    expect(called).toBe(0);
   });
 
   it("ends the done state and runs at once on a press during it, back to the words at rest", async () => {
     const b = button();
-    const c = confirm(b, { hold: 5000 });
+    const c = confirm(b);
     await c.run(() => Promise.resolve());
-    expect([b.dataset["cpState"], words(b)]).toEqual(["done", "Saved"]);
+    expect([status(b), words(b)]).toEqual(["success", "Saved"]);
     let called = false;
+    const states = statuses(b);
     await expect(
       c.run(() => {
         called = true;
         return Promise.resolve();
       }),
     ).resolves.toBe(true);
-    expect([called, b.dataset["cpState"]]).toEqual([true, "done"]);
-    c.run(() => Promise.reject(new Error("refused"))).catch(() => undefined);
-    await sleep(0);
+    expect([called, status(b), words(b)]).toEqual([true, "success", "Saved"]);
+    await tick();
+    expect(states()).toEqual([null, "pending", "success"]);
+    await expect(c.run(() => Promise.reject(new Error("refused")))).rejects.toThrow("refused");
     await expect.poll(() => words(b)).toBe("Save changes");
   });
 
   it("goes from busy straight back to rest with no done state when done is false", async () => {
     const b = button("Create");
-    const states: (string | null)[] = [];
-    new MutationObserver(() => states.push(b.getAttribute("data-cp-state"))).observe(b, {
-      attributes: true,
-      attributeFilter: ["data-cp-state"],
-    });
+    const states = statuses(b);
     const c = confirm(b, { busy: "Creating…", done: false });
-    const run = c.run(() => sleep(40));
+    const run = c.run(() => sleep(busyDelay + 10));
     await expect(c.run(() => Promise.resolve())).resolves.toBe(false);
+    await tick(busyDelay + busyMin);
     await expect(run).resolves.toBe(true);
-    expect(b.hasAttribute("data-cp-state")).toBe(false);
-    expect(states).not.toContain("done");
-    expect(states).toContain("busy");
+    expect(states()).toEqual(["pending", "busy", null]);
+    expect(words(b)).toBe("Create");
   });
 
-  it("tells the page each time it is back at rest", async () => {
+  it("tells the page each time it is back at rest, not when a press ends its done state", async () => {
     const b = button();
     let rests = 0;
-    const c = confirm(b, { hold: 30, onRest: () => (rests += 1) });
+    const c = confirm(b, { onRest: () => (rests += 1) });
+    await c.run(() => Promise.resolve());
     await c.run(() => Promise.resolve());
     expect(rests).toBe(0);
-    await expect.poll(() => rests).toBe(1);
+    await tick(successHold);
+    expect(rests).toBe(1);
     await c.run(() => Promise.reject(new Error("no"))).catch(() => undefined);
     expect(rests).toBe(2);
+  });
+
+  it.each([
+    [
+      "throws as it is called",
+      (_ctl: AbortController): Promise<unknown> => {
+        throw new Error("refused");
+      },
+    ],
+    [
+      "aborts the signal as it is called",
+      (ctl: AbortController): Promise<unknown> => {
+        ctl.abort();
+        return Promise.resolve();
+      },
+    ],
+  ])("rests and tells the page when a run pressed during the done state %s", async (_how, work) => {
+    const b = button();
+    const ctl = new AbortController();
+    let rests = 0;
+    const c = confirm(b, { onRest: () => (rests += 1), signal: ctl.signal });
+    await c.run(() => Promise.resolve());
+    expect([status(b), words(b)]).toEqual(["success", "Saved"]);
+    await c.run(() => work(ctl)).catch(() => undefined);
+    expect([status(b), rests]).toEqual([null, 1]);
+    await expect.poll(() => words(b)).toBe("Save changes");
   });
 
   it("returns to rest at once and passes the rejection through when the work fails", async () => {
     const b = button();
     const c = confirm(b);
     const boom = new Error("Sonarr did not answer");
-    await expect(c.run(() => sleep(40).then(() => Promise.reject(boom)))).rejects.toBe(boom);
-    expect(b.hasAttribute("data-cp-state")).toBe(false);
-    expect(b.hasAttribute("aria-busy")).toBe(false);
-    expect(words(b)).toBe("Save changes");
+    const states = statuses(b);
+    const run = c.run(() => sleep(busyDelay + 10).then(() => Promise.reject(boom)));
+    const settled = expect(run).rejects.toBe(boom);
+    await tick(busyDelay + 10);
+    await settled;
+    await tick();
+    expect(states()).toEqual(["pending", "busy", null]);
+    expect([b.hasAttribute("aria-busy"), words(b)]).toEqual([false, "Save changes"]);
     await expect(c.run(() => Promise.resolve())).resolves.toBe(true);
   });
 
@@ -176,15 +255,16 @@ describe("enhanceConfirm", () => {
       childList: true,
       subtree: true,
     });
-    await expect(
-      c.run(() =>
-        sleep(40).then(() => {
-          c.setRest("Retry");
-          throw new Error("refused");
-        }),
-      ),
-    ).rejects.toThrow("refused");
-    expect(b.hasAttribute("data-cp-state")).toBe(false);
+    const run = c.run(() =>
+      sleep(busyDelay + 10).then(() => {
+        c.setRest("Retry");
+        throw new Error("refused");
+      }),
+    );
+    const settled = expect(run).rejects.toThrow("refused");
+    await tick(busyDelay + 10);
+    await settled;
+    expect(status(b)).toBeNull();
     expect(words(b)).toBe("Retry");
     expect(states).not.toContain("Show older");
     c.setRest("Show 3 more");
@@ -198,7 +278,7 @@ describe("enhanceConfirm", () => {
     const c = confirm(b, { busy: "Grabbing…", done: "Grabbed" });
     (b.querySelector(".cp-roll") as HTMLElement).textContent = "Grab 3";
     await c.run(() => Promise.resolve());
-    await sleep(QUICK.hold + 20);
+    await tick(successHold);
     expect(words(b)).toBe("Grab 3");
   });
 
@@ -283,59 +363,39 @@ describe("enhanceConfirm", () => {
     expect(f.dataset["cpConfirm"]).toBe("fixed");
   });
 
-  it("puts the button back at rest when its signal aborts mid-cycle", async () => {
+  it("puts the button back at rest when its signal aborts mid-cycle, and runs nothing after", async () => {
     const life = new AbortController();
     const b = button();
     const c = confirm(b, { signal: life.signal });
-    const run = c.run(() => sleep(200));
-    await sleep(40);
-    expect(b.dataset["cpState"]).toBe("busy");
+    const run = c.run(() => sleep(busyDelay + 200));
+    await tick(busyDelay);
+    expect(status(b)).toBe("busy");
     life.abort();
-    expect(b.hasAttribute("data-cp-state")).toBe(false);
-    expect(b.hasAttribute("aria-busy")).toBe(false);
-    await expect(run, "never shows done once aborted").resolves.toBe(false);
-    expect(b.hasAttribute("data-cp-state")).toBe(false);
+    expect([status(b), b.hasAttribute("aria-busy"), words(b)]).toEqual([
+      null,
+      false,
+      "Save changes",
+    ]);
+    await tick(200);
+    await expect(run, "resolves as its work did").resolves.toBe(true);
+    expect(status(b), "never shows done once aborted").toBeNull();
     await expect(c.run(() => Promise.resolve())).resolves.toBe(false);
   });
 
-  it("holds no busy state its signal ended once the work ends", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-    const life = new AbortController();
-    const b = button();
-    const work = Promise.withResolvers<undefined>();
-    let ended = false;
-    const run = confirm(b, { signal: life.signal })
-      .run(() => work.promise)
-      .finally(() => {
-        ended = true;
-      });
-    await vi.advanceTimersByTimeAsync(QUICK.busyDelay);
-    expect(b.dataset["cpState"]).toBe("busy");
-    life.abort();
-    work.resolve(undefined);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(ended).toBe(true);
-    await expect(run).resolves.toBe(false);
-  });
-
-  it("ends its busyMin hold when its signal aborts during it", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  it("ends its busy hold at once when its signal aborts during it", async () => {
     const life = new AbortController();
     const b = button();
     let ended = false;
-    const run = confirm(b, { signal: life.signal })
-      .run(() => sleep(30))
+    void confirm(b, { signal: life.signal })
+      .run(() => sleep(busyDelay + 10))
       .finally(() => {
         ended = true;
       });
-    await vi.advanceTimersByTimeAsync(40);
-    expect(b.dataset["cpState"]).toBe("busy");
-    expect(ended).toBe(false);
+    await tick(busyDelay + 20);
+    expect([status(b), ended]).toEqual(["busy", false]);
     life.abort();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(ended).toBe(true);
-    await expect(run).resolves.toBe(false);
-    expect(b.hasAttribute("data-cp-state")).toBe(false);
+    await tick();
+    expect([status(b), ended]).toEqual([null, true]);
   });
 
   it("writes nothing under a signal that has already aborted", async () => {
@@ -368,6 +428,47 @@ describe("enhanceConfirm", () => {
     await expect(second.run(() => Promise.resolve())).resolves.toBe(true);
     expect(rested).toBe("b");
     life.abort();
+  });
+
+  it("rests the first call's done state at a second call, and runs the second", async () => {
+    const b = button();
+    let rested = "";
+    const first = confirm(b, { onRest: () => (rested += "a") });
+    await expect(first.run(() => Promise.resolve())).resolves.toBe(true);
+    expect(status(b)).toBe("success");
+    const second = confirm(b, { onRest: () => (rested += "b") });
+    expect([status(b), rested]).toEqual([null, "a"]);
+    await expect(second.run(() => Promise.resolve())).resolves.toBe(true);
+    expect(status(b)).toBe("success");
+    await tick(successHold);
+    expect([status(b), rested]).toEqual([null, "ab"]);
+  });
+
+  it("resolves a run under way that a second call ends as its work did, a success", async () => {
+    const b = button();
+    const run = confirm(b).run(() => sleep(busyDelay + 200));
+    await tick(busyDelay);
+    expect(status(b)).toBe("busy");
+    confirm(b);
+    expect(status(b)).toBeNull();
+    await tick(200);
+    await expect(run).resolves.toBe(true);
+    expect(status(b), "never shows done once replaced").toBeNull();
+  });
+
+  it("rejects a run under way that a second call ends as its work did, a failure", async () => {
+    const b = button();
+    const lost = new Error("lost");
+    const run = confirm(b).run(async () => {
+      await sleep(busyDelay + 200);
+      throw lost;
+    });
+    const settled = expect(run).rejects.toBe(lost);
+    await tick(busyDelay);
+    confirm(b);
+    await tick(200);
+    await settled;
+    expect(status(b)).toBeNull();
   });
 
   it("takes back its faces and its width mark once its signal aborts", () => {

@@ -6,8 +6,9 @@
  * @module
  */
 
+import { ASYNC_TIMING } from "@cplieger/reactive/dom";
+
 import { announce } from "../../feedback/announce/announce.js";
-import { DONE_HOLD_MS } from "../../buttons/confirm/cycle.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
 import { onApple } from "../../core/platform/platform.js";
@@ -53,8 +54,8 @@ async function write(text: string): Promise<boolean> {
 }
 
 /**
- * `button` keeps its word, Copy. It holds the copy drawing and a check
- * marked `data-part="done"`, shown while `data-cp-state="done"` turns it
+ * `button` keeps its word, Copy. It holds the copy drawing and, after it, a check
+ * marked `data-part="done"`, shown while `data-async-status="success"` turns it
  * green. Give `source`, `text` or both. With no `source`, a refused write
  * shows the text in the hint and selects it there. A `source` that is its
  * named `.cp-code`'s own text is a named scroll region while it overflows.
@@ -88,20 +89,23 @@ export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): vo
     "click",
     () => {
       void write(read()).then((wrote) => {
+        // A write that settles after the button's lifetime ended shows nothing.
+        if (signal?.aborted === true) {
+          return;
+        }
         clearTimeout(doneTimer);
         clearTimeout(hintTimer);
         if (wrote) {
           setAttr(shown, "hidden", "");
-          button.dataset["cpState"] = "done";
+          button.setAttribute("data-async-status", "success");
+          doneTimer = setTimeout(() => {
+            button.removeAttribute("data-async-status");
+          }, ASYNC_TIMING.successHold);
           announce(options.copied ?? "Copied");
           options.onCopy?.();
-          // How long the done look shows is a length of time, so a timer measures it.
-          doneTimer = setTimeout(() => {
-            delete button.dataset["cpState"];
-          }, DONE_HOLD_MS);
           return;
         }
-        delete button.dataset["cpState"];
+        button.removeAttribute("data-async-status");
         const keys = copyKeys();
         const words = options.selected?.(keys) ?? `Selected. Press ${keys} to copy.`;
         shown.textContent = words;
@@ -131,7 +135,7 @@ export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): vo
     () => {
       clearTimeout(doneTimer);
       clearTimeout(hintTimer);
-      delete button.dataset["cpState"];
+      button.removeAttribute("data-async-status");
       if (made) {
         shown.remove();
       }

@@ -57,7 +57,7 @@ describe("enhanceCopy", () => {
     const { code, button } = key();
     enhanceCopy(button, { source: code, signal: life.signal });
     await userEvent.click(button);
-    await expect.poll(() => button.dataset["cpState"]).toBe("done");
+    await expect.poll(() => button.getAttribute("data-async-status")).toBe("success");
     expect(written).toEqual(["cpk_test-key"]);
     await expect.poll(polite).toBe("Copied");
     expect(button.textContent).toBe("Copy");
@@ -74,7 +74,7 @@ describe("enhanceCopy", () => {
     await expect.poll(() => hint().hidden).toBe(false);
     expect(hint().textContent).toMatch(/^Selected\. Press (Ctrl\+C|⌘C) to copy\.$/);
     expect(getSelection()?.toString()).toBe("cpk_test-key");
-    expect(button.hasAttribute("data-cp-state")).toBe(false);
+    expect(button.hasAttribute("data-async-status")).toBe(false);
   });
 
   it("copies a text that is not on the page, and its words are the caller's", async () => {
@@ -121,6 +121,41 @@ describe("enhanceCopy", () => {
       .toBe(false);
     expect(copies).toBe(1);
   });
+
+  it.each([
+    ["written", (w: PromiseWithResolvers<undefined>) => w.resolve(undefined)],
+    [
+      "refused",
+      (w: PromiseWithResolvers<undefined>) =>
+        w.reject(new DOMException("denied", "NotAllowedError")),
+    ],
+  ])(
+    "shows, says and selects nothing for a write %s after its signal aborted",
+    async (_how, settle) => {
+      installAnnouncer({ signal: life.signal });
+      const write = Promise.withResolvers<undefined>();
+      const asked = vi.spyOn(Clipboard.prototype, "writeText").mockReturnValue(write.promise);
+      let copies = 0;
+      const own = new AbortController();
+      const { code, button } = key();
+      // The page's own hint stays in the page after the abort.
+      const hint = document.createElement("p");
+      hint.hidden = true;
+      document.body.append(hint);
+      enhanceCopy(button, { source: code, hint, onCopy: () => (copies += 1), signal: own.signal });
+      await userEvent.click(button);
+      expect(asked).toHaveBeenCalledOnce();
+      own.abort();
+      settle(write);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect([button.hasAttribute("data-async-status"), copies, polite() ?? ""]).toEqual([
+        false,
+        0,
+        "",
+      ]);
+      expect([getSelection()?.toString(), hint.hidden, hint.textContent]).toEqual(["", true, ""]);
+    },
+  );
 
   // WCAG 4.1.2: a stop the keys reach is a named region, and a key that fits
   // has nothing to scroll, so it is no stop.

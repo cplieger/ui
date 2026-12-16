@@ -4,6 +4,8 @@
 
 A Copy button that says Copied only for a write that happened. The clipboard exists only in a secure context and can still refuse, as on an app served over plain http on a LAN address. Then the text is selected and a hint names the platform's own copy keys. The [forms guide](../guide/forms.md) says when to use it.
 
+The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
+
 ```html
 <div class="cp-field">
   <span class="cp-label" id="key-l">API key, shown once</span>
@@ -28,6 +30,6 @@ enhanceCopy(feedButton, { text: () => feed.url, copied: "Feed address copied", s
 - Under a finger, Copy's target reaches 44px past the box's border.
 - Give `source`, the element whose text is copied and selected when the write is refused, `text`, or both. With neither, `enhanceCopy` throws a `TypeError`. With `text` alone, a refused write puts the text in the hint and selects it there.
 - `onCopy` runs after a written copy, so a page can tell whether a secret was copied.
-- A written copy sets `data-cp-state="done"` for 1.6 seconds. The button turns green and fades back as a [confirm](../buttons/confirm.md) button does, the check draws in place of the copy drawing, and its word stays Copy. `copied`, by default "Copied", is said through [announce](../feedback/announce.md).
+- A written copy sets `data-async-status="success"` for 1.6 seconds. The button turns green and fades back as a [confirm](../buttons/confirm.md) button does, the check, which follows the copy drawing in the button, draws in its place, and its word stays Copy. `copied`, by default "Copied", is said through [announce](../feedback/announce.md).
 - A refused write selects `source` and shows the hint for 6 seconds, by default "Selected. Press Ctrl+C to copy.", naming the Command key on a Mac. `selected(keys)` gives other words. The hint is `hint`, or a `.cp-help` made after the button's `.cp-code`, or after the button when it is in none.
 - `signal` removes the listener and a hint `enhanceCopy` made.

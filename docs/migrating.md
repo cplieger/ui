@@ -4,6 +4,52 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Every button runs reactive's one busy, done and rest cycle
+
+### Thirteen more subpaths need `@cplieger/reactive`
+
+- **Before and now.** Only `@cplieger/ui/keyed-list` imported `@cplieger/reactive`. Now a confirm and a turn button run their work through `withAsyncFeedback` from `@cplieger/reactive/dom`, and Copy and the header's status time their moments from its `ASYNC_TIMING`, so every subpath that draws one of them imports it too: `@cplieger/ui/account`, `batch-report`, `confirm`, `copy`, `file`, `header-status`, `load-more`, `loading-region`, `markdown`, `outcome`, `proposal`, `thread` and `turn`. `@cplieger/reactive` 3.0.0-dev.11 or later stays an optional peer, so an app that imports any of these lists it in its own `dependencies`. None of them reaches `@cplieger/httpwire` through it.
+- **Why.** Every app's buttons share one busy, done and rest cycle with one set of timings, kept in reactive beside the rest of its DOM helpers.
+- **Search for.** Any of those fourteen subpaths, keyed-list included, in TypeScript and JavaScript, in an app whose `package.json` lists no `@cplieger/reactive` or one older than 3.0.0-dev.11.
+- **Write instead.** `npm install @cplieger/reactive@^3.0.0-dev.11`, beside ui.
+- **Left alone.** The app's build fails to resolve `@cplieger/reactive/dom`, naming the package, or, on an older reactive, its `withAsyncFeedback` or `ASYNC_TIMING` export.
+- **Apps affected.** marotte, which imports `@cplieger/ui/markdown` and pins `@cplieger/reactive` 3.0.0-dev.7: it moves to 3.0.0-dev.11, whose own release note lists the `withAsyncFeedback` changes marotte's `async-button.ts` makes.
+- **Check.** The app builds, `npm ls @cplieger/reactive` lists one copy at 3.0.0-dev.11 or later, and a code block's Copy says Copied.
+- **Page templates.** None.
+
+### `enhanceConfirm`'s `hold`, `busyDelay` and `busyMin` are gone
+
+- **Before and now.** `enhanceConfirm` took `hold`, `busyDelay` and `busyMin`, 1600, 150 and 400 by default, to time one button's done and busy states. Now its run goes through `withAsyncFeedback` from `@cplieger/reactive/dom`, which times every button by reactive's `ASYNC_TIMING`, and the three options are gone. `run(work)` now resolves `true` once `work` succeeded even when `signal` aborted while `work` ran or the busy state held, where it resolved `false`. It still resolves `false`, without calling `work`, while the button is pending or busy or once `signal` has aborted.
+- **Why.** One rule means one set of numbers: every app's buttons wait, hold and show done for the same times.
+- **Search for.** `hold`, `busyDelay` and `busyMin` in an options object passed to `enhanceConfirm`, and a caller that reads `run`'s `false` as an abort, in TypeScript, JavaScript and tests.
+- **Write instead.** Drop the three options, and pass `done: false` where `hold: 0` kept the done state from showing. A test that shortened the cycle runs on fake timers and advances by `ASYNC_TIMING.busyDelay`, `busyMin` and `successHold`, imported from `@cplieger/reactive/dom`. A caller that must tell an abort apart reads `signal.aborted`.
+- **Left alone.** TypeScript refuses the options in an object literal. JavaScript ignores them, so the button takes the shared numbers, and a test waiting on its own shorter hold times out.
+- **Apps affected.** None known: no local clone outside ui calls `enhanceConfirm`.
+- **Check.** A confirm button whose work takes a second shows its busy words, then its done words for 1.6 seconds.
+- **Page templates.** None.
+
+### A button's run state is `data-async-status`, and its done state is `success`
+
+- **Before and now.** A confirm button, and a Copy button once it copied, carried `data-cp-state`: `pending`, `busy` or `done`, and none at rest. Now they carry `data-async-status`: `pending`, `busy` or `success`, and none at rest. reactive's cycle writes it, Copy writes its `success` itself, and a turn button carries `pending` and `busy` while it turns. Every `.cp-button` and `.cp-split` rule in the stylesheet keys on it, as do a table's batch bar, a list's or table's primary beside its ⋯ menu and the loading region's Retry. `.cp-state`, `.cp-secret` and `.cp-proposal` keep their `data-cp-state`.
+- **Why.** The cycle that writes a button's state is reactive's, which names it `data-async-status` in every app, so ui's stylesheet draws whatever runs it.
+- **Search for.** `data-cp-state`, `[data-cp-state` and `dataset.cpState` on a `.cp-button`, a `.cp-split` or a button in one, and `"done"` compared with it, in CSS, TypeScript, JavaScript, tests and the Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`).
+- **Write instead.** `data-async-status`, with `"success"` for `"done"`. In a confirm or Copy template, the icon at rest comes first and the `data-part="busy"` and `data-part="done"` icons after it, since a busy or done state hides only an icon its face follows.
+- **Left alone.** An app's rule or check on a button's `data-cp-state` never matches: a style it adds to a busy or done button does not draw, and a check for a button mid-run finds every button at rest. A template with its busy or done icon before the icon at rest shows both icons in that state.
+- **Apps affected.** None known: no local clone outside ui reads a button's `data-cp-state`.
+- **Check.** A confirm button turns green with its check while done, and a split button's caret hides while its main button is busy.
+- **Page templates.** None.
+
+### `turnWhile` runs the cycle, and a second call leaves the busy mark to the first
+
+- **Before and now.** `turnWhile(button, work)` took any `Element`, marked it `aria-busy="true"` from 150ms into `work` and settled when `work` did, and a later call on a busy button took over the busy mark, so only the latest call's settling cleared it. Now `button` is an `HTMLButtonElement` and the turn runs through `withAsyncFeedback` with no done state: the button reads `data-async-status="pending"` from the press and `busy`, with `aria-busy="true"`, once the work has run 150ms, held at least 400ms once shown. The call settles once its work has settled and any busy hold of its own run is over. A call on a button already pending or busy leaves the turn and the busy mark to the run that holds them and settles as its own work does, so the mark clears with the first run. `enhanceLoadingRegion`'s `load(from)` turns `from` only when it is a `<button>`.
+- **Why.** A turn button waits, holds and rests by the same rule and numbers as every other button, and one run owns a button's busy state at a time.
+- **Search for.** `turnWhile(` in TypeScript, JavaScript and tests: a first argument typed `Element` or `HTMLElement` or not a `<button>`, a second call that must keep a button busy until it settles, and a test that expects the call to settle as soon as its work does. Also `load(` on a loading region with a `from` that is not a `<button>`.
+- **Write instead.** Pass the `<button>`, typed `HTMLButtonElement`. To keep a button busy across work that replaces earlier work, hand one `turnWhile` a promise that settles with the newest work, as `enhanceLoadingRegion` does. A load's `from` that should turn is a `<button>`.
+- **Left alone.** TypeScript refuses a `button` that is not an `HTMLButtonElement`. A button's busy mark ends with its first run, and a call whose work ran past 150ms settles up to 400ms after its work.
+- **Apps affected.** None known: no local clone outside ui calls `turnWhile` or `enhanceLoadingRegion`.
+- **Check.** Press a Refresh whose work takes a second: the icon turns, the button reads `aria-busy="true"` from 150ms, and the icon finishes its turn upright when the work ends.
+- **Page templates.** None.
+
 ## Fields act once on a key or a press
 
 ### A second `enhanceCombobox` on one field replaces the first
@@ -170,7 +216,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 ## `@cplieger/ui/keyed-list` needs `@cplieger/reactive`
 
-- **Before and now.** `@cplieger/ui/keyed-list` carried its own copy of the rule that keeps a reordered row's focus. Now it imports that rule from `@cplieger/reactive/dom`, and `@cplieger/reactive` 3.0.0-dev.6 or later is an optional peer of ui. npm does not install an optional peer, so an app that imports `@cplieger/ui/keyed-list` lists `@cplieger/reactive` in its own `dependencies`. No other subpath imports it. A keyed list inside a shadow root now also keeps its focused row in place on a reorder.
+- **Before and now.** `@cplieger/ui/keyed-list` carried its own copy of the rule that keeps a reordered row's focus. Now it imports that rule from `@cplieger/reactive/dom`, and `@cplieger/reactive` 3.0.0-dev.6 or later is an optional peer of ui. npm does not install an optional peer, so an app that imports `@cplieger/ui/keyed-list` lists `@cplieger/reactive` in its own `dependencies`. A later change adds thirteen subpaths and a higher floor: [Thirteen more subpaths need `@cplieger/reactive`](#thirteen-more-subpaths-need-cpliegerreactive). A keyed list inside a shadow root now also keeps its focused row in place on a reorder.
 - **Why.** reactive's keyed rendering and ui's keyed list keep focus through a reorder by the same rule, so one copy serves both, and a fix to it reaches both.
 - **Search for.** `@cplieger/ui/keyed-list` in TypeScript and JavaScript, in an app whose `package.json` lists no `@cplieger/reactive`.
 - **Write instead.** `npm install @cplieger/reactive@^3.0.0-dev.6`, beside ui.
@@ -2073,7 +2119,7 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20
 | `@cplieger/ui/actions`, `@cplieger/ui/actions/testing` | `@cplieger/reactive/actions`, `@cplieger/reactive/actions/testing` |
 | `@cplieger/ui/css` | `@cplieger/ui/css/system`, which styles every component itself |
 
-The components here need no foundation, except keyed-list, which imports `@cplieger/reactive/dom`. Each takes an `AbortSignal` for its lifetime, so an app on `@cplieger/reactive` passes its owner's `signal`.
+The components here need no foundation, except the subpaths that import `@cplieger/reactive/dom`: account, batch-report, confirm, copy, file, header-status, keyed-list, load-more, loading-region, markdown, outcome, proposal, thread and turn. Each takes an `AbortSignal` for its lifetime, so an app on `@cplieger/reactive` passes its owner's `signal`.
 
 ### The widgets
 
