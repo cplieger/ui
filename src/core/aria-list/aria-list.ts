@@ -7,7 +7,7 @@
  */
 
 /** An ARIA attribute whose value is a list of ids. */
-export type IdList = "aria-describedby" | "aria-controls";
+type IdList = "aria-describedby" | "aria-controls";
 
 /** The ids in `el`'s `name`, in order. */
 export function listIds(el: Element, name: IdList): string[] {

@@ -39,7 +39,7 @@ export function rankBy(query: string): (words: string) => number {
 /** Whether a rank from `rankBy` is a match. */
 export const matches = (rank: number): boolean => rank !== NONE;
 
-export interface MatchOrder {
+interface MatchOrder {
   /** Puts the options in rank order inside each parent, lowest first, each
    *  rank in the host's order. */
   sort(rank: (option: HTMLElement) => number): void;
