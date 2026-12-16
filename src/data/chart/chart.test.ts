@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { sameValueWrites } from "../../core/test-helpers/writes.js";
-import { layoutPasses } from "../../core/test-helpers/layout-passes.js";
+import { layoutPasses, mostPasses, readInOneFrame } from "../../core/test-helpers/layout-passes.js";
 import { spoken } from "../../feedback/test-helpers/spoken.js";
 import { forgetMeasures } from "../scale/measure.js";
 
@@ -1963,6 +1963,12 @@ describe("a page of charts under resize", () => {
       },
       () => all.every((b, i) => width(b) !== before[i]),
     );
-    expect(Math.max(...passes)).toBe(1);
+    expect(mostPasses(passes)).toBe(1);
+    expect(
+      readInOneFrame(
+        passes,
+        all.map((b) => get(b.figure, "plot") as HTMLElement),
+      ),
+    ).toBe(true);
   });
 });

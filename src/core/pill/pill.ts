@@ -8,7 +8,7 @@
  */
 
 import { instances, until } from "../lifetime/lifetime.js";
-import { measure } from "../measure/measure.js";
+import { measure, withdraw, type Write } from "../measure/measure.js";
 import { setAttr } from "../tree/tree.js";
 
 export interface PillOptions {
@@ -73,7 +73,7 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
 
   const kind = kindOf(group);
   let frame = 0;
-  const read = (still: boolean): (() => void) => {
+  const read = (still: boolean): Write => {
     const c = chosen(group, kind);
     const at =
       c === null ? {} : { x: c.offsetLeft, y: c.offsetTop, w: c.offsetWidth, h: c.offsetHeight };
@@ -99,20 +99,13 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
       }
     };
   };
-  let queued = false;
+  const land = (): Write => read(true);
+  // A placing at once makes a resize's landing in the shared frame moot.
   const place = (still: boolean): void => {
-    queued = false;
+    withdraw(land);
     read(still)();
   };
-  // An observer's landing waits for the shared frame, so a page of groups
-  // reads their layout in one pass; a placing since makes it moot.
-  const land = (): (() => void) | undefined => {
-    const due = queued && !signal.aborted;
-    queued = false;
-    return due ? read(true) : undefined;
-  };
   const resize = new ResizeObserver(() => {
-    queued = true;
     measure(group, land);
   });
   resize.observe(group);
@@ -159,6 +152,7 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
   signal.addEventListener(
     "abort",
     () => {
+      withdraw(land);
       resize.disconnect();
       selection.disconnect();
       cancelAnimationFrame(frame);

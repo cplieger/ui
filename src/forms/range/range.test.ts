@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { build, q, useSystemSheet } from "../../system/test-helpers/css.js";
-import { layoutPasses } from "../../core/test-helpers/layout-passes.js";
+import { layoutPasses, mostPasses, readInOneFrame } from "../../core/test-helpers/layout-passes.js";
 import { enhanceRange } from "./range.js";
 
 let life = new AbortController();
@@ -12,6 +12,15 @@ afterEach(() => {
   life = new AbortController();
   document.body.replaceChildren();
 });
+
+const twoFrames = (): Promise<void> =>
+  new Promise((done) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        done();
+      });
+    });
+  });
 
 function row(value = "12"): { range: HTMLInputElement; output: HTMLOutputElement; r: HTMLElement } {
   const r = document.createElement("div");
@@ -126,6 +135,59 @@ describe("enhanceRange", () => {
     expect(shown()).toEqual(["40", "30 seeders", "60%", "30 seeders"]);
   });
 
+  it("shows a value the page set without an input event once the slider resizes", async () => {
+    const { range, output, r } = row("10");
+    enhanceRange(range, { output, format: (v) => `${String(v)} seeders`, signal: life.signal });
+    await twoFrames();
+    range.value = "30";
+    range.style.inlineSize = "200px";
+    const tip = r.querySelector(".cp-range-tip") as HTMLElement;
+    await expect
+      .poll(() => [
+        range.style.getPropertyValue("--cp-range-fill"),
+        output.value,
+        tip.textContent,
+        range.getAttribute("aria-valuetext"),
+      ])
+      .toEqual(["60%", "30 seeders", "30 seeders", "30 seeders"]);
+  });
+
+  it("paints nothing from a resize's frame once its signal aborts before the frame", async () => {
+    const { range } = row("10");
+    enhanceRange(range, { signal: life.signal });
+    await twoFrames();
+    range.value = "30";
+    range.style.inlineSize = "200px";
+    // Observed after the slider's own observer, so it runs once that one queued its read.
+    const after = new ResizeObserver(() => {
+      after.disconnect();
+      life.abort();
+    });
+    after.observe(range);
+    await expect.poll(() => life.signal.aborted).toBe(true);
+    await twoFrames();
+    expect(range.style.getPropertyValue("--cp-range-fill")).toBe("20%");
+  });
+
+  it("paints nothing from a resize's frame once its own words abort it", async () => {
+    const { range, output } = row("10");
+    let armed = false;
+    const format = (v: number): string => {
+      if (armed) {
+        life.abort();
+      }
+      return `${String(v)} seeders`;
+    };
+    enhanceRange(range, { output, format, signal: life.signal });
+    await twoFrames();
+    armed = true;
+    range.value = "30";
+    range.style.inlineSize = "200px";
+    await expect.poll(() => life.signal.aborted).toBe(true);
+    await twoFrames();
+    expect([range.getAttribute("aria-valuetext"), output.value]).toEqual([null, "10 seeders"]);
+  });
+
   it("removes its tip, its value text and the output's silence once its signal aborts", () => {
     const { range, output, r } = row();
     enhanceRange(range, { output, format: (v) => `${String(v)} GB`, signal: life.signal });
@@ -187,6 +249,12 @@ describe("enhanceRange on a page of sliders", () => {
       },
       () => all.every(({ r }, i) => tipOf(r) !== before[i]),
     );
-    expect(Math.max(...passes)).toBe(1);
+    expect(mostPasses(passes)).toBe(1);
+    expect(
+      readInOneFrame(
+        passes,
+        all.map(({ range }) => range),
+      ),
+    ).toBe(true);
   });
 });

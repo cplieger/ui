@@ -1,3 +1,4 @@
+import { measure, type Read, type Write } from "../../core/measure/measure.js";
 import { isElement, isHTML } from "../../core/realm/realm.js";
 
 /** One `.cp-skeleton` bar, in `variant` when given. */
@@ -166,40 +167,79 @@ function staleUnder(from: Element, widths: Map<Element, string>, out: HTMLElemen
   }
 }
 
-function dropAll(stands: readonly HTMLElement[]): void {
-  for (const stand of stands) {
-    drop(stand);
-  }
+interface Due {
+  readonly resized: Set<Element>;
+  readonly added: Set<Element>;
+  readonly read: Read;
 }
 
-// resized and inserted read every width before any stand drops, so no read follows a drop.
-function resized(targets: readonly Element[]): void {
+// Each document's holders resized and nodes put in since its last check,
+// which reads every width in the page's shared pass, before any drops.
+const dues = new WeakMap<Document, Due>();
+
+function queue(node: Element, resized: boolean): void {
+  const doc = node.ownerDocument;
+  let due = dues.get(doc);
+  if (due === undefined) {
+    const made: Due = { resized: new Set(), added: new Set(), read: () => check(doc, made) };
+    due = made;
+    dues.set(doc, due);
+  }
+  (resized ? due.resized : due.added).add(node);
+  measure(doc, due.read);
+}
+
+/** The stand's sizes as one string, to see whether they were taken again. */
+const stamp = (stand: HTMLElement): string =>
+  [stand.dataset["cpSizedAt"], stand.dataset["cpSizedIn"], stand.dataset["cpSizedUp"]].join(" ");
+
+function check(doc: Document, due: Due): Write {
   const widths = new Map<Element, string>();
   const out: HTMLElement[] = [];
-  for (const holder of targets) {
-    staleUnder(holder, widths, out);
-  }
-  dropAll(out);
-  for (const holder of targets) {
-    if (!holder.isConnected) {
-      resizes?.unobserve(holder);
-      observed.delete(holder);
+  const resized: Element[] = [];
+  for (const holder of due.resized) {
+    if (holder.ownerDocument === doc) {
+      resized.push(holder);
+      staleUnder(holder, widths, out);
+    } else {
+      queue(holder, true);
     }
   }
+  due.resized.clear();
+  for (const node of due.added) {
+    // A node moved on since is checked where it went.
+    if (node.ownerDocument !== doc) {
+      queue(node, false);
+    } else if (node.isConnected) {
+      staleUnder(node, widths, out);
+    }
+  }
+  due.added.clear();
+  const read = out.map((stand) => [stand, stamp(stand)] as const);
+  return () => {
+    for (const [stand, was] of read) {
+      // Sizes taken again since the read are the new holder's to keep.
+      if (stamp(stand) === was) {
+        drop(stand);
+      }
+    }
+    for (const holder of resized) {
+      if (!holder.isConnected) {
+        resizes?.unobserve(holder);
+        observed.delete(holder);
+      }
+    }
+  };
 }
 
 function inserted(records: MutationRecord[]): void {
-  const widths = new Map<Element, string>();
-  const out: HTMLElement[] = [];
   for (const record of records) {
     for (const node of record.addedNodes) {
-      // A node moved on since is checked where it went.
-      if (isElement(node) && node.isConnected) {
-        staleUnder(node, widths, out);
+      if (isElement(node)) {
+        queue(node, false);
       }
     }
   }
-  dropAll(out);
 }
 
 function watch(root: Node): void {
@@ -232,7 +272,9 @@ export function sizedAt(stand: HTMLElement, holder: Element | null | undefined, 
   if (!observed.has(holder)) {
     observed.add(holder);
     resizes ??= new ResizeObserver((entries) => {
-      resized(entries.map((e) => e.target));
+      for (const { target } of entries) {
+        queue(target, true);
+      }
     });
     resizes.observe(holder);
   }

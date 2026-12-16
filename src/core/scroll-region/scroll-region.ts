@@ -6,7 +6,7 @@
  * @internal
  */
 
-import { measure } from "../measure/measure.js";
+import { apply, measure, withdraw, type Write } from "../measure/measure.js";
 import { setAttr } from "../tree/tree.js";
 
 export interface ScrollRegionOptions {
@@ -91,43 +91,37 @@ export function enhanceScrollRegion(
       }
     }
   };
-  let held = false;
-  let stopped = false;
-  const apply = (over: boolean): void => {
+  const follow = (over: boolean): void => {
     if (over) {
       on();
-    } else if (scroller === scroller.ownerDocument.activeElement) {
-      // A window losing focus fires focusout with the box still active, so
-      // the check runs again at once and holds on until focus really moves.
-      if (!held) {
-        held = true;
-        scroller.addEventListener(
-          "focusout",
-          () => {
-            held = false;
-            read()?.();
-          },
-          { once: true, ...(signal === undefined ? {} : { signal }) },
-        );
-      }
-    } else {
+    } else if (scroller !== scroller.ownerDocument.activeElement) {
       restore();
     }
   };
-  const read = (): (() => void) | undefined => {
-    if (stopped || !scroller.isConnected) {
+  const read = (): Write | undefined => {
+    if (!scroller.isConnected) {
       return undefined;
     }
     const over =
       scroller.scrollWidth > scroller.clientWidth || scroller.scrollHeight > scroller.clientHeight;
     return () => {
-      apply(over);
+      follow(over);
     };
   };
-  // An observer's callback reading here would follow another region's writes.
   const sync = (): void => {
     measure(scroller, read);
   };
+  // The box keeps its stop while it has focus, and its focusout checks at
+  // once. A window losing focus fires focusout with the box still active,
+  // so the check holds on until focus really moves.
+  scroller.addEventListener(
+    "focusout",
+    () => {
+      withdraw(read);
+      apply(read());
+    },
+    signal === undefined ? {} : { signal },
+  );
   on();
   const resized = new RO(sync);
   resized.observe(scroller);
@@ -161,7 +155,7 @@ export function enhanceScrollRegion(
   signal?.addEventListener(
     "abort",
     () => {
-      stopped = true;
+      withdraw(read);
       resized.disconnect();
       changed.disconnect();
       restore();

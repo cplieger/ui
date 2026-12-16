@@ -8,7 +8,7 @@
  */
 
 import { until } from "../../core/lifetime/lifetime.js";
-import { measure } from "../../core/measure/measure.js";
+import { apply, measure, withdraw, type Write } from "../../core/measure/measure.js";
 import { setAttr } from "../../core/tree/tree.js";
 
 export interface RangeOptions {
@@ -46,42 +46,51 @@ export function enhanceRange(range: HTMLInputElement, options: RangeOptions = {}
     const max = Number(range.max || 100);
     return max > min ? (range.valueAsNumber - min) / (max - min) : 0;
   };
-  const place = (): (() => void) | undefined => {
-    if (row === null) {
-      return undefined;
-    }
-    // The thumb's centre travels the track less the thumb's own width.
+  // The thumb's centre travels the track less the thumb's own width, from
+  // the row's inline start, where the slider's minimum is in either
+  // direction; the stylesheet places the tip by inset-inline-start.
+  const tipX = (holder: HTMLElement, fill: number): number => {
     const rem = Number.parseFloat(getComputedStyle(range.ownerDocument.documentElement).fontSize);
     const thumb =
       Number.parseFloat(getComputedStyle(range).getPropertyValue("--cp-range-thumb")) * rem;
-    // From the row's inline start, where the slider's minimum is in either
-    // direction; the stylesheet places the tip by inset-inline-start.
     const start = range.matches(":dir(rtl)")
-      ? row.clientWidth - range.offsetLeft - range.offsetWidth
+      ? holder.clientWidth - range.offsetLeft - range.offsetWidth
       : range.offsetLeft;
-    const x = start + thumb / 2 + share() * (range.offsetWidth - thumb);
-    return () => {
-      tip.style.setProperty("--cp-range-tip-x", `${String(Math.round(x))}px`);
-    };
+    return Math.round(start + thumb / 2 + fill * (range.offsetWidth - thumb));
   };
-  const update = (): void => {
-    range.style.setProperty("--cp-range-fill", `${String(share() * 100)}%`);
-    const words = format(range.valueAsNumber);
+  const show = (value: number, words: string, fill: number): void => {
+    range.style.setProperty("--cp-range-fill", `${String(fill * 100)}%`);
     if (output !== undefined) {
       output.value = words;
     }
-    setAttr(range, "aria-valuetext", words === String(range.valueAsNumber) ? null : words);
-    tip.textContent = words;
-    queued = false;
-    place()?.();
+    setAttr(range, "aria-valuetext", words === String(value) ? null : words);
+    if (tip.textContent !== words) {
+      tip.textContent = words;
+    }
   };
-  let queued = false;
-  // An observer's placing waits for the shared frame, so a page of sliders
-  // reads their layout in one pass; an update since makes it moot.
-  const replace = (): (() => void) | undefined => {
-    const due = queued && signal?.aborted !== true;
-    queued = false;
-    return due ? place() : undefined;
+  // Everything the slider shows of its value, which a page may set without
+  // an input event. New words can move the slider in its row, so the tip is
+  // placed by a read after they are written.
+  const read = (): Write => {
+    const value = range.valueAsNumber;
+    const fill = share();
+    const words = format(value);
+    const x = row !== null && tip.textContent === words ? tipX(row, fill) : undefined;
+    return () => {
+      show(value, words, fill);
+      if (x !== undefined) {
+        tip.style.setProperty("--cp-range-tip-x", `${String(x)}px`);
+      } else if (row !== null) {
+        measure(range, read);
+      }
+    };
+  };
+  // An update at once makes a resize's placing in the shared frame moot.
+  const update = (): void => {
+    withdraw(read);
+    const value = range.valueAsNumber;
+    show(value, format(value), share());
+    apply(read());
   };
   range.addEventListener("input", update, listen);
   range.addEventListener(
@@ -116,13 +125,13 @@ export function enhanceRange(range: HTMLInputElement, options: RangeOptions = {}
     { ...listen, capture: true },
   );
   const resize = new ResizeObserver(() => {
-    queued = true;
-    measure(range, replace);
+    measure(range, read);
   });
   resize.observe(range);
   signal?.addEventListener(
     "abort",
     () => {
+      withdraw(read);
       resize.disconnect();
       tip.remove();
       row?.removeAttribute(HELD);

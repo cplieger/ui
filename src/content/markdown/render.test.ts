@@ -10,7 +10,7 @@ import {
 } from "./markdown.js";
 import type { Hooks, Kind, RenderOptions } from "./markdown.js";
 import { frame as secondDocument } from "../../core/test-helpers/frame.js";
-import { layoutPasses } from "../../core/test-helpers/layout-passes.js";
+import { layoutPasses, mostPasses, readInOneFrame } from "../../core/test-helpers/layout-passes.js";
 import { byteBudget } from "./render.js";
 
 const hosts: HTMLElement[] = [];
@@ -1191,13 +1191,13 @@ describe("code blocks", () => {
         `\`\`\`\n${"x".repeat(400)}\n\`\`\`\n\n\`\`\`\nshort\n\`\`\`\n\n${wideTable}\n\n| a |\n|---|\n| 1 |`,
     ).join("\n\n");
     const narrow = host(200);
+    const regions = (): Element[] => [...narrow.querySelectorAll("pre, .cp-table-scroll")];
     const settled = (): boolean =>
-      [...narrow.querySelectorAll("pre, .cp-table-scroll")].every(
-        (el) => el.hasAttribute("role") === el.scrollWidth > el.clientWidth,
-      );
+      regions().every((el) => el.hasAttribute("role") === el.scrollWidth > el.clientWidth);
     const passes = await layoutPasses(narrow, () => renderMarkdown(narrow, md), settled);
     expect(narrow.querySelectorAll("[role=region]")).toHaveLength(12);
-    expect(Math.max(...passes)).toBe(1);
+    expect(mostPasses(passes)).toBe(1);
+    expect(readInOneFrame(passes, regions())).toBe(true);
   });
 
   it("strip an indented fence's indent from its lines, so Copy takes the code as written", async () => {

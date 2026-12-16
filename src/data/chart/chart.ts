@@ -7,7 +7,7 @@
 
 import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
-import { measure } from "../../core/measure/measure.js";
+import { measure, withdraw, type Write } from "../../core/measure/measure.js";
 import { h, setAttr, uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { skeletonTiming, type SkeletonTimingController } from "../../feedback/skeleton/skeleton.js";
@@ -618,23 +618,28 @@ export function renderChart(
   };
 
   let observed: number | undefined;
-  // A redraw from an observer or a font takes the sizes read in the page's
-  // shared pass; only an open tip reads layout again after the draw.
-  const afresh = (): (() => void) => {
+  // A resize or a settled font redraws with the sizes read in the page's
+  // shared pass; only an open tip reads layout again after the draw. Both
+  // in one frame draw once.
+  let refont = false;
+  const redraw = (): Write | undefined => {
+    const font = refont;
+    refont = false;
+    if (!font && (!hasDrawing() || chartWidth() === drawnBox)) {
+      return undefined;
+    }
     const sizes = hasDrawing() && !plot.hidden && plot.isConnected ? readSizes() : undefined;
     return () => {
       measureAfresh(sizes);
     };
   };
-  const resized = (): (() => void) | undefined =>
-    life.signal.aborted || !hasDrawing() || chartWidth() === drawnBox ? undefined : afresh();
   const resize = new ResizeObserver((entries) => {
     const width = entries.at(-1)?.contentRect.width;
     if (width === undefined || width === observed) {
       return;
     }
     observed = width;
-    measure(figure, resized);
+    measure(figure, redraw);
   });
   resize.observe(figure);
 
@@ -643,7 +648,10 @@ export function renderChart(
   // set settles. WebKit fires no loadingdone for such a load, only loading;
   // chart.test.ts "measures the chart again once the face has loaded" pins it.
   const remeasure = (): void => {
-    measure(figure, () => (life.signal.aborted ? undefined : afresh()));
+    if (!life.signal.aborted) {
+      refont = true;
+      measure(figure, redraw);
+    }
   };
   const onFonts = (): void => {
     afterFontsSettle(figure.ownerDocument, remeasure);
@@ -720,6 +728,7 @@ export function renderChart(
   }
   whenAborted(signal, () => {
     life.abort();
+    withdraw(redraw);
     resize.disconnect();
     live.delete(figure);
     guard(() => {

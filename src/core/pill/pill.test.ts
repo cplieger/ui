@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { enhancePill } from "./pill.js";
-import { layoutPasses } from "../test-helpers/layout-passes.js";
+import { layoutPasses, mostPasses, readInOneFrame } from "../test-helpers/layout-passes.js";
 
 let life = new AbortController();
 
@@ -302,6 +302,12 @@ describe("enhancePill on a page of groups", () => {
       },
       () => all.every(({ list, tabs }) => at(pillOf(list))[0] === box(tabs[0] as HTMLElement)[0]),
     );
-    expect(Math.max(...passes)).toBe(1);
+    expect(mostPasses(passes)).toBe(1);
+    expect(
+      readInOneFrame(
+        passes,
+        all.map(({ tabs }) => tabs[0] as HTMLElement),
+      ),
+    ).toBe(true);
   });
 });

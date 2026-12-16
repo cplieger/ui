@@ -15,26 +15,49 @@ const frame = (): Promise<void> =>
     });
   });
 
+/** One animation frame's reads of layout under the root. */
+export interface FrameReads {
+  /** The runs of reads that no attribute, style or scroll write there
+   *  splits: above 1, the frame read layout again after its own writes. */
+  readonly passes: number;
+  /** The elements whose layout the frame read. */
+  readonly read: ReadonlySet<Node>;
+}
+
+/** The most passes any of `frames` made. */
+export const mostPasses = (frames: readonly FrameReads[]): number =>
+  Math.max(...frames.map((f) => f.passes));
+
+/** Whether one of `frames` read the layout of every one of `nodes`. */
+export const readInOneFrame = (frames: readonly FrameReads[], nodes: readonly Node[]): boolean =>
+  frames.some((f) => nodes.every((n) => f.read.has(n)));
+
 /**
- * Each animation frame's passes over the layout of elements under `root`,
- * from `act` until `settled` holds (its own reads uncounted) and two frames
- * more, one entry per frame that read: a pass is a run of reads that no
- * attribute, style or scroll write there splits, so a count above 1 is a
- * layout the frame forced after its own writes.
+ * The reads of layout of elements under `root` in each animation frame from
+ * `act` until `settled` holds (its own reads uncounted) and two frames more,
+ * one entry per frame that read. The counts are of instrumented calls, not
+ * of the engine's own layouts.
  */
 export async function layoutPasses(
   root: Node,
   act: () => void,
   settled: () => boolean,
-): Promise<number[]> {
+): Promise<FrameReads[]> {
   // `tick` asks for each frame before `act` and the code under test do, so it
   // runs first in every frame and opens that frame's entry.
-  const frames = [""];
+  let now = { seq: "", read: new Set<Node>() };
+  const frames = [now];
   let checking = false;
   const note = (el: unknown, kind: "r" | "w"): void => {
-    const last = frames.pop() ?? "";
-    const counts = !checking && el instanceof Node && root.contains(el);
-    frames.push(counts && !last.endsWith(kind) ? last + kind : last);
+    if (checking || !(el instanceof Node) || !root.contains(el)) {
+      return;
+    }
+    if (!now.seq.endsWith(kind)) {
+      now.seq += kind;
+    }
+    if (kind === "r") {
+      now.read.add(el);
+    }
   };
   for (const [proto, names] of READS) {
     for (const name of names) {
@@ -56,10 +79,10 @@ export async function layoutPasses(
         return was.get!.call(this) as number;
       },
       // Every engine lays out before a scroll write, to clamp it to the
-      // box's scroll range, so the write reads first.
+      // box's scroll range; the scroll moves the content without laying
+      // it out again.
       set(this: Element, value: number) {
         note(this, "r");
-        note(this, "w");
         was.set!.call(this, value);
       },
     });
@@ -97,7 +120,8 @@ export async function layoutPasses(
     });
   }
   const tick = (): void => {
-    frames.push("");
+    now = { seq: "", read: new Set() };
+    frames.push(now);
     id = requestAnimationFrame(tick);
   };
   let id = requestAnimationFrame(tick);
@@ -122,5 +146,7 @@ export async function layoutPasses(
       Object.defineProperty(Element.prototype, name, was);
     }
   }
-  return frames.filter((f) => f.includes("r")).map((f) => f.split("r").length - 1);
+  return frames
+    .filter((f) => f.seq.includes("r"))
+    .map((f) => ({ passes: f.seq.split("r").length - 1, read: f.read }));
 }

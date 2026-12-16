@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
-import { layoutPasses } from "../test-helpers/layout-passes.js";
+import { layoutPasses, mostPasses, readInOneFrame } from "../test-helpers/layout-passes.js";
 import { attributeWrites } from "../test-helpers/writes.js";
 import { enhanceScrollRegion } from "./scroll-region.js";
 
@@ -35,6 +35,16 @@ function panel(width: string): { box: HTMLElement; panel: HTMLElement; table: HT
     table: box.querySelector("table")!,
   };
 }
+
+// Runs its `onRole` inside the write that changes its role.
+class RoleHook extends HTMLElement {
+  static observedAttributes = ["role"];
+  onRole: (() => void) | undefined;
+  attributeChangedCallback(): void {
+    this.onRole?.();
+  }
+}
+customElements.define("cp-test-role-hook", RoleHook);
 
 describe("enhanceScrollRegion", () => {
   it("makes a table's panel a stop and a region named by its heading only while the table overflows it", async () => {
@@ -112,7 +122,8 @@ describe("enhanceScrollRegion", () => {
       },
       () => boxes.every((b) => b.getAttribute("role") === "region"),
     );
-    expect(Math.max(...passes)).toBe(1);
+    expect(mostPasses(passes)).toBe(1);
+    expect(readInOneFrame(passes, boxes)).toBe(true);
   });
 
   it("reads every resized region's overflow in one pass a frame, before any writes", async () => {
@@ -130,7 +141,36 @@ describe("enhanceScrollRegion", () => {
       },
       () => panels.every((p) => p.panel.getAttribute("role") === "region"),
     );
-    expect(Math.max(...passes)).toBe(1);
+    expect(mostPasses(passes)).toBe(1);
+    expect(
+      readInOneFrame(
+        passes,
+        panels.map((p) => p.panel),
+      ),
+    ).toBe(true);
+  });
+
+  it("writes nothing to a region the page stops while the shared frame writes", async () => {
+    const other = new AbortController();
+    const hook = document.createElement("cp-test-role-hook") as RoleHook;
+    const boxes = [hook, document.createElement("div")];
+    for (const [i, box] of boxes.entries()) {
+      Object.assign(box.style, { display: "block", inlineSize: "10rem", overflow: "hidden" });
+      box.append(Object.assign(document.createElement("span"), { textContent: "short" }));
+      document.body.append(box);
+      enhanceScrollRegion(box, { label: "Log", signal: i === 0 ? life.signal : other.signal });
+    }
+    await expect.poll(() => boxes.every((b) => !b.hasAttribute("role"))).toBe(true);
+    hook.onRole = () => {
+      other.abort();
+    };
+    for (const box of boxes) {
+      box.firstElementChild!.textContent = "x".repeat(200);
+    }
+    await expect.poll(() => hook.getAttribute("role")).toBe("region");
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    expect(other.signal.aborted).toBe(true);
+    expect(stop(boxes[1]!)).toEqual([null, null, null, null]);
   });
 
   it("keeps following a box that is removed and put back", async () => {

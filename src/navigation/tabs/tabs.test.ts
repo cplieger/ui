@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { attributeWrites, sameValueWrites } from "../../core/test-helpers/writes.js";
-import { layoutPasses } from "../../core/test-helpers/layout-passes.js";
+import { layoutPasses, mostPasses, readInOneFrame } from "../../core/test-helpers/layout-passes.js";
 import { enhanceTabs } from "./tabs.js";
 import { frame } from "../../core/test-helpers/frame.js";
 
@@ -790,7 +790,7 @@ describe("enhanceTabs in a second document", () => {
 });
 
 describe("enhanceTabs on a page of strips", () => {
-  it("reads every resized strip's tab in one pass, then lays out once a strip it scrolls", async () => {
+  it("reads every resized strip's tab in one group, then sets every strip's scroll in one more", async () => {
     const all = Array.from({ length: 8 }, () => {
       const made = strip(2);
       narrow(made.list, made.tabs);
@@ -808,7 +808,14 @@ describe("enhanceTabs on a page of strips", () => {
       },
       () => all.every(({ list, tabs }) => inView(list, tabs[2])),
     );
-    // Each scrollLeft write lays out first, after the other strips' writes.
-    expect(Math.max(...passes)).toBe(1 + all.length);
+    // Every strip's temporary behaviour is set before the first scroll, so
+    // the scrolls read as one group of calls after it.
+    expect(mostPasses(passes)).toBe(2);
+    expect(
+      readInOneFrame(
+        passes,
+        all.map(({ list }) => list),
+      ),
+    ).toBe(true);
   });
 });
