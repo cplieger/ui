@@ -10,7 +10,11 @@ The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](
 import { turn, turnWhile } from "@cplieger/ui/turn";
 
 button.addEventListener("click", () => {
-  void turnWhile(button, api.refresh());
+  // A press while it turns would start a second refresh.
+  if (button.hasAttribute("data-async-status")) {
+    return;
+  }
+  turnWhile(button, api.refresh()).catch(showError);
 });
 ```
 

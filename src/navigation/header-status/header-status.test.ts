@@ -1309,7 +1309,7 @@ describe("the starts", () => {
     expect(run).toHaveBeenCalledOnce();
     vi.advanceTimersByTime(ASYNC_TIMING.busyDelay);
     expect(q.textContent).toBe("Starting…");
-    expect(q.getAttribute("aria-disabled")).toBe("true");
+    expect([q.getAttribute("aria-busy"), q.hasAttribute("aria-disabled")]).toEqual(["true", false]);
     expect(document.activeElement).toBe(q);
     await expect
       .element(page.getByRole("button", { name: "Starting… Quick check" }))
@@ -1326,6 +1326,91 @@ describe("the starts", () => {
     expect(q.hasAttribute("aria-disabled")).toBe(false);
     expect(document.activeElement).toBe(q);
     expect(said()).toBe("");
+  });
+
+  it("leaves a turning start's busy state to the shared cycle, Starting… with it, never disabled", async () => {
+    const { panel, status } = mount();
+    const { box, run } = pending();
+    status.update(
+      model({
+        starts: [begin("f", { label: "Full check", icon: icon("refresh-cw"), turn: true, run })],
+      }),
+    );
+    const f = startButton(panel, "f");
+    const disabled: MutationRecord[] = [];
+    const watch = new MutationObserver((records) => disabled.push(...records));
+    watch.observe(f, { attributeFilter: ["aria-disabled"] });
+    const looks = () => [
+      f.getAttribute("data-async-status"),
+      f.getAttribute("aria-busy"),
+      f.textContent,
+    ];
+    f.click();
+    expect(looks()).toEqual(["pending", null, "Full check"]);
+    await vi.advanceTimersByTimeAsync(149);
+    expect(looks()).toEqual(["pending", null, "Full check"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(looks()).toEqual(["busy", "true", "Starting…"]);
+    status.update(
+      model({
+        starts: [begin("f", { label: "Full check", icon: icon("refresh-cw"), turn: true, run })],
+      }),
+    );
+    expect(looks()).toEqual(["busy", "true", "Starting…"]);
+    box.finish();
+    await vi.advanceTimersByTimeAsync(399);
+    expect(looks()).toEqual(["busy", "true", "Starting…"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(looks()).toEqual([null, null, "Full check"]);
+    disabled.push(...watch.takeRecords());
+    expect(disabled).toEqual([]);
+  });
+
+  it("rests a turning start that leaves while busy, so it comes back ready for a press", async () => {
+    const { panel, status } = mount();
+    const first = pending();
+    const m = model({
+      starts: [
+        begin("f", { label: "Full check", icon: icon("refresh-cw"), turn: true, run: first.run }),
+      ],
+    });
+    status.update(m);
+    startButton(panel, "f").click();
+    await vi.advanceTimersByTimeAsync(150);
+    const gone = startButton(panel, "f");
+    expect(gone.getAttribute("aria-busy")).toBe("true");
+    status.update(model({}));
+    expect([gone.hasAttribute("data-async-status"), gone.hasAttribute("aria-busy")]).toEqual([
+      false,
+      false,
+    ]);
+    status.update(m);
+    const back = startButton(panel, "f");
+    expect([back.hasAttribute("data-async-status"), back.textContent]).toEqual([
+      false,
+      "Full check",
+    ]);
+    back.click();
+    expect(first.run).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(150);
+    expect([back.getAttribute("aria-busy"), back.textContent]).toEqual(["true", "Starting…"]);
+  });
+
+  it("puts a turning start at rest at once when it is destroyed", async () => {
+    const { panel, status } = mount();
+    const { run } = pending();
+    status.update(model({ starts: [begin("f", { icon: icon("refresh-cw"), turn: true, run })] }));
+    const f = startButton(panel, "f");
+    f.click();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(f.getAttribute("aria-busy")).toBe("true");
+    status.destroy();
+    expect([f.hasAttribute("data-async-status"), f.hasAttribute("aria-busy")]).toEqual([
+      false,
+      false,
+    ]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([f.textContent, f.getAttribute("aria-label")]).toEqual(["f", "f"]);
   });
 
   it("says a start's settled words once from the panel when the app accepts it, again at the next", async () => {

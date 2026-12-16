@@ -27,7 +27,7 @@ import { enhanceConfirm } from "@cplieger/ui/confirm";
 const save = enhanceConfirm(button, { busy: "Saving…", done: "Saved", signal: page.signal });
 button.addEventListener("click", async () => {
   try {
-    if (await save.run(() => api.saveSettings(form))) {
+    if ((await save.run(() => api.saveSettings(form))) && !page.signal.aborted) {
       announce("Settings saved");
     }
   } catch (err) {

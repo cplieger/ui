@@ -67,8 +67,13 @@ function statuses(b: HTMLButtonElement): () => (string | null)[] {
 }
 
 describe("enhanceConfirm", () => {
+  // The amendment's own numbers, so a change to the shared timings fails here.
   it("is pending from the press, busy once the work has run 150ms, done 1600ms, then at rest", async () => {
     const b = button();
+    const old: string[] = [];
+    new MutationObserver((records) => {
+      old.push(...records.map((r) => r.attributeName ?? ""));
+    }).observe(b, { attributeFilter: ["data-cp-state"] });
     const c = confirm(b);
     const work = Promise.withResolvers<undefined>();
     const run = c.run(() => work.promise);
@@ -77,19 +82,21 @@ describe("enhanceConfirm", () => {
       false,
       "Save changes",
     ]);
-    await tick(busyDelay - 1);
+    await tick(149);
     expect(status(b)).toBe("pending");
     await tick(1);
     expect([status(b), b.getAttribute("aria-busy"), words(b)]).toEqual(["busy", "true", "Saving…"]);
     work.resolve(undefined);
-    await tick(busyMin);
+    await tick(399);
+    expect(status(b)).toBe("busy");
+    await tick(1);
     await expect(run).resolves.toBe(true);
     expect([status(b), b.hasAttribute("aria-busy"), words(b)]).toEqual(["success", false, "Saved"]);
-    await tick(successHold - 1);
+    await tick(1599);
     expect(status(b)).toBe("success");
     await tick(1);
     expect([status(b), words(b)]).toEqual([null, "Save changes"]);
-    expect(b.hasAttribute("data-cp-state"), "writes no state of its own").toBe(false);
+    expect(old, "writes no state of its own at any moment").toEqual([]);
   });
 
   it("stays enabled and keeps focus through every state", async () => {
@@ -197,6 +204,32 @@ describe("enhanceConfirm", () => {
     expect(rests).toBe(1);
     await c.run(() => Promise.reject(new Error("no"))).catch(() => undefined);
     expect(rests).toBe(2);
+  });
+
+  it.each([
+    [
+      "throws as it is called",
+      (_ctl: AbortController): Promise<unknown> => {
+        throw new Error("refused");
+      },
+    ],
+    [
+      "aborts the signal as it is called",
+      (ctl: AbortController): Promise<unknown> => {
+        ctl.abort();
+        return Promise.resolve();
+      },
+    ],
+  ])("rests and tells the page when a run pressed during the done state %s", async (_how, work) => {
+    const b = button();
+    const ctl = new AbortController();
+    let rests = 0;
+    const c = confirm(b, { onRest: () => (rests += 1), signal: ctl.signal });
+    await c.run(() => Promise.resolve());
+    expect([status(b), words(b)]).toEqual(["success", "Saved"]);
+    await c.run(() => work(ctl)).catch(() => undefined);
+    expect([status(b), rests]).toEqual([null, 1]);
+    await expect.poll(() => words(b)).toBe("Save changes");
   });
 
   it("returns to rest at once and passes the rejection through when the work fails", async () => {

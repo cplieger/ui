@@ -95,7 +95,8 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
 
   let rest = rollText(words);
   // A press during the done state ends it with a rest draw and starts at
-  // once, so that draw neither rolls back nor counts as a rest.
+  // once, so that one draw neither rolls back nor counts as a rest; the
+  // next run's own rest, even one its work causes at once, draws.
   let restarting = false;
 
   // The browser lays a fixed button's width out from its faces, so a late
@@ -121,7 +122,9 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
       roll(words, busy);
     } else if (status === "success" && done !== false) {
       roll(words, done);
-    } else if (status === "rest" && !restarting) {
+    } else if (status === "rest" && restarting) {
+      restarting = false;
+    } else if (status === "rest") {
       roll(words, rest, { down: true });
       onRest?.();
     }
@@ -141,11 +144,9 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
         lay();
       }
       restarting = status === "success";
-      try {
-        return withAsyncFeedback(button, work, feedback);
-      } finally {
-        restarting = false;
-      }
+      const ran = withAsyncFeedback(button, work, feedback);
+      restarting = false;
+      return ran;
     },
     setRest(text) {
       rest = text;

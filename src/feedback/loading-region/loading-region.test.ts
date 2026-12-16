@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installAnnouncer } from "../announce/announce.js";
 import { reported } from "../test-helpers/reported.js";
@@ -32,6 +32,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   life.abort();
   life = new AbortController();
   document.body.replaceChildren();
@@ -176,7 +177,7 @@ describe("enhanceLoadingRegion: a first load", () => {
     // Retry held focus and is gone, so focus lands on the content's heading.
     expect(document.activeElement).toBe(region.querySelector("h3"));
   });
-  it("keeps Retry busy when a second press replaces the load the first started", async () => {
+  it("starts one load for repeat presses on Retry while it is pending or busy, and lets the page replace it", async () => {
     const region = panel();
     const { handle, loads } = wired(region);
     const first = handle.load();
@@ -184,12 +185,23 @@ describe("enhanceLoadingRegion: a first load", () => {
     await first;
     const retry = retryIn(region) as HTMLButtonElement;
     retry.click();
-    await sleep(0);
+    expect(retry.getAttribute("data-async-status")).toBe("pending");
     retry.click();
-    // The second cycle starts once the replaced one rests, then shows busy
-    // after confirm's delay, so a loaded host needs more than a fixed wait.
     await expect.poll(() => retry.getAttribute("data-async-status")).toBe("busy");
+    retry.click();
+    expect(loads).toHaveLength(2);
+    const olds: (string | null)[] = [];
+    const watch = new MutationObserver((records) => {
+      olds.push(...records.map((r) => r.oldValue));
+    });
+    watch.observe(retry, { attributeFilter: ["data-async-status"], attributeOldValue: true });
+    void handle.load(retry);
     expect(loads).toHaveLength(3);
+    // The replacing cycle starts once the replaced one rests, then shows busy
+    // after confirm's delay, so a loaded host needs more than a fixed wait.
+    await expect
+      .poll(() => [...olds.slice(1), retry.getAttribute("data-async-status")])
+      .toEqual([null, "pending", "busy"]);
     expect(retry.getAttribute("aria-busy")).toBe("true");
     expect(region.getAttribute("aria-busy")).toBe("true");
     loads[2]?.resolve("Read");
@@ -292,6 +304,79 @@ describe("enhanceLoadingRegion: a refresh", () => {
     expect(await second).toBe(true);
     await expect.poll(() => button.hasAttribute("data-async-status")).toBe(false);
     expect(button.hasAttribute("aria-busy")).toBe(false);
+  });
+
+  it("turns the pressed button again for a refresh pressed during the last one's busy hold", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const region = panel("Old");
+    const button = refreshButton();
+    const { handle, loads } = wired(region, { render: (text) => region.replaceChildren(text) });
+    const looks = () => [
+      button.getAttribute("data-async-status"),
+      button.getAttribute("aria-busy"),
+    ];
+    const first = handle.load(button);
+    await vi.advanceTimersByTimeAsync(200);
+    loads[0]?.resolve("New");
+    expect(await first).toBe(true);
+    expect(looks()).toEqual(["busy", "true"]);
+    const second = handle.load(button);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(looks()).toEqual(["busy", "true"]);
+    loads[1]?.resolve("Newer");
+    expect(await second).toBe(true);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(looks()).toEqual([null, null]);
+  });
+
+  it("turns for the load a loader starts from the same button, and rests once it paints", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const region = panel("Old");
+    const button = refreshButton();
+    const answers: Deferred<string>[] = [];
+    let again = true;
+    const handle: ReturnType<typeof enhanceLoadingRegion<string>> = enhanceLoadingRegion<string>(
+      region,
+      {
+        load: () => {
+          const d = deferred<string>();
+          answers.push(d);
+          if (again) {
+            again = false;
+            void handle.load(button);
+          }
+          return d.promise;
+        },
+        render: (text) => region.replaceChildren(text),
+        signal: life.signal,
+      },
+    );
+    const outer = handle.load(button);
+    expect(await outer).toBe(false);
+    answers[1]?.resolve("New");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect([region.textContent, button.hasAttribute("data-async-status")]).toEqual(["New", false]);
+  });
+
+  it("puts the pressed button at rest at once when the region's signal aborts during its busy hold", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const region = panel("Old");
+    const button = refreshButton();
+    const own = new AbortController();
+    const { handle, loads } = wired(region, {
+      render: (text) => region.replaceChildren(text),
+      signal: own.signal,
+    });
+    const first = handle.load(button);
+    await vi.advanceTimersByTimeAsync(200);
+    loads[0]?.resolve("New");
+    expect(await first).toBe(true);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    own.abort();
+    expect([button.hasAttribute("data-async-status"), button.hasAttribute("aria-busy")]).toEqual([
+      false,
+      false,
+    ]);
   });
 
   it("puts the pressed button at rest when a load from elsewhere replaces its load", async () => {

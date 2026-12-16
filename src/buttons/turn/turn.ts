@@ -7,42 +7,13 @@
  * @module
  */
 
-import { withAsyncFeedback } from "@cplieger/reactive/dom";
-
-import { reducedMotion } from "../../core/lifetime/lifetime.js";
-import { EASE } from "../../foundations/motion/motion.js";
+import { icon, play, spin } from "./spin.js";
 
 export interface TurnOptions {
   /** The share of a full turn, 1 by default. A part turn lands on a
    *  spring: a settings cog with six teeth takes 1/6 and rests looking as
    *  it started. */
   readonly by?: number;
-}
-
-/** At most about 1.8 turns a second at its fastest. */
-const TURN: KeyframeAnimationOptions = { duration: 900, easing: "cubic-bezier(0.55, 0, 0.3, 1)" };
-const PULSE: KeyframeAnimationOptions = { duration: 2000 };
-const NOTCH: KeyframeAnimationOptions = { duration: 600, easing: EASE.spring };
-// Five turns end in 4.5 s and two pulses in 4 s: motion stops within 5
-// seconds (WCAG 2.2.2, https://www.w3.org/TR/WCAG22/#pause-stop-hide).
-const TURNS = 5;
-const PULSES = 2;
-
-function icon(button: Element): HTMLElement | null {
-  return button.querySelector<HTMLElement>(":scope > .cp-icon");
-}
-
-function play(target: HTMLElement, iterations: number, by = 1): Animation {
-  if (reducedMotion()) {
-    return target.animate([{ opacity: 1 }, { opacity: 0.45 }, { opacity: 1 }], {
-      ...PULSE,
-      iterations,
-    });
-  }
-  return target.animate([{ rotate: "0turn" }, { rotate: `${String(by)}turn` }], {
-    ...(by < 1 ? NOTCH : TURN),
-    iterations,
-  });
 }
 
 /** Plays one turn, or `by` of one, of `button`'s icon. A turn already
@@ -63,22 +34,6 @@ export function turn(button: Element, options: TurnOptions = {}): void {
  * them. Settles as `work` does, after any busy hold of its own run.
  */
 export async function turnWhile<T>(button: HTMLButtonElement, work: Promise<T>): Promise<T> {
-  let anim: Animation | null = null;
-  await withAsyncFeedback(button, () => work, {
-    successHold: 0,
-    draw: (status) => {
-      if (status === "pending") {
-        const target = icon(button);
-        for (const a of target?.getAnimations() ?? []) {
-          a.cancel();
-        }
-        anim = target === null ? null : play(target, reducedMotion() ? PULSES : TURNS);
-      } else if (status === "rest" && anim !== null) {
-        const length = Number(anim.effect?.getTiming().duration ?? 1);
-        const done = Math.max(1, Math.ceil(Number(anim.currentTime ?? 0) / length));
-        anim.effect?.updateTiming({ iterations: done });
-      }
-    },
-  });
+  await spin(button, () => work);
   return work;
 }

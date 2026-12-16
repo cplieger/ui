@@ -16,7 +16,7 @@ import { cancelRegion, writeRegion } from "../../feedback/announce/region.js";
 import { markKept } from "../../data/list-row/list-row.js";
 import { focusOn, landing } from "../../data/list-row/row.js";
 import { enhanceRelativeTime } from "../../data/relative-time/relative-time.js";
-import { turnWhile } from "../../buttons/turn/turn.js";
+import { spin } from "../../buttons/turn/spin.js";
 import { ask, type AskOptions } from "../../overlays/ask/ask.js";
 import { enhancePanel } from "../../overlays/panel/panel.js";
 import { isElement, isHTML, isTag } from "../../core/realm/realm.js";
@@ -428,7 +428,12 @@ function patch(old: Element, fresh: Element): Element {
   }
   const focused = old === old.ownerDocument.activeElement;
   for (const { name, value } of [...old.attributes]) {
-    if (fresh.hasAttribute(name) || (focused && name === "tabindex") || foreign(name, value)) {
+    if (
+      fresh.hasAttribute(name) ||
+      (focused && name === "tabindex") ||
+      foreign(name, value) ||
+      (name === "aria-busy" && old.getAttribute("data-async-status") === "busy")
+    ) {
       continue;
     }
     old.removeAttribute(name);
@@ -537,7 +542,7 @@ export function createHeaderStatus(
   const refused = new Map<string, string>();
   /** The same for starts, by start id, `busy` once the start has run past
    *  the busy delay. */
-  const starting = new Map<string, { busy: boolean }>();
+  const starting = new Map<string, { busy: boolean; readonly own: AbortController }>();
   const startRefused = new Map<string, string>();
   const kept = new Set<Element>();
   /** One signal per shown time, so a time that leaves or is enhanced again
@@ -644,7 +649,7 @@ export function createHeaderStatus(
           type: "button",
           "data-cp-start": s.id,
           "data-cp-tip": s.unavailable ?? s.tip,
-          "aria-disabled": busy || s.unavailable !== undefined ? "true" : undefined,
+          "aria-disabled": s.unavailable !== undefined ? "true" : undefined,
           "aria-busy": busy ? "true" : undefined,
           "aria-label": w.startName(verb, s),
           "aria-describedby": describedBy.filter((x) => x !== "").join(" ") || undefined,
@@ -1032,28 +1037,87 @@ export function createHeaderStatus(
     if (gone || s === undefined || s.unavailable !== undefined || starting.has(key)) {
       return;
     }
-    const mine = { busy: false };
+    // A turning start's cycle ends when the start leaves the model or the
+    // panel is destroyed, so a start that comes back finds its button at rest.
+    const mine = { busy: false, own: new AbortController() };
+    life.signal.addEventListener(
+      "abort",
+      () => {
+        mine.own.abort();
+      },
+      { once: true, signal: mine.own.signal },
+    );
     starting.set(key, mine);
-    startRefused.delete(key);
-    render();
-    const busy = setTimeout(() => {
-      if (!ended() && starting.get(key) === mine) {
-        mine.busy = true;
+    const shown = (busy: boolean): void => {
+      if (!ended() && starting.get(key) === mine && mine.busy !== busy) {
+        mine.busy = busy;
         render();
       }
-    }, ASYNC_TIMING.busyDelay);
+    };
+    const el = panel.querySelector<HTMLButtonElement>(`[data-cp-start="${CSS.escape(key)}"]`);
+    const button = s.turn === true && s.icon !== undefined ? el : null;
+    // The panel's wait ends with the start's lifetime; the app's promise is
+    // still watched, so its late refusal is never unhandled.
+    const released = new Promise<void>((resolve) => {
+      mine.own.signal.addEventListener(
+        "abort",
+        () => {
+          resolve();
+        },
+        { once: true },
+      );
+    });
+    const begun = (): Promise<unknown> => {
+      startRefused.delete(key);
+      render();
+      return Promise.race([s.run(), released]);
+    };
+    if (button === null) {
+      startRefused.delete(key);
+      render();
+    }
+    // A turning start's busy state is the shared cycle's, which writes its
+    // aria-busy; Starting… follows that cycle's own changes.
+    const busy =
+      button === null
+        ? setTimeout(() => {
+            shown(true);
+          }, ASYNC_TIMING.busyDelay)
+        : undefined;
     let reason: string | undefined;
+    let ran = true;
     try {
-      const button =
-        s.turn === true && s.icon !== undefined
-          ? panel.querySelector<HTMLButtonElement>(`[data-cp-start="${CSS.escape(key)}"]`)
-          : null;
-      await (button === null ? s.run() : turnWhile(button, s.run()));
+      if (button === null) {
+        await Promise.race([s.run(), released]);
+      } else {
+        // An outgoing cycle's rest draw may end this start before it runs.
+        ran = await spin(button, () => (mine.own.signal.aborted ? Promise.resolve() : begun()), {
+          signal: mine.own.signal,
+          draw: (status) => {
+            shown(status === "busy");
+          },
+        });
+      }
     } catch (error) {
       reason = w.startRefused(error);
     }
     clearTimeout(busy);
+    // The cycle has rested, so this only drops the listener on the panel's life.
+    mine.own.abort();
     if (ended()) {
+      // The panel is gone, so its button rests on the start's latest words.
+      const latest = model.starts?.find((x) => x.id === key) ?? s;
+      if (el !== null && !el.hasAttribute("data-async-status")) {
+        el.lastChild?.replaceWith(latest.label);
+        el.setAttribute("aria-label", w.startName(latest.label, latest));
+        el.removeAttribute("aria-busy");
+      }
+      return;
+    }
+    if (!ran && starting.get(key) === mine) {
+      // The cycle refused the press, so nothing ran.
+      starting.delete(key);
+      render();
       return;
     }
     // update() drops the entry of a start that left, so a late answer to
@@ -1126,6 +1190,7 @@ export function createHeaderStatus(
       for (const key of [...starting.keys(), ...startRefused.keys()]) {
         const s = starts.get(key);
         if (s === undefined) {
+          starting.get(key)?.own.abort();
           starting.delete(key);
           startRefused.delete(key);
         } else if (s.unavailable !== undefined) {

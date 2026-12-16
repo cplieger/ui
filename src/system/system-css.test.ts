@@ -4579,11 +4579,15 @@ describe("css/system.css buttons and arrangements", () => {
     `<button class="cp-button" data-variant="primary" type="button">${lead ? '<span class="cp-icon"></span>' : ""}<span class="cp-icon" data-part="busy"></span><span class="cp-icon" data-part="done"></span><span class="cp-roll">${words}</span></button>`;
 
   /** Resolves once every animation and transition in `el` has played out,
-   *  on the real clock while the cycle's timers are faked. */
+   *  on the real clock while the cycle's timers are faked. The spinner's
+   *  turns are left running: a turn moves nothing the width reads. */
   const played = async (el: Element) => {
     await new Promise(requestAnimationFrame);
     await Promise.all(
-      el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined)),
+      el
+        .getAnimations({ subtree: true })
+        .filter((a) => !(a instanceof CSSAnimation && a.animationName === "cp-spin"))
+        .map((a) => a.finished.catch(() => undefined)),
     );
     await new Promise(requestAnimationFrame);
   };

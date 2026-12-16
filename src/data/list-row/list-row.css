@@ -1576,7 +1576,7 @@
     /* A plain button's fill is about the grey of the row's wash and would
      * vanish in it; lift it to the raised surface, unless it is done and
      * shows its done fill. */
-    /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
+    /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain button outside its done state are each attributes */
     .cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
       .cp-button:not([data-variant], [data-async-status="success"]) {
       --cp-surface: var(--cp-surface-raised);

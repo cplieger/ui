@@ -85,10 +85,24 @@ describe("turnWhile", () => {
 
   it("never marks a fast answer busy, shows no success state, and still plays the press's turn", async () => {
     const { button, icon } = refresh();
+    const changes: (string | null)[][] = [];
+    const record = (records: MutationRecord[]) => {
+      changes.push(...records.map((r) => [r.attributeName, r.oldValue]));
+    };
+    const seen = new MutationObserver(record);
+    seen.observe(button, {
+      attributeFilter: ["aria-busy", "data-async-status"],
+      attributeOldValue: true,
+    });
     const run = turnWhile(button, Promise.resolve(1));
     await expect(run).resolves.toBe(1);
-    expect([status(button), button.hasAttribute("aria-busy")]).toEqual([null, false]);
     vi.advanceTimersByTime(1000);
+    record(seen.takeRecords());
+    // Each change with the value it replaced: pending from rest, then rest.
+    expect(changes).toEqual([
+      ["data-async-status", null],
+      ["data-async-status", "pending"],
+    ]);
     expect([status(button), button.hasAttribute("aria-busy")]).toEqual([null, false]);
     expect(icon.getAnimations()[0]?.effect?.getTiming().iterations).toBe(1);
   });
@@ -130,7 +144,8 @@ describe("turnWhile", () => {
     const one = turnWhile(button, first.promise);
     const [a] = icon.getAnimations();
     const two = turnWhile(button, second.promise);
-    expect(icon.getAnimations()).toEqual([a]);
+    expect(icon.getAnimations()).toHaveLength(1);
+    expect(icon.getAnimations()[0]).toBe(a);
     vi.advanceTimersByTime(busyDelay);
     second.resolve(2);
     await expect(two).resolves.toBe(2);
@@ -196,7 +211,8 @@ describe("turnWhile", () => {
       const [a] = icon.getAnimations() as [Animation];
       a.currentTime = 1000;
       void turnWhile(button, Promise.withResolvers<number>().promise);
-      expect(icon.getAnimations()).toEqual([a]);
+      expect(icon.getAnimations()).toHaveLength(1);
+      expect(icon.getAnimations()[0]).toBe(a);
       a.currentTime = 4800;
       void turnWhile(button, Promise.withResolvers<never>().promise);
       expect(icon.getAnimations().filter((x) => x.playState === "running")).toEqual([]);

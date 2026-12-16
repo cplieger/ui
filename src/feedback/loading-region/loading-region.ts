@@ -8,7 +8,7 @@
  */
 
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
-import { turnWhile } from "../../buttons/turn/turn.js";
+import { turnFor } from "../../buttons/turn/spin.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
 import { safely } from "../../core/safely/safely.js";
@@ -69,12 +69,12 @@ export interface LoadingRegionOptions<T> {
 
 export interface LoadingRegion {
   /**
-   * Loads the region's content. The failure notice's Retry as `from` runs
-   * through confirm's busy cycle; any other button as `from` turns through
-   * `turnWhile` until the load painted or failed. A load already running is
-   * aborted and its call resolves false; one replacing a load from the same
-   * button keeps that button busy. Resolves true once the content is
-   * rendered, false when it failed or the signal aborted.
+   * Loads the region's content. Retry as `from` runs confirm's busy cycle;
+   * another button turns as `turnWhile` turns it until the load painted or
+   * failed, and stays busy for a load from it that replaces this one or
+   * comes during its busy hold. A load already running is aborted and its
+   * call resolves false. Resolves true once the content is rendered, false
+   * when it failed or the signal aborted.
    */
   load(from?: Element): Promise<boolean>;
   readonly state: LoadingState;
@@ -106,6 +106,10 @@ function inlineLoad(words: string): HTMLSpanElement {
  *  its signal still frees the region for the load that replaced it. */
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   const aborted = new Promise<never>((_resolve, reject) => {
+    if (signal.aborted) {
+      reject(new DOMException("The load was replaced.", "AbortError"));
+      return;
+    }
     signal.addEventListener(
       "abort",
       () => {
@@ -169,11 +173,6 @@ export function enhanceLoadingRegion<T>(
   let retry: HTMLButtonElement | null = null;
   let retryCycle: Confirm | null = null;
   let tracking: AbortController | null = null;
-  let turning: {
-    readonly from: HTMLButtonElement;
-    owner: Promise<boolean>;
-    readonly end: PromiseWithResolvers<void>;
-  } | null = null;
 
   const mark = (next: LoadingState): void => {
     state = next;
@@ -242,7 +241,10 @@ export function enhanceLoadingRegion<T>(
       button.addEventListener(
         "click",
         () => {
-          void api.load(button);
+          // A press while its load runs or holds busy would start another.
+          if (!button.hasAttribute("data-async-status")) {
+            void api.load(button);
+          }
         },
         until(signal),
       );
@@ -301,9 +303,13 @@ export function enhanceLoadingRegion<T>(
     }
   };
 
-  /** Runs a load; `whole` is the Retry cycle's work, settled by `run`
-   *  once the load painted or failed. */
-  const attempt = async (from: Element | undefined, whole: Promise<void>): Promise<boolean> => {
+  /** Runs a load; `whole`, given for a load from Retry, is the Retry
+   *  cycle's work, settled by `run` once the load painted or failed. */
+  const attempt = async (
+    from: Element | undefined,
+    whole: Promise<void> | undefined,
+    claim: (run: Run) => void,
+  ): Promise<boolean> => {
     const life = new AbortController();
     const before = state;
     const stale = state === "ready" || state === "stale";
@@ -328,6 +334,7 @@ export function enhanceLoadingRegion<T>(
         )
       : null;
     running = { life, before, timing };
+    claim(running);
     // Called in the executor, at once, so a load that throws before it
     // returns a promise fails like one that rejects.
     const work = untilAborted(
@@ -355,29 +362,27 @@ export function enhanceLoadingRegion<T>(
       }
       return false;
     };
+    if (whole !== undefined && retry !== null && retryCycle !== null) {
+      const cycle = retryCycle;
+      const button = retry;
+      // The cycle holds its busy state for its minimum after a paint, and
+      // rests at once on a failure; the content goes in as soon as it comes.
+      void (async () => {
+        // A replaced cycle refuses this run until its own settling puts
+        // the button at rest; a task tick, not a microtask loop, so a
+        // cycle holding busy on a timer can reach its end.
+        while (button.hasAttribute("data-async-status")) {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          if (life.signal.aborted) {
+            return;
+          }
+        }
+        await cycle.run(() => whole);
+      })().catch(() => undefined);
+    }
     let data: T;
     try {
-      if (from !== undefined && from === retry && retryCycle !== null) {
-        const cycle = retryCycle;
-        const button = retry;
-        // The cycle holds its busy state for its minimum after a paint, and
-        // rests at once on a failure; the content goes in as soon as it comes.
-        void (async () => {
-          // A replaced cycle refuses this run until its own settling puts
-          // the button at rest; a task tick, not a microtask loop, so a
-          // cycle holding busy on a timer can reach its end.
-          while (button.hasAttribute("data-async-status")) {
-            await new Promise((resolve) => setTimeout(resolve, 0));
-            if (life.signal.aborted) {
-              return;
-            }
-          }
-          await cycle.run(() => whole);
-        })().catch(() => undefined);
-        data = await work;
-      } else {
-        data = await work;
-      }
+      data = await work;
     } catch (reason) {
       if (life.signal.aborted) {
         settleAborted(life);
@@ -426,40 +431,29 @@ export function enhanceLoadingRegion<T>(
     });
   };
 
-  /** Turns `from` through `turnWhile` until `result` settles. A load from
-   *  the same button that replaces it takes the turn over, since the cycle
-   *  ignores a second run on a busy button; the button stays busy until
-   *  the newest load from it painted or failed. */
-  const turnFrom = (from: HTMLButtonElement, result: Promise<boolean>): void => {
-    if (turning?.from !== from) {
-      turning?.end.reject(new Error("The load was replaced."));
-      const end: PromiseWithResolvers<void> = Promise.withResolvers();
-      void turnWhile(from, end.promise).catch(() => undefined);
-      turning = { from, owner: result, end };
-    } else {
-      turning.owner = result;
-    }
-    const mine = turning;
-    void result.then((painted) => {
-      if (turning !== mine || mine.owner !== result) {
-        return;
-      }
-      turning = null;
-      if (painted) {
-        mine.end.resolve();
+  const run = (from: Element | undefined, claim: (run: Run) => void): Promise<boolean> => {
+    if (from === undefined || from !== retry) {
+      // Handed to the button before the loader runs, so a load the loader
+      // starts from it is the newer one.
+      const fed: PromiseWithResolvers<void> = Promise.withResolvers();
+      if (isTag(from, "button")) {
+        turnFor(from, fed.promise, signal);
       } else {
-        mine.end.reject(new Error("The load did not paint."));
+        fed.promise.catch(() => undefined);
       }
-    });
-  };
-
-  const run = (from: Element | undefined): Promise<boolean> => {
+      const result = attempt(from, undefined, claim);
+      void result.then((painted) => {
+        if (painted) {
+          fed.resolve();
+        } else {
+          fed.reject(new Error("The load did not paint."));
+        }
+      });
+      return result;
+    }
     const whole: PromiseWithResolvers<void> = Promise.withResolvers();
     whole.promise.catch(() => undefined);
-    const result = attempt(from, whole.promise);
-    if (isTag(from, "button") && from !== retry) {
-      turnFrom(from, result);
-    }
+    const result = attempt(from, whole.promise, claim);
     void result.then((painted) => {
       if (painted) {
         whole.resolve();
@@ -491,8 +485,10 @@ export function enhanceLoadingRegion<T>(
         earlier.life.abort();
         settleAborted(earlier.life);
       }
-      const settled = run(from);
-      const mine = running;
+      let mine: Run | null = null;
+      const settled = run(from, (own) => {
+        mine = own;
+      });
       try {
         return await settled;
       } finally {

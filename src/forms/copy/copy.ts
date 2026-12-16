@@ -89,17 +89,20 @@ export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): vo
     "click",
     () => {
       void write(read()).then((wrote) => {
+        // A write that settles after the button's lifetime ended shows nothing.
+        if (signal?.aborted === true) {
+          return;
+        }
         clearTimeout(doneTimer);
         clearTimeout(hintTimer);
         if (wrote) {
           setAttr(shown, "hidden", "");
           button.setAttribute("data-async-status", "success");
-          announce(options.copied ?? "Copied");
-          options.onCopy?.();
-          // How long the done look shows is a length of time, so a timer measures it.
           doneTimer = setTimeout(() => {
             button.removeAttribute("data-async-status");
           }, ASYNC_TIMING.successHold);
+          announce(options.copied ?? "Copied");
+          options.onCopy?.();
           return;
         }
         button.removeAttribute("data-async-status");
