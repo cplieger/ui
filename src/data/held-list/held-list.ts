@@ -7,11 +7,13 @@
  * @module
  */
 
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { flipRows, leave } from "../../core/flip-rows/flip-rows.js";
-import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { instances, reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { focusOn, landing } from "../list-row/row.js";
 import { coveredEnd, endUnseen, scrollerOf, seenOf, viewOf } from "../../core/scroller/scroller.js";
+import { safely } from "../../core/safely/safely.js";
 import { uid } from "../../core/tree/tree.js";
 import { isHTML, isTag, windowOf } from "../../core/realm/realm.js";
 
@@ -29,8 +31,9 @@ export interface HeldListOptions {
   readonly edge?: "start" | "end";
   /** `"hold"` keeps a change behind the offer while the reader is in the
    *  list, until Show; `"insert"` puts it in at once, following the edge
-   *  when the reader is at it and counting it otherwise. Default `"hold"`
-   *  at the start edge, `"insert"` at the end. */
+   *  when the reader is within 2rem of it in the scroller's view and
+   *  counting it otherwise. Default `"hold"` at the start edge, `"insert"`
+   *  at the end. */
   readonly arrive?: "hold" | "insert";
   /** The element the offer line goes before at the start edge, and after
    *  at the end. Default: the list; for a tbody, the `.cp-panel` its table
@@ -75,6 +78,8 @@ export interface HeldList {
   discard(): void;
 }
 
+const record = instances();
+
 const defaultCount = (n: number): string => (n === 1 ? "1 newer row" : `${String(n)} newer rows`);
 
 /** How near its new-rows edge a reader is still at it, in rem. */
@@ -100,17 +105,26 @@ const isRow = (el: Element): boolean =>
  * while the reader is in it. In hold mode the reader is in it while focus
  * or the pointer is in the list or the view has scrolled past its start,
  * and once one change is held every later one waits behind it, in order,
- * until Show or `discard()`. In insert mode the reader is at the new-rows
- * edge while it lies within 2rem of the scroller's view.
+ * until Show or `discard()`. A second call on the same list replaces the
+ * first.
  */
 export function enhanceHeldList(
   list: HTMLUListElement | HTMLOListElement | HTMLTableSectionElement,
   options: HeldListOptions = {},
 ): HeldList {
-  const { signal, settle = 500 } = options;
+  const { settle = 500 } = options;
+  // Null only for a signal that has already aborted, which installs nothing.
+  const signal = record.replace(list, options.signal) ?? options.signal;
   const atEnd = options.edge === "end";
   const insert = (options.arrive ?? (atEnd ? "insert" : "hold")) === "insert";
-  const count = options.words?.count ?? defaultCount;
+  const own = options.words?.count ?? defaultCount;
+  // Run from the settle timer and the scroll listeners, where a throw would
+  // leave the offer's words behind its count.
+  const count = (n: number): string =>
+    safely(
+      () => own(n),
+      () => defaultCount(n),
+    );
   const region = isTag(list, "thead", "tbody", "tfoot") ? (list.closest("table") ?? list) : list;
   // The line sits right above the table's frame: its panel when the table
   // opens it, else the table, below a heading or toolbar the panel holds.
@@ -147,7 +161,7 @@ export function enhanceHeldList(
   button.className = "cp-button";
   button.dataset["size"] = "sm";
   button.textContent = options.words?.show ?? "Show";
-  button.setAttribute("aria-describedby", words.id);
+  toggleId(button, "aria-describedby", words.id, true);
   line.append(words, button);
   if (insert) {
     line.dataset["edge"] = atEnd ? "end" : "start";

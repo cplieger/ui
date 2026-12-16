@@ -8,6 +8,7 @@
 import { until } from "../../core/lifetime/lifetime.js";
 import { onApple } from "../../core/platform/platform.js";
 import { isElement, isHTML, isTag } from "../../core/realm/realm.js";
+import { isImeKey } from "../../core/ime/ime.js";
 
 export interface Shortcut {
   /** One key as `KeyboardEvent.key` names it (`"/"`, `"j"`, `"Escape"`),
@@ -24,6 +25,10 @@ export interface Shortcut {
   readonly group: string;
   /** Runs on the key, whose own action is prevented. */
   readonly run: (event: KeyboardEvent) => void;
+  /** The control the key stands for, read at each press. While it has
+   *  `aria-disabled="true"` the key runs nothing and focuses it, so its
+   *  reason shows. */
+  readonly control?: () => HTMLElement | null;
 }
 
 export interface ShortcutsWords {
@@ -276,13 +281,10 @@ function typing(e: KeyboardEvent): boolean {
   );
 }
 
-/** The press types a character rather than naming a key: an input method's
- *  (WebKit commits after compositionend with isComposing false and keyCode
- *  229, https://bugs.webkit.org/show_bug.cgi?id=165004), or Option or AltGr
- *  typing into a field. */
+/** The press types a character rather than naming a key: an input
+ *  method's, or Option or AltGr typing into a field. */
 function typesText(e: KeyboardEvent, apple: boolean): boolean {
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- WebKit's only IME mark.
-  if (e.isComposing || e.keyCode === 229) {
+  if (isImeKey(e)) {
     return true;
   }
   const option = apple && e.altKey && !e.ctrlKey && !e.metaKey;
@@ -453,7 +455,12 @@ export function enhanceShortcuts(map: readonly Shortcut[], options: ShortcutsOpt
         );
       if (done !== undefined) {
         event.preventDefault();
-        done.run(event);
+        const control = done.control?.();
+        if (control?.getAttribute("aria-disabled") === "true") {
+          control.focus();
+        } else {
+          done.run(event);
+        }
       } else if (first.length > 0 && fresh) {
         event.preventDefault();
         pending = { from: first, at: now };

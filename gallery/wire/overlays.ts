@@ -368,6 +368,18 @@ if (keysList instanceof HTMLDialogElement && keyRows !== null) {
       },
     },
   ];
+  const hand = document.querySelector<HTMLButtonElement>("[data-demo-hand]");
+  if (hand !== null) {
+    map.push({
+      keys: "h",
+      label: "Hand on the task",
+      group: "Task",
+      control: () => hand,
+      run: () => {
+        hand.click();
+      },
+    });
+  }
   if (palette !== null) {
     map.unshift({
       keys: "Mod+K",
@@ -380,6 +392,27 @@ if (keysList instanceof HTMLDialogElement && keyRows !== null) {
   const on = document.querySelector<HTMLInputElement>("[data-demo-keys-on]");
   on?.addEventListener("change", () => {
     shortcuts.setEnabled(on.checked);
+  });
+}
+
+// Hand on can act only once the person owns the task, and its reason goes
+// with its aria-disabled.
+const own = document.querySelector<HTMLInputElement>("[data-demo-own]");
+const handOn = document.querySelector<HTMLButtonElement>("[data-demo-hand]");
+const handWhy = document.getElementById("hand-why");
+if (own !== null && handOn !== null && handWhy !== null) {
+  own.addEventListener("change", () => {
+    handWhy.hidden = own.checked;
+    if (own.checked) {
+      handOn.removeAttribute("aria-disabled");
+      handOn.removeAttribute("aria-describedby");
+    } else {
+      handOn.setAttribute("aria-disabled", "true");
+      handOn.setAttribute("aria-describedby", "hand-why");
+    }
+  });
+  handOn.addEventListener("click", () => {
+    announce("Handed on to Sam");
   });
 }
 

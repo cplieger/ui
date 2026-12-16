@@ -34,7 +34,7 @@ shortcuts.setEnabled(false); // the person turned single keys off
 
 ## The map
 
-Each entry is `{ keys, label, group, run }`.
+Each entry is `{ keys, label, group, run, control? }`.
 
 - `keys` is one key: any one character (`"/"`, `"j"`, `"𐐀"`), a named key as `KeyboardEvent.key` names it (Escape, Enter, Tab, Backspace, Delete, Insert, Home, End, PageUp, PageDown, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, F1 to F24), or `"Space"` for the space bar; two plain keys pressed in turn (`"g o"`); or a key held with `Ctrl`, `Alt`, `Shift`, `Meta` or `Mod` joined by `+` (`"Mod+K"`). `Mod` is Command on a Mac and Ctrl elsewhere, and the list shows it so. A press answers only when it holds exactly the modifiers its entry names: `Mod+K` runs on Ctrl+K off a Mac and on Command+K on one, never on Ctrl+Command+K. Since a map runs on both, `Mod` collides with the same key under Ctrl or Meta. On a Mac, outside a field that takes text, an `Alt` letter or digit is matched by its key's place, since Option types another character there (Option+K types "˚"). The place is that letter's place on a US keyboard, so on another layout the key can carry another label: on a French keyboard, `Alt+Q` runs on the key labelled A. A name that is not one of these, such as `"space"`, `"Esc"` or `"ab"`, throws. Tab and Shift+Tab move focus, so a key of Tab with no Ctrl, Alt, Meta or Mod throws.
 - Shift joins only a letter or a named key. A typed character such as `?` carries its own Shift, so `"Shift+/"` throws: write `"?"`, and `"Ctrl+?"` for Ctrl with it. A letter answers in either case unless the map also names it with Shift: beside `"Shift+N"`, `"n"` answers only without Shift, and `"Shift+N"` answers only with it, in either key of a sequence too. A single letter beside a sequence that starts with its Shift form follows the same rule: beside `"Shift+G l"`, `"g"` runs on g without Shift, and Shift+G starts the sequence.
@@ -42,6 +42,7 @@ Each entry is `{ keys, label, group, run }`.
 - The second key of a sequence counts within one second of the first, and a held key's repeat neither starts nor ends one. The first key does nothing alone, so a key cannot both start a sequence and stand alone.
 - `label` is what the list says the key does, and `group` the heading it is listed under. Groups come in the order the map first names them.
 - `run(event)` runs on the key, whose own action is prevented.
+- `control` returns the control the key stands for, such as the Hand on button for `h`, and is read at each press. While that control has `aria-disabled="true"`, the key runs nothing and focuses the control, so its reason shows and a screen reader says it, as [A control that cannot act now](../guide/buttons.md#a-control-that-cannot-act-now) says. When it returns `null`, the key runs.
 - The layer adds `?` to the first group, "This list", which opens the list. A key given twice (`"j"` and `"J"`, or `"Mod+K"` and `"Ctrl+K"`), a key the layer cannot read, or a list dialog with no `.cp-keys` throws a `TypeError`.
 
 ## When a key answers

@@ -7,6 +7,7 @@
 
 import { clearError, showError } from "../../forms/form/form.js";
 import { h, setAttr } from "../../core/tree/tree.js";
+import { isImeKey } from "../../core/ime/ime.js";
 import { codeOf, reasonOf } from "./answer.js";
 import type { Refusal } from "./client.js";
 import type { Slot } from "./screen.js";
@@ -132,14 +133,9 @@ function renameInPlace(spec: RenameSpec): HTMLInputElement {
   input.addEventListener("input", () => {
     clearError(input);
   });
-  // An IME's own Enter and Escape confirm or drop its candidate. WebKit
-  // delivers compositionend before that keydown, with isComposing already
-  // false; its keyCode 229 still marks it as the IME's:
-  // https://bugs.webkit.org/show_bug.cgi?id=165004 and
-  // https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/isComposing
+  // An IME's own Enter and Escape confirm or drop its candidate.
   input.addEventListener("keydown", (e) => {
-    // eslint-disable-next-line @typescript-eslint/no-deprecated -- WebKit's only IME mark.
-    if (e.isComposing || e.keyCode === 229) {
+    if (isImeKey(e)) {
       return;
     }
     if (e.key === "Escape") {

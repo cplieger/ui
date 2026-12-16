@@ -10,6 +10,7 @@ import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
 import {
   checkLength,
@@ -298,7 +299,7 @@ export function mountSetup<C extends SetupClient>(
       const help = line("cp-help", `${w["setup.tokenHelp"]} `);
       help.append(h("code", { class: "cp-mono" }, options.token.command));
       help.id = `${t.input.id}-help`;
-      t.input.setAttribute("aria-describedby", help.id);
+      toggleId(t.input, "aria-describedby", help.id, true);
       t.input.classList.add("cp-mono");
       t.root.append(help);
       token = t.input;

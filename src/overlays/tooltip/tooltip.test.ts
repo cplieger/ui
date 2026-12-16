@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, v
 import { cdp, page, server, userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
+import { clearError, showError } from "../../forms/form/form.js";
 import { enhancePanel } from "../panel/panel.js";
 import { installTooltips } from "./tooltip.js";
 
@@ -128,6 +129,24 @@ describe("installTooltips", () => {
     expect(more.getAttribute("aria-describedby")).toBe(tip().id);
     more.blur();
     expect(more.hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("keeps a field's error in its description beside the tip, each coming and going alone", () => {
+    installTooltips({ signal: life.signal });
+    const field = document.createElement("input");
+    field.setAttribute("aria-label", "Port");
+    field.dataset["cpTip"] = "The port the server listens on";
+    document.body.append(field);
+    showError(field, "Enter a port from 1 to 65535.");
+    const error = field.getAttribute("aria-describedby") ?? "";
+    field.focus({ focusVisible: true });
+    expect(field.getAttribute("aria-describedby")).toBe(`${error} ${tip().id}`);
+    clearError(field);
+    expect(field.getAttribute("aria-describedby")).toBe(tip().id);
+    showError(field, "Enter a port from 1 to 65535.");
+    expect(field.getAttribute("aria-describedby")).toBe(`${tip().id} ${error}`);
+    field.blur();
+    expect(field.getAttribute("aria-describedby")).toBe(error);
   });
 
   it("names a control without a label by its text, apart from punctuation and case", async () => {
