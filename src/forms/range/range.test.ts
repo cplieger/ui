@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { build, q, useSystemSheet } from "../../system/test-helpers/css.js";
 import { layoutPasses, mostPasses, readInOneFrame } from "../../core/test-helpers/layout-passes.js";
+import { measure } from "../../core/measure/measure.js";
 import { enhanceRange } from "./range.js";
 
 let life = new AbortController();
@@ -152,20 +153,30 @@ describe("enhanceRange", () => {
       .toEqual(["60%", "30 seeders", "30 seeders", "30 seeders"]);
   });
 
-  it("paints nothing from a resize's frame once its signal aborts before the frame", async () => {
+  it("paints nothing from a resize's frame once an earlier read there aborts it", async () => {
     const { range } = row("10");
+    let armed = false;
+    // Observed before the slider's own observer, so its read comes first in the frame.
+    const first = new ResizeObserver(() => {
+      if (armed) {
+        measure(range, () => {
+          life.abort();
+          return undefined;
+        });
+      }
+    });
+    first.observe(range);
     enhanceRange(range, { signal: life.signal });
+    // The slider's first observation queues a read for the frame after the
+    // next, which would read the value set below before the aborting read.
     await twoFrames();
+    await twoFrames();
+    armed = true;
     range.value = "30";
     range.style.inlineSize = "200px";
-    // Observed after the slider's own observer, so it runs once that one queued its read.
-    const after = new ResizeObserver(() => {
-      after.disconnect();
-      life.abort();
-    });
-    after.observe(range);
     await expect.poll(() => life.signal.aborted).toBe(true);
     await twoFrames();
+    first.disconnect();
     expect(range.style.getPropertyValue("--cp-range-fill")).toBe("20%");
   });
 

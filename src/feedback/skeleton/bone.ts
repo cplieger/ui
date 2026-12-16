@@ -169,23 +169,22 @@ function staleUnder(from: Element, widths: Map<Element, string>, out: HTMLElemen
 
 interface Due {
   readonly resized: Set<Element>;
-  readonly added: Set<Element>;
   readonly read: Read;
 }
 
-// Each document's holders resized and nodes put in since its last check,
-// which reads every width in the page's shared pass, before any drops.
+// Each document's holders resized since its last check, which reads every
+// width in the page's shared frame, before any drops.
 const dues = new WeakMap<Document, Due>();
 
-function queue(node: Element, resized: boolean): void {
-  const doc = node.ownerDocument;
+function queue(holder: Element): void {
+  const doc = holder.ownerDocument;
   let due = dues.get(doc);
   if (due === undefined) {
-    const made: Due = { resized: new Set(), added: new Set(), read: () => check(doc, made) };
+    const made: Due = { resized: new Set(), read: () => check(doc, made) };
     due = made;
     dues.set(doc, due);
   }
-  (resized ? due.resized : due.added).add(node);
+  due.resized.add(holder);
   measure(doc, due.read);
 }
 
@@ -202,19 +201,10 @@ function check(doc: Document, due: Due): Write {
       resized.push(holder);
       staleUnder(holder, widths, out);
     } else {
-      queue(holder, true);
+      queue(holder);
     }
   }
   due.resized.clear();
-  for (const node of due.added) {
-    // A node moved on since is checked where it went.
-    if (node.ownerDocument !== doc) {
-      queue(node, false);
-    } else if (node.isConnected) {
-      staleUnder(node, widths, out);
-    }
-  }
-  due.added.clear();
   const read = out.map((stand) => [stand, stamp(stand)] as const);
   return () => {
     for (const [stand, was] of read) {
@@ -232,13 +222,21 @@ function check(doc: Document, due: Due): Write {
   };
 }
 
+// A copy put in drops its sizes before anything paints it, so this reads
+// its widths in the observer's own callback, every one before any drop.
 function inserted(records: MutationRecord[]): void {
+  const widths = new Map<Element, string>();
+  const out: HTMLElement[] = [];
   for (const record of records) {
     for (const node of record.addedNodes) {
-      if (isElement(node)) {
-        queue(node, false);
+      // A node moved on since is checked where it went.
+      if (isElement(node) && node.isConnected) {
+        staleUnder(node, widths, out);
       }
     }
+  }
+  for (const stand of out) {
+    drop(stand);
   }
 }
 
@@ -273,7 +271,7 @@ export function sizedAt(stand: HTMLElement, holder: Element | null | undefined, 
     observed.add(holder);
     resizes ??= new ResizeObserver((entries) => {
       for (const { target } of entries) {
-        queue(target, true);
+        queue(target);
       }
     });
     resizes.observe(holder);
