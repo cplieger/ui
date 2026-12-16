@@ -71,10 +71,10 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 ### `enhanceTokens`' `TypeError` begins with its name
 
-- **Before and now.** A box with no `<input>` of its own threw a `TypeError` reading "enhanceTokens needs an <input> inside the field". It now reads "enhanceTokens: the field has no <input>", as the other modules' errors begin with the function's name.
+- **Before and now.** A box with no `<input>` of its own threw a `TypeError` reading `enhanceTokens needs an <input> inside the field`. It now reads `enhanceTokens: the field has no <input>`, as the other modules' errors begin with the function's name.
 - **Why.** A `TypeError` for bad markup names the module and the missing hook, so a page's error log says which template broke.
-- **Search for.** In tests, a `toThrow` matcher on "enhanceTokens needs an <input>".
-- **Write instead.** Match "enhanceTokens: the field has no <input>", or only the `TypeError`.
+- **Search for.** In tests, a `toThrow` matcher on `enhanceTokens needs an <input>`.
+- **Write instead.** Match `enhanceTokens: the field has no <input>`, or only the `TypeError`.
 - **Left alone.** A box with its input works as before.
 - **Apps affected.** None known. No app's default branch imports `@cplieger/ui/tokens`.
 - **Check.** None by hand.
