@@ -14,63 +14,60 @@ export type Read = () => Write | undefined;
 /** A write, returning its next stage, if any. */
 export type Write = () => Write | undefined;
 
+/** One element's read of one node's layout, queued for its frames. */
+export interface FrameRead {
+  /** Queues the read for the next frame of the document its node is in.
+   *  Queued again before it runs, it runs once; queued while it runs, it
+   *  runs again in the frame after. */
+  queue(): void;
+  /** Drops every queued run of the read: the read itself, or the write it
+   *  returned if that write has not started. A write that has started runs
+   *  every stage it returns. */
+  cancel(): void;
+}
+
+interface Job {
+  readonly node: Node;
+  readonly read: Read;
+  /** The run waiting for its read, which a queue() before that read keeps. */
+  next: Run | undefined;
+  /** The runs whose read or first write is still to come. */
+  readonly live: Set<Run>;
+}
+
+/** One queued run of a job, from its read to its first write. */
+interface Run {
+  readonly job: Job;
+  readonly pass: Pass;
+}
+
 interface Pass {
-  /** The reads for the next frame, each with the node it measures. */
-  readonly reads: Map<Read, Node>;
-  /** The reads of the frame running that have not run yet. */
-  active: Map<Read, Node>;
-  /** The first-stage writes of the frame running that have not started. */
-  readonly writes: Map<Read, { readonly write: Write; readonly node: Node }>;
+  reads: Set<Run>;
   queued: boolean;
 }
 
 // A navigated frame's window shows a new document, and a frame asked of the
 // old one never runs, so a pass belongs to a document.
 const passes = new WeakMap<Document, Pass>();
-// The pass holding a read's job, while it holds one.
-const waiting = new WeakMap<Read, Pass>();
 
 const documentOf = (node: Node): Document => node.ownerDocument ?? (node as Document);
 
-/**
- * Runs `read` in the next animation frame of `node`'s document, after every
- * write of the frame before: the frame runs each read queued for it, then
- * each write they returned, then each next stage those writes returned,
- * stage by stage. A read queued again before its frame runs once, in the
- * document its node is in by then; one that throws is reported and skips
- * only its own write.
- */
-export function measure(node: Node, read: Read): void {
-  const doc = documentOf(node);
-  let pass = passes.get(doc);
-  if (pass === undefined) {
-    pass = { reads: new Map(), active: new Map(), writes: new Map(), queued: false };
-    passes.set(doc, pass);
-  }
-  if (waiting.get(read) !== pass) {
-    withdraw(read);
-    waiting.set(read, pass);
-  }
-  pass.reads.set(read, node);
-  if (!pass.queued) {
-    pass.queued = true;
-    const due = pass;
-    (doc.defaultView ?? window).requestAnimationFrame(() => {
-      run(due, doc);
-    });
-  }
-}
-
-/** Drops `read` from its frame, and the write it returned if that write has
- *  not started; a write that has started runs every stage it returns. */
-export function withdraw(read: Read): void {
-  const pass = waiting.get(read);
-  if (pass !== undefined) {
-    pass.reads.delete(read);
-    pass.active.delete(read);
-    pass.writes.delete(read);
-    waiting.delete(read);
-  }
+/** `read` of `node`'s layout in the shared frame. A read that throws is
+ *  reported and skips only its own write. */
+export function frameRead(node: Node, read: Read): FrameRead {
+  const job: Job = { node, read, next: undefined, live: new Set() };
+  return {
+    queue() {
+      queue(job);
+    },
+    cancel() {
+      for (const run of job.live) {
+        run.pass.reads.delete(run);
+      }
+      job.live.clear();
+      job.next = undefined;
+    },
+  };
 }
 
 /** Runs `write` and every stage it returns, now. */
@@ -81,29 +78,54 @@ export function apply(write: Write | undefined): void {
   }
 }
 
-/** Forgets `read`'s pass once it holds no job of it. */
-function settle(pass: Pass, read: Read): void {
-  if (waiting.get(read) === pass && !pass.reads.has(read) && !pass.writes.has(read)) {
-    waiting.delete(read);
+function queue(job: Job): void {
+  const doc = documentOf(job.node);
+  let pass = passes.get(doc);
+  if (pass === undefined) {
+    pass = { reads: new Set(), queued: false };
+    passes.set(doc, pass);
+  }
+  if (job.next?.pass === pass) {
+    return;
+  }
+  if (job.next !== undefined) {
+    job.live.delete(job.next);
+    job.next.pass.reads.delete(job.next);
+  }
+  const run: Run = { job, pass };
+  job.next = run;
+  job.live.add(run);
+  pass.reads.add(run);
+  if (!pass.queued) {
+    pass.queued = true;
+    const due = pass;
+    (doc.defaultView ?? window).requestAnimationFrame(() => {
+      frame(due, doc);
+    });
   }
 }
 
-function run(pass: Pass, doc: Document): void {
+function frame(pass: Pass, doc: Document): void {
   pass.queued = false;
-  pass.active = new Map(pass.reads);
-  pass.reads.clear();
-  // Each map is read as it changes, so a job withdrawn by an earlier read or
-  // write, or by its own read, does not run on.
-  for (const [read, node] of pass.active) {
-    pass.active.delete(read);
-    if (documentOf(node) === doc) {
-      const write = safely(read, () => undefined);
-      if (write !== undefined && waiting.get(read) === pass) {
-        pass.writes.set(read, { write, node });
-      }
-      settle(pass, read);
+  const reads = pass.reads;
+  pass.reads = new Set();
+  const writes: (readonly [Run, Write])[] = [];
+  for (const run of reads) {
+    const { job } = run;
+    if (!job.live.has(run)) {
+      continue;
+    }
+    job.next = undefined;
+    if (documentOf(job.node) !== doc) {
+      job.live.delete(run);
+      queue(job);
+      continue;
+    }
+    const write = safely(job.read, () => undefined);
+    if (write !== undefined && job.live.has(run)) {
+      writes.push([run, write]);
     } else {
-      measure(node, read);
+      job.live.delete(run);
     }
   }
   let next: Write[] = [];
@@ -113,14 +135,17 @@ function run(pass: Pass, doc: Document): void {
       next.push(more);
     }
   };
-  for (const [read, { write, node }] of pass.writes) {
-    pass.writes.delete(read);
-    settle(pass, read);
-    // A node an earlier write moved is read again in its new document.
-    if (documentOf(node) === doc) {
+  for (const [run, write] of writes) {
+    const { job } = run;
+    if (!job.live.delete(run)) {
+      continue;
+    }
+    // A node an earlier write moved is read again in its new document,
+    // unless the job is queued there already.
+    if (documentOf(job.node) === doc) {
       step(write);
     } else {
-      measure(node, read);
+      queue(job);
     }
   }
   while (next.length > 0) {

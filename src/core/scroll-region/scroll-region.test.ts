@@ -173,13 +173,14 @@ describe("enhanceScrollRegion", () => {
     hook.onRole = () => {
       other.abort();
     };
-    for (const box of boxes) {
-      box.firstElementChild!.textContent = "x".repeat(200);
-    }
-    await expect.poll(() => hook.getAttribute("role")).toBe("region");
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    expect(other.signal.aborted).toBe(true);
-    expect(stop(boxes[1]!)).toEqual([null, null, null, null]);
+    const writes = await attributeWrites(boxes[1]!, async () => {
+      for (const box of boxes) {
+        box.firstElementChild!.textContent = "x".repeat(200);
+      }
+      await expect.poll(() => hook.getAttribute("role")).toBe("region");
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    });
+    expect([other.signal.aborted, writes]).toEqual([true, []]);
   });
 
   it("keeps following a box that is removed and put back", async () => {

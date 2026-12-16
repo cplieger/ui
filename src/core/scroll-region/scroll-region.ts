@@ -6,7 +6,7 @@
  * @internal
  */
 
-import { apply, measure, withdraw, type Write } from "../measure/measure.js";
+import { apply, frameRead, type Write } from "../measure/measure.js";
 import { setAttr } from "../tree/tree.js";
 
 export interface ScrollRegionOptions {
@@ -108,8 +108,9 @@ export function enhanceScrollRegion(
       follow(over);
     };
   };
+  const check = frameRead(scroller, read);
   const sync = (): void => {
-    measure(scroller, read);
+    check.queue();
   };
   // The box keeps its stop while it has focus, and its own focusout checks
   // at once. A window losing focus fires focusout with the box still active,
@@ -118,7 +119,7 @@ export function enhanceScrollRegion(
     "focusout",
     (e) => {
       if (e.target === scroller) {
-        withdraw(read);
+        check.cancel();
         apply(read());
       }
     },
@@ -145,7 +146,8 @@ export function enhanceScrollRegion(
     }
   };
   watchChildren();
-  // A text or a row added inside the content moves its overflow, not the box.
+  // A text or a row added inside the content can change its overflow without
+  // resizing the box or any child it watches.
   const changed = new MO(() => {
     watchChildren();
     sync();
@@ -157,7 +159,7 @@ export function enhanceScrollRegion(
   signal?.addEventListener(
     "abort",
     () => {
-      withdraw(read);
+      check.cancel();
       resized.disconnect();
       changed.disconnect();
       restore();

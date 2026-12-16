@@ -8,7 +8,7 @@
  */
 
 import { until } from "../../core/lifetime/lifetime.js";
-import { apply, measure, withdraw, type Write } from "../../core/measure/measure.js";
+import { apply, frameRead, type Write } from "../../core/measure/measure.js";
 import { setAttr } from "../../core/tree/tree.js";
 
 export interface RangeOptions {
@@ -41,10 +41,10 @@ export function enhanceRange(range: HTMLInputElement, options: RangeOptions = {}
   // after the slider says it.
   const live = output?.getAttribute("aria-live") ?? null;
   output?.setAttribute("aria-live", "off");
-  const share = (): number => {
+  const share = (value: number): number => {
     const min = Number(range.min || 0);
     const max = Number(range.max || 100);
-    return max > min ? (range.valueAsNumber - min) / (max - min) : 0;
+    return max > min ? (value - min) / (max - min) : 0;
   };
   // The thumb's centre travels the track less the thumb's own width, from
   // the row's inline start, where the slider's minimum is in either
@@ -58,7 +58,12 @@ export function enhanceRange(range: HTMLInputElement, options: RangeOptions = {}
       : range.offsetLeft;
     return Math.round(start + thumb / 2 + fill * (range.offsetWidth - thumb));
   };
+  // What the slider shows, and the number of the latest update or read: one
+  // that a later one overtakes skips its paint, unless that paint started.
+  let shown = { value: Number.NaN, words: "", fill: 0 };
+  let turn = 0;
   const show = (value: number, words: string, fill: number): void => {
+    shown = { value, words, fill };
     range.style.setProperty("--cp-range-fill", `${String(fill * 100)}%`);
     if (output !== undefined) {
       output.value = words;
@@ -72,46 +77,55 @@ export function enhanceRange(range: HTMLInputElement, options: RangeOptions = {}
     tip.style.setProperty("--cp-range-tip-x", `${String(x)}px`);
   };
   // New words can move the slider in its row, so a tip under new words is
-  // placed by a read of its own after they are written.
+  // placed by a read of its own after they are written, at the fill shown.
   const place = (): Write | undefined => {
     if (row === null || signal?.aborted === true) {
       return undefined;
     }
-    const x = tipX(row, share());
+    const x = tipX(row, shown.fill);
     return () => {
       placeTip(x);
     };
   };
-  // Everything the slider shows of its value, which a page may set without
-  // an input event.
+  const placing = frameRead(range, place);
+  // A page that sets `.value` fires no input event, so a resize reads the
+  // value too. A value already shown keeps its words, so words whose width
+  // changes the slider's own do not format again at every resize.
   const read = (): Write | undefined => {
+    const mine = (turn += 1);
     const value = range.valueAsNumber;
-    const fill = share();
-    const words = format(value);
-    if (signal?.aborted === true) {
+    const fill = share(value);
+    const words = value === shown.value ? shown.words : format(value);
+    if (mine !== turn || signal?.aborted === true) {
       return undefined;
     }
     const same = tip.textContent === words && (output === undefined || output.value === words);
     const x = row !== null && same ? tipX(row, fill) : undefined;
     return () => {
+      if (mine !== turn) {
+        return;
+      }
       show(value, words, fill);
       if (x !== undefined) {
         placeTip(x);
       } else if (row !== null) {
-        measure(range, place);
+        placing.queue();
       }
     };
   };
+  const sizing = frameRead(range, read);
   // An update at once makes a resize's placing in the shared frame moot.
   const update = (): void => {
-    withdraw(read);
-    withdraw(place);
+    sizing.cancel();
+    placing.cancel();
+    const mine = (turn += 1);
     const value = range.valueAsNumber;
+    const fill = share(value);
     const words = format(value);
-    if (signal?.aborted === true) {
+    if (mine !== turn || signal?.aborted === true) {
       return;
     }
-    show(value, words, share());
+    show(value, words, fill);
     apply(place());
   };
   range.addEventListener("input", update, listen);
@@ -147,14 +161,14 @@ export function enhanceRange(range: HTMLInputElement, options: RangeOptions = {}
     { ...listen, capture: true },
   );
   const resize = new ResizeObserver(() => {
-    measure(range, read);
+    sizing.queue();
   });
   resize.observe(range);
   signal?.addEventListener(
     "abort",
     () => {
-      withdraw(read);
-      withdraw(place);
+      sizing.cancel();
+      placing.cancel();
       resize.disconnect();
       tip.remove();
       row?.removeAttribute(HELD);

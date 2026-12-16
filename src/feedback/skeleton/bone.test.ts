@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { frameRead } from "../../core/measure/measure.js";
 import { layoutPasses, mostPasses, readInOneFrame } from "../../core/test-helpers/layout-passes.js";
 import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
 import { sizedAt } from "./bone.js";
@@ -44,6 +45,30 @@ describe("sizedAt", () => {
     await expect.poll(() => kept(narrowed.stand)).toBe(false);
     await twoFrames();
     expect([narrowed.stand.dataset["cpSizedAt"], kept(taller.stand)]).toEqual([undefined, true]);
+  });
+
+  it("keeps sizes taken again at the old width between its read and its drop", async () => {
+    const { holder, stand } = sized();
+    // Sized under the same holder and not taken again: the check that reads
+    // the narrow width drops its sizes.
+    const other = holder.appendChild(document.createElement("div"));
+    other.style.blockSize = "40px";
+    sizedAt(other, holder, 1);
+    await twoFrames();
+    // From a task, so the resize below is observed in the next frame, after
+    // a write there queues the take: both read in the frame after, the take
+    // first, and its write runs before the check's.
+    await new Promise((done) => setTimeout(done));
+    const again = frameRead(document.body, () => () => {
+      holder.style.inlineSize = "300px";
+      sizedAt(stand, holder, 1);
+    });
+    frameRead(document.body, () => () => {
+      again.queue();
+    }).queue();
+    holder.style.inlineSize = "200px";
+    await expect.poll(() => kept(other)).toBe(false);
+    expect([stand.dataset["cpSizedAt"], kept(stand)]).toEqual(["300", true]);
   });
 
   it("drops a copy's sizes as it goes in under another holder, and keeps the first's", async () => {

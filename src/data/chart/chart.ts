@@ -7,7 +7,7 @@
 
 import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
-import { measure, withdraw, type Write } from "../../core/measure/measure.js";
+import { frameRead, type Write } from "../../core/measure/measure.js";
 import { h, setAttr, uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { skeletonTiming, type SkeletonTimingController } from "../../feedback/skeleton/skeleton.js";
@@ -633,13 +633,14 @@ export function renderChart(
       measureAfresh(sizes);
     };
   };
+  const redrawing = frameRead(figure, redraw);
   const resize = new ResizeObserver((entries) => {
     const width = entries.at(-1)?.contentRect.width;
     if (width === undefined || width === observed) {
       return;
     }
     observed = width;
-    measure(figure, redraw);
+    redrawing.queue();
   });
   resize.observe(figure);
 
@@ -650,7 +651,7 @@ export function renderChart(
   const remeasure = (): void => {
     if (!life.signal.aborted) {
       refont = true;
-      measure(figure, redraw);
+      redrawing.queue();
     }
   };
   const onFonts = (): void => {
@@ -728,7 +729,7 @@ export function renderChart(
   }
   whenAborted(signal, () => {
     life.abort();
-    withdraw(redraw);
+    redrawing.cancel();
     resize.disconnect();
     live.delete(figure);
     guard(() => {

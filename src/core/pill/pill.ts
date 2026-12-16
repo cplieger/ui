@@ -8,7 +8,7 @@
  */
 
 import { instances, until } from "../lifetime/lifetime.js";
-import { measure, withdraw, type Write } from "../measure/measure.js";
+import { frameRead, type Write } from "../measure/measure.js";
 import { setAttr } from "../tree/tree.js";
 
 export interface PillOptions {
@@ -99,14 +99,14 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
       }
     };
   };
-  const land = (): Write => read(true);
+  const landing = frameRead(group, () => read(true));
   // A placing at once makes a resize's landing in the shared frame moot.
   const place = (still: boolean): void => {
-    withdraw(land);
+    landing.cancel();
     read(still)();
   };
   const resize = new ResizeObserver(() => {
-    measure(group, land);
+    landing.queue();
   });
   resize.observe(group);
   const selection = new MutationObserver(() => {
@@ -152,7 +152,7 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
   signal.addEventListener(
     "abort",
     () => {
-      withdraw(land);
+      landing.cancel();
       resize.disconnect();
       selection.disconnect();
       cancelAnimationFrame(frame);

@@ -15,13 +15,14 @@ const frame = (): Promise<void> =>
     });
   });
 
-/** One animation frame's reads of layout under the root. */
+/** One animation frame's instrumented calls. */
 export interface FrameReads {
-  /** The runs of reads that no attribute or style write there splits (a
-   *  scroll write counts as a read): above 1, the frame read layout again
-   *  after its own writes. */
+  /** The runs of layout reads and scroll setter calls on nodes under the
+   *  root that no instrumented write splits: an attribute write under the
+   *  root, or any `setProperty()` or `removeProperty()` call in the page.
+   *  Above 1, the frame read layout again after a write. */
   readonly passes: number;
-  /** The elements whose layout the frame read. */
+  /** The nodes a layout read or scroll setter was called on. */
   readonly read: ReadonlySet<Node>;
 }
 
@@ -34,10 +35,11 @@ export const readInOneFrame = (frames: readonly FrameReads[], nodes: readonly No
   frames.some((f) => nodes.every((n) => f.read.has(n)));
 
 /**
- * The reads of layout of elements under `root` in each animation frame from
- * `act` until `settled` holds (its own reads uncounted) and two frames more,
- * one entry per frame that read. The counts are of instrumented calls, not
- * of the engine's own layouts.
+ * The instrumented calls in each animation frame from `act` until `settled`
+ * holds (its own calls uncounted) and two frames more, one entry per frame
+ * that read. The counts are of calls, not of the engine's own layouts; the
+ * style writes counted are `setProperty()` and `removeProperty()` only,
+ * wherever their declaration is.
  */
 export async function layoutPasses(
   root: Node,
@@ -45,7 +47,8 @@ export async function layoutPasses(
   settled: () => boolean,
 ): Promise<FrameReads[]> {
   // `tick` asks for each frame before `act` and the code under test do, so it
-  // runs first in every frame and opens that frame's entry.
+  // opens each frame's entry, though a frame asked for before this call runs
+  // ahead of it in the first frame.
   let now = { seq: "", read: new Set<Node>() };
   const frames = [now];
   let checking = false;
@@ -79,7 +82,7 @@ export async function layoutPasses(
         note(this, "r");
         return was.get!.call(this) as number;
       },
-      // Counted as a read: a scroll write lays out to clamp its value.
+      // Grouped with the reads: the setter clamps its value to the layout.
       set(this: Element, value: number) {
         note(this, "r");
         was.set!.call(this, value);
@@ -107,7 +110,8 @@ export async function layoutPasses(
       return write.apply(this, args);
     });
   }
-  // A declaration does not say whose it is, so every style write counts.
+  // A declaration does not say whose it is, so every call counts, as a write
+  // under the root.
   for (const name of STYLE_WRITES) {
     const write = CSSStyleDeclaration.prototype[name] as (...args: unknown[]) => unknown;
     vi.spyOn(CSSStyleDeclaration.prototype, name).mockImplementation(function (

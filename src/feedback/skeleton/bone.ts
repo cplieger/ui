@@ -1,4 +1,4 @@
-import { measure, type Read, type Write } from "../../core/measure/measure.js";
+import { frameRead, type FrameRead, type Write } from "../../core/measure/measure.js";
 import { isElement, isHTML } from "../../core/realm/realm.js";
 
 /** One `.cp-skeleton` bar, in `variant` when given. */
@@ -154,7 +154,6 @@ function stale(stand: HTMLElement, widths: Map<Element, string>): boolean {
   return stand.dataset["cpSizedAt"] !== width;
 }
 
-/** Adds to `out` every stand at or under `from` whose sizes go. */
 function staleUnder(from: Element, widths: Map<Element, string>, out: HTMLElement[]): void {
   const stands = [...from.querySelectorAll<HTMLElement>("[data-cp-sized-at]")];
   if (isHTML(from) && from.dataset["cpSizedAt"] !== undefined) {
@@ -169,7 +168,7 @@ function staleUnder(from: Element, widths: Map<Element, string>, out: HTMLElemen
 
 interface Due {
   readonly resized: Set<Element>;
-  readonly read: Read;
+  readonly check: FrameRead;
 }
 
 // Each document's holders resized since its last check, which reads every
@@ -180,40 +179,40 @@ function queue(holder: Element): void {
   const doc = holder.ownerDocument;
   let due = dues.get(doc);
   if (due === undefined) {
-    const made: Due = { resized: new Set(), read: () => check(doc, made) };
-    due = made;
+    const resized = new Set<Element>();
+    due = { resized, check: frameRead(doc, () => check(doc, resized)) };
     dues.set(doc, due);
   }
   due.resized.add(holder);
-  measure(doc, due.read);
+  due.check.queue();
 }
 
-/** The stand's sizes as one string, to see whether they were taken again. */
-const stamp = (stand: HTMLElement): string =>
-  [stand.dataset["cpSizedAt"], stand.dataset["cpSizedIn"], stand.dataset["cpSizedUp"]].join(" ");
+// Each sizedAt() call's number, so a check can tell sizes taken again since
+// its read, even at the same width under the same holder.
+const takes = new WeakMap<HTMLElement, number>();
+let taken = 0;
 
-function check(doc: Document, due: Due): Write {
+function check(doc: Document, resized: Set<Element>): Write {
   const widths = new Map<Element, string>();
   const out: HTMLElement[] = [];
-  const resized: Element[] = [];
-  for (const holder of due.resized) {
+  const here: Element[] = [];
+  for (const holder of resized) {
     if (holder.ownerDocument === doc) {
-      resized.push(holder);
+      here.push(holder);
       staleUnder(holder, widths, out);
     } else {
       queue(holder);
     }
   }
-  due.resized.clear();
-  const read = out.map((stand) => [stand, stamp(stand)] as const);
+  resized.clear();
+  const read = out.map((stand) => [stand, takes.get(stand)] as const);
   return () => {
     for (const [stand, was] of read) {
-      // Sizes taken again since the read are the new holder's to keep.
-      if (stamp(stand) === was) {
+      if (takes.get(stand) === was) {
         drop(stand);
       }
     }
-    for (const holder of resized) {
+    for (const holder of here) {
       if (!holder.isConnected) {
         resizes?.unobserve(holder);
         observed.delete(holder);
@@ -222,8 +221,8 @@ function check(doc: Document, due: Due): Write {
   };
 }
 
-// A copy put in drops its sizes before anything paints it, so this reads
-// its widths in the observer's own callback, every one before any drop.
+// A copy put in is checked at the layout the observer's callback sees, before
+// it paints, so this reads every width there before any drop.
 function inserted(records: MutationRecord[]): void {
   const widths = new Map<Element, string>();
   const out: HTMLElement[] = [];
@@ -264,6 +263,8 @@ export function sizedAt(stand: HTMLElement, holder: Element | null | undefined, 
     id = String(held);
     holders.set(holder, id);
   }
+  taken += 1;
+  takes.set(stand, taken);
   stand.dataset["cpSizedAt"] = widthOf(holder);
   stand.dataset["cpSizedIn"] = id;
   stand.dataset["cpSizedUp"] = String(up);
