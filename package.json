@@ -11,6 +11,7 @@
     "./anchor": "./src/overlays/anchor/anchor.ts",
     "./announce": "./src/feedback/announce/announce.ts",
     "./ask": "./src/overlays/ask/ask.ts",
+    "./attention": "./src/feedback/attention/attention.ts",
     "./batch-report": "./src/feedback/batch-report/batch-report.ts",
     "./chart": "./src/data/chart/chart.ts",
     "./checkbox": "./src/forms/checkbox/checkbox.ts",
@@ -134,7 +135,7 @@
     "fast-check": "4.11.0",
     "html-validate": "11.28.0",
     "knip": "6.55.0",
-    "lucide-static": "1.90.0",
+    "lucide-static": "1.91.0",
     "playwright": "1.66.0",
     "postcss": "8.5.35",
     "postcss-selector-parser": "7.2.1",
@@ -164,7 +165,7 @@
   },
   "overrides": {
     "qs": "^6.17.2",
-    "minimatch": "^11.0.12"
+    "minimatch": "^11.0.13"
   },
   "files": [
     "bin/",

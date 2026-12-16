@@ -15,6 +15,7 @@ const PURE = [
   "/anchor",
   "/announce",
   "/ask",
+  "/attention",
   "/batch-report",
   "/chart",
   "/checkbox",

@@ -4,7 +4,14 @@ import { userEvent } from "vitest/browser";
 import { showPopoverAt } from "../anchor/anchor.js";
 import { frame } from "../../core/test-helpers/frame.js";
 import { attributeWrites } from "../../core/test-helpers/writes.js";
-import { enhanceContextMenu, enhanceMenu } from "./menu.js";
+import {
+  enhanceContextMenu,
+  enhanceMenu,
+  isStill,
+  PRESS_SLOP_PX,
+  type ContextMenuOptions,
+  type ContextPress,
+} from "./menu.js";
 
 let life = new AbortController();
 
@@ -399,6 +406,7 @@ describe("one menu that a button and a right click both open", () => {
       onSelect: (i) => heard.push(`button ${i.textContent}`),
     });
     enhanceContextMenu(zone, panel, {
+      touch: "hold",
       signal: life.signal,
       onSelect: (i) => heard.push(`zone ${i.textContent}`),
     });
@@ -429,7 +437,7 @@ describe("one menu that a button and a right click both open", () => {
     enhanceMenu(panel, { signal: life.signal });
     await userEvent.click(button);
     const late = new AbortController();
-    enhanceContextMenu(zone, panel, { signal: late.signal });
+    enhanceContextMenu(zone, panel, { touch: "hold", signal: late.signal });
     expect(button.getAttribute("aria-expanded")).toBe("true");
     late.abort();
     expect(open(panel)).toBe(true);
@@ -444,7 +452,11 @@ describe("one menu that a button and a right click both open", () => {
     document.body.prepend(zone, host);
     const openers: (Element | null)[] = [];
     enhanceMenu(panel, { signal: life.signal });
-    enhanceContextMenu(zone, panel, { signal: life.signal, onSelect: (_, o) => openers.push(o) });
+    enhanceContextMenu(zone, panel, {
+      touch: "hold",
+      signal: life.signal,
+      onSelect: (_, o) => openers.push(o),
+    });
     zone.dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 30 }),
     );
@@ -465,7 +477,7 @@ describe("one menu that a button and a right click both open", () => {
     document.body.prepend(zone);
     const first = new AbortController();
     enhanceMenu(panel, { signal: first.signal });
-    enhanceContextMenu(zone, panel, { signal: life.signal });
+    enhanceContextMenu(zone, panel, { touch: "hold", signal: life.signal });
     first.abort();
     zone.dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 30 }),
@@ -473,6 +485,28 @@ describe("one menu that a button and a right click both open", () => {
     expect(document.activeElement).toBe(items[0]);
     await userEvent.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(items[1]);
+  });
+});
+
+describe("the still-press rule", () => {
+  it("counts a press still within 10px on each axis, the boundary included, and not one past", () => {
+    expect(PRESS_SLOP_PX).toBe(10);
+    for (const [dx, dy] of [
+      [0, 0],
+      [10, 0],
+      [0, -10],
+      [-10, 10],
+    ] as const) {
+      expect(isStill(dx, dy)).toBe(true);
+    }
+    for (const [dx, dy] of [
+      [11, 0],
+      [0, 11],
+      [-11, 0],
+      [0, -11],
+    ] as const) {
+      expect(isStill(dx, dy)).toBe(false);
+    }
   });
 });
 
@@ -488,11 +522,43 @@ describe("enhanceContextMenu", () => {
     return z;
   }
 
+  /** The click a pointer's lift makes, which counts one press in `detail`
+   *  (https://w3c.github.io/uievents/#event-type-click); a keyboard's or a
+   *  script's counts none. */
+  const liftClick = (at: Element): boolean =>
+    at.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+
+  /** A lone finger's event of `type` at (20, 20) unless `init` says
+   *  otherwise, at `timeStamp` if given; whether nothing cancelled it. */
+  const finger = (
+    at: Element,
+    type: string,
+    { timeStamp, ...init }: PointerEventInit & { timeStamp?: number } = {},
+  ): boolean => {
+    const e = new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerType: "touch",
+      pointerId: 2,
+      isPrimary: true,
+      clientX: 20,
+      clientY: 20,
+      ...init,
+    });
+    // A constructed event's timeStamp is its creation time, and read-only.
+    if (timeStamp !== undefined) {
+      Object.defineProperty(e, "timeStamp", { value: timeStamp });
+    }
+    return at.dispatchEvent(e);
+  };
+
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   it("opens at the pointer on a right click, for the row pressed, with focus on its first item", async () => {
     const { panel, items } = menu(["Pin", "Remove"], "manual");
     const z = zone();
     const for_: string[] = [];
     enhanceContextMenu(z, panel, {
+      touch: "hold",
       signal: life.signal,
       onOpen: (t) => for_.push((t as HTMLElement).dataset["name"] ?? ""),
     });
@@ -512,7 +578,7 @@ describe("enhanceContextMenu", () => {
     const host = document.createElement("button");
     host.type = "button";
     document.body.prepend(host);
-    enhanceContextMenu(z, panel, { signal: life.signal });
+    enhanceContextMenu(z, panel, { touch: "hold", signal: life.signal });
     host.focus();
     (z.firstElementChild as HTMLElement).dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 30 }),
@@ -525,7 +591,7 @@ describe("enhanceContextMenu", () => {
   it("closes on Escape and on a press outside, armed with no timer", () => {
     const { panel } = menu(["Pin"], "manual");
     const z = zone();
-    enhanceContextMenu(z, panel, { signal: life.signal });
+    enhanceContextMenu(z, panel, { touch: "hold", signal: life.signal });
     const row = z.firstElementChild as HTMLElement;
     row.dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 30 }),
@@ -542,7 +608,7 @@ describe("enhanceContextMenu", () => {
   it("opens on a finger held still, and swallows the click its lift makes", async () => {
     const { panel } = menu(["Pin"], "manual");
     const z = zone();
-    enhanceContextMenu(z, panel, { signal: life.signal, hold: 30 });
+    enhanceContextMenu(z, panel, { touch: "hold", signal: life.signal, hold: 30 });
     const row = z.firstElementChild as HTMLElement;
     let clicked = 0;
     row.addEventListener("click", () => (clicked += 1));
@@ -557,7 +623,7 @@ describe("enhanceContextMenu", () => {
     await new Promise((r) => setTimeout(r, 60));
     expect(open(panel)).toBe(true);
     row.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
-    row.click();
+    liftClick(row);
     expect(clicked).toBe(0);
   });
 
@@ -565,7 +631,7 @@ describe("enhanceContextMenu", () => {
     const { panel } = menu(["Pin"], "manual");
     const z = zone();
     const own = new AbortController();
-    enhanceContextMenu(z, panel, { signal: own.signal });
+    enhanceContextMenu(z, panel, { touch: "hold", signal: own.signal });
     expect(z.hasAttribute("data-cp-context")).toBe(true);
     own.abort();
     expect(z.hasAttribute("data-cp-context")).toBe(false);
@@ -574,7 +640,7 @@ describe("enhanceContextMenu", () => {
   it("opens nothing for a finger that moves, which is a scroll", async () => {
     const { panel } = menu(["Pin"], "manual");
     const z = zone();
-    enhanceContextMenu(z, panel, { signal: life.signal, hold: 30 });
+    enhanceContextMenu(z, panel, { touch: "hold", signal: life.signal, hold: 30 });
     const row = z.firstElementChild as HTMLElement;
     row.dispatchEvent(
       new PointerEvent("pointerdown", {
@@ -594,6 +660,698 @@ describe("enhanceContextMenu", () => {
     );
     await new Promise((r) => setTimeout(r, 60));
     expect(open(panel)).toBe(false);
+  });
+
+  const rightClick = (at: Element, init: PointerEventInit = {}): boolean =>
+    at.dispatchEvent(
+      new PointerEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 30,
+        pointerType: "mouse",
+        pointerId: 1,
+        ...init,
+      }),
+    );
+
+  it("throws a TypeError before binding anything when touch is missing or neither mode", () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    expect(() => {
+      // @ts-expect-error: options is required; a JavaScript call gets the TypeError.
+      enhanceContextMenu(z, panel);
+    }).toThrow(TypeError);
+    for (const options of [{ signal: life.signal }, { touch: "tap" }] as const) {
+      expect(() => {
+        enhanceContextMenu(z, panel, options as unknown as ContextMenuOptions);
+      }).toThrow(TypeError);
+    }
+    expect(z.hasAttribute("data-cp-context")).toBe(false);
+    expect(rightClick(row)).toBe(true);
+    expect(open(panel)).toBe(false);
+    enhanceContextMenu(z, panel, { touch: "release", signal: life.signal });
+    expect(rightClick(row)).toBe(false);
+    expect(open(panel)).toBe(true);
+  });
+
+  for (const touch of ["hold", "release"] as const) {
+    it(`leaves a press on a link or an editable field to the platform under "${touch}"`, () => {
+      const { panel } = menu(["Pin"], "manual");
+      const z = zone();
+      const link = document.createElement("a");
+      link.href = "#frieren";
+      const word = document.createElement("span");
+      word.textContent = "Frieren";
+      link.append(word);
+      const input = document.createElement("input");
+      const area = document.createElement("textarea");
+      const editable = document.createElement("div");
+      editable.contentEditable = "true";
+      const inner = document.createElement("b");
+      inner.textContent = "Himmel";
+      editable.append(inner);
+      const row = z.firstElementChild as HTMLElement;
+      row.append(link, input, area, editable);
+      let opened = 0;
+      enhanceContextMenu(z, panel, { touch, signal: life.signal, onOpen: () => (opened += 1) });
+      for (const at of [word, link, input, area, editable, inner]) {
+        expect(rightClick(at)).toBe(true);
+      }
+      expect(opened).toBe(0);
+      expect(open(panel)).toBe(false);
+      expect(rightClick(row)).toBe(false);
+      expect(open(panel)).toBe(true);
+    });
+  }
+
+  it("asks decline with the press before it cancels, and opens nothing when it says true", () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    const presses: ContextPress[] = [];
+    let claim = true;
+    let opened = 0;
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      signal: life.signal,
+      onOpen: () => (opened += 1),
+      decline: (p) => {
+        presses.push(p);
+        return claim;
+      },
+    });
+    expect(rightClick(row, { pointerType: "pen", pointerId: 7, clientX: 60, clientY: 40 })).toBe(
+      true,
+    );
+    expect(open(panel)).toBe(false);
+    expect(opened).toBe(0);
+    expect(presses).toHaveLength(1);
+    const [p] = presses;
+    expect(p?.target).toBe(row);
+    expect([p?.x, p?.y, p?.pointerType, p?.pointerId]).toEqual([60, 40, "pen", 7]);
+    claim = false;
+    expect(rightClick(row)).toBe(false);
+    expect(open(panel)).toBe(true);
+    expect(opened).toBe(1);
+    expect(presses.map((q) => q.pointerType)).toEqual(["pen", "mouse"]);
+  });
+
+  for (const [shape, init] of [
+    ["the spec's", { pointerType: "", pointerId: -1 }],
+    ["Chromium's", { pointerType: "mouse", pointerId: 1, button: -1 }],
+  ] as const) {
+    // A WebDriver press of the menu key fires no contextmenu in Firefox or
+    // WebKit, so each engine gets the event built here in both shapes.
+    it(`opens at the focused element's box for a keyboard's contextmenu in ${shape} shape`, () => {
+      const { panel } = menu(["Pin"], "manual");
+      const z = zone();
+      const row = z.firstElementChild as HTMLElement;
+      row.tabIndex = 0;
+      row.focus();
+      const presses: ContextPress[] = [];
+      enhanceContextMenu(z, panel, {
+        touch: "hold",
+        signal: life.signal,
+        decline: (p) => (presses.push(p), false),
+      });
+      expect(rightClick(row, { ...init, clientX: 200, clientY: 10 })).toBe(false);
+      const box = row.getBoundingClientRect();
+      const at = panel.getBoundingClientRect();
+      expect(open(panel)).toBe(true);
+      expect(at.left).toBeCloseTo(box.left, 0);
+      expect(at.top).toBeCloseTo(box.bottom, 0);
+      expect(presses).toHaveLength(1);
+      expect(presses[0]?.pointerType).toBe("");
+      expect(presses[0]?.pointerId).toBe(-1);
+      expect([presses[0]?.x, presses[0]?.y]).toEqual([box.left, box.bottom]);
+    });
+  }
+
+  it("opens a right-to-left menu for a keyboard at the end of the box where its lines start", () => {
+    const { panel } = menu(["Pin"], "manual");
+    panel.dir = "rtl";
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    row.tabIndex = 0;
+    row.focus();
+    enhanceContextMenu(z, panel, { touch: "hold", signal: life.signal });
+    rightClick(row, { pointerType: "", pointerId: -1 });
+    const box = row.getBoundingClientRect();
+    const at = panel.getBoundingClientRect();
+    expect(open(panel)).toBe(true);
+    expect(at.right).toBeCloseTo(box.right, 0);
+    expect(at.top).toBeCloseTo(box.bottom, 0);
+  });
+
+  for (const touch of ["hold", "release"] as const) {
+    it(`leaves a press on a link or a field in a shadow tree to the platform under "${touch}"`, async () => {
+      const { panel } = menu(["Pin"], "manual");
+      const z = zone();
+      const row = z.firstElementChild as HTMLElement;
+      const host = document.createElement("span");
+      const shadow = host.attachShadow({ mode: "open" });
+      const link = document.createElement("a");
+      link.href = "#frieren";
+      const word = document.createElement("span");
+      word.textContent = "Frieren";
+      link.append(word);
+      const editable = document.createElement("div");
+      editable.contentEditable = "true";
+      const inner = document.createElement("b");
+      inner.textContent = "Himmel";
+      editable.append(inner);
+      shadow.append(link, editable);
+      const slotted = document.createElement("span");
+      slotted.textContent = "Fern";
+      const linkHost = document.createElement("span");
+      linkHost.append(slotted);
+      const slotLink = document.createElement("a");
+      slotLink.href = "#fern";
+      slotLink.append(document.createElement("slot"));
+      linkHost.attachShadow({ mode: "open" }).append(slotLink);
+      row.append(host, linkHost);
+      const opened: Element[] = [];
+      enhanceContextMenu(z, panel, {
+        touch,
+        hold: 30,
+        signal: life.signal,
+        onOpen: (t) => opened.push(t),
+      });
+      for (const at of [word, inner, slotted]) {
+        expect(rightClick(at, { composed: true })).toBe(true);
+        finger(at, "pointerdown", { composed: true, timeStamp: 1000 });
+        await wait(60);
+        finger(at, "pointerup", { composed: true, timeStamp: 1031 });
+      }
+      expect(opened).toHaveLength(0);
+      expect(open(panel)).toBe(false);
+      expect(rightClick(row)).toBe(false);
+      expect(opened).toEqual([row]);
+    });
+  }
+
+  it("names the focused element in a shadow tree as a keyboard's press, at its box", () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    const host = document.createElement("span");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Play";
+    host.attachShadow({ mode: "open" }).append(button);
+    row.append(host);
+    button.focus();
+    const presses: ContextPress[] = [];
+    const opened: Element[] = [];
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      signal: life.signal,
+      onOpen: (t) => opened.push(t),
+      decline: (p) => (presses.push(p), false),
+    });
+    expect(rightClick(button, { pointerType: "", pointerId: -1, composed: true })).toBe(false);
+    const box = button.getBoundingClientRect();
+    expect(presses[0]?.target).toBe(button);
+    expect(opened).toEqual([button]);
+    expect([presses[0]?.x, presses[0]?.y]).toEqual([box.left, box.bottom]);
+  });
+
+  // The engines' own long press needs a touchscreen and a gesture timer, so
+  // these build the events it sends; a held finger is one Playwright's
+  // touchscreen cannot make, since it only taps.
+  it("opens once per touch press whichever of the platform's contextmenu and the hold comes first", async () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    let opened = 0;
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      hold: 30,
+      signal: life.signal,
+      onOpen: () => (opened += 1),
+    });
+    // Android's long press fires contextmenu at 400 ms, before a 500 ms hold.
+    finger(row, "pointerdown");
+    expect(finger(row, "contextmenu")).toBe(false);
+    expect(open(panel)).toBe(true);
+    await wait(60);
+    finger(row, "pointerup");
+    // Windows fires it at the lift instead.
+    expect(finger(row, "contextmenu")).toBe(false);
+    expect(opened).toBe(1);
+    finger(row, "pointerdown", { pointerId: 3 });
+    expect(open(panel)).toBe(false);
+    await wait(60);
+    expect(open(panel)).toBe(true);
+    finger(row, "pointerup", { pointerId: 3 });
+    expect(finger(row, "contextmenu", { pointerId: 3 })).toBe(false);
+    expect(opened).toBe(2);
+  });
+
+  it("cancels a later contextmenu of a mouse press that opened the menu and swallows its lift click alone", () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    let opened = 0;
+    let clicked = 0;
+    row.addEventListener("click", () => (clicked += 1));
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      signal: life.signal,
+      onOpen: () => (opened += 1),
+    });
+    const mouse = { pointerType: "mouse", pointerId: 1 } as const;
+    finger(row, "pointerdown", { ...mouse, button: 2 });
+    expect(rightClick(row)).toBe(false);
+    finger(row, "pointerup", { ...mouse, button: 2 });
+    expect(rightClick(row)).toBe(false);
+    expect(opened).toBe(1);
+    // A Control-click's lift still clicks in macOS Safari, and did in Gecko
+    // (https://bugzilla.mozilla.org/show_bug.cgi?id=1677334).
+    expect(liftClick(row)).toBe(false);
+    expect(clicked).toBe(0);
+    row.click();
+    expect(clicked).toBe(1);
+    finger(row, "pointerdown", { ...mouse, button: 0 });
+    finger(row, "pointerup", { ...mouse, button: 0 });
+    expect(liftClick(row)).toBe(true);
+    expect(clicked).toBe(2);
+    expect(opened).toBe(1);
+  });
+
+  it("hears a click forwarded into the zone after a press outside it", () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    const outside = document.createElement("label");
+    document.body.append(outside);
+    enhanceContextMenu(z, panel, { touch: "hold", signal: life.signal });
+    const mouse = { pointerType: "mouse", pointerId: 1 } as const;
+    finger(row, "pointerdown", { ...mouse, button: 2 });
+    expect(rightClick(row)).toBe(false);
+    finger(row, "pointerup", { ...mouse, button: 2 });
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    finger(outside, "pointerdown", { ...mouse, button: 0 });
+    finger(outside, "pointerup", { ...mouse, button: 0 });
+    // A label's activation forwards its click to its control
+    // (https://html.spec.whatwg.org/multipage/forms.html#the-label-element).
+    expect(liftClick(row)).toBe(true);
+  });
+
+  it("opens on a right click whose press went down outside the zone", () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    let opened = 0;
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      signal: life.signal,
+      onOpen: () => (opened += 1),
+    });
+    const mouse = { pointerType: "mouse", pointerId: 1, button: 2 } as const;
+    finger(row, "pointerdown", mouse);
+    expect(rightClick(row)).toBe(false);
+    finger(row, "pointerup", mouse);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    finger(document.body, "pointerdown", mouse);
+    expect(rightClick(row)).toBe(false);
+    expect(opened).toBe(2);
+    expect(open(panel)).toBe(true);
+  });
+
+  it("swallows a held touch's lift click through a second finger outside the zone", async () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    enhanceContextMenu(z, panel, { touch: "hold", signal: life.signal, hold: 30 });
+    finger(row, "pointerdown");
+    await wait(60);
+    expect(open(panel)).toBe(true);
+    finger(document.body, "pointerdown", { pointerId: 3, isPrimary: false });
+    finger(row, "pointerup");
+    expect(liftClick(row)).toBe(false);
+  });
+
+  it("asks decline at the hold with the touch press, then leaves that press to the platform", async () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    const presses: ContextPress[] = [];
+    let clicked = 0;
+    row.addEventListener("click", () => (clicked += 1));
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      hold: 30,
+      signal: life.signal,
+      decline: (p) => (presses.push(p), true),
+    });
+    finger(row, "pointerdown", { pointerId: 4, clientX: 30, clientY: 25 });
+    await wait(60);
+    expect(presses).toHaveLength(1);
+    const [p] = presses;
+    expect(p?.target).toBe(row);
+    expect([p?.x, p?.y, p?.pointerType, p?.pointerId]).toEqual([30, 25, "touch", 4]);
+    expect(open(panel)).toBe(false);
+    finger(row, "pointerup", { pointerId: 4, clientX: 30, clientY: 25 });
+    expect(finger(row, "contextmenu", { pointerId: 4, clientX: 30, clientY: 25 })).toBe(true);
+    expect(liftClick(row)).toBe(true);
+    expect(clicked).toBe(1);
+    expect(open(panel)).toBe(false);
+  });
+
+  it("holds no touch on a link or an editable field, but does on a row's button", async () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    const link = document.createElement("a");
+    link.href = "#frieren";
+    const word = document.createElement("span");
+    word.textContent = "Frieren";
+    link.append(word);
+    const input = document.createElement("input");
+    const editable = document.createElement("div");
+    editable.contentEditable = "true";
+    const inner = document.createElement("b");
+    inner.textContent = "Himmel";
+    editable.append(inner);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Play";
+    row.append(link, input, editable, button);
+    const pressed: Element[] = [];
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      hold: 30,
+      signal: life.signal,
+      onOpen: (t) => pressed.push(t),
+    });
+    for (const at of [word, input, inner, button]) {
+      finger(at, "pointerdown");
+      await wait(60);
+      finger(at, "pointerup");
+    }
+    expect(pressed).toHaveLength(1);
+    expect(pressed[0]).toBe(button);
+  });
+
+  it("holds no pen, whose menu comes from its barrel button or the browser's long press", async () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    enhanceContextMenu(z, panel, { touch: "hold", hold: 30, signal: life.signal });
+    finger(row, "pointerdown", { pointerType: "pen" });
+    await wait(60);
+    expect(open(panel)).toBe(false);
+  });
+
+  // Chromium sends a pen's long-press contextmenu with button -1, its barrel button's with 2.
+  for (const [touch, opens] of [
+    ["hold", true],
+    ["release", false],
+  ] as const) {
+    it(`takes a pen's long press as a finger's under "${touch}", and opens on its barrel button`, () => {
+      const { panel } = menu(["Pin"], "manual");
+      const z = zone();
+      const row = z.firstElementChild as HTMLElement;
+      let opened = 0;
+      enhanceContextMenu(z, panel, { touch, signal: life.signal, onOpen: () => (opened += 1) });
+      const pen = { pointerType: "pen", pointerId: 5 } as const;
+      finger(row, "pointerdown", { ...pen, button: 2 });
+      expect(rightClick(row, { ...pen, button: 2 })).toBe(false);
+      expect(open(panel)).toBe(true);
+      panel.hidePopover();
+      finger(row, "pointerdown", pen);
+      expect(rightClick(row, { ...pen, button: -1 })).toBe(!opens);
+      expect(open(panel)).toBe(opens);
+      expect(opened).toBe(opens ? 2 : 1);
+    });
+  }
+
+  /** During a held touch: a mouse's move far off and lift, and a pen's cancel. */
+  const otherPointers = (at: Element): void => {
+    const mouse = { pointerType: "mouse", pointerId: 1, clientX: 50, clientY: 50 } as const;
+    finger(at, "pointermove", mouse);
+    finger(at, "pointerup", mouse);
+    finger(at, "pointercancel", { pointerType: "pen", pointerId: 5 });
+  };
+
+  it(`keeps a held touch's hold through another pointer's move, lift and cancel under "hold"`, async () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    let opened = 0;
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      hold: 30,
+      signal: life.signal,
+      onOpen: () => (opened += 1),
+    });
+    finger(row, "pointerdown");
+    otherPointers(row);
+    await wait(60);
+    expect(open(panel)).toBe(true);
+    expect(opened).toBe(1);
+  });
+
+  it(`cancels selectstart only while a touch is held under "hold", and marks only that zone`, () => {
+    const { panel } = menu(["Pin"], "manual");
+    const rows = zone();
+    const text = zone();
+    enhanceContextMenu(rows, panel, { touch: "hold", signal: life.signal });
+    enhanceContextMenu(text, panel, { touch: "release", signal: life.signal });
+    const selects = (at: Element): boolean =>
+      at.dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }));
+    const row = rows.firstElementChild as HTMLElement;
+    const line = text.firstElementChild as HTMLElement;
+    finger(row, "pointerdown");
+    expect(selects(row)).toBe(false);
+    finger(row, "pointerup");
+    expect(selects(row)).toBe(true);
+    finger(row, "pointerdown", { pointerType: "mouse", pointerId: 1 });
+    expect(selects(row)).toBe(true);
+    finger(line, "pointerdown");
+    expect(selects(line)).toBe(true);
+    finger(line, "pointerup");
+    expect(rows.hasAttribute("data-cp-context")).toBe(true);
+    expect(text.hasAttribute("data-cp-context")).toBe(false);
+  });
+
+  /** A "release" zone with a 30 ms hold, and the elements its menu opened for. */
+  function released(options: Partial<ContextMenuOptions> = {}) {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    const opened: Element[] = [];
+    enhanceContextMenu(z, panel, {
+      touch: "release",
+      hold: 30,
+      signal: life.signal,
+      onOpen: (t) => opened.push(t),
+      ...options,
+    });
+    /** A finger on `at` lifted `ms` after it went down, `dx` and `dy` from there. */
+    const press = (at: Element, ms: number, dx = 0, dy = 0): void => {
+      finger(at, "pointerdown", { timeStamp: 1000 });
+      finger(at, "pointerup", { timeStamp: 1000 + ms, clientX: 20 + dx, clientY: 20 + dy });
+    };
+    return { panel, row, opened, press };
+  }
+
+  it(`leaves a touch contextmenu before the lift to the platform and opens at the lift under "release"`, async () => {
+    const { panel, row, opened } = released();
+    let clicked = 0;
+    row.addEventListener("click", () => (clicked += 1));
+    finger(row, "pointerdown");
+    // Gecko selects the word only after an uncancelled contextmenu.
+    expect(finger(row, "contextmenu")).toBe(true);
+    await wait(60);
+    expect(open(panel)).toBe(false);
+    finger(row, "pointerup", { clientX: 24, clientY: 27 });
+    expect(open(panel)).toBe(true);
+    expect(opened).toEqual([row]);
+    const at = panel.getBoundingClientRect();
+    expect([Math.round(at.left), Math.round(at.top)]).toEqual([24, 27]);
+    // Windows fires it at the lift instead.
+    expect(finger(row, "contextmenu")).toBe(false);
+    expect(liftClick(row)).toBe(false);
+    expect(clicked).toBe(0);
+    expect(opened).toHaveLength(1);
+  });
+
+  /** iOS Safari's contextmenu, which is no PointerEvent (BCD
+   *  `contextmenu_event.type_pointerevent`); whether nothing cancelled it. */
+  const plainContextmenu = (at: Element): boolean =>
+    at.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+    );
+
+  it(`leaves a held touch's plain contextmenu to the platform and opens once at the lift under "release"`, () => {
+    const { panel, row, opened } = released();
+    finger(row, "pointerdown", { timeStamp: 1000 });
+    expect(plainContextmenu(row)).toBe(true);
+    expect(open(panel)).toBe(false);
+    finger(row, "pointerup", { timeStamp: 1031 });
+    expect(opened).toEqual([row]);
+  });
+
+  it(`opens nothing at the lift of a press whose contextmenu already opened the menu under "release"`, () => {
+    const { panel, row, opened } = released();
+    finger(row, "pointerdown", { timeStamp: 1000 });
+    expect(rightClick(row)).toBe(false);
+    expect(open(panel)).toBe(true);
+    finger(row, "pointerup", { timeStamp: 1031 });
+    expect(opened).toHaveLength(1);
+  });
+
+  it(`opens once for a held touch's plain contextmenu under "hold"`, async () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    const presses: ContextPress[] = [];
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      hold: 30,
+      signal: life.signal,
+      decline: (p) => (presses.push(p), false),
+    });
+    finger(row, "pointerdown", { pointerId: 4 });
+    expect(plainContextmenu(row)).toBe(false);
+    expect(open(panel)).toBe(true);
+    await wait(60);
+    finger(row, "pointerup", { pointerId: 4 });
+    expect(liftClick(row)).toBe(false);
+    expect(presses.map((p) => [p.pointerType, p.pointerId])).toEqual([["touch", 4]]);
+  });
+
+  it(`opens at the lift only past the hold and within PRESS_SLOP_PX on each axis under "release"`, () => {
+    const { row, opened, press } = released();
+    press(row, 30);
+    press(row, 31, PRESS_SLOP_PX + 1, 0);
+    press(row, 31, 0, -(PRESS_SLOP_PX + 1));
+    expect(opened).toHaveLength(0);
+    press(row, 31);
+    press(row, 31, PRESS_SLOP_PX, 0);
+    press(row, 31, 0, -PRESS_SLOP_PX);
+    press(row, 31, -PRESS_SLOP_PX, PRESS_SLOP_PX);
+    expect(opened).toHaveLength(4);
+  });
+
+  it(`opens nothing at the lift for a press that moved off, met a second finger, was cancelled or was a pen's`, () => {
+    const { row, opened } = released();
+    const down = { timeStamp: 1000 };
+    const up = { timeStamp: 1031 };
+    finger(row, "pointerdown", down);
+    finger(row, "pointermove", { clientX: 20, clientY: 20 + PRESS_SLOP_PX + 1 });
+    finger(row, "pointermove");
+    finger(row, "pointerup", up);
+    finger(row, "pointerdown", { ...down, isPrimary: false });
+    finger(row, "pointerup", up);
+    for (const other of [row, document.body]) {
+      finger(row, "pointerdown", down);
+      finger(other, "pointerdown", { pointerId: 3, isPrimary: false });
+      finger(other, "pointerup", { pointerId: 3, ...up });
+      finger(row, "pointerup", up);
+    }
+    finger(row, "pointerdown", down);
+    finger(row, "pointercancel");
+    finger(row, "pointerup", up);
+    finger(row, "pointerdown", { ...down, pointerType: "pen" });
+    finger(row, "pointerup", { ...up, pointerType: "pen" });
+    expect(opened).toHaveLength(0);
+    finger(row, "pointerdown", down);
+    finger(row, "pointerup", up);
+    expect(opened).toEqual([row]);
+  });
+
+  it(`keeps a held touch's lift through another pointer's move, lift and cancel under "release"`, () => {
+    const { row, opened } = released();
+    finger(row, "pointerdown", { timeStamp: 1000 });
+    otherPointers(row);
+    finger(row, "pointerup", { timeStamp: 1031 });
+    expect(opened).toEqual([row]);
+  });
+
+  it(`opens nothing at the lift for a press on a link or a field, or one that changed the selection`, () => {
+    const { row, opened, press } = released();
+    const link = document.createElement("a");
+    link.href = "#frieren";
+    const word = document.createElement("span");
+    word.textContent = "Frieren";
+    link.append(word);
+    const input = document.createElement("input");
+    const editable = document.createElement("div");
+    editable.contentEditable = "true";
+    const inner = document.createElement("b");
+    inner.textContent = "Himmel";
+    editable.append(inner);
+    row.append(link, input, editable);
+    for (const at of [word, input, inner]) {
+      press(at, 31);
+    }
+    const selection = document.getSelection() as Selection;
+    finger(row, "pointerdown", { timeStamp: 1000 });
+    selection.selectAllChildren(word);
+    finger(row, "pointerup", { timeStamp: 1031 });
+    expect(opened).toHaveLength(0);
+    press(row, 31);
+    expect(opened).toEqual([row]);
+  });
+
+  for (const where of ["in the zone", "around the zone"] as const) {
+    it(`opens nothing at the lift for a press that changed a selection in a shadow tree ${where}`, () => {
+      const { row, opened } = released();
+      const words = ["Himmel", "Heiter"].map((w) => {
+        const s = document.createElement("span");
+        s.textContent = w;
+        return s;
+      });
+      const [himmel, heiter] = words as [HTMLSpanElement, HTMLSpanElement];
+      const host = document.createElement("div");
+      if (where === "in the zone") {
+        host.attachShadow({ mode: "open" }).append(...words);
+        row.append(host);
+      } else {
+        row.append(...words);
+        document.body.append(host);
+        host.attachShadow({ mode: "open" }).append(row.parentElement as HTMLElement);
+      }
+      const selection = document.getSelection() as Selection;
+      const select = (s: HTMLSpanElement): void => {
+        const text = s.firstChild as Text;
+        selection.setBaseAndExtent(text, 0, text, text.length);
+      };
+      // WebKit names a selection in a shadow tree by its outermost host in
+      // anchorNode and focusNode, so this move leaves both unchanged there.
+      select(himmel);
+      finger(himmel, "pointerdown", { composed: true, timeStamp: 1000 });
+      select(heiter);
+      finger(himmel, "pointerup", { composed: true, timeStamp: 1031 });
+      expect(opened).toHaveLength(0);
+      finger(himmel, "pointerdown", { composed: true, timeStamp: 2000 });
+      finger(himmel, "pointerup", { composed: true, timeStamp: 2031 });
+      expect(opened).toEqual([himmel]);
+    });
+  }
+
+  it(`asks decline at the lift with the touch press there, then leaves that press to the platform`, () => {
+    const presses: ContextPress[] = [];
+    const { panel, row, opened } = released({ decline: (p) => (presses.push(p), true) });
+    let clicked = 0;
+    row.addEventListener("click", () => (clicked += 1));
+    finger(row, "pointerdown", { pointerId: 4, clientX: 30, clientY: 25, timeStamp: 1000 });
+    expect(presses).toHaveLength(0);
+    finger(row, "pointerup", { pointerId: 4, clientX: 33, clientY: 27, timeStamp: 1031 });
+    expect(presses).toHaveLength(1);
+    const [p] = presses;
+    expect(p?.target).toBe(row);
+    expect([p?.x, p?.y, p?.pointerType, p?.pointerId]).toEqual([33, 27, "touch", 4]);
+    expect(finger(row, "contextmenu", { pointerId: 4 })).toBe(true);
+    expect(liftClick(row)).toBe(true);
+    expect(clicked).toBe(1);
+    expect(open(panel)).toBe(false);
+    expect(opened).toHaveLength(0);
   });
 });
 
@@ -824,6 +1582,7 @@ describe("a row's primary, copied into its menu while the row hides it", () => {
     const heard: (Element | null)[] = [];
     enhanceMenu(caretMenu, { signal: life.signal });
     enhanceContextMenu(a.li.parentElement as HTMLElement, panel, {
+      touch: "hold",
       signal: life.signal,
       onSelect: (_i, opener) => heard.push(opener),
     });
@@ -974,7 +1733,11 @@ describe("a menu in a second document", () => {
     z.textContent = "Frieren";
     doc.body.prepend(z);
     const pressed: (Element | null)[] = [];
-    enhanceContextMenu(z, panel, { signal: life.signal, onSelect: (_, o) => pressed.push(o) });
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      signal: life.signal,
+      onSelect: (_, o) => pressed.push(o),
+    });
     z.dispatchEvent(
       new win.MouseEvent("contextmenu", {
         bubbles: true,
@@ -987,5 +1750,44 @@ describe("a menu in a second document", () => {
     items[0]?.click();
     expect(open(panel)).toBe(false);
     expect(pressed).toEqual([z]);
+  });
+
+  it(`judges a touch press at its lift by its own document's fingers and selection`, () => {
+    const { doc, win } = frame();
+    const { panel } = menuIn(doc, "manual");
+    const z = doc.createElement("p");
+    z.textContent = "Frieren";
+    doc.body.prepend(z);
+    let opened = 0;
+    enhanceContextMenu(z, panel, {
+      touch: "release",
+      hold: 30,
+      signal: life.signal,
+      onOpen: () => (opened += 1),
+    });
+    const finger = (at: EventTarget, type: string, pointerId: number, timeStamp: number) => {
+      const e = new win.PointerEvent(type, {
+        bubbles: true,
+        pointerType: "touch",
+        pointerId,
+        isPrimary: pointerId === 2,
+        clientX: 20,
+        clientY: 20,
+      });
+      Object.defineProperty(e, "timeStamp", { value: timeStamp });
+      at.dispatchEvent(e);
+    };
+    finger(z, "pointerdown", 2, 1000);
+    finger(doc.body, "pointerdown", 3, 1010);
+    finger(doc.body, "pointerup", 3, 1020);
+    finger(z, "pointerup", 2, 1031);
+    finger(z, "pointerdown", 2, 1000);
+    doc.getSelection()?.selectAllChildren(z);
+    finger(z, "pointerup", 2, 1031);
+    expect(opened).toBe(0);
+    finger(z, "pointerdown", 2, 1000);
+    document.getSelection()?.selectAllChildren(document.body);
+    finger(z, "pointerup", 2, 1031);
+    expect(opened).toBe(1);
   });
 });
