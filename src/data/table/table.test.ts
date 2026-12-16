@@ -1,3 +1,4 @@
+import { ASYNC_TIMING } from "@cplieger/reactive/dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -652,10 +653,10 @@ describe("enhanceBatchBar", () => {
     const b = batch();
     const bar = enhanceBatchBar(b.bar, { boxes: () => b.boxes, signal: life.signal });
     await userEvent.click(b.boxes[0] as HTMLInputElement);
-    b.grab.setAttribute("data-cp-state", "done");
+    b.grab.setAttribute("data-async-status", "success");
     await userEvent.click(b.boxes[1] as HTMLInputElement);
     expect(b.grab.querySelector(".cp-roll")?.textContent).toBe("Grab 1");
-    b.grab.removeAttribute("data-cp-state");
+    b.grab.removeAttribute("data-async-status");
     bar.sync();
     expect(b.grab.querySelector(".cp-roll")?.textContent).toBe("Grab 2");
   });
@@ -759,13 +760,7 @@ describe("a row's Grab in the actions cell", () => {
     ).querySelector("table") as HTMLTableElement;
     const grab = t.querySelector<HTMLButtonElement>("[data-cp-tip]") as HTMLButtonElement;
     let release: (() => void) | undefined;
-    const c = enhanceConfirm(grab, {
-      busy: "Grabbing…",
-      done: "Grabbed",
-      busyDelay: 0,
-      busyMin: 0,
-      hold: 50,
-    });
+    const c = enhanceConfirm(grab, { busy: "Grabbing…", done: "Grabbed" });
     grab.addEventListener("click", () => {
       const gate = Promise.withResolvers<undefined>();
       release = () => {
@@ -810,21 +805,23 @@ describe("a row's Grab in the actions cell", () => {
    *  done and back at rest. */
   const press = async ({ t, grab, release }: ReturnType<typeof enhanced>, rest: number) => {
     const still = others(t);
-    await userEvent.click(grab);
-    await vi.waitFor(() => {
-      expect(grab.dataset["cpState"]).toBe("busy");
-    });
-    expect(await width(grab), "busy").toBeCloseTo(rest, 1);
-    expect(moved(t, still), "busy").toBeLessThan(0.05);
-    release();
-    await vi.waitFor(() => {
-      expect(grab.dataset["cpState"]).toBe("done");
-    });
-    expect(await width(grab), "done").toBeCloseTo(rest, 1);
-    expect(moved(t, still), "done").toBeLessThan(0.05);
-    await vi.waitFor(() => {
-      expect(grab.hasAttribute("data-cp-state")).toBe(false);
-    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await userEvent.click(grab);
+      await vi.advanceTimersByTimeAsync(ASYNC_TIMING.busyDelay);
+      expect(grab.getAttribute("data-async-status")).toBe("busy");
+      expect(await width(grab), "busy").toBeCloseTo(rest, 1);
+      expect(moved(t, still), "busy").toBeLessThan(0.05);
+      release();
+      await vi.advanceTimersByTimeAsync(ASYNC_TIMING.busyMin);
+      expect(grab.getAttribute("data-async-status")).toBe("success");
+      expect(await width(grab), "done").toBeCloseTo(rest, 1);
+      expect(moved(t, still), "done").toBeLessThan(0.05);
+      await vi.advanceTimersByTimeAsync(ASYNC_TIMING.successHold);
+      expect(grab.hasAttribute("data-async-status")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
     expect(await width(grab), "rest").toBeCloseTo(rest, 1);
     expect(moved(t, still), "rest").toBeLessThan(0.05);
   };

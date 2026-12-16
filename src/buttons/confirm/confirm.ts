@@ -7,11 +7,11 @@
  * @module
  */
 
+import { withAsyncFeedback, type AsyncStatus } from "@cplieger/reactive/dom";
+
 import { copyInlineStyle } from "../../core/inline-style/inline-style.js";
 import { instances } from "../../core/lifetime/lifetime.js";
 import { roll, rollText } from "../../core/roll/roll.js";
-import { BUSY_DELAY_MS, BUSY_MIN_MS, DONE_HOLD_MS } from "./cycle.js";
-import { setAttr } from "../../core/tree/tree.js";
 
 /** How the button's width follows its words. */
 export type ConfirmWidth = "glide" | "fixed";
@@ -31,12 +31,6 @@ export interface ConfirmOptions {
    * cell, else `"glide"`.
    */
   readonly width?: ConfirmWidth;
-  /** How long the done state shows before the button returns, in ms. Default 1600. */
-  readonly hold?: number;
-  /** Work that ends sooner than this skips the busy state, in ms. Default 150. */
-  readonly busyDelay?: number;
-  /** A busy state that shows lasts at least this long, in ms. Default 400. */
-  readonly busyMin?: number;
   /** Runs each time the button is back at rest after a run, whether its
    *  done state ran out, its work failed or `signal` ended it. A run started
    *  during the done state goes on without a rest, so this waits for it. */
@@ -48,11 +42,10 @@ export interface ConfirmOptions {
 
 export interface Confirm {
   /**
-   * Runs `work` through the cycle. Resolves true once the button shows its
-   * done state, or is back at rest when `done` is false. Resolves false,
-   * without calling `work`, while busy (work running or busyMin holding) or
-   * after `signal` aborts, and as soon as `work` ends or at once during the
-   * busyMin hold when `signal` aborts before the hold is over. A run
+   * Runs `work` through `@cplieger/reactive/dom`'s `withAsyncFeedback`
+   * cycle, which writes `data-async-status` and `aria-busy`. Resolves true
+   * once `work` succeeded, after any busy hold. Resolves false, without
+   * calling `work`, while pending or busy or after `signal` aborts. A run
    * in the done state ends it and starts at once; a rejection passes through.
    */
   run(work: () => Promise<unknown>): Promise<boolean>;
@@ -61,7 +54,7 @@ export interface Confirm {
   setRest(text: string): void;
 }
 
-const STATE = "data-cp-state";
+const STATUS = "data-async-status";
 const record = instances();
 
 /** One state's icon and words, as css/system lays them in a fixed
@@ -87,7 +80,7 @@ function face(button: HTMLElement, icon: string, text: string): HTMLElement {
 }
 
 /**
- * `button` holds a `.cp-roll` with its words at rest and, beside its icon at
+ * `button` holds a `.cp-roll` with its words at rest and, after its icon at
  * rest, two `.cp-icon`s marked `data-part="busy"` (the spinner-arc) and
  * `data-part="done"` (the check). Throws a TypeError without the
  * `.cp-roll`. A second call on the same button replaces the first.
@@ -102,9 +95,6 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
   if (signal === null) {
     return { run: () => Promise.resolve(false), setRest: () => undefined };
   }
-  const hold = options.hold ?? DONE_HOLD_MS;
-  const busyDelay = options.busyDelay ?? BUSY_DELAY_MS;
-  const busyMin = options.busyMin ?? BUSY_MIN_MS;
   const width: ConfirmWidth =
     options.width ??
     (button.closest('.cp-split, [data-col="actions"]') !== null ? "fixed" : "glide");
@@ -112,18 +102,10 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
   button.setAttribute("data-cp-confirm", width);
 
   let rest = rollText(words);
-  let cycle = 0;
-  let back: ReturnType<typeof setTimeout> | undefined;
-  let endHold: (() => void) | undefined;
-  /** The busy state's minimum hold, which `signal` ends early. */
-  const holdFor = (ms: number): Promise<void> =>
-    new Promise((resolve) => {
-      const t = setTimeout(resolve, ms);
-      endHold = () => {
-        clearTimeout(t);
-        resolve();
-      };
-    });
+  // A press during the done state ends it with a rest draw and starts at
+  // once, so that one draw neither rolls back nor counts as a rest; the
+  // next run's own rest, even one its work causes at once, draws.
+  let restarting = false;
 
   // The browser lays a fixed button's width out from its faces, so a late
   // web font, zoom or text spacing changes it with nothing measured here.
@@ -143,32 +125,25 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
     lay();
   }
 
-  const toRest = (): void => {
-    button.removeAttribute(STATE);
-    button.removeAttribute("aria-busy");
-    roll(words, rest, { down: true });
-    onRest?.();
-  };
-
-  const show = (state: "busy" | "done", text: string): void => {
-    button.setAttribute(STATE, state);
-    if (state === "busy") {
-      setAttr(button, "aria-busy", "true");
-    } else {
-      button.removeAttribute("aria-busy");
+  const draw = (status: AsyncStatus): void => {
+    if (status === "busy") {
+      roll(words, busy);
+    } else if (status === "success" && done !== false) {
+      roll(words, done);
+    } else if (status === "rest" && restarting) {
+      restarting = false;
+    } else if (status === "rest") {
+      roll(words, rest, { down: true });
+      onRest?.();
     }
-    roll(words, text);
   };
+  const feedback = { draw, signal, ...(done === false ? { successHold: 0 } : {}) };
 
+  // The cycle's own listener ends a run under way; this one takes back
+  // what the call wrote on the button.
   signal.addEventListener(
     "abort",
     () => {
-      clearTimeout(back);
-      cycle += 1;
-      endHold?.();
-      if (button.hasAttribute(STATE)) {
-        toRest();
-      }
       faces?.remove();
       if (mark === null) {
         button.removeAttribute("data-cp-confirm");
@@ -180,65 +155,22 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
   );
 
   return {
-    async run(work) {
-      const state = button.getAttribute(STATE);
-      if ((state !== null && state !== "done") || signal.aborted) {
-        return false;
-      }
-      const mine = ++cycle;
-      clearTimeout(back);
-      if (state === null) {
+    run(work) {
+      const status = button.getAttribute(STATUS);
+      if (status === null) {
         // Read at rest: "Grab 3" follows a selection, and done shows the done words.
         rest = rollText(words);
         lay();
       }
-      button.setAttribute(STATE, "pending");
-      let shownAt = -1;
-      const delay = setTimeout(() => {
-        if (mine === cycle) {
-          show("busy", busy);
-          shownAt = performance.now();
-        }
-      }, busyDelay);
-      try {
-        await work();
-      } catch (err) {
-        clearTimeout(delay);
-        if (mine === cycle) {
-          toRest();
-        }
-        throw err;
-      }
-      clearTimeout(delay);
-      // A timer may fire early in some engines, so the hold waits again for
-      // what is left; a cycle `signal` ended holds nothing.
-      for (
-        let left = busyMin - (performance.now() - shownAt);
-        mine === cycle && shownAt >= 0 && left > 0;
-      ) {
-        await holdFor(left);
-        left = busyMin - (performance.now() - shownAt);
-      }
-      endHold = undefined;
-      if (mine !== cycle) {
-        return false;
-      }
-      if (done === false) {
-        toRest();
-        return true;
-      }
-      show("done", done);
-      back = setTimeout(() => {
-        if (mine === cycle) {
-          toRest();
-        }
-      }, hold);
-      return true;
+      restarting = status === "success";
+      const ran = withAsyncFeedback(button, work, feedback);
+      restarting = false;
+      return ran;
     },
     setRest(text) {
       rest = text;
       lay();
-      if (!button.hasAttribute(STATE)) {
+      if (!button.hasAttribute(STATUS)) {
         roll(words, text);
       }
     },

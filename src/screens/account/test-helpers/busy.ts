@@ -26,32 +26,32 @@ export function whileBusy<T>(
 ): Promise<During<T>> {
   return new Promise((resolve) => {
     const turned = new MutationObserver(() => {
-      if (control.getAttribute("data-cp-state") !== "busy") {
+      if (control.getAttribute("data-async-status") !== "busy") {
         return;
       }
       turned.disconnect();
       release();
       void nextTask().then(() => {
-        const at = { state: control.getAttribute("data-cp-state"), seen: read() };
+        const at = { state: control.getAttribute("data-async-status"), seen: read() };
         act();
         resolve(at);
       });
     });
-    turned.observe(control, { attributeFilter: ["data-cp-state"] });
+    turned.observe(control, { attributeFilter: ["data-async-status"] });
   });
 }
 
-/** Resolves once `control`'s data-cp-state is `state`, at once when it is already. */
+/** Resolves once `control`'s data-async-status is `state`, at once when it is already. */
 export function inState(control: Element, state: string): Promise<void> {
   return new Promise((resolve) => {
     const reached = (): void => {
-      if (control.getAttribute("data-cp-state") === state) {
+      if (control.getAttribute("data-async-status") === state) {
         seen.disconnect();
         resolve();
       }
     };
     const seen = new MutationObserver(reached);
-    seen.observe(control, { attributeFilter: ["data-cp-state"] });
+    seen.observe(control, { attributeFilter: ["data-async-status"] });
     reached();
   });
 }

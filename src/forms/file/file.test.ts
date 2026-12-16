@@ -366,7 +366,7 @@ describe("uploadFile", () => {
     retry.click();
     answer({ ok: false, message: "The disk is full." });
     await expect.poll(() => row.querySelector("small")?.textContent).toBe("The disk is full.");
-    await expect.poll(() => retry.hasAttribute("data-cp-state")).toBe(false);
+    await expect.poll(() => retry.hasAttribute("data-async-status")).toBe(false);
     expect([row.querySelectorAll("button").length, row.querySelectorAll("small").length]).toEqual([
       1, 1,
     ]);

@@ -5803,7 +5803,10 @@ th[aria-sort="descending"] > .cp-sort::after {
   background: var(--cp-wash-hover);
 }
 
-.cp-table tbody tr:has(:focus-visible) .cp-button:not([data-variant], [data-cp-state]) {
+.cp-table
+  tbody
+  tr:has(:focus-visible)
+  .cp-button:not([data-variant], [data-async-status="success"]) {
   --cp-surface: var(--cp-surface-raised);
 
   background: var(--cp-surface-raised);
@@ -5948,7 +5951,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   .cp-table
     [data-col="actions"]
     > .cp-toolbar
-    > [data-part="primary"]:where(:not([data-cp-state], :has([data-cp-state]))) {
+    > [data-part="primary"]:where(:not([data-async-status], :has([data-async-status]))) {
     display: none;
   }
 }
@@ -6069,13 +6072,12 @@ th[aria-sort="descending"] > .cp-sort::after {
     }
 
     /* A plain button's fill is about the grey of the row's wash and would
-     * vanish in it; lift it to the raised surface. Only a resting button:
-     * one that confirms in place keeps the fill its busy or done state
-     * gives it. */
-    /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
+     * vanish in it; lift it to the raised surface, unless it is done and
+     * shows its done fill. */
+    /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain button outside its done state are each attributes */
     .cp-table
       tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
-      .cp-button:not([data-variant], [data-cp-state]) {
+      .cp-button:not([data-variant], [data-async-status="success"]) {
       --cp-surface: var(--cp-surface-raised);
 
       background: var(--cp-surface-raised);
@@ -9377,7 +9379,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 /* A list whose rows hold a primary beside their ⋯ is the box that hides it:
  * under 30rem the ⋯ menu draws it (enhanceMenu), and a primary away from
- * rest (enhanceConfirm's data-cp-state) shows, as its run draws there. Containment sizes the list
+ * rest (its data-async-status) shows, as its run draws there. Containment sizes the list
  * as if empty, so a shrink-to-fit host, such as a popover, gets 24rem from
  * it, or the window less 2rem. */
 .cp-list:has(> li > .cp-list-row > [data-part="primary"]) {
@@ -9387,7 +9389,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 @container cp-actions (width < 30rem) {
   /* stylelint-disable-next-line selector-max-attribute -- the part and its run's state, on it or a button in it, are each an attribute */
-  .cp-list-row > [data-part="primary"]:where(:not([data-cp-state], :has([data-cp-state]))) {
+  .cp-list-row > [data-part="primary"]:where(:not([data-async-status], :has([data-async-status]))) {
     display: none;
   }
 }
@@ -9819,11 +9821,11 @@ th[aria-sort="descending"] > .cp-sort::after {
     }
 
     /* A plain button's fill is about the grey of the row's wash and would
-     * vanish in it; lift it to the raised surface. One that confirms in
-     * place keeps its state's. */
-    /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
+     * vanish in it; lift it to the raised surface, unless it is done and
+     * shows its done fill. */
+    /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain button outside its done state are each attributes */
     .cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
-      .cp-button:not([data-variant], [data-cp-state]) {
+      .cp-button:not([data-variant], [data-async-status="success"]) {
       --cp-surface: var(--cp-surface-raised);
 
       background: var(--cp-surface-raised);
@@ -14470,8 +14472,8 @@ button.cp-figure[aria-expanded="true"]::after {
 /* The words follow an icon whenever one shows: in every state when the
  * button has its own, else only while busy or done. */
 [data-cp-confirm="fixed"] > .cp-icon:not([data-part]) ~ .cp-roll,
-.cp-button[data-cp-confirm="fixed"][data-cp-state="busy"] > .cp-roll,
-.cp-button[data-cp-confirm="fixed"][data-cp-state="done"] > .cp-roll {
+.cp-button[data-cp-confirm="fixed"][data-async-status="busy"] > .cp-roll,
+.cp-button[data-cp-confirm="fixed"][data-async-status="success"] > .cp-roll {
   margin-inline-start: var(--cp-space-2);
 }
 
@@ -14500,41 +14502,47 @@ button.cp-figure[aria-expanded="true"]::after {
 /* (0,4,1) lifts this over the primary and quiet hover fills, (0,4,0) rules
  * that win a tie by scope proximity. Inside a split button the split paints
  * the fill, so it sets --cp-done-paint to transparent for its parts. */
-button.cp-button:is([data-cp-confirm], .cp-copy)[data-cp-state="done"]:not(:disabled) {
+button.cp-button:is([data-cp-confirm], .cp-copy)[data-async-status="success"]:not(:disabled) {
   background: var(--cp-done-paint, var(--cp-done-fill));
   color: oklch(100% 0 0deg);
   transition-duration: 160ms, 160ms, var(--cp-dur-press);
 }
 
-button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
+button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled) {
   background: var(--cp-done-paint, var(--cp-danger-9));
   color: var(--cp-danger-on);
 }
 
-/* Only a button's parts: a row, a form or a state also takes a
- * data-cp-state, and its own icons stay. Any button's busy and done parts
- * are hidden from the first paint, before the script marks it. */
+/* Any button's busy and done parts are hidden from the first paint, before
+ * the script marks it. A busy or done state hides only an icon its face
+ * follows, so a turn button's icon goes on turning while it is busy. The
+ * :has() stays in the subject: on .cp-button it would make every button a
+ * Blink invalidation anchor (has.node.test.ts). */
+/* stylelint-disable selector-max-attribute, selector-max-specificity -- the state, the face it swaps in and the icon it hides are each an attribute */
 :where(.cp-button[data-cp-confirm]) > .cp-icon[data-part],
 :where(.cp-button) > .cp-icon:is([data-part="busy"], [data-part="done"]),
-.cp-button[data-cp-state="busy"] > .cp-icon:not([data-part="busy"]),
-.cp-button[data-cp-state="done"] > .cp-icon:not([data-part="done"]) {
+.cp-button[data-async-status="busy"]
+  > .cp-icon:not([data-part="busy"]):has(~ .cp-icon[data-part="busy"]),
+.cp-button[data-async-status="success"]
+  > .cp-icon:not([data-part="done"]):has(~ .cp-icon[data-part="done"]) {
   display: none;
 }
+/* stylelint-enable selector-max-attribute, selector-max-specificity */
 
-.cp-button[data-cp-state="busy"] > .cp-icon[data-part="busy"] {
+.cp-button[data-async-status="busy"] > .cp-icon[data-part="busy"] {
   display: inline-block;
   animation: var(--cp-spin);
 }
 
-.cp-button[data-cp-state="done"] > .cp-icon[data-part="done"] {
+.cp-button[data-async-status="success"] > .cp-icon[data-part="done"] {
   display: inline-block;
   animation: cp-check-draw 320ms var(--cp-ease-out);
 }
 
-/* A busy or done button takes no second press, so it never starts an action
- * it cannot show. */
-.cp-button[data-cp-state="busy"],
-.cp-button[data-cp-state="done"] {
+/* A busy button ignores a press, and a done one is showing its outcome, so
+ * neither invites one. */
+.cp-button[data-async-status="busy"],
+.cp-button[data-async-status="success"] {
   cursor: default;
 }
 
@@ -14545,8 +14553,8 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cp-button[data-cp-state="busy"] > .cp-icon[data-part],
-  .cp-button[data-cp-state="done"] > .cp-icon[data-part] {
+  .cp-button[data-async-status="busy"] > .cp-icon[data-part],
+  .cp-button[data-async-status="success"] > .cp-icon[data-part] {
     animation: none;
   }
 }
@@ -14609,7 +14617,7 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
-.cp-split:has(> [data-cp-state="done"]) {
+.cp-split:has(> [data-async-status="success"]) {
   background: var(--cp-done-fill);
   transition:
     background-color 160ms var(--cp-ease-out),
@@ -14628,15 +14636,15 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
 
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
-    .cp-split > .cp-button:hover:not(:disabled, [aria-disabled="true"], [data-cp-state]) {
+    .cp-split > .cp-button:hover:not(:disabled, [aria-disabled="true"], [data-async-status]) {
       background-color: var(--cp-tone-10);
       background-image: none;
     }
   }
 }
 
-.cp-split > .cp-button[data-cp-pressed]:not([data-cp-state]),
-.cp-split > .cp-button:active:not(:disabled, [data-cp-state]) {
+.cp-split > .cp-button[data-cp-pressed]:not([data-async-status]),
+.cp-split > .cp-button:active:not(:disabled, [data-async-status]) {
   background-color: var(--cp-tone-10);
   background-image: none;
 }
@@ -14656,7 +14664,8 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
  * colour, and the split keeps one width. Once done it slides back and
  * squares its corners when its end reaches the seam. The covered caret
  * leaves the tab order, and its line and chevron fade so the parts read as
- * one button. */
+ * one button. A caret that holds focus, or runs work of its own, stays in
+ * view and uncovered. */
 .cp-split > .cp-button:first-child {
   z-index: 1;
   transition:
@@ -14668,8 +14677,9 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
     border-radius 0s var(--cp-dur-medium);
 }
 
-.cp-split > .cp-button[data-cp-state]:first-child,
-.cp-split > .cp-button:first-child:has(~ [data-cp-state]) {
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-specificity -- the working main action, unless its caret holds focus or works */
+.cp-split
+  > .cp-button[data-async-status]:first-child:not(:has(~ :is(:focus, [data-async-status]))) {
   margin-inline-end: calc(-1 * var(--cp-caret-w));
   padding-inline-end: calc(var(--cp-control-pad-x) + var(--cp-caret-w));
   border-start-end-radius: var(--cp-radius-control);
@@ -14683,8 +14693,8 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
     border-radius 0s;
 }
 
-.cp-split > [data-cp-state] ~ .cp-button:last-child,
-.cp-split > .cp-button[data-cp-state]:last-child {
+/* stylelint-disable-next-line selector-max-specificity -- the caret beside a working action, unless it holds focus or works */
+.cp-split > [data-async-status] ~ .cp-button:last-child:not(:focus, [data-async-status]) {
   visibility: hidden;
   border-inline-start-color: transparent;
   transition:
@@ -14698,8 +14708,8 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
   transition: opacity 120ms var(--cp-ease-out) 120ms;
 }
 
-.cp-split > [data-cp-state] ~ :last-child > .cp-icon,
-.cp-split > [data-cp-state]:last-child > .cp-icon {
+/* stylelint-disable-next-line selector-max-specificity -- the chevron of that caret */
+.cp-split > [data-async-status] ~ :last-child:not(:focus, [data-async-status]) > .cp-icon {
   opacity: 0;
   transition: opacity 90ms var(--cp-ease-out);
 }

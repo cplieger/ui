@@ -1,7 +1,7 @@
+import { ASYNC_TIMING } from "@cplieger/reactive/dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { BUSY_DELAY_MS } from "../../buttons/confirm/cycle.js";
 import { relative } from "../../core/format/format.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { createIcons } from "../../foundations/icons/icons.js";
@@ -1276,11 +1276,11 @@ describe("the starts", () => {
     ];
     q.click();
     expect(looks()).toEqual(["Quick check", null, null]);
-    vi.advanceTimersByTime(BUSY_DELAY_MS - 1);
+    vi.advanceTimersByTime(ASYNC_TIMING.busyDelay - 1);
     expect(looks()).toEqual(["Quick check", null, null]);
     box.finish();
     await vi.advanceTimersByTimeAsync(0);
-    await vi.advanceTimersByTimeAsync(BUSY_DELAY_MS);
+    await vi.advanceTimersByTimeAsync(ASYNC_TIMING.busyDelay);
     expect(looks()).toEqual(["Quick check", null, null]);
     expect(run).toHaveBeenCalledOnce();
   });
@@ -1307,9 +1307,9 @@ describe("the starts", () => {
     q.focus();
     q.click();
     expect(run).toHaveBeenCalledOnce();
-    vi.advanceTimersByTime(BUSY_DELAY_MS);
+    vi.advanceTimersByTime(ASYNC_TIMING.busyDelay);
     expect(q.textContent).toBe("Starting…");
-    expect(q.getAttribute("aria-disabled")).toBe("true");
+    expect([q.getAttribute("aria-busy"), q.hasAttribute("aria-disabled")]).toEqual(["true", false]);
     expect(document.activeElement).toBe(q);
     await expect
       .element(page.getByRole("button", { name: "Starting… Quick check" }))
@@ -1326,6 +1326,91 @@ describe("the starts", () => {
     expect(q.hasAttribute("aria-disabled")).toBe(false);
     expect(document.activeElement).toBe(q);
     expect(said()).toBe("");
+  });
+
+  it("leaves a turning start's busy state to the shared cycle, Starting… with it, never disabled", async () => {
+    const { panel, status } = mount();
+    const { box, run } = pending();
+    status.update(
+      model({
+        starts: [begin("f", { label: "Full check", icon: icon("refresh-cw"), turn: true, run })],
+      }),
+    );
+    const f = startButton(panel, "f");
+    const disabled: MutationRecord[] = [];
+    const watch = new MutationObserver((records) => disabled.push(...records));
+    watch.observe(f, { attributeFilter: ["aria-disabled"] });
+    const looks = () => [
+      f.getAttribute("data-async-status"),
+      f.getAttribute("aria-busy"),
+      f.textContent,
+    ];
+    f.click();
+    expect(looks()).toEqual(["pending", null, "Full check"]);
+    await vi.advanceTimersByTimeAsync(149);
+    expect(looks()).toEqual(["pending", null, "Full check"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(looks()).toEqual(["busy", "true", "Starting…"]);
+    status.update(
+      model({
+        starts: [begin("f", { label: "Full check", icon: icon("refresh-cw"), turn: true, run })],
+      }),
+    );
+    expect(looks()).toEqual(["busy", "true", "Starting…"]);
+    box.finish();
+    await vi.advanceTimersByTimeAsync(399);
+    expect(looks()).toEqual(["busy", "true", "Starting…"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(looks()).toEqual([null, null, "Full check"]);
+    disabled.push(...watch.takeRecords());
+    expect(disabled).toEqual([]);
+  });
+
+  it("rests a turning start that leaves while busy, so it comes back ready for a press", async () => {
+    const { panel, status } = mount();
+    const first = pending();
+    const m = model({
+      starts: [
+        begin("f", { label: "Full check", icon: icon("refresh-cw"), turn: true, run: first.run }),
+      ],
+    });
+    status.update(m);
+    startButton(panel, "f").click();
+    await vi.advanceTimersByTimeAsync(150);
+    const gone = startButton(panel, "f");
+    expect(gone.getAttribute("aria-busy")).toBe("true");
+    status.update(model({}));
+    expect([gone.hasAttribute("data-async-status"), gone.hasAttribute("aria-busy")]).toEqual([
+      false,
+      false,
+    ]);
+    status.update(m);
+    const back = startButton(panel, "f");
+    expect([back.hasAttribute("data-async-status"), back.textContent]).toEqual([
+      false,
+      "Full check",
+    ]);
+    back.click();
+    expect(first.run).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(150);
+    expect([back.getAttribute("aria-busy"), back.textContent]).toEqual(["true", "Starting…"]);
+  });
+
+  it("puts a turning start at rest at once when it is destroyed", async () => {
+    const { panel, status } = mount();
+    const { run } = pending();
+    status.update(model({ starts: [begin("f", { icon: icon("refresh-cw"), turn: true, run })] }));
+    const f = startButton(panel, "f");
+    f.click();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(f.getAttribute("aria-busy")).toBe("true");
+    status.destroy();
+    expect([f.hasAttribute("data-async-status"), f.hasAttribute("aria-busy")]).toEqual([
+      false,
+      false,
+    ]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([f.textContent, f.getAttribute("aria-label")]).toEqual(["f", "f"]);
   });
 
   it("says a start's settled words once from the panel when the app accepts it, again at the next", async () => {
@@ -1415,7 +1500,7 @@ describe("the starts", () => {
     startButton(panel, "f").click();
     expect(run).toHaveBeenCalledTimes(2);
     refusals[0]?.(new Error("No budget"));
-    await vi.advanceTimersByTimeAsync(BUSY_DELAY_MS);
+    await vi.advanceTimersByTimeAsync(ASYNC_TIMING.busyDelay);
     expect(said()).toBe("");
     expect(startButton(panel, "f").textContent).toBe("Starting…");
     expect(startButton(panel, "f").getAttribute("aria-busy")).toBe("true");
@@ -1478,7 +1563,7 @@ describe("the starts", () => {
     status.update(model({ starts: [begin("f", { run })] }));
     expect(startLine(panel, "f").hidden).toBe(true);
     startButton(panel, "f").click();
-    vi.advanceTimersByTime(BUSY_DELAY_MS);
+    vi.advanceTimersByTime(ASYNC_TIMING.busyDelay);
     status.update(model({ starts: [begin("f", { run, unavailable: later })] }));
     expect(startButton(panel, "f").textContent).toBe("Starting…");
     refuse(new Error("GitHub budget resets at 15:40"));
@@ -1527,7 +1612,7 @@ describe("the starts", () => {
     expect(zap.isConnected).toBe(false);
     expect(q.textContent).toBe("Quick check");
     q.click();
-    vi.advanceTimersByTime(BUSY_DELAY_MS);
+    vi.advanceTimersByTime(ASYNC_TIMING.busyDelay);
     expect(q.textContent).toBe("Starting…");
     expect(q.firstElementChild).toBe(glyph);
     box.finish();
@@ -1569,7 +1654,7 @@ describe("the starts", () => {
     q.click();
     expect(glyph(f).getAnimations()).toHaveLength(1);
     expect(glyph(q).getAnimations()).toHaveLength(0);
-    vi.advanceTimersByTime(BUSY_DELAY_MS);
+    vi.advanceTimersByTime(ASYNC_TIMING.busyDelay);
     expect(f.getAttribute("aria-busy")).toBe("true");
     expect(q.getAttribute("aria-busy")).toBe("true");
     status.update(
@@ -1579,7 +1664,10 @@ describe("the starts", () => {
         ],
       }),
     );
-    expect(f.getAttribute("aria-busy")).toBe("true");
+    expect([f.getAttribute("aria-busy"), f.getAttribute("data-async-status")]).toEqual([
+      "true",
+      "busy",
+    ]);
     const turning = glyph(f).getAnimations();
     expect(turning).toHaveLength(1);
     // Held half a turn in, so a slow machine neither reaches a second turn

@@ -4,6 +4,8 @@
 
 Markdown that a person did not write, such as an agent's answer or a message body, rendered as the design language's prose. Code blocks are coloured by [highlight](highlight.md) and carry Copy, and wide tables scroll in their own box. No text can produce HTML or script, a navigation to a scheme outside `http:`, `https:` and `mailto:`, or an image fetch the app did not ask for. The [text guide](../guide/text.md) says when to use it.
 
+The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
+
 ```html
 <div class="cp-prose" id="answer"></div>
 ```

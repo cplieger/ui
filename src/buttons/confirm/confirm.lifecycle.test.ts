@@ -39,8 +39,6 @@ lifecycle<Button>({
       busy: "Saving…",
       done: false,
       width: "fixed",
-      busyDelay: 5,
-      busyMin: 0,
       signal,
     });
   },

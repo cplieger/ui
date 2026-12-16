@@ -4,6 +4,8 @@
 
 A file field with its limits and its list. A file of a type the field does not accept, or over its size limit, is refused with a sentence on the field, and the files taken are listed by name and size. In a `.cp-drop`, the field also takes files dropped on it. Each file sent lists its upload's state, with Retry when it fails. The [forms guide](../guide/forms.md) says when to use it.
 
+The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
+
 ```html
 <div class="cp-field">
   <label class="cp-drop">

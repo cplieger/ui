@@ -87,7 +87,7 @@
   },
   "imports": {
     "@cplieger/httpwire": "npm:@cplieger/httpwire@^1.0.0-dev.23",
-    "@cplieger/reactive": "npm:@cplieger/reactive@^3.0.0-dev.6"
+    "@cplieger/reactive": "npm:@cplieger/reactive@^3.0.0-dev.11"
   },
   "publish": {
     "include": [
