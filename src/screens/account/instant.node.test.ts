@@ -7,9 +7,6 @@ import { describe, expect, it } from "vitest";
 const SRC = join(import.meta.dirname, "..", "..");
 const READERS = ["screens/account", "data/frame", "feedback/outcome"];
 
-// answer.ts reads Retry-After, an HTTP-date (RFC 9110 section 10.2.3), not a wire instant.
-const HTTP_DATE = "screens/account/answer.ts";
-
 /** Each `Date.parse(text)` and `new Date(text)` in `files` whose argument may be a string. */
 function textReads(files: string[]): string[] {
   const program = ts.createProgram(files, {
@@ -56,7 +53,7 @@ describe("the wire instants of the account screens, the frame reader and the out
     for (const dir of READERS) {
       for (const f of await readdir(join(SRC, dir))) {
         const path = join(SRC, dir, f);
-        if (f.endsWith(".ts") && !f.endsWith(".test.ts") && relative(SRC, path) !== HTTP_DATE) {
+        if (f.endsWith(".ts") && !f.endsWith(".test.ts")) {
           files.push(path);
         }
       }

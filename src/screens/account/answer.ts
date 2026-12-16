@@ -5,6 +5,8 @@
  * @module
  */
 
+import { parseRetryAfter } from "@cplieger/reactive/fetch";
+
 import type { Tone } from "../../foundations/icons/glyph.js";
 import { showError } from "../../forms/form/form.js";
 import type {
@@ -44,15 +46,11 @@ export function reasonOf(r: Refusal): string | undefined {
   return typeof reason === "string" && reason !== "" ? reason : undefined;
 }
 
-/** Whole seconds until the refused request may run again, from its
- *  `Retry-After` in seconds or as a date. */
+/** Whole seconds, rounded up, until the refused request may run again: the
+ *  server's stated `Retry-After`, uncapped, as `parseRetryAfter` reads it. */
 export function retryAfter(r: Refusal, now = Date.now()): number | undefined {
-  const value = r.headers?.get("Retry-After")?.trim() ?? "";
-  if (/^\d+$/.test(value)) {
-    return Number(value);
-  }
-  const at = value === "" ? Number.NaN : Date.parse(value);
-  return Number.isNaN(at) ? undefined : Math.max(0, Math.ceil((at - now) / 1000));
+  const ms = parseRetryAfter(r.headers?.get("Retry-After") ?? null, { now });
+  return ms === undefined ? undefined : Math.ceil(ms / 1000);
 }
 
 /** "0:42" for 42 seconds. */
