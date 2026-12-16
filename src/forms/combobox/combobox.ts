@@ -9,14 +9,18 @@
 
 import { announce } from "../../feedback/announce/announce.js";
 import { holdPopup } from "../../overlays/popup/popup.js";
-import { until } from "../../core/lifetime/lifetime.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
+import { instances, until } from "../../core/lifetime/lifetime.js";
 import { ensureId, setAttr } from "../../core/tree/tree.js";
 import { isElement, isNode } from "../../core/realm/realm.js";
+import { isImeKey } from "../../core/ime/ime.js";
+import { matchOrder, matches, rankBy } from "./match.js";
 
 export interface ComboboxOptions {
-  /** Hides each option whose words do not hold the field's trimmed text,
-   *  matched without case, before `onQuery` runs: its text, or the words
-   *  this function reads from it. Default: the host filters in `onQuery`. */
+  /** Hides each option whose words do not hold the field's text, matched
+   *  without case, and puts those that do in the forms guide's match order
+   *  inside their group, before `onQuery` runs: its text, or the words this
+   *  function reads from it. Default: the host filters in `onQuery`. */
   readonly filter?: boolean | ((option: HTMLElement) => string);
   /** Runs on each edit with the field's text, before the options are read:
    *  the host shows and hides the listbox's options for it. */
@@ -62,13 +66,16 @@ export interface ComboboxOptions {
    *  the popup closes when no option is left. */
   readonly empty?: HTMLElement;
   /** Removes the listeners and the field's combobox attributes, and closes
-   *  the popup. */
+   *  the popup, as a second call on the same field does. */
   readonly signal?: AbortSignal;
 }
 
+/** The handle of one call. Once a second call on the same field replaces
+ *  it, or its signal aborts, both do nothing. */
 export interface Combobox {
   /** Runs `onQuery` with the field's text and reads the options again, as
-   *  after the host changed them. */
+   *  after the host changed them. Until then, Enter takes nothing for an
+   *  active option the host removed or hid. */
   refresh(): void;
   /** Closes the popup, keeping the text. */
   close(): void;
@@ -76,20 +83,22 @@ export interface Combobox {
 
 const ACTIVE = "data-cp-active";
 
+const record = instances();
+
 /**
  * `input` is a text `<input>`. `listbox` is the `role="listbox"` that holds
  * its `role="option"` rows; it, or `popup` when given, becomes a manual
  * popover placed under `anchor`. An option that is hidden, or inside a
  * hidden part of the listbox, is out of the list; one `aria-disabled="true"`
  * shows but the keys and a press skip it. The option the keys reach has
- * `data-cp-active`.
+ * `data-cp-active`. A second call on the same field replaces the first.
  */
 export function enhanceCombobox(
   input: HTMLInputElement,
   listbox: HTMLElement,
   options: ComboboxOptions,
 ): Combobox {
-  const { filter, onQuery, onAccept, onText, onSettle, empty, signal } = options;
+  const { filter, onQuery, onAccept, onText, onSettle, empty } = options;
   const multiple = options.multiple === true;
   const settleMs = options.settle ?? 250;
   const anchor = options.anchor ?? input;
@@ -176,12 +185,16 @@ export function enhanceCombobox(
         : auto === true && (inline || input.value.trim() !== "");
     return on ? "first" : "keep";
   };
+  const filtering = filter !== undefined && filter !== false;
+  const order = matchOrder(listbox);
   const query = (): void => {
-    if (filter !== undefined && filter !== false) {
-      const q = input.value.trim().toLocaleLowerCase();
-      for (const o of all()) {
-        setAttr(o, "hidden", wordsOf(o).toLocaleLowerCase().includes(q) ? null : "");
+    if (filtering) {
+      const rank = rankBy(input.value);
+      const ranks = new Map(all().map((o) => [o, rank(wordsOf(o))]));
+      for (const [o, r] of ranks) {
+        setAttr(o, "hidden", matches(r) ? null : "");
       }
+      order.sort((o) => ranks.get(o) ?? Number.POSITIVE_INFINITY);
     }
     onQuery?.(input.value);
   };
@@ -195,7 +208,8 @@ export function enhanceCombobox(
     onAccept(option);
   };
 
-  if (signal?.aborted === true) {
+  const signal = record.replace(input, options.signal);
+  if (signal === null) {
     return { refresh: () => undefined, close: () => undefined };
   }
   const listen = until(signal);
@@ -219,7 +233,7 @@ export function enhanceCombobox(
   }
   input.setAttribute("role", "combobox");
   input.setAttribute("aria-autocomplete", "list");
-  input.setAttribute("aria-controls", listbox.id);
+  toggleId(input, "aria-controls", listbox.id, true);
   input.setAttribute("aria-expanded", String(inline));
 
   input.addEventListener(
@@ -249,7 +263,7 @@ export function enhanceCombobox(
   input.addEventListener(
     "keydown",
     (e) => {
-      if (e.isComposing) {
+      if (isImeKey(e)) {
         return;
       }
       const list = visible();
@@ -273,7 +287,13 @@ export function enhanceCombobox(
           mark(list.at(at <= 0 ? -1 : at - 1) ?? null);
         }
       } else if (e.key === "Enter") {
-        if (multiple) {
+        if (active !== null && !list.includes(active)) {
+          // The host replaced or hid the row the keys reached: the Enter was
+          // aimed at it, so it takes nothing, as a press on it would, rather
+          // than reaching onText or the form.
+          e.preventDefault();
+          mark(null);
+        } else if (multiple) {
           // A filter that matched nothing would apply a choice nobody
           // looked at.
           e.preventDefault();
@@ -334,21 +354,17 @@ export function enhanceCombobox(
     },
     listen,
   );
-  signal?.addEventListener(
+  signal.addEventListener(
     "abort",
     () => {
       clearTimeout(timer);
       close();
+      order.restore();
       if (!ownTab) {
         listbox.removeAttribute("tabindex");
       }
-      for (const a of [
-        "role",
-        "aria-autocomplete",
-        "aria-controls",
-        "aria-expanded",
-        "aria-activedescendant",
-      ]) {
+      toggleId(input, "aria-controls", listbox.id, false);
+      for (const a of ["role", "aria-autocomplete", "aria-expanded", "aria-activedescendant"]) {
         input.removeAttribute(a);
       }
     },
@@ -357,9 +373,15 @@ export function enhanceCombobox(
 
   return {
     refresh() {
-      query();
-      update(best());
+      if (!signal.aborted) {
+        query();
+        update(best());
+      }
     },
-    close,
+    close() {
+      if (!signal.aborted) {
+        close();
+      }
+    },
   };
 }

@@ -9,17 +9,12 @@ import { gzipSync } from "node:zlib";
 import { build, type Metafile } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { ceiling, MEASURED } from "./system/test-helpers/budgets.js";
+
 const ROOT = resolve(import.meta.dirname, "..");
 const DOCS = join(ROOT, "docs");
 const TSC = join(ROOT, "node_modules", ".bin", "tsc");
 const run = promisify(execFile);
-
-// The JavaScript a live /menu import adds, minified and gzipped, measured at
-// 2,420 bytes when the budget was set, plus 10 %, then 757 for a row's
-// hidden primary, which the menu copies in first, and the opener `onSelect`
-// and `onOpen` get. A change that passes it raises it in the same pull
-// request, with its reason.
-const MENU_BUDGET = 3_419;
 
 // Modules a /menu import must never pull in: each is a screen's worth of code.
 const HEAVY = ["@cplieger/ui/src/data/chart/", "@cplieger/ui/src/screens/account/"];
@@ -309,8 +304,10 @@ describe("the published package", () => {
       const out = await bundle("live-menu.ts", LIVE_MENU, true);
       const entry = Object.keys(out.metafile.inputs).find((p) => p.endsWith("live-menu.ts")) ?? "";
       expect(chainTo(out.metafile, entry, HEAVY)?.join(" -> ") ?? null).toBeNull();
-      const code = out.outputFiles.map((f) => f.text).join("");
-      expect(gzipSync(code).length).toBeLessThanOrEqual(MENU_BUDGET);
+      const bytes = gzipSync(out.outputFiles.map((f) => f.text).join("")).length;
+      expect(bytes, `measured at ${String(bytes)} bytes`).toBeLessThanOrEqual(
+        ceiling(MEASURED.menu),
+      );
     },
     CHECK_MS,
   );

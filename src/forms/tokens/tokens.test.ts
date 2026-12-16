@@ -5,6 +5,8 @@ import { attributeWrites } from "../../core/test-helpers/writes.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { createTokenLimit, enhanceTokens, type TokensOptions } from "./tokens.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { imeKey } from "../../core/ime/test-helpers/sequence.js";
+import { reported } from "../../feedback/test-helpers/reported.js";
 
 let life = new AbortController();
 
@@ -98,6 +100,15 @@ describe("enhanceTokens", () => {
     expect(submits).toBe(0);
     const [first] = chipButtons(f.box);
     expect([first?.getAttribute("aria-label"), first?.tabIndex]).toEqual(["Remove 1080p", -1]);
+  });
+
+  it("leaves an input method's Enter to it, in WebKit's order too", async () => {
+    const f = field();
+    const { t, seen } = make(f);
+    f.input.focus();
+    await userEvent.keyboard("1080p");
+    expect(imeKey(f.input, "Enter").defaultPrevented).toBe(false);
+    expect([t.values, f.input.value, seen]).toEqual([[], "1080p", []]);
   });
 
   it("shakes a value already there instead of adding it twice", async () => {
@@ -330,6 +341,81 @@ describe("enhanceTokens", () => {
     expect(shown()).toEqual([]);
   });
 
+  it("takes only its note out of the field's description once its signal aborts", () => {
+    const own = new AbortController();
+    const f = field([]);
+    f.input.setAttribute("aria-describedby", "tags-hint");
+    enhanceTokens(f.box, { max: 3, signal: own.signal });
+    const note = f.box.nextElementSibling as HTMLElement;
+    expect(f.input.getAttribute("aria-describedby")).toBe(`tags-hint ${note.id}`);
+    own.abort();
+    expect(f.input.getAttribute("aria-describedby")).toBe("tags-hint");
+  });
+
+  it("writes nothing under a signal that has already aborted", () => {
+    const f = field(["winter"]);
+    const before = document.body.innerHTML;
+    const t = enhanceTokens(f.box, { max: 3, name: "tag", signal: AbortSignal.abort() });
+    expect(document.body.innerHTML).toBe(before);
+    expect(t.add("spring")).toBe(false);
+  });
+
+  it("ends the first call on a second one on the same field", async () => {
+    const f = field(["winter"]);
+    const first: (readonly string[])[] = [];
+    const second: (readonly string[])[] = [];
+    enhanceTokens(f.box, { max: 3, onChange: (v) => first.push(v), signal: life.signal });
+    enhanceTokens(f.box, { max: 3, onChange: (v) => second.push(v), signal: life.signal });
+    const notes = document.querySelectorAll(".cp-help");
+    expect([notes.length, f.input.getAttribute("aria-describedby")]).toEqual([1, notes[0]?.id]);
+    f.input.focus();
+    await userEvent.keyboard("spring{Enter}");
+    expect([first, second]).toEqual([[], [["winter", "spring"]]]);
+    await userEvent.keyboard("{Backspace}{Backspace}");
+    expect([first.length, second.at(-1)]).toEqual([0, ["winter"]]);
+  });
+
+  it("gives the input back its served state once its signal aborts at the limit", () => {
+    const own = new AbortController();
+    const f = field(["winter"]);
+    enhanceTokens(f.box, { max: 1, signal: own.signal });
+    expect([f.input.readOnly, f.input.getAttribute("aria-disabled"), f.input.placeholder]).toEqual([
+      true,
+      "true",
+      "",
+    ]);
+    own.abort();
+    expect([f.input.readOnly, f.input.hasAttribute("aria-disabled"), f.input.placeholder]).toEqual([
+      false,
+      false,
+      "Add a tag",
+    ]);
+  });
+
+  it("rewrites every field on a shared limit when one field's words throw", () => {
+    const errors = reported();
+    const limit = createTokenLimit(3);
+    const fault = new Error("no words");
+    const a = field(["a"]);
+    const b = field(["b"]);
+    const c = field([]);
+    const ta = make(a, { limit });
+    make(b, {
+      limit,
+      words: {
+        limited: () => {
+          throw fault;
+        },
+      },
+    });
+    make(c, { limit });
+    expect(ta.t.add("x")).toBe(true);
+    const limited = "3 chosen, the most allowed. You can still add one chosen in another field.";
+    expect([ta.seen.at(-1), b.box.nextElementSibling?.textContent]).toEqual([["a", "x"], limited]);
+    expect(c.box.nextElementSibling?.textContent).toBe(limited);
+    expect(errors).toEqual([fault]);
+  });
+
   it("lets go of a shared limit once its signal aborts", () => {
     const limit = createTokenLimit(2);
     const own = new AbortController();
@@ -398,6 +484,29 @@ describe("enhanceTokens", () => {
     expect((f.suggestions as HTMLElement).matches(":popover-open")).toBe(true);
   });
 
+  it("shows the suggestions that start with the part typed first, with the offer to add last", async () => {
+    const f = field(["winter"], ["handbag", "old bag", "bag of holding", "winter bag"]);
+    const { t } = make(f, { allowNew: true });
+    f.input.focus();
+    const shown = () =>
+      [...(f.suggestions as HTMLElement).querySelectorAll<HTMLElement>("li:not([hidden])")].map(
+        (l) => l.firstChild?.textContent,
+      );
+    await userEvent.keyboard("x, bag");
+    expect(shown()).toEqual(["bag of holding", "old bag", "winter bag", "handbag", "Add “bag”"]);
+    await userEvent.keyboard("{Enter}");
+    expect(t.values).toEqual(["winter", "x", "bag of holding"]);
+    expect(shown()).toEqual(["handbag", "old bag", "winter bag"]);
+    await userEvent.keyboard("bag");
+    expect(shown()[0]).toBe("old bag");
+    life.abort();
+    expect(
+      [...(f.suggestions as HTMLElement).querySelectorAll("li")].map(
+        (l) => l.firstChild?.textContent,
+      ),
+    ).toEqual(["handbag", "old bag", "bag of holding", "winter bag"]);
+  });
+
   it("with suggestions, matches and adds only the part after the last comma, keeping a refused part", async () => {
     const f = field(["winter"], ["autumn", "spring"]);
     const { t } = make(f, { allowNew: true });
@@ -464,7 +573,12 @@ describe("enhanceTokens", () => {
 
   it("needs a text input, and removes its note and its listeners once its signal aborts", async () => {
     const empty = document.createElement("div");
-    expect(() => enhanceTokens(empty)).toThrow(TypeError);
+    expect(() => enhanceTokens(empty)).toThrow(
+      expect.objectContaining({
+        name: "TypeError",
+        message: "enhanceTokens: the field has no <input>",
+      }) as Error,
+    );
     const f = field();
     const { t } = make(f, { max: 3 });
     expect(document.querySelectorAll(".cp-help")).toHaveLength(1);

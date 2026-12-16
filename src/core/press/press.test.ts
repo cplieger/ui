@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cdp, server, userEvent } from "vitest/browser";
 
 import { installPress } from "./press.js";
+import { imeKey } from "../ime/test-helpers/sequence.js";
 
 type Kind = "mouse" | "touch" | "pen";
 
@@ -403,6 +404,14 @@ describe("installPress with keys", () => {
     expect(pressed(b)).toBe(false);
   });
 
+  it.each(["Enter", " "])("ignores an input method's %j in WebKit's order too", (k) => {
+    install();
+    const b = mount<HTMLButtonElement>("<button>Go</button>", "button");
+    b.focus();
+    imeKey(b, k);
+    expect(pressed(b)).toBe(false);
+  });
+
   it("drops a Space press when focus leaves", () => {
     install();
     const b = mount<HTMLButtonElement>("<button>A</button><button>B</button>", "button");
@@ -411,6 +420,203 @@ describe("installPress with keys", () => {
     expect(pressed(b)).toBe(true);
     (b.nextElementSibling as HTMLButtonElement).focus();
     expect(pressed(b)).toBe(false);
+  });
+});
+
+describe("installPress on a control that cannot act now", () => {
+  /** Every click and Enter or Space keydown a handler on `el`, on its
+   *  parent or on the document heard. */
+  function listen(el: Element): string[] {
+    const heard: string[] = [];
+    for (const [at, name] of [
+      [el, "control"],
+      [el.parentElement as Element, "parent"],
+      [document, "document"],
+    ] as const) {
+      at.addEventListener("click", () => heard.push(`click on ${name}`));
+      at.addEventListener("auxclick", () => heard.push(`middle click on ${name}`));
+      at.addEventListener("keydown", (e) => {
+        if (e instanceof KeyboardEvent && (e.key === "Enter" || e.key === " ")) {
+          heard.push(`key on ${name}`);
+        }
+      });
+    }
+    return heard;
+  }
+
+  it.each([
+    ['<button type="button" aria-disabled="true">Hand on</button>', "button"],
+    ['<div role="button" tabindex="0" aria-disabled="true">Hand on</div>', "div"],
+    ['<a href="#gone" aria-disabled="true">Open</a>', "a"],
+    ['<input type="submit" aria-disabled="true" value="Save">', "input"],
+    ['<span role="menuitem" tabindex="0" aria-disabled="true">Archive</span>', "span"],
+  ])(
+    "keeps a click and a middle click on %s from every handler below the document's capture",
+    (markup, sel) => {
+      install();
+      const el = mount<HTMLElement>(markup, sel);
+      const heard = listen(el);
+      const clicks = ["click", "auxclick"].map(
+        (type) => new MouseEvent(type, { bubbles: true, cancelable: true, composed: true }),
+      );
+      for (const click of clicks) {
+        el.dispatchEvent(click);
+      }
+      expect(heard).toEqual([]);
+      expect(clicks.map((c) => c.defaultPrevented)).toEqual([true, true]);
+      expect(location.hash).not.toBe("#gone");
+    },
+  );
+
+  it("keeps a checkbox's, a radio's and a summary's own action from a click", () => {
+    install();
+    const box = mount<HTMLInputElement>(
+      '<label><input type="checkbox" aria-disabled="true"> Notify</label>',
+      "input",
+    );
+    const radio = mount<HTMLInputElement>(
+      '<input type="radio" name="pick" aria-disabled="true">',
+      "input",
+    );
+    const details = mount<HTMLDetailsElement>(
+      '<details><summary aria-disabled="true">More</summary><p>Hidden</p></details>',
+      "details",
+    );
+    box.click();
+    (box.parentElement as HTMLLabelElement).click();
+    radio.click();
+    (details.querySelector("summary") as HTMLElement).click();
+    expect([box.checked, radio.checked, details.open]).toEqual([false, false, false]);
+  });
+
+  it.each(["{Enter}", " "])(
+    "keeps %j on the focused control from its action and handlers",
+    async (k) => {
+      install();
+      const b = mount<HTMLButtonElement>(
+        '<button type="button" aria-disabled="true">Hand on</button>',
+        "button",
+      );
+      const div = mount<HTMLElement>(
+        '<div role="button" tabindex="0" aria-disabled="true">Hand on</div>',
+        "div",
+      );
+      const heard = [...[b, div].map(listen)];
+      b.focus();
+      await userEvent.keyboard(k);
+      div.focus();
+      await userEvent.keyboard(k);
+      expect(heard).toEqual([[], []]);
+    },
+  );
+
+  it("submits no form from Enter in its field while its submit button cannot act now", async () => {
+    install();
+    const form = mount<HTMLFormElement>(
+      '<form><input name="q"><button aria-disabled="true">Save</button></form>',
+      "form",
+    );
+    let sent = 0;
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sent++;
+    });
+    (form.querySelector("input") as HTMLInputElement).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(sent).toBe(0);
+    (form.querySelector("button") as HTMLButtonElement).removeAttribute("aria-disabled");
+    await userEvent.keyboard("{Enter}");
+    expect(sent).toBe(1);
+  });
+
+  it("lets a listener on the document in its capture phase hear the click, as the tooltips do", () => {
+    install();
+    const b = mount<HTMLButtonElement>(
+      '<button type="button" aria-disabled="true">Hand on</button>',
+      "button",
+    );
+    const heard: EventTarget[] = [];
+    const hear = (e: Event): void => {
+      heard.push(e.composedPath()[0] as EventTarget);
+    };
+    document.addEventListener("click", hear, { capture: true });
+    b.click();
+    document.removeEventListener("click", hear, { capture: true });
+    expect(heard).toEqual([b]);
+  });
+
+  it("lets a capture listener on the window hear the click, and not a bubble one", () => {
+    install();
+    const b = mount<HTMLButtonElement>(
+      '<button type="button" aria-disabled="true">Hand on</button>',
+      "button",
+    );
+    const heard: string[] = [];
+    const capture = (): void => {
+      heard.push("capture");
+    };
+    const bubble = (): void => {
+      heard.push("bubble");
+    };
+    window.addEventListener("click", capture, { capture: true });
+    window.addEventListener("click", bubble);
+    b.click();
+    window.removeEventListener("click", capture, { capture: true });
+    window.removeEventListener("click", bubble);
+    expect(heard).toEqual(["capture"]);
+  });
+
+  it("lets the click and the keys through once the control can act, read at the event", async () => {
+    install();
+    const b = mount<HTMLButtonElement>(
+      '<button type="button" aria-disabled="true">Hand on</button>',
+      "button",
+    );
+    const heard = listen(b);
+    b.setAttribute("aria-disabled", "false");
+    b.click();
+    expect(heard).toEqual(["click on control", "click on parent", "click on document"]);
+    heard.length = 0;
+    b.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(heard).toEqual([
+      "key on control",
+      "key on parent",
+      "key on document",
+      "click on control",
+      "click on parent",
+      "click on document",
+    ]);
+  });
+
+  it("guards the nearest control only, and nothing a field takes", () => {
+    install();
+    const row = mount<HTMLElement>(
+      '<div role="option" aria-disabled="true"><button type="button">Info</button></div>',
+      "div",
+    );
+    const field = mount<HTMLInputElement>('<input aria-disabled="true">', "input");
+    const inner = row.querySelector("button") as HTMLButtonElement;
+    const heard: Element[] = [];
+    for (const el of [inner, field]) {
+      el.addEventListener("click", () => heard.push(el));
+    }
+    inner.click();
+    field.click();
+    expect(heard).toEqual([inner, field]);
+  });
+
+  it("guards no more once its signal aborts", () => {
+    const ac = install();
+    const b = mount<HTMLButtonElement>(
+      '<button type="button" aria-disabled="true">Hand on</button>',
+      "button",
+    );
+    const heard = listen(b);
+    b.click();
+    ac.abort();
+    b.click();
+    expect(heard).toEqual(["click on control", "click on parent", "click on document"]);
   });
 });
 

@@ -8,12 +8,16 @@
  */
 
 import { announce } from "../../feedback/announce/announce.js";
-import { until } from "../../core/lifetime/lifetime.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
+import { instances, until } from "../../core/lifetime/lifetime.js";
 import { enhanceCombobox } from "../combobox/combobox.js";
+import { matchOrder, matches, rankBy } from "../combobox/match.js";
 import { registerPiece, touched } from "../form/pieces.js";
 import { chipsOf, dressRemove, removeChip, removesChip } from "./chip.js";
 import { ensureId, setAttr, setProp } from "../../core/tree/tree.js";
 import { isElement, isHTML, isInputEvent, isText } from "../../core/realm/realm.js";
+import { isImeKey } from "../../core/ime/ime.js";
+import { safely } from "../../core/safely/safely.js";
 
 /** The words the field writes and says, each given the value or number. */
 export interface TokensWords {
@@ -103,7 +107,9 @@ export interface TokensOptions {
   readonly words?: TokensWords;
   /** Runs after each add and removal, with the values in order. */
   readonly onChange?: (values: readonly string[]) => void;
-  /** Removes the listeners, and a note this call made. */
+  /** Removes the listeners and a note this call made, and gives the
+   *  input back the read-only state, `aria-disabled` and placeholder it
+   *  was served with. */
   readonly signal?: AbortSignal;
 }
 
@@ -118,9 +124,13 @@ export interface Tokens {
 }
 
 const AGAIN = "data-cp-again";
+const record = instances();
 const NEW = "data-cp-new";
 const commas = (text: string): number => text.split(",").length - 1;
 const LINES = /\r\n?|\n/g;
+const fullWords = (n: number): string => `${String(n)} chosen, the most allowed.`;
+const limitedWords = (n: number): string =>
+  `${String(n)} chosen, the most allowed. You can still add one chosen in another field.`;
 
 /** An option's value: its `data-value`, else its text before any element. */
 function valueOf(option: HTMLElement): string {
@@ -135,10 +145,11 @@ function valueOf(option: HTMLElement): string {
 /**
  * `box` holds its chips, each a `.cp-token` with `data-value`, its words and
  * a remove `<button>`, then the text `<input>`. Chips in the markup are
- * taken as they are.
+ * taken as they are. Throws a TypeError, before any write, without the
+ * input. A second call on the same box replaces the first.
  */
 export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): Tokens {
-  const { max = Infinity, name, suggestions, signal } = options;
+  const { max = Infinity, name, suggestions } = options;
   const shared = options.limit;
   const allowNew = options.allowNew ?? suggestions === undefined;
   const words = {
@@ -147,15 +158,16 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     removed: options.words?.removed ?? ((v: string) => `${v} removed`),
     already: options.words?.already ?? ((v: string) => `${v} is already chosen`),
     addNew: options.words?.addNew ?? ((t: string) => `Add “${t}”`),
-    full: options.words?.full ?? ((n: number) => `${String(n)} chosen, the most allowed.`),
-    limited:
-      options.words?.limited ??
-      ((n: number) =>
-        `${String(n)} chosen, the most allowed. You can still add one chosen in another field.`),
+    full: options.words?.full ?? fullWords,
+    limited: options.words?.limited ?? limitedWords,
   };
   const input = box.querySelector<HTMLInputElement>(":scope > input");
   if (input === null) {
-    throw new TypeError("enhanceTokens needs an <input> inside the field");
+    throw new TypeError("enhanceTokens: the field has no <input>");
+  }
+  const signal = record.replace(box, options.signal);
+  if (signal === null) {
+    return { values: [], add: () => false, remove: () => undefined };
   }
   const chips = (): HTMLElement[] => chipsOf(box);
   const values = (): string[] => chips().map((c) => c.dataset["value"] ?? "");
@@ -226,12 +238,10 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   }
   if (note !== undefined) {
     ensureId(note, "tokens-note");
-    const ids = (input.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
-    if (!ids.includes(note.id)) {
-      input.setAttribute("aria-describedby", [...ids, note.id].join(" "));
-    }
+    toggleId(input, "aria-describedby", note.id, true);
   }
   const placeholder = input.placeholder;
+  const served = { readOnly: input.readOnly, disabled: input.getAttribute("aria-disabled") };
   let wasFull = false;
   let wasLimited = false;
   /** Writes the limit's state. `quiet` says nothing, for the opening state
@@ -244,7 +254,19 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     setAttr(input, "aria-disabled", String(f));
     setProp(input, "placeholder", f ? "" : placeholder);
     const most = ownFull || shared === undefined ? max : shared.max;
-    const said = f ? words.full(most) : limited ? words.limited(most) : "";
+    // Another field's change runs this for every field on the limit, so one
+    // field's words that throw must not stop the others.
+    const said = f
+      ? safely(
+          () => words.full(most),
+          () => fullWords(most),
+        )
+      : limited
+        ? safely(
+            () => words.limited(most),
+            () => limitedWords(most),
+          )
+        : "";
     if (note !== undefined) {
       note.textContent = said;
       setAttr(note, "hidden", said === "" ? "" : null);
@@ -355,9 +377,6 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   const buttonOf = (chip: HTMLElement | undefined): HTMLElement | undefined =>
     chip?.querySelector("button") ?? undefined;
 
-  if (signal?.aborted === true) {
-    return { values: [], add: () => false, remove: () => undefined };
-  }
   const listen = until(signal);
   let combo: { refresh(): void } | undefined;
   const self: Member = {
@@ -463,7 +482,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   input.addEventListener(
     "keydown",
     (e) => {
-      if (e.isComposing) {
+      if (isImeKey(e)) {
         return;
       }
       const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
@@ -558,6 +577,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       const i = allowNew ? text.lastIndexOf(",") : -1;
       return [text.slice(0, i + 1), text.slice(i + 1).trim()];
     };
+    const order = matchOrder(suggestions);
     combo = enhanceCombobox(input, suggestions, {
       anchor: box,
       openOnFocus: true,
@@ -568,20 +588,20 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
         const text = cut(whole)[1];
         const q = text.toLowerCase();
         const taken = new Set(values().map((v) => v.toLowerCase()));
+        const rank = rankBy(text);
+        // The offer to add takes no rank, so it sorts after every match.
+        const ranks = new Map<HTMLElement, number>();
         let exact = false;
         for (const o of suggestions.querySelectorAll<HTMLElement>(
           `[role="option"]:not([${NEW}])`,
         )) {
           const v = valueOf(o).toLowerCase();
+          const r = rank(o.textContent);
           exact ||= v === q;
-          setAttr(
-            o,
-            "hidden",
-            taken.has(v) || !room(v) || (q !== "" && !o.textContent.toLowerCase().includes(q))
-              ? ""
-              : null,
-          );
+          ranks.set(o, r);
+          setAttr(o, "hidden", taken.has(v) || !room(v) || !matches(r) ? "" : null);
         }
+        order.sort((o) => ranks.get(o) ?? Number.POSITIVE_INFINITY);
         if (fresh !== null) {
           setAttr(fresh, "hidden", q === "" || exact || taken.has(q) || !room(q) ? "" : null);
           fresh.dataset["value"] = text;
@@ -605,20 +625,31 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
           combo?.refresh();
         }
       },
-      ...(signal === undefined ? {} : { signal }),
+      signal,
     });
-    signal?.addEventListener(
+    signal.addEventListener(
       "abort",
       () => {
+        order.restore();
         fresh?.remove();
       },
       { once: true },
     );
   }
-  signal?.addEventListener(
+  signal.addEventListener(
     "abort",
     () => {
       disabling.disconnect();
+      input.readOnly = served.readOnly;
+      input.placeholder = placeholder;
+      if (served.disabled === null) {
+        input.removeAttribute("aria-disabled");
+      } else {
+        input.setAttribute("aria-disabled", served.disabled);
+      }
+      if (note !== undefined) {
+        toggleId(input, "aria-describedby", note.id, false);
+      }
       if (made) {
         note?.remove();
       }

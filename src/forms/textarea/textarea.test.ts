@@ -3,6 +3,8 @@ import { userEvent } from "vitest/browser";
 
 import { enhanceTextarea, utf8Length } from "./textarea.js";
 import { frame } from "../../core/test-helpers/frame.js";
+import { reported } from "../../feedback/test-helpers/reported.js";
+import { imeKey } from "../../core/ime/test-helpers/sequence.js";
 
 let life = new AbortController();
 
@@ -33,6 +35,16 @@ describe("enhanceTextarea", () => {
     expect(a.getAttribute("aria-describedby")).toBe(count.id);
   });
 
+  it("keeps the page's description beside the count, and takes only the count out once its signal aborts", () => {
+    const { a, count } = area("Dual audio");
+    a.setAttribute("aria-describedby", "note-hint");
+    const own = new AbortController();
+    enhanceTextarea(a, { max: 20, count, signal: own.signal });
+    expect(a.getAttribute("aria-describedby")).toBe(`note-hint ${count.id}`);
+    own.abort();
+    expect(a.getAttribute("aria-describedby")).toBe("note-hint");
+  });
+
   it("marks the area invalid and the count over once past the limit, and clears both under it", async () => {
     const { a, count } = area("12345");
     enhanceTextarea(a, { max: 6, count, signal: life.signal });
@@ -58,6 +70,47 @@ describe("enhanceTextarea", () => {
     expect(count.textContent).toBe("3");
     expect(count.id).not.toBe(second.count.id);
     expect(second.a.getAttribute("aria-describedby")).toBe(second.count.id);
+  });
+
+  it("ends the first call on a second one, which sends its form once and clears the first's mark", async () => {
+    const form = document.createElement("form");
+    const { a, count } = area("12345");
+    form.append(a, count, document.createElement("button"));
+    document.body.append(form);
+    let sent = 0;
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sent++;
+    });
+    enhanceTextarea(a, { max: 6, count, submitOnModEnter: true, signal: life.signal });
+    a.focus();
+    await userEvent.keyboard("{End}67");
+    expect(a.getAttribute("aria-invalid")).toBe("true");
+    enhanceTextarea(a, { max: 6, count, submitOnModEnter: true, signal: life.signal });
+    expect(a.getAttribute("aria-describedby")).toBe(count.id);
+    await userEvent.keyboard("{Backspace}");
+    expect([a.hasAttribute("aria-invalid"), count.textContent]).toEqual([false, "6 / 6"]);
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    expect(sent).toBe(1);
+  });
+
+  it("takes its limit's marks and its height back once its signal aborts", async () => {
+    const { a, count } = area("12345");
+    a.style.blockSize = "5rem";
+    const own = new AbortController();
+    enhanceTextarea(a, { max: 4, count, signal: own.signal });
+    a.focus();
+    await userEvent.keyboard("{End}{Enter}6{Enter}7{Enter}8");
+    expect([a.getAttribute("aria-invalid"), count.hasAttribute("data-cp-over")]).toEqual([
+      "true",
+      true,
+    ]);
+    own.abort();
+    expect([
+      a.hasAttribute("aria-invalid"),
+      count.hasAttribute("data-cp-over"),
+      a.style.blockSize,
+    ]).toEqual([false, false, "5rem"]);
   });
 
   it("leaves an error a form check set while the text is within the limit", async () => {
@@ -120,6 +173,28 @@ describe("enhanceTextarea", () => {
     expect(count.textContent).toBe("7 left");
   });
 
+  it("takes the defaults in place of a words or measure that throws, and reports it", async () => {
+    const errors = reported();
+    const { a, count } = area("12345");
+    const fault = new Error("no words");
+    enhanceTextarea(a, {
+      max: 6,
+      count,
+      measure: () => {
+        throw fault;
+      },
+      words: () => {
+        throw fault;
+      },
+      signal: life.signal,
+    });
+    a.focus();
+    await userEvent.keyboard("{End}67");
+    expect([count.textContent, a.getAttribute("aria-invalid")]).toEqual(["7 / 6", "true"]);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.every((e) => e === fault)).toBe(true);
+  });
+
   it("counts what measure counts, such as the UTF-8 bytes a body limit sees", async () => {
     expect([utf8Length("a"), utf8Length("é"), utf8Length("€"), utf8Length("😀")]).toEqual([
       1, 2, 3, 4,
@@ -157,6 +232,20 @@ describe("enhanceTextarea", () => {
     send.disabled = true;
     await userEvent.keyboard("{Control>}{Enter}{/Control}");
     expect(submitters).toHaveLength(2);
+  });
+
+  it("leaves an input method's Ctrl Enter to it, in WebKit's order too", () => {
+    const form = document.createElement("form");
+    const { a } = area("Hello");
+    form.append(a, document.createElement("button"));
+    document.body.append(form);
+    let sent = 0;
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sent++;
+    });
+    enhanceTextarea(a, { submitOnModEnter: true, signal: life.signal });
+    expect([imeKey(a, "Enter", { ctrlKey: true }).defaultPrevented, sent]).toEqual([false, 0]);
   });
 
   it("leaves Ctrl Enter alone without submitOnModEnter", async () => {

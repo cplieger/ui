@@ -12,6 +12,7 @@ import { announce } from "../../feedback/announce/announce.js";
 import { reducedMotion, until } from "../../core/lifetime/lifetime.js";
 import { roll } from "../../core/roll/roll.js";
 import { isElement, isTag } from "../../core/realm/realm.js";
+import { listIds } from "../../core/aria-list/aria-list.js";
 
 export interface StepperOptions {
   /** How a text field shows its value. Default: a sign before it at the
@@ -186,7 +187,7 @@ export function enhanceStepper(stepper: HTMLElement, options: StepperOptions = {
     (e) => {
       const t = isElement(e.target) ? e.target : null;
       const b = t?.closest<HTMLButtonElement>("button[data-reset]");
-      const ids = b?.getAttribute("aria-controls")?.split(/\s+/) ?? [];
+      const ids = b == null ? [] : listIds(b, "aria-controls");
       if (
         b === null ||
         b === undefined ||
