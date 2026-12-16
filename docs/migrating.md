@@ -4,6 +4,28 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## `@cplieger/ui/notifications` asks the permission from the press, and `ask-on-press` keeps the deferred ask to two apps
+
+- **Before and now.** ui asked for no permission, and each app that showed browser notifications wrote its own ask. Now `askNotifications(press)` from the new [`@cplieger/ui/notifications`](feedback/notifications.md) takes the press's `click` event. It asks only while that trusted click is being dispatched with the person's activation live. It never asks after a refusal. `askOnNextClick()` from the new [`@cplieger/ui/notifications-next-click`](feedback/notifications-next-click.md) asks once per device, on the next activated click after a browser-surface toast showed nowhere for want of the grant.
+- **Why.** Each app's copy carried its own checks for an insecure page, a missing API and a past refusal. Two copies of the ask drifted, and only one checked the press's user activation. The rule that the permission is asked only from a press rested on review. An ask that takes its press never prompts when a timer calls it, and answers with the permission as it stands. The deferred ask lives in a subpath the new `ask-on-press` ESLint rule refuses.
+- **Search for.** `Notification.requestPermission`, `requestPermission(`, `notify-ask`, `arm()`, `gesture()`, `installNotifyAskGesture`, `spendNotifyAsk` and `refusalHint`, in TypeScript, JavaScript and tests.
+- **Write instead.** Call `askNotifications(event)` with the `click` event of the switch that turns this device's browser notifications on. Call it first in that handler, before any `await`. Both asks resolve with `"granted"`, `"denied"`, `"default"`, `"unsupported"` or `"insecure"`, and the app shows its own words for each answer. marotte and web-terminal-ui call `askOnNextClick()` from `@cplieger/ui/notifications-next-click` in place of their arm and gesture code, and delete that code and its tests. marotte's own prompt in its notification switch becomes `askNotifications(event)` with that switch's click event.
+- **Left alone.** An app's own ask keeps working. An app that runs `ui.configs.recommended` now gets an error from the new ESLint rule [`@cplieger/ui/ask-on-press`](eslint/eslint.md) on each reference to `@cplieger/ui/notifications-next-click` that the rule lists. marotte and web-terminal-ui load no ui preset today. If they adopt one, they turn the rule off in their ESLint config, with a comment naming their exemption.
+- **Apps affected.** None.
+- **Check.** On the feedback page's Allow notifications card, turning Browser notifications on over HTTP turns it back off and says the page needs HTTPS.
+- **Page templates.** None changed.
+
+## A toast can show as a browser notification while the person is away
+
+- **Before and now.** A toast showed in the page alone, and a press on it only dismissed it. An app that reached a person away from the page wrote its own notifier. Now `toast()` from [`@cplieger/ui/toast`](feedback/toast.md) takes `subject`, `once`, `surface`, `here` and `open`, can show as a browser notification, and its handle reads `shown`. `closeToasts(subjects)` closes those subjects' toasts and browser notifications, the worker's included, and `configureToasts({ looking, icon })` sets when the person is looking and the notification's icon. `toastClicked(event)` from the new [`@cplieger/ui/worker`](core/worker.md) hands a click on a registration notification back to the page.
+- **Why.** Two copies drifted. One showed only through the `Notification` constructor, which Android refuses. One deduplicated by sequence and the other by notice id, and only one closed the worker's notifications. A toast and its browser notification are one message, so they are one element.
+- **Search for.** `new Notification(`, `showNotification`, `getNotifications`, `notificationclick`, and a set or map of the notice ids or sequences already shown. Also `closeNotificationsFor`, `closeNotificationsExcept`, `closeRunAsksExcept`, `retract` and `forget`. Search TypeScript, JavaScript and tests.
+- **Write instead.** Delete the notifier and its tests, and raise through `toast()`. web-terminal-ui raises `toast({ subject, once, surface: "browser-or-nothing", here, open })` and calls `configureToasts({ looking: "visible" })`. In marotte, the function handed to web-terminal-ui calls `toast(..., { surface: "browser-only" })`, and marotte's own notices raise with `surface: "browser-only"`. marotte calls `configureToasts({ looking: <its function>, icon: "/icon-192.png" })`, and `closeToasts` where it closed notifications. Its `sw.ts` calls `toastClicked(event)` first in its `notificationclick` handler, and returns when that answers true.
+- **Left alone.** Every existing `toast()` call keeps `surface: "page"`, the default, and shows in the page as before. A toast without `open` looks and behaves as before. An app's own notifier keeps working beside it.
+- **Apps affected.** None must change. marotte and web-terminal-ui move their notifiers to `toast()` when they adopt it, as Write instead says.
+- **Check.** On the feedback page's Away from the page card, press Raise in 5 seconds, then Raise again, same subject. One toast stays, with the new words. A press on its title says "Opening the check" and closes it.
+- **Page templates.** None changed.
+
 ## The account screens read `Retry-After` as RFC 9110 defines it
 
 ### A `Retry-After` the RFC does not define no longer starts a countdown
@@ -1303,7 +1325,7 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Why.** In Chromium a `:has()` left of a combinator makes the group re-test every choice on any change in the page that its argument could see, so on a long chat page one text write cost 48.1 ms, against 25.2 ms without the pill's rule. The pill's own place costs nothing to read. Every rewritten rule keeps its rendered result and its cascade weight, and works in every browser ui supports, down to Chrome or Edge 147, Firefox 154 and Safari 26.4.
 - **Search for.** `cp-pill` in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and TypeScript, where the page serves the pill: make it the group's first child. Search CSS for `:has(> .cp-pill)` and `data-cp-pill` in an app's own rules, and key them on `.cp-pill ~` as the stylesheet does.
 - **Left alone.** A pill `enhancePill` adds needs nothing. A pill served after the group's choices draws over them, and the selected choice keeps its own fill, until `enhancePill` moves it to the front.
-- **Apps affected.** None known. No app in the fleet serves a `.cp-pill` or writes a rule on one.
+- **Apps affected.** None known. No cplieger app serves a `.cp-pill` or writes a rule on one.
 - **Check.** Open a page with tabs and pick another tab. The pill slides under the tab's words, and the words stay readable over it.
 - **Page templates.** None changed.
 
@@ -1370,7 +1392,7 @@ copyOldTheme("app-theme"); // or copyOldTheme("app-settings", "theme") for a JSO
 - **Why.** The app knows when it hides the pane, so one call there replaces an observer that read the pane's layout on every resize.
 - **Search for.** `enhanceVideo` in TypeScript and JavaScript, then the code that hides its pane, such as a tab switch or `hidden` set on an ancestor. Call the handle's `pause()` there.
 - **Left alone.** A video playing as its pane hides keeps playing, heard but not seen.
-- **Apps affected.** None known. No app in the fleet calls `enhanceVideo` yet.
+- **Apps affected.** None known. No cplieger app calls `enhanceVideo` yet.
 - **Check.** Play a video in a tab panel and switch to another tab. The sound stops, and back on the tab the video is paused where it was.
 - **Page templates.** None changed.
 
@@ -1382,7 +1404,7 @@ copyOldTheme("app-theme"); // or copyOldTheme("app-settings", "theme") for a JSO
 - **Why.** The frames now come from `github.com/cplieger/go/chartdata/v2`, whose contract types both values as required, so a service always sends one and a frame without it is broken.
 - **Search for.** `FrameTreePart`, `FrameFlowLink`, `TreeFrame` and `FlowFrame` in TypeScript and JavaScript, and the `parts:`, `children:` and `links:` literals of a frame built in the page: give each part and link a `value`, `null` where there is none. Under a check of a frame's `type`, an `as BinsFrame` or other `as <X>Frame` cast is now one typescript-eslint's `no-unnecessary-type-assertion` reports: remove it. No CSS or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
 - **Left alone.** A part or a link without `value` fails to compile, and in JavaScript `renderChart` throws its `TypeError`, so the chart is not drawn. A cast left in place still compiles.
-- **Apps affected.** None known. No app in the fleet draws a tree frame or reads a flow frame yet.
+- **Apps affected.** None known. No cplieger app draws a tree frame or reads a flow frame yet.
 - **Check.** Open a treemap whose service sends a part with `value: null`. The chart draws, with no tile for that part.
 - **Page templates.** None changed.
 
@@ -1406,7 +1428,7 @@ copyOldTheme("app-theme"); // or copyOldTheme("app-settings", "theme") for a JSO
 - **Why.** An app reads no product setting from its environment after first start, so a secret is always the app's own setting, and a line naming an environment variable sent the person to a place the app no longer reads.
 - **Search for.** `cp-set-elsewhere` holding a `cp-state` or a chip naming an environment variable, in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and TypeScript. Replace each with a `.cp-secret` field, as [secret](forms/secret.md) shows, saved through the app's settings.
 - **Left alone.** The line still draws as before: the stylesheet did not change.
-- **Apps affected.** None known. No app in the fleet writes a `.cp-set-elsewhere` yet.
+- **Apps affected.** None known. No cplieger app writes a `.cp-set-elsewhere` yet.
 - **Check.** Open Settings: each API key is a field with Replace, and no row reads "from" an environment variable.
 - **Page templates.** None changed.
 
@@ -1418,7 +1440,7 @@ copyOldTheme("app-theme"); // or copyOldTheme("app-settings", "theme") for a JSO
 - **Why.** A read reports a stored secret as set, not set, or stored but unreadable, and a save clears a secret only when its path is in `clear`. Saved alone hid a secret whose seal no longer opens, and no field could clear one.
 - **Search for.** `cp-secret` with `data-cp-state="saved"` in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and TypeScript, and `cpState` set to `"saved"` on one. Write the read's state there, mark the Saved span `data-part="state"`, and add Clear and its checkbox to each secret the server lets the person clear. A server that read an empty value as clearing reads `clear` now.
 - **Left alone.** `enhanceSecret` throws on `"saved"`, so the page's script stops there. Without the script, `"saved"` hides the field and shows the state box as before.
-- **Apps affected.** None known. No app in the fleet writes a `.cp-secret` yet.
+- **Apps affected.** None known. No cplieger app writes a `.cp-secret` yet.
 - **Check.** Open Settings with a stored API key whose seal does not open. Its row reads "Saved, but it cannot be read" in red, with Replace and Clear.
 - **Page templates.** `templates/settings.html`: the Sonarr API key's `data-cp-state` is `"set"` and its state span is `data-part="state"`.
 

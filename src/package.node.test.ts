@@ -295,6 +295,24 @@ describe("the published package", () => {
   );
 
   it(
+    "type-checks @cplieger/ui/worker in a service worker, under the WebWorker lib alone",
+    async () => {
+      const sw = join(app, "sw");
+      await mkdir(sw, { recursive: true });
+      await writeFile(join(sw, "sw.ts"), LIVE_WORKER);
+      await writeFile(
+        join(sw, "tsconfig.json"),
+        JSON.stringify({
+          compilerOptions: { ...APP_COMPILER_OPTIONS, lib: ["ESNext", "WebWorker"] },
+          include: ["sw.ts"],
+        }),
+      );
+      expect(await typeCheck(join(sw, "tsconfig.json"))).toBe("");
+    },
+    CHECK_MS,
+  );
+
+  it(
     "bundles every module subpath from the installed files, reaching reactive only from its subpaths",
     async () => {
       const modules = Object.entries(manifest.exports)
@@ -380,4 +398,14 @@ if (menu !== null) {
 const LIVE_TOAST = `import { toast } from "@cplieger/ui/toast";
 
 toast({ title: "Saved", kind: "success" }).dismiss();
+`;
+
+const LIVE_WORKER = `import { toastClicked } from "@cplieger/ui/worker";
+
+declare const self: ServiceWorkerGlobalScope;
+self.addEventListener("notificationclick", (e) => {
+  if (toastClicked(e)) {
+    return;
+  }
+});
 `;

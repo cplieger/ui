@@ -40,6 +40,8 @@
     "./markdown": "./src/content/markdown/markdown.ts",
     "./menu": "./src/overlays/menu/menu.ts",
     "./meter": "./src/data/meter/meter.ts",
+    "./notifications": "./src/feedback/notifications/notifications.ts",
+    "./notifications-next-click": "./src/feedback/notifications-next-click/notifications-next-click.ts",
     "./outcome": "./src/feedback/outcome/outcome.ts",
     "./overflow": "./src/buttons/overflow/overflow.ts",
     "./pairs": "./src/forms/pairs/pairs.ts",
@@ -83,7 +85,8 @@
     "./turn": "./src/buttons/turn/turn.ts",
     "./video": "./src/media/video/video.ts",
     "./view-transition": "./src/core/view-transition/view-transition.ts",
-    "./wordmark": "./src/navigation/wordmark/wordmark.ts"
+    "./wordmark": "./src/navigation/wordmark/wordmark.ts",
+    "./worker": "./src/core/worker/worker.ts"
   },
   "imports": {
     "@cplieger/httpwire": "npm:@cplieger/httpwire@^1.0.0-dev.23",
