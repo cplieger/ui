@@ -32,7 +32,7 @@ enhanceMenu(menu, { onSelect: (item, opener) => run(item, opener), signal: page.
 - An item with `aria-disabled="true"` takes focus but cannot be chosen.
 - A `popover="manual"` menu closes on Escape and on a press outside it and its openers, as an automatic popover does by itself.
 - A menu, its openers and its context zone work in a same-origin frame's document as in the page's.
-- Aborting `signal` removes the listeners and the openers' ARIA, and closes the menu if this call opened it.
+- Aborting `signal` removes the listeners and the openers' ARIA, and closes the menu if this call opened it. The menu joins the ids an opener's `aria-controls` already holds, and only its id leaves.
 
 ## A row's primary beside its menu
 

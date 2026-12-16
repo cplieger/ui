@@ -9,6 +9,7 @@
 import { enhanceRowDetail } from "../../data/table/table.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { glyph } from "../../foundations/icons/glyph.js";
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
 import { codeOf, reasonOf, retryAfter } from "./answer.js";
@@ -452,7 +453,7 @@ export function drawKeys(
         open.dataset["variant"] = "quiet";
         open.dataset["size"] = "sm";
         open.setAttribute("aria-expanded", "false");
-        open.setAttribute("aria-controls", detail.id);
+        toggleId(open, "aria-controls", detail.id, true);
         open.setAttribute("aria-label", w["keys.invitesOf"](name, invites.length));
         open.append(glyph("chevron-right"));
         expand.append(open);

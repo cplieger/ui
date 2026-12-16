@@ -10,6 +10,7 @@
 import { withAsyncFeedback, type AsyncStatus } from "@cplieger/reactive/dom";
 
 import { copyInlineStyle } from "../../core/inline-style/inline-style.js";
+import { instances } from "../../core/lifetime/lifetime.js";
 import { roll, rollText } from "../../core/roll/roll.js";
 
 /** How the button's width follows its words. */
@@ -34,7 +35,8 @@ export interface ConfirmOptions {
    *  done state ran out, its work failed or `signal` ended it. A run started
    *  during the done state goes on without a rest, so this waits for it. */
   readonly onRest?: () => void;
-  /** Ends the cycle and puts the button back at rest. */
+  /** Ends the cycle, puts the button back at rest, and takes back the
+   *  width mark and the fixed width's faces. */
   readonly signal?: AbortSignal;
 }
 
@@ -53,6 +55,7 @@ export interface Confirm {
 }
 
 const STATUS = "data-async-status";
+const record = instances();
 
 /** One state's icon and words, as css/system lays them in a fixed
  *  button's hidden cell. The words are generated content, so the button's
@@ -80,17 +83,22 @@ function face(button: HTMLElement, icon: string, text: string): HTMLElement {
  * `button` holds a `.cp-roll` with its words at rest and, after its icon at
  * rest, two `.cp-icon`s marked `data-part="busy"` (the spinner-arc) and
  * `data-part="done"` (the check). Throws a TypeError without the
- * `.cp-roll`.
+ * `.cp-roll`. A second call on the same button replaces the first.
  */
 export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOptions): Confirm {
   const words = button.querySelector<HTMLElement>(".cp-roll");
   if (words === null) {
     throw new TypeError("enhanceConfirm: the button has no .cp-roll");
   }
-  const { busy, done, onRest, signal } = options;
+  const { busy, done, onRest } = options;
+  const signal = record.replace(button, options.signal);
+  if (signal === null) {
+    return { run: () => Promise.resolve(false), setRest: () => undefined };
+  }
   const width: ConfirmWidth =
     options.width ??
     (button.closest('.cp-split, [data-col="actions"]') !== null ? "fixed" : "glide");
+  const mark = button.getAttribute("data-cp-confirm");
   button.setAttribute("data-cp-confirm", width);
 
   let rest = rollText(words);
@@ -129,11 +137,22 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
       onRest?.();
     }
   };
-  const feedback = {
-    draw,
-    ...(done === false ? { successHold: 0 } : {}),
-    ...(signal === undefined ? {} : { signal }),
-  };
+  const feedback = { draw, signal, ...(done === false ? { successHold: 0 } : {}) };
+
+  // The cycle's own listener ends a run under way; this one takes back
+  // what the call wrote on the button.
+  signal.addEventListener(
+    "abort",
+    () => {
+      faces?.remove();
+      if (mark === null) {
+        button.removeAttribute("data-cp-confirm");
+      } else {
+        button.setAttribute("data-cp-confirm", mark);
+      }
+    },
+    { once: true },
+  );
 
   return {
     run(work) {

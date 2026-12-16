@@ -185,7 +185,7 @@ In a batch bar, it holds a bulk action, and the facts name the act on the select
 
 ## API
 
-- `enhanceOutcome(button, opts)` wires `button`, which holds a `.cp-roll` with its words and its `spinner-arc` busy span and sits in a `.cp-outcome`, and answers its `Outcome`. It throws a `TypeError` without the `.cp-roll`, or when its parent is not a `.cp-outcome`, as when it sits directly in its cell. That error names the wrapper. The button may be enhanced before its `.cp-outcome` is in its cell.
+- `enhanceOutcome(button, opts)` wires `button`, which holds a `.cp-roll` with its words and its `spinner-arc` busy span and sits in a `.cp-outcome`, and answers its `Outcome`. It throws a `TypeError` without the `.cp-roll`, or when its parent is not a `.cp-outcome`, as when it sits directly in its cell. That error names the wrapper. The button may be enhanced before its `.cp-outcome` is in its cell. A second call on the same button ends the first, as its `signal` would, and lays the cell out anew.
 - `OutcomeOptions` = `{ run, words, retryable?, mayHaveRun?, check?, onRest?, signal? }`.
   - `run(signal)` runs the action and resolves with an `OutcomeResult`. A rejection is the failure, or the not-sent line when it carries `code: "action_unresolved"`.
   - `words` = `{ busy, said?, failed?, failedSaid?, retry?, waiting?, overdue?, notSent?, again?, checking?, unchecked?, check?, undo?, undoing?, undoFailed? }`. A word function that throws is reported to the page as an uncaught error, and its default takes its place, so the cell still settles.
@@ -208,7 +208,7 @@ In a batch bar, it holds a bulk action, and the facts name the act on the select
   - `mayHaveRun(reason)` says whether what `run` rejected with means the act may have been sent, such as no answer or `outcome_unknown`, by default false. The cell then shows the checking line and runs `check`, never the failure. A `mayHaveRun` that throws is reported to the page, and the failure is shown.
   - `check(signal)` is the app's one read of its record of the act, which it draws on the handle, `rest` for no record. Its signal aborts when the cell next moves.
   - `onRest()` runs each time a control is back at rest after a run, such as a batch bar's `sync`.
-  - `signal` ends the wiring and any action under way, which then writes nothing.
+  - `signal` ends the wiring and any action under way, which then writes nothing, and takes back what the cell made: its line, its link and every control besides the button, which is on show again. A `signal` that has already aborted writes nothing.
 - `Outcome` = `{ wait, rest, succeed, fail, check }`, the cell moved by the app from its own record of the act. Each move ends a press under way and drops its answer, since the record owns the cell from then on, except a refusal for the act on its way on show. After `signal` ends, a call does nothing.
   - `wait(facts)` shows the waiting line, or the line after the bound when `facts.overdue` is true. A not-sent line on show stays, with these facts, for the same act. It throws Intl's `RangeError` for an invalid date its default words write, and then changes nothing, a press under way included.
   - `rest()` puts the act back at rest: the line or the link leaves, the button is on show, and nothing is said.

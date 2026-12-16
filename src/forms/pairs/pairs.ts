@@ -5,6 +5,7 @@
  * @module
  */
 
+import { toggleId } from "../../core/aria-list/aria-list.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { holds } from "../form/changed.js";
@@ -128,13 +129,8 @@ export function enhancePairs(box: HTMLElement, options: PairsOptions = {}): void
     // A description is read from hidden text too, so a field names its
     // error only while it shows, as showError writes it.
     for (const f of row.querySelectorAll<HTMLElement>("[aria-describedby]")) {
-      const ids = (f.getAttribute("aria-describedby") ?? "")
-        .split(/\s+/)
-        .filter((t) => t !== "" && !errors.has(t));
-      if (ids.length > 0) {
-        f.setAttribute("aria-describedby", ids.join(" "));
-      } else {
-        f.removeAttribute("aria-describedby");
+      for (const id of errors) {
+        toggleId(f, "aria-describedby", id, false);
       }
     }
     return row;

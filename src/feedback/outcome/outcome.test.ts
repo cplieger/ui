@@ -313,6 +313,44 @@ describe("enhanceOutcome", () => {
     expect(button.hasAttribute("aria-busy")).toBe(false);
   });
 
+  it("writes nothing under a signal that has already aborted", () => {
+    const { button } = row();
+    const before = document.body.innerHTML;
+    const outcome = enhanceOutcome(button, {
+      run: () => Promise.resolve(PINNED),
+      words: { busy: "Downloading…" },
+      signal: AbortSignal.abort(),
+    });
+    outcome.succeed(PINNED);
+    button.click();
+    expect(document.body.innerHTML).toBe(before);
+  });
+
+  it("ends the first call on a second one on the same button, and runs a press once", async () => {
+    const { cell, button } = row();
+    const first = wire(button);
+    const second = wire(button);
+    expect(cell.querySelectorAll(".cp-outcome > button")).toHaveLength(2);
+    button.click();
+    expect([first.length, second.length]).toEqual([0, 1]);
+    second[0]?.resolve(PINNED);
+    await until(() => cell.querySelector(".cp-outcome > a") !== null);
+    expect(cell.querySelectorAll(".cp-outcome > a")).toHaveLength(1);
+  });
+
+  it("takes back the controls and the line it made once its signal aborts", async () => {
+    const { cell, button } = row();
+    const own = new AbortController();
+    const calls = wire(button, { signal: own.signal });
+    button.focus();
+    button.click();
+    calls[0]?.reject(new Error("The provider timed out."));
+    await until(() => cell.querySelector(".cp-outcome > .cp-state") !== null);
+    own.abort();
+    expect([...cell.querySelectorAll(".cp-outcome > *")]).toEqual([button]);
+    expect([button.inert, button.hasAttribute("aria-describedby")]).toEqual([false, false]);
+  });
+
   it("passes its signal to the work and aborts it with the module's", () => {
     const { button } = row();
     let given: AbortSignal | undefined;

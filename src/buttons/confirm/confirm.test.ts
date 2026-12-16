@@ -398,6 +398,63 @@ describe("enhanceConfirm", () => {
     expect([status(b), ended]).toEqual([null, true]);
   });
 
+  it("writes nothing under a signal that has already aborted", async () => {
+    const b = button();
+    const before = document.body.innerHTML;
+    const c = confirm(b, { width: "fixed", signal: AbortSignal.abort() });
+    c.setRest("Retry");
+    expect(document.body.innerHTML).toBe(before);
+    await expect(c.run(() => Promise.resolve())).resolves.toBe(false);
+  });
+
+  it("ends the first call on a second one on the same button, and holds one set of faces", async () => {
+    const life = new AbortController();
+    const b = button();
+    let rested = "";
+    const first = confirm(b, {
+      width: "fixed",
+      done: false,
+      onRest: () => (rested += "a"),
+      signal: life.signal,
+    });
+    const second = confirm(b, {
+      width: "fixed",
+      done: false,
+      onRest: () => (rested += "b"),
+      signal: life.signal,
+    });
+    expect(b.querySelectorAll('[data-part="faces"]')).toHaveLength(1);
+    await expect(first.run(() => Promise.resolve())).resolves.toBe(false);
+    await expect(second.run(() => Promise.resolve())).resolves.toBe(true);
+    expect(rested).toBe("b");
+    life.abort();
+  });
+
+  it("rests the first call's done state at a second call, and runs the second", async () => {
+    const b = button();
+    let rested = "";
+    const first = confirm(b, { onRest: () => (rested += "a") });
+    await expect(first.run(() => Promise.resolve())).resolves.toBe(true);
+    expect(status(b)).toBe("success");
+    const second = confirm(b, { onRest: () => (rested += "b") });
+    expect([status(b), rested]).toEqual([null, "a"]);
+    await expect(second.run(() => Promise.resolve())).resolves.toBe(true);
+    expect(status(b)).toBe("success");
+    await tick(successHold);
+    expect([status(b), rested]).toEqual([null, "ab"]);
+  });
+
+  it("takes back its faces and its width mark once its signal aborts", () => {
+    const life = new AbortController();
+    const b = button();
+    confirm(b, { width: "fixed", signal: life.signal });
+    life.abort();
+    expect([b.querySelector('[data-part="faces"]'), b.hasAttribute("data-cp-confirm")]).toEqual([
+      null,
+      false,
+    ]);
+  });
+
   it("throws a TypeError without its words", () => {
     const b = document.createElement("button");
     expect(() => enhanceConfirm(b, { busy: "Saving…", done: "Saved" })).toThrow(TypeError);

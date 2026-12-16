@@ -1358,6 +1358,30 @@ describe("mountSignIn: a temporary password", () => {
     expect(fake.named("storePasswordCredential")).toHaveLength(0);
   });
 
+  it("keeps the password's error in its description while the field switches to a temporary password and back", async () => {
+    const fake = new Fake().answer("state", ok(temporaryState));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    const pass = input(panel, "password");
+    await userEvent.type(input(panel, "username"), "mika");
+    pass.form?.requestSubmit();
+    const described = (): string[] =>
+      (pass.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .map((id) => document.getElementById(id)?.textContent ?? "");
+    await vi.waitFor(() => {
+      expect(described()).toEqual(["Enter your password."]);
+    });
+    const toggle = button(panel, "Use a temporary password");
+    await userEvent.click(toggle);
+    expect(described()).toEqual([
+      "Enter your password.",
+      "The app's owner gave it to you. You choose your own password next.",
+    ]);
+    await userEvent.click(toggle);
+    expect(described()).toEqual(["Enter your password."]);
+  });
+
   it("labels the form for a temporary password only when password sign-in is off", async () => {
     const fake = new Fake().answer(
       "state",

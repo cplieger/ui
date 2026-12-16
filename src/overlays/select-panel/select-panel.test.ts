@@ -132,6 +132,30 @@ describe("enhanceSelectPanel", () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it("shows the options that start with the text first, and applies the checked ones in the list's order", async () => {
+    const { opener, panel, field, apply } = page();
+    const applied: string[][] = [];
+    enhanceSelectPanel(panel, {
+      onApply: (chosen) => applied.push(chosen.map((o) => o.textContent)),
+      signal: life.signal,
+    });
+    await open(opener);
+    await userEvent.keyboard("wa");
+    const words = () =>
+      [...panel.querySelectorAll<HTMLElement>('[role="option"]:not([hidden])')].map(
+        (o) => o.textContent,
+      );
+    expect(words()).toEqual(["Watch next", "Dub wanted", "Rewatch"]);
+    await userEvent.clear(field);
+    await userEvent.keyboard("a");
+    expect(words()).toEqual(["Archive", "Watch next", "Rewatch", "Dub wanted"]);
+    expect(activeOf(field)).toBe("Archive");
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(apply);
+    expect(applied).toEqual([["Rewatch", "Archive"]]);
+    expect(words()).toEqual(["Watch next", "Rewatch", "Dub wanted", "Archive"]);
+  });
+
   it("checks a pressed option and keeps focus in the field, and ignores a disabled one", async () => {
     const { opener, panel, field, options } = page();
     enhanceSelectPanel(panel, { onApply: () => undefined, signal: life.signal });
