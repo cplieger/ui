@@ -46,8 +46,7 @@ export function reasonOf(r: Refusal): string | undefined {
   return typeof reason === "string" && reason !== "" ? reason : undefined;
 }
 
-/** Whole seconds, rounded up, until the refused request may run again: the
- *  server's stated `Retry-After`, uncapped, as `parseRetryAfter` reads it. */
+/** The refusal's `Retry-After` in whole seconds, rounded up; undefined when absent or invalid. */
 export function retryAfter(r: Refusal, now = Date.now()): number | undefined {
   const ms = parseRetryAfter(r.headers?.get("Retry-After") ?? null, { now });
   return ms === undefined ? undefined : Math.ceil(ms / 1000);

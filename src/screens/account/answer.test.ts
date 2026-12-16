@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { retryAfter } from "./answer.js";
 import { refuse } from "./test-helpers/fake.js";
@@ -10,8 +10,13 @@ const waited = (value: string): Refusal =>
 type Refusal = ReturnType<typeof refuse>;
 
 describe("retryAfter", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it.each([
     ["delay-seconds", "42", 42],
+    ["two minutes of delay-seconds", "120", 120],
     ["zero seconds", "0", 0],
     ["an IMF-fixdate, rounded up to the second", "Wed, 16 Dec 2026 12:00:41 GMT", 41],
     ["an RFC 850 date", "Wednesday, 16-Dec-26 12:01:00 GMT", 60],
@@ -22,7 +27,12 @@ describe("retryAfter", () => {
   });
 
   it("rounds a part second up, so the countdown never ends early", () => {
-    expect(retryAfter(waited("Wed, 16 Dec 2026 12:00:01 GMT"), NOW - 500)).toBe(2);
+    expect(retryAfter(waited("Wed, 16 Dec 2026 12:00:01 GMT"), NOW - 250)).toBe(2);
+  });
+
+  it("counts a date from the page's clock when given none", () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    expect(retryAfter(waited("Wed, 16 Dec 2026 12:01:30 GMT"))).toBe(90);
   });
 
   it.each([

@@ -19,10 +19,10 @@ function textReads(files: string[]): string[] {
     skipLibCheck: true,
   });
   const checker = program.getTypeChecker();
-  const textual = (e: ts.Expression): boolean =>
-    (checker.getTypeAtLocation(e).flags &
-      (ts.TypeFlags.StringLike | ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !==
-    0;
+  const TEXT = ts.TypeFlags.StringLike | ts.TypeFlags.Any | ts.TypeFlags.Unknown;
+  const holdsText = (t: ts.Type): boolean =>
+    (t.flags & TEXT) !== 0 || (t.isUnion() && t.types.some(holdsText));
+  const textual = (e: ts.Expression): boolean => holdsText(checker.getTypeAtLocation(e));
   const found: string[] = [];
   for (const file of files) {
     const source = program.getSourceFile(file);
@@ -48,7 +48,7 @@ function textReads(files: string[]): string[] {
 }
 
 describe("the wire instants of the account screens, the frame reader and the outcome cell", () => {
-  it("are read through httpwire's parseInstant, never through Date.parse or new Date(text)", async () => {
+  it("are never read through Date.parse or a new Date of a value that may be text", async () => {
     const files: string[] = [];
     for (const dir of READERS) {
       for (const f of await readdir(join(SRC, dir))) {
