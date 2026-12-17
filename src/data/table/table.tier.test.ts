@@ -40,7 +40,7 @@ describe("skeletonRow", () => {
     return el.querySelector("table") as HTMLTableElement;
   };
   // The kept line shows its time, so a fixed time of day gives it the same
-  // text, and the table the same layout, in every run.
+  // text in every run.
   const asOfTen = () => ({ from: new Date().setHours(10, 0, 0, 0), reason: "Sonarr walk partial" });
   const heights = (t: HTMLTableElement) =>
     [...(t.tBodies[0]?.rows ?? [])].map((r) => r.getBoundingClientRect().height);
@@ -326,9 +326,9 @@ describe("skeletonRow", () => {
   );
 
   // A table shares out its leftover width in layout units, 1/64 px in
-  // WebKit, so the kept line's text can move a control column's side edges
-  // by one unit. The control keeps each side edge to within that unit, and
-  // the other sides named exactly.
+  // WebKit, and on some hosts adding the kept line moves a control column's
+  // edge by one unit. The control keeps each side edge to within that unit,
+  // and the other sides named exactly.
   const expectSameBox = (got: DOMRect, was: DOMRect, exact: readonly ("top" | "height")[]) => {
     for (const edge of ["left", "right"] as const) {
       expect(Math.abs(got[edge] - was[edge]), edge).toBeLessThanOrEqual(1 / 64);
