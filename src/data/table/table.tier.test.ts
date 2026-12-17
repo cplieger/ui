@@ -322,6 +322,19 @@ describe("skeletonRow", () => {
     },
   );
 
+  // A table shares out its leftover width in layout units, 1/64 px in
+  // WebKit, so the kept line can move a control column's edge by one unit,
+  // which nobody sees: the control keeps its box to within that unit.
+  const expectSameBox = (
+    got: DOMRect,
+    was: DOMRect,
+    sides: readonly ("x" | "y" | "left" | "width" | "height")[],
+  ) => {
+    for (const side of sides) {
+      expect(Math.abs(got[side] - was[side]), side).toBeLessThanOrEqual(1 / 64);
+    }
+  };
+
   // A kept row with no stack takes one round its first cell that is not a
   // control column, the kept line under its title: a select or expand
   // cell keeps its control's box, and the row its loading row's height.
@@ -358,7 +371,7 @@ describe("skeletonRow", () => {
       const kept = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
       const first = kept.cells[0] as HTMLTableCellElement;
       const part = first.firstElementChild ?? first;
-      const box = part.getBoundingClientRect().toJSON() as unknown;
+      const box = part.getBoundingClientRect();
       const markup = kept.innerHTML;
       markKept(kept, { from: Date.now(), reason: "Sonarr walk partial" });
       expect(kept.hasAttribute("data-kept")).toBe(true);
@@ -376,8 +389,7 @@ describe("skeletonRow", () => {
         getComputedStyle(ink).color,
       );
       if (first.hasAttribute("data-col")) {
-        const { left, width, height } = box as DOMRect;
-        expect(part.getBoundingClientRect().toJSON()).toMatchObject({ left, width, height });
+        expectSameBox(part.getBoundingClientRect(), box, ["left", "width", "height"]);
       }
       // The kept line wraps in a phone's width, which the row laid out
       // gives its skeleton.
@@ -401,11 +413,11 @@ describe("skeletonRow", () => {
       const t = table("", ROWS);
       const kept = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
       const label = kept.querySelector('[data-col="select"] > label') as HTMLElement;
-      const box = label.getBoundingClientRect().toJSON() as unknown;
+      const box = label.getBoundingClientRect();
       markKept(kept, { from: Date.now(), reason: "Sonarr walk partial" });
       expect(kept.querySelector(".cp-title-cell > .cp-cell-stack > .cp-kept")).not.toBeNull();
       expect(kept.cells[0]?.querySelector(".cp-kept")).toBeNull();
-      expect(label.getBoundingClientRect().toJSON()).toEqual(box);
+      expectSameBox(label.getBoundingClientRect(), box, ["x", "y", "width", "height"]);
       const before = heights(t);
       const bones = skeletonRow(t, kept.cloneNode(true) as HTMLTableRowElement);
       t.tBodies[0]?.replaceChildren(bones, ...[...(t.tBodies[0]?.rows ?? [])].slice(1));
