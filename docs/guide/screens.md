@@ -119,7 +119,7 @@ The screens also hold back what only a passkey could finish here:
 
 - Sign-in with password sign-in off offers no temporary password, whose only replacement is then a passkey, and says "A temporary password works only when the app is opened at its HTTPS hostname." when other ways stay. Linking single sign-on with a temporary password stays offered.
 - Account and security offers Remove password only when single sign-on is linked or a passkey for this address can run here.
-- Account and security suggests a second passkey, and setup invites one after the password, only where "Add a passkey" can run. A proof whose code locks recommends a passkey only while the dialog still offers one.
+- Setup invites a passkey after the password only where "Add a passkey" can run. A proof whose code locks recommends a passkey only while the dialog still offers one.
 - A pending step's passkey leaves in place: an authenticator key already shown stays, with its code field.
 
 Where a passkey was the only way, sign-in, the second step, linking and step-up say "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them." in place of "Sign-in is turned off. Ask the app's admin.", "This account cannot finish signing in to this app. Ask an admin." and "Nothing on this account can confirm it is you here. Sign out, then sign in again.", and setup says it in place of "This page cannot create the first account. Ask the app's admin." Sign-in keeps an arrival notice above it. A browser with no WebAuthn still says "Sign-in is turned off. Ask the app's admin." and "This page cannot create the first account. Ask the app's admin."
@@ -199,7 +199,7 @@ The page says who is signed in and when, "Signed in as mika with a passkey at 9:
 **Sign-in methods.** One row per method, its state a `.cp-state`: "Set" or "Not set", "Turned off" for a locked method, "Linked to Authelia" for single sign-on.
 
 - Password: "Change password…", which asks for the current and the new one, or "Set a password…" when there is none, and "Remove password…" in the apps that allow it.
-- Passkeys: the count and "Add a passkey". The Passkeys table under the methods shows the name, the date it was added, its last use, and a chip for "Synced" (`backed_up`) or "This device only". A passkey with `clone_warning` shows a warning chip "May be copied", and one whose `rp_id` is not this app's shows "Not usable here". Its actions are "Rename…", an edit of the name in place, and "Remove…" when it may go. A person with one passkey and no recovery code reads "Add a second passkey in case you lose this one."
+- Passkeys: the count and "Add a passkey". The Passkeys table under the methods shows the name, the date it was added, its last use, and a chip for "Synced" (`backed_up`) or "This device only". A passkey with `clone_warning` shows a warning chip "May be copied", and one whose `rp_id` is not this app's shows "Not usable here". Its actions are "Rename…", an edit of the name in place, and "Remove…" when it may go.
 - Authenticator app, where the app wires it: "Set up an authenticator app" for a person with a password, a dialog with the QR code of the app's link, its key in groups of four with Copy, and the first code ("Turn on"). Once set: "Set up 3 Nov", "Replace authenticator app", which asks for a code from the new app and then the old one, and "Remove authenticator app…". "Off in this app" while the app has turned them off.
 - Recovery code: "Set" or "Not set", and "Replace…".
 - Single sign-on: "Linked to Authelia" with "Unlink…", or "Link Authelia" when `can_link_oidc` is true.
@@ -209,7 +209,7 @@ Where the app manages sign-in through single sign-on for this person (`MeRespons
 
 | Answer | Words |
 | --- | --- |
-| `auth_last_method` | "Add a passkey or link single sign-on before you remove this." |
+| `auth_last_method` | "Set up another way to sign in here before you remove this." |
 | `auth_last_method` `last_second_factor` | "This app requires a second factor. Set up another one before you remove this." |
 | `auth_last_method` `owner_needs_break_glass`, removing the password | "As an owner, you sign in with your password while the app's proxy is down, so it stays." |
 | `auth_last_method` `owner_needs_break_glass`, removing the authenticator app | "As an owner, you sign in with your password and authenticator app while the app's proxy is down. Get a new recovery code before you remove it." |
