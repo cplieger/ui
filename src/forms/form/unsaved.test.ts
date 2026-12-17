@@ -51,14 +51,12 @@ const buttons = (): string[] =>
 
 const title = (): string | undefined => question()?.querySelector("h2")?.textContent;
 
-// CI's WebKit has hung in answer() about once in 50 to 100 runs: the
-// driver's click on a question's button returned, then the question's close
-// never came. No stylesheet loads here, so no exit animation runs and a close
-// takes milliseconds. An answer still waiting HANG_MS after its click started
-// fails with the test's trace, instead of running into the test's timeout.
+// CI's WebKit has hung in answer() about once in 50 to 100 runs: the click
+// returned, then the question's close never came. No stylesheet loads here,
+// so a close takes milliseconds; the bound leaves room for a driver click of
+// up to 2.5 s on a loaded host.
 const HANG_MS = 8000;
 
-/** The events a trace lists, heard in the capture phase on the document. */
 const TRACED = [
   "pointerdown",
   "pointerup",
@@ -75,7 +73,6 @@ const TRACED = [
   "visibilitychange",
 ] as const;
 
-/** A trace keeps the newest entries, so one long test cannot grow it without end. */
 const TRACE_MAX = 400;
 
 const DIALOG = HTMLDialogElement.prototype;
@@ -86,19 +83,14 @@ const ORIGINAL = {
 };
 
 interface Trace {
-  /** Adds a line of the test's own, such as a step it starts. */
+  /** Notes that a click on `b` starts and forgets earlier presses: `atPointer` reads the last press since. */
+  noteClick(b: Element): void;
   note(line: string): void;
-  /** The trace and the page's state now, as JSON. */
   report(q: HTMLDialogElement): string;
-  /** Removes the listeners and puts the dialog methods back; a second call does nothing. */
+  /** A second call does nothing. */
   stop(): void;
 }
 
-/**
- * Records, for the running test, the events of {@link TRACED}, the window's focus and blur, and
- * every dialog's `close()`, `requestClose()` and `showModal()`, on one timeline. A dialog is
- * named with the order it was first seen in, so two questions read apart.
- */
 function startTrace(): Trace {
   const t0 = performance.now();
   const entries: { readonly line: string; readonly e?: Event }[] = [];
@@ -106,16 +98,24 @@ function startTrace(): Trace {
   let dialogs = 0;
   let pointer: readonly [number, number] | undefined;
   const name = (n: unknown): string => {
-    if (!(n instanceof HTMLDialogElement)) {
-      return named(n);
+    if (!(n instanceof Element)) {
+      return String(n);
     }
-    let order = seen.get(n);
-    if (order === undefined) {
-      dialogs += 1;
-      order = dialogs;
-      seen.set(n, order);
+    const id = n.id === "" ? "" : `#${n.id}`;
+    const variant = n instanceof HTMLElement ? n.dataset["variant"] : undefined;
+    const words = n instanceof HTMLButtonElement ? `:${n.textContent}` : "";
+    const own = `${n.localName}${id}${variant === undefined ? "" : `[${variant}]`}${words}`;
+    if (n instanceof HTMLDialogElement) {
+      let order = seen.get(n);
+      if (order === undefined) {
+        dialogs += 1;
+        order = dialogs;
+        seen.set(n, order);
+      }
+      return `${own}@${String(order)}`;
     }
-    return `${named(n)}@${String(order)}`;
+    const d = n.closest("dialog");
+    return d === null ? own : `${own} in ${name(d)}`;
   };
   const push = (line: string, e?: Event): void => {
     const ms = String(Math.round(performance.now() - t0));
@@ -138,29 +138,33 @@ function startTrace(): Trace {
     if (e instanceof SubmitEvent) {
       line += ` by ${name(e.submitter)}`;
     }
-    if (e instanceof CommandEvent) {
+    if (e.type === "command" && e instanceof CommandEvent) {
       line += ` ${e.command} from ${name(e.source)}`;
+    }
+    if (e.type === "visibilitychange") {
+      line += ` ${document.visibilityState}`;
     }
     return line;
   };
   const off = new AbortController();
-  const listen = { capture: true, signal: off.signal } as const;
   for (const type of TRACED) {
     document.addEventListener(
       type,
       (e) => {
         push(describeEvent(e), e);
       },
-      listen,
+      { capture: true, signal: off.signal },
     );
   }
   for (const type of ["focus", "blur"] as const) {
     window.addEventListener(
       type,
-      () => {
-        push(`window ${type}`);
+      (e) => {
+        if (e.target === window) {
+          push(`window ${type}`);
+        }
       },
-      listen,
+      { capture: true, signal: off.signal },
     );
   }
   const spies: { mockRestore(): void }[] = [];
@@ -177,28 +181,31 @@ function startTrace(): Trace {
         push(`close(${value ?? ""}) ${name(this)} open=${String(this.open)}`);
         ORIGINAL.close.call(this, value);
       }),
+    );
+    spies.push(
+      vi.spyOn(DIALOG, "requestClose").mockImplementation(function (
+        this: HTMLDialogElement,
+        value,
+      ) {
+        push(`requestClose(${value ?? ""}) ${name(this)} open=${String(this.open)}`);
+        ORIGINAL.requestClose.call(this, value);
+      }),
+    );
+    spies.push(
       vi.spyOn(DIALOG, "showModal").mockImplementation(function (this: HTMLDialogElement) {
         push(`showModal() ${name(this)}`);
         ORIGINAL.showModal.call(this);
       }),
     );
-    // An engine may not have it yet.
-    if (Object.hasOwn(DIALOG, "requestClose")) {
-      spies.push(
-        vi.spyOn(DIALOG, "requestClose").mockImplementation(function (
-          this: HTMLDialogElement,
-          value,
-        ) {
-          push(`requestClose(${value ?? ""}) ${name(this)} open=${String(this.open)}`);
-          ORIGINAL.requestClose.call(this, value);
-        }),
-      );
-    }
   } catch (e) {
     stop();
     throw e;
   }
   return {
+    noteClick: (b) => {
+      pointer = undefined;
+      push(`click ${name(b)} starts`);
+    },
     note: push,
     report: (q) =>
       JSON.stringify({
@@ -225,20 +232,9 @@ function startTrace(): Trace {
   };
 }
 
-/** An element as a trace names it: tag, id, variant and a button's words. */
-function named(n: unknown): string {
-  if (!(n instanceof Element)) {
-    return String(n);
-  }
-  const id = n.id === "" ? "" : `#${n.id}`;
-  const variant = n instanceof HTMLElement ? n.dataset["variant"] : undefined;
-  const words = n instanceof HTMLButtonElement ? `:${n.textContent}` : "";
-  return `${n.localName}${id}${variant === undefined ? "" : `[${variant}]`}${words}`;
-}
-
 // Waits for this question to go, not for none to be open: the next guard's
 // question may open as it goes.
-async function answer(words: string, hangMs = HANG_MS): Promise<void> {
+async function answer(words: string, deadline?: Promise<undefined>): Promise<void> {
   const q = question();
   if (q === null) {
     throw new Error(`no question open to answer "${words}"`);
@@ -247,29 +243,40 @@ async function answer(words: string, hangMs = HANG_MS): Promise<void> {
   if (b === undefined) {
     throw new Error(`no "${words}" button in the open question`);
   }
+  const t = trace;
   const done = new AbortController();
+  let returned = false;
+  let closed = false;
   // The question goes in its own close listener, which runs before this one.
   const gone = new Promise<void>((r) => {
     q.addEventListener(
       "close",
       () => {
+        closed = true;
         r();
       },
       { once: true, signal: done.signal },
     );
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<"late">((r) => {
-    timer = setTimeout(r, hangMs, "late");
-  });
-  try {
-    trace?.note(`click ${named(b)} starts`);
-    const clicked = userEvent.click(b).then(() => {
-      trace?.note("click returned");
+  const late =
+    deadline ??
+    new Promise<undefined>((r) => {
+      timer = setTimeout(r, HANG_MS, undefined);
     });
-    if ((await Promise.race([Promise.all([clicked, gone]), late])) === "late") {
-      const report = trace?.report(q) ?? "{}";
-      throw new Error(`PROBE-HANG answering "${words}" after ${String(hangMs)} ms: ${report}`);
+  try {
+    t?.noteClick(b);
+    const clicked = userEvent.click(b).then(() => {
+      returned = true;
+      t?.note("click returned");
+    });
+    const first = await Promise.race([
+      Promise.all([clicked, gone]),
+      late.then((): "late" => "late"),
+    ]);
+    if (first === "late") {
+      const state = `click ${returned ? "returned" : "pending"}, close ${closed ? "heard" : "pending"}`;
+      throw new Error(`PROBE-HANG answering "${words}" (${state}): ${t?.report(q) ?? "{}"}`);
     }
   } finally {
     clearTimeout(timer);
@@ -279,40 +286,85 @@ async function answer(words: string, hangMs = HANG_MS): Promise<void> {
 }
 
 describe("answer, this file's wait for a question to go", () => {
-  it("fails at its bound with the test's trace when the question never goes", async () => {
+  interface Dump {
+    readonly trace: readonly string[];
+    readonly question: {
+      readonly name: string;
+      readonly open: boolean;
+      readonly connected: boolean;
+    };
+    readonly atPointer: string | null;
+  }
+
+  const parse = (json: string): Dump => {
+    const d = JSON.parse(json) as Dump;
+    return { ...d, trace: d.trace.map((line) => line.replace(/^\d+ /, "")) };
+  };
+
+  const now = (q: HTMLDialogElement): Dump => parse(trace?.report(q) ?? "");
+
+  function stay(): HTMLDialogElement {
     const q = document.createElement("dialog");
     q.dataset["variant"] = "confirm";
     // Static test markup, never caller text: a button that answers nothing.
     q.setHTMLUnsafe('<h2>Stay?</h2><button type="button">Stay</button>');
     document.body.append(q);
+    return q;
+  }
+
+  it("waits until its deadline, then fails with what it waits for and the test's trace", async () => {
+    const q = stay();
     q.showModal();
-    const t0 = performance.now();
-    const error = await answer("Stay", 300).then(
-      () => undefined,
-      (e: unknown) => e,
+    const deadline = Promise.withResolvers<undefined>();
+    let settled = false;
+    const outcome = answer("Stay", deadline.promise).then(
+      () => {
+        settled = true;
+      },
+      (e: unknown) => {
+        settled = true;
+        return e;
+      },
     );
-    expect(performance.now() - t0).toBeGreaterThanOrEqual(299);
+    await expect.poll(() => now(q).trace, { timeout: 10_000 }).toContain("click returned");
+    expect(settled).toBe(false);
+    deadline.resolve(undefined);
+    await new Promise((r) => setTimeout(r));
+    expect(settled).toBe(true);
+    const error = await outcome;
     expect(error).toBeInstanceOf(Error);
     const message = (error as Error).message;
-    expect(message).toMatch(/^PROBE-HANG answering "Stay" after 300 ms: \{/);
-    const report = JSON.parse(message.slice(message.indexOf("{"))) as {
-      trace: string[];
-      question: { name: string; open: boolean; connected: boolean };
-      atPointer: string | null;
-    };
-    const lines = report.trace.map((line) => line.replace(/^\d+ /, ""));
-    const at = (line: string): number => lines.indexOf(line);
-    expect(at("showModal() dialog[confirm]@1")).toBe(0);
-    expect(at("click button:Stay starts")).toBeGreaterThan(0);
-    expect(at("click returned")).toBeGreaterThan(at("click button:Stay starts"));
-    expect(lines.some((line) => /^click button:Stay at \d+,\d+$/.test(line))).toBe(true);
-    expect(report.question).toEqual(
-      expect.objectContaining({ name: "dialog[confirm]@1", open: true, connected: true }),
+    expect(message).toMatch(/^PROBE-HANG answering "Stay" \(click returned, close pending\): \{/);
+    const report = parse(message.slice(message.indexOf("{")));
+    const asked = report.question.name;
+    expect(asked.startsWith("dialog[confirm]")).toBe(true);
+    const at = (line: string): number => report.trace.indexOf(line);
+    const press = report.trace.findIndex(
+      (line) => line.startsWith(`click button:Stay in ${asked} at `) && /\d+,\d+$/.test(line),
     );
-    expect(report.atPointer).toBe("button:Stay");
+    expect(at(`showModal() ${asked}`)).toBeGreaterThanOrEqual(0);
+    expect(at(`click button:Stay in ${asked} starts`)).toBeGreaterThan(at(`showModal() ${asked}`));
+    expect(press).toBeGreaterThan(at(`click button:Stay in ${asked} starts`));
+    expect(at("click returned")).toBeGreaterThan(press);
+    expect(report.question).toEqual(expect.objectContaining({ open: true, connected: true }));
+    expect(report.atPointer).toBe(`button:Stay in ${asked}`);
   });
 
-  it("puts every dialog method back when its trace stops", () => {
+  it("lists the window's own focus and blur, not an element's", () => {
+    const q = stay();
+    q.dispatchEvent(new FocusEvent("blur"));
+    window.dispatchEvent(new FocusEvent("blur"));
+    q.dispatchEvent(new FocusEvent("focus"));
+    window.dispatchEvent(new FocusEvent("focus"));
+    expect(now(q).trace.filter((line) => line.startsWith("window "))).toEqual([
+      "window blur",
+      "window focus",
+    ]);
+  });
+
+  it("puts every dialog method back and hears nothing more once its trace stops", async () => {
+    const q = stay();
+    const before = now(q).trace;
     expect(vi.isMockFunction(DIALOG.close)).toBe(true);
     trace?.stop();
     expect([DIALOG.close, DIALOG.requestClose, DIALOG.showModal]).toEqual([
@@ -320,6 +372,14 @@ describe("answer, this file's wait for a question to go", () => {
       ORIGINAL.requestClose,
       ORIGINAL.showModal,
     ]);
+    const closing = new Promise((r) => {
+      q.addEventListener("close", r, { once: true });
+    });
+    window.dispatchEvent(new FocusEvent("blur"));
+    q.showModal();
+    q.close();
+    await closing;
+    expect(now(q).trace).toEqual(before);
   });
 });
 
@@ -1473,7 +1533,8 @@ describe("guardChanges: in a dialog", () => {
     return { ...parts, g };
   }
 
-  // Room for answer()'s bound after four driver steps of up to 2.5 s each on a loaded host.
+  // Room for the last answer()'s bound after the seven driver steps before it,
+  // at up to 2.5 s each on a loaded host.
   it("asks about each guarded form in a dialog, and closes and discards only once every one may go", async () => {
     const { d, f, g } = twoForms();
     const subject = get<HTMLInputElement>(f, "#subject");
