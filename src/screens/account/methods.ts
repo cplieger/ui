@@ -189,14 +189,7 @@ export function drawMethods<C extends SecurityClient>(
     }
     const count = m.passkey_count;
     const state = count > 0 ? set(w["passkeys.count"](count)) : notSet();
-    rows.push({
-      name,
-      state:
-        !m.password && count === 1 && !m.oidc_linked && addable
-          ? cellStack(state, w["passkeys.second"])
-          : state,
-      actions,
-    });
+    rows.push({ name, state, actions });
   }
 
   // Authenticator app.
