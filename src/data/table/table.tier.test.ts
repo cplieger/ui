@@ -39,6 +39,9 @@ describe("skeletonRow", () => {
     );
     return el.querySelector("table") as HTMLTableElement;
   };
+  // The kept line shows its time, so a fixed time of day gives it the same
+  // text, and the table the same layout, in every run.
+  const asOfTen = () => ({ from: new Date().setHours(10, 0, 0, 0), reason: "Sonarr walk partial" });
   const heights = (t: HTMLTableElement) =>
     [...(t.tBodies[0]?.rows ?? [])].map((r) => r.getBoundingClientRect().height);
   const shown = (r: HTMLTableRowElement) =>
@@ -313,7 +316,7 @@ describe("skeletonRow", () => {
           `<th data-col="num">Size</th></tr></thead><tbody><tr><td>${stack}</td><td data-col="num">33.0 GB</td></tr></tbody></table></div>`,
       ).querySelector("table") as HTMLTableElement;
       const kept = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
-      markKept(kept, { from: Date.now(), reason: "Sonarr walk partial" });
+      markKept(kept, asOfTen());
       const before = heights(t);
       const bones = skeletonRow(t, kept.cloneNode(true) as HTMLTableRowElement);
       expect(bones.cells[0]?.querySelectorAll(".cp-cell-stack > .cp-skeleton")).toHaveLength(3);
@@ -323,15 +326,15 @@ describe("skeletonRow", () => {
   );
 
   // A table shares out its leftover width in layout units, 1/64 px in
-  // WebKit, so the kept line can move a control column's edge by one unit,
-  // which nobody sees: the control keeps its box to within that unit.
-  const expectSameBox = (
-    got: DOMRect,
-    was: DOMRect,
-    sides: readonly ("x" | "y" | "left" | "width" | "height")[],
-  ) => {
-    for (const side of sides) {
-      expect(Math.abs(got[side] - was[side]), side).toBeLessThanOrEqual(1 / 64);
+  // WebKit, so the kept line's text can move a control column's side edges
+  // by one unit. The control keeps each side edge to within that unit, and
+  // the other sides named exactly.
+  const expectSameBox = (got: DOMRect, was: DOMRect, exact: readonly ("top" | "height")[]) => {
+    for (const edge of ["left", "right"] as const) {
+      expect(Math.abs(got[edge] - was[edge]), edge).toBeLessThanOrEqual(1 / 64);
+    }
+    for (const side of exact) {
+      expect(got[side], side).toBe(was[side]);
     }
   };
 
@@ -371,9 +374,13 @@ describe("skeletonRow", () => {
       const kept = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
       const first = kept.cells[0] as HTMLTableCellElement;
       const part = first.firstElementChild ?? first;
+      const control = first.hasAttribute("data-col");
       const box = part.getBoundingClientRect();
       const markup = kept.innerHTML;
-      markKept(kept, { from: Date.now(), reason: "Sonarr walk partial" });
+      markKept(kept, asOfTen());
+      if (control) {
+        expectSameBox(part.getBoundingClientRect(), box, ["height"]);
+      }
       expect(kept.hasAttribute("data-kept")).toBe(true);
       const title = [...kept.cells].find((c) => !c.hasAttribute("data-col")) as Element;
       const line = title.querySelector(":scope > .cp-cell-stack > .cp-kept") as HTMLElement;
@@ -388,9 +395,6 @@ describe("skeletonRow", () => {
       expect(getComputedStyle(kept.cells[kept.cells.length - 1] as Element).color).toBe(
         getComputedStyle(ink).color,
       );
-      if (first.hasAttribute("data-col")) {
-        expectSameBox(part.getBoundingClientRect(), box, ["left", "width", "height"]);
-      }
       // The kept line wraps in a phone's width, which the row laid out
       // gives its skeleton.
       const loaded = heights(t);
@@ -414,10 +418,10 @@ describe("skeletonRow", () => {
       const kept = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
       const label = kept.querySelector('[data-col="select"] > label') as HTMLElement;
       const box = label.getBoundingClientRect();
-      markKept(kept, { from: Date.now(), reason: "Sonarr walk partial" });
+      markKept(kept, asOfTen());
+      expectSameBox(label.getBoundingClientRect(), box, ["top", "height"]);
       expect(kept.querySelector(".cp-title-cell > .cp-cell-stack > .cp-kept")).not.toBeNull();
       expect(kept.cells[0]?.querySelector(".cp-kept")).toBeNull();
-      expectSameBox(label.getBoundingClientRect(), box, ["x", "y", "width", "height"]);
       const before = heights(t);
       const bones = skeletonRow(t, kept.cloneNode(true) as HTMLTableRowElement);
       t.tBodies[0]?.replaceChildren(bones, ...[...(t.tBodies[0]?.rows ?? [])].slice(1));
