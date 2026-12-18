@@ -77,9 +77,7 @@ const withCuts = markdownish.chain((md) =>
   ),
 );
 
-/** Paragraphs that each complete as a top-level block, `n` UTF-16 units in all. */
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
-
+/** `n` UTF-16 units of short paragraphs, the last one cut wherever `n` ends. */
 function paragraphs(n: number): string {
   return "abcdefg\n\n".repeat(Math.ceil(n / 9)).slice(0, n);
 }
@@ -490,14 +488,10 @@ describe("createMarkdownStream", () => {
     el.style.inlineSize = "200px";
     const stream = createMarkdownStream(el, { flushIntervalMs: 0 });
     stream.write("```\nshort\n");
-    await frame();
-    await frame();
+    await expect.poll(() => el.querySelector("pre")?.hasAttribute("tabindex")).toBe(false);
     const pre = el.querySelector("pre");
-    expect(pre?.hasAttribute("tabindex")).toBe(false);
     stream.write(`${"x".repeat(400)}\n`);
-    await frame();
-    await frame();
-    expect(pre?.getAttribute("tabindex")).toBe("0");
+    await expect.poll(() => pre?.getAttribute("tabindex")).toBe("0");
     stream.end();
   });
 
@@ -647,7 +641,9 @@ describe("createRecorder and replay", () => {
   it("renders batches that crossed a real postMessage", async () => {
     const md = PIECES.join("");
     const channel = new MessageChannel();
-    const el = host();
+    // Detached, so no scroll region reads layout: both keep the stop they
+    // start with, however many frames the messages take to cross.
+    const el = document.createElement("div");
     const sink = createDomSink(el);
     const sent = batches(md, [7, 40, 41, 120, 300]);
     const received = new Promise<void>((resolve) => {
@@ -666,12 +662,8 @@ describe("createRecorder and replay", () => {
     await received;
     channel.port1.close();
     sink.end();
-    const one = host();
+    const one = document.createElement("div");
     renderMarkdown(one, md);
-    // A scroll region drops its tab stop at the first layout that finds its
-    // content fits, which may fall between two messages, so both are read laid out.
-    await frame();
-    await frame();
     expect(el.innerHTML).toBe(one.innerHTML);
   });
 
