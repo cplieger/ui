@@ -115,7 +115,7 @@
   },
   "devDependencies": {
     "@cplieger/access": "1.0.0-dev.31",
-    "@cplieger/httpwire": "1.0.0-dev.76",
+    "@cplieger/httpwire": "1.0.0-dev.77",
     "@cplieger/reactive": "3.0.0-dev.14",
     "@cplieger/sse": "3.0.0-dev.6",
     "@eslint/js": "10.0.1",
