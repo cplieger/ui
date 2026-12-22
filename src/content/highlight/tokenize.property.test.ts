@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { costRatio, LINEAR_BOUND } from "../test-helpers/cost-ratio.js";
@@ -48,8 +48,8 @@ const codeText = fc.string({
 });
 
 describe("tokenize, for any text in any language", () => {
-  it("gives back the text, in tokens that are never empty and never two uncoloured in a row", () => {
-    fc.assert(
+  it("gives back the text, in tokens that are never empty and never two uncoloured in a row", async () => {
+    await fc.assert(
       fc.property(codeText, fc.constantFrom(...LANGS), (code, lang) => {
         const tokens = tokenize(code, lang);
         expect(tokens.map((t) => t.text).join("")).toBe(code);
@@ -63,8 +63,8 @@ describe("tokenize, for any text in any language", () => {
     );
   });
 
-  it("tokenizes a text the same whatever language name it was given as", () => {
-    fc.assert(
+  it("tokenizes a text the same whatever language name it was given as", async () => {
+    await fc.assert(
       fc.property(codeText, (code) => {
         expect(tokenize(code, "TypeScript")).toEqual(tokenize(code, "ts"));
         expect(tokenize(code, "src/a.py")).toEqual(tokenize(code, "python"));
@@ -72,8 +72,8 @@ describe("tokenize, for any text in any language", () => {
     );
   });
 
-  it("gives runs that are tokenize's coloured tokens, in order", () => {
-    fc.assert(
+  it("gives runs that are tokenize's coloured tokens, in order", async () => {
+    await fc.assert(
       fc.property(
         codeText,
         fc.constantFrom(...LANGS.filter((l) => l !== "md" && l !== "")),

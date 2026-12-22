@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { createParser } from "./parser.js";
@@ -62,15 +62,15 @@ function splitAt(input: string, cuts: readonly number[]): string[] {
 }
 
 describe("parser fuzz", () => {
-  it("keeps the sink contract on arbitrary input in one write", () => {
-    fc.assert(
+  it("keeps the sink contract on arbitrary input in one write", async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 2000 }), (input) => keepsContract([input])),
       { numRuns: 500 },
     );
   });
 
-  it("keeps the sink contract on arbitrary input split anywhere", () => {
-    fc.assert(
+  it("keeps the sink contract on arbitrary input split anywhere", async () => {
+    await fc.assert(
       fc.property(
         fc.string({ minLength: 1, maxLength: 1000 }),
         fc.array(fc.nat(), { minLength: 1, maxLength: 20 }),
@@ -80,8 +80,8 @@ describe("parser fuzz", () => {
     );
   });
 
-  it("keeps the sink contract on null bytes, controls and empty writes", () => {
-    fc.assert(
+  it("keeps the sink contract on null bytes, controls and empty writes", async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.oneof(
@@ -96,7 +96,7 @@ describe("parser fuzz", () => {
     );
   });
 
-  it("keeps the sink contract on markdown's own characters split anywhere", () => {
+  it("keeps the sink contract on markdown's own characters split anywhere", async () => {
     const syntax = fc
       .array(
         fc.constantFrom(
@@ -111,7 +111,7 @@ describe("parser fuzz", () => {
         { maxLength: 300 },
       )
       .map((parts) => parts.join(""));
-    fc.assert(
+    await fc.assert(
       fc.property(syntax, fc.array(fc.nat(), { maxLength: 20 }), (input, cuts) =>
         keepsContract(splitAt(input, cuts)),
       ),
@@ -135,8 +135,8 @@ describe("code fence fuzz", () => {
   );
   const fenceMarker = ticks(3, 8);
 
-  it("keeps the sink contract on adversarial fences", () => {
-    fc.assert(
+  it("keeps the sink contract on adversarial fences", async () => {
+    await fc.assert(
       fc.property(fenceMarker, fenceLang, fenceBody, fenceMarker, (open, lang, body, close) =>
         keepsContract([`${open}${lang}\n${body}\n${close}\n`]),
       ),
@@ -144,8 +144,8 @@ describe("code fence fuzz", () => {
     );
   });
 
-  it("keeps the sink contract on fences after fences", () => {
-    fc.assert(
+  it("keeps the sink contract on fences after fences", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.tuple(fenceMarker, fenceLang, fenceBody), { minLength: 1, maxLength: 5 }),
         (fences) =>

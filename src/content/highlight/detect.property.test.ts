@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { detectLanguage } from "./highlight.js";
@@ -64,8 +64,8 @@ describe("detectLanguage never colours", () => {
     ["prose", prose],
     ["a list of paths", pathList],
     ["a markdown table", table],
-  ])("%s", (_name, text) => {
-    fc.assert(
+  ])("%s", async (_name, text) => {
+    await fc.assert(
       fc.property(text, (t) => {
         expect(detectLanguage(t)).toBe("");
       }),

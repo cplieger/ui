@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { gate } from "../link/link.js";
@@ -142,8 +142,8 @@ describe("written", () => {
   );
   const destinationText = fc.array(piece, { maxLength: 12 }).map((parts) => parts.join(""));
 
-  it("hands the browser a value it resolves to the URL the gate checked", () => {
-    fc.assert(
+  it("hands the browser a value it resolves to the URL the gate checked", async () => {
+    await fc.assert(
       fc.property(destinationText, fc.boolean(), (raw, withBase) => {
         const g = judged(raw, withBase ? BASE : null);
         if (g === null) {

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { numberedNotes, type Note } from "./layout.js";
@@ -34,8 +34,8 @@ const box = fc
 const meet = (a0: number, a1: number, b0: number, b1: number): boolean => a0 < b1 && b0 < a1;
 
 describe("numberedNotes", () => {
-  it("numbers the notes exactly when some two of them overlap", () => {
-    fc.assert(
+  it("numbers the notes exactly when some two of them overlap", async () => {
+    await fc.assert(
       fc.property(fc.array(box, { maxLength: 24 }), (boxes) => {
         const overlapping = boxes.some((a, i) =>
           boxes

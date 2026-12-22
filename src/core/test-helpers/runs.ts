@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 
 /**
  * `fc.assert` of an async property cut off after `timeLimitMs`, returning
@@ -15,13 +15,14 @@ export async function assertToLastRun<Ts extends [unknown, ...unknown[]]>(
   params: NoInfer<Omit<fc.Parameters<Ts>, "plugins" | "interruptAfterTimeLimit">> = {},
 ): Promise<void> {
   let last: { readonly going: Promise<void>; readonly args: Ts } | undefined;
-  const tracked = (...args: Ts): Promise<void> => {
+  const tracked = (...run: [...Ts, fc.PredicateExecutionContext]): Promise<void> => {
+    const args = run.slice(0, -1) as Ts;
     const going = predicate(...args);
     last = { going, args };
     return going;
   };
   try {
-    await fc.assert(fc.asyncProperty<Ts>(...arbitraries, tracked), {
+    await fc.assert(fc.property<Ts>(...arbitraries, tracked), {
       ...params,
       // fast-check types its plugins for any property.
       plugins: [fc.interruptAfterTimeLimit(timeLimitMs) as fc.Plugin<Ts>],

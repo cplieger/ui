@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { mergePins } from "./pins.js";
@@ -58,8 +58,8 @@ describe("mergePins", () => {
       }),
     );
 
-  it("keeps every invariant", () => {
-    fc.assert(
+  it("keeps every invariant", async () => {
+    await fc.assert(
       fc.property(cases, ({ last, pins: pinList, next }) => {
         const pins = new Set(pinList.filter((p) => last.includes(p)));
         const out = mergePins(last, next, pins);

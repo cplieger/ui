@@ -1,5 +1,5 @@
 import { ASYNC_TIMING } from "@cplieger/reactive/dom";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { assertToLastRun } from "../../core/test-helpers/runs.js";

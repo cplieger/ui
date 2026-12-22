@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -108,8 +108,8 @@ function slices(count: number): {
 }
 
 describe("createMarkdownStream", () => {
-  it("renders what one call renders, wherever the writes are cut", () => {
-    fc.assert(
+  it("renders what one call renders, wherever the writes are cut", async () => {
+    await fc.assert(
       fc.property(withCuts, ([md, cuts]) => {
         const el = host();
         const stream = createMarkdownStream(el, { flushIntervalMs: 0 });
@@ -627,8 +627,8 @@ describe("createRecorder and replay", () => {
     return out;
   }
 
-  it("renders a worker's batches, replayed into one sink, as one call does", () => {
-    fc.assert(
+  it("renders a worker's batches, replayed into one sink, as one call does", async () => {
+    await fc.assert(
       fc.property(withCuts, fc.boolean(), ([md, cuts], load) => {
         const el = host();
         const sink = createDomSink(el, { images: load ? "load" : "link" });

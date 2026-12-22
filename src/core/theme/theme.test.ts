@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { cdp, server } from "vitest/browser";
 
@@ -460,8 +460,8 @@ describe("applyTheme", () => {
     expect(applyTheme({ storage: throwing })).toBe("light");
   });
 
-  it("agrees with a live controller for any stored value and OS preference", () => {
-    fc.assert(
+  it("agrees with a live controller for any stored value and OS preference", async () => {
+    await fc.assert(
       fc.property(
         fc.oneof(fc.constantFrom("light", "dark", "system"), fc.string()),
         fc.boolean(),
