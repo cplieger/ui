@@ -1,39 +1,40 @@
-import { relative } from "node:path";
+import { posix } from "node:path";
 
 import type { ReportedHookContext, Reporter, TestCase, TestModule, Vitest } from "vitest/node";
 
-/** How long a module in flight may report nothing before the run ends: past the 30 s browser
- *  hook timeout, which a page that still answers reports on its own. */
-export const SILENCE_MS = 180_000;
+/** Past the 30 s browser hook timeout, which a page that still answers reports on its own. */
+const SILENCE_MS = 180_000;
 
-/** What a module in flight last reported, and when. */
 interface Seen {
+  readonly module: TestModule;
   readonly at: number;
+  readonly wall: number;
   readonly last: string;
 }
 
 /**
- * A reporter for CI that ends a run whose page stopped answering. Vitest's test and hook timeouts
- * run inside the page, so such a page holds its job to the job's own time limit and leaves no
- * trace. Once a module in flight has reported nothing for {@link SILENCE_MS}, it writes a
- * `PROBE-SILENT` line for that module and a `PROBE-INFLIGHT` line for every module in flight to
- * stderr, then ends the run failed.
+ * A CI reporter for a page that stops answering, which vitest's in-page timeouts cannot end:
+ * once a module in flight has reported nothing for three minutes, it writes `PROBE-SILENT` and
+ * `PROBE-INFLIGHT` lines to stderr and ends the run failed.
  */
 export class SilenceProbe implements Reporter {
-  readonly #inFlight = new Map<TestModule, Seen>();
-  #vitest: Vitest | undefined;
-  #timer: ReturnType<typeof setInterval> | undefined;
+  readonly #inFlight = new Map<string, Seen>();
 
   onInit(vitest: Vitest): void {
-    this.#vitest = vitest;
-    this.#timer = setInterval(() => {
-      this.#check();
+    const timer = setInterval(() => {
+      if (this.#ended(vitest)) {
+        clearInterval(timer);
+      }
     }, 10_000);
-    this.#timer.unref();
+    timer.unref();
+  }
+
+  onTestModuleQueued(module: TestModule): void {
+    this.#seen(module, "its import started");
   }
 
   onTestModuleStart(module: TestModule): void {
-    this.#seen(module, "the module started");
+    this.#seen(module, "its tests started");
   }
 
   onTestCaseReady(test: TestCase): void {
@@ -53,38 +54,42 @@ export class SilenceProbe implements Reporter {
   }
 
   onTestModuleEnd(module: TestModule): void {
-    this.#inFlight.delete(module);
+    this.#inFlight.delete(keyOf(module));
   }
 
   onTestRunEnd(): void {
-    clearInterval(this.#timer);
+    this.#inFlight.clear();
   }
 
   #seen(module: TestModule, last: string): void {
-    this.#inFlight.set(module, { at: Date.now(), last });
+    this.#inFlight.set(keyOf(module), { module, at: performance.now(), wall: Date.now(), last });
   }
 
-  #check(): void {
-    const now = Date.now();
-    const silent = [...this.#inFlight].filter(([, seen]) => now - seen.at >= SILENCE_MS);
+  /** Whether it ended the run. */
+  #ended(vitest: Vitest): boolean {
+    const now = performance.now();
+    const silent = [...this.#inFlight.values()].filter((seen) => now - seen.at >= SILENCE_MS);
     if (silent.length === 0) {
-      return;
+      return false;
     }
-    clearInterval(this.#timer);
-    const lines = [
-      ...silent.map(([module, seen]) => this.#line("PROBE-SILENT", module, seen)),
-      ...[...this.#inFlight].map(([module, seen]) => this.#line("PROBE-INFLIGHT", module, seen)),
-    ];
-    process.stderr.write(lines.join(""));
+    const line = (tag: string, { module, wall, last }: Seen): string =>
+      `${tag} ${posix.relative(vitest.config.root, module.moduleId)} in ${module.project.name}: ` +
+      `nothing since ${new Date(wall).toISOString()}, after ${last}\n`;
+    process.stderr.write(
+      [
+        ...silent.map((entry) => line("PROBE-SILENT", entry)),
+        ...[...this.#inFlight.values()].map((entry) => line("PROBE-INFLIGHT", entry)),
+      ].join(""),
+    );
     process.exitCode = 1;
-    void this.#vitest?.exit(true);
+    void vitest.exit(true);
+    return true;
   }
+}
 
-  #line(tag: string, module: TestModule, seen: Seen): string {
-    const path = relative(this.#vitest?.config.root ?? "", module.moduleId);
-    const since = new Date(seen.at).toISOString();
-    return `${tag} ${path} in ${module.project.name}: nothing since ${since}, after ${seen.last}\n`;
-  }
+/** vitest hands one file over as one object when it is queued and another once it is collected. */
+function keyOf(module: TestModule): string {
+  return `${module.project.name}\n${module.moduleId}`;
 }
 
 function moduleOf(hook: ReportedHookContext): TestModule {

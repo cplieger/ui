@@ -326,7 +326,6 @@ export default defineConfig({
       },
     ],
     bail: process.env["CI"] ? 1 : 0,
-    // A page that stops answering ends a CI run with its evidence, not at the job's time limit.
     reporters: [...configDefaults.reporters, ...(process.env["CI"] ? [new SilenceProbe()] : [])],
     slowTestThreshold: 300,
     coverage: {

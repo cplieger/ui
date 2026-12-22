@@ -4,17 +4,22 @@
 // src/, so the node tests that read a file as text, bundle, pack or build the
 // gallery would measure the instrumented copy and fail before any mutant runs.
 import { globSync, readFileSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 
 import { configDefaults, defineConfig, type TestProjectInlineConfiguration } from "vitest/config";
 
 import base from "./vitest.config.js";
 
-/** A relative import outside test-helpers/: the module the test runs. */
-const IMPORTS_A_MODULE = /^(?:import|export)[^;]*?from "\.\.?\/(?![^"]*test-helpers\/)[^"]+";/m;
+const RELATIVE_IMPORT = /(?<=^(?:import|export)[^;]*?from ")\.\.?\/[^"]+(?=";)/gm;
 
-const behaviour = globSync("src/**/*.node.test.ts").filter((file) =>
-  IMPORTS_A_MODULE.test(readFileSync(file, "utf8")),
-);
+/** Whether `file` imports a module outside every test-helpers directory: the code the test runs. */
+function importsAModule(file: string): boolean {
+  return [...readFileSync(file, "utf8").matchAll(RELATIVE_IMPORT)].some(
+    ([path]) => !join(dirname(file), path).split(sep).includes("test-helpers"),
+  );
+}
+
+const behaviour = globSync("src/**/*.node.test.ts").filter(importsAModule);
 
 const projects = (base.test?.projects ?? []) as TestProjectInlineConfiguration[];
 
