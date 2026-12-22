@@ -53,17 +53,19 @@ function inWorker(call: string, data: unknown): Promise<unknown> {
   );
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      void worker.terminate();
-      reject(new Error("still running after 10 s"));
+      worker.terminate().then(() => {
+        reject(new Error("still running after 10 s"));
+      }, reject);
     }, 10_000);
     worker.once("message", (message: { value?: unknown; error?: string }) => {
       clearTimeout(timer);
-      void worker.terminate();
-      if (message.error === undefined) {
-        resolve(message.value);
-      } else {
-        reject(new Error(message.error));
-      }
+      worker.terminate().then(() => {
+        if (message.error === undefined) {
+          resolve(message.value);
+        } else {
+          reject(new Error(message.error));
+        }
+      }, reject);
     });
   });
 }

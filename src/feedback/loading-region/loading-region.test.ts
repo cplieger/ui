@@ -178,6 +178,7 @@ describe("enhanceLoadingRegion: a first load", () => {
     expect(document.activeElement).toBe(region.querySelector("h3"));
   });
   it("starts one load for repeat presses on Retry while it is pending or busy, and lets the page replace it", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     const region = panel();
     const { handle, loads } = wired(region);
     const first = handle.load();
@@ -195,7 +196,7 @@ describe("enhanceLoadingRegion: a first load", () => {
       olds.push(...records.map((r) => r.oldValue));
     });
     watch.observe(retry, { attributeFilter: ["data-async-status"], attributeOldValue: true });
-    void handle.load(retry);
+    kept.push(handle.load(retry));
     expect(loads).toHaveLength(3);
     // The replacing cycle starts once the replaced one rests, then shows busy
     // after confirm's delay, so a loaded host needs more than a fixed wait.
@@ -208,6 +209,7 @@ describe("enhanceLoadingRegion: a first load", () => {
     await sleep(0);
     expect(region.querySelector("h3")?.textContent).toBe("Read");
     expect(handle.state).toBe("ready");
+    await Promise.all(kept);
   });
 });
 
@@ -236,10 +238,11 @@ describe("enhanceLoadingRegion: a refresh", () => {
   });
 
   it("rests the line and the button's turn within 5 seconds while the refresh still runs", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     const region = panel("Old");
     const button = refreshButton();
-    const { handle } = wired(region, { render: (text) => region.replaceChildren(text) });
-    void handle.load(button);
+    const { handle, loads } = wired(region, { render: (text) => region.replaceChildren(text) });
+    kept.push(handle.load(button));
     const line = region
       .getAnimations({ subtree: true })
       .filter((a) => (a.effect as KeyframeEffect).pseudoElement === "::before");
@@ -261,6 +264,8 @@ describe("enhanceLoadingRegion: a refresh", () => {
       button.getAttribute("aria-busy"),
       button.textContent,
     ]).toEqual(["refreshing", "true", "true", "Refresh"]);
+    loads[0]?.resolve("New");
+    await Promise.all(kept);
   });
 
   it("aborts a load under way when another starts, and renders only the newer one", async () => {
@@ -330,6 +335,7 @@ describe("enhanceLoadingRegion: a refresh", () => {
   });
 
   it("turns for the load a loader starts from the same button, and rests once it paints", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const region = panel("Old");
     const button = refreshButton();
@@ -343,7 +349,7 @@ describe("enhanceLoadingRegion: a refresh", () => {
           answers.push(d);
           if (again) {
             again = false;
-            void handle.load(button);
+            kept.push(handle.load(button));
           }
           return d.promise;
         },
@@ -356,6 +362,7 @@ describe("enhanceLoadingRegion: a refresh", () => {
     answers[1]?.resolve("New");
     await vi.advanceTimersByTimeAsync(1000);
     expect([region.textContent, button.hasAttribute("data-async-status")]).toEqual(["New", false]);
+    await Promise.all(kept);
   });
 
   it("puts the pressed button at rest at once when the region's signal aborts during its busy hold", async () => {
@@ -912,6 +919,7 @@ describe("enhanceLoadingRegion: a popover that loads when it opens", () => {
   });
 
   it("reloads on each open over the last names, and keeps them when a reopen fails", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     const { region } = popover();
     const { handle, loads } = wired(region, {
       render: (text) => {
@@ -922,7 +930,7 @@ describe("enhanceLoadingRegion: a popover that loads when it opens", () => {
     });
     region.addEventListener("beforetoggle", (e) => {
       if (e.newState === "open") {
-        void handle.load();
+        kept.push(handle.load());
       }
     });
     region.showPopover();
@@ -943,6 +951,7 @@ describe("enhanceLoadingRegion: a popover that loads when it opens", () => {
     expect(handle.state).toBe("stale");
     expect(region.querySelector("h3")?.textContent).toBe("Read by 2");
     expect(notice(region)?.getAttribute("data-tone")).toBe("warning");
+    await Promise.all(kept);
   });
 
   it("keeps a scrolled popover's scroll while it refreshes, the line at its visible top", async () => {

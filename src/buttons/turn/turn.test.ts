@@ -160,9 +160,11 @@ describe("turnWhile", () => {
     expect([status(button), button.hasAttribute("aria-busy")]).toEqual([null, false]);
   });
 
-  it("stops turning upright within 5 seconds while the work still runs, still busy", () => {
+  it("stops turning upright within 5 seconds while the work still runs, still busy", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     const { button, icon } = refresh();
-    void turnWhile(button, Promise.withResolvers<never>().promise);
+    const work = Promise.withResolvers<undefined>();
+    kept.push(turnWhile(button, work.promise));
     const [a] = icon.getAnimations() as [Animation];
     const timing = a.effect?.getComputedTiming();
     expect(Number(timing?.endTime)).toBeLessThanOrEqual(5000);
@@ -172,6 +174,9 @@ describe("turnWhile", () => {
     expect(getComputedStyle(icon).rotate).toBe("none");
     vi.advanceTimersByTime(busyDelay);
     expect(button.getAttribute("aria-busy")).toBe("true");
+    work.resolve(undefined);
+    await vi.runAllTimersAsync();
+    await Promise.all(kept);
   });
 
   it("pulses instead of turning under reduced motion, twice, at rest after, busy until the work settles", async () => {
@@ -201,25 +206,32 @@ describe("turnWhile", () => {
   it.each([[false], [true]])(
     "keeps one turn or pulse for one busy stretch while later calls come, reduced motion %s",
     async (reduce) => {
+      const kept: PromiseLike<unknown>[] = [];
       vi.stubGlobal(
         "matchMedia",
         (q: string) => ({ matches: reduce && q.includes("reduce") }) as MediaQueryList,
       );
       const { button, icon } = refresh();
       const first = Promise.withResolvers<number>();
-      void turnWhile(button, first.promise);
+      kept.push(turnWhile(button, first.promise));
       const [a] = icon.getAnimations() as [Animation];
       a.currentTime = 1000;
-      void turnWhile(button, Promise.withResolvers<number>().promise);
+      const second = Promise.withResolvers<number>();
+      kept.push(turnWhile(button, second.promise));
       expect(icon.getAnimations()).toHaveLength(1);
       expect(icon.getAnimations()[0]).toBe(a);
       a.currentTime = 4800;
-      void turnWhile(button, Promise.withResolvers<never>().promise);
+      const third = Promise.withResolvers<number>();
+      kept.push(turnWhile(button, third.promise));
       expect(icon.getAnimations().filter((x) => x.playState === "running")).toEqual([]);
       vi.advanceTimersByTime(busyDelay);
       first.resolve(1);
       await vi.advanceTimersByTimeAsync(busyMin);
       expect([status(button), button.hasAttribute("aria-busy")]).toEqual([null, false]);
+      second.resolve(2);
+      third.resolve(3);
+      await vi.runAllTimersAsync();
+      await Promise.all(kept);
     },
   );
 });

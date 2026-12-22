@@ -534,6 +534,7 @@ describe("settle", () => {
   });
 
   test("waits only on the tabs it is given", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     tabs = await openTabs(2, PAGE);
     await settle(tabs);
     const [a, b] = tabs;
@@ -544,8 +545,9 @@ describe("settle", () => {
       await settle([a], { timeoutMs: 2000 });
       expect(b.requests().some((each) => each.inFlight && !each.stream)).toBe(true);
     });
-    void b.window.fetch("/fl6/api/items?b=1");
+    kept.push(b.window.fetch("/fl6/api/items?b=1"));
     await held;
+    await Promise.all(kept);
   });
 
   test("fails naming each tab's in-flight requests and its last frames", async () => {
@@ -572,6 +574,7 @@ describe("settle", () => {
 
 describe("heldRead", () => {
   test("holds the tab's next matching answer while the stream keeps delivering", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     tabs = await openTabs(2, PAGE);
     await settle(tabs);
     const [a] = tabs;
@@ -584,14 +587,16 @@ describe("heldRead", () => {
       expect(rows(a)).toContain("c=Charlie");
       heldDuring = a.requests().find((each) => each.query === "?held=1")?.inFlight;
     });
-    void a.window.fetch("/fl6/api/items?held=1");
+    kept.push(a.window.fetch("/fl6/api/items?held=1"));
     await held;
     expect(heldDuring).toBe(true);
     const read = a.requests().find((each) => each.query === "?held=1");
     expect(read).toMatchObject({ status: 200, inFlight: false });
+    await Promise.all(kept);
   });
 
   test("holds the matching request sent after the call, not one sent before", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     tabs = await openTabs(1, PAGE);
     await settle(tabs);
     const [a] = tabs;
@@ -611,9 +616,10 @@ describe("heldRead", () => {
       // Early's whole answer reaches the page while late's is held.
       await early;
     });
-    void a.window.fetch("/fl6/api/slow?n=late");
+    kept.push(a.window.fetch("/fl6/api/slow?n=late"));
     await held;
     expect(query("?n=late")).toMatchObject({ status: 200, inFlight: false });
+    await Promise.all(kept);
   });
 
   test("fails when the held request fails", async () => {
@@ -633,6 +639,7 @@ describe("heldRead", () => {
   });
 
   test("delivers the held answer when during throws", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     tabs = await openTabs(1, PAGE);
     await settle(tabs);
     const [a] = tabs;
@@ -642,13 +649,14 @@ describe("heldRead", () => {
     const held = heldRead(a, { method: "GET", path: "/fl6/api/items" }, () => {
       throw new Error("during failed");
     });
-    void a.window.fetch("/fl6/api/items?held=2");
+    kept.push(a.window.fetch("/fl6/api/items?held=2"));
     await expect(held).rejects.toThrow("during failed");
     await settle(tabs, { timeoutMs: 3000 });
     expect(a.requests().find((each) => each.query === "?held=2")).toMatchObject({
       status: 200,
       inFlight: false,
     });
+    await Promise.all(kept);
   });
 
   test("fails when no request matches within 5 s", async () => {

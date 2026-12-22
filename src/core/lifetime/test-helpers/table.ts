@@ -24,8 +24,9 @@ export interface LifecycleRow<C> {
   /** One action by the person, or a moment passing, settled. */
   act(c: C): Promise<void>;
   /** The action without its settling, so its work is still pending. Absent
-   *  where an action leaves no work behind. */
-  start?(c: C): void;
+   *  where an action leaves no work behind. Its work's promise, if it
+   *  returns one, is awaited once the case has checked the abort. */
+  start?(c: C): unknown;
   /** How many times one action takes effect. Default 1. */
   readonly calls?: number;
   /** For a module with no callback, how many times the actions since the
@@ -189,7 +190,7 @@ export function lifecycle<C>(row: LifecycleRow<C>): void {
         const c = row.setup();
         const l = life();
         call(c, l.signal);
-        (start as (c: C) => void)(c);
+        const pending = (start as (c: C) => unknown)(c);
         effects(c);
         l.abort();
         const writes: MutationRecord[] = [];
@@ -205,6 +206,7 @@ export function lifecycle<C>(row: LifecycleRow<C>): void {
         watch.disconnect();
         expect(writes.map((w) => `${w.type} ${w.attributeName ?? ""}`)).toEqual([]);
         expect(effects(c)).toBe(0);
+        await pending;
       },
     );
 

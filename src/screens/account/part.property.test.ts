@@ -83,7 +83,7 @@ interface Screen {
   readonly mount: (
     fake: Fake,
     signal: AbortSignal,
-  ) => { readonly region: HTMLElement; readonly refresh: () => void };
+  ) => { readonly region: HTMLElement; readonly refresh: () => unknown };
   /** The answer read `n` gets, on the rows `server` holds now. */
   readonly answer: (n: number, server: Server, args: readonly unknown[]) => Result<unknown>;
   /** What the screen draws of read `n`'s answer. */
@@ -183,7 +183,7 @@ const screens: readonly Screen[] = [
         parts: ["sessions", "session-rename"],
         signal,
       });
-      return { region, refresh: () => void screen.refresh() };
+      return { region, refresh: () => screen.refresh() };
     },
     answer: (n, server) =>
       ok([{ ...HERE, last_ip: `192.0.2.${String(n)}` }, ...listed(server, session)]),
@@ -203,7 +203,7 @@ const screens: readonly Screen[] = [
     fake: () => new Fake(),
     mount: (fake, signal) => {
       const { region, screen } = mountAccount(fake, { parts: ["keys", "key-rotate"], signal });
-      return { region, refresh: () => void screen.refresh() };
+      return { region, refresh: () => screen.refresh() };
     },
     answer: (n, server) =>
       ok([{ ...BACKUP, id: 1, label: "marker", suffix: `z${String(n)}q` }, ...listed(server, key)]),
@@ -259,7 +259,7 @@ const screens: readonly Screen[] = [
         navigate: () => undefined,
         signal,
       });
-      return { region, refresh: () => void screen.refresh() };
+      return { region, refresh: () => screen.refresh() };
     },
     answer: (n) => ok([ME, { ...ALICE_USER, username: `u${String(n)}` }]),
     marker: String,
@@ -279,7 +279,7 @@ const screens: readonly Screen[] = [
         navigate: () => undefined,
         signal,
       });
-      return { region, refresh: () => void screen.refresh() };
+      return { region, refresh: () => screen.refresh() };
     },
     answer: (n) => ok({ ...EVERY, sso: MODES[n % 3] }),
     marker: (n) => MODES[n % 3] ?? "",
@@ -415,6 +415,8 @@ class Run {
   readonly fake: Fake;
   readonly region: HTMLElement;
   readonly refresh: () => void;
+  /** Each refresh's promise, awaited once the run has ended. */
+  readonly refreshes: unknown[] = [];
   readonly server: Server;
   readonly reads: Read[] = [];
   /** Outcomes for the next reads, in order; a read with none answers at
@@ -454,7 +456,9 @@ class Run {
     s.serve?.(this.fake, this.server);
     const { region, refresh } = s.mount(this.fake, this.life.signal);
     this.region = region;
-    this.refresh = refresh;
+    this.refresh = () => {
+      this.refreshes.push(refresh());
+    };
   }
 
   #read(args: readonly unknown[]): Result<unknown> | Promise<Result<unknown>> {
@@ -483,11 +487,12 @@ class Run {
     });
   }
 
-  end(): void {
+  async end(): Promise<void> {
     this.life.abort();
     for (const go of this.slow.splice(0)) {
       go();
     }
+    await Promise.all(this.refreshes.splice(0));
     document.body.replaceChildren();
   }
 
@@ -856,7 +861,7 @@ describe("every account screen, any sequence of reads, renames and focus", () =>
             run.check(`the first read (${first})`);
             await fc.asyncModelRun(() => ({ model: run, real: run }), cmds);
           } finally {
-            run.end();
+            await run.end();
           }
         },
         // A loaded host runs fewer cases rather than failing for time.

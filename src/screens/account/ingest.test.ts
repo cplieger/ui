@@ -167,19 +167,24 @@ describe.each(invalid)("state validated at ingestion: %s", (_name, state) => {
   });
 
   it("stepUp names no provider from a passed state", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     const fake = new Fake();
-    void stepUp(() => Promise.resolve(refuse(403, "auth_recent_auth_required")), {
-      client: fake.client,
-      access: fake.access(),
-      reason: "Revoking a key needs a recent sign-in.",
-      signal: life.signal,
-      state: state as StateResponse,
-    });
+    kept.push(
+      stepUp(() => Promise.resolve(refuse(403, "auth_recent_auth_required")), {
+        client: fake.client,
+        access: fake.access(),
+        reason: "Revoking a key needs a recent sign-in.",
+        signal: life.signal,
+        state: state as StateResponse,
+      }),
+    );
     const d = await vi.waitFor(() => {
       const found = document.querySelector<HTMLDialogElement>("dialog.cp-dialog");
       expect(found?.open).toBe(true);
       return found as HTMLDialogElement;
     });
     expect(d.textContent).toContain("Use single sign-on");
+    life.abort();
+    await Promise.all(kept);
   });
 });

@@ -760,15 +760,16 @@ describe("a row's Grab in the actions cell", () => {
     ).querySelector("table") as HTMLTableElement;
     const grab = t.querySelector<HTMLButtonElement>("[data-cp-tip]") as HTMLButtonElement;
     let release: (() => void) | undefined;
+    const runs: Promise<unknown>[] = [];
     const c = enhanceConfirm(grab, { busy: "Grabbing…", done: "Grabbed" });
     grab.addEventListener("click", () => {
       const gate = Promise.withResolvers<undefined>();
       release = () => {
         gate.resolve(undefined);
       };
-      void c.run(() => gate.promise);
+      runs.push(c.run(() => gate.promise));
     });
-    return { t, grab, release: () => release?.() };
+    return { t, grab, release: () => release?.(), runs };
   };
 
   const width = async (b: HTMLElement) => {
@@ -803,7 +804,7 @@ describe("a row's Grab in the actions cell", () => {
 
   /** Presses `grab` and checks its width and the other columns while busy,
    *  done and back at rest. */
-  const press = async ({ t, grab, release }: ReturnType<typeof enhanced>, rest: number) => {
+  const press = async ({ t, grab, release, runs }: ReturnType<typeof enhanced>, rest: number) => {
     const still = others(t);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
@@ -819,6 +820,7 @@ describe("a row's Grab in the actions cell", () => {
       expect(moved(t, still), "done").toBeLessThan(0.05);
       await vi.advanceTimersByTimeAsync(ASYNC_TIMING.successHold);
       expect(grab.hasAttribute("data-async-status")).toBe(false);
+      await Promise.all(runs.splice(0));
     } finally {
       vi.useRealTimers();
     }

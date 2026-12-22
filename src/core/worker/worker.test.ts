@@ -111,20 +111,24 @@ describe("toastClicked", () => {
   });
 
   it("focuses nothing when no page answers within a second", async () => {
+    const kept: (PromiseLike<unknown> | undefined)[] = [];
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const gone = client();
     windows([gone]);
     const { event, waited } = click(TOAST);
     toastClicked(event);
     let done = false;
-    void waited[0]?.then(() => {
-      done = true;
-    });
+    kept.push(
+      waited[0]?.then(() => {
+        done = true;
+      }),
+    );
     await vi.advanceTimersByTimeAsync(999);
     expect(done).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(done).toBe(true);
     expect(gone.focus).not.toHaveBeenCalled();
+    await Promise.all(kept);
   });
 
   it("settles when focus is refused, a post throws or there is no window", async () => {

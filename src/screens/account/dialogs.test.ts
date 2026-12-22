@@ -46,19 +46,21 @@ describe("formDialog's form", () => {
     password.value = "correct horse";
     d.stack.append(password);
     expect(await submitsNatively(d.form)).toBe(false);
-    d.close();
+    await d.close();
   });
 });
 
 describe("formDialog as it closes", () => {
   it("counts as busy and runs no work from close() until it has closed", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     const d = formDialog(SPEC);
     expect(d.busy()).toBe(false);
-    void d.close();
+    kept.push(d.close());
     expect(d.busy()).toBe(true);
     const work = vi.fn(() => Promise.resolve(true));
     await expect(d.run(work, () => true)).resolves.toBeUndefined();
     await d.closed;
     expect(work).not.toHaveBeenCalled();
+    await Promise.all(kept);
   });
 });

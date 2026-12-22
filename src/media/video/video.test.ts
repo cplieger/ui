@@ -1705,6 +1705,7 @@ describe("enhanceVideo", () => {
   });
 
   it("leaves playing the host's play() after a pause, once its signal aborts before the metadata", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     const { video, play, handle } = await pane();
     await playingAt(video, play, 3);
     const source = await sample();
@@ -1713,20 +1714,23 @@ describe("enhanceVideo", () => {
     video.pause();
     await paused;
     const played = next(video, "play");
-    void video.play();
+    kept.push(video.play());
     await played;
     life.abort();
     await advancing(video);
+    await Promise.all(kept);
   });
 
   it("leaves playing the host's play() after the handle's pause(), once its signal aborts in that task", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     const { video, play, handle } = await pane();
     await playingAt(video, play, 3);
     handle.load(await sample());
     handle.pause();
-    void video.play();
+    kept.push(video.play());
     life.abort();
     await advancing(video);
+    await Promise.all(kept);
   });
 
   it("drops the move of a source a later load() replaced before its metadata", async () => {

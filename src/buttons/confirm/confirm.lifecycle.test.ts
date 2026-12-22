@@ -49,8 +49,6 @@ lifecycle<Button>({
       done?.();
     }
   },
-  start: (b) => {
-    void b.handle?.run(work);
-  },
+  start: (b) => b.handle?.run(work),
   broken: () => ({ button: served(false) }),
 });
