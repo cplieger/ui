@@ -664,7 +664,7 @@ describe("mountSecurity: the password", () => {
     await userEvent.fill(field(d, "current_password"), "old words here");
     await userEvent.click(button(d, "Remove password"));
     await vi.waitFor(() => {
-      expect(noticeOf(d)).toBe("Add a passkey or link single sign-on before you remove this.");
+      expect(noticeOf(d)).toBe("Set up another way to sign in here before you remove this.");
     });
     expect(fake.named("removePassword")[0]?.args).toEqual([{ current_password: "old words here" }]);
   });
@@ -1053,16 +1053,15 @@ describe("mountSecurity: passkeys", () => {
     expect(actions(passkeyRows(region)[0] as HTMLElement)).toEqual(["Rename Phone"]);
   });
 
-  it("suggests a second passkey to a person whose one way in is a passkey", async () => {
+  it("shows only the count to a person whose one way in is a passkey", async () => {
     const fake = new Fake().answer(
       "me",
       ok(meWith({ password: false, passkey_count: 1, oidc_linked: false })),
     );
     const { region } = mount(fake);
     await ready(region);
-    expect(rowOf(region, "Passkeys").cells[1]?.textContent).toBe(
-      "1 passkeyAdd a second passkey in case you lose this one.",
-    );
+    expect(rowOf(region, "Passkeys").cells[1]?.textContent).toBe("1 passkey");
+    expect(actions(rowOf(region, "Passkeys"))).toContain("Add a passkey");
   });
 });
 
@@ -2059,12 +2058,11 @@ describe("mountSecurity: a page that cannot run a passkey", () => {
     expect(actions(rowOf(region, "Password"))).toContain("Remove password…");
   });
 
-  it("suggests no second passkey where Add cannot run", async () => {
+  it("offers no Add a passkey where it cannot run", async () => {
     _resetForTest("https://192.168.1.10/");
     const fake = new Fake().answer("me", ok(meWith({ password: false, oidc_linked: false })));
     const { region } = mount(fake);
     await ready(region);
     expect(actions(rowOf(region, "Passkeys"))).not.toContain("Add a passkey");
-    expect(rowOf(region, "Passkeys").textContent).not.toContain("Add a second passkey");
   });
 });

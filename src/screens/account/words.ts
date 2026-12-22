@@ -309,8 +309,6 @@ export interface AccountWords {
   readonly "passkeys.removeSentence": string;
   readonly "passkeys.removeAnswer": string;
   readonly "passkeys.removed": (name: string) => string;
-  /** A person whose one way in is a single passkey. */
-  readonly "passkeys.second": string;
   readonly "passkeys.recentAdd": string;
   readonly "passkeys.recentRemove": string;
 
@@ -1269,7 +1267,7 @@ export const defaultAccountWords: AccountWords = {
   "password.removed": "Password removed.",
   "password.recentSet": "Setting a password needs a recent sign-in.",
   "password.recentRemove": "Removing your password needs a recent sign-in.",
-  auth_last_method: "Add a passkey or link single sign-on before you remove this.",
+  auth_last_method: "Set up another way to sign in here before you remove this.",
   "auth_last_method.last_second_factor":
     "This app requires a second factor. Set up another one before you remove this.",
   "auth_last_method.owner_needs_break_glass": (method) =>
@@ -1301,7 +1299,6 @@ export const defaultAccountWords: AccountWords = {
   "passkeys.removeSentence": "You can no longer sign in with it.",
   "passkeys.removeAnswer": "Remove passkey",
   "passkeys.removed": (name) => `${name} removed.`,
-  "passkeys.second": "Add a second passkey in case you lose this one.",
   "passkeys.recentAdd": "Adding a passkey needs a recent sign-in.",
   "passkeys.recentRemove": "Removing a passkey needs a recent sign-in.",
 
