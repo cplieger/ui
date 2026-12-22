@@ -5,10 +5,11 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 
 import { playwright } from "@vitest/browser-playwright";
-import { defineConfig, type Plugin } from "vitest/config";
+import { configDefaults, defineConfig, type Plugin } from "vitest/config";
 import { BaseSequencer, type BrowserCommand, type TestSpecification } from "vitest/node";
 
 import { fl6Server } from "./src/testing/test-helpers/fl6-server.js";
+import { SilenceProbe } from "./src/testing/test-helpers/silence-probe.js";
 
 /** `at`, in the test frame's coordinates, in the page's. */
 async function inPage(
@@ -325,6 +326,8 @@ export default defineConfig({
       },
     ],
     bail: process.env["CI"] ? 1 : 0,
+    // A page that stops answering ends a CI run with its evidence, not at the job's time limit.
+    reporters: [...configDefaults.reporters, ...(process.env["CI"] ? [new SilenceProbe()] : [])],
     slowTestThreshold: 300,
     coverage: {
       provider: "v8",

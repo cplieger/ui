@@ -5,7 +5,7 @@
 // gallery would measure the instrumented copy and fail before any mutant runs.
 import { globSync, readFileSync } from "node:fs";
 
-import { defineConfig, type TestProjectInlineConfiguration } from "vitest/config";
+import { configDefaults, defineConfig, type TestProjectInlineConfiguration } from "vitest/config";
 
 import base from "./vitest.config.js";
 
@@ -22,6 +22,8 @@ export default defineConfig({
   ...base,
   test: {
     ...base.test,
+    // Stryker times out a mutant that hangs a page itself; the silence probe would end its worker.
+    reporters: configDefaults.reporters,
     projects: projects.map((project) => ({
       ...project,
       test: {
