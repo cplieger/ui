@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { MAX_VALUES } from "../frame/limits.js";
@@ -1012,7 +1012,7 @@ describe("a chart spec", () => {
   // starts, a plot's rows or ticks, and its height sets the plot's own.
   it.each(SPECS.map((_, k) => k))(
     "draws spec %i within its bound whatever its numbers, or refuses one by name",
-    (k) => {
+    async (k) => {
       const spec = SPECS[k];
       const numbers = paths(spec).filter((path) => typeof at(spec, path) === "number");
       const size = fc
@@ -1027,7 +1027,7 @@ describe("a chart spec", () => {
         { arbitrary: fc.constantFrom(...numbers), weight: 3 },
       );
       const changes = fc.array(fc.tuple(place, size), { minLength: 1, maxLength: 3 });
-      fc.assert(
+      await fc.assert(
         fc.property(changes, (list) => {
           const changed = mutate(spec, list);
           let drawn: number;
@@ -1044,7 +1044,7 @@ describe("a chart spec", () => {
     },
   );
 
-  it("with fields dropped, mistyped or shared draws within its bound, or throws a TypeError or RangeError naming one", () => {
+  it("with fields dropped, mistyped or shared draws within its bound, or throws a TypeError or RangeError naming one", async () => {
     const changed = fc.integer({ min: 0, max: SPECS.length - 1 }).chain((k) => {
       const wrong = fc.constantFrom(...WRONG);
       const left = absent(SPECS[k]);
@@ -1083,7 +1083,7 @@ describe("a chart spec", () => {
       );
     });
     const seen = { drawn: 0, refused: 0 };
-    fc.assert(
+    await fc.assert(
       fc.property(changed, zone, ([k, changes], timeZone) => {
         const spec = mutate(SPECS[k], changes);
         const reads = changes.flatMap(([, value]) => {

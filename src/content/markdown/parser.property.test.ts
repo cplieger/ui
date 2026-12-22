@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { costRatio, LINEAR_BOUND } from "../test-helpers/cost-ratio.js";
@@ -118,14 +118,14 @@ const markdownDocument = fc
   .map((parts) => parts.join(""));
 
 describe("parser properties", () => {
-  it("builds the same tree wherever a stream is cut", () => {
+  it("builds the same tree wherever a stream is cut", async () => {
     const cut = markdownDocument.chain((doc) =>
       fc.tuple(
         fc.constant(doc),
         fc.uniqueArray(fc.integer({ min: 0, max: doc.length }), { maxLength: 8 }),
       ),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(cut, ([doc, cuts]) => {
         const ends = [...cuts, doc.length].sort((a, b) => a - b);
         const chunks = ends.map((end, i) => doc.slice(i === 0 ? 0 : ends[i - 1], end));
@@ -135,8 +135,8 @@ describe("parser properties", () => {
     );
   });
 
-  it("ignores empty writes", () => {
-    fc.assert(
+  it("ignores empty writes", async () => {
+    await fc.assert(
       fc.property(markdownDocument, (doc) => {
         const chars = [...doc];
         expect(tree(chars.flatMap((ch) => ["", ch, ""]))).toEqual(tree(chars));
@@ -145,8 +145,8 @@ describe("parser properties", () => {
     );
   });
 
-  it("opens heading-1 to heading-6 for one to six #, and no heading for seven or more", () => {
-    fc.assert(
+  it("opens heading-1 to heading-6 for one to six #, and no heading for seven or more", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 10 }), fc.lorem({ maxCount: 2 }), (hashes, text) => {
         const kinds = (tree(["#".repeat(hashes) + " " + text + "\n"]).children[0] as TreeNode).kind;
         expect(kinds).toBe(hashes <= 6 ? `heading-${String(hashes)}` : "paragraph");
@@ -180,16 +180,16 @@ describe("link destinations (CommonMark 6.3)", () => {
     return paragraph.children[0] as TreeNode;
   }
 
-  it("takes a bare destination with balanced parentheses whole, at any chunk size", () => {
-    fc.assert(
+  it("takes a bare destination with balanced parentheses whole, at any chunk size", async () => {
+    await fc.assert(
       fc.property(bareDest, fc.integer({ min: 1, max: 7 }), (dest, chunkLen) => {
         expect(link(`[a](${dest})`, chunkLen).attrs).toEqual([`href=${dest}`]);
       }),
     );
   });
 
-  it("splits a quoted or parenthesised title off after whitespace", () => {
-    fc.assert(
+  it("splits a quoted or parenthesised title off after whitespace", async () => {
+    await fc.assert(
       fc.property(
         bareDest,
         titleText,
@@ -206,8 +206,8 @@ describe("link destinations (CommonMark 6.3)", () => {
     );
   });
 
-  it("keeps spaces and parentheses inside an angle-bracketed destination", () => {
-    fc.assert(
+  it("keeps spaces and parentheses inside an angle-bracketed destination", async () => {
+    await fc.assert(
       fc.property(
         fc.stringMatching(/^[A-Za-z0-9 ()./-]{0,30}$/u),
         fc.integer({ min: 1, max: 7 }),
@@ -218,8 +218,8 @@ describe("link destinations (CommonMark 6.3)", () => {
     );
   });
 
-  it("drops the backslash of an escape and keeps it before anything but punctuation", () => {
-    fc.assert(
+  it("drops the backslash of an escape and keeps it before anything but punctuation", async () => {
+    await fc.assert(
       fc.property(
         segment,
         fc.constantFrom(

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import bins from "./contract/fixtures/frame-bins.json" with { type: "json" };
@@ -209,7 +209,7 @@ describe("readFrame", () => {
     { edges: [0, 1] },
   ];
 
-  it("reads each fixture with fields dropped or mistyped, or refuses it by a field", () => {
+  it("reads each fixture with fields dropped or mistyped, or refuses it by a field", async () => {
     const changed = fc.integer({ min: 0, max: FRAMES.length - 1 }).chain((k) =>
       fc.tuple(
         fc.constant(k),
@@ -219,7 +219,7 @@ describe("readFrame", () => {
         }),
       ),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(changed, ([k, changes]) => {
         const frame = mutate(FRAMES[k], changes);
         try {
@@ -246,8 +246,8 @@ describe("readFrame", () => {
   // A run copies up to a million entries, about 25 ms alone, so a loaded
   // host could pass the shared 10 s limit; this budget ends the runs at 3 s,
   // the verdict resting on fewer runs, never failing for the time taken.
-  it("copies a list many entries share only as far as the ceiling admits", () => {
-    fc.assert(
+  it("copies a list many entries share only as far as the ceiling admits", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(...SHARED),
         fc.integer({ min: 2, max: 2_000 }),

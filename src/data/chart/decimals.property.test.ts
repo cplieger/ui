@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { writer } from "../scale/format.js";
@@ -24,8 +24,8 @@ function exact(values: readonly number[], digits: number, lo: number, hi: number
 }
 
 describe("decimal ticks and class boundaries", () => {
-  it("tick at the decimals their step names, inside a niced or passed domain", () => {
-    fc.assert(
+  it("tick at the decimals their step names, inside a niced or passed domain", async () => {
+    await fc.assert(
       fc.property(
         exp,
         count,
@@ -50,8 +50,8 @@ describe("decimal ticks and class boundaries", () => {
     );
   });
 
-  it("bound inferred classes at decimals, with or without a pivot", () => {
-    fc.assert(
+  it("bound inferred classes at decimals, with or without a pivot", async () => {
+    await fc.assert(
       fc.property(
         exp,
         fc.array(count, { minLength: 1, maxLength: 12 }),
@@ -90,8 +90,8 @@ describe("decimal ticks and class boundaries", () => {
     );
   });
 
-  it("divide a passed domain at the decimals it names, with or without a pivot", () => {
-    fc.assert(
+  it("divide a passed domain at the decimals it names, with or without a pivot", async () => {
+    await fc.assert(
       fc.property(
         exp,
         count,

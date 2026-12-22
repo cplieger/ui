@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { applyEvent } from "./apply.js";
@@ -169,8 +169,8 @@ const withEvent = fc.oneof(
 );
 
 describe("applyEvent", () => {
-  it("never changes the frame it is given, and returns a frame chartdata's rules hold", () => {
-    fc.assert(
+  it("never changes the frame it is given, and returns a frame chartdata's rules hold", async () => {
+    await fc.assert(
       fc.property(withEvent, ([frame, event]) => {
         const kept = structuredClone(frame);
         const applied = applyEvent(frame, event);
@@ -180,9 +180,9 @@ describe("applyEvent", () => {
     );
   });
 
-  it("keeps a domain's span through an append, ending it at the new column", () => {
+  it("keeps a domain's span through an append, ending it at the new column", async () => {
     const framed = series.filter((f) => f.domain !== undefined);
-    fc.assert(
+    await fc.assert(
       fc.property(
         framed.chain((frame) => fc.tuple(fc.constant(frame), after(frame), valuesFor(frame))),
         ([frame, x, values]) => {
@@ -207,10 +207,10 @@ describe("applyEvent", () => {
     );
   });
 
-  it("keeps the x extent of a frame with no domain as its span through appends", () => {
+  it("keeps the x extent of a frame with no domain as its span through appends", async () => {
     const spread = series.filter((f) => f.domain === undefined && f.x.length > 1);
     const steps = fc.array(fc.integer({ min: 1, max: 2000 }), { minLength: 1, maxLength: 4 });
-    fc.assert(
+    await fc.assert(
       fc.property(spread, steps, (frame, gaps) => {
         const span = (frame.x.at(-1) ?? 0) - (frame.x[0] ?? 0);
         let x = frame.x.at(-1) ?? 0;
@@ -225,8 +225,8 @@ describe("applyEvent", () => {
     );
   });
 
-  it("gives a replace after an append the column the replace sent", () => {
-    fc.assert(
+  it("gives a replace after an append the column the replace sent", async () => {
+    await fc.assert(
       fc.property(
         series.chain((frame) =>
           fc.tuple(
@@ -249,8 +249,8 @@ describe("applyEvent", () => {
     );
   });
 
-  it("changes only a frame's resets on a reset, the same however often it comes", () => {
-    fc.assert(
+  it("changes only a frame's resets on a reset, the same however often it comes", async () => {
+    await fc.assert(
       fc.property(series, fc.integer({ min: -2e9, max: 2e9 }), (frame, at) => {
         const reset = { kind: "reset", key: "k", at };
         const once = applyEvent(frame, reset) as SeriesFrame;
@@ -264,8 +264,8 @@ describe("applyEvent", () => {
     );
   });
 
-  it("draws a set frame the same however often it comes", () => {
-    fc.assert(
+  it("draws a set frame the same however often it comes", async () => {
+    await fc.assert(
       fc.property(series, series, (frame, sent) => {
         const set = { kind: "set", key: "k", series: sent };
         const once = applyEvent(frame, set);
