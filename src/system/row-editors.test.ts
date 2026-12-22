@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
 
 import { enhancePairs } from "../forms/pairs/pairs.js";
 import { enhanceRules } from "../forms/rules/rules.js";
@@ -47,15 +46,15 @@ function rule(): HTMLLIElement {
   return li;
 }
 
-// The leaving presses are synchronous: the fade is 120ms, and a slow
-// runner's userEvent.click can return after it has ended and the row is gone.
+// Every press is a synchronous click, read in its own task: a slow runner's
+// userEvent.click can return after a row's fade has ended.
 describe("the row editors' motion", () => {
   it("fades a pair in on the list body's arrival and out on its leaving, its fields leaving the form at once", async () => {
     const host = build(PAIRS);
     const form = q(host, "form") as HTMLFormElement;
     enhancePairs(q(host, "[data-pairs]"), { signal: life.signal });
     const list = q(host, "ul");
-    await userEvent.click(q(host, "[data-add-pair]"));
+    q(host, "[data-add-pair]").click();
     const added = list.lastElementChild as HTMLElement;
     expect(added.hasAttribute("data-cp-added")).toBe(true);
     expect(names(added)).toEqual(["cp-row-in"]);
@@ -72,10 +71,10 @@ describe("the row editors' motion", () => {
     const form = q(host, "form") as HTMLFormElement;
     enhanceRules(q(host, ".cp-rules"), { target: picker, rule, signal: life.signal });
     const list = q(host, "ol");
-    await userEvent.click(q(host, "[data-add-rule]"));
+    q(host, "[data-add-rule]").click();
     const added = list.lastElementChild as HTMLElement;
     expect(names(added)).toEqual(["cp-row-in"]);
-    await userEvent.click(q(list, "li:first-child [data-add-target]"));
+    q(list, "li:first-child [data-add-target]").click();
     const target = q(list, "li:first-child .cp-rule-target:last-child");
     expect(names(target)).toEqual(["cp-row-in"]);
     await expect.poll(() => names(target)).toEqual([]);
