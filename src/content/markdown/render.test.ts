@@ -46,7 +46,6 @@ function attrSet(el: Element | null): Record<string, string | null> {
 
 const REL = "noopener noreferrer nofollow";
 const PAYLOAD = `https://e.example/collect?d=${"%41".repeat(25)}`;
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
 
 describe("the element vocabulary", () => {
   const cases: [string, string][] = [
@@ -1176,11 +1175,11 @@ describe("code blocks", () => {
   it("make the pre a region named Code and a tab stop only while it overflows", async () => {
     const narrow = host(200);
     renderMarkdown(narrow, `\`\`\`\n${"x".repeat(400)}\n\`\`\`\n\n\`\`\`\nshort\n\`\`\``);
-    await frame();
-    await frame();
     const [long, short] = narrow.querySelectorAll("pre");
+    // One shared pass reads both blocks, so once the short one has dropped
+    // its stop the long one has been read too.
+    await expect.poll(() => attrSet(short ?? null)).toEqual({});
     expect(attrSet(long ?? null)).toEqual({ tabindex: "0", role: "region", "aria-label": "Code" });
-    expect(attrSet(short ?? null)).toEqual({});
   });
 
   it("read every block's and table's overflow in one pass a frame, before any writes", async () => {
@@ -1264,16 +1263,14 @@ describe("the table region", () => {
   it("is a named, focusable region only while the table overflows", async () => {
     const narrow = host(200);
     renderMarkdown(narrow, `${wide}\n\nbetween\n\n| a |\n|---|\n| 1 |`);
-    await frame();
-    await frame();
     const [over, fits] = narrow.querySelectorAll(".cp-table-scroll");
+    await expect.poll(() => attrSet(fits ?? null)).toEqual({ class: "cp-table-scroll" });
     expect(attrSet(over ?? null)).toEqual({
       class: "cp-table-scroll",
       role: "region",
       "aria-label": "Table",
       tabindex: "0",
     });
-    expect(attrSet(fits ?? null)).toEqual({ class: "cp-table-scroll" });
   });
 
   it("drops all three when the host widens, and hands the region back after an abort", async () => {
@@ -1282,38 +1279,42 @@ describe("the table region", () => {
     const aborted = new AbortController();
     const still = host(200);
     renderMarkdown(still, wide, { signal: aborted.signal });
-    await frame();
-    await frame();
     expect(still.querySelector(".cp-table-scroll")?.getAttribute("role")).toBe("region");
     aborted.abort();
     expect(attrSet(still.querySelector(".cp-table-scroll"))).toEqual({ class: "cp-table-scroll" });
+    // Both hosts resize together, so the pass that reads the live region
+    // would read the aborted one too, were it still watched.
     live.style.inlineSize = "20000px";
-    await frame();
-    await frame();
-    expect(attrSet(live.querySelector(".cp-table-scroll"))).toEqual({ class: "cp-table-scroll" });
+    still.style.inlineSize = "20000px";
+    await expect
+      .poll(() => attrSet(live.querySelector(".cp-table-scroll")))
+      .toEqual({ class: "cp-table-scroll" });
     live.style.inlineSize = "200px";
     still.style.inlineSize = "200px";
-    await frame();
-    await frame();
-    expect(live.querySelector(".cp-table-scroll")?.getAttribute("role")).toBe("region");
+    await expect
+      .poll(() => live.querySelector(".cp-table-scroll")?.getAttribute("role"))
+      .toBe("region");
     expect(attrSet(still.querySelector(".cp-table-scroll"))).toEqual({ class: "cp-table-scroll" });
   });
 
   it("keeps its stop while focused once the table fits, until focus leaves", async () => {
     const narrow = host(200);
     renderMarkdown(narrow, wide);
-    await frame();
-    await frame();
+    // Unfocused and resized with it: once this one drops its stop, the same
+    // pass has read the focused region.
+    const witness = host(200);
+    renderMarkdown(witness, wide);
     const region = narrow.querySelector<HTMLElement>(".cp-table-scroll");
     region?.focus();
     expect(document.activeElement).toBe(region);
     narrow.style.inlineSize = "20000px";
-    await frame();
-    await frame();
+    witness.style.inlineSize = "20000px";
+    await expect
+      .poll(() => attrSet(witness.querySelector(".cp-table-scroll")))
+      .toEqual({ class: "cp-table-scroll" });
     expect(region?.getAttribute("tabindex")).toBe("0");
     region?.blur();
-    await frame();
-    expect(attrSet(region ?? null)).toEqual({ class: "cp-table-scroll" });
+    await expect.poll(() => attrSet(region ?? null)).toEqual({ class: "cp-table-scroll" });
   });
 });
 
