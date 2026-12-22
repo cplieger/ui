@@ -28,6 +28,9 @@ const twoFrames = (): Promise<void> =>
 const stop = (el: Element): (string | null)[] =>
   ["tabindex", "role", "aria-labelledby", "aria-label"].map((n) => el.getAttribute(n));
 
+const ON = ["0", "region", "lib-h", null];
+const OFF = [null, null, null, null];
+
 function panel(width: string): { box: HTMLElement; panel: HTMLElement; table: HTMLTableElement } {
   const box = document.createElement("div");
   box.style.inlineSize = width;
@@ -72,12 +75,15 @@ describe("enhanceScrollRegion", () => {
   it("writes no stop, role or name again on a resize that leaves the table overflowing", async () => {
     const p = panel("16rem");
     enhanceScrollRegion(p.panel, { signal: life.signal });
-    await expect.poll(() => stop(p.panel)).toEqual(["0", "region", "lib-h", null]);
+    // Resized with it: once this one takes its stop, the same pass has read
+    // and written the first.
+    const witness = panel("60rem");
+    enhanceScrollRegion(witness.panel, { signal: life.signal });
+    await expect.poll(() => [stop(p.panel), stop(witness.panel)]).toEqual([ON, OFF]);
     const writes = await attributeWrites(p.panel, async () => {
       p.box.style.inlineSize = "15rem";
-      await new Promise((done) => {
-        requestAnimationFrame(() => requestAnimationFrame(done));
-      });
+      witness.box.style.inlineSize = "16rem";
+      await expect.poll(() => stop(witness.panel)).toEqual(ON);
     });
     expect(writes).toEqual([]);
   });
@@ -196,14 +202,19 @@ describe("enhanceScrollRegion", () => {
 
   it("holds the stop while focused once the content fits, until focus leaves", async () => {
     const p = panel("16rem");
+    // Unfocused and resized with it: once this one drops its stop, the same
+    // pass has read the focused box.
+    const witness = panel("16rem");
     const after = document.createElement("button");
     after.textContent = "After";
     document.body.append(after);
     enhanceScrollRegion(p.panel, { signal: life.signal });
+    enhanceScrollRegion(witness.panel, { signal: life.signal });
     await expect.poll(() => p.panel.getAttribute("role")).toBe("region");
     p.panel.focus();
     p.box.style.inlineSize = "60rem";
-    await new Promise((done) => setTimeout(done, 100));
+    witness.box.style.inlineSize = "60rem";
+    await expect.poll(() => stop(witness.panel)).toEqual(OFF);
     expect([document.activeElement, p.panel.getAttribute("tabindex")]).toEqual([p.panel, "0"]);
     await userEvent.tab();
     expect(document.activeElement).toBe(after);
@@ -261,9 +272,14 @@ describe("enhanceScrollRegion", () => {
     await expect.poll(() => stop(p.panel)).toEqual(["0", "region", "lib-h", null]);
     watch.abort();
     expect(stop(p.panel)).toEqual(["-1", null, null, null]);
-    p.box.style.inlineSize = "60rem";
-    p.box.style.inlineSize = "16rem";
-    await new Promise((done) => setTimeout(done, 100));
+    // Resized with it: once this one takes its stop, the pass that would
+    // have read the first, were it still watched, has run.
+    const witness = panel("60rem");
+    enhanceScrollRegion(witness.panel, { signal: life.signal });
+    await expect.poll(() => stop(witness.panel)).toEqual(OFF);
+    p.box.style.inlineSize = "15rem";
+    witness.box.style.inlineSize = "16rem";
+    await expect.poll(() => stop(witness.panel)).toEqual(ON);
     expect(stop(p.panel)).toEqual(["-1", null, null, null]);
   });
 });

@@ -26,6 +26,19 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** On the feedback page's Away from the page card, press Raise in 5 seconds, then Raise again, same subject. One toast stays, with the new words. A press on its title says "Opening the check" and closes it.
 - **Page templates.** None changed.
 
+## The account screens no longer advise another passkey
+
+### `passkeys.second` is gone, and the last-method refusal names no method
+
+- **Before and now.** A person whose one way in was a single passkey read "Add a second passkey in case you lose this one." under the Passkeys count on Account and security, worded by `AccountWords`' `passkeys.second`. Now the row's state cell shows the count alone, and the key is gone. A removal refused with `auth_last_method` read "Add a passkey or link single sign-on before you remove this.", even to a person who held a passkey. It now reads "Set up another way to sign in here before you remove this."
+- **Why.** Whether to hold another passkey is the person's choice, and the screens no longer advise it.
+- **Search for.** `passkeys.second` in the `words` an app passes to the account screens, in TypeScript and JavaScript, and "Add a second passkey" or "Add a passkey or link single sign-on" in the app's own tests.
+- **Write instead.** Drop the key; nothing replaces it. A test of the refusal expects the new sentence.
+- **Left alone.** TypeScript refuses the key in an object literal typed as `Partial<AccountWords>`. JavaScript ignores it, and a test that expects either old sentence fails.
+- **Apps affected.** None known: no local clone sets `passkeys.second` or tests either sentence.
+- **Check.** Signed in with one passkey, no password and no single sign-on link, on a page that offers "Add a passkey", the Passkeys row's state cell reads "1 passkey" and nothing more.
+- **Page templates.** None.
+
 ## The account screens read `Retry-After` as RFC 9110 defines it
 
 ### A `Retry-After` the RFC does not define no longer starts a countdown
