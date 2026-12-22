@@ -81,7 +81,7 @@ for (const nav of document.querySelectorAll<HTMLElement>(".cp-header > .cp-nav")
 // page has none, and its heading and nav stay as they are.
 const heading = document.querySelector("h1");
 const current = document.querySelector(".cp-nav-item[aria-current='page'] .cp-nav-label");
-const retitle = heading !== null && current !== null && current.textContent === heading.textContent;
+const retitle = heading !== null && current?.textContent === heading.textContent;
 for (const item of document.querySelectorAll<HTMLAnchorElement>(".cp-nav-item")) {
   item.addEventListener("click", (e) => {
     e.preventDefault();

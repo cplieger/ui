@@ -285,7 +285,7 @@ function leave(slot: HTMLElement): void {
     slot.setAttribute("data-cp-closing", "");
     const done = (): void => {
       slot.remove();
-      if (stack !== null && stack.childElementCount === 0 && stack.matches(":popover-open")) {
+      if (stack?.childElementCount === 0 && stack.matches(":popover-open")) {
         stack.hidePopover();
       }
       release();
