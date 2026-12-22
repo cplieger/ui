@@ -11,7 +11,15 @@ const root = document.documentElement;
 const opens = CSS.supports("interpolate-size: allow-keywords");
 const shuts = opens && server.browser !== "webkit";
 
+// A negative `--t-delay` starts a press's glide that far into its course, so
+// a read in the press's own task sees one known moment of it at any frame
+// rate; a section marked `t-still` does not glide.
+const moments = document.createElement("style");
+moments.textContent = `.cp details::details-content { transition-delay: var(--t-delay, 0s); }
+.cp details.t-still::details-content { transition: none; }`;
+
 afterEach(async () => {
+  moments.remove();
   root.style.removeProperty("--cp-dur-medium");
   if (server.browser === "chromium") {
     await cdp().send("Emulation.setEmulatedMedia", { features: [] });
@@ -20,38 +28,26 @@ afterEach(async () => {
 
 const words = "<p>Replaced the web release by the BD remux: 24 episodes, dual audio.</p>";
 
-/** The section's height at each frame from a press on its summary until the
- *  height has held for 10 frames, and the heights at which what it opens
- *  was not drawn. */
-async function sample(d: HTMLDetailsElement): Promise<{ heights: number[]; undrawn: number[] }> {
+/** Puts `d` at rest, shut when `opening` and open when not, then presses its
+ *  summary with the glide started `into` ms in. Returns whether `d` is open
+ *  after the press, its height at rest before, its height and whether what
+ *  it opens is drawn in the press's own task, and its height at rest after. */
+function press(d: HTMLDetailsElement, opening: boolean, into: number) {
   const content = q(d, ":scope > summary + *");
-  q(d, ":scope > summary").click();
-  const heights: number[] = [];
-  const undrawn: number[] = [];
-  for (let still = 0; still < 10;) {
-    await new Promise((r) => requestAnimationFrame(r));
+  const rest = (): number => {
+    d.classList.add("t-still");
     const h = d.getBoundingClientRect().height;
-    still = h === heights.at(-1) ? still + 1 : 0;
-    heights.push(h);
-    if (!content.checkVisibility()) {
-      undrawn.push(h);
-    }
-  }
-  return { heights, undrawn };
+    d.classList.remove("t-still");
+    return h;
+  };
+  d.style.setProperty("--t-delay", `${String(-into)}ms`);
+  d.open = !opening;
+  const before = rest();
+  q(d, ":scope > summary").click();
+  const height = d.getBoundingClientRect().height;
+  const drawn = content.checkVisibility();
+  return { open: d.open, before, height, drawn, after: rest() };
 }
-
-/** Whether `heights` pass from `from` to `to` through a height between them,
- *  each no further from `to` than the one before. */
-function glided(heights: number[], from: number, to: number): boolean {
-  const step = Math.sign(to - from);
-  const between = heights.some((h) => (h - from) * step > 0.5 && (to - h) * step > 0.5);
-  const steady = heights.every((h, k) => (h - (heights[k - 1] ?? from)) * step >= -0.01);
-  return between && steady && Math.abs((heights.at(-1) ?? from) - to) < 0.01;
-}
-
-/** Whether every one of `heights` is `from` or `to`, with none between. */
-const snapped = (heights: number[], from: number, to: number): boolean =>
-  heights.every((h) => Math.abs(h - from) < 0.5 || Math.abs(h - to) < 0.5);
 
 describe("a details", () => {
   it("starts what it opens where the summary's words start, past the chevron", () => {
@@ -97,9 +93,9 @@ describe("a details", () => {
 
   it.each(forms)(
     "glides %s open and shut where the engine can, ending where it rests",
-    async (_, html) => {
-      // Slowed, so a busy host still draws frames inside the glide.
+    (_, html) => {
       root.style.setProperty("--cp-dur-medium", "600ms");
+      document.head.append(moments);
       // The twin is drawn open from the start, so no transition moves it.
       const host = build(`${html}${html.replaceAll("<details>", "<details open>")}`);
       const all = [...host.querySelectorAll("details")];
@@ -111,27 +107,30 @@ describe("a details", () => {
       const open = twin.getBoundingClientRect().height;
       expect(open).toBeGreaterThan(shut + 20);
 
-      const opened = await sample(d);
-      expect([
-        d.open,
-        glided(opened.heights, shut, open),
-        snapped(opened.heights, shut, open),
-      ]).toEqual([true, opens, !opens]);
-      expect(opened.heights.at(-1)).toBeCloseTo(open, 1);
-
-      const closed = await sample(d);
-      expect([
-        d.open,
-        glided(closed.heights, open, shut),
-        snapped(closed.heights, open, shut),
-      ]).toEqual([false, shuts, !shuts]);
-      // What it opens stays drawn until the glide reaches the shut height.
-      expect([closed.heights.at(-1), closed.undrawn.filter((h) => h > shut + 0.5)]).toEqual([
-        shut,
-        [],
-      ]);
+      for (const [opening, from, to, glides] of [
+        [true, shut, open, opens],
+        [false, open, shut, shuts],
+      ] as const) {
+        const reads = [60, 180, 300, 599].map((into) => press(d, opening, into));
+        const step = Math.sign(to - from);
+        const where = (h: number): string =>
+          Math.abs(h - to) < 0.5
+            ? "rest"
+            : (h - from) * step > 0.5 && (to - h) * step > 0.5
+              ? "between"
+              : "outside";
+        const heights = reads.map((r) => r.height);
+        expect(heights.map(where)).toEqual(
+          glides ? ["between", "between", "between", "rest"] : ["rest", "rest", "rest", "rest"],
+        );
+        expect(heights).toEqual(heights.toSorted((a, b) => (a - b) * step));
+        expect(reads.map((r) => [r.open, r.before, r.after])).toEqual(
+          reads.map(() => [opening, expect.closeTo(from, 1), expect.closeTo(to, 1)]),
+        );
+        // What it opens is drawn at each of these heights above the shut one.
+        expect(reads.filter((r) => !r.drawn && r.height > shut + 0.5)).toEqual([]);
+      }
     },
-    20_000,
   );
 
   it("opens a section that shares a name and shuts the open one, one at a time", async () => {
@@ -152,12 +151,21 @@ describe("a details", () => {
     const out = getComputedStyle(
       q(build('<i style="transition-timing-function: var(--cp-ease-out)"></i>'), "i"),
     ).transitionTimingFunction;
+    const delay = content.transitionDelay;
+    d.setAttribute("open", "");
     expect([
       content.transitionProperty,
       content.transitionDuration,
+      [delay, content.transitionDelay],
       content.transitionTimingFunction.startsWith(`${out}, `),
       content.overflowY,
-    ]).toEqual(["block-size, content-visibility", "0.24s, 0.24s", true, "clip"]);
+    ]).toEqual([
+      "block-size, content-visibility",
+      "0.24s, 0.24s",
+      ["0s, 0s", "0s, 0s"],
+      true,
+      "clip",
+    ]);
   });
 
   it.runIf(server.browser === "chromium")(
@@ -166,6 +174,7 @@ describe("a details", () => {
       await cdp().send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-reduced-motion", value: "reduce" }],
       });
+      document.head.append(moments);
       const host = build(
         `<details><summary>What changed</summary>${words}</details>` +
           `<details open><summary>What changed</summary>${words}</details>`,
@@ -174,8 +183,12 @@ describe("a details", () => {
         HTMLDetailsElement,
         HTMLDetailsElement,
       ];
-      const opened = await sample(d);
-      expect(opened.heights[0]).toBeCloseTo(twin.getBoundingClientRect().height, 1);
+      const shut = d.getBoundingClientRect().height;
+      const open = twin.getBoundingClientRect().height;
+      expect([press(d, true, 0).height, press(d, false, 0).height]).toEqual([
+        expect.closeTo(open, 1),
+        shut,
+      ]);
     },
   );
 
