@@ -450,7 +450,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       const chip = x?.parentElement;
       if (isHTML(chip) && chips().includes(chip)) {
         drop(chip, input);
-      } else if (t !== null && t.closest(".cp-token") === null) {
+      } else if (t?.closest(".cp-token") === null) {
         input.focus();
       }
     },
