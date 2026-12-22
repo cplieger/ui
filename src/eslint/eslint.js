@@ -1,6 +1,7 @@
 /**
  * An ESLint plugin that reports an app's source drawing outside the design
- * language. JavaScript, since Node loads no TypeScript from node_modules.
+ * language or referencing the deferred notification ask.
+ * JavaScript, since Node loads no TypeScript from node_modules.
  * @module
  */
 
@@ -258,8 +259,27 @@ function readMarkup(/** @type {Parts} */ parts) {
  *  same-module `const` bindings. A value it cannot resolve yields no name,
  *  leaving it to the rendered check. */
 function analysis(/** @type {SourceCode} */ source) {
-  /** @returns {Scope.Variable | undefined} */
+  /** @type {WeakMap<Scope.Scope, Map<unknown, Scope.Reference>>} */
+  const indexed = new WeakMap();
+  /** A scope's reference for an identifier, from an index built once per scope. */
+  const reference = (/** @type {Scope.Scope} */ s, /** @type {Node} */ id) => {
+    let index = indexed.get(s);
+    if (index === undefined) {
+      index = new Map(s.references.map((r) => [r.identifier, r]));
+      indexed.set(s, index);
+    }
+    return index.get(id);
+  };
+  /** The variable a name resolves to: through its reference, which skips
+   *  type-only declarations, else by name for a name with no reference.
+   *  @returns {Scope.Variable | undefined} */
   const variable = (/** @type {Node & { type: "Identifier" }} */ id) => {
+    for (let s = /** @type {Scope.Scope | null} */ (source.getScope(id)); s !== null; s = s.upper) {
+      const r = reference(s, id);
+      if (r !== undefined) {
+        return r.resolved ?? undefined;
+      }
+    }
     for (let s = /** @type {Scope.Scope | null} */ (source.getScope(id)); s !== null; s = s.upper) {
       const v = s.set.get(id.name);
       if (v !== undefined) {
@@ -285,7 +305,10 @@ function analysis(/** @type {SourceCode} */ source) {
   const isGlobal = (/** @type {Node} */ node, /** @type {readonly string[]} */ names) => {
     const n = unwrap(node);
     return (
-      n.type === "Identifier" && names.includes(n.name) && (variable(n)?.defs.length ?? 0) === 0
+      n.type === "Identifier" &&
+      names.includes(n.name) &&
+      // typescript-eslint adds "Type" definitions, which ESLint's types omit.
+      !(variable(n)?.defs ?? []).some((d) => /** @type {string} */ (d.type) !== "Type")
     );
   };
 
@@ -402,45 +425,63 @@ function analysis(/** @type {SourceCode} */ source) {
     }
   };
 
-  /** Whether a callee is an element factory, imported or bound to a `const`.
+  /** The import a name binds, as its module and the name it imports. */
+  const imported = (/** @type {Node} */ id) => {
+    const d = id.type === "Identifier" ? variable(id)?.defs[0] : undefined;
+    if (d?.type !== "ImportBinding") {
+      return undefined;
+    }
+    // typescript-eslint also binds `import x = require()` as an ImportBinding,
+    // which ESLint's types omit.
+    /** @type {string} */
+    const holder = d.parent.type;
+    if (holder !== "ImportDeclaration") {
+      return undefined;
+    }
+    const from = String(/** @type {{ source: { value: unknown } }} */ (d.parent).source.value);
+    const spec = d.node;
+    if (spec.type === "ImportNamespaceSpecifier") {
+      return { from, name: "*" };
+    }
+    if (spec.type === "ImportSpecifier") {
+      const i = spec.imported;
+      return { from, name: i.type === "Identifier" ? i.name : String(i.value) };
+    }
+    return { from, name: "default" };
+  };
+
+  /** Whether a callee is the export `name` of `module`: its import under any
+   *  local name, a namespace member, or a `const` bound to either.
    *  @returns {boolean} */
-  const isFactory = (/** @type {Node} */ node, /** @type {Set<Node>} */ seen = new Set()) => {
+  const importedAs = (
+    /** @type {Node} */ node,
+    /** @type {string} */ module,
+    /** @type {string} */ name,
+    /** @type {Set<Node>} */ seen = new Set(),
+  ) => {
     const n = unwrap(node);
     if (seen.has(n)) {
       return false;
     }
     seen.add(n);
-    /** The import a name binds, as its module and the name it imports. */
-    const imported = (/** @type {Node} */ id) => {
-      const d = id.type === "Identifier" ? variable(id)?.defs[0] : undefined;
-      if (d?.type !== "ImportBinding") {
-        return undefined;
-      }
-      const from = String(/** @type {{ source: { value: unknown } }} */ (d.parent).source.value);
-      const spec = d.node;
-      if (spec.type === "ImportNamespaceSpecifier") {
-        return { from, name: "*" };
-      }
-      if (spec.type === "ImportSpecifier") {
-        const i = spec.imported;
-        return { from, name: i.type === "Identifier" ? i.name : String(i.value) };
-      }
-      return { from, name: "default" };
-    };
     if (n.type === "Identifier") {
       const i = imported(n);
       if (i !== undefined) {
-        return FACTORIES.get(i.from) === i.name;
+        return i.from === module && i.name === name;
       }
       const init = constant(n);
-      return init !== undefined && isFactory(init, seen);
+      return init !== undefined && importedAs(init, module, name, seen);
     }
     if (n.type === "MemberExpression") {
       const i = imported(unwrap(/** @type {Node} */ (n.object)));
-      return i?.name === "*" && FACTORIES.get(i.from) === memberName(n);
+      return i?.name === "*" && i.from === module && memberName(n) === name;
     }
     return false;
   };
+
+  /** Whether a callee is an element factory, imported or bound to a `const`. */
+  const isFactory = (/** @type {Node} */ node) =>
+    [...FACTORIES].some(([module, name]) => importedAs(node, module, name));
 
   return {
     values,
@@ -1002,12 +1043,80 @@ const noCustomElement = {
   },
 };
 
+const ASK_DOCS = "https://github.com/cplieger/ui/blob/dev/docs/feedback/notifications.md";
+
+/** The subpath only the two apps exempt from asking on a press may import. */
+const NEXT_CLICK = "@cplieger/ui/notifications-next-click";
+
+/** Whether a module specifier names the deferred ask, a query or hash a
+ *  bundler resolves past included. */
+const nextClick = (/** @type {Node | null | undefined} */ source) =>
+  source !== null &&
+  source !== undefined &&
+  staticText(unwrap(source))?.replace(/[?#].*/s, "") === NEXT_CLICK;
+
+/** @type {Rule.RuleModule} */
+const askOnPress = {
+  meta: {
+    type: "problem",
+    docs: {
+      description: "The app references no deferred notification ask",
+      url: ASK_DOCS,
+    },
+    schema: [],
+    messages: {
+      deferred: `Ask for the notification permission only from a press, on the control that turns this device's browser notifications on or on an offer beside work the person waits on: call \`askNotifications(event)\` from \`@cplieger/ui/notifications\` first in that click handler. \`${NEXT_CLICK}\` asks on a later click, which only the two exempt apps may do. A type alone comes in through \`import type\`, or \`export type\` for a re-export. See ${ASK_DOCS}`,
+    },
+  },
+  create(context) {
+    const a = analysis(context.sourceCode);
+    const imports = (/** @type {Node} */ node, /** @type {Node | null | undefined} */ source) => {
+      if (nextClick(source)) {
+        context.report({ node, messageId: "deferred" });
+      }
+    };
+    return {
+      ImportDeclaration(node) {
+        if (kind(node, "importKind") !== "type") {
+          imports(node, /** @type {Node} */ (node.source));
+        }
+      },
+      ExportNamedDeclaration(node) {
+        if (kind(node, "exportKind") !== "type") {
+          imports(node, /** @type {Node | null | undefined} */ (node.source));
+        }
+      },
+      ExportAllDeclaration(node) {
+        if (kind(node, "exportKind") !== "type") {
+          imports(node, /** @type {Node} */ (node.source));
+        }
+      },
+      ImportExpression(node) {
+        imports(node, /** @type {Node} */ (node.source));
+      },
+      CallExpression(node) {
+        if (a.isGlobal(/** @type {Node} */ (node.callee), ["require"])) {
+          imports(node, /** @type {Node | undefined} */ (node.arguments[0]));
+        }
+      },
+      TSImportEqualsDeclaration(/** @type {Node} */ node) {
+        const ref = /** @type {{ moduleReference?: { type: string; expression?: Node } }} */ (node)
+          .moduleReference;
+        if (kind(node, "importKind") !== "type" && ref?.type === "TSExternalModuleReference") {
+          imports(node, ref.expression);
+        }
+      },
+    };
+  },
+};
+
 const rules = {
   "known-class": knownClass,
   "known-icon": knownIcon,
   "no-inline-style": noInlineStyle,
   "no-own-sheet": noOwnSheet,
   "no-custom-element": noCustomElement,
+  "ask-on-press": askOnPress,
 };
 
 /** @type {Linter.Config} */

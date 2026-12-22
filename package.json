@@ -43,6 +43,8 @@
     "./markdown": "./src/content/markdown/markdown.ts",
     "./menu": "./src/overlays/menu/menu.ts",
     "./meter": "./src/data/meter/meter.ts",
+    "./notifications": "./src/feedback/notifications/notifications.ts",
+    "./notifications-next-click": "./src/feedback/notifications-next-click/notifications-next-click.ts",
     "./outcome": "./src/feedback/outcome/outcome.ts",
     "./overflow": "./src/buttons/overflow/overflow.ts",
     "./pairs": "./src/forms/pairs/pairs.ts",
@@ -87,6 +89,7 @@
     "./video": "./src/media/video/video.ts",
     "./view-transition": "./src/core/view-transition/view-transition.ts",
     "./wordmark": "./src/navigation/wordmark/wordmark.ts",
+    "./worker": "./src/core/worker/worker.ts",
     "./icons/svg/*": "./icons/svg/*",
     "./icons/marks/*": "./icons/marks/*",
     "./fonts/*": "./fonts/*",
@@ -116,7 +119,7 @@
   "devDependencies": {
     "@cplieger/access": "1.0.0-dev.31",
     "@cplieger/httpwire": "1.0.0-dev.77",
-    "@cplieger/reactive": "3.0.0-dev.14",
+    "@cplieger/reactive": "3.0.0-dev.15",
     "@cplieger/sse": "3.0.0-dev.34",
     "@eslint/js": "10.0.1",
     "@fontsource-variable/atkinson-hyperlegible-mono": "5.3.1",
@@ -134,7 +137,7 @@
     "eslint": "10.17.0",
     "fast-check": "4.11.1",
     "html-validate": "11.29.0",
-    "knip": "6.56.2",
+    "knip": "6.57.0",
     "lucide-static": "1.94.0",
     "playwright": "1.66.0",
     "postcss": "8.5.35",
@@ -165,7 +168,7 @@
   },
   "overrides": {
     "qs": "^6.17.2",
-    "minimatch": "^11.0.18"
+    "minimatch": "^11.0.19"
   },
   "files": [
     "bin/",
