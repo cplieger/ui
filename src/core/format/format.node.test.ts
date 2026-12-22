@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { bytes, count, date, duration, number, percent, relative } from "./format.js";
@@ -63,8 +63,8 @@ describe.each([
   );
   const WORDS = /^(?:in )?(\d+)\u00A0(minute|hour|day|week|month|year)s?(?: ago)?$/u;
 
-  it("names a day only for another date, and counts the dates between", () => {
-    fc.assert(
+  it("names a day only for another date, and counts the dates between", async () => {
+    await fc.assert(
       fc.property(instant, apart, (now, by) => {
         const at = now + by;
         const w = long(at, now);
@@ -88,8 +88,8 @@ describe.each([
     );
   });
 
-  it("says Monday morning was six days ago late on Sunday of the same week", () => {
-    fc.assert(
+  it("says Monday morning was six days ago late on Sunday of the same week", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: -2_000, max: 2_000 }),
         fc.integer({ min: 5 * 60, max: 12 * 60 - 1 }),
@@ -105,8 +105,8 @@ describe.each([
     );
   });
 
-  it("keeps minutes and hours across a midnight, a month's end and New Year", () => {
-    fc.assert(
+  it("keeps minutes and hours across a midnight, a month's end and New Year", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1971, max: 2099 }),
         fc.integer({ min: 0, max: 11 }),
@@ -147,8 +147,8 @@ describe.each([
     }
   });
 
-  it("keeps its words until the instant relativeChange gives", () => {
-    fc.assert(
+  it("keeps its words until the instant relativeChange gives", async () => {
+    await fc.assert(
       fc.property(
         instant,
         apart,

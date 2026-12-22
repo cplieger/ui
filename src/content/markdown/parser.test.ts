@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { createParser } from "./parser.js";
@@ -111,8 +111,8 @@ describe("the sink contract", () => {
     ["pipe and escape patterns", stringFromChars("|", "\\", "-", " ", "\n", "a", ":")],
     ["heading and rule ambiguity", stringFromChars("#", "-", "*", "_", " ", "\n", "a")],
     ["any text", fc.string({ maxLength: 80 })],
-  ])("keeps every open balanced for %s", (_name, arb) => {
-    fc.assert(
+  ])("keeps every open balanced for %s", async (_name, arb) => {
+    await fc.assert(
       fc.property(arb, (input) => {
         expectBalanced(feedCharByChar(input));
       }),
@@ -120,8 +120,8 @@ describe("the sink contract", () => {
     );
   });
 
-  it("never interprets fence content as markdown", () => {
-    fc.assert(
+  it("never interprets fence content as markdown", async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 50 }), (content) => {
         const t = trace("```\n" + content.replace(/`/gu, "") + "\n```\n");
         expect(t.kinds).toEqual(["code"]);

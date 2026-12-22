@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { gate } from "./link.js";
@@ -272,10 +272,10 @@ describe("gate: relative destinations", () => {
     expect(gate(" docs/a%20b.md\n", { base: BASE })?.text).toBe("docs/a%20b.md");
   });
 
-  it("calls relative only what this engine cannot parse without a base", () => {
+  it("calls relative only what this engine cannot parse without a base", async () => {
     const piece = fc.constantFrom("a", ".", "..", "%2e", "/", ":", "?", "#", "@", " ", "https");
     const text = fc.array(piece, { maxLength: 12 }).map((parts) => parts.join(""));
-    fc.assert(
+    await fc.assert(
       fc.property(text, (raw) => {
         const g = gate(raw, { base: BASE });
         if (g?.relative === true) {
@@ -318,8 +318,8 @@ describe("gate: what it admits", () => {
   );
   const text = fc.array(piece, { maxLength: 12 }).map((parts) => parts.join(""));
 
-  it("never admits a refused character, user info or another scheme", () => {
-    fc.assert(
+  it("never admits a refused character, user info or another scheme", async () => {
+    await fc.assert(
       fc.property(text, fc.boolean(), fc.boolean(), (raw, withBase, mailto) => {
         const g = gate(raw, { ...(withBase ? { base: BASE } : {}), mailto });
         if (g === null) {

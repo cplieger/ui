@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { writer, type Format } from "../scale/format.js";
@@ -53,8 +53,8 @@ const format: fc.Arbitrary<Exclude<Format, (v: number) => string> | undefined> =
 );
 
 describe("the writer", () => {
-  it("writes no signed zero in any format but a function, signed or not, at any digits", () => {
-    fc.assert(
+  it("writes no signed zero in any format but a function, signed or not, at any digits", async () => {
+    await fc.assert(
       fc.property(
         format,
         locale,
@@ -162,7 +162,7 @@ const span = fc
 const RUNS = { numRuns: 40 };
 
 describe("a chart's numbers", () => {
-  it("are never a signed zero on a cell chart's colour key, readings, table or summary", () => {
+  it("are never a signed zero on a cell chart's colour key, readings, table or summary", async () => {
     const colour = fc.oneof(
       fc.record(
         { steps: fc.integer({ min: 2, max: 9 }), domain: span },
@@ -183,7 +183,7 @@ describe("a chart's numbers", () => {
           .map((t) => t.toSorted((a, b) => a - b)),
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         colour,
         format,
@@ -206,8 +206,8 @@ describe("a chart's numbers", () => {
     );
   });
 
-  it("are never a signed zero on a line's axes, rule, readings, table or summary", () => {
-    fc.assert(
+  it("are never a signed zero on a line's axes, rule, readings, table or summary", async () => {
+    await fc.assert(
       fc.property(
         format,
         format,
@@ -242,8 +242,8 @@ describe("a chart's numbers", () => {
     );
   });
 
-  it("are never a signed zero in a slope's signed changes", () => {
-    fc.assert(
+  it("are never a signed zero in a slope's signed changes", async () => {
+    await fc.assert(
       fc.property(
         format,
         locale,

@@ -320,7 +320,7 @@ export function uploadFile(
     state.textContent = text;
   };
   const dropRetry = (): void => {
-    if (retry !== null && retry === retry.ownerDocument.activeElement) {
+    if (retry === retry?.ownerDocument.activeElement) {
       row.focus();
     }
     retry?.remove();

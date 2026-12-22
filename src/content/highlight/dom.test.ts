@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { highlightInto, tokenize } from "./highlight.js";
@@ -161,10 +161,10 @@ const marksWithin = (len: number): fc.Arbitrary<MarkRange[]> =>
   });
 
 describe("highlightInto, for any source and marks", () => {
-  it("gives each character the kind tokenize gives it, and marks exactly the marked ones", () => {
+  it("gives each character the kind tokenize gives it, and marks exactly the marked ones", async () => {
     const el = code();
     const source = fc.string({ unit: fc.constantFrom(..."ab1 \"'/*#\n{}:-+@"), maxLength: 40 });
-    fc.assert(
+    await fc.assert(
       fc.property(
         source.chain((s) => fc.tuple(fc.constant(s), marksWithin(s.length))),
         fc.constantFrom("go", "py", "yaml", "diff", "html", ""),

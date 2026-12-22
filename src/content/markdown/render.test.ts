@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -699,7 +699,7 @@ describe("withheld links", () => {
     expect(el.querySelector("a")?.textContent).toBe(`file an issue${PAYLOAD}`);
   });
 
-  it("leaves no payload-shaped address on an anchor, whatever the query", () => {
+  it("leaves no payload-shaped address on an anchor, whatever the query", async () => {
     const query = fc.oneof(
       fc.string({ maxLength: 260 }).map((s) => encodeURIComponent(s)),
       fc.constantFrom(
@@ -714,7 +714,7 @@ describe("withheld links", () => {
       (u: string) => `x <${u}> y`,
       (u: string) => `x [t][r] y\n\n[r]: ${u}\n`,
     ];
-    fc.assert(
+    await fc.assert(
       fc.property(query, fc.constantFrom(...producers), (q, produce) => {
         const el = render(produce(`https://e.example/p?${q}`));
         for (const a of el.querySelectorAll("a[href]")) {
@@ -1600,8 +1600,8 @@ const PIECES = [
 const markdownish = fc.array(fc.constantFrom(...PIECES), { maxLength: 60 }).map((p) => p.join(""));
 
 describe("the allowlist", () => {
-  it("holds for any text: every element and attribute in its column", () => {
-    fc.assert(
+  it("holds for any text: every element and attribute in its column", async () => {
+    await fc.assert(
       fc.property(
         fc.oneof(markdownish, fc.string({ maxLength: 300 })),
         fc.boolean(),
@@ -1628,9 +1628,9 @@ describe("the allowlist", () => {
     el.remove();
   });
 
-  it("holds with a base", () => {
+  it("holds with a base", async () => {
     const base = new URL(document.baseURI);
-    fc.assert(
+    await fc.assert(
       fc.property(markdownish, (md) => {
         const el = render(md, { base, images: "load" });
         expectInVocabulary(el, base);
@@ -1640,7 +1640,7 @@ describe("the allowlist", () => {
     );
   });
 
-  it("holds for any operations a sink receives", () => {
+  it("holds for any operations a sink receives", async () => {
     const kinds = fc.oneof(
       fc.constantFrom<Kind>(
         "paragraph",
@@ -1715,7 +1715,7 @@ describe("the allowlist", () => {
         s.attr(n as "href", v);
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(op, { maxLength: 40 }), fc.boolean(), (ops, load) => {
         const el = host();
         const sink = createDomSink(el, { images: load ? "load" : "link" });
@@ -1730,7 +1730,7 @@ describe("the allowlist", () => {
     );
   });
 
-  it("never yields an event handler, a script or a blocked scheme from a link or image", () => {
+  it("never yields an event handler, a script or a blocked scheme from a link or image", async () => {
     const blocked = fc.constantFrom(
       "javascript:alert(1)",
       "JavaScript:alert(document.cookie)",
@@ -1752,7 +1752,7 @@ describe("the allowlist", () => {
       (u: string) => `x <${u}> y`,
       (u: string) => `[t][r]\n\n[r]: ${u}\n`,
     ];
-    fc.assert(
+    await fc.assert(
       fc.property(blocked, fc.constantFrom(...forms), fc.boolean(), (url, form, load) => {
         const el = render(form(url), { images: load ? "load" : "link" });
         expect(el.querySelector("[href], [src], script")).toBeNull();
