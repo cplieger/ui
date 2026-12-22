@@ -10,7 +10,8 @@ import { configDefaults, defineConfig, type TestProjectInlineConfiguration } fro
 
 import base from "./vitest.config.js";
 
-const RELATIVE_IMPORT = /(?<=^(?:import|export)[^;]*?from ")\.\.?\/[^"]+(?=";)/gm;
+// Static imports only: a sync test loads its generated module with import() and reads it as text.
+const RELATIVE_IMPORT = /(?<=^(?:import|export)(?:[^;]*?from)?\s*")\.\.?\/[^"]+(?=";)/gm;
 
 /** Whether `file` imports a module outside every test-helpers directory: the code the test runs. */
 function importsAModule(file: string): boolean {

@@ -22,15 +22,22 @@ export class SilenceProbe implements Reporter {
 
   onInit(vitest: Vitest): void {
     const timer = setInterval(() => {
-      if (this.#ended(vitest)) {
+      if (this.#endIfSilent(vitest)) {
         clearInterval(timer);
       }
     }, 10_000);
     timer.unref();
+    vitest.onClose(() => {
+      clearInterval(timer);
+    });
   }
 
   onTestModuleQueued(module: TestModule): void {
     this.#seen(module, "its import started");
+  }
+
+  onTestModuleCollected(module: TestModule): void {
+    this.#seen(module, "its tests were collected");
   }
 
   onTestModuleStart(module: TestModule): void {
@@ -65,8 +72,7 @@ export class SilenceProbe implements Reporter {
     this.#inFlight.set(keyOf(module), { module, at: performance.now(), wall: Date.now(), last });
   }
 
-  /** Whether it ended the run. */
-  #ended(vitest: Vitest): boolean {
+  #endIfSilent(vitest: Vitest): boolean {
     const now = performance.now();
     const silent = [...this.#inFlight.values()].filter((seen) => now - seen.at >= SILENCE_MS);
     if (silent.length === 0) {

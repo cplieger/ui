@@ -17,7 +17,6 @@ function testIn(module: TestModule, fullName: string): TestCase {
   return { type: "test", module, fullName } as unknown as TestCase;
 }
 
-/** What the probe writes when the Chromium module at `path` is the only one in flight. */
 function alone(path: string, since: string, after: string): string {
   const rest = `${path} in elements (chromium): nothing since ${since}, after ${after}\n`;
   return `PROBE-SILENT ${rest}PROBE-INFLIGHT ${rest}`;
@@ -28,6 +27,7 @@ describe("SilenceProbe", () => {
   let written: string[];
   let stderr: MockInstance<typeof process.stderr.write>;
   let exit: ReturnType<typeof vi.fn<Vitest["exit"]>>;
+  let close: () => void;
   let probe: SilenceProbe;
 
   beforeEach(() => {
@@ -43,7 +43,10 @@ describe("SilenceProbe", () => {
     });
     exit = vi.fn<Vitest["exit"]>(() => Promise.resolve());
     probe = new SilenceProbe();
-    probe.onInit({ config: { root: "/repo" }, exit } as unknown as Vitest);
+    const onClose = (fn: () => void): void => {
+      close = fn;
+    };
+    probe.onInit({ config: { root: "/repo" }, exit, onClose } as unknown as Vitest);
   });
 
   afterEach(() => {
@@ -86,26 +89,30 @@ describe("SilenceProbe", () => {
   it("counts a hook that never ends as silence", () => {
     const panel = moduleAt("src/overlays/panel/panel.test.ts");
     probe.onTestModuleStart(panel);
+    vi.advanceTimersByTime(5_000);
     probe.onHookStart({ name: "beforeAll", entity: panel } as ReportedHookContext);
-    vi.advanceTimersByTime(180_000);
-    expect(written.join("")).toMatch(
-      /^PROBE-SILENT src\/overlays\/panel\/panel\.test\.ts in elements \(chromium\): nothing since \S+, after beforeAll started\n/,
+    vi.advanceTimersByTime(175_000);
+    expect(written).toEqual([]);
+    vi.advanceTimersByTime(10_000);
+    expect(written.join("")).toBe(
+      alone("src/overlays/panel/panel.test.ts", "2026-12-22T03:44:32.000Z", "beforeAll started"),
     );
   });
 
   it("counts three minutes from the last event and ends the run at the next check", () => {
     const list = moduleAt("src/data/list/list.test.ts");
-    vi.advanceTimersByTime(5_000);
+    vi.advanceTimersByTime(10_001);
     probe.onTestModuleStart(list);
-    vi.advanceTimersByTime(179_000);
+    vi.advanceTimersByTime(179_999);
+    expect(written).toEqual([]);
     probe.onTestCaseResult(testIn(list, "list > keeps its rows"));
-    vi.advanceTimersByTime(185_999);
+    vi.advanceTimersByTime(179_999);
     expect(written).toEqual([]);
     vi.advanceTimersByTime(1);
     expect(written.join("")).toBe(
       alone(
         "src/data/list/list.test.ts",
-        "2026-12-22T03:47:31.000Z",
+        "2026-12-22T03:47:37.000Z",
         '"list > keeps its rows" ended',
       ),
     );
@@ -139,14 +146,38 @@ describe("SilenceProbe", () => {
   it("follows a file by its path and project, not by the object vitest hands over", () => {
     probe.onTestModuleQueued(moduleAt("src/core/press/press.test.ts"));
     probe.onTestModuleQueued(moduleAt("src/core/press/press.test.ts", "elements (firefox)"));
-    const started = moduleAt("src/core/press/press.test.ts");
-    probe.onTestModuleStart(started);
-    probe.onTestModuleEnd(started);
+    probe.onTestModuleQueued(moduleAt("src/core/scroll/scroll.test.ts"));
+    const collected = moduleAt("src/core/press/press.test.ts");
+    probe.onTestModuleCollected(collected);
+    probe.onTestModuleEnd(moduleAt("src/core/press/press.test.ts"));
     vi.advanceTimersByTime(180_000);
     expect(written.join("")).toBe(
       "PROBE-SILENT src/core/press/press.test.ts in elements (firefox): nothing since 2026-12-22T03:44:27.000Z, after its import started\n" +
-        "PROBE-INFLIGHT src/core/press/press.test.ts in elements (firefox): nothing since 2026-12-22T03:44:27.000Z, after its import started\n",
+        "PROBE-SILENT src/core/scroll/scroll.test.ts in elements (chromium): nothing since 2026-12-22T03:44:27.000Z, after its import started\n" +
+        "PROBE-INFLIGHT src/core/press/press.test.ts in elements (firefox): nothing since 2026-12-22T03:44:27.000Z, after its import started\n" +
+        "PROBE-INFLIGHT src/core/scroll/scroll.test.ts in elements (chromium): nothing since 2026-12-22T03:44:27.000Z, after its import started\n",
     );
+  });
+
+  it("counts the end of a file's collection as progress", () => {
+    const ime = moduleAt("src/core/ime/ime.test.ts");
+    probe.onTestModuleQueued(ime);
+    vi.advanceTimersByTime(175_000);
+    probe.onTestModuleCollected(moduleAt("src/core/ime/ime.test.ts"));
+    vi.advanceTimersByTime(5_000);
+    expect(written).toEqual([]);
+    vi.advanceTimersByTime(180_000);
+    expect(written.join("")).toBe(
+      alone("src/core/ime/ime.test.ts", "2026-12-22T03:47:22.000Z", "its tests were collected"),
+    );
+  });
+
+  it("stops checking once vitest closes", () => {
+    probe.onTestModuleStart(moduleAt("src/core/realm/realm.test.ts"));
+    close();
+    vi.advanceTimersByTime(360_000);
+    expect(written).toEqual([]);
+    expect(exit).not.toHaveBeenCalled();
   });
 
   it("forgets a module once it ends", () => {
