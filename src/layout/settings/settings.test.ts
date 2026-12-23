@@ -14,59 +14,114 @@ afterEach(async () => {
   vi.useRealTimers();
   life.abort();
   life = new AbortController();
+  // Home while the case's page still stands, so the move is a scroll of its
+  // own with a scrollend, and it stops a glide still running: the next
+  // case's press meets no late event of this page.
+  await jumpTo(window, 0);
   document.body.replaceChildren();
   document.documentElement.style.scrollBehavior = "";
   document.documentElement.style.scrollPaddingTop = "";
   document.documentElement.style.zoom = "";
   document.documentElement.style.transform = "";
   document.documentElement.style.transformOrigin = "";
-  scrollTo(0, 0);
-  // The next case's press must not meet this scroll's late events, and
-  // Firefox may still be gliding from a case's smooth scroll.
-  for (let y = Number.NaN, quiet = 0; quiet < 2;) {
-    await new Promise(requestAnimationFrame);
-    quiet = scrollY === y ? quiet + 1 : 0;
-    y = scrollY;
-  }
 });
 
 const task = (): Promise<void> => new Promise((r) => setTimeout(r));
 
-/** Waits until every scroller in `els` has stopped for three frames. */
-async function still(...els: Element[]): Promise<void> {
-  const at = (): string =>
-    (els.length === 0 ? [document.documentElement] : els).map((el) => el.scrollTop).join(" ");
-  for (let y = "", quiet = 0; quiet < 3;) {
-    await new Promise(requestAnimationFrame);
-    quiet = at() === y ? quiet + 1 : 0;
-    y = at();
-  }
-  await task();
-}
+/** `target`'s scroll offset, `window` for the page's. */
+const offsetOf = (target: Window | Element): number =>
+  target instanceof Element ? target.scrollTop : scrollY;
 
-/** Resolves at the page's second scroll event, a smooth jump under way, or
- *  at its scrollend, when a slow frame let the jump finish in one. */
-const glide = (): Promise<void> =>
-  new Promise((resolve) => {
-    let n = 0;
-    addEventListener(
-      "scroll",
+/** Resolves at `target`'s first scrollend at which `done` holds. */
+function endWhen(target: Window | Element, done: () => boolean): Promise<void> {
+  return new Promise((resolve) => {
+    const seen = new AbortController();
+    target.addEventListener(
+      "scrollend",
       () => {
-        n += 1;
-        if (n === 2) {
+        if (done()) {
+          seen.abort();
           resolve();
         }
       },
-      { signal: life.signal },
-    );
-    addEventListener(
-      "scrollend",
-      () => {
-        resolve();
-      },
-      { signal: life.signal, once: true },
+      { signal: AbortSignal.any([life.signal, seen.signal]) },
     );
   });
+}
+
+/** Resolves once each of `targets`, `window` for the page, has ended a
+ *  scroll away from where it is now. Arm it before the action that scrolls
+ *  them, and name only the scrollers that action moves: a scroll that moves
+ *  nothing ends with no scrollend, and an end still queued from an earlier
+ *  scroll leaves the offset as it is. */
+function ends(...targets: (Window | Element)[]): Promise<unknown> {
+  return Promise.all(
+    targets.map((target) => {
+      const from = offsetOf(target);
+      return endWhen(target, () => offsetOf(target) !== from);
+    }),
+  );
+}
+
+/** Scrolls `target` at once to `top` and waits for that scroll's end at its
+ *  new offset, unless the write left it where it was. An instant write also
+ *  stops a glide the target is still running. */
+async function jumpTo(target: Window | Element, top: number): Promise<void> {
+  const from = offsetOf(target);
+  target.scrollTo({ top, behavior: "instant" });
+  const to = offsetOf(target);
+  if (to !== from) {
+    await endWhen(target, () => offsetOf(target) === to);
+  }
+}
+
+/** Holds the browser's own scroll and scrollend events back from the module
+ *  for the rest of the case: a capture listener on the window, added before
+ *  the module's, stops each one. The case then writes each offset at once and
+ *  delivers the events it tests, in its order, with `frameTo` and `land`. */
+function driveScrolls(): void {
+  for (const type of ["scroll", "scrollend"]) {
+    addEventListener(
+      type,
+      (e) => {
+        if (e.isTrusted) {
+          e.stopImmediatePropagation();
+        }
+      },
+      { capture: true, signal: life.signal },
+    );
+  }
+}
+
+/** One frame of a driven jump: `target`, else the page, at `top`, and its
+ *  scroll event. */
+function frameTo(top: number, target?: Element): void {
+  (target ?? window).scrollTo({ top, behavior: "instant" });
+  (target ?? document).dispatchEvent(new Event("scroll", { bubbles: target === undefined }));
+}
+
+/** The end of a driven jump of `target`, else the page. */
+function land(target?: Element): void {
+  (target ?? document).dispatchEvent(new Event("scrollend", { bubbles: target === undefined }));
+}
+
+/** The page's offset at its end. */
+const pageEnd = (): number =>
+  document.documentElement.scrollHeight - document.documentElement.clientHeight;
+
+/** Takes every press of `links` as a router would, so the browser makes no
+ *  fragment jump and the case drives the jump the module waits for. */
+function route(links: readonly HTMLAnchorElement[]): void {
+  for (const link of links) {
+    link.addEventListener(
+      "click",
+      (e) => {
+        e.preventDefault();
+      },
+      { signal: life.signal },
+    );
+  }
+}
 
 const row = (name: string, href: string, current = ""): string =>
   `<li><a class="cp-list-row" href="${href}"${current}><span class="cp-cell-stack">${name}</span></a></li>`;
@@ -110,10 +165,11 @@ const open = (select: HTMLSelectElement): boolean =>
 const dots = (links: readonly HTMLAnchorElement[]): string[] =>
   links.map((l) => (l.querySelector(".cp-dot") === null ? "" : (l.textContent ?? "")));
 
-/** Resolves once `el` is in the band the module watches; Chromium may
- *  deliver the module's own observer's entries a task later. */
-const entered = (el: Element): Promise<void> =>
-  new Promise((resolve) => {
+/** Resolves once `el` is in the band the module watches, as a probe of the
+ *  same band sees it, and then a frame and a task later: Chromium may
+ *  deliver the module's own observer's entries a task after the probe's. */
+async function reported(el: Element): Promise<void> {
+  await new Promise<void>((resolve) => {
     const probe = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
@@ -125,44 +181,33 @@ const entered = (el: Element): Promise<void> =>
     );
     probe.observe(el);
   });
+  await new Promise(requestAnimationFrame);
+  await task();
+}
 
 /** Presses the last, short category, whose section never reaches the band,
  *  and waits until the one before it has. */
 async function holdLast(links: readonly HTMLAnchorElement[]): Promise<void> {
-  const seen = entered(document.getElementById("s-chk") as HTMLElement);
+  const landed = ends(window);
   links[2]?.click();
-  await seen;
-  await new Promise(requestAnimationFrame);
-  await task();
+  await landed;
+  await reported(document.getElementById("s-chk") as HTMLElement);
 }
 
 /** Scrolls `box`, else the page, to its top, waits for its scrollend and
  *  then for `first` to be seen in the band, as the module's observer sees
  *  it, so no poll bounds a scroll a loaded engine delivers late. */
 async function scrollHome(first: Element, box?: Element): Promise<void> {
-  const ended = new Promise((resolve) => {
-    (box ?? window).addEventListener("scrollend", resolve, { once: true });
-  });
-  if (box === undefined) {
-    scrollTo({ top: 0, behavior: "instant" });
-  } else {
-    box.scrollTop = 0;
-  }
-  await ended;
-  await entered(first);
-  await new Promise(requestAnimationFrame);
-  await task();
+  await jumpTo(box ?? window, 0);
+  await reported(first);
 }
 
 /** Moves the first section into the band with no scroll, as a layout
  *  change would, and waits for the module's observer to see it. */
 async function shiftFirstIntoBand(): Promise<void> {
   const first = document.getElementById("s-con") as HTMLElement;
-  const seen = entered(first);
   first.style.translate = `0 ${String(innerHeight * 0.3 - first.getBoundingClientRect().bottom)}px`;
-  await seen;
-  await new Promise(requestAnimationFrame);
-  await task();
+  await reported(first);
 }
 
 describe("enhanceSettings", () => {
@@ -497,37 +542,28 @@ describe("enhanceSettings", () => {
       );
       let seen = "";
       const read = (e: Event): void => {
-        (window as unknown as { log: string[] }).log.push(
-          `scroll ${String(e.target === document ? "doc" : (e.target as Element).localName)} ${getComputedStyle(html).scrollBehavior} ${String(performance.now() | 0)}`,
-        );
         if (e.target === document) {
           seen ||= getComputedStyle(html).scrollBehavior;
         }
       };
       addEventListener("scroll", read, { capture: true });
       try {
+        // A loaded engine may start the jump several frames after the press.
+        const landed = ends(window);
         select.selectedIndex = index;
         select.dispatchEvent(new Event("change"));
-        // A loaded engine may start the jump several frames after the press.
-        await expect.poll(() => seen, { timeout: 5_000 }).not.toBe("");
-        await still();
+        await landed;
       } finally {
         removeEventListener("scroll", read, { capture: true });
         vi.restoreAllMocks();
       }
       return seen;
     };
-    (window as unknown as { log: string[] }).log = [];
-    const first = await behaviour(2, false);
-    console.log("LOG", JSON.stringify((window as unknown as { log: string[] }).log));
-    expect(first).toBe("smooth");
-    expect(scrollY).toBeGreaterThan(0);
-    await expect.poll(own).toBe("auto");
-    scrollTo({ top: 0, behavior: "instant" });
-    await still();
+    expect(await behaviour(2, false)).toBe("smooth");
+    expect([scrollY > 0, own()]).toEqual([true, "auto"]);
+    await jumpTo(window, 0);
     expect(await behaviour(1, true)).toBe("auto");
-    expect(scrollY).toBeGreaterThan(0);
-    await expect.poll(own).toBe("auto");
+    expect([scrollY > 0, own()]).toEqual([true, "auto"]);
   });
 
   it("follows the current link the app moves, and puts back a choice the page refused", async () => {
@@ -558,33 +594,18 @@ describe("enhanceSettings", () => {
     const { form, links } = page(true);
     enhanceSettings(form, { signal: life.signal });
     const current = (): number => links.findIndex((l) => l.hasAttribute("aria-current"));
-    const checksSeen = entered(document.getElementById("s-chk") as HTMLElement);
+    const shown = ends(window);
     (document.getElementById("s-chk") as HTMLElement).scrollIntoView();
-    await checksSeen;
-    await new Promise(requestAnimationFrame);
-    await task();
+    await shown;
+    await reported(document.getElementById("s-chk") as HTMLElement);
     expect(current()).toBe(1);
     await scrollHome(document.getElementById("s-con") as HTMLElement);
     expect(current()).toBe(0);
-    // Chromium may deliver the module's own observer's entries a task later.
-    const checks = document.getElementById("s-chk") as HTMLElement;
-    const seen = new Promise<void>((resolve) => {
-      const probe = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((e) => e.isIntersecting)) {
-            probe.disconnect();
-            resolve();
-          }
-        },
-        { rootMargin: "-20% 0px -60% 0px" },
-      );
-      probe.observe(checks);
-    });
+    const landed = ends(window);
     links[2]?.click();
     expect(current()).toBe(2);
-    await seen;
-    await new Promise(requestAnimationFrame);
-    await task();
+    await landed;
+    await reported(document.getElementById("s-chk") as HTMLElement);
     expect(current()).toBe(2);
     await scrollHome(document.getElementById("s-con") as HTMLElement);
     expect(current()).toBe(0);
@@ -606,13 +627,10 @@ describe("enhanceSettings", () => {
     const current = (): number => links.findIndex((l) => l.hasAttribute("aria-current"));
     document.documentElement.style.scrollBehavior = "smooth";
     try {
-      const landed = new Promise((r) => {
-        addEventListener("scrollend", r, { once: true });
-      });
+      const landed = ends(window);
       links[2]?.click();
       await landed;
-      await new Promise(requestAnimationFrame);
-      await task();
+      await reported(document.getElementById("s-chk") as HTMLElement);
       expect([current(), scrollY > 0]).toEqual([2, true]);
     } finally {
       document.documentElement.style.scrollBehavior = "";
@@ -649,9 +667,9 @@ describe("enhanceSettings", () => {
     const display = document.getElementById("s-dis") as HTMLElement;
     display.insertAdjacentHTML("afterend", '<div style="block-size: 200vh"></div>');
     dispatchEvent(new WheelEvent("wheel", { deltaY: 100 }));
+    const ended = ends(window);
     scrollBy(0, 100);
-    await new Promise(requestAnimationFrame);
-    await task();
+    await ended;
     await shiftFirstIntoBand();
     expect(current()).toBe(0);
   });
@@ -698,67 +716,53 @@ describe("enhanceSettings", () => {
     expect(current()).toBe(2);
   });
 
-  it("keeps a pressed category through an input during its own gliding jump", async () => {
+  it("keeps a pressed category through an input halfway through its jump, and ends the hold on a later scroll", async () => {
     const { form, links } = page(true);
+    driveScrolls();
     enhanceSettings(form, { signal: life.signal });
+    route(links);
     const current = (): number => links.findIndex((l) => l.hasAttribute("aria-current"));
-    document.documentElement.style.scrollBehavior = "smooth";
-    try {
-      const landed = new Promise((r) => {
-        addEventListener("scrollend", r, { once: true });
-      });
-      const moving = new Promise((r) => {
-        addEventListener("scroll", r, { once: true });
-      });
-      links[2]?.click();
-      await moving;
-      await new Promise(requestAnimationFrame);
-      dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
-      dispatchEvent(new PointerEvent("pointerdown"));
-      await landed;
-      await new Promise(requestAnimationFrame);
-      await task();
-      expect([current(), scrollY > 0]).toEqual([2, true]);
-    } finally {
-      document.documentElement.style.scrollBehavior = "";
-    }
-    // Firefox may still glide a scroll made just after the style changes.
-    await scrollHome(document.getElementById("s-con") as HTMLElement);
+    // Display's jump ends at the page's end.
+    const end = pageEnd();
+    links[2]?.click();
+    frameTo(end / 2);
+    dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+    dispatchEvent(new PointerEvent("pointerdown"));
+    expect(current()).toBe(2);
+    frameTo(end);
+    land();
+    await reported(document.getElementById("s-chk") as HTMLElement);
+    expect(current()).toBe(2);
+    frameTo(0);
+    await reported(document.getElementById("s-con") as HTMLElement);
     expect(current()).toBe(0);
   });
 
-  it("keeps a pressed category through a box's scrollend during its own gliding jump", async () => {
+  it("keeps a pressed category through a box's scrollend that comes before its jump lands", async () => {
     const { form, links } = page(true);
     const box = document.createElement("textarea");
     box.rows = 2;
     box.value = "1\n2\n3\n4\n5\n6\n7\n8";
     document.getElementById("s-dis")?.append(box);
+    driveScrolls();
     enhanceSettings(form, { signal: life.signal });
+    route(links);
     const current = (): number => links.findIndex((l) => l.hasAttribute("aria-current"));
-    document.documentElement.style.scrollBehavior = "smooth";
-    try {
-      const landed = new Promise((r) => {
-        document.addEventListener("scrollend", r, { once: true });
-      });
-      const boxDone = new Promise((r) => {
-        box.addEventListener("scrollend", r, { once: true });
-      });
-      const moving = new Promise((r) => {
-        addEventListener("scroll", r, { once: true });
-      });
-      links[2]?.click();
-      await moving;
-      box.scrollTop = 40;
-      await boxDone;
-      await landed;
-      await new Promise(requestAnimationFrame);
-      await task();
-      expect([current(), scrollY > 0, box.scrollTop > 0]).toEqual([2, true, true]);
-    } finally {
-      document.documentElement.style.scrollBehavior = "";
-    }
-    // Firefox may still glide a scroll made just after the style changes.
-    await scrollHome(document.getElementById("s-con") as HTMLElement);
+    // Display's jump ends at the page's end.
+    const end = pageEnd();
+    links[2]?.click();
+    frameTo(end / 3);
+    frameTo(40, box);
+    land(box);
+    // The page moves on after the box's end, so a hold the box's end had
+    // settled would end here.
+    frameTo((end * 2) / 3);
+    frameTo(end);
+    land();
+    await reported(document.getElementById("s-chk") as HTMLElement);
+    expect([current(), box.scrollTop]).toEqual([2, 40]);
+    frameTo(0);
+    await reported(document.getElementById("s-con") as HTMLElement);
     expect(current()).toBe(0);
   });
 
@@ -781,10 +785,10 @@ describe("enhanceSettings", () => {
       const box = host.querySelector(".cp-settings") as HTMLElement;
       const links = [...host.querySelectorAll<HTMLAnchorElement>("a.cp-list-row")];
       enhanceSettings(host.querySelector("form") as HTMLFormElement, { signal: life.signal });
-      box.scrollTop = box.scrollHeight;
-      await still(box);
+      await jumpTo(box, box.scrollHeight);
+      const landed = ends(box);
       links[1]?.click();
-      await still(box);
+      await landed;
       const checks = document.getElementById("b-chk") as HTMLElement;
       const current = links.findIndex((l) => l.hasAttribute("aria-current"));
       expect([current, Math.round(checks.getBoundingClientRect().top)]).toEqual([1, offset]);
@@ -811,21 +815,23 @@ describe("enhanceSettings", () => {
     enhanceSettings(host.querySelector("form") as HTMLFormElement, { signal: life.signal });
     return { box: host.querySelector(".cp-settings") as HTMLElement, links };
   };
-  /** Presses Checks and waits until its section rests `want` px below the
-   *  window's top; resolves to the current link's index. */
+  /** Presses Checks, waits for the end of the jump on each of `moved`, the
+   *  scrollers it moves, checks that its section rests within 1px of `want`
+   *  px below the window's top, and resolves to the current link's index
+   *  once the band has reported the page at rest. */
   const pressChecks = async (
     links: readonly HTMLAnchorElement[],
     want: number,
-    ...scrollers: Element[]
+    ...moved: (Window | Element)[]
   ): Promise<number> => {
     const checks = document.getElementById("b-chk") as HTMLElement;
+    const landed = ends(...moved);
     links[1]?.click();
-    // A glide under load outlasts any fixed poll, so this waits for the jump
-    // to bring Checks within 1px, bounded only by the test's timeout.
-    while (Math.abs(checks.getBoundingClientRect().top - want) > 1) {
-      await new Promise(requestAnimationFrame);
-    }
-    await still(document.documentElement, ...scrollers);
+    await landed;
+    expect(Math.abs(checks.getBoundingClientRect().top - want)).toBeLessThanOrEqual(1);
+    // Display fills the band below Checks, which is too short to reach it,
+    // so a hold the landing released would mark Display once the band reports.
+    await reported(document.getElementById("b-dis") as HTMLElement);
     return links.findIndex((l) => l.hasAttribute("aria-current"));
   };
 
@@ -834,8 +840,7 @@ describe("enhanceSettings", () => {
       '<div style="position: fixed; inset: 0"><header style="block-size: 100px"></header>' +
         '<div class="cp-settings" style="block-size: calc(100vh - 100px); overflow-y: auto; border-top: 10px solid; scroll-padding-top: 50px"></div></div>',
     );
-    box.scrollTop = box.scrollHeight;
-    await still(box);
+    await jumpTo(box, box.scrollHeight);
     expect(await pressChecks(links, 160, box)).toBe(1);
   });
 
@@ -849,12 +854,11 @@ describe("enhanceSettings", () => {
       document.documentElement.style.scrollPaddingTop = padding;
       const { links } = short('<div class="cp-settings"></div>');
       if (dir === "up") {
-        scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+        await jumpTo(window, document.documentElement.scrollHeight);
       }
-      await still();
       const port = document.documentElement.clientHeight;
       const want = padding === "10%" ? port * 0.1 : port * 0.1 + 8;
-      expect(await pressChecks(links, want)).toBe(1);
+      expect(await pressChecks(links, want, window)).toBe(1);
     },
   );
 
@@ -862,8 +866,7 @@ describe("enhanceSettings", () => {
     const { box, links } = short(
       '<div style="position: fixed; inset: 0"><div class="cp-settings" style="block-size: 100vh; overflow-y: auto; scroll-padding-top: 10%"></div></div>',
     );
-    box.scrollTop = box.scrollHeight;
-    await still(box);
+    await jumpTo(box, box.scrollHeight);
     expect(await pressChecks(links, box.clientHeight * 0.1, box)).toBe(1);
   });
 
@@ -882,9 +885,8 @@ describe("enhanceSettings", () => {
         '<footer style="block-size: 150vh"></footer>',
       );
       if (dir === "up") {
-        box.scrollTo({ top: box.scrollHeight, behavior: "instant" });
+        await jumpTo(box, box.scrollHeight);
       }
-      await still(box);
       if (smooth !== "no") {
         document.documentElement.style.scrollBehavior = "smooth";
       }
@@ -892,7 +894,10 @@ describe("enhanceSettings", () => {
         box.style.scrollBehavior = "smooth";
       }
       // Each scroller brings Checks to its own top: the box's, then the window's.
-      expect(await pressChecks(links, 0, box)).toBe(1);
+      expect(await pressChecks(links, 0, box, window)).toBe(1);
+      const checks = (document.getElementById("b-chk") as HTMLElement).getBoundingClientRect();
+      const port = box.getBoundingClientRect();
+      expect([Math.abs(port.top) <= 1, Math.abs(checks.top - port.top) <= 1]).toEqual([true, true]);
     },
   );
 
@@ -924,11 +929,8 @@ describe("enhanceSettings", () => {
           ?.shadowRoot?.getElementById("b-box")) as HTMLElement;
       const links = [...host.querySelectorAll<HTMLAnchorElement>("a.cp-list-row")];
       enhanceSettings(host.querySelector("form") as HTMLFormElement, { signal: life.signal });
-      await still(box);
       const pressed = await pressChecks(links, box.getBoundingClientRect().top, box);
-      box.scrollTo({ top: 0, behavior: "instant" });
-      await still(box);
-      await task();
+      await scrollHome(document.getElementById("b-con") as HTMLElement, box);
       const current = links.findIndex((l) => l.hasAttribute("aria-current"));
       expect([pressed, current]).toEqual([1, 0]);
     },
@@ -948,17 +950,28 @@ describe("enhanceSettings", () => {
       '<section id="b-more" style="block-size: 300vh"><input></section></form></div>';
     document.body.append(host);
     const links = [...host.querySelectorAll<HTMLAnchorElement>("a.cp-list-row")];
+    driveScrolls();
     enhanceSettings(host.querySelector("form") as HTMLFormElement, { signal: life.signal });
-    await still();
-    const checks = document.getElementById("b-chk") as HTMLElement;
-    const dest = checks.getBoundingClientRect().top + scrollY;
-    document.documentElement.style.scrollBehavior = "smooth";
+    route(links);
+    const current = (): number => links.findIndex((l) => l.hasAttribute("aria-current"));
+    const at = (id: string): number =>
+      (document.getElementById(id) as HTMLElement).getBoundingClientRect().top + scrollY;
+    const checks = Math.round(at("b-chk"));
     links[3]?.click();
-    // Firefox's last frame toward More then lands beyond Checks' place.
-    for (let i = 0; i < 300 && scrollY < dest + 150; i++) {
-      await new Promise(requestAnimationFrame);
-    }
-    expect(await pressChecks(links, 0)).toBe(1);
+    // The glide toward More is past Checks' place and short of More's.
+    frameTo(checks + 200);
+    expect(checks + 200).toBeLessThan(at("b-more"));
+    links[1]?.click();
+    // Firefox moves a running glide one more frame toward its old place
+    // before the new jump starts, past where the new jump set out from.
+    frameTo(checks + 210);
+    expect(current()).toBe(1);
+    frameTo(checks + 100);
+    frameTo(checks);
+    land();
+    // Display fills the band below Checks, which is too short to reach it.
+    await reported(document.getElementById("b-dis") as HTMLElement);
+    expect([scrollY, current()]).toEqual([checks, 1]);
   });
 
   it.each([
@@ -980,9 +993,8 @@ describe("enhanceSettings", () => {
       (document.getElementById("b-chk") as HTMLElement).style.scrollMarginTop =
         `${String(margin)}px`;
       if (dir === "up") {
-        box.scrollTo({ top: box.scrollHeight, behavior: "instant" });
+        await jumpTo(box, box.scrollHeight);
       }
-      await still(box);
       // The border, the box's padding and the section's margin, all scaled.
       const want = box.getBoundingClientRect().top + (10 + 24 + margin) * scale;
       expect(await pressChecks(links, want, box)).toBe(1);
@@ -1010,12 +1022,11 @@ describe("enhanceSettings", () => {
       checks.style.blockSize = "20px";
       checks.style.scrollMarginTop = `${String(margin)}px`;
       if (dir === "up") {
-        scrollTo({ top: root.scrollHeight, behavior: "instant" });
+        await jumpTo(window, root.scrollHeight);
       }
-      await still();
       // The root's lengths scale by its zoom; 10% of the scrollport does not.
       const want = padding === "48px" ? (48 + margin) * zoom : port * 0.1 + (8 + margin) * zoom;
-      expect(await pressChecks(links, want)).toBe(1);
+      expect(await pressChecks(links, want, window)).toBe(1);
     },
   );
 
@@ -1029,50 +1040,33 @@ describe("enhanceSettings", () => {
       const { links } = short('<div class="cp-settings"></div>');
       (document.getElementById("b-chk") as HTMLElement).style.blockSize = "20px";
       if (dir === "up") {
-        scrollTo({ top: root.scrollHeight, behavior: "instant" });
+        await jumpTo(window, root.scrollHeight);
       }
-      await still();
       // A transform, unlike a zoom, leaves the root's scroll-padding as written.
-      expect(await pressChecks(links, 48)).toBe(1);
+      expect(await pressChecks(links, 48, window)).toBe(1);
     },
   );
 
-  it("ends the hold when the person's scroll cuts the press's smooth jump short", async () => {
+  it.each([
+    ["short", 1 / 6],
+    ["back to the top", 0],
+  ])("ends the hold when the person's scroll stops the press's jump %s", async (_, share) => {
     const { form, links } = page(true);
+    driveScrolls();
     enhanceSettings(form, { signal: life.signal });
+    route(links);
     const current = (): number => links.findIndex((l) => l.hasAttribute("aria-current"));
-    document.documentElement.style.scrollBehavior = "smooth";
-    try {
-      const gliding = glide();
-      links[2]?.click();
-      await gliding;
-      // The person's own scroll stops the glide, as a wheel or a drag does.
-      dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
-      scrollTo({ top: Math.round(scrollY / 3), behavior: "instant" });
-      await still();
-    } finally {
-      document.documentElement.style.scrollBehavior = "";
-    }
+    const end = pageEnd();
+    const stop = Math.round(end * share);
+    links[2]?.click();
+    frameTo(end / 2);
+    // The person's own scroll, a wheel's or a drag's, takes the page back
+    // and stops there.
+    frameTo(stop);
+    land();
     // Connections is 120vh tall, so it fills the band at any scroll under 80vh.
-    expect([scrollY < innerHeight * 0.8, current()]).toEqual([true, 0]);
-  });
-
-  it("ends the hold when the person scrolls a smooth jump down back to the top", async () => {
-    const { form, links } = page(true);
-    enhanceSettings(form, { signal: life.signal });
-    const current = (): number => links.findIndex((l) => l.hasAttribute("aria-current"));
-    document.documentElement.style.scrollBehavior = "smooth";
-    try {
-      const gliding = glide();
-      links[2]?.click();
-      await gliding;
-      dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
-      scrollTo({ top: 0, behavior: "instant" });
-      await still();
-    } finally {
-      document.documentElement.style.scrollBehavior = "";
-    }
-    expect([scrollY, current()]).toEqual([0, 0]);
+    await reported(document.getElementById("s-con") as HTMLElement);
+    expect([scrollY, stop < innerHeight * 0.8, current()]).toEqual([stop, true, 0]);
   });
 
   it("carries a pressed category's hold to its new link when update replaces the links", async () => {
@@ -1109,11 +1103,13 @@ describe("enhanceSettings", () => {
       { signal: life.signal },
     );
     history.replaceState(null, "", location.pathname + location.search);
-    const seen = entered(document.getElementById("s-chk") as HTMLElement);
+    const rebuilt = new Promise((resolve) => {
+      addEventListener("hashchange", resolve, { once: true, signal: life.signal });
+    });
+    const landed = ends(window);
     nav.querySelectorAll<HTMLAnchorElement>("a.cp-list-row")[2]?.click();
-    await seen;
-    await new Promise(requestAnimationFrame);
-    await task();
+    await Promise.all([rebuilt, landed]);
+    await reported(document.getElementById("s-chk") as HTMLElement);
     const fresh = [...nav.querySelectorAll<HTMLAnchorElement>("a.cp-list-row")];
     const current = (): number => fresh.findIndex((l) => l.hasAttribute("aria-current"));
     expect(current()).toBe(2);
@@ -1122,42 +1118,36 @@ describe("enhanceSettings", () => {
     expect(current()).toBe(0);
   });
 
-  it("keeps a pressed category through its own jump when update shortens the page under it", async () => {
-    const { form, nav, links } = page(true);
-    const s = enhanceSettings(form, { signal: life.signal });
-    // Display's jump ends at the page's end. Before its scroll event, the
-    // app drops a row above the form, so the page ends higher than planned.
-    links[2]?.click();
-    const ul = nav.querySelector("ul") as HTMLElement;
-    ul.innerHTML = row("Checks", "#s-chk") + row("Display", "#s-dis");
-    s.update();
-    await still();
-    const fresh = [...nav.querySelectorAll<HTMLAnchorElement>("a.cp-list-row")];
-    expect(fresh.map((l) => l.getAttribute("aria-current"))).toEqual([null, "location"]);
-  });
-
-  it("keeps a pressed category through its own jump when update lengthens the page above it", async () => {
-    const { form, nav, links } = page(true);
-    const s = enhanceSettings(form, { signal: life.signal });
-    // Display's jump ends at the page's end. Before its scroll event, the
-    // app adds a row above the form, so the section ends lower than planned.
-    links[2]?.click();
-    const ul = nav.querySelector("ul") as HTMLElement;
-    ul.innerHTML =
-      row("Connections", "#s-con") +
-      row("Account", "#s-acc") +
-      row("Checks", "#s-chk") +
-      row("Display", "#s-dis");
-    s.update();
-    await still();
-    const fresh = [...nav.querySelectorAll<HTMLAnchorElement>("a.cp-list-row")];
-    expect(fresh.map((l) => l.getAttribute("aria-current"))).toEqual([
-      null,
-      null,
-      null,
-      "location",
-    ]);
-  });
+  it.each([
+    ["shortens the page under it", [1, 2], [null, "location"]],
+    ["lengthens the page above it", [0, 3, 1, 2], [null, null, null, "location"]],
+  ] as const)(
+    "keeps a pressed category through its jump when update %s",
+    async (_, rows, marks) => {
+      const { form, nav, links } = page(true);
+      driveScrolls();
+      const s = enhanceSettings(form, { signal: life.signal });
+      route(links);
+      const names = ["Connections", "Checks", "Display", "Account"];
+      const ids = ["#s-con", "#s-chk", "#s-dis", "#s-acc"];
+      // Display's jump ends at the page's end. Before its first scroll the
+      // app renders its rows again, so the page ends elsewhere than planned.
+      const planned = pageEnd();
+      links[2]?.click();
+      (nav.querySelector("ul") as HTMLElement).innerHTML = rows
+        .map((i) => row(names[i] ?? "", ids[i] ?? ""))
+        .join("");
+      s.update();
+      const end = pageEnd();
+      expect(Math.abs(end - planned)).toBeGreaterThan(1);
+      frameTo(end / 2);
+      frameTo(end);
+      land();
+      await reported(document.getElementById("s-chk") as HTMLElement);
+      const fresh = [...nav.querySelectorAll<HTMLAnchorElement>("a.cp-list-row")];
+      expect(fresh.map((l) => l.getAttribute("aria-current"))).toEqual(marks);
+    },
+  );
 
   it("ends the hold when update removes the pressed category, and marks the section in view", async () => {
     const { form, nav, links } = page(true);
@@ -1168,9 +1158,7 @@ describe("enhanceSettings", () => {
     s.update();
     const fresh = [...nav.querySelectorAll<HTMLAnchorElement>("a.cp-list-row")];
     // update observes the sections again, and the band reports them anew.
-    await entered(document.getElementById("s-chk") as HTMLElement);
-    await new Promise(requestAnimationFrame);
-    await task();
+    await reported(document.getElementById("s-chk") as HTMLElement);
     expect(fresh.map((l) => l.getAttribute("aria-current"))).toEqual([null, "location"]);
   });
 
@@ -1210,11 +1198,16 @@ describe("enhanceSettings", () => {
     }
     enhanceSettings(form, { signal: life.signal });
     const currents = (): (string | null)[] => links.map((l) => l.getAttribute("aria-current"));
+    // With no press held, the band's report of another section leaves the
+    // router's mark.
+    const checks = document.getElementById("s-chk") as HTMLElement;
+    await jumpTo(window, checks.getBoundingClientRect().top + scrollY);
+    await reported(checks);
+    expect(currents()).toEqual(["page", null, null]);
     links[1]?.click();
     expect(currents()).toEqual([null, "page", null]);
-    scrollTo(0, 0);
-    await new Promise(requestAnimationFrame);
-    await task();
+    // Checks, the one section shown, fills the band.
+    await reported(document.getElementById("s-chk") as HTMLElement);
     expect(currents()).toEqual([null, "page", null]);
   });
 
@@ -1276,11 +1269,10 @@ describe("enhanceSettings", () => {
     }
     enhanceSettings(form, { signal: life.signal });
     const current = (): number => links.findIndex((l) => l.hasAttribute("aria-current"));
-    const seen = entered(shadow.getElementById("s-chk") as HTMLElement);
+    const landed = ends(scroller);
     links[2]?.click();
-    await seen;
-    await new Promise(requestAnimationFrame);
-    await task();
+    await landed;
+    await reported(shadow.getElementById("s-chk") as HTMLElement);
     expect([current(), scroller.scrollTop > 0]).toEqual([2, true]);
     await scrollHome(shadow.getElementById("s-con") as HTMLElement, scroller);
     expect(current()).toBe(0);
