@@ -33,6 +33,7 @@ import {
   endsSession,
   leaver,
   needsHttps,
+  NOT_SENT,
   policyHolds,
   read,
   retryButton,
@@ -307,6 +308,7 @@ export function drawLog(
 ): SecurityLogScreen {
   const { w, client } = ctx;
   const signal = ctx.life.signal;
+  const ended = (): boolean => signal?.aborted === true;
   const asked = ctx.options.limit ?? 50;
   if (!Number.isFinite(asked)) {
     throw new RangeError(`limit ${String(asked)} is not a finite number`);
@@ -432,11 +434,11 @@ export function drawLog(
 
   const readPeople = async (): Promise<void> => {
     const users = client.adminUsers?.bind(client);
-    if (fixed || users === undefined) {
+    if (fixed || users === undefined || ended()) {
       return;
     }
     const got = await read(users);
-    if (!got.ok || signal?.aborted === true) {
+    if (!got.ok || ended()) {
       return;
     }
     for (const p of got.data) {
@@ -513,13 +515,17 @@ export function drawLog(
       v.order === "newest" &&
       ((v.after !== undefined && !more) || newer?.data.entries.length === 0);
     if (newestEnd || (page.length === 0 && (v.before !== undefined || v.after !== undefined))) {
+      if (ended()) {
+        return NOT_SENT;
+      }
       const at = first(v);
       if (view === v) {
         view = at;
         syncFilters();
         onQuery(paramsOf(at), true);
       }
-      return pageOf(at);
+      // The host's onQuery can end the screen.
+      return ended() ? NOT_SENT : pageOf(at);
     }
     const shown = ordered(page, ascending ? "oldest" : "newest").slice(0, limit);
     return {

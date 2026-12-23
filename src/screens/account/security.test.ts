@@ -10,6 +10,7 @@ import { whileBusy } from "./test-helpers/busy.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
 import { Fake, PHONE, meWith, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
+import { nextTask } from "./test-helpers/task.js";
 import {
   actions,
   answerQuestion,
@@ -2065,4 +2066,29 @@ describe("mountSecurity: a page that cannot run a passkey", () => {
     await ready(region);
     expect(actions(rowOf(region, "Passkeys"))).not.toContain("Add a passkey");
   });
+});
+
+describe("mountSecurity: once it ends", () => {
+  it.each([
+    ["me", [1, 0]],
+    ["passkeys", [1, 1]],
+  ])(
+    "reads nothing more when it ends while its first load waits for %s, and its refresh settles",
+    async (held, calls) => {
+      const fake = new Fake().always("me", ok(meWith()));
+      const release = fake.hold(held);
+      const life = new AbortController();
+      const { screen, region } = mount(fake, { parts: ["passkeys"], signal: life.signal });
+      await vi.waitFor(() => {
+        expect(fake.named(held)).toHaveLength(1);
+      });
+      const refreshed = screen.refresh();
+      life.abort();
+      await refreshed;
+      expect(region.hasAttribute("aria-busy")).toBe(false);
+      release();
+      await nextTask();
+      expect([fake.named("me").length, fake.named("passkeys").length]).toEqual(calls);
+    },
+  );
 });

@@ -45,7 +45,8 @@ export interface ScreenOptions {
   readonly run?: Runner;
   /** The routes the host mounts. Default: every part. */
   readonly parts?: readonly AccountPart[];
-  /** Ends the screen: its listeners, timers and requests. */
+  /** Ends the screen: its listeners and timers, and every read it has not
+   *  sent yet. A request already sent runs on; its answer is dropped. */
   readonly signal?: AbortSignal;
   /** Opens an address. Default `location.assign`. */
   readonly navigate?: (url: string) => void;
@@ -121,7 +122,9 @@ export interface Latest {
   start(): () => boolean;
   /** Runs `work` and hands its answer to `apply` only while it is current,
    *  so an older answer never paints over a newer one, nor an older
-   *  success over a newer failure; true when it applied. */
+   *  success over a newer failure; true when it applied. A screen that has
+   *  ended starts no work, and a run in flight answers false at its end
+   *  without waiting for the work. */
   run<T>(work: () => Promise<T>, apply: (answer: T) => void): Promise<boolean>;
 }
 
@@ -135,9 +138,12 @@ export function latest(signal?: AbortSignal): Latest {
   return {
     start,
     async run(work, apply) {
+      if (signal?.aborted === true) {
+        return false;
+      }
       const current = start();
-      const answer = await work();
-      if (!current()) {
+      const answer = await untilEnded(work(), signal);
+      if (answer === ENDED || !current()) {
         return false;
       }
       apply(answer);
@@ -145,6 +151,31 @@ export function latest(signal?: AbortSignal): Latest {
     },
   };
 }
+
+export const ENDED: unique symbol = Symbol("ended");
+
+/** `work`'s answer, or `ENDED` once `signal` aborts first; a rejection
+ *  after the end is dropped. */
+export function untilEnded<T>(
+  work: Promise<T>,
+  signal: AbortSignal | undefined,
+): Promise<T | typeof ENDED> {
+  if (signal === undefined) {
+    return work;
+  }
+  // A signal of its own: the host's listeners and events on `signal` cannot
+  // stop or fake its abort, and its listener goes with it.
+  const own = AbortSignal.any([signal]);
+  return new Promise((resolve, reject) => {
+    whenAborted(own, () => {
+      resolve(ENDED);
+    });
+    work.then(resolve, reject);
+  });
+}
+
+/** What a read the screen did not send because it had ended answers. */
+export const NOT_SENT: Refusal = { ok: false, status: 0, error: "not sent: the screen ended" };
 
 /** Removes the single sign-on outcome and the arrival from the address
  *  bar. */
@@ -413,9 +444,9 @@ function httpsLink(
   return a;
 }
 
-/** A screen's one end over plain HTTP: `signal` is the host's, and `end()`
- *  aborts it too, ending every request, dialog and listener the screen
- *  holds, so only the HTTPS refusal the screen then draws stays. */
+/** A screen's one end over plain HTTP: `signal` aborts when the host's does
+ *  or when `end()` runs, ending the screen as the host's signal would, so
+ *  only the HTTPS refusal the screen then draws stays. */
 export function httpsEnd(host: AbortSignal | undefined): {
   readonly signal: AbortSignal;
   readonly end: () => void;

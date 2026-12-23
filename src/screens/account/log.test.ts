@@ -14,6 +14,7 @@ import {
   refuse,
 } from "./test-helpers/fake.js";
 import { mount as mountScreen, useScreen } from "./test-helpers/security.js";
+import { nextTask } from "./test-helpers/task.js";
 
 useScreen();
 
@@ -1081,5 +1082,40 @@ describe("mountSecurity: the security log section", () => {
       expect(refused.named("adminSecurityLog")).toHaveLength(1);
       expect(b.region.textContent).not.toContain("Security log");
     });
+  });
+});
+
+describe("mountSecurityLog: once it ends", () => {
+  it("reads no first page and moves no address when a bounded page answers after the end", async () => {
+    const fake = new Fake().always("adminSecurityLog", server(range(1, 8)));
+    const release = fake.hold("adminSecurityLog");
+    const { refresh, queries } = mount(fake, { limit: 5, search: "?after=5" });
+    await vi.waitFor(() => {
+      expect(asked(fake)).toHaveLength(2);
+    });
+    const refreshed = refresh();
+    life.abort();
+    await refreshed;
+    release();
+    await nextTask();
+    expect([asked(fake).length, queries]).toEqual([2, []]);
+  });
+
+  it("reads no first page when the host ends it from the address change", async () => {
+    const fake = new Fake().always("adminSecurityLog", server(range(1, 8)));
+    const written: string[] = [];
+    mount(fake, {
+      limit: 5,
+      search: "?after=5",
+      onQuery: (p) => {
+        written.push(p.toString());
+        life.abort();
+      },
+    });
+    await vi.waitFor(() => {
+      expect(written).toEqual([""]);
+    });
+    await nextTask();
+    expect(asked(fake)).toHaveLength(2);
   });
 });

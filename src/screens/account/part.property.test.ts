@@ -223,7 +223,7 @@ const screens: readonly Screen[] = [
     fake: () => new Fake(),
     mount: (fake, signal) => {
       const { region, screen } = mountAccount(fake, { parts: ["passkeys"], signal });
-      return { region, refresh: () => void screen.refresh() };
+      return { region, refresh: () => screen.refresh() };
     },
     answer: (n, server) =>
       ok(
@@ -300,7 +300,7 @@ const screens: readonly Screen[] = [
         onQuery: () => undefined,
         signal,
       });
-      return { region, refresh: () => void screen.refresh() };
+      return { region, refresh: () => screen.refresh() };
     },
     // Entries 1 to n: the newest first, or those after `after` oldest first.
     answer: (n, _server, args) => {
