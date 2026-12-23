@@ -15,8 +15,8 @@ import { ask } from "../../overlays/ask/ask.js";
 import { announce } from "../announce/announce.js";
 
 export interface ProposalWords {
-  /** What the card says once the change applied, such as "Applied: +1.250 s
-   *  with drift corrected."; it is said politely too. */
+  /** What the card says once the change applied, such as
+   *  "Applied: 3 tags added."; it is said politely too. */
   readonly applied: string;
   /** Apply's words while the change applies. Default "Applying…". */
   readonly applying?: string;
@@ -39,11 +39,11 @@ export interface ProposalWords {
 export interface ProposalQuestion {
   /** Such as "Apply an unchecked change?". */
   readonly title: string;
-  /** Such as "Nothing confirmed that +0.400 s matches the audio." */
+  /** Such as "Nothing confirmed that these 2 tags fit the document." */
   readonly message: string;
   /** The answer's words. Default "Apply". */
   readonly confirmLabel?: string;
-  /** The declining button's words, such as "Keep the current timing".
+  /** The declining button's words, such as "Keep the current tags".
    *  Default "Cancel". */
   readonly cancelLabel?: string;
 }

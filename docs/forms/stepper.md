@@ -33,26 +33,26 @@ enhanceStepper(stepper, { signal: page.signal });
 
 ## Signed steps of several sizes
 
-The same bar holds a signed value in a text field between steps of several sizes, such as a subtitle's timing offset. A Reset sits beside the bar and names the field it resets through `aria-controls`.
+The same bar holds a signed value in a text field between steps of several sizes, such as a sensor's calibration offset. A Reset sits beside the bar and names the field it resets through `aria-controls`.
 
 ```html
 <div class="cp-field">
-  <label class="cp-label" for="offset" id="offset-l">Offset, in seconds</label>
+  <label class="cp-label" for="offset" id="offset-l">Calibration offset, in °C</label>
   <div class="cp-cluster" data-gap="tight">
     <div class="cp-stepper" role="group" aria-labelledby="offset-l">
-      <button class="cp-button" data-variant="quiet" type="button" data-step="-10" data-cp-tip="1 second earlier">−1 s</button>
-      <button class="cp-button" data-variant="quiet" type="button" data-step="-1" data-cp-tip="0.1 seconds earlier">−0.1 s</button>
-      <input id="offset" type="text" value="+1.25" inputmode="decimal" data-min="-60" data-max="60" data-step="0.1" aria-describedby="offset-help">
-      <button class="cp-button" data-variant="quiet" type="button" data-step="1" data-cp-tip="0.1 seconds later">+0.1 s</button>
-      <button class="cp-button" data-variant="quiet" type="button" data-step="10" data-cp-tip="1 second later">+1 s</button>
+      <button class="cp-button" data-variant="quiet" type="button" data-step="-10" data-cp-tip="Lower by 1 degree">−1 °C</button>
+      <button class="cp-button" data-variant="quiet" type="button" data-step="-1" data-cp-tip="Lower by 0.1 degrees">−0.1 °C</button>
+      <input id="offset" type="text" value="+1.25" inputmode="decimal" data-min="-20" data-max="20" data-step="0.1" aria-describedby="offset-help">
+      <button class="cp-button" data-variant="quiet" type="button" data-step="1" data-cp-tip="Raise by 0.1 degrees">+0.1 °C</button>
+      <button class="cp-button" data-variant="quiet" type="button" data-step="10" data-cp-tip="Raise by 1 degree">+1 °C</button>
     </div>
     <button class="cp-button" data-variant="quiet" type="button" data-reset="0" aria-controls="offset">Reset</button>
   </div>
-  <span class="cp-help" id="offset-help">Arrow keys move 0.1&nbsp;s, with Shift 1&nbsp;s.</span>
+  <span class="cp-help" id="offset-help">Up and Down move 0.1&nbsp;°C, with Shift 1&nbsp;°C.</span>
 </div>
 ```
 
-- The field is a text `<input>`, since a number field can show no "+". It takes its range and step from `data-min`, `data-max` and `data-step`, and Up and Down step it. It keeps one width, set for a value such as "−60.00".
+- The field is a text `<input>`, since a number field can show no "+". It takes its range and step from `data-min`, `data-max` and `data-step`, and Up and Down step it. It keeps one width, set for a value such as "−20.00".
 - It shows a sign before the value at the step's or the markup's decimals, whichever is finer, with a true minus: "+1.25", "−1.25" or "0.00". `format(value)` gives another form. A typed value settles to that form within the range once the field changes, and text that is no number puts back the last value.
 - A button marked `data-reset` whose `aria-controls` names the field's id sets the value to that attribute's value, or with no value back to the markup's value. The field needs its id for it.
-- Give each button a tip that says what it does, such as `data-cp-tip="1 second earlier"`, since "−1 s" alone reads as "minus 1 s". The tip describes the button, and its name stays its visible words, so speech input reaches it by what it shows.
+- Give each button a tip that says what it does, such as `data-cp-tip="Lower by 1 degree"`, since "−1 °C" alone reads as "minus 1 °C". The tip describes the button, and its name stays its visible words, so speech input reaches it by what it shows.

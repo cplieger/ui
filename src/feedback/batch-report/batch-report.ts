@@ -15,11 +15,11 @@ import { announce } from "../announce/announce.js";
 
 /** An item a batch could not start. */
 export interface BatchMiss {
-  /** Such as "Kaiba, episode 4". */
+  /** Such as "Quarterly report.pdf". */
   readonly name: string;
-  /** Such as "No provider has Basque subtitles". */
+  /** Such as "No reader opens this file type". */
   readonly reason: string;
-  /** A muted line after the reason, such as "Checked 6 providers". */
+  /** A muted line after the reason, such as "Tried 3 readers". */
   readonly note?: string;
 }
 

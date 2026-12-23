@@ -2,17 +2,17 @@
 
 `@cplieger/ui/batch-report`
 
-A batched action: work on more items than one press should send, such as finding subtitles for 248 episodes. Each press sends the next batch, and the button names what its next press does, such as "Start the next 100" or "Start the remaining 48". The `.cp-batch-report` under it sums up the presses and lists each item that did not go, with its reason. After the last batch the button is disabled and says what started, and focus moves from it to the report. The [status guide](../guide/status.md) says when to use it.
+A batched action: work on more items than one press should send, such as indexing 248 documents. Each press sends the next batch, and the button names what its next press does, such as "Start the next 100" or "Start the remaining 48". The `.cp-batch-report` under it sums up the presses and lists each item that did not go, with its reason. After the last batch the button is disabled and says what started, and focus moves from it to the report. The [status guide](../guide/status.md) says when to use it.
 
 The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
 
 ```html
-<button class="cp-button" data-variant="primary" type="button" id="find-subtitles">
-  <span class="cp-icon" data-cp-icon="captions" aria-hidden="true"></span>
+<button class="cp-button" data-variant="primary" type="button" id="index-documents">
+  <span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span>
   <span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span>
   <span class="cp-roll">Start the first 100</span>
 </button>
-<div class="cp-batch-report"><p>248 episodes need subtitles.</p></div>
+<div class="cp-batch-report"><p>248 documents need indexing.</p></div>
 ```
 
 ```ts
@@ -21,14 +21,19 @@ import { enhanceBatchedAction } from "@cplieger/ui/batch-report";
 enhanceBatchedAction(button, report, {
   total: 248,
   size: 100,
-  // queue holds the episodes not yet started, the ones held back first.
+  // queue holds the documents not yet started, the ones held back first.
+  // It moves on only once the answer accounts for the whole batch: any
+  // other answer fails the press, and the next press sends the same ones.
   send: async (count, signal) => {
     const batch = queue.slice(0, count);
-    const answer = await api.findSubtitles(batch, { signal });
-    queue = [...answer.held, ...queue.slice(count)];
+    const answer = await api.indexDocuments(batch, { signal });
+    if (answer.started.length + answer.refused.length + answer.held.length === count) {
+      queue = [...answer.held, ...queue.slice(count)];
+    }
     return {
       started: answer.started.length,
-      missed: answer.refused.map((r) => ({ name: r.title, reason: r.reason })),
+      // Each refused document comes back as { name, reason, note? }.
+      missed: answer.refused,
       pending: answer.held.length,
     };
   },
@@ -42,10 +47,10 @@ After each press the report holds its sum and the misses so far:
 <div class="cp-batch-report">
   <p>Started 246 of 248. None remain. 2 couldn't start:</p>
   <dl class="cp-facts" data-variant="compare">
-    <dt>Kaiba, episode 4</dt>
-    <dd><span class="cp-state" data-cp-state="failed">No provider has Basque subtitles</span><small>Checked 6 providers</small></dd>
-    <dt>Kaiba, episode 9</dt>
-    <dd><span class="cp-state" data-cp-state="failed">The video file is missing</span></dd>
+    <dt>Quarterly report.pdf</dt>
+    <dd><span class="cp-state" data-cp-state="failed">No reader opens this file type</span><small>Tried 3 readers</small></dd>
+    <dt>Meeting notes.docx</dt>
+    <dd><span class="cp-state" data-cp-state="failed">The file is missing</span></dd>
   </dl>
 </div>
 ```

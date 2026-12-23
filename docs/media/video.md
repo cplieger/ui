@@ -2,12 +2,12 @@
 
 `@cplieger/ui/video`
 
-A video under the library's controls: play and pause, a seek bar with the current and total time, and one caption track whose times an offset moves, the caption on screen redrawn the moment the offset changes. It suits a preview pane, such as checking a subtitle's timing against the picture. The [text guide](../guide/text.md) says when to use it.
+A video under the library's controls: play and pause, a seek bar with the current and total time, and one caption track whose times an offset moves, the caption on screen redrawn the moment the offset changes. It suits a preview pane, such as checking a caption file's timing against the picture. The [text guide](../guide/text.md) says when to use it.
 
 ```html
 <div class="cp-video">
-  <video controls playsinline preload="metadata">
-    <track kind="subtitles" src="/api/preview/subtitle?id=12" srclang="en" label="English" default>
+  <video src="/media/intro.mp4" controls playsinline preload="metadata">
+    <track kind="subtitles" src="/captions/intro.en.vtt" srclang="en" label="English" default>
   </video>
 </div>
 ```

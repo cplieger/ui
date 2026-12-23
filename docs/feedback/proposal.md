@@ -2,13 +2,13 @@
 
 `@cplieger/ui/proposal`
 
-A change shown before it applies, such as a subtitle timing the app worked out: what would change and how sure the app is, with Apply and Discard. A proposal nobody could check is the unverified variant. Its Apply is the secondary button and asks before it runs. Once applied, the card says what applied, with Undo when the app can put it back. The [status guide](../guide/status.md) says when to use it.
+A change shown before it applies, such as tags the app worked out for a document: what would change and how sure the app is, with Apply and Discard. A proposal nobody could check is the unverified variant. Its Apply is the secondary button and asks before it runs. Once applied, the card says what applied, with Undo when the app can put it back. The [status guide](../guide/status.md) says when to use it.
 
 The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
 
 ```html
 <div class="cp-proposal">
-  <p><strong>Proposed:</strong> +1.250 s with drift corrected. Reference track confidence 82%.</p>
+  <p><strong>Proposed:</strong> 3 tags: invoice, 2025, supplier. Match confidence 82%.</p>
   <div class="cp-cluster">
     <button class="cp-button" data-variant="primary" data-size="sm" type="button" data-part="apply">
       <span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-roll">Apply</span>
@@ -18,7 +18,7 @@ The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](
 </div>
 
 <div class="cp-proposal" data-variant="unverified">
-  <p><strong>Proposed, not checked:</strong> +0.400 s. No reference track was found to check it against.</p>
+  <p><strong>Proposed, not checked:</strong> 2 tags: contract, draft. No similar document was found to check them against.</p>
   <div class="cp-cluster">
     <button class="cp-button" data-size="sm" type="button" data-part="apply">
       <span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-roll">Apply anyway…</span>
@@ -32,21 +32,21 @@ The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](
 import { enhanceProposal } from "@cplieger/ui/proposal";
 
 enhanceProposal(card, {
-  apply: (signal) => api.applyTiming(file, proposal, { signal }),
-  undo: (signal) => api.restoreTiming(file, { signal }),
-  discard: (signal) => api.dropProposal(file, { signal }),
-  words: { applied: "Applied: +1.250 s with drift corrected." },
+  apply: (signal) => api.applyTags(doc, proposal, { signal }),
+  undo: (signal) => api.restoreTags(doc, { signal }),
+  discard: (signal) => api.dropProposal(doc, { signal }),
+  words: { applied: "Applied: 3 tags added." },
   signal: view.signal,
 });
 
 enhanceProposal(unchecked, {
-  apply: (signal) => api.applyTiming(file, other, { signal }),
+  apply: (signal) => api.applyTags(doc, other, { signal }),
   confirm: {
     title: "Apply an unchecked change?",
-    message: "Nothing confirmed that +0.400 s matches the audio.",
-    cancelLabel: "Keep the current timing",
+    message: "Nothing confirmed that these 2 tags fit the document.",
+    cancelLabel: "Keep the current tags",
   },
-  words: { applied: "Applied: +0.400 s, not checked against a reference." },
+  words: { applied: "Applied: 2 tags, not checked against a similar document." },
 });
 ```
 
