@@ -11,7 +11,7 @@ const SSE = realpathSync(new URL("..", import.meta.resolve("@cplieger/sse/feed")
 const ROOT = SSE.slice(0, SSE.indexOf("/node_modules/"));
 
 /** The worker script the fl6 app serves from a dev server rooted at `root`. */
-function workerScript(root: string): string {
+async function workerScript(root: string): Promise<string> {
   let app: Connect.NextHandleFunction | undefined;
   const server = {
     config: { root },
@@ -22,7 +22,7 @@ function workerScript(root: string): string {
     },
   } as unknown as ViteDevServer;
   const hook = fl6Server().configureServer;
-  (typeof hook === "function" ? hook : hook?.handler)?.call(undefined as never, server);
+  await (typeof hook === "function" ? hook : hook?.handler)?.call(undefined as never, server);
   let body = "";
   const res = {
     writeHead: () => res,
@@ -45,13 +45,15 @@ describe("fl6Server", () => {
     expect(config?.server?.fs?.allow).toEqual([`${ROOT}/.stryker-tmp/sandbox`, `${SSE}/`]);
   });
 
-  it("imports the feed's worker from under the dev server's root", () => {
-    expect(workerScript(ROOT)).toContain(`import "${SSE.slice(ROOT.length)}/feed/worker.ts";`);
+  it("imports the feed's worker from under the dev server's root", async () => {
+    expect(await workerScript(ROOT)).toContain(
+      `import "${SSE.slice(ROOT.length)}/feed/worker.ts";`,
+    );
   });
 
-  it("imports the feed's worker through /@fs/ when the package sits outside the root", () => {
+  it("imports the feed's worker through /@fs/ when the package sits outside the root", async () => {
     // As in a mutation run's sandbox, whose node_modules links to the repo's.
-    expect(workerScript(`${ROOT}/.stryker-tmp/sandbox`)).toContain(
+    expect(await workerScript(`${ROOT}/.stryker-tmp/sandbox`)).toContain(
       `import "/@fs${SSE}/feed/worker.ts";`,
     );
   });

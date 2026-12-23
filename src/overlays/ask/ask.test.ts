@@ -240,9 +240,11 @@ describe("ask", () => {
   describe("answers only through its enabled answer button", () => {
     const pending = async (reply: Promise<unknown>): Promise<boolean> => {
       let settled = false;
-      void reply.then(() => {
+      const mark = (): void => {
         settled = true;
-      });
+      };
+      // Settled either way; the caller awaits the reply itself.
+      reply.then(mark, mark);
       // Longer than the 160 ms exit a wrong answer would play.
       await new Promise((r) => setTimeout(r, 300));
       return !settled && document.querySelector("dialog[open]") !== null;

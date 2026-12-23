@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import { reported } from "../test-helpers/reported.js";
 import { createAttention } from "./attention.js";
 
 let life = new AbortController();
-let badge: { set: ReturnType<typeof vi.fn>; clear: ReturnType<typeof vi.fn> };
+let badge: { set: Mock<(count?: number) => Promise<void>>; clear: Mock<() => Promise<void>> };
 let links: HTMLLinkElement[] = [];
 let visibility: DocumentVisibilityState = "visible";
 /** The runner's own tab icon, held out so the document has only the fixture's. */

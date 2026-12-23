@@ -997,14 +997,16 @@ describe("guardChanges: the question", () => {
   });
 
   it("asks its default question, the answer in the danger tone", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     const f = form(FIELDS);
     const guard = guardChanges(f, { signal: life.signal });
     get<HTMLInputElement>(f, "#name").value = "Mine";
-    void guard.leave();
+    kept.push(guard.leave());
     expect(question()?.querySelector("h2")?.textContent).toBe("Discard your changes?");
     expect(buttons()).toEqual(["Keep editing", "Discard 1 change"]);
     expect(question()?.querySelector('[data-tone="danger"]')?.textContent).toBe("Discard 1 change");
     await answer("Keep editing");
+    await Promise.all(kept);
   });
 });
 

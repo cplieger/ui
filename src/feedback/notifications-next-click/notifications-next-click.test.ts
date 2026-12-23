@@ -44,6 +44,9 @@ beforeEach(() => {
   life = new AbortController();
 });
 
+/** The direct asks a pressed button's own listener made, awaited after each test. */
+const asks: Promise<unknown>[] = [];
+
 afterEach(async () => {
   life.abort();
   await closeToasts(() => true);
@@ -54,6 +57,7 @@ afterEach(async () => {
   document.body.replaceChildren(
     ...document.body.querySelectorAll(":scope > [data-cp-live-regions]"),
   );
+  await Promise.all(asks.splice(0));
 });
 
 describe("askOnNextClick refuses", () => {
@@ -174,7 +178,14 @@ describe("askOnNextClick", () => {
     const first = next();
     const second = next();
     // A listener after the ask's own, with a microtask checkpoint before it.
-    document.addEventListener("click", () => void next(), { capture: true, once: true });
+    const joined: Promise<string>[] = [];
+    document.addEventListener(
+      "click",
+      () => {
+        joined.push(next());
+      },
+      { capture: true, once: true },
+    );
     await pressWith();
     expect(request).toHaveBeenCalledTimes(1);
     const late = next();
@@ -185,6 +196,7 @@ describe("askOnNextClick", () => {
       "granted",
     ]);
     expect(request).toHaveBeenCalledTimes(1);
+    await Promise.all(joined);
   });
 
   it("asks nothing at the click once another tab spent the device", async () => {
@@ -243,7 +255,7 @@ describe("askOnNextClick", () => {
     const asked = next();
     await pressWith((b) => {
       b.addEventListener("click", (event) => {
-        void askNotifications(event);
+        asks.push(askNotifications(event));
       });
     });
     expect(request).toHaveBeenCalledTimes(1);
@@ -319,6 +331,7 @@ describe("askOnNextClick", () => {
   );
 
   it("reuses a click's attempt that threw at once for every wait, spending nothing", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     const request = permits("default");
     request.mockImplementation(() => {
       throw new TypeError("no activation");
@@ -330,7 +343,7 @@ describe("askOnNextClick", () => {
     window.addEventListener(
       "click",
       (event) => {
-        void askNotifications(event);
+        kept.push(askNotifications(event));
         late = next();
       },
       { capture: true, once: true },
@@ -340,6 +353,7 @@ describe("askOnNextClick", () => {
     await expect(settled(Promise.all([queued, late]))).resolves.toEqual(["default", "default"]);
     expect(localStorage.getItem(SPENT)).toBeNull();
     expect(sessionStorage.getItem(WANTED)).not.toBeNull();
+    await Promise.all(kept);
   });
 
   it("lets a press in the same click join the prompt it opened", async () => {

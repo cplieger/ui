@@ -383,19 +383,23 @@ describe("enhanceConfirm", () => {
   });
 
   it("ends its busy hold at once when its signal aborts during it", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     const life = new AbortController();
     const b = button();
     let ended = false;
-    void confirm(b, { signal: life.signal })
-      .run(() => sleep(busyDelay + 10))
-      .finally(() => {
-        ended = true;
-      });
+    kept.push(
+      confirm(b, { signal: life.signal })
+        .run(() => sleep(busyDelay + 10))
+        .finally(() => {
+          ended = true;
+        }),
+    );
     await tick(busyDelay + 20);
     expect([status(b), ended]).toEqual(["busy", false]);
     life.abort();
     await tick();
     expect([status(b), ended]).toEqual([null, true]);
+    await Promise.all(kept);
   });
 
   it("writes nothing under a signal that has already aborted", async () => {

@@ -148,9 +148,10 @@ describe("turnFor", () => {
   });
 
   it("tries a refused run again after the busy delay when the button shows no state", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     const { button } = refresh();
     const theirs = Promise.withResolvers<undefined>();
-    void withAsyncFeedback(button, () => theirs.promise, { successHold: 0 });
+    kept.push(withAsyncFeedback(button, () => theirs.promise, { successHold: 0 }));
     // A page rewrote the button's attributes while that cycle still runs.
     button.removeAttribute("data-async-status");
     const mine = Promise.withResolvers<undefined>();
@@ -163,12 +164,14 @@ describe("turnFor", () => {
     mine.resolve(undefined);
     await vi.advanceTimersByTimeAsync(400);
     expect(status(button)).toBeNull();
+    await Promise.all(kept);
   });
 
   it("waits for another caller's cycle on the button, then turns for work still running", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     const { button } = refresh();
     const theirs = Promise.withResolvers<undefined>();
-    void withAsyncFeedback(button, () => theirs.promise, { successHold: 0 });
+    kept.push(withAsyncFeedback(button, () => theirs.promise, { successHold: 0 }));
     const mine = Promise.withResolvers<undefined>();
     turnFor(button, mine.promise, undefined);
     await vi.advanceTimersByTimeAsync(200);
@@ -181,5 +184,6 @@ describe("turnFor", () => {
     mine.resolve(undefined);
     await vi.advanceTimersByTimeAsync(400);
     expect(states()).toEqual([null, "pending", "busy", null]);
+    await Promise.all(kept);
   });
 });

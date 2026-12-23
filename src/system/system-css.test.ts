@@ -5592,19 +5592,22 @@ describe("css/system.css overlays", () => {
 
   // 320x256 is a 1280x1024 window at 400% zoom (WCAG 1.4.10 Reflow).
   it("keeps a question's footer whole in the dialog and the window at 400% zoom, its body scrolling", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     theme("light");
     await page.viewport(320, 256);
     const life = new AbortController();
     onTestFinished(() => {
       life.abort();
     });
-    void ask("Revoking it signs out every machine that deploys with it. ".repeat(6), {
-      title: "Revoke the deploy key?",
-      confirmLabel: "Revoke",
-      cancelLabel: "Keep it",
-      tone: "danger",
-      signal: life.signal,
-    });
+    kept.push(
+      ask("Revoking it signs out every machine that deploys with it. ".repeat(6), {
+        title: "Revoke the deploy key?",
+        confirmLabel: "Revoke",
+        cancelLabel: "Keep it",
+        tone: "danger",
+        signal: life.signal,
+      }),
+    );
     const d = document.querySelector<HTMLDialogElement>("dialog.cp-dialog[open]");
     expect(d).not.toBeNull();
     await Promise.allSettled((d as HTMLDialogElement).getAnimations().map((a) => a.finished));
@@ -5627,6 +5630,8 @@ describe("css/system.css overlays", () => {
     expect(foot.top).toBeGreaterThanOrEqual(inner.bottom - 0.5);
     expect(foot.bottom).toBeLessThanOrEqual(Math.min(box.bottom, innerHeight) + 0.5);
     expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    life.abort();
+    await Promise.all(kept);
   });
 
   it("keeps a long form's footer and its focus ring inside a dialog a page caps at 12rem", async () => {
@@ -8665,6 +8670,7 @@ describe("css/system.css a row's primary beside its menu", () => {
   });
 
   it("draws a hidden primary while the copy chosen from the menu runs it, until it rests", async () => {
+    const kept: PromiseLike<unknown>[] = [];
     theme("light");
     const busy =
       '<span class="cp-icon" data-part="busy"></span><span class="cp-icon" data-part="done"></span>';
@@ -8695,7 +8701,7 @@ describe("css/system.css a row's primary beside its menu", () => {
       source.addEventListener(
         "click",
         () => {
-          void cycle.run(() => work.promise);
+          kept.push(cycle.run(() => work.promise));
         },
         { signal: life.signal },
       );
@@ -8714,6 +8720,7 @@ describe("css/system.css a row's primary beside its menu", () => {
       vi.useRealTimers();
       await expect.poll(() => source.checkVisibility(), { message: String(n) }).toBe(false);
     }
+    await Promise.all(kept);
   });
 
   it("leaves a list with no primary in a popover at its own width, a list with one wide", () => {
