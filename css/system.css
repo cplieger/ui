@@ -6004,7 +6004,7 @@ th[aria-sort="descending"] > .cp-sort::after {
  * while they hide. Only a row or bar table.ts marks data-cp-opening glides
  * in, so one shown at load or moved by a sort is drawn at once. Firefox 159
  * has no interpolate-size, and would glide only the padding after the
- * content snapped, so both show and hide at once there, as web.md accepts. */
+ * content snapped, so both show and hide at once there. */
 @supports (interpolate-size: allow-keywords) {
   .cp-table tr[data-part="detail"] {
     transition: display var(--cp-dur-medium) allow-discrete;
@@ -11426,7 +11426,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   interpolate-size: allow-keywords;
 
   /* Firefox 159 has no interpolate-size, so a section snaps open and shut
-   * there (design.md, "Browser floor"); web.md accepts it.
+   * there (design.md, "Browser floor").
    * A flow-root keeps the first child's margin inside the clip. */
   &::details-content {
     display: flow-root;

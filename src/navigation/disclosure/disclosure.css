@@ -13,7 +13,7 @@
   interpolate-size: allow-keywords;
 
   /* Firefox 159 has no interpolate-size, so a section snaps open and shut
-   * there (design.md, "Browser floor"); web.md accepts it.
+   * there (design.md, "Browser floor").
    * A flow-root keeps the first child's margin inside the clip. */
   &::details-content {
     display: flow-root;
