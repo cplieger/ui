@@ -49,7 +49,6 @@ const asks: Promise<unknown>[] = [];
 
 afterEach(async () => {
   life.abort();
-  await Promise.all(asks.splice(0));
   await closeToasts(() => true);
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "userActivation");
@@ -58,6 +57,7 @@ afterEach(async () => {
   document.body.replaceChildren(
     ...document.body.querySelectorAll(":scope > [data-cp-live-regions]"),
   );
+  await Promise.all(asks.splice(0));
 });
 
 describe("askOnNextClick refuses", () => {

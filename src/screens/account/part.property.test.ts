@@ -492,8 +492,8 @@ class Run {
     for (const go of this.slow.splice(0)) {
       go();
     }
-    await Promise.all(this.refreshes.splice(0));
     document.body.replaceChildren();
+    await Promise.all(this.refreshes.splice(0));
   }
 
   /** The control a person reaches for row `id`'s Rename…: itself, or the

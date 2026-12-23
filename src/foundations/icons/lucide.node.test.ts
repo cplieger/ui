@@ -53,9 +53,8 @@ function inWorker(call: string, data: unknown): Promise<unknown> {
   );
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      worker.terminate().then(() => {
-        reject(new Error("still running after 10 s"));
-      }, reject);
+      reject(new Error("still running after 10 s"));
+      worker.terminate().then(undefined, reject);
     }, 10_000);
     worker.once("message", (message: { value?: unknown; error?: string }) => {
       clearTimeout(timer);
