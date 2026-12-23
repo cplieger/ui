@@ -11,7 +11,6 @@ declare module "vitest/browser" {
   }
 }
 
-/** Whether `ref`'s target is collected within a few collections. */
 async function collected(ref: WeakRef<object>): Promise<boolean> {
   for (let round = 0; round < 5 && ref.deref() !== undefined; round++) {
     await nextTask();
@@ -37,7 +36,7 @@ describe("sleep", () => {
         woke = true;
       }),
     );
-    await Promise.resolve();
+    await nextTask();
     expect(woke).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
     await Promise.all(kept);
@@ -55,7 +54,7 @@ describe("sleep", () => {
     await vi.advanceTimersByTimeAsync(999);
     expect(woke).toBe(false);
     life.abort();
-    await Promise.resolve();
+    await nextTask();
     expect(woke).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
     await Promise.all(kept);
@@ -77,20 +76,6 @@ describe("sleep", () => {
   });
 });
 
-describe("sleep and the signal it is given", () => {
-  it("keeps no hold on the signal once its time has run", async () => {
-    const life = new AbortController();
-    const gone = await (async () => {
-      const until = AbortSignal.any([life.signal]);
-      await sleep(1, until);
-      return new WeakRef(until);
-    })();
-    const free = await collected(gone);
-    life.abort();
-    expect(free).toBe(true);
-  });
-});
-
 describe("untilEnded", () => {
   it("starts no work once its signal has aborted, and answers ENDED", async () => {
     const work = vi.fn(() => Promise.resolve(1));
@@ -99,22 +84,40 @@ describe("untilEnded", () => {
   });
 
   it.each([
-    ["answer", (e: Error) => Promise.resolve(e)],
-    ["rejection", (e: Error) => Promise.reject(e)],
-  ])(
-    "keeps no hold on its work's %s once it has settled, while its signal lives",
-    async (_, settle) => {
+    ["answer", (e: Error) => Promise.resolve(e), "resolved"],
+    ["rejection", (e: Error) => Promise.reject(e), "rejected"],
+  ] as const)(
+    "hands on its work's %s, then keeps no hold on it while its signal lives",
+    async (_, settle, outcome) => {
       const life = new AbortController();
-      const gone = await (async () => {
+      // The outcome as a word: an assertion on the error would hold it.
+      const { got, gone } = await (async () => {
         const held = new Error("held");
-        await untilEnded(() => settle(held), life.signal).catch(() => undefined);
-        return new WeakRef(held);
+        const word = await untilEnded(() => settle(held), life.signal).then(
+          (answer) => (answer === held ? "resolved" : "other"),
+          (error: unknown) => (error === held ? "rejected" : "other"),
+        );
+        return { got: word, gone: new WeakRef(held) };
       })();
       const free = await collected(gone);
       life.abort();
-      expect(free).toBe(true);
+      expect([got, free]).toEqual([outcome, true]);
     },
   );
+
+  it("keeps no hold on an ended signal while the work it stopped waiting on stays pending", async () => {
+    const work = Promise.withResolvers<number>();
+    const gone = await (async () => {
+      const life = new AbortController();
+      const answer = untilEnded(() => work.promise, life.signal);
+      life.abort();
+      expect(await answer).toBe(ENDED);
+      return new WeakRef(life.signal);
+    })();
+    const free = await collected(gone);
+    work.resolve(1);
+    expect(free).toBe(true);
+  });
 
   it("answers ENDED when an abort from a task lets the host reject the work first", async () => {
     const signal = AbortSignal.timeout(0);

@@ -57,7 +57,6 @@ export interface LinkContext {
 /** The screen ended, or took a sign-in: an answer then draws nothing. */
 const ended = (x: LinkContext): boolean => x.signal?.aborted === true || x.taken.aborted;
 
-/** Aborts when the screen ends or takes a sign-in. */
 const until = (x: LinkContext): AbortSignal =>
   x.signal === undefined ? x.taken : AbortSignal.any([x.signal, x.taken]);
 

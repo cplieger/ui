@@ -483,7 +483,9 @@ export function mountSecurity<C extends SecurityClient>(
       signal,
     );
     const keys =
-      first !== ENDED && first[1].ok ? await untilEnded(readPasskeys, signal) : undefined;
+      first !== ENDED && first[1].ok && current()
+        ? await untilEnded(readPasskeys, signal)
+        : undefined;
     if (first === ENDED || keys === ENDED || !current()) {
       skeleton.cancel();
       if (ended()) {

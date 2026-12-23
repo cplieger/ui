@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Continuation } from "./client.js";
 import { _resetForTest, reopen, resumed } from "./resume.js";
 import { slot } from "./screen.js";
+import { nextTask } from "./test-helpers/task.js";
 import { defaultAccountWords } from "./words.js";
 
 const HELD = { action: "key-revoke-12", user: 1 };
@@ -77,7 +78,7 @@ describe("reopen", () => {
     const go = offer(notices);
     go?.focus();
     go?.click();
-    await new Promise((done) => setTimeout(done, 20));
+    await nextTask();
     expect([life.signal.aborted, reads, presses.n]).toEqual([true, 0, 0]);
   });
 

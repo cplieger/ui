@@ -52,6 +52,7 @@ import {
   partsOf,
   retryButton,
   slot,
+  untilEnded,
   type Hold,
   type ScreenOptions,
   readState,
@@ -426,9 +427,8 @@ export function mountSetup<C extends SetupClient>(
         has("passkeys") &&
         webauthn &&
         passkeysWork("create") &&
-        (await Promise.resolve()
-          .then(() => options.offerPasskey?.())
-          .catch(() => false)) === true;
+        (await untilEnded(async () => options.offerPasskey?.(), signal).catch(() => false)) ===
+          true;
       if (ended()) {
         return;
       }

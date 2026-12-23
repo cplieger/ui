@@ -166,23 +166,39 @@ export function untilEnded<T>(
     return running;
   }
   // A signal of its own, so a host listener on `signal` that stops the event
-  // cannot keep the end from this wait. Its listener goes once the work
-  // settles: until then `own` lives as long as `signal`
+  // cannot keep the end from this wait. While its abort listener stays, it
+  // lives as long as `signal` has not aborted
   // (https://dom.spec.whatwg.org/#abortsignal-garbage-collection).
   const own = AbortSignal.any([signal]);
   return new Promise((resolve) => {
+    const cell: Cell = { settle: undefined };
     const end = (): void => {
+      cell.settle = undefined;
       resolve(ENDED);
     };
     // `signal.aborted`, not the event: an abort run from a task runs
     // microtasks between `signal`'s listeners and `own`'s event.
-    const settle = (): void => {
+    cell.settle = (): void => {
       own.removeEventListener("abort", end);
       resolve(signal.aborted ? ENDED : running);
     };
     whenAborted(own, end);
-    running.then(settle, settle);
+    relay(running, cell);
   });
+}
+
+interface Cell {
+  settle: (() => void) | undefined;
+}
+
+/** Calls `cell.settle` once `running` settles. Its own function, so the
+ *  reactions hold `cell` alone: a closure made inside `untilEnded` would
+ *  hold that scope, and `signal` with it, while the work stays pending. */
+function relay(running: Promise<unknown>, cell: Cell): void {
+  const fire = (): void => {
+    cell.settle?.();
+  };
+  running.then(fire, fire);
 }
 
 /** What a read the screen did not send because it had ended answers. */
@@ -203,16 +219,16 @@ export function cleanAddress(): void {
 
 /** Resolves after `ms`, or as soon as `signal` aborts, at once if it
  *  already has. */
-export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const wake = (): void => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", wake);
-      resolve();
-    };
-    const timer = setTimeout(wake, ms);
-    whenAborted(signal, wake);
-  });
+export async function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await untilEnded(
+    () =>
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ms);
+      }),
+    signal,
+  );
+  clearTimeout(timer);
 }
 
 /** The notice slot: at most one notice, said to a screen reader as it

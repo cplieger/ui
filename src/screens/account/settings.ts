@@ -359,6 +359,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       chosen = mode;
       const fresh = checks.start();
       if (mode === current) {
+        readiness.root.removeAttribute("aria-busy");
         if (standing !== undefined) {
           readiness.show("danger", standing);
         }

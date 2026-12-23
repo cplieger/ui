@@ -645,6 +645,23 @@ describe("mountAccessSettings", () => {
     expect([readinessOf(region), applyOf(region).hidden]).toEqual(["", true]);
   });
 
+  it("leaves no preview busy when the saved mode is chosen again while another's read waits", async () => {
+    const fake = owned();
+    const release = fake.hold("adminSSOReadiness");
+    const { region } = mount(fake);
+    await radios(region);
+    await choose(region, "Single sign-on only");
+    const readiness = region.querySelector("[data-part='readiness']");
+    await vi.waitFor(() => {
+      expect(readiness?.getAttribute("aria-busy")).toBe("true");
+    });
+    await choose(region, "Alongside");
+    expect(readiness?.hasAttribute("aria-busy")).toBe(false);
+    release();
+    await nextTask();
+    expect([readiness?.hasAttribute("aria-busy"), applyOf(region).hidden]).toEqual([false, true]);
+  });
+
   it("ends the screen when the session is gone", async () => {
     const fake = owned().answer("adminSSOReadiness", refuse(401, "auth_session_expired"));
     const went: string[] = [];
