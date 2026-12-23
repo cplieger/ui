@@ -955,6 +955,21 @@ describe("stepUp: cancelling", () => {
     expect(sent()).toBe(1);
   });
 
+  it.each(["me", "passkeySupport"])(
+    "answers cancelled at once when the host ends it while its %s read waits",
+    async (held) => {
+      const fake = new Fake();
+      fake.hold(held);
+      const { sent, answer } = start(fake);
+      await vi.waitFor(() => {
+        expect(fake.named(held)).toHaveLength(1);
+      });
+      life.abort();
+      expect(await answer).toEqual({ kind: "cancelled" });
+      expect(sent()).toBe(1);
+    },
+  );
+
   it("runs nothing and answers cancelled when the host ended it before it started", async () => {
     life.abort();
     const { fake, sent, answer } = start();

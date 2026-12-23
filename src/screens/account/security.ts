@@ -474,19 +474,16 @@ export function mountSecurity<C extends SecurityClient>(
     }, life);
     const secure = secureTransport();
     const first = await untilEnded(
-      Promise.all([
-        readState(client),
-        secure ? read(() => client.me()) : PLAIN,
-        access.passkeySupport(),
-      ]),
+      () =>
+        Promise.all([
+          readState(client),
+          secure ? read(() => client.me()) : PLAIN,
+          access.passkeySupport(),
+        ]),
       signal,
     );
-    // current() again: the screen can end between the first reads' answer
-    // and this line.
     const keys =
-      first !== ENDED && first[1].ok && current()
-        ? await untilEnded(readPasskeys(), signal)
-        : undefined;
+      first !== ENDED && first[1].ok ? await untilEnded(readPasskeys, signal) : undefined;
     if (first === ENDED || keys === ENDED || !current()) {
       skeleton.cancel();
       if (ended()) {

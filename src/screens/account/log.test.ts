@@ -1101,6 +1101,20 @@ describe("mountSecurityLog: once it ends", () => {
     expect([asked(fake).length, queries]).toEqual([2, []]);
   });
 
+  it("moves no address when Clear filters is pressed after the end", async () => {
+    const fake = new Fake().always("adminSecurityLog", server([]));
+    const { region, queries } = mount(fake, { search: "?kind=signed_in" });
+    const clear = await vi.waitFor(() => {
+      const b = region.querySelector<HTMLButtonElement>(".cp-empty button");
+      expect(b).not.toBeNull();
+      return b!;
+    });
+    life.abort();
+    clear.click();
+    await nextTask();
+    expect([queries, asked(fake).length]).toEqual([[], 1]);
+  });
+
   it("reads no first page when the host ends it from the address change", async () => {
     const fake = new Fake().always("adminSecurityLog", server(range(1, 8)));
     const written: string[] = [];

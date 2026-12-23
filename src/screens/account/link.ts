@@ -14,7 +14,7 @@ import type { MeView, PendingLinkView, Refusal, Result, SignInClient, SignedIn }
 import { accountForm, actionButton, field, heading, line } from "./dom.js";
 import { notice } from "../../feedback/notice/notice.js";
 import type { AccountAction } from "./run.js";
-import { cycle, read, readState, type Slot } from "./screen.js";
+import { cycle, ENDED, read, readState, untilEnded, type Slot } from "./screen.js";
 import { send as dispatch, sendable, watched } from "./send.js";
 import type { AccountWords } from "./words.js";
 
@@ -57,6 +57,10 @@ export interface LinkContext {
 /** The screen ended, or took a sign-in: an answer then draws nothing. */
 const ended = (x: LinkContext): boolean => x.signal?.aborted === true || x.taken.aborted;
 
+/** Aborts when the screen ends or takes a sign-in. */
+const until = (x: LinkContext): AbortSignal =>
+  x.signal === undefined ? x.taken : AbortSignal.any([x.signal, x.taken]);
+
 /** The words for a pending link that cannot go on: its sign-in lapsed,
  *  or its read or the link flow's start was refused. */
 export function lapsed(r: Refusal, w: AccountWords, provider: string): Said {
@@ -74,11 +78,15 @@ export function lapsed(r: Refusal, w: AccountWords, provider: string): Said {
  *  newer provider sign-in in this browser replaced it, which a fresh
  *  pending read tells apart. */
 async function notFound(x: LinkContext, r: Refusal): Promise<void> {
-  const now = await read(
-    (): Promise<Result<PendingLinkView>> =>
-      x.client.oidcPending?.() ?? Promise.reject(new Error("no call")),
+  const now = await untilEnded(
+    () =>
+      read(
+        (): Promise<Result<PendingLinkView>> =>
+          x.client.oidcPending?.() ?? Promise.reject(new Error("no call")),
+      ),
+    until(x),
   );
-  if (ended(x)) {
+  if (now === ENDED || ended(x)) {
     return;
   }
   if (now.ok && now.data.attempt !== x.shown) {
@@ -328,7 +336,7 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
     }
     x.notices.clear();
     const gate = watched({
-      signal: x.signal === undefined ? x.taken : AbortSignal.any([x.signal, x.taken]),
+      signal: until(x),
     });
     const request = {
       attempt: x.shown,
@@ -355,8 +363,8 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
       x.notices.show("danger", w["generic.server"]);
     } else if (codeOf(answer) === "auth_invalid_credentials") {
       // access answers a mode that is no longer "only" the same way.
-      const state = await readState(client);
-      if (ended(x)) {
+      const state = await untilEnded(() => readState(client), until(x));
+      if (state === ENDED || ended(x)) {
         return;
       }
       if (state.ok && (state.data.sso ?? "alongside") !== "only") {

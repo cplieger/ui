@@ -7,7 +7,7 @@
 
 import type { Continuation, Result } from "./client.js";
 import { plainButton } from "./dom.js";
-import { cleanAddress, read, type Slot } from "./screen.js";
+import { cleanAddress, ENDED, read, untilEnded, type Slot } from "./screen.js";
 import type { AccountWords } from "./words.js";
 import { isTag } from "../../core/realm/realm.js";
 
@@ -201,8 +201,8 @@ export function reopen(
       "click",
       () => {
         notices.drop(box);
-        void read(me).then((got) => {
-          if (life.signal?.aborted === true) {
+        void untilEnded(() => read(me), life.signal).then((got) => {
+          if (got === ENDED || life.signal?.aborted === true) {
             return;
           }
           const now = got.ok && got.data.user.id === held.user ? query() : null;

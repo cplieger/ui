@@ -42,11 +42,13 @@ import { returnPath } from "./resume.js";
 import { runDirect, type Runner } from "./run.js";
 import {
   cycle,
+  ENDED,
   holdFor,
   ingest,
   partsOf,
   read,
   slot,
+  untilEnded,
   type Hold,
   type Policy,
   type ScreenOptions,
@@ -94,7 +96,7 @@ export type StepUpAnswer<T> =
 type Method = "password" | "totp" | "passkey" | "oidc";
 type Offer = readonly Method[];
 
-const ENDED = { ok: false, status: 0, error: "step-up ended" } as const;
+const STOPPED = { ok: false, status: 0, error: "step-up ended" } as const;
 
 /** How long `resume` waits for the return: a provider round trip that
  *  may include signing in there. */
@@ -106,8 +108,8 @@ const UNHELD: Refusal = { ok: false, status: 0, error: "continuation not held" }
 
 /** The client `withStepUp` is handed: the calls `@cplieger/access`'s
  *  `withStepUp` makes, each on `client` itself. Its step-up writes go
- *  through `run` and `send`'s gate; a read made or answered once `blocked`
- *  answers true rejects, so no write or browser prompt follows it. A
+ *  through `run` and `send`'s gate; a read rejects once `blocked` answers
+ *  true, at once if it waits then, so no write or browser prompt follows it. A
  *  single sign-on start returns to `back()`, whatever `withStepUp` asks. */
 function stepUpCalls<C extends object>(
   client: C,
@@ -121,11 +123,8 @@ function stepUpCalls<C extends object>(
   const read =
     (name: string) =>
     async (...args: unknown[]): Promise<unknown> => {
-      if (blocked()) {
-        return stop();
-      }
-      const answer = await host[name]?.(...args);
-      return blocked() ? stop() : answer;
+      const answer = await untilEnded(() => Promise.resolve(host[name]?.(...args)), gate.signal);
+      return blocked() || answer === ENDED ? stop() : answer;
     };
   const calls = {
     me: read("me"),
@@ -290,7 +289,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
   // asks again without sending the action a second time.
   const act = async (): Promise<Result<T>> => {
     if (blocked()) {
-      return refusal ?? ENDED;
+      return refusal ?? STOPPED;
     }
     if (replay !== undefined) {
       const answer = replay;
@@ -306,14 +305,14 @@ export async function stepUpOn<T, C extends StepUpClient>(
 
   /** What `m` and this page offer, within `accepted` when a prompt names it. */
   const offerOf = async (m: MethodsView, accepted?: Offer): Promise<Offer> => {
-    if (blocked()) {
+    const support =
+      webauthn === undefined
+        ? await untilEnded(() => access.passkeySupport(), latch.signal)
+        : { webauthn };
+    if (blocked() || support === ENDED) {
       return [];
     }
-    const support = webauthn ?? (await access.passkeySupport()).webauthn;
-    if (blocked()) {
-      return [];
-    }
-    webauthn = support;
+    webauthn = support.webauthn;
     passwordLocked = m.locks.some((l) => l.method === "password" && (l.untrusted || l.trusted));
     const offer: Method[] = [];
     if (m.password && m.password_login && m.password_step_up !== false && has("password")) {

@@ -43,6 +43,8 @@ import {
   type ScreenOptions,
   type SignedOutOptions,
   readState,
+  untilEnded,
+  ENDED,
 } from "./screen.js";
 import { PLAIN, secureTransport } from "./send.js";
 import { stepUpOn, type StepUpAnswer } from "./step-up.js";
@@ -368,11 +370,11 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       }
       setAttr(readiness.root, "aria-busy", "true");
       readiness.root.replaceChildren(line("cp-help", w["settings.checking"]));
-      if (ended()) {
-        return;
-      }
-      const r = await read(() => ask(mode));
-      if (!fresh()) {
+      const r = await untilEnded(() => read(() => ask(mode)), signal);
+      if (r === ENDED || !fresh()) {
+        if (ended()) {
+          readiness.root.removeAttribute("aria-busy");
+        }
         return;
       }
       readiness.root.removeAttribute("aria-busy");
@@ -398,13 +400,13 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
 
     async function standOff(): Promise<void> {
       const ask = client.adminSSOReadiness?.bind(client);
-      if (ask === undefined || signal.aborted) {
+      if (ask === undefined) {
         return;
       }
       // A choice made meanwhile keeps its own read: this one only fills
       // `standing`, shown while the current mode stays chosen.
-      const r = await read(() => ask(current));
-      if (ended() || !form.isConnected) {
+      const r = await untilEnded(() => read(() => ask(current)), signal);
+      if (r === ENDED || ended() || !form.isConnected) {
         return;
       }
       if (!r.ok && (plain(r) || endsSession(r, leave))) {

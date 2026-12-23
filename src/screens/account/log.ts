@@ -31,6 +31,7 @@ import { notice } from "../../feedback/notice/notice.js";
 import { screenPart, type Part } from "./part.js";
 import {
   endsSession,
+  ENDED,
   leaver,
   needsHttps,
   NOT_SENT,
@@ -38,6 +39,7 @@ import {
   read,
   retryButton,
   slot,
+  untilEnded,
   type ScreenOptions,
   type SignedOutOptions,
   type SignedOutReason,
@@ -434,11 +436,11 @@ export function drawLog(
 
   const readPeople = async (): Promise<void> => {
     const users = client.adminUsers?.bind(client);
-    if (fixed || users === undefined || ended()) {
+    if (fixed || users === undefined) {
       return;
     }
-    const got = await read(users);
-    if (!got.ok || ended()) {
+    const got = await untilEnded(() => read(users), signal);
+    if (got === ENDED || !got.ok || ended()) {
       return;
     }
     for (const p of got.data) {
@@ -792,7 +794,7 @@ export function drawLog(
   function button(text: string, run: () => void): HTMLButtonElement {
     const b = h("button", { class: "cp-button" }, text);
     b.type = "button";
-    b.addEventListener("click", run, { once: true });
+    b.addEventListener("click", run, { once: true, ...ctx.life });
     return b;
   }
 

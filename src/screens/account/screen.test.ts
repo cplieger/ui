@@ -1,7 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { commands } from "vitest/browser";
 
-import { latest, sleep } from "./screen.js";
+import { ENDED, latest, sleep, untilEnded } from "./screen.js";
 import { nextTask } from "./test-helpers/task.js";
+
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    /** vitest.config.ts owns it. */
+    gc: () => Promise<void>;
+  }
+}
+
+/** Whether `ref`'s target is collected within a few collections. */
+async function collected(ref: WeakRef<object>): Promise<boolean> {
+  for (let round = 0; round < 5 && ref.deref() !== undefined; round++) {
+    await nextTask();
+    await commands.gc();
+  }
+  return ref.deref() === undefined;
+}
 
 describe("sleep", () => {
   beforeEach(() => {
@@ -57,6 +74,55 @@ describe("sleep", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(woke).toBe(true);
     await Promise.all(kept);
+  });
+});
+
+describe("sleep and the signal it is given", () => {
+  it("keeps no hold on the signal once its time has run", async () => {
+    const life = new AbortController();
+    const gone = await (async () => {
+      const until = AbortSignal.any([life.signal]);
+      await sleep(1, until);
+      return new WeakRef(until);
+    })();
+    const free = await collected(gone);
+    life.abort();
+    expect(free).toBe(true);
+  });
+});
+
+describe("untilEnded", () => {
+  it("starts no work once its signal has aborted, and answers ENDED", async () => {
+    const work = vi.fn(() => Promise.resolve(1));
+    expect(await untilEnded(work, AbortSignal.abort())).toBe(ENDED);
+    expect(work).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["answer", (e: Error) => Promise.resolve(e)],
+    ["rejection", (e: Error) => Promise.reject(e)],
+  ])(
+    "keeps no hold on its work's %s once it has settled, while its signal lives",
+    async (_, settle) => {
+      const life = new AbortController();
+      const gone = await (async () => {
+        const held = new Error("held");
+        await untilEnded(() => settle(held), life.signal).catch(() => undefined);
+        return new WeakRef(held);
+      })();
+      const free = await collected(gone);
+      life.abort();
+      expect(free).toBe(true);
+    },
+  );
+
+  it("answers ENDED when an abort from a task lets the host reject the work first", async () => {
+    const signal = AbortSignal.timeout(0);
+    const work = Promise.withResolvers<number>();
+    signal.addEventListener("abort", () => {
+      work.reject(new Error("aborted"));
+    });
+    await expect(untilEnded(() => work.promise, signal)).resolves.toBe(ENDED);
   });
 });
 

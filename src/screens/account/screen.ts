@@ -138,11 +138,8 @@ export function latest(signal?: AbortSignal): Latest {
   return {
     start,
     async run(work, apply) {
-      if (signal?.aborted === true) {
-        return false;
-      }
       const current = start();
-      const answer = await untilEnded(work(), signal);
+      const answer = await untilEnded(work, signal);
       if (answer === ENDED || !current()) {
         return false;
       }
@@ -154,23 +151,37 @@ export function latest(signal?: AbortSignal): Latest {
 
 export const ENDED: unique symbol = Symbol("ended");
 
-/** `work`'s answer, or `ENDED` once `signal` aborts first; a rejection
- *  after the end is dropped. */
+/** `work()`'s answer, or `ENDED` once `signal` has aborted: no work starts
+ *  after the end, a wait stops at it, and a later answer or rejection is
+ *  dropped. */
 export function untilEnded<T>(
-  work: Promise<T>,
+  work: () => Promise<T>,
   signal: AbortSignal | undefined,
 ): Promise<T | typeof ENDED> {
-  if (signal === undefined) {
-    return work;
+  if (signal?.aborted === true) {
+    return Promise.resolve(ENDED);
   }
-  // A signal of its own: the host's listeners and events on `signal` cannot
-  // stop or fake its abort, and its listener goes with it.
+  const running = work();
+  if (signal === undefined) {
+    return running;
+  }
+  // A signal of its own, so a host listener on `signal` that stops the event
+  // cannot keep the end from this wait. Its listener goes once the work
+  // settles: until then `own` lives as long as `signal`
+  // (https://dom.spec.whatwg.org/#abortsignal-garbage-collection).
   const own = AbortSignal.any([signal]);
-  return new Promise((resolve, reject) => {
-    whenAborted(own, () => {
+  return new Promise((resolve) => {
+    const end = (): void => {
       resolve(ENDED);
-    });
-    work.then(resolve, reject);
+    };
+    // `signal.aborted`, not the event: an abort run from a task runs
+    // microtasks between `signal`'s listeners and `own`'s event.
+    const settle = (): void => {
+      own.removeEventListener("abort", end);
+      resolve(signal.aborted ? ENDED : running);
+    };
+    whenAborted(own, end);
+    running.then(settle, settle);
   });
 }
 
@@ -194,11 +205,13 @@ export function cleanAddress(): void {
  *  already has. */
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    whenAborted(signal, () => {
+    const wake = (): void => {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", wake);
       resolve();
-    });
+    };
+    const timer = setTimeout(wake, ms);
+    whenAborted(signal, wake);
   });
 }
 
