@@ -2125,14 +2125,16 @@ describe("mountSecurity: a refresh from inside its own read", () => {
   it("reads the passkeys once when its host refreshes inside Retry's account read", async () => {
     const fake = new Reentrant().answer("me", refuse(503, "auth_unavailable"));
     const { region, screen } = mount(fake);
+    let again: Promise<void> | undefined;
     fake.reenter = () => {
-      void screen.refresh();
+      again = screen.refresh();
     };
     await vi.waitFor(() => {
       expect(button(region, "Retry")).toBeDefined();
     });
     await userEvent.click(button(region, "Retry"));
     await ready(region);
+    await expect(again).resolves.toBeUndefined();
     expect([fake.named("me").length, fake.named("passkeys").length]).toEqual([3, 1]);
   });
 });
