@@ -11,7 +11,7 @@ A section that opens and shuts is a native `<details>`, and sections that share 
 
 - What it opens glides its height from nothing to its own on the medium length and the ease-out curve, with no overshoot, and back. It stays drawn until the glide ends, then the browser hides it, so find in page still opens a shut section. The glide ends on the height the shut section keeps, its summary, padding and border, so nothing moves once it ends.
 - An app regroups sections at run time by writing their `name`, or an empty one to let each open on its own. Opening one shuts the open one in its group.
-- Firefox 159 has no `interpolate-size`, so a section opens and shuts at once there. WebKit 27.2 glides one open and shuts it at once ([design.md](../design.md#engine-workarounds)).
+- Firefox 159 has no `interpolate-size`, so a section opens and shuts at once there ([design.md](../design.md#browser-floor)).
 - Under reduced motion the height changes at once.
 
 ## The look

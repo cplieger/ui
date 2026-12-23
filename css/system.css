@@ -11425,9 +11425,8 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
   interpolate-size: allow-keywords;
 
-  /* Firefox 159 has no interpolate-size and WebKit 27.2 drops the height's
-   * transition as content-visibility turns hidden, so a section snaps open
-   * there, or shut (design.md, "Engine workarounds"); web.md accepts it.
+  /* Firefox 159 has no interpolate-size, so a section snaps open and shut
+   * there (design.md, "Browser floor"); web.md accepts it.
    * A flow-root keeps the first child's margin inside the clip. */
   &::details-content {
     display: flow-root;

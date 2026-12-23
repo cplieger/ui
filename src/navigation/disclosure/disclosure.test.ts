@@ -7,9 +7,8 @@ useSystemSheet();
 
 const root = document.documentElement;
 // Firefox 159 ships no interpolate-size, so a section there opens and shuts
-// at once; WebKit 27.2 glides one open and shuts it at once (design.md).
-const opens = CSS.supports("interpolate-size: allow-keywords");
-const shuts = opens && server.browser !== "webkit";
+// at once (design.md).
+const glides = CSS.supports("interpolate-size: allow-keywords");
 
 // A negative `--t-delay` starts a press's glide that far into its course, so
 // a read in the press's own task sees one known moment of it at any frame
@@ -107,9 +106,9 @@ describe("a details", () => {
       const open = twin.getBoundingClientRect().height;
       expect(open).toBeGreaterThan(shut + 20);
 
-      for (const [opening, from, to, glides] of [
-        [true, shut, open, opens],
-        [false, open, shut, shuts],
+      for (const [opening, from, to] of [
+        [true, shut, open],
+        [false, open, shut],
       ] as const) {
         const reads = [60, 180, 300, 599].map((into) => press(d, opening, into));
         const step = Math.sign(to - from);
