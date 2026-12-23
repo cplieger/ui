@@ -99,6 +99,20 @@ describe("SilenceProbe", () => {
     );
   });
 
+  it("counts an afterAll that never ends after a failed beforeAll as silence", () => {
+    const panel = moduleAt("src/overlays/panel/panel.test.ts");
+    probe.onTestModuleStart(panel);
+    probe.onHookStart({ name: "beforeAll", entity: panel } as ReportedHookContext);
+    probe.onHookEnd({ name: "beforeAll", entity: panel } as ReportedHookContext);
+    vi.advanceTimersByTime(5_000);
+    probe.onHookStart({ name: "afterAll", entity: panel } as ReportedHookContext);
+    vi.advanceTimersByTime(185_000);
+    expect(written.join("")).toBe(
+      alone("src/overlays/panel/panel.test.ts", "2026-12-22T03:44:32.000Z", "afterAll started"),
+    );
+    expect(exit).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it("counts three minutes from the last event and ends the run at the next check", () => {
     const list = moduleAt("src/data/list/list.test.ts");
     vi.advanceTimersByTime(10_001);
@@ -150,11 +164,13 @@ describe("SilenceProbe", () => {
     const collected = moduleAt("src/core/press/press.test.ts");
     probe.onTestModuleCollected(collected);
     probe.onTestModuleEnd(moduleAt("src/core/press/press.test.ts"));
-    vi.advanceTimersByTime(180_000);
+    vi.advanceTimersByTime(10_000);
+    const firefox = moduleAt("src/core/press/press.test.ts", "elements (firefox)");
+    probe.onTestCaseReady(testIn(firefox, "press > holds"));
+    vi.advanceTimersByTime(170_000);
     expect(written.join("")).toBe(
-      "PROBE-SILENT src/core/press/press.test.ts in elements (firefox): nothing since 2026-12-22T03:44:27.000Z, after its import started\n" +
-        "PROBE-SILENT src/core/scroll/scroll.test.ts in elements (chromium): nothing since 2026-12-22T03:44:27.000Z, after its import started\n" +
-        "PROBE-INFLIGHT src/core/press/press.test.ts in elements (firefox): nothing since 2026-12-22T03:44:27.000Z, after its import started\n" +
+      "PROBE-SILENT src/core/scroll/scroll.test.ts in elements (chromium): nothing since 2026-12-22T03:44:27.000Z, after its import started\n" +
+        'PROBE-INFLIGHT src/core/press/press.test.ts in elements (firefox): nothing since 2026-12-22T03:44:37.000Z, after "press > holds" started\n' +
         "PROBE-INFLIGHT src/core/scroll/scroll.test.ts in elements (chromium): nothing since 2026-12-22T03:44:27.000Z, after its import started\n",
     );
   });
@@ -189,8 +205,23 @@ describe("SilenceProbe", () => {
     expect(exit).not.toHaveBeenCalled();
   });
 
+  it("keeps an ended module ended when a test's result reaches it after the end", () => {
+    const measure = moduleAt("src/data/scale/measure.node.test.ts", "node");
+    const keys = moduleAt("src/core/keys/keys.test.ts");
+    probe.onTestModuleStart(measure);
+    probe.onTestModuleStart(keys);
+    probe.onTestModuleEnd(measure);
+    probe.onTestCaseReady(testIn(measure, "measurer > takes the widest of the locale's digits"));
+    probe.onTestCaseResult(testIn(measure, "measurer > takes the widest of the locale's digits"));
+    vi.advanceTimersByTime(180_000);
+    expect(written.join("")).toBe(
+      alone("src/core/keys/keys.test.ts", "2026-12-22T03:44:27.000Z", "its tests started"),
+    );
+  });
+
   it("forgets every module when a run ends and watches the next run", () => {
     probe.onTestModuleStart(moduleAt("src/core/realm/realm.test.ts"));
+    probe.onTestModuleEnd(moduleAt("src/core/scroll/scroll.test.ts"));
     probe.onTestRunEnd();
     vi.advanceTimersByTime(360_000);
     expect(written).toEqual([]);

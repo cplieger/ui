@@ -19,6 +19,9 @@ interface Seen {
  */
 export class SilenceProbe implements Reporter {
   readonly #inFlight = new Map<string, Seen>();
+  /** vitest 5.1.2 sends task updates in packs it does not await in turn, so a test's events can
+   *  reach a reporter after its file's end: an ended file stays ended for the run. */
+  readonly #ended = new Set<string>();
 
   onInit(vitest: Vitest): void {
     const timer = setInterval(() => {
@@ -61,15 +64,21 @@ export class SilenceProbe implements Reporter {
   }
 
   onTestModuleEnd(module: TestModule): void {
-    this.#inFlight.delete(keyOf(module));
+    const key = keyOf(module);
+    this.#ended.add(key);
+    this.#inFlight.delete(key);
   }
 
   onTestRunEnd(): void {
     this.#inFlight.clear();
+    this.#ended.clear();
   }
 
   #seen(module: TestModule, last: string): void {
-    this.#inFlight.set(keyOf(module), { module, at: performance.now(), wall: Date.now(), last });
+    const key = keyOf(module);
+    if (!this.#ended.has(key)) {
+      this.#inFlight.set(key, { module, at: performance.now(), wall: Date.now(), last });
+    }
   }
 
   #endIfSilent(vitest: Vitest): boolean {
