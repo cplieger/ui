@@ -43,6 +43,8 @@ import {
   type ScreenOptions,
   type SignedOutOptions,
   readState,
+  untilEnded,
+  ENDED,
 } from "./screen.js";
 import { PLAIN, secureTransport } from "./send.js";
 import { stepUpOn, type StepUpAnswer } from "./step-up.js";
@@ -124,6 +126,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   const { client, access } = options;
   const plainEnd = httpsEnd(options.signal);
   const signal = plainEnd.signal;
+  const ended = (): boolean => signal.aborted;
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   let provider = w.provider;
@@ -348,11 +351,15 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     };
 
     async function choose(mode: SSOMode): Promise<void> {
+      if (signal.aborted) {
+        return;
+      }
       setAttr(apply, "hidden", "");
       readiness.clear();
       chosen = mode;
       const fresh = checks.start();
       if (mode === current) {
+        readiness.root.removeAttribute("aria-busy");
         if (standing !== undefined) {
           readiness.show("danger", standing);
         }
@@ -364,8 +371,11 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       }
       setAttr(readiness.root, "aria-busy", "true");
       readiness.root.replaceChildren(line("cp-help", w["settings.checking"]));
-      const r = await read(() => ask(mode));
-      if (!fresh()) {
+      const r = await untilEnded(() => read(() => ask(mode)), signal);
+      if (r === ENDED || !fresh()) {
+        if (ended()) {
+          readiness.root.removeAttribute("aria-busy");
+        }
         return;
       }
       readiness.root.removeAttribute("aria-busy");
@@ -396,8 +406,8 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       }
       // A choice made meanwhile keeps its own read: this one only fills
       // `standing`, shown while the current mode stays chosen.
-      const r = await read(() => ask(current));
-      if (signal.aborted || !form.isConnected) {
+      const r = await untilEnded(() => read(() => ask(current)), signal);
+      if (r === ENDED || ended() || !form.isConnected) {
         return;
       }
       if (!r.ok && (plain(r) || endsSession(r, leave))) {
@@ -415,12 +425,16 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       void standOff();
     }
 
-    set.addEventListener("change", (e) => {
-      const target = e.target;
-      if (isTag(target, "input") && radios.includes(target)) {
-        void choose(target.value as SSOMode);
-      }
-    });
+    set.addEventListener(
+      "change",
+      (e) => {
+        const target = e.target;
+        if (isTag(target, "input") && radios.includes(target)) {
+          void choose(target.value as SSOMode);
+        }
+      },
+      life,
+    );
 
     form.addEventListener("submit", () => {
       const change = client.adminApplySSO?.bind(client);

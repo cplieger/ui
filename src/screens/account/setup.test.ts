@@ -594,13 +594,15 @@ describe("mountSetup: creating the account", () => {
 describe("mountSetup: the passkey offer", () => {
   const offering = { offerPasskey: () => true };
 
-  it("asks the host's gate, then offers Add a passkey and Skip in the same region", async () => {
-    const { region, went } = mount(undefined, offering);
+  it("asks the host's gate once, then offers Add a passkey and Skip in the same region", async () => {
+    const gate = vi.fn(() => true);
+    const { region, went } = mount(undefined, { offerPasskey: gate });
     await drawn(region);
     await create(region);
     await vi.waitFor(() => {
       expect(button(region, "Add a passkey")).toBeDefined();
     });
+    expect(gate).toHaveBeenCalledOnce();
     expect(region.querySelector("form")).toBeNull();
     expect(region.querySelector("h1")?.textContent).toBe("Set up Release tracker");
     expect(noticeOf(region)?.textContent).toBe("Your account is ready.");
@@ -611,10 +613,16 @@ describe("mountSetup: the passkey offer", () => {
     expect(went).toEqual(["/"]);
   });
 
-  it("goes straight on when the gate throws", async () => {
-    const { region, went } = mount(undefined, {
-      offerPasskey: () => Promise.reject(new Error("gate down")),
-    });
+  it.each([
+    ["rejects", () => Promise.reject(new Error("gate down"))],
+    [
+      "throws",
+      (): boolean => {
+        throw new Error("gate down");
+      },
+    ],
+  ])("goes straight on when the gate %s", async (_, offerPasskey) => {
+    const { region, went } = mount(undefined, { offerPasskey });
     await drawn(region);
     await create(region);
     await vi.waitFor(() => {

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Continuation } from "./client.js";
 import { _resetForTest, reopen, resumed } from "./resume.js";
 import { slot } from "./screen.js";
+import { nextTask } from "./test-helpers/task.js";
 import { defaultAccountWords } from "./words.js";
 
 const HELD = { action: "key-revoke-12", user: 1 };
@@ -56,6 +57,29 @@ describe("reopen", () => {
       expect(presses.n).toBe(1);
     });
     expect(notices.textContent).toBe("");
+  });
+
+  it("reads nothing on Continue when giving focus back ends the screen", async () => {
+    const { region, notices } = screen();
+    const heading = document.createElement("h2");
+    heading.tabIndex = -1;
+    heading.addEventListener("focus", () => {
+      life.abort();
+    });
+    document.body.append(heading);
+    const presses = { n: 0 };
+    region.append(control("key-revoke-12", presses));
+    let reads = 0;
+    const me = () => {
+      reads += 1;
+      return viewer();
+    };
+    reopen(region, HELD, 1, slot(notices, heading), defaultAccountWords, life, me);
+    const go = offer(notices);
+    go?.focus();
+    go?.click();
+    await nextTask();
+    expect([life.signal.aborted, reads, presses.n]).toEqual([true, 0, 0]);
   });
 
   it("offers nothing once the screen ended", async () => {

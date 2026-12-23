@@ -7,7 +7,6 @@
 
 import type { Confirm } from "../../buttons/confirm/confirm.js";
 import { gate } from "../../content/link/link.js";
-import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { ask } from "../../overlays/ask/ask.js";
 import { glyph, type Tone } from "../../foundations/icons/glyph.js";
@@ -45,7 +44,8 @@ export interface ScreenOptions {
   readonly run?: Runner;
   /** The routes the host mounts. Default: every part. */
   readonly parts?: readonly AccountPart[];
-  /** Ends the screen: its listeners, timers and requests. */
+  /** Ends the screen: its listeners and timers, and every read it has not
+   *  sent yet. A request already sent runs on; its answer is dropped. */
   readonly signal?: AbortSignal;
   /** Opens an address. Default `location.assign`. */
   readonly navigate?: (url: string) => void;
@@ -121,7 +121,9 @@ export interface Latest {
   start(): () => boolean;
   /** Runs `work` and hands its answer to `apply` only while it is current,
    *  so an older answer never paints over a newer one, nor an older
-   *  success over a newer failure; true when it applied. */
+   *  success over a newer failure; true when it applied. A screen that has
+   *  ended starts no work, and a run in flight answers false at its end
+   *  without waiting for the work. */
   run<T>(work: () => Promise<T>, apply: (answer: T) => void): Promise<boolean>;
 }
 
@@ -136,8 +138,8 @@ export function latest(signal?: AbortSignal): Latest {
     start,
     async run(work, apply) {
       const current = start();
-      const answer = await work();
-      if (!current()) {
+      const answer = await untilEnded(work, signal);
+      if (answer === ENDED || !current()) {
         return false;
       }
       apply(answer);
@@ -145,6 +147,42 @@ export function latest(signal?: AbortSignal): Latest {
     },
   };
 }
+
+export const ENDED: unique symbol = Symbol("ended");
+
+/** `work()`'s answer, or `ENDED` once `signal` has aborted: no work starts
+ *  after the end, the wait settles at the end without waiting for the
+ *  work, and the work's later answer or rejection is dropped. A settled
+ *  wait leaves nothing on `signal`. */
+export function untilEnded<T>(
+  work: () => Promise<T>,
+  signal: AbortSignal | undefined,
+): Promise<T | typeof ENDED> {
+  if (signal === undefined) {
+    return Promise.try(work);
+  }
+  if (signal.aborted) {
+    return Promise.resolve(ENDED);
+  }
+  return new Promise((resolve) => {
+    const end = (): void => {
+      resolve(ENDED);
+    };
+    // Before `work` runs: a host call inside it can end the screen at once.
+    signal.addEventListener("abort", end, { once: true });
+    const running = Promise.try(work);
+    // `signal.aborted`, not the event: an abort from a task, such as a
+    // timeout's, can run the work's reactions before this listener.
+    const settle = (): void => {
+      signal.removeEventListener("abort", end);
+      resolve(signal.aborted ? ENDED : running);
+    };
+    running.then(settle, settle);
+  });
+}
+
+/** What a read the screen did not send because it had ended answers. */
+export const NOT_SENT: Refusal = { ok: false, status: 0, error: "not sent: the screen ended" };
 
 /** Removes the single sign-on outcome and the arrival from the address
  *  bar. */
@@ -163,11 +201,17 @@ export function cleanAddress(): void {
  *  already has. */
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    whenAborted(signal, () => {
-      clearTimeout(timer);
+    if (signal?.aborted === true) {
       resolve();
-    });
+      return;
+    }
+    const wake = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", wake);
+      resolve();
+    };
+    const timer = setTimeout(wake, ms);
+    signal?.addEventListener("abort", wake, { once: true });
   });
 }
 
@@ -244,9 +288,13 @@ export function holdFor(
     setAttr(b, "aria-disabled", "true");
   }
   let running = true;
+  const stop = (): void => {
+    end(false);
+  };
   const end = (say: boolean): void => {
     running = false;
     clearInterval(timer);
+    signal?.removeEventListener("abort", stop);
     for (const b of buttons) {
       b.removeAttribute("aria-disabled");
     }
@@ -265,13 +313,7 @@ export function holdFor(
       body.textContent = words.text(clock(left));
     }
   }, 1000);
-  signal?.addEventListener(
-    "abort",
-    () => {
-      end(false);
-    },
-    { once: true },
-  );
+  signal?.addEventListener("abort", stop, { once: true });
   return { active: () => running };
 }
 
@@ -413,9 +455,9 @@ function httpsLink(
   return a;
 }
 
-/** A screen's one end over plain HTTP: `signal` is the host's, and `end()`
- *  aborts it too, ending every request, dialog and listener the screen
- *  holds, so only the HTTPS refusal the screen then draws stays. */
+/** A screen's one end over plain HTTP: `signal` aborts when the host's does
+ *  or when `end()` runs, ending the screen as the host's signal would, so
+ *  only the HTTPS refusal the screen then draws stays. */
 export function httpsEnd(host: AbortSignal | undefined): {
   readonly signal: AbortSignal;
   readonly end: () => void;

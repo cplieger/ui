@@ -14,6 +14,7 @@ import {
   refuse,
 } from "./test-helpers/fake.js";
 import { mount as mountScreen, useScreen } from "./test-helpers/security.js";
+import { nextTask } from "./test-helpers/task.js";
 
 useScreen();
 
@@ -1081,5 +1082,69 @@ describe("mountSecurity: the security log section", () => {
       expect(refused.named("adminSecurityLog")).toHaveLength(1);
       expect(b.region.textContent).not.toContain("Security log");
     });
+  });
+});
+
+describe("mountSecurityLog: once it ends", () => {
+  it("reads no first page and moves no address when a bounded page answers after the end", async () => {
+    const fake = new Fake().always("adminSecurityLog", server(range(1, 8)));
+    const release = fake.hold("adminSecurityLog");
+    const { refresh, queries } = mount(fake, { limit: 5, search: "?after=5" });
+    await vi.waitFor(() => {
+      expect(asked(fake)).toHaveLength(2);
+    });
+    const refreshed = refresh();
+    life.abort();
+    await refreshed;
+    release();
+    await nextTask();
+    expect([asked(fake).length, queries]).toEqual([2, []]);
+  });
+
+  it("moves no address when Clear filters is pressed after the end", async () => {
+    const fake = new Fake().always("adminSecurityLog", server([]));
+    const { region, queries } = mount(fake, { search: "?kind=signed_in" });
+    const clear = await vi.waitFor(() => {
+      const b = region.querySelector<HTMLButtonElement>(".cp-empty button");
+      expect(b).not.toBeNull();
+      return b!;
+    });
+    life.abort();
+    clear.click();
+    await nextTask();
+    expect([queries, asked(fake).length]).toEqual([[], 1]);
+  });
+
+  it("settles its refresh at its end even when a host listener stops the abort event first", async () => {
+    const fake = new Fake().always("adminSecurityLog", server(range(1, 8)));
+    fake.hold("adminSecurityLog");
+    life.signal.addEventListener("abort", (e) => {
+      e.stopImmediatePropagation();
+    });
+    const { refresh } = mount(fake);
+    await vi.waitFor(() => {
+      expect(asked(fake)).toHaveLength(1);
+    });
+    const refreshed = refresh();
+    life.abort();
+    await expect(refreshed).resolves.toBeUndefined();
+  });
+
+  it("reads no first page when the host ends it from the address change", async () => {
+    const fake = new Fake().always("adminSecurityLog", server(range(1, 8)));
+    const written: string[] = [];
+    mount(fake, {
+      limit: 5,
+      search: "?after=5",
+      onQuery: (p) => {
+        written.push(p.toString());
+        life.abort();
+      },
+    });
+    await vi.waitFor(() => {
+      expect(written).toEqual([""]);
+    });
+    await nextTask();
+    expect(asked(fake)).toHaveLength(2);
   });
 });

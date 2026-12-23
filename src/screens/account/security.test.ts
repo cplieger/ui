@@ -10,6 +10,7 @@ import { whileBusy } from "./test-helpers/busy.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
 import { Fake, PHONE, meWith, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
+import { nextTask } from "./test-helpers/task.js";
 import {
   actions,
   answerQuestion,
@@ -2064,5 +2065,74 @@ describe("mountSecurity: a page that cannot run a passkey", () => {
     const { region } = mount(fake);
     await ready(region);
     expect(actions(rowOf(region, "Passkeys"))).not.toContain("Add a passkey");
+  });
+});
+
+describe("mountSecurity: once it ends", () => {
+  it.each([
+    ["me", [1, 0]],
+    ["passkeys", [1, 1]],
+  ])(
+    "reads nothing more when it ends while its first load waits for %s, and its refresh settles",
+    async (held, calls) => {
+      const fake = new Fake().always("me", ok(meWith()));
+      const release = fake.hold(held);
+      const life = new AbortController();
+      const { screen, region } = mount(fake, { parts: ["passkeys"], signal: life.signal });
+      await vi.waitFor(() => {
+        expect(fake.named(held)).toHaveLength(1);
+      });
+      const refreshed = screen.refresh();
+      life.abort();
+      await refreshed;
+      expect(region.hasAttribute("aria-busy")).toBe(false);
+      release();
+      await nextTask();
+      expect([fake.named("me").length, fake.named("passkeys").length]).toEqual(calls);
+    },
+  );
+
+  it("settles its refresh at its end even when a host listener stops the abort event first", async () => {
+    const fake = new Fake();
+    fake.hold("me");
+    const life = new AbortController();
+    life.signal.addEventListener("abort", (e) => {
+      e.stopImmediatePropagation();
+    });
+    const { screen } = mount(fake, { signal: life.signal });
+    await vi.waitFor(() => {
+      expect(fake.named("me")).toHaveLength(1);
+    });
+    const refreshed = screen.refresh();
+    life.abort();
+    await expect(refreshed).resolves.toBeUndefined();
+  });
+});
+
+class Reentrant extends Fake {
+  reenter: (() => void) | undefined;
+
+  override call(name: string, args: readonly unknown[]): Promise<unknown> {
+    const answer = super.call(name, args);
+    if (name === "me" && this.named("me").length === 2) {
+      this.reenter?.();
+    }
+    return answer;
+  }
+}
+
+describe("mountSecurity: a refresh from inside its own read", () => {
+  it("reads the passkeys once when its host refreshes inside Retry's account read", async () => {
+    const fake = new Reentrant().answer("me", refuse(503, "auth_unavailable"));
+    const { region, screen } = mount(fake);
+    fake.reenter = () => {
+      void screen.refresh();
+    };
+    await vi.waitFor(() => {
+      expect(button(region, "Retry")).toBeDefined();
+    });
+    await userEvent.click(button(region, "Retry"));
+    await ready(region);
+    expect([fake.named("me").length, fake.named("passkeys").length]).toEqual([3, 1]);
   });
 });

@@ -79,6 +79,8 @@ export interface Part<T> {
 
 export function screenPart<T>(spec: PartSpec<T>): Part<T> {
   const reads = latest(spec.signal);
+  // A function, not a narrowed read: the signal can abort across an await.
+  const ended = (): boolean => spec.signal?.aborted === true;
   const scope = spec.scope ?? spec.content;
   let runs = 0;
   let loads = 0;
@@ -187,6 +189,9 @@ export function screenPart<T>(spec: PartSpec<T>): Part<T> {
   };
 
   const load = async (focus?: string | null): Promise<boolean> => {
+    if (ended()) {
+      return false;
+    }
     if (spec.busy !== undefined) {
       setAttr(spec.busy, "aria-busy", "true");
     }
@@ -206,8 +211,11 @@ export function screenPart<T>(spec: PartSpec<T>): Part<T> {
       spec.signal === undefined ? {} : { signal: spec.signal },
     );
     const drew = await reading;
-    if (spec.signal?.aborted === true) {
+    if (ended()) {
       skeleton.cancel();
+      if (loads === loading) {
+        spec.busy?.removeAttribute("aria-busy");
+      }
       return false;
     }
     skeleton.commit(() => {

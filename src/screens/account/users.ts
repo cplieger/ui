@@ -707,10 +707,11 @@ export function mountUsers<C extends UsersClient>(
       keysPart.heading,
       {
         list: async () => {
-          const got = read(() => client.adminKeys());
-          const taken = await keyReads.run(
-            () => got,
+          let got: Result<readonly KeyView[]> | undefined;
+          await keyReads.run(
+            () => read(() => client.adminKeys()),
             (answer) => {
+              got = answer;
               const me = people.drawn()?.viewer;
               if (takeKeys(answer) && me !== undefined) {
                 redrawKeepingFocus(root, headline, () => {
@@ -719,7 +720,7 @@ export function mountUsers<C extends UsersClient>(
               }
             },
           );
-          return taken ? got : undefined;
+          return got;
         },
         revoke: (id) => client.adminRevokeKey(id),
         admin: {

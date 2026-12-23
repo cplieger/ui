@@ -7,6 +7,7 @@ import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { button, dialogOf, noticeOf, useScreen } from "./test-helpers/security.js";
 import type { AccountAction, Runner } from "./run.js";
 import { mountAccessSettings } from "./settings.js";
+import { nextTask } from "./test-helpers/task.js";
 import { defaultAccountWords } from "./words.js";
 
 useScreen();
@@ -623,6 +624,42 @@ describe("mountAccessSettings", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     const checked = (await radios(region)).find((r) => r.checked);
     expect(checked?.value).toBe("only");
+  });
+
+  it("leaves a mode preview not busy when the screen ends while it reads", async () => {
+    const fake = owned();
+    const release = fake.hold("adminSSOReadiness");
+    const life = new AbortController();
+    const { region } = mount(fake, life.signal);
+    await radios(region);
+    await choose(region, "Single sign-on only");
+    const readiness = region.querySelector("[data-part='readiness']");
+    await vi.waitFor(() => {
+      expect(readiness?.getAttribute("aria-busy")).toBe("true");
+    });
+    life.abort();
+    await nextTask();
+    expect(readiness?.hasAttribute("aria-busy")).toBe(false);
+    release();
+    await nextTask();
+    expect([readinessOf(region), applyOf(region).hidden]).toEqual(["", true]);
+  });
+
+  it("leaves no preview busy when the saved mode is chosen again while another's read waits", async () => {
+    const fake = owned();
+    const release = fake.hold("adminSSOReadiness");
+    const { region } = mount(fake);
+    await radios(region);
+    await choose(region, "Single sign-on only");
+    const readiness = region.querySelector("[data-part='readiness']");
+    await vi.waitFor(() => {
+      expect(readiness?.getAttribute("aria-busy")).toBe("true");
+    });
+    await choose(region, "Alongside");
+    expect(readiness?.hasAttribute("aria-busy")).toBe(false);
+    release();
+    await nextTask();
+    expect([readiness?.hasAttribute("aria-busy"), applyOf(region).hidden]).toEqual([false, true]);
   });
 
   it("ends the screen when the session is gone", async () => {

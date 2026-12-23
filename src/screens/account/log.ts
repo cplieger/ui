@@ -31,12 +31,15 @@ import { notice } from "../../feedback/notice/notice.js";
 import { screenPart, type Part } from "./part.js";
 import {
   endsSession,
+  ENDED,
   leaver,
   needsHttps,
+  NOT_SENT,
   policyHolds,
   read,
   retryButton,
   slot,
+  untilEnded,
   type ScreenOptions,
   type SignedOutOptions,
   type SignedOutReason,
@@ -266,7 +269,9 @@ export function mountSecurityLog<C extends LogClient>(
   options: SecurityLogOptions<C>,
 ): SecurityLogScreen {
   const w = wordsOf(options.words);
-  const life = options.signal === undefined ? {} : { signal: options.signal };
+  // A signal of the screen's own: a host listener that stops the abort
+  // event cannot keep the end from the screen's waits.
+  const life = options.signal === undefined ? {} : { signal: AbortSignal.any([options.signal]) };
   const navigate =
     options.navigate ??
     ((url: string) => {
@@ -307,6 +312,7 @@ export function drawLog(
 ): SecurityLogScreen {
   const { w, client } = ctx;
   const signal = ctx.life.signal;
+  const ended = (): boolean => signal?.aborted === true;
   const asked = ctx.options.limit ?? 50;
   if (!Number.isFinite(asked)) {
     throw new RangeError(`limit ${String(asked)} is not a finite number`);
@@ -435,8 +441,8 @@ export function drawLog(
     if (fixed || users === undefined) {
       return;
     }
-    const got = await read(users);
-    if (!got.ok || signal?.aborted === true) {
+    const got = await untilEnded(() => read(users), signal);
+    if (got === ENDED || !got.ok || ended()) {
       return;
     }
     for (const p of got.data) {
@@ -513,13 +519,17 @@ export function drawLog(
       v.order === "newest" &&
       ((v.after !== undefined && !more) || newer?.data.entries.length === 0);
     if (newestEnd || (page.length === 0 && (v.before !== undefined || v.after !== undefined))) {
+      if (ended()) {
+        return NOT_SENT;
+      }
       const at = first(v);
       if (view === v) {
         view = at;
         syncFilters();
         onQuery(paramsOf(at), true);
       }
-      return pageOf(at);
+      // The host's onQuery can end the screen.
+      return ended() ? NOT_SENT : pageOf(at);
     }
     const shown = ordered(page, ascending ? "oldest" : "newest").slice(0, limit);
     return {
@@ -786,7 +796,7 @@ export function drawLog(
   function button(text: string, run: () => void): HTMLButtonElement {
     const b = h("button", { class: "cp-button" }, text);
     b.type = "button";
-    b.addEventListener("click", run, { once: true });
+    b.addEventListener("click", run, { once: true, ...ctx.life });
     return b;
   }
 

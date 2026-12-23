@@ -43,6 +43,7 @@ import { passkeysWork, whenRefused } from "./passkey-page.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cleanAddress,
+  ENDED,
   endsSession,
   httpsEnd,
   httpsOriginOf,
@@ -60,6 +61,7 @@ import {
   type SignedOutReason,
   type Slot,
   readState,
+  untilEnded,
 } from "./screen.js";
 import { PLAIN, secureTransport } from "./send.js";
 import { holding, reopen, resumed, returnPath } from "./resume.js";
@@ -183,6 +185,7 @@ export function mountSecurity<C extends SecurityClient>(
   const { client, access } = options;
   const plainEnd = httpsEnd(options.signal);
   const signal = plainEnd.signal;
+  const ended = (): boolean => signal.aborted;
   checkScopes(options.scopes);
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
@@ -459,6 +462,9 @@ export function mountSecurity<C extends SecurityClient>(
   // Runs only while no section is mounted: a second mount would leave the
   // first copies' focus, timer and popstate listeners running.
   const load = async (): Promise<void> => {
+    if (signal.aborted) {
+      return;
+    }
     setAttr(region, "aria-busy", "true");
     const current = loads.start();
     const skeleton = skeletonTiming(() => {
@@ -467,16 +473,27 @@ export function mountSecurity<C extends SecurityClient>(
       });
     }, life);
     const secure = secureTransport();
-    const [state, got, support] = await Promise.all([
-      readState(client),
-      secure ? read(() => client.me()) : PLAIN,
-      access.passkeySupport(),
-    ]);
-    const keys = got.ok ? await readPasskeys() : undefined;
-    if (!current()) {
+    const first = await untilEnded(
+      () =>
+        Promise.all([
+          readState(client),
+          secure ? read(() => client.me()) : PLAIN,
+          access.passkeySupport(),
+        ]),
+      signal,
+    );
+    const keys =
+      first !== ENDED && first[1].ok && current()
+        ? await untilEnded(readPasskeys, signal)
+        : undefined;
+    if (first === ENDED || keys === ENDED || !current()) {
       skeleton.cancel();
+      if (ended()) {
+        region.removeAttribute("aria-busy");
+      }
       return;
     }
+    const [state, got, support] = first;
     skeleton.commit(() => {
       redrawKeepingFocus(top, lead, () => {
         mount(state, got, keys, support);
