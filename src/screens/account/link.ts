@@ -45,8 +45,8 @@ export interface LinkContext {
   /** Marks a sign-in taken the moment its answer comes, so no other form
    *  sends while its button's busy state holds. */
   readonly take: () => void;
-  /** Aborts once the screen took a sign-in; an answer after it draws nothing. */
-  readonly taken: AbortSignal;
+  /** Aborts when the screen ends or takes a sign-in. */
+  readonly until: AbortSignal;
   /** Draws "This app needs HTTPS" in place of the link: the page is not
    *  HTTPS, where access refuses every credential route. */
   readonly https: () => void;
@@ -55,10 +55,7 @@ export interface LinkContext {
 }
 
 /** The screen ended, or took a sign-in: an answer then draws nothing. */
-const ended = (x: LinkContext): boolean => x.signal?.aborted === true || x.taken.aborted;
-
-const until = (x: LinkContext): AbortSignal =>
-  x.signal === undefined ? x.taken : AbortSignal.any([x.signal, x.taken]);
+const ended = (x: LinkContext): boolean => x.until.aborted;
 
 /** The words for a pending link that cannot go on: its sign-in lapsed,
  *  or its read or the link flow's start was refused. */
@@ -83,7 +80,7 @@ async function notFound(x: LinkContext, r: Refusal): Promise<void> {
         (): Promise<Result<PendingLinkView>> =>
           x.client.oidcPending?.() ?? Promise.reject(new Error("no call")),
       ),
-    until(x),
+    x.until,
   );
   if (now === ENDED || ended(x)) {
     return;
@@ -335,7 +332,7 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
     }
     x.notices.clear();
     const gate = watched({
-      signal: until(x),
+      signal: x.until,
     });
     const request = {
       attempt: x.shown,
@@ -362,7 +359,7 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
       x.notices.show("danger", w["generic.server"]);
     } else if (codeOf(answer) === "auth_invalid_credentials") {
       // access answers a mode that is no longer "only" the same way.
-      const state = await untilEnded(() => readState(client), until(x));
+      const state = await untilEnded(() => readState(client), x.until);
       if (state === ENDED || ended(x)) {
         return;
       }

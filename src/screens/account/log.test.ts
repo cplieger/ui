@@ -1115,6 +1115,21 @@ describe("mountSecurityLog: once it ends", () => {
     expect([queries, asked(fake).length]).toEqual([[], 1]);
   });
 
+  it("settles its refresh at its end even when a host listener stops the abort event first", async () => {
+    const fake = new Fake().always("adminSecurityLog", server(range(1, 8)));
+    fake.hold("adminSecurityLog");
+    life.signal.addEventListener("abort", (e) => {
+      e.stopImmediatePropagation();
+    });
+    const { refresh } = mount(fake);
+    await vi.waitFor(() => {
+      expect(asked(fake)).toHaveLength(1);
+    });
+    const refreshed = refresh();
+    life.abort();
+    await expect(refreshed).resolves.toBeUndefined();
+  });
+
   it("reads no first page when the host ends it from the address change", async () => {
     const fake = new Fake().always("adminSecurityLog", server(range(1, 8)));
     const written: string[] = [];

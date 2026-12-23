@@ -2091,4 +2091,48 @@ describe("mountSecurity: once it ends", () => {
       expect([fake.named("me").length, fake.named("passkeys").length]).toEqual(calls);
     },
   );
+
+  it("settles its refresh at its end even when a host listener stops the abort event first", async () => {
+    const fake = new Fake();
+    fake.hold("me");
+    const life = new AbortController();
+    life.signal.addEventListener("abort", (e) => {
+      e.stopImmediatePropagation();
+    });
+    const { screen } = mount(fake, { signal: life.signal });
+    await vi.waitFor(() => {
+      expect(fake.named("me")).toHaveLength(1);
+    });
+    const refreshed = screen.refresh();
+    life.abort();
+    await expect(refreshed).resolves.toBeUndefined();
+  });
+});
+
+class Reentrant extends Fake {
+  reenter: (() => void) | undefined;
+
+  override call(name: string, args: readonly unknown[]): Promise<unknown> {
+    const answer = super.call(name, args);
+    if (name === "me" && this.named("me").length === 2) {
+      this.reenter?.();
+    }
+    return answer;
+  }
+}
+
+describe("mountSecurity: a refresh from inside its own read", () => {
+  it("reads the passkeys once when its host refreshes inside Retry's account read", async () => {
+    const fake = new Reentrant().answer("me", refuse(503, "auth_unavailable"));
+    const { region, screen } = mount(fake);
+    fake.reenter = () => {
+      void screen.refresh();
+    };
+    await vi.waitFor(() => {
+      expect(button(region, "Retry")).toBeDefined();
+    });
+    await userEvent.click(button(region, "Retry"));
+    await ready(region);
+    expect([fake.named("me").length, fake.named("passkeys").length]).toEqual([3, 1]);
+  });
 });

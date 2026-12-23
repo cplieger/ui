@@ -812,7 +812,7 @@ export function mountSignIn<C extends SignInClient>(
     refused,
     held,
     take,
-    taken: taken.signal,
+    until,
     https,
     navigate,
     ...life,

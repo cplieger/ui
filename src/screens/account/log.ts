@@ -269,7 +269,9 @@ export function mountSecurityLog<C extends LogClient>(
   options: SecurityLogOptions<C>,
 ): SecurityLogScreen {
   const w = wordsOf(options.words);
-  const life = options.signal === undefined ? {} : { signal: options.signal };
+  // A signal of the screen's own: a host listener that stops the abort
+  // event cannot keep the end from the screen's waits.
+  const life = options.signal === undefined ? {} : { signal: AbortSignal.any([options.signal]) };
   const navigate =
     options.navigate ??
     ((url: string) => {

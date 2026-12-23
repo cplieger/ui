@@ -7,7 +7,6 @@
 
 import type { Confirm } from "../../buttons/confirm/confirm.js";
 import { gate } from "../../content/link/link.js";
-import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { ask } from "../../overlays/ask/ask.js";
 import { glyph, type Tone } from "../../foundations/icons/glyph.js";
@@ -152,53 +151,34 @@ export function latest(signal?: AbortSignal): Latest {
 export const ENDED: unique symbol = Symbol("ended");
 
 /** `work()`'s answer, or `ENDED` once `signal` has aborted: no work starts
- *  after the end, a wait stops at it, and a later answer or rejection is
- *  dropped. */
+ *  after the end, the wait settles at the end without waiting for the
+ *  work, and the work's later answer or rejection is dropped. A settled
+ *  wait leaves nothing on `signal`. */
 export function untilEnded<T>(
   work: () => Promise<T>,
   signal: AbortSignal | undefined,
 ): Promise<T | typeof ENDED> {
-  if (signal?.aborted === true) {
+  if (signal === undefined) {
+    return Promise.try(work);
+  }
+  if (signal.aborted) {
     return Promise.resolve(ENDED);
   }
-  const running = work();
-  if (signal === undefined) {
-    return running;
-  }
-  // A signal of its own, so a host listener on `signal` that stops the event
-  // cannot keep the end from this wait. While its abort listener stays, it
-  // lives as long as `signal` has not aborted
-  // (https://dom.spec.whatwg.org/#abortsignal-garbage-collection).
-  const own = AbortSignal.any([signal]);
   return new Promise((resolve) => {
-    const cell: Cell = { settle: undefined };
     const end = (): void => {
-      cell.settle = undefined;
       resolve(ENDED);
     };
-    // `signal.aborted`, not the event: an abort run from a task runs
-    // microtasks between `signal`'s listeners and `own`'s event.
-    cell.settle = (): void => {
-      own.removeEventListener("abort", end);
+    // Before `work` runs: a host call inside it can end the screen at once.
+    signal.addEventListener("abort", end, { once: true });
+    const running = Promise.try(work);
+    // `signal.aborted`, not the event: an abort from a task, such as a
+    // timeout's, can run the work's reactions before this listener.
+    const settle = (): void => {
+      signal.removeEventListener("abort", end);
       resolve(signal.aborted ? ENDED : running);
     };
-    whenAborted(own, end);
-    relay(running, cell);
+    running.then(settle, settle);
   });
-}
-
-interface Cell {
-  settle: (() => void) | undefined;
-}
-
-/** Calls `cell.settle` once `running` settles. Its own function, so the
- *  reactions hold `cell` alone: a closure made inside `untilEnded` would
- *  hold that scope, and `signal` with it, while the work stays pending. */
-function relay(running: Promise<unknown>, cell: Cell): void {
-  const fire = (): void => {
-    cell.settle?.();
-  };
-  running.then(fire, fire);
 }
 
 /** What a read the screen did not send because it had ended answers. */
@@ -219,16 +199,20 @@ export function cleanAddress(): void {
 
 /** Resolves after `ms`, or as soon as `signal` aborts, at once if it
  *  already has. */
-export async function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await untilEnded(
-    () =>
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, ms);
-      }),
-    signal,
-  );
-  clearTimeout(timer);
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted === true) {
+      resolve();
+      return;
+    }
+    const wake = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", wake);
+      resolve();
+    };
+    const timer = setTimeout(wake, ms);
+    signal?.addEventListener("abort", wake, { once: true });
+  });
 }
 
 /** The notice slot: at most one notice, said to a screen reader as it
@@ -304,9 +288,13 @@ export function holdFor(
     setAttr(b, "aria-disabled", "true");
   }
   let running = true;
+  const stop = (): void => {
+    end(false);
+  };
   const end = (say: boolean): void => {
     running = false;
     clearInterval(timer);
+    signal?.removeEventListener("abort", stop);
     for (const b of buttons) {
       b.removeAttribute("aria-disabled");
     }
@@ -325,13 +313,7 @@ export function holdFor(
       body.textContent = words.text(clock(left));
     }
   }, 1000);
-  signal?.addEventListener(
-    "abort",
-    () => {
-      end(false);
-    },
-    { once: true },
-  );
+  signal?.addEventListener("abort", stop, { once: true });
   return { active: () => running };
 }
 
