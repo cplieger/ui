@@ -16,7 +16,7 @@ import { button, glyph, h, iconButton, link, wholePage, type Child } from "./dra
 import { formView } from "./form.js";
 import { listView } from "./list.js";
 import type { Answer, Api, Change, Screen, Shape } from "./screens.js";
-import { gate, signIn, troubleOf } from "./sign-in.js";
+import { fromService, gate, signIn, troubleOf } from "./sign-in.js";
 import { langOf, speech } from "./speech.js";
 import { english, type LibraryWords } from "./words.en.js";
 import type { Values } from "./words.js";
@@ -99,6 +99,8 @@ export function start(app: App): void {
   const words = (key: keyof LibraryWords, values?: Values): string => say(key, values);
 
   let rights: ReadonlySet<string> = new Set();
+  /** Until then a guarded press needs no new sign-in. */
+  let freshUntil = 0;
   let someone: { readonly name: string; readonly id: number | undefined } | undefined;
   const heard = new Set<{
     readonly kinds: readonly string[];
@@ -310,13 +312,47 @@ export function start(app: App): void {
 
   // ---- signing in ----
 
+  /** The app's other tabs in this browser: whoever signs in or out in one
+   *  of them does it for all. */
+  const tabs = new BroadcastChannel("cp-person");
+  /** Set while this page asks for a sign-in: looks whether another tab
+   *  brought one. */
+  let look: (() => void) | undefined;
+  tabs.addEventListener("message", () => {
+    if (look === undefined) {
+      void refresh();
+    } else {
+      look();
+    }
+  });
+  const tellTabs = (): void => {
+    tabs.postMessage("");
+  };
+  /** Waits for `ask`, the sign-in on this page, or for one in another tab. */
+  const orElsewhere = async (ask: Promise<boolean>, enough: () => boolean): Promise<boolean> => {
+    const elsewhere = new Promise<boolean>((r) => {
+      look = () => {
+        void who().then((me) => {
+          if (me.ok && enough()) {
+            r(true);
+          }
+        });
+      };
+    });
+    return Promise.race([ask, elsewhere]).finally(() => {
+      look = undefined;
+    });
+  };
+  /** Closes the window that asks for a fresh sign-in, when the sign-in
+   *  itself has ended meanwhile. */
+  let shutFresh: (() => void) | undefined;
   /** The sign-in over the page, for whoever was signed in before. False when
-   *  they closed it, which only a press that asks for a fresh one allows. */
+   *  it was closed, which only a press that asks for a fresh one allows. */
   const over = async (reason: "ended" | "fresh"): Promise<boolean> => {
     const life = new AbortController();
     const body = h("div", { class: "cp-dialog-body" });
     const shut = iconButton(words("page.close"), "x");
-    const top = h("h2", { id: "sign-again" }, words("sign.title_again"));
+    const top = h("h2", { id: "sign-again", tabindex: "-1" }, words("sign.title_again"));
     const box = h(
       "dialog",
       {
@@ -329,6 +365,11 @@ export function start(app: App): void {
     document.body.append(box);
     box.showModal();
     const closed = new Promise<boolean>((r) => {
+      if (reason === "fresh") {
+        shutFresh = () => {
+          r(false);
+        };
+      }
       shut.addEventListener("click", () => {
         r(false);
       });
@@ -340,27 +381,32 @@ export function start(app: App): void {
         }
       });
     });
-    const asking = { why: reason, person: someone?.name };
-    const back = await Promise.race([
-      signIn(body, top, app, said, asking, life.signal).then(() => true),
-      closed,
-    ]);
+    const signedIn = signIn(
+      body,
+      top,
+      app,
+      said,
+      { why: reason, person: someone?.name },
+      life.signal,
+    ).then(() => true);
+    const back = await orElsewhere(
+      Promise.race([signedIn, closed]),
+      () => reason === "ended" || freshUntil > Date.now(),
+    );
     life.abort();
     box.close();
     box.remove();
     return back;
   };
-  /** After a sign-in over the page: the same person goes on, another one
-   *  must not find what the first one typed. */
-  const same = async (): Promise<boolean> => {
-    const before = someone?.id;
-    await who();
-    if (someone?.id !== before) {
-      ending.abort(); // with it goes the question about unsaved changes
-      location.reload();
-      return false;
+  /** Who the person is, asked until the app says it. */
+  const surely = async (): Promise<Answer> => {
+    for (;;) {
+      const me = await who();
+      if (me.ok || mustSignIn(me)) {
+        return me;
+      }
+      await new Promise((r) => setTimeout(r, 1000));
     }
-    return true;
   };
   let asking: Promise<boolean> | undefined;
   /** The sign-in ended. What was typed stays behind the sign-in, hidden;
@@ -368,26 +414,41 @@ export function start(app: App): void {
    *  call that met it should go again. */
   const signedOut = (): Promise<boolean> => {
     asking ??= (async () => {
+      shutFresh?.();
       stop();
       kept.clear();
-      if (view?.unsaved?.() === true) {
+      const draft = view?.unsaved?.() === true;
+      if (draft) {
         frame.hidden = true;
-        await over("ended");
-        const stays = await same();
-        frame.hidden = !stays;
-        if (stays) {
-          listen();
-        }
-        return stays;
+        document.title = app.name;
+      } else {
+        ending.abort();
+        view = undefined;
+        frame.querySelector(":scope > .cp-rail")?.remove();
+        main.replaceChildren();
       }
-      ending.abort();
-      view = undefined;
-      frame.querySelector(":scope > .cp-rail")?.remove();
-      main.replaceChildren();
-      await gate(app, said, { why: "start", person: someone?.name, trouble });
-      trouble = undefined;
-      void begin();
-      return false;
+      do {
+        if (draft) {
+          await over("ended");
+        } else {
+          const life = new AbortController();
+          const how = { why: "start", person: someone?.name, trouble } as const;
+          await orElsewhere(
+            gate(app, said, how, life.signal).then(() => true),
+            () => true,
+          );
+          life.abort();
+          trouble = undefined;
+        }
+      } while (!(await surely()).ok); // it may have ended again meanwhile
+      tellTabs();
+      if (draft) {
+        frame.hidden = false;
+        listen();
+      } else {
+        enter();
+      }
+      return draft;
     })().finally(() => {
       asking = undefined;
     });
@@ -396,13 +457,24 @@ export function start(app: App): void {
   let freshening: Promise<boolean> | undefined;
   /** Asks for a sign-in before a press the app guards more. */
   const fresh = (): Promise<boolean> => {
+    if (asking !== undefined) {
+      return asking;
+    }
     freshening ??= over("fresh")
-      .then((back) => back && same())
+      .then(async (back) => back && (await surely()).ok)
       .finally(() => {
         freshening = undefined;
+        shutFresh = undefined;
       });
     return freshening;
   };
+  // A page out of the browser's cache stands as it was left, perhaps by
+  // somebody else.
+  addEventListener("pageshow", (e) => {
+    if (e.persisted) {
+      void refresh();
+    }
+  });
 
   // ---- one connection that says what changed ----
 
@@ -600,32 +672,40 @@ export function start(app: App): void {
       h("p", { class: "cp-meta", role: "status" }, words("list.loading")),
     ),
   );
+  const cameBack = fromService();
   const here = new URL(location.href);
   /** What went wrong at the login service, when it sent the person back. */
-  let trouble = troubleOf(said, here.searchParams.get("sign_in"));
+  let trouble = cameBack ? troubleOf(said, here.searchParams.get("sign_in")) : undefined;
   if (here.searchParams.has("sign_in")) {
     here.searchParams.delete("sign_in");
     history.replaceState(null, "", here);
   }
-  /** Reads who the person is and what they may do. */
+  /** Reads who the person is and what they may do. This page belongs to
+   *  whoever opened it: for somebody else it is loaded anew, with nothing of
+   *  the first one in it, and whoever waits for this waits for ever. */
   const who = async (): Promise<Answer> => {
     const me = (await api.call("me.get" as never, {} as never)) as Answer;
-    if (me.ok) {
-      const {
-        name,
-        holds,
-        person: id,
-      } = me.value as {
-        name: string;
-        holds: string[];
-        person?: number;
-      };
-      someone = { name, id };
-      rights = new Set(holds);
-      person.textContent = name.slice(0, 2).toUpperCase();
-      person.setAttribute("role", "img");
-      person.setAttribute("aria-label", words("page.account", { name }));
+    if (!me.ok) {
+      return me;
     }
+    const now = me.value as {
+      name: string;
+      holds: string[];
+      person?: number;
+      fresh_until?: string | null;
+    };
+    if (someone !== undefined && someone.id !== now.person) {
+      frame.hidden = true;
+      ending.abort(); // with it goes the question about unsaved changes
+      location.reload();
+      return new Promise(() => undefined);
+    }
+    someone = { name: now.name, id: now.person };
+    freshUntil = Date.parse(now.fresh_until ?? "") || 0;
+    rights = new Set(now.holds);
+    person.textContent = now.name.slice(0, 2).toUpperCase();
+    person.setAttribute("role", "img");
+    person.setAttribute("aria-label", words("page.account", { name: now.name }));
     return me;
   };
   const mustSignIn = (a: Answer): boolean =>
@@ -644,12 +724,19 @@ export function start(app: App): void {
       }
     }
   };
+  /** Shows the page the address asks for, to whoever is signed in. */
+  const enter = (): void => {
+    readBefore = true;
+    listen();
+    open(new URL(location.href), undefined, true);
+  };
   const begin = async (): Promise<void> => {
     const me = await who();
     if (me.ok) {
-      readBefore = true;
-      listen();
-      open(new URL(location.href), undefined, true);
+      if (cameBack) {
+        tellTabs(); // the tab that sent the person to the login service waits
+      }
+      enter();
     } else if (mustSignIn(me)) {
       void signedOut();
     } else {

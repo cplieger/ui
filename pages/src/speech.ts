@@ -20,12 +20,18 @@ export interface Speech {
 }
 
 type Lang = "en" | "en-XA" | "ar-XB";
-/** The language of the page: `?lang=` asks for one, and it stays. */
+/** The language of the page. `?lang=` asks for an artificial one, for as
+ *  long as the tab is open: a link must not change it for good. */
 export function langOf(): Lang {
-  const asked = new URL(location.href).searchParams.get("lang") ?? localStorage.getItem("cp-lang");
-  const lang = asked === "en-XA" || asked === "ar-XB" ? asked : "en";
-  localStorage.setItem("cp-lang", lang);
-  return lang;
+  try {
+    const asked =
+      new URL(location.href).searchParams.get("lang") ?? sessionStorage.getItem("cp-lang");
+    const lang = asked === "en-XA" || asked === "ar-XB" ? asked : "en";
+    sessionStorage.setItem("cp-lang", lang);
+    return lang;
+  } catch {
+    return "en"; // the browser keeps nothing for this page
+  }
 }
 
 export function speech(sentences: Readonly<Record<string, string>>, lang: Lang): Speech {

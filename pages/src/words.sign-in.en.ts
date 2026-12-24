@@ -20,6 +20,11 @@ export const signInEnglish = {
   "sign.service": "Sign in with {service}", // the login service's name
   "sign.own": "Sign in with a name and password", // folded away where a login service is used
   "sign.not_you": "Signing in as {name}. <other>Not you?</other>",
+  "sign.in_tab": "Sign in in the new tab, then come back here. What you typed stays.",
+  "sign.no_tab":
+    "The browser did not open a new tab for the login service. Allow it for this page and try again.",
+  "sign.maybe_changed":
+    "It is not known whether your new password and second step are saved. Try to sign in with them first, then as before.",
   "sign.first":
     "Nobody has an account yet. The first one is made on the server: the command <command>people.first</command> takes a name and answers a one-time code. Sign in here with that name, and the code as the password.",
 
@@ -32,6 +37,7 @@ export const signInEnglish = {
   "sign.saved_help":
     "You wrote it down when you set up your sign-in. It works once, then you add a new app.",
   "sign.passkey_title": "Confirm with your passkey",
+  "sign.lost_passkey": "I cannot use my passkey",
   "sign.passkey_none": "No passkey was used.",
 
   "sign.join_title": "Set up your sign-in",

@@ -8,16 +8,23 @@
 
 import { announce, installAnnouncer } from "../../src/feedback/announce/announce.js";
 import { clearError, showError } from "../../src/forms/form/form.js";
-import { enhanceCopy } from "../../src/forms/copy/copy.js";
-import { enhanceReveal } from "../../src/forms/secret/secret.js";
 import { installPress } from "../../src/core/press/press.js";
 import { installTooltips } from "../../src/overlays/tooltip/tooltip.js";
 import { notice } from "../../src/feedback/notice/notice.js";
-import { qrCode } from "../../src/media/qr/qr.js";
-import { authenticator, outside } from "./address.js";
-import { button, glyph, h, sentence, uid, type Child } from "./draw.js";
+import { outside } from "./address.js";
+import { button, h, sentence, uid, type Child } from "./draw.js";
 import { looksLikeOneTimeCode } from "./one-time.js";
 import type { Answer, Api, FieldFault } from "./screens.js";
+import {
+  canPasskey,
+  holdPage,
+  makePasskey,
+  secrets,
+  takePasskey,
+  type Enrolment,
+  type Field,
+  type PasskeyAsk,
+} from "./secrets.js";
 import { langOf, speech, type Speech } from "./speech.js";
 import { signInEnglish } from "./words.sign-in.en.js";
 
@@ -30,17 +37,6 @@ interface Ways {
   readonly service_only: boolean;
   /** The fewest characters of a password. */
   readonly password_min?: number;
-}
-interface PasskeyAsk {
-  readonly options: string;
-  readonly ticket: string;
-  readonly ends: string;
-}
-interface Enrolment {
-  readonly secret: string;
-  readonly uri: string;
-  readonly ticket: string;
-  readonly passkey?: PasskeyAsk | null;
 }
 interface Step {
   readonly in: boolean;
@@ -77,11 +73,6 @@ export interface Asking {
   readonly trouble?: string | undefined;
 }
 
-interface Field {
-  readonly root: HTMLElement;
-  readonly input: HTMLInputElement;
-}
-
 /** Draws the sign-in into `host` and resolves once the person is in. Each
  *  step's title goes into `heading`, a dialog's own, else above the step. */
 export function signIn(
@@ -93,6 +84,7 @@ export function signIn(
   signal: AbortSignal,
 ): Promise<void> {
   const { say } = said;
+  const { appCode, appSetup, field, filled, newPassword, shown } = secrets(said, signal);
   /** The page took the sign-in away while something was awaited. */
   const over = (): boolean => signal.aborted;
   const call = (name: string, input: object): Promise<Answer> =>
@@ -105,11 +97,23 @@ export function signIn(
      *  answer brings another. */
     let kept: Enrolment | undefined;
     let busy = false;
-    /** The passkey offer inside the name field, while it is open. */
-    let offer: AbortController | undefined;
+    /** The browser's question for a passkey: one at a time, and only for the
+     *  step it belongs to. */
+    let picking = new AbortController();
     signal.addEventListener("abort", () => {
-      offer?.abort();
+      picking.abort();
     });
+    // The browser may bring the page back out of its cache as it was left,
+    // with what was typed: then it begins again.
+    addEventListener(
+      "pageshow",
+      (e) => {
+        if (e.persisted) {
+          start();
+        }
+      },
+      { signal },
+    );
 
     // ---- drawing ----
 
@@ -117,69 +121,6 @@ export function signIn(
     const complain = (words: string): void => {
       trouble.replaceChildren(notice("danger", words));
       announce(words, "assertive");
-    };
-    const field = (
-      name: string,
-      words: string,
-      help: string | undefined,
-      attrs: Readonly<Record<string, string | undefined>>,
-    ): Field => {
-      const id = uid("sign");
-      const input = h("input", {
-        class: "cp-input",
-        id,
-        name,
-        type: "text",
-        autocapitalize: "none",
-        spellcheck: "false",
-        "aria-required": "true",
-        "aria-describedby": help === undefined ? undefined : `${id}-help`,
-        ...attrs,
-      });
-      input.addEventListener("input", () => {
-        clearError(input);
-      });
-      let control: HTMLElement = input;
-      if (attrs["type"] === "password") {
-        const show = h(
-          "button",
-          {
-            class: "cp-button",
-            "data-variant": "quiet",
-            type: "button",
-            "aria-label": say("sign.show"),
-            "data-cp-tip": say("sign.show"),
-          },
-          glyph("eye"),
-          h("span", {
-            class: "cp-icon",
-            "data-cp-icon": "eye-off",
-            "data-part": "on",
-            "aria-hidden": "true",
-          }),
-        );
-        enhanceReveal(show, input, { signal });
-        control = h("div", { class: "cp-input-wrap" }, input, show);
-      }
-      return {
-        input,
-        root: h(
-          "div",
-          { class: "cp-field" },
-          h("label", { class: "cp-label", for: id }, words),
-          control,
-          help !== undefined && h("span", { class: "cp-help", id: `${id}-help` }, help),
-        ),
-      };
-    };
-    /** Whether every field holds something; else the first empty one says so. */
-    const filled = (...fields: readonly Field[]): boolean => {
-      const empty = fields.filter((f) => f.input.value.trim() === "");
-      for (const f of empty) {
-        showError(f.input, say("fault.required"));
-      }
-      empty[0]?.input.focus();
-      return empty.length === 0;
     };
     /** One step: a heading, what went wrong, and a form. */
     const draw = (
@@ -192,6 +133,7 @@ export function signIn(
       const top = heading ?? h("h1", { tabindex: "-1", id: uid("sign") });
       top.textContent = title;
       trouble.replaceChildren();
+      picking.abort();
       // Were its script gone, a posted form would not put a password into the address.
       const form = h(
         "form",
@@ -216,9 +158,11 @@ export function signIn(
           ...after,
         ),
       );
-      (form.querySelector<HTMLElement>("input:not([hidden])") ?? top).focus({
-        preventScroll: true,
-      });
+      const first = [...form.querySelectorAll<HTMLElement>("input:not([hidden])")];
+      (first.find((x) => x.closest("details:not([open])") === null) ?? top).focus();
+      if (heading !== undefined || title !== say("sign.title", { app: app.name })) {
+        announce(title);
+      }
     };
     /** The name for a password manager, in a step that does not ask for it. */
     const quietName = (): HTMLInputElement =>
@@ -295,10 +239,16 @@ export function signIn(
     };
     const refused = async (a: Answer & { ok: false }, all: Sent): Promise<void> => {
       const words = said.why(a);
-      if (a.refusal === undefined && a.code === "no_answer") {
-        // It may have worked with only the answer lost.
+      if (a.refusal === undefined) {
+        // It may have worked with only the answer lost. Then the person is
+        // in, as themself, and freshly.
         const me = await call("me.get", {});
-        if (me.ok && asking.why === "start") {
+        const now = me.ok ? (me.value as { name: string; fresh_until: string | null }) : undefined;
+        if (
+          now !== undefined &&
+          (all.name === undefined || now.name === all.name.toLowerCase()) &&
+          Date.parse(now.fresh_until ?? "") > Date.now()
+        ) {
           sent = {};
           if (all.new_second_factor === undefined) {
             done();
@@ -310,6 +260,16 @@ export function signIn(
           }
           return;
         }
+        if (all.new_password !== undefined || all.new_second_factor !== undefined) {
+          start(`${words} ${say("sign.maybe_changed")}`, all.name);
+          return;
+        }
+      }
+      if (a.code === "use_login_service" && looksLikeOneTimeCode(all.password ?? "")) {
+        // Whoever was invited joins with their account over there.
+        sent = all;
+        draw(say("sign.join_title"), h("p", {}, words), [], undefined, [joinByService(), notYou()]);
+        return;
       }
       if (a.code === "wrong_sign_in") {
         const { name } = all;
@@ -350,96 +310,101 @@ export function signIn(
 
     // ---- passkeys ----
 
-    const canPasskey =
-      "PublicKeyCredential" in globalThis &&
-      "parseRequestOptionsFromJSON" in PublicKeyCredential &&
-      "parseCreationOptionsFromJSON" in PublicKeyCredential;
-    /** The browser's answer as the app takes it, or undefined when the
-     *  person changed their mind or nothing fitted. */
-    const answered = async (ask: () => Promise<Credential | null>): Promise<string | undefined> => {
-      try {
-        const c = await ask();
-        return c === null ? undefined : JSON.stringify((c as PublicKeyCredential).toJSON());
-      } catch {
-        return undefined;
-      }
-    };
-    /** Asks for a passkey, in the browser's window or among the names it
-     *  offers in the name field. */
-    const usePasskey = async (quietly?: AbortSignal): Promise<void> => {
-      if (quietly === undefined) {
-        offer?.abort(); // a browser runs one question at a time
-      }
+    /** Asks for a passkey, in the browser's window or, `quietly`, among the
+     *  names it offers in the name field, and sends it with `more`. */
+    const usePasskey = async (quietly: boolean, more: () => Sent = () => ({})): Promise<void> => {
+      picking.abort();
+      const mine = new AbortController();
+      picking = mine;
+      const gone = (): boolean => mine.signal.aborted;
       const a = await call("session.passkey", {});
-      if (over() || quietly?.aborted === true) {
+      if (gone()) {
         return;
       }
       if (!a.ok) {
-        if (quietly === undefined) {
+        if (!quietly) {
           complain(said.why(a));
         }
         return;
       }
       const ask = a.value as PasskeyAsk;
-      const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(
-        JSON.parse(ask.options) as PublicKeyCredentialRequestOptionsJSON,
-      );
-      const response = await answered(() =>
-        navigator.credentials.get(
-          quietly === undefined
-            ? { publicKey, signal }
-            : { publicKey, signal: quietly, mediation: "conditional" },
-        ),
-      );
-      if (over()) {
+      const response = await takePasskey(ask, mine.signal, quietly);
+      if (gone()) {
         return;
       }
       if (response !== undefined) {
-        await send({ passkey: { ticket: ask.ticket, response } });
-      } else if (quietly === undefined) {
+        await send({ ...more(), passkey: { ticket: ask.ticket, response } });
+      } else if (!quietly) {
         complain(say("sign.passkey_none"));
       }
     };
     /** Offers passkeys among the names of the name field. The app's question
      *  ends after minutes, so it is asked anew when the field is entered. */
     const offerPasskeys = async (name: HTMLInputElement): Promise<void> => {
-      if (!(await PublicKeyCredential.isConditionalMediationAvailable())) {
+      if (!(await PublicKeyCredential.isConditionalMediationAvailable()) || !name.isConnected) {
         return;
       }
-      const ask = (): void => {
-        offer?.abort();
-        offer = new AbortController();
-        void usePasskey(offer.signal);
-      };
       let last = Date.now();
       name.addEventListener("focus", () => {
         if (Date.now() - last > 240_000) {
           last = Date.now();
-          ask();
+          void usePasskey(true);
         }
       });
-      ask();
+      void usePasskey(true);
     };
 
     // ---- the steps ----
 
+    /** Goes to the login service. From a page that holds something it opens
+     *  in a tab of its own, which tells this one when the person is in. */
     const service = async (more: {
       readonly name?: string;
       readonly code?: string;
     }): Promise<void> => {
+      const stays = asking.why !== "start";
+      // Opened within the press, or the browser takes it for an advertisement.
+      const tab = stays ? open("about:blank", "_blank") : null;
+      const here = location.pathname + location.search;
       const a = await call("session.service", {
         body: {
-          to: location.pathname + location.search,
+          to: stays || here.length > 500 ? "/" : here,
           ...(asking.why === "fresh" ? { again: true } : {}),
           ...more,
         },
       });
       const to = a.ok ? outside((a.value as { url: string }).url) : undefined;
-      if (to?.startsWith("https:") === true) {
-        location.assign(to);
-      } else {
-        complain(a.ok ? say("code.login_service_failed") : said.why(a));
+      if (over() || to?.startsWith("https:") !== true) {
+        tab?.close();
+        if (!over()) {
+          complain(a.ok ? say("code.login_service_failed") : said.why(a));
+        }
+        return;
       }
+      if (stays) {
+        if (tab === null) {
+          complain(say("sign.no_tab"));
+        } else {
+          tab.sessionStorage.setItem(WENT, "1");
+          tab.location.replace(to);
+          trouble.replaceChildren(notice("neutral", say("sign.in_tab")));
+          announce(say("sign.in_tab"));
+        }
+        return;
+      }
+      sessionStorage.setItem(WENT, "1");
+      location.assign(to);
+    };
+    /** For whoever was invited: their one-time code goes to the service. */
+    const joinByService = (): HTMLElement => {
+      const b = button(say("sign.join_service", { service: ways.service ?? "" }), {
+        icon: "log-in",
+      });
+      const { name, password } = sent;
+      b.addEventListener("click", () => {
+        void service({ ...(name && { name }), ...(password && { code: password }) });
+      });
+      return h("div", {}, b);
     };
     const start = (wrongWords?: string, typed?: string): void => {
       sent = {};
@@ -460,17 +425,17 @@ export function signIn(
       });
       const help = password.root.querySelector(".cp-help");
       password.input.addEventListener("input", () => {
+        const once = looksLikeOneTimeCode(password.input.value);
+        // A password manager must not keep it as the password.
+        password.input.autocomplete = once ? "one-time-code" : "current-password";
         if (help !== null) {
-          help.textContent = say(
-            looksLikeOneTimeCode(password.input.value) ? "sign.code_seen" : "sign.password_help",
-          );
+          help.textContent = say(once ? "sign.code_seen" : "sign.password_help");
         }
       });
       const go = {
         words: say("sign.go"),
         send: () => {
           if (filled(name, password)) {
-            offer?.abort();
             void send({ name: name.input.value.trim(), password: password.input.value });
           }
         },
@@ -484,9 +449,9 @@ export function signIn(
         b.addEventListener("click", () => void service({}));
         others.push(b);
       }
-      if (ways.passkeys && canPasskey) {
+      if (ways.passkeys && canPasskey()) {
         const b = button(say("sign.passkey"), { icon: "key-round" });
-        b.addEventListener("click", () => void usePasskey());
+        b.addEventListener("click", () => void usePasskey(false));
         others.push(b);
       }
       const lead =
@@ -506,17 +471,18 @@ export function signIn(
         others.map((b) => h("div", {}, b)),
       );
       if (name.input.value !== "") {
-        password.input.focus({ preventScroll: true });
+        password.input.focus();
       }
       if (wrongWords !== undefined) {
         complain(wrongWords);
       }
-      if (ways.passkeys && canPasskey && asking.why === "start") {
+      if (ways.passkeys && canPasskey() && asking.why === "start") {
         void offerPasskeys(name.input);
       }
     };
 
-    const next = (needed: readonly string[]): void => {
+    /** `recovering`: the recovery code is asked for from the start. */
+    const next = (needed: readonly string[], recovering = false): void => {
       codeField = undefined;
       passwordField = undefined;
       const kids: Child[] = [quietName()];
@@ -528,16 +494,7 @@ export function signIn(
 
       if (needed.includes("new_password")) {
         title = say("sign.join_title");
-        const f = field(
-          "new-password",
-          say("sign.new_password"),
-          say("sign.new_password_help", { min: ways.password_min ?? 15 }),
-          {
-            type: "password",
-            autocomplete: "new-password",
-            maxlength: "1024",
-          },
-        );
+        const f = newPassword(ways.password_min ?? 15);
         passwordField = f.input;
         checks.push(f);
         kids.push(f.root);
@@ -556,29 +513,56 @@ export function signIn(
         // The saved code goes into the same field: only its words and the
         // keyboard change, since a phone's number pad has no letters.
         const lost = button(say("sign.lost"), { quiet: true, small: true });
-        lost.addEventListener("click", () => {
+        const saved = (): void => {
           const label = f.root.querySelector("label");
           const help = f.root.querySelector(".cp-help");
           if (label !== null && help !== null) {
             label.textContent = say("sign.saved");
             help.textContent = say("sign.saved_help");
           }
-          (heading ?? host.querySelector("h1"))?.replaceChildren(say("sign.saved_title"));
+          clearError(f.input);
+          f.input.value = "";
           f.input.inputMode = "text";
           f.input.autocomplete = "off";
           lost.remove();
+        };
+        lost.addEventListener("click", () => {
+          saved();
+          (heading ?? host.querySelector("h1"))?.replaceChildren(say("sign.saved_title"));
+          announce(say("sign.saved_title"));
           f.input.focus();
         });
+        if (recovering) {
+          title = say("sign.saved_title");
+          saved();
+        }
         checks.push(f);
         kids.push(f.root);
-        after.push(h("div", {}, lost));
+        if (!recovering) {
+          after.push(h("div", {}, lost));
+        }
         read.push(() => ({ second_factor: f.input.value.trim() }));
       }
       if (needed.includes("passkey")) {
         title = say("sign.passkey_title");
+        // The app takes the recovery code in the place of a passkey too.
+        const instead = needed.map((n) => (n === "passkey" ? "second_factor" : n));
+        if (!canPasskey()) {
+          next(instead, true);
+          return;
+        }
         const b = button(say("sign.passkey"), { icon: "key-round", primary: true });
-        b.addEventListener("click", () => void usePasskey());
+        b.addEventListener("click", () => {
+          if (filled(...checks)) {
+            void usePasskey(false, () => Object.assign({}, ...read.map((r) => r())) as Sent);
+          }
+        });
         kids.push(b);
+        const lost = button(say("sign.lost_passkey"), { quiet: true, small: true });
+        lost.addEventListener("click", () => {
+          next(instead, true);
+        });
+        after.push(h("div", {}, lost));
       }
       if (needed.includes("new_second_factor") && kept !== undefined) {
         const e = kept;
@@ -597,15 +581,11 @@ export function signIn(
         if (!needed.includes("new_password")) {
           lead = why;
         }
-        const f = field("code", say("sign.new_code"), undefined, {
-          autocomplete: "one-time-code",
-          inputmode: "numeric",
-          maxlength: "64",
-        });
+        const f = appCode();
         codeField = f.input;
-        const byApp = appPart(e, f);
+        const byApp = appSetup(e, f);
         const { passkey } = e;
-        if (passkey != null && canPasskey) {
+        if (passkey != null && canPasskey()) {
           const b = button(say("sign.make_passkey"), { icon: "key-round" });
           const state = h(
             "p",
@@ -614,7 +594,7 @@ export function signIn(
           );
           b.setAttribute("aria-describedby", state.id);
           b.addEventListener("click", () => {
-            void makePasskey(passkey, b, state);
+            void addPasskey(passkey, b, state);
           });
           const inApp = h("details", {}, h("summary", {}, say("sign.by_app")), byApp);
           kids.push(
@@ -636,21 +616,16 @@ export function signIn(
           }));
         }
       }
-      const onlyPasskey = needed.length === 1 && needed[0] === "passkey";
+      const byPasskey = needed.includes("passkey");
       after.push(notYou());
       if (needed.includes("new_password") && ways.service !== undefined && ways.service !== "") {
-        const b = button(say("sign.join_service", { service: ways.service }), { icon: "log-in" });
-        const { name, password } = sent;
-        b.addEventListener("click", () => {
-          void service({ ...(name && { name }), ...(password && { code: password }) });
-        });
-        after.unshift(h("div", {}, b));
+        after.unshift(joinByService());
       }
       draw(
         title,
         lead,
         kids,
-        onlyPasskey
+        byPasskey
           ? undefined
           : {
               words: say("sign.next"),
@@ -663,59 +638,7 @@ export function signIn(
         after,
       );
     };
-    /** What an authenticator app takes: a picture, a link for the app on
-     *  this device, and a text. */
-    const appPart = (e: Enrolment, code: Field): HTMLElement => {
-      const text = h("code", { id: uid("sign") }, e.secret.replace(/(.{4})(?=.)/g, "$1 "));
-      const name = h("span", { class: "cp-label", id: uid("sign") }, say("sign.secret"));
-      const to = authenticator(e.uri);
-      const open =
-        to === undefined
-          ? false
-          : h("a", { class: "cp-button", "data-size": "sm" }, say("sign.open_app"));
-      if (open !== false && to !== undefined) {
-        open.setAttribute("href", to);
-      }
-      return h(
-        "div",
-        { class: "cp-stack" },
-        h("p", {}, say("sign.scan")),
-        qrCode(e.uri),
-        name,
-        copyBox(text, name.id, () => e.secret),
-        open !== false && h("div", {}, open),
-        code.root,
-      );
-    };
-    const copyBox = (text: HTMLElement, name: string, value: () => string): HTMLElement => {
-      const copy = h(
-        "button",
-        { class: "cp-button cp-copy", type: "button" },
-        glyph("copy"),
-        h("span", {
-          class: "cp-icon",
-          "data-cp-icon": "check",
-          "data-part": "done",
-          "aria-hidden": "true",
-        }),
-        say("sign.copy"),
-      );
-      const box = h(
-        "div",
-        { class: "cp-code cp-page-secret", role: "group", "aria-labelledby": name },
-        text,
-        copy,
-      );
-      enhanceCopy(copy, {
-        source: text,
-        text: value,
-        copied: say("sign.copied"),
-        selected: (keys) => say("sign.copy_by_hand", { keys }),
-        signal,
-      });
-      return box;
-    };
-    const makePasskey = async (
+    const addPasskey = async (
       ask: PasskeyAsk,
       b: HTMLButtonElement,
       state: HTMLElement,
@@ -723,14 +646,7 @@ export function signIn(
       if (busy) {
         return;
       }
-      const response = await answered(() =>
-        navigator.credentials.create({
-          publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(
-            JSON.parse(ask.options) as PublicKeyCredentialCreationOptionsJSON,
-          ),
-          signal,
-        }),
-      );
+      const response = await makePasskey(ask, signal);
       if (over()) {
         return;
       }
@@ -748,20 +664,15 @@ export function signIn(
     /** The recovery code, once. The person says that they kept it before
      *  the page goes on, and the browser asks before the tab is closed. */
     const keep = (code: string): void => {
-      const stay = (e: BeforeUnloadEvent): void => {
-        e.preventDefault();
-      };
-      addEventListener("beforeunload", stay, { signal });
-      const text = h("code", { id: uid("sign") }, code);
-      const name = h("span", { class: "cp-label", id: uid("sign") }, say("sign.saved"));
+      const release = holdPage(signal);
       draw(
         say("sign.keep_title"),
         h("p", {}, say("sign.keep")),
-        [name, copyBox(text, name.id, () => code)],
+        shown(say("sign.saved"), code, code),
         {
           words: say("sign.kept"),
           send: () => {
-            removeEventListener("beforeunload", stay);
+            release();
             host.replaceChildren();
             done();
           },
@@ -789,8 +700,12 @@ export function signIn(
 
 /** The sign-in as a page of its own, in the place of everything the page
  *  shows, which comes back when the person is in. */
-export async function gate(app: SignInApp, said: Speech, asking: Asking): Promise<void> {
-  const life = new AbortController();
+export async function gate(
+  app: SignInApp,
+  said: Speech,
+  asking: Asking,
+  signal: AbortSignal,
+): Promise<void> {
   const panel = h("section", { class: "cp-panel" });
   const before = [...document.body.childNodes];
   const title = document.title;
@@ -808,10 +723,12 @@ export async function gate(app: SignInApp, said: Speech, asking: Asking): Promis
       panel,
     ),
   );
-  await signIn(panel, undefined, app, said, asking, life.signal);
-  life.abort();
-  document.title = title;
-  document.body.replaceChildren(...before);
+  const back = (): void => {
+    document.title = title;
+    document.body.replaceChildren(...before);
+  };
+  signal.addEventListener("abort", back, { once: true });
+  await signIn(panel, undefined, app, said, asking, signal);
 }
 
 /** The sign-in alone, for an app that draws its own pages: call it when the
@@ -829,12 +746,29 @@ export async function signInPage(app: SignInApp): Promise<void> {
   back.searchParams.delete("sign_in");
   history.replaceState(null, "", back);
   const said = speech(signInEnglish, lang);
-  await gate(app, said, { why: "start", trouble: troubleOf(said, trouble) });
+  const how = {
+    why: "start",
+    trouble: fromService() ? troubleOf(said, trouble) : undefined,
+  } as const;
+  await gate(app, said, how, new AbortController().signal);
   location.reload();
 }
 
+/** Remembers in this tab that the person went to the login service. */
+const WENT = "cp-service";
+/** Whether this tab comes back from there, asked once: only then an address
+ *  may say how it went, since anybody can write a link. */
+export function fromService(): boolean {
+  try {
+    const went = sessionStorage.getItem(WENT) !== null;
+    sessionStorage.removeItem(WENT);
+    return went;
+  } catch {
+    return false;
+  }
+}
 /** What went wrong at the login service, out of the address it came back
- *  to: only a code this page has words for, since anybody can write a link. */
+ *  to: only a code this page has words for. */
 export function troubleOf(said: Speech, code: string | null): string | undefined {
   const known = [
     "login_service_failed",
