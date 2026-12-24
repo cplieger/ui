@@ -54,8 +54,10 @@ export const signInEnglish = {
   "sign.make_passkey": "Use this device",
   "sign.make_passkey_help": "Your fingerprint, face or screen lock then signs you in (a passkey).",
   "sign.passkey_made": "This device is ready. Continue to finish.",
-  "sign.choose": "Choose one: this device or an authenticator app.",
-  "sign.by_app": "Use an authenticator app instead",
+  "sign.choose": "Choose one of the two, and finish it.",
+  "sign.by_app": "An authenticator app",
+  "sign.by_passkey": "This device: fingerprint, face or screen lock",
+  "sign.choose_lead": "Choose one. You can add the other one later.",
   "sign.scan":
     "Open an authenticator app on your phone (on an iPhone: Passwords). Scan this, or type in the text.",
   "sign.open_app": "Open it in the app on this device",

@@ -258,13 +258,13 @@ export function signIn(
       const words = said.why(a);
       if (a.refusal === undefined) {
         // It may have worked with only the answer lost. Then the person is
-        // in, as themself, and freshly.
+        // in, as themself; where they were in before, only a fresh one counts.
         const me = await call("me.get", {});
         const now = me.ok ? (me.value as { name: string; fresh_until: string | null }) : undefined;
         if (
           now !== undefined &&
           (all.name === undefined || now.name === all.name.toLowerCase()) &&
-          Date.parse(now.fresh_until ?? "") > Date.now()
+          (asking.why !== "fresh" || Date.parse(now.fresh_until ?? "") > Date.now())
         ) {
           sent = {};
           if (all.new_second_factor === undefined) {
@@ -636,11 +636,23 @@ export function signIn(
           b.addEventListener("click", () => {
             void addPasskey(passkey, b, state);
           });
-          const inApp = h("details", {}, h("summary", {}, say("sign.by_app")), byApp);
+          // Two ways of the same worth: the person knows which they have.
+          const way = (words: string, ...parts: readonly Child[]): HTMLElement =>
+            h(
+              "details",
+              { name: `${second}-way` },
+              h("summary", {}, words),
+              h("div", { class: "cp-page-entry cp-stack" }, ...parts),
+            );
           kids.push(
             group(
-              h("div", { class: "cp-stack", "data-gap": "tight" }, h("div", {}, b), state),
-              inApp,
+              h("p", { class: "cp-meta" }, say("sign.choose_lead")),
+              h(
+                "div",
+                { class: "cp-accordion" },
+                way(say("sign.by_app"), byApp),
+                way(say("sign.by_passkey"), state, h("div", {}, b)),
+              ),
             ),
           );
           read.push(() =>

@@ -286,6 +286,10 @@ export interface Permission {
   readonly give_keys: boolean;
   readonly give_people: boolean;
 }
+export const permissionWords = (said: Speech, p: Permission): string => {
+  const own = said.word("may", p.name);
+  return own === p.name ? p.about.replace(/\.$/, "") : own;
+};
 /** What a person or a key may do, to be ticked: ordinary things first, what
  *  can do harm apart from them and never ticked beforehand. */
 export function permissionTicks(
@@ -294,10 +298,6 @@ export function permissionTicks(
   chosen: ReadonlySet<string>,
 ): HTMLElement {
   const { say } = said;
-  const words = (p: Permission): string => {
-    const own = said.word("may", p.name);
-    return own === p.name ? p.about.replace(/\.$/, "") : own;
-  };
   const part = (grave: boolean): Child => {
     const some = all.filter((p) => p.grave === grave);
     if (some.length === 0) {
@@ -310,7 +310,11 @@ export function permissionTicks(
       h("h3", { id }, say(grave ? "may.grave" : "may.ordinary")),
       ticks(
         grave ? "grave" : "holds",
-        some.map((p) => ({ value: p.name, words: words(p), on: chosen.has(p.name) })),
+        some.map((p) => ({
+          value: p.name,
+          words: permissionWords(said, p),
+          on: chosen.has(p.name),
+        })),
       ),
     );
   };

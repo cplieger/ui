@@ -12,9 +12,11 @@ import { installRowActions } from "../../src/data/list-row/list-row.js";
 import { installTooltips } from "../../src/overlays/tooltip/tooltip.js";
 import { notice } from "../../src/feedback/notice/notice.js";
 import { accountView } from "./account.js";
+import { watchAlive } from "./alive.js";
 import { place, type Place } from "./address.js";
 import type { Drawn } from "./icons.js";
 import { button, glyph, h, iconButton, link, wholePage, type Child } from "./draw.js";
+import { at } from "./entry.js";
 import { formView } from "./form.js";
 import { listView } from "./list.js";
 import type { Answer, Api, Change, Screen, Shape } from "./screens.js";
@@ -34,6 +36,9 @@ export interface App {
   readonly words: Readonly<Record<string, string>>;
   /** The screens by name, the first one at the start. */
   readonly screens: Readonly<Record<string, Screen>>;
+  /** Asked every minute: whether somebody is there although they press
+   *  nothing, as while a film plays. */
+  readonly alive?: () => boolean;
 }
 
 /** What a view gets from the page around it. */
@@ -488,6 +493,7 @@ export function start(app: App): void {
     asking ??= (async () => {
       shutFresh?.();
       stop();
+      alive.stop();
       kept.clear();
       const draft = view?.unsaved?.() === true;
       const at = document.activeElement;
@@ -522,6 +528,7 @@ export function start(app: App): void {
       if (draft) {
         delete frame.dataset["away"];
         listen();
+        alive.begin();
         if (at instanceof HTMLElement) {
           at.focus(); // where the person was typing
         }
@@ -871,6 +878,7 @@ export function start(app: App): void {
     readBefore = true;
     listen();
     void markProblems(page, wrong);
+    alive.begin();
     open(new URL(location.href), undefined, first);
     if (trouble !== undefined) {
       urge("service", notice("danger", trouble, { banner: true }));
@@ -893,6 +901,43 @@ export function start(app: App): void {
       show({ root: wholePage("circle-x", words("page.failed"), why(me), again), title: app.name });
     }
   };
+  // Without the call nobody is signed out for doing nothing.
+  const knows = Object.hasOwn(api.CALLS, "me.alive");
+  const alive = watchAlive({
+    tell: async () => {
+      if (!knows) {
+        return undefined;
+      }
+      const a = (await api.call("me.alive" as never, {} as never)) as Answer;
+      if (mustSignIn(a)) {
+        void refresh();
+      }
+      return a.ok ? (a.value as { ends: string }).ends : undefined;
+    },
+    ask: async () => {
+      const a = await page.look("me.get");
+      if (mustSignIn(a)) {
+        void refresh();
+      }
+      return a.ok
+        ? ((a.value as { sign_in_ends?: string | null }).sign_in_ends ?? undefined)
+        : undefined;
+    },
+    also: app.alive,
+    warn: (ends) => {
+      const here = button(words("page.here")); // the press itself says it
+      urge(
+        "alive",
+        ends === undefined
+          ? undefined
+          : notice("warning", words("page.ends", { time: at(ends, lang, true) }), {
+              banner: true,
+              action: here,
+            }),
+      );
+    },
+    over: () => void refresh(),
+  });
   page.hear("problems.list", () => void markProblems(page, wrong), new AbortController().signal);
   void begin();
 }

@@ -18,6 +18,7 @@ import {
   uid,
   yesField,
   type Child,
+  type Option,
 } from "./draw.js";
 import type { Fields } from "./editor.js";
 import { foreign } from "./entry.js";
@@ -35,6 +36,8 @@ export interface Told {
   readonly min?: number | null;
   readonly max?: number | null;
   readonly restart?: boolean;
+  /** What can be chosen, where the shapes do not say it. */
+  readonly options?: readonly Option[];
   /** A secret's: the fields beside it that say where it is sent. */
   readonly for?: readonly string[];
 }
@@ -367,11 +370,14 @@ export function settingFields(page: Page, spec: Section): Fields {
     if (n.kind === "choices") {
       const type = s?.i?.r;
       const on = new Set((Array.isArray(v) ? v : []).map(textOf));
+      const words_ = (x: string): string =>
+        n.options?.find((o) => o.value === x)?.words ?? page.word(type, foreign(x));
+      const offered = [...new Set([...(n.options ?? []).map((o) => o.value), ...known(type)])];
       f = severalField(
         n.path,
         words,
         helpOf(n, false),
-        known(type).map((x) => ({ value: x, words: page.word(type, foreign(x)), on: on.has(x) })),
+        offered.map((x) => ({ value: x, words: words_(x), on: on.has(x) })),
       );
       return one(() =>
         [...f.control.querySelectorAll<HTMLInputElement>("input:checked")].map((i) => i.value),

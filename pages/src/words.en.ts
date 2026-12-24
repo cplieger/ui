@@ -21,6 +21,8 @@ export const english = {
   "page.rights":
     "What you may do here has changed. Reload the page to go on; what you typed is then lost.",
   "page.busy": "This is under way. The window closes when the app has answered.",
+  "page.ends": "You are signed out at {time}, unless you go on here.",
+  "page.here": "I am still here",
   "page.newer": "This page is older than the app. Reload it to go on.",
   "page.reload": "Reload",
   "page.lost":
@@ -85,6 +87,7 @@ export const english = {
   "fault.not_allowed": "Choose one of the values offered.",
   "fault.invalid": "It holds signs or has a form that does not work here.",
   "fault.in_the_past": "This time is over. Choose a later one.",
+  "fault.shorter_than_elsewhere": "At home it cannot be shorter than elsewhere.",
   "fault.fixed": "It is set where the app is started and cannot be changed here.",
   "fault.secret_needed": "The address is a new one, so type the secret again.",
   "fault.no_login_service":

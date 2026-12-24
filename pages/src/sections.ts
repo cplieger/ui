@@ -11,7 +11,7 @@ import { at, foreign } from "./entry.js";
 import type { Page, View } from "./run.js";
 import type { Answer, Shape } from "./screens.js";
 import { settingFields, textOf, type Told } from "./setting-fields.js";
-import { rows, sheet } from "./sheet.js";
+import { permissionWords, rows, sheet, type Permission } from "./sheet.js";
 
 interface About {
   readonly name: string;
@@ -101,8 +101,9 @@ export const titleOf = (page: Page, name: string): string => {
 const SIGN_IN: readonly Told[] = [
   { path: "second_factor", kind: "switch" },
   { path: "networks", kind: "list" },
-  { path: "fresh_there", kind: "minutes", min: 10, max: 1440 },
-  { path: "fresh_elsewhere", kind: "minutes", min: 1, max: 60 },
+  { path: "idle_there", kind: "minutes", min: 10, max: 10_080 },
+  { path: "idle_elsewhere", kind: "minutes", min: 5, max: 1440 },
+  { path: "longest_days", kind: "days", min: 1, max: 90 },
   { path: "service", kind: "object" },
   { path: "service.on", kind: "switch" },
   { path: "service.name", kind: "text" },
@@ -111,6 +112,7 @@ const SIGN_IN: readonly Told[] = [
   { path: "service.secret", kind: "secret", for: ["issuer"] },
   { path: "service.only", kind: "switch" },
   { path: "service.new_people", kind: "switch" },
+  { path: "service.group", kind: "text" },
 ];
 /** How people sign in: the settings of cplieger/access. */
 export function signInSettingsView(page: Page, signal: AbortSignal): View {
@@ -118,10 +120,20 @@ export function signInSettingsView(page: Page, signal: AbortSignal): View {
   const title = say("set.sign_in");
   const s = sheet(page, title, () => form.draw());
   const read = async (): Promise<Made | Answer> => {
-    const a = await s.send("sign_in_settings.get");
+    const [a, all] = await Promise.all([
+      s.send("sign_in_settings.get"),
+      s.send("permissions.list"),
+    ]);
     if (!a.ok) {
       return a;
     }
+    const hold: Told = {
+      path: "service.new_people_hold",
+      kind: "choices",
+      options: (all.ok ? (all.value as { items: readonly Permission[] }).items : [])
+        .filter((p) => !p.grave && p.give_people)
+        .map((p) => ({ value: p.name, words: permissionWords(page.said, p) })),
+    };
     const { tag, here, public_networks, ...value } = a.value as Value & {
       tag: string;
       here?: string;
@@ -141,7 +153,9 @@ export function signInSettingsView(page: Page, signal: AbortSignal): View {
       more,
       fields: settingFields(page, {
         set: "sign_in",
-        told: page.admin() ? SIGN_IN : SIGN_IN.filter((f) => !f.path.startsWith("service")),
+        told: page.admin()
+          ? [...SIGN_IN, hold]
+          : SIGN_IN.filter((f) => !f.path.startsWith("service")),
         shape: page.app.api.SHAPES["SignInRules"],
         value,
         edit: page.may("sign_in_settings.save"),
