@@ -160,9 +160,12 @@ export function signInSettingsView(page: Page, signal: AbortSignal): View {
         value,
         edit: page.may("sign_in_settings.save"),
         signal,
-        ...(here === undefined
-          ? {}
-          : { notes: { networks: say("set.here", { network: foreign(here) }) } }),
+        notes: {
+          networks:
+            here === undefined
+              ? say("set.here_unseen")
+              : say("set.here", { network: foreign(here) }),
+        },
       }),
     };
   };

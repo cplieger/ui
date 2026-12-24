@@ -150,11 +150,44 @@ export interface ListOf<
   readonly press?: Press<C, W, Item<C[N]["out"]>>;
 }
 
+type BodyOf<C extends Record<Str<C>, AnyCall>, S extends Str<C>> = C[S]["in"] extends {
+  body: infer B;
+}
+  ? B
+  : never;
+export interface FieldOf<
+  C extends Record<Str<C>, AnyCall>,
+  W extends Sentences,
+  R extends Str<C>,
+  S extends Str<C>,
+> {
+  readonly name: Str<BodyOf<C, S>> & Str<C[R]["out"]>;
+  readonly word: Str<W>;
+  readonly help?: Str<W>;
+  readonly long?: true;
+}
+/** What the save takes and the form does not show. Each must be named, and
+ *  goes back as it was read; what was not read must be a field. */
+type Unshown<C extends Record<Str<C>, AnyCall>, R extends Str<C>, S extends Str<C>, F> = {
+  readonly [
+    K in Exclude<Str<BodyOf<C, S>>, F extends readonly { readonly name: infer N }[] ? N : never>
+  ]: K extends Str<C[R]["out"]> ? true : "it must be a field";
+};
+export type Keeps<
+  C extends Record<Str<C>, AnyCall>,
+  R extends Str<C>,
+  S extends Str<C>,
+  F,
+> = keyof Unshown<C, R, S, F> extends never
+  ? { readonly keeps?: never }
+  : { readonly keeps: Unshown<C, R, S, F> };
+
 export interface FormOf<
   C extends Record<Str<C>, AnyCall>,
   W extends Sentences,
   R extends Str<C>,
   S extends Str<C>,
+  F = readonly FieldOf<C, W, R, S>[],
 > {
   readonly path: string;
   readonly back: string;
@@ -163,12 +196,7 @@ export interface FormOf<
   readonly title: Str<C[R]["out"]>;
   readonly facts?: readonly FilledBy<W, C[R]["out"]>[];
   readonly state?: State<C[R]["out"]>;
-  readonly fields: readonly {
-    readonly name: C[S]["in"] extends { body: infer B } ? Str<B> & Str<C[R]["out"]> : never;
-    readonly word: Str<W>;
-    readonly help?: Str<W>;
-    readonly long?: true;
-  }[];
+  readonly fields: F;
   readonly press?: Press<C, W, C[R]["out"]>;
 }
 
@@ -237,7 +265,9 @@ export type Needed<K, Codes, Faults = object, C = object> = Readonly<
 /** Binds the makers of screens to an app's calls and words. */
 export function screensFor<C extends Record<Str<C>, AnyCall>, K, W extends Sentences>(): {
   list: <N extends ListCalls<C>>(s: ListOf<C, W, N, K>) => Screen;
-  form: <R extends Str<C>, S extends Str<C>>(s: FormOf<C, W, R, S>) => Screen;
+  form: <R extends Str<C>, S extends Str<C>, const F extends readonly FieldOf<C, W, R, S>[]>(
+    s: FormOf<C, W, R, S, F> & Keeps<C, R, S, F>,
+  ) => Screen;
 } {
   return {
     list: (s) => ({ view: "list", ...s }) as unknown as Screen,

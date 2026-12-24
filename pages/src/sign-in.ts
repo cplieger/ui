@@ -15,6 +15,7 @@ import { loginService } from "./address.js";
 import { button, h, sentence, uid, type Child } from "./draw.js";
 import { looksLikeOneTimeCode } from "./one-time.js";
 import type { Answer, Api, FieldFault } from "./screens.js";
+import { solvePuzzle } from "./puzzle.js";
 import {
   canPasskey,
   holdPage,
@@ -37,12 +38,15 @@ interface Ways {
   readonly service_only: boolean;
   /** The fewest characters of a password. */
   readonly password_min?: number;
+  /** A little work for a browser the app does not know. */
+  readonly puzzle?: string;
 }
 interface Step {
   readonly in: boolean;
   readonly needed: readonly string[];
   readonly enrolment?: Enrolment | null;
   readonly recovery_code?: string;
+  readonly puzzle?: string;
 }
 interface Sent {
   readonly name?: string;
@@ -202,6 +206,40 @@ export function signIn(
 
     // ---- sending ----
 
+    /** The work the app asks of a browser it does not know: begun while the
+     *  person types, and good for one sending. */
+    let work: Promise<string | undefined> | undefined;
+    const begin = (task: string | undefined): void => {
+      if (task !== undefined && task !== "") {
+        work = solvePuzzle(task, signal).catch(() => undefined);
+      }
+    };
+    /** Sends a step, and once more when only the work was missing. */
+    const post = async (all: Sent, until: AbortSignal): Promise<Answer> => {
+      for (let round = 1; ; round += 1) {
+        let puzzle: string | undefined;
+        if (all.password !== undefined && work !== undefined) {
+          const slow = setTimeout(() => {
+            trouble.replaceChildren(h("p", { class: "cp-meta" }, say("sign.puzzle")));
+            announce(say("sign.puzzle"));
+          }, 1000);
+          puzzle = await work;
+          work = undefined;
+          clearTimeout(slow);
+        }
+        const body = puzzle === undefined ? all : { ...all, puzzle };
+        const a = await call("session.start", { body }, until);
+        const step = a.ok ? (a.value as Step) : undefined;
+        begin(step?.puzzle);
+        if (step?.needed.join() !== "puzzle" || until.aborted) {
+          return a;
+        }
+        if (round === 3) {
+          return { ok: false, code: "puzzle_unsolved" };
+        }
+      }
+    };
+
     const send = async (more: Sent): Promise<void> => {
       if (busy) {
         return;
@@ -212,7 +250,7 @@ export function signIn(
       const all: Sent = { ...sent, ...more };
       const mine = new AbortController();
       running = mine;
-      const a = await call("session.start", { body: all }, AbortSignal.any([signal, mine.signal]));
+      const a = await post(all, AbortSignal.any([signal, mine.signal]));
       if (over() || mine.signal.aborted) {
         return;
       }
@@ -757,6 +795,7 @@ export function signIn(
       }
       if (a.ok) {
         ways = a.value as Ways;
+        begin(ways.puzzle);
       }
       start(asking.trouble);
       if (!a.ok) {

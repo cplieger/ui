@@ -93,6 +93,11 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
     for (const k of new Set(asked.keys())) {
       out[k] = filters.some((f) => f.by === k) ? asked.getAll(k) : asked.get(k);
     }
+    // What "Sort by" shows is what is asked, also before anybody chose.
+    const [first] = spec.sort === undefined ? [] : (page.app.api.WORDS[spec.sort.values] ?? []);
+    if (first !== undefined) {
+      out[sortBy] ??= first;
+    }
     return out;
   };
 

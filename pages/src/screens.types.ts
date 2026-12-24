@@ -16,6 +16,8 @@ interface Calls {
   };
   "titles.get": { in: { id: number }; out: Title };
   "titles.save": { in: { id: number; body: { name: string } }; out: Title };
+  "titles.save_more": { in: { id: number; body: { name: string; have?: number } }; out: Title };
+  "titles.save_new": { in: { id: number; body: { name: string; colour: string } }; out: Title };
   "titles.search": { in: { id: number }; out: Title };
 }
 interface Words_ {
@@ -53,6 +55,12 @@ const one = {
   title: "name",
 } as const;
 form({ ...one, fields: [{ name: "name", word: "a.title" }] });
+form({
+  ...one,
+  save: "titles.save_more",
+  fields: [{ name: "name", word: "a.title" }],
+  keeps: { have: true },
+});
 
 // @ts-expect-error a field the entry does not have
 list({ ...base, title: "nme" });
@@ -74,6 +82,15 @@ list({ ...base, press: { word: "a.press", call: "titles.search", with: { id: "na
 list({ ...base, press: { word: "a.press", call: "titles.search", with: {} } });
 // @ts-expect-error a field the save does not take
 form({ ...one, fields: [{ name: "have", word: "a.title" }] });
+// @ts-expect-error a form that hides that it does not show something the save takes
+form({ ...one, save: "titles.save_more", fields: [{ name: "name", word: "a.title" }] });
+form({
+  ...one,
+  save: "titles.save_new",
+  fields: [{ name: "name", word: "a.title" }],
+  // @ts-expect-error something to be saved that was never read
+  keeps: { colour: true },
+});
 // @ts-expect-error an address nobody checked
 link("javascript:alert(1)", {});
 // @ts-expect-error a known word of a field without a sentence

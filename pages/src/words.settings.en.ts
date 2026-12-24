@@ -74,6 +74,8 @@ export const settingsEnglish = {
     "As the login service names it. When this is empty, everybody it knows.",
   "set.sign_in.service.new_people_hold": "What a new person may do",
   "set.here": "You are in the network {network} now.",
+  "set.here_unseen":
+    "The app cannot see where you come from now, so for everybody who comes this way the time for elsewhere counts. Tell it the address of the proxy in front of it.",
   "set.public_networks":
     "Not a private network: {networks}. Everybody there counts as at home, and the range may later belong to somebody else.",
 
@@ -84,6 +86,8 @@ export const settingsEnglish = {
   "problem.minor": "Works less well",
   "problem.since": "since {time}",
   "problem.repair": "Go and repair",
+  "problem.callers_unseen":
+    "The app cannot see where people come from. The proxy in front of it must pass that on, and prove itself with a secret",
 
   "people.title": "People",
   "people.count": "{count, plural, one {# person has an account} other {# people have an account}}",

@@ -67,6 +67,8 @@ export const signInEnglish = {
   "sign.join_service": "Use my account at {service}",
 
   "sign.keep_title": "Keep this recovery code",
+  "sign.puzzle":
+    "One moment. Your browser does a little work, so that guessing passwords does not pay.",
   "sign.keep":
     "With your password, it lets you in when your phone is lost. It is shown only now, so write it down or save it in your password manager.",
   "sign.copy": "Copy",
@@ -120,6 +122,10 @@ export const signInEnglish = {
   "code.other_version": "This page is older than the app. Reload it to go on.",
   "code.stopping": "The app is just stopping. Try again in a moment.",
   "code.too_slow": "Sending took too long.",
+  "code.proxy_secret_wrong":
+    "The proxy in front of the app proves itself with another secret than the app knows. Both must have the same one.",
+  "code.puzzle_unsolved":
+    "This browser could not do the little work the app asks for. It works only at the encrypted address, https. Try again there.",
   "code.no_answer": "The app did not answer.",
   "code.wrong_answer":
     "The app cannot be reached, or answers in a way this page does not understand. Try again in a moment.",

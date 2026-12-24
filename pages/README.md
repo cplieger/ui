@@ -31,6 +31,16 @@ What every page does by itself:
 - A form sends what the person read, keeps both people's changes when two save, and asks before it loses unsaved ones.
 - Text from elsewhere stays text. An address that was not checked does not compile.
 
+A form shows some of what its save takes. The rest it names under `keeps`, `keeps: { tags: true }`: that goes back as it was read, and a form that forgets to name it does not compile.
+
+## The ready screens
+
+Behind `/settings`, in every app that has the calls: the app's own settings, what is wrong now, people, keys, how people sign in, copies, background jobs, changes to settings, and the security log; and `/account` for one's own sign-in. An app writes only words for them: `set.<section>`, `set.<section>.<field>` with `.help` where it helps, `set.<section>.<list>.add`, `job.<kind>`, `problem.<code>` and `may.<permission>`. `Needed<typeof WORDS, typeof CODES, typeof FIELD_CODES, Calls>` asks for those of the settings.
+
+`start({ alive: () => player.playing })` says that somebody is there although they press nothing; what they press and type counts by itself.
+
+`index.html` in this folder is the one file an app keeps itself. Its words stay where a page cannot start, and say which browsers can.
+
 ## Signing in
 
 The runner does it by itself, on the calls of [cplieger/access](https://github.com/cplieger/access): as a page before anything is shown, as a window over the page when the sign-in ended while something was typed or a press needs a fresh one. What was typed stays, hidden, for the same person alone; then the call is sent again.

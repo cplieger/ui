@@ -35,6 +35,8 @@ import { savingForm, type Saving } from "./saving.js";
 import type { Screen } from "./screens.js";
 import { faultWords } from "./speech.js";
 
+const linesOf = (v: unknown): string => (Array.isArray(v) ? v.map(String).join("\n") : "");
+
 interface Spec extends EntryLook {
   readonly back: string;
   readonly read: string;
@@ -47,6 +49,8 @@ interface Spec extends EntryLook {
     readonly help?: string;
     readonly long?: true;
   }[];
+  /** What the save takes beside them: it goes back as it was read. */
+  readonly keeps?: Readonly<Record<string, true>>;
 }
 
 export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
@@ -162,6 +166,12 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
         known(type).map((x) => ({ value: x, words: page.word(type, x) })),
       );
     }
+    if (s?.k === "array") {
+      // Several short texts: one on each line.
+      const lines = page.said.say("set.one_per_line");
+      const more = help === undefined ? lines : `${help} ${lines}`;
+      return textField(f.name, words, more, linesOf(v), "long");
+    }
     return textField(
       f.name,
       words,
@@ -174,6 +184,9 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
   const body = (from: HTMLFormElement): Record<string, unknown> => {
     const data = new FormData(from);
     const out: Record<string, unknown> = {};
+    for (const k of Object.keys(spec.keeps ?? {})) {
+      out[k] = row[k];
+    }
     for (const f of spec.fields) {
       const s = shapes[f.name];
       const typed = data.get(f.name);
@@ -184,7 +197,13 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
         out[f.name] =
           text.trim() === "" ? undefined : Number.isFinite(Number(text)) ? Number(text) : text;
       } else if (s?.k === "array") {
-        out[f.name] = data.getAll(f.name);
+        out[f.name] =
+          s.i?.r === undefined
+            ? text
+                .split("\n")
+                .map((x) => x.trim())
+                .filter((x) => x !== "")
+            : data.getAll(f.name);
       } else {
         out[f.name] = text === "" && s?.n === 1 ? null : text;
       }
@@ -200,7 +219,9 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
           typeof v === "boolean"
             ? v
             : Array.isArray(v)
-              ? v.map(String)
+              ? shapes[f.name]?.i?.r === undefined
+                ? linesOf(v)
+                : v.map(String)
               : v == null
                 ? ""
                 : typeof v === "string"
@@ -262,7 +283,14 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
     if (a.ok) {
       row = a.value as Row;
       tag = a.tag ?? tag;
-      guard?.saved(saved());
+      if (JSON.stringify(body(from)) === JSON.stringify(sent)) {
+        // Nothing was typed meanwhile: each field shows what the app made of
+        // it, such as a name without the blanks around it.
+        guard?.saved();
+        guard?.rebase(saved());
+      } else {
+        guard?.saved(saved());
+      }
       reportErrors(from, [], { summary, heading: () => "" });
       said.replaceChildren();
       head();
