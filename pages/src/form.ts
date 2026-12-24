@@ -19,7 +19,7 @@ import {
   failure,
   glyph,
   h,
-  link,
+  offer,
   severalField,
   textField,
   uid,
@@ -60,7 +60,13 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
   let tag: string | undefined;
   let guard: ReturnType<typeof guardChanges> | undefined;
   let form: HTMLFormElement | undefined;
+  let parts = new Map<string, Field>();
   let lost = false; // a press got no answer, and nothing was read since
+  let pressing = false;
+  let turn = 0; // which reading counts: only the newest
+  let reading = false;
+  let sending = false;
+  let owed = false; // something changed while it was saved, so read after it
 
   const back = place(page.app.screens[spec.back]?.path ?? "/");
   const heading = h("h1", { tabindex: "-1" }, page.say("list.loading"));
@@ -71,17 +77,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
   const root = h(
     "div",
     { class: "cp-stack cp-page-form" },
-    back !== undefined &&
-      h(
-        "div",
-        {},
-        link(
-          back,
-          { class: "cp-button", "data-variant": "quiet", "data-size": "sm" },
-          glyph("arrow-left"),
-          page.say("page.back"),
-        ),
-      ),
+    back !== undefined && h("div", {}, page.back(back, glyph("arrow-left"), page.say("page.back"))),
     h("div", { class: "cp-heading-row" }, h("div", {}, heading, facts), act),
     said,
     room,
@@ -102,13 +98,17 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
         i === 0 ? [page.say(w, values)] : [" · ", page.say(w, values)],
       ),
     );
-    const press = !lost && pressOf(page, spec, row, title, false);
+    const press = !lost && pressOf(page, spec, row, title, false, pressing);
     const state = lost ? unanswered(page) : stateOf(page, shapes, spec, row);
     const held = act.contains(document.activeElement);
     act.replaceChildren(...[state, press].filter((x) => typeof x === "object"));
     if (press !== false) {
       press.addEventListener("click", () => {
-        press.disabled = true;
+        if (pressing) {
+          return;
+        }
+        pressing = true; // one press, one call, however often this is drawn
+        press.setAttribute("aria-disabled", "true");
         void pressed(page, spec, row, spec.read, {
           now: (r) => {
             row = r;
@@ -120,6 +120,9 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
           },
           again: read,
           say: complain,
+        }).finally(() => {
+          pressing = false;
+          head();
         });
       });
     }
@@ -132,8 +135,11 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
     const s = shapes[f.name];
     const words = page.say(f.word);
     const help = f.help === undefined ? undefined : page.say(f.help);
-    const known = (type: string | undefined): readonly string[] =>
-      type === undefined ? [] : (page.app.api.WORDS[type] ?? []);
+    /** The known words of a field, and what it holds, should a newer app
+     *  have sent another one: saving must not lose it. */
+    const known = (type: string): readonly string[] => [
+      ...new Set([...(page.app.api.WORDS[type] ?? []), ...[v ?? []].flat().map(String)]),
+    ];
     if (s?.k === "boolean") {
       return yesField(f.name, words, help, v === true);
     }
@@ -232,9 +238,23 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
     }
   };
 
+  /** The saved values as the form takes them, each of them offered. */
+  const saved = (): Record<string, FreshValue> => {
+    for (const f of spec.fields) {
+      const s = shapes[f.name];
+      const type = s?.r ?? s?.i?.r;
+      const part = parts.get(f.name);
+      if (type !== undefined && part !== undefined) {
+        for (const v of [row[f.name]].flat()) {
+          offer(part, f.name, { value: String(v), words: page.word(type, foreign(String(v))) });
+        }
+      }
+    }
+    return freshOf(row);
+  };
   const drawForm = (): void => {
     const mayPress = page.may(spec.save);
-    const parts = new Map(spec.fields.map((f) => [f.name, control(f, row[f.name])]));
+    parts = new Map(spec.fields.map((f) => [f.name, control(f, row[f.name])]));
     const summary = h(
       "div",
       { class: "cp-notice", "data-tone": "danger", hidden: "", id: uid("errors") },
@@ -273,7 +293,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
       within: () => true, // the runner asks before it leaves
       words: {
         question: page.say("form.leave"),
-        detail: page.say("form.leave_more", { count: 1 }),
+        detail: page.say("form.leave_more", {}),
         discard: page.say("form.leave_yes"),
         keep: page.say("form.leave_no"),
         elsewhere: (v) =>
@@ -286,27 +306,29 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
         count.textContent = page.say("form.unsaved", { count: changes.length });
       },
     });
-    let sending = false;
     next.addEventListener("submit", (e) => {
       e.preventDefault();
       if (sending) {
         return;
       }
       sending = true;
+      owed ||= reading;
+      turn += 1; // what is being read now is older than this save
+      reading = false;
       save.setAttribute("aria-disabled", "true");
-      void send(next, summary, parts).finally(() => {
+      void send(next, summary).finally(() => {
         sending = false;
         save.removeAttribute("aria-disabled");
+        if (owed) {
+          owed = false;
+          void read();
+        }
       });
     });
     room.replaceChildren(next);
   };
 
-  const send = async (
-    from: HTMLFormElement,
-    summary: HTMLElement,
-    parts: ReadonlyMap<string, Field>,
-  ): Promise<void> => {
+  const send = async (from: HTMLFormElement, summary: HTMLElement): Promise<void> => {
     const sent = body(from);
     for (const old of from.querySelectorAll("[data-fault]")) {
       old.remove();
@@ -318,7 +340,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
     if (a.ok) {
       row = a.value as Row;
       tag = a.tag ?? tag;
-      guard?.saved(freshOf(row));
+      guard?.saved(saved());
       reportErrors(from, [], { summary, heading: () => "" });
       said.replaceChildren();
       head();
@@ -332,7 +354,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
       if (now.ok) {
         row = now.value as Row;
         tag = now.tag;
-        guard?.rebase(freshOf(row));
+        guard?.rebase(saved());
         head();
         if (guard?.count === 0) {
           said.replaceChildren();
@@ -351,7 +373,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
       }
       row = now.value as Row;
       tag = now.tag;
-      guard?.rebase(freshOf(row));
+      guard?.rebase(saved());
       head();
       said.replaceChildren(notice("warning", page.say("form.elsewhere")));
       announce(page.say("form.elsewhere"), "assertive");
@@ -387,10 +409,17 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
   };
 
   const read = async (): Promise<void> => {
-    const a = await page.send(spec.read, { id }, { signal });
-    if (signal.aborted) {
+    if (sending) {
+      owed = true;
       return;
     }
+    const mine = ++turn;
+    reading = true;
+    const a = await page.send(spec.read, { id }, { signal });
+    if (signal.aborted || mine !== turn) {
+      return;
+    }
+    reading = false;
     if (!a.ok) {
       if (form !== undefined) {
         complain(page.why(a));
@@ -425,13 +454,10 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
       return;
     } // only its state moved, not what a person saved
     tag = a.tag;
-    if (guard.count === 0) {
-      drawForm();
-    } else {
-      guard.rebase(freshOf(row));
-      if (JSON.stringify(freshOf(old)) !== JSON.stringify(freshOf(row))) {
-        said.replaceChildren(notice("warning", page.say("form.elsewhere")));
-      }
+    const mineToo = guard.count > 0;
+    guard.rebase(saved());
+    if (mineToo && JSON.stringify(freshOf(old)) !== JSON.stringify(freshOf(row))) {
+      said.replaceChildren(notice("warning", page.say("form.elsewhere")));
     }
   };
   page.hear(

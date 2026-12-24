@@ -242,6 +242,8 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
   /** Entries whose press got no answer: whether it arrived is known when
    *  they are read again. */
   const open = new Set<string>();
+  /** Entries whose press runs: a row drawn again meanwhile takes no second. */
+  const pressing = new Set<string>();
   const titleOf = (r: Row): string => foreign(String(r[spec.title]));
   const draw = (key: string): HTMLElement => {
     const r = rows.get(key) ?? {};
@@ -273,7 +275,7 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
         typeof time === "string" && when(time),
         open.has(key) ? unanswered(page) : stateOf(page, fields, spec, r),
       ),
-      !open.has(key) && pressOf(page, spec, r, title, true),
+      !open.has(key) && pressOf(page, spec, r, title, true, pressing.has(key)),
     );
   };
   const dress = (li: Element): void => {
@@ -298,16 +300,18 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
   };
 
   // ---- the states of the list ----
+  /** The sources that could not be read, as one text. */
+  const missing = (): string =>
+    new Intl.ListFormat(page.lang).format((last?.missing ?? []).map(foreign));
   const tell = (): void => {
     const total = last?.total;
     count.textContent = total == null ? "" : page.say("list.count", { total });
     said.replaceChildren();
     const time = last?.as_of;
-    if (last?.missing !== undefined && last.missing.length > 0 && time != null) {
-      const sources = new Intl.ListFormat(page.lang).format(last.missing.map(foreign));
-      said.append(
-        notice("warning", page.say("list.missing", { time: at(time, page.lang), sources })),
-      );
+    const sources = missing();
+    if (sources !== "") {
+      const since = time == null ? "" : `${page.say("list.as_of", { time: at(time, page.lang) })} `;
+      said.append(notice("warning", since + page.say("list.missing", { sources })));
     }
   };
   const instead = (box: HTMLElement | undefined): void => {
@@ -318,22 +322,20 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
   };
   const paint = (start: boolean): void => {
     list.removeAttribute("aria-busy");
+    list.inert = false;
     tell();
     drawFilters();
     if (order.length === 0) {
       keyed?.reset([], 0); // it must ask for no row that is gone
       const wide = asked.size === 0 || (asked.size === 1 && asked.has(sortBy));
+      const none = missing() !== "" ? "list.none_read" : wide ? "list.none" : "list.none_found";
       const all = button(page.say("list.filters_clear"));
       all.addEventListener("click", () => {
         clearAll();
         heading.focus();
       });
-      instead(
-        wide
-          ? empty("inbox", page.say("list.none"))
-          : empty("search", page.say("list.none_found"), all),
-      );
-      announce(page.say(wide ? "list.none" : "list.none_found"));
+      instead(wide ? empty("inbox", page.say(none)) : empty("search", page.say(none), all));
+      announce(page.say(none));
       return;
     }
     instead(undefined);
@@ -346,13 +348,23 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
       keyed.update(keys(), last?.total ?? order.length);
     }
   };
-  const failed = (words: string): void => {
+  const failed = (words: string, denied: boolean): void => {
     list.removeAttribute("aria-busy");
+    if (denied || list.inert) {
+      // The rows are not for this person any more, or answer another question.
+      list.inert = false;
+      rows = new Map();
+      order = [];
+      last = undefined;
+      keyed?.reset([], 0);
+      drawFilters();
+    }
     const again = button(page.say("page.again"), { icon: "refresh-cw" });
     again.addEventListener("click", () => void ask());
     if (order.length === 0) {
       count.textContent = "";
-      instead(failure(page.say("page.failed"), words, again));
+      said.replaceChildren();
+      instead(failure(page.say("page.failed"), words, !denied && again));
       announce(`${page.say("page.failed")} ${words}`);
       return;
     }
@@ -382,16 +394,19 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
     if (a.code === "invalid_next" && next !== undefined) {
       void ask();
     } else {
-      failed(page.why(a));
+      failed(page.why(a), a.code === "permission_needed");
     }
     return undefined;
   };
-  /** A new question: from the start, the old rows shown until it is answered. */
-  const ask = async (): Promise<void> => {
+  /** A new question: from the start. The old rows stay to be seen, not to be
+   *  used, until it is answered. `aloud` says the count, for a person whose
+   *  eyes are not on the list. */
+  const ask = async (aloud = false): Promise<void> => {
     reading.abort();
     reading = new AbortController();
     const stop = reading.signal;
     list.setAttribute("aria-busy", "true");
+    list.inert = order.length > 0;
     if (order.length === 0) {
       instead(undefined);
       if (keyed === undefined) {
@@ -410,6 +425,9 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
     last = got;
     readAt = Date.now();
     paint(true);
+    if (aloud && order.length > 0) {
+      announce(count.textContent);
+    }
   };
   let fetching = false;
   const more = async (): Promise<void> => {
@@ -421,8 +439,12 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
     const before = last;
     const got = await get(PAGE, before.next ?? undefined, reading.signal);
     fetching = false;
-    if (got === undefined || last !== before) {
-      return; // read again meanwhile, and that reading may end elsewhere
+    if (got === undefined) {
+      return;
+    }
+    if (last !== before) {
+      void more(); // read again meanwhile, and that reading may end elsewhere
+      return;
     }
     for (const r of got.items) {
       rows.set(String(r[spec.id]), r);
@@ -510,6 +532,7 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
       settle(fresh, got);
     }
   };
+  let typing: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<void> | undefined;
   let owed: Promise<void> | undefined;
   /** Reads everything again that is shown; done when that is on the page.
@@ -533,15 +556,15 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
   };
   signal.addEventListener("abort", () => {
     clearTimeout(waiting);
+    clearTimeout(typing);
   });
   page.hear(spec.call, () => void reread(), signal);
 
   // ---- what the person does ----
   const change = (): void => {
     page.address(asked);
-    void ask();
+    void ask(true);
   };
-  let typing: ReturnType<typeof setTimeout> | undefined;
   field.addEventListener("input", () => {
     clearTimeout(typing);
     typing = setTimeout(() => {
@@ -623,7 +646,8 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
     if (b === null || b.getAttribute("aria-disabled") === "true") {
       return;
     }
-    b.setAttribute("aria-disabled", "true"); // one press, one call
+    pressing.add(key); // one press, one call
+    b.setAttribute("aria-disabled", "true");
     refused.replaceChildren();
     pressedAt = e.timeStamp;
     void pressed(page, spec, r, spec.call, {
@@ -641,7 +665,8 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
         announce(words, "assertive");
       },
     }).finally(() => {
-      b.removeAttribute("aria-disabled");
+      pressing.delete(key);
+      redraw(key);
     });
   });
 

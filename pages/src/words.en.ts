@@ -36,10 +36,11 @@ export const english = {
   "list.filters_clear": "Clear filters",
   "list.filters_done": "Show {total, plural, one {# entry} other {# entries}}",
   "list.none": "Nothing here yet.",
+  "list.none_read": "What could be read has nothing for this.",
   "list.none_found": "Nothing matches.",
-  "list.as_of": "As of {time}",
+  "list.as_of": "As of {time}.",
   "list.missing":
-    "As of {time}. Not everything could be read: {sources} did not answer, so entries may be missing.",
+    "Not everything could be read: {sources} did not answer, so entries may be missing.",
   "list.old": "This could not be read again. You see it as of {time}.",
 
   "form.save": "Save changes",
@@ -49,7 +50,7 @@ export const english = {
   "form.saved": "Saved.",
   "form.not_saved": "Your changes are still here and not saved.",
   "form.leave": "Leave without saving?",
-  "form.leave_more": "{count, plural, one {# change is} other {# changes are}} not saved.",
+  "form.leave_more": "What you changed is not saved.",
   "form.leave_yes": "Leave",
   "form.leave_no": "Stay",
   "form.wrong": "{count, plural, one {One thing needs} other {# things need}} a correction",

@@ -81,6 +81,7 @@ export function pressOf(
   row: Row,
   title: string,
   small: boolean,
+  runs: boolean,
 ): HTMLButtonElement | false {
   const { press } = look;
   if (press === undefined || !page.may(press.call)) {
@@ -96,7 +97,7 @@ export function pressOf(
     small,
     icon: small ? undefined : press.icon,
     name: small ? `${words}: ${title}` : words,
-    attrs: { "data-press": "" },
+    attrs: { "data-press": "", "aria-disabled": runs ? "true" : undefined },
   });
 }
 

@@ -51,6 +51,13 @@
   row-gap: 0.375rem;
 }
 
+/* The rows of the question before, while the new one is under way. A quick
+ * answer comes before they fade. */
+.cp-page-list[inert] {
+  opacity: 0.55;
+  transition: opacity 0s 200ms;
+}
+
 @container (width < 34rem) {
   .cp-page-tools > .cp-search {
     flex: 1 1 100%;

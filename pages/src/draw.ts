@@ -225,6 +225,18 @@ export interface Tick extends Option {
   readonly on: boolean;
   readonly count?: string | undefined;
 }
+/** Adds a value a newer app sent to a choice or a group that does not offer
+ *  it, so that saving the form cannot lose it. */
+export function offer(field: Field, name: string, option: Option): void {
+  const { control } = field;
+  if (control instanceof HTMLSelectElement) {
+    if (![...control.options].some((o) => o.value === option.value)) {
+      control.append(h("option", { value: option.value }, option.words));
+    }
+  } else if (![...control.querySelectorAll("input")].some((i) => i.value === option.value)) {
+    control.querySelector("ul")?.append(...ticks(name, [{ ...option, on: false }]).children);
+  }
+}
 /** Several of a fixed set, as rows of one plain list. */
 export const ticks = (name: string, options: readonly Tick[]): HTMLUListElement =>
   h(

@@ -11,8 +11,8 @@ import { installPress } from "../../src/core/press/press.js";
 import { installRowActions } from "../../src/data/list-row/list-row.js";
 import { installTooltips } from "../../src/overlays/tooltip/tooltip.js";
 import { notice } from "../../src/feedback/notice/notice.js";
-import { place } from "./address.js";
-import { button, glyph, h, link, wholePage } from "./draw.js";
+import { place, type Place } from "./address.js";
+import { button, glyph, h, link, wholePage, type Child } from "./draw.js";
 import { formView } from "./form.js";
 import { listView } from "./list.js";
 import type { Answer, Api, Change, Screen, Shape } from "./screens.js";
@@ -58,6 +58,9 @@ export interface Page {
   same(a: string, b: string): boolean;
   /** Writes the view's filters and sorting into the address. */
   address(query: URLSearchParams): void;
+  /** A link back to a place: to where the person stood there, when they came
+   *  from it. */
+  back(to: Place, ...kids: readonly Child[]): HTMLAnchorElement;
   /** Fills in an entry's number: `/titles/:id`. */
   at(screen: string, id: string): ReturnType<typeof place>;
 }
@@ -154,6 +157,12 @@ export function start(app: App): void {
     const items = out?.f?.["items"];
     return items === undefined ? out : named(items.i);
   };
+  /** Goes to a step of the history; one that was called off is no fault. */
+  const travel = (key: string): void => {
+    const { committed, finished } = navigation.traverseTo(key);
+    committed?.catch(() => undefined);
+    finished?.catch(() => undefined);
+  };
   const page: Page = {
     app,
     lang,
@@ -200,7 +209,28 @@ export function start(app: App): void {
     },
     at: (screen, id) => {
       const path = app.screens[screen]?.path;
-      return path === undefined ? undefined : place(path.replace(":id", encodeURIComponent(id)));
+      const part = encodeURIComponent(id);
+      // A browser takes "." and ".." out of a path, and would lead elsewhere.
+      return path === undefined || /^\.{0,2}$/.test(part)
+        ? undefined
+        : place(path.replace(":id", part));
+    },
+    back: (to, ...kids) => {
+      const a = link(
+        to,
+        { class: "cp-button", "data-variant": "quiet", "data-size": "sm" },
+        ...kids,
+      );
+      a.addEventListener("click", (e) => {
+        const before = navigation.entries().slice(0, navigation.currentEntry?.index ?? 0);
+        const from = before.findLast((x) => x.url !== null && new URL(x.url).pathname === to);
+        if (from === undefined || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+          return;
+        }
+        e.preventDefault();
+        travel(from.key);
+      });
+      return a;
     },
   };
 
@@ -455,6 +485,7 @@ export function start(app: App): void {
   navigation.addEventListener("navigate", (e) => {
     const to = new URL(e.destination.url);
     if (
+      e.navigationType === "reload" || // the browser loads the page anew, a newer one perhaps
       !e.canIntercept ||
       e.hashChange ||
       e.downloadRequest !== null ||
@@ -475,7 +506,7 @@ export function start(app: App): void {
           return;
         }
         if (back !== undefined) {
-          navigation.traverseTo(back);
+          travel(back);
         } else {
           navigation.navigate(to.href);
         }
@@ -531,7 +562,8 @@ export function start(app: App): void {
     const had = [...rights].sort().join(" ");
     await who();
     if ([...rights].sort().join(" ") !== had && view?.unsaved?.() !== true) {
-      open(new URL(location.href), view?.keep?.(), true);
+      kept.clear(); // it may hold what this person must not see any more
+      open(new URL(location.href), undefined, true);
     } else {
       for (const one of [...heard]) {
         one.read();
