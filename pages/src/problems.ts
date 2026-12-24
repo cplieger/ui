@@ -97,6 +97,9 @@ export function problemsView(page: Page, signal: AbortSignal): View {
 export async function markProblems(page: Page, room: HTMLElement): Promise<void> {
   const to = place(PROBLEMS);
   const a = page.may("problems.list") ? await page.look("problems.list") : undefined;
+  if (a?.ok === false) {
+    return; // nobody knows whether it is over, so the sign stays
+  }
   const items = a?.ok === true ? (a.value as Problems).items : [];
   room.hidden = to === undefined || items.length === 0;
   if (to === undefined || items.length === 0) {

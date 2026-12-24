@@ -187,10 +187,21 @@ export function holdPage(signal: AbortSignal): () => void {
   const stay = (e: BeforeUnloadEvent): void => {
     e.preventDefault();
   };
-  addEventListener("beforeunload", stay, { signal });
-  return () => {
+  const go = (): void => {
     removeEventListener("beforeunload", stay);
+    holding.delete(go);
   };
+  holding.add(go);
+  signal.addEventListener("abort", go, { once: true });
+  addEventListener("beforeunload", stay);
+  return go;
+}
+const holding = new Set<() => void>();
+/** Lets the page go without a question: it belongs to somebody else now. */
+export function letGo(): void {
+  for (const go of holding) {
+    go();
+  }
 }
 
 /** Whether this browser can take passkeys as the app sends them. */

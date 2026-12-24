@@ -18,6 +18,9 @@ export const english = {
   "page.dark": "Dark theme",
   "page.account": "{initials}, account of {name}", // the initials are what one sees and can say
   "page.version": "Version {version}",
+  "page.rights":
+    "What you may do here has changed. Reload the page to go on; what you typed is then lost.",
+  "page.busy": "This is under way. The window closes when the app has answered.",
   "page.newer": "This page is older than the app. Reload it to go on.",
   "page.reload": "Reload",
   "page.lost":
@@ -58,6 +61,10 @@ export const english = {
   "form.unsaved_label": "Unsaved changes",
   "form.saved": "Saved.",
   "form.not_saved": "Your changes are still here and not saved.",
+  "form.changed":
+    "Somebody else saved this while you changed it. Your changes can go on top of theirs; where both changed the same thing, yours counts.",
+  "form.both": "Save my changes too",
+  "form.theirs": "Drop mine, show theirs",
   "form.leave": "Leave without saving?",
   "form.leave_more": "What you changed is not saved.",
   "form.leave_yes": "Leave",

@@ -68,6 +68,9 @@ export async function every(
     }
   }
 }
+/** What tells a control of the page from the others. */
+const nameOf = (x: Element): string =>
+  x.getAttribute("aria-label") ?? x.getAttribute("name") ?? x.textContent;
 interface Question {
   readonly title: string;
   readonly lead: string;
@@ -173,13 +176,14 @@ export function sheet(page: Page, title: string, read: () => Promise<void>, back
         announce(`${say("page.failed")} ${page.why(wrong)}`);
         return;
       }
-      const at = document.activeElement?.getAttribute("aria-label");
+      const { activeElement: held } = document;
       room.replaceChildren(...draw().filter((x) => x !== false));
-      // The button that was pressed is drawn anew: it keeps the focus.
-      if (at != null && document.activeElement === document.body) {
-        [...room.querySelectorAll<HTMLElement>("[aria-label]")]
-          .find((x) => x.getAttribute("aria-label") === at)
-          ?.focus({ preventScroll: true });
+      // What held the focus is drawn anew: it keeps it, or the heading does.
+      if (held !== null && !held.isConnected) {
+        const again = [...room.querySelectorAll<HTMLElement>("a, button, summary, input")].find(
+          (x) => nameOf(x) === nameOf(held),
+        );
+        (again ?? heading).focus({ preventScroll: true });
       }
     },
   };

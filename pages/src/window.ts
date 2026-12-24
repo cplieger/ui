@@ -69,6 +69,7 @@ export function inWindow(said: Speech, task: Task): Promise<boolean> {
       go.setAttribute("aria-disabled", "true");
       void (task.send?.() ?? Promise.resolve(undefined)).then((wrong) => {
         busy = false;
+        trouble.replaceChildren();
         go.removeAttribute("aria-disabled");
         if (wrong === undefined) {
           end(true);
@@ -78,26 +79,30 @@ export function inWindow(said: Speech, task: Task): Promise<boolean> {
         }
       });
     });
-    for (const b of [cancel, shut]) {
-      b.addEventListener("click", () => {
-        end(false);
-      });
-    }
-    box.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      if (task.stays !== true) {
+    /** The person closes it. What is under way goes on whatever they press,
+     *  so the window stays until it is known what became of it. */
+    const leave = (): void => {
+      if (busy) {
+        trouble.replaceChildren(notice("neutral", said.say("page.busy")));
+        announce(said.say("page.busy"), "assertive");
+      } else if (task.stays !== true) {
         end(false);
       }
+    };
+    cancel.addEventListener("click", leave);
+    shut.addEventListener("click", leave);
+    box.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      leave();
     });
     // A browser that does not know closedby closes at the second Escape,
     // whatever the page says to it.
     box.addEventListener("close", () => {
       if (box.isConnected && !life.signal.aborted) {
-        if (task.stays === true) {
+        if (task.stays === true || busy) {
           box.showModal();
-        } else {
-          end(false);
         }
+        leave();
       }
     });
     document.body.append(box);

@@ -269,7 +269,7 @@ export function copiesView(page: Page, signal: AbortSignal): View {
   /** The app ends and comes back with the copy: said until it is there. */
   let placed: string | undefined;
   const restore = async (c: Copy): Promise<void> => {
-    const time = at(c.made, page.lang);
+    const time = at(c.made, page.lang, true); // two may be of one minute
     const did = await inWindow(said, {
       title: say("copy.restore_ask", { time }),
       body: () => [
@@ -294,8 +294,12 @@ export function copiesView(page: Page, signal: AbortSignal): View {
   };
   const read = async (): Promise<void> => {
     const a = await s.send("copies.list");
-    if (signal.aborted || (!a.ok && placed !== undefined && Date.parse(placed) > Date.now())) {
-      return; // it is just restarting
+    if (signal.aborted) {
+      return;
+    }
+    if (!a.ok && placed !== undefined && Date.parse(placed) > Date.now()) {
+      setTimeout(() => void read(), 2000); // it is just restarting
+      return;
     }
     placed = undefined;
     s.show([a], () => {
@@ -329,7 +333,7 @@ export function copiesView(page: Page, signal: AbortSignal): View {
         told.length > 0 && h("div", { class: "cp-stack", "data-gap": "tight" }, ...told),
         items.length > 0 &&
           rows(items, (c) => {
-            const time = at(c.made, page.lang);
+            const time = at(c.made, page.lang, true); // two may be of one minute
             return {
               title: time,
               facts: [

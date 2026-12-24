@@ -67,6 +67,11 @@ export function savingForm(
     },
   });
   let sending = false;
+  form.addEventListener("reset", (e) => {
+    if (sending) {
+      e.preventDefault(); // what is under way cannot be taken back
+    }
+  });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     if (sending) {

@@ -151,12 +151,12 @@ export async function pressed(
 }
 
 /** A clock time today, else a date. */
-export const at = (iso: string, lang: string): string => {
+export const at = (iso: string, lang: string, exact = false): string => {
   const d = new Date(iso);
   const today = d.toDateString() === new Date().toDateString();
-  return new Intl.DateTimeFormat(
-    lang,
-    today ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" },
-  ).format(d);
+  return new Intl.DateTimeFormat(lang, {
+    ...(today ? {} : { dateStyle: "medium" }),
+    timeStyle: exact ? "medium" : "short",
+  }).format(d);
 };
 export const when = (iso: string): HTMLTimeElement => h("time", { datetime: iso });

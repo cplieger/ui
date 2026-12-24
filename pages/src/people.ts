@@ -5,12 +5,12 @@
  */
 
 import { announce } from "../../src/feedback/announce/announce.js";
-import { reportErrors } from "../../src/forms/form/form.js";
 import { place } from "./address.js";
 import { h, link, mark, uid, type Child } from "./draw.js";
+import { editor, type Fields, type Made } from "./editor.js";
 import { at, foreign } from "./entry.js";
 import type { Page, View } from "./run.js";
-import { savingForm, type Saving } from "./saving.js";
+import type { Answer } from "./screens.js";
 import { secrets } from "./secrets.js";
 import {
   atField,
@@ -204,35 +204,32 @@ const giveCode = (
 export function personView(page: Page, id: string, signal: AbortSignal): View {
   const { said } = page;
   const { say } = said;
-  let saving: Saving | undefined;
-  let tag: string | undefined;
-  let life: AbortController | undefined;
-  const mayEdit = page.may("people.save");
-  const read = async (): Promise<void> => {
-    const all = await Promise.all([s.send("people.get", { id }), s.send("permissions.list")]);
-    if (signal.aborted || (saving !== undefined && saving.guard.count > 0)) {
-      return; // what is typed is not taken away; the save says when it is old
+  const read = async (): Promise<Made | Answer> => {
+    const [got, list] = await Promise.all([
+      s.send("people.get", { id }),
+      s.send("permissions.list"),
+    ]);
+    const bad = [got, list].find((a) => !a.ok);
+    if (bad !== undefined || !got.ok || !list.ok) {
+      return bad ?? got;
     }
-    s.show(all, () => {
-      const [got, list] = all;
-      const p = (got.ok ? got.value : undefined) as Person;
-      tag = got.ok ? got.tag : undefined;
-      const name = foreign(p.name);
-      s.heading.replaceChildren(h("bdi", {}, foreign(p.shown)));
-      document.title = `${foreign(p.shown)} · ${page.app.name}`;
-      s.meta.replaceChildren(
-        `${say("people.signs_in_as", { name })} · ${say("own.made", { time: at(p.made, page.lang) })}`,
-      );
-      s.tools.replaceChildren(...[stateOf(page, p)].filter((x) => typeof x === "object"));
-      const permissions = (list.ok ? list.value : { items: [] }) as {
-        items: readonly Permission[];
-      };
-      return [form(p, permissions.items), help(p, name)];
-    });
+    const p = got.value as Person;
+    const name = foreign(p.name);
+    s.heading.replaceChildren(h("bdi", {}, foreign(p.shown)));
+    document.title = `${foreign(p.shown)} · ${page.app.name}`;
+    s.meta.replaceChildren(
+      `${say("people.signs_in_as", { name })} · ${say("own.made", { time: at(p.made, page.lang) })}`,
+    );
+    s.tools.replaceChildren(...[stateOf(page, p)].filter((x) => typeof x === "object"));
+    const permissions = (list.value as { items: readonly Permission[] }).items;
+    return {
+      tag: got.tag,
+      value: { shown: p.shown, admin: p.admin, holds: p.holds, off: p.off },
+      fields: form(p, permissions),
+      after: help(p, name),
+    };
   };
-  const form = (p: Person, all: readonly Permission[]): HTMLElement => {
-    life?.abort();
-    life = new AbortController();
+  const form = (p: Person, all: readonly Permission[]): Fields => {
     const shown = uid("shown");
     const input = h("input", {
       class: "cp-input",
@@ -247,7 +244,8 @@ export function personView(page: Page, id: string, signal: AbortSignal): View {
     // What this person holds stays to be seen, also where one may not give it.
     const may = all.filter((x) => x.give_people || chosen.has(x.name));
     const ticks = permissionTicks(said, may, chosen);
-    for (const box of ticks.querySelectorAll<HTMLInputElement>("input")) {
+    const boxes = (): HTMLInputElement[] => [...ticks.querySelectorAll("input")];
+    for (const box of boxes()) {
       box.disabled = all.some((x) => x.name === box.value && !x.give_people);
     }
     const off = h("input", {
@@ -257,74 +255,52 @@ export function personView(page: Page, id: string, signal: AbortSignal): View {
       name: "off",
     });
     off.defaultChecked = p.off;
-    saving = savingForm(
-      said,
-      AbortSignal.any([signal, life.signal]),
-      [
+    const admin = page.admin() ? adminBox(page, p.admin) : undefined;
+    const roots: HTMLElement[] = [
+      h(
+        "div",
+        { class: "cp-panel" },
         h(
           "div",
-          { class: "cp-panel" },
-          h(
-            "div",
-            { class: "cp-setting" },
-            h("div", {}, h("label", { class: "cp-label", for: shown }, say("people.shown"))),
-            input,
-          ),
-          page.admin() && adminBox(page, p.admin),
-          h(
-            "div",
-            { class: "cp-setting" },
-            h(
-              "div",
-              {},
-              h("label", { class: "cp-label", for: off.id }, say("people.switch_off")),
-              h("span", { class: "cp-help" }, say("people.switch_off_help")),
-            ),
-            off,
-          ),
+          { class: "cp-setting" },
+          h("div", {}, h("label", { class: "cp-label", for: shown }, say("people.shown"))),
+          input,
         ),
-        !p.admin &&
-          section(say("people.rights"), undefined, h("div", { class: "cp-panel" }, ticks)),
-      ],
-      async (from, summary) => {
-        const kept = p.admin
-          ? [...p.holds]
-          : [...ticks.querySelectorAll<HTMLInputElement>("input")]
-              .filter((b) => b.checked)
-              .map((b) => b.value);
-        const box = from.querySelector<HTMLInputElement>('input[name="admin"]');
-        const a = await page.send(
-          "people.save",
-          {
-            id,
-            body: {
-              shown: input.value.trim(),
-              admin: box?.checked ?? p.admin,
-              holds: kept,
-              off: off.checked,
-            },
-          },
-          tag === undefined ? {} : { tag },
-        );
-        if (a.ok) {
-          saving = undefined;
-          announce(say("form.saved"));
-          await read();
-          return;
-        }
-        const here = fault(said, a, "shown");
-        reportErrors(from, here === undefined ? [] : [{ field: input, message: here }], {
-          summary,
-          heading: (count) => say("form.wrong", { count }),
-        });
-        if (here === undefined) {
-          s.complain(a.code === "changed" ? say("people.changed") : page.why(a));
-        }
-      },
-      mayEdit,
-    );
-    saving.form.className = "cp-page-sections";
-    return saving.form;
+        admin,
+        h(
+          "div",
+          { class: "cp-setting" },
+          h(
+            "div",
+            {},
+            h("label", { class: "cp-label", for: off.id }, say("people.switch_off")),
+            h("span", { class: "cp-help" }, say("people.switch_off_help")),
+          ),
+          off,
+        ),
+      ),
+    ];
+    if (!p.admin) {
+      roots.push(section(say("people.rights"), undefined, h("div", { class: "cp-panel" }, ticks)));
+    }
+    return {
+      roots,
+      read: () => ({
+        shown: input.value.trim(),
+        admin: admin?.querySelector("input")?.checked ?? p.admin,
+        holds: p.admin
+          ? p.holds
+          : [
+              // In the order they came, so that an untouched list stays the same.
+              ...p.holds.filter((x) => !boxes().some((b) => b.value === x && !b.checked)),
+              ...boxes()
+                .filter((b) => b.checked && !chosen.has(b.value))
+                .map((b) => b.value),
+            ],
+        off: off.checked,
+      }),
+      at: (path) => (path === "shown" ? input : path.startsWith("holds") ? ticks : undefined),
+    };
   };
   const help = (p: Person, name: string): HTMLElement | false => {
     const parts: Child[] = [
@@ -375,7 +351,7 @@ export function personView(page: Page, id: string, signal: AbortSignal): View {
               },
             });
             if (gone) {
-              saving = undefined;
+              edit.drop();
               announce(say("people.removed"));
               page.go(HERE);
             }
@@ -422,21 +398,17 @@ export function personView(page: Page, id: string, signal: AbortSignal): View {
       await giveCode(page, s.once, name, made);
     }
   };
-  const s = sheet(page, say("list.loading"), read, HERE);
+  const s = sheet(page, say("list.loading"), () => edit.draw(), HERE);
+  const edit = editor(page, { s, signal, save: "people.save", input: { id }, read });
   page.hear(
     "people.get",
     (changed) => {
       if (changed === undefined || changed === id) {
-        void read();
+        void edit.draw();
       }
     },
     signal,
   );
-  void read();
-  return {
-    root: s.root,
-    title: say("people.title"),
-    unsaved: () => (saving?.guard.count ?? 0) > 0,
-    leave: () => saving?.guard.leave() ?? Promise.resolve(true),
-  };
+  void edit.draw();
+  return edit.view(say("people.title"));
 }

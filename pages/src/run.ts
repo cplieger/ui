@@ -19,6 +19,7 @@ import { formView } from "./form.js";
 import { listView } from "./list.js";
 import type { Answer, Api, Change, Screen, Shape } from "./screens.js";
 import { markProblems } from "./problems.js";
+import { letGo } from "./secrets.js";
 import { fromService, gate, signIn, troubleOf } from "./sign-in.js";
 import { partsOf, settingsView } from "./settings.js";
 import { langOf, speech, type Speech } from "./speech.js";
@@ -101,7 +102,17 @@ export type Draw<S> = (
 /** The address of the page of one's own account, in every app. */
 const ACCOUNT = "/account";
 
+/** What no page can do without. Asked for by what a browser can, not by its
+ *  name: an older one that has it all is not turned away. */
+const works = (): boolean =>
+  ["navigation", "URLPattern", "CSSScopeRule"].every((x) => x in globalThis) &&
+  CSS.supports("color", "contrast-color(red)") &&
+  CSS.supports("color", "light-dark(red, red)");
+
 export function start(app: App): void {
+  if (!works()) {
+    return; // the words in the html file stay, and say what is needed
+  }
   const { api } = app;
   const lang = langOf();
   const html = document.documentElement;
@@ -352,6 +363,8 @@ export function start(app: App): void {
   const anew = (): void => {
     frame.hidden = true;
     ending.abort(); // with it goes the question about unsaved changes
+    letGo();
+    document.body.replaceChildren(); // a window with a code or a key, too
     whole = true;
     location.replace(home ?? "/"); // the address may hold the first one's search
   };
@@ -840,9 +853,13 @@ export function start(app: App): void {
     const had = [...rights].sort().join(" ");
     if (mustSignIn(await who())) {
       void signedOut();
-    } else if ([...rights].sort().join(" ") !== had && view?.unsaved?.() !== true) {
+    } else if ([...rights].sort().join(" ") !== had) {
       kept.clear(); // it may hold what this person must not see any more
-      open(new URL(location.href), undefined, true);
+      if (view?.unsaved?.() === true) {
+        urge("rights", notice("warning", words("page.rights"), { banner: true, action: reload() }));
+      } else {
+        open(new URL(location.href), undefined, true);
+      }
     } else {
       for (const one of [...heard]) {
         one.read();

@@ -19,6 +19,7 @@ import {
   yesField,
   type Child,
 } from "./draw.js";
+import type { Fields } from "./editor.js";
 import { foreign } from "./entry.js";
 import type { Page } from "./run.js";
 import type { Shape } from "./screens.js";
@@ -34,6 +35,8 @@ export interface Told {
   readonly min?: number | null;
   readonly max?: number | null;
   readonly restart?: boolean;
+  /** A secret's: the fields beside it that say where it is sent. */
+  readonly for?: readonly string[];
 }
 interface Node extends Told {
   readonly name: string;
@@ -46,14 +49,8 @@ interface Slot {
   readonly read: () => unknown;
   /** The control a fault below this field belongs to. */
   readonly at: (path: readonly string[]) => HTMLElement;
-  /** A list or a group: it stands in a section of its own. */
-  readonly wide?: true;
-}
-export interface SettingFields {
-  readonly roots: readonly HTMLElement[];
-  readonly read: () => Record<string, unknown>;
-  /** The control of a fault's path, such as `sites[1].url`. */
-  readonly at: (path: string) => HTMLElement | undefined;
+  /** Hears that the secret would now go to another address. */
+  readonly moves?: (on: boolean) => void;
 }
 type Row = Readonly<Record<string, unknown>>;
 const isRow = (v: unknown): v is Row => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -77,21 +74,39 @@ function tree(fields: readonly Told[]): Node[] {
 }
 const SIGNS = new Set(["minutes", "seconds", "hours", "days"]);
 
-/** `set` is the section's name in the words: `set.search.every`. */
-export function settingFields(
-  page: Page,
-  set: string,
-  told: readonly Told[],
-  shape: Shape | undefined,
-  value: Row,
-  fixed: readonly string[],
-  signal: AbortSignal,
+export interface Section {
+  /** Its name in the words: `set.search.every`. */
+  readonly set: string;
+  readonly told: readonly Told[];
+  readonly shape: Shape | undefined;
+  readonly value: Row;
+  /** The paths of what is fixed where the app is started. */
+  readonly fixed?: readonly string[];
+  /** Whether the person may change it at all. */
+  readonly edit: boolean;
   /** Said beside a field's own help, by its path. */
-  notes: Readonly<Record<string, string>> = {},
-): SettingFields {
+  readonly notes?: Readonly<Record<string, string>>;
+  readonly signal: AbortSignal;
+}
+export function settingFields(page: Page, spec: Section): Fields {
+  const { set, told, shape, value, fixed = [], edit, notes = {}, signal } = spec;
   const { said } = page;
   const { say } = said;
   const { SHAPES, WORDS } = page.app.api;
+  /** What is written beside the fields follows them, also when a reset puts
+   *  them back without a word. */
+  const follow = new Set<() => void>();
+  document.addEventListener(
+    "reset",
+    () => {
+      setTimeout(() => {
+        for (const f of follow) {
+          f();
+        }
+      });
+    },
+    { capture: true, signal },
+  );
   const word = (path: string): string | undefined => {
     const own = said.word("set", `${set}.${path}`);
     return own === `${set}.${path}` ? undefined : own;
@@ -163,9 +178,7 @@ export function settingFields(
     const help = [say(stored ? "set.secret_saved" : "set.secret_none"), helpOf(n, false)]
       .filter((x) => x !== undefined)
       .join(" ");
-    forget.addEventListener("change", () => {
-      input.disabled = forget.checked;
-    });
+    const moved = h("span", { class: "cp-help", "aria-live": "polite" });
     return {
       root: h(
         "div",
@@ -175,18 +188,25 @@ export function settingFields(
           {},
           h("label", { class: "cp-label", for: id }, named(n)),
           h("span", { class: "cp-help", id: `${id}-help` }, help),
+          moved,
           stored && h("label", { class: "cp-page-forget" }, forget, say("set.secret_forget")),
         ),
         h("div", { class: "cp-input-wrap" }, input, show),
       ),
       read: () =>
-        forget.checked
-          ? { clear: true }
-          : input.value === ""
-            ? isRow(v)
+        input.value !== ""
+          ? { value: input.value }
+          : forget.checked
+            ? { clear: true }
+            : isRow(v)
               ? v
-              : undefined
-            : { value: input.value },
+              : undefined,
+      moves: (on) => {
+        const words = on && stored ? say("set.secret_moves") : "";
+        if (moved.textContent !== words) {
+          moved.textContent = words;
+        }
+      },
       at: () => input,
     };
   };
@@ -201,6 +221,7 @@ export function settingFields(
       readonly was: Row;
     }
     let entries: Entry[] = [];
+    const locked = !edit || isFixed(n.path);
     const full = (): boolean => n.max != null && entries.length >= n.max;
     const titleOf = (e: Entry): string => {
       const first = n.kids.find(
@@ -226,7 +247,7 @@ export function settingFields(
         "details",
         {},
         h("summary", {}, title),
-        h("div", { class: "cp-page-entry" }, ...slots.roots, h("div", {}, remove)),
+        h("div", { class: "cp-page-entry" }, ...slots.roots, !locked && h("div", {}, remove)),
       );
       root.open = isOpen;
       const e: Entry = { root, slots, was };
@@ -236,6 +257,7 @@ export function settingFields(
         remove.setAttribute("aria-label", `${say("own.remove")}: ${words}`);
       };
       name();
+      follow.add(name);
       root.addEventListener("input", name);
       remove.addEventListener("click", () => {
         const i = entries.indexOf(e);
@@ -283,10 +305,8 @@ export function settingFields(
       },
       signal,
     );
-    const locked = isFixed(n.path);
     return {
       root: section(named(n), helpOf(n, false), none, box, !locked && h("div", {}, add)),
-      wide: true,
       read,
       at: ([i, ...rest]) => {
         const e = i === undefined ? undefined : entries[Number(i)];
@@ -364,7 +384,6 @@ export function settingFields(
       const inner = group(n.kids, s, isRow(v) ? v : {});
       return {
         root: section(words, helpOf(n, false), h("div", { class: "cp-panel" }, ...inner.roots)),
-        wide: true,
         read: () => ({ ...(isRow(v) ? v : {}), ...inner.read() }),
         at: (path) => inner.at(path) ?? inner.roots[0] ?? document.body,
       };
@@ -418,9 +437,22 @@ export function settingFields(
         }
       }
     }
+    // A stored secret goes with its address: said while the address changes.
+    const read = (): Record<string, unknown> =>
+      Object.fromEntries(all.map((x) => [x.n.name, x.slot.read()]));
+    for (const { n, slot: secret } of all.filter((x) => x.slot.moves !== undefined)) {
+      const look = (): void => {
+        const now = read();
+        secret.moves?.((n.for ?? []).some((f) => textOf(now[f]) !== textOf(v[f])));
+      };
+      follow.add(look);
+      for (const f of all.filter((x) => n.for?.includes(x.n.name))) {
+        f.slot.root.addEventListener("input", look);
+      }
+    }
     return {
       roots: all.map((x) => x.slot.root),
-      read: () => Object.fromEntries(all.map((x) => [x.n.name, x.slot.read()])),
+      read,
       at: ([name, ...rest]) => all.find((x) => x.n.name === name)?.slot.at(rest),
     };
   };

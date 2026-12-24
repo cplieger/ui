@@ -4,17 +4,14 @@
  * @module
  */
 
-import { announce } from "../../src/feedback/announce/announce.js";
 import { notice } from "../../src/feedback/notice/notice.js";
-import { reportErrors, type ReportedError } from "../../src/forms/form/form.js";
-import { button, glyph, h, type Child } from "./draw.js";
+import { type Child } from "./draw.js";
+import { editor, type Made, type Value } from "./editor.js";
 import { at, foreign } from "./entry.js";
 import type { Page, View } from "./run.js";
-import { savingForm, type Saving } from "./saving.js";
-import type { Answer, FieldFault, Shape } from "./screens.js";
-import { settingFields, textOf, type SettingFields, type Told } from "./setting-fields.js";
-import { rows, sheet, type Sheet } from "./sheet.js";
-import { faultWords } from "./speech.js";
+import type { Answer, Shape } from "./screens.js";
+import { settingFields, textOf, type Told } from "./setting-fields.js";
+import { rows, sheet } from "./sheet.js";
 
 interface About {
   readonly name: string;
@@ -26,181 +23,11 @@ interface Now {
   readonly by: string;
   readonly fixed: readonly string[];
 }
-type Value = Readonly<Record<string, unknown>>;
-
 /** The names of the app's own sections, by the calls it has. */
 export const sectionsOf = (page: Page): readonly string[] =>
   Object.keys(page.app.api.CALLS)
     .filter((c) => c.startsWith("settings.get_") && page.may(c))
     .map((c) => c.slice("settings.get_".length));
-
-/** What a form of settings is made from, once it was read. */
-interface Made {
-  readonly fields: SettingFields;
-  /** The tag its save sends. */
-  readonly tag: string | undefined;
-  readonly value: Value;
-  /** Said under the fields, such as a network one is in. */
-  readonly more?: readonly Child[];
-}
-interface Settings {
-  readonly s: Sheet;
-  readonly signal: AbortSignal;
-  readonly save: string;
-  readonly test: string | undefined;
-  readonly restarts: readonly string[];
-  readonly read: () => Promise<Made | Answer>;
-}
-/** The form, its save, its test and what a refusal of either means. */
-function settingsForm(
-  page: Page,
-  spec: Settings,
-): { draw: () => Promise<void>; saving: () => Saving | undefined } {
-  const { said } = page;
-  const { say } = said;
-  const { s, signal } = spec;
-  let saving: Saving | undefined;
-  let life: AbortController | undefined;
-  const wrong = (a: Answer, made: Made, form: HTMLFormElement, summary: HTMLElement): void => {
-    const faults: readonly FieldFault[] = a.ok ? [] : (a.refusal?.fields ?? []);
-    if (faults.length === 0) {
-      s.complain(page.why(a));
-      return;
-    }
-    for (const old of form.querySelectorAll("[data-fault]")) {
-      old.remove();
-    }
-    const errors = faults.map((f): ReportedError => {
-      const field = made.fields.at(f.path.replace(/^body\.?/, ""));
-      const message = faultWords(
-        said,
-        f,
-        field instanceof HTMLInputElement && field.inputMode === "numeric" ? "number" : "text",
-      );
-      if (
-        field instanceof HTMLInputElement ||
-        field instanceof HTMLSelectElement ||
-        field instanceof HTMLTextAreaElement
-      ) {
-        return { field, message };
-      }
-      if (field === undefined) {
-        return { message };
-      }
-      field.after(
-        h("p", { class: "cp-field-error", "data-fault": "" }, glyph("circle-x"), message),
-      );
-      return { section: field, message };
-    });
-    reportErrors(form, errors, { summary, heading: (count) => say("form.wrong", { count }) });
-  };
-  const draw = async (): Promise<void> => {
-    if ((saving?.guard.count ?? 0) > 0) {
-      return; // what is typed is not taken away; the save says when it is old
-    }
-    const made = await spec.read();
-    if (signal.aborted) {
-      return;
-    }
-    if ("ok" in made) {
-      s.show([made], () => []);
-      return;
-    }
-    life?.abort();
-    life = new AbortController();
-    const send = async (
-      form: HTMLFormElement,
-      summary: HTMLElement,
-      tag: string | undefined,
-    ): Promise<void> => {
-      const sent = made.fields.read();
-      const boxes = [...form.children].filter((x) => !x.classList.contains("cp-savebar"));
-      for (const x of boxes) {
-        x.toggleAttribute("inert", true); // what is typed now would not be sent
-      }
-      const a = await page.send(spec.save, { body: sent }, tag === undefined ? {} : { tag });
-      for (const x of boxes) {
-        x.removeAttribute("inert");
-      }
-      if (signal.aborted) {
-        return;
-      }
-      if (a.ok) {
-        const later = spec.restarts.some(
-          (p) => JSON.stringify(sent[p]) !== JSON.stringify(made.value[p]),
-        );
-        saving = undefined;
-        await draw();
-        s.heading.focus({ preventScroll: true });
-        announce(say(later ? "set.saved_restart" : "form.saved"));
-        s.trouble.replaceChildren(...(later ? [notice("warning", say("set.saved_restart"))] : []));
-        return;
-      }
-      if (a.code !== "changed") {
-        wrong(a, made, form, summary);
-        return;
-      }
-      // Somebody saved other values meanwhile: the person decides whose stay.
-      const mine = button(say("set.keep_mine"));
-      const theirs = button(say("set.take_theirs"));
-      mine.addEventListener("click", () => {
-        s.trouble.replaceChildren();
-        void spec.read().then((now) => send(form, summary, "ok" in now ? tag : now.tag));
-      });
-      theirs.addEventListener("click", () => {
-        s.trouble.replaceChildren();
-        saving = undefined;
-        void draw().then(() => {
-          s.heading.focus({ preventScroll: true });
-        });
-      });
-      s.trouble.replaceChildren(
-        notice("warning", say("set.changed"), {
-          action: h("div", { class: "cp-toolbar" }, theirs, mine),
-        }),
-      );
-      announce(say("set.changed"), "assertive");
-      theirs.focus();
-    };
-    s.show([], () => {
-      saving = savingForm(
-        said,
-        AbortSignal.any([signal, life?.signal ?? signal]),
-        [...made.fields.roots, ...(made.more ?? [])],
-        (form, summary) => send(form, summary, made.tag),
-        page.may(spec.save),
-      );
-      saving.form.className = "cp-page-sections";
-      const { form, summary } = saving;
-      const test = spec.test;
-      s.tools.replaceChildren(
-        ...(test !== undefined && page.may(test)
-          ? [
-              s.press(say("set.test"), {}, async () => {
-                const a = await page.send(test, { body: made.fields.read() });
-                if (a.ok) {
-                  reportErrors(form, [], { summary, heading: () => "" });
-                  s.trouble.replaceChildren(notice("success", say("set.test_good")));
-                  announce(say("set.test_good"));
-                } else {
-                  wrong(a, made, form, summary);
-                }
-              }),
-            ]
-          : []),
-      );
-      return [form];
-    });
-  };
-  return { draw, saving: () => saving };
-}
-/** The view of such a form: a question before what is typed is lost. */
-const viewOf = (s: Sheet, title: string, saving: () => Saving | undefined): View => ({
-  root: s.root,
-  title,
-  unsaved: () => (saving()?.guard.count ?? 0) > 0,
-  leave: () => saving()?.guard.leave() ?? Promise.resolve(true),
-});
 
 /** One section of the app's settings. */
 export function sectionView(page: Page, name: string, signal: AbortSignal): View {
@@ -235,14 +62,22 @@ export function sectionView(page: Page, name: string, signal: AbortSignal): View
     return {
       tag: now.tag,
       value: v.value,
-      fields: settingFields(page, name, told, out?.f?.["value"], v.value, v.fixed, signal),
+      fields: settingFields(page, {
+        set: name,
+        told,
+        shape: out?.f?.["value"],
+        value: v.value,
+        fixed: v.fixed,
+        edit: page.may(`settings.save_${name}`),
+        signal,
+      }),
     };
   };
-  const form = settingsForm(page, {
+  const form = editor(page, {
     s,
     signal,
     save: `settings.save_${name}`,
-    test: `settings.try_${name}`,
+    test: { call: `settings.try_${name}`, good: "set.test_good" },
     restarts,
     read,
   });
@@ -256,7 +91,7 @@ export function sectionView(page: Page, name: string, signal: AbortSignal): View
     signal,
   );
   void form.draw();
-  return viewOf(s, title, form.saving);
+  return form.view(title);
 }
 export const titleOf = (page: Page, name: string): string => {
   const own = page.said.word("set", name);
@@ -273,7 +108,7 @@ const SIGN_IN: readonly Told[] = [
   { path: "service.name", kind: "text" },
   { path: "service.issuer", kind: "address" },
   { path: "service.client_id", kind: "text" },
-  { path: "service.secret", kind: "secret" },
+  { path: "service.secret", kind: "secret", for: ["issuer"] },
   { path: "service.only", kind: "switch" },
   { path: "service.new_people", kind: "switch" },
 ];
@@ -304,28 +139,28 @@ export function signInSettingsView(page: Page, signal: AbortSignal): View {
       tag,
       value,
       more,
-      fields: settingFields(
-        page,
-        "sign_in",
-        page.admin() ? SIGN_IN : SIGN_IN.filter((f) => !f.path.startsWith("service")),
-        page.app.api.SHAPES["SignInRules"],
+      fields: settingFields(page, {
+        set: "sign_in",
+        told: page.admin() ? SIGN_IN : SIGN_IN.filter((f) => !f.path.startsWith("service")),
+        shape: page.app.api.SHAPES["SignInRules"],
         value,
-        [],
+        edit: page.may("sign_in_settings.save"),
         signal,
-        here === undefined ? {} : { networks: say("set.here", { network: foreign(here) }) },
-      ),
+        ...(here === undefined
+          ? {}
+          : { notes: { networks: say("set.here", { network: foreign(here) }) } }),
+      }),
     };
   };
-  const form = settingsForm(page, {
+  const form = editor(page, {
     s,
     signal,
     save: "sign_in_settings.save",
-    test: page.admin() ? "sign_in_settings.test" : undefined,
-    restarts: [],
+    ...(page.admin() ? { test: { call: "sign_in_settings.test", good: "set.test_sign_in" } } : {}),
     read,
   });
   void form.draw();
-  return viewOf(s, title, form.saving);
+  return form.view(title);
 }
 
 interface Change {

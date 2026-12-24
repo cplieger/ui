@@ -1,6 +1,21 @@
 /* The pages' own arrangement of the library's parts. Loaded after the
  * system stylesheet. What a single part looks like stays with that part. */
 
+/* What the html file says itself, for a browser in which the page never
+ * starts. A start takes less than this wait, so nobody else sees it. */
+.cp-old {
+  max-width: 40rem;
+  margin: 4rem auto;
+  padding: 0 1rem;
+  animation: cp-old 0s 5s backwards;
+}
+
+@keyframes cp-old {
+  from {
+    visibility: hidden;
+  }
+}
+
 /* One thing and its fields: a label never stands a whole window away from
  * its field. */
 .cp-page-form {
