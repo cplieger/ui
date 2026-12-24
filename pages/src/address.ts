@@ -12,6 +12,9 @@ export type Outside = string & { readonly [checked]: "outside" };
 /** A picture the app itself serves, so nobody outside learns who looks. */
 export type Picture = string & { readonly [checked]: "picture" };
 
+/** An authenticator app on this device, with a new secret for it. */
+export type Authenticator = string & { readonly [checked]: "authenticator" };
+
 /** `raw` as a place of the app at `origin`, else undefined. */
 export function place(raw: string, origin: string = location.origin): Place | undefined {
   const u = URL.parse(raw, origin);
@@ -35,4 +38,9 @@ export function outside(raw: string): Outside | undefined {
 export function picture(raw: string, origin: string = location.origin): Picture | undefined {
   const p = place(raw, origin);
   return p?.startsWith("/api/") === true ? (p as string as Picture) : undefined;
+}
+
+/** `raw` as an address for an authenticator app, else undefined. */
+export function authenticator(raw: string): Authenticator | undefined {
+  return URL.parse(raw)?.protocol === "otpauth:" ? (raw as Authenticator) : undefined;
 }

@@ -12,12 +12,14 @@ import { installRowActions } from "../../src/data/list-row/list-row.js";
 import { installTooltips } from "../../src/overlays/tooltip/tooltip.js";
 import { notice } from "../../src/feedback/notice/notice.js";
 import { place, type Place } from "./address.js";
-import { button, glyph, h, link, wholePage, type Child } from "./draw.js";
+import { button, glyph, h, iconButton, link, wholePage, type Child } from "./draw.js";
 import { formView } from "./form.js";
 import { listView } from "./list.js";
 import type { Answer, Api, Change, Screen, Shape } from "./screens.js";
+import { gate, signIn, troubleOf } from "./sign-in.js";
+import { langOf, speech } from "./speech.js";
 import { english, type LibraryWords } from "./words.en.js";
-import { artificial, fill, plainText, type Values } from "./words.js";
+import type { Values } from "./words.js";
 
 export interface App {
   readonly name: string;
@@ -83,14 +85,6 @@ export type Draw<S> = (
   kept: unknown,
 ) => View;
 
-type Lang = "en" | "en-XA" | "ar-XB";
-const langOf = (): Lang => {
-  const asked = new URL(location.href).searchParams.get("lang") ?? localStorage.getItem("cp-lang");
-  const lang = asked === "en-XA" || asked === "ar-XB" ? asked : "en";
-  localStorage.setItem("cp-lang", lang);
-  return lang;
-};
-
 export function start(app: App): void {
   const { api } = app;
   const lang = langOf();
@@ -100,47 +94,12 @@ export function start(app: App): void {
   html.classList.add("cp");
   html.dataset["routerLinks"] = ""; // links ask before unsaved work through this file
 
-  const sentences: Readonly<Record<string, string>> = { ...english, ...app.words };
-  const spoken = new Map<string, string>();
-  const source = (key: string): string | undefined => {
-    const text = sentences[key];
-    if (text === undefined || lang === "en") {
-      return text;
-    }
-    const said = spoken.get(key) ?? artificial(text, lang);
-    spoken.set(key, said);
-    return said;
-  };
-  const say = (key: string, values: Values = {}): string => {
-    const text = source(key);
-    if (text === undefined) {
-      throw new TypeError(`no sentence for ${key}`);
-    }
-    return plainText(fill(text, values, lang));
-  };
+  const said = speech({ ...english, ...app.words }, lang);
+  const { say, why } = said;
   const words = (key: keyof LibraryWords, values?: Values): string => say(key, values);
 
-  const why = (a: Answer): string => {
-    if (a.ok) {
-      return "";
-    }
-    const values: Record<string, string | number> = {
-      request_id: a.refusal?.request_id ?? "",
-      path: a.path ?? "",
-    };
-    for (const [k, v] of Object.entries(a.refusal?.detail ?? {})) {
-      if (typeof v === "string" || typeof v === "number") {
-        values[k] = v;
-      }
-    }
-    try {
-      return say(`code.${a.code}`, values);
-    } catch {
-      return words("code.unknown", { code: a.code, request_id: values["request_id"] ?? "" });
-    }
-  };
-
   let rights: ReadonlySet<string> = new Set();
+  let someone: { readonly name: string; readonly id: number | undefined } | undefined;
   const heard = new Set<{
     readonly kinds: readonly string[];
     readonly read: (id?: string) => void;
@@ -169,7 +128,7 @@ export function start(app: App): void {
     say,
     why,
     status: (code) => api.CODES[code]?.status ?? 500,
-    word: (type, value) => source(`${type ?? ""}.${value}`) ?? value,
+    word: said.word,
     may: (call) => {
       const needs = api.CALLS[call]?.needs;
       return (
@@ -177,14 +136,22 @@ export function start(app: App): void {
       );
     },
     send: async (call, input, options) => {
-      const a = (await api.call(call as never, input as never, options)) as Answer;
-      if (!a.ok && a.code === "sign_in_needed") {
-        signedOut();
+      const once = async (): Promise<Answer> =>
+        (await api.call(call as never, input as never, options)) as Answer;
+      const a = await once();
+      if (a.ok) {
+        return a;
       }
-      if (!a.ok && a.code === "other_version") {
+      if (a.code === "other_version") {
         newer();
       }
-      return a;
+      // Both refusals mean that nothing was done, so the same call may go
+      // again: the only case in which the page repeats one.
+      const back =
+        a.code === "sign_in_needed" || a.code === "not_set_up"
+          ? await signedOut()
+          : a.code === "fresh_sign_in_needed" && (await fresh());
+      return back ? once() : a;
     },
     hear: (call, read, signal) => {
       const one = { kinds: api.CALLS[call]?.shows ?? [], read };
@@ -340,13 +307,101 @@ export function start(app: App): void {
   const newer = (): void => {
     urge("newer", notice("warning", words("page.newer"), { banner: true, action: reload() }));
   };
-  const signedOut = (): void => {
-    stop();
-    ending.abort();
-    show({
-      root: wholePage("lock", words("page.signed_out"), undefined, reload()),
-      title: app.name,
+
+  // ---- signing in ----
+
+  /** The sign-in over the page, for whoever was signed in before. False when
+   *  they closed it, which only a press that asks for a fresh one allows. */
+  const over = async (reason: "ended" | "fresh"): Promise<boolean> => {
+    const life = new AbortController();
+    const body = h("div", { class: "cp-dialog-body" });
+    const shut = iconButton(words("page.close"), "x");
+    const top = h("h2", { id: "sign-again" }, words("sign.title_again"));
+    const box = h(
+      "dialog",
+      {
+        class: "cp-dialog",
+        "aria-labelledby": "sign-again",
+        closedby: reason === "fresh" ? "closerequest" : "none",
+      },
+      h("div", { "data-part": "frame" }, h("header", {}, top, reason === "fresh" && shut), body),
+    );
+    document.body.append(box);
+    box.showModal();
+    const closed = new Promise<boolean>((r) => {
+      shut.addEventListener("click", () => {
+        r(false);
+      });
+      box.addEventListener("cancel", (e) => {
+        if (reason === "ended") {
+          e.preventDefault();
+        } else {
+          r(false);
+        }
+      });
     });
+    const asking = { why: reason, person: someone?.name };
+    const back = await Promise.race([
+      signIn(body, top, app, said, asking, life.signal).then(() => true),
+      closed,
+    ]);
+    life.abort();
+    box.close();
+    box.remove();
+    return back;
+  };
+  /** After a sign-in over the page: the same person goes on, another one
+   *  must not find what the first one typed. */
+  const same = async (): Promise<boolean> => {
+    const before = someone?.id;
+    await who();
+    if (someone?.id !== before) {
+      ending.abort(); // with it goes the question about unsaved changes
+      location.reload();
+      return false;
+    }
+    return true;
+  };
+  let asking: Promise<boolean> | undefined;
+  /** The sign-in ended. What was typed stays behind the sign-in, hidden;
+   *  anything else is taken away and read again afterwards. True when the
+   *  call that met it should go again. */
+  const signedOut = (): Promise<boolean> => {
+    asking ??= (async () => {
+      stop();
+      kept.clear();
+      if (view?.unsaved?.() === true) {
+        frame.hidden = true;
+        await over("ended");
+        const stays = await same();
+        frame.hidden = !stays;
+        if (stays) {
+          listen();
+        }
+        return stays;
+      }
+      ending.abort();
+      view = undefined;
+      frame.querySelector(":scope > .cp-rail")?.remove();
+      main.replaceChildren();
+      await gate(app, said, { why: "start", person: someone?.name, trouble });
+      trouble = undefined;
+      void begin();
+      return false;
+    })().finally(() => {
+      asking = undefined;
+    });
+    return asking;
+  };
+  let freshening: Promise<boolean> | undefined;
+  /** Asks for a sign-in before a press the app guards more. */
+  const fresh = (): Promise<boolean> => {
+    freshening ??= over("fresh")
+      .then((back) => back && same())
+      .finally(() => {
+        freshening = undefined;
+      });
+    return freshening;
   };
 
   // ---- one connection that says what changed ----
@@ -358,6 +413,7 @@ export function start(app: App): void {
   /** Follows what changes. The page code comes back by itself after a break,
    *  and closes the line while nobody looks at the page. */
   const listen = (): void => {
+    stop();
     stop = api.watch(
       "changes.watch" as never,
       {} as never,
@@ -395,8 +451,8 @@ export function start(app: App): void {
           if (a.ok) {
             return;
           }
-          if (a.code === "sign_in_needed") {
-            signedOut();
+          if (a.code === "sign_in_needed" || a.code === "not_set_up") {
+            void signedOut();
           } else if (a.code === "other_version") {
             newer();
           } else {
@@ -544,24 +600,42 @@ export function start(app: App): void {
       h("p", { class: "cp-meta", role: "status" }, words("list.loading")),
     ),
   );
-  listen();
+  const here = new URL(location.href);
+  /** What went wrong at the login service, when it sent the person back. */
+  let trouble = troubleOf(said, here.searchParams.get("sign_in"));
+  if (here.searchParams.has("sign_in")) {
+    here.searchParams.delete("sign_in");
+    history.replaceState(null, "", here);
+  }
   /** Reads who the person is and what they may do. */
   const who = async (): Promise<Answer> => {
-    const me = await page.send("me.get", {});
+    const me = (await api.call("me.get" as never, {} as never)) as Answer;
     if (me.ok) {
-      const { name, permissions } = me.value as { name: string; permissions: string[] };
-      rights = new Set(permissions);
+      const {
+        name,
+        holds,
+        person: id,
+      } = me.value as {
+        name: string;
+        holds: string[];
+        person?: number;
+      };
+      someone = { name, id };
+      rights = new Set(holds);
       person.textContent = name.slice(0, 2).toUpperCase();
       person.setAttribute("role", "img");
       person.setAttribute("aria-label", words("page.account", { name }));
     }
     return me;
   };
+  const mustSignIn = (a: Answer): boolean =>
+    !a.ok && (a.code === "sign_in_needed" || a.code === "not_set_up");
   /** After a break: the rights may be others now, and what is shown old. */
   const refresh = async (): Promise<void> => {
     const had = [...rights].sort().join(" ");
-    await who();
-    if ([...rights].sort().join(" ") !== had && view?.unsaved?.() !== true) {
+    if (mustSignIn(await who())) {
+      void signedOut();
+    } else if ([...rights].sort().join(" ") !== had && view?.unsaved?.() !== true) {
       kept.clear(); // it may hold what this person must not see any more
       open(new URL(location.href), undefined, true);
     } else {
@@ -574,8 +648,11 @@ export function start(app: App): void {
     const me = await who();
     if (me.ok) {
       readBefore = true;
+      listen();
       open(new URL(location.href), undefined, true);
-    } else if (me.code !== "sign_in_needed") {
+    } else if (mustSignIn(me)) {
+      void signedOut();
+    } else {
       const again = button(words("page.again"), { icon: "refresh-cw" });
       again.addEventListener("click", () => void begin());
       show({ root: wholePage("circle-x", words("page.failed"), why(me), again), title: app.name });

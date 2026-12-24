@@ -31,6 +31,21 @@ What every page does by itself:
 - A form sends what the person read, keeps both people's changes when two save, and asks before it loses unsaved ones.
 - Text from elsewhere stays text. An address that was not checked does not compile.
 
+## Signing in
+
+The runner does it by itself, on the calls of [cplieger/access](https://github.com/cplieger/access): as a page before anything is shown, as a window over the page when the sign-in ended while something was typed or a press needs a fresh one. What was typed stays, hidden, for the same person alone; then the call is sent again.
+
+An app that draws its own pages takes only this part:
+
+```ts
+import { signInPage } from "@cplieger/pages/sign-in";
+
+// when a call answers sign_in_needed or not_set_up
+await signInPage({ name: "Library", letter: "L", api });
+```
+
+The page is loaded anew once somebody is in. It needs `system.css` and `pages.css`.
+
 `?lang=en-XA` shows the page in an artificial language with longer words, `?lang=ar-XB` from right to left, `?lang=en` in English again.
 
 The page needs these rules from the server: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. It loads `system.css` of `@cplieger/ui`, then `pages.css`.

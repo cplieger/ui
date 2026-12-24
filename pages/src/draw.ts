@@ -9,11 +9,28 @@ import { glyph as anyGlyph } from "../../src/foundations/icons/glyph.js";
 import type { Place } from "./address.js";
 import type { Drawn } from "./icons.js";
 import type { Tone } from "./screens.js";
+import type { Part } from "./words.js";
 
 export { h, uid, type Child };
 
 /** An icon the stylesheets draw. */
 export const glyph = (name: Drawn): HTMLSpanElement => anyGlyph(name);
+
+/** A sentence's text and named places as nodes; `places` makes the element
+ *  of each place, and one nobody makes stays text. */
+export function sentence(
+  parts: readonly Part[],
+  places: Readonly<Record<string, (kids: Node[]) => Node>> = {},
+): Node[] {
+  return parts.map((p) => {
+    if (typeof p === "string") {
+      return document.createTextNode(p);
+    }
+    const kids = sentence(p.parts, places);
+    const make = Object.hasOwn(places, p.place) ? places[p.place] : undefined;
+    return make?.(kids) ?? h("span", {}, ...kids);
+  });
+}
 
 /** A link inside the app. */
 export function link(

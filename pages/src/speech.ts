@@ -1,0 +1,75 @@
+/**
+ * speech.ts: says the sentences of the word files in the person's language,
+ * and what a refusal of the app means.
+ * @module
+ */
+
+import type { Answer } from "./screens.js";
+import { artificial, fill, plainText, type Part, type Values } from "./words.js";
+
+export interface Speech {
+  readonly lang: string;
+  /** A sentence, filled. */
+  readonly say: (key: string, values?: Values) => string;
+  /** A sentence with its named places. */
+  readonly parts: (key: string, values?: Values) => readonly Part[];
+  /** The word for a known value of a field, or the value itself. */
+  readonly word: (type: string | undefined, value: string) => string;
+  /** What to tell a person about an answer that is no success. */
+  readonly why: (a: Answer) => string;
+}
+
+type Lang = "en" | "en-XA" | "ar-XB";
+/** The language of the page: `?lang=` asks for one, and it stays. */
+export function langOf(): Lang {
+  const asked = new URL(location.href).searchParams.get("lang") ?? localStorage.getItem("cp-lang");
+  const lang = asked === "en-XA" || asked === "ar-XB" ? asked : "en";
+  localStorage.setItem("cp-lang", lang);
+  return lang;
+}
+
+export function speech(sentences: Readonly<Record<string, string>>, lang: Lang): Speech {
+  const spoken = new Map<string, string>();
+  const source = (key: string): string | undefined => {
+    const text = Object.hasOwn(sentences, key) ? sentences[key] : undefined;
+    if (text === undefined || lang === "en") {
+      return text;
+    }
+    const said = spoken.get(key) ?? artificial(text, lang);
+    spoken.set(key, said);
+    return said;
+  };
+  const parts = (key: string, values: Values = {}): readonly Part[] => {
+    const text = source(key);
+    if (text === undefined) {
+      throw new TypeError(`no sentence for ${key}`);
+    }
+    return fill(text, values, lang);
+  };
+  const say = (key: string, values?: Values): string => plainText(parts(key, values));
+  return {
+    lang,
+    say,
+    parts,
+    word: (type, value) => source(`${type ?? ""}.${value}`) ?? value,
+    why: (a) => {
+      if (a.ok) {
+        return "";
+      }
+      const values: Record<string, string | number> = {
+        request_id: a.refusal?.request_id ?? "",
+        path: a.path ?? "",
+      };
+      for (const [k, v] of Object.entries(a.refusal?.detail ?? {})) {
+        if (typeof v === "string" || typeof v === "number") {
+          values[k] = v;
+        }
+      }
+      try {
+        return say(`code.${a.code}`, values);
+      } catch {
+        return say("code.unknown", { code: a.code, request_id: values["request_id"] ?? "" });
+      }
+    },
+  };
+}

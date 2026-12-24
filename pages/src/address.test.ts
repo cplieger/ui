@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { outside, picture, place } from "./address.js";
+import { authenticator, outside, picture, place } from "./address.js";
 
 const HOME = "https://app.example";
 
@@ -45,5 +45,12 @@ it("takes pictures only from the app's own calls", () => {
     "data:image/svg+xml,x",
   ]) {
     expect(picture(raw, HOME), raw).toBeUndefined();
+  }
+});
+it("opens an authenticator app with its own kind of address alone", () => {
+  const uri = "otpauth://totp/App:ann?secret=ABC&issuer=App";
+  expect(authenticator(uri)).toBe(uri);
+  for (const raw of ["javascript:alert(1)", "https://evil.example/", "otpauth", " x"]) {
+    expect(authenticator(raw), raw).toBeUndefined();
   }
 });

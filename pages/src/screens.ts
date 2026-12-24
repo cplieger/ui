@@ -176,9 +176,9 @@ export type Screen =
   | ({ readonly view: "form" } & FormOf<never, never, never, never> & Loose);
 type Loose = object;
 
-/** The words of the change stream are never shown. */
+/** The words of the change stream and of the sign-in are never shown. */
 type ValueWords<K> = {
-  [T in Str<K>]: T extends "ChangeWord"
+  [T in Str<K>]: T extends "ChangeWord" | "SignInNeed"
     ? never
     : K[T] extends readonly (infer V extends string)[]
       ? `${T}.${V}`
@@ -195,7 +195,11 @@ type PageFaults =
   | "null"
   | "repeated"
   | "text_after_json"
-  | "unknown";
+  | "unknown"
+  | "is_grave"
+  | "is_not_grave"
+  | "not_wanted"
+  | "stands_alone";
 type OwnFaults<F> = Exclude<`fault.${Exclude<Str<F>, PageFaults>}`, keyof LibraryWords>;
 /** The words an app's calls make necessary: one for each known word of a
  *  field, one for each refusal of its own, and one for each fault of a field
