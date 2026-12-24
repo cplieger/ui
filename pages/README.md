@@ -1,0 +1,36 @@
+# @cplieger/pages
+
+A whole page from a file that says what to show. The app writes which call, which fields and which words; it writes no page code.
+
+```ts
+import * as api from "./api.gen.js"; // written by the api library
+import { screensFor } from "@cplieger/pages/screens";
+import { start } from "@cplieger/pages";
+import { words } from "./words.js";
+
+const { list, form } = screensFor<api.Calls, typeof api.WORDS, typeof words>();
+start({
+  name: "Library",
+  letter: "L",
+  api,
+  words,
+  screens: {
+    titles: list({ path: "/", icon: "library", heading: "titles.heading", call: "titles.list", id: "id", title: "name" }),
+  },
+});
+```
+
+A call, field, value or word that does not exist does not compile. So does a known word of a field, a refusal or a field fault without a sentence: `words satisfies Needed<typeof WORDS, typeof CODES, typeof FIELD_CODES>`.
+
+What every page does by itself:
+
+- It says what it is loading, that there is nothing, that nothing matches, that it failed and why, that it is old, and which source is missing.
+- It reads again what changed, keeps the rows still under the finger, and closes the connection while nobody looks.
+- A press runs once. When the app does not answer, the entry says that it waits, and is read again.
+- Back leads to the same entry, with the filters, the place in the window and the focus.
+- A form sends what the person read, keeps both people's changes when two save, and asks before it loses unsaved ones.
+- Text from elsewhere stays text. An address that was not checked does not compile.
+
+`?lang=en-XA` shows the page in an artificial language with longer words, `?lang=ar-XB` from right to left, `?lang=en` in English again.
+
+The page needs these rules from the server: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. It loads `system.css` of `@cplieger/ui`, then `pages.css`.

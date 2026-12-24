@@ -1,0 +1,437 @@
+/**
+ * form.ts: the form view: one thing the app has, its state, its button,
+ * and its fields to change and save.
+ * @module
+ */
+
+import { announce } from "../../src/feedback/announce/announce.js";
+import {
+  guardChanges,
+  reportErrors,
+  type FreshValue,
+  type ReportedError,
+} from "../../src/forms/form/form.js";
+import { notice } from "../../src/feedback/notice/notice.js";
+import { place } from "./address.js";
+import {
+  button,
+  choiceField,
+  failure,
+  glyph,
+  h,
+  link,
+  severalField,
+  textField,
+  uid,
+  yesField,
+  type Field,
+} from "./draw.js";
+import {
+  foreign,
+  pressed,
+  pressOf,
+  stateOf,
+  unanswered,
+  valuesOf,
+  type EntryLook,
+  type Row,
+} from "./entry.js";
+import type { Draw } from "./run.js";
+import type { FieldFault, Screen } from "./screens.js";
+
+interface Spec extends EntryLook {
+  readonly back: string;
+  readonly read: string;
+  readonly save: string;
+  readonly title: string;
+  readonly facts?: readonly string[];
+  readonly fields: readonly {
+    readonly name: string;
+    readonly word: string;
+    readonly help?: string;
+    readonly long?: true;
+  }[];
+}
+
+export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
+  const spec = screen as unknown as Spec;
+  const shapes = page.fields(spec.read);
+  const key = Number(id);
+  let row: Row = {};
+  let tag: string | undefined;
+  let guard: ReturnType<typeof guardChanges> | undefined;
+  let form: HTMLFormElement | undefined;
+  let lost = false; // a press got no answer, and nothing was read since
+
+  const back = place(page.app.screens[spec.back]?.path ?? "/");
+  const heading = h("h1", { tabindex: "-1" }, page.say("list.loading"));
+  const facts = h("p", { class: "cp-meta" });
+  const act = h("div", { class: "cp-toolbar" });
+  const said = h("div", { class: "cp-stack", "data-gap": "tight" });
+  const room = h("div", {});
+  const root = h(
+    "div",
+    { class: "cp-stack cp-page-form" },
+    back !== undefined &&
+      h(
+        "div",
+        {},
+        link(
+          back,
+          { class: "cp-button", "data-variant": "quiet", "data-size": "sm" },
+          glyph("arrow-left"),
+          page.say("page.back"),
+        ),
+      ),
+    h("div", { class: "cp-heading-row" }, h("div", {}, heading, facts), act),
+    said,
+    room,
+  );
+
+  const complain = (words: string): void => {
+    said.replaceChildren(notice("danger", words));
+    announce(words, "assertive");
+  };
+  /** The head of the page, drawn again whenever the thing was read again. */
+  const head = (): void => {
+    const title = foreign(String(row[spec.title]));
+    heading.replaceChildren(h("bdi", {}, title));
+    document.title = `${title} · ${page.app.name}`;
+    const values = valuesOf(page, shapes, row);
+    facts.replaceChildren(
+      ...(spec.facts ?? []).flatMap((w, i) =>
+        i === 0 ? [page.say(w, values)] : [" · ", page.say(w, values)],
+      ),
+    );
+    const press = !lost && pressOf(page, spec, row, title, false);
+    const state = lost ? unanswered(page) : stateOf(page, shapes, spec, row);
+    const held = act.contains(document.activeElement);
+    act.replaceChildren(...[state, press].filter((x) => typeof x === "object"));
+    if (press !== false) {
+      press.addEventListener("click", () => {
+        press.disabled = true;
+        void pressed(page, spec, row, spec.read, {
+          now: (r) => {
+            row = r;
+            head();
+          },
+          lost: () => {
+            lost = true;
+            head();
+          },
+          again: read,
+          say: complain,
+        });
+      });
+    }
+    if (held) {
+      (press === false ? heading : press).focus({ preventScroll: true });
+    }
+  };
+
+  const control = (f: Spec["fields"][number], v: unknown): Field => {
+    const s = shapes[f.name];
+    const words = page.say(f.word);
+    const help = f.help === undefined ? undefined : page.say(f.help);
+    const known = (type: string | undefined): readonly string[] =>
+      type === undefined ? [] : (page.app.api.WORDS[type] ?? []);
+    if (s?.k === "boolean") {
+      return yesField(f.name, words, help, v === true);
+    }
+    if (s?.k === "integer" || s?.k === "number") {
+      return textField(f.name, words, help, String(v), "number");
+    }
+    if (s?.k === "array" && s.i?.r !== undefined) {
+      const type = s.i.r;
+      const on = new Set((v as readonly unknown[]).map(String));
+      return severalField(
+        f.name,
+        words,
+        help,
+        known(type).map((x) => ({ value: x, words: page.word(type, x), on: on.has(x) })),
+      );
+    }
+    if (s?.r !== undefined) {
+      const type = s.r;
+      return choiceField(
+        f.name,
+        words,
+        help,
+        String(v),
+        known(type).map((x) => ({ value: x, words: page.word(type, x) })),
+      );
+    }
+    return textField(
+      f.name,
+      words,
+      help,
+      typeof v === "string" ? v : "",
+      f.long === true ? "long" : "text",
+    );
+  };
+  /** The form's values in the types the call takes. */
+  const body = (from: HTMLFormElement): Record<string, unknown> => {
+    const data = new FormData(from);
+    const out: Record<string, unknown> = {};
+    for (const f of spec.fields) {
+      const s = shapes[f.name];
+      const typed = data.get(f.name);
+      const text = typeof typed === "string" ? typed : "";
+      if (s?.k === "boolean") {
+        out[f.name] = data.has(f.name);
+      } else if (s?.k === "integer" || s?.k === "number") {
+        out[f.name] =
+          text.trim() === "" ? undefined : Number.isFinite(Number(text)) ? Number(text) : text;
+      } else if (s?.k === "array") {
+        out[f.name] = data.getAll(f.name);
+      } else {
+        out[f.name] = text === "" && s?.n === 1 ? null : text;
+      }
+    }
+    return out;
+  };
+  const freshOf = (r: Row): Record<string, FreshValue> =>
+    Object.fromEntries(
+      spec.fields.map((f) => {
+        const v = r[f.name];
+        return [
+          f.name,
+          typeof v === "boolean"
+            ? v
+            : Array.isArray(v)
+              ? v.map(String)
+              : v == null
+                ? ""
+                : typeof v === "string"
+                  ? v
+                  : JSON.stringify(v),
+        ];
+      }),
+    );
+  const fault = (f: FieldFault, several: boolean): string => {
+    const values: Record<string, number | string> = { code: f.code };
+    if (f.min !== undefined) {
+      values["min"] = f.min;
+    }
+    if (f.max !== undefined) {
+      values["max"] = f.max;
+    }
+    const one =
+      several && f.code === "out_of_range" && f.min !== undefined
+        ? "fault.choose"
+        : f.code === "out_of_range"
+          ? f.min === undefined
+            ? "fault.at_most"
+            : f.max === undefined
+              ? "fault.at_least"
+              : "fault.out_of_range"
+          : `fault.${f.code}`;
+    try {
+      return page.say(one, values);
+    } catch {
+      return page.say("fault.other", values);
+    }
+  };
+
+  const drawForm = (): void => {
+    const mayPress = page.may(spec.save);
+    const parts = new Map(spec.fields.map((f) => [f.name, control(f, row[f.name])]));
+    const summary = h(
+      "div",
+      { class: "cp-notice", "data-tone": "danger", hidden: "", id: uid("errors") },
+      glyph("circle-x"),
+      h("div", { "data-part": "body" }),
+    );
+    const count = h("span", { "data-part": "count" });
+    const save = button(page.say("form.save"), { primary: true, type: "submit" });
+    const bar = h(
+      "div",
+      {
+        class: "cp-savebar",
+        role: "group",
+        "aria-label": page.say("form.unsaved_label"),
+        hidden: "",
+      },
+      count,
+      button(page.say("form.discard"), { type: "reset" }),
+      save,
+    );
+    const next = h(
+      "form",
+      { class: "cp-stack", method: "dialog", novalidate: "" },
+      summary,
+      h("div", { class: "cp-panel" }, ...[...parts.values()].map((p) => p.root)),
+      bar,
+    );
+    form = next;
+    if (!mayPress) {
+      for (const c of next.querySelectorAll<HTMLInputElement>("input, select, textarea")) {
+        c.disabled = true;
+      }
+    }
+    guard = guardChanges(next, {
+      signal,
+      within: () => true, // the runner asks before it leaves
+      words: {
+        question: page.say("form.leave"),
+        detail: page.say("form.leave_more", { count: 1 }),
+        discard: page.say("form.leave_yes"),
+        keep: page.say("form.leave_no"),
+        elsewhere: (v) =>
+          page.say("form.elsewhere_value", {
+            value: v === null || v === "" ? page.say("form.nothing") : v,
+          }),
+      },
+      onChange: (changes) => {
+        bar.hidden = changes.length === 0;
+        count.textContent = page.say("form.unsaved", { count: changes.length });
+      },
+    });
+    let sending = false;
+    next.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (sending) {
+        return;
+      }
+      sending = true;
+      save.setAttribute("aria-disabled", "true");
+      void send(next, summary, parts).finally(() => {
+        sending = false;
+        save.removeAttribute("aria-disabled");
+      });
+    });
+    room.replaceChildren(next);
+  };
+
+  const send = async (
+    from: HTMLFormElement,
+    summary: HTMLElement,
+    parts: ReadonlyMap<string, Field>,
+  ): Promise<void> => {
+    const sent = body(from);
+    for (const old of from.querySelectorAll("[data-fault]")) {
+      old.remove();
+    }
+    const a = await page.send(spec.save, { id: key, body: sent }, tag === undefined ? {} : { tag });
+    if (signal.aborted) {
+      return;
+    }
+    if (a.ok) {
+      row = a.value as Row;
+      tag = a.tag ?? tag;
+      guard?.saved(freshOf(row));
+      reportErrors(from, [], { summary, heading: () => "" });
+      said.replaceChildren();
+      head();
+      announce(page.say("form.saved"));
+      return;
+    }
+    if (a.code === "changed") {
+      const now = await page.send(spec.read, { id: key });
+      if (!now.ok) {
+        complain(page.why(now));
+        return;
+      }
+      row = now.value as Row;
+      tag = now.tag;
+      guard?.rebase(freshOf(row));
+      head();
+      said.replaceChildren(notice("warning", page.say("form.elsewhere")));
+      announce(page.say("form.elsewhere"), "assertive");
+      return;
+    }
+    const faults = a.refusal?.fields ?? [];
+    if (faults.length === 0) {
+      complain(page.why(a));
+      return;
+    }
+    const errors: ReportedError[] = faults.map((f) => {
+      const name = f.path.replace(/^body\./, "").replace(/[.[].*$/, "");
+      const part = parts.get(name);
+      const words = fault(f, shapes[name]?.k === "array");
+      const c = part?.control;
+      const field =
+        c instanceof HTMLInputElement ||
+        c instanceof HTMLSelectElement ||
+        c instanceof HTMLTextAreaElement
+          ? c
+          : undefined;
+      if (field !== undefined) {
+        return { field, message: words };
+      }
+      if (c === undefined) {
+        return { message: words };
+      }
+      // A group of ticks: said at the group too, as a field's fault is.
+      c.append(h("p", { class: "cp-field-error", "data-fault": "" }, glyph("circle-x"), words));
+      return { section: c, message: words };
+    });
+    reportErrors(from, errors, { summary, heading: (n) => page.say("form.wrong", { count: n }) });
+  };
+
+  const read = async (): Promise<void> => {
+    const a = await page.send(spec.read, { id: key }, { signal });
+    if (signal.aborted) {
+      return;
+    }
+    if (!a.ok) {
+      if (form !== undefined) {
+        complain(page.why(a));
+        return;
+      }
+      if (a.refusal !== undefined && page.status(a.code) < 500) {
+        // Asking again would bring the same answer: the page says it and
+        // the way back stands above.
+        heading.textContent = page.why(a);
+        room.replaceChildren();
+        announce(page.why(a));
+        return;
+      }
+      const again = button(page.say("page.again"), { icon: "refresh-cw" });
+      again.addEventListener("click", () => void read());
+      heading.textContent = page.say("page.not_loaded");
+      room.replaceChildren(failure(page.say("page.failed"), page.why(a), again));
+      announce(`${page.say("page.failed")} ${page.why(a)}`);
+      return;
+    }
+    const old = row;
+    row = a.value as Row;
+    lost = false;
+    if (form === undefined || guard === undefined) {
+      tag = a.tag;
+      head();
+      drawForm();
+      return;
+    }
+    head();
+    if (a.tag === tag) {
+      return;
+    } // only its state moved, not what a person saved
+    tag = a.tag;
+    if (guard.count === 0) {
+      drawForm();
+    } else {
+      guard.rebase(freshOf(row));
+      if (JSON.stringify(freshOf(old)) !== JSON.stringify(freshOf(row))) {
+        said.replaceChildren(notice("warning", page.say("form.elsewhere")));
+      }
+    }
+  };
+  page.hear(
+    spec.read,
+    (changed) => {
+      if (changed === undefined || changed === id) {
+        void read();
+      }
+    },
+    signal,
+  );
+  void read();
+
+  return {
+    root,
+    title: page.app.name,
+    unsaved: () => (guard?.count ?? 0) > 0,
+    leave: () => guard?.leave() ?? Promise.resolve(true),
+  };
+};

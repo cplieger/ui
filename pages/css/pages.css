@@ -1,0 +1,81 @@
+/* The pages' own arrangement of the library's parts. Loaded after the
+ * system stylesheet. What a single part looks like stays with that part. */
+
+/* Drawings the system stylesheet does not draw by itself (src/icons.ts). */
+:where(.cp) .cp-icon:where([data-cp-icon="arrow-left"]) {
+  --cp-icon-image: url("../icons/svg/arrow-left.svg");
+}
+
+:where(.cp) .cp-icon:where([data-cp-icon="circle-minus"]) {
+  --cp-icon-image: url("../icons/svg/circle-minus.svg");
+}
+
+:where(.cp) .cp-icon:where([data-cp-icon="inbox"]) {
+  --cp-icon-image: url("../icons/svg/inbox.svg");
+}
+
+/* One thing and its fields: a label never stands a whole window away from
+ * its field. */
+.cp-page-form {
+  max-inline-size: 46rem;
+}
+
+/* A long text takes its own line under its label. */
+.cp-setting[data-lines="long"] > textarea {
+  flex: 1 1 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/* A list's tools: the search takes the room that is left, and on a phone a
+ * line of its own; a label stays beside its field. */
+.cp-page-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cp-space-3) var(--cp-space-4);
+}
+
+.cp-page-tools > .cp-search {
+  flex: 0 1 22rem;
+}
+
+.cp-page-tools > .cp-cluster {
+  flex-wrap: nowrap;
+  min-inline-size: 0;
+}
+
+/* A title and its facts, a little apart: a letter that hangs below its line
+ * does not touch the next. */
+.cp-page-list > li > .cp-list-row > .cp-cell-stack {
+  row-gap: 0.375rem;
+}
+
+@container (width < 34rem) {
+  .cp-page-tools > .cp-search {
+    flex: 1 1 100%;
+  }
+
+  /* A phone's rows: the title and its facts, the state and time under them,
+   * and the button beside both, so the title keeps the room. */
+  .cp-page-list > li > .cp-list-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--cp-space-2) var(--cp-space-3);
+    padding-block: var(--cp-space-3);
+  }
+
+  .cp-page-list > li > .cp-list-row > [data-part="end"] {
+    display: flex;
+    flex-flow: row-reverse wrap;
+    grid-column: 1;
+    justify-content: start;
+    justify-self: start;
+    gap: var(--cp-space-1) var(--cp-space-3);
+  }
+
+  .cp-page-list > li > .cp-list-row > .cp-button {
+    grid-area: 1 / 2 / span 2;
+  }
+}

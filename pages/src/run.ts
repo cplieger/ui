@@ -1,0 +1,530 @@
+/**
+ * run.ts: runs an app's page: its frame, its addresses, one connection that
+ * says what changed, its calls, and what it says when something is wrong.
+ * @module
+ */
+
+import { announce, installAnnouncer } from "../../src/feedback/announce/announce.js";
+import { createTheme } from "../../src/core/theme/theme.js";
+import { installDialogs } from "../../src/overlays/dialog/dialog.js";
+import { installPress } from "../../src/core/press/press.js";
+import { installRowActions } from "../../src/data/list-row/list-row.js";
+import { installTooltips } from "../../src/overlays/tooltip/tooltip.js";
+import { notice } from "../../src/feedback/notice/notice.js";
+import { place } from "./address.js";
+import { button, glyph, h, link, wholePage } from "./draw.js";
+import { formView } from "./form.js";
+import { listView } from "./list.js";
+import type { Answer, Api, Change, Screen, Shape } from "./screens.js";
+import { english, type LibraryWords } from "./words.en.js";
+import { artificial, fill, plainText, type Values } from "./words.js";
+
+export interface App {
+  readonly name: string;
+  /** The letter of the app's mark. */
+  readonly letter: string;
+  readonly api: Api;
+  readonly words: Readonly<Record<string, string>>;
+  /** The screens by name, the first one at the start. */
+  readonly screens: Readonly<Record<string, Screen>>;
+}
+
+/** What a view gets from the page around it. */
+export interface Page {
+  readonly app: App;
+  readonly lang: string;
+  /** A sentence of the word files, filled. */
+  say(key: string, values?: Values): string;
+  /** The word for a known value of a field, or the value itself. */
+  word(type: string | undefined, value: string): string;
+  /** What to tell a person about an answer that is no success. */
+  why(a: Answer): string;
+  /** The HTTP status of a refusal the app knows, else 500. */
+  status(code: string): number;
+  /** Whether the person may use a call. */
+  may(call: string): boolean;
+  send(
+    call: string,
+    input: object,
+    options?: { signal?: AbortSignal; tag?: string },
+  ): Promise<Answer>;
+  /** Runs `read` when something changed that `call` shows: with its id, or
+   *  with none when everything may have. */
+  hear(call: string, read: (id?: string) => void, signal: AbortSignal): void;
+  /** The fields of what a call gives, or of one item of its list. */
+  fields(call: string): Readonly<Record<string, Shape>>;
+  /** Whether two calls give the same kind of thing, one of them perhaps as
+   *  the items of a list. */
+  same(a: string, b: string): boolean;
+  /** Writes the view's filters and sorting into the address. */
+  address(query: URLSearchParams): void;
+  /** Fills in an entry's number: `/titles/:id`. */
+  at(screen: string, id: string): ReturnType<typeof place>;
+}
+export interface View {
+  readonly root: HTMLElement;
+  readonly rail?: HTMLElement;
+  readonly title: string;
+  /** What a way back needs to stand where it stood. */
+  keep?(): unknown;
+  /** Asks before unsaved work is lost; true lets the person go. */
+  leave?(): Promise<boolean>;
+  readonly unsaved?: () => boolean;
+}
+export type Draw<S> = (
+  page: Page,
+  screen: S,
+  url: URL,
+  id: string | undefined,
+  signal: AbortSignal,
+  kept: unknown,
+) => View;
+
+type Lang = "en" | "en-XA" | "ar-XB";
+const langOf = (): Lang => {
+  const asked = new URL(location.href).searchParams.get("lang") ?? localStorage.getItem("cp-lang");
+  const lang = asked === "en-XA" || asked === "ar-XB" ? asked : "en";
+  localStorage.setItem("cp-lang", lang);
+  return lang;
+};
+
+export function start(app: App): void {
+  const { api } = app;
+  const lang = langOf();
+  const html = document.documentElement;
+  html.lang = lang;
+  html.dir = lang === "ar-XB" ? "rtl" : "ltr";
+  html.classList.add("cp");
+  html.dataset["routerLinks"] = ""; // links ask before unsaved work through this file
+
+  const sentences: Readonly<Record<string, string>> = { ...english, ...app.words };
+  const spoken = new Map<string, string>();
+  const source = (key: string): string | undefined => {
+    const text = sentences[key];
+    if (text === undefined || lang === "en") {
+      return text;
+    }
+    const said = spoken.get(key) ?? artificial(text, lang);
+    spoken.set(key, said);
+    return said;
+  };
+  const say = (key: string, values: Values = {}): string => {
+    const text = source(key);
+    if (text === undefined) {
+      throw new TypeError(`no sentence for ${key}`);
+    }
+    return plainText(fill(text, values, lang));
+  };
+  const words = (key: keyof LibraryWords, values?: Values): string => say(key, values);
+
+  const why = (a: Answer): string => {
+    if (a.ok) {
+      return "";
+    }
+    const values: Record<string, string | number> = {
+      request_id: a.refusal?.request_id ?? "",
+      path: a.path ?? "",
+    };
+    for (const [k, v] of Object.entries(a.refusal?.detail ?? {})) {
+      if (typeof v === "string" || typeof v === "number") {
+        values[k] = v;
+      }
+    }
+    try {
+      return say(`code.${a.code}`, values);
+    } catch {
+      return words("code.unknown", { code: a.code, request_id: values["request_id"] ?? "" });
+    }
+  };
+
+  let rights: ReadonlySet<string> = new Set();
+  const heard = new Set<{
+    readonly kinds: readonly string[];
+    readonly read: (id?: string) => void;
+  }>();
+  let view: View | undefined;
+  let ending = new AbortController();
+  const kept = new Map<string, unknown>();
+
+  const named = (s: Shape | undefined): Shape | undefined =>
+    s?.r === undefined ? s : named(api.SHAPES[s.r]);
+  /** What a call gives, or one item of the list it gives. */
+  const thing = (call: string): Shape | undefined => {
+    const out = named(api.CALLS[call]?.out);
+    const items = out?.f?.["items"];
+    return items === undefined ? out : named(items.i);
+  };
+  const page: Page = {
+    app,
+    lang,
+    say,
+    why,
+    status: (code) => api.CODES[code]?.status ?? 500,
+    word: (type, value) => source(`${type ?? ""}.${value}`) ?? value,
+    may: (call) => {
+      const needs = api.CALLS[call]?.needs;
+      return (
+        needs === "public" || needs === "signed_in" || (needs !== undefined && rights.has(needs))
+      );
+    },
+    send: async (call, input, options) => {
+      const a = (await api.call(call as never, input as never, options)) as Answer;
+      if (!a.ok && a.code === "sign_in_needed") {
+        signedOut();
+      }
+      if (!a.ok && a.code === "other_version") {
+        newer();
+      }
+      return a;
+    },
+    hear: (call, read, signal) => {
+      const one = { kinds: api.CALLS[call]?.shows ?? [], read };
+      heard.add(one);
+      signal.addEventListener("abort", () => heard.delete(one));
+    },
+    same: (a, b) => {
+      const one = thing(a);
+      return one !== undefined && one === thing(b);
+    },
+    fields: (call) => {
+      const one = thing(call);
+      return Object.fromEntries(
+        Object.entries(one?.f ?? {}).map(([k, v]) => [k.replace(/\?$/, ""), v]),
+      );
+    },
+    address: (query) => {
+      const to = `${location.pathname}${query.size === 0 ? "" : `?${query.toString()}`}`;
+      if (to !== location.pathname + location.search) {
+        navigation.navigate(to, { history: "replace", info: "address" });
+      }
+    },
+    at: (screen, id) => {
+      const path = app.screens[screen]?.path;
+      return path === undefined ? undefined : place(path.replace(":id", encodeURIComponent(id)));
+    },
+  };
+
+  // ---- the frame ----
+
+  const theme = createTheme();
+  const dark = h(
+    "button",
+    {
+      class: "cp-button cp-toggle",
+      "data-variant": "quiet",
+      "data-kind": "theme",
+      type: "button",
+      "aria-label": words("page.dark"),
+      "data-cp-tip": words("page.dark"),
+    },
+    glyph("sun"),
+    h("span", {
+      class: "cp-icon",
+      "data-cp-icon": "moon",
+      "data-part": "on",
+      "aria-hidden": "true",
+    }),
+  );
+  const showTheme = (): void => {
+    dark.setAttribute("aria-pressed", String(theme.resolved() === "dark"));
+  };
+  dark.addEventListener("click", () => {
+    theme.set(theme.resolved() === "dark" ? "light" : "dark");
+    showTheme();
+  });
+  showTheme();
+
+  const nav = h("nav", { class: "cp-nav", "aria-label": words("page.main") });
+  const urgent = h("div", { class: "cp-stack", "data-gap": "tight", hidden: "" });
+  const main = h("main", { class: "cp-main", id: "main", tabindex: "-1" });
+  const person = h("span", { class: "cp-avatar", "data-size": "sm" });
+  const home = place(Object.values(app.screens)[0]?.path ?? "/") ?? place("/");
+  const header = h(
+    "header",
+    { class: "cp-header" },
+    home !== undefined &&
+      link(
+        home,
+        { class: "cp-wordmark" },
+        h("span", { class: "cp-mark", "aria-hidden": "true" }, app.letter),
+        h("span", { class: "cp-hidden-narrow" }, app.name),
+      ),
+    nav,
+    h("div", { class: "cp-toolbar" }, dark, person),
+  );
+  const version = h("span", {});
+  // An app with one list needs no way from list to list.
+  if (Object.values(app.screens).filter((s) => s.view === "list").length < 2) {
+    nav.remove();
+    header.querySelector(".cp-hidden-narrow")?.classList.remove("cp-hidden-narrow");
+  }
+  const frame = h(
+    "div",
+    { class: "cp-app" },
+    header,
+    main,
+    h(
+      "footer",
+      { class: "cp-status" },
+      h("span", { class: "cp-meta", "data-part": "about" }, version),
+    ),
+  );
+  // The icons of a failure are loaded while the app still answers.
+  const ready = h(
+    "div",
+    { class: "cp-visually-hidden", "aria-hidden": "true" },
+    glyph("refresh-cw"),
+    glyph("circle-x"),
+    glyph("triangle-alert"),
+    glyph("lock"),
+  );
+  document.body.replaceChildren(
+    h("a", { class: "cp-skip", href: "#main" }, words("page.skip")),
+    frame,
+    ready,
+  );
+  installPress();
+  installDialogs();
+  installAnnouncer();
+  installTooltips();
+  installRowActions();
+
+  const urgently = new Map<string, HTMLElement>();
+  const urge = (id: string, box: HTMLElement | undefined): void => {
+    urgently.get(id)?.remove();
+    urgently.delete(id);
+    if (box !== undefined) {
+      urgently.set(id, box);
+      urgent.append(box);
+      announce(box.textContent, "assertive");
+    }
+    urgent.hidden = urgently.size === 0;
+  };
+  const reload = (): HTMLButtonElement => {
+    const b = button(words("page.reload"));
+    b.addEventListener("click", () => {
+      location.reload();
+    });
+    return b;
+  };
+  const newer = (): void => {
+    urge("newer", notice("warning", words("page.newer"), { banner: true, action: reload() }));
+  };
+  const signedOut = (): void => {
+    stop();
+    ending.abort();
+    show({
+      root: wholePage("lock", words("page.signed_out"), undefined, reload()),
+      title: app.name,
+    });
+  };
+
+  // ---- one connection that says what changed ----
+
+  let known: string | undefined;
+  let late: ReturnType<typeof setTimeout> | undefined;
+  let readBefore = false;
+  let stop = (): void => undefined;
+  /** Follows what changes. The page code comes back by itself after a break,
+   *  and closes the line while nobody looks at the page. */
+  const listen = (): void => {
+    stop = api.watch(
+      "changes.watch" as never,
+      {} as never,
+      (m: Change) => {
+        if (m.what === "ready") {
+          clearTimeout(late);
+          late = undefined;
+          urge("lost", undefined);
+          const v = m.app ?? "";
+          version.textContent = words("page.version", { version: v });
+          if (known !== undefined && known !== v) {
+            newer();
+          }
+          known ??= v;
+          // Whatever was read before this moment may be old.
+          if (readBefore) {
+            for (const one of [...heard]) {
+              one.read();
+            }
+          }
+          readBefore = true;
+        } else {
+          for (const one of [...heard]) {
+            if (m.kind !== undefined && one.kinds.includes(m.kind)) {
+              one.read(m.id);
+            }
+          }
+        }
+      },
+      {
+        broken: () => {
+          late ??= setTimeout(() => {
+            urge("lost", notice("warning", words("page.lost"), { banner: true }));
+          }, 3000);
+        },
+        ended: (a: Answer) => {
+          if (a.ok) {
+            return;
+          }
+          if (a.code === "sign_in_needed") {
+            signedOut();
+          } else if (a.code === "other_version") {
+            newer();
+          } else {
+            urge("lost", notice("warning", why(a), { banner: true, action: reload() }));
+          }
+        },
+      },
+    );
+  };
+
+  // ---- addresses ----
+
+  const routes = Object.entries(app.screens).map(([name, screen]) => ({
+    name,
+    screen,
+    pattern: new URLPattern({ pathname: screen.path }),
+  }));
+  for (const { screen } of routes) {
+    const to = place(screen.path);
+    if (screen.view !== "list" || to === undefined) {
+      continue;
+    }
+    nav.append(
+      link(
+        to,
+        { class: "cp-nav-item" },
+        glyph(screen.icon),
+        h("span", { class: "cp-nav-label" }, say(screen.heading)),
+      ),
+    );
+  }
+  const show = (next: View): void => {
+    view = next;
+    frame.querySelector(":scope > .cp-rail")?.remove();
+    if (next.rail !== undefined) {
+      header.after(next.rail);
+    }
+    main.replaceChildren(h("div", { class: "cp-stack" }, urgent, next.root));
+    document.title = next.title === app.name ? app.name : `${next.title} · ${app.name}`;
+  };
+  const open = (url: URL, before: unknown, first: boolean): void => {
+    ending.abort();
+    ending = new AbortController();
+    for (const a of nav.querySelectorAll("a")) {
+      if (a.pathname === url.pathname) {
+        a.setAttribute("aria-current", "page");
+      } else {
+        a.removeAttribute("aria-current");
+      }
+    }
+    const found = routes
+      .map((r) => ({ ...r, hit: r.pattern.exec(url.href) }))
+      .find((r) => r.hit !== null);
+    if (found === undefined) {
+      show({
+        root: wholePage(
+          "search",
+          words("page.nothing"),
+          undefined,
+          home !== undefined && link(home, { class: "cp-button" }, words("page.home")),
+        ),
+        title: app.name,
+      });
+      return;
+    }
+    const id = found.hit?.pathname.groups["id"];
+    const draw = found.screen.view === "list" ? listView : formView;
+    show(
+      draw(
+        page,
+        found.screen,
+        url,
+        id === undefined ? undefined : decodeURIComponent(id),
+        ending.signal,
+        before,
+      ),
+    );
+    if (before === undefined) {
+      scrollTo({ top: 0, behavior: "instant" });
+      // A new page is said by its heading, as a document's load would be.
+      if (!first) {
+        main.querySelector("h1")?.focus({ preventScroll: true });
+      }
+    }
+  };
+  navigation.addEventListener("navigate", (e) => {
+    const to = new URL(e.destination.url);
+    if (
+      !e.canIntercept ||
+      e.hashChange ||
+      e.downloadRequest !== null ||
+      to.pathname.startsWith("/api/")
+    ) {
+      return;
+    }
+    if (e.info === "address") {
+      e.intercept({ scroll: "manual", focusReset: "manual" });
+      return;
+    }
+    if (view?.unsaved?.() === true && e.cancelable) {
+      const leaving = view;
+      const back = e.navigationType === "traverse" ? e.destination.key : undefined;
+      e.preventDefault();
+      void leaving.leave?.().then((go) => {
+        if (!go) {
+          return;
+        }
+        if (back !== undefined) {
+          navigation.traverseTo(back);
+        } else {
+          navigation.navigate(to.href);
+        }
+      });
+      return;
+    }
+    const from = navigation.currentEntry?.key;
+    if (from !== undefined && view?.keep !== undefined) {
+      kept.set(from, view.keep());
+    }
+    const before = e.navigationType === "traverse" ? kept.get(e.destination.key) : undefined;
+    e.intercept({
+      scroll: "manual",
+      focusReset: "manual",
+      handler: () => {
+        open(to, before, false);
+        return Promise.resolve();
+      },
+    });
+  });
+
+  // ---- begin ----
+
+  main.append(
+    h(
+      "div",
+      { class: "cp-stack" },
+      urgent,
+      h("p", { class: "cp-meta", role: "status" }, words("list.loading")),
+    ),
+  );
+  listen();
+  const begin = async (): Promise<void> => {
+    const me = await page.send("me.get", {});
+    if (me.ok) {
+      const { name, permissions } = me.value as { name: string; permissions: string[] };
+      rights = new Set(permissions);
+      person.textContent = name.slice(0, 2).toUpperCase();
+      person.setAttribute("role", "img");
+      person.setAttribute("aria-label", words("page.account", { name }));
+      readBefore = true;
+      open(new URL(location.href), undefined, true);
+    } else if (me.code !== "sign_in_needed") {
+      const again = button(words("page.again"), { icon: "refresh-cw" });
+      again.addEventListener("click", () => void begin());
+      show({ root: wholePage("circle-x", words("page.failed"), why(me), again), title: app.name });
+    }
+  };
+  void begin();
+}

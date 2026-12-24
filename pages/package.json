@@ -1,0 +1,16 @@
+{
+  "name": "@cplieger/pages",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Whole pages from typed screen files, drawn with @cplieger/ui",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/run.ts",
+    "./screens": "./src/screens.ts",
+    "./pages.css": "./css/pages.css"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

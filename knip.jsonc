@@ -4,7 +4,15 @@
   "treatConfigHintsAsErrors": true,
   // The gallery builds from main.ts and frame.ts through esbuild, and the fl6
   // test page loads its script by URL; knip follows neither.
-  "entry": ["gallery/main.ts", "gallery/frame.ts", "src/testing/test-helpers/fl6-page.ts"],
+  "entry": [
+    "gallery/main.ts",
+    "gallery/frame.ts",
+    "src/testing/test-helpers/fl6-page.ts",
+    // Entry points of pages/, a package of its own that no package.json here names yet.
+    "pages/src/run.ts",
+    "pages/src/screens.ts",
+    "pages/src/screens.types.ts",
+  ],
   // stryker.config.json names vitest.stryker.config.ts, which knip's Stryker plugin does not follow.
   "vitest": { "config": ["vitest.config.ts", "vitest.stryker.config.ts"] },
   // cycles is knip's one warn-level issue type: without this it prints and exits 0.

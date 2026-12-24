@@ -1,0 +1,217 @@
+/**
+ * screens.ts: what a screen file may say, and nothing else: which view,
+ * which call, which fields, which buttons, which words. Every name is
+ * checked by the compiler against the app's calls and words.
+ * @module
+ */
+
+import type { Drawn } from "./icons.js";
+import type { LibraryWords } from "./words.en.js";
+import type { FilledBy, Holes, Sentences } from "./words.js";
+
+// ---- the page code the api library writes, as far as it is used here ----
+
+export interface Shape {
+  k?: string;
+  n?: 1;
+  e?: readonly string[];
+  i?: Shape;
+  f?: Readonly<Record<string, Shape>>;
+  r?: string;
+}
+export interface CallFacts {
+  method: string;
+  path: string;
+  needs: string;
+  query?: readonly string[];
+  /** The kinds of change after which the call's answer is old. */
+  shows?: readonly string[];
+  out?: Shape;
+}
+export interface FieldFault {
+  path: string;
+  code: string;
+  min?: number;
+  max?: number;
+}
+export interface Refusal {
+  code: string;
+  message: string;
+  request_id: string;
+  fields?: FieldFault[];
+  detail?: Record<string, unknown>;
+}
+export type Answer =
+  | { ok: true; value: unknown; tag?: string }
+  | { ok: false; code: string; refusal?: Refusal; path?: string };
+/** What the stream `changes.watch` says: `ready` first and after every break,
+ *  then what to read again. */
+export interface Change {
+  readonly what: string;
+  readonly kind?: string;
+  readonly id?: string;
+  readonly app?: string;
+}
+export interface Api {
+  readonly CALLS: Readonly<Record<string, CallFacts>>;
+  readonly SHAPES: Readonly<Record<string, Shape>>;
+  readonly WORDS: Readonly<Record<string, readonly string[]>>;
+  readonly CODES: Readonly<Record<string, { readonly status: number }>>;
+  readonly FIELD_CODES: Readonly<Record<string, string>>;
+  readonly call: (
+    name: never,
+    input: never,
+    options?: { signal?: AbortSignal; tag?: string },
+  ) => Promise<unknown>;
+  readonly watch: (
+    name: never,
+    input: never,
+    each: (message: never) => void,
+    options?: { broken?: () => void; ended?: (why: Answer) => void },
+  ) => () => void;
+}
+interface AnyCall {
+  in: object;
+  out: unknown;
+}
+
+// ---- small type tools ----
+
+type Item<O> = O extends { items: readonly (infer I)[] } ? I : never;
+type ListCalls<C> = {
+  [N in keyof C & string]: C[N] extends { out: { items: readonly unknown[] } } ? N : never;
+}[keyof C & string];
+type Flat<I> = I extends { body: infer B } ? Omit<I, "body"> & B : I;
+type Must<I> = { [K in keyof I as undefined extends I[K] ? never : K]: I[K] };
+type Str<T> = keyof T & string;
+/** For each input a call must have, the name of a field that holds its type. */
+type Fill<Row, I> = {
+  readonly [K in keyof Must<Flat<I>>]: {
+    [F in Str<Row>]: Row[F] extends Must<Flat<I>>[K] ? F : never;
+  }[Str<Row>];
+};
+/** The fields of `Row` whose values are known words. */
+type Chosen<Row> = {
+  [F in Str<Row>]: Row[F] extends string ? (string extends Row[F] ? never : F) : never;
+}[Str<Row>];
+
+export type Tone = "neutral" | "success" | "warning" | "danger";
+
+/** A button: its words, its call, and where the call's input comes from.
+ *  `while` names the states of the entry in which it is not offered. */
+export type Press<C extends Record<Str<C>, AnyCall>, W extends Sentences, Row> = {
+  readonly [N in Str<C>]: {
+    readonly word: Str<W>;
+    readonly icon?: Drawn;
+    readonly call: N;
+    readonly with: Fill<Row, C[N]["in"]>;
+    readonly not?: { readonly [F in Chosen<Row>]?: readonly Row[F][] };
+  };
+}[Str<C>];
+
+/** How far an entry is: a field of known words, and what each looks like.
+ *  "waiting" is for an entry on which something is under way. */
+export type State<Row> = {
+  readonly [F in Chosen<Row>]: {
+    readonly field: F;
+    readonly looks: Readonly<Record<Row[F] & string, Tone | "waiting">>;
+  };
+}[Chosen<Row>];
+
+export interface ListOf<
+  C extends Record<Str<C>, AnyCall>,
+  W extends Sentences,
+  N extends ListCalls<C>,
+  K,
+> {
+  readonly path: string;
+  readonly icon: Drawn;
+  readonly heading: Str<W>;
+  readonly call: N;
+  readonly search?: Str<C[N]["in"]>;
+  readonly search_word?: Str<W>;
+  /** Which input takes the sorting, and its known words. */
+  readonly sort?: { readonly by: Str<C[N]["in"]>; readonly values: Str<K> };
+  /** Which input, the known words it takes, and its heading. */
+  readonly filters?: readonly {
+    readonly by: Str<C[N]["in"]>;
+    readonly values: Str<K>;
+    readonly heading: Str<W>;
+  }[];
+  readonly id: Str<Item<C[N]["out"]>>;
+  readonly title: Str<Item<C[N]["out"]>>;
+  readonly facts?: readonly FilledBy<W, Item<C[N]["out"]>>[];
+  readonly state?: State<Item<C[N]["out"]>>;
+  readonly when?: Str<Item<C[N]["out"]>>;
+  /** The screen an entry opens, and the field that holds its `:id`. */
+  readonly opens?: { readonly screen: string; readonly id: Str<Item<C[N]["out"]>> };
+  readonly press?: Press<C, W, Item<C[N]["out"]>>;
+}
+
+export interface FormOf<
+  C extends Record<Str<C>, AnyCall>,
+  W extends Sentences,
+  R extends Str<C>,
+  S extends Str<C>,
+> {
+  readonly path: string;
+  readonly back: string;
+  readonly read: R;
+  readonly save: S;
+  readonly title: Str<C[R]["out"]>;
+  readonly facts?: readonly FilledBy<W, C[R]["out"]>[];
+  readonly state?: State<C[R]["out"]>;
+  readonly fields: readonly {
+    readonly name: C[S]["in"] extends { body: infer B } ? Str<B> & Str<C[R]["out"]> : never;
+    readonly word: Str<W>;
+    readonly help?: Str<W>;
+    readonly long?: true;
+  }[];
+  readonly press?: Press<C, W, C[R]["out"]>;
+}
+
+/** A screen as the runner reads it, its types spent. */
+export type Screen =
+  | ({ readonly view: "list" } & ListOf<never, never, never, never> & Loose)
+  | ({ readonly view: "form" } & FormOf<never, never, never, never> & Loose);
+type Loose = object;
+
+/** The words of the change stream are never shown. */
+type ValueWords<K> = {
+  [T in Str<K>]: T extends "ChangeWord"
+    ? never
+    : K[T] extends readonly (infer V extends string)[]
+      ? `${T}.${V}`
+      : never;
+}[Str<K>];
+type OwnCodes<Codes> = Exclude<`code.${Str<Codes>}`, keyof LibraryWords>;
+/** Faults no person can cause with a form: when one comes, the page itself
+ *  is wrong, and `fault.other` says so. */
+type PageFaults =
+  | "no_body_taken"
+  | "not_array"
+  | "not_object"
+  | "not_string"
+  | "null"
+  | "repeated"
+  | "text_after_json"
+  | "unknown";
+type OwnFaults<F> = Exclude<`fault.${Exclude<Str<F>, PageFaults>}`, keyof LibraryWords>;
+/** The words an app's calls make necessary: one for each known word of a
+ *  field, one for each refusal of its own, and one for each fault of a field
+ *  the library has no words for. */
+export type Needed<K, Codes, Faults = object> = Readonly<
+  Record<ValueWords<K> | OwnCodes<Codes> | OwnFaults<Faults>, string>
+>;
+
+/** Binds the makers of screens to an app's calls and words. */
+export function screensFor<C extends Record<Str<C>, AnyCall>, K, W extends Sentences>(): {
+  list: <N extends ListCalls<C>>(s: ListOf<C, W, N, K>) => Screen;
+  form: <R extends Str<C>, S extends Str<C>>(s: FormOf<C, W, R, S>) => Screen;
+} {
+  return {
+    list: (s) => ({ view: "list", ...s }) as unknown as Screen,
+    form: (s) => ({ view: "form", ...s }) as unknown as Screen,
+  };
+}
+export type { Holes };
