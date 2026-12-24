@@ -203,11 +203,35 @@ type PageFaults =
   | "not_wanted"
   | "stands_alone";
 type OwnFaults<F> = Exclude<`fault.${Exclude<Str<F>, PageFaults>}`, keyof LibraryWords>;
+/** The words of an app's settings: one for each section, `set.search`, one
+ *  for each field, `set.search.sites.url`, and one for the button that adds an
+ *  entry to a list, `set.search.sites.add`. */
+type SetWords<C> = {
+  [N in Str<C>]: N extends `settings.get_${infer S}`
+    ? C[N] extends { out: { value: infer V } }
+      ? `set.${S}` | SetFields<V, `set.${S}`>
+      : never
+    : never;
+}[Str<C>];
+type SetFields<T, P extends string> = {
+  [K in Str<T>]-?: K extends "id" ? never : `${P}.${K}` | SetBelow<NonNullable<T[K]>, `${P}.${K}`>;
+}[Str<T>];
+type SetBelow<V, P extends string> = V extends readonly (infer I)[]
+  ? I extends object
+    ? `${P}.add` | SetFields<I, P>
+    : never
+  : V extends { set?: boolean; clear?: boolean }
+    ? never
+    : V extends object
+      ? string extends keyof V
+        ? never
+        : SetFields<V, P>
+      : never;
 /** The words an app's calls make necessary: one for each known word of a
  *  field, one for each refusal of its own, and one for each fault of a field
- *  the library has no words for. */
-export type Needed<K, Codes, Faults = object> = Readonly<
-  Record<ValueWords<K> | OwnCodes<Codes> | OwnFaults<Faults>, string>
+ *  the library has no words for, and those of its settings. */
+export type Needed<K, Codes, Faults = object, C = object> = Readonly<
+  Record<ValueWords<K> | OwnCodes<Codes> | OwnFaults<Faults> | SetWords<C>, string>
 >;
 
 /** Binds the makers of screens to an app's calls and words. */

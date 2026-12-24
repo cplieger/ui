@@ -7,6 +7,13 @@
   max-inline-size: 46rem;
 }
 
+/* Behind a sign-in that ended: the app's own bar alone. Nothing a person
+ * could read is seen or read out until they are in again. */
+.cp-app[data-away] > :not(.cp-header),
+.cp-app[data-away] > .cp-header > :not(.cp-wordmark) {
+  visibility: hidden;
+}
+
 /* The sections of one page, further apart than what stands in each. */
 .cp-page-sections {
   display: grid;
@@ -19,6 +26,29 @@
   flex: 1 1 100%;
   min-inline-size: 0;
   max-inline-size: 100%;
+}
+
+/* Several to choose from: their name stands beside the first of them. */
+.cp-setting:has(> [role="group"]) {
+  align-items: start;
+}
+
+/* An entry of a list in the settings, opened: its fields as in a panel. */
+.cp-accordion > details > .cp-page-entry {
+  color: var(--cp-ink);
+}
+
+.cp-page-entry > :last-child {
+  margin-block-start: var(--cp-space-2);
+}
+
+/* The tick under a stored secret that lets the app forget it. */
+.cp-page-forget {
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-2);
+  margin-block-start: var(--cp-space-2);
+  font-size: var(--cp-text-sm);
 }
 
 /* A list's tools: the search takes the room that is left, and on a phone a

@@ -75,7 +75,8 @@ describe("the artificial languages", () => {
   it("are at least 40 percent longer in en-XA", () => {
     // Values do not grow, so they are left out; the counted ones count to 5.
     const seen = (s: string): number =>
-      say(s.replace(/\{[a-z_]+(, number)?\}/g, ""), { count: 5, total: 5, days: 5 }).length;
+      say(s.replace(/\{[a-z_]+(, number)?\}/g, ""), { count: 5, total: 5, days: 5, min: 5, max: 5 })
+        .length;
     for (const [key, s] of all) {
       expect(seen(artificial(s, "en-XA")), key).toBeGreaterThanOrEqual(seen(s) * 1.4);
     }

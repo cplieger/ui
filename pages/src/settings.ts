@@ -7,7 +7,9 @@
 import { place } from "./address.js";
 import { h, link, wholePage, type Child } from "./draw.js";
 import { peopleView, personView } from "./people.js";
+import { problemsView } from "./problems.js";
 import type { Page, View } from "./run.js";
+import { changesView, sectionsOf, sectionView, signInSettingsView, titleOf } from "./sections.js";
 import { copiesView, jobsView, keysView, logView } from "./upkeep.js";
 
 interface Part {
@@ -18,6 +20,7 @@ interface Part {
   readonly draw: (page: Page, signal: AbortSignal, id: string | undefined) => View;
 }
 const PARTS: readonly Part[] = [
+  { name: "problems", needs: "problems.list", words: "problem.title", draw: problemsView },
   {
     name: "people",
     needs: "people.list",
@@ -26,25 +29,53 @@ const PARTS: readonly Part[] = [
       id === undefined ? peopleView(page, signal) : personView(page, id, signal),
   },
   { name: "keys", needs: "keys.list", words: "keys.title", draw: keysView },
+  {
+    name: "sign-in",
+    needs: "sign_in_settings.get",
+    words: "set.sign_in",
+    draw: signInSettingsView,
+  },
   { name: "copies", needs: "copies.list", words: "copy.title", draw: copiesView },
   { name: "jobs", needs: "jobs.list", words: "job.title", draw: jobsView },
+  { name: "changes", needs: "settings.history", words: "set.history", draw: changesView },
   { name: "log", needs: "log.list", words: "log.title", draw: logView },
 ];
 
-/** The parts this app has and this person may see. */
-export const partsOf = (page: Page): readonly Part[] => PARTS.filter((p) => page.may(p.needs));
+interface Way {
+  readonly path: string;
+  readonly title: string;
+  readonly draw: Part["draw"];
+}
+/** The parts this app has and this person may see: the app's own settings
+ *  first, then what is the same everywhere. */
+export function partsOf(page: Page): readonly Way[] {
+  const own = sectionsOf(page);
+  return [
+    ...own.map((name) => ({
+      path: `app/${name}`,
+      title: titleOf(page, name),
+      draw: (p: Page, signal: AbortSignal) => sectionView(p, name, signal),
+    })),
+    ...PARTS.filter(
+      // Everybody may ask for the history, and sees that of their sections.
+      (p) => page.may(p.needs) && (p.needs !== "settings.history" || own.length > 0),
+    ).map((p) => ({ path: p.name, title: page.said.say(p.words), draw: p.draw })),
+  ];
+}
 
 export function settingsView(page: Page, url: URL, signal: AbortSignal): View {
   const { say } = page.said;
   const parts = partsOf(page);
-  const [, , name, id, ...more] = url.pathname.split("/");
-  const part = name === undefined || name === "" ? parts[0] : parts.find((p) => p.name === name);
+  const asked = url.pathname.replace(/^\/settings\/?/, "").replace(/\/$/, "");
+  const part =
+    asked === "" ? parts[0] : parts.find((p) => asked === p.path || asked.startsWith(`${p.path}/`));
+  const [id, ...more] = asked.slice((part?.path.length ?? 0) + 1).split("/");
   if (part === undefined || more.length > 0) {
     return { root: wholePage("search", say("page.nothing"), undefined), title: page.app.name };
   }
   const view = part.draw(page, signal, id === "" ? undefined : id);
   const items: Child[] = parts.map((p) => {
-    const to = place(`/settings/${p.name}`);
+    const to = place(`/settings/${p.path}`);
     return (
       to !== undefined &&
       h(
@@ -53,7 +84,7 @@ export function settingsView(page: Page, url: URL, signal: AbortSignal): View {
         link(
           to,
           { class: "cp-list-row", "aria-current": p === part ? "page" : undefined },
-          h("span", { class: "cp-cell-stack" }, say(p.words)),
+          h("span", { class: "cp-cell-stack" }, p.title),
         ),
       )
     );

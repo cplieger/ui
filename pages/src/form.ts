@@ -32,7 +32,8 @@ import {
 } from "./entry.js";
 import type { Draw } from "./run.js";
 import { savingForm, type Saving } from "./saving.js";
-import type { FieldFault, Screen } from "./screens.js";
+import type { Screen } from "./screens.js";
+import { faultWords } from "./speech.js";
 
 interface Spec extends EntryLook {
   readonly back: string;
@@ -208,31 +209,6 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
         ];
       }),
     );
-  const fault = (f: FieldFault, several: boolean): string => {
-    const values: Record<string, number | string> = { code: f.code };
-    if (f.min !== undefined) {
-      values["min"] = f.min;
-    }
-    if (f.max !== undefined) {
-      values["max"] = f.max;
-    }
-    const one =
-      several && f.code === "out_of_range" && f.min !== undefined
-        ? "fault.choose"
-        : f.code === "out_of_range"
-          ? f.min === undefined
-            ? "fault.at_most"
-            : f.max === undefined
-              ? "fault.at_least"
-              : "fault.out_of_range"
-          : `fault.${f.code}`;
-    try {
-      return page.say(one, values);
-    } catch {
-      return page.say("fault.other", values);
-    }
-  };
-
   /** The saved values as the form takes them, each of them offered. */
   const saved = (): Record<string, FreshValue> => {
     for (const f of spec.fields) {
@@ -333,7 +309,12 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
     const errors: ReportedError[] = faults.map((f) => {
       const name = f.path.replace(/^body\./, "").replace(/[.[].*$/, "");
       const part = parts.get(name);
-      const words = fault(f, shapes[name]?.k === "array");
+      const k = shapes[name]?.k;
+      const words = faultWords(
+        page.said,
+        f,
+        k === "array" ? "several" : k === "integer" || k === "number" ? "number" : "text",
+      );
       const c = part?.control;
       const field =
         c instanceof HTMLInputElement ||

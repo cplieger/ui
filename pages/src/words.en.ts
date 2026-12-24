@@ -68,13 +68,17 @@ export const english = {
   "form.elsewhere_value": "Changed elsewhere to “{value}”",
   "form.nothing": "nothing",
 
-  "fault.out_of_range": "Allowed is {min} to {max}.",
-  "fault.at_least": "At least {min}.",
-  "fault.at_most": "At most {max}.",
+  "fault.out_of_range": "Allowed is {min, number} to {max, number}.",
+  "fault.length": "Use {min, number} to {max, plural, one {# character} other {# characters}}.",
+  "fault.too_short": "Use at least {min, plural, one {# character} other {# characters}}.",
+  "fault.too_long": "Use at most {max, plural, one {# character} other {# characters}}.",
+  "fault.at_least": "At least {min, number}.",
+  "fault.at_most": "At most {max, number}.",
   "fault.choose": "Choose {min} to {max}.", // several of a list may be ticked
   "fault.not_allowed": "Choose one of the values offered.",
   "fault.invalid": "It holds signs or has a form that does not work here.",
   "fault.in_the_past": "This time is over. Choose a later one.",
+  "fault.fixed": "It is set where the app is started and cannot be changed here.",
   "fault.secret_needed": "The address is a new one, so type the secret again.",
   "fault.no_login_service":
     "This cannot be a login service. It needs an https address, a client and a name.",

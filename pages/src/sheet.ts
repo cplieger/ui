@@ -14,7 +14,7 @@ import { button, failure, glyph, h, ticks, uid, type ButtonLook, type Child } fr
 import type { Page } from "./run.js";
 import type { Answer, FieldFault } from "./screens.js";
 import { holdPage, secrets } from "./secrets.js";
-import type { Speech } from "./speech.js";
+import { faultWords, type Speech } from "./speech.js";
 import { inWindow } from "./window.js";
 
 export interface Sheet {
@@ -24,6 +24,8 @@ export interface Sheet {
   readonly meta: HTMLElement;
   /** Beside the heading. */
   readonly tools: HTMLElement;
+  /** Under the heading: what went wrong, or must be known. */
+  readonly trouble: HTMLElement;
   readonly room: HTMLElement;
   readonly send: (call: string, input?: object) => Promise<Answer>;
   readonly complain: (words: string) => void;
@@ -101,6 +103,7 @@ export function sheet(page: Page, title: string, read: () => Promise<void>, back
     heading,
     meta,
     tools,
+    trouble,
     room,
     send,
     complain,
@@ -187,15 +190,7 @@ export function fault(said: Speech, a: Answer, name: string): string | undefined
   const f: FieldFault | undefined = a.ok
     ? undefined
     : a.refusal?.fields?.find((x) => x.path.replace(/^body\./, "") === name);
-  if (f === undefined) {
-    return undefined;
-  }
-  const { code, min = 0, max = 0 } = f;
-  try {
-    return said.say(`fault.${code}`, { min, max, code });
-  } catch {
-    return said.say("fault.other", { code });
-  }
+  return f === undefined ? undefined : faultWords(said, f, "text");
 }
 /** Shows a field's fault at the field. Gives `""` when it did, for a window
  *  that then says nothing more. */

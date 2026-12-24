@@ -18,7 +18,7 @@ export const signInEnglish = {
   "sign.show": "Show password",
   "sign.go": "Sign in",
   "sign.next": "Continue",
-  "sign.passkey": "Use fingerprint, face or screen lock (passkey)",
+  "sign.passkey": "Use fingerprint, face or screen lock",
   "sign.service": "Sign in with {service}", // the login service's name
   "sign.own": "Sign in with a name and password", // folded away where a login service is used
   "sign.not_you": "Signing in as {name}. <other>Not you?</other>",

@@ -18,6 +18,7 @@ import { button, glyph, h, iconButton, link, wholePage, type Child } from "./dra
 import { formView } from "./form.js";
 import { listView } from "./list.js";
 import type { Answer, Api, Change, Screen, Shape } from "./screens.js";
+import { markProblems } from "./problems.js";
 import { fromService, gate, signIn, troubleOf } from "./sign-in.js";
 import { partsOf, settingsView } from "./settings.js";
 import { langOf, speech, type Speech } from "./speech.js";
@@ -54,6 +55,8 @@ export interface Page {
     input: object,
     options?: { signal?: AbortSignal; tag?: string },
   ): Promise<Answer>;
+  /** Reads something nobody asked for: no sign-in comes when it is refused. */
+  look(call: string): Promise<Answer>;
   /** Runs `read` when something changed that `call` shows: with its id, or
    *  with none when everything may have. */
   hear(call: string, read: (id?: string) => void, signal: AbortSignal): void;
@@ -173,6 +176,7 @@ export function start(app: App): void {
           : a.code === "fresh_sign_in_needed" && (await fresh());
       return back ? once() : a;
     },
+    look: async (call) => (await api.call(call as never, {} as never)) as Answer,
     hear: (call, read, signal) => {
       const one = { kinds: api.CALLS[call]?.shows ?? [], read };
       heard.add(one);
@@ -269,6 +273,8 @@ export function start(app: App): void {
   const account =
     mine !== undefined && link(mine, { class: "cp-button", "data-variant": "quiet" }, person);
   const home = place(Object.values(app.screens)[0]?.path ?? "/") ?? place("/");
+  /** The sign that something is wrong in the app. */
+  const wrong = h("div", { hidden: "" });
   const header = h(
     "header",
     { class: "cp-header" },
@@ -280,7 +286,7 @@ export function start(app: App): void {
         h("span", { class: "cp-hidden-narrow" }, app.name),
       ),
     nav,
-    h("div", { class: "cp-toolbar" }, dark, account),
+    h("div", { class: "cp-toolbar" }, wrong, dark, account),
   );
   const version = h("span", {});
   const frame = h(
@@ -473,10 +479,11 @@ export function start(app: App): void {
       const draft = view?.unsaved?.() === true;
       const at = document.activeElement;
       if (draft) {
-        frame.hidden = true;
+        frame.dataset["away"] = ""; // the app's bar stays, so one sees where one is
         document.title = app.name;
       } else {
         ending.abort();
+        wrong.hidden = true;
         view = undefined;
         frame.querySelector(":scope > .cp-rail")?.remove();
         main.replaceChildren();
@@ -500,7 +507,7 @@ export function start(app: App): void {
       } while (!(await surely()).ok); // it may have ended again meanwhile
       tellTabs();
       if (draft) {
-        frame.hidden = false;
+        delete frame.dataset["away"];
         listen();
         if (at instanceof HTMLElement) {
           at.focus(); // where the person was typing
@@ -846,6 +853,7 @@ export function start(app: App): void {
   const enter = (first: boolean): void => {
     readBefore = true;
     listen();
+    void markProblems(page, wrong);
     open(new URL(location.href), undefined, first);
     if (trouble !== undefined) {
       urge("service", notice("danger", trouble, { banner: true }));
@@ -868,5 +876,6 @@ export function start(app: App): void {
       show({ root: wholePage("circle-x", words("page.failed"), why(me), again), title: app.name });
     }
   };
+  page.hear("problems.list", () => void markProblems(page, wrong), new AbortController().signal);
   void begin();
 }

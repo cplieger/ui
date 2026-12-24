@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { Answer } from "./screens.js";
+import type { Answer, FieldFault } from "./screens.js";
 import { artificial, fill, plainText, type Part, type Values } from "./words.js";
 
 export interface Speech {
@@ -31,6 +31,31 @@ export function langOf(): Lang {
     return lang;
   } catch {
     return "en"; // the browser keeps nothing for this page
+  }
+}
+
+/** What is wrong with a field. A limit is one of a number, of the length of a
+ *  text, or of how many are chosen. */
+export function faultWords(said: Speech, f: FieldFault, of: "number" | "text" | "several"): string {
+  const { code, min, max } = f;
+  const values = { code, min: min ?? 0, max: max ?? 0 };
+  let key = `fault.${code}`;
+  if (code === "out_of_range") {
+    key = {
+      several: "fault.choose",
+      text:
+        min === undefined
+          ? "fault.too_long"
+          : max === undefined
+            ? "fault.too_short"
+            : "fault.length",
+      number: min === undefined ? "fault.at_most" : max === undefined ? "fault.at_least" : key,
+    }[of];
+  }
+  try {
+    return said.say(key, values);
+  } catch {
+    return said.say("fault.other", values);
   }
 }
 
