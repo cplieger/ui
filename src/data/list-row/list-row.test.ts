@@ -1484,7 +1484,9 @@ describe("a list row's parts", () => {
 
   it("lifts a one-action row's plain button under the mouse, pressed too, and not at rest", async () => {
     const el = row(ONE, " data-cp-row-action");
-    expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(resolved("var(--cp-fill)"));
+    expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(
+      resolved("var(--cp-fill-edged)"),
+    );
     await userEvent.hover(q(el, ".cp-button"));
     const raised = resolved("var(--cp-surface-raised)");
     expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(raised);

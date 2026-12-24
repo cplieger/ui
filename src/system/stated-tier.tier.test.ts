@@ -16,7 +16,7 @@ afterEach(() => {
 
 /** The sizes each tier gives, in CSS pixels at a 16px rem. */
 const SIZES = {
-  fine: { controlH: 32, controlHSm: 26, hitMin: 24, rowH: 36, switch: [44, 24], box: 22, dot: 10 },
+  fine: { controlH: 32, controlHSm: 26, hitMin: 24, rowH: 36, switch: [44, 24], box: 18, dot: 8 },
   coarse: {
     controlH: 44,
     controlHSm: 44,

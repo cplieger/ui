@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { headerFailures, ladderFailures } from "./contrast.js";
+import { headerFailures, ladderFailures, surfaceFailures } from "./contrast.js";
 import {
   DEFAULT_SEEDS,
   envelopeFailures,
@@ -18,8 +18,8 @@ import { main } from "./shell-colours.cli.js";
 // ui's default seeds' colours, the values webbundle's ThemeColor takes for an
 // app that sets none of its own.
 const GOLDEN = {
-  light: { shell: "#3672bb", page: "#f5f7fa" },
-  dark: { shell: "#113866", page: "#111316" },
+  light: { shell: "#3672bb", page: "#eceff3" },
+  dark: { shell: "#113866", page: "#090b0f" },
 };
 
 function refusal(css: string): SeedError {
@@ -186,7 +186,7 @@ describe("envelopeFailures", () => {
   });
 
   it("refuses a neutral chroma outside the ladder's envelope in ladderFailures' words", () => {
-    const words = ladderFailures("neutral", 260, 0.3);
+    const words = [...ladderFailures("neutral", 260, 0.3), ...surfaceFailures(260, 0.3)];
     expect(words.length).toBeGreaterThan(0);
     expect(envelopeFailures({ ...DEFAULT_SEEDS, neutralC: 0.3 })).toEqual(
       words.map((w) => `neutral ${w}`),
@@ -196,7 +196,7 @@ describe("envelopeFailures", () => {
 
 // The file an app commits: two-space indented, one line a theme, a final newline.
 const WRITTEN =
-  '{\n  "light": { "shell": "#3672bb", "page": "#f5f7fa" },\n  "dark": { "shell": "#113866", "page": "#111316" }\n}\n';
+  '{\n  "light": { "shell": "#3672bb", "page": "#eceff3" },\n  "dark": { "shell": "#113866", "page": "#090b0f" }\n}\n';
 const stale = (file: string) => `${file} is stale: run npm run system:sync\n`;
 const MiB = 1024 * 1024;
 

@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Lists, panels and plain buttons stand out from the page
+
+- **Before and now.** A panel, a boxed list, a figure tile, an accordion, a detail pane and a scroll region were one line with no fill on a page of nearly the same colour, and a plain button was a grey fill 1.2:1 off it. Now the page is a step darker in the light theme and a step deeper in the dark, those surfaces are `--cp-surface-raised` inside a `--cp-border` line, and a plain button has a `--cp-border-strong` edge around the fainter `--cp-fill-edged`. A checkbox and a radio are 18px where a mouse is used, and stay 26px under a finger, with the same area to press.
+- **Why.** What a person cannot tell apart they cannot find. The least contrast of each surface against what lies behind it, and 3:1 for the edge of a control, are now measured for every colour an app may choose.
+- **Search for.** App CSS and tests that read a panel's, a list's or a figure's background as transparent, `--cp-surface` inside one as the page's, a plain button's border as transparent, or a checkbox as 22px.
+- **Write instead.** Nothing, unless the app paints such a surface itself: then `--cp-surface: var(--cp-surface-raised)` beside `background: var(--cp-surface-raised)` and a line in `--cp-border`.
+- **Left alone.** A list with `data-surface="plain"` or `"card"`, or laid out as a grid, still has no box.
+- **Apps affected.** Every app, by its look alone.
+- **Check.** On any page, a list and a form stand out from the page in both themes.
+- **Page templates.** None changed.
+
 ## `@cplieger/ui/notifications` asks the permission from the press, and `ask-on-press` keeps the deferred ask to two apps
 
 - **Before and now.** ui asked for no permission, and each app that showed browser notifications wrote its own ask. Now `askNotifications(press)` from the new [`@cplieger/ui/notifications`](feedback/notifications.md) takes the press's `click` event. It asks only while that trusted click is being dispatched with the person's activation live. It never asks after a refusal. `askOnNextClick()` from the new [`@cplieger/ui/notifications-next-click`](feedback/notifications-next-click.md) asks once per device, on the next activated click after a browser-surface toast showed nowhere for want of the grant.

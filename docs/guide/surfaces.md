@@ -4,7 +4,7 @@ Which surface holds a part of a screen, and how surfaces set off from each other
 
 ## Which surface
 
-- An in-flow surface separates from its neighbour by one line, never a fill and a line together. A `.cp-panel`, a figure tile, an accordion, a list-detail's detail, a boxed list and a scroll region are each one outline with no fill, and nested cards do not exist.
+- An in-flow surface stands on the page: the raised fill, and one line around it. A `.cp-panel`, a figure tile, an accordion, a list-detail's detail, a boxed list and a scroll region are each drawn so by one rule, and nested cards do not exist.
 - A shadow marks only an overlay a gesture opened, such as a menu, a dialog or a toast, as the [overlays guide](overlays.md) lists.
 - A table wider than its box scrolls inside a `.cp-panel[data-flush]` or a `.cp-table-scroll`, which is a named stop for the keyboard only while the table overflows.
 - A row of actions is a `.cp-toolbar`, and a line of facts is a `.cp-meta`.

@@ -1,5 +1,5 @@
-/* Every in-flow surface is one line and no fill (design.md), so a chart in
- * one takes the surface around it. */
+/* Every in-flow surface is a step above the page and one line around it
+ * (design.md); what draws on one reads it as --cp-surface. */
 .cp-panel,
 .cp-figure,
 .cp-accordion,
@@ -7,8 +7,11 @@
 .cp-table-scroll,
 .cp-list-scroll,
 .cp-list {
-  border: var(--cp-line-w) solid var(--cp-line);
+  --cp-surface: var(--cp-surface-raised);
+
+  border: var(--cp-line-w) solid var(--cp-border);
   border-radius: var(--cp-radius-surface);
+  background: var(--cp-surface-raised);
 }
 
 /* A flush panel scrolls a wide table inside itself so the page never

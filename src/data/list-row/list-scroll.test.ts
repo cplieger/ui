@@ -61,7 +61,7 @@ describe("list scroll region", () => {
     expect(region.scrollHeight).toBe(region.clientHeight);
   });
 
-  it("is outlined with no fill of its own", () => {
+  it("is a surface of its own with a line around it", () => {
     const region = q(
       build(
         `<div class="cp-list-scroll"><ul class="cp-list" data-surface="plain">${rows(2)}</ul></div>`,
@@ -72,7 +72,7 @@ describe("list scroll region", () => {
     expect(cs.borderTopStyle).toBe("solid");
     expect(parseFloat(cs.borderTopWidth)).toBeGreaterThan(0);
     expect(parseFloat(cs.borderTopLeftRadius)).toBeGreaterThan(0);
-    expect(cs.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(cs.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
   });
 
   it.each([

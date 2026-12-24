@@ -27,6 +27,7 @@ import {
   steps,
   type Theme,
   clamp,
+  SURFACES,
 } from "../foundations/colour/contrast.js";
 
 // The chroma every hue may take, in docs/design-colour.md's words.
@@ -656,13 +657,12 @@ const VISIONS = {
   },
 } as const;
 
-// The page, raised, sunken and overlay surfaces; the sunken dark and overlay
-// light ones are roles.css's own.
+// The surfaces a chart or a chip stands on: never the hollow, which holds code.
 function surfaceColours(theme: Theme, hue: number, chroma: number): Colour[] {
-  const st = steps("neutral", theme, "normal", hue, chroma, LADDER);
-  return theme === "light"
-    ? [st[0] as Colour, st[1] as Colour, st[2] as Colour, [0.996, chroma * 0.5, hue]]
-    : [st[0] as Colour, st[1] as Colour, [0.16, chroma * 0.8, hue], st[2] as Colour];
+  return (["page", "raised", "overlay"] as const).map((s) => {
+    const [l, k] = SURFACES[theme][s];
+    return [l, chroma * k, hue];
+  });
 }
 
 function surfacesOf(theme: Theme, hue: number, chroma: number): number[] {
@@ -1179,9 +1179,9 @@ describe("css/system.css", () => {
     expect(decls.has(".cp-track > li { --cp-track-way")).toBe(false);
   });
 
-  it("outlines every in-flow surface in panel.css's one rule, with no fill", async () => {
+  it("outlines every in-flow surface in panel.css's one rule, a fill and a line", async () => {
     const css = await readFile(CSS, "utf8");
-    const SURFACES = [
+    const BOXES = [
       ".cp-panel",
       ".cp-figure",
       ".cp-accordion",
@@ -1198,11 +1198,11 @@ describe("css/system.css", () => {
       }
       const props = rule.nodes.flatMap((n) => (n.type === "decl" ? [n.prop] : []));
       if (props.includes("border") && props.includes("border-radius")) {
-        if (rule.selectors.some((s) => SURFACES.includes(s))) {
+        if (rule.selectors.some((s) => BOXES.includes(s))) {
           drawn.push(rule.selectors);
         }
       }
-      for (const s of rule.selectors.filter((x) => SURFACES.includes(x))) {
+      for (const s of rule.selectors.filter((x) => BOXES.includes(x))) {
         // A button figure clears the browser's button fill with `none`.
         rule.walkDecls(/^(?:border(?:-radius)?|background)$/, (d) => {
           if (d.parent === rule && d.value !== "none") {
@@ -1211,10 +1211,14 @@ describe("css/system.css", () => {
         });
       }
     });
-    expect(drawn).toEqual([SURFACES]);
-    // The one rule's own two declarations, and nothing else on a bare surface.
+    expect(drawn).toEqual([BOXES]);
+    // The one rule's own declarations, and nothing else on a bare surface.
     expect(own.sort()).toEqual(
-      SURFACES.flatMap((s) => [`${s} { border }`, `${s} { border-radius }`]).sort(),
+      BOXES.flatMap((s) => [
+        `${s} { background }`,
+        `${s} { border }`,
+        `${s} { border-radius }`,
+      ]).sort(),
     );
     expect(css).not.toContain("--cp-chart-surface");
     expect(css.match(/@property --cp-surface \{/g)).toHaveLength(1);
@@ -1231,8 +1235,8 @@ describe("css/system.css", () => {
     // A group scales as one, its parts not at all.
     expect(scales.filter((s) => !s.includes(".cp-group"))).toHaveLength(1);
     expect(css.match(/--cp-wash-(?:hover|active):[^;]*/g)).toEqual([
-      "--cp-wash-hover: color-mix(in oklch, currentcolor 10%, transparent)",
-      "--cp-wash-active: color-mix(in oklch, currentcolor 16%, transparent)",
+      "--cp-wash-hover: color-mix(in oklch, currentcolor 11%, transparent)",
+      "--cp-wash-active: color-mix(in oklch, currentcolor 17%, transparent)",
     ]);
     expect(css).not.toContain("--cp-fill-active");
   });
@@ -1347,6 +1351,17 @@ describe("css/system.css", () => {
       await writeFile(SWATCHES, svg);
     }
     expect(await readFile(SWATCHES, "utf8"), "run npm run system:sync").toBe(svg);
+  });
+
+  it("draws the surfaces contrast.ts names", async () => {
+    const css = (await readFile(CSS, "utf8")).replace(/\s+/g, " ");
+    const oklch = ([l, k]: readonly [number, number]): string =>
+      `oklch(${String(Number((l * 100).toFixed(2)))}% calc(var(--cp-neutral-c) * ${String(k)}) var(--cp-neutral-h))`;
+    for (const s of ["page", "raised", "sunken", "overlay"] as const) {
+      expect(css).toContain(
+        `--cp-surface-${s}: light-dark( ${oklch(SURFACES.light[s])}, ${oklch(SURFACES.dark[s])} );`,
+      );
+    }
   });
 
   it("keeps every hue in gamut and every pair over its floor at the chroma every hue may take", () => {

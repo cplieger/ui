@@ -13,7 +13,8 @@ import {
   ladderFailures,
   linearSrgb,
   SHELL,
-  steps,
+  SURFACES,
+  surfaceFailures,
 } from "./contrast.js";
 
 /** The seeds the shell colours depend on, resolved: the brand already
@@ -210,6 +211,7 @@ export function envelopeFailures(seeds: Seeds): string[] {
   return [
     ...headerFailures(seeds.brandH, seeds.brandC),
     ...ladderFailures("neutral", seeds.neutralH, seeds.neutralC).map((f) => `neutral ${f}`),
+    ...surfaceFailures(seeds.neutralH, seeds.neutralC).map((f) => `neutral ${f}`),
   ];
 }
 
@@ -217,13 +219,15 @@ export function envelopeFailures(seeds: Seeds): string[] {
  *  Exact only for seeds `envelopeFailures` passes, which the caller checks first. */
 export function shellColours(seeds: Seeds): ShellColours {
   const { brandH, brandC, neutralH, neutralC } = seeds;
-  const page = (theme: "light" | "dark", step: number): string =>
-    hex(steps("neutral", theme, "normal", neutralH, neutralC, LADDER)[step] ?? [0, 0, 0]);
+  const page = (theme: "light" | "dark"): string => {
+    const [l, k] = SURFACES[theme].page;
+    return hex([l, neutralC * k, neutralH]);
+  };
   return {
-    light: { shell: hex([LADDER.normal.light[8] ?? 0, brandC, brandH]), page: page("light", 1) },
+    light: { shell: hex([LADDER.normal.light[8] ?? 0, brandC, brandH]), page: page("light") },
     dark: {
       shell: hex([SHELL.normal.darkL, brandC * SHELL.normal.darkK, brandH]),
-      page: page("dark", 0),
+      page: page("dark"),
     },
   };
 }

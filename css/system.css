@@ -146,7 +146,7 @@
     oklch(42% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
   );
   --cp-neutral-8: light-dark(
-    oklch(62% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
+    oklch(60% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
     oklch(56% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
   );
   --cp-neutral-9: light-dark(
@@ -199,7 +199,7 @@
     oklch(42% calc(var(--cp-accent-c) * 0.42) var(--cp-accent-h))
   );
   --cp-accent-8: light-dark(
-    oklch(62% calc(var(--cp-accent-c) * 0.7) var(--cp-accent-h)),
+    oklch(60% calc(var(--cp-accent-c) * 0.7) var(--cp-accent-h)),
     oklch(56% calc(var(--cp-accent-c) * 0.65) var(--cp-accent-h))
   );
   --cp-accent-9: light-dark(
@@ -252,7 +252,7 @@
     oklch(42% calc(var(--cp-danger-c) * 0.42) var(--cp-danger-h))
   );
   --cp-danger-8: light-dark(
-    oklch(62% calc(var(--cp-danger-c) * 0.7) var(--cp-danger-h)),
+    oklch(60% calc(var(--cp-danger-c) * 0.7) var(--cp-danger-h)),
     oklch(56% calc(var(--cp-danger-c) * 0.65) var(--cp-danger-h))
   );
   --cp-danger-9: light-dark(
@@ -305,7 +305,7 @@
     oklch(42% calc(var(--cp-warning-c) * 0.42) var(--cp-warning-h))
   );
   --cp-warning-8: light-dark(
-    oklch(62% calc(var(--cp-warning-c) * 0.7) var(--cp-warning-h)),
+    oklch(60% calc(var(--cp-warning-c) * 0.7) var(--cp-warning-h)),
     oklch(56% calc(var(--cp-warning-c) * 0.65) var(--cp-warning-h))
   );
   --cp-warning-9: light-dark(
@@ -358,7 +358,7 @@
     oklch(42% calc(var(--cp-success-c) * 0.42) var(--cp-success-h))
   );
   --cp-success-8: light-dark(
-    oklch(62% calc(var(--cp-success-c) * 0.7) var(--cp-success-h)),
+    oklch(60% calc(var(--cp-success-c) * 0.7) var(--cp-success-h)),
     oklch(56% calc(var(--cp-success-c) * 0.65) var(--cp-success-h))
   );
   --cp-success-9: light-dark(
@@ -415,7 +415,7 @@
     oklch(42% calc(var(--cp-tone-c) * 0.42) var(--cp-tone-h))
   );
   --cp-tone-8: light-dark(
-    oklch(62% calc(var(--cp-tone-c) * 0.7) var(--cp-tone-h)),
+    oklch(60% calc(var(--cp-tone-c) * 0.7) var(--cp-tone-h)),
     oklch(56% calc(var(--cp-tone-c) * 0.65) var(--cp-tone-h))
   );
   --cp-tone-9: light-dark(
@@ -2321,25 +2321,34 @@
 
 :root {
   --cp-surface: var(--cp-surface-page);
-  --cp-surface-page: light-dark(var(--cp-neutral-2), var(--cp-neutral-1));
-  --cp-surface-raised: light-dark(var(--cp-neutral-1), var(--cp-neutral-2));
+  /* What a page is built of. contrast.ts holds the same numbers and how far
+   * each must stand out from what lies behind it. */
+  --cp-surface-page: light-dark(
+    oklch(95% calc(var(--cp-neutral-c) * 0.8) var(--cp-neutral-h)),
+    oklch(15% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+  );
+  --cp-surface-raised: light-dark(
+    oklch(99.8% calc(var(--cp-neutral-c) * 0.2) var(--cp-neutral-h)),
+    oklch(22.5% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+  );
   --cp-surface-sunken: light-dark(
-    var(--cp-neutral-3),
-    oklch(16% calc(var(--cp-neutral-c) * 0.8) var(--cp-neutral-h))
+    oklch(93% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
+    oklch(11.5% calc(var(--cp-neutral-c) * 0.8) var(--cp-neutral-h))
   );
   --cp-surface-overlay: light-dark(
-    oklch(99.6% calc(var(--cp-neutral-c) * 0.5) var(--cp-neutral-h)),
-    var(--cp-neutral-3)
+    oklch(99.8% calc(var(--cp-neutral-c) * 0.2) var(--cp-neutral-h)),
+    oklch(27% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
   );
-  /* Step 4, not 3: a grey fill on a raised surface stays findable on a
-   * 1x screen (about 1.2:1 in both themes, where step 3 is 1.1). */
-  --cp-fill: var(--cp-neutral-4);
-  --cp-fill-hover: var(--cp-neutral-5);
+  /* A plain button's fill, faint since its edge tells it apart; a grey fill
+   * without an edge, such as a badge's, must stand out by itself. */
+  --cp-fill-edged: light-dark(var(--cp-neutral-3), var(--cp-neutral-4));
+  --cp-fill: var(--cp-neutral-5);
+  --cp-fill-hover: var(--cp-neutral-6);
   /* A control's hover and press: its own ink over whatever it paints, so the
    * step holds on every fill and surface, where a fixed grey is 1.07:1 on
    * the sunken surface. Unregistered, so currentcolor is the reader's. */
-  --cp-wash-hover: color-mix(in oklch, currentcolor 10%, transparent);
-  --cp-wash-active: color-mix(in oklch, currentcolor 16%, transparent);
+  --cp-wash-hover: color-mix(in oklch, currentcolor 11%, transparent);
+  --cp-wash-active: color-mix(in oklch, currentcolor 17%, transparent);
   --cp-line: var(--cp-neutral-6);
   --cp-border: var(--cp-neutral-7);
   --cp-border-strong: var(--cp-neutral-8);
@@ -2351,11 +2360,11 @@
   --cp-on-accent: var(--cp-accent-on);
   --cp-accent-ink: var(--cp-accent-11);
   --cp-accent-wash: var(--cp-accent-3);
-  --cp-selected: var(--cp-accent-4);
+  --cp-selected: var(--cp-accent-5);
   /* A done fill: a green dark enough for white words in both themes, about 5:1. */
   --cp-done-fill: oklch(from var(--cp-success-9) min(l, 0.52) c h);
   --cp-focus-ring: var(--cp-accent-9);
-  --cp-selection-bg: var(--cp-accent-5);
+  --cp-selection-bg: var(--cp-accent-6);
   --cp-brand: oklch(var(--cp-brand-l) var(--cp-brand-c) var(--cp-brand-h));
   --cp-on-brand: contrast-color(var(--cp-brand));
   --cp-backdrop: oklch(from var(--cp-neutral-12) 15% c h / 45%);
@@ -2364,9 +2373,9 @@
    * status seeds, so a string never reads as a success; each clears 7:1 on
    * the sunken, page and raised surfaces in both themes. */
   --cp-syntax-keyword: var(--cp-accent-11);
-  --cp-syntax-string: light-dark(oklch(42% 0.12 145deg), oklch(75% 0.14 145deg));
-  --cp-syntax-number: light-dark(oklch(43% 0.1 60deg), oklch(78% 0.13 60deg));
-  --cp-syntax-key: light-dark(oklch(45% 0.14 320deg), oklch(76% 0.13 320deg));
+  --cp-syntax-string: light-dark(oklch(40% 0.12 145deg), oklch(75% 0.14 145deg));
+  --cp-syntax-number: light-dark(oklch(42% 0.1 60deg), oklch(78% 0.13 60deg));
+  --cp-syntax-key: light-dark(oklch(43% 0.14 320deg), oklch(76% 0.13 320deg));
   --cp-syntax-comment: var(--cp-ink-muted);
   --cp-syntax-punctuation: var(--cp-ink-muted);
   --cp-syntax-inserted: var(--cp-success-4);
@@ -4106,7 +4115,9 @@ a.cp-wordmark {
   }
 }
 
-/* Buttons: one primary per surface; danger is data-tone="danger". */
+/* Buttons: one primary per surface; danger is data-tone="danger". A plain
+ * one is told apart by its edge, which holds 3:1 on every surface where a
+ * grey fill alone does not. */
 .cp-button {
   display: inline-flex;
   align-items: center;
@@ -4115,9 +4126,9 @@ a.cp-wordmark {
   min-block-size: var(--cp-control-h);
   min-inline-size: var(--cp-hit-min);
   padding-inline: var(--cp-control-pad-x);
-  border: var(--cp-line-w) solid transparent;
+  border: var(--cp-line-w) solid var(--cp-border-strong);
   border-radius: var(--cp-radius-control);
-  background: var(--cp-fill);
+  background: var(--cp-fill-edged);
   color: var(--cp-ink);
   font: inherit;
   font-weight: var(--cp-weight-medium);
@@ -4141,11 +4152,13 @@ a.cp-wordmark {
 }
 
 .cp-button[data-variant="primary"] {
+  border-color: transparent;
   background: var(--cp-tone-9);
   color: var(--cp-tone-on);
 }
 
 .cp-button[data-variant="quiet"] {
+  border-color: transparent;
   background: transparent;
   color: var(--cp-ink-muted);
 }
@@ -4196,12 +4209,14 @@ a.cp-wordmark {
  * press on it keeps focus there; it takes no press and no hover. */
 .cp-button[aria-disabled="true"] {
   cursor: not-allowed;
+  border-color: transparent;
   color: var(--cp-ink-disabled);
   background: var(--cp-fill);
 }
 
 .cp-button:disabled {
   cursor: not-allowed;
+  border-color: transparent;
   color: var(--cp-ink-disabled);
   background: var(--cp-fill);
 }
@@ -4413,7 +4428,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within,
  * drawn for a popup's check option, from its row's aria-checked, or a
  * select panel option's aria-selected. */
 .cp-checkbox {
-  --cp-checkbox-size: 1.375rem;
+  --cp-checkbox-size: 1.125rem;
   --cp-surface: var(--cp-surface-raised);
   /* 2px in from each side, a whole pixel, so the mask lands on the pixel
    * grid the same way when the box turns. */
@@ -4568,9 +4583,9 @@ span.cp-checkbox::after {
 /* A radio: the native input, a circle that fills with the accent as its
  * dot springs in. The arrow keys move the choice, as the platform's do. */
 .cp-radio {
-  --cp-radio-size: 1.375rem;
+  --cp-radio-size: 1.125rem;
   --cp-surface: var(--cp-surface-raised);
-  --cp-radio-dot: 0.625rem;
+  --cp-radio-dot: 0.5rem;
 
   appearance: none;
   position: relative;
@@ -8245,8 +8260,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   white-space: nowrap;
 }
 
-/* A list: rows in one outlined box with no fill of its own, a line between
- * them, so a chart in a row takes the surface the list sits on. */
+/* A list: rows in one box, a line between them. */
 /* Rows keep their height in a list stretched taller than them, such as
  * beside a taller detail. */
 .cp-list {
@@ -8271,8 +8285,11 @@ th[aria-sort="descending"] > .cp-sort::after {
 /* A list in a rail, a popover, a dialog or a panel, and a list of cards:
  * no box. */
 .cp-list:is([data-surface="plain"], [data-surface="card"]) {
+  --cp-surface: inherit;
+
   border: 0;
   border-radius: 0;
+  background: none;
   overflow: visible;
 }
 
@@ -9841,8 +9858,10 @@ th[aria-sort="descending"] > .cp-sort::after {
  * and the parts' rules tie the row's and the density's and come after. */
 .cp-list[data-layout="grid"] {
   --cp-grid-min: 9.5rem;
+  --cp-surface: inherit;
 
   border: 0;
+  background: none;
   border-radius: 0;
   overflow: visible;
 }
@@ -10779,8 +10798,8 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   display: none;
 }
 
-/* Every in-flow surface is one line and no fill (design.md), so a chart in
- * one takes the surface around it. */
+/* Every in-flow surface is a step above the page and one line around it
+ * (design.md); what draws on one reads it as --cp-surface. */
 .cp-panel,
 .cp-figure,
 .cp-accordion,
@@ -10788,8 +10807,11 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 .cp-table-scroll,
 .cp-list-scroll,
 .cp-list {
-  border: var(--cp-line-w) solid var(--cp-line);
+  --cp-surface: var(--cp-surface-raised);
+
+  border: var(--cp-line-w) solid var(--cp-border);
   border-radius: var(--cp-radius-surface);
+  background: var(--cp-surface-raised);
 }
 
 /* A flush panel scrolls a wide table inside itself so the page never
@@ -12124,7 +12146,6 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   align-content: start;
   align-items: center;
   padding: var(--cp-space-4);
-  background: none;
   color: var(--cp-ink);
   font: inherit;
   text-align: start;
