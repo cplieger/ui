@@ -48,6 +48,8 @@ A JSR install reads the stylesheet, fonts and icons from the package files `css/
 
 ## Browser floor
 
+Apps promise the newest long-term version of a browser where its maker has one, and its newest version where not: in December 2026 Chrome 150 (ChromeOS LTS; Edge and desktop Chrome are ahead of it), Firefox 153 (ESR) and Safari 27.3. The numbers move with those releases. What follows is what ui itself needs, so that an older browser that still works is not turned away.
+
 ui needs Chrome or Edge 147, Firefox 151 or Safari 26.4, or later. Each is the first version of its engine that ships every capability in the table, by [MDN's compatibility data](https://github.com/mdn/browser-compat-data). Below it, controls lose their sizes, popovers their place or the theme its colours.
 
 | Capability | What needs it | Chrome and Edge | Firefox | Safari |
