@@ -11,6 +11,7 @@ import { installPress } from "../../src/core/press/press.js";
 import { installRowActions } from "../../src/data/list-row/list-row.js";
 import { installTooltips } from "../../src/overlays/tooltip/tooltip.js";
 import { notice } from "../../src/feedback/notice/notice.js";
+import { accountView } from "./account.js";
 import { place, type Place } from "./address.js";
 import { button, glyph, h, iconButton, link, wholePage, type Child } from "./draw.js";
 import { formView } from "./form.js";
@@ -63,6 +64,8 @@ export interface Page {
   /** A link back to a place: to where the person stood there, when they came
    *  from it. */
   back(to: Place, ...kids: readonly Child[]): HTMLAnchorElement;
+  /** The person signed out: the page begins again, here and in every tab. */
+  left(): void;
   /** Fills in an entry's number: `/titles/:id`. */
   at(screen: string, id: string): ReturnType<typeof place>;
 }
@@ -84,6 +87,9 @@ export type Draw<S> = (
   signal: AbortSignal,
   kept: unknown,
 ) => View;
+
+/** The address of the page of one's own account, in every app. */
+const ACCOUNT = "/account";
 
 export function start(app: App): void {
   const { api } = app;
@@ -147,6 +153,9 @@ export function start(app: App): void {
       if (a.code === "other_version") {
         newer();
       }
+      if (a.code === "other_caller") {
+        anew();
+      }
       // Both refusals mean that nothing was done, so the same call may go
       // again: the only case in which the page repeats one.
       const back =
@@ -183,6 +192,12 @@ export function start(app: App): void {
       return path === undefined || /^\.{0,2}$/.test(part)
         ? undefined
         : place(path.replace(":id", part));
+    },
+    left: () => {
+      ending.abort();
+      tellTabs();
+      whole = true;
+      location.replace(home ?? "/");
     },
     back: (to, ...kids) => {
       const a = link(
@@ -236,7 +251,10 @@ export function start(app: App): void {
   const nav = h("nav", { class: "cp-nav", "aria-label": words("page.main") });
   const urgent = h("div", { class: "cp-stack", "data-gap": "tight", hidden: "" });
   const main = h("main", { class: "cp-main", id: "main", tabindex: "-1" });
-  const person = h("span", { class: "cp-avatar", "data-size": "sm" });
+  const person = h("span", { class: "cp-avatar", "data-size": "sm", "aria-hidden": "true" });
+  const mine = place(ACCOUNT);
+  const account =
+    mine !== undefined && link(mine, { class: "cp-button", "data-variant": "quiet" }, person);
   const home = place(Object.values(app.screens)[0]?.path ?? "/") ?? place("/");
   const header = h(
     "header",
@@ -249,7 +267,7 @@ export function start(app: App): void {
         h("span", { class: "cp-hidden-narrow" }, app.name),
       ),
     nav,
-    h("div", { class: "cp-toolbar" }, dark, person),
+    h("div", { class: "cp-toolbar" }, dark, account),
   );
   const version = h("span", {});
   // An app with one list needs no way from list to list.
@@ -310,7 +328,19 @@ export function start(app: App): void {
     urge("newer", notice("warning", words("page.newer"), { banner: true, action: reload() }));
   };
 
+  /** The page is about to be loaded anew, not drawn again. */
+  let whole = false;
+
   // ---- signing in ----
+
+  /** Somebody else is signed in now: the page is loaded anew, with nothing
+   *  of the first person in it. */
+  const anew = (): void => {
+    frame.hidden = true;
+    ending.abort(); // with it goes the question about unsaved changes
+    whole = true;
+    location.replace(home ?? "/"); // the address may hold the first one's search
+  };
 
   /** The app's other tabs in this browser: whoever signs in or out in one
    *  of them does it for all. */
@@ -318,6 +348,8 @@ export function start(app: App): void {
   /** Set while this page asks for a sign-in: looks whether another tab
    *  brought one. */
   let look: (() => void) | undefined;
+  /** A recovery code stands there: only the person may end the sign-in. */
+  let held = false;
   tabs.addEventListener("message", () => {
     if (look === undefined) {
       void refresh();
@@ -333,7 +365,7 @@ export function start(app: App): void {
     const elsewhere = new Promise<boolean>((r) => {
       look = () => {
         void who().then((me) => {
-          if (me.ok && enough()) {
+          if (me.ok && enough() && !held) {
             r(true);
           }
         });
@@ -341,6 +373,7 @@ export function start(app: App): void {
     });
     return Promise.race([ask, elsewhere]).finally(() => {
       look = undefined;
+      held = false;
     });
   };
   /** Closes the window that asks for a fresh sign-in, when the sign-in
@@ -364,21 +397,33 @@ export function start(app: App): void {
     );
     document.body.append(box);
     box.showModal();
+    const hold = (on: boolean): void => {
+      held = on;
+      shut.hidden = on;
+      box.setAttribute("closedby", on || reason === "ended" ? "none" : "closerequest");
+    };
+    // A browser that does not know closedby closes at the second Escape,
+    // whatever the page says to it.
+    box.addEventListener("close", () => {
+      if (box.isConnected && !life.signal.aborted && (held || reason === "ended")) {
+        box.showModal();
+      }
+    });
     const closed = new Promise<boolean>((r) => {
       if (reason === "fresh") {
         shutFresh = () => {
           r(false);
         };
       }
-      shut.addEventListener("click", () => {
-        r(false);
-      });
-      box.addEventListener("cancel", (e) => {
-        if (reason === "ended") {
-          e.preventDefault();
-        } else {
+      const leave = (): void => {
+        if (reason === "fresh" && !held) {
           r(false);
         }
+      };
+      shut.addEventListener("click", leave);
+      box.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        leave();
       });
     });
     const signedIn = signIn(
@@ -386,7 +431,7 @@ export function start(app: App): void {
       top,
       app,
       said,
-      { why: reason, person: someone?.name },
+      { why: reason, person: someone?.name, hold },
       life.signal,
     ).then(() => true);
     const back = await orElsewhere(
@@ -418,6 +463,7 @@ export function start(app: App): void {
       stop();
       kept.clear();
       const draft = view?.unsaved?.() === true;
+      const at = document.activeElement;
       if (draft) {
         frame.hidden = true;
         document.title = app.name;
@@ -432,7 +478,10 @@ export function start(app: App): void {
           await over("ended");
         } else {
           const life = new AbortController();
-          const how = { why: "start", person: someone?.name, trouble } as const;
+          const holdHere = (on: boolean): void => {
+            held = on;
+          };
+          const how = { why: "start", person: someone?.name, trouble, hold: holdHere } as const;
           await orElsewhere(
             gate(app, said, how, life.signal).then(() => true),
             () => true,
@@ -445,8 +494,11 @@ export function start(app: App): void {
       if (draft) {
         frame.hidden = false;
         listen();
+        if (at instanceof HTMLElement) {
+          at.focus(); // where the person was typing
+        }
       } else {
-        enter();
+        enter(false);
       }
       return draft;
     })().finally(() => {
@@ -525,6 +577,8 @@ export function start(app: App): void {
           }
           if (a.code === "sign_in_needed" || a.code === "not_set_up") {
             void signedOut();
+          } else if (a.code === "other_caller") {
+            anew();
           } else if (a.code === "other_version") {
             newer();
           } else {
@@ -574,15 +628,30 @@ export function start(app: App): void {
     main.replaceChildren(h("div", { class: "cp-stack" }, urgent, next.root));
     document.title = next.title === app.name ? app.name : `${next.title} · ${app.name}`;
   };
+  /** A new page begins at its top, and is said by its heading, as a
+   *  document's load would be. */
+  const arrive = (before: unknown, first: boolean): void => {
+    if (before === undefined) {
+      scrollTo({ top: 0, behavior: "instant" });
+      if (!first) {
+        main.querySelector("h1")?.focus({ preventScroll: true });
+      }
+    }
+  };
   const open = (url: URL, before: unknown, first: boolean): void => {
     ending.abort();
     ending = new AbortController();
-    for (const a of nav.querySelectorAll("a")) {
+    for (const a of header.querySelectorAll<HTMLAnchorElement>("a:not(.cp-wordmark)")) {
       if (a.pathname === url.pathname) {
         a.setAttribute("aria-current", "page");
       } else {
         a.removeAttribute("aria-current");
       }
+    }
+    if (url.pathname === ACCOUNT) {
+      show(accountView(page, said, ending.signal));
+      arrive(before, first);
+      return;
     }
     const found = routes
       .map((r) => ({ ...r, hit: r.pattern.exec(url.href) }))
@@ -602,17 +671,12 @@ export function start(app: App): void {
     const id = idOf(found.hit?.pathname.groups["id"]);
     const draw = found.screen.view === "list" ? listView : formView;
     show(draw(page, found.screen, url, id, ending.signal, before));
-    if (before === undefined) {
-      scrollTo({ top: 0, behavior: "instant" });
-      // A new page is said by its heading, as a document's load would be.
-      if (!first) {
-        main.querySelector("h1")?.focus({ preventScroll: true });
-      }
-    }
+    arrive(before, first);
   };
   navigation.addEventListener("navigate", (e) => {
     const to = new URL(e.destination.url);
     if (
+      whole ||
       e.navigationType === "reload" || // the browser loads the page anew, a newer one perhaps
       !e.canIntercept ||
       e.hashChange ||
@@ -675,7 +739,8 @@ export function start(app: App): void {
   const cameBack = fromService();
   const here = new URL(location.href);
   /** What went wrong at the login service, when it sent the person back. */
-  let trouble = cameBack ? troubleOf(said, here.searchParams.get("sign_in")) : undefined;
+  let trouble =
+    cameBack === undefined ? undefined : troubleOf(said, here.searchParams.get("sign_in"));
   if (here.searchParams.has("sign_in")) {
     here.searchParams.delete("sign_in");
     history.replaceState(null, "", here);
@@ -686,6 +751,10 @@ export function start(app: App): void {
   const who = async (): Promise<Answer> => {
     const me = (await api.call("me.get" as never, {} as never)) as Answer;
     if (!me.ok) {
+      if (me.code === "other_caller") {
+        anew();
+        return new Promise(() => undefined);
+      }
       return me;
     }
     const now = me.value as {
@@ -695,17 +764,19 @@ export function start(app: App): void {
       fresh_until?: string | null;
     };
     if (someone !== undefined && someone.id !== now.person) {
-      frame.hidden = true;
-      ending.abort(); // with it goes the question about unsaved changes
-      location.reload();
+      anew();
       return new Promise(() => undefined);
     }
     someone = { name: now.name, id: now.person };
     freshUntil = Date.parse(now.fresh_until ?? "") || 0;
     rights = new Set(now.holds);
     person.textContent = now.name.slice(0, 2).toUpperCase();
-    person.setAttribute("role", "img");
-    person.setAttribute("aria-label", words("page.account", { name: now.name }));
+    if (account !== false) {
+      const initials = person.textContent;
+      const whose = words("page.account", { initials, name: now.name });
+      account.setAttribute("aria-label", whose);
+      account.dataset["cpTip"] = whose;
+    }
     return me;
   };
   const mustSignIn = (a: Answer): boolean =>
@@ -725,18 +796,23 @@ export function start(app: App): void {
     }
   };
   /** Shows the page the address asks for, to whoever is signed in. */
-  const enter = (): void => {
+  const enter = (first: boolean): void => {
     readBefore = true;
     listen();
-    open(new URL(location.href), undefined, true);
+    open(new URL(location.href), undefined, first);
+    if (trouble !== undefined) {
+      urge("service", notice("danger", trouble, { banner: true }));
+      trouble = undefined;
+    }
   };
   const begin = async (): Promise<void> => {
     const me = await who();
     if (me.ok) {
-      if (cameBack) {
-        tellTabs(); // the tab that sent the person to the login service waits
+      if (cameBack === "tab" && trouble === undefined) {
+        tellTabs(); // the page that sent the person to the login service waits
+        close(); // where the browser lets it; else this tab is one more page
       }
-      enter();
+      enter(true);
     } else if (mustSignIn(me)) {
       void signedOut();
     } else {

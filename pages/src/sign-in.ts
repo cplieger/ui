@@ -11,7 +11,7 @@ import { clearError, showError } from "../../src/forms/form/form.js";
 import { installPress } from "../../src/core/press/press.js";
 import { installTooltips } from "../../src/overlays/tooltip/tooltip.js";
 import { notice } from "../../src/feedback/notice/notice.js";
-import { outside } from "./address.js";
+import { loginService } from "./address.js";
 import { button, h, sentence, uid, type Child } from "./draw.js";
 import { looksLikeOneTimeCode } from "./one-time.js";
 import type { Answer, Api, FieldFault } from "./screens.js";
@@ -71,6 +71,9 @@ export interface Asking {
   readonly person?: string | undefined;
   /** What went wrong on the way back from the login service. */
   readonly trouble?: string | undefined;
+  /** Told while something stands there that is shown only once: nothing but
+   *  the person may end the sign-in then. */
+  readonly hold?: (on: boolean) => void;
 }
 
 /** Draws the sign-in into `host` and resolves once the person is in. Each
@@ -87,8 +90,8 @@ export function signIn(
   const { appCode, appSetup, field, filled, newPassword, shown } = secrets(said, signal);
   /** The page took the sign-in away while something was awaited. */
   const over = (): boolean => signal.aborted;
-  const call = (name: string, input: object): Promise<Answer> =>
-    app.api.call(name as never, input as never, { signal }) as Promise<Answer>;
+  const call = (name: string, input: object, stop = signal): Promise<Answer> =>
+    app.api.call(name as never, input as never, { signal: stop }) as Promise<Answer>;
 
   return new Promise((done) => {
     let ways: Ways = { set_up: true, passkeys: false, service_only: false };
@@ -97,6 +100,12 @@ export function signIn(
      *  answer brings another. */
     let kept: Enrolment | undefined;
     let busy = false;
+    /** The step that is being sent. Beginning again calls it off. */
+    let running = new AbortController();
+    /** An answer was lost after something new was sent, so it may be saved. */
+    let maybe = false;
+    /** The recovery code is asked for, not the code of an app. */
+    let recovery = false;
     /** The browser's question for a passkey: one at a time, and only for the
      *  step it belongs to. */
     let picking = new AbortController();
@@ -159,9 +168,10 @@ export function signIn(
         ),
       );
       const first = [...form.querySelectorAll<HTMLElement>("input:not([hidden])")];
-      (first.find((x) => x.closest("details:not([open])") === null) ?? top).focus();
-      if (heading !== undefined || title !== say("sign.title", { app: app.name })) {
-        announce(title);
+      const field = first.find((x) => x.closest("details:not([open])") === null);
+      (field ?? top).focus();
+      if (field !== undefined && (heading !== undefined || asking.why !== "start" || sent.name)) {
+        announce(title); // the focus says the field alone
       }
     };
     /** The name for a password manager, in a step that does not ask for it. */
@@ -197,14 +207,17 @@ export function signIn(
         return;
       }
       busy = true;
+      trouble.replaceChildren();
       host.setAttribute("aria-busy", "true");
       const all: Sent = { ...sent, ...more };
-      const a = await call("session.start", { body: all });
-      busy = false;
-      host.removeAttribute("aria-busy");
-      if (over()) {
+      const mine = new AbortController();
+      running = mine;
+      const a = await call("session.start", { body: all }, AbortSignal.any([signal, mine.signal]));
+      if (over() || mine.signal.aborted) {
         return;
       }
+      busy = false;
+      host.removeAttribute("aria-busy");
       if (!a.ok) {
         await refused(a, all);
         return;
@@ -225,6 +238,7 @@ export function signIn(
       next(step.needed);
     };
 
+    const hasEnrolment = (): boolean => kept !== undefined;
     let codeField: HTMLInputElement | undefined;
     let passwordField: HTMLInputElement | undefined;
     const wrong = (input: HTMLInputElement | undefined, words: string): void => {
@@ -232,10 +246,13 @@ export function signIn(
         complain(words);
         return;
       }
+      const there = document.activeElement === input;
       showError(input, words);
       input.focus();
       input.select();
-      announce(words, "assertive");
+      if (there) {
+        announce(words, "assertive"); // else the focus says it
+      }
     };
     const refused = async (a: Answer & { ok: false }, all: Sent): Promise<void> => {
       const words = said.why(a);
@@ -260,27 +277,34 @@ export function signIn(
           }
           return;
         }
-        if (all.new_password !== undefined || all.new_second_factor !== undefined) {
-          start(`${words} ${say("sign.maybe_changed")}`, all.name);
-          return;
-        }
+        // Not in: the step stays, with what was typed, to be sent again.
+        maybe ||= all.new_password !== undefined || all.new_second_factor !== undefined;
+        complain(words);
+        return;
       }
-      if (a.code === "use_login_service" && looksLikeOneTimeCode(all.password ?? "")) {
-        // Whoever was invited joins with their account over there.
-        sent = all;
-        draw(say("sign.join_title"), h("p", {}, words), [], undefined, [joinByService(), notYou()]);
+      if (a.code === "use_login_service") {
+        const there = say("sign.use_service", { service: ways.service ?? "" });
+        if (looksLikeOneTimeCode(all.password ?? "")) {
+          // Whoever was invited joins with their account over there.
+          sent = all;
+          draw(say("sign.join_title"), h("p", {}, there), [], undefined, [
+            joinByService(),
+            notYou(),
+          ]);
+        } else {
+          start(there, all.name);
+        }
         return;
       }
       if (a.code === "wrong_sign_in") {
-        const { name } = all;
-        start(words, name);
+        start(maybe ? say("sign.maybe_changed") : words, all.name);
         return;
       }
       if (a.code === "wrong_second_factor") {
-        wrong(codeField, words);
+        wrong(codeField, recovery ? say("sign.saved_wrong") : words);
         return;
       }
-      const faults: readonly FieldFault[] = a.refusal?.fields ?? [];
+      const faults: readonly FieldFault[] = a.refusal.fields ?? [];
       const at = (path: string): FieldFault | undefined =>
         faults.find((f) => f.path.replace(/^body\./, "") === path);
       const badPassword = at("new_password");
@@ -299,10 +323,12 @@ export function signIn(
       }
       if (a.code === "enrolment_over" || at("new_second_factor.ticket") !== undefined) {
         kept = undefined;
-        const { new_second_factor: _old, ...rest } = all;
+        const { new_second_factor: old, ...rest } = all;
         sent = rest;
         await send({});
-        complain(say("code.enrolment_over"));
+        if (hasEnrolment()) {
+          complain(say(old?.code === undefined ? "sign.passkey_late" : "code.enrolment_over"));
+        }
         return;
       }
       complain(words);
@@ -373,8 +399,8 @@ export function signIn(
           ...more,
         },
       });
-      const to = a.ok ? outside((a.value as { url: string }).url) : undefined;
-      if (over() || to?.startsWith("https:") !== true) {
+      const to = a.ok ? loginService((a.value as { url: string }).url) : undefined;
+      if (over() || to === undefined) {
         tab?.close();
         if (!over()) {
           complain(a.ok ? say("code.login_service_failed") : said.why(a));
@@ -385,7 +411,7 @@ export function signIn(
         if (tab === null) {
           complain(say("sign.no_tab"));
         } else {
-          tab.sessionStorage.setItem(WENT, "1");
+          tab.sessionStorage.setItem(WENT, "tab");
           tab.location.replace(to);
           trouble.replaceChildren(notice("neutral", say("sign.in_tab")));
           announce(say("sign.in_tab"));
@@ -407,6 +433,10 @@ export function signIn(
       return h("div", {}, b);
     };
     const start = (wrongWords?: string, typed?: string): void => {
+      running.abort();
+      busy = false;
+      maybe = false;
+      host.removeAttribute("aria-busy");
       sent = {};
       kept = undefined;
       const fixed = asking.why === "fresh" ? asking.person : undefined;
@@ -441,13 +471,18 @@ export function signIn(
         },
       };
       const others: HTMLElement[] = [];
+      let first: HTMLElement | undefined;
       if (ways.service !== undefined && ways.service !== "") {
         const b = button(say("sign.service", { service: ways.service }), {
           icon: "log-in",
           primary: ways.service_only,
         });
         b.addEventListener("click", () => void service({}));
-        others.push(b);
+        if (ways.service_only) {
+          first = h("div", {}, b); // the way for everybody but an admin
+        } else {
+          others.push(b);
+        }
       }
       if (ways.passkeys && canPasskey()) {
         const b = button(say("sign.passkey"), { icon: "key-round" });
@@ -470,7 +505,17 @@ export function signIn(
         go,
         others.map((b) => h("div", {}, b)),
       );
-      if (name.input.value !== "") {
+      if (first !== undefined) {
+        // Everybody but an admin takes the login service: its button comes
+        // first, and the fields are folded away.
+        const form = host.querySelector("form");
+        const own = h("details", {}, h("summary", {}, say("sign.own")));
+        own.open = wrongWords !== undefined && typed !== undefined;
+        form?.replaceWith(own);
+        own.append(form ?? "");
+        own.before(first);
+        (own.open ? password.input : first.querySelector("button"))?.focus();
+      } else if (name.input.value !== "") {
         password.input.focus();
       }
       if (wrongWords !== undefined) {
@@ -485,6 +530,7 @@ export function signIn(
     const next = (needed: readonly string[], recovering = false): void => {
       codeField = undefined;
       passwordField = undefined;
+      recovery = recovering;
       const kids: Child[] = [quietName()];
       const checks: Field[] = [];
       const read: (() => Sent)[] = [];
@@ -520,6 +566,7 @@ export function signIn(
             label.textContent = say("sign.saved");
             help.textContent = say("sign.saved_help");
           }
+          recovery = true;
           clearError(f.input);
           f.input.value = "";
           f.input.inputMode = "text";
@@ -551,13 +598,6 @@ export function signIn(
           next(instead, true);
           return;
         }
-        const b = button(say("sign.passkey"), { icon: "key-round", primary: true });
-        b.addEventListener("click", () => {
-          if (filled(...checks)) {
-            void usePasskey(false, () => Object.assign({}, ...read.map((r) => r())) as Sent);
-          }
-        });
-        kids.push(b);
         const lost = button(say("sign.lost_passkey"), { quiet: true, small: true });
         lost.addEventListener("click", () => {
           next(instead, true);
@@ -617,24 +657,38 @@ export function signIn(
         }
       }
       const byPasskey = needed.includes("passkey");
-      after.push(notYou());
-      if (needed.includes("new_password") && ways.service !== undefined && ways.service !== "") {
+      if (asking.why !== "fresh") {
+        after.push(notYou());
+      }
+      // Only somebody new joins with the login service: a code for a lost
+      // password leaves the second step, and the account, as they are.
+      const isNew = needed.includes("new_password") && needed.includes("new_second_factor");
+      if (isNew && ways.service !== undefined && ways.service !== "") {
         after.unshift(joinByService());
       }
       draw(
         title,
         lead,
         kids,
-        byPasskey
-          ? undefined
-          : {
-              words: say("sign.next"),
-              send: () => {
-                if (filled(...checks)) {
-                  void send(Object.assign({}, ...read.map((r) => r())) as Sent);
-                }
-              },
-            },
+        {
+          words: say(byPasskey ? "sign.passkey" : "sign.next"),
+          send: () => {
+            if (!filled(...checks)) {
+              return;
+            }
+            const more = (): Sent => Object.assign({}, ...read.map((r) => r())) as Sent;
+            if (byPasskey) {
+              void usePasskey(false, more);
+            } else if (
+              needed.includes("new_second_factor") &&
+              (more().new_second_factor ?? sent.new_second_factor) === undefined
+            ) {
+              complain(say("sign.choose"));
+            } else {
+              void send(more());
+            }
+          },
+        },
         after,
       );
     };
@@ -665,6 +719,7 @@ export function signIn(
      *  the page goes on, and the browser asks before the tab is closed. */
     const keep = (code: string): void => {
       const release = holdPage(signal);
+      asking.hold?.(true);
       draw(
         say("sign.keep_title"),
         h("p", {}, say("sign.keep")),
@@ -673,6 +728,7 @@ export function signIn(
           words: say("sign.kept"),
           send: () => {
             release();
+            asking.hold?.(false);
             host.replaceChildren();
             done();
           },
@@ -733,7 +789,12 @@ export async function gate(
 
 /** The sign-in alone, for an app that draws its own pages: call it when the
  *  app answers `sign_in_needed`. The page is loaded anew once somebody is in. */
-export async function signInPage(app: SignInApp): Promise<void> {
+export function signInPage(app: SignInApp): Promise<void> {
+  onPage ??= signInOnPage(app); // every refused call asks for it
+  return onPage;
+}
+let onPage: Promise<void> | undefined;
+async function signInOnPage(app: SignInApp): Promise<void> {
   const lang = langOf();
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === "ar-XB" ? "rtl" : "ltr";
@@ -748,7 +809,7 @@ export async function signInPage(app: SignInApp): Promise<void> {
   const said = speech(signInEnglish, lang);
   const how = {
     why: "start",
-    trouble: fromService() ? troubleOf(said, trouble) : undefined,
+    trouble: fromService() === undefined ? undefined : troubleOf(said, trouble),
   } as const;
   await gate(app, said, how, new AbortController().signal);
   location.reload();
@@ -757,14 +818,15 @@ export async function signInPage(app: SignInApp): Promise<void> {
 /** Remembers in this tab that the person went to the login service. */
 const WENT = "cp-service";
 /** Whether this tab comes back from there, asked once: only then an address
- *  may say how it went, since anybody can write a link. */
-export function fromService(): boolean {
+ *  may say how it went, since anybody can write a link. "tab" is one that
+ *  was opened for it beside a page that waits. */
+export function fromService(): string | undefined {
   try {
-    const went = sessionStorage.getItem(WENT) !== null;
+    const went = sessionStorage.getItem(WENT) ?? undefined;
     sessionStorage.removeItem(WENT);
     return went;
   } catch {
-    return false;
+    return undefined;
   }
 }
 /** What went wrong at the login service, out of the address it came back

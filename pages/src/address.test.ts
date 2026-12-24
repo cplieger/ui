@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { authenticator, outside, picture, place } from "./address.js";
+import { authenticator, loginService, outside, picture, place } from "./address.js";
 
 const HOME = "https://app.example";
 
@@ -52,5 +52,22 @@ it("opens an authenticator app with its own kind of address alone", () => {
   expect(authenticator(uri)).toBe(uri);
   for (const raw of ["javascript:alert(1)", "https://evil.example/", "otpauth", " x"]) {
     expect(authenticator(raw), raw).toBeUndefined();
+  }
+});
+it("goes to a login service encrypted, or on this machine", () => {
+  for (const good of [
+    "https://auth.example/a?b=1",
+    "http://127.0.0.1:9000/a",
+    "http://localhost/",
+  ]) {
+    expect(loginService(good), good).toBe(good);
+  }
+  for (const bad of [
+    "http://auth.example/",
+    "http://localhost.evil.example/",
+    "javascript:1",
+    "/a",
+  ]) {
+    expect(loginService(bad), bad).toBeUndefined();
   }
 });

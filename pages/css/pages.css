@@ -7,6 +7,13 @@
   max-inline-size: 46rem;
 }
 
+/* The sections of one page, further apart than what stands in each. */
+.cp-page-sections {
+  display: grid;
+  gap: var(--cp-space-8);
+  min-inline-size: 0;
+}
+
 /* A long text takes its own line under its label. */
 .cp-setting[data-lines="long"] > textarea {
   flex: 1 1 100%;

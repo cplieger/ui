@@ -5,6 +5,7 @@
  * @module
  */
 
+import { announce } from "../../src/feedback/announce/announce.js";
 import { clearError, showError } from "../../src/forms/form/form.js";
 import { enhanceCopy } from "../../src/forms/copy/copy.js";
 import { enhanceReveal } from "../../src/forms/secret/secret.js";
@@ -148,10 +149,14 @@ export function secrets(said: Speech, signal: AbortSignal): Secrets {
       }),
     filled: (...fields) => {
       const empty = fields.filter((f) => f.input.value.trim() === "");
+      const there = empty[0]?.input === document.activeElement;
       for (const f of empty) {
         showError(f.input, say("fault.required"));
       }
       empty[0]?.input.focus();
+      if (there && empty.length > 0) {
+        announce(say("fault.required"), "assertive"); // the focus did not move
+      }
       return empty.length === 0;
     },
     appSetup: (e, code) => {

@@ -5,14 +5,16 @@
  * @module
  */
 
+import { accountEnglish } from "./words.account.en.js";
 import { signInEnglish } from "./words.sign-in.en.js";
 
 export const english = {
   ...signInEnglish,
+  ...accountEnglish,
   "page.skip": "Skip to content",
   "page.main": "Main",
   "page.dark": "Dark theme",
-  "page.account": "Account of {name}",
+  "page.account": "{initials}, account of {name}", // the initials are what one sees and can say
   "page.version": "Version {version}",
   "page.newer": "This page is older than the app. Reload it to go on.",
   "page.reload": "Reload",
@@ -27,6 +29,7 @@ export const english = {
   "page.again": "Try again",
   "page.back": "Back",
   "page.close": "Close",
+  "page.cancel": "Cancel",
   "page.menu": "Menu",
 
   "list.count": "{total, plural, one {# entry} other {# entries}}",
@@ -91,8 +94,6 @@ export const english = {
   "press.unanswered": "Waiting for the app", // the press got no answer
   "press.no_right": "Needs the permission “{permission}”",
 
-  "code.admin_needs_own_sign_in":
-    "An admin must get in while the login service is down. Choose a password and a second step first.",
   "code.already_set_up": "There are accounts already.",
   "code.last_admin": "After this no admin could sign in any more. Make another one first.",
   "code.last_second_factor": "This is your only second step. Add another one first.",
@@ -105,6 +106,8 @@ export const english = {
   "code.no_such_person": "This person is no longer there.",
   "code.no_such_session": "This sign-in has ended already.",
   "code.not_linked": "Your account is not connected with the login service.",
+  "code.other_caller": "Somebody else is signed in here now.",
+  "code.took_too_long": "The app did not get it done in time. Try again.",
   "code.changed": "This changed since you read it.",
   "code.fresh_sign_in_needed": "Sign in again to do this.",
   "code.home_unproven":

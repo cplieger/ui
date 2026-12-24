@@ -44,3 +44,13 @@ export function picture(raw: string, origin: string = location.origin): Picture 
 export function authenticator(raw: string): Authenticator | undefined {
   return URL.parse(raw)?.protocol === "otpauth:" ? (raw as Authenticator) : undefined;
 }
+
+/** `raw` as the address of a login service, else undefined: encrypted, or on
+ *  this very machine, where nobody can listen. */
+export function loginService(raw: string): Outside | undefined {
+  const to = outside(raw);
+  const u = to === undefined ? null : URL.parse(to);
+  return u?.protocol === "https:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u?.hostname ?? "")
+    ? to
+    : undefined;
+}

@@ -11,12 +11,14 @@ export const signInEnglish = {
   "sign.why_fresh": "This needs a sign-in from the last few minutes.",
   "sign.name": "Name",
   "sign.password": "Password",
-  "sign.password_help": "If you were given a one-time code, type it here.",
-  "sign.code_seen": "This is a one-time code. You choose a password in the next step.",
+  "sign.password_help":
+    "New here, or password forgotten? Ask an admin for a one-time code and type it here.",
+  "sign.code_seen":
+    "This looks like a one-time code. A recovery code comes later, after your password.",
   "sign.show": "Show password",
   "sign.go": "Sign in",
   "sign.next": "Continue",
-  "sign.passkey": "Use a passkey",
+  "sign.passkey": "Use fingerprint, face or screen lock (passkey)",
   "sign.service": "Sign in with {service}", // the login service's name
   "sign.own": "Sign in with a name and password", // folded away where a login service is used
   "sign.not_you": "Signing in as {name}. <other>Not you?</other>",
@@ -28,17 +30,19 @@ export const signInEnglish = {
   "sign.first":
     "Nobody has an account yet. The first one is made on the server: the command <command>people.first</command> takes a name and answers a one-time code. Sign in here with that name, and the code as the password.",
 
-  "sign.second_title": "Enter the code of your app",
+  "sign.second_title": "Enter the code from your phone",
   "sign.second": "Code",
-  "sign.second_help": "Your authenticator app shows six digits.",
+  "sign.second_help": "Open your authenticator app and type its six digits.",
   "sign.lost": "I do not have my phone",
   "sign.saved_title": "Use your recovery code",
   "sign.saved": "Recovery code",
+  "sign.saved_wrong": "This is not your recovery code, or it was used already.",
   "sign.saved_help":
     "You wrote it down when you set up your sign-in. It works once, then you add a new app.",
   "sign.passkey_title": "Confirm with your passkey",
   "sign.lost_passkey": "I cannot use my passkey",
-  "sign.passkey_none": "No passkey was used.",
+  "sign.passkey_late": "That took too long. Try again.",
+  "sign.passkey_none": "Your device did not confirm. Try again, or choose another way.",
 
   "sign.join_title": "Set up your sign-in",
   "sign.new_password": "New password",
@@ -50,16 +54,19 @@ export const signInEnglish = {
   "sign.make_passkey": "Use this device",
   "sign.make_passkey_help": "Your fingerprint, face or screen lock then signs you in (a passkey).",
   "sign.passkey_made": "This device is ready. Continue to finish.",
+  "sign.choose": "Choose one: this device or an authenticator app.",
   "sign.by_app": "Use an authenticator app instead",
-  "sign.scan": "Scan this with your authenticator app, or type the text into it.",
+  "sign.scan":
+    "Open an authenticator app on your phone (on an iPhone: Passwords). Scan this, or type in the text.",
   "sign.open_app": "Open it in the app on this device",
   "sign.secret": "Text for the app",
   "sign.new_code": "Code the app shows now",
+  "sign.use_service": "You sign in here with your account at {service}.",
   "sign.join_service": "Use my account at {service}",
 
   "sign.keep_title": "Keep this recovery code",
   "sign.keep":
-    "It lets you in when you have lost your phone. It is shown only now, so write it down or save it in your password manager.",
+    "With your password, it lets you in when your phone is lost. It is shown only now, so write it down or save it in your password manager.",
   "sign.copy": "Copy",
   "sign.copied": "Copied",
   "sign.copy_by_hand": "Selected. Press {keys} to copy.",
@@ -77,9 +84,10 @@ export const signInEnglish = {
   "fault.other": "The page sent this in a wrong way ({code}). Reload it and try again.",
 
   "code.wrong_sign_in":
-    "The name or the password is not right. After several wrong tries the app waits a while, even for the right one.",
+    "This does not let you in. After several wrong tries even the right password must wait. If it goes on, ask an admin for a one-time code (on the server: people.code).",
   "code.wrong_second_factor": "This code is wrong or was used already. Wait for the next one.",
-  "code.wrong_passkey": "This passkey is not known here, or it took too long. Try again.",
+  "code.wrong_passkey":
+    "This passkey is not known here, or it took too long. Try again. If it goes on, sign in with your password, or ask an admin for a one-time code.",
   "code.passkeys_unavailable": "Passkeys do not work at this address.",
   "code.enrolment_over":
     "That took too long. Here is a new one: add it to your app and delete the old one.",
@@ -88,9 +96,12 @@ export const signInEnglish = {
   "code.no_login_service": "This app uses no login service.",
   "code.login_service_failed": "The sign-in with the login service did not work. Try again.",
   "code.login_service_down": "The login service does not answer. Try again later.",
-  "code.not_known_here": "The login service knows you, but you have no account here. Ask an admin.",
+  "code.not_known_here":
+    "This app does not know that account yet. Ask an admin for a one-time code.",
   "code.identity_taken": "This account at the login service belongs to somebody else here.",
   "code.name_taken": "Somebody or something has this name already.",
+  "code.admin_needs_own_sign_in":
+    "An admin needs a password and a second step here, for the day the login service is down. Set them up first.",
   "code.not_set_up": "Nobody has an account yet.",
   "code.two_credentials": "The browser sent a key and a sign-in at once.",
   "code.key_too_strong_for_http":
@@ -108,7 +119,8 @@ export const signInEnglish = {
   "code.stopping": "The app is just stopping. Try again in a moment.",
   "code.too_slow": "Sending took too long.",
   "code.no_answer": "The app did not answer.",
-  "code.wrong_answer": "The app answered in a way this page does not understand ({path}).",
+  "code.wrong_answer":
+    "The app cannot be reached, or answers in a way this page does not understand. Try again in a moment.",
   "code.wrong_input": "The page asked in a wrong way ({path}). Reload it and try again.",
   "code.unknown": "The app refused this: {code}. Its log says more under {request_id}.",
 } as const;
