@@ -69,6 +69,10 @@ export interface Page {
   hear(call: string, read: (id?: string) => void, signal: AbortSignal): void;
   /** The fields of what a call gives, or of one item of its list. */
   fields(call: string): Readonly<Record<string, Shape>>;
+  /** The fields of a shape, behind its name. */
+  shape(s: Shape | undefined): Readonly<Record<string, Shape>>;
+  /** What a list's shape holds. */
+  items(s: Shape | undefined): Shape | undefined;
   /** Whether two calls give the same kind of thing, one of them perhaps as
    *  the items of a list. */
   same(a: string, b: string): boolean;
@@ -206,12 +210,12 @@ export function start(app: App): void {
       const one = thing(a);
       return one !== undefined && one === thing(b);
     },
-    fields: (call) => {
-      const one = thing(call);
-      return Object.fromEntries(
-        Object.entries(one?.f ?? {}).map(([k, v]) => [k.replace(/\?$/, ""), v]),
-      );
-    },
+    fields: (call) => page.shape(thing(call)),
+    shape: (s) =>
+      Object.fromEntries(
+        Object.entries(named(s)?.f ?? {}).map(([k, v]) => [k.replace(/\?$/, ""), v]),
+      ),
+    items: (s) => named(s)?.i,
     address: (query) => {
       const to = `${location.pathname}${query.size === 0 ? "" : `?${query.toString()}`}`;
       if (to !== location.pathname + location.search) {
@@ -660,7 +664,7 @@ export function start(app: App): void {
       way(mineAt, "user", words("own.title"));
     }
     for (const { screen } of routes) {
-      if (screen.view === "list" && page.may(screen.call)) {
+      if ((screen.view === "list" || screen.view === "overview") && page.may(screen.call)) {
         way(screen.path, screen.icon, say(screen.heading));
       }
     }

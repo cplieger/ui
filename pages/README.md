@@ -22,6 +22,41 @@ start({
 
 A call, field, value or word that does not exist does not compile. So does a known word of a field, a refusal or a field fault without a sentence: `words satisfies Needed<typeof WORDS, typeof CODES, typeof FIELD_CODES>`.
 
+## One thing with its details, and an overview
+
+Both are pages of parts, from `@cplieger/pages/overview`. An item page stands on one call, an overview on several, and each call's parts are read again and fail by themselves.
+
+```ts
+import { pagesFor } from "@cplieger/pages/overview";
+
+const { item, overview, from } = pagesFor<api.Calls, typeof words>();
+overview({
+  path: "/overview",
+  icon: "layout-dashboard",
+  heading: "overview.heading",
+  parts: [
+    from("overview.get", {},
+      { kind: "figures", heading: "overview.now", figures: [{ word: "overview.gaps", help: "overview.gaps_help", field: "gaps" }] },
+      { kind: "columns", heading: "overview.days", about: "overview.days_help", unit: "overview.searches", none: "overview.none",
+        of: "days", at: "day", every: "day", values: [{ field: "found", word: "overview.found" }] }),
+  ],
+});
+```
+
+| Part | Shows |
+| --- | --- |
+| `facts` | named values, each written as what it is: a time, a number, a known word, yes or no |
+| `figures` | a few numbers, each with a sentence that says what it counts; one may lead to the list behind it |
+| `rows` | a short list of the answer, with state, time, a way to each entry and a button; `all` leads to the whole list |
+| `pair` | two things side by side, where they differ in bold |
+| `text` | a long text as it was written, such as the end of a log |
+| `columns` | so many in each day or hour; a day nobody counted is `null`, never 0 |
+| `line` | how a number moved, with `steps` when it stays until it changes |
+| `bars` | the largest first, each with its bar |
+| `share` | the parts of a whole |
+
+The rows of a chart are ordinary rows of an answer: no call needs a form of its own for it. A chart takes one to three values, because nobody tells more colours apart at a glance, says by its "i" what it shows, and can be read as a table. Its code is a file of its own that only such a page loads.
+
 What every page does by itself:
 
 - It says what it is loading, that there is nothing, that nothing matches, that it failed and why, that it is old, and which source is missing.

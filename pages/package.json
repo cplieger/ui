@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/run.ts",
     "./screens": "./src/screens.ts",
+    "./overview": "./src/overview.ts",
     "./sign-in": "./src/sign-in.ts",
     "./account": "./src/beside.ts",
     "./pages.css": "./css/pages.css"

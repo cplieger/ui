@@ -68,6 +68,22 @@ export async function every(
     }
   }
 }
+/** Draws a part of the page anew. What held the focus in it keeps it, or the
+ *  heading above it takes it. */
+export function keepFocus(room: HTMLElement, draw: () => void): void {
+  const { activeElement: held } = document;
+  const inside = held !== null && room.contains(held);
+  draw();
+  if (inside && !held.isConnected) {
+    const again = [...room.querySelectorAll<HTMLElement>("a, button, summary, input")].find(
+      (x) => nameOf(x) === nameOf(held),
+    );
+    const heading =
+      room.closest("section")?.querySelector<HTMLElement>("h2[tabindex]") ??
+      document.querySelector<HTMLElement>("main h1");
+    (again ?? heading)?.focus({ preventScroll: true });
+  }
+}
 /** What tells a control of the page from the others. */
 const nameOf = (x: Element): string =>
   x.getAttribute("aria-label") ?? x.getAttribute("name") ?? x.textContent;
@@ -176,15 +192,9 @@ export function sheet(page: Page, title: string, read: () => Promise<void>, back
         announce(`${say("page.failed")} ${page.why(wrong)}`);
         return;
       }
-      const { activeElement: held } = document;
-      room.replaceChildren(...draw().filter((x) => x !== false));
-      // What held the focus is drawn anew: it keeps it, or the heading does.
-      if (held !== null && !held.isConnected) {
-        const again = [...room.querySelectorAll<HTMLElement>("a, button, summary, input")].find(
-          (x) => nameOf(x) === nameOf(held),
-        );
-        (again ?? heading).focus({ preventScroll: true });
-      }
+      keepFocus(room, () => {
+        room.replaceChildren(...draw().filter((x) => x !== false));
+      });
     },
   };
 }

@@ -75,7 +75,7 @@ export interface Api {
     options?: { broken?: () => void; ended?: (why: Answer) => void },
   ) => () => void;
 }
-interface AnyCall {
+export interface AnyCall {
   in: object;
   out: unknown;
 }
@@ -88,7 +88,7 @@ type ListCalls<C> = {
 }[keyof C & string];
 type Flat<I> = I extends { body: infer B } ? Omit<I, "body"> & B : I;
 type Must<I> = { [K in keyof I as undefined extends I[K] ? never : K]: I[K] };
-type Str<T> = keyof T & string;
+export type Str<T> = keyof T & string;
 /** For each input a call must have, the name of a field that holds its type. */
 type Fill<Row, I> = {
   readonly [K in keyof Must<Flat<I>>]: {
@@ -96,7 +96,7 @@ type Fill<Row, I> = {
   }[Str<Row>];
 };
 /** The fields of `Row` whose values are known words. */
-type Chosen<Row> = {
+export type Chosen<Row> = {
   [F in Str<Row>]: Row[F] extends string ? (string extends Row[F] ? never : F) : never;
 }[Str<Row>];
 
@@ -206,7 +206,15 @@ export interface FormOf<
 /** A screen as the runner reads it, its types spent. */
 export type Screen =
   | ({ readonly view: "list" } & ListOf<never, never, never, never> & Loose)
-  | ({ readonly view: "form" } & FormOf<never, never, never, never> & Loose);
+  | ({ readonly view: "form" } & FormOf<never, never, never, never> & Loose)
+  | ({ readonly view: "item"; readonly path: string } & Loose)
+  | ({
+      readonly view: "overview";
+      readonly path: string;
+      readonly icon: Drawn;
+      readonly heading: never;
+      readonly call: never;
+    } & Loose);
 interface Loose {
   /** Draws it: a page carries only the kinds of screens it has. */
   readonly draw: Draw<Screen>;

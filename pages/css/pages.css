@@ -36,6 +36,40 @@
   min-inline-size: 0;
 }
 
+/* A page of parts: figures and lists need more room than a form. */
+.cp-page-parts {
+  max-inline-size: 72rem;
+}
+
+.cp-page-figures {
+  --cp-grid-min: 9.5rem;
+}
+
+/* A place kept for something that is not there takes no room. */
+.cp-page-parts :is(div, p):empty {
+  display: none;
+}
+
+/* A name inside a panel, as a chart's own. */
+.cp-page-parts .cp-panel h2 {
+  font-size: var(--cp-text-md);
+}
+
+/* A text as it was written, such as the end of a log. */
+.cp-page-text {
+  max-block-size: 24rem;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Two things side by side: where they differ, both sides are told apart by
+ * their weight, and a reader hears it. */
+.cp-page-pair [data-differs] > td {
+  font-weight: var(--cp-weight-strong);
+}
+
 /* A long text takes its own line under its label. */
 .cp-setting[data-lines="long"] > textarea {
   flex: 1 1 100%;
