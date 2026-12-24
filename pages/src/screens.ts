@@ -110,8 +110,74 @@ export type Press<C extends Record<Str<C>, AnyCall>, W extends Sentences, Row> =
     readonly icon?: Drawn;
     readonly call: N;
     readonly with: Fill<Row, C[N]["in"]>;
-    readonly not?: { readonly [F in Chosen<Row>]?: readonly Row[F][] };
+    /** Not offered while a field has one of these values. */
+    readonly not?: { readonly [F in Chosen<Row> | Yes<Row>]?: readonly Row[F][] };
+    /** Asked before, for what one cannot take back: it names what will be
+     *  done, and to what exactly. */
+    readonly ask?: {
+      readonly title: FilledBy<W, Row>;
+      readonly lead: FilledBy<W, Row>;
+      readonly danger?: true;
+    };
   };
+}[Str<C>];
+/** One press, or several: the first is the button, the rest a menu. */
+export type Presses<C extends Record<Str<C>, AnyCall>, W extends Sentences, Row> =
+  Press<C, W, Row> | readonly [Press<C, W, Row>, ...Press<C, W, Row>[]];
+/** A sentence filled by an entry's fields, or one that a known word of the
+ *  entry chooses, such as `Why.checks_failed`, filled by its own values. */
+export type Fact<W extends Sentences, Row> =
+  | FilledBy<W, Row>
+  | {
+      readonly code: Chosen<Row>;
+      readonly values: {
+        [F in Str<Row>]: Row[F] extends Readonly<Record<string, unknown>>
+          ? string extends keyof Row[F]
+            ? F
+            : never
+          : never;
+      }[Str<Row>];
+    };
+/** The entry's page at the place it comes from. */
+export interface Source<W extends Sentences, Row> {
+  readonly word: Str<W>;
+  readonly field: Text<Row>;
+}
+/** Fields that hold free text, never one of a few known words. */
+type Text<Row> = {
+  [F in Str<Row>]-?: string extends NonNullable<Row[F]> ? F : never;
+}[Str<Row>];
+type Yes<Row> = { [F in Str<Row>]: Row[F] extends boolean ? F : never }[Str<Row>];
+/** Something done to many entries with one call: it takes their numbers in a
+ *  list and says which of them it refused. */
+export type Several<C extends Record<Str<C>, AnyCall>, W extends Sentences, Row> = {
+  readonly [N in Str<C>]: C[N] extends {
+    in: { body: infer B };
+    out: { done: number; refused: readonly unknown[] };
+  }
+    ? {
+        readonly [I in Str<B>]: B[I] extends readonly (infer Id)[]
+          ? {
+              readonly word: Str<W>;
+              readonly icon?: Drawn;
+              readonly call: N;
+              /** The list in the call, and the entry's field that goes into it. */
+              readonly ids: I;
+              readonly of: { [F in Str<Row>]: Row[F] extends Id ? F : never }[Str<Row>];
+              /** How many the call takes at once. */
+              readonly most: number;
+              /** `count` is how many are chosen. */
+              readonly ask?: {
+                readonly title: FilledBy<W, { count: number }>;
+                readonly lead: FilledBy<W, { count: number }>;
+                readonly danger?: true;
+              };
+            } & (object extends Omit<B, I>
+              ? { readonly and?: Omit<B, I> }
+              : { readonly and: Omit<B, I> })
+          : never;
+      }[Str<B>]
+    : never;
 }[Str<C>];
 
 /** How far an entry is: a field of known words, and what each looks like.
@@ -145,12 +211,15 @@ export interface ListOf<
   }[];
   readonly id: Str<Item<C[N]["out"]>>;
   readonly title: Str<Item<C[N]["out"]>>;
-  readonly facts?: readonly FilledBy<W, Item<C[N]["out"]>>[];
+  readonly facts?: readonly Fact<W, Item<C[N]["out"]>>[];
   readonly state?: State<Item<C[N]["out"]>>;
   readonly when?: Str<Item<C[N]["out"]>>;
   /** The screen an entry opens, and the field that holds its `:id`. */
   readonly opens?: { readonly screen: string; readonly id: Str<Item<C[N]["out"]>> };
-  readonly press?: Press<C, W, Item<C[N]["out"]>>;
+  readonly press?: Presses<C, W, Item<C[N]["out"]>>;
+  /** Ticks at the entries, and what can be done to all that are ticked. */
+  readonly many?: readonly Several<C, W, Item<C[N]["out"]>>[];
+  readonly source?: Source<W, Item<C[N]["out"]>>;
 }
 
 type BodyOf<C extends Record<Str<C>, AnyCall>, S extends Str<C>> = C[S]["in"] extends {
@@ -197,7 +266,7 @@ export interface FormOf<
   readonly read: R;
   readonly save: S;
   readonly title: Str<C[R]["out"]>;
-  readonly facts?: readonly FilledBy<W, C[R]["out"]>[];
+  readonly facts?: readonly Fact<W, C[R]["out"]>[];
   readonly state?: State<C[R]["out"]>;
   readonly fields: F;
   readonly press?: Press<C, W, C[R]["out"]>;

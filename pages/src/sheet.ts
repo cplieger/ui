@@ -289,7 +289,7 @@ export interface RowOf {
   readonly title: Child;
   readonly facts: string;
   readonly end?: Child;
-  readonly act?: Child;
+  readonly act?: Child | readonly Child[];
 }
 export const rows = <T>(items: readonly T[], row: (x: T) => RowOf): HTMLElement =>
   h(
@@ -305,7 +305,7 @@ export const rows = <T>(items: readonly T[], row: (x: T) => RowOf): HTMLElement 
           { class: "cp-list-row" },
           h("span", { class: "cp-cell-stack" }, title, h("small", {}, facts)),
           h("span", { "data-part": "end" }, end),
-          act,
+          ...[act].flat(),
         ),
       );
     }),

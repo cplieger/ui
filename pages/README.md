@@ -22,6 +22,28 @@ start({
 
 A call, field, value or word that does not exist does not compile. So does a known word of a field, a refusal or a field fault without a sentence: `words satisfies Needed<typeof WORDS, typeof CODES, typeof FIELD_CODES>`.
 
+## What can be done to an entry
+
+`press` is one button or several. The first stands at the entry, the rest in a menu beside it; one that takes something away always stands in the menu. On an item page all of them stand under the title.
+
+```ts
+press: [
+  {
+    word: "pulls.merge",
+    call: "pulls.merge",
+    with: { id: "id", version: "version" }, // each input of the call, and the field it comes from
+    not: { state: ["merging", "merged"], mergable: [false] }, // when it is not offered
+    ask: { title: "pulls.merge_ask", lead: "pulls.merge_lead" }, // asked first: names what exactly will be done
+  },
+],
+many: [{ word: "pulls.hide", call: "pulls.hide", ids: "ids", of: "id", most: 100, and: { hidden: true } }],
+source: { word: "pulls.source", field: "url" },
+```
+
+`many` puts a tick at every entry and a bar above the list. Its call takes the numbers in one list and answers `api.Many`: how many were done, and which were refused and why. The page says both, and what was refused stays ticked. `source` is the entry's page at the place it comes from, in a new tab.
+
+Facts under a title are sentences filled by the entry's fields. Where the app says why with a code, `{ code: "why", values: "told" }` takes the sentence of that code, `Why.checks_failed`, and fills it with the values the app sent along.
+
 ## One thing with its details, and an overview
 
 Both are pages of parts, from `@cplieger/pages/overview`. An item page stands on one call, an overview on several, and each call's parts are read again and fail by themselves.
@@ -45,11 +67,11 @@ overview({
 
 | Part | Shows |
 | --- | --- |
-| `facts` | named values, each written as what it is: a time, a number, a known word, yes or no |
+| `facts` | named values, each written as what it is: a time, a number, a known word, yes or no; with `as: "link"` an address elsewhere |
 | `figures` | a few numbers, each with a sentence that says what it counts; one may lead to the list behind it |
 | `rows` | a short list of the answer, with state, time, a way to each entry and a button; `all` leads to the whole list |
 | `pair` | two things side by side, where they differ in bold |
-| `text` | a long text as it was written, such as the end of a log |
+| `text` | a long text as it was written, such as the end of a log; with `as: "markdown"` its headings, lists, links and code, but no pictures |
 | `columns` | so many in each day or hour; a day nobody counted is `null`, never 0 |
 | `line` | how a number moved, with `steps` when it stays until it changes |
 | `bars` | the largest first, each with its bar |

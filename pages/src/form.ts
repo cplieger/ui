@@ -21,13 +21,17 @@ import {
   type Field,
 } from "./draw.js";
 import {
+  factsOf,
   foreign,
   pressed,
-  pressOf,
+  pressButton,
+  pressesOf,
+  sourceOf,
   stateOf,
   unanswered,
   valuesOf,
   type EntryLook,
+  type Fact,
   type Row,
 } from "./entry.js";
 import type { Draw } from "./run.js";
@@ -42,7 +46,7 @@ interface Spec extends EntryLook {
   readonly read: string;
   readonly save: string;
   readonly title: string;
-  readonly facts?: readonly string[];
+  readonly facts?: readonly Fact[];
   readonly fields: readonly {
     readonly name: string;
     readonly word: string;
@@ -93,23 +97,26 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
     heading.replaceChildren(h("bdi", {}, title));
     document.title = `${title} · ${page.app.name}`;
     const values = valuesOf(page, shapes, row);
-    facts.replaceChildren(
-      ...(spec.facts ?? []).flatMap((w, i) =>
-        i === 0 ? [page.say(w, values)] : [" · ", page.say(w, values)],
-      ),
+    facts.textContent = factsOf(page, shapes, spec.facts, row).join(" · ");
+    const offered = lost ? [] : pressesOf(page, spec, row);
+    const buttons = offered.map((x) =>
+      pressButton(page, x, title, { small: false, runs: pressing }),
     );
-    const press = !lost && pressOf(page, spec, row, title, false, pressing);
     const state = lost ? unanswered(page) : stateOf(page, shapes, spec, row);
     const held = act.contains(document.activeElement);
-    act.replaceChildren(...[state, press].filter((x) => typeof x === "object"));
-    if (press !== false) {
-      press.addEventListener("click", () => {
-        if (pressing) {
+    const nth = document.activeElement?.getAttribute("data-press");
+    act.replaceChildren(
+      ...[state, ...buttons, sourceOf(page, spec, row)].filter((x) => typeof x === "object"),
+    );
+    buttons.forEach((b, i) => {
+      b.addEventListener("click", () => {
+        const press = offered[i]?.press;
+        if (pressing || press === undefined) {
           return;
         }
         pressing = true; // one press, one call, however often this is drawn
-        press.setAttribute("aria-disabled", "true");
-        void pressed(page, spec, row, {
+        head();
+        void pressed(page, press, values, row, {
           lost: () => {
             lost = true;
             head();
@@ -121,9 +128,11 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
           head();
         });
       });
-    }
+    });
     if (held) {
-      (press === false ? heading : press).focus({ preventScroll: true });
+      (buttons.find((b) => b.dataset["press"] === nth) ?? buttons[0] ?? heading).focus({
+        preventScroll: true,
+      });
     }
   };
 

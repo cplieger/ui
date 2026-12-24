@@ -6,22 +6,29 @@
  */
 
 import { announce } from "../../src/feedback/announce/announce.js";
-import { place, type Place } from "./address.js";
 import { button, failure, h, link, uid, type Child } from "./draw.js";
 import {
   at,
+  factsOf,
   foreign,
   lacking,
   pressed,
-  pressOf,
+  pressButton,
+  pressesOf,
+  sourceOf,
+  away,
   stateOf,
   unanswered,
   valuesOf,
   when,
   type EntryLook,
+  type Fact,
+  type Press,
   type Row,
 } from "./entry.js";
 import { enhanceRelativeTime } from "../../src/data/relative-time/relative-time.js";
+import { actsOf } from "./acts.js";
+import { outside, place, type Place } from "./address.js";
 import type { ChartPart } from "./charts.js";
 import type { Drawn } from "./icons.js";
 import type { From } from "./overview.js";
@@ -39,13 +46,18 @@ interface Opens {
 interface FactsPart {
   readonly kind: "facts";
   readonly heading: string;
-  readonly rows: readonly { readonly word: string; readonly field: string }[];
+  readonly rows: readonly {
+    readonly word: string;
+    readonly field: string;
+    readonly as?: "link";
+  }[];
 }
 interface TextPart {
   readonly kind: "text";
   readonly heading: string;
   readonly field: string;
   readonly none: string;
+  readonly as?: "markdown";
 }
 interface FiguresPart {
   readonly kind: "figures";
@@ -71,7 +83,7 @@ interface RowsPart extends EntryLook {
   readonly none: string;
   readonly id: string;
   readonly title: string;
-  readonly facts?: readonly string[];
+  readonly facts?: readonly Fact[];
   readonly when?: string;
   readonly opens?: { readonly screen: string; readonly id: string };
   readonly all?: Opens;
@@ -84,8 +96,8 @@ interface Spec extends Omit<EntryLook, "press"> {
   readonly back?: string;
   readonly read?: string;
   readonly title?: string;
-  readonly facts?: readonly string[];
-  readonly press?: readonly NonNullable<EntryLook["press"]>[];
+  readonly facts?: readonly Fact[];
+  readonly press?: readonly Press[];
   readonly edit?: { readonly screen: string; readonly word: string };
   readonly icon?: Drawn;
   readonly parts: readonly (Part | From)[];
@@ -130,6 +142,17 @@ function written(page: Page, s: Shape | undefined, v: unknown): Child {
     : h("bdi", {}, foreign(text));
 }
 
+/** An address of somebody else's as a link, or as text when a link may not
+ *  lead there. */
+function elsewhere(page: Page, v: unknown): Child {
+  const to = typeof v === "string" ? outside(v) : undefined;
+  if (to === undefined) {
+    return written(page, undefined, v);
+  }
+  const { host, pathname } = new URL(to);
+  return away(page, to, host + (pathname === "/" ? "" : pathname));
+}
+
 const box = (heading: string, ...kids: readonly Child[]): HTMLElement => {
   const id = uid("part");
   return h(
@@ -148,7 +171,13 @@ function factsPart(page: Page, part: FactsPart): Drawer {
       list.replaceChildren(
         ...part.rows.flatMap((r) => [
           h("dt", {}, page.say(r.word)),
-          h("dd", {}, written(page, fields[r.field], row[r.field])),
+          h(
+            "dd",
+            {},
+            r.as === "link"
+              ? elsewhere(page, row[r.field])
+              : written(page, fields[r.field], row[r.field]),
+          ),
         ]),
       );
     },
@@ -176,6 +205,45 @@ function textPart(page: Page, part: TextPart): Drawer {
       if (end) {
         text.scrollTop = text.scrollHeight;
       }
+    },
+  };
+}
+
+/** A text with its own headings, lists and code, as somebody else wrote it.
+ *  The code that reads it comes only to pages that show one. */
+function prosePart(page: Page, part: TextPart, signal: AbortSignal): Drawer {
+  const none = h("p", { class: "cp-meta" }, page.say(part.none));
+  const text = h("div", { class: "cp-prose" });
+  let shown: string | undefined;
+  const code = import("../../src/content/markdown/markdown.js");
+  code.catch(() => undefined); // then it stands as it was written
+  return {
+    root: box(page.say(part.heading), h("div", { class: "cp-panel" }, none, text)),
+    show: (row) => {
+      const v = row[part.field];
+      const now = typeof v === "string" ? v : "";
+      none.hidden = now !== "";
+      text.hidden = now === "";
+      if (now === shown) {
+        return; // whoever reads it keeps their place
+      }
+      shown = now;
+      code.then(
+        ({ renderMarkdown }) => {
+          if (shown === now && !signal.aborted) {
+            text.replaceChildren();
+            // Its highest heading stands right under the part's own.
+            const top = Math.min(
+              ...[...now.matchAll(/^(#{1,6})\s/gm)].map((m) => m[1]?.length ?? 1),
+            );
+            const level = Number.isFinite(top) ? Math.max(1, 4 - top) : 3;
+            renderMarkdown(text, now, { signal, headingLevel: level as 1 | 2 | 3 });
+          }
+        },
+        () => {
+          text.replaceChildren(h("pre", { class: "cp-page-text" }, foreign(now)));
+        },
+      );
     },
   };
 }
@@ -297,7 +365,59 @@ function rowsPart(
   const lost = new Set<string>(); // a press got no answer, and nothing was read since
   const running = new Set<string>();
   let last: { row: Row; fields: Fields } | undefined;
-  const root = box(page.say(part.heading), trouble, room);
+  const items = (): readonly Row[] => {
+    const found = last?.row[part.of];
+    return (Array.isArray(found) ? found : []) as readonly Row[];
+  };
+  const shapes = (): Fields => page.shape(page.items(last?.fields[part.of]));
+  const run = (x: Row, nth: number): void => {
+    const id = String(x[part.id]);
+    const found = pressesOf(page, part, x).find((p) => p.nth === nth);
+    if (found === undefined || running.has(id)) {
+      return;
+    }
+    running.add(id); // one press, one call, however often this is drawn
+    trouble.replaceChildren();
+    draw();
+    void pressed(page, found.press, valuesOf(page, shapes(), x), x, {
+      lost: () => lost.add(id),
+      again: again.read,
+      say: (words) => {
+        trouble.replaceChildren(h("p", { class: "cp-field-error" }, words));
+        announce(words, "assertive");
+      },
+    }).finally(() => {
+      running.delete(id);
+      draw();
+    });
+  };
+  const titleOf = (x: Row): string => String(valuesOf(page, shapes(), x)[part.title] ?? "");
+  const acts = actsOf(page, part, {
+    entry: (inside) => {
+      const at_ = [...room.querySelectorAll("li")].findIndex((li) => li.contains(inside));
+      const row = items()[at_];
+      return row === undefined
+        ? undefined
+        : {
+            row,
+            title: titleOf(row),
+            runs: running.has(String(row[part.id])),
+            run: (nth) => {
+              run(row, nth);
+            },
+          };
+    },
+    signal,
+  });
+  room.addEventListener("click", (e) => {
+    const b = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-press]") : null;
+    const at_ = [...room.querySelectorAll("li")].findIndex((li) => li.contains(b));
+    const row = items()[at_];
+    if (b !== null && row !== undefined && b.getAttribute("aria-disabled") !== "true") {
+      run(row, Number(b.dataset["press"]));
+    }
+  });
+  const root = box(page.say(part.heading), trouble, room, acts.menu);
   if (all !== undefined) {
     root.append(h("div", {}, link(all, { class: "cp-link-pill" }, page.say("page.all"))));
   }
@@ -305,63 +425,40 @@ function rowsPart(
     if (last === undefined) {
       return;
     }
-    const { row, fields } = last;
-    const found = row[part.of];
-    const items = (Array.isArray(found) ? found : []) as readonly Row[];
-    const shapes = page.shape(page.items(fields[part.of]));
+    const { row } = last;
+    const now = items();
+    const fields = shapes();
     keepFocus(room, () => {
       room.replaceChildren(
-        items.length === 0
+        now.length === 0
           ? h(
               "p",
               { class: "cp-meta" },
               page.say(lacking(page, row) === "" ? part.none : "list.none_read"),
             )
-          : rows(items, (x) => {
+          : rows(now, (x) => {
               const id = String(x[part.id]);
-              const values = valuesOf(page, shapes, x);
+              const values = valuesOf(page, fields, x);
               const title = String(values[part.title] ?? "");
               const to =
                 part.opens === undefined
                   ? undefined
                   : page.at(part.opens.screen, String(x[part.opens.id]));
               const name = h("bdi", {}, title);
-              const press = !lost.has(id) && pressOf(page, part, x, title, true, running.has(id));
-              if (press !== false) {
-                press.addEventListener("click", () => {
-                  if (running.has(id)) {
-                    return;
-                  }
-                  running.add(id); // one press, one call, however often this is drawn
-                  press.setAttribute("aria-disabled", "true");
-                  trouble.replaceChildren();
-                  void pressed(page, part, x, {
-                    lost: () => lost.add(id),
-                    again: again.read,
-                    say: (words) => {
-                      trouble.replaceChildren(h("p", { class: "cp-field-error" }, words));
-                      announce(words, "assertive");
-                    },
-                  }).finally(() => {
-                    running.delete(id);
-                    draw();
-                  });
-                });
-              }
               const time = part.when !== undefined && when(x[part.when]);
               if (time !== false) {
                 enhanceRelativeTime(time, { signal });
               }
               return {
                 title: to === undefined ? name : link(to, { "data-open": "" }, name),
-                facts: (part.facts ?? []).map((w) => page.say(w, values)).join(" · "),
+                facts: factsOf(page, fields, part.facts, x).join(" · "),
                 end: h(
                   "span",
                   { class: "cp-cluster" },
-                  lost.has(id) ? unanswered(page) : stateOf(page, shapes, part, x),
+                  lost.has(id) ? unanswered(page) : stateOf(page, fields, part, x),
                   time,
                 ),
-                act: press,
+                act: lost.has(id) ? false : acts.at(x, title, running.has(id)),
               };
             }),
       );
@@ -461,7 +558,7 @@ function drawerOf(
     case "facts":
       return factsPart(page, part);
     case "text":
-      return textPart(page, part);
+      return part.as === "markdown" ? prosePart(page, part, signal) : textPart(page, part);
     case "figures":
       return figuresPart(page, part);
     case "pair":
@@ -547,14 +644,14 @@ export const partsView: Draw<Screen> = (page, screen, _url, id, signal) => {
   if (call !== undefined) {
     const shapes = page.shape(page.app.api.CALLS[call]?.out);
     let newest: Row = {};
-    const running = new Set<string>();
+    const running = new Set<number>();
     const head = (row: Row): void => {
       newest = row;
       const values = valuesOf(page, shapes, row);
       const title = String(values[spec.title ?? ""] ?? "");
       s.heading.replaceChildren(h("bdi", {}, title));
       document.title = `${title} · ${page.app.name}`;
-      s.meta.textContent = (spec.facts ?? []).map((w) => page.say(w, values)).join(" · ");
+      s.meta.textContent = factsOf(page, shapes, spec.facts, row).join(" · ");
       const { edit } = spec;
       const change = edit === undefined ? undefined : page.at(edit.screen, id ?? "");
       const look: EntryLook = spec.state === undefined ? {} : { state: spec.state };
@@ -562,32 +659,32 @@ export const partsView: Draw<Screen> = (page, screen, _url, id, signal) => {
         s.tools.replaceChildren(
           ...[
             stateOf(page, shapes, look, row),
-            ...(spec.press ?? []).map((press) => {
-              const b = pressOf(page, { press }, row, title, false, running.has(press.call));
-              if (b !== false) {
-                b.addEventListener("click", () => {
-                  if (running.has(press.call)) {
-                    return;
+            ...pressesOf(page, { press: spec.press ?? [] }, row).map((x) => {
+              const { press, nth } = x;
+              const b = pressButton(page, x, title, { small: false, runs: running.has(nth) });
+              b.addEventListener("click", () => {
+                if (running.has(nth)) {
+                  return;
+                }
+                running.add(nth); // one press, one call, however often this is drawn
+                b.setAttribute("aria-disabled", "true");
+                s.trouble.replaceChildren();
+                void pressed(page, press, values, row, {
+                  lost: () => {
+                    s.complain(page.say("press.unanswered"));
+                  },
+                  again,
+                  say: s.complain,
+                }).finally(() => {
+                  running.delete(nth);
+                  if (!signal.aborted) {
+                    head(newest);
                   }
-                  running.add(press.call); // one press, one call, however often this is drawn
-                  b.setAttribute("aria-disabled", "true");
-                  s.trouble.replaceChildren();
-                  void pressed(page, { press }, row, {
-                    lost: () => {
-                      s.complain(page.say("press.unanswered"));
-                    },
-                    again,
-                    say: s.complain,
-                  }).finally(() => {
-                    running.delete(press.call);
-                    if (!signal.aborted) {
-                      head(newest);
-                    }
-                  });
                 });
-              }
+              });
               return b;
             }),
+            sourceOf(page, spec.source === undefined ? {} : { source: spec.source }, row),
             change !== undefined &&
               edit !== undefined &&
               link(change, { class: "cp-button" }, page.say(edit.word)),

@@ -13,17 +13,20 @@ import { skeletonListRow } from "../../src/data/list-row/list-row.js";
 import { become, button, empty, failure, h, iconButton, link, select, ticks, uid } from "./draw.js";
 import {
   at,
+  factsOf,
   foreign,
   lacking,
   pressed,
-  pressOf,
+  pressesOf,
   stateOf,
   unanswered,
   valuesOf,
   when,
   type EntryLook,
+  type Fact,
   type Row,
 } from "./entry.js";
+import { actsOf, picking, type Many } from "./acts.js";
 import type { Draw } from "./run.js";
 import type { Screen } from "./screens.js";
 
@@ -40,9 +43,10 @@ interface Spec extends EntryLook {
   }[];
   readonly id: string;
   readonly title: string;
-  readonly facts?: readonly string[];
+  readonly facts?: readonly Fact[];
   readonly when?: string;
   readonly opens?: { readonly screen: string; readonly id: string };
+  readonly many?: readonly Many[];
 }
 interface Read {
   readonly items: readonly Row[];
@@ -220,6 +224,45 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
   });
   rail.append(boxes);
 
+  /** The entry an element stands in. */
+  const keyOf = (el: Element): string | undefined =>
+    el.closest<HTMLElement>("[data-key]")?.dataset["key"];
+  const acts = actsOf(page, spec, {
+    entry: (inside) => {
+      const key = keyOf(inside);
+      const row = key === undefined ? undefined : rows.get(key);
+      return key === undefined || row === undefined
+        ? undefined
+        : {
+            row,
+            title: titleOf(row),
+            runs: pressing.has(key),
+            run: (nth) => {
+              run(key, nth);
+            },
+          };
+    },
+    signal,
+  });
+  const pick =
+    spec.many?.some((m) => page.may(m.call)) === true
+      ? picking(page, spec.many, {
+          list,
+          rows: () => rows,
+          title: (r) => titleOf(r),
+          trouble: refused,
+          lost: (keys) => {
+            for (const key of keys) {
+              open.add(key);
+              redraw(key);
+            }
+          },
+          again: () => reread(),
+          heading,
+          signal,
+        })
+      : undefined;
+
   const root = h(
     "div",
     { class: "cp-stack" },
@@ -240,8 +283,10 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
     ),
     refused,
     said,
+    pick?.bar,
     room,
     sheet,
+    acts.menu,
   );
 
   // ---- a row ----
@@ -253,15 +298,15 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
   const titleOf = (r: Row): string => foreign(String(r[spec.title]));
   const draw = (key: string): HTMLElement => {
     const r = rows.get(key) ?? {};
-    const values = valuesOf(page, fields, r);
     const title = titleOf(r);
     const to =
       spec.opens === undefined ? undefined : page.at(spec.opens.screen, String(r[spec.opens.id]));
     const time = spec.when === undefined ? undefined : r[spec.when];
-    const facts = (spec.facts ?? []).map((w) => h("span", {}, page.say(w, values)));
+    const facts = factsOf(page, fields, spec.facts, r);
     return h(
       "div",
       { class: "cp-list-row" },
+      pick?.tick(key, title),
       h(
         "span",
         { class: "cp-cell-stack" },
@@ -281,7 +326,7 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
         when(time),
         open.has(key) ? unanswered(page) : stateOf(page, fields, spec, r),
       ),
-      !open.has(key) && pressOf(page, spec, r, title, true, pressing.has(key)),
+      ...(open.has(key) ? [] : acts.at(r, title, pressing.has(key))),
     );
   };
   const dress = (li: Element): void => {
@@ -319,13 +364,16 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
   };
   const instead = (box: HTMLElement | undefined): void => {
     const now = box ?? list;
-    if (room.firstChild !== now) {
+    // Moving the list would drop the focus in it, and the same words again
+    // must not take a button away under a finger.
+    if (room.firstChild !== now && (now === list || room.firstChild?.isEqualNode(now) !== true)) {
       room.replaceChildren(now);
-    } // moving the list would drop the focus in it
+    }
   };
   const paint = (start: boolean): void => {
     list.removeAttribute("aria-busy");
     list.inert = false;
+    pick?.only(rows);
     tell();
     drawFilters();
     if (order.length === 0) {
@@ -465,6 +513,10 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
       return;
     }
     become(el, draw(key));
+    const box = li.querySelector<HTMLInputElement>("[data-pick]");
+    if (box !== null) {
+      box.checked = pick?.has(key) === true;
+    }
     dress(li);
   };
   let moved = 0;
@@ -647,14 +699,21 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
       opened = key;
     } // Safari gives a pressed link no focus
     const b = e.target.closest<HTMLButtonElement>("button[data-press]");
-    if (b === null || b.getAttribute("aria-disabled") === "true") {
+    if (b !== null && b.getAttribute("aria-disabled") !== "true") {
+      pressedAt = e.timeStamp;
+      run(key, Number(b.dataset["press"]));
+    }
+  });
+  const run = (key: string, nth: number): void => {
+    const r = rows.get(key);
+    const found = r === undefined ? undefined : pressesOf(page, spec, r).find((x) => x.nth === nth);
+    if (r === undefined || found === undefined || pressing.has(key)) {
       return;
     }
     pressing.add(key); // one press, one call
-    b.setAttribute("aria-disabled", "true");
     refused.replaceChildren();
-    pressedAt = e.timeStamp;
-    void pressed(page, spec, r, {
+    redraw(key);
+    void pressed(page, found.press, valuesOf(page, fields, r), r, {
       lost: () => {
         open.add(key);
         redraw(key);
@@ -668,7 +727,7 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
       pressing.delete(key);
       redraw(key);
     });
-  });
+  };
 
   /** Where the person stands: at the entry they opened, or the first one in
    *  view. */

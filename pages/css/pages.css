@@ -124,6 +124,14 @@
   row-gap: 0.375rem;
 }
 
+/* A link out of the app, with its mark behind the words. */
+.cp-page-away > .cp-icon {
+  inline-size: 1em;
+  block-size: 1em;
+  margin-inline-start: 0.25em;
+  vertical-align: -0.125em;
+}
+
 /* A secret somebody types into another device is seen whole. */
 .cp-page-secret {
   block-size: auto;
@@ -166,7 +174,37 @@
     gap: var(--cp-space-1) var(--cp-space-3);
   }
 
-  .cp-page-list > li > .cp-list-row > .cp-button {
+  .cp-page-list > li > .cp-list-row > .cp-button,
+  .cp-page-list > li > .cp-list-row > .cp-page-away {
     grid-area: 1 / 2 / span 2;
+  }
+
+  /* Nothing is cut off where nobody can hover to read the rest. */
+  .cp-page-list > li > .cp-list-row > .cp-cell-stack > * {
+    white-space: normal;
+  }
+
+  /* Its menu holds the first press then. */
+  .cp-page-list > li > .cp-list-row > .cp-button:has(+ [popovertarget]) {
+    display: none;
+  }
+
+  /* With a tick before the title, everything moves on by a column. */
+  .cp-page-list > li > .cp-list-row:has(> [data-part="select"]) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+
+    > [data-part="select"] {
+      grid-area: 1 / 1 / span 2;
+    }
+
+    > .cp-cell-stack,
+    > [data-part="end"] {
+      grid-column: 2;
+    }
+
+    > .cp-button,
+    > .cp-page-away {
+      grid-column: 3;
+    }
   }
 }

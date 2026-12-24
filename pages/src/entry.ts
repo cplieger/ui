@@ -5,10 +5,13 @@
  */
 
 import { announce } from "../../src/feedback/announce/announce.js";
-import { button, h, mark, type Child } from "./draw.js";
+import { outside, type Outside } from "./address.js";
+import { button, glyph, h, mark, type Child } from "./draw.js";
 import type { Drawn } from "./icons.js";
 import type { Page } from "./run.js";
-import type { Shape, Tone } from "./screens.js";
+import type { Answer, Shape, Tone } from "./screens.js";
+import { inWindow } from "./window.js";
+import type { Values } from "./words.js";
 
 export type Row = Readonly<Record<string, unknown>>;
 
@@ -40,18 +43,59 @@ export function valuesOf(
   return out;
 }
 
+/** A sentence filled by the entry's fields, or one that a known word of the
+ *  entry chooses and its own values fill: `Why.checks_failed`. */
+export type Fact = string | { readonly code: string; readonly values: string };
+export function factsOf(
+  page: Page,
+  fields: Readonly<Record<string, Shape>>,
+  facts: readonly Fact[] | undefined,
+  row: Row,
+): string[] {
+  const values = valuesOf(page, fields, row);
+  return (facts ?? [])
+    .map((f) => {
+      if (typeof f === "string") {
+        return page.say(f, values);
+      }
+      const { [f.code]: code, [f.values]: own } = row;
+      const told = typeof own === "object" && own !== null ? (own as Row) : {};
+      const type = fields[f.code]?.r;
+      if (type === undefined || typeof code !== "string" || code === "") {
+        return "";
+      }
+      try {
+        return page.say(`${type}.${code}`, valuesOf(page, {}, told));
+      } catch {
+        return foreign(code); // a newer app says something this page has no words for
+      }
+    })
+    .filter((x) => x !== "");
+}
+
+/** A question before something happens that one cannot take back. */
+export interface Asked {
+  readonly title: string;
+  readonly lead: string;
+  readonly danger?: true;
+}
+/** Something a person can have done to an entry. */
+export interface Press {
+  readonly word: string;
+  readonly icon?: Drawn;
+  readonly call: string;
+  readonly with: Readonly<Record<string, string>>;
+  readonly not?: Readonly<Record<string, readonly (string | boolean)[] | undefined>>;
+  readonly ask?: Asked;
+}
 export interface EntryLook {
   readonly state?: {
     readonly field: string;
     readonly looks: Readonly<Record<string, Tone | "waiting">>;
   };
-  readonly press?: {
-    readonly word: string;
-    readonly icon?: Drawn;
-    readonly call: string;
-    readonly with: Readonly<Record<string, string>>;
-    readonly not?: Readonly<Record<string, readonly string[] | undefined>>;
-  };
+  readonly press?: Press | readonly Press[];
+  /** The entry's page at the place it comes from. */
+  readonly source?: { readonly word: string; readonly field: string };
 }
 
 /** The mark of how far an entry is. A state newer than this page is shown
@@ -73,40 +117,84 @@ export function stateOf(
  *  arrived. */
 export const unanswered = (page: Page): Child => mark("waiting", page.say("press.unanswered"));
 
-/** The entry's button, or false when the person may not press it or the
- *  entry's state does not offer it. */
-export function pressOf(
+/** What this person can have done to the entry as it is now, each with its
+ *  place in the screen file. */
+export function pressesOf(
   page: Page,
   look: EntryLook,
   row: Row,
+): readonly { readonly press: Press; readonly nth: number }[] {
+  const all = look.press === undefined ? [] : [look.press].flat();
+  return all
+    .map((press, nth) => ({ press, nth }))
+    .filter(
+      ({ press }) =>
+        page.may(press.call) &&
+        !Object.entries(press.not ?? {}).some(
+          ([field, states]) => states?.some((x) => x === row[field]) === true,
+        ),
+    );
+}
+
+export function pressButton(
+  page: Page,
+  { press, nth }: { readonly press: Press; readonly nth: number },
   title: string,
-  small: boolean,
-  runs: boolean,
-): HTMLButtonElement | false {
-  const { press } = look;
-  if (press === undefined || !page.may(press.call)) {
-    return false;
-  }
-  for (const [field, states] of Object.entries(press.not ?? {})) {
-    if (states?.includes(String(row[field])) === true) {
-      return false;
-    }
-  }
+  look: { readonly small: boolean; readonly runs: boolean },
+): HTMLButtonElement {
   const words = page.say(press.word);
   return button(words, {
-    small,
-    icon: small ? undefined : press.icon,
-    name: small ? `${words}: ${title}` : words,
-    attrs: { "data-press": "", "aria-disabled": runs ? "true" : undefined },
+    small: look.small,
+    icon: look.small ? undefined : press.icon,
+    name: look.small ? `${words}: ${title}` : words,
+    attrs: { "data-press": String(nth), "aria-disabled": look.runs ? "true" : undefined },
   });
 }
 
-/** Sends the entry's press once. The entry is then read again, never taken
- *  from the answer: that may come after a newer reading. Done when the entry
- *  is shown as it is now, so its button takes no second press before that. */
+/** A way to the entry's page elsewhere, or false when it names none that a
+ *  link may lead to. */
+export function sourceOf(page: Page, look: EntryLook, row: Row): HTMLAnchorElement | false {
+  const { source } = look;
+  const raw = source === undefined ? undefined : row[source.field];
+  const to = typeof raw === "string" ? outside(raw) : undefined;
+  return source !== undefined && to !== undefined && away(page, to, page.say(source.word));
+}
+/** A link out of the app. It opens beside it, and says so. */
+export const away = (page: Page, to: Outside, words: string): HTMLAnchorElement => {
+  const a = h(
+    "a",
+    { class: "cp-link cp-page-away", target: "_blank", rel: "noopener noreferrer" },
+    h("bdi", {}, words),
+    glyph("external-link"),
+    h("span", { class: "cp-visually-hidden" }, ` (${page.say("page.beside")})`),
+  );
+  a.setAttribute("href", to);
+  return a;
+};
+
+/** What a press sends for an entry: each input from the entry's field. */
+function inputOf(page: Page, press: Press, row: Row): object {
+  const input: Record<string, unknown> = {};
+  const body: Record<string, unknown> = {};
+  const facts = page.app.api.CALLS[press.call];
+  for (const [to, from] of Object.entries(press.with)) {
+    const apart =
+      facts?.body === undefined ||
+      facts.path.includes(`{${to}}`) ||
+      facts.query?.includes(to) === true;
+    (apart ? input : body)[to] = row[from];
+  }
+  return facts?.body === undefined ? input : { ...input, body };
+}
+
+/** Sends the entry's press once, after its question. The entry is then read
+ *  again, never taken from the answer: that may come after a newer reading.
+ *  Done when the entry is shown as it is now, so its button takes no second
+ *  press before that. */
 export async function pressed(
   page: Page,
-  look: EntryLook,
+  press: Press,
+  values: Values,
   row: Row,
   then: {
     readonly lost: () => void;
@@ -114,31 +202,33 @@ export async function pressed(
     readonly say: (words: string) => void;
   },
 ): Promise<void> {
-  const { press } = look;
-  if (press === undefined) {
-    return;
+  let a: Answer | undefined;
+  const send = async (): Promise<string | undefined> => {
+    a = await page.send(press.call, inputOf(page, press, row));
+    return a.ok || a.code === "no_answer" ? undefined : page.why(a);
+  };
+  const { ask } = press;
+  const wrong =
+    ask === undefined
+      ? await send()
+      : (await inWindow(page.said, {
+          title: page.say(ask.title, values),
+          body: () => [h("p", {}, page.say(ask.lead, values))],
+          go: page.say(press.word),
+          danger: ask.danger === true,
+          send, // what is refused is said in the window
+        }),
+        undefined);
+  if (a === undefined) {
+    return; // the question was closed
   }
-  const input: Record<string, unknown> = {};
-  const body: Record<string, unknown> = {};
-  const facts = page.app.api.CALLS[press.call];
-  for (const [to, from] of Object.entries(press.with)) {
-    const outside =
-      facts?.body === undefined ||
-      facts.path.includes(`{${to}}`) ||
-      facts.query?.includes(to) === true;
-    (outside ? input : body)[to] = row[from];
-  }
-  if (facts?.body !== undefined) {
-    input["body"] = body;
-  }
-  const a = await page.send(press.call, input);
-  if (a.ok) {
+  if (wrong !== undefined) {
+    then.say(wrong);
+  } else if (a.ok) {
     announce(page.say("press.waiting"));
   } else if (a.code === "no_answer") {
     announce(page.say("press.unanswered"));
     then.lost();
-  } else {
-    then.say(page.why(a));
   }
   await then.again();
 }

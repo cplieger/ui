@@ -7,8 +7,18 @@
 
 import type { Drawn } from "./icons.js";
 import { partsView } from "./parts.js";
-import type { AnyCall, Chosen, Press, Screen, State, Str } from "./screens.js";
-import type { FilledBy, Sentences } from "./words.js";
+import type {
+  AnyCall,
+  Chosen,
+  Fact,
+  Press,
+  Presses,
+  Screen,
+  Source,
+  State,
+  Str,
+} from "./screens.js";
+import type { Sentences } from "./words.js";
 
 // ---- the fields of a row, by what they hold ----
 
@@ -48,6 +58,8 @@ interface Facts<W extends Sentences, Row> {
     readonly word: Str<W>;
     /** Written as what it is: a time, a number, a known word, yes or no. */
     readonly field: Plain<Row>;
+    /** An address of somebody else's, as a link. */
+    readonly as?: "link";
   }[];
 }
 /** A long text as it was written, such as the end of a log. */
@@ -56,6 +68,8 @@ interface LongText<W extends Sentences, Row> {
   readonly heading: Str<W>;
   readonly field: Texts<Row>;
   readonly none: Str<W>;
+  /** Shows its headings, lists, links and code. Pictures stay links. */
+  readonly as?: "markdown";
 }
 /** A few numbers, each saying what it counts. */
 interface Figures<W extends Sentences, Row> {
@@ -100,11 +114,12 @@ type Rows<C extends Record<Str<C>, AnyCall>, W extends Sentences, Row> = {
     readonly none: Str<W>;
     readonly id: Str<One<Row, F>>;
     readonly title: Str<One<Row, F>>;
-    readonly facts?: readonly FilledBy<W, One<Row, F>>[];
+    readonly facts?: readonly Fact<W, One<Row, F>>[];
     readonly state?: State<One<Row, F>>;
     readonly when?: Texts<One<Row, F>>;
     readonly opens?: { readonly screen: string; readonly id: Str<One<Row, F>> };
-    readonly press?: Press<C, W, One<Row, F>>;
+    readonly press?: Presses<C, W, One<Row, F>>;
+    readonly source?: Source<W, One<Row, F>>;
     /** The whole list, where this is its beginning. */
     readonly all?: Opens;
   };
@@ -193,9 +208,10 @@ export function pagesFor<C extends Record<Str<C>, AnyCall>, W extends Sentences>
     readonly back: string;
     readonly read: R;
     readonly title: Str<C[R]["out"]>;
-    readonly facts?: readonly FilledBy<W, C[R]["out"]>[];
+    readonly facts?: readonly Fact<W, C[R]["out"]>[];
     readonly state?: State<C[R]["out"]>;
     readonly press?: readonly Press<C, W, C[R]["out"]>[];
+    readonly source?: Source<W, C[R]["out"]>;
     /** The form that changes it. */
     readonly edit?: { readonly screen: string; readonly word: Str<W> };
     readonly parts: readonly Part<C, W, C[R]["out"]>[];

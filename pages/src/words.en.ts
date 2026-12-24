@@ -28,6 +28,8 @@ export const english = {
   "page.ends": "You are signed out at {time}, unless you go on here.",
   "page.here": "I am still here",
   "page.about": "About: {what}",
+  "page.beside": "opens in a new tab",
+  "page.more": "More for {title}", // a menu of what can be done to one entry
   "page.all": "See all",
   "page.as_table": "Table view",
   "page.daily": "each day",
@@ -119,6 +121,19 @@ export const english = {
   "fault.not_time": "Enter a date and a time.",
   "fault.malformed": "This cannot be read.",
   "fault.other_type": "The file is not of the kind its name says.",
+
+  "many.choose": "Choose {title}",
+  "many.chosen_ones": "Chosen entries",
+  "many.chosen": "{count, number} chosen",
+  "many.all": "Choose all {count, number}", // all that are loaded
+  "many.clear": "Clear",
+  "many.cleared": "Nothing is chosen any more.",
+  "many.do": "{word} ({count, number})", // Hide (12)
+  "many.done": "{count, plural, one {# entry} other {# entries}} done.",
+  "many.partly": "{done, number} done, {refused, number} not:",
+  "many.stopped": "{done, number} done, then it stopped. The rest is still chosen.",
+  "many.one": "{name}: {why}",
+  "many.more": "and {count, number} more",
 
   "press.waiting": "Under way",
   "press.unanswered": "Waiting for the app", // the press got no answer
