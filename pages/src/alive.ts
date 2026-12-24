@@ -14,6 +14,10 @@ export interface Alive {
   /** Somebody opened the page, or signed in on it. */
   readonly begin: () => void;
   readonly stop: () => void;
+  /** Whether somebody was at the page within the last minute. */
+  readonly active: () => boolean;
+  /** Runs `then` at once while somebody is there, else when they are back. */
+  readonly whenActive: (then: () => void) => void;
 }
 export function watchAlive(o: {
   /** Says it. Gives when the sign-in ends if nobody does anything more. */
@@ -33,6 +37,8 @@ export function watchAlive(o: {
   let told = -Infinity;
   let ends: number | undefined;
   let warned = false;
+  let last = performance.now(); // when somebody did something: they opened the page
+  let back: (() => void)[] = [];
   let next: ReturnType<typeof setTimeout> | undefined;
   let end: ReturnType<typeof setTimeout> | undefined;
 
@@ -80,6 +86,10 @@ export function watchAlive(o: {
       (e) => {
         if (e.isTrusted) {
           acted = true;
+          last = performance.now();
+          for (const then of back.splice(0)) {
+            then();
+          }
           tick();
         }
       },
@@ -95,9 +105,19 @@ export function watchAlive(o: {
       void look();
     }
   });
+  const active = (): boolean => performance.now() - last < MINUTE || o.also?.() === true;
   return {
+    active,
+    whenActive: (then) => {
+      if (active()) {
+        then();
+      } else {
+        back.push(then);
+      }
+    },
     begin: () => {
       on = true;
+      last = performance.now();
       acted = true;
       told = -Infinity;
       tick();
@@ -105,6 +125,7 @@ export function watchAlive(o: {
     stop: () => {
       on = false;
       ends = undefined;
+      back = []; // for whoever comes next it means nothing
       warned = false;
       clearTimeout(end);
       o.warn(undefined);

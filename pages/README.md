@@ -76,6 +76,21 @@ Behind `/settings`, in every app that has the calls: the app's own settings, wha
 
 `index.html` in this folder is the one file an app keeps itself. Its words stay where a page cannot start, and say which browsers can.
 
+## Messages
+
+An app that has the calls `messages.*` gets a bell in its bar, a note in the corner when something comes while somebody uses the page, and the page `/account/messages`: what came in the last 30 days, what one wants to hear, and whether this browser shows messages while the app is closed. What was seen in the page is not shown by the browser too.
+
+The app writes two sentences for each kind of message, and nothing else:
+
+```ts
+"message.main_fails": "The main branch of {name} fails.", // filled with the message's values
+"message.main_fails.name": "The main branch fails", // for the choice, and where no names may stand
+```
+
+The first may hold plain `{places}` only, no plural: the server fills it by itself for a message of the browser, while no page is open.
+
+Such messages need one more file at the root of the app, `/messages-worker.js`. The build makes it of `@cplieger/pages/worker`. On an iPhone they work once the app is on the Home Screen, so the page needs a manifest with a name, a `start_url` and `"display": "standalone"`. They need https with a certificate the device trusts.
+
 ## Signing in
 
 The runner does it by itself, on the calls of [cplieger/access](https://github.com/cplieger/access): as a page before anything is shown, as a window over the page when the sign-in ended while something was typed or a press needs a fresh one. What was typed stays, hidden, for the same person alone; then the call is sent again.
@@ -103,4 +118,4 @@ The app serves `index.html` with this script at `/account` and everything under 
 
 `?lang=en-XA` shows the page in an artificial language with longer words, `?lang=ar-XB` from right to left, `?lang=en` in English again.
 
-The page needs these rules from the server: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. It loads `system.css` of `@cplieger/ui`, then `pages.css`.
+The page needs these rules from the server: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. It loads `system.css` of `@cplieger/ui`, then `pages.css`.

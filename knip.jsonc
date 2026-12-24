@@ -10,6 +10,7 @@
     "src/testing/test-helpers/fl6-page.ts",
     // Entry points of pages/, a package of its own that no package.json here names yet.
     "pages/src/run.ts",
+    "pages/src/worker.ts",
     "pages/src/overview.ts",
     "pages/src/beside.ts",
     "pages/src/sign-in.ts",

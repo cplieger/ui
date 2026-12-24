@@ -9,6 +9,8 @@ import { announce } from "../../src/feedback/announce/announce.js";
 import { loginService } from "./address.js";
 import { h, mark, select, uid, type Child } from "./draw.js";
 import { at, foreign } from "./entry.js";
+import { end } from "./device.js";
+import { hasMessages } from "./messages.js";
 import type { Page, View } from "./run.js";
 import type { Answer } from "./screens.js";
 import { canPasskey, makePasskey, secrets, type Enrolment, type PasskeyAsk } from "./secrets.js";
@@ -128,6 +130,9 @@ export function accountView(page: Page, signal: AbortSignal): View {
   const { ask, change, complain, once, press, send } = s;
   s.tools.append(
     press(say("own.sign_out"), { icon: "log-out" }, async () => {
+      if (hasMessages(page)) {
+        await end(page).catch(() => undefined); // no messages for somebody who left
+      }
       const a = await send("session.end");
       if (a.ok || a.code === "sign_in_needed") {
         page.left();

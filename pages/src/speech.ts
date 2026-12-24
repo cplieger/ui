@@ -15,6 +15,8 @@ export interface Speech {
   readonly parts: (key: string, values?: Values) => readonly Part[];
   /** The word for a known value of a field, or the value itself. */
   readonly word: (type: string | undefined, value: string) => string;
+  /** A sentence with its places as they are written. */
+  readonly source: (key: string) => string | undefined;
   /** What to tell a person about an answer that is no success. */
   readonly why: (a: Answer) => string;
 }
@@ -82,6 +84,7 @@ export function speech(sentences: Readonly<Record<string, string>>, lang: Lang):
     lang,
     say,
     parts,
+    source,
     word: (type, value) => source(`${type ?? ""}.${value}`) ?? value,
     why: (a) => {
       if (a.ok) {

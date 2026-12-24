@@ -5,7 +5,7 @@
  * @module
  */
 
-import { renderChart } from "../../src/data/chart/chart.js";
+import { renderChart, type ChartWords } from "../../src/data/chart/chart.js";
 import { enhanceRankedBars } from "../../src/data/ranked-bars/ranked-bars.js";
 import { enhanceShareBar } from "../../src/data/share-bar/share-bar.js";
 import { h, link, uid } from "./draw.js";
@@ -51,6 +51,46 @@ function unitOf(page: Page, word: string): { readonly other: string } {
   }
   return { ...forms, other: page.say(word, { count: 100 }) };
 }
+/** The chart's own words, from the word file. */
+function wordsOf(page: Page, part: TimeChart): ChartWords {
+  const { say } = page.said;
+  const { every } = part;
+  const often = (what: string, each: string): string =>
+    each === "" ? what : say("chart.often", { what, every: each });
+  return {
+    chart: say("chart.chart"),
+    howTo: say("chart.keys"),
+    kind: {
+      column: say("chart.columns"),
+      stackedColumn: say("chart.stacked"),
+      line: say("chart.line"),
+      step: say("chart.steps"),
+    },
+    seriesCount: (n) => say("chart.series", { n }),
+    shortDescription: (kind, series, range) =>
+      say(series === "" ? "chart.short" : "chart.short_series", { kind, series, range }),
+    reading: (at, parts, total) =>
+      say(total === "" ? "chart.at" : "chart.at_total", { at, parts, total }),
+    segment: (at, name, value) => say("chart.one", { at, name, value }),
+    soFar: (range) => say("chart.so_far", { range }),
+    range: (from, to) => say("chart.range", { from, to }),
+    total: say("chart.total"),
+    noData: say("chart.no_data"),
+    every: (size) =>
+      every === undefined
+        ? say("chart.every", { size })
+        : say(every === "hour" ? "page.hourly" : "page.daily"),
+    stackSummary: (total, each, range, parts) =>
+      say(parts === "" ? "chart.sum_alone" : "chart.sum", {
+        total: often(total, each),
+        range,
+        parts,
+      }),
+    busiest: (range, n) => say("chart.busiest", { range, n }),
+    lineSummary: (range, each) => say("chart.moved", { range: often(range, each) }),
+    lineSeries: (name, last, low, high) => say("chart.last", { name, last, low, high }),
+  };
+}
 const info = (page: Page, part: Drawing): HTMLElement =>
   h(
     "button",
@@ -94,10 +134,7 @@ function overTime(page: Page, part: TimeChart, room: HTMLElement, signal: AbortS
     locale: page.lang,
     // A day is a date and not a moment: each is 24 hours of this clock.
     ...(part.every === "day" ? { timeZone: "UTC" } : {}),
-    words:
-      part.every === undefined
-        ? {}
-        : { every: () => page.say(part.every === "hour" ? "page.hourly" : "page.daily") },
+    words: wordsOf(page, part),
   });
   const title = figure.querySelector('[data-part="title"]');
   title?.setAttribute("role", "heading");

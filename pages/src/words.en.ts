@@ -6,12 +6,16 @@
  */
 
 import { accountEnglish } from "./words.account.en.js";
+import { chartsEnglish } from "./words.charts.en.js";
+import { messagesEnglish } from "./words.messages.en.js";
 import { settingsEnglish } from "./words.settings.en.js";
 import { signInEnglish } from "./words.sign-in.en.js";
 
 export const english = {
   ...signInEnglish,
   ...accountEnglish,
+  ...chartsEnglish,
+  ...messagesEnglish,
   ...settingsEnglish,
   "page.skip": "Skip to content",
   "page.main": "Main",

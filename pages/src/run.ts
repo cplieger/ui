@@ -18,6 +18,8 @@ import type { Drawn } from "./icons.js";
 import { button, glyph, h, iconButton, link, wholePage, type Child } from "./draw.js";
 import { at } from "./entry.js";
 import type { Answer, Api, Change, Screen, Shape } from "./screens.js";
+import { bell, hasMessages, messagesView } from "./messages.js";
+import { followPresses } from "./device.js";
 import { markProblems } from "./problems.js";
 import { letGo } from "./secrets.js";
 import { fromService, gate, signIn, troubleOf } from "./sign-in.js";
@@ -63,7 +65,13 @@ export interface Page {
     options?: { signal?: AbortSignal; tag?: string },
   ): Promise<Answer>;
   /** Reads something nobody asked for: no sign-in comes when it is refused. */
-  look(call: string): Promise<Answer>;
+  look(call: string, input?: object): Promise<Answer>;
+  /** The number of whoever is signed in. */
+  person(): string | undefined;
+  /** Whether somebody was at the page within the last minute. */
+  active(): boolean;
+  /** Runs `then` at once while somebody is there, else when they are back. */
+  whenActive(then: () => void): void;
   /** Runs `read` when something changed that `call` shows: with its id, or
    *  with none when everything may have. */
   hear(call: string, read: (id?: string) => void, signal: AbortSignal): void;
@@ -197,7 +205,12 @@ export function start(app: App): void {
           : a.code === "fresh_sign_in_needed" && (await fresh());
       return back ? once() : a;
     },
-    look: async (call) => (await api.call(call as never, {} as never)) as Answer,
+    look: async (call, input = {}) => (await api.call(call as never, input as never)) as Answer,
+    person: () => (someone?.id === undefined ? undefined : String(someone.id)),
+    active: () => alive.active(),
+    whenActive: (then) => {
+      alive.whenActive(then);
+    },
     hear: (call, read, signal) => {
       const one = { kinds: api.CALLS[call]?.shows ?? [], read };
       heard.add(one);
@@ -293,6 +306,9 @@ export function start(app: App): void {
     mine !== undefined &&
     link(mine, { class: "cp-button", "data-variant": "quiet" }, person);
   const home = place(Object.values(app.screens)[0]?.path ?? "/") ?? place("/");
+  const messagesAt = `${mineAt}/messages`;
+  const toMessages = place(messagesAt);
+  const rings = toMessages !== undefined && hasMessages(page) && bell(page, toMessages);
   /** The sign that something is wrong in the app. */
   const wrong = h("div", { hidden: "" });
   const header = h(
@@ -306,7 +322,7 @@ export function start(app: App): void {
         h("span", { class: "cp-hidden-narrow" }, app.name),
       ),
     nav,
-    h("div", { class: "cp-toolbar" }, wrong, dark, account),
+    h("div", { class: "cp-toolbar" }, wrong, rings !== false && rings.root, dark, account),
   );
   const version = h("span", {});
   const frame = h(
@@ -720,12 +736,17 @@ export function start(app: App): void {
     ending.abort();
     ending = new AbortController();
     markNav(url);
+    if (rings !== false) {
+      rings.at(url);
+    }
     const ready =
       url.pathname === mineAt
         ? accountView(page, ending.signal)
-        : inside(url.pathname, settingsAt) && partsOf(page).length > 0
-          ? settingsView(page, url, ending.signal)
-          : undefined;
+        : url.pathname === messagesAt && rings !== false
+          ? messagesView(page, ending.signal)
+          : inside(url.pathname, settingsAt) && partsOf(page).length > 0
+            ? settingsView(page, url, ending.signal)
+            : undefined;
     if (ready !== undefined) {
       show(ready);
       arrive(before, first);
@@ -885,6 +906,9 @@ export function start(app: App): void {
     listen();
     void markProblems(page, wrong);
     alive.begin();
+    if (rings !== false) {
+      rings.begin();
+    }
     open(new URL(location.href), undefined, first);
     if (trouble !== undefined) {
       urge("service", notice("danger", trouble, { banner: true }));
@@ -945,5 +969,8 @@ export function start(app: App): void {
     over: () => void refresh(),
   });
   page.hear("problems.list", () => void markProblems(page, wrong), new AbortController().signal);
+  followPresses((to) => {
+    page.go(to);
+  });
   void begin();
 }

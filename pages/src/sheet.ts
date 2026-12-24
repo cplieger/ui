@@ -105,7 +105,7 @@ function redraw(room: HTMLElement, draw: () => void): void {
     x.open ||= summary !== null && unfolded.has(nameOf(summary));
   }
   if (inside && !held.isConnected) {
-    const again = [...room.querySelectorAll<HTMLElement>("a, button, summary, input")].find(
+    const again = [...room.querySelectorAll<HTMLElement>("a, button, summary, input, select")].find(
       (x) => nameOf(x) === nameOf(held),
     );
     const heading =
@@ -116,7 +116,10 @@ function redraw(room: HTMLElement, draw: () => void): void {
 }
 /** What tells a control of the page from the others. */
 const nameOf = (x: Element): string =>
-  x.getAttribute("aria-label") ?? x.getAttribute("name") ?? x.textContent;
+  x.getAttribute("aria-label") ??
+  (x.matches("[type=checkbox], [type=radio]")
+    ? `${x.getAttribute("name") ?? ""} ${x.getAttribute("value") ?? ""}`
+    : (x.getAttribute("name") ?? x.textContent));
 interface Question {
   readonly title: string;
   readonly lead: string;

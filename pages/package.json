@@ -11,6 +11,7 @@
     "./overview": "./src/overview.ts",
     "./sign-in": "./src/sign-in.ts",
     "./account": "./src/beside.ts",
+    "./worker": "./src/worker.ts",
     "./pages.css": "./css/pages.css"
   },
   "scripts": {

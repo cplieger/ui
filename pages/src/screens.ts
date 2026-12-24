@@ -225,7 +225,7 @@ type ValueWords<K> = {
   [T in Str<K>]: T extends "ChangeWord" | "SignInNeed" | "JobState" | "HowStarted"
     ? never
     : K[T] extends readonly (infer V extends string)[]
-      ? `${T}.${V}`
+      ? Exclude<`${T}.${V}`, keyof LibraryWords>
       : never;
 }[Str<K>];
 type OwnCodes<Codes> = Exclude<`code.${Str<Codes>}`, keyof LibraryWords>;
