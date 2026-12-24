@@ -68,12 +68,42 @@ export async function every(
     }
   }
 }
+/** What is to be drawn as soon as nobody presses anything there. */
+const later = new WeakMap<HTMLElement, () => void>();
 /** Draws a part of the page anew. What held the focus in it keeps it, or the
- *  heading above it takes it. */
+ *  heading above it takes it; what was unfolded stays so. While something in it is pressed it waits: a
+ *  link taken away under a finger would lose the press. */
 export function keepFocus(room: HTMLElement, draw: () => void): void {
+  const pressed = (): boolean => room.querySelector(":active") !== null;
+  if (pressed()) {
+    if (!later.has(room)) {
+      const end = performance.now() + 2000; // a press that never ends is none
+      const look = setInterval(() => {
+        const now = later.get(room);
+        if (now === undefined || !pressed() || performance.now() > end) {
+          clearInterval(look);
+          later.delete(room);
+          if (now !== undefined) {
+            redraw(room, now);
+          }
+        }
+      }, 100);
+    }
+    later.set(room, draw);
+    return;
+  }
+  later.delete(room); // this is newer
+  redraw(room, draw);
+}
+function redraw(room: HTMLElement, draw: () => void): void {
   const { activeElement: held } = document;
   const inside = held !== null && room.contains(held);
+  const unfolded = new Set([...room.querySelectorAll("details[open] > summary")].map(nameOf));
   draw();
+  for (const x of room.querySelectorAll<HTMLDetailsElement>("details")) {
+    const summary = x.querySelector(":scope > summary");
+    x.open ||= summary !== null && unfolded.has(nameOf(summary));
+  }
   if (inside && !held.isConnected) {
     const again = [...room.querySelectorAll<HTMLElement>("a, button, summary, input")].find(
       (x) => nameOf(x) === nameOf(held),

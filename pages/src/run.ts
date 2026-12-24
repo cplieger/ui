@@ -73,9 +73,6 @@ export interface Page {
   shape(s: Shape | undefined): Readonly<Record<string, Shape>>;
   /** What a list's shape holds. */
   items(s: Shape | undefined): Shape | undefined;
-  /** Whether two calls give the same kind of thing, one of them perhaps as
-   *  the items of a list. */
-  same(a: string, b: string): boolean;
   /** Writes the view's filters and sorting into the address. */
   address(query: URLSearchParams): void;
   /** A link back to a place: to where the person stood there, when they came
@@ -205,10 +202,6 @@ export function start(app: App): void {
       const one = { kinds: api.CALLS[call]?.shows ?? [], read };
       heard.add(one);
       signal.addEventListener("abort", () => heard.delete(one));
-    },
-    same: (a, b) => {
-      const one = thing(a);
-      return one !== undefined && one === thing(b);
     },
     fields: (call) => page.shape(thing(call)),
     shape: (s) =>

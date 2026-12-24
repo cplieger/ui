@@ -101,17 +101,14 @@ export function pressOf(
   });
 }
 
-/** Sends the entry's press once. The entry itself then says that something
- *  is under way: from the answer, when that is the entry, else because it is
- *  read again, as it is after a lost answer. Done when the entry is shown as
- *  it is now, so its button takes no second press before that. */
+/** Sends the entry's press once. The entry is then read again, never taken
+ *  from the answer: that may come after a newer reading. Done when the entry
+ *  is shown as it is now, so its button takes no second press before that. */
 export async function pressed(
   page: Page,
   look: EntryLook,
   row: Row,
-  read: string,
   then: {
-    readonly now: (row: Row) => void;
     readonly lost: () => void;
     readonly again: () => Promise<void>;
     readonly say: (words: string) => void;
@@ -143,11 +140,17 @@ export async function pressed(
   } else {
     then.say(page.why(a));
   }
-  if (a.ok && page.same(press.call, read)) {
-    then.now(a.value as Row);
-  } else {
-    await then.again();
-  }
+  await then.again();
+}
+
+/** Says which sources an answer lacks, or "" when it is whole. */
+export function lacking(page: Page, answer: object | undefined): string {
+  const { missing } = (answer ?? {}) as { readonly missing?: readonly string[] | null };
+  return missing == null || missing.length === 0
+    ? ""
+    : page.say("list.missing", {
+        sources: new Intl.ListFormat(page.lang).format(missing.map(foreign)),
+      });
 }
 
 /** A clock time today, else a date. */
@@ -159,4 +162,6 @@ export const at = (iso: string, lang: string, exact = false): string => {
     timeStyle: exact ? "medium" : "short",
   }).format(d);
 };
-export const when = (iso: string): HTMLTimeElement => h("time", { datetime: iso });
+/** A moment, or false for what is none. */
+export const when = (iso: unknown): HTMLTimeElement | false =>
+  typeof iso === "string" && !Number.isNaN(Date.parse(iso)) && h("time", { datetime: iso });

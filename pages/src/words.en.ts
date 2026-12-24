@@ -30,7 +30,7 @@ export const english = {
   "page.hourly": "each hour",
   "page.differs": "different",
   "page.name": "Name",
-  "page.no_chart": "The chart did not load. Reload the page.",
+  "page.no_chart": "The chart did not load, so here are its numbers. Reload the page to see it.",
   "page.not_counted": "not counted",
   "page.old": "This could not be read again, so it may be old.",
   "page.newer": "This page is older than the app. Reload it to go on.",

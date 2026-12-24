@@ -11,6 +11,7 @@ import { button, failure, h, link, uid, type Child } from "./draw.js";
 import {
   at,
   foreign,
+  lacking,
   pressed,
   pressOf,
   stateOf,
@@ -26,6 +27,7 @@ import type { Drawn } from "./icons.js";
 import type { From } from "./overview.js";
 import type { Draw, Page } from "./run.js";
 import type { Answer, Screen, Shape } from "./screens.js";
+import { notice } from "../../src/feedback/notice/notice.js";
 import { keepFocus, rows, sheet } from "./sheet.js";
 
 // ---- the parts, their types spent ----
@@ -260,20 +262,20 @@ function pairPart(page: Page, part: PairPart): Drawer {
     root,
     show: (row, fields) => {
       const [l, r] = [inner(row[part.left.field]), inner(row[part.right.field])];
-      const shapes = page.shape(fields[part.left.field]);
+      const left = page.shape(fields[part.left.field]);
+      const right = page.shape(fields[part.right.field]);
       body.replaceChildren(
         ...part.rows.map((x) => {
           const other = JSON.stringify(l[x.field]) !== JSON.stringify(r[x.field]);
-          const s = shapes[x.field];
           return h(
             "tr",
             { "data-differs": other ? "" : undefined },
             h("th", { scope: "row" }, page.say(x.word)),
-            h("td", {}, written(page, s, l[x.field])),
+            h("td", {}, written(page, left[x.field], l[x.field])),
             h(
               "td",
               {},
-              written(page, s, r[x.field]),
+              written(page, right[x.field], r[x.field]),
               other && h("span", { class: "cp-visually-hidden" }, `, ${page.say("page.differs")}`),
             ),
           );
@@ -310,7 +312,11 @@ function rowsPart(
     keepFocus(room, () => {
       room.replaceChildren(
         items.length === 0
-          ? h("p", { class: "cp-meta" }, page.say(part.none))
+          ? h(
+              "p",
+              { class: "cp-meta" },
+              page.say(lacking(page, row) === "" ? part.none : "list.none_read"),
+            )
           : rows(items, (x) => {
               const id = String(x[part.id]);
               const values = valuesOf(page, shapes, x);
@@ -329,8 +335,7 @@ function rowsPart(
                   running.add(id); // one press, one call, however often this is drawn
                   press.setAttribute("aria-disabled", "true");
                   trouble.replaceChildren();
-                  void pressed(page, part, x, "", {
-                    now: () => undefined,
+                  void pressed(page, part, x, {
                     lost: () => lost.add(id),
                     again: again.read,
                     say: (words) => {
@@ -343,9 +348,8 @@ function rowsPart(
                   });
                 });
               }
-              const moment = part.when === undefined ? undefined : x[part.when];
-              const time = typeof moment === "string" ? when(moment) : undefined;
-              if (time !== undefined) {
+              const time = part.when !== undefined && when(x[part.when]);
+              if (time !== false) {
                 enhanceRelativeTime(time, { signal });
               }
               return {
@@ -373,6 +377,52 @@ function rowsPart(
   };
 }
 
+/** The numbers of a chart whose code did not come. */
+function plain(page: Page, part: ChartPart, row: Row, fields: Fields): HTMLElement {
+  const found = row[part.of];
+  const shapes = page.shape(page.items(fields[part.of]));
+  const days = "every" in part && part.every === "day";
+  const [first, values] = "at" in part ? [part.at, part.values] : [part.name, [part.value]];
+  return h(
+    "table",
+    { class: "cp-table", "aria-label": page.say(part.heading) },
+    h(
+      "thead",
+      {},
+      h(
+        "tr",
+        {},
+        h("td", {}),
+        ...values.map((v) => h("th", { scope: "col", "data-col": "num" }, page.say(v.word))),
+      ),
+    ),
+    h(
+      "tbody",
+      {},
+      ...((Array.isArray(found) ? found : []) as readonly Row[]).map((r) =>
+        h(
+          "tr",
+          {},
+          h(
+            "th",
+            { scope: "row" },
+            days ? String(r[first]).slice(0, 10) : written(page, shapes[first], r[first]),
+          ),
+          ...values.map((v) =>
+            h(
+              "td",
+              { "data-col": "num" },
+              r[v.field] == null
+                ? h("span", { class: "cp-meta" }, page.say("page.not_counted"))
+                : written(page, shapes[v.field], r[v.field]),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /** The place of a chart. Its code comes only to pages that have one. */
 function chartPart(page: Page, part: ChartPart, signal: AbortSignal): Drawer {
   const heading = page.say(part.heading);
@@ -383,9 +433,7 @@ function chartPart(page: Page, part: ChartPart, signal: AbortSignal): Drawer {
   const root = h("section", { class: "cp-panel", "aria-label": heading });
   root.append(...say(page.say("list.loading")));
   const code = import("./charts.js").then((m) => m.chart(page, part, root, signal));
-  code.catch(() => {
-    root.replaceChildren(...say(page.say("page.no_chart")));
-  });
+  code.catch(() => undefined); // said once there are numbers to show instead
   return {
     root,
     show: (row, fields) => {
@@ -395,7 +443,9 @@ function chartPart(page: Page, part: ChartPart, signal: AbortSignal): Drawer {
             draw(row, fields);
           }
         },
-        () => undefined,
+        () => {
+          root.replaceChildren(...say(page.say("page.no_chart")), plain(page, part, row, fields));
+        },
       );
     },
   };
@@ -460,9 +510,10 @@ function group(
       }
       return;
     }
-    trouble.replaceChildren();
-    room.hidden = false;
     const row = a.value as Row;
+    const less = lacking(page, row);
+    trouble.replaceChildren(...(less === "" ? [] : [notice("warning", less)]));
+    room.hidden = false;
     shown?.(row);
     const fields = page.shape(page.app.api.CALLS[call]?.out);
     for (const d of drawers) {
@@ -495,7 +546,10 @@ export const partsView: Draw<Screen> = (page, screen, _url, id, signal) => {
   };
   if (call !== undefined) {
     const shapes = page.shape(page.app.api.CALLS[call]?.out);
+    let newest: Row = {};
+    const running = new Set<string>();
     const head = (row: Row): void => {
+      newest = row;
       const values = valuesOf(page, shapes, row);
       const title = String(values[spec.title ?? ""] ?? "");
       s.heading.replaceChildren(h("bdi", {}, title));
@@ -509,25 +563,26 @@ export const partsView: Draw<Screen> = (page, screen, _url, id, signal) => {
           ...[
             stateOf(page, shapes, look, row),
             ...(spec.press ?? []).map((press) => {
-              const b = pressOf(page, { press }, row, title, false, false);
+              const b = pressOf(page, { press }, row, title, false, running.has(press.call));
               if (b !== false) {
                 b.addEventListener("click", () => {
-                  if (b.getAttribute("aria-disabled") === "true") {
+                  if (running.has(press.call)) {
                     return;
                   }
+                  running.add(press.call); // one press, one call, however often this is drawn
                   b.setAttribute("aria-disabled", "true");
                   s.trouble.replaceChildren();
-                  void pressed(page, { press }, row, call, {
-                    now: (now) => {
-                      head(now);
-                    },
+                  void pressed(page, { press }, row, {
                     lost: () => {
                       s.complain(page.say("press.unanswered"));
                     },
                     again,
                     say: s.complain,
                   }).finally(() => {
-                    b.removeAttribute("aria-disabled");
+                    running.delete(press.call);
+                    if (!signal.aborted) {
+                      head(newest);
+                    }
                   });
                 });
               }

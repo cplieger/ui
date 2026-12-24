@@ -15,7 +15,10 @@ import type { FilledBy, Sentences } from "./words.js";
 type Of<Row, V> = {
   [F in Str<Row>]-?: NonNullable<Row[F]> extends V ? F : never;
 }[Str<Row>];
-type Texts<Row> = Of<Row, string>;
+/** Free text or a moment, never one of a few known words. */
+type Texts<Row> = {
+  [F in Str<Row>]-?: string extends NonNullable<Row[F]> ? F : never;
+}[Str<Row>];
 type Numbers<Row> = Of<Row, number>;
 type Plain<Row> = Of<Row, string | number | boolean | readonly string[]>;
 type Lists<Row> = {
@@ -74,12 +77,18 @@ interface Opens {
 /** Two things side by side, such as what there is and what could be. */
 type Pair<W extends Sentences, Row> = {
   readonly [L in Things<Row>]: {
-    readonly kind: "pair";
-    readonly heading: Str<W>;
-    readonly left: { readonly field: L; readonly word: Str<W> };
-    readonly right: { readonly field: Things<Row>; readonly word: Str<W> };
-    readonly rows: readonly { readonly word: Str<W>; readonly field: Plain<One<Row, L>> }[];
-  };
+    readonly [R in Things<Row>]: {
+      readonly kind: "pair";
+      readonly heading: Str<W>;
+      readonly left: { readonly field: L; readonly word: Str<W> };
+      readonly right: { readonly field: R; readonly word: Str<W> };
+      /** What both of them have. */
+      readonly rows: readonly {
+        readonly word: Str<W>;
+        readonly field: Plain<One<Row, L>> & Plain<One<Row, R>>;
+      }[];
+    };
+  }[Things<Row>];
 }[Things<Row>];
 /** A short list. */
 type Rows<C extends Record<Str<C>, AnyCall>, W extends Sentences, Row> = {
@@ -124,6 +133,8 @@ type Charts<W extends Sentences, Row> = {
         /** So many in each day or hour. A day nobody counted is null, not 0. */
         readonly kind: "columns";
         readonly of: F;
+        /** The start of the hour, or of the day by the app's own clock: its
+         *  date is shown as the app wrote it, wherever the reader is. */
         readonly at: Texts<One<Row, F>>;
         readonly every: "day" | "hour";
         readonly values: UpToThree<Series<W, One<Row, F>>>;

@@ -10,6 +10,7 @@ import { enhanceRankedBars } from "../../src/data/ranked-bars/ranked-bars.js";
 import { enhanceShareBar } from "../../src/data/share-bar/share-bar.js";
 import { h, link, uid } from "./draw.js";
 import { foreign, type Row } from "./entry.js";
+import { keepFocus } from "./sheet.js";
 import type { Page } from "./run.js";
 import type { Shape } from "./screens.js";
 
@@ -91,6 +92,8 @@ function overTime(page: Page, part: TimeChart, room: HTMLElement, signal: AbortS
     signal,
     toggle,
     locale: page.lang,
+    // A day is a date and not a moment: each is 24 hours of this clock.
+    ...(part.every === "day" ? { timeZone: "UTC" } : {}),
     words:
       part.every === undefined
         ? {}
@@ -103,8 +106,13 @@ function overTime(page: Page, part: TimeChart, room: HTMLElement, signal: AbortS
   const keys = part.values.map((v) => ({ key: v.field, name: page.say(v.word) }));
   return (row) => {
     const found = row[part.of];
-    const all = (Array.isArray(found) ? found : []) as readonly Row[];
-    const x = all.map((r) => Date.parse(String(r[part.at])));
+    const start = (r: Row): number => Date.parse(String(r[part.at]));
+    const all = ((Array.isArray(found) ? found : []) as readonly Row[]).filter(
+      (r) => !Number.isNaN(start(r)),
+    );
+    const x = all.map((r) =>
+      part.every === "day" ? Date.parse(String(r[part.at]).slice(0, 10)) : start(r),
+    );
     const series = part.values.map((v) => ({
       key: v.field,
       values: all.map((r) => numberOf(r[v.field])),
@@ -122,15 +130,8 @@ function overTime(page: Page, part: TimeChart, room: HTMLElement, signal: AbortS
       });
       return;
     }
-    const x2 = x.map((t) => {
-      const end = new Date(t);
-      if (part.every === "hour") {
-        end.setHours(end.getHours() + 1);
-      } else {
-        end.setDate(end.getDate() + 1); // a day of 23 or 25 hours too
-      }
-      return end.getTime();
-    });
+    const long = part.every === "hour" ? 3_600_000 : 86_400_000;
+    const last = all.at(-1);
     drawn.update({
       ...common,
       data: {
@@ -139,9 +140,9 @@ function overTime(page: Page, part: TimeChart, room: HTMLElement, signal: AbortS
         unit: "count",
         axis: "time",
         x1: x,
-        x2,
+        x2: x.map((t) => t + long),
         series,
-        open: (x2.at(-1) ?? 0) > Date.now(),
+        open: last !== undefined && start(last) + long > Date.now(),
       },
       mark: { mark: "rect", keys },
     });
@@ -200,33 +201,32 @@ function byName(page: Page, part: NameChart, room: HTMLElement, signal: AbortSig
       .toSorted((a, b) => (b.n ?? -1) - (a.n ?? -1));
     none.hidden = all.length > 0;
     host.hidden = all.length === 0;
-    body.replaceChildren(
-      ...all.map(({ r, n }, i) => {
-        const raw = foreign(String(r[part.name]));
-        const name = page.word(shapes[part.name]?.r, raw);
-        const to =
-          part.opens === undefined
-            ? undefined
-            : page.at(part.opens.screen, String(r[part.opens.id]));
-        return h(
-          "tr",
-          // Three colours; the rest share a grey and stand by their names.
-          { "data-series": part.kind !== "share" ? undefined : i < 3 ? String(i + 1) : "overflow" },
-          h(
-            "th",
-            { scope: "row" },
-            to === undefined ? h("bdi", {}, name) : link(to, {}, h("bdi", {}, name)),
-          ),
-          h(
-            "td",
-            { "data-col": "num", "data-bar": "value" },
-            n === null
-              ? h("span", { class: "cp-meta" }, page.say("page.not_counted"))
-              : h("data", { value: String(n) }, new Intl.NumberFormat(page.lang).format(n)),
-          ),
-        );
-      }),
-    );
+    const lines = all.map(({ r, n }, i) => {
+      const raw = foreign(String(r[part.name]));
+      const name = page.word(shapes[part.name]?.r, raw);
+      const to =
+        part.opens === undefined ? undefined : page.at(part.opens.screen, String(r[part.opens.id]));
+      return h(
+        "tr",
+        // Three colours; the rest share a grey and stand by their names.
+        { "data-series": part.kind !== "share" ? undefined : i < 3 ? String(i + 1) : "overflow" },
+        h(
+          "th",
+          { scope: "row" },
+          to === undefined ? h("bdi", {}, name) : link(to, {}, h("bdi", {}, name)),
+        ),
+        h(
+          "td",
+          { "data-col": "num", "data-bar": "value" },
+          n === null
+            ? h("span", { class: "cp-meta" }, page.say("page.not_counted"))
+            : h("data", { value: String(n) }, new Intl.NumberFormat(page.lang).format(n)),
+        ),
+      );
+    });
+    keepFocus(body, () => {
+      body.replaceChildren(...lines);
+    });
     if (!on) {
       on = true;
       if (part.kind === "share") {

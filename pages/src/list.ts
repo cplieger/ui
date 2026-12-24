@@ -14,6 +14,7 @@ import { become, button, empty, failure, h, iconButton, link, select, ticks, uid
 import {
   at,
   foreign,
+  lacking,
   pressed,
   pressOf,
   stateOf,
@@ -277,7 +278,7 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
       h(
         "span",
         { "data-part": "end" },
-        typeof time === "string" && when(time),
+        when(time),
         open.has(key) ? unanswered(page) : stateOf(page, fields, spec, r),
       ),
       !open.has(key) && pressOf(page, spec, r, title, true, pressing.has(key)),
@@ -305,18 +306,15 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
   };
 
   // ---- the states of the list ----
-  /** The sources that could not be read, as one text. */
-  const missing = (): string =>
-    new Intl.ListFormat(page.lang).format((last?.missing ?? []).map(foreign));
   const tell = (): void => {
     const total = last?.total;
     count.textContent = total == null ? "" : page.say("list.count", { total });
     said.replaceChildren();
     const time = last?.as_of;
-    const sources = missing();
-    if (sources !== "") {
+    const less = lacking(page, last);
+    if (less !== "") {
       const since = time == null ? "" : `${page.say("list.as_of", { time: at(time, page.lang) })} `;
-      said.append(notice("warning", since + page.say("list.missing", { sources })));
+      said.append(notice("warning", since + less));
     }
   };
   const instead = (box: HTMLElement | undefined): void => {
@@ -333,7 +331,8 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
     if (order.length === 0) {
       keyed?.reset([], 0); // it must ask for no row that is gone
       const wide = asked.size === 0 || (asked.size === 1 && asked.has(sortBy));
-      const none = missing() !== "" ? "list.none_read" : wide ? "list.none" : "list.none_found";
+      const none =
+        lacking(page, last) !== "" ? "list.none_read" : wide ? "list.none" : "list.none_found";
       const all = button(page.say("list.filters_clear"));
       all.addEventListener("click", () => {
         clearAll();
@@ -655,11 +654,7 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
     b.setAttribute("aria-disabled", "true");
     refused.replaceChildren();
     pressedAt = e.timeStamp;
-    void pressed(page, spec, r, spec.call, {
-      now: (row) => {
-        rows.set(key, row);
-        redraw(key);
-      },
+    void pressed(page, spec, r, {
       lost: () => {
         open.add(key);
         redraw(key);

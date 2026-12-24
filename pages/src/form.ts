@@ -109,11 +109,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
         }
         pressing = true; // one press, one call, however often this is drawn
         press.setAttribute("aria-disabled", "true");
-        void pressed(page, spec, row, spec.read, {
-          now: (r) => {
-            row = r;
-            head();
-          },
+        void pressed(page, spec, row, {
           lost: () => {
             lost = true;
             head();
