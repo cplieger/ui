@@ -344,9 +344,7 @@ export function start(app: App): void {
           known ??= v;
           // Whatever was read before this moment may be old.
           if (readBefore) {
-            for (const one of [...heard]) {
-              one.read();
-            }
+            void refresh();
           }
           readBefore = true;
         } else {
@@ -400,6 +398,15 @@ export function start(app: App): void {
       ),
     );
   }
+  /** An entry's number out of an address; one that cannot be read stays as
+   *  it is, and the app answers that there is no such entry. */
+  const idOf = (raw: string | undefined): string | undefined => {
+    try {
+      return raw === undefined ? undefined : decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  };
   const show = (next: View): void => {
     view = next;
     frame.querySelector(":scope > .cp-rail")?.remove();
@@ -434,18 +441,9 @@ export function start(app: App): void {
       });
       return;
     }
-    const id = found.hit?.pathname.groups["id"];
+    const id = idOf(found.hit?.pathname.groups["id"]);
     const draw = found.screen.view === "list" ? listView : formView;
-    show(
-      draw(
-        page,
-        found.screen,
-        url,
-        id === undefined ? undefined : decodeURIComponent(id),
-        ending.signal,
-        before,
-      ),
-    );
+    show(draw(page, found.screen, url, id, ending.signal, before));
     if (before === undefined) {
       scrollTo({ top: 0, behavior: "instant" });
       // A new page is said by its heading, as a document's load would be.
@@ -486,6 +484,12 @@ export function start(app: App): void {
     }
     const from = navigation.currentEntry?.key;
     if (from !== undefined && view?.keep !== undefined) {
+      const there = new Set(navigation.entries().map((x) => x.key));
+      for (const key of kept.keys()) {
+        if (!there.has(key)) {
+          kept.delete(key); // no way leads back there
+        }
+      }
       kept.set(from, view.keep());
     }
     const before = e.navigationType === "traverse" ? kept.get(e.destination.key) : undefined;
@@ -510,7 +514,8 @@ export function start(app: App): void {
     ),
   );
   listen();
-  const begin = async (): Promise<void> => {
+  /** Reads who the person is and what they may do. */
+  const who = async (): Promise<Answer> => {
     const me = await page.send("me.get", {});
     if (me.ok) {
       const { name, permissions } = me.value as { name: string; permissions: string[] };
@@ -518,6 +523,24 @@ export function start(app: App): void {
       person.textContent = name.slice(0, 2).toUpperCase();
       person.setAttribute("role", "img");
       person.setAttribute("aria-label", words("page.account", { name }));
+    }
+    return me;
+  };
+  /** After a break: the rights may be others now, and what is shown old. */
+  const refresh = async (): Promise<void> => {
+    const had = [...rights].sort().join(" ");
+    await who();
+    if ([...rights].sort().join(" ") !== had && view?.unsaved?.() !== true) {
+      open(new URL(location.href), view?.keep?.(), true);
+    } else {
+      for (const one of [...heard]) {
+        one.read();
+      }
+    }
+  };
+  const begin = async (): Promise<void> => {
+    const me = await who();
+    if (me.ok) {
       readBefore = true;
       open(new URL(location.href), undefined, true);
     } else if (me.code !== "sign_in_needed") {

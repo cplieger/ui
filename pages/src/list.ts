@@ -76,9 +76,15 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
 
   // ---- what is asked: search, sorting, filters ----
   const asked = new URLSearchParams();
-  const allowed = new Set([spec.search, spec.sort?.by, ...filters.map((f) => f.by)]);
+  /** The known words an address may hold for a sorting or a filter. */
+  const words = new Map(
+    [...filters, ...(spec.sort === undefined ? [] : [spec.sort])].map((f) => [
+      f.by,
+      api.WORDS[f.values] ?? [],
+    ]),
+  );
   for (const [k, v] of url.searchParams) {
-    if (allowed.has(k)) {
+    if (k === spec.search ? v !== "" : words.get(k)?.includes(v) === true) {
       asked.append(k, v);
     }
   }
@@ -104,6 +110,8 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
   const heading = h("h1", { tabindex: "-1" }, page.say(spec.heading));
   const count = h("p", { class: "cp-meta" }, page.say("list.loading"));
   const said = h("div", { class: "cp-stack", "data-gap": "tight" });
+  /** What a press was refused with: it stays until the next press. */
+  const refused = h("div", { class: "cp-stack", "data-gap": "tight" });
   const list = h("ul", {
     class: "cp-list cp-page-list",
     role: "list",
@@ -224,6 +232,7 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
         ),
       filters.length > 0 && noFilters,
     ),
+    refused,
     said,
     room,
     sheet,
@@ -393,6 +402,8 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
     if (got === undefined) {
       return;
     }
+    clearTimeout(waiting);
+    place = undefined;
     open.clear();
     rows = new Map(got.items.map((r) => [String(r[spec.id]), r]));
     order = [...rows.keys()];
@@ -406,17 +417,18 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
       return;
     }
     fetching = true;
-    const stop = reading.signal;
-    const got = await get(PAGE, last.next, stop);
+    place?.(); // the next page goes on where the newest reading ends
+    const before = last;
+    const got = await get(PAGE, before.next ?? undefined, reading.signal);
     fetching = false;
-    if (got === undefined) {
-      return;
+    if (got === undefined || last !== before) {
+      return; // read again meanwhile, and that reading may end elsewhere
     }
     for (const r of got.items) {
       rows.set(String(r[spec.id]), r);
     }
     order = [...rows.keys()];
-    last = { ...got, total: got.total ?? last.total ?? null };
+    last = { ...got, total: got.total ?? before.total ?? null };
     paint(false);
   };
 
@@ -437,6 +449,8 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
     list.addEventListener(type, stir, { signal, passive: true });
   }
   let waiting: ReturnType<typeof setTimeout> | undefined;
+  /** Puts the new order in place now, while one waits for the person. */
+  let place: (() => void) | undefined;
   /** Puts what was read again on the page: each row at once where it
    *  stands, the new order only when nobody is at the list. */
   const settle = (fresh: Map<string, Row>, got: Read): void => {
@@ -450,19 +464,24 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
     last = got;
     readAt = Date.now();
     clearTimeout(waiting);
-    const place = (): void => {
-      const left = STILL - (performance.now() - moved);
-      if (left > 0 && moved > 0) {
-        waiting = setTimeout(place, left);
-        return;
-      }
+    place = (): void => {
+      clearTimeout(waiting);
+      place = undefined;
       rows = fresh;
       order = [...fresh.keys()];
       paint(false);
     };
+    const wait = (): void => {
+      const left = STILL - (performance.now() - moved);
+      if (left > 0 && moved > 0) {
+        waiting = setTimeout(wait, left);
+      } else {
+        place?.();
+      }
+    };
     tell();
     drawFilters();
-    place();
+    wait();
   };
   const readAgain = async (): Promise<void> => {
     if (signal.aborted) {
@@ -605,6 +624,7 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
       return;
     }
     b.setAttribute("aria-disabled", "true"); // one press, one call
+    refused.replaceChildren();
     pressedAt = e.timeStamp;
     void pressed(page, spec, r, spec.call, {
       now: (row) => {
@@ -617,7 +637,7 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
       },
       again: reread,
       say: (words) => {
-        said.append(notice("danger", words));
+        refused.replaceChildren(notice("danger", words));
         announce(words, "assertive");
       },
     }).finally(() => {

@@ -47,6 +47,7 @@ export const english = {
   "form.unsaved": "{count, plural, one {# unsaved change} other {# unsaved changes}}",
   "form.unsaved_label": "Unsaved changes",
   "form.saved": "Saved.",
+  "form.not_saved": "Your changes are still here and not saved.",
   "form.leave": "Leave without saving?",
   "form.leave_more": "{count, plural, one {# change is} other {# changes are}} not saved.",
   "form.leave_yes": "Leave",

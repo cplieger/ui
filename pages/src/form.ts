@@ -56,7 +56,6 @@ interface Spec extends EntryLook {
 export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
   const spec = screen as unknown as Spec;
   const shapes = page.fields(spec.read);
-  const key = Number(id);
   let row: Row = {};
   let tag: string | undefined;
   let guard: ReturnType<typeof guardChanges> | undefined;
@@ -143,7 +142,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
     }
     if (s?.k === "array" && s.i?.r !== undefined) {
       const type = s.i.r;
-      const on = new Set((v as readonly unknown[]).map(String));
+      const on = new Set((Array.isArray(v) ? v : []).map(String));
       return severalField(
         f.name,
         words,
@@ -312,7 +311,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
     for (const old of from.querySelectorAll("[data-fault]")) {
       old.remove();
     }
-    const a = await page.send(spec.save, { id: key, body: sent }, tag === undefined ? {} : { tag });
+    const a = await page.send(spec.save, { id, body: sent }, tag === undefined ? {} : { tag });
     if (signal.aborted) {
       return;
     }
@@ -326,8 +325,26 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
       announce(page.say("form.saved"));
       return;
     }
+    if (a.refusal === undefined) {
+      // Nobody knows whether it was saved, so it is read again: what the app
+      // has now is what was sent, or the changes are still to be saved.
+      const now = await page.send(spec.read, { id });
+      if (now.ok) {
+        row = now.value as Row;
+        tag = now.tag;
+        guard?.rebase(freshOf(row));
+        head();
+        if (guard?.count === 0) {
+          said.replaceChildren();
+          announce(page.say("form.saved"));
+          return;
+        }
+      }
+      complain(`${page.why(a)} ${page.say("form.not_saved")}`);
+      return;
+    }
     if (a.code === "changed") {
-      const now = await page.send(spec.read, { id: key });
+      const now = await page.send(spec.read, { id });
       if (!now.ok) {
         complain(page.why(now));
         return;
@@ -340,7 +357,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
       announce(page.say("form.elsewhere"), "assertive");
       return;
     }
-    const faults = a.refusal?.fields ?? [];
+    const faults = a.refusal.fields ?? [];
     if (faults.length === 0) {
       complain(page.why(a));
       return;
@@ -370,7 +387,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
   };
 
   const read = async (): Promise<void> => {
-    const a = await page.send(spec.read, { id: key }, { signal });
+    const a = await page.send(spec.read, { id }, { signal });
     if (signal.aborted) {
       return;
     }
