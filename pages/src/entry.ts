@@ -121,7 +121,19 @@ export async function pressed(
   if (press === undefined) {
     return;
   }
-  const input = Object.fromEntries(Object.entries(press.with).map(([to, from]) => [to, row[from]]));
+  const input: Record<string, unknown> = {};
+  const body: Record<string, unknown> = {};
+  const facts = page.app.api.CALLS[press.call];
+  for (const [to, from] of Object.entries(press.with)) {
+    const outside =
+      facts?.body === undefined ||
+      facts.path.includes(`{${to}}`) ||
+      facts.query?.includes(to) === true;
+    (outside ? input : body)[to] = row[from];
+  }
+  if (facts?.body !== undefined) {
+    input["body"] = body;
+  }
   const a = await page.send(press.call, input);
   if (a.ok) {
     announce(page.say("press.waiting"));

@@ -72,13 +72,13 @@ export const accountEnglish = {
   "own.key_ends": "Ends",
   "own.key_never": "Never",
   "own.key_days": "{days, plural, one {In # day} other {In # days}}",
-  "own.key_may": "It may",
-  "own.key_grave": "What can do harm",
   "own.key_grave_help":
     "A key that may do one of these works only over https. Give it no more than it needs.",
   "own.key_made": "Your new key",
   "own.key_made_help": "It is shown only now. Copy it to where it will be used.",
 
+  "may.ordinary": "Everyday",
+  "may.grave": "Can do harm",
   "may.people.read": "See who has an account and what they may do",
   "may.people.manage": "Add, change, switch off and remove people",
   "may.people.recover": "Give somebody a code when they have lost their password or second step",

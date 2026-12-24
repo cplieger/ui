@@ -5,12 +5,7 @@
  */
 
 import { announce } from "../../src/feedback/announce/announce.js";
-import {
-  guardChanges,
-  reportErrors,
-  type FreshValue,
-  type ReportedError,
-} from "../../src/forms/form/form.js";
+import { reportErrors, type FreshValue, type ReportedError } from "../../src/forms/form/form.js";
 import { notice } from "../../src/feedback/notice/notice.js";
 import { place } from "./address.js";
 import {
@@ -22,7 +17,6 @@ import {
   offer,
   severalField,
   textField,
-  uid,
   yesField,
   type Field,
 } from "./draw.js";
@@ -37,6 +31,7 @@ import {
   type Row,
 } from "./entry.js";
 import type { Draw } from "./run.js";
+import { savingForm, type Saving } from "./saving.js";
 import type { FieldFault, Screen } from "./screens.js";
 
 interface Spec extends EntryLook {
@@ -58,7 +53,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
   const shapes = page.fields(spec.read);
   let row: Row = {};
   let tag: string | undefined;
-  let guard: ReturnType<typeof guardChanges> | undefined;
+  let guard: Saving["guard"] | undefined;
   let form: HTMLFormElement | undefined;
   let parts = new Map<string, Field>();
   let lost = false; // a press got no answer, and nothing was read since
@@ -255,76 +250,27 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
   const drawForm = (): void => {
     const mayPress = page.may(spec.save);
     parts = new Map(spec.fields.map((f) => [f.name, control(f, row[f.name])]));
-    const summary = h(
-      "div",
-      { class: "cp-notice", "data-tone": "danger", hidden: "", id: uid("errors") },
-      glyph("circle-x"),
-      h("div", { "data-part": "body" }),
-    );
-    const count = h("span", { "data-part": "count" });
-    const save = button(page.say("form.save"), { primary: true, type: "submit" });
-    const bar = h(
-      "div",
-      {
-        class: "cp-savebar",
-        role: "group",
-        "aria-label": page.say("form.unsaved_label"),
-        hidden: "",
-      },
-      count,
-      button(page.say("form.discard"), { type: "reset" }),
-      save,
-    );
-    const next = h(
-      "form",
-      { class: "cp-stack", method: "dialog", novalidate: "" },
-      summary,
-      h("div", { class: "cp-panel" }, ...[...parts.values()].map((p) => p.root)),
-      bar,
-    );
-    form = next;
-    if (!mayPress) {
-      for (const c of next.querySelectorAll<HTMLInputElement>("input, select, textarea")) {
-        c.disabled = true;
-      }
-    }
-    guard = guardChanges(next, {
+    const made = savingForm(
+      page.said,
       signal,
-      within: () => true, // the runner asks before it leaves
-      words: {
-        question: page.say("form.leave"),
-        detail: page.say("form.leave_more", {}),
-        discard: page.say("form.leave_yes"),
-        keep: page.say("form.leave_no"),
-        elsewhere: (v) =>
-          page.say("form.elsewhere_value", {
-            value: v === null || v === "" ? page.say("form.nothing") : v,
-          }),
-      },
-      onChange: (changes) => {
-        bar.hidden = changes.length === 0;
-        count.textContent = page.say("form.unsaved", { count: changes.length });
-      },
-    });
-    next.addEventListener("submit", (e) => {
-      e.preventDefault();
-      if (sending) {
-        return;
-      }
-      sending = true;
-      owed ||= reading;
-      turn += 1; // what is being read now is older than this save
-      reading = false;
-      save.setAttribute("aria-disabled", "true");
-      void send(next, summary).finally(() => {
+      [h("div", { class: "cp-panel" }, ...[...parts.values()].map((p) => p.root))],
+      async (from, summary) => {
+        sending = true;
+        owed ||= reading;
+        turn += 1; // what is being read now is older than this save
+        reading = false;
+        await send(from, summary);
         sending = false;
-        save.removeAttribute("aria-disabled");
         if (owed) {
           owed = false;
           void read();
         }
-      });
-    });
+      },
+      mayPress,
+    );
+    form = made.form;
+    ({ guard } = made);
+    const next = made.form;
     room.replaceChildren(next);
   };
 

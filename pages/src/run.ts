@@ -13,12 +13,14 @@ import { installTooltips } from "../../src/overlays/tooltip/tooltip.js";
 import { notice } from "../../src/feedback/notice/notice.js";
 import { accountView } from "./account.js";
 import { place, type Place } from "./address.js";
+import type { Drawn } from "./icons.js";
 import { button, glyph, h, iconButton, link, wholePage, type Child } from "./draw.js";
 import { formView } from "./form.js";
 import { listView } from "./list.js";
 import type { Answer, Api, Change, Screen, Shape } from "./screens.js";
 import { fromService, gate, signIn, troubleOf } from "./sign-in.js";
-import { langOf, speech } from "./speech.js";
+import { partsOf, settingsView } from "./settings.js";
+import { langOf, speech, type Speech } from "./speech.js";
 import { english, type LibraryWords } from "./words.en.js";
 import type { Values } from "./words.js";
 
@@ -36,6 +38,7 @@ export interface App {
 export interface Page {
   readonly app: App;
   readonly lang: string;
+  readonly said: Speech;
   /** A sentence of the word files, filled. */
   say(key: string, values?: Values): string;
   /** The word for a known value of a field, or the value itself. */
@@ -64,6 +67,10 @@ export interface Page {
   /** A link back to a place: to where the person stood there, when they came
    *  from it. */
   back(to: Place, ...kids: readonly Child[]): HTMLAnchorElement;
+  /** Whether the person is an admin, for what only admins are offered. */
+  admin(): boolean;
+  /** Goes to a place of the app. */
+  go(to: string): void;
   /** The person signed out: the page begins again, here and in every tab. */
   left(): void;
   /** Fills in an entry's number: `/titles/:id`. */
@@ -107,7 +114,8 @@ export function start(app: App): void {
   let rights: ReadonlySet<string> = new Set();
   /** Until then a guarded press needs no new sign-in. */
   let freshUntil = 0;
-  let someone: { readonly name: string; readonly id: number | undefined } | undefined;
+  let someone:
+    { readonly name: string; readonly id: number | undefined; readonly admin: boolean } | undefined;
   const heard = new Set<{
     readonly kinds: readonly string[];
     readonly read: (id?: string) => void;
@@ -133,6 +141,7 @@ export function start(app: App): void {
   const page: Page = {
     app,
     lang,
+    said,
     say,
     why,
     status: (code) => api.CODES[code]?.status ?? 500,
@@ -192,6 +201,10 @@ export function start(app: App): void {
       return path === undefined || /^\.{0,2}$/.test(part)
         ? undefined
         : place(path.replace(":id", part));
+    },
+    admin: () => someone?.admin === true,
+    go: (to) => {
+      navigation.navigate(place(to) ?? "/");
     },
     left: () => {
       ending.abort();
@@ -270,11 +283,6 @@ export function start(app: App): void {
     h("div", { class: "cp-toolbar" }, dark, account),
   );
   const version = h("span", {});
-  // An app with one list needs no way from list to list.
-  if (Object.values(app.screens).filter((s) => s.view === "list").length < 2) {
-    nav.remove();
-    header.querySelector(".cp-hidden-narrow")?.classList.remove("cp-hidden-narrow");
-  }
   const frame = h(
     "div",
     { class: "cp-app" },
@@ -596,20 +604,57 @@ export function start(app: App): void {
     screen,
     pattern: new URLPattern({ pathname: screen.path }),
   }));
-  for (const { screen } of routes) {
-    const to = place(screen.path);
-    if (screen.view !== "list" || to === undefined) {
-      continue;
+  /** The ways to the app's lists and to the ready pages this person may
+   *  see. With one way there is nothing to choose. */
+  const drawNav = (): void => {
+    const ways: Child[] = [];
+    const way = (path: string, icon: Drawn, label: string): void => {
+      const to = place(path);
+      if (to !== undefined) {
+        ways.push(
+          link(
+            to,
+            { class: "cp-nav-item" },
+            glyph(icon),
+            h("span", { class: "cp-nav-label" }, label),
+          ),
+        );
+      }
+    };
+    for (const { screen } of routes) {
+      if (screen.view === "list" && page.may(screen.call)) {
+        way(screen.path, screen.icon, say(screen.heading));
+      }
     }
-    nav.append(
-      link(
-        to,
-        { class: "cp-nav-item" },
-        glyph(screen.icon),
-        h("span", { class: "cp-nav-label" }, say(screen.heading)),
-      ),
-    );
-  }
+    if (partsOf(page).length > 0) {
+      way("/settings", "settings", words("settings.title"));
+    }
+    const several = ways.length > 1;
+    nav.replaceChildren(...(several ? (ways as Node[]) : []));
+    if (several && !nav.isConnected) {
+      header.querySelector(".cp-toolbar")?.before(nav);
+    } else if (!several) {
+      nav.remove();
+    }
+    header
+      .querySelector(".cp-wordmark > :last-child")
+      ?.classList.toggle("cp-hidden-narrow", several);
+    markNav(new URL(location.href));
+  };
+  /** Marks the way that is open. */
+  const markNav = (url: URL): void => {
+    for (const a of header.querySelectorAll<HTMLAnchorElement>("a:not(.cp-wordmark)")) {
+      const here =
+        a.pathname === "/settings"
+          ? url.pathname.startsWith("/settings")
+          : a.pathname === url.pathname;
+      if (here) {
+        a.setAttribute("aria-current", "page");
+      } else {
+        a.removeAttribute("aria-current");
+      }
+    }
+  };
   /** An entry's number out of an address; one that cannot be read stays as
    *  it is, and the app answers that there is no such entry. */
   const idOf = (raw: string | undefined): string | undefined => {
@@ -641,15 +686,15 @@ export function start(app: App): void {
   const open = (url: URL, before: unknown, first: boolean): void => {
     ending.abort();
     ending = new AbortController();
-    for (const a of header.querySelectorAll<HTMLAnchorElement>("a:not(.cp-wordmark)")) {
-      if (a.pathname === url.pathname) {
-        a.setAttribute("aria-current", "page");
-      } else {
-        a.removeAttribute("aria-current");
-      }
-    }
-    if (url.pathname === ACCOUNT) {
-      show(accountView(page, said, ending.signal));
+    markNav(url);
+    const ready =
+      url.pathname === ACCOUNT
+        ? accountView(page, ending.signal)
+        : /^\/settings(\/|$)/.test(url.pathname) && partsOf(page).length > 0
+          ? settingsView(page, url, ending.signal)
+          : undefined;
+    if (ready !== undefined) {
+      show(ready);
       arrive(before, first);
       return;
     }
@@ -761,15 +806,17 @@ export function start(app: App): void {
       name: string;
       holds: string[];
       person?: number;
+      admin?: boolean;
       fresh_until?: string | null;
     };
     if (someone !== undefined && someone.id !== now.person) {
       anew();
       return new Promise(() => undefined);
     }
-    someone = { name: now.name, id: now.person };
+    someone = { name: now.name, id: now.person, admin: now.admin === true };
     freshUntil = Date.parse(now.fresh_until ?? "") || 0;
     rights = new Set(now.holds);
+    drawNav();
     person.textContent = now.name.slice(0, 2).toUpperCase();
     if (account !== false) {
       const initials = person.textContent;

@@ -1,0 +1,367 @@
+/**
+ * upkeep.ts: the pages for whoever runs the app: everybody's keys, the
+ * security log, background jobs and copies. The same in every app.
+ * @module
+ */
+
+import { announce } from "../../src/feedback/announce/announce.js";
+import { notice } from "../../src/feedback/notice/notice.js";
+import { keyFacts, keyState, type Key } from "./account.js";
+import { h, mark, type Child } from "./draw.js";
+import { at, foreign } from "./entry.js";
+import type { Person } from "./people.js";
+import type { Page, View } from "./run.js";
+import type { Tone } from "./screens.js";
+import { every, rows, section, sheet, small } from "./sheet.js";
+import { inWindow } from "./window.js";
+
+/** The names of the people behind numbers, where one may see them. */
+async function names(page: Page): Promise<(id: number | undefined) => string> {
+  const all = page.may("people.list")
+    ? new Map(
+        ((await every(page, "people.list")).items as readonly Person[]).map((p) => [
+          p.id,
+          foreign(p.name),
+        ]),
+      )
+    : new Map<number, string>();
+  const { say } = page.said;
+  return (id) =>
+    id === undefined
+      ? say("log.server")
+      : (all.get(id) ?? say(all.size === 0 ? "log.somebody" : "log.gone"));
+}
+
+export function keysView(page: Page, signal: AbortSignal): View {
+  const { said } = page;
+  const { say } = said;
+  const read = async (): Promise<void> => {
+    const [a, whose] = await Promise.all([every(page, "keys.list"), names(page)]);
+    if (signal.aborted) {
+      return;
+    }
+    s.show([a.answer], () => {
+      const keys = a.items as readonly Key[];
+      s.meta.textContent = say("keys.count", { count: keys.length });
+      return [
+        keys.length > 0 &&
+          rows(keys, (k) => {
+            const name = foreign(k.name);
+            return {
+              title: h("bdi", {}, name),
+              facts: `${whose(k.person)} · ${keyFacts(said, k)}`,
+              end: keyState(said, k, signal),
+              act: h(
+                "div",
+                { class: "cp-toolbar" },
+                k.asleep &&
+                  page.may("keys.wake") &&
+                  s.press(say("people.wake"), small(name, say("people.wake")), () =>
+                    s.change("keys.wake", { id: k.id }, say("people.woken")),
+                  ),
+                page.may("keys.withdraw") &&
+                  s.press(
+                    say("own.withdraw"),
+                    small(name, say("own.withdraw")),
+                    s.ask({
+                      title: say("own.key_withdraw"),
+                      lead: say("own.key_withdraw_why", { name }),
+                      go: say("own.withdraw"),
+                      call: "keys.withdraw",
+                      input: { id: k.id },
+                      done: say("own.key_withdrawn"),
+                    }),
+                  ),
+              ),
+            };
+          }),
+      ];
+    });
+  };
+  const s = sheet(page, say("keys.title"), read);
+  page.hear("keys.list", () => void read(), signal);
+  void read();
+  return { root: s.root, title: say("keys.title") };
+}
+
+interface LogLine {
+  readonly id: number;
+  readonly when: string;
+  readonly what: string;
+  readonly by: { readonly person?: number; readonly key?: number };
+  readonly from?: string;
+  readonly person?: number;
+  readonly name?: string;
+}
+const PAGE = 100;
+/** What a line of the log is worth a look for. */
+const WARN = new Set([
+  "sign_in.paused",
+  "recovery_code.used",
+  "code.made",
+  "passkey.count_went_back",
+  "sign_in.settings",
+]);
+export function logView(page: Page, signal: AbortSignal): View {
+  const { said } = page;
+  const { say } = said;
+  let lines: LogLine[] = [];
+  let next: string | null = null;
+  let whose = (_: number | undefined): string => "";
+  const fetch_ = async (from: string | null): Promise<void> => {
+    const [a, who] = await Promise.all([
+      s.send("log.list", { limit: PAGE, ...(from === null ? {} : { next: from }) }),
+      from === null ? names(page) : whose,
+    ]);
+    if (signal.aborted) {
+      return;
+    }
+    whose = who;
+    s.show([a], () => {
+      const got = (a.ok ? a.value : undefined) as { items: LogLine[]; next: string | null };
+      lines = from === null ? got.items : [...lines, ...got.items];
+      ({ next } = got);
+      s.meta.textContent = say("log.lead");
+      return [
+        rows(lines, (l) => {
+          const about = l.name === undefined ? "" : foreign(l.name);
+          const known = said.word("log", l.what);
+          const by = l.by.person === l.person && l.by.key === undefined ? "" : whose(l.by.person);
+          return {
+            title: known === l.what ? foreign(l.what) : known,
+            facts: [about, by === "" ? "" : say("log.by", { who: by }), foreign(l.from ?? "")]
+              .filter((x) => x !== "")
+              .join(" · "),
+            end: h(
+              "span",
+              { class: "cp-cluster" },
+              WARN.has(l.what) && mark("warning", say("log.look")),
+              at(l.when, page.lang),
+            ),
+          };
+        }),
+        next !== null &&
+          h(
+            "div",
+            {},
+            s.press(say("log.older"), {}, () => fetch_(next)),
+          ),
+      ];
+    });
+  };
+  const s = sheet(page, say("log.title"), () => fetch_(null));
+  void fetch_(null);
+  return { root: s.root, title: say("log.title") };
+}
+
+interface Job {
+  readonly id: string;
+  readonly kind: string;
+  readonly target?: string;
+  readonly state: string;
+  readonly phase?: string;
+  readonly code?: string;
+  readonly done: number;
+  readonly total: number;
+  readonly asked: string;
+  readonly started?: string;
+  readonly ended?: string;
+}
+const GOES = new Set(["waiting", "running", "stopping", "saving"]);
+const LOOKS: Readonly<Record<string, Tone>> = {
+  done: "success",
+  partly: "warning",
+  failed: "danger",
+  interrupted: "warning",
+};
+export function jobsView(page: Page, signal: AbortSignal): View {
+  const { said } = page;
+  const { say } = said;
+  /** What a job does, in the app's words. */
+  const what = (j: { readonly kind: string; readonly target?: string }): string =>
+    [said.word("job", j.kind), foreign(j.target ?? "")].filter((x) => x !== "").join(": ");
+  const row = (j: Job): ReturnType<Parameters<typeof rows<Job>>[1]> => {
+    const name = what(j);
+    const goes = GOES.has(j.state);
+    const state = said.word("job.state", j.state);
+    const why = j.code === undefined || j.code === "" ? "" : said.word("job.code", j.code);
+    return {
+      title: name,
+      facts: [
+        goes && j.phase !== undefined && j.phase !== "" ? said.word("job.phase", j.phase) : "",
+        goes && j.total > 0 ? say("job.progress", { done: j.done, total: j.total }) : "",
+        why,
+        j.ended === undefined ? "" : at(j.ended, page.lang),
+      ]
+        .filter((x) => x !== "")
+        .join(" · "),
+      end: mark(goes ? "waiting" : (LOOKS[j.state] ?? "neutral"), state),
+      act:
+        goes &&
+        j.state !== "stopping" &&
+        j.state !== "saving" &&
+        page.may("jobs.cancel") &&
+        s.press(say("job.cancel"), small(name, say("job.cancel")), () =>
+          s.change("jobs.cancel", { id: j.id }, say("job.cancelling")),
+        ),
+    };
+  };
+  const read = async (): Promise<void> => {
+    const a = await s.send("jobs.list");
+    if (signal.aborted) {
+      return;
+    }
+    s.show([a], () => {
+      const { items, schedule } = (a.ok ? a.value : undefined) as {
+        items: readonly Job[];
+        schedule: readonly { kind: string; target?: string; next: string }[];
+      };
+      const now = items.filter((j) => GOES.has(j.state));
+      const ended = items.filter((j) => !GOES.has(j.state));
+      s.meta.textContent = say("job.now", { count: now.length });
+      return [
+        now.length > 0 && section(say("job.running"), undefined, rows(now, row)),
+        schedule.length > 0 &&
+          section(
+            say("job.next"),
+            undefined,
+            rows(schedule, (p) => ({ title: what(p), facts: at(p.next, page.lang) })),
+          ),
+        ended.length > 0 && section(say("job.ended"), undefined, rows(ended, row)),
+      ];
+    });
+  };
+  const s = sheet(page, say("job.title"), read);
+  page.hear("jobs.list", () => void read(), signal);
+  void read();
+  return { root: s.root, title: say("job.title") };
+}
+
+interface Copy {
+  readonly name: string;
+  readonly version: string;
+  readonly made: string;
+  readonly files: readonly { readonly size: number }[];
+}
+interface CopyList {
+  readonly items: readonly Copy[];
+  readonly failed?: string | null;
+  readonly last_restore?: {
+    readonly state: string;
+    readonly copy: string;
+    readonly placed: string;
+    readonly ended?: string | null;
+  } | null;
+}
+export function copiesView(page: Page, signal: AbortSignal): View {
+  const { said } = page;
+  const { say } = said;
+  const size = (bytes: number): string => {
+    const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
+    const step = Math.min(units.length - 1, Math.floor(Math.log10(Math.max(bytes, 1)) / 3));
+    return new Intl.NumberFormat(page.lang, {
+      style: "unit",
+      unit: units[step] ?? "byte",
+      unitDisplay: "short",
+      maximumSignificantDigits: 3,
+    }).format(bytes / 1000 ** step);
+  };
+  /** The app ends and comes back with the copy: said until it is there. */
+  let placed: string | undefined;
+  const restore = async (c: Copy): Promise<void> => {
+    const time = at(c.made, page.lang);
+    const did = await inWindow(said, {
+      title: say("copy.restore_ask", { time }),
+      body: () => [
+        h("p", {}, say("copy.restore_why", { time })),
+        h("p", {}, say("copy.restore_not")),
+      ],
+      go: say("copy.restore"),
+      danger: true,
+      send: async () => {
+        const a = await s.send("copies.restore", { name: c.name });
+        if (!a.ok) {
+          return page.why(a);
+        }
+        placed = (a.value as { until: string }).until;
+        return undefined;
+      },
+    });
+    if (did) {
+      announce(say("copy.restarts"));
+      s.room.replaceChildren(notice("warning", say("copy.restarts")));
+    }
+  };
+  const read = async (): Promise<void> => {
+    const a = await s.send("copies.list");
+    if (signal.aborted || (!a.ok && placed !== undefined && Date.parse(placed) > Date.now())) {
+      return; // it is just restarting
+    }
+    placed = undefined;
+    s.show([a], () => {
+      const { items, failed, last_restore: last } = (a.ok ? a.value : undefined) as CopyList;
+      const newest = items[0];
+      s.meta.textContent =
+        newest === undefined
+          ? say("copy.none")
+          : say("copy.newest", { time: at(newest.made, page.lang) });
+      const told: Child[] = [];
+      if (failed != null) {
+        told.push(notice("danger", say("copy.failed", { time: at(failed, page.lang) })));
+      }
+      if (last != null) {
+        const tone =
+          last.state === "done" ? "success" : last.state === "waiting" ? "neutral" : "danger";
+        const time = at(last.ended ?? last.placed, page.lang);
+        const words = `${said.word("copy.state", last.state)} ${time}`;
+        const back = s.press(say("copy.take_back"), { small: true }, () =>
+          s.change("copies.take_back", {}, say("copy.taken_back")),
+        );
+        told.push(
+          notice(
+            tone,
+            words,
+            last.state === "waiting" && page.may("copies.take_back") ? { action: back } : {},
+          ),
+        );
+      }
+      return [
+        told.length > 0 && h("div", { class: "cp-stack", "data-gap": "tight" }, ...told),
+        items.length > 0 &&
+          rows(items, (c) => {
+            const time = at(c.made, page.lang);
+            return {
+              title: time,
+              facts: [
+                say("page.version", { version: foreign(c.version) }),
+                size(c.files.reduce((n, f) => n + f.size, 0)),
+              ].join(" · "),
+              act: h(
+                "div",
+                { class: "cp-toolbar" },
+                page.may("copies.check") &&
+                  s.press(say("copy.check"), small(time, say("copy.check")), () =>
+                    s.change("copies.check", { name: c.name }, say("copy.good")),
+                  ),
+                page.may("copies.restore") &&
+                  s.press(say("copy.restore"), small(time, say("copy.restore")), () => restore(c)),
+              ),
+            };
+          }),
+      ];
+    });
+  };
+  const s = sheet(page, say("copy.title"), read);
+  if (page.may("copy.start")) {
+    s.tools.append(
+      s.press(say("copy.make"), { icon: "save" }, () =>
+        s.change("copy.start", {}, say("copy.making")),
+      ),
+    );
+  }
+  page.hear("copies.list", () => void read(), signal);
+  // A copy is made by a job: when one ends there may be a new one.
+  page.hear("jobs.list", () => void read(), signal);
+  void read();
+  return { root: s.root, title: say("copy.title") };
+}

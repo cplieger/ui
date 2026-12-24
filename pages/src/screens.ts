@@ -24,6 +24,8 @@ export interface CallFacts {
   path: string;
   needs: string;
   query?: readonly string[];
+  /** The call takes a body. */
+  body?: 1;
   /** The kinds of change after which the call's answer is old. */
   shows?: readonly string[];
   out?: Shape;
@@ -176,9 +178,9 @@ export type Screen =
   | ({ readonly view: "form" } & FormOf<never, never, never, never> & Loose);
 type Loose = object;
 
-/** The words of the change stream and of the sign-in are never shown. */
+/** The words of the change stream, of the sign-in and of jobs are the library's own. */
 type ValueWords<K> = {
-  [T in Str<K>]: T extends "ChangeWord" | "SignInNeed"
+  [T in Str<K>]: T extends "ChangeWord" | "SignInNeed" | "JobState" | "HowStarted"
     ? never
     : K[T] extends readonly (infer V extends string)[]
       ? `${T}.${V}`

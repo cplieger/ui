@@ -6,11 +6,13 @@
  */
 
 import { accountEnglish } from "./words.account.en.js";
+import { settingsEnglish } from "./words.settings.en.js";
 import { signInEnglish } from "./words.sign-in.en.js";
 
 export const english = {
   ...signInEnglish,
   ...accountEnglish,
+  ...settingsEnglish,
   "page.skip": "Skip to content",
   "page.main": "Main",
   "page.dark": "Dark theme",
@@ -116,6 +118,9 @@ export const english = {
   "code.not_found": "This is no longer there.",
   "code.non_canonical_path": "The app does not accept this address.",
   "code.permission_needed": "You may not do this. It needs the permission “{permission}”.",
+  "code.repeat_differs": "The page repeated something in another form. Reload it and try again.",
+  "code.too_many_repeatable": "Too much was sent at once. Try again in a few minutes.",
+  "code.upgrade_needed": "This address takes another kind of connection.",
   "code.sign_in_needed": "You are signed out.",
   "code.key_in_clear": "This key must not be sent without encryption.",
   "code.tag_needed": "Read this again before you save it.",
