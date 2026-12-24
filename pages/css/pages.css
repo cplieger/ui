@@ -1,19 +1,6 @@
 /* The pages' own arrangement of the library's parts. Loaded after the
  * system stylesheet. What a single part looks like stays with that part. */
 
-/* Drawings the system stylesheet does not draw by itself (src/icons.ts). */
-:where(.cp) .cp-icon:where([data-cp-icon="arrow-left"]) {
-  --cp-icon-image: url("../icons/svg/arrow-left.svg");
-}
-
-:where(.cp) .cp-icon:where([data-cp-icon="circle-minus"]) {
-  --cp-icon-image: url("../icons/svg/circle-minus.svg");
-}
-
-:where(.cp) .cp-icon:where([data-cp-icon="inbox"]) {
-  --cp-icon-image: url("../icons/svg/inbox.svg");
-}
-
 /* One thing and its fields: a label never stands a whole window away from
  * its field. */
 .cp-page-form {

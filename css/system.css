@@ -15425,6 +15425,10 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   --cp-icon-image: url("../icons/svg/arrow-down.svg");
 }
 
+:where(.cp) .cp-icon:where([data-cp-icon="arrow-left"]) {
+  --cp-icon-image: url("../icons/svg/arrow-left.svg");
+}
+
 :where(.cp) .cp-icon:where([data-cp-icon="arrow-right"]) {
   --cp-icon-image: url("../icons/svg/arrow-right.svg");
 }
@@ -15483,6 +15487,10 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 
 :where(.cp) .cp-icon:where([data-cp-icon="circle-dashed"]) {
   --cp-icon-image: url("../icons/svg/circle-dashed.svg");
+}
+
+:where(.cp) .cp-icon:where([data-cp-icon="circle-minus"]) {
+  --cp-icon-image: url("../icons/svg/circle-minus.svg");
 }
 
 :where(.cp) .cp-icon:where([data-cp-icon="circle-x"]) {
@@ -15547,6 +15555,10 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 
 :where(.cp) .cp-icon:where([data-cp-icon="history"]) {
   --cp-icon-image: url("../icons/svg/history.svg");
+}
+
+:where(.cp) .cp-icon:where([data-cp-icon="inbox"]) {
+  --cp-icon-image: url("../icons/svg/inbox.svg");
 }
 
 :where(.cp) .cp-icon:where([data-cp-icon="info"]) {
