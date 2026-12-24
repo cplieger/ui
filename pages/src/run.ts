@@ -17,8 +17,6 @@ import { place, type Place } from "./address.js";
 import type { Drawn } from "./icons.js";
 import { button, glyph, h, iconButton, link, wholePage, type Child } from "./draw.js";
 import { at } from "./entry.js";
-import { formView } from "./form.js";
-import { listView } from "./list.js";
 import type { Answer, Api, Change, Screen, Shape } from "./screens.js";
 import { markProblems } from "./problems.js";
 import { letGo } from "./secrets.js";
@@ -36,6 +34,9 @@ export interface App {
   readonly words: Readonly<Record<string, string>>;
   /** The screens by name, the first one at the start. */
   readonly screens: Readonly<Record<string, Screen>>;
+  /** For an app that draws its own pages: the ready pages alone, all under
+   *  this address, such as `/account`. Every other address is the app's. */
+  readonly beside?: string;
   /** Asked every minute: whether somebody is there although they press
    *  nothing, as while a film plays. */
   readonly alive?: () => boolean;
@@ -80,6 +81,8 @@ export interface Page {
   admin(): boolean;
   /** Goes to a place of the app. */
   go(to: string): void;
+  /** Where the ready pages stand. */
+  readonly settings: string;
   /** The person signed out: the page begins again, here and in every tab. */
   left(): void;
   /** Fills in an entry's number: `/titles/:id`. */
@@ -104,9 +107,6 @@ export type Draw<S> = (
   kept: unknown,
 ) => View;
 
-/** The address of the page of one's own account, in every app. */
-const ACCOUNT = "/account";
-
 /** What no page can do without. Asked for by what a browser can, not by its
  *  name: an older one that has it all is not turned away. */
 const works = (): boolean =>
@@ -118,7 +118,11 @@ export function start(app: App): void {
   if (!works()) {
     return; // the words in the html file stay, and say what is needed
   }
-  const { api } = app;
+  const { api, beside } = app;
+  /** The addresses of the ready pages, the same in every app. */
+  const mineAt = beside ?? "/account";
+  const settingsAt = `${beside ?? ""}/settings`;
+  const inside = (path: string, at: string): boolean => path === at || path.startsWith(`${at}/`);
   const lang = langOf();
   const html = document.documentElement;
   html.lang = lang;
@@ -222,6 +226,7 @@ export function start(app: App): void {
         ? undefined
         : place(path.replace(":id", part));
     },
+    settings: settingsAt,
     admin: () => someone?.admin === true,
     go: (to) => {
       navigation.navigate(place(to) ?? "/");
@@ -285,9 +290,11 @@ export function start(app: App): void {
   const urgent = h("div", { class: "cp-stack", "data-gap": "tight", hidden: "" });
   const main = h("main", { class: "cp-main", id: "main", tabindex: "-1" });
   const person = h("span", { class: "cp-avatar", "data-size": "sm", "aria-hidden": "true" });
-  const mine = place(ACCOUNT);
+  const mine = place(mineAt);
   const account =
-    mine !== undefined && link(mine, { class: "cp-button", "data-variant": "quiet" }, person);
+    beside === undefined &&
+    mine !== undefined &&
+    link(mine, { class: "cp-button", "data-variant": "quiet" }, person);
   const home = place(Object.values(app.screens)[0]?.path ?? "/") ?? place("/");
   /** The sign that something is wrong in the app. */
   const wrong = h("div", { hidden: "" });
@@ -648,13 +655,17 @@ export function start(app: App): void {
         );
       }
     };
+    if (beside !== undefined) {
+      way("/", "arrow-left", app.name);
+      way(mineAt, "user", words("own.title"));
+    }
     for (const { screen } of routes) {
       if (screen.view === "list" && page.may(screen.call)) {
         way(screen.path, screen.icon, say(screen.heading));
       }
     }
     if (partsOf(page).length > 0) {
-      way("/settings", "settings", words("settings.title"));
+      way(settingsAt, "settings", words("settings.title"));
     }
     const several = ways.length > 1;
     nav.replaceChildren(...(several ? (ways as Node[]) : []));
@@ -672,9 +683,7 @@ export function start(app: App): void {
   const markNav = (url: URL): void => {
     for (const a of header.querySelectorAll<HTMLAnchorElement>("a:not(.cp-wordmark)")) {
       const here =
-        a.pathname === "/settings"
-          ? url.pathname.startsWith("/settings")
-          : a.pathname === url.pathname;
+        a.pathname === settingsAt ? inside(url.pathname, settingsAt) : a.pathname === url.pathname;
       if (here) {
         a.setAttribute("aria-current", "page");
       } else {
@@ -715,9 +724,9 @@ export function start(app: App): void {
     ending = new AbortController();
     markNav(url);
     const ready =
-      url.pathname === ACCOUNT
+      url.pathname === mineAt
         ? accountView(page, ending.signal)
-        : /^\/settings(\/|$)/.test(url.pathname) && partsOf(page).length > 0
+        : inside(url.pathname, settingsAt) && partsOf(page).length > 0
           ? settingsView(page, url, ending.signal)
           : undefined;
     if (ready !== undefined) {
@@ -741,8 +750,7 @@ export function start(app: App): void {
       return;
     }
     const id = idOf(found.hit?.pathname.groups["id"]);
-    const draw = found.screen.view === "list" ? listView : formView;
-    show(draw(page, found.screen, url, id, ending.signal, before));
+    show(found.screen.draw(page, found.screen, url, id, ending.signal, before));
     arrive(before, first);
   };
   navigation.addEventListener("navigate", (e) => {
@@ -753,7 +761,8 @@ export function start(app: App): void {
       !e.canIntercept ||
       e.hashChange ||
       e.downloadRequest !== null ||
-      to.pathname.startsWith("/api/")
+      to.pathname.startsWith("/api/") ||
+      (beside !== undefined && !inside(to.pathname, beside)) // the app's own page: loaded, not drawn
     ) {
       return;
     }

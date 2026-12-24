@@ -25,7 +25,6 @@ interface Problems {
     readonly where?: string;
   }[];
 }
-const PROBLEMS = "/settings/problems";
 
 /** The page on which a call or a section of the settings is found. */
 function repairAt(page: Page, where: string | undefined): string | undefined {
@@ -33,7 +32,7 @@ function repairAt(page: Page, where: string | undefined): string | undefined {
     return undefined;
   }
   if (page.may(`settings.get_${where}`)) {
-    return `/settings/app/${where}`;
+    return `${page.settings}/app/${where}`;
   }
   const kin: Readonly<Record<string, string>> = {
     people: "people",
@@ -44,7 +43,7 @@ function repairAt(page: Page, where: string | undefined): string | undefined {
     sign_in_settings: "sign-in",
   };
   const to = page.may(where) ? kin[where.replace(/\..*$/, "")] : undefined;
-  return to === undefined ? undefined : `/settings/${to}`;
+  return to === undefined ? undefined : `${page.settings}/${to}`;
 }
 
 export function problemsView(page: Page, signal: AbortSignal): View {
@@ -95,7 +94,7 @@ export function problemsView(page: Page, signal: AbortSignal): View {
 /** Keeps the sign in the app's bar: there while something is wrong, for
  *  whoever may see it. */
 export async function markProblems(page: Page, room: HTMLElement): Promise<void> {
-  const to = place(PROBLEMS);
+  const to = place(`${page.settings}/problems`);
   const a = page.may("problems.list") ? await page.look("problems.list") : undefined;
   if (a?.ok === false) {
     return; // nobody knows whether it is over, so the sign stays

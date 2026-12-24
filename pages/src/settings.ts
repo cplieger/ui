@@ -66,7 +66,7 @@ export function partsOf(page: Page): readonly Way[] {
 export function settingsView(page: Page, url: URL, signal: AbortSignal): View {
   const { say } = page.said;
   const parts = partsOf(page);
-  const asked = url.pathname.replace(/^\/settings\/?/, "").replace(/\/$/, "");
+  const asked = url.pathname.slice(page.settings.length + 1).replace(/\/$/, "");
   const part =
     asked === "" ? parts[0] : parts.find((p) => asked === p.path || asked.startsWith(`${p.path}/`));
   const [id, ...more] = asked.slice((part?.path.length ?? 0) + 1).split("/");
@@ -75,7 +75,7 @@ export function settingsView(page: Page, url: URL, signal: AbortSignal): View {
   }
   const view = part.draw(page, signal, id === "" ? undefined : id);
   const items: Child[] = parts.map((p) => {
-    const to = place(`/settings/${p.path}`);
+    const to = place(`${page.settings}/${p.path}`);
     return (
       to !== undefined &&
       h(

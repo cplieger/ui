@@ -5,7 +5,10 @@
  * @module
  */
 
+import { formView } from "./form.js";
 import type { Drawn } from "./icons.js";
+import { listView } from "./list.js";
+import type { Draw } from "./run.js";
 import type { LibraryWords } from "./words.en.js";
 import type { FilledBy, Holes, Sentences } from "./words.js";
 
@@ -204,7 +207,10 @@ export interface FormOf<
 export type Screen =
   | ({ readonly view: "list" } & ListOf<never, never, never, never> & Loose)
   | ({ readonly view: "form" } & FormOf<never, never, never, never> & Loose);
-type Loose = object;
+interface Loose {
+  /** Draws it: a page carries only the kinds of screens it has. */
+  readonly draw: Draw<Screen>;
+}
 
 /** The words of the change stream, of the sign-in and of jobs are the library's own. */
 type ValueWords<K> = {
@@ -270,8 +276,8 @@ export function screensFor<C extends Record<Str<C>, AnyCall>, K, W extends Sente
   ) => Screen;
 } {
   return {
-    list: (s) => ({ view: "list", ...s }) as unknown as Screen,
-    form: (s) => ({ view: "form", ...s }) as unknown as Screen,
+    list: (s) => ({ view: "list", draw: listView, ...s }) as unknown as Screen,
+    form: (s) => ({ view: "form", draw: formView, ...s }) as unknown as Screen,
   };
 }
 export type { Holes };

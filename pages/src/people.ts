@@ -43,7 +43,7 @@ interface CodeMade {
   readonly code: string;
   readonly ends: string;
 }
-const HERE = "/settings/people";
+const listAt = (page: Page): string => `${page.settings}/people`;
 
 /** Whether somebody gets in, and why not. */
 function stateOf(page: Page, p: Person): Child {
@@ -108,7 +108,7 @@ export function peopleView(page: Page, signal: AbortSignal): View {
             ),
           ),
         rows(people, (p) => {
-          const to = place(`${HERE}/${String(p.id)}`);
+          const to = place(`${listAt(page)}/${String(p.id)}`);
           const name = h("bdi", {}, foreign(p.shown));
           const may = p.admin
             ? say("people.is_admin")
@@ -353,7 +353,7 @@ export function personView(page: Page, id: string, signal: AbortSignal): View {
             if (gone) {
               edit.drop();
               announce(say("people.removed"));
-              page.go(HERE);
+              page.go(listAt(page));
             }
           }),
         ),
@@ -398,7 +398,7 @@ export function personView(page: Page, id: string, signal: AbortSignal): View {
       await giveCode(page, s.once, name, made);
     }
   };
-  const s = sheet(page, say("list.loading"), () => edit.draw(), HERE);
+  const s = sheet(page, say("list.loading"), () => edit.draw(), listAt(page));
   const edit = editor(page, { s, signal, save: "people.save", input: { id }, read });
   page.hear(
     "people.get",

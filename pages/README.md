@@ -56,6 +56,16 @@ await signInPage({ name: "Library", letter: "L", api });
 
 The page is loaded anew once somebody is in. It needs `system.css` and `pages.css`.
 
+What such an app must still let people do, it does not build either: one's own account, people, keys, and the settings of the sign-in stand under one address of it.
+
+```ts
+import { accountPages } from "@cplieger/pages/account";
+
+accountPages({ name: "Terminal", letter: "T", api, at: "/account" });
+```
+
+The app serves `index.html` with this script at `/account` and everything under it, and puts a link there. The pages lead back to `/`, and look like the other apps' pages, not like this one.
+
 `?lang=en-XA` shows the page in an artificial language with longer words, `?lang=ar-XB` from right to left, `?lang=en` in English again.
 
 The page needs these rules from the server: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. It loads `system.css` of `@cplieger/ui`, then `pages.css`.
