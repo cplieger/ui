@@ -896,6 +896,94 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     ok((await p.getByLabel("Folder").inputValue()) === "/media", "the folder is back");
     return p;
   },
+  /** The settings alone are refused, then everything is taken: said as what it is. */
+  async restoreAfterRefusal(): Promise<Person> {
+    const a = await app("first");
+    const p = await open(a);
+    const s = await first(p, a, { list: "Shelf" });
+    await p.getByRole("button", { name: "Save and go on" }).click();
+    await h1(p, "Searching");
+    await p.goto("/settings/copies");
+    await p
+      .getByRole("button", { name: /^Restore/ })
+      .first()
+      .waitFor();
+    await p.waitForTimeout(1100); // the names of copies are of whole seconds
+    await p.getByRole("button", { name: "Make a copy now" }).click();
+    const again = p.locator("dialog[aria-labelledby=sign-again]");
+    const asked = await again.waitFor({ timeout: 2500 }).then(
+      () => true,
+      () => false,
+    );
+    if (asked) {
+      await sure(p, s);
+    }
+    await p
+      .getByRole("button", { name: /^Restore/ })
+      .nth(1)
+      .waitFor();
+    await p.route("**/api/settings/from-copy/**", (r) =>
+      r.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: '{"code":"changed","message":"x","request_id":"r"}',
+      }),
+    );
+    await p
+      .getByRole("button", { name: /^Restore/ })
+      .first()
+      .click();
+    const d = p.getByRole("dialog");
+    await d.getByRole("radio", { name: /^The settings alone/ }).waitFor();
+    await d.getByRole("button", { name: "Restore" }).click();
+    await d.locator(".cp-notice[data-tone=danger]").waitFor();
+    await d.getByRole("radio", { name: /^Everything/ }).check();
+    await d.getByRole("button", { name: "Restore" }).click();
+    await until("the page says what happens", async () => {
+      const text = await p.locator("main").innerText();
+      ok(!text.includes("The settings were like that already"), "it does not say nothing changed");
+      return /The app restarts with the copy|The data was brought back from a copy/.test(text);
+    });
+    await until("the app restarts", () => a.life.ended === 1, 20_000);
+    return p;
+  },
+  /** A step is left out while it is being saved: what became of it decides. */
+  async skipWhileSaving(): Promise<Person> {
+    const a = await app("first");
+    const p = await open(a);
+    await first(p, a, { list: "Shelf" });
+    let answer: (well: boolean) => void = () => undefined;
+    await p.route("**/api/settings/shelf", async (r) => {
+      if (r.request().method() !== "PUT") {
+        await r.continue();
+        return;
+      }
+      const well = await new Promise<boolean>((done) => {
+        answer = done;
+      });
+      await (well ? r.continue() : r.abort());
+    });
+    const save = p.getByRole("button", { name: "Save and go on" });
+    const skip = p.getByRole("link", { name: "Leave it out for now" });
+    const leaveWhile = async (well: boolean): Promise<void> => {
+      const sent = p.waitForRequest((r) => r.method() === "PUT");
+      await save.click();
+      await sent;
+      await skip.evaluate((x: HTMLElement) => {
+        x.click();
+      });
+      await p.waitForTimeout(400);
+      ok(new URL(p.url()).pathname === "/settings/start", "it waits for the answer");
+      answer(well);
+    };
+    await leaveWhile(false);
+    await p.locator("main").getByText("The app did not answer.").first().waitFor();
+    ok(new URL(p.url()).pathname === "/settings/start", "what went wrong is said where it was");
+    await leaveWhile(true);
+    await h1(p, "Searching");
+    ok(new URL(p.url()).pathname === "/settings/start/search", "one step on, not two");
+    return p;
+  },
   async problems(): Promise<Person> {
     const a = await app();
     const p = await open(a);
