@@ -4,7 +4,7 @@
 
 A batched action: work on more items than one press should send, such as indexing 248 documents. Each press sends the next batch, and the button names what its next press does, such as "Start the next 100" or "Start the remaining 48". The `.cp-batch-report` under it sums up the presses and lists each item that did not go, with its reason. After the last batch the button is disabled and says what started, and focus moves from it to the report. The [status guide](../guide/status.md) says when to use it.
 
-The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
+The subpath imports `@cplieger/reactive/dom`, which npm installs with ui.
 
 ```html
 <button class="cp-button" data-variant="primary" type="button" id="index-documents">

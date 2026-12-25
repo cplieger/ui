@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "type": "module",
   "sideEffects": [
-    "**/*.css"
+    "**/*.css",
+    "./pages/src/worker.ts"
   ],
   "imports": {
     "#active-filters": "./src/data/active-filters/active-filters.ts",
@@ -78,19 +79,27 @@
   "exports": {
     "./announce": "./src/feedback/announce/announce.ts",
     "./checkbox": "./src/forms/checkbox/checkbox.ts",
+    "./css/system": "./css/system.css",
     "./eslint": "./src/eslint/eslint.js",
     "./highlight": "./src/content/highlight/highlight.ts",
     "./icons": "./src/foundations/icons/icons.ts",
     "./link": "./src/content/link/link.ts",
     "./markdown": "./src/content/markdown/markdown.ts",
+    "./pages": "./pages/src/run.ts",
+    "./pages/account": "./pages/src/beside.ts",
+    "./pages/css": "./pages/css/pages.css",
+    "./pages/index.html": "./pages/index.html",
+    "./pages/overview": "./pages/src/overview.ts",
+    "./pages/screens": "./pages/src/screens.ts",
+    "./pages/sign-in": "./pages/src/sign-in.ts",
+    "./pages/worker": "./pages/src/worker.ts",
     "./skeleton": "./src/feedback/skeleton/skeleton.ts",
     "./splitter": "./src/layout/splitter/splitter.ts",
     "./testing": "./src/testing/testing.ts",
     "./toast": "./src/feedback/toast/toast.ts",
     "./icons/svg/*": "./icons/svg/*",
     "./icons/marks/*": "./icons/marks/*",
-    "./fonts/*": "./fonts/*",
-    "./css/system": "./css/system.css"
+    "./fonts/*": "./fonts/*"
   },
   "bin": {
     "cp-shell-colours": "./bin/cp-shell-colours.js"
@@ -151,12 +160,6 @@
     "eslint": ">=9"
   },
   "peerDependenciesMeta": {
-    "@cplieger/httpwire": {
-      "optional": true
-    },
-    "@cplieger/reactive": {
-      "optional": true
-    },
     "eslint": {
       "optional": true
     }
@@ -171,6 +174,10 @@
     "css/",
     "icons/",
     "fonts/",
+    "pages/src/",
+    "pages/css/",
+    "pages/index.html",
+    "pages/README.md",
     "docs/**/*.md",
     "jsr.json",
     "LICENSE",
@@ -183,7 +190,10 @@
     "!src/**/test-helpers/**",
     "!src/**/testdata/**",
     "!src/data/frame/contract/**/*.json",
-    "!src/foundations/colour/shell-colours*.ts"
+    "!src/foundations/colour/shell-colours*.ts",
+    "!pages/src/**/*.test.ts",
+    "!pages/src/testdata/**",
+    "!pages/src/**/*.types.ts"
   ],
   "description": "The pages of small self-hosted apps, and the design language and parts they are drawn with",
   "license": "Apache-2.0",

@@ -4,7 +4,7 @@
 
 A button that confirms its own action in place. While the work runs it turns busy, with the spinner and its busy words. Then it turns green, a check draws and its words roll to the done words. After a moment it returns to rest by itself. Save, Grab and a confirmed Delete all use this cycle, and a danger button stays red as it confirms. The [buttons guide](../guide/buttons.md) says when to use it.
 
-The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
+The subpath imports `@cplieger/reactive/dom`, which npm installs with ui.
 
 ## Markup
 

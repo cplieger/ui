@@ -4,7 +4,7 @@
 
 The next page of a list, one press at a time. A button in the list's foot, such as "Show older", adds the page after the last row. A page only ever goes in at the list's end: a newest-first list, such as a conversation's messages, takes its older ones at its foot like every other list. A press turns the button busy, puts the page in, moves focus to the first item it added and says how many came. The button then takes the page's words, or goes with its part once no page is left. A page that fails is said, and the button reads Retry. The app fetches each page and renders its items itself. One module serves jobs, conversations, an activity log and a conversation's older messages. The [lists guide](../guide/lists.md) says when to use it.
 
-The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
+The subpath imports `@cplieger/reactive/dom`, which npm installs with ui.
 
 ```html
 <ul class="cp-list" role="list" aria-label="Conversations">
