@@ -6,7 +6,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { cp, mkdir, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
@@ -18,10 +18,26 @@ const TRIAL = join(ROOT, "pages/trial");
 const WEB = join(TRIAL, "web");
 const OUT = join(ROOT, "node_modules/.cache/scenes");
 
+/** The page's html file with what an app's build writes into it. */
+async function shell(to: string): Promise<void> {
+  const html = await readFile(join(ROOT, "pages/index.html"), "utf8");
+  const size = "width=device-width, initial-scale=1, viewport-fit=cover";
+  await writeFile(
+    to,
+    html.replace("<title>", `<meta name="viewport" content="${size}">\n    <title>`),
+  );
+}
+
 async function page(name: string, entry: string): Promise<void> {
   const to = join(OUT, name);
   await build({
-    entryPoints: [{ in: join(WEB, entry), out: "main" }],
+    entryPoints: [
+      { in: join(WEB, entry), out: "app" },
+      { in: join(WEB, "app.css"), out: "app" },
+    ],
+    loader: { ".svg": "file", ".woff2": "file" },
+    assetNames: "assets/[name]-[hash]",
+    publicPath: "/",
     outdir: to,
     bundle: true,
     splitting: true,
@@ -41,11 +57,7 @@ async function page(name: string, entry: string): Promise<void> {
     logLevel: "warning",
   });
   await Promise.all([
-    cp(join(ROOT, "pages/index.html"), join(to, "index.html")),
-    cp(join(ROOT, "css/system.css"), join(to, "css/system.css")),
-    cp(join(ROOT, "pages/css/pages.css"), join(to, "css/pages.css")),
-    cp(join(ROOT, "fonts"), join(to, "fonts"), { recursive: true }),
-    cp(join(ROOT, "icons"), join(to, "icons"), { recursive: true }),
+    shell(join(to, "index.html")),
     cp(join(ROOT, "gallery/media/sample.webm"), join(to, "media/sample.webm")),
   ]);
 }

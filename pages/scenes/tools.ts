@@ -78,7 +78,9 @@ export async function alone(scene: () => Promise<Seen>): Promise<void> {
     } catch (e) {
       const windows = await Promise.all(opened.windows.map(shows));
       const what = e instanceof Error ? e.message : String(e);
-      throw new Error([what, ...windows].join("\n"), { cause: e });
+      const told = [what, ...windows].join("\n");
+      console.warn(`A scene failed: ${told}`); // also when it is played again and passes
+      throw new Error(told, { cause: e });
     } finally {
       for (const close of opened.close.toReversed()) {
         await Promise.resolve(close()).catch(() => undefined);

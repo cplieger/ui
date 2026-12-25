@@ -1,5 +1,5 @@
 /** The screens of the app itself; the ready ones come by themselves. */
-import { screensFor, type Needed } from "../../../src/screens.js";
+import { screensFor, type Needed } from "@cplieger/ui/pages/screens";
 import type { Calls, CODES, FIELD_CODES, WORDS } from "./api.gen.js";
 import { words } from "./words.js";
 

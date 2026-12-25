@@ -1,7 +1,7 @@
 /** The trial app's screens: what each shows, from which call. Nothing else. */
-import { screensFor, type Needed } from "../../../src/screens.js";
+import { screensFor, type Needed } from "@cplieger/ui/pages/screens";
 import type { Calls, CODES, FIELD_CODES, WORDS } from "./api.gen.js";
-import { pagesFor } from "../../../src/overview.js";
+import { pagesFor } from "@cplieger/ui/pages/overview";
 import { words } from "./words.js";
 
 words satisfies Needed<typeof WORDS, typeof CODES, typeof FIELD_CODES>;
