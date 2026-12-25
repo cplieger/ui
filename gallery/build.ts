@@ -33,13 +33,11 @@ const PAGES: readonly (readonly [
   ["media", "Media", "film", "Media"],
   ["content", "Content", "file-text", "Content"],
   ["layouts", "Layouts", "layout-grid", "Layouts and screens"],
-  ["sign-in", "Sign-in", "log-in", "Screen: sign-in", "layouts"],
   ["setup", "Setup", "list-checks", "Screen: first-run setup", "layouts"],
   ["settings", "Settings", "settings", "Screen: settings", "layouts"],
   ["search", "Search", "search", "Screen: search", "layouts"],
   ["messages", "Messages", "messages-square", "Screen: messages", "layouts"],
   ["not-found", "Not found", "telescope", "Screen: not found", "layouts"],
-  ["account", "Account", "user", "Screens: account", "layouts"],
   ["scope", "Scope", "list-checks", "Scope against other libraries"],
 ];
 

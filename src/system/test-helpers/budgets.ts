@@ -2,9 +2,6 @@
  *  it, when its budget was last set. A change that passes a budget sets its
  *  size to the one the failure prints and says why in its pull request. */
 export const MEASURED = {
-  // Every account screen with the form, dialog, menu, table, tooltip, QR and
-  // relative-time modules it imports.
-  account: 87_506,
   // The chart with its marks, facets, explorer, table view and readout, and
   // the scale, frame and tooltip code it draws through.
   chart: 82_601,

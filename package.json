@@ -6,7 +6,6 @@
     "**/*.css"
   ],
   "exports": {
-    "./account": "./src/screens/account/account.ts",
     "./active-filters": "./src/data/active-filters/active-filters.ts",
     "./anchor": "./src/overlays/anchor/anchor.ts",
     "./announce": "./src/feedback/announce/announce.ts",
@@ -117,7 +116,6 @@
     "lint:fix": "eslint . --fix && prettier --write ."
   },
   "devDependencies": {
-    "@cplieger/access": "1.0.0-dev.31",
     "@cplieger/httpwire": "1.0.0-dev.77",
     "@cplieger/reactive": "3.0.0-dev.17",
     "@cplieger/sse": "3.0.0-dev.38",

@@ -441,7 +441,7 @@ describe("the page templates", () => {
     expect(doc.querySelectorAll('[data-variant="primary"]').length).toBeLessThanOrEqual(1);
   });
 
-  it("gate.html leaves its panel to the account screen", async () => {
+  it("gate.html leaves its panel to the sign-in page", async () => {
     const doc = await parse("gate.html");
     const panel = region(doc, "panel");
     expect(panel?.id).toBe("gate-panel");

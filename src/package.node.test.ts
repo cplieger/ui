@@ -17,12 +17,11 @@ const TSC = join(ROOT, "node_modules", ".bin", "tsc");
 const run = promisify(execFile);
 
 // Modules a /menu import must never pull in: each is a screen's worth of code.
-const HEAVY = ["@cplieger/ui/src/data/chart/", "@cplieger/ui/src/screens/account/"];
+const HEAVY = ["@cplieger/ui/src/data/chart/"];
 
 // The subpaths that reach @cplieger/reactive, an optional peer an app installs
 // only for these, as the README and each one's doc say.
 const REACTIVE_SUBPATHS = [
-  "@cplieger/ui/account",
   "@cplieger/ui/batch-report",
   "@cplieger/ui/confirm",
   "@cplieger/ui/copy",
@@ -332,7 +331,7 @@ describe("the published package", () => {
   );
 
   it(
-    "bundles a live menu that reaches neither chart nor account, within its budget",
+    "bundles a live menu that does not reach chart, within its budget",
     async () => {
       const out = await bundle("live-menu.ts", LIVE_MENU, true);
       const entry = Object.keys(out.metafile.inputs).find((p) => p.endsWith("live-menu.ts")) ?? "";
@@ -361,7 +360,7 @@ describe("the published package", () => {
       const reach = modules.filter((_, i) =>
         Object.keys(outs[i]?.metafile.inputs ?? {}).some((p) => p.includes("@cplieger/httpwire")),
       );
-      expect(reach.sort()).toEqual(["account", "chart", "frame", "outcome"]);
+      expect(reach.sort()).toEqual(["chart", "frame", "outcome"]);
     },
     CHECK_MS,
   );

@@ -2016,7 +2016,6 @@ The flows below depend on what is spoken, so only the owner can check them, by e
 | The drag alternative | VoiceOver with Safari on macOS, NVDA with Firefox | `gallery/pages/data.html` | The list as a list of 3. After Move down, "Japanese, position 2 of 3" once, focus staying on the button. The first item's Move up as dimmed or unavailable. |
 | A disclosure | VoiceOver with Safari on macOS. WebKit on Linux gives a `summary` the role unknown. | `gallery/pages/navigation.html` | The summary's words with collapsed or expanded, and the change when pressed. |
 | An error summary | NVDA with Firefox, VoiceOver with Safari on macOS, TalkBack with Chrome | `gallery/pages/settings.html` | On a refused save, the summary's heading with its count, then its list of fields. After a link, the field with its error as its description. |
-| Sign-in | NVDA with Firefox, VoiceOver with Safari on macOS and iOS | `gallery/pages/sign-in.html` | After a wrong password, "The username or password is wrong." once, then the password field holding focus. The countdown said at its start and its end only. |
 
 ### axe rules
 

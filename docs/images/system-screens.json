@@ -1,5 +1,5 @@
 {
-  "sources": "bb3058299345cda5242626c0723e7d2cc3bc61c0a48b790c3bd20faef60fcacd",
+  "sources": "536080aa7a3fe4cef273eb23858adb15e2e51f1b1abb3a61c7261523a0eb688c",
   "images": {
     "system-library-dark": {
       "page": "library",
@@ -46,35 +46,12 @@
       "size": [820, 1180],
       "sha256": "1e2002fd7f5bb1448a5a2157f11fca27bfd50a2f8ff1e18067e5f3f02c63f74d"
     },
-    "system-sign-in-light": {
-      "page": "sign-in",
-      "theme": "light",
-      "pointer": "fine",
-      "size": [1280, 800],
-      "sha256": "90b43dcb11b6257773fb6157bc8161b87e8f4f88322e94ab48fc1feafe800922"
-    },
-    "system-sign-in-phone": {
-      "page": "sign-in",
-      "theme": "dark",
-      "pointer": "coarse",
-      "size": [390, 844],
-      "scale": 2,
-      "sha256": "b9a601073afc13ae01907f6a6e393b776f47f19e361c23d568545401232f4a2a"
-    },
     "system-settings-light": {
       "page": "settings",
       "theme": "light",
       "pointer": "fine",
       "size": [1440, 900],
       "sha256": "f17c07fe93f3bac989588c1925d6d4e077bc48ed8c2ddf95e68ff1d9971e21ae"
-    },
-    "system-security-dark": {
-      "page": "security",
-      "theme": "dark",
-      "pointer": "fine",
-      "size": [1440, 900],
-      "full": true,
-      "sha256": "f26f854fd1470483891bd2aa439881a6495db8350861fc98ffd57938d818ce4f"
     }
   }
 }

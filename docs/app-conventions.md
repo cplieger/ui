@@ -1,6 +1,6 @@
 # App conventions
 
-This page names the conventions every app built on `@cplieger/ui` shares, so a person finds the same screen at the same address in each app. The [layouts guide](guide/layouts.md#settings) and the [screens guide](guide/screens.md) cover how those screens look and behave.
+This page names the conventions every app built on `@cplieger/ui` shares, so a person finds the same screen at the same address in each app. The [layouts guide](guide/layouts.md#settings) covers how those screens look and behave.
 
 An app whose paths or category ids differ from this page moves to them at its own next breaking release.
 
@@ -62,7 +62,6 @@ An app changes the words of ui's controls only through the inputs ui documents f
 | Words | Where an app sets them |
 | --- | --- |
 | Most elements' words | Their `words` option, the element's word table, such as [jobs](feedback/jobs.md#api), [load-more](data/load-more.md), [settings](layout/settings.md) and [secret](forms/secret.md) |
-| The account screens' words | `words`, merged with ui's through `wordsOf`, as [account](screens/account.md#words) describes |
 | The buttons of [ask](overlays/ask.md) | `confirmLabel` and `cancelLabel` |
 | The busy and done words of [confirm](buttons/confirm.md) | `busy` and `done` |
 | The busy words of [connection-test](forms/connection-test.md) | `busyMessage` |

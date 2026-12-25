@@ -1200,74 +1200,6 @@ export function galleryTests(name: string): void {
       expect(misnamed).toEqual(["Account / CP", "CP, account / "]);
     }, 60_000);
 
-    it("fills the sign-in page's gate panel with the account screen, refusing a wrong password in its words", async () => {
-      const tab = await (browser as Browser).newPage();
-      await tab.goto(`${origin}/sign-in.html`);
-      const panel = tab.locator("main.cp-gate > .cp-panel");
-      // The screen draws its form once the demo's state read answers.
-      await panel.locator("form").first().waitFor({ state: "attached" });
-      expect(await tab.locator("h1").allInnerTexts()).toEqual(["Sign in"]);
-      expect(await tab.locator("main [class*='g-']").count()).toBe(0);
-      await panel.getByLabel("Username").fill("mika");
-      await panel.getByLabel("Password", { exact: true }).fill("wrong");
-      await panel.locator("button[type='submit']").first().click();
-      await expect
-        .poll(() => panel.locator(".cp-notice[data-tone='danger']:not([hidden])").innerText(), {
-          timeout: 10_000,
-        })
-        .toContain("username or password");
-      await tab.close();
-    }, 60_000);
-
-    // WCAG 3.2.1 On Focus and 2.4.3 Focus Order: a demo that fills and sends a
-    // card's form moves focus, so it waits for that card's Run.
-    it("moves focus on the account page only by Tab, and a card's Run runs its demo with focus in the card", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/account.html`);
-      const card = (title: string) =>
-        tab
-          .locator(".card")
-          .filter({ has: tab.locator("h2", { hasText: new RegExp(`^${title}$`) }) });
-      const wrong = card("A wrong password");
-      const refused = wrong.locator(".cp-notice[data-tone='danger']:not([hidden])");
-      await expect
-        .poll(() => wrong.locator("form").count(), { timeout: 10_000 })
-        .toBeGreaterThan(0);
-      await tab.evaluate(() => {
-        const log = { strays: [] as string[], tabbed: false };
-        (globalThis as { focusLog?: typeof log }).focusLog = log;
-        addEventListener("keydown", (e) => (log.tabbed ||= e.key === "Tab"), true);
-        addEventListener(
-          "focusin",
-          (e) => {
-            if (!log.tabbed) {
-              log.strays.push((e.target as Element).outerHTML.slice(0, 80));
-            }
-            log.tabbed = false;
-          },
-          true,
-        );
-      });
-      const past = card("Too many attempts");
-      let presses = 0;
-      while (presses < 300 && !(await past.evaluate((c) => c.contains(document.activeElement)))) {
-        await tab.keyboard.press("Tab");
-        presses += 1;
-      }
-      // The page's fake server takes 900ms at most to answer a sent form.
-      await tab.waitForTimeout(1_500);
-      const walk = await tab.evaluate(
-        () => (globalThis as { focusLog?: { strays: string[] } }).focusLog?.strays,
-      );
-      expect([presses < 300, walk, await refused.count()]).toEqual([true, [], 0]);
-
-      await wrong.getByRole("button", { name: "Run, A wrong password" }).focus();
-      await tab.keyboard.press("Enter");
-      await expect.poll(() => refused.count(), { timeout: 10_000 }).toBe(1);
-      expect(await wrong.evaluate((c) => c.contains(document.activeElement))).toBe(true);
-      await tab.close();
-    }, 120_000);
-
     // WCAG 2.4.6: a value that resets on a press says so in its description.
     it("describes the buttons page's zoom value as resetting to 100%, by keyboard and by pointer", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
@@ -1586,151 +1518,6 @@ export function galleryTests(name: string): void {
         links: 0,
         live: 0,
       });
-    }, 60_000);
-
-    // WCAG 2.4.6 Headings and Labels: each card mounts its own copy of a
-    // screen, so a 320px window gives many cards an "API keys, table" region.
-    it("gives every region on the account page its own name in a 320px window", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 320, height: 800 } });
-      await tab.goto(`${origin}/account.html`);
-      const tables = tab.locator(".card .cp-panel[role='region']");
-      await expect.poll(() => tables.count(), { timeout: 10_000 }).toBeGreaterThan(1);
-      const names = await tab.evaluate(() =>
-        [...document.querySelectorAll("[role='region']")].map((r) => {
-          const by = r.getAttribute("aria-labelledby");
-          return by === null
-            ? (r.getAttribute("aria-label") ?? "")
-            : by
-                .split(" ")
-                .map((id) => document.getElementById(id)?.textContent ?? "")
-                .join(" ");
-        }),
-      );
-      await tab.close();
-      expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
-    }, 60_000);
-
-    // The demo server maps a name as access does: a lone U+FEFF is refused, never
-    // trimmed to empty.
-    it("keeps the stored display name when the account page's demo server refuses a lone U+FEFF", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/account.html`);
-      const card = (title: string) =>
-        tab
-          .locator(".card")
-          .filter({ has: tab.locator("h2", { hasText: new RegExp(`^${title}$`) }) });
-      const whole = card("The whole screen");
-      const name = whole.getByLabel("Display name");
-      await expect.poll(() => name.inputValue(), { timeout: 10_000 }).toBe("Mika Laine");
-      await name.fill("\uFEFF");
-      await whole.getByRole("button", { name: "Save profile" }).click();
-      await expect
-        .poll(() => whole.getByText("Some characters cannot be used in a name").count(), {
-          timeout: 10_000,
-        })
-        .toBe(1);
-      // Read again draws the server's stored name as the field's default and
-      // keeps what was typed; the session line is redrawn by the same read.
-      await whole
-        .locator("[data-part='session'] p")
-        .first()
-        .evaluate((p) => {
-          p.setAttribute("data-read", "before");
-        });
-      await whole.getByRole("button", { name: "Read again" }).click();
-      await expect
-        .poll(() => whole.locator("[data-part='session'] p[data-read]").count(), {
-          timeout: 10_000,
-        })
-        .toBe(0);
-      const stored = await name.evaluate((i) => (i as HTMLInputElement).defaultValue);
-      expect([await name.inputValue(), stored]).toEqual(["\uFEFF", "Mika Laine"]);
-      await tab.close();
-    }, 60_000);
-
-    // A key label of spaces is refused on rename as on create.
-    it("keeps the stored key label when the account page's demo server refuses one of spaces", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/account.html`);
-      const keys = tab
-        .locator(".card")
-        .filter({ has: tab.locator("h2", { hasText: /^API keys$/ }) });
-      const actions = keys
-        .getByRole("row")
-        .filter({ hasText: "backup script" })
-        .locator("[data-col='actions']");
-      const more = actions.locator("[popovertarget]");
-      const field = keys.getByRole("textbox", { name: "Rename backup script" });
-      await expect.poll(() => more.count(), { timeout: 10_000 }).toBe(1);
-      // A keys read the page starts itself, as on the tab's first focus, redraws
-      // the table and closes an open menu; open it again until Rename… lands.
-      await expect
-        .poll(
-          async () => {
-            if ((await field.count()) === 0) {
-              await more.click();
-              await actions
-                .locator("[role='menuitem']", { hasText: "Rename…" })
-                .click({ timeout: 2000 })
-                .catch(() => undefined);
-            }
-            return field.count();
-          },
-          { timeout: 20_000 },
-        )
-        .toBe(1);
-      await field.fill("   ");
-      await field.press("Enter");
-      await expect
-        .poll(() => keys.getByText("Give it a name.").count(), { timeout: 10_000 })
-        .toBe(1);
-      await field.press("Escape");
-      const row = keys.getByRole("row").filter({ hasText: "backup script" });
-      await expect.poll(() => row.count()).toBe(1);
-      // A window focus reads the keys again; the row drawn from it is new.
-      await row.evaluate((r) => {
-        r.setAttribute("data-read", "before");
-      });
-      await tab.evaluate(() => dispatchEvent(new FocusEvent("focus")));
-      await expect.poll(() => keys.locator("tr[data-read]").count(), { timeout: 10_000 }).toBe(0);
-      expect(await row.count()).toBe(1);
-      await tab.close();
-    }, 60_000);
-
-    // The demo server's fixed rules: any joiner and the sample name "invalid" are
-    // refused; access owns the real username rules.
-    it("refuses a joiner and the sample name on the account page's demo server", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/account.html`);
-      const whole = tab
-        .locator(".card")
-        .filter({ has: tab.locator("h2", { hasText: /^The whole screen$/ }) });
-      const name = whole.getByLabel("Display name");
-      const save = whole.getByRole("button", { name: "Save profile" });
-      await expect.poll(() => name.inputValue(), { timeout: 10_000 }).toBe("Mika Laine");
-      // A saved name becomes the field's default value; a refusal leaves it alone.
-      // Each refusal follows the save of a name of its own, so the save it waits
-      // for has landed and its aria-invalid is the refusal's.
-      const refusals = ["\u0915\u094D\u200D\u0937", "invalid", "Auth\u200Celia"];
-      for (const [i, refused] of refusals.entries()) {
-        const good = `Noor ${String(i + 1)}`;
-        await name.fill(good);
-        await save.click();
-        await expect
-          .poll(() => name.evaluate((n) => (n as HTMLInputElement).defaultValue), {
-            timeout: 10_000,
-          })
-          .toBe(good);
-        expect(await name.getAttribute("aria-invalid")).toBeNull();
-        await name.fill(refused);
-        await save.click();
-        await expect
-          .poll(() => name.getAttribute("aria-invalid"), { timeout: 10_000, message: refused })
-          .toBe("true");
-        expect(await whole.getByText("Some characters cannot be used in a name").count()).toBe(1);
-        expect(await name.evaluate((n) => (n as HTMLInputElement).defaultValue)).toBe(good);
-      }
-      await tab.close();
     }, 60_000);
 
     it("clears every row of a choices set whose legend has a button under the floats, and no other set's", async () => {
@@ -4522,7 +4309,7 @@ export function galleryTests(name: string): void {
 
     // A static example has no script to catch Enter before it attaches, or none at all, so a
     // form or submit button of the GET or POST method sends what was typed to the page serving
-    // it. The account and setup pages' every form is held to it, since a setup step's API key is
+    // it. The setup page's every form is held to it, since a setup step's API key is
     // a plain text field, and elsewhere a form with a credential field. A template is the app's
     // own form to point at its server, so none is held to it.
     it.each([
@@ -4539,7 +4326,7 @@ export function galleryTests(name: string): void {
             : `${origin}/${page}`,
         );
         const held =
-          page === "account.html" || page === "setup.html"
+          page === "setup.html"
             ? "[name]:not(button, [type='submit'], [type='image'])"
             : "[type='password'], [autocomplete~='username'], [autocomplete~='one-time-code']";
         const found = await tab.evaluate(sendingForms, held);
@@ -4551,29 +4338,6 @@ export function galleryTests(name: string): void {
       },
       60_000,
     );
-
-    it("names the provider on each access settings card whose state has one, and plain HTTP draws only its refusal", async () => {
-      const tab = await (browser as Browser).newPage();
-      await tab.goto(`${origin}/account.html`);
-      const legend = (card: string) =>
-        tab.locator(`[data-access-settings-demo='${card}'] legend`).first().textContent();
-      const said = {
-        owner: await legend("owner"),
-        blocked: await legend("blocked"),
-        admin: await legend("admin"),
-      };
-      const plain = await tab
-        .locator("[data-access-settings-demo='plain'] .cp-empty p")
-        .first()
-        .textContent();
-      await tab.close();
-      expect(plain).toBe("This app needs HTTPS.");
-      expect(said).toEqual({
-        owner: "How people sign in with Authelia",
-        blocked: "How people sign in with single sign-on",
-        admin: "How people sign in with Authelia",
-      });
-    }, 60_000);
 
     it.each(SYSTEM_SCREENS)(
       "shows Required on every required field of the reference screen %s",
@@ -5422,15 +5186,12 @@ export function galleryTests(name: string): void {
         expect(invalid).toBe("true");
       }, 60_000);
 
-      it("keeps the person's own controls off Security, linking to the account screen", async () => {
+      it("keeps the person's own controls off Security", async () => {
         const { tab } = await open();
         const security = tab.locator("#st-account");
         const held = {
           heading: await security.getByRole("heading", { level: 2 }).innerText(),
           labels: await security.locator(".cp-label").allInnerTexts(),
-          account: await security
-            .getByRole("link", { name: "Account and security" })
-            .getAttribute("href"),
         };
         const source = await tab.getByRole("link", { name: "Add a source" }).getAttribute("href");
         const said = await tab.getByText("The next check starts at 14:30").count();
@@ -5439,7 +5200,6 @@ export function galleryTests(name: string): void {
           held: {
             heading: "Security",
             labels: ["Require sign-in", "Sign-in by password", "Session length (days)"],
-            account: "account.html",
           },
           source: "forms.html#form",
           said: 0,

@@ -89,15 +89,11 @@ Pages: [format](../core/format.md), [relative-time](../data/relative-time.md), [
 
 ## Screens
 
-When to use each: [Screens](screens.md).
-
-Pages: [account](../screens/account.md).
-
 | Class | What it is |
 | --- | --- |
 | `.cp-account` | the header's account button: a quiet `.cp-button` that holds a small `.cp-avatar` alone, named by an `aria-label` of the initials it shows then ", account" ("CP, account", or "C, account" for one letter), and "Account" alone while the avatar shows no text, so a voice user who says what they see reaches it, ringed in the header's ink and more widely on hover and while its menu is open. It opens a `.cp-menu` of who is signed in, the account's page and Sign out |
 | `.cp-avatar` | a person's initials on one flat harmony colour, `data-harmony` of `"1"` to `"4"`, the first by default, and `data-size="sm"` for 28px. Beside the name it stands for it is `aria-hidden="true"`, so a screen reader says the name once, not its letters first, and alone it is `role="img"` with the whole name as its `aria-label` |
-| `.cp-gate` | a page outside the frame for one short task, such as sign-in, as [Account and sign-in](screens.md#the-gate-page) describes. `data-variant="steps"` is a setup of several steps: a 28rem column whose panel is the steps' container, and a `data-part="actions"` row with Back first and the primary last |
+| `.cp-gate` | a page outside the frame for one short task, such as sign-in. `data-variant="steps"` is a setup of several steps: a 28rem column whose panel is the steps' container, and a `data-part="actions"` row with Back first and the primary last |
 
 ## Buttons
 
