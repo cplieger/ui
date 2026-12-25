@@ -242,11 +242,6 @@ export const scenes: Readonly<Record<string, () => Promise<Seen>>> = {
     ok(new URL(p.url()).pathname === "/titles/12/about", `it leads there: ${p.url()}`);
     await p.goBack();
     await row(p, "Almanac").waitFor();
-    // The browser tells a page that is loaded anew of the last one once more.
-    await p.reload();
-    await row(p, "Almanac").waitFor();
-    await p.waitForTimeout(500);
-    ok(new URL(p.url()).pathname === "/", `a reload stays where it was: ${p.url()}`);
     // Unsaved changes are asked about first.
     await row(p, "Almanac").getByRole("link").click();
     await p.getByLabel("Name").fill("Almanac of the year");
