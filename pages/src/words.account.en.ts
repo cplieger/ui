@@ -73,7 +73,7 @@ export const accountEnglish = {
   "own.key_never": "Never",
   "own.key_days": "{days, plural, one {In # day} other {In # days}}",
   "own.key_grave_help":
-    "A key that may do one of these works only over https. Give it no more than it needs.",
+    "A key that can do harm works only over https. Give it no more than it needs.",
   "own.key_made": "Your new key",
   "key.is_off": "Switched off",
   "key.whose": "Belongs to {name}",

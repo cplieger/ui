@@ -406,7 +406,7 @@ export function accountView(page: Page, signal: AbortSignal): View {
           return undefined;
         }
         const here = fault(said, a, "name") ?? (a.code === "name_taken" ? page.why(a) : undefined);
-        return atField(name, here, page.why(a));
+        return atField(name, here, fault(said, a, "holds") ?? page.why(a));
       },
     });
     if (did && made !== undefined) {

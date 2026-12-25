@@ -91,6 +91,14 @@ export function editor(page: Page, spec: Edited): Editor {
   const typed = (): boolean => (saving?.guard.count ?? 0) > 0;
   /** What stands there is the person's: nothing may take its place. */
   const taken = (): boolean => typed() || sending;
+  const WRITTEN = "input:not([type=checkbox], [type=radio]), select, textarea";
+  /** The form while somebody is in a field one writes in. A new field in the
+   *  place of that one would lose the cursor and what is selected. */
+  const entered = (): HTMLFormElement | undefined => {
+    const at = document.activeElement?.closest(WRITTEN);
+    return at != null && saving?.form.contains(at) === true ? saving.form : undefined;
+  };
+  let waits = false;
 
   const wrong = (a: Answer, made: Made, form: HTMLFormElement, summary: HTMLElement): void => {
     const faults: readonly FieldFault[] = a.ok ? [] : (a.refusal?.fields ?? []);
@@ -234,10 +242,26 @@ export function editor(page: Page, spec: Edited): Editor {
     if (signal.aborted || mine !== turn || taken()) {
       return;
     }
+    const form = ready === undefined ? entered() : undefined;
+    if (form !== undefined) {
+      if (!waits) {
+        waits = true;
+        form.addEventListener(
+          "focusout",
+          () => {
+            waits = false;
+            void draw();
+          },
+          { once: true, signal },
+        );
+      }
+      return;
+    }
     if ("ok" in made) {
       s.show([made], () => []);
       return;
     }
+    waits = false; // the form it was about goes
     life?.abort();
     life = new AbortController();
     const { signal: until } = life;

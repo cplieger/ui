@@ -28,7 +28,7 @@ export const messagesEnglish = {
   "MessageChoice.all": "Everything usual",
   "MessageChoice.important": "Only what is important",
   "MessageChoice.urgent": "Only what is urgent",
-  "MessageChoice.own": "My own choice",
+  "MessageChoice.own": "Custom",
   "message.always": "always",
   "message.saved": "Saved.",
 
@@ -52,7 +52,8 @@ export const messagesEnglish = {
   "message.not_allowed": "The browser was not allowed to show messages, so nothing changed.",
   "message.not_added": "The browser did not take it: {why}",
   "message.started": "This browser shows messages now.",
-  "message.stopped": "This browser shows no messages any more.",
+  "message.stopped":
+    "This browser shows no messages of the closed app any more. In the app you still get them.",
   "message.not_stopped":
     "Neither the browser nor the app did it, so messages may still be shown here. Try again.",
   "MessageTry.sent": "Sent. It arrives within a few seconds.",
@@ -64,4 +65,8 @@ export const messagesEnglish = {
   "code.message_device_not_found":
     "This browser shows no messages any more. It may have been removed.",
   "code.messages_for_people": "Only a person has messages, not a key of the app.",
+  "code.messages_need_sign_in":
+    "Only a person who is signed in can choose the browsers, not a key of the app.",
+  "code.message_devices_full":
+    "Messages go to as many browsers as one person can have. Remove one you no longer use, then try again.",
 } as const;

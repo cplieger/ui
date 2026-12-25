@@ -4,6 +4,10 @@
   },
   "ts": {
     "entry_files": [
+      "pages/trial/web/own/main.ts",
+      "pages/trial/web/whole/beside.ts",
+      "pages/trial/web/whole/first.ts",
+      "pages/trial/web/whole/main.ts",
       "src/buttons/confirm/confirm.ts",
       "src/buttons/overflow/overflow.ts",
       "src/buttons/toggle/toggle.ts",
@@ -72,6 +76,7 @@
       "src/overlays/select-panel/select-panel.ts",
       "src/overlays/shortcuts/shortcuts.ts",
       "src/overlays/tooltip/tooltip.ts"
-    ]
+    ],
+    "test_files": ["**/*.test.ts", "**/*.test-d.ts", "pages/scenes/**"]
   }
 }

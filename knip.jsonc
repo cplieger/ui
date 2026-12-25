@@ -4,7 +4,16 @@
   "treatConfigHintsAsErrors": true,
   // The gallery builds from main.ts and frame.ts through esbuild, and the fl6
   // test page loads its script by URL; knip follows neither.
-  "entry": ["gallery/main.ts", "gallery/frame.ts", "src/testing/test-helpers/fl6-page.ts"],
+  "entry": [
+    "gallery/main.ts",
+    "gallery/frame.ts",
+    "src/testing/test-helpers/fl6-page.ts",
+    // The pages of the trial app, built by pages/scenes/setup.ts.
+    "pages/trial/web/own/main.ts",
+    "pages/trial/web/whole/main.ts",
+    "pages/trial/web/whole/first.ts",
+    "pages/trial/web/whole/beside.ts",
+  ],
   // pages/index.html names the script an app builds.
   "ignoreUnresolved": ["/app.js"],
   // stryker.config.json names vitest.stryker.config.ts, which knip's Stryker plugin does not follow.

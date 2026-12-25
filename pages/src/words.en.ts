@@ -117,6 +117,7 @@ export const english = {
   "fault.no_network": "A network looks like 10.0.0.0/24, and is not the whole internet.",
   "fault.unknown_permission": "This app has no such permission.",
   "fault.not_for_keys": "No key can hold this permission.",
+  "fault.holds_nothing": "Such a key could do nothing. Tick at least one permission.",
   "fault.not_yours": "You can make keys only for yourself.",
   "fault.after_the_key_that_makes_it": "A key ends no later than the key that made it.",
   "fault.too_many_generations": "Keys made by keys are too many deep here.",
