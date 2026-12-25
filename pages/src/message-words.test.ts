@@ -42,6 +42,7 @@ it("writes the sentences of each language by the names the server knows", async 
       other: "There is something new.",
       more: "There are more messages.",
       try: "Messages arrive here.",
+      over: "Over: {text}",
     },
     de: {
       fails: "Der Hauptzweig von {name} ist kaputt.",

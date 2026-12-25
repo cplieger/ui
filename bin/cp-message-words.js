@@ -12,7 +12,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 /** The library's own sentences around those of an app. */
-const AROUND = ["other", "more", "try"];
+const AROUND = ["other", "more", "try", "over"];
 const OWN = new URL("../pages/src/words.messages.en.ts", import.meta.url);
 
 /** Reads the library's word file. Node takes no types out of a file below

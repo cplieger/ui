@@ -22,6 +22,7 @@ export const messagesEnglish = {
   "message.other": "There is something new.",
   "message.more": "There are more messages.",
   "message.try": "Messages arrive here.",
+  "message.over": "Over: {text}", // what a message was about has ended, in a chat
 
   "message.which": "What you want to hear",
   "message.which_help": "Here in the app, and as messages of your browsers.",
