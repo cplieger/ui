@@ -29,7 +29,7 @@ The script of a settings page, as the [layouts guide](../guide/layouts.md#settin
 </div>
 ```
 
-An app links each category to its address, `/settings/<category>`, as [App conventions](../app-conventions.md#screen-paths) says, and marks the open one `aria-current="page"`: every field of the form is then that category's. Opening `/settings` opens the first category the app has. The script also drives a page of sections whose links are fragments, such as `#connections`, and marks the section in view there. The gallery uses that page, but an app's categories are addresses.
+An app links each category to its address, `/settings/app/<section>`, as [App conventions](../app-conventions.md#screen-paths) says, and marks the open one `aria-current="page"`: every field of the form is then that category's. Opening `/settings` opens the first category the app has. The script also drives a page of sections whose links are fragments, such as `#connections`, and marks the section in view there. The gallery uses that page, but an app's categories are addresses.
 
 ## Script
 

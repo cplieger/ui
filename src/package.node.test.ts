@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
@@ -233,6 +233,24 @@ describe("the published package", () => {
     });
     expect(missing).toEqual([]);
   });
+
+  // An app is written from this guide, so its first example is an app: with
+  // the guide's own compiler options, and calls as the api library writes them.
+  it("compiles the example of the pages' guide", async () => {
+    const guide = await readFile(join(ROOT, "pages/README.md"), "utf8");
+    const files = [...guide.matchAll(/^```(?:ts|json)\n\/\/ (\S+\.\w+)\n(.*?)^```/gms)];
+    expect(files.map((f) => f[1])).toEqual([
+      "tsconfig.json",
+      "src/screens.ts",
+      "src/words.ts",
+      "src/main.ts",
+    ]);
+    const at = join(app, "guide");
+    await mkdir(join(at, "src"), { recursive: true });
+    await cp(join(ROOT, "pages/src/testdata/guide.api.txt"), join(at, "src/api.gen.ts"));
+    await Promise.all(files.map(([, name = "", text = ""]) => writeFile(join(at, name), text)));
+    expect(await typeCheck(at)).toBe("");
+  }, 120_000);
 
   // The ESLint plugin is JavaScript Node loads from an app's eslint config,
   // so it is loaded here and left out of the browser checks below.

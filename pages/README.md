@@ -1,45 +1,41 @@
 # The pages
 
-A whole page from a file that says what to show. The app writes which call, which fields and which words; it writes no page code.
-
-```ts
-import * as api from "./api.gen.js"; // written by the api library
-import { screensFor } from "@cplieger/ui/pages/screens";
-import { start } from "@cplieger/ui/pages";
-import { words } from "./words.js";
-
-const { list, form } = screensFor<api.Calls, typeof api.WORDS, typeof words>();
-start({
-  name: "Library",
-  letter: "L",
-  api,
-  words,
-  screens: {
-    titles: list({ path: "/", icon: "library", heading: "titles.heading", call: "titles.list", id: "id", title: "name" }),
-  },
-});
-```
-
-A call, field, value or word that does not exist does not compile. So does a known word of a field, a refusal or a field fault without a sentence: `words satisfies Needed<typeof WORDS, typeof CODES, typeof FIELD_CODES>`.
+A whole page from a file that says what to show. The app writes which call, which fields and which words; it writes no page code. A call, field, value or word that does not exist does not compile.
 
 ## Begin
 
 One package brings everything the page needs. In a folder of its own, `web/`:
 
 ```sh
-npm init -y && npm install @cplieger/ui
+npm init -y && npm install @cplieger/ui && npm install --save-dev typescript
 mkdir -p src brand && cp node_modules/@cplieger/ui/pages/index.html .
 ```
 
 | File | Holds |
 | --- | --- |
 | `index.html` | the copied file; its title is the app's name |
-| `brand/mark.svg` | the app's mark, one shape in one colour, for every icon |
+| `brand/mark.svg` | the app's mark for every icon: one shape, drawn in `currentColor` |
+| `tsconfig.json` | what the compiler checks, as below |
 | `src/api.gen.ts` | the app's calls, written by the app itself: `h.Generate()` of `github.com/cplieger/go/api` |
-| `src/words.ts`, `src/screens.ts` | what the app says and shows, as below |
-| `src/main.ts` | `start({ ... })`, as below |
+| `src/words.ts`, `src/screens.ts`, `src/main.ts` | what the app says and shows, as below |
 | `src/messages.ts` | one line, `import "@cplieger/ui/pages/worker";`, when the app sends messages |
 | `src/app.css` | the two stylesheets and the app's colour |
+
+```json
+// tsconfig.json
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": [],
+    "strict": true,
+    "noEmit": true
+  },
+  "include": ["src"]
+}
+```
 
 ```css
 @import "@cplieger/ui/css/system";
@@ -53,7 +49,96 @@ mkdir -p src brand && cp node_modules/@cplieger/ui/pages/index.html .
 
 The browser's own bars take the app's colour from a file made once, and again when the colour changes: `npx cp-shell-colours src/app.css theme-color.gen.json`.
 
-A small program of the app builds all of it, `go run ./cmd/bundle`, with [webbundle](https://github.com/cplieger/go/tree/main/webbundle):
+### A list and a form
+
+An app with the calls `titles.list`, `titles.get`, `titles.save` and `titles.search` shows them so:
+
+```ts
+// src/screens.ts
+import { screensFor } from "@cplieger/ui/pages/screens";
+import type { Calls, WORDS } from "./api.gen.js";
+import type { words } from "./words.js";
+
+const { list, form } = screensFor<Calls, typeof WORDS, typeof words>();
+
+export const screens = {
+  titles: list({
+    path: "/",
+    icon: "library",
+    heading: "titles.heading",
+    call: "titles.list",
+    id: "id",
+    title: "name",
+    facts: ["titles.about"],
+    when: "seen",
+    search: "search",
+    filters: [{ by: "state", values: "State", heading: "titles.state" }],
+    sort: { by: "sort", values: "SortBy" },
+    state: { field: "state", looks: { complete: "success", gaps: "warning", searching: "waiting" } },
+    opens: { screen: "title", id: "id" },
+    press: { word: "titles.find", icon: "search", call: "titles.search", with: { id: "id" }, not: { state: ["searching"] } },
+  }),
+  title: form({
+    path: "/titles/:id",
+    back: "titles",
+    read: "titles.get",
+    save: "titles.save",
+    title: "name",
+    fields: [
+      { name: "name", word: "title.name" },
+      { name: "year", word: "title.year" },
+      { name: "note", word: "title.note", help: "title.note_help", long: true },
+    ],
+    keeps: { tags: true },
+  }),
+};
+```
+
+```ts
+// src/words.ts
+import type { Needed } from "@cplieger/ui/pages/screens";
+import type { Calls, CODES, FIELD_CODES, WORDS } from "./api.gen.js";
+
+export const words = {
+  "titles.heading": "Library",
+  "titles.about": "{kind}, {year}", // filled by the entry's fields
+  "titles.state": "Subtitles",
+  "titles.find": "Search now",
+  "title.name": "Name",
+  "title.year": "Year",
+  "title.note": "Note",
+  "title.note_help": "Only people with an account see it.",
+
+  // The known words of a field: State.complete, for each value of State.
+  "State.complete": "Complete",
+  "State.gaps": "Gaps",
+  "State.searching": "Searching",
+  "SortBy.name": "By name",
+  "SortBy.year": "By year",
+  // What the app refuses, by its codes.
+  "code.no_such_title": "This title is no longer there.",
+} as const;
+// On a line of its own: it names each sentence that is missing.
+words satisfies Needed<typeof WORDS, typeof CODES, typeof FIELD_CODES, Calls>;
+```
+
+```ts
+// src/main.ts
+import { start } from "@cplieger/ui/pages";
+import * as api from "./api.gen.js";
+import { screens } from "./screens.js";
+import { words } from "./words.js";
+
+start({ name: "Library", letter: "L", api, words, screens });
+```
+
+The first screen is the start page, and every list and overview stands in the bar. A sentence may count, `{n, plural, one {# title} other {# titles}}`, and `{n, number}` writes a large number in groups.
+
+### Check and build
+
+In `web/`, `npx tsc` finds what does not fit. Run it before each build: the build itself packs the files and checks no types.
+
+A small program of the app builds the page, `go run ./cmd/bundle`, with [webbundle](https://github.com/cplieger/go/tree/main/webbundle):
 
 ```go
 var theme webbundle.ThemeColor // read from web/theme-color.gen.json
@@ -70,7 +155,40 @@ _, err := webbundle.Build(webbundle.Config{
 })
 ```
 
-The app hands `dist` to its server as `serve.Config.Files`, of `github.com/cplieger/go/api/serve`. It is read once, when the app starts.
+The app hands `dist` to its server as `serve.Config.Files`, of `github.com/cplieger/go/api/serve`. It is read once, when the app starts. The pages need no other entry: no script before the first paint, and no worker but the one for messages.
+
+## What a list can say
+
+| Option | Says |
+| --- | --- |
+| `path`, `icon`, `heading` | its address, and its sign and name in the bar |
+| `call`, `id`, `title` | the call whose `items` it shows, the field that tells them apart, and the one that names them |
+| `facts` | sentences under the title, filled by the entry's fields |
+| `when` | a field with a time, said as "3 days ago" |
+| `search`, `search_word` | the call's input that takes what is typed, and the words in the empty field |
+| `filters` | for each, the call's input `by`, the name of its known words, `values`, and a heading. Several can be ticked, so the input is a list; in Go, `State []State` |
+| `sort` | the input `by` and the name of its known words, `values` |
+| `state` | a field of known words, and what each looks like |
+| `opens` | the screen an entry opens, and the field that goes into its `:id` |
+| `press`, `many`, `source` | what can be done to an entry, as below |
+
+A state looks `neutral`, `success`, `warning` or `danger`: a sign beside its word, in a colour of its own. `waiting` turns, so it is for what the app is doing at this moment, never for what waits for a person.
+
+The answer of the call can say more, and the page shows it: `total`, how many each filter would leave (`counts`), since when it is old (`as_of`), and which sources did not answer (`missing_sources`). They are fields of `api.List` in Go.
+
+## What a form can say
+
+| Option | Says |
+| --- | --- |
+| `path`, `back` | its address with `:id`, and the screen the way back leads to |
+| `read`, `save` | the call that reads it, and the one that saves; both take the `:id` |
+| `title`, `facts`, `state`, `press` | the head of the page, as in a list |
+| `fields` | `name` and `word`, a `help` under it, `long` for a text of several lines, `suggest` for what is offered while one types |
+| `keeps` | what the save takes and the form does not show |
+
+How a field looks follows from its type: a text, a number, yes or no, one of the known words, several of them, or a list of short texts. Its limits come from the app: a fault stands at its field, in words. The bar with the button comes with the first change, and says when it is saved.
+
+A name of a screen the app does not have, in `opens` or `back`, stops the page at its start, and the browser's log names it.
 
 ## What can be done to an entry
 
@@ -126,8 +244,8 @@ overview({
 | `text` | a long text as it was written, such as the end of a log; with `as: "markdown"` its headings, lists, links and code, but no pictures |
 | `columns` | so many in each day or hour; a day nobody counted is `null`, never 0 |
 | `line` | how a number moved, with `steps` when it stays until it changes |
-| `bars` | the largest first, each with its bar |
-| `share` | the parts of a whole |
+| `bars` | the largest first, each with its bar: `of: "decades", name: "decade", value: { field: "books", word: "overview.books" }` |
+| `share` | the parts of a whole, named as in `bars` |
 
 The rows of a chart are ordinary rows of an answer: no call needs a form of its own for it. A chart takes one to three values, because nobody tells more colours apart at a glance, says by its "i" what it shows, and can be read as a table. Its code is a file of its own that only such a page loads.
 
@@ -146,7 +264,18 @@ A form shows some of what its save takes. The rest it names under `keeps`, `keep
 
 ## The ready screens
 
-Behind `/settings`, in every app that has the calls: the app's own settings, what is wrong now, people, keys, how people sign in, copies, background jobs, changes to settings, and the security log; and `/account` for one's own sign-in. An app writes only words for them: `set.<section>`, `set.<section>.<field>` with `.help` where it helps, `set.<section>.<list>.add`, `job.<kind>`, `problem.<code>` and `may.<permission>`. `Needed<typeof WORDS, typeof CODES, typeof FIELD_CODES, Calls>` asks for those of the settings.
+An app that has the calls gets their pages, with nothing to draw: `/account` for one's own sign-in, and the others behind `/settings`. Each kind of call comes with a package, whose README says how to add it:
+
+| Page | Its calls come with |
+| --- | --- |
+| signing in, one's own account, people, keys, how people sign in, the security log | `door` of `github.com/cplieger/access` |
+| the app's own settings, and changes to settings | `parts/settings` of `github.com/cplieger/go`, on `settings` of `github.com/cplieger/bolttable` |
+| copies | `parts/copies` of `github.com/cplieger/go` |
+| background jobs | `parts/jobs`, there |
+| what is wrong now | `parts/problems`, there |
+| messages | `parts/messages`, there |
+
+The app writes only words for them: `set.<section>`, `set.<section>.<field>` with `.help` where it helps, `set.<section>.<list>.add`, `job.<kind>`, `problem.<code>` and `may.<permission>`. `Needed<typeof WORDS, typeof CODES, typeof FIELD_CODES, Calls>` asks for those of the settings. A section stands at `/settings/app/<section>`.
 
 A new app begins with its settings when it says which it needs first:
 
