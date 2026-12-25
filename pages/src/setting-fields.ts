@@ -508,10 +508,10 @@ export function settingFields(page: Page, spec: Section): Fields {
       .map((n) => ({ n, slot: slot(n, below(s, n.name), v[n.name]) }));
     for (const x of all) {
       // Where to get what belongs in here, such as a key made on a site's page.
-      const get = `set.${set}.${x.n.path}.get`;
-      const to = outside(page.app.links?.[get] ?? "");
-      if (to !== undefined) {
-        x.slot.root.querySelector(":scope > div")?.append(away(page, to, say(get)));
+      const words = word(`${x.n.path}.get`);
+      const to = outside(page.app.links?.[`set.${set}.${x.n.path}.get`] ?? "");
+      if (words !== undefined && to?.startsWith("https:") === true) {
+        x.slot.root.querySelector(":scope > div")?.append(away(page, to, words));
       }
       if (isFixed(x.n.path)) {
         for (const c of x.slot.root.querySelectorAll<HTMLInputElement>(

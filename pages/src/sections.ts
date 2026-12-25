@@ -41,12 +41,23 @@ export interface Copy {
     } | null;
   }[];
 }
-/** Whether one of these sections was ever saved in what was copied: each has
- *  a table of its own, named `library.settings.search`. */
+/** Whether one of these sections was ever saved in what was copied. The
+ *  tables of an app's settings share a name, `library.settings.search`, and
+ *  the one that ends in `.history` stands beside them. */
 export const copyHolds = (copy: Copy, sections: readonly string[]): boolean =>
-  copy.files.some((f) =>
-    f.store?.tables.some((t) => t.records > 0 && sections.some((x) => t.id.endsWith(`.${x}`))),
-  );
+  copy.files.some((f) => {
+    const tables = f.store?.tables ?? [];
+    return tables
+      .filter((t) => t.id.endsWith(".history"))
+      .map((t) => t.id.slice(0, -"history".length))
+      .some((of) => tables.some((t) => t.records > 0 && sections.some((x) => t.id === of + x)));
+  });
+/** Whether the person may change every part of the app's settings, also one
+ *  they do not see. */
+export const mayAll = (page: Page): boolean =>
+  Object.keys(page.app.api.CALLS)
+    .filter((c) => c.startsWith("settings.save_"))
+    .every((c) => page.may(c));
 
 /** What is other where a section is one step of several. */
 export interface Step {
