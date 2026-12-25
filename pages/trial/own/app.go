@@ -1,5 +1,3 @@
-// Package main is ui's trial server: an invented subtitle library with the
-// calls a page needs.
 package own
 
 import (

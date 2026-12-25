@@ -140,6 +140,25 @@ const CATEGORIES = [
 
 const EXCLUDE = ["**/node_modules/**", "**/.stryker-tmp/**"];
 
+// A pull request runs the tests its change can touch, found by what each test
+// imports; the scenes import every page, so they run whenever a page or a part
+// of one changes. A push runs everything. What tests read as files, and no
+// import tells, runs everything too: styles, icons, docs and the trial app.
+const BASE = process.env["GITHUB_EVENT_NAME"] === "pull_request" && process.env["GITHUB_BASE_REF"];
+const touched = BASE
+  ? {
+      changed: `origin/${BASE}`,
+      passWithNoTests: true,
+      forceRerunTriggers: [
+        ...configDefaults.forceRerunTriggers,
+        "**/{css,docs,fonts,icons}/**",
+        "**/*.{css,html,md,json}",
+        "**/pages/trial/**",
+        "**/scripts/**",
+      ],
+    }
+  : {};
+
 const strict = {
   passWithNoTests: false,
   allowOnly: false,
@@ -336,6 +355,7 @@ export default defineConfig({
       },
     ],
     bail: process.env["CI"] ? 1 : 0,
+    ...touched,
     reporters: [...configDefaults.reporters, ...(process.env["CI"] ? [new SilenceProbe()] : [])],
     slowTestThreshold: 300,
     coverage: {

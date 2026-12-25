@@ -15,6 +15,17 @@ const ENGINES = (process.env["CPLIEGER_BROWSERS"]?.split(",") ?? [
   "webkit",
 ]) as readonly EngineName[];
 
+/** Never called: it tells the test runner what the scenes stand on, since the
+ *  pages reach them built, so that a change to any part of a page plays them.
+ *  @public */
+export const played = (): Promise<unknown> =>
+  Promise.all([
+    import("../src/run.js"),
+    import("../src/overview.js"),
+    import("../src/screens.js"),
+    import("../src/beside.js"),
+  ]);
+
 export function play(set: string, scenes: Readonly<Record<string, () => Promise<Seen>>>): void {
   for (const engine of ENGINES) {
     describe(`${set} in ${engine}`, () => {
