@@ -38,7 +38,7 @@ export function play(target: HTMLElement, iterations: number, by = 1): Animation
   });
 }
 
-export interface SpinOptions {
+interface SpinOptions {
   /** The host's lifetime: aborting puts the button at rest at once. */
   readonly signal?: AbortSignal | undefined;
   /** Called after the turn's own drawing on each state change. */

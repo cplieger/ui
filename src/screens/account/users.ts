@@ -1301,21 +1301,14 @@ export function mountUsers<C extends UsersClient>(
     return [root, select];
   }
 
-  /** A checkbox row worded `text`, with `help` under it. */
-  function choice(
-    text: string,
-    checked: boolean,
-    help?: string,
-  ): [HTMLLabelElement, HTMLInputElement] {
+  /** A checkbox row worded `text`. */
+  function choice(text: string, checked: boolean): [HTMLLabelElement, HTMLInputElement] {
     const label = h("label", { class: "cp-list-row" });
     const input = h("input", { class: "cp-checkbox" });
     input.type = "checkbox";
     input.checked = checked;
     const words = h("span", { class: "cp-cell-stack" });
     words.append(h("span", {}, text));
-    if (help !== undefined) {
-      words.append(h("small", {}, help));
-    }
     label.append(input, words);
     return [label, input];
   }
