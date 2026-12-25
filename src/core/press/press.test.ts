@@ -309,16 +309,6 @@ describe("installPress targets", () => {
     expect(anyPressed()).toBeNull();
   });
 
-  it("presses a button inside an open shadow root", () => {
-    install();
-    const host = mount<HTMLElement>("<div></div>", "div");
-    const shadow = host.attachShadow({ mode: "open" });
-    const b = document.createElement("button");
-    shadow.append(b);
-    pointer("pointerdown", b);
-    expect(pressed(b)).toBe(true);
-  });
-
   it("still ends a press whose pointerup the page stops", () => {
     fake();
     install();

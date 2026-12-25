@@ -38,15 +38,14 @@ function listen(signal: AbortSignal): void {
   document.addEventListener(
     "keydown",
     (e) => {
-      arrow =
-        ARROWS.has(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey && isRadio(e.composedPath()[0]);
+      arrow = ARROWS.has(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey && isRadio(e.target);
     },
     { capture: true, signal },
   );
   document.addEventListener(
     "focusin",
     (e) => {
-      const el = e.composedPath()[0];
+      const el = e.target;
       if (arrow && isRadio(el) && el !== ringed && !el.matches(":focus-visible")) {
         clear();
         el.setAttribute(ATTR, "");
@@ -66,7 +65,7 @@ function listen(signal: AbortSignal): void {
   document.addEventListener(
     "focusout",
     (e) => {
-      if (e.composedPath()[0] === ringed) {
+      if (e.target === ringed) {
         clear();
       }
     },

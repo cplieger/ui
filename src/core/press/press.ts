@@ -83,7 +83,7 @@ interface Showing {
 }
 
 function origin(e: Event): Element | null {
-  const t = e.composedPath()[0];
+  const t = e.target;
   return isElement(t) ? t : null;
 }
 

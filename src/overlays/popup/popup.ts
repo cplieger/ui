@@ -83,15 +83,10 @@ export function showPlaced(popover: HTMLElement): void {
   }
 }
 
-/** The focused element of `popover`'s document, inside every shadow root
- *  that holds it, where the document reads the shadow host. */
+/** The focused element of `popover`'s document. */
 function focused(popover: HTMLElement): (Element & HTMLOrSVGElement) | null {
-  let at = popover.ownerDocument.activeElement;
-  while (at?.shadowRoot?.activeElement != null) {
-    at = at.shadowRoot.activeElement;
-  }
   // Whatever holds focus is an HTMLOrSVGElement, so it has focus().
-  return at as (Element & HTMLOrSVGElement) | null;
+  return popover.ownerDocument.activeElement as (Element & HTMLOrSVGElement) | null;
 }
 
 function toggled(popover: HTMLElement, e: ToggleEvent): void {
@@ -109,8 +104,7 @@ function toggled(popover: HTMLElement, e: ToggleEvent): void {
   }
 }
 
-/** Holds `popover` as the page's hold does, wherever it is, a shadow root
- *  included, until `signal` aborts. */
+/** Holds `popover` as the page's hold does, until `signal` aborts. */
 export function holdPopup(popover: HTMLElement, signal?: AbortSignal): void {
   if (signal?.aborted === true || (signal === undefined && forLife.has(popover))) {
     return;
@@ -149,9 +143,8 @@ const page = shared((signal) => {
   );
 });
 
-/** Holds every popover in the document's own tree, since beforetoggle does
- *  not cross a shadow root, once however many parts call it, until every
- *  caller's signal has aborted. */
+/** Holds every popover of the document, once however many parts call it,
+ *  until every caller's signal has aborted. */
 export function holdPopups(options: { readonly signal?: AbortSignal } = {}): void {
   page.install(options);
 }

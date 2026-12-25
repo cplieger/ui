@@ -38,7 +38,7 @@ const KEPT = "Your changes are still here. Save them, or cancel to drop them.";
 const nativeClosedBy = (): boolean => "closedBy" in HTMLDialogElement.prototype;
 
 function dialogOf(e: Event): HTMLDialogElement | null {
-  const t = e.composedPath()[0];
+  const t = e.target;
   return isTag(t, "dialog") && t.classList.contains("cp-dialog") ? t : null;
 }
 
@@ -323,7 +323,7 @@ function listen(signal: AbortSignal): void {
   document.addEventListener(
     "click",
     (e) => {
-      const t = e.composedPath()[0];
+      const t = e.target;
       if (isTag(t, "input") && t.type === "image") {
         const mark = { input: t, at: coordinate(t, e) };
         picked = mark;

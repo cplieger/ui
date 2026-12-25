@@ -331,29 +331,6 @@ describe("installTooltips", () => {
     expect(refresh.getAttribute("aria-describedby")).toBe("same-help");
   });
 
-  it("describes a control inside a shadow root by the tip's words in its own tree", async () => {
-    installTooltips({ signal: life.signal });
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = host.attachShadow({ mode: "open" });
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = "Sources";
-    b.dataset["cpTip"] = "Opens the sources you connected";
-    root.append(b);
-    const named = page.getByRole("button", { name: "Sources" });
-    await expect.element(named).toHaveAccessibleDescription("");
-    b.focus({ focusVisible: true });
-    expect(showing()).toBe(true);
-    const id = b.getAttribute("aria-describedby") ?? "";
-    expect(root.getElementById(id)?.textContent).toBe("Opens the sources you connected");
-    await expect.element(named).toHaveAccessibleDescription("Opens the sources you connected");
-    b.blur();
-    expect(b.hasAttribute("aria-describedby")).toBe(false);
-    expect(root.getElementById(id)).toBeNull();
-    await expect.element(named).toHaveAccessibleDescription("");
-  });
-
   it("does not describe a control its aria-labelledby names by the tip's words", () => {
     installTooltips({ signal: life.signal });
     const name = document.createElement("span");
@@ -781,12 +758,8 @@ describe("installTooltips with the system sheet", () => {
       });
       io.observe(el);
     });
-  /** The element of `el`'s that is the body's child, across a shadow root. */
-  const outer = (el: HTMLElement) => {
-    const root = el.getRootNode();
-    const top = root instanceof ShadowRoot ? (root.host as HTMLElement) : el;
-    return top.closest<HTMLElement>("body > *") ?? top;
-  };
+  /** The element of `el`'s that is the body's child. */
+  const outer = (el: HTMLElement) => el.closest<HTMLElement>("body > *") ?? el;
   /** A blank taller than the window, to scroll past. */
   const blank = () => {
     const d = document.createElement("div");
@@ -834,25 +807,7 @@ describe("installTooltips with the system sheet", () => {
     };
   };
   const button = () => control("Opens the sources you connected", "Sources");
-  /** A tipped button in a wrapper in an open shadow root. Its tip, which
-   *  no anchor in a shadow tree can place, sits in the window's corner. */
-  const shadowed = () => {
-    const corner = document.createElement("style");
-    corner.textContent = ".cp-tooltip { inset: auto 0 0 auto; }";
-    const host = document.createElement("div");
-    const holder = document.createElement("div");
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = "⚙";
-    b.dataset["cpTip"] = "Opens the sources you connected";
-    b.setAttribute("aria-label", "Sources");
-    holder.append(b);
-    host.attachShadow({ mode: "open" }).append(holder);
-    document.body.append(corner, host);
-    return b;
-  };
-  /** Rests the mouse on `el`, by place so a shadow control is reached too,
-   *  until its tip shows, then moves it onto the tip. It starts from a
+  /** Rests the mouse on `el`, until its tip shows, then moves it onto the tip. It starts from a
    *  corner, since a move to where the mouse already is sends no event. */
   const onTipOf = async (el: HTMLElement) => {
     const r = el.getBoundingClientRect();
@@ -867,8 +822,6 @@ describe("installTooltips with the system sheet", () => {
     ["an inline toggle", "the window", inline, inWindowAbove],
     ["a button", "an overflow box", button, inBoxAbove],
     ["an inline toggle", "an overflow box", inline, inBoxAbove],
-    ["a shadow root's button", "the window", shadowed, inWindowAbove],
-    ["a shadow root's button", "an overflow box", shadowed, inBoxAbove],
   ])(
     "hides a keyboard tip of %s scrolled out of %s when its control leaves the document, hides or fades, or its parent hides, with no further input",
     async (_kind, _scroller, make, place) => {
@@ -919,58 +872,6 @@ describe("installTooltips with the system sheet", () => {
     },
   );
 
-  it.each(drops)(
-    "hides a mouse's tip the mouse rests on when a shadow root's control in view %s, with no further input",
-    async (_how, drop) => {
-      installTooltips({ signal: life.signal, delay: 100 });
-      const b = shadowed();
-      outer(b).style.marginBlockStart = "8rem";
-      await onTipOf(b);
-      drop(b);
-      await expect.poll(showing).toBe(false);
-    },
-  );
-
-  it("hides a mouse's tip once the mouse leaves a shadow root's control, and shows none for a mouse that left before its rest", async () => {
-    installTooltips({ signal: life.signal, delay: 800 });
-    const b = shadowed();
-    outer(b).style.marginBlockStart = "8rem";
-    const r = b.getBoundingClientRect();
-    const away = { x: r.right + 200, y: r.top + r.height / 2 };
-    await moveTo({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-    await expect.poll(showing, { timeout: 3000 }).toBe(true);
-    await moveTo(away);
-    await expect.poll(showing).toBe(false);
-    await moveTo({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-    await moveTo(away);
-    await new Promise((ok) => setTimeout(ok, 1200));
-    expect(showing()).toBe(false);
-  });
-
-  it.each([
-    ...drops,
-    [
-      "has its shadow host leave the document",
-      (b: HTMLElement) => {
-        outer(b).remove();
-      },
-    ],
-  ] as const)(
-    "hides a mouse's tip the mouse rests on when a shadow root's control, scrolled out of an overflow box, %s, with no further input",
-    async (_how, drop) => {
-      installTooltips({ signal: life.signal, delay: 100 });
-      const b = shadowed();
-      const { scroll } = inBoxAbove(b);
-      await onTipOf(b);
-      const edge = scroll();
-      await outOfView(b);
-      expect(b.getBoundingClientRect().bottom).toBeLessThanOrEqual(edge);
-      expect(showing()).toBe(true);
-      drop(b);
-      await expect.poll(showing).toBe(false);
-    },
-  );
-
   const frame = () => new Promise(requestAnimationFrame);
   const ends = (el: HTMLElement, type: "transitionend" | "animationend") =>
     new Promise((ok) => {
@@ -993,11 +894,6 @@ describe("installTooltips with the system sheet", () => {
   it.each([
     ["its control", () => placed({}), (b: HTMLElement) => b],
     ["its control's parent", () => placed({}), (b: HTMLElement) => b.parentElement as HTMLElement],
-    [
-      "a shadow root's control's parent",
-      shadowed,
-      (b: HTMLElement) => b.parentElement as HTMLElement,
-    ],
   ])(
     "hides a keyboard tip once a transition of %s to opacity 0 ends, with no further input",
     async (_who, make, who) => {
@@ -1141,99 +1037,6 @@ describe("installTooltips with the system sheet", () => {
     b.focus({ focusVisible: true });
     expect(showing()).toBe(true);
   });
-
-  /** A tipped button in the light DOM, assigned to a slot inside a
-   *  wrapper of its host's shadow root, directly or through a slotted
-   *  div. */
-  const slotted = (deep: boolean, mode: ShadowRootMode = "open") => {
-    const host = document.createElement("div");
-    const wrap = document.createElement("div");
-    wrap.append(document.createElement("slot"));
-    host.attachShadow({ mode }).append(wrap);
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = "⚙";
-    b.dataset["cpTip"] = "Opens the sources you connected";
-    b.setAttribute("aria-label", "Sources");
-    if (deep) {
-      const div = document.createElement("div");
-      div.append(b);
-      host.append(div);
-    } else {
-      host.append(b);
-    }
-    document.body.append(host);
-    return { b, wrap };
-  };
-
-  it.each([
-    ["a slotted button", false],
-    ["a button in a slotted div", true],
-  ])(
-    "hides a keyboard tip of %s once a transition of its slot's shadow wrapper to opacity 0 ends, with no further input",
-    async (_kind, deep) => {
-      installTooltips({ signal: life.signal });
-      const { b, wrap } = slotted(deep);
-      wrap.style.transition = "opacity 300ms linear";
-      expect(getComputedStyle(wrap).opacity).toBe("1");
-      b.focus({ focusVisible: true });
-      expect(showing()).toBe(true);
-      const started = shownAtStart(wrap, "transitionrun");
-      const ended = ends(wrap, "transitionend");
-      wrap.style.opacity = "0";
-      expect(await started).toBe(true);
-      await ended;
-      await expect.poll(showing).toBe(false);
-    },
-  );
-
-  it.each([
-    ["a slotted button", false],
-    ["a button in a slotted div", true],
-  ])(
-    "hides a keyboard tip of %s at the next microtask once its slot's shadow wrapper turns opacity 0",
-    async (_kind, deep) => {
-      installTooltips({ signal: life.signal });
-      const { b, wrap } = slotted(deep);
-      b.focus({ focusVisible: true });
-      expect(showing()).toBe(true);
-      wrap.style.opacity = "0";
-      await Promise.resolve();
-      expect(showing()).toBe(false);
-    },
-  );
-
-  it.each([
-    ["a slotted button", false],
-    ["a button in a slotted div", true],
-  ])(
-    "shows no keyboard tip for %s whose slot's wrapper in a closed shadow root is at opacity 0",
-    (_kind, deep) => {
-      installTooltips({ signal: life.signal });
-      const { b, wrap } = slotted(deep, "closed");
-      wrap.style.opacity = "0";
-      b.focus({ focusVisible: true });
-      expect(document.activeElement).toBe(b);
-      expect(showing()).toBe(false);
-    },
-  );
-
-  it.each([
-    ["a slotted button", false],
-    ["a button in a slotted div", true],
-  ])(
-    "hides a keyboard tip of %s at the next key once its slot's wrapper in a closed shadow root turns opacity 0",
-    async (_kind, deep) => {
-      installTooltips({ signal: life.signal });
-      const { b, wrap } = slotted(deep, "closed");
-      b.focus({ focusVisible: true });
-      expect(showing()).toBe(true);
-      wrap.style.opacity = "0";
-      await userEvent.keyboard("{Shift}");
-      expect(document.activeElement).toBe(b);
-      expect(showing()).toBe(false);
-    },
-  );
 
   it("hides a mouse's tip the mouse rests on when a data attribute on its control's parent hides it by a stylesheet", async () => {
     installTooltips({ signal: life.signal, delay: 100 });

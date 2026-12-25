@@ -18,7 +18,7 @@ import { holdPopup } from "../popup/popup.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { shared, until } from "../../core/lifetime/lifetime.js";
 import { ensureId, setAttr } from "../../core/tree/tree.js";
-import { isElement, isNode, isPointerEvent, isShadowRoot, isTag } from "../../core/realm/realm.js";
+import { isElement, isNode, isPointerEvent, isTag } from "../../core/realm/realm.js";
 
 /** What `enhanceMenu` calls back, and the signal that undoes it. */
 export interface MenuOptions {
@@ -78,18 +78,16 @@ function nameOf(el: Element): string {
   if (label !== null) {
     return label;
   }
-  const root = el.getRootNode() as Document | ShadowRoot;
   const by = (el.getAttribute("aria-labelledby") ?? "")
     .split(/\s+/)
-    .map((id) => (id === "" ? "" : (root.getElementById(id)?.textContent ?? "")))
+    .map((id) => (id === "" ? "" : (el.ownerDocument.getElementById(id)?.textContent ?? "")))
     .join(" ");
   return (by.trim() === "" ? el.textContent : by).replace(/\s+/g, " ").trim();
 }
 
 function menuOf(caret: Element): HTMLElement | null {
   const id = caret.getAttribute("popovertarget") ?? caret.getAttribute("commandfor");
-  const root = caret.getRootNode() as Document | ShadowRoot;
-  return id === null ? null : root.getElementById(id);
+  return id === null ? null : caret.ownerDocument.getElementById(id);
 }
 
 /** A menu item standing for `source`, a button, a link or a menu item. */
@@ -203,7 +201,7 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
     "keydown",
     (e) => {
       const list = itemsOf(menu);
-      const active = e.composedPath()[0];
+      const active = e.target;
       const at = list.findIndex((i) => i === active);
       const go = (i: number): void => {
         list[(i + list.length) % list.length]?.focus();
@@ -315,7 +313,7 @@ function listenItems(menu: HTMLElement, signal: AbortSignal): void {
   doc.addEventListener(
     "pointerdown",
     (e) => {
-      const t = e.composedPath()[0];
+      const t = e.target;
       if (manualOpen() && isNode(t) && !menu.contains(t) && owners.get(menu)?.holds(t) !== true) {
         hide(menu);
       }
@@ -377,9 +375,7 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
   const capture = until(signal, true);
   const id = ensureId(menu, "menu");
   holdPopup(menu, signal);
-  // A menu built before it joins the document listens on its document.
-  const tree = menu.getRootNode();
-  const root = isShadowRoot(tree) ? tree : menu.ownerDocument;
+  const root = menu.ownerDocument;
   const OPENER = `[popovertarget="${CSS.escape(id)}"], [commandfor="${CSS.escape(id)}"]`;
   const openerOf = (t: EventTarget | null): HTMLElement | null => {
     const b = isElement(t) ? t.closest<HTMLElement>(OPENER) : null;
@@ -454,7 +450,7 @@ export function enhanceMenu(menu: HTMLElement, options: MenuOptions = {}): void 
   root.addEventListener(
     "keydown",
     (e) => {
-      const ke = e as KeyboardEvent;
+      const ke = e;
       const b = openerOf(ke.target);
       if (b === null || (ke.key !== "ArrowDown" && ke.key !== "ArrowUp")) {
         return;
@@ -530,8 +526,7 @@ export const isStill = (dx: number, dy: number): boolean =>
 
 /** One press that would open a context menu, as `decline` is asked about it. */
 export interface ContextPress {
-  /** The element pressed, inside an open shadow root too; for a keyboard,
-   *  the focused element. */
+  /** The element pressed; for a keyboard, the focused element. */
   readonly target: Element;
   /** Where the menu would open, in viewport pixels. */
   readonly x: number;
@@ -561,12 +556,10 @@ export interface ContextMenuOptions extends MenuOptions {
 /** A press here keeps the platform's menu: a link's, or an editable field's. */
 const PLATFORM = ":any-link, :read-write";
 
-/** The element `e` pressed, inside any open shadow tree, which `e.target`
- *  names only by its host; null for a press on or in a `PLATFORM` element. */
+/** The element `e` pressed; null for a press on or in a `PLATFORM` element. */
 function pressedBy(e: Event): Element | null {
-  const path = e.composedPath();
-  const t = path[0];
-  return isElement(t) && !path.some((n) => isElement(n) && n.matches(PLATFORM)) ? t : null;
+  const t = e.target;
+  return isElement(t) && t.closest(PLATFORM) === null ? t : null;
 }
 
 /** The press `e` makes on `target`, at the point `menu` would open, while the
@@ -670,7 +663,6 @@ export function enhanceContextMenu(
     readonly p: ContextPress;
     readonly mine: Press;
     readonly at: number;
-    readonly roots: ShadowRoot[];
     readonly selection: readonly unknown[];
     alone: boolean;
   } | null = null;
@@ -680,11 +672,10 @@ export function enhanceContextMenu(
     held = null;
   };
   const doc = zone.ownerDocument;
-  /** The selection's ends, inside `roots` too: anchorNode and focusNode stop at
-   *  the document tree (https://w3c.github.io/selection-api/#dom-selection-anchornode). */
-  const selection = (roots: ShadowRoot[]): unknown[] => {
-    const r = doc.getSelection()?.getComposedRanges({ shadowRoots: roots })[0];
-    return [r?.startContainer, r?.startOffset, r?.endContainer, r?.endOffset];
+  /** The selection's ends. */
+  const selection = (): unknown[] => {
+    const s = doc.getSelection();
+    return [s?.anchorNode, s?.anchorOffset, s?.focusNode, s?.focusOffset];
   };
   /** Whether the menu opens for `p`, settling `mine`, the press it ends. */
   const decide = (p: ContextPress, mine: Press | null): boolean => {
@@ -737,8 +728,7 @@ export function enhanceContextMenu(
       }
       const { clientX: x, clientY: y, pointerId } = e;
       const p: ContextPress = { target: t, x, y, pointerType: "touch", pointerId };
-      const roots = e.composedPath().filter(isShadowRoot);
-      held = { p, mine, at: e.timeStamp, roots, selection: selection(roots), alone: e.isPrimary };
+      held = { p, mine, at: e.timeStamp, selection: selection(), alone: e.isPrimary };
       if (options.touch === "hold") {
         // A hold is a length of time, so it is the one thing here a timer measures.
         timer = setTimeout(() => {
@@ -793,7 +783,7 @@ export function enhanceContextMenu(
         h.mine.settled === null &&
         e.timeStamp - h.at > holdMs &&
         isStill(e.clientX - h.p.x, e.clientY - h.p.y) &&
-        selection(h.roots).every((v, i) => v === h.selection[i])
+        selection().every((v, i) => v === h.selection[i])
       ) {
         const p = { ...h.p, x: e.clientX, y: e.clientY };
         if (decide(p, h.mine)) {

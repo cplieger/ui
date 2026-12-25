@@ -11,7 +11,7 @@ import { holdPopup } from "../popup/popup.js";
 import { listIds, toggleId } from "../../core/aria-list/aria-list.js";
 import { shared } from "../../core/lifetime/lifetime.js";
 import { installRadioFocus } from "../../core/radio-focus/radio-focus.js";
-import { isElement, isNode, isPointerEvent, isShadowRoot, isTag } from "../../core/realm/realm.js";
+import { isElement, isNode, isPointerEvent, isTag } from "../../core/realm/realm.js";
 
 export interface TooltipOptions {
   /** How long a mouse rests on a control before its tip shows, in ms.
@@ -36,14 +36,14 @@ function toggles(el: HTMLElement | null): el is HTMLElement {
 }
 
 function target(e: Event): HTMLElement | null {
-  const t = e.composedPath()[0];
+  const t = e.target;
   return isElement(t) ? t.closest<HTMLElement>(TIP) : null;
 }
 
 /** The stretched row action (`@cplieger/ui/list-row`) `e` lands on, whose
  *  box covers its row's other parts. */
 function stretchOf(e: Event): Element | null {
-  const t = e.composedPath()[0];
+  const t = e.target;
   return isElement(t) ? t.closest(STRETCH) : null;
 }
 
@@ -67,13 +67,12 @@ function gist(text: string): string {
 }
 
 /** The words `d` is named by: those of the elements its `aria-labelledby`
- *  names in its own tree, else its `aria-label`, else `el`'s, else `el`'s
+ *  names, else its `aria-label`, else `el`'s, else `el`'s
  *  own words, as a label's visually hidden ones. */
 function nameOf(d: HTMLElement, el: HTMLElement): string {
-  const root = d.getRootNode() as Document | ShadowRoot;
   const by = (d.getAttribute("aria-labelledby") ?? "")
     .split(/\s+/)
-    .map((id) => (id === "" ? null : root.getElementById(id)))
+    .map((id) => (id === "" ? null : d.ownerDocument.getElementById(id)))
     .filter((n) => n !== null);
   if (by.length > 0) {
     return by.map((n) => n.textContent).join(" ");
@@ -81,13 +80,12 @@ function nameOf(d: HTMLElement, el: HTMLElement): string {
   return d.getAttribute("aria-label") ?? el.getAttribute("aria-label") ?? el.textContent;
 }
 
-/** The words of the elements `d`'s `aria-describedby` names in its own
- *  tree besides `id`: the description the page gave it. */
+/** The words of the elements `d`'s `aria-describedby` names besides `id`:
+ *  the description the page gave it. */
 function ownDescription(d: HTMLElement, id: string): string {
-  const root = d.getRootNode() as Document | ShadowRoot;
   return listIds(d, "aria-describedby")
     .filter((t) => t !== id)
-    .map((t) => root.getElementById(t)?.textContent ?? "")
+    .map((t) => d.ownerDocument.getElementById(t)?.textContent ?? "")
     .join(" ");
 }
 
@@ -96,39 +94,21 @@ function ms(time: string): number {
   return Number.parseFloat(time) * 1000;
 }
 
-/** `el` and each of its ancestors in the flat tree, through each shadow
- *  host and each slot an open shadow root exposes: `assignedSlot` is null
- *  for a slot in a closed root, so the walk goes to the light-DOM parent. */
-function* lineage(el: Element): Generator<Element> {
-  for (let n: Element | null = el; n !== null;) {
-    yield n;
-    const up: Node | null = n.assignedSlot ?? n.parentNode;
-    n = isShadowRoot(up) ? up.host : isElement(up) ? up : null;
-  }
-}
-
 /** Whether `el` is in the page and seen: rendered, visible, and neither
- *  it nor a flat-tree ancestor at opacity 0. Either check saying unseen
- *  wins. checkVisibility walks the flat tree, closed shadow roots
- *  included; the computed-opacity walk catches WebKit's check reporting
- *  seen, a few times in a hundred, an element an ended `forwards` CSS
- *  animation holds at opacity 0. */
+ *  it nor an ancestor at opacity 0. Either check saying unseen wins: the
+ *  computed-opacity walk catches WebKit's checkVisibility reporting seen, a
+ *  few times in a hundred, an element an ended `forwards` CSS animation
+ *  holds at opacity 0. */
 function present(el: HTMLElement): boolean {
   if (!el.isConnected || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) {
     return false;
   }
-  for (const n of lineage(el)) {
+  for (let n: Element | null = el; n !== null; n = n.parentElement) {
     if (Number(getComputedStyle(n).opacity) === 0) {
       return false;
     }
   }
   return true;
-}
-
-/** The trees `el` is drawn through that the page can observe: the root
- *  of each element of its lineage(). */
-function trees(el: HTMLElement): Set<Node> {
-  return new Set(Array.from(lineage(el), (n) => n.getRootNode()));
 }
 
 /** How long a mouse rests before a tip or a hover panel opens, for each
@@ -208,11 +188,6 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
   // Where the mouse last was in the window, null once it left the window.
   let mouseAt: { readonly x: number; readonly y: number } | null = null;
-  // An ID reference does not cross a shadow root, so a control in one is
-  // described by a hidden copy of the tip's words in its own tree.
-  const copy = doc.createElement("span");
-  copy.id = tip.id;
-  copy.hidden = true;
 
   /** Writes `el`'s words into the tip, and describes the control by them
    *  only while they say more than its name (nameOf). False when it has
@@ -228,17 +203,6 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
     // would be read twice.
     const more =
       gist(nameOf(d, el)) !== gist(words) && gist(ownDescription(d, tip.id)) !== gist(words);
-    const root = d.getRootNode();
-    if (isShadowRoot(root) && more) {
-      if (copy.textContent !== words) {
-        copy.textContent = words;
-      }
-      if (copy.parentNode !== root) {
-        root.append(copy);
-      }
-    } else {
-      copy.remove();
-    }
     toggleId(d, "aria-describedby", tip.id, more);
     return true;
   };
@@ -251,8 +215,7 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
   });
 
   // The MutationObserver reports, wherever the control is, any change to
-  // the nodes, attributes, classes or inline styles of the trees it is
-  // drawn through, and `ends` the end of a CSS transition or CSS
+  // the nodes, attributes, classes or inline styles of the page, and `ends` the end of a CSS transition or CSS
   // animation there, a fade to opacity 0 among them. The
   // IntersectionObserver reports a control in the window that layout hides
   // with no such change, as by a stylesheet rule or a pseudo-class. Any
@@ -277,7 +240,6 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
     if (shownFor !== null) {
       toggleId(described(shownFor), "aria-describedby", tip.id, false);
     }
-    copy.remove();
     shownFor = null;
     if (tip.matches(":popover-open")) {
       tip.hidePopover();
@@ -308,18 +270,13 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
     opened = how;
     tip.toggleAttribute("data-passive", how === "caller");
     seen.observe(el);
-    // A MutationObserver does not enter a shadow tree, an end event does
-    // not leave one, and a shadow root's own observer misses its host's
-    // removal, so every tree the control is drawn through, an open root's
-    // slot included, is observed and heard. gone() writes nothing while the
-    // control stays, and close() disconnects it first, so no write loops.
+    // gone() writes nothing while the control stays, and close() disconnects
+    // the observer first, so no write loops.
     ends?.abort();
     ends = new AbortController();
-    for (const root of trees(el)) {
-      tree.observe(root, { childList: true, subtree: true, attributes: true });
-      for (const type of ["transitionend", "transitioncancel", "animationend", "animationcancel"]) {
-        root.addEventListener(type, gone, { capture: true, signal: ends.signal });
-      }
+    tree.observe(doc, { childList: true, subtree: true, attributes: true });
+    for (const type of ["transitionend", "transitioncancel", "animationend", "animationcancel"]) {
+      doc.addEventListener(type, gone, { capture: true, signal: ends.signal });
     }
     watch.observe(el, {
       attributes: true,
@@ -364,7 +321,6 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
     if (el === restingOn || (shownFor !== null && opened !== "mouse")) {
       return;
     }
-    hear(el);
     restOn(el, () => {
       show(el, "mouse");
     });
@@ -445,7 +401,6 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
   };
 
   const on = { capture: true, signal };
-  const at = (e: Event): EventTarget | undefined => e.composedPath()[0];
   doc.addEventListener(
     "pointermove",
     (e) => {
@@ -468,7 +423,7 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
         return;
       }
       mouseAt = { x: e.clientX, y: e.clientY };
-      const t = at(e);
+      const t = e.target;
       if (isNode(t) && tip.contains(t)) {
         over();
         return;
@@ -489,14 +444,13 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
   );
   // pointerleave fires for each element the mouse leaves, by the engine's
   // own hit test, and does not bubble, so this capture listener hears it
-  // for the control and the tip. It does not leave a shadow tree either,
-  // so rest() has each shadow root on a control's host chain hear it too.
+  // for the control and the tip.
   const onLeave = (e: Event): void => {
     gone();
     if (!isPointerEvent(e) || e.pointerType !== "mouse") {
       return;
     }
-    const t = at(e);
+    const t = e.target;
     mouseAt = t === doc.documentElement ? null : { x: e.clientX, y: e.clientY };
     if (t === restingOn) {
       unrest();
@@ -509,15 +463,6 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
     }
   };
   doc.addEventListener("pointerleave", onLeave, on);
-  const heard = new WeakSet<ShadowRoot>();
-  const hear = (el: HTMLElement): void => {
-    for (let r = el.getRootNode(); isShadowRoot(r); r = r.host.getRootNode()) {
-      if (!heard.has(r)) {
-        heard.add(r);
-        r.addEventListener("pointerleave", onLeave, on);
-      }
-    }
-  };
   doc.addEventListener(
     "focusin",
     (e) => {
@@ -527,7 +472,7 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
       // radio-focus marks it, and its capture listener runs before this one
       // because installTooltips installs it first.
       const el = target(e);
-      const focused = at(e);
+      const focused = e.target;
       if (
         el !== null &&
         isElement(focused) &&
@@ -587,7 +532,7 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
     "pointerdown",
     (e) => {
       gone();
-      const t = at(e);
+      const t = e.target;
       const el = target(e);
       const onTip = isNode(t) && tip.contains(t);
       if (e.pointerType === "mouse") {
