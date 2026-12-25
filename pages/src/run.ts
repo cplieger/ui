@@ -19,7 +19,7 @@ import { button, glyph, h, iconButton, link, wholePage, type Child } from "./dra
 import { at } from "./entry.js";
 import type { Answer, Api, Change, Screen, Shape } from "./screens.js";
 import { bell, hasMessages, messagesView } from "./messages.js";
-import { followPresses } from "./device.js";
+import { followPresses, followShortcuts } from "./device.js";
 import { begins } from "./first.js";
 import { keyView } from "./keys.js";
 import { markProblems } from "./problems.js";
@@ -1039,6 +1039,9 @@ export function start(app: App): void {
   });
   page.hear("problems.list", () => void markProblems(page, wrong), new AbortController().signal);
   followPresses((to) => {
+    page.go(to);
+  });
+  followShortcuts((to) => {
     page.go(to);
   });
   void begin();

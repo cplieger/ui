@@ -183,6 +183,10 @@ The first may hold plain `{places}` only, no plural: the server fills it by itse
 
 Such messages need one more file at the root of the app, `/messages-worker.js`. The build makes it of `src/messages.ts`. On an iPhone they work once the app is on the Home Screen, so the page needs a manifest with a name, a `start_url` and `"display": "standalone"`. They need https with a certificate the device trusts.
 
+The browser asks for its permission only after a person has pressed the button for it on that page, never by itself.
+
+`shortcuts` in the manifest lead to their page in an installed app that is open already, too: with `"launch_handler": { "client_mode": "focus-existing" }`, which webbundle writes, the browser only brings the window to the front, and the page goes there. Unsaved changes are asked about first.
+
 ## Signing in
 
 The runner does it by itself, on the calls of [cplieger/access](https://github.com/cplieger/access): as a page before anything is shown, as a window over the page when the sign-in ended while something was typed or a press needs a fresh one. What was typed stays, hidden, for the same person alone; then the call is sent again.

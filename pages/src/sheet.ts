@@ -243,14 +243,15 @@ export function fault(said: Speech, a: Answer, name: string): string | undefined
     : a.refusal?.fields?.find((x) => x.path.replace(/^body\./, "") === name);
   return f === undefined ? undefined : faultWords(said, f, "text");
 }
-/** Shows a field's fault at the field. Gives `""` when it did, for a window
- *  that then says nothing more. */
+/** Shows a field's fault at the field. Gives what the window still has to say:
+ *  nothing when the field says it, `otherwise` when it does not. */
 export function atField(
   input: HTMLInputElement | null | undefined,
   words: string | undefined,
-): string | undefined {
+  otherwise: string,
+): string {
   if (input == null || words === undefined) {
-    return undefined;
+    return otherwise;
   }
   showError(input, words);
   input.focus();

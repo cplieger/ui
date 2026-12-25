@@ -159,7 +159,7 @@ export function accountView(page: Page, signal: AbortSignal): View {
       },
       send: async () => {
         const a = await send("me.password", { body: { password: typed?.value ?? "" } });
-        return a.ok ? undefined : (atField(typed, fault(said, a, "password")) ?? page.why(a));
+        return a.ok ? undefined : atField(typed, fault(said, a, "password"), page.why(a));
       },
     });
     if (did) {
@@ -194,7 +194,7 @@ export function accountView(page: Page, signal: AbortSignal): View {
           return undefined;
         }
         const here = a.code === "wrong_second_factor" ? page.why(a) : undefined;
-        return atField(typed, here) ?? page.why(a);
+        return atField(typed, here, page.why(a));
       },
     });
     if (did) {
@@ -434,7 +434,7 @@ export function accountView(page: Page, signal: AbortSignal): View {
           return undefined;
         }
         const here = fault(said, a, "name") ?? (a.code === "name_taken" ? page.why(a) : undefined);
-        return atField(name, here) ?? page.why(a);
+        return atField(name, here, page.why(a));
       },
     });
     if (did && made !== undefined) {
