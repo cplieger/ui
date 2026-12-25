@@ -10,7 +10,7 @@ import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.
 import { coveredStart, pageScroller, scrollersOf } from "../../core/scroller/scroller.js";
 import { holdsFocus, refocus } from "../../forms/form/refocus.js";
 import { setAttr, uid } from "../../core/tree/tree.js";
-import { isElement, isShadowRoot } from "../../core/realm/realm.js";
+import { isElement } from "../../core/realm/realm.js";
 
 export interface SettingsWords {
   /** The save bar's count. Default "1 unsaved change", "3 unsaved changes". */
@@ -104,7 +104,7 @@ function percentDecode(text: string): string {
 /** The element a fragment names, found as the browser finds it: the raw
  *  id, then the percent-decoded one
  *  (https://html.spec.whatwg.org/multipage/browsing-the-web.html#find-a-potential-indicated-element). */
-function byFragment(root: Document | ShadowRoot, fragment: string): Element | null {
+function byFragment(root: Document, fragment: string): Element | null {
   if (fragment === "") {
     return null;
   }
@@ -193,7 +193,7 @@ function scaleOf(el: Element): number {
   probe.style.position = "absolute";
   probe.style.visibility = "hidden";
   probe.style.blockSize = "100px";
-  (el.shadowRoot ?? el).append(probe);
+  el.append(probe);
   const height = probe.getBoundingClientRect().height;
   probe.remove();
   return height > 0 ? height / 100 : 1;
@@ -306,7 +306,7 @@ export function enhanceSettings(form: HTMLFormElement, options: SettingsOptions 
   const { signal } = options;
   const words = { ...DEFAULTS, ...options.words };
   const listen = until(signal);
-  const root = form.getRootNode() as Document | ShadowRoot;
+  const root = form.ownerDocument;
 
   let links: HTMLAnchorElement[] = [];
   let targets = new Map<HTMLAnchorElement, Element>();
@@ -510,10 +510,6 @@ export function enhanceSettings(form: HTMLFormElement, options: SettingsOptions 
       } else {
         legs.set(key, { ...leg, to: leg.from, reach: leg.from });
       }
-      const at = leg.box.getRootNode();
-      if (isShadowRoot(at)) {
-        hear(at);
-      }
     }
     setCurrent(link);
     if (left.size === 0) {
@@ -615,27 +611,15 @@ export function enhanceSettings(form: HTMLFormElement, options: SettingsOptions 
     { rootMargin: "-20% 0px -60% 0px" },
   );
   const early = { ...until(signal, true), passive: true };
-  // A box's scroll does not bubble or leave its shadow root, so each root
-  // holding a scroller the plan moves is heard.
-  const heard = new Set<EventTarget>();
-  const hear = (at: EventTarget): void => {
-    if (heard.has(at)) {
-      return;
-    }
-    heard.add(at);
-    for (const type of ["scroll", "scrollend"] as const) {
-      at.addEventListener(
-        type,
-        (e) => {
-          step({ type, target: e.target });
-        },
-        early,
-      );
-    }
-  };
-  hear(window);
-  if (isShadowRoot(root)) {
-    hear(root);
+  // A box's scroll does not bubble, so the window hears it on the way down.
+  for (const type of ["scroll", "scrollend"] as const) {
+    window.addEventListener(
+      type,
+      (e) => {
+        step({ type, target: e.target });
+      },
+      early,
+    );
   }
   nav.addEventListener(
     "click",

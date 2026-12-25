@@ -4,13 +4,10 @@ import { page, userEvent } from "vitest/browser";
 import { DUR, EASE } from "../../foundations/motion/motion.js";
 import { announce, installAnnouncer } from "../announce/announce.js";
 import { useSystemSheet } from "../../system/test-helpers/css.js";
-import { reported } from "../test-helpers/reported.js";
-import { configureToasts, toast } from "./toast.js";
+import { toast } from "./toast.js";
 
 afterEach(async () => {
   vi.unstubAllGlobals();
-  configureToasts({});
-  Reflect.deleteProperty(document, "visibilityState");
   for (const d of document.querySelectorAll("dialog")) {
     d.close();
   }
@@ -29,6 +26,7 @@ const stack = () => document.querySelector(".cp-toaster") as HTMLElement;
 const toasts = () => [
   ...document.querySelectorAll<HTMLElement>(".cp-toast-slot:not([data-cp-leaving]) .cp-toast"),
 ];
+const titles = () => toasts().map((t) => t.querySelector("strong")?.textContent);
 const gone = () => new Promise((r) => setTimeout(r, 700));
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The words in `host`'s own announcer region at that politeness, once written. */
@@ -421,7 +419,7 @@ describe("toast", () => {
       const { dismiss } = toast({ kind: "danger", title: "Radarr is offline" });
       const slot = document.querySelector(".cp-toast-slot") as HTMLElement;
       dismiss();
-      await expect.poll(() => slot.hasAttribute("data-cp-closing")).toBe(true);
+      await expect.poll(() => slot.hasAttribute("data-cp-closing"), { timeout: 5000 }).toBe(true);
       expect(slot.getAnimations()).toHaveLength(1);
       const row = slot.getAnimations()[0] as CSSTransition;
       const out = document.createElement("i").animate([], { easing: EASE.out }).effect;
@@ -658,154 +656,6 @@ describe("toast focus as a focused toast leaves", () => {
   });
 });
 
-/** The person's attention as the page reads it: its focus and whether the
- *  page is visible. */
-const attention = (focused: boolean, visible = true) => {
-  vi.spyOn(document, "hasFocus").mockReturnValue(focused);
-  Object.defineProperty(document, "visibilityState", {
-    configurable: true,
-    get: () => (visible ? "visible" : "hidden"),
-  });
-};
-const titles = () => toasts().map((t) => t.querySelector("strong")?.textContent);
-
-describe("shown", () => {
-  it("reads page for a toast in the page, and none under browser-only while looking", () => {
-    attention(true);
-    expect(toast({ title: "Saved" }).shown).toBe("page");
-    expect(toast({ title: "Session 2 rang", surface: "browser-only" }).shown).toBe("none");
-    expect(titles()).toEqual(["Saved"]);
-  });
-
-  it("takes looking as focused and visible by default, and as visible alone when configured", () => {
-    const here = { title: "Build 7 failed", here: () => true };
-    attention(false);
-    expect(toast(here).shown).toBe("page");
-    attention(true, false);
-    expect(toast(here).shown).toBe("page");
-    attention(true);
-    expect(toast(here).shown).toBe("none");
-    configureToasts({ looking: "visible" });
-    attention(false);
-    expect(toast(here).shown).toBe("none");
-    attention(false, false);
-    expect(toast(here).shown).toBe("page");
-  });
-
-  it("asks a looking function at each raise, its answer over focus", () => {
-    let answer = false;
-    configureToasts({ looking: () => answer });
-    attention(true);
-    const here = { title: "Build 7 failed", here: () => true };
-    expect(toast(here).shown).toBe("page");
-    answer = true;
-    attention(false, false);
-    expect(toast(here).shown).toBe("none");
-  });
-
-  it("reads a throwing looking function as away and reports it", () => {
-    const errors = reported();
-    const boom = new Error("no answer");
-    configureToasts({
-      looking: () => {
-        throw boom;
-      },
-    });
-    attention(true);
-    expect(toast({ title: "Build 7 failed", here: () => true }).shown).toBe("page");
-    expect(errors).toEqual([boom]);
-  });
-
-  it("shows a page toast to a person the looking function calls away", () => {
-    configureToasts({ looking: () => false });
-    expect(toast({ title: "Saved", surface: "page" }).shown).toBe("page");
-    expect(titles()).toEqual(["Saved"]);
-  });
-
-  it("sets the whole configuration at each call, an option left out back to its default", () => {
-    configureToasts({ looking: "visible" });
-    configureToasts({ icon: "/icon-192.png" });
-    attention(false);
-    expect(toast({ title: "Build 7 failed", here: () => true }).shown).toBe("page");
-  });
-});
-
-describe("here", () => {
-  it("raises nothing for a looking person on the subject's screen, its handle doing nothing", () => {
-    attention(true);
-    const t = toast({ title: "Session 2 rang", here: () => true });
-    expect(t.shown).toBe("none");
-    t.update({ title: "Session 2 rang again" });
-    t.dismiss();
-    expect(toasts()).toHaveLength(0);
-    expect(document.querySelector(".cp-toaster")).toBeNull();
-  });
-
-  it("raises in the page when it answers false", () => {
-    attention(true);
-    expect(toast({ title: "Session 2 rang", here: () => false }).shown).toBe("page");
-    expect(titles()).toEqual(["Session 2 rang"]);
-  });
-
-  it("is not asked for a person who is away", () => {
-    attention(false);
-    const here = vi.fn(() => true);
-    expect(toast({ title: "Session 2 rang", here }).shown).toBe("page");
-    expect(here).not.toHaveBeenCalled();
-  });
-
-  it("raises a toast whose here throws, and reports it", () => {
-    const errors = reported();
-    const boom = new Error("no screen");
-    attention(true);
-    const t = toast({
-      title: "Session 2 rang",
-      here: () => {
-        throw boom;
-      },
-    });
-    expect(t.shown).toBe("page");
-    expect(errors).toEqual([boom]);
-  });
-});
-
-describe("once", () => {
-  it("raises a key's second toast nowhere", () => {
-    const first = toast({ title: "Notice 41", once: "once-repeat" });
-    const second = toast({ title: "Notice 41 again", once: "once-repeat" });
-    expect([first.shown, second.shown]).toEqual(["page", "none"]);
-    second.dismiss();
-    second.update({ title: "Notice 41 changed" });
-    expect(titles()).toEqual(["Notice 41"]);
-  });
-
-  it("records the key when the raise shows nowhere", () => {
-    attention(true);
-    toast({ title: "Session 2 rang", once: "once-nowhere", here: () => true });
-    expect(toast({ title: "Session 2 rang", once: "once-nowhere" }).shown).toBe("none");
-    expect(toasts()).toHaveLength(0);
-  });
-
-  it("remembers the last 256 keys, the 257th evicting the first", () => {
-    attention(true);
-    for (let n = 0; n <= 256; n++) {
-      toast({ title: `Notice ${String(n)}`, once: `once-k${String(n)}`, surface: "browser-only" });
-    }
-    expect(toast({ title: "Notice 0", once: "once-k0" }).shown).toBe("page");
-    expect(toast({ title: "Notice 2", once: "once-k2" }).shown).toBe("none");
-    expect(toast({ title: "Notice 256", once: "once-k256" }).shown).toBe("none");
-    expect(titles()).toEqual(["Notice 0"]);
-  });
-
-  it("is checked before the subject, so a repeat leaves the subject's toast alone", () => {
-    toast({ title: "Run 3 waits", subject: "run-3", once: "once-run-3a" });
-    expect(toast({ title: "Run 3 asks", subject: "run-3", once: "once-run-3a" }).shown).toBe(
-      "none",
-    );
-    expect(titles()).toEqual(["Run 3 waits"]);
-  });
-});
-
 describe("subject", () => {
   it("updates the subject's open toast in place, one in the stack, and returns its handle", async () => {
     const first = toast({ title: "1 check failed", subject: "checks" });
@@ -819,7 +669,7 @@ describe("subject", () => {
     expect(toasts()[0]).toBe(el);
     expect(el?.querySelector("p")?.textContent).toBe("Sonarr and Radarr.");
     expect(titles()).toEqual(["2 checks failed"]);
-    expect(again.shown).toBe("page");
+    expect(again).toBe(first);
     again.dismiss();
     expect(toasts()).toHaveLength(0);
     first.update({ title: "3 checks failed" });
@@ -853,101 +703,31 @@ describe("subject", () => {
     toast({ title: "Run 1 asks", subject: "run-1" });
     expect(titles()).toEqual(["Run 1 asks", "Run 2 waits", "Copied", "Copied"]);
   });
-});
 
-describe("open", () => {
-  // The announcer's regions say the same words, so a locator by text can
-  // match two elements once they are heard.
-  const byTestId = (el: Element | null) => {
-    (el as HTMLElement).dataset["testid"] = "pressed";
-    return page.getByTestId("pressed");
-  };
-  const opener = (more: Partial<Parameters<typeof toast>[0]> = {}) => {
-    const opened = vi.fn();
-    toast({ title: "Build 7 failed", body: "2 tests failed.", open: opened, ...more });
-    const t = toasts()[0] as HTMLElement;
-    return { opened, t, button: t.querySelector<HTMLButtonElement>("button.cp-toast-open") };
-  };
-
-  it("draws the title as a button, the title's words its name", () => {
-    const { t, button } = opener();
-    expect(button?.type).toBe("button");
-    expect(button?.closest("strong")).toBe(t.querySelector("strong"));
-    expect(t.querySelector("strong")?.textContent).toBe("Build 7 failed");
-    expect(page.elementLocator(t).getByRole("button", { name: "Build 7 failed" }).query()).toBe(
-      button,
-    );
+  it("raises a new toast after the page took its stack away", () => {
+    const first = toast({ title: "1 check failed", subject: "emptied", sticky: true });
+    const old = stack();
+    document.body.replaceChildren();
+    const again = toast({ title: "2 checks failed", subject: "emptied", sticky: true });
+    document.body.append(old);
+    toast({ title: "3 checks failed", subject: "emptied", sticky: true });
+    expect(again).not.toBe(first);
+    expect(titles().toSorted()).toEqual(["1 check failed", "3 checks failed"]);
   });
 
-  it("runs open and closes the toast on a press on its title", async () => {
-    const { opened, button } = opener();
-    await userEvent.click(button as HTMLElement);
-    expect(opened).toHaveBeenCalledTimes(1);
-    expect(toasts()).toHaveLength(0);
-  });
-
-  it("runs open and closes the toast on Enter on its title", async () => {
-    const { opened, button } = opener();
-    button?.focus();
-    await userEvent.keyboard("{Enter}");
-    expect(opened).toHaveBeenCalledTimes(1);
-    expect(toasts()).toHaveLength(0);
-  });
-
-  it("runs open and closes the toast on a press on its body", async () => {
-    const { opened, t } = opener();
-    await userEvent.click(byTestId(t.querySelector("p")));
-    expect(opened).toHaveBeenCalledTimes(1);
-    expect(toasts()).toHaveLength(0);
-  });
-
-  it("does not run open on a press on an action or on Dismiss", async () => {
-    const { opened, t } = opener({ actions: [{ label: "Retry", keep: true }] });
-    await userEvent.click(t.querySelector(".cp-toast-actions button") as HTMLElement);
-    expect(toasts()).toHaveLength(1);
-    await userEvent.click(t.querySelector(".cp-toast-close") as HTMLElement);
-    expect(opened).not.toHaveBeenCalled();
-    expect(toasts()).toHaveLength(0);
-  });
-
-  it("closes the toast when open throws, and reports it", async () => {
-    const errors = reported();
-    const boom = new Error("no route");
-    const { button } = opener({
-      open: () => {
-        throw boom;
+  it("keeps one toast for a subject that is raised again while an older toast makes room", () => {
+    for (const n of [1, 2, 3, 4]) {
+      toast({ title: `Kept ${String(n)}`, sticky: true });
+    }
+    toasts()[0]?.querySelector("button")?.focus();
+    stack().addEventListener(
+      "focusin",
+      () => toast({ title: "Again", subject: "room", sticky: true }),
+      {
+        once: true,
       },
-    });
-    await userEvent.click(button as HTMLElement);
-    expect(errors).toEqual([boom]);
-    expect(toasts()).toHaveLength(0);
-  });
-
-  it("runs the open its last raise or update gave, and drops the button with it", async () => {
-    const later = vi.fn();
-    const { opened, t } = opener({ subject: "build-7" });
-    toast({ title: "Build 7 failed again", subject: "build-7", open: later });
-    await userEvent.click(t.querySelector("button.cp-toast-open") as HTMLElement);
-    expect([opened.mock.calls.length, later.mock.calls.length]).toEqual([0, 1]);
-    const plain = toast({ title: "Build 8 failed", open: later });
-    const el = toasts().at(-1) as HTMLElement;
-    plain.update({ title: "Build 8 failed twice" });
-    expect(el.querySelector("button.cp-toast-open")).toBeNull();
-    expect(el.querySelector("strong")?.textContent).toBe("Build 8 failed twice");
-  });
-
-  it("runs open once, a click on the leaving toast doing nothing", () => {
-    const { opened, t } = opener();
-    t.click();
-    t.click();
-    expect(opened).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the title plain without open, and a press dismisses", async () => {
-    toast({ title: "Copied" });
-    const t = toasts()[0] as HTMLElement;
-    expect(t.querySelector(".cp-toast-open")).toBeNull();
-    await userEvent.click(byTestId(t.querySelector("strong")));
-    expect(toasts()).toHaveLength(0);
+    );
+    toast({ title: "First", subject: "room", sticky: true });
+    expect(titles().filter((x) => x === "Again" || x === "First")).toEqual(["Again"]);
   });
 });

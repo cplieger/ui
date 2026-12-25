@@ -1,4 +1,4 @@
-/* A sparkline (@cplieger/ui/sparkline): a word-sized line in a series
+/* A sparkline (sparkline.ts): a word-sized line in a series
  * colour, its last value marked by a dot and written beside it. The plot
  * runs left to right in every script, as time does on a chart. */
 .cp-sparkline {

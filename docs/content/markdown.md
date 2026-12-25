@@ -4,7 +4,7 @@
 
 Markdown that a person did not write, such as an agent's answer or a message body, rendered as the design language's prose. Code blocks are coloured by [highlight](highlight.md) and carry Copy, and wide tables scroll in their own box. No text can produce HTML or script, a navigation to a scheme outside `http:`, `https:` and `mailto:`, or an image fetch the app did not ask for. The [text guide](../guide/text.md) says when to use it.
 
-The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
+The subpath imports `@cplieger/reactive/dom`, which npm installs with ui.
 
 ```html
 <div class="cp-prose" id="answer"></div>
@@ -79,7 +79,7 @@ Raw HTML in the text is shown as text, with two exceptions: `<br>`, `<br/>` and 
 
 ### The table region
 
-A table sits in a `div.cp-table-scroll` that scrolls it inside its own box. While the table overflows, the region carries `role="region"`, `aria-label="Table"` and `tabindex="0"`, since Safari makes no scroller focusable on its own. All three come off when the table fits and focus is off the region. This is [table](../data/table.md#scroll-panel)'s `enhanceScrollRegion`, the watch every scroller in the library takes; a page that writes a `.cp-table-scroll` round its own table calls `enhanceScrollRegion(region)` from `@cplieger/ui/table` for the same stop.
+A table sits in a `div.cp-table-scroll` that scrolls it inside its own box. While the table overflows, the region carries `role="region"`, `aria-label="Table"` and `tabindex="0"`, since Safari makes no scroller focusable on its own. All three come off when the table fits and focus is off the region. This is [table](../data/table.md#scroll-panel)'s `enhanceScrollRegion`, the watch every scroller in the library takes; a page that writes a `.cp-table-scroll` round its own table calls `enhanceScrollRegion(region)` from `#table` for the same stop.
 
 ## Safety
 

@@ -2,8 +2,8 @@
  * palette.ts — `enhancePalette()` makes a `<dialog class="cp-dialog
  * cp-palette">` a command palette: typing narrows its actions, and Enter or
  * a press runs one and closes it. The list is an inline
- * `@cplieger/ui/combobox`; the key that opens it is the page's
- * `@cplieger/ui/shortcuts`.
+ * `#combobox`; the key that opens it is the page's
+ * `#shortcuts`.
  * @module
  */
 

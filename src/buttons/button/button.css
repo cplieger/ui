@@ -1,4 +1,6 @@
-/* Buttons: one primary per surface; danger is data-tone="danger". */
+/* Buttons: one primary per surface; danger is data-tone="danger". A plain
+ * one is told apart by its edge, which holds 3:1 on every surface where a
+ * grey fill alone does not. */
 .cp-button {
   display: inline-flex;
   align-items: center;
@@ -7,9 +9,9 @@
   min-block-size: var(--cp-control-h);
   min-inline-size: var(--cp-hit-min);
   padding-inline: var(--cp-control-pad-x);
-  border: var(--cp-line-w) solid transparent;
+  border: var(--cp-line-w) solid var(--cp-border-strong);
   border-radius: var(--cp-radius-control);
-  background: var(--cp-fill);
+  background: var(--cp-fill-edged);
   color: var(--cp-ink);
   font: inherit;
   font-weight: var(--cp-weight-medium);
@@ -33,11 +35,13 @@
 }
 
 .cp-button[data-variant="primary"] {
+  border-color: transparent;
   background: var(--cp-tone-9);
   color: var(--cp-tone-on);
 }
 
 .cp-button[data-variant="quiet"] {
+  border-color: transparent;
   background: transparent;
   color: var(--cp-ink-muted);
 }
@@ -88,12 +92,14 @@
  * press on it keeps focus there; it takes no press and no hover. */
 .cp-button[aria-disabled="true"] {
   cursor: not-allowed;
+  border-color: transparent;
   color: var(--cp-ink-disabled);
   background: var(--cp-fill);
 }
 
 .cp-button:disabled {
   cursor: not-allowed;
+  border-color: transparent;
   color: var(--cp-ink-disabled);
   background: var(--cp-fill);
 }

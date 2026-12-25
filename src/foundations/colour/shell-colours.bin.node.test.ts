@@ -14,7 +14,7 @@ const ROOT = resolve(import.meta.dirname, "../../..");
 const BIN = join(ROOT, "bin", "cp-shell-colours.js");
 const SYNC = process.env["npm_lifecycle_event"] === "system:sync";
 const WRITTEN =
-  '{\n  "light": { "shell": "#3672bb", "page": "#f5f7fa" },\n  "dark": { "shell": "#113866", "page": "#111316" }\n}\n';
+  '{\n  "light": { "shell": "#3672bb", "page": "#eceff3" },\n  "dark": { "shell": "#113866", "page": "#090b0f" }\n}\n';
 
 describe("bin/cp-shell-colours.js", () => {
   // The entry is the one statement that runs the command; the module exports main alone.

@@ -12,25 +12,34 @@
 
 :root {
   --cp-surface: var(--cp-surface-page);
-  --cp-surface-page: light-dark(var(--cp-neutral-2), var(--cp-neutral-1));
-  --cp-surface-raised: light-dark(var(--cp-neutral-1), var(--cp-neutral-2));
+  /* What a page is built of. contrast.ts holds the same numbers and how far
+   * each must stand out from what lies behind it. */
+  --cp-surface-page: light-dark(
+    oklch(95% calc(var(--cp-neutral-c) * 0.8) var(--cp-neutral-h)),
+    oklch(15% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+  );
+  --cp-surface-raised: light-dark(
+    oklch(99.8% calc(var(--cp-neutral-c) * 0.2) var(--cp-neutral-h)),
+    oklch(22.5% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+  );
   --cp-surface-sunken: light-dark(
-    var(--cp-neutral-3),
-    oklch(16% calc(var(--cp-neutral-c) * 0.8) var(--cp-neutral-h))
+    oklch(93% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
+    oklch(11.5% calc(var(--cp-neutral-c) * 0.8) var(--cp-neutral-h))
   );
   --cp-surface-overlay: light-dark(
-    oklch(99.6% calc(var(--cp-neutral-c) * 0.5) var(--cp-neutral-h)),
-    var(--cp-neutral-3)
+    oklch(99.8% calc(var(--cp-neutral-c) * 0.2) var(--cp-neutral-h)),
+    oklch(27% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
   );
-  /* Step 4, not 3: a grey fill on a raised surface stays findable on a
-   * 1x screen (about 1.2:1 in both themes, where step 3 is 1.1). */
-  --cp-fill: var(--cp-neutral-4);
-  --cp-fill-hover: var(--cp-neutral-5);
+  /* A plain button's fill, faint since its edge tells it apart; a grey fill
+   * without an edge, such as a badge's, must stand out by itself. */
+  --cp-fill-edged: light-dark(var(--cp-neutral-3), var(--cp-neutral-4));
+  --cp-fill: var(--cp-neutral-5);
+  --cp-fill-hover: var(--cp-neutral-6);
   /* A control's hover and press: its own ink over whatever it paints, so the
    * step holds on every fill and surface, where a fixed grey is 1.07:1 on
    * the sunken surface. Unregistered, so currentcolor is the reader's. */
-  --cp-wash-hover: color-mix(in oklch, currentcolor 10%, transparent);
-  --cp-wash-active: color-mix(in oklch, currentcolor 16%, transparent);
+  --cp-wash-hover: color-mix(in oklch, currentcolor 11%, transparent);
+  --cp-wash-active: color-mix(in oklch, currentcolor 17%, transparent);
   --cp-line: var(--cp-neutral-6);
   --cp-border: var(--cp-neutral-7);
   --cp-border-strong: var(--cp-neutral-8);
@@ -42,11 +51,11 @@
   --cp-on-accent: var(--cp-accent-on);
   --cp-accent-ink: var(--cp-accent-11);
   --cp-accent-wash: var(--cp-accent-3);
-  --cp-selected: var(--cp-accent-4);
+  --cp-selected: var(--cp-accent-5);
   /* A done fill: a green dark enough for white words in both themes, about 5:1. */
   --cp-done-fill: oklch(from var(--cp-success-9) min(l, 0.52) c h);
   --cp-focus-ring: var(--cp-accent-9);
-  --cp-selection-bg: var(--cp-accent-5);
+  --cp-selection-bg: var(--cp-accent-6);
   --cp-brand: oklch(var(--cp-brand-l) var(--cp-brand-c) var(--cp-brand-h));
   --cp-on-brand: contrast-color(var(--cp-brand));
   --cp-backdrop: oklch(from var(--cp-neutral-12) 15% c h / 45%);
@@ -55,9 +64,9 @@
    * status seeds, so a string never reads as a success; each clears 7:1 on
    * the sunken, page and raised surfaces in both themes. */
   --cp-syntax-keyword: var(--cp-accent-11);
-  --cp-syntax-string: light-dark(oklch(42% 0.12 145deg), oklch(75% 0.14 145deg));
-  --cp-syntax-number: light-dark(oklch(43% 0.1 60deg), oklch(78% 0.13 60deg));
-  --cp-syntax-key: light-dark(oklch(45% 0.14 320deg), oklch(76% 0.13 320deg));
+  --cp-syntax-string: light-dark(oklch(40% 0.12 145deg), oklch(75% 0.14 145deg));
+  --cp-syntax-number: light-dark(oklch(42% 0.1 60deg), oklch(78% 0.13 60deg));
+  --cp-syntax-key: light-dark(oklch(43% 0.14 320deg), oklch(76% 0.13 320deg));
   --cp-syntax-comment: var(--cp-ink-muted);
   --cp-syntax-punctuation: var(--cp-ink-muted);
   --cp-syntax-inserted: var(--cp-success-4);

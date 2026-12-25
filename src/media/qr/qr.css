@@ -1,4 +1,4 @@
-/* A QR code (@cplieger/ui/qr): dark modules on a light square in both
+/* A QR code (qr.ts): dark modules on a light square in both
  * themes and under forced colours, since a scanner reads only dark on light
  * with its quiet zone around it. */
 .cp-qr {

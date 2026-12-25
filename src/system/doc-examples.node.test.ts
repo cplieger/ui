@@ -40,9 +40,9 @@ const FRAGMENTS = new HtmlValidate({
 });
 
 // Markdown pages an app reads: npm ships README.md beside `files`.
-const PAGES = ["README.md", "templates/README.md"];
-// Whole HTML pages: the page templates and the reference screens.
-const DOCUMENT_DIRS = ["templates", "docs/system"];
+const PAGES = ["README.md"];
+// Whole HTML pages: the reference screens.
+const DOCUMENT_DIRS = ["docs/system"];
 
 interface Block {
   page: string;
@@ -109,26 +109,34 @@ const sourceOf = (b: Block) =>
 
 const pkg = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8")) as {
   exports: Record<string, string>;
+  imports: Record<string, string>;
+};
+// What an app may import, and the parts by their names inside the package.
+const MODULES: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.entries(pkg.exports).map(([key, file]) => [`@cplieger/ui${key.slice(1)}`, file]),
+  ),
+  ...pkg.imports,
 };
 
-/** The repo file `@cplieger/ui/<sub>` resolves to, or null when no export names it. */
-function target(sub: string): string | null {
-  for (const [key, file] of Object.entries(pkg.exports)) {
-    if (key === `./${sub}`) {
+/** The repo file `specifier` resolves to, or null when the package names none. */
+function target(specifier: string): string | null {
+  for (const [key, file] of Object.entries(MODULES)) {
+    if (key === specifier) {
       return file.slice(2);
     }
-    if (key.endsWith("/*") && `./${sub}`.startsWith(key.slice(0, -1))) {
-      return file.slice(2, -1) + sub.slice(key.length - 3);
+    if (key.endsWith("/*") && specifier.startsWith(key.slice(0, -1))) {
+      return file.slice(2, -1) + specifier.slice(key.length - 1);
     }
   }
   return null;
 }
 
-/** The names each module export gives an importer, read by the compiler. */
+/** The names each module gives an importer, read by the compiler. */
 function exportedNames(): Map<string, Set<string>> {
-  const modules = Object.entries(pkg.exports)
+  const modules = Object.entries(MODULES)
     .filter(([, file]) => /\.[jt]s$/.test(file))
-    .map(([key, file]) => [key.slice(2), join(ROOT, file)] as const);
+    .map(([key, file]) => [key, join(ROOT, file)] as const);
   const program = ts.createProgram(
     modules.map(([, file]) => file),
     {
@@ -144,11 +152,11 @@ function exportedNames(): Map<string, Set<string>> {
   );
   const checker = program.getTypeChecker();
   return new Map(
-    modules.map(([sub, file]) => {
+    modules.map(([key, file]) => {
       const source = program.getSourceFile(file);
       const symbol = source === undefined ? undefined : checker.getSymbolAtLocation(source);
       const names = symbol === undefined ? [] : checker.getExportsOfModule(symbol);
-      return [sub, new Set(names.map((s) => s.name))];
+      return [key, new Set(names.map((s) => s.name))];
     }),
   );
 }
@@ -249,7 +257,7 @@ describe("the docs' examples", () => {
     expect(missing).toEqual([]);
   });
 
-  it("import only the package's exports, and only the names each one exports", async () => {
+  it("import only modules the package names, and only what each one exports", async () => {
     const names = exportedNames();
     const wrong: string[] = [];
     const uiUses = [
@@ -263,15 +271,14 @@ describe("the docs' examples", () => {
             names: [],
           })),
         ),
-    ].filter((u) => u.specifier.startsWith("@cplieger/ui/"));
+    ].filter((u) => /^(#|@cplieger\/ui\/)/.test(u.specifier));
     for (const u of uiUses) {
-      const sub = u.specifier.slice("@cplieger/ui/".length);
-      const file = target(sub);
+      const file = target(u.specifier);
       if (file === null || !(await stat(join(ROOT, file)).catch(() => null))?.isFile()) {
-        wrong.push(`${u.at}: no export ${u.specifier}`);
+        wrong.push(`${u.at}: no module ${u.specifier}`);
         continue;
       }
-      const exported = names.get(sub) ?? new Set<string>();
+      const exported = names.get(u.specifier) ?? new Set<string>();
       for (const n of u.names.filter((x) => !exported.has(x))) {
         wrong.push(`${u.at}: ${u.specifier} exports no ${n}`);
       }
@@ -292,10 +299,10 @@ describe("the docs' examples", () => {
   });
 });
 
-describe("the page templates and reference screens", () => {
+describe("the reference screens", () => {
   it("pass html-validate", async () => {
     const files = (await Promise.all(DOCUMENT_DIRS.map((d) => filesIn(d, ".html")))).flat();
-    expect(files.length).toBeGreaterThan(10);
+    expect(files.length).toBeGreaterThan(3);
     const found: string[] = [];
     for (const file of files) {
       const report = await DOCUMENTS.validateFile(join(ROOT, file));

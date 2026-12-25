@@ -1,6 +1,6 @@
 # tabs
 
-`@cplieger/ui/tabs`
+`#tabs`
 
 Runs a `.cp-tabs` strip, the library's one switcher: a tablist of tabs that show panels, or a nav of links. On a tablist it is the WAI-ARIA tabs pattern: the selected tab is the strip's one Tab stop, the arrows, Home and End move along the tabs, and each tab shows its own panel. A raised pill slides under the selected tab on a spring, as [pill](../core/pill.md) does for a segmented choice, which shares the look. The panels never animate.
 
@@ -14,7 +14,7 @@ Runs a `.cp-tabs` strip, the library's one switcher: a tablist of tabs that show
 ```
 
 ```ts
-import { enhanceTabs } from "@cplieger/ui/tabs";
+import { enhanceTabs } from "#tabs";
 
 const tabs = enhanceTabs(list, {
   onSelect: (tab) => history.pushState(null, "", `?tab=${tab.id}`),

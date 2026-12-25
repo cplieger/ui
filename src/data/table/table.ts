@@ -281,7 +281,7 @@ function label(button: HTMLElement, text: string): void {
  * `bar` is a `.cp-batchbar` holding a `.cp-batch-count`, a `data-batch-clear`
  * button, an optional `data-batch-every` button, and bulk actions marked
  * `data-batch-action` with their word, "Grab" read as "Grab 3"; one mid
- * `@cplieger/ui/confirm` keeps its words until `sync()`. Escape in the bar or
+ * `#confirm` keeps its words until `sync()`. Escape in the bar or
  * the boxes' table or list clears, unless an automatic popover is open or a
  * handler prevented it. A focused control beside the bar scrolls clear of it.
  */

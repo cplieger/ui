@@ -983,7 +983,7 @@ describe("surfaces", () => {
   const holders: [string, string, () => HTMLElement][] = [
     [
       "a list-detail's detail",
-      "surface-page",
+      "surface-raised",
       () => {
         const parent = place(700);
         parent.className = "cp-list-detail";
@@ -995,7 +995,7 @@ describe("surfaces", () => {
     ],
     [
       "a gate's panel",
-      "surface-page",
+      "surface-raised",
       () => {
         const gate = place(700);
         gate.className = "cp-gate";
@@ -1007,7 +1007,7 @@ describe("surfaces", () => {
     ],
     [
       "a boxed list's row, on the page",
-      "surface-page",
+      "surface-raised",
       () => {
         const list = document.createElement("ul");
         list.className = "cp-list";
@@ -1036,7 +1036,7 @@ describe("surfaces", () => {
     ]),
     [
       "a card list's row in a list-detail's detail",
-      "surface-raised",
+      "surface-page",
       () => {
         const parent = place(700);
         parent.className = "cp-list-detail";
@@ -1057,7 +1057,7 @@ describe("surfaces", () => {
     ],
     [
       "an accordion's section",
-      "surface-page",
+      "surface-raised",
       () => {
         const accordion = place(700);
         accordion.className = "cp-accordion";
@@ -1070,7 +1070,7 @@ describe("surfaces", () => {
     ],
     [
       "a figure tile",
-      "surface-page",
+      "surface-raised",
       () => {
         const tile = place(700);
         tile.className = "cp-figure";
@@ -1152,6 +1152,8 @@ describe("surfaces", () => {
     expect(wrong).toEqual([]);
     const stray = rules
       .filter((r) => r.style.getPropertyValue("--cp-surface") !== "")
+      // A list without a box hands its rows the surface it sits on.
+      .filter((r) => r.style.getPropertyValue("--cp-surface").trim() !== "inherit")
       .filter((r) => r.selectorText !== ":root" && surfaceOf(r.style) === undefined)
       .map((r) => r.selectorText);
     expect(stray).toEqual([]);

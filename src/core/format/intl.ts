@@ -1,5 +1,5 @@
 /**
- * intl.ts — the `Intl` writers behind `@cplieger/ui/format` and the chart's
+ * intl.ts: the `Intl` writers behind `#format` and the chart's
  * scales, each in the locale its caller resolved (`undefined` is Intl's own).
  * @internal
  * @module

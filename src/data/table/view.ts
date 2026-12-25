@@ -302,7 +302,7 @@ function syncBodies(table: HTMLTableElement, t: TableModel, named: boolean): voi
 
 /** The table's name: the element `by` names, such as a chart's title, or
  *  `label` itself. */
-export type TableName = { readonly by: string } | { readonly label: string };
+type TableName = { readonly by: string } | { readonly label: string };
 
 /**
  * Shows `t` in `panel`, the element's `.cp-panel`, as a table named `name`,
@@ -351,7 +351,7 @@ export function syncTable(
 }
 
 /** The switch between an element's drawing and its table. */
-export interface TableView {
+interface TableView {
   /** Whether the table is the view, or will be once there is a drawing. */
   readonly on: boolean;
   /** Shows the table (true) or the drawing, as a press does. */

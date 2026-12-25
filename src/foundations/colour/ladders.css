@@ -36,7 +36,7 @@
     oklch(42% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
   );
   --cp-neutral-8: light-dark(
-    oklch(62% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
+    oklch(60% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
     oklch(56% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
   );
   --cp-neutral-9: light-dark(
@@ -89,7 +89,7 @@
     oklch(42% calc(var(--cp-accent-c) * 0.42) var(--cp-accent-h))
   );
   --cp-accent-8: light-dark(
-    oklch(62% calc(var(--cp-accent-c) * 0.7) var(--cp-accent-h)),
+    oklch(60% calc(var(--cp-accent-c) * 0.7) var(--cp-accent-h)),
     oklch(56% calc(var(--cp-accent-c) * 0.65) var(--cp-accent-h))
   );
   --cp-accent-9: light-dark(
@@ -142,7 +142,7 @@
     oklch(42% calc(var(--cp-danger-c) * 0.42) var(--cp-danger-h))
   );
   --cp-danger-8: light-dark(
-    oklch(62% calc(var(--cp-danger-c) * 0.7) var(--cp-danger-h)),
+    oklch(60% calc(var(--cp-danger-c) * 0.7) var(--cp-danger-h)),
     oklch(56% calc(var(--cp-danger-c) * 0.65) var(--cp-danger-h))
   );
   --cp-danger-9: light-dark(
@@ -195,7 +195,7 @@
     oklch(42% calc(var(--cp-warning-c) * 0.42) var(--cp-warning-h))
   );
   --cp-warning-8: light-dark(
-    oklch(62% calc(var(--cp-warning-c) * 0.7) var(--cp-warning-h)),
+    oklch(60% calc(var(--cp-warning-c) * 0.7) var(--cp-warning-h)),
     oklch(56% calc(var(--cp-warning-c) * 0.65) var(--cp-warning-h))
   );
   --cp-warning-9: light-dark(
@@ -248,7 +248,7 @@
     oklch(42% calc(var(--cp-success-c) * 0.42) var(--cp-success-h))
   );
   --cp-success-8: light-dark(
-    oklch(62% calc(var(--cp-success-c) * 0.7) var(--cp-success-h)),
+    oklch(60% calc(var(--cp-success-c) * 0.7) var(--cp-success-h)),
     oklch(56% calc(var(--cp-success-c) * 0.65) var(--cp-success-h))
   );
   --cp-success-9: light-dark(
@@ -305,7 +305,7 @@
     oklch(42% calc(var(--cp-tone-c) * 0.42) var(--cp-tone-h))
   );
   --cp-tone-8: light-dark(
-    oklch(62% calc(var(--cp-tone-c) * 0.7) var(--cp-tone-h)),
+    oklch(60% calc(var(--cp-tone-c) * 0.7) var(--cp-tone-h)),
     oklch(56% calc(var(--cp-tone-c) * 0.65) var(--cp-tone-h))
   );
   --cp-tone-9: light-dark(

@@ -1,10 +1,10 @@
 # confirm
 
-`@cplieger/ui/confirm`
+`#confirm`
 
 A button that confirms its own action in place. While the work runs it turns busy, with the spinner and its busy words. Then it turns green, a check draws and its words roll to the done words. After a moment it returns to rest by itself. Save, Grab and a confirmed Delete all use this cycle, and a danger button stays red as it confirms. The [buttons guide](../guide/buttons.md) says when to use it.
 
-The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
+The subpath imports `@cplieger/reactive/dom`, which npm installs with ui.
 
 ## Markup
 
@@ -22,7 +22,7 @@ Build the three icons with `createIcons` from `@cplieger/ui/icons`, the busy and
 ## Script
 
 ```ts
-import { enhanceConfirm } from "@cplieger/ui/confirm";
+import { enhanceConfirm } from "#confirm";
 
 const save = enhanceConfirm(button, { busy: "Saving…", done: "Saved", signal: page.signal });
 button.addEventListener("click", async () => {
@@ -36,7 +36,7 @@ button.addEventListener("click", async () => {
 });
 ```
 
-- `run(work)` runs `work` through `withAsyncFeedback` from `@cplieger/reactive/dom`, the cycle every app's buttons share, so `@cplieger/ui/confirm` needs `@cplieger/reactive` installed. The button stays enabled and keeps focus throughout.
+- `run(work)` runs `work` through `withAsyncFeedback` from `@cplieger/reactive/dom`, the cycle every app's buttons share, so `#confirm` needs `@cplieger/reactive` installed. The button stays enabled and keeps focus throughout.
 - `run(work)` resolves `true` once `work` succeeded, after any busy hold. It resolves `false`, without calling `work`, while the button is pending or busy or after `signal` aborts, so one request goes at a time. Work handed to it then is dropped, never queued: a second control that must always act, such as a Retry beside it, starts its request itself and checks the `false`.
 - A run during the done state ends it and starts at once, so a press while "Saved" shows saves the change made since.
 - When `work` rejects, the button returns to rest at once and the rejection passes through. Show the error with a notice or a toast.

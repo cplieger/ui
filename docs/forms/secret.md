@@ -1,6 +1,6 @@
 # secret
 
-`@cplieger/ui/secret`
+`#secret`
 
 A stored secret, whose value never comes back to the browser, the Show button of a password field, and a new secret shown once. The [forms guide](../guide/forms.md) says when to use it.
 
@@ -27,7 +27,7 @@ A stored secret, whose value never comes back to the browser, the Show button of
 ```
 
 ```ts
-import { enhanceReveal, enhanceSecret } from "@cplieger/ui/secret";
+import { enhanceReveal, enhanceSecret } from "#secret";
 
 const key = enhanceSecret(secret, { signal: page.signal });
 enhanceReveal(showButton, keyField, { signal: page.signal });
@@ -68,8 +68,8 @@ guard.saved(answer.values);
 ## Shown once
 
 ```ts
-import { enhanceCopy } from "@cplieger/ui/copy";
-import { shownOnce } from "@cplieger/ui/secret";
+import { enhanceCopy } from "#copy";
+import { shownOnce } from "#secret";
 
 const once = shownOnce(keyElement, { dialog, signal: page.signal });
 enhanceCopy(copyButton, { source: keyElement, onCopy: once.copied, signal: page.signal });

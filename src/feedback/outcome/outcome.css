@@ -1,4 +1,4 @@
-/* A row action and what it turned into (@cplieger/ui/outcome), stacked in
+/* A row action and what it turned into (outcome.ts), stacked in
  * one cell: the button, the act offered again, Retry, Undo and the result's
  * link or line. A control that is not on show stays laid out, hidden, so
  * the cell holds the widest button state's width throughout. The link and

@@ -1,4 +1,4 @@
-/* A meter (@cplieger/ui/meter): native <meter> elements as one bar, a
+/* A meter (meter.ts): native <meter> elements as one bar, a
  * segment per meter with the surface showing through a 2px gap, each filled
  * to its value, over its marks and the value in words. */
 .cp-meter {

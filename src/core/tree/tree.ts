@@ -2,13 +2,13 @@
  * tree.ts — building an element, writing an attribute or a reflected
  * property only when it changes,
  * naming one with an id no other element on the page has, and finding one by
- * id in the tree a node is in, which is a document, a shadow root, or the
- * topmost element of a tree not yet in the document. Only the first two have
+ * id in the tree a node is in, which is a document or the topmost
+ * element of a tree not yet in the document. Only a document has
  * `getElementById`.
  * @module
  */
 
-import { isDocument, isElement, isHTML, isShadowRoot } from "../realm/realm.js";
+import { isDocument, isElement, isHTML } from "../realm/realm.js";
 
 /** A child `h()` appends: a node, or a string as text; `false`,
  *  `undefined` and `""` are skipped. */
@@ -79,7 +79,7 @@ export function ensureId(el: Element, stem: string): string {
 /** The element whose id is `id` in `node`'s tree, else null. */
 export function byId(node: Node, id: string): HTMLElement | null {
   const root = node.getRootNode();
-  if (isDocument(root) || isShadowRoot(root)) {
+  if (isDocument(root)) {
     return root.getElementById(id);
   }
   if (!isElement(root)) {

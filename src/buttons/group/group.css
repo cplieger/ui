@@ -31,7 +31,7 @@
   border-inline-start: 1px solid oklch(from currentcolor l c h / 25%);
 }
 
-/* @cplieger/ui/press never marks a disabled control, and a disabled button
+/* press.ts never marks a disabled control, and a disabled button
  * is never :active. */
 .cp-group:has(> [data-cp-pressed]),
 .cp-split:has(> [data-cp-pressed]),

@@ -8,19 +8,12 @@
  */
 
 import { announce } from "@cplieger/ui/announce";
-import { enhanceBatchedAction } from "@cplieger/ui/batch-report";
-import { enhanceJobs } from "@cplieger/ui/jobs";
-import { enhanceLoadMore } from "@cplieger/ui/load-more";
-import { enhanceLoadingRegion } from "@cplieger/ui/loading-region";
-import {
-  enhanceOutcome,
-  type Outcome,
-  type OutcomeResult,
-  type OutcomeWait,
-} from "@cplieger/ui/outcome";
-import { enhancePanel } from "@cplieger/ui/panel";
-import { enhanceProposal } from "@cplieger/ui/proposal";
-import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
+import { enhanceBatchedAction } from "#batch-report";
+import { enhanceLoadingRegion } from "#loading-region";
+import { enhanceOutcome, type Outcome, type OutcomeResult, type OutcomeWait } from "#outcome";
+import { enhancePanel } from "#panel";
+import { enhanceProposal } from "#proposal";
+import { enhanceRelativeTime } from "#relative-time";
 
 // The stale card's two buttons refresh one panel; data-fail makes the
 // refresh fail as an app's would when its service does not answer.
@@ -345,61 +338,6 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-b
       return { started: count - missed.length - pending, missed, pending };
     },
   });
-}
-
-// Once Run the jobs is pressed, each job gains a step every 700 ms and
-// finishes at its end: a job's end is said, so it never starts on view.
-// Stop takes 600 ms, and the foot adds the three other running jobs.
-function wireJobs(list: HTMLElement): void {
-  const template = list.querySelector("li:has(> .cp-list-row)")?.cloneNode(true);
-  const jobs = enhanceJobs(list, { stop: (_row, signal) => after(600, signal) });
-  const step = (): void => {
-    setInterval(() => {
-      for (const row of list.querySelectorAll<HTMLElement>(".cp-list-row:not([data-ended])")) {
-        const bar = row.querySelector("progress");
-        if (bar === null || row.querySelector('[aria-busy="true"]') !== null) {
-          continue;
-        }
-        jobs.progress(row, bar.value + 1);
-        if (bar.value === bar.max) {
-          const kind = row.querySelector('[data-part="kind"]')?.textContent ?? "A job";
-          jobs.end(row, {
-            words: "Finished",
-            tone: "success",
-            cause: `All ${String(bar.max)} done`,
-            said: `${kind} finished`,
-          });
-        }
-      }
-    }, 700);
-  };
-  const run = list.parentElement?.querySelector<HTMLButtonElement>("[data-jobs-run]");
-  run?.addEventListener("click", () => {
-    if (run.getAttribute("aria-disabled") === "true") {
-      return;
-    }
-    run.setAttribute("aria-disabled", "true");
-    step();
-  });
-  const more = list.querySelector<HTMLButtonElement>(".cp-list-foot > button");
-  if (more === null || !(template instanceof HTMLElement)) {
-    return;
-  }
-  enhanceLoadMore(more, {
-    load: async (signal) => {
-      await after(600, signal);
-      const added = Array.from({ length: 3 }, () => template.cloneNode(true) as HTMLElement);
-      for (const item of added) {
-        jobs.progress(item, 0);
-      }
-      return { items: added, more: false };
-    },
-    words: { count: (n) => (n === 1 ? "1 more job" : `${String(n)} more jobs`) },
-  });
-}
-const jobList = document.getElementById("jobs");
-if (jobList !== null) {
-  wireJobs(jobList);
 }
 
 // A row's Download settles into its result; the one marked

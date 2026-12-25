@@ -1,13 +1,13 @@
 # view-transition
 
-`@cplieger/ui/view-transition`
+`#view-transition`
 
 A queued, feature-detected wrapper over `document.startViewTransition`. The [motion guide](../guide/motion.md) says when to use it.
 
 ## Usage
 
 ```ts
-import { viewTransition } from "@cplieger/ui/view-transition";
+import { viewTransition } from "#view-transition";
 
 await viewTransition(() => {
   swapTheDom();

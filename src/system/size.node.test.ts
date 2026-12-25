@@ -17,7 +17,6 @@ const BUNDLES: readonly {
   entry: string;
   external: string[];
 }[] = [
-  { subpath: "account", entry: "src/screens/account/account.ts", external: FILES },
   { subpath: "chart", entry: "src/data/chart/chart.ts", external: [] },
   { subpath: "css/system", entry: "css/system.css", external: FILES },
 ];

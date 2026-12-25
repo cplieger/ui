@@ -1,12 +1,12 @@
 # chart
 
-`@cplieger/ui/chart`
+`#chart`
 
 A chart draws a [frame](frame.md) of data, sent by a Go service through chartdata or built in the page, with the mark the page picks for it. It draws in one of these forms. Stacked columns count per time bucket. A histogram bins waits on the duration ladder, a timeline strip shows who acts when, lines run plain or stepped, and areas stack the parts of a sampled amount. Bars compare categories, stacked, grouped, split or either side of a middle, and dot, range and arrow plots set a few values per category along one axis. A slope chart sets two moments side by side, and scatter and bubble charts place each item by two measures, or three. Heatmaps colour the cells of a grid or the days of a calendar, and box plots set spreads side by side. Pies, donuts and treemaps divide one whole into its parts, with no axes. Small multiples draw a panel per series or per category, every panel on the chart's scales. Each chart has a summary in words and a legend row that carries the selection's values. Keys read each point aloud, and a table view holds the same data.
 
 Which chart answers which question, and what answers outside one, is in the [charts guide](../guide/charts.md).
 
-The chart reads a frame's `read` with [frame](frame.md)'s reader, which imports `@cplieger/httpwire`, an optional peer of ui, so install it beside ui.
+The chart reads a frame's `read` with [frame](frame.md)'s reader, which imports `@cplieger/httpwire`, which npm installs with ui.
 
 Install the announcer once at startup, beside the chart's first use. The keys speak through [announce](../feedback/announce.md), which says nothing without it.
 
@@ -21,8 +21,8 @@ Install the announcer once at startup, beside the chart's first use. The keys sp
 
 ```ts
 import { installAnnouncer } from "@cplieger/ui/announce";
-import { renderChart } from "@cplieger/ui/chart";
-import type { BinsFrame } from "@cplieger/ui/frame";
+import { renderChart } from "#chart";
+import type { BinsFrame } from "#frame";
 
 installAnnouncer({ signal: page.signal }); // at startup
 
@@ -159,7 +159,7 @@ A frame's `unit` names the base unit its values are in: `"seconds"`, `"bytes"`, 
 `facets` draws one panel per series or per category, in a grid that follows the figure's width, every panel on the chart's scales. Panels untangle lines that overlap into a tangle and show each one's shape, at the cost of comparing two of them at one moment, so show few: six fit a phone in two columns, and twelve already scroll two screens.
 
 ```ts
-import type { ChartSpec } from "@cplieger/ui/chart";
+import type { ChartSpec } from "#chart";
 
 const regions: ChartSpec = {
   // Each a series frame in "ratio" of one series, keyed "north" or "south",

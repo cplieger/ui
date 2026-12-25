@@ -1,5 +1,5 @@
 /* A search field: the glass at its start, and a clear button at its end
- * that shows only while there is text (@cplieger/ui/search). The field needs
+ * that shows only while there is text (search.ts). The field needs
  * a placeholder, which is how the stylesheet knows it is empty. */
 /* In a row that wraps, the field keeps 10em of room for what is typed
  * beside its glass and clear button, and what follows it wraps under it

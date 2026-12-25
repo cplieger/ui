@@ -114,7 +114,7 @@ it(`${coarse ? "keeps" : "strengthens"} a button figure's border under a ${TIER}
   const at = fig.getBoundingClientRect();
   await server.commands.move({ x: at.left + 10, y: at.top + 10 });
   expect(getComputedStyle(fig).borderColor).toBe(
-    resolve("color", coarse ? "var(--cp-line)" : "var(--cp-border-strong)"),
+    resolve("color", coarse ? "var(--cp-border)" : "var(--cp-border-strong)"),
   );
 });
 

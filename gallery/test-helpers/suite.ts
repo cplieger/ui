@@ -16,7 +16,7 @@ import {
 } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { frameNames, pageNames, templateNames } from "../build.js";
+import { frameNames, pageNames } from "../build.js";
 import { serveGallery, type Served } from "../serve.js";
 
 const ENGINES: Record<string, BrowserType> = { chromium, firefox, webkit };
@@ -185,31 +185,6 @@ async function heardIn(tab: Page, region: string, want: string): Promise<string 
     )
     .catch(() => undefined);
   return tab.evaluate((sel) => document.querySelector(sel)?.textContent.trim(), region);
-}
-
-/** Records every nonempty write to an announcer region from the page's start,
- *  which `heardSoFar` reads. */
-async function recordHeard(tab: Page): Promise<void> {
-  await tab.addInitScript(() => {
-    const heard: string[] = [];
-    Object.assign(globalThis, { cpHeard: heard });
-    new MutationObserver((records) => {
-      for (const record of records) {
-        const node = record.target;
-        const region = (node instanceof Element ? node : node.parentElement)?.closest(
-          "[data-cp-live-regions] > [aria-live]",
-        );
-        const words = region?.textContent.trim() ?? "";
-        if (words !== "") {
-          heard.push(words);
-        }
-      }
-    }).observe(document, { subtree: true, childList: true, characterData: true });
-  });
-}
-
-function heardSoFar(tab: Page): Promise<string[] | undefined> {
-  return tab.evaluate(() => (globalThis as { cpHeard?: string[] }).cpHeard);
 }
 
 // WCAG 2.5.3 Label in Name: an account button is named by the initials it
@@ -1135,7 +1110,7 @@ export function galleryTests(name: string): void {
       });
     };
 
-    it.each([...pageNames, ...frameNames, ...templateNames])(
+    it.each([...pageNames, ...frameNames])(
       "loads %s with no error, every icon painted, every row title an element, nothing wider than a phone and each account button named by its text",
       async (page) => {
         const report: Record<string, unknown> = {};
@@ -1200,74 +1175,6 @@ export function galleryTests(name: string): void {
       expect(misnamed).toEqual(["Account / CP", "CP, account / "]);
     }, 60_000);
 
-    it("fills the sign-in page's gate panel with the account screen, refusing a wrong password in its words", async () => {
-      const tab = await (browser as Browser).newPage();
-      await tab.goto(`${origin}/sign-in.html`);
-      const panel = tab.locator("main.cp-gate > .cp-panel");
-      // The screen draws its form once the demo's state read answers.
-      await panel.locator("form").first().waitFor({ state: "attached" });
-      expect(await tab.locator("h1").allInnerTexts()).toEqual(["Sign in"]);
-      expect(await tab.locator("main [class*='g-']").count()).toBe(0);
-      await panel.getByLabel("Username").fill("mika");
-      await panel.getByLabel("Password", { exact: true }).fill("wrong");
-      await panel.locator("button[type='submit']").first().click();
-      await expect
-        .poll(() => panel.locator(".cp-notice[data-tone='danger']:not([hidden])").innerText(), {
-          timeout: 10_000,
-        })
-        .toContain("username or password");
-      await tab.close();
-    }, 60_000);
-
-    // WCAG 3.2.1 On Focus and 2.4.3 Focus Order: a demo that fills and sends a
-    // card's form moves focus, so it waits for that card's Run.
-    it("moves focus on the account page only by Tab, and a card's Run runs its demo with focus in the card", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/account.html`);
-      const card = (title: string) =>
-        tab
-          .locator(".card")
-          .filter({ has: tab.locator("h2", { hasText: new RegExp(`^${title}$`) }) });
-      const wrong = card("A wrong password");
-      const refused = wrong.locator(".cp-notice[data-tone='danger']:not([hidden])");
-      await expect
-        .poll(() => wrong.locator("form").count(), { timeout: 10_000 })
-        .toBeGreaterThan(0);
-      await tab.evaluate(() => {
-        const log = { strays: [] as string[], tabbed: false };
-        (globalThis as { focusLog?: typeof log }).focusLog = log;
-        addEventListener("keydown", (e) => (log.tabbed ||= e.key === "Tab"), true);
-        addEventListener(
-          "focusin",
-          (e) => {
-            if (!log.tabbed) {
-              log.strays.push((e.target as Element).outerHTML.slice(0, 80));
-            }
-            log.tabbed = false;
-          },
-          true,
-        );
-      });
-      const past = card("Too many attempts");
-      let presses = 0;
-      while (presses < 300 && !(await past.evaluate((c) => c.contains(document.activeElement)))) {
-        await tab.keyboard.press("Tab");
-        presses += 1;
-      }
-      // The page's fake server takes 900ms at most to answer a sent form.
-      await tab.waitForTimeout(1_500);
-      const walk = await tab.evaluate(
-        () => (globalThis as { focusLog?: { strays: string[] } }).focusLog?.strays,
-      );
-      expect([presses < 300, walk, await refused.count()]).toEqual([true, [], 0]);
-
-      await wrong.getByRole("button", { name: "Run, A wrong password" }).focus();
-      await tab.keyboard.press("Enter");
-      await expect.poll(() => refused.count(), { timeout: 10_000 }).toBe(1);
-      expect(await wrong.evaluate((c) => c.contains(document.activeElement))).toBe(true);
-      await tab.close();
-    }, 120_000);
-
     // WCAG 2.4.6: a value that resets on a press says so in its description.
     it("describes the buttons page's zoom value as resetting to 100%, by keyboard and by pointer", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
@@ -1302,29 +1209,6 @@ export function galleryTests(name: string): void {
       });
     }, 60_000);
 
-    // A demo starts on a press, never on view: the Jobs card's endings are
-    // polite messages said over whatever the reader does on another card.
-    it("keeps the data page's jobs still and silent until Run the jobs is pressed", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await recordHeard(tab);
-      await tab.clock.install();
-      await tab.goto(`${origin}/data.html`);
-      const jobs = tab.locator("#jobs");
-      const bars = () =>
-        jobs.evaluate((list) => [...list.querySelectorAll("progress")].map((bar) => bar.value));
-      await expect.poll(() => jobs.locator("progress").count(), { timeout: 10_000 }).toBe(2);
-      const before = await bars();
-      // Running, the demo steps every 700ms and its first job ends at 4.2s;
-      // controlled time goes past both seeded endings.
-      await tab.clock.runFor(30_000);
-      expect(await bars()).toEqual(before);
-      expect(await heardSoFar(tab)).toEqual([]);
-      await tab.getByRole("button", { name: "Run the jobs" }).click();
-      await tab.clock.runFor(1_400);
-      expect((await bars())[0] ?? 0).toBeGreaterThan(before[0] ?? 0);
-      await tab.close();
-    }, 60_000);
-
     // A danger toast stays until dismissed, past a passing toast's 7 seconds.
     it("raises a danger toast that stays from the feedback page's Danger, stays", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
@@ -1336,207 +1220,6 @@ export function galleryTests(name: string): void {
       const left = await raised.count();
       await tab.close();
       expect(left).toBe(1);
-    }, 60_000);
-
-    // The tab has no notification grant, so a browser-or-page toast shows in
-    // the page whether or not the engine reads it as looking.
-    it("raises, replaces, opens and closes the feedback page's Away from the page toast", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await recordHeard(tab);
-      await tab.goto(`${origin}/feedback.html`);
-      const raised = tab.locator(".cp-toast");
-      await tab.getByRole("button", { name: "Raise in 5 seconds" }).click();
-      const early = await raised.count();
-      await expect.poll(() => raised.count(), { timeout: 10_000 }).toBe(1);
-      const first = await raised.locator(".cp-toast-open").textContent();
-      await tab.getByRole("button", { name: "Raise again, same subject" }).click();
-      const again = {
-        count: await raised.count(),
-        title: await raised.locator(".cp-toast-open").textContent(),
-      };
-      await raised.locator(".cp-toast-open").click();
-      await expect.poll(() => raised.count(), { timeout: 5_000 }).toBe(0);
-      await expect
-        .poll(async () => (await heardSoFar(tab))?.includes("Opening the check"), {
-          timeout: 5_000,
-        })
-        .toBe(true);
-      await tab.getByRole("button", { name: "Raise again, same subject" }).click();
-      await expect.poll(() => raised.count(), { timeout: 5_000 }).toBe(1);
-      await tab.getByRole("button", { name: "Close the check's toasts" }).click();
-      await expect.poll(() => raised.count(), { timeout: 5_000 }).toBe(0);
-      await tab.close();
-      expect({ early, first, again }).toEqual({
-        early: 0,
-        first: "Check finished",
-        again: { count: 1, title: "Check finished again" },
-      });
-    }, 60_000);
-
-    it("asks from the feedback page's Allow notifications switch and says the answer", async () => {
-      // A stand-in Notification answers the prompt, since a headless engine
-      // never shows one, so every engine sees the switch's own ask.
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.addInitScript(() => {
-        class Asked {
-          static permission = "default";
-          static asks = 0;
-          static requestPermission(): Promise<string> {
-            Asked.asks += 1;
-            Asked.permission = "denied";
-            return Promise.resolve("denied");
-          }
-        }
-        Object.defineProperty(window, "Notification", { configurable: true, value: Asked });
-      });
-      await recordHeard(tab);
-      await tab.goto(`${origin}/feedback.html`);
-      const ask = tab.getByRole("switch", { name: "Browser notifications" });
-      const help = tab.locator(`#${(await ask.getAttribute("aria-describedby")) ?? ""}`);
-      const resting = await help.textContent();
-      const refusal =
-        "This browser blocks notifications from this page. Allow them in its site settings.";
-      await ask.click();
-      await expect.poll(() => help.textContent(), { timeout: 10_000 }).toBe(refusal);
-      await expect
-        .poll(async () => (await heardSoFar(tab))?.includes(refusal), { timeout: 5_000 })
-        .toBe(true);
-      const asks = await tab.evaluate(() => (Notification as unknown as { asks: number }).asks);
-      const checked = await ask.isChecked();
-      await tab.close();
-      expect({ resting, asks, checked }).toEqual({
-        resting: "Toasts reach this browser while you are away from the page.",
-        asks: 1,
-        checked: false,
-      });
-    }, 60_000);
-
-    it("keeps the feedback page's Allow notifications switch off when it was turned off while the prompt was open", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.addInitScript(() => {
-        class Asked {
-          static permission = "default";
-          static asks = 0;
-          static answer: (value: string) => void = () => undefined;
-          static requestPermission(): Promise<string> {
-            Asked.asks += 1;
-            return new Promise((resolve) => {
-              Asked.answer = (value) => {
-                Asked.permission = value;
-                resolve(value);
-              };
-            });
-          }
-        }
-        Object.defineProperty(window, "Notification", { configurable: true, value: Asked });
-      });
-      await tab.goto(`${origin}/feedback.html`);
-      const ask = tab.getByRole("switch", { name: "Browser notifications" });
-      await ask.click();
-      const on = {
-        asks: await tab.evaluate(() => (Notification as unknown as { asks: number }).asks),
-        checked: await ask.isChecked(),
-      };
-      await ask.click();
-      const off = await ask.isChecked();
-      // The answer's reaction runs before the timer task this waits for.
-      await tab.evaluate(
-        () =>
-          new Promise((resolve) => {
-            (Notification as unknown as { answer: (value: string) => void }).answer("granted");
-            setTimeout(resolve);
-          }),
-      );
-      const after = await ask.isChecked();
-      await tab.close();
-      expect({ on, off, after }).toEqual({
-        on: { asks: 1, checked: true },
-        off: false,
-        after: false,
-      });
-    }, 60_000);
-
-    it("takes back the feedback page's Away from the page notification when Browser notifications turns off", async () => {
-      // A stand-in Notification holds the grant and counts what it shows and
-      // closes, and the page reads as not looked at, so the raise goes there.
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.addInitScript(() => {
-        class Shown {
-          static permission = "granted";
-          static shown = 0;
-          static closed = 0;
-          static requestPermission(): Promise<string> {
-            return Promise.resolve("granted");
-          }
-          constructor() {
-            Shown.shown += 1;
-          }
-          addEventListener(): void {
-            // Neither a click nor a close comes from this stand-in.
-          }
-          close(): void {
-            Shown.closed += 1;
-          }
-        }
-        Object.defineProperty(window, "Notification", { configurable: true, value: Shown });
-        Object.defineProperty(document, "hasFocus", { configurable: true, value: () => false });
-      });
-      await tab.goto(`${origin}/feedback.html`);
-      const counts = () =>
-        tab.evaluate(() => {
-          const n = Notification as unknown as { shown: number; closed: number };
-          return { shown: n.shown, closed: n.closed };
-        });
-      const ask = tab.getByRole("switch", { name: "Browser notifications" });
-      await ask.click();
-      await expect.poll(() => ask.isChecked(), { timeout: 5_000 }).toBe(true);
-      await tab.getByRole("button", { name: "Raise again, same subject" }).click();
-      await expect.poll(counts, { timeout: 5_000 }).toEqual({ shown: 1, closed: 0 });
-      await ask.click();
-      await expect.poll(counts, { timeout: 5_000 }).toEqual({ shown: 1, closed: 1 });
-      const inPage = await tab.locator(".cp-toast").count();
-      await tab.close();
-      expect(inPage).toBe(0);
-    }, 60_000);
-
-    it("keeps the feedback page's Away from the page toast that fell back to the page when Browser notifications turns off", async () => {
-      // A stand-in Notification holds the grant but, as on Android, shows
-      // only from a worker registration, and the page has none, so the raise
-      // starts as the browser's and falls back to the page.
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.addInitScript(() => {
-        class WorkerOnly {
-          static permission = "granted";
-          static requestPermission(): Promise<string> {
-            return Promise.resolve("granted");
-          }
-          constructor() {
-            throw new TypeError("Illegal constructor");
-          }
-        }
-        Object.defineProperty(window, "Notification", { configurable: true, value: WorkerOnly });
-        Object.defineProperty(navigator, "serviceWorker", {
-          configurable: true,
-          value: {
-            controller: null,
-            getRegistration: () => Promise.resolve(undefined),
-            addEventListener: () => undefined,
-          },
-        });
-        Object.defineProperty(document, "hasFocus", { configurable: true, value: () => false });
-      });
-      await tab.goto(`${origin}/feedback.html`);
-      const showing = tab.locator(".cp-toast-slot:not([data-cp-leaving])");
-      const ask = tab.getByRole("switch", { name: "Browser notifications" });
-      await ask.click();
-      await expect.poll(() => ask.isChecked(), { timeout: 5_000 }).toBe(true);
-      await tab.getByRole("button", { name: "Raise again, same subject" }).click();
-      await expect.poll(() => showing.count(), { timeout: 5_000 }).toBe(1);
-      await ask.click();
-      const off = await ask.isChecked();
-      const kept = await showing.count();
-      await tab.close();
-      expect({ off, kept }).toEqual({ off: false, kept: 1 });
     }, 60_000);
 
     it("counts in the tab's title and swaps the tab icon from the navigation page's Outside the page", async () => {
@@ -1586,151 +1269,6 @@ export function galleryTests(name: string): void {
         links: 0,
         live: 0,
       });
-    }, 60_000);
-
-    // WCAG 2.4.6 Headings and Labels: each card mounts its own copy of a
-    // screen, so a 320px window gives many cards an "API keys, table" region.
-    it("gives every region on the account page its own name in a 320px window", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 320, height: 800 } });
-      await tab.goto(`${origin}/account.html`);
-      const tables = tab.locator(".card .cp-panel[role='region']");
-      await expect.poll(() => tables.count(), { timeout: 10_000 }).toBeGreaterThan(1);
-      const names = await tab.evaluate(() =>
-        [...document.querySelectorAll("[role='region']")].map((r) => {
-          const by = r.getAttribute("aria-labelledby");
-          return by === null
-            ? (r.getAttribute("aria-label") ?? "")
-            : by
-                .split(" ")
-                .map((id) => document.getElementById(id)?.textContent ?? "")
-                .join(" ");
-        }),
-      );
-      await tab.close();
-      expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
-    }, 60_000);
-
-    // The demo server maps a name as access does: a lone U+FEFF is refused, never
-    // trimmed to empty.
-    it("keeps the stored display name when the account page's demo server refuses a lone U+FEFF", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/account.html`);
-      const card = (title: string) =>
-        tab
-          .locator(".card")
-          .filter({ has: tab.locator("h2", { hasText: new RegExp(`^${title}$`) }) });
-      const whole = card("The whole screen");
-      const name = whole.getByLabel("Display name");
-      await expect.poll(() => name.inputValue(), { timeout: 10_000 }).toBe("Mika Laine");
-      await name.fill("\uFEFF");
-      await whole.getByRole("button", { name: "Save profile" }).click();
-      await expect
-        .poll(() => whole.getByText("Some characters cannot be used in a name").count(), {
-          timeout: 10_000,
-        })
-        .toBe(1);
-      // Read again draws the server's stored name as the field's default and
-      // keeps what was typed; the session line is redrawn by the same read.
-      await whole
-        .locator("[data-part='session'] p")
-        .first()
-        .evaluate((p) => {
-          p.setAttribute("data-read", "before");
-        });
-      await whole.getByRole("button", { name: "Read again" }).click();
-      await expect
-        .poll(() => whole.locator("[data-part='session'] p[data-read]").count(), {
-          timeout: 10_000,
-        })
-        .toBe(0);
-      const stored = await name.evaluate((i) => (i as HTMLInputElement).defaultValue);
-      expect([await name.inputValue(), stored]).toEqual(["\uFEFF", "Mika Laine"]);
-      await tab.close();
-    }, 60_000);
-
-    // A key label of spaces is refused on rename as on create.
-    it("keeps the stored key label when the account page's demo server refuses one of spaces", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/account.html`);
-      const keys = tab
-        .locator(".card")
-        .filter({ has: tab.locator("h2", { hasText: /^API keys$/ }) });
-      const actions = keys
-        .getByRole("row")
-        .filter({ hasText: "backup script" })
-        .locator("[data-col='actions']");
-      const more = actions.locator("[popovertarget]");
-      const field = keys.getByRole("textbox", { name: "Rename backup script" });
-      await expect.poll(() => more.count(), { timeout: 10_000 }).toBe(1);
-      // A keys read the page starts itself, as on the tab's first focus, redraws
-      // the table and closes an open menu; open it again until Rename… lands.
-      await expect
-        .poll(
-          async () => {
-            if ((await field.count()) === 0) {
-              await more.click();
-              await actions
-                .locator("[role='menuitem']", { hasText: "Rename…" })
-                .click({ timeout: 2000 })
-                .catch(() => undefined);
-            }
-            return field.count();
-          },
-          { timeout: 20_000 },
-        )
-        .toBe(1);
-      await field.fill("   ");
-      await field.press("Enter");
-      await expect
-        .poll(() => keys.getByText("Give it a name.").count(), { timeout: 10_000 })
-        .toBe(1);
-      await field.press("Escape");
-      const row = keys.getByRole("row").filter({ hasText: "backup script" });
-      await expect.poll(() => row.count()).toBe(1);
-      // A window focus reads the keys again; the row drawn from it is new.
-      await row.evaluate((r) => {
-        r.setAttribute("data-read", "before");
-      });
-      await tab.evaluate(() => dispatchEvent(new FocusEvent("focus")));
-      await expect.poll(() => keys.locator("tr[data-read]").count(), { timeout: 10_000 }).toBe(0);
-      expect(await row.count()).toBe(1);
-      await tab.close();
-    }, 60_000);
-
-    // The demo server's fixed rules: any joiner and the sample name "invalid" are
-    // refused; access owns the real username rules.
-    it("refuses a joiner and the sample name on the account page's demo server", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/account.html`);
-      const whole = tab
-        .locator(".card")
-        .filter({ has: tab.locator("h2", { hasText: /^The whole screen$/ }) });
-      const name = whole.getByLabel("Display name");
-      const save = whole.getByRole("button", { name: "Save profile" });
-      await expect.poll(() => name.inputValue(), { timeout: 10_000 }).toBe("Mika Laine");
-      // A saved name becomes the field's default value; a refusal leaves it alone.
-      // Each refusal follows the save of a name of its own, so the save it waits
-      // for has landed and its aria-invalid is the refusal's.
-      const refusals = ["\u0915\u094D\u200D\u0937", "invalid", "Auth\u200Celia"];
-      for (const [i, refused] of refusals.entries()) {
-        const good = `Noor ${String(i + 1)}`;
-        await name.fill(good);
-        await save.click();
-        await expect
-          .poll(() => name.evaluate((n) => (n as HTMLInputElement).defaultValue), {
-            timeout: 10_000,
-          })
-          .toBe(good);
-        expect(await name.getAttribute("aria-invalid")).toBeNull();
-        await name.fill(refused);
-        await save.click();
-        await expect
-          .poll(() => name.getAttribute("aria-invalid"), { timeout: 10_000, message: refused })
-          .toBe("true");
-        expect(await whole.getByText("Some characters cannot be used in a name").count()).toBe(1);
-        expect(await name.evaluate((n) => (n as HTMLInputElement).defaultValue)).toBe(good);
-      }
-      await tab.close();
     }, 60_000);
 
     it("clears every row of a choices set whose legend has a button under the floats, and no other set's", async () => {
@@ -1822,7 +1360,7 @@ export function galleryTests(name: string): void {
       60_000,
     );
 
-    it.each([...pageNames, ...frameNames, ...templateNames])(
+    it.each([...pageNames, ...frameNames])(
       "keeps %s's tip toggles named buttons, any under aria-hidden out of the keyboard's reach, each info glyph bare on its text's cap band",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
@@ -1910,7 +1448,7 @@ export function galleryTests(name: string): void {
     );
 
     it.each([
-      ...[...pageNames, ...frameNames, ...templateNames].map((page) => `${page}.html`),
+      ...[...pageNames, ...frameNames].map((page) => `${page}.html`),
       ...SYSTEM_SCREENS.map((file) => `docs/system/${file}`),
     ])(
       "keeps %s's markerless lists a list in Safari, and each avatar out of the name beside it or an image named alone",
@@ -2013,7 +1551,7 @@ export function galleryTests(name: string): void {
       }
     }, 60_000);
 
-    it.each([...pageNames, ...frameNames, ...templateNames])(
+    it.each([...pageNames, ...frameNames])(
       "changes nothing on %s under the mouse but its controls",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
@@ -2117,7 +1655,7 @@ export function galleryTests(name: string): void {
       return wrong;
     };
 
-    it.each([...pageNames, ...frameNames, ...templateNames])(
+    it.each([...pageNames, ...frameNames])(
       "makes each row on %s of one action that action, whole, and leaves any other row to its controls",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
@@ -4489,7 +4027,7 @@ export function galleryTests(name: string): void {
       expect(missing).toEqual([..."cdefijklnpqrsvwyz", "dialog", "details", "hidden", "popover"]);
     }, 60_000);
 
-    it.each([...pageNames, ...templateNames])(
+    it.each([...pageNames])(
       "shows Required on every required field of %s",
       async (page) => {
         const tab = await (browser as Browser).newPage();
@@ -4522,7 +4060,7 @@ export function galleryTests(name: string): void {
 
     // A static example has no script to catch Enter before it attaches, or none at all, so a
     // form or submit button of the GET or POST method sends what was typed to the page serving
-    // it. The account and setup pages' every form is held to it, since a setup step's API key is
+    // it. The setup page's every form is held to it, since a setup step's API key is
     // a plain text field, and elsewhere a form with a credential field. A template is the app's
     // own form to point at its server, so none is held to it.
     it.each([
@@ -4539,7 +4077,7 @@ export function galleryTests(name: string): void {
             : `${origin}/${page}`,
         );
         const held =
-          page === "account.html" || page === "setup.html"
+          page === "setup.html"
             ? "[name]:not(button, [type='submit'], [type='image'])"
             : "[type='password'], [autocomplete~='username'], [autocomplete~='one-time-code']";
         const found = await tab.evaluate(sendingForms, held);
@@ -4552,29 +4090,6 @@ export function galleryTests(name: string): void {
       60_000,
     );
 
-    it("names the provider on each access settings card whose state has one, and plain HTTP draws only its refusal", async () => {
-      const tab = await (browser as Browser).newPage();
-      await tab.goto(`${origin}/account.html`);
-      const legend = (card: string) =>
-        tab.locator(`[data-access-settings-demo='${card}'] legend`).first().textContent();
-      const said = {
-        owner: await legend("owner"),
-        blocked: await legend("blocked"),
-        admin: await legend("admin"),
-      };
-      const plain = await tab
-        .locator("[data-access-settings-demo='plain'] .cp-empty p")
-        .first()
-        .textContent();
-      await tab.close();
-      expect(plain).toBe("This app needs HTTPS.");
-      expect(said).toEqual({
-        owner: "How people sign in with Authelia",
-        blocked: "How people sign in with single sign-on",
-        admin: "How people sign in with Authelia",
-      });
-    }, 60_000);
-
     it.each(SYSTEM_SCREENS)(
       "shows Required on every required field of the reference screen %s",
       async (file) => {
@@ -4586,22 +4101,6 @@ export function galleryTests(name: string): void {
       },
       60_000,
     );
-
-    it("shows a template's destination as a route change, focus on its h1", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/templates/app.html`);
-      const item = tab.locator(".cp-header .cp-nav-item:not([aria-current])").first();
-      const label = await item.locator(".cp-nav-label").textContent();
-      await item.click();
-      const state = await tab.evaluate(() => ({
-        heading: document.querySelector("main h1")?.textContent,
-        current: document.querySelector(".cp-nav-item[aria-current='page'] .cp-nav-label")
-          ?.textContent,
-        focused: document.activeElement === document.querySelector("main h1"),
-      }));
-      await tab.close();
-      expect(state).toEqual({ heading: label, current: label, focused: true });
-    }, 60_000);
 
     // WCAG 4.1.3: a result count that follows a choice is a status message, so it reaches a
     // screen reader without focus moving to the button that shows it.
@@ -5422,15 +4921,12 @@ export function galleryTests(name: string): void {
         expect(invalid).toBe("true");
       }, 60_000);
 
-      it("keeps the person's own controls off Security, linking to the account screen", async () => {
+      it("keeps the person's own controls off Security", async () => {
         const { tab } = await open();
         const security = tab.locator("#st-account");
         const held = {
           heading: await security.getByRole("heading", { level: 2 }).innerText(),
           labels: await security.locator(".cp-label").allInnerTexts(),
-          account: await security
-            .getByRole("link", { name: "Account and security" })
-            .getAttribute("href"),
         };
         const source = await tab.getByRole("link", { name: "Add a source" }).getAttribute("href");
         const said = await tab.getByText("The next check starts at 14:30").count();
@@ -5439,7 +4935,6 @@ export function galleryTests(name: string): void {
           held: {
             heading: "Security",
             labels: ["Require sign-in", "Sign-in by password", "Session length (days)"],
-            account: "account.html",
           },
           source: "forms.html#form",
           said: 0,
@@ -5668,23 +5163,6 @@ export function galleryTests(name: string): void {
       expect({ pressed, chord }).toEqual({ pressed: "jump-in", chord: "jump-in" });
     }, 60_000);
 
-    it("presses a scripted template's theme toggle into the dark theme and back", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/templates/app.html`);
-      const toggle = tab.locator(".cp-toggle[data-kind='theme']");
-      const read = () =>
-        tab.evaluate(() => [
-          document.documentElement.dataset["theme"],
-          document.querySelector(".cp-toggle[data-kind='theme']")?.getAttribute("aria-pressed"),
-        ]);
-      await toggle.click();
-      const dark = await read();
-      await toggle.click();
-      const light = await read();
-      await tab.close();
-      expect({ dark, light }).toEqual({ dark: ["dark", "true"], light: ["light", "false"] });
-    }, 60_000);
-
     it("stops focus and scrolling above the gallery controls at every width", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/index.html`);
@@ -5848,7 +5326,7 @@ export function galleryTests(name: string): void {
       60_000,
     );
 
-    it.each([...frameNames, ...templateNames])(
+    it.each([...frameNames])(
       "leads %s back to the gallery card that opens it",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
@@ -6315,7 +5793,7 @@ export function galleryTests(name: string): void {
       });
     }, 60_000);
 
-    it.each([...pageNames, ...frameNames, ...templateNames])(
+    it.each([...pageNames, ...frameNames])(
       "flips each shown section on %s on each of two presses of its summary",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
@@ -6353,7 +5831,7 @@ export function galleryTests(name: string): void {
 
     // One owner per control: its page's wiring or the component that makes it.
     // Counted at the enhancer, so a second call a guard ignores still fails.
-    it.each([...pageNames, ...frameNames, ...templateNames])(
+    it.each([...pageNames, ...frameNames])(
       "enhances each control on %s once, through load, rows drawn later and a route and Back",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });

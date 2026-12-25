@@ -5,9 +5,9 @@
  * a panel's starts.
  */
 
-import { renderChart } from "@cplieger/ui/chart";
-import { enhanceConfirm } from "@cplieger/ui/confirm";
-import { createHeaderStatus, type StatusModel } from "@cplieger/ui/header-status";
+import { renderChart } from "#chart";
+import { enhanceConfirm } from "#confirm";
+import { createHeaderStatus, type StatusModel } from "#header-status";
 import { createIcons } from "@cplieger/ui/icons";
 import { toast } from "@cplieger/ui/toast";
 

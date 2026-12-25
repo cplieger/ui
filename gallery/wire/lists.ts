@@ -5,16 +5,16 @@
  * provider's status row whose test fails again.
  */
 
-import { enhanceConfirm } from "@cplieger/ui/confirm";
-import { enhanceHeldList } from "@cplieger/ui/held-list";
+import { enhanceConfirm } from "#confirm";
+import { enhanceHeldList } from "#held-list";
 import { createIcons } from "@cplieger/ui/icons";
-import { enhanceKeyedList } from "@cplieger/ui/keyed-list";
-import { markKept } from "@cplieger/ui/list-row";
-import { enhanceLoadMore, type LoadMorePage } from "@cplieger/ui/load-more";
-import { enhanceMenu } from "@cplieger/ui/menu";
-import { enhanceOutcome } from "@cplieger/ui/outcome";
-import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
-import { enhanceBatchBar } from "@cplieger/ui/table";
+import { enhanceKeyedList } from "#keyed-list";
+import { markKept } from "#list-row";
+import { enhanceLoadMore, type LoadMorePage } from "#load-more";
+import { enhanceMenu } from "#menu";
+import { enhanceOutcome } from "#outcome";
+import { enhanceRelativeTime } from "#relative-time";
+import { enhanceBatchBar } from "#table";
 import { toast } from "@cplieger/ui/toast";
 
 const { icon } = createIcons<string>({ base: new URL("icons/svg/", location.href).href });

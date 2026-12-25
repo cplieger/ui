@@ -1,6 +1,6 @@
 # relative-time
 
-`@cplieger/ui/relative-time`
+`#relative-time`
 
 A `<time>` that says how long ago its moment was, or how far ahead it is, in the locale's fewest words, such as "3m ago", and keeps itself current. The exact time stays beside the words: a screen reader hears it, and a mouse sees it on hover through the [tooltip](../overlays/tooltip.md). The [text guide](../guide/text.md) says when to use it.
 
@@ -9,7 +9,7 @@ A `<time>` that says how long ago its moment was, or how far ahead it is, in the
 ```
 
 ```ts
-import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
+import { enhanceRelativeTime } from "#relative-time";
 
 enhanceRelativeTime(time, { signal: page.signal }); // "4m ago"
 enhanceRelativeTime(inSentence, { style: "long", signal: page.signal }); // "4 minutes ago"

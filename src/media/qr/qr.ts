@@ -7,7 +7,7 @@
  */
 
 export type QrLevel = "L" | "M" | "Q" | "H";
-export type QrMode = "numeric" | "alphanumeric" | "byte";
+type QrMode = "numeric" | "alphanumeric" | "byte";
 
 export interface QrSymbol {
   /** 1 to 40; the side is `4 × version + 17` modules. */

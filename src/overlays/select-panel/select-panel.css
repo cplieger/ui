@@ -1,4 +1,4 @@
-/* A select panel (@cplieger/ui/select-panel): a
+/* A select panel (select-panel.ts): a
  * .cp-popover[data-variant="panel"] holding a field that filters a list of
  * options to check, and the button that applies them. Its options are list
  * rows with their role, as menu.css sets them in a popup, each led by a

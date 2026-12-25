@@ -2,7 +2,7 @@
  * of .cp-tab buttons), tabs that are links (a nav whose current link is
  * aria-current="page"), and the segmented control, which sets a value
  * (forms/segmented). The chosen one is a raised fill, which
- * @cplieger/ui/pill turns into a pill that slides. */
+ * pill.ts turns into a pill that slides. */
 .cp-tabs,
 .cp-segmented {
   gap: var(--cp-space-1);

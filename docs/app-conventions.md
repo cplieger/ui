@@ -1,6 +1,6 @@
 # App conventions
 
-This page names the conventions every app built on `@cplieger/ui` shares, so a person finds the same screen at the same address in each app. The [layouts guide](guide/layouts.md#settings) and the [screens guide](guide/screens.md) cover how those screens look and behave.
+This page names the conventions every app built on `@cplieger/ui` shares, so a person finds the same screen at the same address in each app. The [layouts guide](guide/layouts.md#settings) covers how those screens look and behave.
 
 An app whose paths or category ids differ from this page moves to them at its own next breaking release.
 
@@ -43,7 +43,7 @@ A person's own display name, passkeys and sessions are on `/account`, never in S
 
 ## Theme storage
 
-The theme choice is stored under one key that ui names, `cp-theme`, in `localStorage`, so each browser keeps one choice for each origin, and apps served from one origin share it. No app chooses the key or stores the theme anywhere else. [theme](core/theme.md) reads and writes it. An app that stored the theme under a key of its own copies that choice to `cp-theme` once, as [Upgrading](migrating.md#copying-a-choice-stored-under-the-old-key) shows.
+The theme choice is stored under one key that ui names, `cp-theme`, in `localStorage`, so each browser keeps one choice for each origin, and apps served from one origin share it. No app chooses the key or stores the theme anywhere else. [theme](core/theme.md) reads and writes it.
 
 ## Shell colours
 
@@ -61,8 +61,7 @@ An app changes the words of ui's controls only through the inputs ui documents f
 
 | Words | Where an app sets them |
 | --- | --- |
-| Most elements' words | Their `words` option, the element's word table, such as [jobs](feedback/jobs.md#api), [load-more](data/load-more.md), [settings](layout/settings.md) and [secret](forms/secret.md) |
-| The account screens' words | `words`, merged with ui's through `wordsOf`, as [account](screens/account.md#words) describes |
+| Most elements' words | Their `words` option, the element's word table, such as [load-more](data/load-more.md), [settings](layout/settings.md) and [secret](forms/secret.md) |
 | The buttons of [ask](overlays/ask.md) | `confirmLabel` and `cancelLabel` |
 | The busy and done words of [confirm](buttons/confirm.md) | `busy` and `done` |
 | The busy words of [connection-test](forms/connection-test.md) | `busyMessage` |
@@ -74,4 +73,4 @@ A few words are fixed. A [dialog](overlays/dialog.md) marked `data-keep-typed` s
 
 ## Jobs
 
-An app has one jobs screen at `/jobs`, with one job at `/jobs/:id`. The screen draws its rows with the jobs element, [`@cplieger/ui/jobs`](feedback/jobs.md), from the job rows the app's server sends. Each row carries its job's id and links to `/jobs/<id>`.
+An app has one jobs screen at `/jobs`, with one job at `/jobs/:id`. The screen is the same in every app, drawn by `pages/` from the job rows the app's server sends. Each row carries its job's id and links to `/jobs/<id>`.

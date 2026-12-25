@@ -1,6 +1,6 @@
 # video
 
-`@cplieger/ui/video`
+`#video`
 
 A video under the library's controls: play and pause, a seek bar with the current and total time, and one caption track whose times an offset moves, the caption on screen redrawn the moment the offset changes. It suits a preview pane, such as checking a caption file's timing against the picture. The [text guide](../guide/text.md) says when to use it.
 
@@ -13,7 +13,7 @@ A video under the library's controls: play and pause, a seek bar with the curren
 ```
 
 ```ts
-import { enhanceVideo } from "@cplieger/ui/video";
+import { enhanceVideo } from "#video";
 
 const video = enhanceVideo(pane, { signal: page.signal });
 video.load(URL.createObjectURL(mediaSource));
@@ -45,12 +45,16 @@ offsetField.addEventListener("change", () => {
 
 The module never fetches. The app owns the stream: it sets `mediaSource.duration` to the item's length, so the bar spans the whole item, and places each part it appends at its time in the item with `sourceBuffer.timestampOffset`. A seek outside what is buffered fires the video's `seeking`, where the app starts its fetch again from `video.currentTime`.
 
+An iPhone has only `ManagedMediaSource`, and Safari opens one only on a video that is not offered to another screen. H.264 with AAC in MP4 plays in every browser; WebM does not.
+
 ```ts
-const source = new MediaSource();
+const Source = globalThis.ManagedMediaSource ?? MediaSource;
+const source = new Source();
+pane.querySelector("video")!.disableRemotePlayback = true;
 video.load(URL.createObjectURL(source), 0);
 source.addEventListener("sourceopen", () => {
   source.duration = item.seconds;
-  const buffer = source.addSourceBuffer('video/webm; codecs="vp9,opus"');
+  const buffer = source.addSourceBuffer('video/mp4; codecs="avc1.64001f,mp4a.40.2"');
   stream(buffer, 0);
 });
 pane.querySelector("video")?.addEventListener("seeking", (e) => {

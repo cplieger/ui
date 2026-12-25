@@ -321,7 +321,7 @@ export default defineConfig({
               .filter((engine) => !ENGINES.includes(engine))
               .map((engine) => `gallery/gallery.${engine}.node.test.ts`),
           ],
-          include: ["src/**/*.node.test.ts", "gallery/*.node.test.ts"],
+          include: ["src/**/*.node.test.ts", "gallery/*.node.test.ts", "pages/src/*.test.ts"],
         },
       },
     ],
