@@ -480,7 +480,9 @@ function rowsPart(
   });
   const root = box(page.say(part.heading), trouble, room, acts.menu);
   if (all !== undefined) {
-    root.append(h("div", {}, link(all, { class: "cp-link-pill" }, page.say("page.all"))));
+    root.append(
+      h("div", {}, link(all, { class: "cp-button", "data-size": "sm" }, page.say("page.all"))),
+    );
   }
   const draw = (): void => {
     if (last === undefined) {

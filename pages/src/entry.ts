@@ -183,7 +183,7 @@ export function sourceOf(page: Page, look: EntryLook, row: Row): HTMLAnchorEleme
 export const away = (page: Page, to: Outside, words: string): HTMLAnchorElement => {
   const a = h(
     "a",
-    { class: "cp-link cp-page-away", target: "_blank", rel: "noopener noreferrer" },
+    { class: "cp-page-away", target: "_blank", rel: "noopener noreferrer" },
     h("bdi", {}, words),
     glyph("external-link"),
     h("span", { class: "cp-visually-hidden" }, ` (${page.say("page.beside")})`),

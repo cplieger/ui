@@ -44,7 +44,7 @@ export interface Edited {
   readonly input?: object;
   /** The call that tries the values, and what a good try means. */
   readonly test?: { readonly call: string; readonly good: string };
-  /** The fields that work only after a restart. */
+  /** The paths of the fields that work only after a restart. */
   readonly restarts?: readonly string[];
   readonly read: () => Promise<Made | Answer>;
   /** Told what the save answered, before anything else is read. */
@@ -58,6 +58,16 @@ export interface Editor {
   /** Drops what is typed: the thing itself is gone. */
   readonly drop: () => void;
   readonly view: (title: string) => View;
+}
+
+/** What a value holds at a path such as `sites[].url`: of a list, of each entry. */
+function pick(value: unknown, path: string): unknown {
+  const [name, ...rest] = path.split(".");
+  if (Array.isArray(value)) {
+    return value.map((x) => pick(x, path));
+  }
+  const own = (value as Value | null | undefined)?.[(name ?? "").replace(/[[{].*$/, "")];
+  return rest.length === 0 || name?.includes("{") === true ? own : pick(own, rest.join("."));
 }
 
 export function editor(page: Page, spec: Edited): Editor {
@@ -131,7 +141,9 @@ export function editor(page: Page, spec: Edited): Editor {
       return;
     }
     if (a.ok) {
-      const later = restarts.some((p) => JSON.stringify(body[p]) !== JSON.stringify(made.value[p]));
+      const later = restarts.some(
+        (p) => JSON.stringify(pick(body, p)) !== JSON.stringify(pick(made.value, p)),
+      );
       const words = say(later ? "set.saved_restart" : "form.saved");
       saving = undefined;
       if (spec.step !== undefined && !later && !merged) {

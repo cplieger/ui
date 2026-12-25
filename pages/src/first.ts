@@ -8,11 +8,11 @@
 
 import { notice } from "../../src/feedback/notice/notice.js";
 import { place } from "./address.js";
-import { glyph, h, link, type Child } from "./draw.js";
+import { button, failure, glyph, h, link, type Child } from "./draw.js";
 import { at, foreign } from "./entry.js";
 import type { Page, View } from "./run.js";
 import type { Shape } from "./screens.js";
-import { sectionView, titleOf } from "./sections.js";
+import { copyHolds, sectionView, titleOf, type Copy } from "./sections.js";
 import { settingFacts, type Told } from "./setting-fields.js";
 import { section, sheet } from "./sheet.js";
 
@@ -29,11 +29,12 @@ interface Now {
   /** Empty while nobody has saved this part. */
   readonly by: string;
 }
-/** Where the first start is, while the app was never set up and this person
- *  may do it. */
+/** Where the first start is, while nobody has set the first part and this
+ *  person may. */
 export async function begins(page: Page): Promise<string | undefined> {
-  const one = stepsOf(page)[0];
-  const a = one === undefined ? undefined : await page.look(`settings.get_${one}`);
+  const one = page.app.first?.[0];
+  const mine = one !== undefined && page.may(`settings.save_${one}`);
+  const a = mine ? await page.look(`settings.get_${one}`) : undefined;
   return a?.ok === true && (a.value as Now).by === "" ? startAt(page) : undefined;
 }
 
@@ -83,7 +84,7 @@ export function firstView(page: Page, url: URL, signal: AbortSignal): View | und
       "p",
       { class: "cp-steps-compact" },
       count,
-      hidden(`: ${names.map((name, i) => `${name}${say(`first.${state(i)}`)}`).join("; ")}`),
+      hidden(`: ${names.map((x, i) => `${x}${say(`first.${state(i)}`)}`).join("; ")}`),
     ),
   );
   const title = names[here] ?? "";
@@ -98,6 +99,15 @@ export function firstView(page: Page, url: URL, signal: AbortSignal): View | und
             page.go(to(here + 1));
           },
         });
+  // The heading takes the focus, so it says where one is as well.
+  view.root.querySelector("h1")?.prepend(hidden(`${count}: `));
+  for (const [i, x] of steps.slice(0, here).entries()) {
+    void page.look(`settings.get_${x}`).then((a) => {
+      if (!signal.aborted && a.ok && (a.value as Now).by === "") {
+        leftOut(track, i, say("first.left"));
+      }
+    });
+  }
   const instead = h("div", {});
   if (here === 0) {
     void copyInstead(page, instead, signal);
@@ -118,7 +128,7 @@ export function firstView(page: Page, url: URL, signal: AbortSignal): View | und
           { class: "cp-button", "data-variant": "primary" },
           say("first.open", { name: page.app.name }),
         )
-      : way(to(here + 1), { class: "cp-button" }, say("first.go")),
+      : way(to(here + 1), { class: "cp-button", "data-variant": "quiet" }, say("first.skip")),
   );
   return {
     ...view,
@@ -128,27 +138,29 @@ export function firstView(page: Page, url: URL, signal: AbortSignal): View | und
   };
 }
 
-interface Copy {
-  readonly made: string;
-  readonly files: readonly {
-    readonly store?: {
-      readonly tables: readonly { readonly id: string; readonly records: number }[];
-    } | null;
-  }[];
+/** A step behind the person that nobody has set keeps its number. */
+function leftOut(track: HTMLElement, i: number, words: string): void {
+  const li = track.querySelectorAll<HTMLElement>(".cp-steps > li")[i];
+  const said = li?.querySelector(".cp-visually-hidden");
+  const short = track.querySelector(".cp-steps-compact > .cp-visually-hidden");
+  if (li !== undefined && said != null && short !== null) {
+    const name = li.firstElementChild?.textContent ?? "";
+    short.textContent = short.textContent.replace(`${name}${said.textContent}`, name + words);
+    li.dataset["state"] = "todo";
+    said.textContent = words;
+  }
 }
+
 /** Whoever moves house begins with a copy instead: said when there is one in
- *  which these parts were set. A new app soon has a copy of itself, too. */
+ *  which the first part was set. A new app soon has a copy of itself, too. */
 async function copyInstead(page: Page, room: HTMLElement, signal: AbortSignal): Promise<void> {
   const to = place(`${page.settings}/copies`);
   if (to === undefined || !page.may("copies.restore") || !page.may("copies.list")) {
     return;
   }
   const a = await page.look("copies.list");
-  const parts = stepsOf(page).map((x) => `.${x}`);
   const newest = (a.ok ? (a.value as { items: readonly Copy[] }).items : []).find((c) =>
-    c.files.some((f) =>
-      f.store?.tables.some((x) => x.records > 0 && parts.some((end) => x.id.endsWith(end))),
-    ),
+    copyHolds(c, (page.app.first ?? []).slice(0, 1)),
   );
   if (newest !== undefined && !signal.aborted) {
     room.replaceChildren(
@@ -169,22 +181,33 @@ function overView(
 ): View {
   const { say } = page.said;
   const { SHAPES, CALLS } = page.app.api;
+  let turn = 0; // which reading counts: only the newest
   const read = async (): Promise<void> => {
+    const mine = ++turn;
     const [all, ...parts] = await Promise.all([
       s.send("settings.sections"),
       ...steps.map((x) => s.send(`settings.get_${x}`)),
     ]);
-    if (signal.aborted) {
+    if (signal.aborted || mine !== turn) {
       return;
     }
-    s.show([all, ...parts], () => {
+    s.show([all], () => {
       const about = (all.ok ? all.value : undefined) as {
         readonly items: readonly { readonly name: string; readonly fields: readonly Told[] }[];
       };
       s.meta.textContent = say("first.over_lead", { name: page.app.name });
       return parts.map((a, i) => {
         const name = steps[i] ?? "";
-        const now = (a.ok ? a.value : undefined) as Now;
+        if (!a.ok) {
+          const again = button(say("page.again"), { icon: "refresh-cw" });
+          again.addEventListener("click", () => void read());
+          return section(
+            titleOf(page, name),
+            undefined,
+            failure(say("page.failed"), page.why(a), again),
+          );
+        }
+        const now = a.value as Now;
         const out: Shape | undefined = SHAPES[CALLS[`settings.get_${name}`]?.out?.r ?? ""];
         const facts = settingFacts(page, {
           set: name,

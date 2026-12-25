@@ -48,12 +48,13 @@ export const settingsEnglish = {
   "first.steps": "First settings",
   "first.at": "Step {at, number} of {of, number}",
   "first.done": ", done", // after the name of a step, for a screen reader
+  "first.left": ", left out",
   "first.current": ", current step",
   "first.todo": ", to come",
   "first.over": "Look it over",
   "first.over_lead": "This is how {name} starts. All of it can be changed later, in the settings.",
   "first.save": "Save and go on",
-  "first.go": "Go on",
+  "first.skip": "Leave it out for now",
   "first.back": "Back",
   "first.open": "Open {name}",
   "first.change": "Change",
@@ -254,6 +255,13 @@ export const settingsEnglish = {
   "copy.restore_ask": "Go back to {time}?",
   "copy.restore_why":
     "The app restarts with this copy. What was saved after {time} is then gone; the file it stood in is kept.",
+  "copy.what": "What comes back?",
+  "copy.settings": "The settings alone",
+  "copy.settings_why": "Everything else stays, and nothing restarts.",
+  "copy.settings_back":
+    "{count, plural, =0 {The settings were like that already.} one {The settings are as they were. # value changed.} other {The settings are as they were. # values changed.}}",
+  "copy.settings_see": "What changed",
+  "copy.all": "Everything",
   "copy.restore_not": "Accounts, passwords and keys stay as they are now.",
   "copy.restarts": "The app restarts with the copy. This page goes on by itself.",
   "copy.take_back": "Do not restore",

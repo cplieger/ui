@@ -29,6 +29,25 @@ export const sectionsOf = (page: Page): readonly string[] =>
     .filter((c) => c.startsWith("settings.get_") && page.may(c))
     .map((c) => c.slice("settings.get_".length));
 
+/** What a copy says of itself, as far as the pages read it. */
+export interface Copy {
+  readonly name: string;
+  readonly version: string;
+  readonly made: string;
+  readonly files: readonly {
+    readonly size: number;
+    readonly store?: {
+      readonly tables: readonly { readonly id: string; readonly records: number }[];
+    } | null;
+  }[];
+}
+/** Whether one of these sections was ever saved in what was copied: each has
+ *  a table of its own, named `library.settings.search`. */
+export const copyHolds = (copy: Copy, sections: readonly string[]): boolean =>
+  copy.files.some((f) =>
+    f.store?.tables.some((t) => t.records > 0 && sections.some((x) => t.id.endsWith(`.${x}`))),
+  );
+
 /** What is other where a section is one step of several. */
 export interface Step {
   readonly title: string;
@@ -61,7 +80,7 @@ export function sectionView(page: Page, name: string, signal: AbortSignal, step?
     restarts.splice(
       0,
       restarts.length,
-      ...told.filter((f) => f.restart === true).map((f) => f.path.replace(/[.[].*$/, "")),
+      ...told.filter((f) => f.restart === true).map((f) => f.path),
     );
     s.meta.textContent =
       v.by === ""

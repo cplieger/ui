@@ -88,9 +88,9 @@ const shapeBelow = (page: Page, s: Shape | undefined, name: string): Shape | und
   return f?.[name] ?? f?.[`${name}?`];
 };
 /** An entry of a list by its first text, as its own line names it. */
-const entryName = (n: Node, value: Row): string | undefined => {
+const entryName = (n: Node, read: () => Row): string | undefined => {
   const first = n.kids.find((k) => k.name !== "id" && (k.kind === "text" || k.kind === "address"));
-  const text = first === undefined ? undefined : value[first.name];
+  const text = first === undefined ? undefined : read()[first.name];
   return typeof text === "string" && text.trim() !== "" ? foreign(text) : undefined;
 };
 
@@ -126,7 +126,7 @@ export function settingFacts(
           many.map((x) =>
             n.kids.length === 0
               ? foreign(textOf(x))
-              : ((isRow(x) ? entryName(n, x) : undefined) ?? say("set.new_entry")),
+              : ((isRow(x) ? entryName(n, () => x) : undefined) ?? say("set.new_entry")),
           ),
         );
       case "map":
@@ -302,7 +302,8 @@ export function settingFields(page: Page, spec: Section): Fields {
     let entries: Entry[] = [];
     const locked = !edit || isFixed(n.path);
     const full = (): boolean => n.max != null && entries.length >= n.max;
-    const titleOf = (e: Entry): string => entryName(n, e.slots.read()) ?? say("set.new_entry");
+    const titleOf = (e: Entry): string =>
+      entryName(n, () => e.slots.read()) ?? say("set.new_entry");
     const settle = (): void => {
       none.hidden = entries.length > 0;
       box.hidden = entries.length === 0;
