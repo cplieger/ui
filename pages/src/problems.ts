@@ -111,7 +111,7 @@ export async function markProblems(page: Page, room: HTMLElement): Promise<void>
       to,
       { class: "cp-button", "data-variant": "quiet", "aria-label": words, "data-cp-tip": words },
       glyph("triangle-alert"),
-      h("span", { class: "cp-tabular" }, String(items.length)),
+      h("span", {}, String(items.length)),
     ),
   );
 }

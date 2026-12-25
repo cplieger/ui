@@ -6,6 +6,7 @@
 
 import { place } from "./address.js";
 import { h, link, wholePage, type Child } from "./draw.js";
+import { firstView } from "./first.js";
 import { keyView } from "./keys.js";
 import { peopleView, personView } from "./people.js";
 import { problemsView } from "./problems.js";
@@ -82,6 +83,10 @@ export function partsOf(page: Page): readonly Way[] {
 }
 
 export function settingsView(page: Page, url: URL, signal: AbortSignal): View {
+  const first = firstView(page, url, signal);
+  if (first !== undefined) {
+    return first;
+  }
   const { say } = page.said;
   const parts = partsOf(page);
   const asked = url.pathname.slice(page.settings.length + 1).replace(/\/$/, "");

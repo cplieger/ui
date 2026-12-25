@@ -13,6 +13,7 @@ import { keyFacts, keyState, type Key } from "./keys.js";
 import type { Person } from "./people.js";
 import type { Page, View } from "./run.js";
 import type { Tone } from "./screens.js";
+import { copyHolds, sectionsOf, type Copy } from "./sections.js";
 import { every, permissionWords, rows, section, sheet, small } from "./sheet.js";
 import { inWindow } from "./window.js";
 
@@ -253,12 +254,6 @@ export function jobsView(page: Page, signal: AbortSignal): View {
   return { root: s.root, title: say("job.title") };
 }
 
-interface Copy {
-  readonly name: string;
-  readonly version: string;
-  readonly made: string;
-  readonly files: readonly { readonly size: number }[];
-}
 interface CopyList {
   readonly items: readonly Copy[];
   readonly failed?: string | null;
@@ -286,15 +281,44 @@ export function copiesView(page: Page, signal: AbortSignal): View {
   let placed: string | undefined;
   const restore = async (c: Copy): Promise<void> => {
     const time = at(c.made, page.lang, true); // two may be of one minute
+    const why = say("copy.restore_why", { time });
+    const some = page.may("settings.from_copy") && copyHolds(c, sectionsOf(page));
+    const alone = h("input", { class: "cp-radio", type: "radio", name: "what" });
+    alone.checked = some;
+    const choice = (box: HTMLInputElement, words: string, more: string): HTMLElement =>
+      h(
+        "label",
+        { class: "cp-list-row" },
+        box,
+        h("span", { class: "cp-cell-stack" }, h("span", {}, words), h("small", {}, more)),
+      );
+    let changes: number | undefined;
     const did = await inWindow(said, {
       title: say("copy.restore_ask", { time }),
       body: () => [
-        h("p", {}, say("copy.restore_why", { time })),
+        some
+          ? h(
+              "fieldset",
+              { class: "cp-choices" },
+              h("legend", {}, say("copy.what")),
+              choice(alone, say("copy.settings"), say("copy.settings_why")),
+              choice(
+                h("input", { class: "cp-radio", type: "radio", name: "what" }),
+                say("copy.all"),
+                why,
+              ),
+            )
+          : h("p", {}, why),
         h("p", {}, say("copy.restore_not")),
       ],
       go: say("copy.restore"),
       danger: true,
       send: async () => {
+        if (alone.checked) {
+          const back = await s.send("settings.from_copy", { name: c.name });
+          changes = back.ok ? (back.value as { changes: readonly unknown[] }).changes.length : 0;
+          return back.ok ? undefined : page.why(back);
+        }
         const a = await s.send("copies.restore", { name: c.name });
         if (!a.ok) {
           return page.why(a);
@@ -303,7 +327,20 @@ export function copiesView(page: Page, signal: AbortSignal): View {
         return undefined;
       },
     });
-    if (did) {
+    if (did && changes !== undefined) {
+      const words = say("copy.settings_back", { count: changes });
+      const to = page.may("settings.history") ? place(`${page.settings}/changes`) : undefined;
+      announce(words);
+      s.trouble.replaceChildren(
+        notice(
+          "success",
+          words,
+          to === undefined
+            ? {}
+            : { action: link(to, { class: "cp-button" }, say("copy.settings_see")) },
+        ),
+      );
+    } else if (did) {
       announce(say("copy.restarts"));
       s.room.replaceChildren(notice("warning", say("copy.restarts")));
     }

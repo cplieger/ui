@@ -76,6 +76,88 @@ function tree(fields: readonly Told[]): Node[] {
   return top;
 }
 const SIGNS = new Set(["minutes", "seconds", "hours", "days"]);
+/** The app's word for a field, or nothing. */
+const wordOf = (page: Page, set: string, path: string): string | undefined => {
+  const own = page.said.word("set", `${set}.${path}`);
+  return own === `${set}.${path}` ? undefined : own;
+};
+const openShape = (page: Page, s: Shape | undefined): Shape | undefined =>
+  s?.r === undefined ? s : (page.app.api.SHAPES[s.r] ?? s);
+const shapeBelow = (page: Page, s: Shape | undefined, name: string): Shape | undefined => {
+  const f = openShape(page, s)?.f;
+  return f?.[name] ?? f?.[`${name}?`];
+};
+/** An entry of a list by its first text, as its own line names it. */
+const entryName = (n: Node, read: () => Row): string | undefined => {
+  const first = n.kids.find((k) => k.name !== "id" && (k.kind === "text" || k.kind === "address"));
+  const text = first === undefined ? undefined : read()[first.name];
+  return typeof text === "string" && text.trim() !== "" ? foreign(text) : undefined;
+};
+
+/** A section in words: each field with what it holds, a secret only as
+ *  saved or not. */
+export function settingFacts(
+  page: Page,
+  spec: Pick<Section, "set" | "told" | "shape" | "value">,
+): readonly (readonly [name: string, value: string])[] {
+  const { set, told, shape, value } = spec;
+  const { say } = page.said;
+  const none = say("set.none");
+  const join = (all: readonly string[]): string => (all.length === 0 ? none : all.join(", "));
+  const words = (n: Node, s: Shape | undefined, v: unknown): string => {
+    const many = Array.isArray(v) ? (v as readonly unknown[]) : [];
+    switch (n.kind) {
+      case "secret":
+        return say(isRow(v) && v["set"] === true ? "set.secret_there" : "set.none");
+      case "switch":
+        return say(v === true ? "set.yes" : "set.no");
+      case "choice":
+        return textOf(v) === "" ? none : page.word(s?.r, foreign(textOf(v)));
+      case "choices":
+        return join(
+          many.map(
+            (x) =>
+              n.options?.find((o) => o.value === x)?.words ??
+              page.word(s?.i?.r, foreign(textOf(x))),
+          ),
+        );
+      case "list":
+        return join(
+          many.map((x) =>
+            n.kids.length === 0
+              ? foreign(textOf(x))
+              : ((isRow(x) ? entryName(n, () => x) : undefined) ?? say("set.new_entry")),
+          ),
+        );
+      case "map":
+        return join(isRow(v) ? Object.keys(v).map(foreign) : []);
+      case "object":
+        return n.kids
+          .map((k) => {
+            const inner = words(k, shapeBelow(page, s, k.name), isRow(v) ? v[k.name] : undefined);
+            return `${wordOf(page, set, k.path) ?? k.name}: ${inner}`;
+          })
+          .join(" · ");
+      default:
+        return typeof v === "number"
+          ? new Intl.NumberFormat(
+              page.lang,
+              SIGNS.has(n.kind)
+                ? { style: "unit", unit: n.kind.slice(0, -1), unitDisplay: "long" }
+                : {},
+            ).format(v)
+          : textOf(v) === ""
+            ? none
+            : foreign(textOf(v));
+    }
+  };
+  return tree(told)
+    .filter((n) => n.name !== "id")
+    .map((n) => [
+      wordOf(page, set, n.path) ?? n.name,
+      words(n, shapeBelow(page, shape, n.name), value[n.name]),
+    ]);
+}
 
 export interface Section {
   /** Its name in the words: `set.search.every`. */
@@ -95,7 +177,7 @@ export function settingFields(page: Page, spec: Section): Fields {
   const { set, told, shape, value, fixed = [], edit, notes = {}, signal } = spec;
   const { said } = page;
   const { say } = said;
-  const { SHAPES, WORDS } = page.app.api;
+  const { WORDS } = page.app.api;
   /** What is written beside the fields follows them, also when a reset puts
    *  them back without a word. */
   const follow = new Set<() => void>();
@@ -110,17 +192,11 @@ export function settingFields(page: Page, spec: Section): Fields {
     },
     { capture: true, signal },
   );
-  const word = (path: string): string | undefined => {
-    const own = said.word("set", `${set}.${path}`);
-    return own === `${set}.${path}` ? undefined : own;
-  };
+  const word = (path: string): string | undefined => wordOf(page, set, path);
   const named = (n: Node): string => word(n.path) ?? n.name;
-  const open = (s: Shape | undefined): Shape | undefined =>
-    s?.r === undefined ? s : (SHAPES[s.r] ?? s);
-  const below = (s: Shape | undefined, name: string): Shape | undefined => {
-    const f = open(s)?.f;
-    return f?.[name] ?? f?.[`${name}?`];
-  };
+  const open = (s: Shape | undefined): Shape | undefined => openShape(page, s);
+  const below = (s: Shape | undefined, name: string): Shape | undefined =>
+    shapeBelow(page, s, name);
   const isFixed = (path: string): boolean =>
     fixed.some((f) => plain(f) === path || path.startsWith(`${plain(f)}.`));
 
@@ -226,13 +302,8 @@ export function settingFields(page: Page, spec: Section): Fields {
     let entries: Entry[] = [];
     const locked = !edit || isFixed(n.path);
     const full = (): boolean => n.max != null && entries.length >= n.max;
-    const titleOf = (e: Entry): string => {
-      const first = n.kids.find(
-        (k) => k.name !== "id" && (k.kind === "text" || k.kind === "address"),
-      );
-      const text = first === undefined ? undefined : e.slots.read()[first.name];
-      return typeof text === "string" && text.trim() !== "" ? foreign(text) : say("set.new_entry");
-    };
+    const titleOf = (e: Entry): string =>
+      entryName(n, () => e.slots.read()) ?? say("set.new_entry");
     const settle = (): void => {
       none.hidden = entries.length > 0;
       box.hidden = entries.length === 0;

@@ -98,6 +98,15 @@ A form shows some of what its save takes. The rest it names under `keeps`, `keep
 
 Behind `/settings`, in every app that has the calls: the app's own settings, what is wrong now, people, keys, how people sign in, copies, background jobs, changes to settings, and the security log; and `/account` for one's own sign-in. An app writes only words for them: `set.<section>`, `set.<section>.<field>` with `.help` where it helps, `set.<section>.<list>.add`, `job.<kind>`, `problem.<code>` and `may.<permission>`. `Needed<typeof WORDS, typeof CODES, typeof FIELD_CODES, Calls>` asks for those of the settings.
 
+A new app begins with its settings when it says which it needs first:
+
+```ts
+const { list, form, first } = screensFor<api.Calls, typeof api.WORDS, typeof words>();
+start({ name: "Library", letter: "L", api, words, screens, first: first("connections", "folders", "languages") });
+```
+
+Whoever may save the first of them gets them one after another instead of the start page, then all of them once more to look over. That ends when the first one was saved once; each step can be left out, and everything stands in the settings as well. When there is a copy in which these settings were saved, the first step offers to begin with it.
+
 `start({ alive: () => player.playing })` says that somebody is there although they press nothing; what they press and type counts by itself, and so does a video that plays in a `captions` part.
 
 `index.html` in this folder is the one file an app keeps itself. Its words stay where a page cannot start, and say which browsers can.

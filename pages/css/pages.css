@@ -22,6 +22,16 @@
   max-inline-size: 46rem;
 }
 
+/* The steps of the first start: in a narrow window they say "Step 2 of 3". */
+.cp-page-steps {
+  container-type: inline-size;
+}
+
+/* The way back and the way on, apart from what the step itself holds. */
+.cp-page-ways {
+  margin-block-start: var(--cp-space-6);
+}
+
 /* Behind a sign-in that ended: the app's own bar alone. Nothing a person
  * could read is seen or read out until they are in again. */
 .cp-app[data-away] > :not(.cp-header),
@@ -124,7 +134,21 @@
   row-gap: 0.375rem;
 }
 
-/* A link out of the app, with its mark behind the words. */
+/* A link out of the app, with its mark behind the words. It stands alone, so
+ * it is as tall to press as any control. */
+.cp-page-away {
+  position: relative;
+}
+
+.cp-page-away::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline: 0;
+  block-size: var(--cp-hit-min);
+  translate: 0 -50%;
+}
+
 .cp-page-away > .cp-icon {
   inline-size: 1em;
   block-size: 1em;

@@ -20,6 +20,7 @@ import { at } from "./entry.js";
 import type { Answer, Api, Change, Screen, Shape } from "./screens.js";
 import { bell, hasMessages, messagesView } from "./messages.js";
 import { followPresses } from "./device.js";
+import { begins } from "./first.js";
 import { keyView } from "./keys.js";
 import { markProblems } from "./problems.js";
 import { letGo } from "./secrets.js";
@@ -40,6 +41,9 @@ export interface App {
   /** For an app that draws its own pages: the ready pages alone, all under
    *  this address, such as `/account`. Every other address is the app's. */
   readonly beside?: string;
+  /** The parts of its settings an app needs at first, in this order: a new
+   *  app begins with them, one step for each. `screensFor` makes it. */
+  readonly first?: readonly string[];
   /** Asked every minute: whether somebody is there although they press
    *  nothing, as while a film plays. */
   readonly alive?: () => boolean;
@@ -930,6 +934,7 @@ export function start(app: App): void {
       }
     }
   };
+  let entered = 0;
   /** Shows the page the address asks for, to whoever is signed in. */
   const enter = (first: boolean): void => {
     readBefore = true;
@@ -939,7 +944,24 @@ export function start(app: App): void {
     if (rings !== false) {
       rings.begin();
     }
-    open(new URL(location.href), undefined, first);
+    const show = (): void => {
+      open(new URL(location.href), undefined, first);
+    };
+    if (app.first !== undefined && location.pathname === "/") {
+      // An app nobody has set up yet begins with that, and Back leads out of it.
+      const mine = ++entered;
+      void begins(page).then((to) => {
+        if (mine !== entered || view !== undefined) {
+          return; // the person went on meanwhile, or signed in once more
+        }
+        if (to !== undefined) {
+          history.replaceState(null, "", to);
+        }
+        show();
+      });
+    } else {
+      show();
+    }
     if (trouble !== undefined) {
       urge("service", notice("danger", trouble, { banner: true }));
       trouble = undefined;

@@ -21,6 +21,9 @@ export function savingForm(
   kids: readonly Child[],
   save: (form: HTMLFormElement, summary: HTMLElement) => Promise<void>,
   mayPress: boolean,
+  /** On the button of a step: it stands there also while nothing changed,
+   *  since to save what the app came with is a decision too. */
+  step?: string,
 ): Saving {
   const { say } = said;
   const summary = h(
@@ -30,14 +33,17 @@ export function savingForm(
     h("div", { "data-part": "body" }),
   );
   const count = h("span", { "data-part": "count" });
-  const go = button(say("form.save"), { primary: true, type: "submit" });
+  const go = button(step ?? say("form.save"), { primary: true, type: "submit" });
+  const discard = button(say("form.discard"), { type: "reset" });
+  discard.hidden = true;
   const bar = h(
     "div",
-    { class: "cp-savebar", role: "group", "aria-label": say("form.unsaved_label"), hidden: "" },
+    { class: "cp-savebar", role: "group", "aria-label": step ?? say("form.unsaved_label") },
     count,
-    button(say("form.discard"), { type: "reset" }),
+    discard,
     go,
   );
+  bar.hidden = step === undefined;
   const form = h(
     "form",
     { class: "cp-stack", method: "dialog", novalidate: "" },
@@ -62,8 +68,10 @@ export function savingForm(
         say("form.elsewhere_value", { value: v === null || v === "" ? say("form.nothing") : v }),
     },
     onChange: (changes) => {
-      bar.hidden = changes.length === 0;
-      count.textContent = say("form.unsaved", { count: changes.length });
+      const none = changes.length === 0;
+      bar.hidden = none && step === undefined;
+      discard.hidden = none;
+      count.textContent = none ? "" : say("form.unsaved", { count: changes.length });
     },
   });
   let sending = false;

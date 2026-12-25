@@ -367,16 +367,22 @@ export type Needed<K, Codes, Faults = object, C = object> = Readonly<
   Record<ValueWords<K> | OwnCodes<Codes> | OwnFaults<Faults> | SetWords<C>, string>
 >;
 
+/** The parts of an app's settings somebody can save, by their names. */
+type Settable<C> = { [N in Str<C>]: N extends `settings.save_${infer S}` ? S : never }[Str<C>];
+
 /** Binds the makers of screens to an app's calls and words. */
 export function screensFor<C extends Record<Str<C>, AnyCall>, K, W extends Sentences>(): {
   list: <N extends ListCalls<C>>(s: ListOf<C, W, N, K>) => Screen;
   form: <R extends Str<C>, S extends Str<C>, const F extends readonly FieldOf<C, W, R, S>[]>(
     s: FormOf<C, W, R, S, F> & Keeps<C, R, S, F>,
   ) => Screen;
+  /** The parts of the settings a new app begins with, for `start`. */
+  first: (...parts: readonly Settable<C>[]) => readonly string[];
 } {
   return {
     list: (s) => ({ view: "list", draw: listView, ...s }) as unknown as Screen,
     form: (s) => ({ view: "form", draw: formView, ...s }) as unknown as Screen,
+    first: (...parts) => parts,
   };
 }
 export type { Holes };
