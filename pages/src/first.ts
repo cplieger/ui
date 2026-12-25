@@ -14,7 +14,7 @@ import type { Page, View } from "./run.js";
 import type { Shape } from "./screens.js";
 import { copyHolds, sectionView, titleOf, type Copy } from "./sections.js";
 import { settingFacts, type Told } from "./setting-fields.js";
-import { section, sheet } from "./sheet.js";
+import { keepFocus, section, sheet } from "./sheet.js";
 
 /** The last step, after all parts. No part can have this name. */
 const END = "look-over";
@@ -61,32 +61,43 @@ export function firstView(page: Page, url: URL, signal: AbortSignal): View | und
     const there = place(path);
     return there !== undefined && link(there, look, ...kids);
   };
-  const state = (i: number): "done" | "current" | "todo" =>
-    i < here ? "done" : i === here ? "current" : "todo";
   const hidden = (words: string): HTMLElement => h("span", { class: "cp-visually-hidden" }, words);
   const count = say("first.at", { at: here + 1, of: names.length });
-  const track = h(
-    "div",
-    { class: "cp-page-steps" },
-    h(
-      "ol",
-      { class: "cp-steps", role: "list", "aria-label": say("first.steps") },
-      ...names.map((name, i) =>
-        h(
-          "li",
-          { "data-state": state(i), "aria-current": i === here ? "step" : undefined },
-          i < here ? way(to(i), {}, name) : name,
-          i !== here && hidden(say(`first.${state(i)}`)),
-        ),
-      ),
-    ),
-    h(
-      "p",
-      { class: "cp-steps-compact" },
-      count,
-      hidden(`: ${names.map((x, i) => `${x}${say(`first.${state(i)}`)}`).join("; ")}`),
-    ),
+  /** What is known of each step. Of one behind the person nothing is said
+   *  before the app has told whether somebody set it. */
+  const known = names.map((_, i): "done" | "left" | "current" | "todo" | undefined =>
+    i < here ? undefined : i === here ? "current" : "todo",
   );
+  const track = h("div", { class: "cp-page-steps" });
+  const drawTrack = (): void => {
+    const told = known.map((x) => (x === undefined ? "" : say(`first.${x}`)));
+    keepFocus(track, () => {
+      track.replaceChildren(
+        h(
+          "ol",
+          { class: "cp-steps", role: "list", "aria-label": say("first.steps") },
+          ...names.map((name, i) =>
+            h(
+              "li",
+              {
+                "data-state": known[i] === "done" || known[i] === "current" ? known[i] : "todo",
+                "aria-current": i === here ? "step" : undefined,
+              },
+              i < here ? way(to(i), {}, name) : name,
+              i !== here && hidden(told[i] ?? ""),
+            ),
+          ),
+        ),
+        h(
+          "p",
+          { class: "cp-steps-compact" },
+          count,
+          hidden(`: ${names.map((x, i) => `${x}${told[i] ?? ""}`).join("; ")}`),
+        ),
+      );
+    });
+  };
+  drawTrack();
   const title = names[here] ?? "";
   const name = steps[here];
   const view =
@@ -103,8 +114,9 @@ export function firstView(page: Page, url: URL, signal: AbortSignal): View | und
   view.root.querySelector("h1")?.prepend(hidden(`${count}: `));
   for (const [i, x] of steps.slice(0, here).entries()) {
     void page.look(`settings.get_${x}`).then((a) => {
-      if (!signal.aborted && a.ok && (a.value as Now).by === "") {
-        leftOut(track, i, say("first.left"));
+      if (!signal.aborted && a.ok) {
+        known[i] = (a.value as Now).by === "" ? "left" : "done";
+        drawTrack();
       }
     });
   }
@@ -136,19 +148,6 @@ export function firstView(page: Page, url: URL, signal: AbortSignal): View | und
     title: `${count}: ${title}`,
     root: h("div", { class: "cp-stack cp-page-form" }, track, instead, view.root, ways),
   };
-}
-
-/** A step behind the person that nobody has set keeps its number. */
-function leftOut(track: HTMLElement, i: number, words: string): void {
-  const li = track.querySelectorAll<HTMLElement>(".cp-steps > li")[i];
-  const said = li?.querySelector(".cp-visually-hidden");
-  const short = track.querySelector(".cp-steps-compact > .cp-visually-hidden");
-  if (li !== undefined && said != null && short !== null) {
-    const name = li.firstElementChild?.textContent ?? "";
-    short.textContent = short.textContent.replace(`${name}${said.textContent}`, name + words);
-    li.dataset["state"] = "todo";
-    said.textContent = words;
-  }
 }
 
 /** Whoever moves house begins with a copy instead: said when there is one in
@@ -199,7 +198,10 @@ function overView(
       return parts.map((a, i) => {
         const name = steps[i] ?? "";
         if (!a.ok) {
-          const again = button(say("page.again"), { icon: "refresh-cw" });
+          const again = button(say("page.again"), {
+            icon: "refresh-cw",
+            name: `${say("page.again")}: ${titleOf(page, name)}`,
+          });
           again.addEventListener("click", () => void read());
           return section(
             titleOf(page, name),
