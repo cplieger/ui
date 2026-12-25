@@ -217,14 +217,16 @@ export function personView(page: Page, id: string, signal: AbortSignal): View {
     }
     const p = got.value as Person;
     const name = foreign(p.name);
-    s.heading.replaceChildren(h("bdi", {}, foreign(p.shown)));
-    document.title = `${foreign(p.shown)} · ${page.app.name}`;
-    s.meta.replaceChildren(
-      `${say("people.signs_in_as", { name })} · ${say("own.made", { time: at(p.made, page.lang) })}`,
-    );
-    s.tools.replaceChildren(...[stateOf(page, p)].filter((x) => typeof x === "object"));
     const permissions = (list.value as { items: readonly Permission[] }).items;
     return {
+      head: () => {
+        s.heading.replaceChildren(h("bdi", {}, foreign(p.shown)));
+        document.title = `${foreign(p.shown)} · ${page.app.name}`;
+        s.meta.replaceChildren(
+          `${say("people.signs_in_as", { name })} · ${say("own.made", { time: at(p.made, page.lang) })}`,
+        );
+        s.tools.replaceChildren(...[stateOf(page, p)].filter((x) => typeof x === "object"));
+      },
       tag: got.tag,
       value: { shown: p.shown, admin: p.admin, holds: p.holds, off: p.off },
       fields: form(p, permissions),

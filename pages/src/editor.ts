@@ -31,6 +31,8 @@ export interface Made {
   readonly tag: string | undefined;
   /** What the fields showed at first. */
   readonly value: Value;
+  /** Writes what the head of the page says, when the form is shown. */
+  readonly head?: () => void;
   /** Said under the fields. */
   readonly more?: readonly Child[];
   /** What stands under the form and is no part of it. */
@@ -95,13 +97,19 @@ export function editor(page: Page, spec: Edited): Editor {
   /** What stands there is the person's: nothing may take its place. */
   const taken = (): boolean => typed() || sending;
   const WRITTEN = "input:not([type=checkbox], [type=radio]), select, textarea";
-  /** The form while somebody is in a field one writes in. A new field in the
-   *  place of that one would lose the cursor and what is selected. */
-  const entered = (): HTMLFormElement | undefined => {
+  /** Whether somebody is in a field one writes in. A new field in the place of
+   *  that one would lose the cursor and what is selected. */
+  const entered = (): boolean => {
     const at = document.activeElement?.closest(WRITTEN);
-    return at != null && saving?.form.contains(at) === true ? saving.form : undefined;
+    return at != null && saving?.form.contains(at) === true;
   };
-  let waits = false;
+  /** Something newer is there. It waits until nobody is at the form. */
+  let owed = false;
+  const held = (now: boolean): boolean => {
+    const is = taken() || (!now && entered());
+    owed ||= is;
+    return is;
+  };
 
   const wrong = (a: Answer, made: Made, form: HTMLFormElement, summary: HTMLElement): void => {
     const faults: readonly FieldFault[] = a.ok ? [] : (a.refusal?.fields ?? []);
@@ -159,8 +167,10 @@ export function editor(page: Page, spec: Edited): Editor {
     const a = await page.send(spec.save, { ...input, body }, tag === undefined ? {} : { tag });
     sending = false;
     answered(a.ok);
-    for (const x of boxes) {
-      x.removeAttribute("inert");
+    if (!a.ok) {
+      for (const x of boxes) {
+        x.removeAttribute("inert"); // else the new form comes, and what is typed here would be lost
+      }
     }
     if (a.ok) {
       await spec.saved?.(a.value); // first of all, and also when the page was left meanwhile
@@ -236,71 +246,92 @@ export function editor(page: Page, spec: Edited): Editor {
     both.focus();
   };
 
-  const draw = async (ready?: Made): Promise<void> => {
-    if (taken()) {
-      return; // what is typed is not taken away; the save says when it is old
+  /** `now` also while somebody is in a field: they gave up what was in it. */
+  const draw = async (ready?: Made, now = ready !== undefined): Promise<void> => {
+    if (held(now)) {
+      return;
     }
+    owed = false;
     const mine = ++turn;
     const made = ready ?? (await spec.read());
     // Asked again: somebody may have begun to type meanwhile.
-    if (signal.aborted || mine !== turn || taken()) {
-      return;
-    }
-    const form = ready === undefined ? entered() : undefined;
-    if (form !== undefined) {
-      if (!waits) {
-        waits = true;
-        form.addEventListener(
-          "focusout",
-          () => {
-            waits = false;
-            void draw();
-          },
-          { once: true, signal },
-        );
-      }
+    if (signal.aborted || mine !== turn || held(now)) {
       return;
     }
     if ("ok" in made) {
+      life?.abort();
+      saving = undefined;
+      s.tools.replaceChildren();
       s.show([made], () => []);
       return;
     }
-    waits = false; // the form it was about goes
+    // While something is pressed this waits, and is asked once more.
+    const still = (): boolean => !signal.aborted && mine === turn && !held(now);
+    s.show([], () => shown(made), still);
+  };
+  const shown = (made: Made): readonly (HTMLElement | false)[] => {
     life?.abort();
     life = new AbortController();
-    const { signal: until } = life;
-    s.show([], () => {
-      saving = savingForm(
-        said,
-        AbortSignal.any([signal, until]),
-        [...made.fields.roots, ...(made.more ?? [])],
-        (form, summary) => send(made, form, summary, made.fields.read(), made.tag),
-        page.may(spec.save),
-        spec.step?.save,
+    const until = AbortSignal.any([signal, life.signal]);
+    let gaveUp = false;
+    const onward = (): void => {
+      setTimeout(() => {
+        // The browser has moved the focus by then.
+        if (owed && !until.aborted) {
+          void draw(undefined, gaveUp);
+        }
+        gaveUp = false;
+      });
+    };
+    saving = savingForm(
+      said,
+      until,
+      [...made.fields.roots, ...(made.more ?? [])],
+      (form, summary) => send(made, form, summary, made.fields.read(), made.tag),
+      page.may(spec.save),
+      spec.step?.save,
+      () => {
+        onward();
+      },
+    );
+    const { form, summary } = saving;
+    form.className = "cp-page-sections";
+    const rest = saidTill - performance.now();
+    if (rest > 0) {
+      saving.done(rest);
+    }
+    form.addEventListener("focusout", onward, { signal: until });
+    form.addEventListener(
+      "reset",
+      () => {
+        gaveUp = true;
+      },
+      { signal: until },
+    );
+    form.addEventListener(
+      "input",
+      () => {
+        saidTill = 0;
+      },
+      { signal: until },
+    );
+    made.head?.();
+    const { test } = spec;
+    if (test !== undefined && page.may(test.call)) {
+      s.tools.replaceChildren(
+        s.press(say("set.test"), {}, async () => {
+          const a = await page.send(test.call, { body: made.fields.read() });
+          if (a.ok) {
+            reportErrors(form, [], { summary, heading: () => "" });
+            s.trouble.replaceChildren(notice("success", say(test.good)));
+            announce(say(test.good));
+          } else {
+            wrong(a, made, form, summary);
+          }
+        }),
       );
-      const { form, summary } = saving;
-      form.className = "cp-page-sections";
-      const rest = saidTill - performance.now();
-      if (rest > 0) {
-        saving.done(rest);
-      }
-      const { test } = spec;
-      if (test !== undefined && page.may(test.call)) {
-        s.tools.replaceChildren(
-          s.press(say("set.test"), {}, async () => {
-            const a = await page.send(test.call, { body: made.fields.read() });
-            if (a.ok) {
-              reportErrors(form, [], { summary, heading: () => "" });
-              s.trouble.replaceChildren(notice("success", say(test.good)));
-              announce(say(test.good));
-            } else {
-              wrong(a, made, form, summary);
-            }
-          }),
-        );
-      }
-      return [form, made.after ?? false];
-    });
+    }
+    return [form, made.after ?? false];
   };
   return {
     draw: () => draw(),

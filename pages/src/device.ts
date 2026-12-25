@@ -254,12 +254,15 @@ export async function keep(page: Page): Promise<void> {
     }
     return;
   }
-  const mine = was !== undefined && was.person === page.person() && was.id !== id;
+  const mine = was !== undefined && was.person === page.person() && (was.id !== id || !fits);
   if (mine && Notification.permission === "granted") {
     // The browser gave itself a new address, or none, as browsers do now and then.
     const old = (devices as { items: readonly Device[] }).items.find((d) => d.id === was.id);
-    await tell(page, await take((key as { key: string }).key), kinds, old?.private);
-    await page.look("messages.device_remove", { id: was.id });
+    const a = await tell(page, await take((key as { key: string }).key), kinds, old?.private);
+    // The old one holds the choice until the new one is there.
+    if (a.ok && old !== undefined && note.read()?.id !== old.id) {
+      await page.look("messages.device_remove", { id: old.id });
+    }
     return;
   }
   // It was removed from another place, or shows somebody else's.
@@ -302,13 +305,12 @@ interface LaunchQueue {
  *  the manifest) and tells the page where the person wanted to go. */
 export function followShortcuts(go: (to: string) => void): void {
   const { launchQueue } = globalThis as { readonly launchQueue?: LaunchQueue };
+  const loaded = location.pathname + location.search;
   launchQueue?.setConsumer(({ targetURL }) => {
-    // While the page loads it hears of the start that opened it: it is there.
-    if (document.readyState !== "complete") {
-      return;
-    }
     const to = within(targetURL);
-    if (to !== undefined && to !== location.pathname + location.search) {
+    // While the page loads it hears of the start that opened it: it is there.
+    const own = document.readyState !== "complete" && to === loaded;
+    if (to !== undefined && !own && to !== location.pathname + location.search) {
       go(to);
     }
   });

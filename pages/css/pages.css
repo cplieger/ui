@@ -66,7 +66,11 @@
 }
 
 .cp-page-bars [data-bar] {
-  --cp-bar-w: clamp(6rem, 50cqi, 36rem);
+  --cp-bar-w: min(50cqi, 36rem);
+}
+
+.cp-page-bars th[scope="row"] {
+  overflow-wrap: anywhere;
 }
 
 /* A name inside a panel, as a chart's own. */

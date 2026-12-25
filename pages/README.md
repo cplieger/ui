@@ -132,7 +132,18 @@ import { words } from "./words.js";
 start({ name: "Library", letter: "L", api, words, screens });
 ```
 
-The first screen is the start page, and every list and overview stands in the bar. A sentence may count, `{n, plural, one {# title} other {# titles}}`, and `{n, number}` writes a large number in groups.
+The address chooses the screen; the app's name leads to the first one. With more than one list or overview, the bar shows those the person may see. A sentence may count, `{n, plural, one {# title} other {# titles}}`, and `{n, number}` writes a large number in groups.
+
+### The calls behind it
+
+| Call | Takes | Answers |
+| --- | --- | --- |
+| `titles.list` | `limit` and `next` (`api.Page` in Go), and what the screen names: `search`, `state`, `sort` | `items`, `next`, `total` (`api.List[Title]`) |
+| `titles.get` | the `id` | the title |
+| `titles.save` | the `id`, and a body with every field of the form and of `keeps`; `api.IfMatch` when two people may save at once | the title as it is now |
+| `titles.search` | the `id` | nothing |
+
+Two more belong to every page. `me.get` says who is there and what they may do; it comes with the sign-in of [access](https://github.com/cplieger/access). `changes.watch` tells the page what to read again; it comes with `Config.Changes` of `github.com/cplieger/go/api`, and a call names in `Shows` what makes its answer old.
 
 ### Check and build
 
@@ -147,6 +158,7 @@ _, err := webbundle.Build(webbundle.Config{
 	Entries: []webbundle.Entry{
 		{Name: "app", Path: "src/main.ts", Kind: webbundle.Module},
 		{Name: "app", Path: "src/app.css", Kind: webbundle.Style},
+		// Only with src/messages.ts:
 		{Name: "messages", Path: "src/messages.ts", Kind: webbundle.Classic, URL: "/messages-worker.js"},
 	},
 	Brand:      webbundle.Brand{Mark: "brand/mark.svg", Fill: "#3372bf"},
@@ -155,7 +167,7 @@ _, err := webbundle.Build(webbundle.Config{
 })
 ```
 
-The app hands `dist` to its server as `serve.Config.Files`, of `github.com/cplieger/go/api/serve`. It is read once, when the app starts. The pages need no other entry: no script before the first paint, and no worker but the one for messages.
+The app hands `dist` to its server as `serve.Config.Files`, of `github.com/cplieger/go/api/serve`. It is read once, when the app starts, and every address of a screen, such as `/titles/7`, gets the page. The pages need no other entry: no script before the first paint, and no worker but the one for messages.
 
 ## What a list can say
 
@@ -182,7 +194,7 @@ The answer of the call can say more, and the page shows it: `total`, how many ea
 | --- | --- |
 | `path`, `back` | its address with `:id`, and the screen the way back leads to |
 | `read`, `save` | the call that reads it, and the one that saves; both take the `:id` |
-| `title`, `facts`, `state`, `press` | the head of the page, as in a list |
+| `title`, `facts`, `state`, `press` | the head of the page, as in a list; `press` is one button here |
 | `fields` | `name` and `word`, a `help` under it, `long` for a text of several lines, `suggest` for what is offered while one types |
 | `keeps` | what the save takes and the form does not show |
 
@@ -192,7 +204,7 @@ A name of a screen the app does not have, in `opens` or `back`, stops the page a
 
 ## What can be done to an entry
 
-`press` is one button or several. The first stands at the entry, the rest in a menu beside it; one that takes something away always stands in the menu. On an item page all of them stand under the title.
+`press` is one button or several. In a list the first stands at the entry, the rest in a menu beside it; one whose `ask` says `danger: true` always stands in the menu. On an item page all of them stand beside the title. A form takes one.
 
 ```ts
 press: [
@@ -254,8 +266,8 @@ What every page does by itself:
 - It says what it is loading, that there is nothing, that nothing matches, that it failed and why, that it is old, and which source is missing.
 - It reads again what changed, keeps the rows still under the finger, and closes the connection while nobody looks.
 - A press runs once. When the app does not answer, the entry says that it waits, and is read again.
-- Back leads to the same entry, with the filters, the place in the window and the focus.
-- A form sends what the person read, keeps both people's changes when two save, and asks before it loses unsaved ones.
+- Back leads to the same entry of a list, with the filters, the place in the window and the focus.
+- A form sends what the person read. When somebody else saved meanwhile, it can bring both together; where both changed the same field, the person's own value stays. It asks before it loses unsaved changes.
 - Text from elsewhere stays text. An address that was not checked does not compile.
 
 A field of several short texts can suggest while one types: `suggest: { call: "tags.list", value: "name", own: true }` takes what the call lists, and with `own` new words too.
@@ -277,14 +289,14 @@ An app that has the calls gets their pages, with nothing to draw: `/account` for
 
 The app writes only words for them: `set.<section>`, `set.<section>.<field>` with `.help` where it helps, `set.<section>.<list>.add`, `job.<kind>`, `problem.<code>` and `may.<permission>`. `Needed<typeof WORDS, typeof CODES, typeof FIELD_CODES, Calls>` asks for those of the settings. A section stands at `/settings/app/<section>`.
 
-A new app begins with its settings when it says which it needs first:
+Two more helpers for them come from `screensFor`: `first` and `links`. A new app begins with its settings when it says which it needs first:
 
 ```ts
-const { list, form, first } = screensFor<api.Calls, typeof api.WORDS, typeof words>();
+const { list, form, first, links } = screensFor<api.Calls, typeof api.WORDS, typeof words>();
 start({ name: "Library", letter: "L", api, words, screens, first: first("connections", "folders", "languages") });
 ```
 
-Whoever may save the first of them gets them one after another instead of the start page, then all of them once more to look over. That ends when the first one was saved once; each step can be left out, and everything stands in the settings as well. When there is a copy in which these settings were saved, the first step offers to begin with it.
+Whoever may save the first of them gets them one after another instead of the start page, then all of them once more to look over. That ends when the first one was saved once; each step can be left out, and everything stands in the settings as well. When there is a copy in which the first of them was saved, the first step offers to begin with it, to whoever may see and bring back copies.
 
 A setting that asks for something one gets elsewhere, such as a key made on a site's page, can lead there. The word is the field's with `.get`, and every such word needs its address:
 
@@ -312,11 +324,11 @@ The first may hold plain `{places}` only, no plural: the server fills it by itse
 
 Such messages need one more file at the root of the app, `/messages-worker.js`. The build makes it of `src/messages.ts`. On an iPhone they work once the app is on the Home Screen, so the page needs a manifest with a name, a `start_url` and `"display": "standalone"`. They need https with a certificate the device trusts.
 
-Each person chooses once for the page and their browsers: up to three presets, the quietest first, or `Custom`, kind by kind. A preset for a level the app has no kinds of is not offered, so none of them means silence. What is about one's own sign-in always comes.
+Each person chooses once for the page and their browsers: up to three presets, the quietest first, or `Custom`, kind by kind. A preset is offered only when it tells something, and more than the one before; kinds that are `Off` at first belong to none. What is about one's own sign-in always comes.
 
 The browser asks for its permission only after a person has pressed the button for it on that page, never by itself.
 
-`shortcuts` in the manifest lead to their page in an installed app that is open already, too: with `"launch_handler": { "client_mode": "focus-existing" }`, which webbundle writes, the browser only brings the window to the front, and the page goes there. Unsaved changes are asked about first.
+`shortcuts` in the manifest lead to their page in an installed app that is open already, too, in browsers that tell the page (`launchQueue`: Chrome and Edge): with `"launch_handler": { "client_mode": "focus-existing" }`, which webbundle writes, the browser only brings the window to the front, and the page goes there. Unsaved changes are asked about first.
 
 ## Signing in
 

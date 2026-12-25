@@ -15,11 +15,14 @@ What is the same in every app on `@cplieger/ui`, so a person finds the same scre
 | Background jobs | `/settings/jobs` |
 | Changes to settings | `/settings/changes` |
 | The security log | `/settings/log` |
-| The first start of a new app | `/settings/start` |
+| The first start of a new app | `/settings/start`, `/settings/start/<section>`, `/settings/start/look-over` |
 | The person's account | `/account` |
+| One of the person's keys | `/account/keys/:id` |
 | Messages | `/account/messages` |
 
 `/settings` opens the first of them the person may see: the app's own sections come first, then the others in the order above. An app's own screens take every other address.
+
+An app that draws its own pages puts all of them under one address, `at` of `accountPages`: with `/account` they are `/account`, `/account/settings/people` and so on.
 
 A person's own name, passkeys, keys and sign-ins are on `/account`, never in the settings.
 
@@ -29,10 +32,10 @@ The theme choice is stored under one key that ui names, `cp-theme`, in `localSto
 
 ## Shell colours
 
-An app keeps its colour in one file, `web/src/app.css`, and runs `cp-shell-colours` from a script of its own, so a change of it rewrites the colours the browser's bar takes ([The shell colours outside CSS](design-colour.md#the-shell-colours-outside-css)):
+An app keeps its colour in one file, `web/src/app.css`, and runs `cp-shell-colours` from a script of `web/package.json`, so a change of it rewrites the colours the browser's bar takes ([The shell colours outside CSS](design-colour.md#the-shell-colours-outside-css)):
 
 ```json
 "scripts": { "colours": "cp-shell-colours src/app.css theme-color.gen.json" }
 ```
 
-The app commits `web/theme-color.gen.json` and decodes it into webbundle's `ThemeColor` in its bundle program. Its CI runs `cp-shell-colours --check src/app.css theme-color.gen.json`, so a changed colour without the file fails the build.
+The app commits `web/theme-color.gen.json` and decodes it into webbundle's `ThemeColor` in its bundle program. Its CI runs `npx cp-shell-colours --check src/app.css theme-color.gen.json` in `web/`, so a changed colour without the file fails the build.

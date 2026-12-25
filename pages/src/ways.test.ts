@@ -10,6 +10,13 @@ it("passes screens that lead to each other", () => {
   }).not.toThrow();
 });
 
+it("takes a value of the app for what it is", () => {
+  const parts = [{ call: "overview.get", input: { screen: "wide", back: "no" }, parts: [] }];
+  expect(() => {
+    checkWays({ overview: { parts } });
+  }).not.toThrow();
+});
+
 it("names a screen that leads nowhere", () => {
   expect(() => {
     checkWays({ books: { opens: { screen: "bok", id: "id" } }, book });

@@ -922,10 +922,12 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     await folder.evaluate((x) => {
       x.dataset["mine"] = "";
     });
-    const heard = p.waitForResponse((r) => r.url().endsWith("/api/settings/shelf"));
-    await q.getByRole("button", { name: "Save changes" }).click();
-    await heard;
-    await p.waitForTimeout(500);
+    const save = async (): Promise<void> => {
+      await q.getByRole("button", { name: "Save changes" }).click();
+      await q.locator(".cp-savebar").getByText("Saved.").waitFor();
+      await p.waitForTimeout(700); // the change has come to the other page by then
+    };
+    await save();
     ok(
       await folder.evaluate(
         (x: HTMLInputElement) =>
@@ -938,6 +940,30 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     );
     await p.keyboard.press("Tab");
     await until("the new value comes", async () => (await folder.inputValue()) === "/elsewhere");
+    // What is typed stays; the newer value comes once it is given up.
+    await folder.fill("/mine");
+    await q.getByLabel("Folder").fill("/third");
+    await save();
+    ok((await folder.inputValue()) === "/mine", "what is typed stays");
+    await p.getByRole("button", { name: "Discard" }).click();
+    await until("the newer value comes", async () => (await folder.inputValue()) === "/third");
+    // After a save nothing can be typed until what was saved is read again.
+    await p.route("**/api/settings/shelf", async (r) => {
+      if (r.request().method() === "GET") {
+        await p.waitForTimeout(1500);
+      }
+      await r.continue();
+    });
+    await folder.fill("/fourth");
+    const saved = p.waitForResponse((r) => r.request().method() === "PUT");
+    await p.getByRole("button", { name: "Save changes" }).click();
+    await saved;
+    await p.waitForTimeout(300);
+    ok(await folder.evaluate((x) => x.closest("[inert]") !== null), "it waits for the new form");
+    await p.locator(".cp-savebar").getByText("Saved.").waitFor();
+    await folder.fill("/fifth");
+    ok((await folder.inputValue()) === "/fifth", "and then goes on");
+    ok(!(await p.locator(".cp-savebar").getByText("Saved.").isVisible()), "nor is that saved");
     return p;
   },
   /** The settings alone are refused, then everything is taken: said as what it is. */

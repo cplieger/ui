@@ -28,6 +28,8 @@ export function savingForm(
   /** On the button of a step: it stands there also while nothing changed,
    *  since to save what the app came with is a decision too. */
   step?: string,
+  /** Told when nothing is changed any more. */
+  clean?: () => void,
 ): Saving {
   const { say } = said;
   const summary = h(
@@ -79,6 +81,9 @@ export function savingForm(
       bar.hidden = none && step === undefined;
       discard.hidden = none;
       count.textContent = none ? "" : say("form.unsaved", { count: changes.length });
+      if (none) {
+        clean?.();
+      }
     },
   });
   let sending = false;
@@ -98,6 +103,9 @@ export function savingForm(
       sending = false;
       go.removeAttribute("aria-disabled");
     });
+  });
+  signal.addEventListener("abort", () => {
+    clearTimeout(told);
   });
   const done = (ms = A_WHILE): void => {
     if (guard.count > 0 || step !== undefined) {

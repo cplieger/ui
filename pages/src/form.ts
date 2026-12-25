@@ -312,6 +312,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
       return;
     }
     if (a.ok) {
+      const pressed_ = from.querySelector(".cp-savebar")?.contains(document.activeElement) === true;
       row = a.value as Row;
       tag = a.tag ?? tag;
       if (JSON.stringify(body(from)) === JSON.stringify(sent)) {
@@ -326,6 +327,9 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
       said.replaceChildren();
       head();
       done?.();
+      if (pressed_) {
+        heading.focus({ preventScroll: true }); // the button is gone
+      }
       announce(page.say("form.saved"));
       return;
     }
