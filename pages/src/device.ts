@@ -275,8 +275,7 @@ interface LaunchQueue {
 export function followShortcuts(go: (to: string) => void): void {
   const { launchQueue } = globalThis as { readonly launchQueue?: LaunchQueue };
   launchQueue?.setConsumer(({ targetURL }) => {
-    // While the page loads it hears of the start that opened it, and after a
-    // reload once more of the last shortcut: it is where it should be.
+    // While the page loads it hears of the start that opened it: it is there.
     if (document.readyState !== "complete") {
       return;
     }
