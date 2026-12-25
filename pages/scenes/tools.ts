@@ -48,7 +48,10 @@ export async function open(engine: EngineName): Promise<void> {
   }
 }
 
-export const close = (): Promise<void> => browser.close();
+/** Closes the browser, or leaves it to the end of the run: WebKit on Linux at
+ *  times never says that it is closed. */
+export const close = (): Promise<unknown> =>
+  Promise.race([browser.close(), new Promise((r) => setTimeout(r, 5000))]);
 
 /** What a scene opened: closed with it, and its windows told of when it fails. */
 interface Opened {

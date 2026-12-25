@@ -22,6 +22,7 @@ interface WindowClient {
   postMessage(message: unknown, transfer: readonly Transferable[]): void;
 }
 interface Worker {
+  readonly navigator: { readonly setAppBadge?: () => Promise<void> };
   readonly registration: ServiceWorkerRegistration;
   readonly clients: {
     matchAll(o: object): Promise<readonly WindowClient[]>;
@@ -45,7 +46,13 @@ self_.addEventListener("push", (e: Pushed) => {
   const n = (e.data?.json() as { readonly notification?: Told } | undefined)?.notification;
   if (n !== undefined) {
     const { title, body, lang, tag, navigate } = n;
-    e.waitUntil(self_.registration.showNotification(title, { body, lang, tag, data: navigate }));
+    e.waitUntil(
+      Promise.all([
+        self_.registration.showNotification(title, { body, lang, tag, data: navigate }),
+        // The dot on the app's icon. The page takes it away once all is seen.
+        self_.navigator.setAppBadge?.().catch(() => undefined),
+      ]),
+    );
   }
 });
 

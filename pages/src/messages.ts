@@ -88,12 +88,29 @@ const theirs =
     }
   };
 
+/** Marks the icon of the installed app while messages wait: with a dot, or on
+ *  an iPhone, which knows none, with their number. */
+function markIcon(count: number): void {
+  const here = navigator as {
+    readonly setAppBadge?: (count?: number) => Promise<void>;
+    readonly clearAppBadge?: () => Promise<void>;
+  };
+  const done =
+    count === 0
+      ? here.clearAppBadge?.()
+      : here.setAppBadge?.(...("standalone" in navigator ? [count] : []));
+  // Without the right to show messages some browsers refuse it.
+  done?.catch(() => undefined);
+}
+
 interface Bell {
   readonly root: HTMLElement;
   /** Somebody signed in. */
   readonly begin: () => void;
   /** The person came to a place of the app. */
   readonly at: (url: URL) => void;
+  /** The person signed out here. */
+  readonly end: () => void;
 }
 /** The bell in the app's bar. A message that comes while somebody uses the
  *  page stands in the corner for a moment and counts as seen; while nobody
@@ -153,6 +170,7 @@ export function bell(page: Page, all: Place): Bell {
     }
     const { items, unseen } = a.value as Messages;
     draw(unseen);
+    markIcon(unseen);
     waiting = items.filter((m) => !m.seen);
     const fresh = waiting.filter((m) => m.id > known);
     const silent = quiet || known === Infinity || location.pathname === list;
@@ -179,6 +197,10 @@ export function bell(page: Page, all: Place): Bell {
     at: (url) => {
       const here = url.pathname + url.search;
       saw(waiting.filter((m) => m.to === here || m.to === url.pathname));
+    },
+    end: () => {
+      turn += 1; // what is being read now is theirs no more
+      markIcon(0);
     },
   };
 }

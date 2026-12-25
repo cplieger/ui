@@ -31,6 +31,8 @@ import {
 declare global {
   /** How much later than it is a scene makes the page believe. */
   var late: number;
+  /** What the icon of the app shows: a dot, a number, or nothing. */
+  var icon: string | undefined;
   /** Set by a scene on a page that a load takes away. */
   var old: true | undefined;
 }
@@ -107,11 +109,26 @@ export const scenes: Readonly<Record<string, () => Promise<Seen>>> = {
       const now = performance.now.bind(performance);
       globalThis.late = 0;
       performance.now = () => now() + globalThis.late;
+      Object.assign(Navigator.prototype, {
+        setAppBadge: (n?: number) => {
+          globalThis.icon = n === undefined ? "dot" : String(n);
+          return Promise.resolve();
+        },
+        clearAppBadge: () => {
+          globalThis.icon = "";
+          return Promise.reject(new Error("as without the right to it"));
+        },
+      });
     });
     await p.goto(own.url);
+    const icon = (is: RegExp): Promise<void> =>
+      until(`the app's icon: ${is.source}`, async () =>
+        is.test((await p.evaluate(() => globalThis.icon)) ?? "?"),
+      );
     const bell = p.locator("header a", { has: p.locator("[data-cp-icon=bell]") });
     await bell.waitFor();
     ok((await bell.getAttribute("aria-label")) === "Messages", "nothing is new");
+    await icon(/^$/);
     await p.keyboard.press("Shift");
     await raise(p, "damaged", 12, "a");
     const note = p
@@ -140,11 +157,13 @@ export const scenes: Readonly<Record<string, () => Promise<Seen>>> = {
       `nobody is there: ${await bell.getAttribute("aria-label")}`,
     );
     ok((await focus(p)) === "A Messages, 1 new", `the bell keeps the focus: ${await focus(p)}`);
+    await icon(/^(dot|1)$/);
     await p.keyboard.press("Shift");
     await until(
       "seen, now that they are back",
       async () => (await bell.getAttribute("aria-label")) === "Messages",
     );
+    await icon(/^$/);
     for (const i of [20, 21, 22, 23, 24]) {
       await raise(p, "damaged", i, `c${i}`);
     }
@@ -327,6 +346,18 @@ export const scenes: Readonly<Record<string, () => Promise<Seen>>> = {
     });
     await cdp.send("ServiceWorker.enable");
     await until("the worker is there", () => registration !== undefined);
+    const worker = p
+      .context()
+      .serviceWorkers()
+      .find((w) => w.url().endsWith("/messages-worker.js"));
+    await worker?.evaluate(() => {
+      Object.assign(Object.getPrototypeOf(navigator) as object, {
+        setAppBadge: () => {
+          globalThis.icon = "dot";
+          return Promise.resolve();
+        },
+      });
+    });
     await cdp.send("ServiceWorker.deliverPushMessage", {
       origin: own.url,
       registrationId: registration ?? "",
@@ -353,10 +384,7 @@ export const scenes: Readonly<Record<string, () => Promise<Seen>>> = {
         (await shown()).join() ===
         `Trial library: A subtitle file is damaged. x ${own.url}/titles/12/about`,
     );
-    const worker = p
-      .context()
-      .serviceWorkers()
-      .find((w) => w.url().endsWith("/messages-worker.js"));
+    ok((await worker?.evaluate(() => globalThis.icon)) === "dot", "the icon has a dot");
     await worker?.evaluate(async () => {
       const here = globalThis as unknown as {
         readonly registration: ServiceWorkerRegistration;

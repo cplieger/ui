@@ -270,6 +270,9 @@ export function start(app: App): void {
       under(navigation.navigate(place(to) ?? "/"));
     },
     left: () => {
+      if (rings !== false) {
+        rings.end();
+      }
       ending.abort();
       tellTabs();
       whole = true;
