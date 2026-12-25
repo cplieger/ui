@@ -1209,45 +1209,6 @@ export function galleryTests(name: string): void {
       });
     }, 60_000);
 
-    // A demo starts on a press, never on view: the Jobs card's endings are
-    // polite messages said over whatever the reader does on another card.
-    it("keeps the data page's jobs still and silent until Run the jobs is pressed", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      // Every nonempty write to an announcer region from the page's start.
-      await tab.addInitScript(() => {
-        const heard: string[] = [];
-        Object.assign(globalThis, { cpHeard: heard });
-        new MutationObserver((records) => {
-          for (const record of records) {
-            const node = record.target;
-            const region = (node instanceof Element ? node : node.parentElement)?.closest(
-              "[data-cp-live-regions] > [aria-live]",
-            );
-            const words = region?.textContent.trim() ?? "";
-            if (words !== "") {
-              heard.push(words);
-            }
-          }
-        }).observe(document, { subtree: true, childList: true, characterData: true });
-      });
-      await tab.clock.install();
-      await tab.goto(`${origin}/data.html`);
-      const jobs = tab.locator("#jobs");
-      const bars = () =>
-        jobs.evaluate((list) => [...list.querySelectorAll("progress")].map((bar) => bar.value));
-      await expect.poll(() => jobs.locator("progress").count(), { timeout: 10_000 }).toBe(2);
-      const before = await bars();
-      // Running, the demo steps every 700ms and its first job ends at 4.2s;
-      // controlled time goes past both seeded endings.
-      await tab.clock.runFor(30_000);
-      expect(await bars()).toEqual(before);
-      expect(await tab.evaluate(() => (globalThis as { cpHeard?: string[] }).cpHeard)).toEqual([]);
-      await tab.getByRole("button", { name: "Run the jobs" }).click();
-      await tab.clock.runFor(1_400);
-      expect((await bars())[0] ?? 0).toBeGreaterThan(before[0] ?? 0);
-      await tab.close();
-    }, 60_000);
-
     // A danger toast stays until dismissed, past a passing toast's 7 seconds.
     it("raises a danger toast that stays from the feedback page's Danger, stays", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });

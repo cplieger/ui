@@ -1,6 +1,6 @@
 # range
 
-`@cplieger/ui/range`
+`#range`
 
 A slider in the accent, its track filled to the thumb, with its value at the end of its row and over the thumb while a pointer holds it or keys move it. The [forms guide](../guide/forms.md) says when to use it.
 
@@ -15,7 +15,7 @@ A slider in the accent, its track filled to the thumb, with its value at the end
 ```
 
 ```ts
-import { enhanceRange } from "@cplieger/ui/range";
+import { enhanceRange } from "#range";
 
 enhanceRange(range, { output, format: (v) => `${v} seeders`, signal: page.signal });
 ```

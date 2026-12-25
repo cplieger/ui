@@ -22,8 +22,8 @@ The stylesheet fixes the controls, the navigation, the type, the spacing, the ra
 1. Import `@cplieger/ui/css/system`. Its `@font-face` rules point at `../fonts/` and its drawn glyphs at `../icons/`, so a bundler that follows `url()`, such as esbuild or Vite, copies those files with the CSS.
 2. Put `class="cp"` on `<html>`. Without it the file defines custom properties and fonts and styles only the `.cp-*` classes your markup uses, so an app can adopt it one subtree at a time. A `.cp` subtree takes the page's `color-scheme`, so set `color-scheme` on a page that themes itself, or `data-theme` on the subtree to pin it. Only `.cp` on `<html>` follows the system by default. Inside `.cp`, the `hidden` attribute always hides, even on a class that sets `display`.
 3. Set your seeds in your own unlayered `:root`, after the import. The steps are computed on `:root`, so a seed set on another element changes nothing there. To colour one region differently, give it a tone.
-4. Set `data-theme="light"` or `data-theme="dark"` on `<html>` before first paint from an external blocking script. `@cplieger/ui/theme` writes this attribute. With no attribute, the page follows the operating system.
-5. Call `installPress()` from [`@cplieger/ui/press`](core/press.md) at startup, so a press shows under a finger too, and `installRadioFocus()` from [`@cplieger/ui/radio-focus`](core/radio-focus.md), so Safari keeps the focus ring on a radio the arrow keys reach.
+4. Set `data-theme="light"` or `data-theme="dark"` on `<html>` before first paint from an external blocking script. `#theme` writes this attribute. With no attribute, the page follows the operating system.
+5. Call `installPress()` from [`#press`](core/press.md) at startup, so a press shows under a finger too, and `installRadioFocus()` from [`#radio-focus`](core/radio-focus.md), so Safari keeps the focus ring on a radio the arrow keys reach.
 6. Set `lang` on `<html>`, and `dir` when the interface language reads right to left.
 
 ```css
@@ -37,12 +37,12 @@ The stylesheet fixes the controls, the navigation, the type, the spacing, the ra
 The pre-paint script of step 4 is an external blocking `<script src>` in `<head>`:
 
 ```ts
-import { applyTheme } from "@cplieger/ui/theme";
+import { applyTheme } from "#theme";
 
 applyTheme();
 ```
 
-The module imports nothing, so the script carries that one file and nothing else. A bundler that bounds what a script may reach holds it there with an allow list of the one subpath: `Allow: ["@cplieger/ui/theme"]`.
+The module imports nothing, so the script carries that one file and nothing else. A bundler that bounds what a script may reach holds it there with an allow list of the one subpath: `Allow: ["#theme"]`.
 
 A JSR install reads the stylesheet, fonts and icons from the package files `css/`, `fonts/`, `icons/svg/` and `icons/marks/`.
 
@@ -181,7 +181,7 @@ Motion shows what changed.
 - Nothing animates on load, on scroll, or on an action repeated all day, such as typing or switching tabs: a tab's panel appears at once, and only the pill under the selected tab slides. A detail or dialog a page loads with already open appears without its entrance, as [List and detail](layout/list-detail.md) shows. There are two exceptions. An empty state's floating glyph (`.cp-float`) rises and settles once as the empty state appears, over 4.8 seconds, to draw the eye to the state's one action, then rests. A boot screen's status line (`.cp-gate`'s `p[role="status"]` after its `.cp-loader`) waits 1.5 seconds, so a quick load shows only the shape, then fades in and rises 0.25rem over 400ms; it stands still under reduced motion.
 - A `.cp-dialog` fades in and settles from 96% on `--cp-ease-spring` over `--cp-dur-medium`, rising from the bottom edge in the compact tier, and fades out over `--cp-dur-short`. A docked detail slides in from the inline end over `--cp-dur-medium`. A sheet slides in from the inline end over 300ms and out over 280ms. A popover grows out of its button over `--cp-dur-short` and shrinks back over `--cp-dur-exit`, and a tip fades in and out over `--cp-dur-exit`. A dialog's backdrop darkens with the dialog, over `--cp-dur-medium`, and lifts over `--cp-dur-short`. A row the person adds to a list, such as a rule or a pair of fields, fades in and settles 4px over 200ms. The items of a list the person reorders slide aside over `--cp-dur-medium` on `--cp-ease-move`, and the one a drag lifted follows the pointer.
 - In a live list or table body, the rows that stay glide from their old places to their new ones over `--cp-dur-medium` on `--cp-ease-move`, one curve for a held list, a keyed list, a sort and a reorder's neighbours. A row that arrives takes `data-cp-added`, fades in and settles 4px down; a row that goes takes `data-cp-leaving`, fades out over `--cp-dur-exit`, and the rows after it close up. Nothing glides on the first paint, while the list is `aria-busy="true"`, or in a grid of tiles. Under reduced motion the rows land at once and the fades stay.
-- A route change cross-fades through `@cplieger/ui/view-transition`. Inside `.cp`, the stylesheet gives it `--cp-dur-long`. A theme change from a theme toggle grows the new look in a circle from the button over 480ms instead, through `viewTransition(fn, { from })`, and cross-fades under reduced motion.
+- A route change cross-fades through `#view-transition`. Inside `.cp`, the stylesheet gives it `--cp-dur-long`. A theme change from a theme toggle grows the new look in a circle from the button over 480ms instead, through `viewTransition(fn, { from })`, and cross-fades under reduced motion.
 - Under `prefers-reduced-motion: reduce`, presses do not scale, a flashing chip keeps its colour and does not grow, the skeleton, `spinner-arc` and an empty state's floating glyph stand still, a `.cp-loader` and a refreshing region's line pulse twice instead of moving, on the one `cp-busy-pulse`, then rest, a `.cp-progress` fill jumps to each step and its check only fades in, medium, long and spring durations drop to `--cp-dur-short`, both springs ease out, a dialog, a docked detail, an added row or a leaving toast only fades, a roll's lines cross-fade in place, and reordered items move at once. Motion played in script takes these same tokens and swaps, so it fades where CSS motion fades. A loop that runs longer than 5 seconds has a pause control.
 - A busy indicator stops moving within 5 seconds and rests on the frame it started from, while `aria-busy` and its words keep saying the work runs: `spinner-arc` turns six times in 4.8 seconds (`--cp-spin`), and a skeleton fades out and back once, in 3.2 seconds.
 - A pulsing or beating mark is for something that is live right now, such as a running check. A static state stays still.

@@ -1,9 +1,9 @@
 import { announce } from "@cplieger/ui/announce";
-import { enhanceKeyedList } from "@cplieger/ui/keyed-list";
-import { type DetailOpenEvent, enhanceListDetail } from "@cplieger/ui/list-detail";
-import { enhanceLoadMore } from "@cplieger/ui/load-more";
-import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
-import { enhanceRovingFocus } from "@cplieger/ui/roving-focus";
+import { enhanceKeyedList } from "#keyed-list";
+import { type DetailOpenEvent, enhanceListDetail } from "#list-detail";
+import { enhanceLoadMore } from "#load-more";
+import { enhanceRelativeTime } from "#relative-time";
+import { enhanceRovingFocus } from "#roving-focus";
 
 import { dayItem, messageThread } from "./feed.js";
 import { routeListDetail } from "./route.js";

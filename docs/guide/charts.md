@@ -75,7 +75,7 @@ Pick a chart by the question its data answers, after [Datawrapper's guide to cha
 
 | Question | Chart | Write |
 | --- | --- | --- |
-| What makes up the whole? | Share bar, one bar with no axis | [`@cplieger/ui/share-bar`](../data/share-bar.md) |
+| What makes up the whole? | Share bar, one bar with no axis | [`#share-bar`](../data/share-bar.md) |
 | How do a few parts make one whole, as a chart? | Pie chart, or a donut chart with the total in its hole | `pie`, `hole: true` |
 | How do many parts, or parts in groups, make one whole? | Treemap | `tree` |
 | How do several wholes split into the same parts? | 100% stacked bar chart | `bar`, `arrange: "share"` |

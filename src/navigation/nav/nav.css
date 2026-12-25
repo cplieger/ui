@@ -6,7 +6,7 @@
   gap: var(--cp-space-1);
 }
 
-/* @cplieger/ui/pill slides the bottom bar's selection; the header at its
+/* pill.ts slides the bottom bar's selection; the header at its
  * full width keeps each link's own fill, so the pill shows only there. */
 .cp-nav > .cp-pill {
   display: none;

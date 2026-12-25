@@ -260,7 +260,7 @@
 }
 
 /* A dialog that keeps typed changes says no to a press outside, and
- * @cplieger/ui/dialog says why to a screen reader. */
+ * dialog.ts says why to a screen reader. */
 .cp-dialog[data-cp-refused] {
   animation: cp-refuse 420ms var(--cp-ease-out);
 }
@@ -290,7 +290,7 @@
 }
 
 /* The page under a modal dialog does not scroll. Its scrollbar goes, and
- * --cp-scrollbar-w, the width @cplieger/ui/dialog measures, pads the page in
+ * --cp-scrollbar-w, the width dialog.ts measures, pads the page in
  * its place so nothing shifts; a reserved gutter would instead stop a sheet
  * and the backdrop short of the window's edge. */
 :root:has(dialog:modal) {

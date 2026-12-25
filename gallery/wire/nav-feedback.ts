@@ -6,11 +6,11 @@
  */
 
 import { announce, installAnnouncer } from "@cplieger/ui/announce";
-import { flashChip } from "@cplieger/ui/chip";
-import { enhanceCombobox } from "@cplieger/ui/combobox";
-import { createHeaderStatus, type StatusModel, type StatusWork } from "@cplieger/ui/header-status";
-import { enhanceShortcuts } from "@cplieger/ui/shortcuts";
-import { enhanceTabs } from "@cplieger/ui/tabs";
+import { flashChip } from "#chip";
+import { enhanceCombobox } from "#combobox";
+import { createHeaderStatus, type StatusModel, type StatusWork } from "#header-status";
+import { enhanceShortcuts } from "#shortcuts";
+import { enhanceTabs } from "#tabs";
 import { toast, type ToastKind, type ToastOptions } from "@cplieger/ui/toast";
 
 installAnnouncer();

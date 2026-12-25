@@ -1,7 +1,7 @@
 import { announce } from "@cplieger/ui/announce";
-import { enhanceConfirm } from "@cplieger/ui/confirm";
-import { enhanceConnectionTest } from "@cplieger/ui/connection-test";
-import { enhanceTokens } from "@cplieger/ui/tokens";
+import { enhanceConfirm } from "#confirm";
+import { enhanceConnectionTest } from "#connection-test";
+import { enhanceTokens } from "#tokens";
 
 const results = document.getElementById("results");
 const terms = document.getElementById("search-terms");

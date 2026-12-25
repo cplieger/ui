@@ -1,6 +1,6 @@
 # form
 
-`@cplieger/ui/form`
+`#form`
 
 A form's errors and its unsaved changes, as the [forms pattern](../guide/forms.md#a-form) asks. Each field with an error is marked invalid and gets its sentence under it. One field's error alone opens what hides its field, as a summary link does, and moves focus to it. Any other mix fills the form's summary with a link to each field and each section with an error, across the form's sections, and moves focus to it. An error of the whole document shows in its notice. What the person typed stays, and [the guard](#unsaved-changes) asks before a navigation or a close drops it.
 
@@ -17,7 +17,7 @@ A form's errors and its unsaved changes, as the [forms pattern](../guide/forms.m
 ```
 
 ```ts
-import { clearError, reportErrors, showError } from "@cplieger/ui/form";
+import { clearError, reportErrors, showError } from "#form";
 
 form.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -60,7 +60,7 @@ url.addEventListener("blur", () => (isValidUrl(url.value) ? clearError(url) : sh
 ```
 
 ```ts
-import { guardChanges } from "@cplieger/ui/form";
+import { guardChanges } from "#form";
 
 const bar = form.querySelector(".cp-savebar");
 const count = bar.querySelector("[data-part='count']");

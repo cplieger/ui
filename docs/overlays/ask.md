@@ -1,11 +1,11 @@
 # ask
 
-`@cplieger/ui/ask`
+`#ask`
 
 One question in a modal confirmation. A yes or no resolves true or false. With `input` it asks for a value and resolves its text or null. With `choices` it asks which groups the action takes and resolves their values or null. The [overlays guide](../guide/overlays.md) says when to use it.
 
 ```ts
-import { ask } from "@cplieger/ui/ask";
+import { ask } from "#ask";
 
 if (await ask("Remove 4 files?", { tone: "danger", confirmLabel: "Remove" })) {
   await removeFiles();

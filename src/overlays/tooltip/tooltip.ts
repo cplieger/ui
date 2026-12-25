@@ -40,7 +40,7 @@ function target(e: Event): HTMLElement | null {
   return isElement(t) ? t.closest<HTMLElement>(TIP) : null;
 }
 
-/** The stretched row action (`@cplieger/ui/list-row`) `e` lands on, whose
+/** The stretched row action (`#list-row`) `e` lands on, whose
  *  box covers its row's other parts. */
 function stretchOf(e: Event): Element | null {
   const t = e.target;
@@ -699,7 +699,7 @@ export function installTipsFor(node: Node, options: TooltipOptions = {}): void {
  * Starts the tips, once for the page however many parts of it call this.
  * They stay until every caller's signal has aborted; a caller with no
  * signal holds them for the page's life. The first call's `delay` holds.
- * It installs `@cplieger/ui/radio-focus` under the same signal.
+ * It installs `#radio-focus` under the same signal.
  */
 export function installTooltips(options: TooltipOptions = {}): void {
   installRadioFocus(options.signal === undefined ? {} : { signal: options.signal });

@@ -1,6 +1,6 @@
 # list-row
 
-`@cplieger/ui/list-row`
+`#list-row`
 
 The list: one element for every set of items a person scans, picks or opens, such as conversations, problems, jobs, the day's history, uploaded files, a rail's filters, a settings page's categories and a library's posters. A `.cp-list` holds `li` items, each holding one `.cp-list-row`. The list's attributes set what every row in it looks like, and each row fills the same slots: a lead, a body, an end and a part under them. Messages are a list of cards whose sentences wrap, each body the markdown renderer's `.cp-prose`. The [lists guide](../guide/lists.md) says when a set is a list, a table or a conversation.
 
@@ -28,7 +28,7 @@ The list: one element for every set of items a person scans, picks or opens, suc
 ```
 
 ```ts
-import { installRowActions, markKept, skeletonListRow } from "@cplieger/ui/list-row";
+import { installRowActions, markKept, skeletonListRow } from "#list-row";
 
 installRowActions();
 markKept(row, { from: walk.lastComplete, reason: "Sonarr walk partial" });
@@ -103,7 +103,7 @@ A popover in the row, such as a ⋯ menu's, belongs to its opener, so its items 
 - A history is one `ol.cp-list[data-divider="timeline"][data-surface="plain"][data-lines="wrap"]`, newest first: each day is a heading item, `<li><h3 class="cp-list-heading">Today</h3></li>`, and its events the items after it, each `div.cp-list-row` holding its `[data-part="mark"][data-tone]` with the glyph, a `<div>` of its words in a `<p>` and an optional `<details>`, and its `<time>` in the end. Load older is its one `li.cp-list-foot`, last.
 - A component's status is a one-row `ul.cp-list` of a `div.cp-list-row` with the component's icon, a `div.cp-cell-stack` of an `<h3 id tabindex="-1">` title, its reason and since when, a `.cp-state` in the end with no info glyph, the remedies in its actions part, and a `<details>` Show details, open while the state is not OK. The details' `.cp-facts` hold the check's rule as plain facts, "Checked: Every 15 minutes" and "Fails after: 2 unanswered checks in a row". When the details hold more than the facts, such as a [state history](state-history.md) of the last checks and a chart of the answer time, the parts stand in one `.cp-stack`, 16px apart.
 - A thread's comments are message cards, a status post among them a `div.cp-list-row[data-variant="event"]`: one short line with no card fill, in muted small ink at the card's inset, of a `.cp-state` in its tone, who caused it and its `<time>`. A root's end holds its comment count and Follow, and a replaced message's end a Replaced time after its own, as [thread](thread.md) writes them.
-- A running job is a `div.cp-list-row` with its kind and its scope (a link when the scope is a page), its Stop button while it can be stopped, then a `<progress>` child and a `<small>` of how far it is and its phase, "12 of 40 · Searching providers". Ended, it takes `data-ended`, drops its bar and Stop, and shows its outcome as a `.cp-state` in its end and its cause as the body's last line. [jobs](../feedback/jobs.md) moves, stops and ends it.
+- A running job is a `div.cp-list-row` with its kind and its scope (a link when the scope is a page), its Stop button while it can be stopped, then a `<progress>` child and a `<small>` of how far it is and its phase, "12 of 40 · Searching providers". Ended, it takes `data-ended`, drops its bar and Stop, and shows its outcome as a `.cp-state` in its end and its cause as the body's last line.
 - A file is a `div.cp-list-row` in a `ul.cp-list[data-density="compact"]`, with a `file-text` icon, the name in the body and its size in the end, as [file](../forms/file.md) writes them. An upload's row moves the size under the name, where a failure's reason takes its place, and holds the upload's state in its end.
 - A row picked for a bulk action is a `div.cp-list-row` led by `label[data-part="select"]` holding an `input.cp-checkbox` named "Select Frieren", then its lead and its title link. The label runs from the row's edge to its next part and is as tall as the row, at least 24px under a mouse and 44px under a finger, as a table's select label is, so a press anywhere beside the box checks it. A checked box gives its row the selected wash. The [table](table.md#batch-bar)'s `enhanceBatchBar` runs a `.cp-batchbar` above the list on those boxes, and Escape in the list clears them.
 - A library in grid view is a `ul.cp-list[data-layout="grid"]` of `a.cp-list-row` with a `.cp-cover` (its image or stand-in glyph, and a `.cp-chip` for its state) and a body of a `<strong>` title and a `<small>` of its facts. Its list view is the same items in a `data-density="tall"` list.

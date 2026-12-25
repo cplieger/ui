@@ -6,8 +6,8 @@
  * on the library's modules.
  */
 
-import { enhanceConfirm } from "@cplieger/ui/confirm";
-import { enhanceFiles, uploadFile, type UploadResult } from "@cplieger/ui/file";
+import { enhanceConfirm } from "#confirm";
+import { enhanceFiles, uploadFile, type UploadResult } from "#file";
 import {
   clearError,
   guardChanges,
@@ -15,11 +15,11 @@ import {
   showError,
   type Control,
   type ReportedError,
-} from "@cplieger/ui/form";
-import { enhanceSettings } from "@cplieger/ui/settings";
-import { createTheme, type ThemeChoice } from "@cplieger/ui/theme";
+} from "#form";
+import { enhanceSettings } from "#settings";
+import { createTheme, type ThemeChoice } from "#theme";
 import { toast } from "@cplieger/ui/toast";
-import { viewTransition } from "@cplieger/ui/view-transition";
+import { viewTransition } from "#view-transition";
 
 // The gallery's made-up server: every second upload fails once, so the card
 // shows Retry.

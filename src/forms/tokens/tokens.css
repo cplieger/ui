@@ -1,4 +1,4 @@
-/* A field of chosen values (@cplieger/ui/tokens): chips before the text
+/* A field of chosen values (tokens.ts): chips before the text
  * input in one field box (field.css), wrapping as they grow, a single line
  * one control tall beside other fields. */
 .cp-tokens {
@@ -11,7 +11,7 @@
   cursor: text;
 }
 
-/* A disabled field's chips stay, in its disabled ink; @cplieger/ui/tokens
+/* A disabled field's chips stay, in its disabled ink; tokens.ts
  * ignores their Remove. On the box, as an anchor :has() restyles a shared
  * set in Blink (has.node.test.ts). */
 .cp-tokens:has(> input:disabled) {

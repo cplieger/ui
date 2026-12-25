@@ -1,6 +1,6 @@
 # palette
 
-`@cplieger/ui/palette`
+`#palette`
 
 A command palette, for an app with many places and actions: a dialog near the top of the window with its search field focused, typing narrows its list of actions, the arrow keys move through them while focus stays in the field, and Enter or a press runs one. It is a `<dialog class="cp-dialog cp-palette">` over an inline [combobox](../forms/combobox.md). The [overlays guide](../guide/overlays.md) says when to use it.
 
@@ -20,9 +20,9 @@ A command palette, for an app with many places and actions: a dialog near the to
 ```
 
 ```ts
-import { installDialogs } from "@cplieger/ui/dialog";
-import { enhancePalette } from "@cplieger/ui/palette";
-import { enhanceShortcuts } from "@cplieger/ui/shortcuts";
+import { installDialogs } from "#dialog";
+import { enhancePalette } from "#palette";
+import { enhanceShortcuts } from "#shortcuts";
 
 installDialogs({ signal: page.signal });
 const palette = enhancePalette(dialog, { onRun: (option) => run(option.dataset.value), signal: page.signal });

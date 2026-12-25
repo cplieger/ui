@@ -1,6 +1,6 @@
 # loading-region
 
-`@cplieger/ui/loading-region`
+`#loading-region`
 
 A region that loads its own content, such as a panel of facts, a table's panel or a popover that fills each time it opens. It runs the region's whole cycle. A first load shows a placeholder, and only when the answer is slow. A refresh keeps the old content in view while a thin line runs along the region's top edge, and the region is marked `aria-busy`. A failure says what broke, with Retry: in the region's place on a first load, and above the old content on a refresh, with the time that content is from. The app fetches and renders the content itself.
 
@@ -16,7 +16,7 @@ The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](
 ```
 
 ```ts
-import { enhanceLoadingRegion } from "@cplieger/ui/loading-region";
+import { enhanceLoadingRegion } from "#loading-region";
 
 const facts = enhanceLoadingRegion(panel, {
   load: (signal) => api.libraryFacts({ signal }),

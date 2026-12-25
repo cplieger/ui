@@ -1,6 +1,6 @@
 # overflow
 
-`@cplieger/ui/overflow`
+`#overflow`
 
 A toolbar that keeps to one line. A `.cp-overflow` holds quiet small buttons and, last, a More button. As the toolbar narrows, the buttons that no longer fit leave it, last first, and More offers them in its menu in the toolbar's order. As room returns, they fade back in, and More leaves once every button fits. The [buttons guide](../guide/buttons.md) says when to use it.
 
@@ -15,7 +15,7 @@ A toolbar that keeps to one line. A `.cp-overflow` holds quiet small buttons and
 ```
 
 ```ts
-import { enhanceOverflow } from "@cplieger/ui/overflow";
+import { enhanceOverflow } from "#overflow";
 
 const toolbar = enhanceOverflow(bar, { signal: page.signal });
 ```

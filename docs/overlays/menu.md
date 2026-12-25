@@ -1,6 +1,6 @@
 # menu
 
-`@cplieger/ui/menu`
+`#menu`
 
 The [menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) over a native popover. The button opens a `role="menu"` popover by `popovertarget`, and the popover closes on Escape and on a press outside, returning focus to the button. The [overlays guide](../guide/overlays.md) says when to use it.
 
@@ -19,7 +19,7 @@ The [menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/)
 ```
 
 ```ts
-import { enhanceMenu } from "@cplieger/ui/menu";
+import { enhanceMenu } from "#menu";
 
 enhanceMenu(menu, { onSelect: (item, opener) => run(item, opener), signal: page.signal });
 ```
@@ -77,7 +77,7 @@ A menu's items and the options of a [combobox](../forms/combobox.md), a [select 
 `enhanceContextMenu(zone, menu, { touch, onOpen, onSelect, hold, decline, signal })` opens a `popover="manual"` menu inside `zone`. It opens at the pointer on a right click, a pen's barrel button or a Control-click, at the pressed element's box on the menu key, and on a touch as `touch` says. Under `"hold"`, a pen's long press opens it too. `onOpen` gets the element pressed, so the menu can be filled for that row, and `onSelect` gets it as its opener. The menu draws the pressed row's hidden primary first, as above. A press outside or Escape closes it.
 
 ```ts
-import { enhanceContextMenu } from "@cplieger/ui/menu";
+import { enhanceContextMenu } from "#menu";
 
 enhanceContextMenu(list, menu, { touch: "hold", onSelect: (item, row) => run(item, row), signal: page.signal });
 enhanceContextMenu(output, menu, { touch: "release", decline: (press) => claimed(press.pointerId), signal: page.signal });

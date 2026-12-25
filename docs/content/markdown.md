@@ -79,7 +79,7 @@ Raw HTML in the text is shown as text, with two exceptions: `<br>`, `<br/>` and 
 
 ### The table region
 
-A table sits in a `div.cp-table-scroll` that scrolls it inside its own box. While the table overflows, the region carries `role="region"`, `aria-label="Table"` and `tabindex="0"`, since Safari makes no scroller focusable on its own. All three come off when the table fits and focus is off the region. This is [table](../data/table.md#scroll-panel)'s `enhanceScrollRegion`, the watch every scroller in the library takes; a page that writes a `.cp-table-scroll` round its own table calls `enhanceScrollRegion(region)` from `@cplieger/ui/table` for the same stop.
+A table sits in a `div.cp-table-scroll` that scrolls it inside its own box. While the table overflows, the region carries `role="region"`, `aria-label="Table"` and `tabindex="0"`, since Safari makes no scroller focusable on its own. All three come off when the table fits and focus is off the region. This is [table](../data/table.md#scroll-panel)'s `enhanceScrollRegion`, the watch every scroller in the library takes; a page that writes a `.cp-table-scroll` round its own table calls `enhanceScrollRegion(region)` from `#table` for the same stop.
 
 ## Safety
 

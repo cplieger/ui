@@ -3546,7 +3546,7 @@ form:has(.cp-savebar:not([hidden])) {
 
 /* A drop zone: a file field's label as a dashed area, so a press anywhere
  * opens the picker and files dropped on it are taken
- * (@cplieger/ui/file). A drag over it lifts its icon. */
+ * (file.ts). A drag over it lifts its icon. */
 .cp-drop {
   position: relative;
   display: grid;
@@ -3733,7 +3733,7 @@ a.cp-wordmark {
   gap: var(--cp-space-1);
 }
 
-/* @cplieger/ui/pill slides the bottom bar's selection; the header at its
+/* pill.ts slides the bottom bar's selection; the header at its
  * full width keeps each link's own fill, so the pill shows only there. */
 .cp-nav > .cp-pill {
   display: none;
@@ -4410,7 +4410,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within,
   margin-block-start: 0.0625rem;
 }
 
-/* An error written without its icon, as @cplieger/ui/form writes one, draws
+/* An error written without its icon, as form.ts writes one, draws
  * the danger glyph itself. */
 .cp-field-error:not(:has(> .cp-icon))::before {
   content: "";
@@ -4799,14 +4799,14 @@ span.cp-checkbox::after {
 }
 
 /* A disabled number's buttons read as unavailable, in the ink they
- * inherit; @cplieger/ui/stepper ignores their press. On the box, as an
+ * inherit; stepper.ts ignores their press. On the box, as an
  * anchor :has() restyles a shared set in Blink (has.node.test.ts). */
 .cp-stepper:has(> input:disabled) {
   --cp-ink-muted: var(--cp-ink-disabled);
 }
 
 /* While a press rolls the number, the field's own text hides behind the
- * roll that @cplieger/ui/stepper lays over it. */
+ * roll that stepper.ts lays over it. */
 .cp-stepper-show {
   position: absolute;
   display: none;
@@ -4824,7 +4824,7 @@ span.cp-checkbox::after {
 }
 
 /* A stored secret, whose value never comes back to the browser: its state
- * with Replace, or an empty field to type a new one (@cplieger/ui/secret). */
+ * with Replace, or an empty field to type a new one (secret.ts). */
 .cp-secret:not([data-cp-state="edit"]) > [data-part="edit"],
 .cp-secret[data-cp-state="edit"] > [data-part="saved"] {
   display: none;
@@ -4967,7 +4967,7 @@ span.cp-checkbox::after {
 }
 
 /* A search field: the glass at its start, and a clear button at its end
- * that shows only while there is text (@cplieger/ui/search). The field needs
+ * that shows only while there is text (search.ts). The field needs
  * a placeholder, which is how the stylesheet knows it is empty. */
 /* In a row that wraps, the field keeps 10em of room for what is typed
  * beside its glass and clear button, and what follows it wraps under it
@@ -5041,7 +5041,7 @@ span.cp-checkbox::after {
 
 /* A text area, 2.2 controls tall when empty, grows with its text up to ten
  * lines, then scrolls. Where the engine cannot size it to its content,
- * @cplieger/ui/textarea does. The minimum is whole pixels: a fractional one
+ * textarea.ts does. The minimum is whole pixels: a fractional one
  * leaves a scroller's end, such as a composer pinned there, a fraction
  * short of where scrolling can reach. */
 textarea.cp-input {
@@ -5068,7 +5068,7 @@ textarea.cp-input {
 
 /* A range: the native slider in the accent, its track filled to the thumb,
  * with the value shown over the thumb while it is held or focused by keys
- * (@cplieger/ui/range). */
+ * (range.ts). */
 .cp-range {
   --cp-range-fill: 50%;
   --cp-range-track: 0.375rem;
@@ -5233,7 +5233,7 @@ textarea.cp-input {
   }
 }
 
-/* A field of chosen values (@cplieger/ui/tokens): chips before the text
+/* A field of chosen values (tokens.ts): chips before the text
  * input in one field box (field.css), wrapping as they grow, a single line
  * one control tall beside other fields. */
 .cp-tokens {
@@ -5246,7 +5246,7 @@ textarea.cp-input {
   cursor: text;
 }
 
-/* A disabled field's chips stay, in its disabled ink; @cplieger/ui/tokens
+/* A disabled field's chips stay, in its disabled ink; tokens.ts
  * ignores their Remove. On the box, as an anchor :has() restyles a shared
  * set in Blink (has.node.test.ts). */
 .cp-tokens:has(> input:disabled) {
@@ -5657,7 +5657,7 @@ textarea.cp-input {
   gap: var(--cp-space-1);
 }
 
-/* A sortable header's button (@cplieger/ui/table). Its arrow shows on the
+/* A sortable header's button (table.ts). Its arrow shows on the
  * sorted column and turns over for descending. */
 .cp-sort {
   display: inline-flex;
@@ -5972,7 +5972,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* A row that opens its detail does so from a chevron in its own first
- * column (@cplieger/ui/table). The chevron turns to point down, which in
+ * column (table.ts). The chevron turns to point down, which in
  * a right-to-left row, where it is mirrored, is the other way round. */
 .cp-table [data-col="expand"] {
   padding-inline-end: 0;
@@ -6150,7 +6150,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
-/* A row action and what it turned into (@cplieger/ui/outcome), stacked in
+/* A row action and what it turned into (outcome.ts), stacked in
  * one cell: the button, the act offered again, Retry, Undo and the result's
  * link or line. A control that is not on show stays laid out, hidden, so
  * the cell holds the widest button state's width throughout. The link and
@@ -6607,7 +6607,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
-/* The filters in force (@cplieger/ui/active-filters): a wrapping row of
+/* The filters in force (active-filters.ts): a wrapping row of
  * chips, each with its Remove, then Clear filters. */
 .cp-active-filters {
   display: flex;
@@ -6803,7 +6803,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   --cp-icon-size: var(--cp-icon-sm);
 }
 
-/* A state history, which @cplieger/ui/state-history builds: the strip of
+/* A state history, which state-history.ts builds: the strip of
  * observations as an <svg> of one <rect> per observation in its data-tone,
  * a .cp-legend of a chip per state, and the same observations as a table
  * in a flush .cp-panel (data-part="table"), which the Table view toggle
@@ -6844,7 +6844,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
-/* A chart (@cplieger/ui/chart): a figure whose caption row holds the title
+/* A chart (chart.ts): a figure whose caption row holds the title
  * and the app's toolbar, the summary under them, the legend row, and the
  * plot, an SVG drawn left to right in every script. Its colours are role
  * tokens and series slots; nothing in it moves. */
@@ -8187,7 +8187,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
-/* A QR code (@cplieger/ui/qr): dark modules on a light square in both
+/* A QR code (qr.ts): dark modules on a light square in both
  * themes and under forced colours, since a scanner reads only dark on light
  * with its quiet zone around it. */
 .cp-qr {
@@ -8204,7 +8204,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   fill: oklch(0% 0 0deg);
 }
 
-/* A video under the library's controls (@cplieger/ui/video): the native
+/* A video under the library's controls (video.ts): the native
  * element 16:9 on black, its captions on a dark plate, then a bar of play
  * and pause, the seek bar and both times. */
 
@@ -10154,7 +10154,7 @@ div.cp-list-foot {
 }
 
 /* A windowed list in the box is as tall as its rows, so the box alone
- * scrolls it with its foot; @cplieger/ui/keyed-list then windows by the
+ * scrolls it with its foot; keyed-list.ts then windows by the
  * box's view. */
 .cp-list-scroll > .cp-list[data-virtual] {
   block-size: auto;
@@ -10273,7 +10273,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
 /* A radio's own field, such as "Every [30] minutes": its words and the
  * field read as one sentence in the row's text column, and the field is
- * live only while its radio is chosen (@cplieger/ui/choice). */
+ * live only while its radio is chosen (choice.ts). */
 .cp-list-row > [data-part="field"] {
   display: inline-flex;
   flex: 1;
@@ -10327,7 +10327,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   z-index: var(--cp-z-sticky);
 }
 
-/* A list too long to draw, which @cplieger/ui/keyed-list windows: its own
+/* A list too long to draw, which keyed-list.ts windows: its own
  * scroller --cp-list-h tall, its rows in flow between spacers, each at
  * its own height. Strict containment keeps each scroll's layout inside
  * the list; the module keeps the reader's place itself. */
@@ -10746,7 +10746,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   }
 }
 
-/* A change shown before it applies (@cplieger/ui/proposal): its words, then
+/* A change shown before it applies (proposal.ts): its words, then
  * Apply and Discard. The dashed edge says it has not happened yet; a toned
  * one (warning unverified, success applied) takes its tone's wash and edge
  * and leads with its tone's glyph, as a notice does, and an applied one
@@ -10844,7 +10844,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   gap: var(--cp-space-2);
 }
 
-/* A region that loads its own content (@cplieger/ui/loading-region). While
+/* A region that loads its own content (loading-region.ts). While
  * it refreshes, its old content stays and a line runs along its top edge,
  * inside its border, or under the head of the table it starts with, at
  * --cp-load-line-at, which the script measures. */
@@ -11090,7 +11090,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
 /* List and detail: a list with the chosen entry's detail docked beside it
  * once the box is wide enough, and the same detail in a full-height sheet
- * below that. enhanceListDetail (@cplieger/ui/list-detail) moves the detail;
+ * below that. enhanceListDetail (list-detail.ts) moves the detail;
  * the app's route opens and closes it, so Back closes it. */
 .cp-list-detail {
   --cp-detail-w: minmax(18rem, 24rem);
@@ -11269,7 +11269,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
  * of .cp-tab buttons), tabs that are links (a nav whose current link is
  * aria-current="page"), and the segmented control, which sets a value
  * (forms/segmented). The chosen one is a raised fill, which
- * @cplieger/ui/pill turns into a pill that slides. */
+ * pill.ts turns into a pill that slides. */
 .cp-tabs,
 .cp-segmented {
   gap: var(--cp-space-1);
@@ -11412,7 +11412,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   background: var(--cp-tone-9);
 }
 
-/* [data-cp-focus-ring] is @cplieger/ui/radio-focus's mark for a radio the
+/* [data-cp-focus-ring] is radio-focus.ts's mark for a radio the
  * arrow keys reached where WebKit drops :focus-visible. */
 .cp-segmented > label:has(:focus-visible, [data-cp-focus-ring]:focus) {
   outline: var(--cp-focus-w) solid var(--cp-focus-ring);
@@ -12004,7 +12004,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   }
 }
 
-/* A batched action's report (@cplieger/ui/batch-report), under the control
+/* A batched action's report (batch-report.ts), under the control
  * that runs it: a <p> summing up the presses, then a compared .cp-facts of
  * each item that did not go, its reason a failed .cp-state. */
 .cp-batch-report {
@@ -12020,7 +12020,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   margin: 0;
 }
 
-/* A share bar (@cplieger/ui/share-bar): the parts of a whole as segments
+/* A share bar (share-bar.ts): the parts of a whole as segments
  * sized by share, the surface showing through a 2px gap between them, over
  * a .cp-legend of chips, each with its swatch, its words and its count. */
 .cp-share {
@@ -12065,7 +12065,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   }
 }
 
-/* A sparkline (@cplieger/ui/sparkline): a word-sized line in a series
+/* A sparkline (sparkline.ts): a word-sized line in a series
  * colour, its last value marked by a dot and written beside it. The plot
  * runs left to right in every script, as time does on a chart. */
 .cp-sparkline {
@@ -12323,7 +12323,7 @@ button.cp-figure[aria-expanded="true"]::after {
   }
 }
 
-/* A meter (@cplieger/ui/meter): native <meter> elements as one bar, a
+/* A meter (meter.ts): native <meter> elements as one bar, a
  * segment per meter with the surface showing through a 2px gap, each filled
  * to its value, over its marks and the value in words. */
 .cp-meter {
@@ -12488,7 +12488,7 @@ button.cp-figure[aria-expanded="true"]::after {
   }
 }
 
-/* Ranked bars (@cplieger/ui/ranked-bars): a table cell's number with a bar
+/* Ranked bars (ranked-bars.ts): a table cell's number with a bar
  * after it, sized against its column's largest. The bars share one start, so
  * their lengths compare, and the numbers end against them. */
 .cp-table [data-bar] {
@@ -13585,7 +13585,7 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 /* A dialog that keeps typed changes says no to a press outside, and
- * @cplieger/ui/dialog says why to a screen reader. */
+ * dialog.ts says why to a screen reader. */
 .cp-dialog[data-cp-refused] {
   animation: cp-refuse 420ms var(--cp-ease-out);
 }
@@ -13615,7 +13615,7 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 /* The page under a modal dialog does not scroll. Its scrollbar goes, and
- * --cp-scrollbar-w, the width @cplieger/ui/dialog measures, pads the page in
+ * --cp-scrollbar-w, the width dialog.ts measures, pads the page in
  * its place so nothing shifts; a reserved gutter would instead stop a sheet
  * and the backdrop short of the window's edge. */
 :root:has(dialog:modal) {
@@ -13710,7 +13710,7 @@ button.cp-figure[aria-expanded="true"]::after {
   font-size: var(--cp-text-xs);
 }
 
-/* A command palette (@cplieger/ui/palette): a .cp-dialog near the top of
+/* A command palette (palette.ts): a .cp-dialog near the top of
  * the window, its search field above a list of actions, each with its icon
  * and, at its end, the keys that run it, each a list row with its role, as
  * menu.css sets it in a popup. On a phone it rises from the bottom edge as every dialog does. */
@@ -13892,7 +13892,7 @@ button.cp-figure[aria-expanded="true"]::after {
   }
 }
 
-/* A small confirmation (@cplieger/ui/popconfirm): a question and its two
+/* A small confirmation (popconfirm.ts): a question and its two
  * answers in a .cp-popover[data-variant="panel"] by the button that asked,
  * narrower and closer-set than a panel. After popover.css. */
 .cp-popover.cp-popconfirm {
@@ -13905,7 +13905,7 @@ button.cp-figure[aria-expanded="true"]::after {
   font-size: var(--cp-text-sm);
 }
 
-/* A select panel (@cplieger/ui/select-panel): a
+/* A select panel (select-panel.ts): a
  * .cp-popover[data-variant="panel"] holding a field that filters a list of
  * options to check, and the button that applies them. Its options are list
  * rows with their role, as menu.css sets them in a popup, each led by a
@@ -14024,7 +14024,7 @@ button.cp-figure[aria-expanded="true"]::after {
   min-block-size: var(--cp-hit-min);
 }
 
-/* The options under a combobox (@cplieger/ui/combobox): a .cp-popover as
+/* The options under a combobox (combobox.ts): a .cp-popover as
  * wide as its field. It is the listbox, or the popup that holds the listbox
  * beside its p.cp-empty line. Its options are list rows with their
  * role, which menu.css sets in a popup. */
@@ -14275,7 +14275,7 @@ button.cp-figure[aria-expanded="true"]::after {
   font-size: var(--cp-text-xs);
 }
 
-/* A tooltip (@cplieger/ui/tooltip): above its control, flipping below
+/* A tooltip (tooltip.ts): above its control, flipping below
  * near the window's top, fading up a quarter rem as it shows. It names or
  * hints; the control keeps its own name. The mouse may move onto it
  * (WCAG 1.4.13), so it takes the pointer while open, and nothing outside
@@ -14417,7 +14417,7 @@ button.cp-figure[aria-expanded="true"]::after {
   color: var(--cp-accent);
 }
 
-/* A button that confirms its own action in place (@cplieger/ui/confirm):
+/* A button that confirms its own action in place (confirm.ts):
  * busy with the spinner-arc and its busy words, then a green fill, a check
  * that draws and its done words, then back at rest. The fill fades back
  * slowly and flashes in fast. A danger button stays red as it confirms. */
@@ -14595,7 +14595,7 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
   border-inline-start: 1px solid oklch(from currentcolor l c h / 25%);
 }
 
-/* @cplieger/ui/press never marks a disabled control, and a disabled button
+/* press.ts never marks a disabled control, and a disabled button
  * is never :active. */
 .cp-group:has(> [data-cp-pressed]),
 .cp-split:has(> [data-cp-pressed]),
@@ -14736,7 +14736,7 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
   }
 }
 
-/* A toggle (@cplieger/ui/toggle): a quiet icon button that is on or off,
+/* A toggle (toggle.ts): a quiet icon button that is on or off,
  * such as Pin, Favourite or the theme. While on it shows its other drawing,
  * in its data-tone when it has one (the drawing in step 9, any words in
  * step 11), and a change plays its data-motion. data-kind is a preset of
@@ -15033,7 +15033,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   }
 }
 
-/* A toolbar that keeps to one line (@cplieger/ui/overflow): the buttons
+/* A toolbar that keeps to one line (overflow.ts): the buttons
  * that do not fit wait in its More menu. Until its script runs it wraps,
  * as a .cp-toolbar does, so no button is ever out of reach. */
 .cp-overflow {
@@ -15267,7 +15267,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 }
 
 /* A roll: words or a number that change by sliding, the old line out and the
- * new one in, inside a one-line window. @cplieger/ui/roll writes the lines
+ * new one in, inside a one-line window. roll.ts writes the lines
  * and the window's width, which glides to the new line's. */
 .cp-roll {
   display: inline-grid;
@@ -15289,7 +15289,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   font-variant-numeric: tabular-nums;
 }
 
-/* The pill @cplieger/ui/pill slides under a segmented choice's chosen
+/* The pill pill.ts slides under a segmented choice's chosen
  * segment, a tab strip's selected tab or a nav's current link. Placed by
  * row and column, so a wrapped choice slides to its line. Once it is
  * there, the choices paint no fill of their own. */

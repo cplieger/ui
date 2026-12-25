@@ -1,6 +1,6 @@
 # dialog
 
-`@cplieger/ui/dialog`
+`#dialog`
 
 A dialog is a native `<dialog class="cp-dialog">`. A button opens it with `commandfor` and `command="show-modal"`, and a `<form method="dialog">` or `command="close"` closes it. The modal dialog itself moves focus in, makes the page inert, closes on Escape and returns focus to the button that opened it, and the stylesheet stops the page scrolling under it. The [overlays guide](../guide/overlays.md) says when to use it.
 
@@ -25,7 +25,7 @@ The primary is the form's one submit button and every other button is `type="but
 Use a `<form>` when the dialog submits, and a `<div data-part="frame">` when it does not, such as a secret shown once or a list of shortcuts: the frame lays out the header, body and footer as the form does, and a script's `form.submit()` has no form to close the dialog through. Its buttons are `type="button"`, and a close comes from `command="close"` or `closeDialog()`.
 
 ```ts
-// save is enhanceConfirm(saveButton, …) from @cplieger/ui/confirm, with the markup its page shows.
+// save is enhanceConfirm(saveButton, …) from #confirm, with the markup its page shows.
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (await save.run(() => api.rename(nameField.value))) {
@@ -35,7 +35,7 @@ form.addEventListener("submit", async (e) => {
 ```
 
 ```ts
-import { closeDialog, installDialogs } from "@cplieger/ui/dialog";
+import { closeDialog, installDialogs } from "#dialog";
 
 installDialogs({ signal: page.signal }); // at startup
 closeDialog(dialog, "saved"); // from your code; it closes at once and ends the opening

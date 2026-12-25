@@ -47,7 +47,7 @@
   background: var(--cp-tone-9);
 }
 
-/* [data-cp-focus-ring] is @cplieger/ui/radio-focus's mark for a radio the
+/* [data-cp-focus-ring] is radio-focus.ts's mark for a radio the
  * arrow keys reached where WebKit drops :focus-visible. */
 .cp-segmented > label:has(:focus-visible, [data-cp-focus-ring]:focus) {
   outline: var(--cp-focus-w) solid var(--cp-focus-ring);

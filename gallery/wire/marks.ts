@@ -5,8 +5,8 @@
  */
 
 import { announce } from "@cplieger/ui/announce";
-import { enhanceConfirm } from "@cplieger/ui/confirm";
-import { enhanceConnectionTest } from "@cplieger/ui/connection-test";
+import { enhanceConfirm } from "#confirm";
+import { enhanceConnectionTest } from "#connection-test";
 
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-state-test]")) {
   const status = document.getElementById(button.dataset["stateTest"] ?? "");

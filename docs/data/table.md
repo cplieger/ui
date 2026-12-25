@@ -1,6 +1,6 @@
 # table
 
-`@cplieger/ui/table`
+`#table`
 
 The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable headers, and `enhanceBatchBar` runs the `.cp-batchbar` that acts on the selected rows. `enhanceRowDetail` opens the detail under a row that explains itself, and `skeletonRow` gives the row that stands for one while the table loads. The [lists guide](../guide/lists.md#tables) says how a table behaves, and the [inventory](../guide/inventory.md#lists-and-tables) lists its classes.
 
@@ -64,7 +64,7 @@ The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable heade
 
 ```ts
 import { skeletonTiming } from "@cplieger/ui/skeleton";
-import { skeletonRow, skeletonRows } from "@cplieger/ui/table";
+import { skeletonRow, skeletonRows } from "#table";
 
 // Rows on the page: each stands for itself, its height included.
 const bones = skeletonRows(table, [...body.rows]);
@@ -83,7 +83,7 @@ body.replaceChildren(...Array.from({ length: 20 }, () => bone.cloneNode(true)));
 ## Sort
 
 ```ts
-import { enhanceSort } from "@cplieger/ui/table";
+import { enhanceSort } from "#table";
 
 enhanceSort(table, {
   onSort: (header, order) => navigate({ sort: header.dataset.key, order }),
@@ -101,8 +101,8 @@ enhanceSort(table, {
 
 ```ts
 import { enhanceSelectAll } from "@cplieger/ui/checkbox";
-import { enhanceConfirm } from "@cplieger/ui/confirm";
-import { enhanceBatchBar } from "@cplieger/ui/table";
+import { enhanceConfirm } from "#confirm";
+import { enhanceBatchBar } from "#table";
 
 const rows = () => table.querySelectorAll<HTMLInputElement>('tbody [data-col="select"] input');
 enhanceSelectAll(all, rows, { signal: page.signal });
@@ -136,7 +136,7 @@ merged.then((pr) => held.patch(() => keyed.pin(pr.id, true)));
 ## Scroll panel
 
 ```ts
-import { enhanceScrollRegion } from "@cplieger/ui/table";
+import { enhanceScrollRegion } from "#table";
 
 enhanceScrollRegion(panel, { signal: page.signal });
 ```
@@ -193,7 +193,7 @@ enhanceScrollRegion(panel, { signal: page.signal });
 ```
 
 ```ts
-import { enhanceRowDetail } from "@cplieger/ui/table";
+import { enhanceRowDetail } from "#table";
 
 enhanceRowDetail(table, { signal: page.signal });
 ```

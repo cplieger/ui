@@ -1,13 +1,13 @@
 # theme
 
-`@cplieger/ui/theme`
+`#theme`
 
 A stored theme choice of `light`, `dark` or `system`. The choice is a plain string under the `localStorage` key `cp-theme`, which ui names, so each browser keeps its own choice for the origin and no app chooses a key ([App conventions](../app-conventions.md#theme-storage)). In `system` it follows the OS preference live through `matchMedia`, and every tab follows a choice made in another. The [surfaces guide](../guide/surfaces.md) says when to use it.
 
 ## Usage
 
 ```ts
-import { createTheme } from "@cplieger/ui/theme";
+import { createTheme } from "#theme";
 
 const theme = createTheme();
 theme.set("dark");
@@ -19,7 +19,7 @@ theme.dispose();
 Before first paint, an external blocking `<script src>` in `<head>` applies the stored choice. The module imports nothing, so that script loads only this file:
 
 ```ts
-import { applyTheme } from "@cplieger/ui/theme";
+import { applyTheme } from "#theme";
 
 applyTheme();
 ```

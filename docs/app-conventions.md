@@ -61,7 +61,7 @@ An app changes the words of ui's controls only through the inputs ui documents f
 
 | Words | Where an app sets them |
 | --- | --- |
-| Most elements' words | Their `words` option, the element's word table, such as [jobs](feedback/jobs.md#api), [load-more](data/load-more.md), [settings](layout/settings.md) and [secret](forms/secret.md) |
+| Most elements' words | Their `words` option, the element's word table, such as [load-more](data/load-more.md), [settings](layout/settings.md) and [secret](forms/secret.md) |
 | The buttons of [ask](overlays/ask.md) | `confirmLabel` and `cancelLabel` |
 | The busy and done words of [confirm](buttons/confirm.md) | `busy` and `done` |
 | The busy words of [connection-test](forms/connection-test.md) | `busyMessage` |
@@ -73,4 +73,4 @@ A few words are fixed. A [dialog](overlays/dialog.md) marked `data-keep-typed` s
 
 ## Jobs
 
-An app has one jobs screen at `/jobs`, with one job at `/jobs/:id`. The screen draws its rows with the jobs element, [`@cplieger/ui/jobs`](feedback/jobs.md), from the job rows the app's server sends. Each row carries its job's id and links to `/jobs/<id>`.
+An app has one jobs screen at `/jobs`, with one job at `/jobs/:id`. The screen is the same in every app, drawn by `pages/` from the job rows the app's server sends. Each row carries its job's id and links to `/jobs/<id>`.

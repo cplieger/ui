@@ -4,7 +4,7 @@
  */
 
 import { createIcons } from "@cplieger/ui/icons";
-import { enhanceKeyedList } from "@cplieger/ui/keyed-list";
+import { enhanceKeyedList } from "#keyed-list";
 
 const { icon } = createIcons<string>({ base: new URL("icons/svg/", location.href).href });
 

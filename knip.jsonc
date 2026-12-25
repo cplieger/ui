@@ -20,5 +20,7 @@
   // stryker.config.json names vitest.stryker.config.ts, which knip's Stryker plugin does not follow.
   "vitest": { "config": ["vitest.config.ts", "vitest.stryker.config.ts"] },
   // cycles is knip's one warn-level issue type: without this it prints and exits 0.
-  "rules": { "cycles": "error" },
+  // package.json names every part of the library under `imports`, whether the gallery uses the name
+  // or only the docs do, so an unused one is no finding.
+  "rules": { "cycles": "error", "subpaths": "off" },
 }

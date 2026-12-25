@@ -595,7 +595,7 @@ export interface Model {
    *  `format`, else a plain number. */
   readonly amountText: (v: number) => string;
   /** A share of a whole, a pie's slice's or a tree's part's (`percent` in
-   *  `@cplieger/ui/format`). */
+   *  `#format`). */
   readonly shareText: (v: number) => string;
   /** The width keys of `xText` off a time x and named columns, `yText`, `rText`
    *  and `amountText`; undefined where a format has none. */

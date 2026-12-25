@@ -1,6 +1,6 @@
 # anchor
 
-`@cplieger/ui/anchor`
+`#anchor`
 
 Native popovers placed by CSS anchor positioning on their implicit anchor. A `.cp-popover` opened by its button's `popovertarget` or `commandfor`, or by your code's `showPopover({ source })`, sits by that button and flips to stay in view. In a window too short for it on either side of its button, such as a phone held sideways or a page zoomed to 400%, it shrinks into the room under the button, or over it when less than 6rem is left under, and scrolls. It never leaves the window or covers its button. It closes on Escape and on a press outside by itself, and the browser keeps it in the top layer, so no z-index decides it. The [overlays guide](../guide/overlays.md) says when to use it.
 
@@ -10,7 +10,7 @@ Native popovers placed by CSS anchor positioning on their implicit anchor. A `.c
 ```
 
 ```ts
-import { installAnchors, showPopoverAt } from "@cplieger/ui/anchor";
+import { installAnchors, showPopoverAt } from "#anchor";
 
 installAnchors({ signal: page.signal }); // at startup
 showPopoverAt(menu, event.clientX, event.clientY); // a context menu

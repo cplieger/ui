@@ -1,4 +1,4 @@
-/* A toggle (@cplieger/ui/toggle): a quiet icon button that is on or off,
+/* A toggle (toggle.ts): a quiet icon button that is on or off,
  * such as Pin, Favourite or the theme. While on it shows its other drawing,
  * in its data-tone when it has one (the drawing in step 9, any words in
  * step 11), and a change plays its data-motion. data-kind is a preset of

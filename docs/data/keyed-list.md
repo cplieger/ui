@@ -1,6 +1,6 @@
 # keyed-list
 
-`@cplieger/ui/keyed-list`
+`#keyed-list`
 
 The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
 
@@ -12,7 +12,7 @@ A list whose rows are keyed. The app gives the rows' keys in order and makes eac
 ```
 
 ```ts
-import { enhanceKeyedList } from "@cplieger/ui/keyed-list";
+import { enhanceKeyedList } from "#keyed-list";
 
 let searches = 0; // declared first: the first draw calls need() at once
 const titles = enhanceKeyedList(list, {

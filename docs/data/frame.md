@@ -1,14 +1,14 @@
 # frame
 
-`@cplieger/ui/frame`
+`#frame`
 
 The types of the chart data frames a Go service builds with [`github.com/cplieger/go/chartdata/v2`](https://github.com/cplieger/go/blob/chartdata/v2.0.0-dev.1/chartdata/docs/frames.md) and sends as JSON. A frame holds the data one chart draws and nothing about how it looks: the page picks the mark, the words and the colours. The subpath holds those types, `applyEvent`, which applies an event the service sends to a frame already drawn, and `readCount`, `readRead` and `describeRead` for a read beside a figure ([Read state](#read-state)). The module is `github.com/cplieger/go/chartdata/v2`. The [charts guide](../guide/charts.md) says when to use it.
 
 The subpath imports `parseInstant` from `@cplieger/httpwire`, an optional peer of ui, so install it beside ui.
 
 ```ts
-import type { BinsFrame } from "@cplieger/ui/frame";
-import { renderChart } from "@cplieger/ui/chart";
+import type { BinsFrame } from "#frame";
+import { renderChart } from "#chart";
 
 const posts = (await (await fetch("/api/posts")).json()) as BinsFrame;
 renderChart(
@@ -31,8 +31,8 @@ renderChart(
 A service keeps a drawn chart current with a `FrameEvent` on its own event stream, as chartdata's [events page](https://github.com/cplieger/go/blob/chartdata/v2.0.0-dev.1/chartdata/docs/events.md) describes. `applyEvent(frame, event)` returns the frame the event makes of the drawn one, of the same type, and leaves the drawn frame unchanged. An event's `key` names the chart it is for, which need not be the frame's `name`, and `applyEvent` does not check it: on a stream several charts share, the page applies only the events of its chart's key. The result's type is the frame type's own, whose `read` is optional, since a `set` with no `read` marks the frame whole. The result shares the parts the event leaves as they were, so treat both frames as read-only. `frame` must be one the chart reads, such as the frame it drew or an earlier result: `applyEvent` reads the event and does not check the frame.
 
 ```ts
-import { type ChartSpec, renderChart } from "@cplieger/ui/chart";
-import { applyEvent, type SeriesFrame } from "@cplieger/ui/frame";
+import { type ChartSpec, renderChart } from "#chart";
+import { applyEvent, type SeriesFrame } from "#frame";
 
 const KEY = "waits"; // the key the service sends this chart's events under
 let drawn = (await (await fetch("/api/waits")).json()) as SeriesFrame;
@@ -65,7 +65,7 @@ A service marks a frame built from a read that was not whole with `read`, `{ sta
 
 ```ts
 import { announce } from "@cplieger/ui/announce";
-import { describeRead, readCount } from "@cplieger/ui/frame";
+import { describeRead, readCount } from "#frame";
 
 // On each refresh of the tile: value is its data-part="value", number the
 // <data> in it, and kept its small.cp-kept.

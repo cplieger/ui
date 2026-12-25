@@ -1,6 +1,6 @@
 # meter
 
-`@cplieger/ui/meter`
+`#meter`
 
 A value against its ceiling, such as a store's use against its size, as a native `<meter>` drawn as a bar. The bar is marked at the meter's `low` and `high`, such as 80% and 90%, and the value is written in words under it. Several meters can share one bar, such as a language's subtitles done out of the episodes wanted, one segment per meter. The [charts guide](../guide/charts.md) says when to use it.
 
@@ -15,7 +15,7 @@ A value against its ceiling, such as a store's use against its size, as a native
 ```
 
 ```ts
-import { enhanceMeter } from "@cplieger/ui/meter";
+import { enhanceMeter } from "#meter";
 
 enhanceMeter(store);
 ```

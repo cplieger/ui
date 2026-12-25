@@ -1,6 +1,6 @@
 # roll
 
-`@cplieger/ui/roll`
+`#roll`
 
 Words or a number that change by sliding. The old line slides out, the new one slides in, and the window's width glides to the new line's. Words roll up on a spring and fade as they pass. A number rolls up one line, eases out and does not fade. Its travel is rounded to whole pixels, so its digits come to rest sharp. It rolls down when you pass `{ down: true }`, as a shrinking number should. Under reduced motion the two lines cross-fade in place over `--cp-dur-short`. The [motion guide](../guide/motion.md) says when to use it.
 
@@ -10,7 +10,7 @@ Words or a number that change by sliding. The old line slides out, the new one s
 ```
 
 ```ts
-import { roll } from "@cplieger/ui/roll";
+import { roll } from "#roll";
 
 roll(words, "Grabbed");
 roll(zoom, "110%");

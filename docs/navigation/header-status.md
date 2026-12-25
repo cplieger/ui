@@ -1,6 +1,6 @@
 # header-status
 
-`@cplieger/ui/header-status`
+`#header-status`
 
 Keeps the header's status pill, its panel and the urgent banner in step with the app's own model. The pill says, from any screen, whether the app needs the person and whether work is running. The panel it opens says what is wrong and where it is fixed, what is running with its Stop, the lasting notices, the last few events, and the way to the app's own history page. The app writes the empty pill and panel, and feeds `update()` its whole model on every change. The module writes the state, every word and every row, with no class or style of the app's own. The [status guide](../guide/status.md) says when to use it.
 
@@ -25,8 +25,8 @@ The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](
 
 ```ts
 import { installAnnouncer } from "@cplieger/ui/announce";
-import { createHeaderStatus } from "@cplieger/ui/header-status";
-import { installTooltips } from "@cplieger/ui/tooltip";
+import { createHeaderStatus } from "#header-status";
+import { installTooltips } from "#tooltip";
 
 installAnnouncer({ signal: page.signal });
 installTooltips({ signal: page.signal });

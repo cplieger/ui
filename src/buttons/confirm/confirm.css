@@ -1,4 +1,4 @@
-/* A button that confirms its own action in place (@cplieger/ui/confirm):
+/* A button that confirms its own action in place (confirm.ts):
  * busy with the spinner-arc and its busy words, then a green fill, a check
  * that draws and its done words, then back at rest. The fill fades back
  * slowly and flashes in fast. A danger button stays red as it confirms. */

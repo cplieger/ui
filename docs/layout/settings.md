@@ -1,6 +1,6 @@
 # settings
 
-`@cplieger/ui/settings`
+`#settings`
 
 The script of a settings page, as the [layouts guide](../guide/layouts.md#settings) describes it. It paints what the form's unsaved-changes guard reports: the save bar and its count, a dot on each category that holds a change, and a category select for a narrow screen. On a page of sections it also marks the category in view.
 
@@ -34,8 +34,8 @@ An app links each category to its address, `/settings/<category>`, as [App conve
 ## Script
 
 ```ts
-import { guardChanges } from "@cplieger/ui/form";
-import { enhanceSettings } from "@cplieger/ui/settings";
+import { guardChanges } from "#form";
+import { enhanceSettings } from "#settings";
 
 const settings = enhanceSettings(form, { signal: page.signal });
 const guard = guardChanges(form, {

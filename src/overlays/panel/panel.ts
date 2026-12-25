@@ -35,7 +35,7 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
   const listen = until(signal);
   const capture = until(signal, true);
   holdPopup(panel, signal);
-  // A question asked from the panel opens inside it (`@cplieger/ui/ask`),
+  // A question asked from the panel opens inside it (`#ask`),
   // and its parts are the question's, not the panel's.
   const own = (el: Element): boolean => {
     const d = el.closest("dialog");

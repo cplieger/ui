@@ -1,6 +1,6 @@
 # video
 
-`@cplieger/ui/video`
+`#video`
 
 A video under the library's controls: play and pause, a seek bar with the current and total time, and one caption track whose times an offset moves, the caption on screen redrawn the moment the offset changes. It suits a preview pane, such as checking a caption file's timing against the picture. The [text guide](../guide/text.md) says when to use it.
 
@@ -13,7 +13,7 @@ A video under the library's controls: play and pause, a seek bar with the curren
 ```
 
 ```ts
-import { enhanceVideo } from "@cplieger/ui/video";
+import { enhanceVideo } from "#video";
 
 const video = enhanceVideo(pane, { signal: page.signal });
 video.load(URL.createObjectURL(mediaSource));

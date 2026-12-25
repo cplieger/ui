@@ -6,16 +6,16 @@
  * (wire/chrome.ts writes it).
  */
 
-import { installAnchors } from "@cplieger/ui/anchor";
+import { installAnchors } from "#anchor";
 import { installAnnouncer } from "@cplieger/ui/announce";
-import { guardChanges } from "@cplieger/ui/form";
-import { createHeaderStatus } from "@cplieger/ui/header-status";
+import { guardChanges } from "#form";
+import { createHeaderStatus } from "#header-status";
 import { createIcons } from "@cplieger/ui/icons";
-import { installRowActions } from "@cplieger/ui/list-row";
-import { enhanceMenu } from "@cplieger/ui/menu";
-import { enhancePill } from "@cplieger/ui/pill";
-import { enhanceSettings } from "@cplieger/ui/settings";
-import { enhanceToggle } from "@cplieger/ui/toggle";
+import { installRowActions } from "#list-row";
+import { enhanceMenu } from "#menu";
+import { enhancePill } from "#pill";
+import { enhanceSettings } from "#settings";
+import { enhanceToggle } from "#toggle";
 
 import { emulateMotion } from "./motion.js";
 

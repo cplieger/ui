@@ -1,6 +1,6 @@
 /* List and detail: a list with the chosen entry's detail docked beside it
  * once the box is wide enough, and the same detail in a full-height sheet
- * below that. enhanceListDetail (@cplieger/ui/list-detail) moves the detail;
+ * below that. enhanceListDetail (list-detail.ts) moves the detail;
  * the app's route opens and closes it, so Back closes it. */
 .cp-list-detail {
   --cp-detail-w: minmax(18rem, 24rem);

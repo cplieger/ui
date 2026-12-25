@@ -1191,7 +1191,7 @@ Shift+Tab always goes back to the previous stop: no ui element catches Tab to mo
 
 A supplemental requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#custom-keys-documented)
 
-Every custom shortcut is listed in the shortcut list (`@cplieger/ui/shortcuts`), opened by '?' and from the header, on the view it works on.
+Every custom shortcut is listed in the shortcut list (`#shortcuts`), opened by '?' and from the header, on the view it works on.
 
 - Manual: the dialog cards (each shortcut the gallery binds appears in its list).
 

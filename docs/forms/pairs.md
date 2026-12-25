@@ -1,6 +1,6 @@
 # pairs
 
-`@cplieger/ui/pairs`
+`#pairs`
 
 Rows of two fields that belong together, such as path mappings from one app's path to another's. Each row holds the first field, an arrow, the second field and the row's remove, and each field keeps its own error under it. Under 40rem the fields stack and the arrow goes. The [forms guide](../guide/forms.md) says when to use it.
 
@@ -20,7 +20,7 @@ Rows of two fields that belong together, such as path mappings from one app's pa
 ```
 
 ```ts
-import { enhancePairs } from "@cplieger/ui/pairs";
+import { enhancePairs } from "#pairs";
 
 enhancePairs(box, { onChange: save, signal: page.signal });
 ```

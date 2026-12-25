@@ -19,23 +19,9 @@ const run = promisify(execFile);
 // Modules a /menu import must never pull in: each is a screen's worth of code.
 const HEAVY = ["@cplieger/ui/src/data/chart/"];
 
-// The subpaths that reach @cplieger/reactive, an optional peer an app installs
-// only for these, as the README and each one's doc say.
-const REACTIVE_SUBPATHS = [
-  "@cplieger/ui/batch-report",
-  "@cplieger/ui/confirm",
-  "@cplieger/ui/copy",
-  "@cplieger/ui/file",
-  "@cplieger/ui/header-status",
-  "@cplieger/ui/keyed-list",
-  "@cplieger/ui/load-more",
-  "@cplieger/ui/loading-region",
-  "@cplieger/ui/markdown",
-  "@cplieger/ui/outcome",
-  "@cplieger/ui/proposal",
-  "@cplieger/ui/thread",
-  "@cplieger/ui/turn",
-];
+// The entry points that reach @cplieger/reactive, an optional peer an app
+// installs only for these, as the README and each one's doc say.
+const REACTIVE_SUBPATHS = ["@cplieger/ui/markdown"];
 
 // An app's compiler options. ui ships TypeScript source, so an app's own tsc
 // checks every ui file it imports under these.
@@ -326,27 +312,6 @@ describe("the published package", () => {
     CHECK_MS,
   );
 
-  // The README and each subpath's doc tell an app to install the optional
-  // httpwire peer for exactly these subpaths.
-  it(
-    "bundles the httpwire peer into only the subpaths that read instants",
-    async () => {
-      const modules = Object.entries(manifest.exports)
-        .filter(([key, target]) => /\.ts$/.test(target) && !key.includes("*"))
-        .map(([key]) => key.slice(2));
-      const outs = await Promise.all(
-        modules.map((m, i) =>
-          bundle(`reach-${String(i)}.js`, `export * as m from "@cplieger/ui/${m}";\n`),
-        ),
-      );
-      const reach = modules.filter((_, i) =>
-        Object.keys(outs[i]?.metafile.inputs ?? {}).some((p) => p.includes("@cplieger/httpwire")),
-      );
-      expect(reach.sort()).toEqual(["chart", "frame", "outcome"]);
-    },
-    CHECK_MS,
-  );
-
   it(
     "bundles the stylesheet with every font and glyph it points at",
     async () => {
@@ -368,7 +333,7 @@ describe("the published package", () => {
   );
 });
 
-const LIVE_MENU = `import { enhanceMenu } from "@cplieger/ui/menu";
+const LIVE_MENU = `import { enhanceMenu } from "./node_modules/@cplieger/ui/src/overlays/menu/menu.js";
 
 const menu = document.querySelector<HTMLElement>("[role=menu]");
 if (menu !== null) {

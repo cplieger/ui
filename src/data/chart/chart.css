@@ -1,4 +1,4 @@
-/* A chart (@cplieger/ui/chart): a figure whose caption row holds the title
+/* A chart (chart.ts): a figure whose caption row holds the title
  * and the app's toolbar, the summary under them, the legend row, and the
  * plot, an SVG drawn left to right in every script. Its colours are role
  * tokens and series slots; nothing in it moves. */

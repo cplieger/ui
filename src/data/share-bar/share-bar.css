@@ -1,4 +1,4 @@
-/* A share bar (@cplieger/ui/share-bar): the parts of a whole as segments
+/* A share bar (share-bar.ts): the parts of a whole as segments
  * sized by share, the surface showing through a 2px gap between them, over
  * a .cp-legend of chips, each with its swatch, its words and its count. */
 .cp-share {

@@ -1,6 +1,6 @@
 # Status
 
-How a screen says what it is doing and what went wrong, while it loads, when something needs saying, and in the header's status. Each element's page holds its markup and API: [header-status](../navigation/header-status.md), [announce](../feedback/announce.md), [attention](../feedback/attention.md), [batch-report](../feedback/batch-report.md), [chip](../feedback/chip.md), [jobs](../feedback/jobs.md), [loader](../feedback/loader.md), [loading-region](../feedback/loading-region.md), [outcome](../feedback/outcome.md), [proposal](../feedback/proposal.md), [skeleton](../feedback/skeleton.md) and [toast](../feedback/toast.md). The [inventory](inventory.md#status) lists the classes.
+How a screen says what it is doing and what went wrong, while it loads, when something needs saying, and in the header's status. Each element's page holds its markup and API: [header-status](../navigation/header-status.md), [announce](../feedback/announce.md), [attention](../feedback/attention.md), [batch-report](../feedback/batch-report.md), [chip](../feedback/chip.md), [loader](../feedback/loader.md), [loading-region](../feedback/loading-region.md), [outcome](../feedback/outcome.md), [proposal](../feedback/proposal.md), [skeleton](../feedback/skeleton.md) and [toast](../feedback/toast.md). The [inventory](inventory.md#status) lists the classes.
 
 ## Loading
 

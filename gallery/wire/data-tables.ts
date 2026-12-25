@@ -3,18 +3,18 @@
  * cards that run on the library.
  */
 
-import { enhanceActiveFilters } from "@cplieger/ui/active-filters";
+import { enhanceActiveFilters } from "#active-filters";
 import { announce } from "@cplieger/ui/announce";
-import { enhanceConfirm } from "@cplieger/ui/confirm";
+import { enhanceConfirm } from "#confirm";
 import { skeletonTiming } from "@cplieger/ui/skeleton";
-import { createStateHistory } from "@cplieger/ui/state-history";
+import { createStateHistory } from "#state-history";
 import {
   enhanceBatchBar,
   enhanceRowDetail,
   enhanceScrollRegion,
   enhanceSort,
   skeletonRows,
-} from "@cplieger/ui/table";
+} from "#table";
 
 const all = <E extends Element>(selector: string, root: ParentNode = document): E[] => [
   ...root.querySelectorAll<E>(selector),

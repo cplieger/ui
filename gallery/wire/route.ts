@@ -1,4 +1,4 @@
-import type { ListDetail } from "@cplieger/ui/list-detail";
+import type { ListDetail } from "#list-detail";
 
 // The entries a fragment navigation from the list made, one session item per
 // navigation key, which a replace and a reload keep, so Close is one Back to
