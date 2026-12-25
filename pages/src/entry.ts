@@ -261,8 +261,11 @@ export async function pressed(
 
 /** Says which sources an answer lacks, or "" when it is whole. */
 export function lacking(page: Page, answer: object | undefined): string {
-  const { missing } = (answer ?? {}) as { readonly missing?: readonly string[] | null };
-  return missing == null || missing.length === 0
+  const all = (answer ?? {}) as { readonly missing_sources?: unknown; readonly missing?: unknown };
+  // The api library called it "missing" once; an app may mean something else by that.
+  const told = all.missing_sources ?? all.missing;
+  const missing = Array.isArray(told) ? told.map(String) : [];
+  return missing.length === 0
     ? ""
     : page.say("list.missing", {
         sources: new Intl.ListFormat(page.lang).format(missing.map(foreign)),

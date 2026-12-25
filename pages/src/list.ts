@@ -53,7 +53,6 @@ interface Read {
   readonly total?: number | null;
   readonly next: string | null;
   readonly as_of?: string | null;
-  readonly missing?: readonly string[];
   readonly counts?: Readonly<Record<string, Readonly<Record<string, number>>>>;
 }
 interface Kept {
