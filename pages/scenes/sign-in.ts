@@ -420,6 +420,41 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     ok((await p.locator("header .cp-avatar").innerText()) === "BO", "the page is bob's");
     return p;
   },
+  /** Another person signs in in a second tab, and the first one never hears
+   *  of it: whoever comes back to it finds the new person all the same. */
+  async missedWord(): Promise<Person> {
+    const a = await app();
+    const p = await open(a, "about:blank");
+    await p.addInitScript(() => {
+      if (sessionStorage.getItem("deaf") !== null) {
+        BroadcastChannel.prototype.addEventListener = () => undefined;
+      }
+    });
+    await p.goto("/?lang=en");
+    await p.evaluate(() => {
+      sessionStorage.setItem("deaf", "");
+    });
+    await p.reload();
+    await first(p, a);
+    const code = await bobIsMade(p);
+    const q = await second(p);
+    await titles(q);
+    await q.evaluate(() => fetch("/api/sign-out", { method: "POST" }));
+    await q.reload();
+    await h1(p, "Sign in to");
+    await join(q, "bob", code, "nine blue boats in the bay");
+    await titles(q);
+    await p.waitForTimeout(3500); // a lost connection is said after three seconds
+    ok(
+      (await p.getByText("No connection to the app").count()) === 0,
+      "the app is there: only the sign-in ended",
+    );
+    await p.bringToFront();
+    await p.evaluate(() => dispatchEvent(new Event("focus"))); // no window here is ever left
+    await titles(p);
+    ok((await p.locator("header .cp-avatar").innerText()) === "BO", "the page is bob's");
+    return p;
+  },
   /** The sign-in ended here, and is made again in the other tab. */
   async sameInAnotherTab(): Promise<Person> {
     const a = await app();

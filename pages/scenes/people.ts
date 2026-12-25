@@ -6,7 +6,7 @@
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { createHmac } from "node:crypto";
+import { createHmac, randomInt } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { get } from "node:https";
 import { tmpdir } from "node:os";
@@ -19,6 +19,7 @@ import {
   browser,
   check,
   follow,
+  freePort,
   name,
   ok,
   PAGES,
@@ -49,9 +50,20 @@ export interface App {
   readonly ask: (secret: string) => Promise<number>;
 }
 
-// The app takes several ports, 9 and more apart, so apps beside each other
-// lie 100 apart, and those of files that run beside this one less than 9.
-let shift = 2000 + (Number(process.env["VITEST_POOL_ID"] ?? 0) % 9);
+/** Where the first of the app's three ports lies, and how far each is from it. */
+const FIRST = 18_643;
+const PORTS = [0, 38, 47];
+/** How far to move all of them so that nobody is there yet. They stay below
+ *  those a system gives to whoever asks for any. */
+async function shiftOf(): Promise<number> {
+  for (;;) {
+    const by = randomInt(1400, 13_000);
+    const free = await Promise.all(PORTS.map((x) => freePort(FIRST + by + x)));
+    if (free.every((x) => x !== undefined)) {
+      return by;
+    }
+  }
+}
 const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** Starts the app with one of its pages: `whole`, `first`, or `beside`. */
@@ -59,10 +71,9 @@ export async function app(
   page = "whole",
   { empty = false }: { readonly empty?: boolean } = {},
 ): Promise<App> {
-  const by = shift;
-  shift += 100;
+  const by = await shiftOf();
   const dir = mkdtempSync(path(tmpdir(), "scene-"));
-  const url = `https://127.0.0.1:${String(18_643 + by)}`;
+  const url = `https://127.0.0.1:${String(FIRST + by)}`;
   const args = [
     "-data",
     dir,

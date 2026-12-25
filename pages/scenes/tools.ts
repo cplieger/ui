@@ -87,15 +87,17 @@ export async function alone(scene: () => Promise<Seen>): Promise<void> {
   });
 }
 
-/** A port nobody listens at. */
-const free = (): Promise<number> =>
-  new Promise((done, fail) => {
+/** `port`, when nobody listens there on this machine; with 0, one that is free. */
+export const freePort = (port: number): Promise<number | undefined> =>
+  new Promise((done) => {
     const s = createServer();
-    s.once("error", fail);
-    s.listen(0, "127.0.0.1", () => {
+    s.once("error", () => {
+      done(undefined);
+    });
+    s.listen(port, "127.0.0.1", () => {
       const at = s.address();
       s.close(() => {
-        done(typeof at === "object" && at !== null ? at.port : 0);
+        done(typeof at === "object" && at !== null ? at.port : undefined);
       });
     });
   });
@@ -115,7 +117,7 @@ export interface Server {
 }
 /** The trial app with screens of its own and a pretended sign-in. */
 export async function serve(...args: readonly string[]): Promise<Server> {
-  const port = await free();
+  const port = (await freePort(0)) ?? 0;
   const url = `http://127.0.0.1:${String(port)}`;
   let one: ReturnType<typeof spawn> | undefined;
   const again = async (...now: readonly string[]): Promise<void> => {
