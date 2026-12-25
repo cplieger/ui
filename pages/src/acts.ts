@@ -24,7 +24,7 @@ function split(all: readonly Offered[]): { first: Offered | undefined; rest: rea
   return { first, rest: all.filter((x) => x !== first) };
 }
 
-export interface Acts {
+interface Acts {
   /** Shared by all entries: the presses after the first, and the way to the
    *  entry's page elsewhere. */
   readonly menu: HTMLElement;
@@ -146,7 +146,7 @@ interface Answered {
     readonly detail?: Readonly<Record<string, unknown>> | null;
   }[];
 }
-export interface Picking {
+interface Picking {
   /** Stands above the list while something is ticked. */
   readonly bar: HTMLElement;
   /** The tick at an entry. */

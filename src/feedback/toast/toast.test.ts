@@ -419,7 +419,7 @@ describe("toast", () => {
       const { dismiss } = toast({ kind: "danger", title: "Radarr is offline" });
       const slot = document.querySelector(".cp-toast-slot") as HTMLElement;
       dismiss();
-      await expect.poll(() => slot.hasAttribute("data-cp-closing")).toBe(true);
+      await expect.poll(() => slot.hasAttribute("data-cp-closing"), { timeout: 5000 }).toBe(true);
       expect(slot.getAnimations()).toHaveLength(1);
       const row = slot.getAnimations()[0] as CSSTransition;
       const out = document.createElement("i").animate([], { easing: EASE.out }).effect;

@@ -160,7 +160,7 @@ export function settingFacts(
     ]);
 }
 
-export interface Section {
+interface Section {
   /** Its name in the words: `set.search.every`. */
   readonly set: string;
   readonly told: readonly Told[];

@@ -60,7 +60,7 @@ export const mayAll = (page: Page): boolean =>
     .every((c) => page.may(c));
 
 /** What is other where a section is one step of several. */
-export interface Step {
+interface Step {
   readonly title: string;
   /** On the button that saves. */
   readonly save: string;

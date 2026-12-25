@@ -122,35 +122,6 @@ export function parse(source: string): readonly Node[] {
   return body("", false);
 }
 
-/** What a sentence needs and holds, for the check of a translation. */
-export function holes(source: string): {
-  readonly values: Set<string>;
-  readonly places: Set<string>;
-} {
-  const values = new Set<string>();
-  const places = new Set<string>();
-  const walk = (nodes: readonly Node[]): void => {
-    for (const n of nodes) {
-      if (typeof n === "string" || "count" in n) {
-        continue;
-      }
-      if ("value" in n) {
-        values.add(n.value);
-      } else if ("place" in n) {
-        places.add(n.place);
-        walk(n.nodes);
-      } else {
-        values.add(n.by);
-        for (const c of n.cases.values()) {
-          walk(c);
-        }
-      }
-    }
-  };
-  walk(parse(source));
-  return { values, places };
-}
-
 /** Fills a sentence. */
 export function fill(source: string, values: Values, lang: string): readonly Part[] {
   const grouped = new Intl.NumberFormat(lang);

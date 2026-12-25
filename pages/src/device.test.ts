@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { browserOf } from "./account.js";
+import { browserOf } from "./device.js";
 
 it.each([
   [

@@ -25,7 +25,7 @@ export const LADDER: Record<"normal" | "more", Record<"light" | "dark", readonly
   },
 };
 
-export type Surface = "page" | "raised" | "sunken" | "overlay";
+type Surface = "page" | "raised" | "sunken" | "overlay";
 
 /** What a page is built of, as lightness and a factor of the neutral's
  *  chroma: the page, a surface that stands on it (a list, a panel, a field),

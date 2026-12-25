@@ -68,7 +68,7 @@ const theirs =
     }
   };
 
-export interface Bell {
+interface Bell {
   readonly root: HTMLElement;
   /** Somebody signed in. */
   readonly begin: () => void;

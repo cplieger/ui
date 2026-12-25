@@ -290,7 +290,7 @@ export function section(
     ...kids,
   );
 }
-export interface RowOf {
+interface RowOf {
   readonly title: Child;
   readonly facts: string;
   readonly end?: Child;
