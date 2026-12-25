@@ -257,7 +257,8 @@ export async function keep(page: Page): Promise<void> {
   const mine = was !== undefined && was.person === page.person() && was.id !== id;
   if (mine && Notification.permission === "granted") {
     // The browser gave itself a new address, or none, as browsers do now and then.
-    await tell(page, await take((key as { key: string }).key), kinds);
+    const old = (devices as { items: readonly Device[] }).items.find((d) => d.id === was.id);
+    await tell(page, await take((key as { key: string }).key), kinds, old?.private);
     await page.look("messages.device_remove", { id: was.id });
     return;
   }

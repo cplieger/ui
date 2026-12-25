@@ -19,6 +19,7 @@ import {
   sure,
   totp,
   type Person,
+  signedOut,
 } from "./people.js";
 import { atEnd, browser, name, ok, until } from "./tools.js";
 
@@ -83,7 +84,7 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     await p.bringToFront();
     await p.getByRole("button", { name: "Sign out everywhere" }).click();
     await b.bringToFront();
-    await h1(b, "Sign in to", name === "webkit" ? 60000 : undefined);
+    await signedOut(b);
     await p.bringToFront();
     await p.getByRole("button", { name: "Make a one-time code" }).click();
     await d.getByLabel("They have lost their second step too").check();
@@ -315,7 +316,7 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     await p.waitForTimeout(400);
     await leave(p);
     const q = await second(p, "/");
-    await h1(q, "Sign in to");
+    await signedOut(q);
     await p.bringToFront();
     await p.evaluate(() => {
       new BroadcastChannel("cp-person").postMessage("");
@@ -655,7 +656,7 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
   async beside(): Promise<Person> {
     const a = await app("beside");
     const p = await open(a, "/account");
-    await h1(p, "Sign in to");
+    await signedOut(p);
     await first(p, a, { list: "Your account" });
     await p.look("laptop-beside");
     await p.getByRole("link", { name: "Settings" }).click();
@@ -897,6 +898,42 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     await p.goto("/settings/app/shelf");
     await p.getByLabel("Folder").waitFor();
     ok((await p.getByLabel("Folder").inputValue()) === "/media", "the folder is back");
+    return p;
+  },
+  /** Somebody else saves while a person is in a field: the cursor stays where it
+   *  is, and the new value comes once they leave the field. */
+  async savedWhileInAField(): Promise<Person> {
+    const a = await app("first");
+    const p = await open(a);
+    await first(p, a, { list: "Shelf" });
+    await p.getByRole("button", { name: "Save and go on" }).click();
+    await h1(p, "Searching");
+    await p.goto("/settings/app/shelf");
+    const folder = p.getByLabel("Folder");
+    await folder.waitFor();
+    const q = await second(p, "/settings/app/shelf");
+    await q.getByLabel("Folder").fill("/elsewhere");
+    await folder.focus();
+    await folder.selectText();
+    await folder.evaluate((x) => {
+      x.dataset["mine"] = "";
+    });
+    const heard = p.waitForResponse((r) => r.url().endsWith("/api/settings/shelf"));
+    await q.getByRole("button", { name: "Save changes" }).click();
+    await heard;
+    await p.waitForTimeout(500);
+    ok(
+      await folder.evaluate(
+        (x: HTMLInputElement) =>
+          x.dataset["mine"] === "" &&
+          document.activeElement === x &&
+          x.selectionStart === 0 &&
+          x.selectionEnd === x.value.length,
+      ),
+      "the field stays as the person has it",
+    );
+    await p.keyboard.press("Tab");
+    await until("the new value comes", async () => (await folder.inputValue()) === "/elsewhere");
     return p;
   },
   /** The settings alone are refused, then everything is taken: said as what it is. */

@@ -7,10 +7,11 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 
+import axe from "axe-core";
 import {
   chromium,
   firefox,
@@ -111,7 +112,7 @@ export const shut = async (context: BrowserContext): Promise<void> => {
   await context.close();
 };
 
-export interface Server {
+interface Server {
   readonly url: string;
   readonly stop: () => void;
   /** Starts it anew at the same address, as after an update. */
@@ -258,10 +259,6 @@ export const focus = (page: Page): Promise<string> =>
     return a === null ? "" : `${a.tagName} ${a.getAttribute("aria-label") ?? a.textContent}`.trim();
   });
 
-const axe = readFileSync(
-  new URL("../../node_modules/axe-core/axe.min.js", import.meta.url),
-  "utf8",
-);
 const RULES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 /** Looks at a page as it stands: nothing is wider than the window, and in
  *  Chromium the accessibility checker finds nothing. A picture of it goes to
@@ -289,7 +286,7 @@ export async function check(page: Page, what: string): Promise<void> {
   const { executionContextId: contextId } = await cdp.send("Page.createIsolatedWorld", {
     frameId: frameTree.frame.id,
   });
-  await cdp.send("Runtime.evaluate", { expression: axe, contextId });
+  await cdp.send("Runtime.evaluate", { expression: axe.source, contextId });
   const found = await cdp.send("Runtime.evaluate", {
     contextId,
     awaitPromise: true,

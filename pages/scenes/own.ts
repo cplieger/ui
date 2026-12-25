@@ -380,7 +380,7 @@ export const scenes: Readonly<Record<string, () => Promise<Seen>>> = {
     await p.reload();
     await until("the browser's new address is known, with its choice", async () => {
       const now = await devices();
-      return now.length === 1 && now[0].id !== was.id;
+      return now.length === 1 && now[0].id !== was.id && now[0].private === true;
     });
     await p.getByText("shows messages", { exact: true }).waitFor();
     const [now] = await devices();

@@ -64,4 +64,8 @@ export const messagesEnglish = {
   "code.message_device_not_found":
     "This browser shows no messages any more. It may have been removed.",
   "code.messages_for_people": "Only a person has messages, not a key of the app.",
+  "code.messages_need_sign_in":
+    "Only a person who is signed in can choose the browsers, not a key of the app.",
+  "code.message_devices_full":
+    "Messages go to as many browsers as one person can have. Remove one you no longer use, then try again.",
 } as const;

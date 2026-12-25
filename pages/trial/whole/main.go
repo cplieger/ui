@@ -92,7 +92,7 @@ func Main(args []string) {
 	running := *describe+*code == "" // else it only lists the calls
 	accounts, seal := filepath.Join(*data, "accounts.db"), sealed.NewEphemeral()
 	if running {
-		seal = must(sealed.CreateKeyFile(filepath.Join(*data, "key", "seal.key"))).Sealer()
+		seal = must(sealed.KeyFileFor(filepath.Join(*data, "key", "seal.key"), accounts, filepath.Join(*data, "titles.db"))).Sealer()
 	} else {
 		dir := must(os.MkdirTemp("", "trial"))
 		defer func() { _ = os.RemoveAll(dir) }()

@@ -37,7 +37,7 @@ export type Person = Seen & {
   readonly look: (what: string) => Promise<void>;
 };
 /** The app, running with accounts and data of its own. */
-export interface App {
+interface App {
   readonly url: string;
   readonly dir: string;
   /** The one-time code of the first person, ann. */
@@ -221,6 +221,10 @@ async function calm(p: Page): Promise<void> {
 
 export const h1 = (p: Page, words: string, timeout?: number): Promise<void> =>
   p.getByRole("heading", { name: words }).waitFor(timeout === undefined ? undefined : { timeout });
+/** The page asks for a sign-in. WebKit on Linux misses the end of a stream at
+ *  times, and the page then waits 45 seconds for a word. */
+export const signedOut = (p: Page): Promise<void> =>
+  h1(p, "Sign in to", name === "webkit" ? 60_000 : undefined);
 export const titles = (p: Page): Promise<void> =>
   p.locator("main li[data-key] a").first().waitFor();
 export const leave = (p: Page): Promise<void> => p.context().clearCookies();

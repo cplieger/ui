@@ -21,8 +21,9 @@ import {
   titles,
   totp,
   type Person,
+  signedOut,
 } from "./people.js";
-import { name, ok, until } from "./tools.js";
+import { ok, until } from "./tools.js";
 
 export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
   async join(): Promise<Person> {
@@ -85,7 +86,7 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     const s = await first(p, a);
     await leave(p);
     await p.reload();
-    await h1(p, "Sign in to");
+    await signedOut(p);
     await p.getByLabel("Name").fill("ann");
     await p.getByLabel("Password", { exact: true }).fill("wrong");
     await p.keyboard.press("Enter");
@@ -249,7 +250,7 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     await p.keyboard.press("Enter");
     await h1(p, "Set up your sign-in");
     await p.getByRole("button", { name: "Not you?" }).click();
-    await h1(p, "Sign in to");
+    await signedOut(p);
     ok(
       (await p.getByLabel("Password", { exact: true }).inputValue()) === "",
       "nothing of it stays",
@@ -314,7 +315,7 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
   async noAnswer(): Promise<Person> {
     const a = await app();
     const p = await open(a);
-    await h1(p, "Sign in to");
+    await signedOut(p);
     await p.route("**/api/sign-in", (r) =>
       r.request().method() === "POST" ? r.abort() : r.continue(),
     );
@@ -441,7 +442,7 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     await titles(q);
     await q.evaluate(() => fetch("/api/sign-out", { method: "POST" }));
     await q.reload();
-    await h1(p, "Sign in to");
+    await signedOut(p);
     await join(q, "bob", code, "nine blue boats in the bay");
     await titles(q);
     await p.waitForTimeout(3500); // a lost connection is said after three seconds
@@ -468,7 +469,7 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     await p.getByRole("button", { name: "Save changes" }).click();
     await p.getByRole("dialog").getByRole("heading", { name: "Sign in again" }).waitFor();
     await q.reload();
-    await h1(q, "Sign in to");
+    await signedOut(q);
     await enter(q, totp(s.secret, 0));
     await titles(q);
     await until(
@@ -489,7 +490,7 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     await q.evaluate(() => fetch("/api/sign-out", { method: "POST" }));
     await p.bringToFront();
     // a hidden page has closed its line and hears when it is looked at
-    await h1(p, "Sign in to", name === "webkit" ? 60000 : undefined);
+    await signedOut(p);
     ok((await p.locator("li[data-key]").count()) === 0, "nothing of the list stays");
     return p;
   },
@@ -720,16 +721,15 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
           .count()) === 1,
     );
     await phone_.bringToFront();
-    await h1(phone_, "Sign in to", name === "webkit" ? 60000 : undefined);
-    // its Linux build misses the end of a stream at times; the page gives up a silent one after 45 s
+    await signedOut(phone_);
     await p.bringToFront();
     const q = await second(p);
     await titles(q);
     await p.bringToFront();
     await p.getByRole("button", { name: "Sign out", exact: true }).click();
-    await h1(p, "Sign in to");
+    await signedOut(p);
     await q.bringToFront();
-    await h1(q, "Sign in to");
+    await signedOut(q);
     await p.goBack().catch(() => undefined);
     ok(
       (await p.locator("li[data-key]").count()) === 0 &&
@@ -924,7 +924,7 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     );
     await p.getByRole("button", { name: "Continue" }).click();
     await p.getByRole("button", { name: "Not you?" }).click();
-    await h1(p, "Sign in to");
+    await signedOut(p);
     await p.getByLabel("Name").fill("bob");
     go();
     await p.waitForTimeout(800);
@@ -965,7 +965,7 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
   async wrongLinkBack(): Promise<Person> {
     const a = await app();
     const p = await open(a, "/?sign_in=login_service_down");
-    await h1(p, "Sign in to");
+    await signedOut(p);
     await p.waitForTimeout(300);
     ok(
       !(await p.locator("main").innerText()).includes("login service"),
@@ -981,7 +981,7 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
       sessionStorage.setItem("cp-service", "1");
     });
     await p.goto("/?sign_in=%3Cimg%20src=x%3EYour%20account%20is%20locked");
-    await h1(p, "Sign in to");
+    await signedOut(p);
     ok(!(await p.locator("body").innerText()).includes("locked"), "a made-up code says nothing");
     return p;
   },
