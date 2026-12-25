@@ -12,6 +12,8 @@ const ENGLISH = {
   "message.title": "Post", // the library's own word, not a kind
   "message.fails": "The main branch of {name} fails.",
   "message.fails.name": "The main branch fails",
+  "problem.title": "Trouble", // the page's word again
+  "problem.site_refuses": "A site refuses the app's key",
 };
 let dir = "";
 beforeAll(async () => {
@@ -39,6 +41,8 @@ it("writes the sentences of each language by the names the server knows", async 
     en: {
       fails: "The main branch of {name} fails.",
       "fails.name": "The main branch fails",
+      "problem.callers_unseen": expect.any(String),
+      "problem.site_refuses": "A site refuses the app's key",
       other: "There is something new.",
       more: "There are more messages.",
       try: "Messages arrive here.",
@@ -57,5 +61,5 @@ it("writes the sentences of each language by the names the server knows", async 
 it("refuses a sentence the server cannot fill", async () => {
   const many = "{n, plural, one {# branch fails} other {# branches fail}}";
   await words("words.ts", { ...ENGLISH, "message.fails": many });
-  await expect(command("words.ts", "to.json")).rejects.toThrow("message.fails holds more than");
+  await expect(command("words.ts", "to.json")).rejects.toThrow("fails holds more than");
 });

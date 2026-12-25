@@ -13,18 +13,25 @@ import { pathToFileURL } from "node:url";
 
 /** The library's own sentences around those of an app. */
 const AROUND = ["other", "more", "try", "over"];
-const OWN = new URL("../pages/src/words.messages.en.ts", import.meta.url);
+/** The words of the page about problems. Every other one names a problem. */
+const PAGE = new Set(["title", "count", "grave", "minor", "since", "repair"]);
 
-/** Reads the library's word file. Node takes no types out of a file below
- *  node_modules, and this one has a single one, at its end. */
+/** Reads the library's word files. Node takes no types out of a file below
+ *  node_modules, and these have a single one each, at their end. */
 async function own() {
-  const text = (await readFile(OWN, "utf8")).replace(/\} as const;\s*$/, "};");
-  const all = await import(`data:text/javascript,${encodeURIComponent(text)}`);
-  return all.messagesEnglish;
+  const all = {};
+  for (const name of ["messages", "settings"]) {
+    const from = new URL(`../pages/src/words.${name}.en.ts`, import.meta.url);
+    const text = (await readFile(from, "utf8")).replace(/\} as const;\s*$/, "};");
+    const file = await import(`data:text/javascript,${encodeURIComponent(text)}`);
+    Object.assign(all, ...Object.values(file));
+  }
+  return all;
 }
 
 /** The sentences of one language, by the names the server knows. A kind has
- *  two: the message, and what it is called where no names may stand. */
+ *  two: the message, and what it is called where no names may stand. An open
+ *  problem has one for both. */
 function sentences(words, file) {
   const out = {};
   for (const [key, text] of Object.entries(words)) {
@@ -33,6 +40,12 @@ function sentences(words, file) {
     if (kind !== undefined && name !== undefined) {
       out[kind] = text;
       out[`${kind}.name`] = name;
+    }
+  }
+  for (const [key, text] of Object.entries(words)) {
+    const code = /^problem\.([a-z][a-z0-9_]*)$/.exec(key)?.[1];
+    if (code !== undefined && !PAGE.has(code)) {
+      out[key] = text;
     }
   }
   for (const key of AROUND) {
@@ -44,7 +57,7 @@ function sentences(words, file) {
   for (const [key, text] of Object.entries(out)) {
     if (/\{\s*\w+\s*,|<\w+>/.test(text)) {
       throw new Error(
-        `${file}: message.${key} holds more than plain {places}, and the server fills it: ${text}`,
+        `${file}: ${key} holds more than plain {places}, and the server fills it: ${text}`,
       );
     }
   }
