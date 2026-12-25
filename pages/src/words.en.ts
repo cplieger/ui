@@ -37,6 +37,8 @@ export const english = {
   "page.differs": "different",
   "page.name": "Name",
   "page.no_chart": "The chart did not load, so here are its numbers. Reload the page to see it.",
+  "page.no_code": "This part of the page did not load. Reload the page.",
+  "page.of": "{have} of {all}", // 3 of 12
   "page.not_counted": "not counted",
   "page.old": "This could not be read again, so it may be old.",
   "page.newer": "This page is older than the app. Reload it to go on.",
@@ -121,6 +123,21 @@ export const english = {
   "fault.not_time": "Enter a date and a time.",
   "fault.malformed": "This cannot be read.",
   "fault.other_type": "The file is not of the kind its name says.",
+
+  "video.play": "Play",
+  "video.pause": "Pause",
+  "video.seek": "Place in the video",
+  "video.shift": "Move the captions, in seconds",
+  "video.shift_help":
+    "They move on the picture at once. Nothing changes in the file before you save.",
+  "video.second_less": "−1 s",
+  "video.tenth_less": "−0.1 s",
+  "video.tenth_more": "+0.1 s",
+  "video.second_more": "+1 s",
+  "video.second_earlier": "1 second earlier",
+  "video.tenth_earlier": "0.1 seconds earlier",
+  "video.tenth_later": "0.1 seconds later",
+  "video.second_later": "1 second later",
 
   "many.choose": "Choose {title}",
   "many.chosen_ones": "Chosen entries",

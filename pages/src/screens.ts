@@ -90,7 +90,7 @@ type Flat<I> = I extends { body: infer B } ? Omit<I, "body"> & B : I;
 type Must<I> = { [K in keyof I as undefined extends I[K] ? never : K]: I[K] };
 export type Str<T> = keyof T & string;
 /** For each input a call must have, the name of a field that holds its type. */
-type Fill<Row, I> = {
+export type Fill<Row, I> = {
   readonly [K in keyof Must<Flat<I>>]: {
     [F in Str<Row>]: Row[F] extends Must<Flat<I>>[K] ? F : never;
   }[Str<Row>];
@@ -124,10 +124,19 @@ export type Press<C extends Record<Str<C>, AnyCall>, W extends Sentences, Row> =
 /** One press, or several: the first is the button, the rest a menu. */
 export type Presses<C extends Record<Str<C>, AnyCall>, W extends Sentences, Row> =
   Press<C, W, Row> | readonly [Press<C, W, Row>, ...Press<C, W, Row>[]];
-/** A sentence filled by an entry's fields, or one that a known word of the
- *  entry chooses, such as `Why.checks_failed`, filled by its own values. */
+/** A sentence filled by an entry's fields; or one that a known word of the
+ *  entry chooses, such as `Why.checks_failed`, filled by its own values; or
+ *  one for each thing in a list of the entry: "English 12 of 12, French 3 of
+ *  12". */
 export type Fact<W extends Sentences, Row> =
   | FilledBy<W, Row>
+  | {
+      [F in Str<Row>]: Row[F] extends readonly (infer I)[]
+        ? I extends object
+          ? { readonly each: F; readonly word: FilledBy<W, I> }
+          : never
+        : never;
+    }[Str<Row>]
   | {
       readonly code: Chosen<Row>;
       readonly values: {

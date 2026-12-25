@@ -72,6 +72,9 @@ export interface Page {
   active(): boolean;
   /** Runs `then` at once while somebody is there, else when they are back. */
   whenActive(then: () => void): void;
+  /** Somebody is there although they press nothing, for as long as `is` says
+   *  so, as while a film plays. */
+  here(is: () => boolean, signal: AbortSignal): void;
   /** Runs `read` when something changed that `call` shows: with its id, or
    *  with none when everything may have. */
   hear(call: string, read: (id?: string) => void, signal: AbortSignal): void;
@@ -170,6 +173,8 @@ export function start(app: App): void {
     committed?.catch(() => undefined);
     finished?.catch(() => undefined);
   };
+  /** What says that somebody is there who presses nothing. */
+  const reasons = new Set<() => boolean>();
   const page: Page = {
     app,
     lang,
@@ -210,6 +215,10 @@ export function start(app: App): void {
     active: () => alive.active(),
     whenActive: (then) => {
       alive.whenActive(then);
+    },
+    here: (is, signal) => {
+      reasons.add(is);
+      signal.addEventListener("abort", () => reasons.delete(is));
     },
     hear: (call, read, signal) => {
       const one = { kinds: api.CALLS[call]?.shows ?? [], read };
@@ -953,7 +962,7 @@ export function start(app: App): void {
         ? ((a.value as { sign_in_ends?: string | null }).sign_in_ends ?? undefined)
         : undefined;
     },
-    also: app.alive,
+    also: () => app.alive?.() === true || [...reasons].some((is) => is()),
     warn: (ends) => {
       const here = button(words("page.here")); // the press itself says it
       urge(

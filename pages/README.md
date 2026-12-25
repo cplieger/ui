@@ -42,7 +42,7 @@ source: { word: "pulls.source", field: "url" },
 
 `many` puts a tick at every entry and a bar above the list. Its call takes the numbers in one list and answers `api.Many`: how many were done, and which were refused and why. The page says both, and what was refused stays ticked. `source` is the entry's page at the place it comes from, in a new tab.
 
-Facts under a title are sentences filled by the entry's fields. Where the app says why with a code, `{ code: "why", values: "told" }` takes the sentence of that code, `Why.checks_failed`, and fills it with the values the app sent along.
+Facts under a title are sentences filled by the entry's fields. Where the app says why with a code, `{ code: "why", values: "told" }` takes the sentence of that code, `Why.checks_failed`, and fills it with the values the app sent along. `{ each: "coverage", word: "titles.cover" }` says one sentence for each thing of a list: "English 12 of 12, French 3 of 12".
 
 ## One thing with its details, and an overview
 
@@ -70,6 +70,8 @@ overview({
 | `facts` | named values, each written as what it is: a time, a number, a known word, yes or no; with `as: "link"` an address elsewhere |
 | `figures` | a few numbers, each with a sentence that says what it counts; one may lead to the list behind it |
 | `rows` | a short list of the answer, with state, time, a way to each entry and a button; `all` leads to the whole list |
+| `meters` | for each thing of a list how much is there: a name, a bar and "3 of 12" |
+| `captions` | a video with its captions, which move on the picture at once and in the file only when saved |
 | `pair` | two things side by side, where they differ in bold |
 | `text` | a long text as it was written, such as the end of a log; with `as: "markdown"` its headings, lists, links and code, but no pictures |
 | `columns` | so many in each day or hour; a day nobody counted is `null`, never 0 |
@@ -94,7 +96,7 @@ A form shows some of what its save takes. The rest it names under `keeps`, `keep
 
 Behind `/settings`, in every app that has the calls: the app's own settings, what is wrong now, people, keys, how people sign in, copies, background jobs, changes to settings, and the security log; and `/account` for one's own sign-in. An app writes only words for them: `set.<section>`, `set.<section>.<field>` with `.help` where it helps, `set.<section>.<list>.add`, `job.<kind>`, `problem.<code>` and `may.<permission>`. `Needed<typeof WORDS, typeof CODES, typeof FIELD_CODES, Calls>` asks for those of the settings.
 
-`start({ alive: () => player.playing })` says that somebody is there although they press nothing; what they press and type counts by itself.
+`start({ alive: () => player.playing })` says that somebody is there although they press nothing; what they press and type counts by itself, and so does a video that plays in a `captions` part.
 
 `index.html` in this folder is the one file an app keeps itself. Its words stay where a page cannot start, and say which browsers can.
 
@@ -140,4 +142,4 @@ The app serves `index.html` with this script at `/account` and everything under 
 
 `?lang=en-XA` shows the page in an artificial language with longer words, `?lang=ar-XB` from right to left, `?lang=en` in English again.
 
-The page needs these rules from the server: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. It loads `system.css` of `@cplieger/ui`, then `pages.css`.
+The page needs these rules from the server: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. It loads `system.css` of `@cplieger/ui`, then `pages.css`.

@@ -43,9 +43,13 @@ export function valuesOf(
   return out;
 }
 
-/** A sentence filled by the entry's fields, or one that a known word of the
- *  entry chooses and its own values fill: `Why.checks_failed`. */
-export type Fact = string | { readonly code: string; readonly values: string };
+/** A sentence filled by the entry's fields; or one that a known word of the
+ *  entry chooses and its own values fill, `Why.checks_failed`; or one for each
+ *  thing in a list of the entry. */
+export type Fact =
+  | string
+  | { readonly code: string; readonly values: string }
+  | { readonly each: string; readonly word: string };
 export function factsOf(
   page: Page,
   fields: Readonly<Record<string, Shape>>,
@@ -57,6 +61,15 @@ export function factsOf(
     .map((f) => {
       if (typeof f === "string") {
         return page.say(f, values);
+      }
+      if ("each" in f) {
+        const all = row[f.each];
+        const inner = page.shape(page.items(fields[f.each]));
+        return new Intl.ListFormat(page.lang, { type: "unit" }).format(
+          ((Array.isArray(all) ? all : []) as readonly Row[]).map((x) =>
+            page.say(f.word, valuesOf(page, inner, x)),
+          ),
+        );
       }
       const { [f.code]: code, [f.values]: own } = row;
       const told = typeof own === "object" && own !== null ? (own as Row) : {};
@@ -172,10 +185,16 @@ export const away = (page: Page, to: Outside, words: string): HTMLAnchorElement 
   return a;
 };
 
-/** What a press sends for an entry: each input from the entry's field. */
-function inputOf(page: Page, press: Press, row: Row): object {
+/** What a press sends for an entry: each input from the entry's field, and in
+ *  the body what else is given. */
+export function inputOf(
+  page: Page,
+  press: Pick<Press, "call" | "with">,
+  row: Row,
+  more: Readonly<Record<string, unknown>> = {},
+): object {
   const input: Record<string, unknown> = {};
-  const body: Record<string, unknown> = {};
+  const body: Record<string, unknown> = { ...more };
   const facts = page.app.api.CALLS[press.call];
   for (const [to, from] of Object.entries(press.with)) {
     const apart =

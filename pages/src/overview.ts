@@ -11,6 +11,7 @@ import type {
   AnyCall,
   Chosen,
   Fact,
+  Fill,
   Press,
   Presses,
   Screen,
@@ -71,6 +72,47 @@ interface LongText<W extends Sentences, Row> {
   /** Shows its headings, lists, links and code. Pictures stay links. */
   readonly as?: "markdown";
 }
+/** A video with its captions, and by how much they are moved. The app sends
+ *  the captions as they are saved, under an address that is another one once
+ *  they changed. */
+type Captions<C extends Record<Str<C>, AnyCall>, W extends Sentences, Row> = {
+  readonly [N in Str<C>]: C[N]["in"] extends { body: infer B }
+    ? {
+        readonly [S in Numbers<B>]: {
+          readonly kind: "captions";
+          readonly heading: Str<W>;
+          /** Addresses of calls of the app that answer files. */
+          readonly video: Texts<Row>;
+          readonly captions: Texts<Row>;
+          /** The language of the captions, as `fr`. */
+          readonly lang: Str<Row>;
+          /** By how many seconds they are moved. */
+          readonly shift: Numbers<Row>;
+          /** Said when there is no video to show. */
+          readonly none: Str<W>;
+          readonly save: {
+            readonly call: N;
+            readonly shift: S;
+            readonly with: Fill<Row, Omit<C[N]["in"], "body"> & { body: Omit<B, S> }>;
+          };
+        };
+      }[Numbers<B>]
+    : never;
+}[Str<C>];
+/** How much of something is there, for each thing of a list: a name, a bar
+ *  and "3 of 12". */
+type Meters<W extends Sentences, Row> = {
+  readonly [F in Lists<Row>]: {
+    readonly kind: "meters";
+    readonly heading: Str<W>;
+    readonly of: F;
+    readonly name: Str<One<Row, F>>;
+    readonly have: Numbers<One<Row, F>>;
+    readonly all: Numbers<One<Row, F>>;
+    /** Said when there is none. */
+    readonly none: Str<W>;
+  };
+}[Lists<Row>];
 /** A few numbers, each saying what it counts. */
 interface Figures<W extends Sentences, Row> {
   readonly kind: "figures";
@@ -184,6 +226,8 @@ export type Part<C extends Record<Str<C>, AnyCall>, W extends Sentences, Row> =
   | LongText<W, Row>
   | Figures<W, Row>
   | Pair<W, Row>
+  | Captions<C, W, Row>
+  | Meters<W, Row>
   | Rows<C, W, Row>
   | Charts<W, Row>;
 

@@ -26,9 +26,11 @@ import {
   type Press,
   type Row,
 } from "./entry.js";
+import { enhanceMeter } from "../../src/data/meter/meter.js";
 import { enhanceRelativeTime } from "../../src/data/relative-time/relative-time.js";
 import { actsOf } from "./acts.js";
 import { outside, place, type Place } from "./address.js";
+import type { captions, CaptionsPart, Unsaved } from "./captions.js";
 import type { ChartPart } from "./charts.js";
 import type { Drawn } from "./icons.js";
 import type { From } from "./overview.js";
@@ -76,6 +78,15 @@ interface PairPart {
   readonly right: { readonly field: string; readonly word: string };
   readonly rows: readonly { readonly word: string; readonly field: string }[];
 }
+interface MetersPart {
+  readonly kind: "meters";
+  readonly heading: string;
+  readonly of: string;
+  readonly name: string;
+  readonly have: string;
+  readonly all: string;
+  readonly none: string;
+}
 interface RowsPart extends EntryLook {
   readonly kind: "rows";
   readonly heading: string;
@@ -88,7 +99,8 @@ interface RowsPart extends EntryLook {
   readonly opens?: { readonly screen: string; readonly id: string };
   readonly all?: Opens;
 }
-type Part = FactsPart | TextPart | FiguresPart | PairPart | RowsPart | ChartPart;
+type Part =
+  FactsPart | TextPart | FiguresPart | PairPart | RowsPart | ChartPart | CaptionsPart | MetersPart;
 
 interface Spec extends Omit<EntryLook, "press"> {
   readonly path: string;
@@ -108,6 +120,7 @@ type Fields = Readonly<Record<string, Shape>>;
 interface Drawer {
   readonly root: HTMLElement;
   readonly show: (row: Row, fields: Fields) => void;
+  readonly work?: Unsaved;
 }
 
 /** The address of a screen of the app, with a filter perhaps. */
@@ -294,6 +307,49 @@ function figuresPart(page: Page, part: FiguresPart): Drawer {
           }),
         );
       });
+    },
+  };
+}
+
+function metersPart(page: Page, part: MetersPart, signal: AbortSignal): Drawer {
+  const room = h("div", { class: "cp-stack" });
+  const number = new Intl.NumberFormat(page.lang);
+  return {
+    root: box(page.say(part.heading), h("div", { class: "cp-panel" }, room)),
+    show: (row, fields) => {
+      const found = row[part.of];
+      const shapes = page.shape(page.items(fields[part.of]));
+      const all = (Array.isArray(found) ? found : []) as readonly Row[];
+      room.replaceChildren(
+        ...(all.length === 0 ? [h("p", { class: "cp-meta" }, page.say(part.none))] : []),
+        ...all.map((x) => {
+          const id = uid("meter");
+          const [have, most] = [Number(x[part.have]), Number(x[part.all])];
+          const words = page.say("page.of", {
+            have: number.format(have),
+            all: number.format(most),
+          });
+          const meter = h(
+            "meter",
+            { id, min: "0", max: String(most), "aria-describedby": `${id}-words` },
+            words,
+          );
+          meter.value = have;
+          const one = h(
+            "div",
+            { class: "cp-meter" },
+            h(
+              "label",
+              { "data-part": "label", for: id },
+              h("bdi", {}, String(valuesOf(page, shapes, x)[part.name] ?? "")),
+            ),
+            h("div", { "data-part": "bar" }, meter),
+            h("small", { "data-part": "words", id: `${id}-words` }, words),
+          );
+          enhanceMeter(one, { signal });
+          return one;
+        }),
+      );
     },
   };
 }
@@ -548,6 +604,41 @@ function chartPart(page: Page, part: ChartPart, signal: AbortSignal): Drawer {
   };
 }
 
+/** The place of a video with captions. */
+function captionsPart(
+  page: Page,
+  part: CaptionsPart,
+  again: () => Promise<void>,
+  signal: AbortSignal,
+): Drawer {
+  const room = h("div", {}, h("p", { class: "cp-meta" }, page.say("list.loading")));
+  let made: ReturnType<typeof captions> | undefined;
+  const code = import("./captions.js").then((m) => {
+    made = m.captions(page, part, room, again, signal);
+    return made;
+  });
+  code.catch(() => {
+    room.replaceChildren(h("p", { class: "cp-meta" }, page.say("page.no_code")));
+  });
+  return {
+    root: box(page.say(part.heading), room),
+    show: (row) => {
+      void code.then(
+        ({ draw }) => {
+          if (!signal.aborted) {
+            draw(row);
+          }
+        },
+        () => undefined,
+      );
+    },
+    work: {
+      unsaved: () => made?.unsaved() === true,
+      leave: () => made?.leave() ?? Promise.resolve(true),
+    },
+  };
+}
+
 function drawerOf(
   page: Page,
   part: Part,
@@ -565,11 +656,20 @@ function drawerOf(
       return pairPart(page, part);
     case "rows":
       return rowsPart(page, part, again, signal);
+    case "meters":
+      return metersPart(page, part, signal);
+    case "captions":
+      return captionsPart(page, part, again.read, signal);
     default:
       return chartPart(page, part, signal);
   }
 }
 
+interface Group {
+  readonly root: HTMLElement;
+  readonly read: () => Promise<void>;
+  readonly work: readonly Unsaved[];
+}
 /** Parts that stand on one call: its own place, its own failure. */
 function group(
   page: Page,
@@ -579,7 +679,7 @@ function group(
   signal: AbortSignal,
   shown?: (row: Row) => void,
   failed?: (words: string) => void,
-): { readonly root: HTMLElement; readonly read: () => Promise<void> } {
+): Group {
   const trouble = h("div", {});
   const room = h("div", { class: "cp-page-sections", hidden: "" });
   const loading = h("p", { class: "cp-meta" }, page.say("list.loading"));
@@ -620,7 +720,11 @@ function group(
   const drawers = parts.map((p) => drawerOf(page, p, { call, read }, signal));
   room.append(...drawers.map((d) => d.root));
   page.hear(call, () => void read(), signal);
-  return { root: h("div", { class: "cp-page-sections" }, loading, trouble, room), read };
+  return {
+    root: h("div", { class: "cp-page-sections" }, loading, trouble, room),
+    read,
+    work: drawers.flatMap((d) => (d.work === undefined ? [] : [d.work])),
+  };
 }
 
 export const partsView: Draw<Screen> = (page, screen, _url, id, signal) => {
@@ -631,7 +735,7 @@ export const partsView: Draw<Screen> = (page, screen, _url, id, signal) => {
   const s = sheet(page, heading, () => again(), back);
   s.meta.textContent = "";
   s.root.classList.replace("cp-page-form", "cp-page-parts");
-  const groups: { readonly root: HTMLElement; readonly read: () => Promise<void> }[] = [];
+  const groups: Group[] = [];
   const again = async (): Promise<void> => {
     await Promise.all(groups.map((g) => g.read()));
   };
@@ -717,5 +821,18 @@ export const partsView: Draw<Screen> = (page, screen, _url, id, signal) => {
   }
   s.room.append(...groups.map((g) => g.root));
   void again();
-  return { root: s.root, title: spec.heading === undefined ? page.app.name : heading };
+  const work = groups.flatMap((g) => g.work);
+  return {
+    root: s.root,
+    title: spec.heading === undefined ? page.app.name : heading,
+    unsaved: () => work.some((w) => w.unsaved()),
+    leave: async () => {
+      for (const w of work) {
+        if (w.unsaved() && !(await w.leave())) {
+          return false;
+        }
+      }
+      return true;
+    },
+  };
 };
