@@ -26,15 +26,23 @@ export const played = (): Promise<unknown> =>
     import("../src/beside.js"),
   ]);
 
+/** WebKit on Linux misses the end of a stream at times; the page then finds out
+ *  after 45 seconds of silence, and the scene goes on. */
+const LONGEST = 120_000;
+
 export function play(set: string, scenes: Readonly<Record<string, () => Promise<Seen>>>): void {
   for (const engine of ENGINES) {
     describe(`${set} in ${engine}`, () => {
       beforeAll(() => open(engine), 60_000);
       afterAll(close);
       describe.concurrent("scenes", () => {
-        it.for(Object.entries(scenes))("%s", { timeout: 60_000 }, async ([, scene], { expect }) => {
-          await expect(alone(scene)).resolves.toBeUndefined();
-        });
+        it.for(Object.entries(scenes))(
+          "%s",
+          { timeout: LONGEST },
+          async ([, scene], { expect }) => {
+            await expect(alone(scene)).resolves.toBeUndefined();
+          },
+        );
       });
     });
   }

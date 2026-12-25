@@ -7,7 +7,7 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHmac, randomInt } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { get } from "node:https";
 import { tmpdir } from "node:os";
 import { join as path } from "node:path";
@@ -26,6 +26,7 @@ import {
   PATIENCE,
   PROGRAM,
   shut,
+  until,
   type Seen,
 } from "./tools.js";
 
@@ -106,6 +107,7 @@ export async function app(
       await pause(100);
     }
     ok(said.includes("trial: https") || over, `the app does not start: ${said.slice(-500)}`);
+    await until("it hears commands", () => over || existsSync(path(dir, "app.sock")));
   };
   atEnd(async () => {
     over = true;
