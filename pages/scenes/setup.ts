@@ -22,11 +22,21 @@ const OUT = join(ROOT, "node_modules/.cache/scenes");
 async function shell(to: string): Promise<void> {
   const html = await readFile(join(ROOT, "pages/index.html"), "utf8");
   const size = "width=device-width, initial-scale=1, viewport-fit=cover";
-  await writeFile(
-    to,
-    html.replace("<title>", `<meta name="viewport" content="${size}">\n    <title>`),
-  );
+  const more = `<meta name="viewport" content="${size}">\n    <link rel="manifest" href="/app.webmanifest">`;
+  await writeFile(to, html.replace("<title>", `${more}\n    <title>`));
 }
+/** What a browser needs to install the app, as an app's build writes it. */
+const MANIFEST = {
+  id: "/",
+  name: "Trial library",
+  start_url: "/",
+  scope: "/",
+  display: "standalone",
+  launch_handler: { client_mode: "focus-existing" },
+  icons: [{ src: "/app-icon.svg", sizes: "any", type: "image/svg+xml" }],
+  shortcuts: [{ name: "Acrobats", url: "/titles/12/about" }],
+};
+const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8H0z"/></svg>`;
 
 async function page(name: string, entry: string): Promise<void> {
   const to = join(OUT, name);
@@ -58,6 +68,8 @@ async function page(name: string, entry: string): Promise<void> {
   });
   await Promise.all([
     shell(join(to, "index.html")),
+    writeFile(join(to, "app.webmanifest"), JSON.stringify(MANIFEST)),
+    writeFile(join(to, "app-icon.svg"), ICON),
     cp(join(ROOT, "gallery/media/sample.webm"), join(to, "media/sample.webm")),
   ]);
 }

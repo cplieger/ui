@@ -4,6 +4,9 @@
  */
 
 import { createECDH, randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { chromium, type Route } from "playwright";
 
@@ -11,10 +14,12 @@ import {
   atEnd,
   check,
   focus,
+  follow,
   laptop,
   look,
   name,
   ok,
+  PATIENCE,
   phone,
   raise,
   row,
@@ -208,6 +213,46 @@ export const scenes: Readonly<Record<string, () => Promise<Seen>>> = {
     await raise(p, "source_down", 10, "b");
     await p.getByRole("link", { name: /^A source does not answer/ }).waitFor();
     await check(p, "phone-messages-dark");
+    return p;
+  },
+  /** The installed app is open, and one of its shortcuts is pressed. */
+  async shortcut(): Promise<Seen> {
+    const own = await serve();
+    if (name !== "chromium") {
+      return look(own.url);
+    } // the others give a test no way in
+    // Only a browser with a person's own data installs an app.
+    const dir = mkdtempSync(join(tmpdir(), "scene-"));
+    const context = await chromium.launchPersistentContext(dir, { channel: "chromium" });
+    atEnd(async () => {
+      await context.close();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    const p = follow(await context.newPage());
+    p.setDefaultTimeout(PATIENCE);
+    await p.goto(own.url);
+    await row(p, "Almanac").waitFor();
+    const cdp = await context.newCDPSession(p);
+    const manifestId = `${own.url}/`;
+    const press = (path: string) =>
+      cdp.send("PWA.launch", { manifestId, url: `${own.url}${path}` });
+    await cdp.send("PWA.install", { manifestId, installUrlOrBundleUrl: manifestId });
+    await press("/titles/12/about");
+    await p.getByRole("heading", { level: 1, name: "Acrobats" }).waitFor();
+    ok(new URL(p.url()).pathname === "/titles/12/about", `it leads there: ${p.url()}`);
+    await p.goBack();
+    await row(p, "Almanac").waitFor();
+    // The browser tells a page that is loaded anew of the last one once more.
+    await p.reload();
+    await row(p, "Almanac").waitFor();
+    await p.waitForTimeout(500);
+    ok(new URL(p.url()).pathname === "/", `a reload stays where it was: ${p.url()}`);
+    // Unsaved changes are asked about first.
+    await row(p, "Almanac").getByRole("link").click();
+    await p.getByLabel("Name").fill("Almanac of the year");
+    await press("/titles/12/about");
+    await p.getByRole("button", { name: "Stay" }).click();
+    ok((await p.getByLabel("Name").inputValue()) === "Almanac of the year", "nothing is lost");
     return p;
   },
   /** This browser too, with a pretended service of the browser. */
