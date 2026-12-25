@@ -23,6 +23,7 @@ import {
   sheet,
   small,
   type Permission,
+  type Sheet,
 } from "./sheet.js";
 import type { Speech } from "./speech.js";
 import { inWindow } from "./window.js";
@@ -49,10 +50,25 @@ export interface Key {
   readonly above?: number;
   readonly revision: number;
 }
-/** A key with a new secret, when it got one. */
-export interface KeySaved {
+/** A key with its new secret. */
+export interface KeyMade {
   readonly key: Key;
-  readonly secret?: string;
+  readonly secret: string;
+}
+/** Shows new secrets one after the other: the app says each only once. */
+export async function showSecrets(
+  said: Speech,
+  once: Sheet["once"],
+  made: readonly KeyMade[],
+): Promise<void> {
+  for (const { key, secret } of made) {
+    await once(
+      said.say("key.secret_of", { name: foreign(key.name) }),
+      said.say("own.key_made_help"),
+      said.say("own.key"),
+      secret,
+    );
+  }
 }
 
 /** After how many days a key may end; 0 is never. */
@@ -252,20 +268,10 @@ export function keyView(
     };
   };
 
-  /** Shows a new secret, which the app says only once. */
-  const show = async (name: string, saved: KeySaved | undefined): Promise<void> => {
-    if (saved?.secret !== undefined) {
-      await s.once(
-        say("key.secret_of", { name }),
-        say("own.key_made_help"),
-        say("own.key"),
-        saved.secret,
-      );
-    }
-  };
   /** A question with one tick, then the call, then the new secret. */
   const withTick = async (o: {
-    readonly name: string;
+    /** The key as the question names it. Another one by now is refused. */
+    readonly revision: number;
     readonly title: string;
     readonly lead: string;
     readonly tick: string;
@@ -273,9 +279,10 @@ export function keyView(
     readonly go: string;
     readonly call: string;
     readonly body: (on: boolean) => object;
+    readonly made: (value: unknown) => readonly KeyMade[];
     readonly done: string;
   }): Promise<void> => {
-    let made: KeySaved | undefined;
+    let made: readonly KeyMade[] = [];
     const end = { lost: false };
     const box = uid("tick");
     const tick = h("input", {
@@ -303,9 +310,13 @@ export function keyView(
         ),
       ],
       send: async () => {
-        const a = await s.send(o.call, { id, body: o.body(tick.checked) });
+        const a = await page.send(
+          o.call,
+          { id, body: o.body(tick.checked) },
+          { tag: String(o.revision) },
+        );
         if (a.ok) {
-          made = a.value as KeySaved;
+          made = o.made(a.value);
           return undefined;
         }
         end.lost = a.code === "no_answer";
@@ -319,7 +330,7 @@ export function keyView(
     }
     if (did) {
       announce(o.done);
-      await show(o.name, made);
+      await showSecrets(said, s.once, made);
       await edit.draw();
     }
   };
@@ -348,7 +359,7 @@ export function keyView(
           say(mine ? "key.free_help" : "key.take_over_help"),
           s.press(say("key.take_over"), { small: true }, () =>
             withTick({
-              name,
+              revision: k.revision,
               title: say("key.take_over_ask", { name }),
               lead: [
                 mine ? say("key.free_why") : say("key.take_over_why", { name: whose(k.person) }),
@@ -359,6 +370,7 @@ export function keyView(
               go: say("key.take_over"),
               call: "keys.take_over",
               body: (on) => ({ new_secret: on }),
+              made: (value) => (value as { secrets: readonly KeyMade[] }).secrets,
               done: say("key.taken_over"),
             }),
           ),
@@ -412,19 +424,15 @@ export function keyView(
             {},
             s.press(say("key.new_secret"), { icon: "refresh-cw" }, () =>
               withTick({
-                name,
+                revision: k.revision,
                 title: say("key.new_secret_ask", { name }),
-                // The newest one was perhaps never seen: its answer got lost.
-                lead: say(
-                  k.secrets.length > 1 && k.secrets[0]?.used === null
-                    ? "key.unused_secret"
-                    : "key.new_secret_why",
-                ),
+                lead: say("key.new_secret_why"),
                 tick: say("key.keep_old"),
                 tick_help: say("key.keep_old_help"),
                 go: say("key.new_secret"),
                 call: "keys.new_secret",
                 body: (on) => ({ keep_old: on }),
+                made: (value) => [value as KeyMade],
                 done: say("key.has_new_secret"),
               }),
             ),
@@ -447,8 +455,8 @@ export function keyView(
     input: { id },
     read,
     saved: async (value) => {
-      const now = value as KeySaved;
-      await show(foreign(now.key.name), now);
+      const { key, secret } = value as { key: Key; secret?: string };
+      await showSecrets(said, s.once, secret === undefined ? [] : [{ key, secret }]);
     },
   });
   page.hear(list.call, () => void edit.draw(), signal);

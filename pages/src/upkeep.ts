@@ -75,6 +75,8 @@ interface LogLine {
   /** As they were called then. */
   readonly by_name?: string;
   readonly by_key?: string;
+  /** Whose key it was before it was taken over. */
+  readonly was_name?: string;
   /** What somebody or a key may do since then, and what no more. */
   readonly gained?: readonly string[];
   readonly lost?: readonly string[];
@@ -139,6 +141,7 @@ export function logView(page: Page, signal: AbortSignal): View {
             facts: [
               about,
               by,
+              l.was_name === undefined ? "" : say("log.was", { name: foreign(l.was_name) }),
               foreign(l.from ?? ""),
               gained.length === 0 ? "" : say("log.gained", { what: rights(gained) }),
               lost.length === 0 ? "" : say("log.lost", { what: rights(lost) }),
