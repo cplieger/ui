@@ -46,5 +46,5 @@ var (
 )
 
 func settingsCalls(db *bolttable.DB, changes *api.Changes, cp *copycalls.Config) []api.Call {
-	return calls.Calls(calls.Config{All: allSettings, DB: db, Changes: changes, Copies: cp}, calls.Of(searchSettings, "settings.secrets"), calls.Of(shelfSettings, "settings.secrets"))
+	return calls.Calls(calls.Config{All: allSettings, DB: db, Changes: changes, Copies: cp}, calls.Of(searchSettings, "settings.secrets"), calls.Of(shelfSettings, "settings.secrets"), calls.Of(ways.Section, "settings.secrets"))
 }

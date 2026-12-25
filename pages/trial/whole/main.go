@@ -32,6 +32,7 @@ import (
 	"github.com/cplieger/go/core/sealed"
 	copycalls "github.com/cplieger/go/parts/copies"
 	"github.com/cplieger/go/parts/jobs"
+	"github.com/cplieger/go/parts/messages"
 	"github.com/cplieger/go/parts/problems"
 	settingcalls "github.com/cplieger/go/parts/settings"
 	"github.com/cplieger/go/parts/stopped"
@@ -74,6 +75,7 @@ func Main(args []string) {
 	secret := flag.String("proxy-secret-file", "", "file with the secret the proxy sends as X-Proxy-Secret, for where its address is hidden")
 	shift := flag.Int("shift", 0, "added to every port, for a second app beside the first")
 	described := flag.String("description", "", "the file -describe wrote, for the commands")
+	words := flag.String("words", "", "the file cp-message-words wrote")
 	must(0, flag.Parse(args))
 	var description []byte
 	if *described != "" {
@@ -100,20 +102,24 @@ func Main(args []string) {
 	}
 
 	a := NewApp()
-	d := must(door.Open(ctx, door.Options{Path: accounts, App: "trial", Site: *site, Sealer: seal, Changes: a.Changes, Permissions: []rights.Permission{
-		{Name: "titles.read", About: "See titles."},
-		{Name: "titles.edit", About: "Change titles."},
-		{Name: "jobs.start", About: "Start a search."},
-		{Name: jobs.Read.Name, About: jobs.Read.About},
-		{Name: jobs.Stop.Name, About: jobs.Stop.About},
-		{Name: problems.Read.Name, About: problems.Read.About},
-		{Name: copycalls.Read.Name, About: copycalls.Read.About},
-		{Name: copycalls.Make.Name, About: copycalls.Make.About, Grave: true, Fresh: true},
-		{Name: copycalls.Restore.Name, About: copycalls.Restore.About, Grave: true, Fresh: true},
-		{Name: "settings.read", About: "See the settings, never their secrets."},
-		{Name: "settings.edit", About: "Change the settings."},
-		{Name: "settings.secrets", About: "Send a stored secret to another address.", Grave: true},
-	}}))
+	var told *messages.Messages
+	d := must(door.Open(ctx, door.Options{
+		Ended:     func(numbers []int64) error { return told.Ended(numbers) },
+		SignedOut: func(person, except int64) error { return told.SignedOut(person, except) },
+		Path:      accounts, App: "trial", Site: *site, Sealer: seal, Changes: a.Changes, Permissions: []rights.Permission{
+			{Name: "titles.read", About: "See titles."},
+			{Name: "titles.edit", About: "Change titles."},
+			{Name: "jobs.start", About: "Start a search."},
+			{Name: jobs.Read.Name, About: jobs.Read.About},
+			{Name: jobs.Stop.Name, About: jobs.Stop.About},
+			{Name: problems.Read.Name, About: problems.Read.About},
+			{Name: copycalls.Read.Name, About: copycalls.Read.About},
+			{Name: copycalls.Make.Name, About: copycalls.Make.About, Grave: true, Fresh: true},
+			{Name: copycalls.Restore.Name, About: copycalls.Restore.About, Grave: true, Fresh: true},
+			{Name: "settings.read", About: "See the settings, never their secrets."},
+			{Name: "settings.edit", About: "Change the settings."},
+			{Name: "settings.secrets", About: "Send a stored secret to another address.", Grave: true},
+		}}))
 	defer func() { _ = d.Close() }()
 	a.db = must(openStore(ctx, filepath.Dir(accounts), 5500, a.Titles.Changed))
 	defer func() { _ = closeStore(a.db) }()
@@ -129,19 +135,25 @@ func Main(args []string) {
 	}}, a.Changes)
 	must(0, err)
 
-	open, problemCalls := problems.New(problem.Config{Kinds: []problem.ProblemKind{
-		{Code: "site_refuses", About: "A site refuses the key. Nothing more is asked of it until the key changes.", Grave: true},
-		{Code: serve.CallersUnseen, About: serve.CallersUnseenAbout},
-	}}, a.Changes)
+	said := messages.Config{Changes: a.Changes, Holders: d.Holders, PersonOf: door.PersonOf, SessionOf: door.SessionOf, Site: *site, Sealer: seal, Contact: "https://example.org/trial"}
+	if *words != "" {
+		said.Words = must(os.ReadFile(*words))
+	}
+	var messageCalls []api.Call
+	told, messageCalls, err = openMessages(ctx, a.db, &said)
+	must(0, err)
+
+	open, problemCalls := problems.New(problem.Config{Kinds: wrong, Changed: told.Problem("/settings/problems")}, a.Changes)
 
 	cfg := a.Config()
 	copyCalls := copycalls.Calls(copycalls.Config{Set: &daily, DB: a.db, Restart: stop}) // ends the app; the container starts it again
-	calls := slices.Concat(d.Calls(), jobCalls, problemCalls, settingsCalls(a.db, a.Changes, &copycalls.Config{Set: &daily, DB: a.db}), copyCalls)
+	calls := slices.Concat(d.Calls(), jobCalls, problemCalls, messageCalls, settingsCalls(a.db, a.Changes, &copycalls.Config{Set: &daily, DB: a.db}), copyCalls)
 	calls = append(calls, jobs.Start(runner, "copy", "/api/copies", copycalls.Make.Name, "Makes a copy of all data now.",
 		func(context.Context, struct{}) (string, any, error) { return "", nil, nil }))
 	cfg.FieldCodes = map[string]string{siteDown: "Nothing answers at this address."}
 	maps.Copy(cfg.FieldCodes, settingcalls.FieldCodes)
 	maps.Copy(cfg.FieldCodes, door.FieldCodes())
+	maps.Copy(cfg.FieldCodes, messages.WayFaults)
 	calls = append(calls, jobs.Start(runner, "search", "/api/searches", "jobs.start", "Searches subtitles for one title.",
 		func(_ context.Context, in jobStart) (string, any, error) {
 			if !a.Has(in.Body.Title) {
@@ -198,6 +210,7 @@ func Main(args []string) {
 	log.Print("trial: https ", s.HTTPS, ", plain ", s.Plain, ", numbers ", s.Ops)
 	var side sync.WaitGroup
 	side.Go(func() { runner.Run(ctx) })
+	side.Go(func() { _ = told.Run(ctx) })
 	side.Go(func() {
 		if err := command.Serve(ctx, filepath.Join(*data, "app.sock"), h.For(d.ServerGuard), slog.Default()); err != nil {
 			log.Print("socket: ", err)
