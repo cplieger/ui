@@ -403,7 +403,9 @@ export function copiesView(page: Page, signal: AbortSignal): View {
                   s.press(say("copy.check"), small(time, say("copy.check")), () =>
                     s.change("copies.check", { name: c.name }, say("copy.good")),
                   ),
-                page.may("copies.restore") &&
+                // One at a time: another would be refused while a copy waits.
+                last?.state !== "waiting" &&
+                  page.may("copies.restore") &&
                   s.press(say("copy.restore"), small(time, say("copy.restore")), () => restore(c)),
               ),
             };
