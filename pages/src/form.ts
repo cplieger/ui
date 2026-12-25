@@ -10,6 +10,7 @@ import { notice } from "../../src/feedback/notice/notice.js";
 import { place } from "./address.js";
 import {
   button,
+  chipsField,
   choiceField,
   failure,
   glyph,
@@ -34,12 +35,15 @@ import {
   type Fact,
   type Row,
 } from "./entry.js";
+import type { Suggest } from "./chips.js";
+import type { Tokens } from "../../src/forms/tokens/tokens.js";
 import type { Draw } from "./run.js";
 import { savingForm, type Saving } from "./saving.js";
 import { keepFocus } from "./sheet.js";
 import type { Screen } from "./screens.js";
 import { faultWords } from "./speech.js";
 
+const textsOf = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 const linesOf = (v: unknown): string => (Array.isArray(v) ? v.map(String).join("\n") : "");
 
 interface Spec extends EntryLook {
@@ -53,6 +57,7 @@ interface Spec extends EntryLook {
     readonly word: string;
     readonly help?: string;
     readonly long?: true;
+    readonly suggest?: Suggest;
   }[];
   /** What the save takes beside them: it goes back as it was read. */
   readonly keeps?: Readonly<Record<string, true>>;
@@ -92,6 +97,8 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
     said.replaceChildren(notice("danger", words));
     announce(words, "assertive");
   };
+  /** The fields of chips, once they are live. */
+  const live = new Map<string, Tokens>();
   /** The head of the page, drawn again whenever the thing was read again. */
   const head = (): void => {
     const title = foreign(String(row[spec.title]));
@@ -167,6 +174,20 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
         known(type).map((x) => ({ value: x, words: page.word(type, x) })),
       );
     }
+    const { suggest } = f;
+    if (s?.k === "array" && suggest !== undefined) {
+      const { box, list, ...field } = chipsField(words, help, textsOf(v));
+      const life = signal;
+      void import("./chips.js").then(
+        (m) => {
+          if (!life.aborted && box.isConnected) {
+            live.set(f.name, m.chips(page, box, list, f.name, suggest, life));
+          }
+        },
+        () => undefined, // it stays as it is, and is saved as it was
+      );
+      return field;
+    }
     if (s?.k === "array") {
       // Several short texts: one on each line.
       const lines = page.said.say("set.one_per_line");
@@ -197,6 +218,8 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
       } else if (s?.k === "integer" || s?.k === "number") {
         out[f.name] =
           text.trim() === "" ? undefined : Number.isFinite(Number(text)) ? Number(text) : text;
+      } else if (s?.k === "array" && f.suggest !== undefined) {
+        out[f.name] = live.get(f.name)?.values ?? textsOf(row[f.name]);
       } else if (s?.k === "array") {
         out[f.name] =
           s.i?.r === undefined
@@ -220,7 +243,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
           typeof v === "boolean"
             ? v
             : Array.isArray(v)
-              ? shapes[f.name]?.i?.r === undefined
+              ? shapes[f.name]?.i?.r === undefined && f.suggest === undefined
                 ? linesOf(v)
                 : v.map(String)
               : v == null

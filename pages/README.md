@@ -90,6 +90,8 @@ What every page does by itself:
 - A form sends what the person read, keeps both people's changes when two save, and asks before it loses unsaved ones.
 - Text from elsewhere stays text. An address that was not checked does not compile.
 
+A field of several short texts can suggest while one types: `suggest: { call: "tags.list", value: "name", own: true }` takes what the call lists, and with `own` new words too.
+
 A form shows some of what its save takes. The rest it names under `keeps`, `keeps: { tags: true }`: that goes back as it was read, and a form that forgets to name it does not compile.
 
 ## The ready screens

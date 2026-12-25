@@ -246,7 +246,18 @@ export interface FieldOf<
   readonly word: Str<W>;
   readonly help?: Str<W>;
   readonly long?: true;
+  /** For several short texts: a call that lists what there is, suggested
+   *  while one types. */
+  readonly suggest?: Suggested<C>;
 }
+type Suggested<C extends Record<Str<C>, AnyCall>> = {
+  readonly [N in ListCalls<C>]: {
+    readonly call: N;
+    readonly value: Text<Item<C[N]["out"]>>;
+    /** Words nobody used yet may be added too. */
+    readonly own?: true;
+  };
+}[ListCalls<C>];
 /** What the save takes and the form does not show. Each must be named, and
  *  goes back as it was read; what was not read must be a field. */
 type Unshown<C extends Record<Str<C>, AnyCall>, R extends Str<C>, S extends Str<C>, F> = {

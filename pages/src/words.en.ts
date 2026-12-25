@@ -125,6 +125,13 @@ export const english = {
   "fault.malformed": "This cannot be read.",
   "fault.other_type": "The file is not of the kind its name says.",
 
+  "chips.remove": "Remove {value}",
+  "chips.added": "{value} added",
+  "chips.removed": "{value} removed",
+  "chips.already": "{value} is already chosen",
+  "chips.new": "Add “{text}”",
+  "chips.full": "{max, number} chosen, the most allowed.",
+
   "video.play": "Play",
   "video.pause": "Pause",
   "video.seek": "Place in the video",

@@ -308,6 +308,39 @@ export function severalField(
   };
 }
 
+/** Several short texts as chips, with a list that suggests more. The code that
+ *  makes it live comes after it. */
+export function chipsField(
+  words: string,
+  help: string | undefined,
+  values: readonly string[],
+): Field & { readonly box: HTMLElement; readonly list: HTMLElement } {
+  const id = uid("field");
+  const control = h("input", {
+    id,
+    type: "text",
+    autocomplete: "off",
+    "aria-describedby": help === undefined ? undefined : `${id}-help`,
+  });
+  const box = h(
+    "div",
+    { class: "cp-tokens" },
+    ...values.map((v) =>
+      h(
+        "span",
+        { class: "cp-token", "data-value": v },
+        h("span", {}, v),
+        h("button", { type: "button" }),
+      ),
+    ),
+    control,
+  );
+  const list = h("ul", { class: "cp-popover cp-listbox", id: `${id}-list`, "aria-label": words });
+  const root = row(h("label", { class: "cp-label", for: id }, words), help, box, id);
+  root.append(list);
+  return { root, control, box, list };
+}
+
 /** Makes `old` look like `fresh` with the fewest changes, so a row that is
  *  read again keeps its focus, its place and the press under a finger. */
 export function become(old: Element, fresh: Element): Element {
