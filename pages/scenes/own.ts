@@ -166,21 +166,22 @@ export const scenes: Readonly<Record<string, () => Promise<Seen>>> = {
     await p.getByText("3 messages of the last 30 days").waitFor();
     ok((await p.locator("main li").filter({ hasText: "New" }).count()) === 3, "all three are new");
     await check(p, "laptop-messages");
+    const wish = p.getByRole("combobox", { name: "What you want to hear" });
+    ok(
+      (await wish.locator("option").allInnerTexts()).join() ===
+        "Only what is urgent,Only what is important,Everything usual,Custom",
+      "the quietest comes first",
+    );
     const box = p.getByRole("checkbox", { name: "A search found nothing" });
     await box.focus();
     await p.keyboard.press("Space");
     await p.getByText("4 messages of the last 30 days").waitFor();
-    ok(
-      (await focus(p)).startsWith("INPUT") &&
-        (await box.isChecked()) &&
-        (await box.evaluate((x) => x === document.activeElement)),
-      `the focus stays: ${await focus(p)}`,
+    // The list is drawn once for the answer and once for the change.
+    await until("the focus stays", () =>
+      box.evaluate((x: HTMLInputElement) => x.checked && x === document.activeElement),
     );
-    ok(
-      (await p.getByRole("combobox", { name: "What you want to hear" }).inputValue()) === "own",
-      "it is one's own choice now",
-    );
-    await p.getByRole("combobox", { name: "What you want to hear" }).selectOption("urgent");
+    ok((await wish.inputValue()) === "own", "it is one's own choice now");
+    await wish.selectOption("urgent");
     await p.getByText("2 messages of the last 30 days").waitFor();
     ok(
       await p.getByRole("checkbox", { name: /Somebody signed in as you/ }).isDisabled(),

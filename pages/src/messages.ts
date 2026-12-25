@@ -30,12 +30,31 @@ interface Messages {
 interface Wish {
   readonly choice: "all" | "important" | "urgent" | "own";
   readonly kinds: readonly string[];
-  readonly offered: readonly {
-    readonly name: string;
-    readonly about: string;
-    readonly always: boolean;
-    readonly on: boolean;
-  }[];
+  readonly offered: readonly Kind[];
+}
+interface Kind {
+  readonly name: string;
+  readonly about: string;
+  readonly level: "urgent" | "important" | "ordinary";
+  /** Only for whoever switches it on. */
+  readonly off: boolean;
+  readonly always: boolean;
+  readonly on: boolean;
+}
+type Preset = Exclude<Wish["choice"], "own">;
+/** What can be chosen in one step, the quietest first, each with what the one
+ *  before has. One that adds nothing is left out: the quietest would otherwise
+ *  be a way to hear nothing at all. */
+export function presetsOf(offered: readonly Pick<Kind, "level" | "off" | "always">[]): Preset[] {
+  const levels = new Set(offered.filter((k) => !k.always && !k.off).map((k) => k.level));
+  const some = (["urgent", "important", "ordinary"] as const).filter((x) => levels.has(x));
+  return some.length === 0 ? ["all"] : some.map((x) => (x === "ordinary" ? "all" : x));
+}
+/** The one of them that does what was chosen, or kind by kind when none does,
+ *  as in an app that has no such messages any more. */
+export function presetFor(choice: Wish["choice"], presets: readonly Preset[]): Wish["choice"] {
+  const order: readonly string[] = ["urgent", "important", "all"];
+  return presets.findLast((x) => order.indexOf(x) <= order.indexOf(choice)) ?? "own";
 }
 const LOOKS = { urgent: "danger", important: "warning", ordinary: "info" } as const;
 
@@ -202,12 +221,13 @@ export function messagesView(page: Page, signal: AbortSignal): View {
     const save = (choice: string, kinds: readonly string[]): void => {
       void change("messages.wish_save", { body: { choice, kinds } }, say("message.saved"));
     };
+    const presets = presetsOf(wish.offered);
     const choice = select(
-      (["all", "important", "urgent", "own"] as const).map((value) => ({
+      [...presets, "own" as const].map((value) => ({
         value,
         words: say(`MessageChoice.${value}`),
       })),
-      wish.choice,
+      presetFor(wish.choice, presets),
       { "aria-label": say("message.which"), name: "message-choice" },
     );
     const nameOf = (k: Wish["offered"][number]): string => {

@@ -183,6 +183,8 @@ The first may hold plain `{places}` only, no plural: the server fills it by itse
 
 Such messages need one more file at the root of the app, `/messages-worker.js`. The build makes it of `src/messages.ts`. On an iPhone they work once the app is on the Home Screen, so the page needs a manifest with a name, a `start_url` and `"display": "standalone"`. They need https with a certificate the device trusts.
 
+Each person chooses once for the page and their browsers: up to three presets, the quietest first, or `Custom`, kind by kind. A preset for a level the app has no kinds of is not offered, so none of them means silence. What is about one's own sign-in always comes.
+
 The browser asks for its permission only after a person has pressed the button for it on that page, never by itself.
 
 `shortcuts` in the manifest lead to their page in an installed app that is open already, too: with `"launch_handler": { "client_mode": "focus-existing" }`, which webbundle writes, the browser only brings the window to the front, and the page goes there. Unsaved changes are asked about first.

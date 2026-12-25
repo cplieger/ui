@@ -28,7 +28,7 @@ export const messagesEnglish = {
   "MessageChoice.all": "Everything usual",
   "MessageChoice.important": "Only what is important",
   "MessageChoice.urgent": "Only what is urgent",
-  "MessageChoice.own": "My own choice",
+  "MessageChoice.own": "Custom",
   "message.always": "always",
   "message.saved": "Saved.",
 
@@ -52,7 +52,8 @@ export const messagesEnglish = {
   "message.not_allowed": "The browser was not allowed to show messages, so nothing changed.",
   "message.not_added": "The browser did not take it: {why}",
   "message.started": "This browser shows messages now.",
-  "message.stopped": "This browser shows no messages any more.",
+  "message.stopped":
+    "This browser shows no messages of the closed app any more. In the app you still get them.",
   "message.not_stopped":
     "Neither the browser nor the app did it, so messages may still be shown here. Try again.",
   "MessageTry.sent": "Sent. It arrives within a few seconds.",
