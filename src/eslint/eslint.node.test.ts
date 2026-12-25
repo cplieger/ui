@@ -443,4 +443,9 @@ describe("configs.recommended", () => {
       ]);
     },
   );
+
+  it("reads a used TypeScript import-equals binding without failing any rule", () => {
+    const src = ['import helper = require("./helper");', 'helper("my-widget");'].join("\n");
+    expect(lint(src, "src/screen.ts")).toEqual([]);
+  });
 });

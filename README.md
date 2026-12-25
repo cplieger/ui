@@ -70,7 +70,7 @@ toast({ kind: "success", title: "Source added" });
 
 Every other part is there for the pages, and changes whenever they need it, so no app can import it. Inside this repository each has a name, such as `#menu`, that `package.json` lists under `imports`. The [inventory](docs/guide/inventory.md) lists them all, with every class, and the gallery shows them: `npm run gallery`.
 
-The full reference, generated from the doc comments, is on [JSR](https://jsr.io/@cplieger/ui/doc). For signals, keyed DOM rendering, requests and server actions, use [`@cplieger/reactive`](https://github.com/cplieger/reactive).
+The reference of what an app imports, generated from the doc comments, is on [JSR](https://jsr.io/@cplieger/ui/doc). For signals, keyed DOM rendering, requests and server actions, use [`@cplieger/reactive`](https://github.com/cplieger/reactive).
 
 ## Documentation
 

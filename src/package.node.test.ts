@@ -227,6 +227,21 @@ describe("the published package", () => {
     expect(missing).toEqual([]);
   });
 
+  it("resolves every name inside the package to a shipped file", async () => {
+    const require = createRequire(join(app, "node_modules/@cplieger/ui/package.json"));
+    const inner = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8")) as {
+      imports: Record<string, string>;
+    };
+    const wrong = Object.entries(inner.imports).filter(([name, file]) => {
+      try {
+        return !require.resolve(name).endsWith(file.slice(1));
+      } catch {
+        return true;
+      }
+    });
+    expect(wrong).toEqual([]);
+  });
+
   // The ESLint plugin is JavaScript Node loads from an app's eslint config,
   // so it is loaded here and left out of the browser checks below.
   it("loads the ESLint plugin in Node", async () => {

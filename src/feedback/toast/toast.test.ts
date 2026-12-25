@@ -703,4 +703,31 @@ describe("subject", () => {
     toast({ title: "Run 1 asks", subject: "run-1" });
     expect(titles()).toEqual(["Run 1 asks", "Run 2 waits", "Copied", "Copied"]);
   });
+
+  it("raises a new toast after the page took its stack away", () => {
+    const first = toast({ title: "1 check failed", subject: "emptied", sticky: true });
+    const old = stack();
+    document.body.replaceChildren();
+    const again = toast({ title: "2 checks failed", subject: "emptied", sticky: true });
+    document.body.append(old);
+    toast({ title: "3 checks failed", subject: "emptied", sticky: true });
+    expect(again).not.toBe(first);
+    expect(titles().toSorted()).toEqual(["1 check failed", "3 checks failed"]);
+  });
+
+  it("keeps one toast for a subject that is raised again while an older toast makes room", () => {
+    for (const n of [1, 2, 3, 4]) {
+      toast({ title: `Kept ${String(n)}`, sticky: true });
+    }
+    toasts()[0]?.querySelector("button")?.focus();
+    stack().addEventListener(
+      "focusin",
+      () => toast({ title: "Again", subject: "room", sticky: true }),
+      {
+        once: true,
+      },
+    );
+    toast({ title: "First", subject: "room", sticky: true });
+    expect(titles().filter((x) => x === "Again" || x === "First")).toEqual(["Again"]);
+  });
 });

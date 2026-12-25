@@ -130,6 +130,7 @@ function theStack(): HTMLElement {
     s.popover = "manual";
     s.setAttribute("aria-label", "Notifications");
     before = null;
+    bySubject.clear(); // the page took the old stack away, and its toasts with it
     s.addEventListener("focusin", (e) => {
       const from = e.relatedTarget;
       if ((isHTML(from) || isSVG(from)) && !s.contains(from)) {
@@ -280,7 +281,7 @@ function spoken(o: ToastOptions): string {
 /** Shows a toast, or updates its subject's open one. Returns its handle. */
 export function toast(options: ToastOptions): ToastHandle {
   const open = options.subject === undefined ? undefined : bySubject.get(options.subject);
-  if (open?.slot.isConnected === true) {
+  if (open !== undefined && stack?.isConnected === true) {
     open.handle.update(options);
     return open.handle;
   }
@@ -441,14 +442,6 @@ export function toast(options: ToastOptions): ToastHandle {
   swipeAway(el, dismiss);
   s.append(slot);
   rehome(s);
-  const showing = [...s.querySelectorAll<HTMLElement>(".cp-toast-slot:not([data-cp-leaving])")];
-  if (showing.length > MAX) {
-    const passing = showing.find((x) => x.querySelector(".cp-toast-time") !== null) ?? showing[0];
-    if (passing !== undefined) {
-      leave(passing);
-    }
-  }
-  say(options);
   const handle: ToastHandle = {
     dismiss,
     update: (next) => {
@@ -476,5 +469,14 @@ export function toast(options: ToastOptions): ToastHandle {
   if (options.subject !== undefined) {
     bySubject.set(options.subject, { slot, handle });
   }
+  // Last, since a toast that leaves moves the focus, whose listeners may raise one.
+  const showing = [...s.querySelectorAll<HTMLElement>(".cp-toast-slot:not([data-cp-leaving])")];
+  if (showing.length > MAX) {
+    const passing = showing.find((x) => x.querySelector(".cp-toast-time") !== null) ?? showing[0];
+    if (passing !== undefined) {
+      leave(passing);
+    }
+  }
+  say(options);
   return handle;
 }

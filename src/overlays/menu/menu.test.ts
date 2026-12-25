@@ -683,6 +683,23 @@ describe("enhanceContextMenu", () => {
     expect(open(panel)).toBe(true);
   });
 
+  it("leaves a link's press to the platform though a listener took the pressed word out", () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const link = document.createElement("a");
+    link.href = "#frieren";
+    const word = document.createElement("span");
+    word.textContent = "Frieren";
+    link.append(word);
+    z.firstElementChild?.append(link);
+    word.addEventListener("contextmenu", () => {
+      word.remove();
+    });
+    enhanceContextMenu(z, panel, { touch: "hold", signal: life.signal });
+    expect(rightClick(word)).toBe(true);
+    expect(open(panel)).toBe(false);
+  });
+
   for (const touch of ["hold", "release"] as const) {
     it(`leaves a press on a link or an editable field to the platform under "${touch}"`, () => {
       const { panel } = menu(["Pin"], "manual");

@@ -558,8 +558,10 @@ const PLATFORM = ":any-link, :read-write";
 
 /** The element `e` pressed; null for a press on or in a `PLATFORM` element. */
 function pressedBy(e: Event): Element | null {
-  const t = e.target;
-  return isElement(t) && t.closest(PLATFORM) === null ? t : null;
+  // The path as the press began it: a listener may have taken the element out
+  // of its link since.
+  const held = e.composedPath().some((n) => isElement(n) && n.matches(PLATFORM));
+  return isElement(e.target) && !held ? e.target : null;
 }
 
 /** The press `e` makes on `target`, at the point `menu` would open, while the
@@ -672,10 +674,11 @@ export function enhanceContextMenu(
     held = null;
   };
   const doc = zone.ownerDocument;
-  /** The selection's ends. */
+  /** The selection's ends, in the document's order. */
   const selection = (): unknown[] => {
     const s = doc.getSelection();
-    return [s?.anchorNode, s?.anchorOffset, s?.focusNode, s?.focusOffset];
+    const r = s === null || s.rangeCount === 0 ? undefined : s.getRangeAt(0);
+    return [r?.startContainer, r?.startOffset, r?.endContainer, r?.endOffset];
   };
   /** Whether the menu opens for `p`, settling `mine`, the press it ends. */
   const decide = (p: ContextPress, mine: Press | null): boolean => {
