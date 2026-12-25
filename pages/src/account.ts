@@ -9,7 +9,7 @@ import { announce } from "../../src/feedback/announce/announce.js";
 import { loginService, place } from "./address.js";
 import { h, link, mark, select, uid } from "./draw.js";
 import { at, foreign } from "./entry.js";
-import { end } from "./device.js";
+import { browserOf, end } from "./device.js";
 import { DAYS, keyFacts, keyState, type Key } from "./keys.js";
 import { hasMessages } from "./messages.js";
 import type { Page, View } from "./run.js";
@@ -54,34 +54,6 @@ interface Session {
   readonly seen: string;
   readonly from?: string;
   readonly browser: string;
-}
-
-/** The browser and the system out of what a browser calls itself, or that
- *  text itself when it is an unknown one. */
-export function browserOf(agent: string): { browser: string; system: string } | undefined {
-  const browser = /\bEdg/.test(agent)
-    ? "Edge"
-    : /\bFirefox\/|\bFxiOS\//.test(agent)
-      ? "Firefox"
-      : /Chrome\/|\bCriOS\//.test(agent)
-        ? "Chrome"
-        : /\bSafari\//.test(agent)
-          ? "Safari"
-          : undefined;
-  const system = /\biPhone\b/.test(agent)
-    ? "iPhone"
-    : /\biPad\b/.test(agent)
-      ? "iPad"
-      : /\bAndroid\b/.test(agent)
-        ? "Android"
-        : /\bWindows\b/.test(agent)
-          ? "Windows"
-          : /\bMac OS X\b/.test(agent)
-            ? "Mac"
-            : /\bLinux\b/.test(agent)
-              ? "Linux"
-              : undefined;
-  return browser === undefined || system === undefined ? undefined : { browser, system };
 }
 
 export function accountView(page: Page, signal: AbortSignal): View {

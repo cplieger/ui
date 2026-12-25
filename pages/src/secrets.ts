@@ -31,7 +31,7 @@ export interface Field {
   readonly input: HTMLInputElement;
 }
 /** Makes the parts of one form, for as long as it stands. */
-export interface Secrets {
+interface Secrets {
   readonly field: (
     name: string,
     words: string,

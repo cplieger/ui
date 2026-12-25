@@ -10,7 +10,7 @@ const MINUTE = 60_000;
 /** How long before the end the page says so. */
 const WARN = 2 * MINUTE;
 
-export interface Alive {
+interface Alive {
   /** Somebody opened the page, or signed in on it. */
   readonly begin: () => void;
   readonly stop: () => void;

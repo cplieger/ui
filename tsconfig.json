@@ -6,7 +6,7 @@
     "moduleResolution": "bundler",
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "noEmit": true,
-    "rootDir": "src",
+    "rootDir": ".",
     "allowJs": true,
     "checkJs": true,
     "esModuleInterop": true,

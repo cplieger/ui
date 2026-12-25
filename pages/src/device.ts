@@ -5,9 +5,36 @@
  * @module
  */
 
-import { browserOf } from "./account.js";
 import type { Page } from "./run.js";
 import type { Answer } from "./screens.js";
+
+/** The browser and the system out of what a browser calls itself, or that
+ *  text itself when it is an unknown one. */
+export function browserOf(agent: string): { browser: string; system: string } | undefined {
+  const browser = /\bEdg/.test(agent)
+    ? "Edge"
+    : /\bFirefox\/|\bFxiOS\//.test(agent)
+      ? "Firefox"
+      : /Chrome\/|\bCriOS\//.test(agent)
+        ? "Chrome"
+        : /\bSafari\//.test(agent)
+          ? "Safari"
+          : undefined;
+  const system = /\biPhone\b/.test(agent)
+    ? "iPhone"
+    : /\biPad\b/.test(agent)
+      ? "iPad"
+      : /\bAndroid\b/.test(agent)
+        ? "Android"
+        : /\bWindows\b/.test(agent)
+          ? "Windows"
+          : /\bMac OS X\b/.test(agent)
+            ? "Mac"
+            : /\bLinux\b/.test(agent)
+              ? "Linux"
+              : undefined;
+  return browser === undefined || system === undefined ? undefined : { browser, system };
+}
 
 /** The worker has a place of its own, so it never stands in for one of the
  *  app's. */
@@ -53,7 +80,7 @@ export interface Device {
   readonly same_sign_in: boolean;
 }
 /** What this browser can do, or what is missing. */
-export type Here = "none" | "home" | "secure" | "blocked" | "off" | "on";
+type Here = "none" | "home" | "secure" | "blocked" | "off" | "on";
 
 const worker = async (): Promise<ServiceWorkerRegistration | undefined> => {
   const all = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistrations() : [];

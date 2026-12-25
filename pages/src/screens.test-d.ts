@@ -3,22 +3,25 @@
 import { link } from "./draw.js";
 import { screensFor, type Needed } from "./screens.js";
 
-interface Title {
-  id: number;
-  name: string;
-  have: number;
-  state: "done" | "gaps";
-}
 interface Calls {
   "titles.list": {
     in: { limit?: number; next?: string; search?: string; state?: ("done" | "gaps")[] };
-    out: { items: Title[]; next: string | null };
+    out: { items: Calls["titles.get"]["out"][]; next: string | null };
   };
-  "titles.get": { in: { id: number }; out: Title };
-  "titles.save": { in: { id: number; body: { name: string } }; out: Title };
-  "titles.save_more": { in: { id: number; body: { name: string; have?: number } }; out: Title };
-  "titles.save_new": { in: { id: number; body: { name: string; colour: string } }; out: Title };
-  "titles.search": { in: { id: number }; out: Title };
+  "titles.get": {
+    in: { id: number };
+    out: { id: number; name: string; have: number; state: "done" | "gaps" };
+  };
+  "titles.save": { in: { id: number; body: { name: string } }; out: Calls["titles.get"]["out"] };
+  "titles.save_more": {
+    in: { id: number; body: { name: string; have?: number } };
+    out: Calls["titles.get"]["out"];
+  };
+  "titles.save_new": {
+    in: { id: number; body: { name: string; colour: string } };
+    out: Calls["titles.get"]["out"];
+  };
+  "titles.search": { in: { id: number }; out: Calls["titles.get"]["out"] };
 }
 interface Words_ {
   State: readonly ["done", "gaps"];

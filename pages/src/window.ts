@@ -9,7 +9,7 @@ import { notice } from "../../src/feedback/notice/notice.js";
 import { button, h, iconButton, uid, type Child } from "./draw.js";
 import type { Speech } from "./speech.js";
 
-export interface Task {
+interface Task {
   readonly title: string;
   /** What the window holds, made for as long as it stands. */
   readonly body: (life: AbortSignal) => readonly Child[];

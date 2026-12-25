@@ -36,7 +36,7 @@ export interface Made {
   /** What stands under the form and is no part of it. */
   readonly after?: HTMLElement | false;
 }
-export interface Edited {
+interface Edited {
   readonly s: Sheet;
   readonly signal: AbortSignal;
   readonly save: string;
@@ -53,7 +53,7 @@ export interface Edited {
    *  is saved and nothing needs to be read here first. */
   readonly step?: { readonly save: string; readonly next: () => void };
 }
-export interface Editor {
+interface Editor {
   readonly draw: () => Promise<void>;
   /** Drops what is typed: the thing itself is gone. */
   readonly drop: () => void;

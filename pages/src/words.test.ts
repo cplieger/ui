@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { english } from "./words.en.js";
-import { artificial, fill, holes, parse, plainText, type Values } from "./words.js";
+import { artificial, fill, parse, plainText, type Values } from "./words.js";
 
 const say = (source: string, values: Values = {}, lang = "en"): string =>
   plainText(fill(source, values, lang));
@@ -62,6 +62,35 @@ describe("a sentence", () => {
     expect(() => parse(bad)).toThrow(SyntaxError);
   });
 });
+
+/** What a sentence needs and holds, for the check of a translation. */
+function holes(source: string): {
+  readonly values: Set<string>;
+  readonly places: Set<string>;
+} {
+  const values = new Set<string>();
+  const places = new Set<string>();
+  const walk = (nodes: ReturnType<typeof parse>): void => {
+    for (const n of nodes) {
+      if (typeof n === "string" || "count" in n) {
+        continue;
+      }
+      if ("value" in n) {
+        values.add(n.value);
+      } else if ("place" in n) {
+        places.add(n.place);
+        walk(n.nodes);
+      } else {
+        values.add(n.by);
+        for (const c of n.cases.values()) {
+          walk(c);
+        }
+      }
+    }
+  };
+  walk(parse(source));
+  return { values, places };
+}
 
 describe("the artificial languages", () => {
   const all = Object.entries(english);
