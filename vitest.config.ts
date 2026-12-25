@@ -351,6 +351,9 @@ export default defineConfig({
           include: ["pages/scenes/*.test.ts"],
           globalSetup: ["pages/scenes/setup.ts"],
           maxConcurrency: 4,
+          // After all others: they open browsers and servers of their own, and
+          // would take the time from tests that move a pointer for seconds.
+          sequence: { ...strict.sequence, groupOrder: 1 },
         },
       },
     ],
