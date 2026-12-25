@@ -14,10 +14,10 @@ export interface Saving {
   readonly summary: HTMLElement;
   readonly guard: ReturnType<typeof guardChanges>;
   /** Says for a while, where the button was, that all is saved. */
-  readonly done: () => void;
+  readonly done: (ms?: number) => void;
 }
 /** How long it says so. */
-const A_WHILE = 5000;
+export const A_WHILE = 5000;
 
 export function savingForm(
   said: Speech,
@@ -99,7 +99,7 @@ export function savingForm(
       go.removeAttribute("aria-disabled");
     });
   });
-  const done = (): void => {
+  const done = (ms = A_WHILE): void => {
     if (guard.count > 0 || step !== undefined) {
       return;
     }
@@ -114,7 +114,7 @@ export function savingForm(
       bar.hidden = true;
       go.hidden = false;
       count.textContent = "";
-    }, A_WHILE);
+    }, ms);
   };
   return { form, summary, guard, done };
 }

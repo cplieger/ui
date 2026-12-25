@@ -11,7 +11,7 @@ import { reportErrors, type ReportedError } from "../../src/forms/form/form.js";
 import { button, glyph, h, type Child } from "./draw.js";
 import { merge } from "./merge.js";
 import type { Page, View } from "./run.js";
-import { savingForm, type Saving } from "./saving.js";
+import { A_WHILE, savingForm, type Saving } from "./saving.js";
 import type { Answer, FieldFault } from "./screens.js";
 import type { Sheet } from "./sheet.js";
 import { faultWords } from "./speech.js";
@@ -86,9 +86,11 @@ export function editor(page: Page, spec: Edited): Editor {
   let life: AbortController | undefined;
   let turn = 0; // which reading counts: only the newest
   let sending = false;
+  /** Until then it says "Saved.", also when the form is drawn once more for
+   *  the change that the save itself was. */
+  let saidTill = 0;
   /** The save under way: whether it went well, once that is known. */
   let sent: Promise<boolean> = Promise.resolve(true);
-  const shown = (): Saving | undefined => saving;
   const typed = (): boolean => (saving?.guard.count ?? 0) > 0;
   /** What stands there is the person's: nothing may take its place. */
   const taken = (): boolean => typed() || sending;
@@ -172,15 +174,13 @@ export function editor(page: Page, spec: Edited): Editor {
       );
       const words = say(later ? "set.saved_restart" : "form.saved");
       saving = undefined;
+      saidTill = later || merged ? 0 : performance.now() + A_WHILE;
       if (spec.step !== undefined && !later && !merged) {
         announce(words);
         spec.step.next();
         return;
       }
       await draw();
-      if (!later && !merged) {
-        shown()?.done();
-      }
       s.heading.focus({ preventScroll: true });
       announce(words);
       s.trouble.replaceChildren(
@@ -280,6 +280,10 @@ export function editor(page: Page, spec: Edited): Editor {
       );
       const { form, summary } = saving;
       form.className = "cp-page-sections";
+      const rest = saidTill - performance.now();
+      if (rest > 0) {
+        saving.done(rest);
+      }
       const { test } = spec;
       if (test !== undefined && page.may(test.call)) {
         s.tools.replaceChildren(

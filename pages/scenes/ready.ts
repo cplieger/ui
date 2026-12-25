@@ -441,6 +441,8 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     await p.getByText(/^Last changed by ann/).waitFor();
     // the new entry stays unfolded
     await p.getByText("One is saved. Type a new one to replace it.").waitFor();
+    await p.waitForTimeout(1000); // the change that the save was has come by then
+    ok(await p.locator(".cp-savebar").getByText("Saved.").isVisible(), "it says that it is saved");
     await p.look("laptop-settings-saved");
     ok(
       (await p.locator("body").innerText()).includes("a-secret-key") === false &&
