@@ -272,6 +272,8 @@ export const settingsEnglish = {
   "copy.state.failed": "A copy could not be restored; the data is as it was,",
 
   "code.copy_damaged": "This copy is damaged. Take another one.",
+  "code.copy_waits":
+    "A copy is on its way back already. Wait until the app has started again, or press “Do not restore” first.",
   "code.copy_other_key":
     "This copy was sealed with another key file. Put that file in place first.",
   "code.copy_too_new": "A newer version of the app made this copy. Install that version first.",
