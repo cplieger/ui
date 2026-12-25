@@ -107,6 +107,13 @@ start({ name: "Library", letter: "L", api, words, screens, first: first("connect
 
 Whoever may save the first of them gets them one after another instead of the start page, then all of them once more to look over. That ends when the first one was saved once; each step can be left out, and everything stands in the settings as well. When there is a copy in which these settings were saved, the first step offers to begin with it.
 
+A setting that asks for something one gets elsewhere, such as a key made on a site's page, can lead there. The word is the field's with `.get`, and every such word needs its address:
+
+```ts
+// words: "set.sites.key.get": "Make a key at the site"
+start({ name: "Library", letter: "L", api, words, screens, links: links({ "set.sites.key.get": "https://example.org/account/keys" }) });
+```
+
 `start({ alive: () => player.playing })` says that somebody is there although they press nothing; what they press and type counts by itself, and so does a video that plays in a `captions` part.
 
 `index.html` in this folder is the one file an app keeps itself. Its words stay where a page cannot start, and say which browsers can.

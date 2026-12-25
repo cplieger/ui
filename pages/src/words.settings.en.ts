@@ -272,6 +272,8 @@ export const settingsEnglish = {
   "copy.state.failed": "A copy could not be restored; the data is as it was,",
 
   "code.copy_damaged": "This copy is damaged. Take another one.",
+  "code.copy_other_key":
+    "This copy was sealed with another key file. Put that file in place first.",
   "code.copy_too_new": "A newer version of the app made this copy. Install that version first.",
   "code.no_space": "There is not enough room on the disk.",
   "code.no_such_copy": "This copy is no longer there.",

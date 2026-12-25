@@ -8,6 +8,7 @@
 import { announce } from "../../src/feedback/announce/announce.js";
 import { registerPiece, touched } from "../../src/forms/form/pieces.js";
 import { enhanceReveal } from "../../src/forms/secret/secret.js";
+import { outside } from "./address.js";
 import {
   button,
   choiceField,
@@ -21,7 +22,7 @@ import {
   type Option,
 } from "./draw.js";
 import type { Fields } from "./editor.js";
-import { foreign } from "./entry.js";
+import { away, foreign } from "./entry.js";
 import type { Page } from "./run.js";
 import type { Shape } from "./screens.js";
 import { section } from "./sheet.js";
@@ -506,6 +507,12 @@ export function settingFields(page: Page, spec: Section): Fields {
       .filter((n) => n.name !== "id") // the app's own mark of an entry
       .map((n) => ({ n, slot: slot(n, below(s, n.name), v[n.name]) }));
     for (const x of all) {
+      // Where to get what belongs in here, such as a key made on a site's page.
+      const get = `set.${set}.${x.n.path}.get`;
+      const to = outside(page.app.links?.[get] ?? "");
+      if (to !== undefined) {
+        x.slot.root.querySelector(":scope > div")?.append(away(page, to, say(get)));
+      }
       if (isFixed(x.n.path)) {
         for (const c of x.slot.root.querySelectorAll<HTMLInputElement>(
           "input, select, textarea, details button",
