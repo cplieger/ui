@@ -36,6 +36,7 @@ export const settingsEnglish = {
   "set.secret_saved": "One is saved. Type a new one to replace it.",
   "set.secret_moves": "The saved one will go to the new address.",
   "set.secret_none": "None is saved.",
+  "set.secret_there": "Saved; a secret is never shown",
   "set.secret_forget": "Forget the saved one",
   "set.secret_changed": "Changed; a secret is never shown",
   "set.history": "Changes to settings",
@@ -43,6 +44,22 @@ export const settingsEnglish = {
   "set.from_to": "{old} → {now}",
   "set.yes": "yes",
   "set.no": "no",
+
+  "first.steps": "First settings",
+  "first.at": "Step {at, number} of {of, number}",
+  "first.done": ", done", // after the name of a step, for a screen reader
+  "first.current": ", current step",
+  "first.todo": ", to come",
+  "first.over": "Look it over",
+  "first.over_lead": "This is how {name} starts. All of it can be changed later, in the settings.",
+  "first.save": "Save and go on",
+  "first.go": "Go on",
+  "first.back": "Back",
+  "first.open": "Open {name}",
+  "first.change": "Change",
+  "first.kept": "As the app came. Nobody has set this yet.",
+  "first.copy": "There is a copy of this app's data, of {time}. You can begin with it instead.",
+  "first.copy_open": "To the copies",
 
   "set.sign_in": "How people sign in",
   "set.sign_in_lead":

@@ -49,6 +49,9 @@ export interface Edited {
   readonly read: () => Promise<Made | Answer>;
   /** Told what the save answered, before anything else is read. */
   readonly saved?: (value: unknown) => Promise<void>;
+  /** One step of several: what its button says, and where it leads once all
+   *  is saved and nothing needs to be read here first. */
+  readonly step?: { readonly save: string; readonly next: () => void };
 }
 export interface Editor {
   readonly draw: () => Promise<void>;
@@ -131,6 +134,11 @@ export function editor(page: Page, spec: Edited): Editor {
       const later = restarts.some((p) => JSON.stringify(body[p]) !== JSON.stringify(made.value[p]));
       const words = say(later ? "set.saved_restart" : "form.saved");
       saving = undefined;
+      if (spec.step !== undefined && !later && !merged) {
+        announce(words);
+        spec.step.next();
+        return;
+      }
       await draw();
       s.heading.focus({ preventScroll: true });
       announce(words);
@@ -211,6 +219,7 @@ export function editor(page: Page, spec: Edited): Editor {
         [...made.fields.roots, ...(made.more ?? [])],
         (form, summary) => send(made, form, summary, made.fields.read(), made.tag),
         page.may(spec.save),
+        spec.step?.save,
       );
       const { form, summary } = saving;
       form.className = "cp-page-sections";

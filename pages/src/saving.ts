@@ -21,6 +21,7 @@ export function savingForm(
   kids: readonly Child[],
   save: (form: HTMLFormElement, summary: HTMLElement) => Promise<void>,
   mayPress: boolean,
+  words = said.say("form.save"),
 ): Saving {
   const { say } = said;
   const summary = h(
@@ -30,7 +31,7 @@ export function savingForm(
     h("div", { "data-part": "body" }),
   );
   const count = h("span", { "data-part": "count" });
-  const go = button(say("form.save"), { primary: true, type: "submit" });
+  const go = button(words, { primary: true, type: "submit" });
   const bar = h(
     "div",
     { class: "cp-savebar", role: "group", "aria-label": say("form.unsaved_label"), hidden: "" },

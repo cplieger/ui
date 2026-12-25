@@ -29,11 +29,19 @@ export const sectionsOf = (page: Page): readonly string[] =>
     .filter((c) => c.startsWith("settings.get_") && page.may(c))
     .map((c) => c.slice("settings.get_".length));
 
+/** What is other where a section is one step of several. */
+export interface Step {
+  readonly title: string;
+  /** On the button that saves. */
+  readonly save: string;
+  /** Goes on, once it is saved. */
+  readonly next: () => void;
+}
 /** One section of the app's settings. */
-export function sectionView(page: Page, name: string, signal: AbortSignal): View {
+export function sectionView(page: Page, name: string, signal: AbortSignal, step?: Step): View {
   const { said } = page;
   const { say } = said;
-  const title = titleOf(page, name);
+  const title = step?.title ?? titleOf(page, name);
   const get = `settings.get_${name}`;
   const s = sheet(page, title, () => form.draw());
   const { SHAPES, CALLS } = page.app.api;
@@ -80,6 +88,7 @@ export function sectionView(page: Page, name: string, signal: AbortSignal): View
     test: { call: `settings.try_${name}`, good: "set.test_good" },
     restarts,
     read,
+    ...(step === undefined ? {} : { step }),
   });
   page.hear(
     get,
