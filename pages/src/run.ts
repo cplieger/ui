@@ -26,6 +26,7 @@ import { markProblems } from "./problems.js";
 import { letGo } from "./secrets.js";
 import { fromService, gate, signIn, troubleOf } from "./sign-in.js";
 import { partsOf, settingsView } from "./settings.js";
+import { checkWays } from "./ways.js";
 import { langOf, speech, type Speech } from "./speech.js";
 import { english, type LibraryWords } from "./words.en.js";
 import type { Values } from "./words.js";
@@ -140,6 +141,7 @@ export function start(app: App): void {
   if (!works()) {
     return; // the words in the html file stay, and say what is needed
   }
+  checkWays(app.screens);
   const { api, beside } = app;
   /** The addresses of the ready pages, the same in every app. */
   const mineAt = beside ?? "/account";

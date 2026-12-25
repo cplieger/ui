@@ -26,6 +26,7 @@ import { away, foreign } from "./entry.js";
 import type { Page } from "./run.js";
 import type { Shape } from "./screens.js";
 import { section } from "./sheet.js";
+import { written } from "./speech.js";
 
 /** What a section says about one of its fields. */
 export interface Told {
@@ -205,7 +206,10 @@ export function settingFields(page: Page, spec: Section): Fields {
     const { min, max } = n;
     const limits =
       numeric && min != null && max != null
-        ? say(SIGNS.has(n.kind) ? `set.${n.kind}` : "set.between", { min, max })
+        ? say(SIGNS.has(n.kind) ? `set.${n.kind}` : "set.between", {
+            min: written(min, page.lang),
+            max: written(max, page.lang),
+          })
         : SIGNS.has(n.kind)
           ? say(`set.${n.kind}_plain`)
           : undefined;

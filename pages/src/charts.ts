@@ -218,7 +218,7 @@ function byName(page: Page, part: NameChart, room: HTMLElement, signal: AbortSig
   room.replaceChildren(
     h(
       "div",
-      { class: "cp-stack" },
+      { class: part.kind === "bars" ? "cp-stack cp-page-bars" : "cp-stack" },
       h(
         "div",
         { class: "cp-heading-row" },

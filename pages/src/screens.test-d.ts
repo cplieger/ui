@@ -5,7 +5,13 @@ import { screensFor, type Needed } from "./screens.js";
 
 interface Calls {
   "titles.list": {
-    in: { limit?: number; next?: string; search?: string; state?: ("done" | "gaps")[] };
+    in: {
+      limit?: number;
+      next?: string;
+      search?: string;
+      state?: ("done" | "gaps")[];
+      only?: "done" | "gaps";
+    };
     out: { items: Calls["titles.get"]["out"][]; next: string | null };
   };
   "titles.get": {
@@ -77,6 +83,8 @@ list({ ...base, icon: "anchor" });
 list({ ...base, facts: ["a.year"] });
 // @ts-expect-error a filter the call does not take
 list({ ...base, filters: [{ by: "colour", values: "State", heading: "a.title" }] });
+// @ts-expect-error a filter whose input takes one value alone
+list({ ...base, filters: [{ by: "only", values: "State", heading: "a.title" }] });
 // @ts-expect-error a state without a look
 list({ ...base, state: { field: "state", looks: { done: "success" } } });
 // @ts-expect-error a press whose input comes from a field of another type
@@ -85,6 +93,8 @@ list({ ...base, press: { word: "a.press", call: "titles.search", with: { id: "na
 list({ ...base, press: { word: "a.press", call: "titles.search", with: {} } });
 // @ts-expect-error a field the save does not take
 form({ ...one, fields: [{ name: "have", word: "a.title" }] });
+// @ts-expect-error a field with an option there is not
+form({ ...one, fields: [{ name: "name", word: "a.title", lnog: true }] });
 // @ts-expect-error a form that hides that it does not show something the save takes
 form({ ...one, save: "titles.save_more", fields: [{ name: "name", word: "a.title" }] });
 form({

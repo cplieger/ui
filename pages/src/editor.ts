@@ -88,6 +88,7 @@ export function editor(page: Page, spec: Edited): Editor {
   let sending = false;
   /** The save under way: whether it went well, once that is known. */
   let sent: Promise<boolean> = Promise.resolve(true);
+  const shown = (): Saving | undefined => saving;
   const typed = (): boolean => (saving?.guard.count ?? 0) > 0;
   /** What stands there is the person's: nothing may take its place. */
   const taken = (): boolean => typed() || sending;
@@ -177,6 +178,9 @@ export function editor(page: Page, spec: Edited): Editor {
         return;
       }
       await draw();
+      if (!later && !merged) {
+        shown()?.done();
+      }
       s.heading.focus({ preventScroll: true });
       announce(words);
       s.trouble.replaceChildren(
