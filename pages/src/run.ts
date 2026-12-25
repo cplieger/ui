@@ -177,12 +177,12 @@ export function start(app: App): void {
     const items = out?.f?.["items"];
     return items === undefined ? out : named(items.i);
   };
-  /** Goes to a step of the history; one that was called off is no fault. */
   /** A way that is not gone, for unsaved changes or a newer way, is no fault. */
   const under = ({ committed, finished }: NavigationResult): void => {
     committed?.catch(() => undefined);
     finished?.catch(() => undefined);
   };
+  /** Goes to a step of the history. */
   const travel = (key: string): void => {
     under(navigation.traverseTo(key));
   };
