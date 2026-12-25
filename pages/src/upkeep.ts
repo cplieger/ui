@@ -13,7 +13,7 @@ import { keyFacts, keyState, type Key } from "./keys.js";
 import type { Person } from "./people.js";
 import type { Page, View } from "./run.js";
 import type { Tone } from "./screens.js";
-import { copyHolds, sectionsOf, type Copy } from "./sections.js";
+import { copyHolds, mayAll, sectionsOf, type Copy } from "./sections.js";
 import { every, permissionWords, rows, section, sheet, small } from "./sheet.js";
 import { inWindow } from "./window.js";
 
@@ -282,7 +282,7 @@ export function copiesView(page: Page, signal: AbortSignal): View {
   const restore = async (c: Copy): Promise<void> => {
     const time = at(c.made, page.lang, true); // two may be of one minute
     const why = say("copy.restore_why", { time });
-    const some = page.may("settings.from_copy") && copyHolds(c, sectionsOf(page));
+    const some = page.may("settings.from_copy") && mayAll(page) && copyHolds(c, sectionsOf(page));
     const alone = h("input", { class: "cp-radio", type: "radio", name: "what" });
     alone.checked = some;
     const choice = (box: HTMLInputElement, words: string, more: string): HTMLElement =>
@@ -316,8 +316,11 @@ export function copiesView(page: Page, signal: AbortSignal): View {
       send: async () => {
         if (alone.checked) {
           const back = await s.send("settings.from_copy", { name: c.name });
-          changes = back.ok ? (back.value as { changes: readonly unknown[] }).changes.length : 0;
-          return back.ok ? undefined : page.why(back);
+          if (!back.ok) {
+            return page.why(back);
+          }
+          changes = (back.value as { changes: readonly unknown[] }).changes.length;
+          return undefined;
         }
         const a = await s.send("copies.restore", { name: c.name });
         if (!a.ok) {

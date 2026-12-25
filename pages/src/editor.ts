@@ -60,14 +60,22 @@ export interface Editor {
   readonly view: (title: string) => View;
 }
 
-/** What a value holds at a path such as `sites[].url`: of a list, of each entry. */
-function pick(value: unknown, path: string): unknown {
-  const [name, ...rest] = path.split(".");
-  if (Array.isArray(value)) {
-    return value.map((x) => pick(x, path));
+/** All that a value holds at a path such as `sites[].url`: of a list or a map,
+ *  what each of its entries holds. Nothing is nothing, however it is written. */
+export function heldAt(value: unknown, path: string): readonly unknown[] {
+  if (value === undefined || value === null || value === "") {
+    return [];
   }
-  const own = (value as Value | null | undefined)?.[(name ?? "").replace(/[[{].*$/, "")];
-  return rest.length === 0 || name?.includes("{") === true ? own : pick(own, rest.join("."));
+  if (Array.isArray(value)) {
+    return value.flatMap((x) => heldAt(x, path));
+  }
+  if (path === "") {
+    return [value];
+  }
+  const [step = "", ...rest] = path.split(".");
+  const own = (value as Value)[step.replace(/[[{].*$/, "")];
+  const below = step.includes("{") ? Object.values((own ?? {}) as Value) : own;
+  return heldAt(below, rest.join("."));
 }
 
 export function editor(page: Page, spec: Edited): Editor {
@@ -78,6 +86,8 @@ export function editor(page: Page, spec: Edited): Editor {
   let life: AbortController | undefined;
   let turn = 0; // which reading counts: only the newest
   let sending = false;
+  /** The save under way: whether it went well, once that is known. */
+  let sent: Promise<boolean> = Promise.resolve(true);
   const typed = (): boolean => (saving?.guard.count ?? 0) > 0;
   /** What stands there is the person's: nothing may take its place. */
   const taken = (): boolean => typed() || sending;
@@ -122,8 +132,14 @@ export function editor(page: Page, spec: Edited): Editor {
     summary: HTMLElement,
     body: Value,
     tag: string | undefined,
-    merged = false,
+    /** What the app held when these values were put together with it. */
+    against: Value = made.value,
   ): Promise<void> => {
+    const merged = against !== made.value;
+    let answered: (good: boolean) => void = () => undefined;
+    sent = new Promise((done) => {
+      answered = done;
+    });
     sending = true;
     const boxes = [...form.children].filter((x) => !x.classList.contains("cp-savebar"));
     for (const x of boxes) {
@@ -131,6 +147,7 @@ export function editor(page: Page, spec: Edited): Editor {
     }
     const a = await page.send(spec.save, { ...input, body }, tag === undefined ? {} : { tag });
     sending = false;
+    answered(a.ok);
     for (const x of boxes) {
       x.removeAttribute("inert");
     }
@@ -142,7 +159,7 @@ export function editor(page: Page, spec: Edited): Editor {
     }
     if (a.ok) {
       const later = restarts.some(
-        (p) => JSON.stringify(pick(body, p)) !== JSON.stringify(pick(made.value, p)),
+        (p) => JSON.stringify(heldAt(body, p)) !== JSON.stringify(heldAt(against, p)),
       );
       const words = say(later ? "set.saved_restart" : "form.saved");
       saving = undefined;
@@ -187,7 +204,7 @@ export function editor(page: Page, spec: Edited): Editor {
           summary,
           merge(made.value, made.fields.read(), now.value) as Value,
           now.tag,
-          true,
+          now.value,
         ),
       );
     });
@@ -261,8 +278,15 @@ export function editor(page: Page, spec: Edited): Editor {
     view: (title) => ({
       root: s.root,
       title,
-      unsaved: typed,
-      leave: () => saving?.guard.leave() ?? Promise.resolve(true),
+      unsaved: taken,
+      leave: async () => {
+        if (sending) {
+          // What became of it decides: a step that was saved goes on by itself,
+          // and what went wrong is said here.
+          return (await sent) && spec.step === undefined;
+        }
+        return saving?.guard.leave() ?? true;
+      },
     }),
   };
 }
