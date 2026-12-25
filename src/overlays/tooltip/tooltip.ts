@@ -290,7 +290,7 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
     unrest();
     close();
   };
-  const show = (el: HTMLElement, how: Opened): void => {
+  const show = (el: HTMLElement, how: Opened, again = true): void => {
     unrest();
     if (shownFor !== el) {
       close();
@@ -341,7 +341,21 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
     if (!tip.isConnected) {
       doc.body.append(tip);
     }
-    tip.showPopover({ source: el });
+    try {
+      tip.showPopover({ source: el });
+    } catch (e) {
+      // A menu that closes gives its opener the focus while the browser still
+      // closes it, and the browser opens no other popover in that moment.
+      if (!again || !(e instanceof DOMException) || e.name !== "InvalidStateError") {
+        throw e;
+      }
+      close();
+      setTimeout(() => {
+        if (how !== "keys" || el.matches(":focus-visible")) {
+          show(el, how, false);
+        }
+      });
+    }
   };
   // A rest of the pointer is a length of time, so a timer measures it. A
   // tip the keys or a press showed stays until blur, a press or Escape, so

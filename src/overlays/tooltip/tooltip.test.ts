@@ -3,6 +3,7 @@ import { cdp, page, server, userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { clearError, showError } from "../../forms/form/form.js";
+import { enhanceMenu } from "../menu/menu.js";
 import { enhancePanel } from "../panel/panel.js";
 import { installTooltips } from "./tooltip.js";
 
@@ -117,6 +118,39 @@ describe("installTooltips", () => {
     expect(showing()).toBe(true);
     b.blur();
     expect(showing()).toBe(false);
+  });
+
+  it("shows the tip of a menu's opener once the menu has closed and gave it the focus", async () => {
+    const faults: unknown[] = [];
+    const heard = (e: ErrorEvent) => {
+      faults.push(e.error);
+      e.preventDefault();
+    };
+    addEventListener("error", heard);
+    onTestFinished(() => {
+      removeEventListener("error", heard);
+    });
+    installTooltips({ signal: life.signal });
+    const b = control("More for this file", "More");
+    b.setAttribute("popovertarget", "more");
+    const menu = document.createElement("div");
+    menu.id = "more";
+    menu.setAttribute("popover", "");
+    menu.setAttribute("role", "menu");
+    const item = document.createElement("button");
+    item.type = "button";
+    item.setAttribute("role", "menuitem");
+    item.textContent = "Remove";
+    menu.append(item);
+    document.body.append(menu);
+    enhanceMenu(menu, { signal: life.signal });
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => document.activeElement).toBe(item);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.activeElement).toBe(b);
+    await expect.poll(showing).toBe(true);
+    expect(faults).toEqual([]);
   });
 
   it("describes a control by a tip that says more than its name, and not by one that repeats it", async () => {
