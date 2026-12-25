@@ -2,7 +2,7 @@
  * newest at the foot, each springing up into place. A passing toast keeps a
  * thin line that drains as its time runs out and stops while a pointer or
  * focus is on the stack. Each toast's glyph says its kind, and the whole
- * toast is its dismiss under a pointer, or its click target when it has one. */
+ * toast is its dismiss under a pointer. */
 .cp-toaster {
   position: fixed;
   inset: auto calc(var(--cp-space-4) + var(--cp-safe-right))
@@ -99,36 +99,6 @@
 .cp-toast-text strong {
   display: block;
   font-weight: var(--cp-weight-medium);
-}
-
-/* A toast with a click target names it in its title: ink like any title,
- * taking the accent and its underline under a mouse or the keyboard. */
-.cp-toast-open {
-  display: block;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  text-decoration: underline;
-  text-decoration-color: transparent;
-  cursor: pointer;
-}
-
-.cp-toast-open:focus-visible {
-  color: var(--cp-accent-ink);
-  text-decoration-color: currentcolor;
-}
-
-@media (any-hover: hover) {
-  @container style(--cp-pointer: fine) {
-    .cp-toast-open:hover {
-      color: var(--cp-accent-ink);
-      text-decoration-color: currentcolor;
-    }
-  }
 }
 
 .cp-toast-text p {

@@ -46,8 +46,6 @@ const PURE = [
   "/markdown",
   "/menu",
   "/meter",
-  "/notifications",
-  "/notifications-next-click",
   "/outcome",
   "/overflow",
   "/pairs",
@@ -92,7 +90,6 @@ const PURE = [
   "/video",
   "/view-transition",
   "/wordmark",
-  "/worker",
 ];
 
 type Bundle = (entry: string) => Promise<string>;

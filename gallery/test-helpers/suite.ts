@@ -187,31 +187,6 @@ async function heardIn(tab: Page, region: string, want: string): Promise<string 
   return tab.evaluate((sel) => document.querySelector(sel)?.textContent.trim(), region);
 }
 
-/** Records every nonempty write to an announcer region from the page's start,
- *  which `heardSoFar` reads. */
-async function recordHeard(tab: Page): Promise<void> {
-  await tab.addInitScript(() => {
-    const heard: string[] = [];
-    Object.assign(globalThis, { cpHeard: heard });
-    new MutationObserver((records) => {
-      for (const record of records) {
-        const node = record.target;
-        const region = (node instanceof Element ? node : node.parentElement)?.closest(
-          "[data-cp-live-regions] > [aria-live]",
-        );
-        const words = region?.textContent.trim() ?? "";
-        if (words !== "") {
-          heard.push(words);
-        }
-      }
-    }).observe(document, { subtree: true, childList: true, characterData: true });
-  });
-}
-
-function heardSoFar(tab: Page): Promise<string[] | undefined> {
-  return tab.evaluate(() => (globalThis as { cpHeard?: string[] }).cpHeard);
-}
-
 // WCAG 2.5.3 Label in Name: an account button is named by the initials it
 // shows then ", account", or "Account" alone over an avatar with no text.
 // Runs in the page, so it closes over nothing.
@@ -1238,7 +1213,23 @@ export function galleryTests(name: string): void {
     // polite messages said over whatever the reader does on another card.
     it("keeps the data page's jobs still and silent until Run the jobs is pressed", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await recordHeard(tab);
+      // Every nonempty write to an announcer region from the page's start.
+      await tab.addInitScript(() => {
+        const heard: string[] = [];
+        Object.assign(globalThis, { cpHeard: heard });
+        new MutationObserver((records) => {
+          for (const record of records) {
+            const node = record.target;
+            const region = (node instanceof Element ? node : node.parentElement)?.closest(
+              "[data-cp-live-regions] > [aria-live]",
+            );
+            const words = region?.textContent.trim() ?? "";
+            if (words !== "") {
+              heard.push(words);
+            }
+          }
+        }).observe(document, { subtree: true, childList: true, characterData: true });
+      });
       await tab.clock.install();
       await tab.goto(`${origin}/data.html`);
       const jobs = tab.locator("#jobs");
@@ -1250,7 +1241,7 @@ export function galleryTests(name: string): void {
       // controlled time goes past both seeded endings.
       await tab.clock.runFor(30_000);
       expect(await bars()).toEqual(before);
-      expect(await heardSoFar(tab)).toEqual([]);
+      expect(await tab.evaluate(() => (globalThis as { cpHeard?: string[] }).cpHeard)).toEqual([]);
       await tab.getByRole("button", { name: "Run the jobs" }).click();
       await tab.clock.runFor(1_400);
       expect((await bars())[0] ?? 0).toBeGreaterThan(before[0] ?? 0);
@@ -1268,207 +1259,6 @@ export function galleryTests(name: string): void {
       const left = await raised.count();
       await tab.close();
       expect(left).toBe(1);
-    }, 60_000);
-
-    // The tab has no notification grant, so a browser-or-page toast shows in
-    // the page whether or not the engine reads it as looking.
-    it("raises, replaces, opens and closes the feedback page's Away from the page toast", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await recordHeard(tab);
-      await tab.goto(`${origin}/feedback.html`);
-      const raised = tab.locator(".cp-toast");
-      await tab.getByRole("button", { name: "Raise in 5 seconds" }).click();
-      const early = await raised.count();
-      await expect.poll(() => raised.count(), { timeout: 10_000 }).toBe(1);
-      const first = await raised.locator(".cp-toast-open").textContent();
-      await tab.getByRole("button", { name: "Raise again, same subject" }).click();
-      const again = {
-        count: await raised.count(),
-        title: await raised.locator(".cp-toast-open").textContent(),
-      };
-      await raised.locator(".cp-toast-open").click();
-      await expect.poll(() => raised.count(), { timeout: 5_000 }).toBe(0);
-      await expect
-        .poll(async () => (await heardSoFar(tab))?.includes("Opening the check"), {
-          timeout: 5_000,
-        })
-        .toBe(true);
-      await tab.getByRole("button", { name: "Raise again, same subject" }).click();
-      await expect.poll(() => raised.count(), { timeout: 5_000 }).toBe(1);
-      await tab.getByRole("button", { name: "Close the check's toasts" }).click();
-      await expect.poll(() => raised.count(), { timeout: 5_000 }).toBe(0);
-      await tab.close();
-      expect({ early, first, again }).toEqual({
-        early: 0,
-        first: "Check finished",
-        again: { count: 1, title: "Check finished again" },
-      });
-    }, 60_000);
-
-    it("asks from the feedback page's Allow notifications switch and says the answer", async () => {
-      // A stand-in Notification answers the prompt, since a headless engine
-      // never shows one, so every engine sees the switch's own ask.
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.addInitScript(() => {
-        class Asked {
-          static permission = "default";
-          static asks = 0;
-          static requestPermission(): Promise<string> {
-            Asked.asks += 1;
-            Asked.permission = "denied";
-            return Promise.resolve("denied");
-          }
-        }
-        Object.defineProperty(window, "Notification", { configurable: true, value: Asked });
-      });
-      await recordHeard(tab);
-      await tab.goto(`${origin}/feedback.html`);
-      const ask = tab.getByRole("switch", { name: "Browser notifications" });
-      const help = tab.locator(`#${(await ask.getAttribute("aria-describedby")) ?? ""}`);
-      const resting = await help.textContent();
-      const refusal =
-        "This browser blocks notifications from this page. Allow them in its site settings.";
-      await ask.click();
-      await expect.poll(() => help.textContent(), { timeout: 10_000 }).toBe(refusal);
-      await expect
-        .poll(async () => (await heardSoFar(tab))?.includes(refusal), { timeout: 5_000 })
-        .toBe(true);
-      const asks = await tab.evaluate(() => (Notification as unknown as { asks: number }).asks);
-      const checked = await ask.isChecked();
-      await tab.close();
-      expect({ resting, asks, checked }).toEqual({
-        resting: "Toasts reach this browser while you are away from the page.",
-        asks: 1,
-        checked: false,
-      });
-    }, 60_000);
-
-    it("keeps the feedback page's Allow notifications switch off when it was turned off while the prompt was open", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.addInitScript(() => {
-        class Asked {
-          static permission = "default";
-          static asks = 0;
-          static answer: (value: string) => void = () => undefined;
-          static requestPermission(): Promise<string> {
-            Asked.asks += 1;
-            return new Promise((resolve) => {
-              Asked.answer = (value) => {
-                Asked.permission = value;
-                resolve(value);
-              };
-            });
-          }
-        }
-        Object.defineProperty(window, "Notification", { configurable: true, value: Asked });
-      });
-      await tab.goto(`${origin}/feedback.html`);
-      const ask = tab.getByRole("switch", { name: "Browser notifications" });
-      await ask.click();
-      const on = {
-        asks: await tab.evaluate(() => (Notification as unknown as { asks: number }).asks),
-        checked: await ask.isChecked(),
-      };
-      await ask.click();
-      const off = await ask.isChecked();
-      // The answer's reaction runs before the timer task this waits for.
-      await tab.evaluate(
-        () =>
-          new Promise((resolve) => {
-            (Notification as unknown as { answer: (value: string) => void }).answer("granted");
-            setTimeout(resolve);
-          }),
-      );
-      const after = await ask.isChecked();
-      await tab.close();
-      expect({ on, off, after }).toEqual({
-        on: { asks: 1, checked: true },
-        off: false,
-        after: false,
-      });
-    }, 60_000);
-
-    it("takes back the feedback page's Away from the page notification when Browser notifications turns off", async () => {
-      // A stand-in Notification holds the grant and counts what it shows and
-      // closes, and the page reads as not looked at, so the raise goes there.
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.addInitScript(() => {
-        class Shown {
-          static permission = "granted";
-          static shown = 0;
-          static closed = 0;
-          static requestPermission(): Promise<string> {
-            return Promise.resolve("granted");
-          }
-          constructor() {
-            Shown.shown += 1;
-          }
-          addEventListener(): void {
-            // Neither a click nor a close comes from this stand-in.
-          }
-          close(): void {
-            Shown.closed += 1;
-          }
-        }
-        Object.defineProperty(window, "Notification", { configurable: true, value: Shown });
-        Object.defineProperty(document, "hasFocus", { configurable: true, value: () => false });
-      });
-      await tab.goto(`${origin}/feedback.html`);
-      const counts = () =>
-        tab.evaluate(() => {
-          const n = Notification as unknown as { shown: number; closed: number };
-          return { shown: n.shown, closed: n.closed };
-        });
-      const ask = tab.getByRole("switch", { name: "Browser notifications" });
-      await ask.click();
-      await expect.poll(() => ask.isChecked(), { timeout: 5_000 }).toBe(true);
-      await tab.getByRole("button", { name: "Raise again, same subject" }).click();
-      await expect.poll(counts, { timeout: 5_000 }).toEqual({ shown: 1, closed: 0 });
-      await ask.click();
-      await expect.poll(counts, { timeout: 5_000 }).toEqual({ shown: 1, closed: 1 });
-      const inPage = await tab.locator(".cp-toast").count();
-      await tab.close();
-      expect(inPage).toBe(0);
-    }, 60_000);
-
-    it("keeps the feedback page's Away from the page toast that fell back to the page when Browser notifications turns off", async () => {
-      // A stand-in Notification holds the grant but, as on Android, shows
-      // only from a worker registration, and the page has none, so the raise
-      // starts as the browser's and falls back to the page.
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.addInitScript(() => {
-        class WorkerOnly {
-          static permission = "granted";
-          static requestPermission(): Promise<string> {
-            return Promise.resolve("granted");
-          }
-          constructor() {
-            throw new TypeError("Illegal constructor");
-          }
-        }
-        Object.defineProperty(window, "Notification", { configurable: true, value: WorkerOnly });
-        Object.defineProperty(navigator, "serviceWorker", {
-          configurable: true,
-          value: {
-            controller: null,
-            getRegistration: () => Promise.resolve(undefined),
-            addEventListener: () => undefined,
-          },
-        });
-        Object.defineProperty(document, "hasFocus", { configurable: true, value: () => false });
-      });
-      await tab.goto(`${origin}/feedback.html`);
-      const showing = tab.locator(".cp-toast-slot:not([data-cp-leaving])");
-      const ask = tab.getByRole("switch", { name: "Browser notifications" });
-      await ask.click();
-      await expect.poll(() => ask.isChecked(), { timeout: 5_000 }).toBe(true);
-      await tab.getByRole("button", { name: "Raise again, same subject" }).click();
-      await expect.poll(() => showing.count(), { timeout: 5_000 }).toBe(1);
-      await ask.click();
-      const off = await ask.isChecked();
-      const kept = await showing.count();
-      await tab.close();
-      expect({ off, kept }).toEqual({ off: false, kept: 1 });
     }, 60_000);
 
     it("counts in the tab's title and swaps the tab icon from the navigation page's Outside the page", async () => {

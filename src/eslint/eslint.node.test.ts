@@ -38,10 +38,6 @@ const one = (messageId: string) => [{ messageId }];
 
 // The element factory an app imports.
 const EL = 'import { el } from "@cplieger/reactive/dom";\n';
-// The permission ask an app imports, and the deferred one only the exempt
-// apps may.
-const ASK = 'import { askNotifications } from "@cplieger/ui/notifications";\n';
-const NEXT = 'import { askOnNextClick } from "@cplieger/ui/notifications-next-click";\n';
 
 // Patterns, type members, comments and data, which a source holds without drawing.
 const SHAPES = [
@@ -398,74 +394,6 @@ tester.run("no-custom-element", rule("no-custom-element"), {
   ],
 });
 
-tester.run("ask-on-press", rule("ask-on-press"), {
-  valid: [
-    `${ASK}button.addEventListener("click", (event) => void askNotifications(event));`,
-    'import * as n from "@cplieger/ui/notifications";\nn.askNotifications(event);',
-    'import type { Answer } from "@cplieger/ui/notifications-next-click";',
-    'export type { Answer } from "@cplieger/ui/notifications-next-click";',
-    'import { askOnNextClick } from "./notifications-next-click";',
-    'const require = (m) => m;\nrequire("@cplieger/ui/notifications-next-click");',
-    "import(path);",
-    'const require = (m: string) => m;\n{\n  type require = string;\n  require("@cplieger/ui/notifications-next-click");\n}',
-    'import type next = require("@cplieger/ui/notifications-next-click");',
-  ],
-  invalid: [
-    { code: `${NEXT}askOnNextClick();`, errors: one("deferred") },
-    {
-      code: 'import * as next from "@cplieger/ui/notifications-next-click";',
-      errors: one("deferred"),
-    },
-    { code: 'import "@cplieger/ui/notifications-next-click";', errors: one("deferred") },
-    {
-      code: 'export { askOnNextClick } from "@cplieger/ui/notifications-next-click";',
-      errors: one("deferred"),
-    },
-    { code: 'export * from "@cplieger/ui/notifications-next-click";', errors: one("deferred") },
-    {
-      code: 'void import("@cplieger/ui/notifications-next-click");',
-      errors: one("deferred"),
-    },
-    {
-      code: "void import(`@cplieger/ui/notifications-next-click`);",
-      errors: one("deferred"),
-    },
-    {
-      code: 'const { askOnNextClick } = require("@cplieger/ui/notifications-next-click");',
-      errors: one("deferred"),
-    },
-    {
-      code: 'import next = require("@cplieger/ui/notifications-next-click");\nnext.askOnNextClick();',
-      errors: one("deferred"),
-    },
-    {
-      code: 'import { type Answer, askOnNextClick } from "@cplieger/ui/notifications-next-click";',
-      errors: one("deferred"),
-    },
-    {
-      code: 'void import("@cplieger/ui/notifications-next-click" as string);',
-      errors: one("deferred"),
-    },
-    {
-      code: 'void import("@cplieger/ui/notifications-next-click?v=1");',
-      errors: one("deferred"),
-    },
-    {
-      code: 'type require = string;\nrequire("@cplieger/ui/notifications-next-click");',
-      errors: one("deferred"),
-    },
-    // Kept as `import {} from` under verbatimModuleSyntax, so the module still loads.
-    {
-      code: 'import { type askOnNextClick } from "@cplieger/ui/notifications-next-click";',
-      errors: one("deferred"),
-    },
-    {
-      code: 'export { type askOnNextClick } from "@cplieger/ui/notifications-next-click";',
-      errors: one("deferred"),
-    },
-  ],
-});
-
 describe("configs.recommended", () => {
   it("turns every rule on as an error, under the plugin's name", () => {
     const rules = ui.configs.recommended.rules ?? {};
@@ -504,7 +432,6 @@ describe("configs.recommended", () => {
         'node.style.color = "red";',
         "new CSSStyleSheet();",
         'customElements.define("app-card", Card);',
-        'import { askOnNextClick } from "@cplieger/ui/notifications-next-click";',
       ].join("\n");
       expect(lint(src, file)).toEqual([
         ...(jsx === "" ? [] : ["@cplieger/ui/known-class"]),
@@ -513,16 +440,7 @@ describe("configs.recommended", () => {
         "@cplieger/ui/no-inline-style",
         "@cplieger/ui/no-own-sheet",
         "@cplieger/ui/no-custom-element",
-        "@cplieger/ui/ask-on-press",
       ]);
     },
   );
-
-  it("reads a used TypeScript import-equals binding without failing any rule", () => {
-    const src = [
-      'import next = require("@cplieger/ui/notifications-next-click");',
-      "next.askOnNextClick();",
-    ].join("\n");
-    expect(lint(src, "src/screen.ts")).toEqual(["@cplieger/ui/ask-on-press"]);
-  });
 });

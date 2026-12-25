@@ -148,7 +148,6 @@ export const SYSTEM_CLASSES = new Set([
   "cp-toast-actions",
   "cp-toast-close",
   "cp-toast-lead",
-  "cp-toast-open",
   "cp-toast-slot",
   "cp-toast-text",
   "cp-toast-time",
