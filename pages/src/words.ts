@@ -38,7 +38,15 @@ export function parse(source: string): readonly Node[] {
       return fail(`${what} expected`);
     }
     i = re.lastIndex;
-    return m[1] ?? m[0];
+    return m[0];
+  };
+  // Each step ends at the thing it takes, so a long run is read once.
+  const space = (): string => take(/\s*/y, "");
+  const word = (re: RegExp, what: string): string => {
+    space();
+    const w = take(re, what);
+    space();
+    return w;
   };
   const body = (end: string, counted: boolean): readonly Node[] => {
     const out: Node[] = [];
@@ -86,21 +94,24 @@ export function parse(source: string): readonly Node[] {
     return out;
   };
   const argument = (): Node => {
-    const name = take(/\{\s*([a-z][a-z0-9_]*)\s*/y, "a name");
+    i += 1;
+    const name = word(/[a-z][a-z0-9_]*/y, "a name");
     if (take(/[,}]/y, ", or }") === "}") {
       return { value: name, grouped: false };
     }
-    const kind = take(/\s*(number|plural|select)\s*/y, "number, plural or select");
+    const kind = word(/number|plural|select/y, "number, plural or select");
     if (kind === "number") {
       take(/\}/y, "}");
       return { value: name, grouped: true };
     }
-    take(/,\s*/y, ",");
+    take(/,/y, ",");
+    space();
     const cases = new Map<string, readonly Node[]>();
     while (source[i] !== "}") {
-      const key = take(/\s*(=\d+|[A-Za-z0-9_.-]+)\s*\{/y, "a case");
+      const key = word(/=\d+|[A-Za-z0-9_.-]+/y, "a case");
+      take(/\{/y, "{");
       cases.set(key, body("}", kind === "plural"));
-      take(/\s*/y, "");
+      space();
     }
     i += 1;
     if (!cases.has("other")) {

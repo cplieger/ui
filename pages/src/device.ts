@@ -239,6 +239,15 @@ export async function keep(page: Page): Promise<void> {
   note.write(undefined);
 }
 
+/** Where an address leads within the app; `undefined` for any other place. */
+function within(to: unknown): string | undefined {
+  if (typeof to !== "string" || !URL.canParse(to) || new URL(to).origin !== location.origin) {
+    return undefined;
+  }
+  const { pathname, search } = new URL(to);
+  return pathname + search;
+}
+
 /** Leads to what a message is about, when it was pressed while a page of the
  *  app is open. */
 export function followPresses(go: (to: string) => void): void {
@@ -246,13 +255,34 @@ export function followPresses(go: (to: string) => void): void {
     return;
   }
   navigator.serviceWorker.addEventListener("message", (e: MessageEvent<unknown>) => {
-    const to = (e.data as { readonly [PRESSED]?: unknown } | null)?.[PRESSED];
-    if (typeof to !== "string" || !URL.canParse(to) || new URL(to).origin !== location.origin) {
+    const to = within((e.data as { readonly [PRESSED]?: unknown } | null)?.[PRESSED]);
+    if (to === undefined) {
       return;
     }
     e.ports[0]?.postMessage(true); // the page is there and takes it
-    const { pathname, search } = new URL(to);
-    go(pathname + search);
+    go(to);
   });
   navigator.serviceWorker.startMessages();
+}
+
+/** Not in TypeScript's own list of the browser yet. */
+interface LaunchQueue {
+  setConsumer(then: (launch: { readonly targetURL?: string | null }) => void): void;
+}
+/** Leads to a shortcut of the installed app that was pressed while it is open.
+ *  The browser then only brings its window to the front (`launch_handler` in
+ *  the manifest) and tells the page where the person wanted to go. */
+export function followShortcuts(go: (to: string) => void): void {
+  const { launchQueue } = globalThis as { readonly launchQueue?: LaunchQueue };
+  launchQueue?.setConsumer(({ targetURL }) => {
+    // While the page loads it hears of the start that opened it, and after a
+    // reload once more of the last shortcut: it is where it should be.
+    if (document.readyState !== "complete") {
+      return;
+    }
+    const to = within(targetURL);
+    if (to !== undefined && to !== location.pathname + location.search) {
+      go(to);
+    }
+  });
 }

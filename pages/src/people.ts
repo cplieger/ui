@@ -171,7 +171,7 @@ export function peopleView(page: Page, signal: AbortSignal): View {
           return undefined;
         }
         const here = fault(said, a, "name") ?? (a.code === "name_taken" ? page.why(a) : undefined);
-        return atField(name, here) ?? page.why(a);
+        return atField(name, here, page.why(a));
       },
     });
     if (did && made !== undefined) {
