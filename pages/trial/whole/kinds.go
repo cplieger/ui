@@ -55,6 +55,7 @@ type (
 		Body SecretEdit
 	}
 	orderOf struct {
+		//deadset:ignore DS1003 -- Its type says how the call may be sent twice; the api library reads it.
 		Repeat api.Once
 		Body   Order
 	}

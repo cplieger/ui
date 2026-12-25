@@ -7,7 +7,7 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHmac, randomInt } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { get } from "node:https";
 import { tmpdir } from "node:os";
 import { join as path } from "node:path";
@@ -143,8 +143,12 @@ export async function app(
       ).code;
   const ask: App["ask"] = (secret) =>
     new Promise((done, fail) => {
-      // The certificate is the trial's own, on this machine.
-      const how = { headers: { Authorization: `Bearer ${secret}` }, rejectUnauthorized: false };
+      const how = {
+        headers: { Authorization: `Bearer ${secret}` },
+        // The certificate is the app's own, and names it so.
+        ca: readFileSync(path(dir, "tls-public/bundle.pem")),
+        servername: "trial.internal",
+      };
       get(`${url}/api/titles?limit=1`, how, (r) => {
         r.resume();
         done(r.statusCode ?? 0);

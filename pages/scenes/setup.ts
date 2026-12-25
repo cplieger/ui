@@ -78,7 +78,9 @@ async function page(name: string, entry: string): Promise<void> {
  *  itself. Its examples are those of the access module the trial app uses. */
 async function sameExamples(): Promise<void> {
   const access = "github.com/cplieger/access";
-  const { stdout } = await run("go", ["list", "-m", "-f", "{{.Dir}}", access], { cwd: TRIAL });
+  // It downloads the module when only the built program is there.
+  const { stdout } = await run("go", ["mod", "download", "-json", access], { cwd: TRIAL });
+  const { Dir: dir } = JSON.parse(stdout) as { readonly Dir: string };
   for (const [ours, theirs] of [
     ["one-time", "onetime"],
     ["puzzle", "puzzle"],
@@ -86,7 +88,7 @@ async function sameExamples(): Promise<void> {
     const [mine, now] = await Promise.all(
       [
         join(ROOT, `pages/src/testdata/${ours}.json`),
-        join(stdout.trim(), theirs, "testdata/examples.json"),
+        join(dir, theirs, "testdata/examples.json"),
       ].map(async (file) => JSON.stringify(JSON.parse(await readFile(file, "utf8")))),
     );
     if (mine !== now) {
