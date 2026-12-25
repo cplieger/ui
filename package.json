@@ -102,7 +102,7 @@
     "./fonts/*": "./fonts/*"
   },
   "bin": {
-    "cp-shell-colours": "./bin/cp-shell-colours.js"
+    "cp-shell-colours": "bin/cp-shell-colours.js"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p gallery/tsconfig.json && tsc -p scripts/tsconfig.json && tsc -p pages/tsconfig.json",
