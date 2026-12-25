@@ -435,6 +435,15 @@ export function start(app: App): void {
   const tellTabs = (): void => {
     tabs.postMessage("");
   };
+  // A tab that slept may have missed the word: whoever comes back to one that
+  // waits for a sign-in finds it as the others are.
+  const lookAgain = (): void => {
+    if (document.visibilityState === "visible") {
+      look?.();
+    }
+  };
+  document.addEventListener("visibilitychange", lookAgain);
+  addEventListener("focus", lookAgain);
   /** Waits for `ask`, the sign-in on this page, or for one in another tab. */
   const orElsewhere = async (ask: Promise<boolean>, enough: () => boolean): Promise<boolean> => {
     const elsewhere = new Promise<boolean>((r) => {
@@ -536,6 +545,7 @@ export function start(app: App): void {
     asking ??= (async () => {
       shutFresh?.();
       stop();
+      reached(); // the line ended because of the sign-in, not for want of the app
       alive.stop();
       kept.clear();
       const draft = view?.unsaved?.() === true;
@@ -612,6 +622,12 @@ export function start(app: App): void {
   let late: ReturnType<typeof setTimeout> | undefined;
   let readBefore = false;
   let stop = (): void => undefined;
+  /** The app is there: nothing is said of a lost connection, now or later. */
+  const reached = (): void => {
+    clearTimeout(late);
+    late = undefined;
+    urge("lost", undefined);
+  };
   /** Follows what changes. The page code comes back by itself after a break,
    *  and closes the line while nobody looks at the page. */
   const listen = (): void => {
@@ -621,9 +637,7 @@ export function start(app: App): void {
       {} as never,
       (m: Change) => {
         if (m.what === "ready") {
-          clearTimeout(late);
-          late = undefined;
-          urge("lost", undefined);
+          reached();
           const v = m.app ?? "";
           version.textContent = words("page.version", { version: v });
           if (known !== undefined && known !== v) {
