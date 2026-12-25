@@ -2,11 +2,11 @@
 
 [![npm](https://img.shields.io/npm/v/@cplieger/ui)](https://www.npmjs.com/package/@cplieger/ui) [![JSR](https://jsr.io/badges/@cplieger/ui)](https://jsr.io/@cplieger/ui) [![Mutation (TS)](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/ui/badges/mutation-ts.json)](https://github.com/cplieger/ui/issues?q=label%3Astryker-tracker)
 
-The pages of small self-hosted apps, and the design language and parts they are drawn with. An app says in a typed file which call a page shows and what its words are; it writes no page code. That is [`pages/`](pages/README.md), which is not published yet. This package holds the rest, and a few parts that an app with a look of its own takes one by one.
+The pages of small self-hosted apps, and the design language and parts they are drawn with. An app says in a typed file which call a page shows and what its words are; it writes no page code. Those are the [pages](pages/README.md), `@cplieger/ui/pages`. The package also holds a few parts that an app with a look of its own takes one by one.
 
 ![A library screen in the design language: a coloured header with destinations and a status saying a full check is working, a rail of filters with counts, a table of entries with posters, chips and row actions, and a status line](docs/images/system-library-dark.png)
 
-The stylesheet styles the browser's own elements and a set of `.cp-*` classes, in light and dark, from a few colour seeds each app sets. Each script adds only what the browser lacks, such as a menu's keys or a toast's queue. [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later is an optional peer that an app installs beside ui when it imports [markdown](docs/content/markdown.md), whose code blocks have a Copy button on its busy, done and rest cycle. It ships as ESM-only TypeScript source, so it needs a bundler that compiles TypeScript 6 or later. The browsers it needs are on [the browser floor](docs/design.md#browser-floor).
+The stylesheet styles the browser's own elements and a set of `.cp-*` classes, in light and dark, from a few colour seeds each app sets. Each script adds only what the browser lacks, such as a menu's keys or a toast's queue. npm installs two small packages with it: [`@cplieger/reactive`](https://github.com/cplieger/reactive) runs a button's busy, done and rest cycle, and `@cplieger/httpwire` reads a server's times.md), whose code blocks have a Copy button on its busy, done and rest cycle. It ships as ESM-only TypeScript source, so it needs a bundler that compiles TypeScript 6 or later. The browsers it needs are on [the browser floor](docs/design.md#browser-floor).
 
 ## Why use it
 
@@ -52,6 +52,7 @@ toast({ kind: "success", title: "Source added" });
 
 | Import from | What it holds |
 | --- | --- |
+| `@cplieger/ui/pages` | whole [pages](pages/README.md) from typed screen files, with the sign-in and every page that is the same in each app; `/pages/screens`, `/pages/overview`, `/pages/sign-in`, `/pages/account`, `/pages/worker` and `/pages/css` beside it |
 | `@cplieger/ui/css/system` | the design language's stylesheet, on npm only |
 | `@cplieger/ui/fonts/*` | its two fonts, on npm only |
 | `@cplieger/ui/icons` | Lucide's lines in the package's own stroke, a few drawings of its own, and the factory that paints them: see [icons](docs/foundations/icons.md) |

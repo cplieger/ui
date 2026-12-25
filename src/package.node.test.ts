@@ -19,9 +19,16 @@ const run = promisify(execFile);
 // Modules a /menu import must never pull in: each is a screen's worth of code.
 const HEAVY = ["@cplieger/ui/src/data/chart/"];
 
-// The entry points that reach @cplieger/reactive, an optional peer an app
-// installs only for these, as the README and each one's doc say.
-const REACTIVE_SUBPATHS = ["@cplieger/ui/markdown"];
+// The entry points that reach @cplieger/reactive: a part an app takes one by
+// one stays free of it, but for the Copy button of a code block.
+const REACTIVE_SUBPATHS = [
+  "@cplieger/ui/markdown",
+  "@cplieger/ui/pages",
+  "@cplieger/ui/pages/account",
+  "@cplieger/ui/pages/overview",
+  "@cplieger/ui/pages/screens",
+  "@cplieger/ui/pages/sign-in",
+];
 
 // An app's compiler options. ui ships TypeScript source, so an app's own tsc
 // checks every ui file it imports under these.
@@ -281,7 +288,7 @@ describe("the published package", () => {
       await writeFile(
         join(app, "all.ts"),
         modules
-          .map((m) => `export * as ${m.replaceAll("-", "_")} from "@cplieger/ui/${m}";\n`)
+          .map((m) => `export * as ${m.replaceAll(/[-/]/g, "_")} from "@cplieger/ui/${m}";\n`)
           .join(""),
       );
       await writeFile(join(app, "live.ts"), LIVE_MENU + LIVE_TOAST);

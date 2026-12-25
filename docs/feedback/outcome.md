@@ -4,7 +4,7 @@
 
 An action whose result is worth keeping in view, such as Download in a table of releases. The button turns busy while the action runs, then its cell holds the result in the success tone: its words, a link to what it made when there is one, and Undo when the app can take the action back. Or it holds the failure above Retry, or alone when it is final. When the app sent the act to another system and has not yet seen it land, the cell holds a waiting line instead until there is evidence, and never reads as unknown. Focus moves with it, so it never drops to the page. The cell keeps one width through every state, so no column beside it moves. The [status guide](../guide/status.md) says when to use it.
 
-The subpath imports `parseInstant` from `@cplieger/httpwire` and the button cycle from `@cplieger/reactive/dom`, both optional peers of ui, so install them beside ui: reactive at 3.0.0-dev.11 or later.
+The subpath imports `parseInstant` from `@cplieger/httpwire` and the button cycle from `@cplieger/reactive/dom`, which npm installs with ui.
 
 The button sits in a `.cp-outcome`, the cell's content in every state:
 

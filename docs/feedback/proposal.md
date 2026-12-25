@@ -4,7 +4,7 @@
 
 A change shown before it applies, such as tags the app worked out for a document: what would change and how sure the app is, with Apply and Discard. A proposal nobody could check is the unverified variant. Its Apply is the secondary button and asks before it runs. Once applied, the card says what applied, with Undo when the app can put it back. The [status guide](../guide/status.md) says when to use it.
 
-The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
+The subpath imports `@cplieger/reactive/dom`, which npm installs with ui.
 
 ```html
 <div class="cp-proposal">

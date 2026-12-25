@@ -8,13 +8,7 @@
     "gallery/main.ts",
     "gallery/frame.ts",
     "src/testing/test-helpers/fl6-page.ts",
-    // Entry points of pages/, a package of its own that no package.json here names yet.
-    "pages/src/run.ts",
-    "pages/src/worker.ts",
-    "pages/src/overview.ts",
-    "pages/src/beside.ts",
-    "pages/src/sign-in.ts",
-    "pages/src/screens.ts",
+    // Proves with the compiler what a screen file may say.
     "pages/src/screens.types.ts",
     // The pages of the trial app, built by pages/scenes/setup.ts.
     "pages/trial/web/own/main.ts",
@@ -22,6 +16,8 @@
     "pages/trial/web/whole/first.ts",
     "pages/trial/web/whole/beside.ts",
   ],
+  // pages/index.html names the script an app builds.
+  "ignoreUnresolved": ["/app.js"],
   // stryker.config.json names vitest.stryker.config.ts, which knip's Stryker plugin does not follow.
   "vitest": { "config": ["vitest.config.ts", "vitest.stryker.config.ts"] },
   // cycles is knip's one warn-level issue type: without this it prints and exits 0.

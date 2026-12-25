@@ -1,11 +1,11 @@
-# @cplieger/pages
+# The pages
 
 A whole page from a file that says what to show. The app writes which call, which fields and which words; it writes no page code.
 
 ```ts
 import * as api from "./api.gen.js"; // written by the api library
-import { screensFor } from "@cplieger/pages/screens";
-import { start } from "@cplieger/pages";
+import { screensFor } from "@cplieger/ui/pages/screens";
+import { start } from "@cplieger/ui/pages";
 import { words } from "./words.js";
 
 const { list, form } = screensFor<api.Calls, typeof api.WORDS, typeof words>();
@@ -21,6 +21,56 @@ start({
 ```
 
 A call, field, value or word that does not exist does not compile. So does a known word of a field, a refusal or a field fault without a sentence: `words satisfies Needed<typeof WORDS, typeof CODES, typeof FIELD_CODES>`.
+
+## Begin
+
+One package brings everything the page needs. In a folder of its own, `web/`:
+
+```sh
+npm init -y && npm install @cplieger/ui
+mkdir -p src brand && cp node_modules/@cplieger/ui/pages/index.html .
+```
+
+| File | Holds |
+| --- | --- |
+| `index.html` | the copied file; its title is the app's name |
+| `brand/mark.svg` | the app's mark, one shape in one colour, for every icon |
+| `src/api.gen.ts` | the app's calls, written by the app itself: `h.Generate()` of `github.com/cplieger/go/api` |
+| `src/words.ts`, `src/screens.ts` | what the app says and shows, as below |
+| `src/main.ts` | `start({ ... })`, as below |
+| `src/messages.ts` | one line, `import "@cplieger/ui/pages/worker";`, when the app sends messages |
+| `src/app.css` | the two stylesheets and the app's colour |
+
+```css
+@import "@cplieger/ui/css/system";
+@import "@cplieger/ui/pages/css";
+
+:root {
+  --cp-accent-h: 255;
+  --cp-accent-c: 0.137;
+}
+```
+
+The browser's own bars take the app's colour from a file made once, and again when the colour changes: `npx cp-shell-colours src/app.css theme-color.gen.json`.
+
+A small program of the app builds all of it, `go run ./cmd/bundle`, with [webbundle](https://github.com/cplieger/go/tree/main/webbundle):
+
+```go
+var theme webbundle.ThemeColor // read from web/theme-color.gen.json
+_, err := webbundle.Build(webbundle.Config{
+	Src: "web", Out: "dist", APIPrefix: "/api",
+	Entries: []webbundle.Entry{
+		{Name: "app", Path: "src/main.ts", Kind: webbundle.Module},
+		{Name: "app", Path: "src/app.css", Kind: webbundle.Style},
+		{Name: "messages", Path: "src/messages.ts", Kind: webbundle.Classic, URL: "/messages-worker.js"},
+	},
+	Brand:      webbundle.Brand{Mark: "brand/mark.svg", Fill: "#3372bf"},
+	ThemeColor: theme,
+	Manifest:   webbundle.Manifest{Name: "Library", ShortName: "Library", Description: "Browse the library."},
+})
+```
+
+The app hands `dist` to its server as `serve.Config.Files`, of `github.com/cplieger/go/api/serve`. It is read once, when the app starts.
 
 ## What can be done to an entry
 
@@ -46,10 +96,10 @@ Facts under a title are sentences filled by the entry's fields. Where the app sa
 
 ## One thing with its details, and an overview
 
-Both are pages of parts, from `@cplieger/pages/overview`. An item page stands on one call, an overview on several, and each call's parts are read again and fail by themselves.
+Both are pages of parts, from `@cplieger/ui/pages/overview`. An item page stands on one call, an overview on several, and each call's parts are read again and fail by themselves.
 
 ```ts
-import { pagesFor } from "@cplieger/pages/overview";
+import { pagesFor } from "@cplieger/ui/pages/overview";
 
 const { item, overview, from } = pagesFor<api.Calls, typeof words>();
 overview({
@@ -116,7 +166,7 @@ start({ name: "Library", letter: "L", api, words, screens, links: links({ "set.s
 
 `start({ alive: () => player.playing })` says that somebody is there although they press nothing; what they press and type counts by itself, and so does a video that plays in a `captions` part.
 
-`index.html` in this folder is the one file an app keeps itself. Its words stay where a page cannot start, and say which browsers can.
+The words in `index.html` stay where a page cannot start, and say which browsers can.
 
 ## Messages
 
@@ -131,7 +181,7 @@ The app writes two sentences for each kind of message, and nothing else:
 
 The first may hold plain `{places}` only, no plural: the server fills it by itself for a message of the browser, while no page is open.
 
-Such messages need one more file at the root of the app, `/messages-worker.js`. The build makes it of `@cplieger/pages/worker`. On an iPhone they work once the app is on the Home Screen, so the page needs a manifest with a name, a `start_url` and `"display": "standalone"`. They need https with a certificate the device trusts.
+Such messages need one more file at the root of the app, `/messages-worker.js`. The build makes it of `src/messages.ts`. On an iPhone they work once the app is on the Home Screen, so the page needs a manifest with a name, a `start_url` and `"display": "standalone"`. They need https with a certificate the device trusts.
 
 ## Signing in
 
@@ -140,7 +190,7 @@ The runner does it by itself, on the calls of [cplieger/access](https://github.c
 An app that draws its own pages takes only this part:
 
 ```ts
-import { signInPage } from "@cplieger/pages/sign-in";
+import { signInPage } from "@cplieger/ui/pages/sign-in";
 
 // when a call answers sign_in_needed or not_set_up
 await signInPage({ name: "Library", letter: "L", api });
@@ -151,7 +201,7 @@ The page is loaded anew once somebody is in. It needs `system.css` and `pages.cs
 What such an app must still let people do, it does not build either: one's own account, people, keys, and the settings of the sign-in stand under one address of it.
 
 ```ts
-import { accountPages } from "@cplieger/pages/account";
+import { accountPages } from "@cplieger/ui/pages/account";
 
 accountPages({ name: "Terminal", letter: "T", api, at: "/account" });
 ```

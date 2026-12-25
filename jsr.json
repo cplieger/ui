@@ -10,6 +10,12 @@
     "./icons": "./src/foundations/icons/icons.ts",
     "./link": "./src/content/link/link.ts",
     "./markdown": "./src/content/markdown/markdown.ts",
+    "./pages": "./pages/src/run.ts",
+    "./pages/account": "./pages/src/beside.ts",
+    "./pages/overview": "./pages/src/overview.ts",
+    "./pages/screens": "./pages/src/screens.ts",
+    "./pages/sign-in": "./pages/src/sign-in.ts",
+    "./pages/worker": "./pages/src/worker.ts",
     "./skeleton": "./src/feedback/skeleton/skeleton.ts",
     "./splitter": "./src/layout/splitter/splitter.ts",
     "./testing": "./src/testing/testing.ts",
@@ -28,6 +34,10 @@
       "docs/**/*.md",
       "src/**/*.ts",
       "src/**/*.js",
+      "pages/src/**/*.ts",
+      "pages/css/*.css",
+      "pages/index.html",
+      "pages/README.md",
       "css/**/*.css",
       "icons/svg/*.svg",
       "icons/marks/*.svg",
@@ -40,7 +50,9 @@
       "src/**/*.test.ts",
       "src/**/*-setup.ts",
       "src/**/test-helpers/**",
-      "src/foundations/colour/shell-colours*.ts"
+      "src/foundations/colour/shell-colours*.ts",
+      "pages/src/**/*.test.ts",
+      "pages/src/**/*.types.ts"
     ]
   }
 }

@@ -12,9 +12,10 @@ const pkg = JSON.parse(await readFile(join(PACKAGE_ROOT, "package.json"), "utf8"
   exports: Record<string, string>;
   imports: Record<string, string>;
 };
-// No module does anything as it loads: each starts its work from a call.
-const PURE = Object.entries({ ...pkg.exports, ...pkg.imports }).filter(([, file]) =>
-  /\.[jt]s$/.test(file),
+// No module does anything as it loads: each starts its work from a call. The
+// one that is a program of its own, the messages' service worker, is all effect.
+const PURE = Object.entries({ ...pkg.exports, ...pkg.imports }).filter(
+  ([name, file]) => /\.[jt]s$/.test(file) && name !== "./pages/worker",
 );
 
 type Bundle = (entry: string) => Promise<string>;
