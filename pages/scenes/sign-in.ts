@@ -660,6 +660,9 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     await sure(p, p);
     await d.locator("[aria-invalid=true]").first().waitFor();
     await d.getByLabel("Name").fill("backup script");
+    await d.getByRole("button", { name: "Make a key" }).click();
+    await d.getByText("Such a key could do nothing.").waitFor();
+    await p.look("laptop-account-key-nothing");
     await d.getByRole("checkbox", { name: "See titles" }).check();
     await d.getByLabel("Ends").selectOption("30");
     await d.getByRole("button", { name: "Make a key" }).click();
