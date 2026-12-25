@@ -367,6 +367,8 @@ export type Needed<K, Codes, Faults = object, C = object> = Readonly<
   Record<ValueWords<K> | OwnCodes<Codes> | OwnFaults<Faults> | SetWords<C>, string>
 >;
 
+/** The links beside settings: each word that ends in `.get` has an address. */
+type Links<W> = Readonly<Record<Extract<Str<W>, `set.${string}.get`>, `https://${string}`>>;
 /** The parts of an app's settings somebody can save, by their names. */
 type Settable<C> = { [N in Str<C>]: N extends `settings.save_${infer S}` ? S : never }[Str<C>];
 
@@ -378,11 +380,14 @@ export function screensFor<C extends Record<Str<C>, AnyCall>, K, W extends Sente
   ) => Screen;
   /** The parts of the settings a new app begins with, for `start`. */
   first: (...parts: readonly Settable<C>[]) => readonly string[];
+  /** The addresses of the links beside settings, for `start`. */
+  links: (all: Links<W>) => Readonly<Record<string, string>>;
 } {
   return {
     list: (s) => ({ view: "list", draw: listView, ...s }) as unknown as Screen,
     form: (s) => ({ view: "form", draw: formView, ...s }) as unknown as Screen,
     first: (...parts) => parts,
+    links: (all) => all,
   };
 }
 export type { Holes };

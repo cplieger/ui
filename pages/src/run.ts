@@ -41,6 +41,9 @@ export interface App {
   /** For an app that draws its own pages: the ready pages alone, all under
    *  this address, such as `/account`. Every other address is the app's. */
   readonly beside?: string;
+  /** Pages elsewhere where one gets what a setting asks for, by the word of
+   *  the link: `set.sites.key.get`. `screensFor` makes them. */
+  readonly links?: Readonly<Record<string, string>>;
   /** The parts of its settings an app needs at first, in this order: a new
    *  app begins with them, one step for each. `screensFor` makes it. */
   readonly first?: readonly string[];
