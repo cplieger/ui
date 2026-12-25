@@ -11,6 +11,7 @@ import { place } from "./address.js";
 import {
   button,
   chipsField,
+  chipsOf,
   choiceField,
   failure,
   glyph,
@@ -181,6 +182,11 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
       void import("./chips.js").then(
         (m) => {
           if (!life.aborted && box.isConnected) {
+            // What the app has now: it may have been read again since.
+            for (const old of box.querySelectorAll(".cp-token")) {
+              old.remove();
+            }
+            box.prepend(...chipsOf(textsOf(row[f.name])));
             live.set(f.name, m.chips(page, box, list, f.name, suggest, life));
           }
         },

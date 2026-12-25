@@ -47,7 +47,7 @@ export interface Edited {
   /** The fields that work only after a restart. */
   readonly restarts?: readonly string[];
   readonly read: () => Promise<Made | Answer>;
-  /** Told what the save answered, once the form shows it. */
+  /** Told what the save answered, before anything else is read. */
   readonly saved?: (value: unknown) => Promise<void>;
 }
 export interface Editor {
@@ -109,6 +109,7 @@ export function editor(page: Page, spec: Edited): Editor {
     summary: HTMLElement,
     body: Value,
     tag: string | undefined,
+    merged = false,
   ): Promise<void> => {
     sending = true;
     const boxes = [...form.children].filter((x) => !x.classList.contains("cp-savebar"));
@@ -120,6 +121,9 @@ export function editor(page: Page, spec: Edited): Editor {
     for (const x of boxes) {
       x.removeAttribute("inert");
     }
+    if (a.ok) {
+      await spec.saved?.(a.value); // first of all, and also when the page was left meanwhile
+    }
     if (signal.aborted) {
       return;
     }
@@ -130,8 +134,10 @@ export function editor(page: Page, spec: Edited): Editor {
       await draw();
       s.heading.focus({ preventScroll: true });
       announce(words);
-      s.trouble.replaceChildren(...(later ? [notice("warning", words)] : []));
-      await spec.saved?.(a.value);
+      s.trouble.replaceChildren(
+        ...(merged ? [notice("warning", say("form.both_saved"))] : []),
+        ...(later ? [notice("warning", words)] : []),
+      );
       return;
     }
     if (a.code !== "changed") {
@@ -161,6 +167,7 @@ export function editor(page: Page, spec: Edited): Editor {
           summary,
           merge(made.value, made.fields.read(), now.value) as Value,
           now.tag,
+          true,
         ),
       );
     });

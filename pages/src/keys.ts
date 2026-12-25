@@ -126,9 +126,13 @@ export function keyView(
       tag: String(k.revision),
       value: { name: k.name, holds: k.holds, grave: k.grave, ends: k.ends, off: k.off },
       fields: form(k, (permissions.value as { items: readonly Permission[] }).items, mine),
-      after: help(k, name, mine, whose),
+      after: help(k, name, mine, whose, below(all, k)),
     };
   };
+
+  /** How many keys were made with it, or with one of those. */
+  const below = (all: readonly Key[], k: Key): number =>
+    all.filter((x) => x.above === k.id).reduce((n, x) => n + 1 + below(all, x), 0);
 
   const form = (k: Key, all: readonly Permission[], mine: boolean): Fields => {
     const field = uid("key");
@@ -141,16 +145,18 @@ export function keyView(
       autocomplete: "off",
     });
     name.defaultValue = k.name;
-    const now = Date.now();
     const until = k.ends === null ? Infinity : Date.parse(k.ends);
     const ends = select(
       [
         ...(k.ends === null ? [] : [{ value: "as_it_is", words: at(k.ends, page.lang) }]),
         ...DAYS.filter(
-          (d) => mine || (d > 0 && now + d * DAY < until) || (d === 0 && k.ends === null),
+          (d) => mine || (d > 0 && Date.now() + d * DAY < until) || (d === 0 && k.ends === null),
         ).map((d) => ({
           value: String(d),
-          words: d === 0 ? say("own.key_never") : say("own.key_days", { days: d }),
+          words:
+            d > 0
+              ? say("own.key_days", { days: d })
+              : say(k.above === undefined ? "own.key_never" : "key.with_that_one"),
         })),
       ],
       k.ends === null ? "0" : "as_it_is",
@@ -179,10 +185,11 @@ export function keyView(
       const all_ = boxes(list_);
       return [
         // In the order they came, so that an untouched list stays the same.
+        // One that became grave since goes: what is not ticked, the key has not.
         ...had.filter(
           (x) =>
             !all_.some((b) => b.value === x && !b.checked) &&
-            !(list_ === "holds" && boxes("grave").some((b) => b.value === x && b.checked)),
+            !(list_ === "holds" && all.some((p) => p.name === x && p.grave)),
         ),
         ...all_.filter((b) => b.checked && !had.includes(b.value)).map((b) => b.value),
       ];
@@ -230,7 +237,7 @@ export function keyView(
               ? k.ends
               : days === "0"
                 ? null
-                : new Date(now + Number(days) * DAY).toISOString(),
+                : new Date(Date.now() + Number(days) * DAY).toISOString(),
           off: off.checked,
         };
       },
@@ -269,6 +276,7 @@ export function keyView(
     readonly done: string;
   }): Promise<void> => {
     let made: KeySaved | undefined;
+    const end = { lost: false };
     const box = uid("tick");
     const tick = h("input", {
       class: "cp-checkbox",
@@ -300,9 +308,15 @@ export function keyView(
           made = a.value as KeySaved;
           return undefined;
         }
-        return page.why(a);
+        end.lost = a.code === "no_answer";
+        return end.lost ? undefined : page.why(a);
       },
     });
+    if (end.lost) {
+      await edit.draw(); // what became of it stands there now
+      s.complain(say("key.answer_lost"));
+      return;
+    }
     if (did) {
       announce(o.done);
       await show(o.name, made);
@@ -315,6 +329,7 @@ export function keyView(
     name: string,
     mine: boolean,
     whose: (id: number | undefined) => string,
+    others: number,
   ): HTMLElement => {
     const parts: Child[] = [
       k.asleep &&
@@ -335,9 +350,10 @@ export function keyView(
             withTick({
               name,
               title: say("key.take_over_ask", { name }),
-              lead: mine
-                ? say("key.free_why")
-                : say("key.take_over_why", { name: whose(k.person) }),
+              lead: [
+                mine ? say("key.free_why") : say("key.take_over_why", { name: whose(k.person) }),
+                others > 0 && !mine ? say("key.others", { count: others }) : "",
+              ].join(" "),
               tick: say("key.fresh"),
               tick_help: say("key.fresh_help"),
               go: say("key.take_over"),
@@ -398,7 +414,12 @@ export function keyView(
               withTick({
                 name,
                 title: say("key.new_secret_ask", { name }),
-                lead: say("key.new_secret_why"),
+                // The newest one was perhaps never seen: its answer got lost.
+                lead: say(
+                  k.secrets.length > 1 && k.secrets[0]?.used === null
+                    ? "key.unused_secret"
+                    : "key.new_secret_why",
+                ),
                 tick: say("key.keep_old"),
                 tick_help: say("key.keep_old_help"),
                 go: say("key.new_secret"),

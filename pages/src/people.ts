@@ -358,29 +358,36 @@ export function personView(page: Page, id: string, signal: AbortSignal): View {
     const ask = (keys: readonly string[]): void => {
       const words = say("people.has_keys", { name });
       announce(words);
-      fates.replaceChildren(
-        h("p", {}, words),
-        ...keys.map((key) => {
-          const field = uid("fate");
-          // Going on means that they become one's own, which not everybody may.
-          const may = page.may("keys.take_over") && page.may("keys.list");
-          const ways = may
-            ? (["goes_on_with_new_secret", "goes_on", "ends"] as const)
-            : (["ends"] as const);
-          return h(
-            "div",
-            { class: "cp-field" },
-            h("label", { class: "cp-label", for: field }, h("bdi", {}, foreign(key))),
-            select(
-              [
-                { value: "", words: say("people.key_choose") },
-                ...ways.map((w) => ({ value: w, words: said.word("KeyThen", w) })),
-              ],
-              "",
-              { id: field, "data-key-name": key },
-            ),
-          );
-        }),
+      // The app names those it still has to hear about: what was said about
+      // the others stays.
+      if (fates.childElementCount === 0) {
+        fates.append(h("p", {}, words));
+      }
+      const known = new Set(choices().map((x) => x.dataset["keyName"]));
+      fates.append(
+        ...keys
+          .filter((key) => !known.has(key))
+          .map((key) => {
+            const field = uid("fate");
+            // Going on means that they become one's own, which not everybody may.
+            const may = page.may("keys.take_over") && page.may("keys.list");
+            const ways = may
+              ? (["goes_on_with_new_secret", "goes_on", "ends"] as const)
+              : (["ends"] as const);
+            return h(
+              "div",
+              { class: "cp-field" },
+              h("label", { class: "cp-label", for: field }, h("bdi", {}, foreign(key))),
+              select(
+                [
+                  { value: "", words: say("people.key_choose") },
+                  ...ways.map((w) => ({ value: w, words: said.word("KeyThen", w) })),
+                ],
+                "",
+                { id: field, "data-key-name": key },
+              ),
+            );
+          }),
       );
     };
     const gone = await inWindow(said, {
@@ -408,7 +415,9 @@ export function personView(page: Page, id: string, signal: AbortSignal): View {
         const left = a.code === "has_keys" ? a.refusal?.detail?.["keys"] : undefined;
         if (Array.isArray(left)) {
           ask(left.map(String));
-          choices()[0]?.focus();
+          choices()
+            .find((x) => x.value === "")
+            ?.focus();
           return ""; // a question, and no fault
         }
         return page.why(a);

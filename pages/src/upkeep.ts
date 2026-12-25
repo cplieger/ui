@@ -116,7 +116,9 @@ export function logView(page: Page, signal: AbortSignal): View {
           const about = l.name === undefined ? "" : foreign(l.name);
           const known = said.word("log", l.what);
           const who = l.by.person === undefined ? whose(undefined) : foreign(l.by_name ?? "");
-          const self = l.by.person === l.person && l.by.key === undefined;
+          // Whose key it became is the one who took it, and that is the news.
+          const self =
+            l.by.person === l.person && l.by.key === undefined && l.what !== "key.taken_over";
           const by = self
             ? ""
             : l.by_key === undefined || l.by_key === ""
