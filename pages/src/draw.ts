@@ -311,6 +311,10 @@ export function severalField(
 /** Makes `old` look like `fresh` with the fewest changes, so a row that is
  *  read again keeps its focus, its place and the press under a finger. */
 export function become(old: Element, fresh: Element): Element {
+  if (old.getAttribute("data-press") !== fresh.getAttribute("data-press")) {
+    old.replaceWith(fresh); // another action: a press that began on the old one must not start it
+    return fresh;
+  }
   if (old.nodeName !== fresh.nodeName) {
     const held = old.contains(document.activeElement);
     old.replaceWith(fresh);

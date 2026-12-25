@@ -154,6 +154,9 @@ export interface Picking {
   readonly has: (key: string) => boolean;
   /** Forgets the entries that are gone. */
   readonly only: (there: { has: (key: string) => boolean }) => void;
+  /** Nothing can be done while the list waits for the answer to another
+   *  question. */
+  readonly rest: (on: boolean) => void;
 }
 /** How many refused entries are named one by one. */
 const NAMED = 10;
@@ -164,6 +167,8 @@ export function picking(
   o: {
     readonly list: HTMLElement;
     readonly rows: () => ReadonlyMap<string, Row>;
+    /** Whether more match than were loaded. */
+    readonly more: () => boolean;
     readonly title: (row: Row) => string;
     /** Where it is said what was refused. */
     readonly trouble: HTMLElement;
@@ -197,8 +202,9 @@ export function picking(
     const held = bar.contains(document.activeElement);
     bar.hidden = n === 0;
     count.textContent = say("many.chosen", { count: n });
-    all.hidden = n >= o.rows().size;
-    all.textContent = say("many.all", { count: o.rows().size });
+    const { size } = o.rows();
+    all.hidden = n >= size;
+    all.textContent = say(o.more() ? "many.loaded" : "many.all", { count: size });
     buttons.forEach((b, i) => {
       const words = say("many.do", { word: page.say(offered[i]?.word ?? ""), count: n });
       const last = b.lastChild;
@@ -257,19 +263,20 @@ export function picking(
       chosen.add(key);
     }
     mirror();
+    clear.focus({ preventScroll: true }); // the button that was pressed is gone
     announce(count.textContent);
   });
 
-  /** Sends all that are chosen, part after part, and says what became of
-   *  them. Those that were refused stay chosen. */
-  const run = async (m: Many): Promise<string | undefined> => {
-    const keys = [...chosen];
-    const rows = o.rows();
-    const refused: string[] = [];
-    const no: string[] = [];
+  /** Sends the entries the person chose, part after part, and says what
+   *  became of them. Those that were refused, and those that were not sent
+   *  any more, stay chosen. */
+  const run = async (m: Many, keys: readonly string[]): Promise<string | undefined> => {
+    const not: string[] = []; // each with why
     let done = 0;
+    let unknown = 0;
     let wrong: string | undefined;
-    for (let i = 0; i < keys.length && wrong === undefined; i += m.most) {
+    for (let i = 0; i < keys.length && wrong === undefined && unknown === 0; i += m.most) {
+      const rows = o.rows();
       const part = keys.slice(i, i + m.most).filter((k) => rows.has(k));
       const byId = new Map(part.map((k) => [String(rows.get(k)?.[m.of]), k]));
       const a = await page.send(m.call, {
@@ -286,18 +293,16 @@ export function picking(
           const row = key === undefined ? undefined : rows.get(key);
           if (key !== undefined) {
             chosen.add(key);
-            no.push(key);
           }
           const why = page.why({
             ok: false,
             code: r.code,
             refusal: { detail: r.detail ?? {} },
           } as never);
-          refused.push(
-            say("many.one", { name: row === undefined ? String(r.id) : o.title(row), why }),
-          );
+          not.push(say("many.one", { name: row === undefined ? String(r.id) : o.title(row), why }));
         }
       } else if (a.code === "no_answer") {
+        unknown = part.length;
         o.lost(part);
         for (const k of part) {
           chosen.delete(k);
@@ -307,26 +312,25 @@ export function picking(
       }
     }
     o.trouble.replaceChildren();
-    if (refused.length > 0) {
-      const more = refused.length - NAMED;
-      o.trouble.append(
-        notice("warning", say("many.partly", { done, refused: refused.length }), {
-          foot: [
-            ...refused.slice(0, NAMED),
-            ...(more > 0 ? [say("many.more", { count: more })] : []),
-          ],
-        }),
-      );
-    } else if (wrong !== undefined && done > 0) {
-      o.trouble.append(notice("warning", say("many.stopped", { done }), { foot: [wrong] }));
+    if (not.length === 0 && unknown === 0 && wrong === undefined) {
+      announce(say("many.done", { count: done }));
+      return undefined;
     }
-    announce(
-      refused.length > 0
-        ? say("many.partly", { done, refused: refused.length })
-        : (wrong ?? say("many.done", { count: done })),
-      refused.length > 0 || wrong !== undefined ? "assertive" : "polite",
-    );
-    return wrong;
+    const more = not.length - NAMED;
+    const head =
+      not.length > 0
+        ? say("many.partly", { done, refused: not.length })
+        : say("many.stopped", { done });
+    const lines = [
+      ...not.slice(0, NAMED),
+      ...(more > 0 ? [say("many.more", { count: more })] : []),
+      ...(unknown > 0 ? [say("many.unknown", { count: unknown })] : []),
+      ...(wrong === undefined ? [] : [wrong]),
+      ...(unknown > 0 || wrong !== undefined ? [say("many.rest")] : []),
+    ];
+    o.trouble.append(notice("warning", head, { foot: lines }));
+    announce([head, ...lines.slice(not.length)].join(" "), "assertive");
+    return undefined;
   };
   buttons.forEach((b, i) => {
     const m = offered[i];
@@ -339,21 +343,18 @@ export function picking(
       }
       runs = true; // one press, one call for each part
       show();
-      const values = { count: chosen.size };
+      const keys = [...chosen]; // what the question names is what is sent
+      const values = { count: keys.length };
       const { ask } = m;
       const work =
         ask === undefined
-          ? run(m).then((wrong) => {
-              if (wrong !== undefined && o.trouble.childElementCount === 0) {
-                o.trouble.replaceChildren(notice("danger", wrong));
-              }
-            })
+          ? run(m, keys)
           : inWindow(page.said, {
               title: page.say(ask.title, values),
               body: () => [h("p", {}, page.say(ask.lead, values))],
               go: say("many.do", { word: page.say(m.word), ...values }),
               danger: ask.danger === true,
-              send: () => run(m),
+              send: () => run(m, keys),
             });
       void Promise.resolve(work)
         .then(o.again)
@@ -376,6 +377,9 @@ export function picking(
       return h("label", { "data-part": "select" }, box);
     },
     has: (key) => chosen.has(key),
+    rest: (on) => {
+      bar.inert = on;
+    },
     only: (there) => {
       for (const key of [...chosen]) {
         if (!there.has(key)) {

@@ -270,7 +270,14 @@ export type Holes<S extends string> = S extends `${string}{${infer R}`
       Holes<R>
   : unknown;
 export type Sentences = Readonly<Record<string, string>>;
-/** The words whose values are all fields of `Row`. */
+/** The fields of `Row` that can stand in a sentence. */
+type Sayable<Row> = {
+  [F in keyof Row]-?: NonNullable<Row[F]> extends
+    string | number | boolean | readonly (string | number)[]
+    ? F
+    : never;
+}[keyof Row];
+/** The words whose values are all fields of `Row` that can be said. */
 export type FilledBy<W extends Sentences, Row> = {
-  [K in keyof W & string]: keyof Holes<W[K]> extends keyof Row ? K : never;
+  [K in keyof W & string]: keyof Holes<W[K]> extends Sayable<Row> ? K : never;
 }[keyof W & string];

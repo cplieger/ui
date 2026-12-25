@@ -37,6 +37,7 @@ export const english = {
   "page.differs": "different",
   "page.name": "Name",
   "page.no_chart": "The chart did not load, so here are its numbers. Reload the page to see it.",
+  "page.nothing_said": "nothing", // stands in a sentence for a value that is not there
   "page.no_code": "This part of the page did not load. Reload the page.",
   "page.of": "{have} of {all}", // 3 of 12
   "page.not_counted": "not counted",
@@ -142,13 +143,17 @@ export const english = {
   "many.choose": "Choose {title}",
   "many.chosen_ones": "Chosen entries",
   "many.chosen": "{count, number} chosen",
-  "many.all": "Choose all {count, number}", // all that are loaded
+  "many.all": "Choose all {count, number}",
+  "many.loaded": "Choose the {count, number} loaded", // more match than were loaded so far
   "many.clear": "Clear",
   "many.cleared": "Nothing is chosen any more.",
   "many.do": "{word} ({count, number})", // Hide (12)
   "many.done": "{count, plural, one {# entry} other {# entries}} done.",
   "many.partly": "{done, number} done, {refused, number} not:",
-  "many.stopped": "{done, number} done, then it stopped. The rest is still chosen.",
+  "many.stopped": "{done, number} done, then it stopped.",
+  "many.unknown":
+    "{count, plural, one {# got} other {# got}} no answer; the list shows what became of them.",
+  "many.rest": "What was not sent is still chosen.",
   "many.one": "{name}: {why}",
   "many.more": "and {count, number} more",
 

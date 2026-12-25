@@ -249,6 +249,7 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
       ? picking(page, spec.many, {
           list,
           rows: () => rows,
+          more: () => last?.next != null,
           title: (r) => titleOf(r),
           trouble: refused,
           lost: (keys) => {
@@ -374,6 +375,7 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
     list.removeAttribute("aria-busy");
     list.inert = false;
     pick?.only(rows);
+    pick?.rest(false);
     tell();
     drawFilters();
     if (order.length === 0) {
@@ -408,6 +410,8 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
       rows = new Map();
       order = [];
       last = undefined;
+      pick?.only(rows);
+      pick?.rest(false);
       keyed?.reset([], 0);
       drawFilters();
     }
@@ -459,6 +463,7 @@ export const listView: Draw<Screen> = (page, screen, url, _id, signal, before) =
     const stop = reading.signal;
     list.setAttribute("aria-busy", "true");
     list.inert = order.length > 0;
+    pick?.rest(true);
     if (order.length === 0) {
       instead(undefined);
       if (keyed === undefined) {

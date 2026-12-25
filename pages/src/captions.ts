@@ -33,6 +33,8 @@ export interface CaptionsPart {
 export interface Unsaved {
   readonly unsaved: () => boolean;
   readonly leave: () => Promise<boolean>;
+  /** Throws it away, once the person said so for the whole page. */
+  readonly drop: () => void;
 }
 /** How far captions may be moved, in seconds. */
 const MOST = 600;
@@ -82,9 +84,6 @@ export function captions(
   );
   const trouble = h("div", {});
   let row: Row = {};
-  /** By how much the captions on the page are moved already: the app sends
-   *  them as they are saved. */
-  let saved = 0;
   const player = enhanceVideo(pane, {
     signal,
     words: { play: say("video.play"), pause: say("video.pause"), seek: say("video.seek") },
@@ -92,7 +91,7 @@ export function captions(
   const move = (): void => {
     const now = read(field.value);
     if (Number.isFinite(now)) {
-      player.offset = now - saved;
+      player.offset = now; // the app sends them as they were before anybody moved them
     }
   };
   field.addEventListener("input", move);
@@ -100,17 +99,21 @@ export function captions(
   page.here(() => !video.paused, signal); // who watches presses nothing
 
   const save = async (): Promise<void> => {
-    const value = read(field.value);
+    const text = field.value;
     trouble.replaceChildren();
     const a = await page.send(
       part.save.call,
-      inputOf(page, part.save, row, { [part.save.shift]: value }),
+      inputOf(page, part.save, row, { [part.save.shift]: read(text) }),
     );
     if (signal.aborted) {
       return;
     }
     if (a.ok) {
-      guard.saved();
+      if (field.value === text) {
+        guard.saved();
+      } else {
+        guard.saved({ shift: text }); // it was moved on meanwhile: that is still to be saved
+      }
       announce(say("form.saved"));
     } else {
       trouble.replaceChildren(notice("danger", page.why(a)));
@@ -151,6 +154,9 @@ export function captions(
   return {
     unsaved: () => guard.count > 0,
     leave: () => guard.leave(),
+    drop: () => {
+      form.reset();
+    },
     draw: (next) => {
       row = next;
       const source = picture(textOf(row[part.video]));
@@ -175,8 +181,7 @@ export function captions(
         player.load(source, video.currentTime);
       }
       const shift = row[part.shift];
-      saved = typeof shift === "number" ? shift : 0;
-      guard.rebase({ shift: signed(saved) });
+      guard.rebase({ shift: signed(typeof shift === "number" ? shift : 0) });
       move();
     },
   };

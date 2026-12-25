@@ -250,7 +250,7 @@ function prosePart(page: Page, part: TextPart, signal: AbortSignal): Drawer {
               ...[...now.matchAll(/^(#{1,6})\s/gm)].map((m) => m[1]?.length ?? 1),
             );
             const level = Number.isFinite(top) ? Math.max(1, 4 - top) : 3;
-            renderMarkdown(text, now, { signal, headingLevel: level as 1 | 2 | 3 });
+            renderMarkdown(text, foreign(now), { signal, headingLevel: level as 1 | 2 | 3 });
           }
         },
         () => {
@@ -324,7 +324,16 @@ function metersPart(page: Page, part: MetersPart, signal: AbortSignal): Drawer {
         ...(all.length === 0 ? [h("p", { class: "cp-meta" }, page.say(part.none))] : []),
         ...all.map((x) => {
           const id = uid("meter");
-          const [have, most] = [Number(x[part.have]), Number(x[part.all])];
+          const { [part.have]: have, [part.all]: most } = x;
+          const name = h("bdi", {}, String(valuesOf(page, shapes, x)[part.name] ?? ""));
+          if (typeof have !== "number" || typeof most !== "number") {
+            return h(
+              "div",
+              { class: "cp-meter" },
+              h("span", { "data-part": "label" }, name),
+              h("small", { "data-part": "words" }, page.say("page.not_counted")),
+            );
+          }
           const words = page.say("page.of", {
             have: number.format(have),
             all: number.format(most),
@@ -338,11 +347,7 @@ function metersPart(page: Page, part: MetersPart, signal: AbortSignal): Drawer {
           const one = h(
             "div",
             { class: "cp-meter" },
-            h(
-              "label",
-              { "data-part": "label", for: id },
-              h("bdi", {}, String(valuesOf(page, shapes, x)[part.name] ?? "")),
-            ),
+            h("label", { "data-part": "label", for: id }, name),
             h("div", { "data-part": "bar" }, meter),
             h("small", { "data-part": "words", id: `${id}-words` }, words),
           );
@@ -635,6 +640,9 @@ function captionsPart(
     work: {
       unsaved: () => made?.unsaved() === true,
       leave: () => made?.leave() ?? Promise.resolve(true),
+      drop: () => {
+        made?.drop();
+      },
     },
   };
 }
@@ -827,12 +835,14 @@ export const partsView: Draw<Screen> = (page, screen, _url, id, signal) => {
     title: spec.heading === undefined ? page.app.name : heading,
     unsaved: () => work.some((w) => w.unsaved()),
     leave: async () => {
-      for (const w of work) {
-        if (w.unsaved() && !(await w.leave())) {
-          return false;
+      const [first, ...rest] = work.filter((w) => w.unsaved());
+      const go = (await first?.leave()) !== false; // one question for the whole page
+      if (go) {
+        for (const w of rest) {
+          w.drop();
         }
       }
-      return true;
+      return go;
     },
   };
 };

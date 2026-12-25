@@ -36,6 +36,7 @@ import {
 } from "./entry.js";
 import type { Draw } from "./run.js";
 import { savingForm, type Saving } from "./saving.js";
+import { keepFocus } from "./sheet.js";
 import type { Screen } from "./screens.js";
 import { faultWords } from "./speech.js";
 
@@ -103,11 +104,11 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
       pressButton(page, x, title, { small: false, runs: pressing }),
     );
     const state = lost ? unanswered(page) : stateOf(page, shapes, spec, row);
-    const held = act.contains(document.activeElement);
-    const nth = document.activeElement?.getAttribute("data-press");
-    act.replaceChildren(
-      ...[state, ...buttons, sourceOf(page, spec, row)].filter((x) => typeof x === "object"),
-    );
+    keepFocus(act, () => {
+      act.replaceChildren(
+        ...[state, ...buttons, sourceOf(page, spec, row)].filter((x) => typeof x === "object"),
+      );
+    });
     buttons.forEach((b, i) => {
       b.addEventListener("click", () => {
         const press = offered[i]?.press;
@@ -129,11 +130,6 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
         });
       });
     });
-    if (held) {
-      (buttons.find((b) => b.dataset["press"] === nth) ?? buttons[0] ?? heading).focus({
-        preventScroll: true,
-      });
-    }
   };
 
   const control = (f: Spec["fields"][number], v: unknown): Field => {

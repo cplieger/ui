@@ -73,8 +73,8 @@ interface LongText<W extends Sentences, Row> {
   readonly as?: "markdown";
 }
 /** A video with its captions, and by how much they are moved. The app sends
- *  the captions as they are saved, under an address that is another one once
- *  they changed. */
+ *  the captions as they were before anybody moved them, so that what one sees
+ *  is what will be saved, also at the very beginning. */
 type Captions<C extends Record<Str<C>, AnyCall>, W extends Sentences, Row> = {
   readonly [N in Str<C>]: C[N]["in"] extends { body: infer B }
     ? {

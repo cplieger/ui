@@ -71,16 +71,20 @@ export async function every(
 /** What is to be drawn as soon as nobody presses anything there. */
 const later = new WeakMap<HTMLElement, () => void>();
 /** Draws a part of the page anew. What held the focus in it keeps it, or the
- *  heading above it takes it; what was unfolded stays so. While something in it is pressed it waits: a
- *  link taken away under a finger would lose the press. */
+ *  heading above it takes it; what was unfolded stays so. While something in it is pressed, or its menu
+ *  is open, it waits: a link taken away under a finger would lose the press. */
 export function keepFocus(room: HTMLElement, draw: () => void): void {
   const pressed = (): boolean => room.querySelector(":active") !== null;
-  if (pressed()) {
+  /** A menu is open that belongs to something in it. */
+  const chosen = (): boolean =>
+    room.querySelector('[popovertarget][aria-expanded="true"]') !== null;
+  if (pressed() || chosen()) {
     if (!later.has(room)) {
       const end = performance.now() + 2000; // a press that never ends is none
       const look = setInterval(() => {
         const now = later.get(room);
-        if (now === undefined || !pressed() || performance.now() > end) {
+        const held = chosen() || (pressed() && performance.now() < end);
+        if (now === undefined || !held) {
           clearInterval(look);
           later.delete(room);
           if (now !== undefined) {

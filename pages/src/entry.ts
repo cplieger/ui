@@ -27,9 +27,16 @@ export function valuesOf(
   fields: Readonly<Record<string, Shape>>,
   row: Row,
 ): Record<string, string | number> {
-  const out: Record<string, string | number> = {};
+  // A field that is not there must not leave a sentence unsaid.
+  const none = page.say("page.nothing_said");
+  const out: Record<string, string | number> = Object.fromEntries(
+    Object.keys(fields).map((name) => [name, none]),
+  );
   for (const [name, v] of Object.entries(row)) {
     const s = fields[name];
+    if (typeof v === "boolean") {
+      out[name] = page.say(v ? "set.yes" : "set.no");
+    }
     if (typeof v === "number") {
       out[name] = v;
     } else if (typeof v === "string") {
