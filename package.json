@@ -128,6 +128,7 @@
     "@typescript/native": "npm:typescript@7.1.2",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
+    "axe-core": "4.14.1",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "fast-check": "5.0.1",
@@ -205,6 +206,7 @@
       "firefox",
       "webkit"
     ],
-    "vitestShards": 3
+    "vitestShards": 3,
+    "sseFixture": "pages/trial"
   }
 }

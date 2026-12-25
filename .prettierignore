@@ -10,3 +10,4 @@ gallery/pages/
 src/data/frame/contract/
 # The cp-shell-colours command, esbuild's output written by npm run system:sync.
 bin/
+pages/trial/web/*/api.gen.ts

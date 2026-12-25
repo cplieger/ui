@@ -1,0 +1,80 @@
+/**
+ * setup.ts: builds what the scenes are played on, once before all of them:
+ * the trial program, unless SSE_FIXTURE names one, the page code of its two
+ * apps, and their pages. A page that does not fit its app does not compile.
+ * @module
+ */
+
+import { execFile } from "node:child_process";
+import { cp, mkdir, rm } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+
+import { build } from "esbuild";
+
+const run = promisify(execFile);
+const ROOT = resolve(import.meta.dirname, "../..");
+const TRIAL = join(ROOT, "pages/trial");
+const WEB = join(TRIAL, "web");
+const OUT = join(ROOT, "node_modules/.cache/scenes");
+
+async function page(name: string, entry: string): Promise<void> {
+  const to = join(OUT, name);
+  await build({
+    entryPoints: [{ in: join(WEB, entry), out: "main" }],
+    outdir: to,
+    bundle: true,
+    splitting: true,
+    minify: true,
+    format: "esm",
+    target: ["chrome150", "firefox153", "safari27.3"],
+    chunkNames: "assets/[name]-[hash]",
+    logLevel: "warning",
+  });
+  await build({
+    entryPoints: [join(ROOT, "pages/src/worker.ts")],
+    outfile: join(to, "messages-worker.js"),
+    bundle: true,
+    minify: true,
+    format: "esm",
+    target: ["chrome150", "firefox153", "safari27.3"],
+    logLevel: "warning",
+  });
+  await Promise.all([
+    cp(join(ROOT, "pages/index.html"), join(to, "index.html")),
+    cp(join(ROOT, "css/system.css"), join(to, "css/system.css")),
+    cp(join(ROOT, "pages/css/pages.css"), join(to, "css/pages.css")),
+    cp(join(ROOT, "fonts"), join(to, "fonts"), { recursive: true }),
+    cp(join(ROOT, "icons"), join(to, "icons"), { recursive: true }),
+    cp(join(ROOT, "gallery/media/sample.webm"), join(to, "media/sample.webm")),
+  ]);
+}
+
+export default async function setup(): Promise<void> {
+  await rm(OUT, { recursive: true, force: true });
+  await mkdir(OUT, { recursive: true });
+  let program = process.env["SSE_FIXTURE"];
+  if (program === undefined) {
+    program = join(OUT, "trial");
+    await run("go", ["build", "-o", program, "."], { cwd: TRIAL });
+  }
+  const description = join(OUT, "openapi.json");
+  // Their page code tells what the comments of their Go sources say.
+  await run(program, ["own", "-page", join(WEB, "own/api.gen.ts")], { cwd: TRIAL });
+  await run(program, ["whole", "-code", join(WEB, "whole/api.gen.ts"), "-describe", description], {
+    cwd: TRIAL,
+  });
+  await run(join(ROOT, "node_modules/.bin/tsc"), ["-p", join(WEB, "tsconfig.json")]).catch(
+    (e: unknown) => {
+      throw new Error(`The trial's pages do not fit it:\n${(e as { stdout: string }).stdout}`);
+    },
+  );
+  await Promise.all([
+    page("own", "own/main.ts"),
+    page("whole", "whole/main.ts"),
+    page("first", "whole/first.ts"),
+    page("beside", "whole/beside.ts"),
+  ]);
+  process.env["SSE_FIXTURE"] = program;
+  process.env["SCENE_PAGES"] = OUT;
+}

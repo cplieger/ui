@@ -324,6 +324,16 @@ export default defineConfig({
           include: ["src/**/*.node.test.ts", "gallery/*.node.test.ts", "pages/src/*.test.ts"],
         },
       },
+      {
+        test: {
+          ...strict,
+          name: "scenes",
+          environment: "node",
+          include: ["pages/scenes/*.test.ts"],
+          globalSetup: ["pages/scenes/setup.ts"],
+          maxConcurrency: 4,
+        },
+      },
     ],
     bail: process.env["CI"] ? 1 : 0,
     reporters: [...configDefaults.reporters, ...(process.env["CI"] ? [new SilenceProbe()] : [])],

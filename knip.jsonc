@@ -16,6 +16,11 @@
     "pages/src/sign-in.ts",
     "pages/src/screens.ts",
     "pages/src/screens.types.ts",
+    // The pages of the trial app, built by pages/scenes/setup.ts.
+    "pages/trial/web/own/main.ts",
+    "pages/trial/web/whole/main.ts",
+    "pages/trial/web/whole/first.ts",
+    "pages/trial/web/whole/beside.ts",
   ],
   // stryker.config.json names vitest.stryker.config.ts, which knip's Stryker plugin does not follow.
   "vitest": { "config": ["vitest.config.ts", "vitest.stryker.config.ts"] },
