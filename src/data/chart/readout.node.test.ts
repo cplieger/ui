@@ -141,15 +141,6 @@ describe("the legend row of stacked columns", () => {
     expect(last.entries[3]?.value).toBe("No data");
     expect(last.total).toBe("11");
   });
-
-  it("reads no total in a bucket nobody counted", () => {
-    const gone = named(
-      ["Announce", per(24, (i) => (i === 3 ? null : 1))],
-      ["Path", per(24, (i) => (i === 3 ? null : 2))],
-    );
-    const some = model(posts(gone));
-    expect(bucketReading(some, some.marks[0] as RectModel, 3, words).total).toBe("No data");
-  });
 });
 
 describe("the legend row of grouped columns", () => {

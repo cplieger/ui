@@ -65,11 +65,34 @@ const SHOTS: readonly Shot[] = [
     size: [820, 1180],
   },
   {
+    image: "system-sign-in-light",
+    page: "sign-in",
+    theme: "light",
+    pointer: "fine",
+    size: [1280, 800],
+  },
+  {
+    image: "system-sign-in-phone",
+    page: "sign-in",
+    theme: "dark",
+    pointer: "coarse",
+    size: [390, 844],
+    scale: 2,
+  },
+  {
     image: "system-settings-light",
     page: "settings",
     theme: "light",
     pointer: "fine",
     size: [1440, 900],
+  },
+  {
+    image: "system-security-dark",
+    page: "security",
+    theme: "dark",
+    pointer: "fine",
+    size: [1440, 900],
+    full: true,
   },
 ];
 
@@ -215,9 +238,13 @@ describe("the reference screens", () => {
       );
     }
     const docs = await Promise.all(
-      ["design.md", "guide/forms.md", "guide/inventory.md", "guide/layouts.md"].map((f) =>
-        readFile(join(ROOT, "docs", f), "utf8"),
-      ),
+      [
+        "design.md",
+        "guide/forms.md",
+        "guide/inventory.md",
+        "guide/layouts.md",
+        "guide/screens.md",
+      ].map((f) => readFile(join(ROOT, "docs", f), "utf8")),
     );
     const shown = new Set(
       docs.flatMap((doc) =>

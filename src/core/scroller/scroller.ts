@@ -5,7 +5,7 @@
  * @internal
  */
 
-import { isHTML, windowOf } from "../realm/realm.js";
+import { isElement, isHTML, isShadowRoot, windowOf } from "../realm/realm.js";
 
 /** A band of the viewport in px; empty when its bottom is at or above its
  *  top. */
@@ -97,6 +97,13 @@ export function coveredEnd(scroller: Element): number {
   return padOf(scroller, "end");
 }
 
+/** The element `el` lays out in: its slot when slotted, a shadow root's
+ *  host. */
+function parentBox(el: Element): Element | null {
+  const up = el.assignedSlot ?? el.parentNode;
+  return isShadowRoot(up) ? up.host : isElement(up) ? up : null;
+}
+
 /** Every box whose scroll moves `el`, innermost first, then the page's
  *  scroller; past a fixed box, `el` itself included, the page is left out,
  *  since its scroll does not move it. */
@@ -106,11 +113,7 @@ export function scrollersOf(el: Element): HTMLElement[] {
   const html = el.ownerDocument.documentElement;
   // The body's overflow is the viewport's while the root's is visible.
   const bodyScrolls = getComputedStyle(html).overflowY !== "visible";
-  for (
-    let at: Element | null = el;
-    at !== null && at !== html && at !== page;
-    at = at.parentElement
-  ) {
+  for (let at: Element | null = el; at !== null && at !== html && at !== page; at = parentBox(at)) {
     const { overflowY, position } = getComputedStyle(at);
     if (
       at !== el &&

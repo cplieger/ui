@@ -7,7 +7,7 @@
 import { h, type Child } from "../../core/tree/tree.js";
 import { glyph, toneGlyph, type Tone } from "../../foundations/icons/glyph.js";
 
-interface NoticeParts {
+export interface NoticeParts {
   /** The line under the words, such as what the person can do about it. */
   readonly foot?: readonly Child[];
   /** The one action, at the notice's end; a notice with reasons has none. */

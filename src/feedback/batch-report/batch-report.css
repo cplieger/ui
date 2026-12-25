@@ -1,4 +1,4 @@
-/* A batched action's report (batch-report.ts), under the control
+/* A batched action's report (@cplieger/ui/batch-report), under the control
  * that runs it: a <p> summing up the presses, then a compared .cp-facts of
  * each item that did not go, its reason a failed .cp-state. */
 .cp-batch-report {

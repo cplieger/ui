@@ -1,6 +1,6 @@
 # choice
 
-`#choice`
+`@cplieger/ui/choice`
 
 A radio's own field, such as "Every [30] minutes", live only while its radio is chosen. The [forms guide](../guide/forms.md) says when to use it.
 
@@ -20,7 +20,7 @@ A radio's own field, such as "Every [30] minutes", live only while its radio is 
 ```
 
 ```ts
-import { enhanceChoiceFields } from "#choice";
+import { enhanceChoiceFields } from "@cplieger/ui/choice";
 
 enhanceChoiceFields(fieldset, { signal: page.signal });
 ```

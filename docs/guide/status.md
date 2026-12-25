@@ -1,6 +1,6 @@
 # Status
 
-How a screen says what it is doing and what went wrong, while it loads, when something needs saying, and in the header's status. Each element's page holds its markup and API: [header-status](../navigation/header-status.md), [announce](../feedback/announce.md), [attention](../feedback/attention.md), [batch-report](../feedback/batch-report.md), [chip](../feedback/chip.md), [loader](../feedback/loader.md), [loading-region](../feedback/loading-region.md), [outcome](../feedback/outcome.md), [proposal](../feedback/proposal.md), [skeleton](../feedback/skeleton.md) and [toast](../feedback/toast.md). The [inventory](inventory.md#status) lists the classes.
+How a screen says what it is doing and what went wrong, while it loads, when something needs saying, and in the header's status. Each element's page holds its markup and API: [header-status](../navigation/header-status.md), [announce](../feedback/announce.md), [attention](../feedback/attention.md), [batch-report](../feedback/batch-report.md), [chip](../feedback/chip.md), [jobs](../feedback/jobs.md), [loader](../feedback/loader.md), [loading-region](../feedback/loading-region.md), [notifications](../feedback/notifications.md), [outcome](../feedback/outcome.md), [proposal](../feedback/proposal.md), [skeleton](../feedback/skeleton.md) and [toast](../feedback/toast.md). The [inventory](inventory.md#status) lists the classes.
 
 ## Loading
 
@@ -73,6 +73,8 @@ A field's error stays a `.cp-field-error` under its field.
 | The outcome of background work, such as a finished check | the app's activity history (one `.cp-list[data-divider="timeline"]`, a heading item per day), and a toast only when the person started it | in the history |
 
 - Show each toast with `toast()` from `@cplieger/ui/toast`. A passing toast stays 7 seconds, and a danger toast or a toast with an action, such as Undo, stays until dismissed on its own.
+- A toast raised for a person who is away from the page, such as the end of an export they started and then left, can show as a browser notification instead, with the same words and click target, through its `surface` option on [toast](../feedback/toast.md#away-from-the-page). It shows on one surface: the page while they are looking, the browser notification while they are away. A page with a service worker hands a click on that notification back to the page through [worker](../core/worker.md).
+- The browser's permission for those notifications is asked through [notifications](../feedback/notifications.md), only from the person's press on the control that turns this device's browser notifications on, or on an offer beside work they will wait on, and never again after a refusal. The app says each answer in its own words.
 - Toasts are said through the announcer, confirmations politely and danger toasts assertively, so use a danger toast (`kind: "danger"`) only for a failure of what the person just did. A working toast is said as it starts and at its outcome, never at each count. A failure of background work, such as a refresh, is a notice, announced politely.
 - A notice that appears announces through `@cplieger/ui/announce`, politely, and only one that blocks the person's current task uses `role="alert"`.
 - One message per event. A problem shown in a notice is not also a toast.

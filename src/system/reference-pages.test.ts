@@ -56,18 +56,18 @@ describe("the parts reference page", () => {
   });
 });
 
-describe.each([["parts.html", "#sheet-title", "Show 42 results"]])(
-  "the %s dialog drawn in place",
-  (name, title, primary) => {
-    it(`stays on the page when ${primary} is pressed`, async () => {
-      const doc = await open(name, 1280);
-      const dialog = at(doc, title).closest("dialog") as HTMLDialogElement;
-      const button = [...dialog.querySelectorAll<HTMLButtonElement>("footer button")].find(
-        (b) => b.textContent.trim() === primary,
-      ) as HTMLButtonElement;
-      button.scrollIntoView();
-      await userEvent.click(button);
-      expect(dialog.open).toBe(true);
-    });
-  },
-);
+describe.each([
+  ["parts.html", "#sheet-title", "Show 42 results"],
+  ["security.html", "dialog[open] h3", "Done"],
+])("the %s dialog drawn in place", (name, title, primary) => {
+  it(`stays on the page when ${primary} is pressed`, async () => {
+    const doc = await open(name, 1280);
+    const dialog = at(doc, title).closest("dialog") as HTMLDialogElement;
+    const button = [...dialog.querySelectorAll<HTMLButtonElement>("footer button")].find(
+      (b) => b.textContent.trim() === primary,
+    ) as HTMLButtonElement;
+    button.scrollIntoView();
+    await userEvent.click(button);
+    expect(dialog.open).toBe(true);
+  });
+});

@@ -7,7 +7,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 
-interface LifecycleRow<C> {
+export interface LifecycleRow<C> {
   /** The module's name, as its `TypeError`s begin. */
   readonly module: string;
   /** What a second call on the same element does: `replace` ends the

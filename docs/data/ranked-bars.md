@@ -1,6 +1,6 @@
 # ranked-bars
 
-`#ranked-bars`
+`@cplieger/ui/ranked-bars`
 
 A bar beside each number in a table column, sized against the column's largest. It suits a table ranked by count, such as who posts and reads, or which threads are busiest. The numbers stay exact and the names stay whole, and the bars show the ranking at a glance. The [charts guide](../guide/charts.md) says when to use it.
 
@@ -16,7 +16,7 @@ A bar beside each number in a table column, sized against the column's largest. 
 ```
 
 ```ts
-import { enhanceRankedBars } from "#ranked-bars";
+import { enhanceRankedBars } from "@cplieger/ui/ranked-bars";
 
 enhanceRankedBars(posters);
 ```

@@ -1,6 +1,6 @@
 # shortcuts
 
-`#shortcuts`
+`@cplieger/ui/shortcuts`
 
 A page's keyboard shortcuts, declared once. One map names every key with what it does, the group it is listed under and its action. The layer answers those keys across the page, and `?` opens the `.cp-keys` list drawn from the same map, so the list and the keys cannot disagree. The [overlays guide](../guide/overlays.md) says when to use it.
 
@@ -14,8 +14,8 @@ A page's keyboard shortcuts, declared once. One map names every key with what it
 ```
 
 ```ts
-import { enhanceRovingFocus } from "#roving-focus";
-import { enhanceShortcuts } from "#shortcuts";
+import { enhanceRovingFocus } from "@cplieger/ui/roving-focus";
+import { enhanceShortcuts } from "@cplieger/ui/shortcuts";
 
 const rows = enhanceRovingFocus(library, { items: "a", orientation: "vertical", signal: page.signal });
 const shortcuts = enhanceShortcuts(

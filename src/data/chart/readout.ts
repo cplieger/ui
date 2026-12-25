@@ -14,7 +14,6 @@ import {
   barsApart,
   barTotal,
   bucketTotal,
-  bucketUnknown,
   cellCount,
   drawnTotal,
   pointLink,
@@ -798,8 +797,7 @@ export function overall(model: Model, words: Words): Reading | undefined {
 /** Bucket `i` of `m`: its interval, each series' value or share and a
  *  stack's total, none for a group. */
 export function bucketReading(model: Model, m: RectModel, i: number, words: Words): Reading {
-  const known = bucketUnknown(m, i) ? words.noData : totalText(model, m, bucketTotal(m, i));
-  const total = totalled(m) ? known : undefined;
+  const total = totalled(m) ? totalText(model, m, bucketTotal(m, i)) : undefined;
   const all =
     m.series.length > 1
       ? m.series.map((s) => ({

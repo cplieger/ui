@@ -96,7 +96,7 @@ export interface TokensOptions {
   /** Each chip carries a hidden input of this name, so a form sends the
    *  values. */
   readonly name?: string;
-  /** The `role="listbox"` of suggestions, as #combobox drives. */
+  /** The `role="listbox"` of suggestions, as @cplieger/ui/combobox drives. */
   readonly suggestions?: HTMLElement;
   /** Whether typed words become a value of their own. Default: true without
    *  suggestions, false with them. */

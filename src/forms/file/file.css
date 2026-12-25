@@ -24,7 +24,7 @@
 
 /* A drop zone: a file field's label as a dashed area, so a press anywhere
  * opens the picker and files dropped on it are taken
- * (file.ts). A drag over it lifts its icon. */
+ * (@cplieger/ui/file). A drag over it lifts its icon. */
 .cp-drop {
   position: relative;
   display: grid;

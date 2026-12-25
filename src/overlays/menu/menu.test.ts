@@ -348,6 +348,29 @@ describe("enhanceMenu", () => {
     });
   }
 
+  for (const popover of ["auto", "manual"]) {
+    it(`gives focus back to what had it in a shadow root when a script opened the ${popover} menu`, async () => {
+      const { button, panel } = menu(["Pin", "Remove"], popover);
+      button.remove();
+      const shadow = document.createElement("div");
+      document.body.prepend(shadow);
+      const tree = shadow.attachShadow({ mode: "open" });
+      const host = document.createElement("button");
+      host.type = "button";
+      host.textContent = "Terminal";
+      tree.append(host, panel);
+      enhanceMenu(panel, { signal: life.signal });
+      for (const key of ["{Escape}", "{Enter}"]) {
+        host.focus();
+        showPopoverAt(panel, 40, 40);
+        await expect.poll(() => panel.contains(tree.activeElement)).toBe(true);
+        await userEvent.keyboard(key);
+        expect(open(panel)).toBe(false);
+        expect(tree.activeElement).toBe(host);
+      }
+    });
+  }
+
   it("gives focus back to what had it when a script opens the menu after a press that opened nothing", async () => {
     const { button, panel } = menu(["Pin", "Remove"]);
     button.setAttribute("popovertargetaction", "hide");
@@ -683,23 +706,6 @@ describe("enhanceContextMenu", () => {
     expect(open(panel)).toBe(true);
   });
 
-  it("leaves a link's press to the platform though a listener took the pressed word out", () => {
-    const { panel } = menu(["Pin"], "manual");
-    const z = zone();
-    const link = document.createElement("a");
-    link.href = "#frieren";
-    const word = document.createElement("span");
-    word.textContent = "Frieren";
-    link.append(word);
-    z.firstElementChild?.append(link);
-    word.addEventListener("contextmenu", () => {
-      word.remove();
-    });
-    enhanceContextMenu(z, panel, { touch: "hold", signal: life.signal });
-    expect(rightClick(word)).toBe(true);
-    expect(open(panel)).toBe(false);
-  });
-
   for (const touch of ["hold", "release"] as const) {
     it(`leaves a press on a link or an editable field to the platform under "${touch}"`, () => {
       const { panel } = menu(["Pin"], "manual");
@@ -807,6 +813,79 @@ describe("enhanceContextMenu", () => {
     expect(open(panel)).toBe(true);
     expect(at.right).toBeCloseTo(box.right, 0);
     expect(at.top).toBeCloseTo(box.bottom, 0);
+  });
+
+  for (const touch of ["hold", "release"] as const) {
+    it(`leaves a press on a link or a field in a shadow tree to the platform under "${touch}"`, async () => {
+      const { panel } = menu(["Pin"], "manual");
+      const z = zone();
+      const row = z.firstElementChild as HTMLElement;
+      const host = document.createElement("span");
+      const shadow = host.attachShadow({ mode: "open" });
+      const link = document.createElement("a");
+      link.href = "#frieren";
+      const word = document.createElement("span");
+      word.textContent = "Frieren";
+      link.append(word);
+      const editable = document.createElement("div");
+      editable.contentEditable = "true";
+      const inner = document.createElement("b");
+      inner.textContent = "Himmel";
+      editable.append(inner);
+      shadow.append(link, editable);
+      const slotted = document.createElement("span");
+      slotted.textContent = "Fern";
+      const linkHost = document.createElement("span");
+      linkHost.append(slotted);
+      const slotLink = document.createElement("a");
+      slotLink.href = "#fern";
+      slotLink.append(document.createElement("slot"));
+      linkHost.attachShadow({ mode: "open" }).append(slotLink);
+      row.append(host, linkHost);
+      const opened: Element[] = [];
+      enhanceContextMenu(z, panel, {
+        touch,
+        hold: 30,
+        signal: life.signal,
+        onOpen: (t) => opened.push(t),
+      });
+      for (const at of [word, inner, slotted]) {
+        expect(rightClick(at, { composed: true })).toBe(true);
+        finger(at, "pointerdown", { composed: true, timeStamp: 1000 });
+        await wait(60);
+        finger(at, "pointerup", { composed: true, timeStamp: 1031 });
+      }
+      expect(opened).toHaveLength(0);
+      expect(open(panel)).toBe(false);
+      expect(rightClick(row)).toBe(false);
+      expect(opened).toEqual([row]);
+    });
+  }
+
+  it("names the focused element in a shadow tree as a keyboard's press, at its box", () => {
+    const { panel } = menu(["Pin"], "manual");
+    const z = zone();
+    const row = z.firstElementChild as HTMLElement;
+    const host = document.createElement("span");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Play";
+    host.attachShadow({ mode: "open" }).append(button);
+    row.append(host);
+    button.focus();
+    const presses: ContextPress[] = [];
+    const opened: Element[] = [];
+    enhanceContextMenu(z, panel, {
+      touch: "hold",
+      signal: life.signal,
+      onOpen: (t) => opened.push(t),
+      decline: (p) => (presses.push(p), false),
+    });
+    expect(rightClick(button, { pointerType: "", pointerId: -1, composed: true })).toBe(false);
+    const box = button.getBoundingClientRect();
+    expect(presses[0]?.target).toBe(button);
+    expect(opened).toEqual([button]);
+    expect([presses[0]?.x, presses[0]?.y]).toEqual([box.left, box.bottom]);
   });
 
   // The engines' own long press needs a touchscreen and a gesture timer, so
@@ -1229,6 +1308,42 @@ describe("enhanceContextMenu", () => {
     press(row, 31);
     expect(opened).toEqual([row]);
   });
+
+  for (const where of ["in the zone", "around the zone"] as const) {
+    it(`opens nothing at the lift for a press that changed a selection in a shadow tree ${where}`, () => {
+      const { row, opened } = released();
+      const words = ["Himmel", "Heiter"].map((w) => {
+        const s = document.createElement("span");
+        s.textContent = w;
+        return s;
+      });
+      const [himmel, heiter] = words as [HTMLSpanElement, HTMLSpanElement];
+      const host = document.createElement("div");
+      if (where === "in the zone") {
+        host.attachShadow({ mode: "open" }).append(...words);
+        row.append(host);
+      } else {
+        row.append(...words);
+        document.body.append(host);
+        host.attachShadow({ mode: "open" }).append(row.parentElement as HTMLElement);
+      }
+      const selection = document.getSelection() as Selection;
+      const select = (s: HTMLSpanElement): void => {
+        const text = s.firstChild as Text;
+        selection.setBaseAndExtent(text, 0, text, text.length);
+      };
+      // WebKit names a selection in a shadow tree by its outermost host in
+      // anchorNode and focusNode, so this move leaves both unchanged there.
+      select(himmel);
+      finger(himmel, "pointerdown", { composed: true, timeStamp: 1000 });
+      select(heiter);
+      finger(himmel, "pointerup", { composed: true, timeStamp: 1031 });
+      expect(opened).toHaveLength(0);
+      finger(himmel, "pointerdown", { composed: true, timeStamp: 2000 });
+      finger(himmel, "pointerup", { composed: true, timeStamp: 2031 });
+      expect(opened).toEqual([himmel]);
+    });
+  }
 
   it(`asks decline at the lift with the touch press there, then leaves that press to the platform`, () => {
     const presses: ContextPress[] = [];

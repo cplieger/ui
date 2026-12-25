@@ -1,4 +1,4 @@
-/* A region that loads its own content (loading-region.ts). While
+/* A region that loads its own content (@cplieger/ui/loading-region). While
  * it refreshes, its old content stays and a line runs along its top edge,
  * inside its border, or under the head of the table it starts with, at
  * --cp-load-line-at, which the script measures. */

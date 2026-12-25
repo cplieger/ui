@@ -28,10 +28,9 @@ Each family has 12 steps. The stylesheet fixes each step's lightness in each the
 
 | Steps | Role |
 | --- | --- |
-| 1 and 2 | a tone's faintest tints |
-| 3 | a tone's tint, such as a chip's or a notice's, and in the light theme a plain button's fill |
-| 4 | in the dark theme a plain button's fill |
-| 5 and 6 | a grey fill and its hover, and the accent's step 5 is the selected fill |
+| 1 and 2 | page and raised surfaces |
+| 3 | a tone's tint, such as a chip's or a notice's, and the light theme's sunken surface |
+| 4, 5 and 6 | a control's fill at rest, on hover and when pressed, and the accent's step 4 is the selected fill |
 | 6 and 7 | hairlines and borders |
 | 8 | a control's boundary |
 | 9 and 10 | a solid fill and its hover, and the accent's step 9 is also the focus ring |
@@ -39,9 +38,9 @@ Each family has 12 steps. The stylesheet fixes each step's lightness in each the
 
 App CSS reads role names, and the component classes read a tone's steps. The role names are:
 
-- Surfaces: `--cp-surface-page`, `--cp-surface-raised` for what stands on the page (a list, a panel, a field), `--cp-surface-sunken` for a hollow in one (code) and `--cp-surface-overlay` for what floats over all (a dialog). They have lightnesses of their own, beside the steps, and each is measured against what lies behind it: a raised surface stands 1.14:1 off the page in both themes and has a line around it, a grey fill 1.25:1 off a raised surface, and the edge of a control 3:1 off every surface. `surfaceFailures` in `contrast.ts` holds the numbers, and `checkSeeds` applies them to an app's own colours.
-- Fills and lines: `--cp-fill-edged` for a plain button, which its edge tells apart, `--cp-fill`, `--cp-fill-hover`, `--cp-selected`, `--cp-selection-bg`, `--cp-line`, `--cp-border`, `--cp-border-strong`.
-- Washes: `--cp-wash-hover` and `--cp-wash-active`, the reading element's own ink (`currentcolor`) at 11% and 17%, a control's hover and press. A button, a filter chip, a link pill, a chip's remove button and a legend link lay the hover wash over whatever they paint, and an icon-only button presses by the deeper one, so the step follows the control's ink on any fill or surface: on a tone's wash it is the tone's ink, where a fixed grey sits one step from the sunken surface, 1.07:1. Over a quiet control's ground the wash stays at least 1.23:1 for the hover and 1.38:1 for the press on the page, raised, sunken and overlay surfaces in both themes. A solid fill (a primary button, a split button, a pressed filter chip) steps along its tone instead, and the header keeps its own `--cp-shell-hover`. Read in app CSS, the wash takes the ink of the element that paints it.
+- Surfaces: `--cp-surface-page`, `--cp-surface-raised`, `--cp-surface-sunken`, `--cp-surface-overlay`.
+- Fills and lines: `--cp-fill`, `--cp-fill-hover`, `--cp-selected`, `--cp-selection-bg`, `--cp-line`, `--cp-border`, `--cp-border-strong`.
+- Washes: `--cp-wash-hover` and `--cp-wash-active`, the reading element's own ink (`currentcolor`) at 10% and 16%, a control's hover and press. A button, a filter chip, a link pill, a chip's remove button and a legend link lay the hover wash over whatever they paint, and an icon-only button presses by the deeper one, so the step follows the control's ink on any fill or surface: on a tone's wash it is the tone's ink, where a fixed grey sits one step from the sunken surface, 1.07:1. Over a quiet control's ground the wash stays at least 1.23:1 for the hover and 1.38:1 for the press on the page, raised, sunken and overlay surfaces in both themes. A solid fill (a primary button, a split button, a pressed filter chip) steps along its tone instead, and the header keeps its own `--cp-shell-hover`. Read in app CSS, the wash takes the ink of the element that paints it.
 - Text: `--cp-ink`, `--cp-ink-muted`, `--cp-ink-disabled`.
 - Accent: `--cp-accent`, `--cp-accent-hover`, `--cp-on-accent`, `--cp-accent-ink`, `--cp-accent-wash`, `--cp-focus-ring`.
 - Brand and header: `--cp-brand`, `--cp-on-brand`, `--cp-shell-bg`, `--cp-shell-ink`, `--cp-shell-current`, `--cp-shell-hover`.
@@ -86,13 +85,13 @@ The envelope is the highest chroma a hue can take while every step stays inside 
 | 60 to 74 | 0.130 | 0.020 |
 | 75 to 89 | 0.120 | 0.030 |
 | 90 to 104 | 0.120 | 0.045 |
-| 105 to 119 | 0.125 | 0.045 |
-| 120 to 134 | 0.140 | 0.030 |
-| 135 to 149 | 0.150 | 0.025 |
-| 150 to 164 | 0.115 | 0.025 |
-| 165 to 179 | 0.095 | 0.020 |
-| 180 to 194 | 0.090 | 0.020 |
-| 195 to 209 | 0.090 | 0.025 |
+| 105 to 119 | 0.125 | 0.060 |
+| 120 to 134 | 0.140 | 0.070 |
+| 135 to 149 | 0.150 | 0.060 |
+| 150 to 164 | 0.115 | 0.055 |
+| 165 to 179 | 0.095 | 0.045 |
+| 180 to 194 | 0.090 | 0.045 |
+| 195 to 209 | 0.090 | 0.030 |
 | 210 to 224 | 0.095 | 0.025 |
 | 225 to 239 | 0.100 | 0.020 |
 | 240 to 254 | 0.125 | 0.015 |
@@ -167,7 +166,7 @@ The slots come from the accent by the harmony method:
 - In the light theme a bright slot is as light as 3:1 on every surface allows at its hue: about 61% for a cyan and 64% for a red, so every slot meets the page at the same contrast and none is darker than it needs to be. A deep slot is 18 points below the bright one of its hue. In the dark theme the levels are 80% and 60%, which hold 3:1 at every hue.
 - Each slot takes 1.3 times the accent's chroma, between 0.13 and 0.20, and less where its hue would leave sRGB. A muted accent still gives slots that stand apart.
 
-Tests check every accent hue in both themes. Every slot is 3:1 or more on the page, raised and overlay surfaces, and a light bright slot no more than 3.3:1 on the default ones. Neighbouring slots stay at least three just-noticeable differences apart in OKLab under simulated protanopia, deuteranopia and tritanopia, and any two slots do in full colour vision.
+Tests check every accent hue in both themes. Every slot is 3:1 or more on the page, raised, sunken and overlay surfaces, and a light bright slot no more than 3.3:1 on the default ones. Neighbouring slots stay at least three just-noticeable differences apart in OKLab under simulated protanopia, deuteranopia and tritanopia, and any two slots do in full colour vision.
 
 Neighbouring slots are the most distinct, and the order means nothing more. Give your most common categories the low numbers, and categories that sit side by side, such as the segments of one bar, neighbouring slots. A slot is never the only signal: a chip keeps its word, and a bar its legend and its numbers.
 
@@ -192,7 +191,7 @@ The scales come from the accent by rule, as the series colours do:
 - The diverging middle is a grey of the neutral seed, 86% in the light theme and 38% in the dark. The two arms match lightness step for step, so neither side looks heavier: 75, 64, 53 and 42% outward in the light theme, and 54, 63, 72 and 81% in the dark.
 - The opposite arm's hue depends on the accent's: a blue, 245, for accents from 355 to 119 degrees, an orange, 55, for accents from 170 to 307, and 475 minus the accent's hue for the greens and magentas between. Blue against orange is the pair every colour-vision deficiency keeps apart. A fixed turn of 180 degrees would put a cyan accent against a pink that a deuteranope sees as the same colour. The hue changes by pieces, so an accent moved across 120, 170, 308 or 355 degrees swings the opposite arm by 109 to 124 degrees: at 120 it moves from the blue, 245, to a pink red, 355.
 
-Tests check every accent hue by the degree, at five chromas from 0 to 0.2, in both themes, on the page, raised and overlay surfaces of the default neutral and of twelve neutral hues at chroma 0.015. Distances are in OKLab, under simulated protanopia, deuteranopia and tritanopia as well as full colour vision, and a just-noticeable difference is 0.02:
+Tests check every accent hue by the degree, at five chromas from 0 to 0.2, in both themes, on the page, raised, sunken and overlay surfaces of the default neutral and of twelve neutral hues at chroma 0.015. Distances are in OKLab, under simulated protanopia, deuteranopia and tritanopia as well as full colour vision, and a just-noticeable difference is 0.02:
 
 | Check | Holds |
 | --- | --- |
@@ -223,8 +222,8 @@ The first line writes the file. The second writes nothing and fails when the fil
 
 ```json
 {
-  "light": { "shell": "#3672bb", "page": "#eceff3" },
-  "dark": { "shell": "#113866", "page": "#090b0f" }
+  "light": { "shell": "#3672bb", "page": "#f5f7fa" },
+  "dark": { "shell": "#113866", "page": "#111316" }
 }
 ```
 

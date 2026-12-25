@@ -8,7 +8,7 @@
 
 /** One opening of a dialog, from its `showModal()` or `show()` until it
  *  closes or leaves the page. */
-interface Opening {
+export interface Opening {
   /** Aborts at the opening's close; a removal aborts it when `live()` next
    *  reads it. */
   readonly signal: AbortSignal;

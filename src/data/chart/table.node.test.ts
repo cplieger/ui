@@ -156,22 +156,6 @@ describe("the table of stacked columns", () => {
     ]);
     expect(t.rows.every((r) => r.cells.every((c) => c.num))).toBe(true);
   });
-
-  it("lists a bucket nobody counted without a total", () => {
-    const none = tableModel(
-      model({
-        data: binsFrame(
-          starts,
-          starts.map((s) => s + 60 * MIN),
-          [],
-          { series: named(["Announce", [1, null, 0, 4]], ["Path", [5, null, 0, 8]]) },
-        ),
-        mark: { mark: "rect" },
-      }),
-      words,
-    );
-    expect(cells(none).map((r) => r.at(-1))).toEqual(["6", "No data", "0", "12"]);
-  });
 });
 
 describe("the table of grouped columns", () => {

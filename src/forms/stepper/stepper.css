@@ -68,14 +68,14 @@
 }
 
 /* A disabled number's buttons read as unavailable, in the ink they
- * inherit; stepper.ts ignores their press. On the box, as an
+ * inherit; @cplieger/ui/stepper ignores their press. On the box, as an
  * anchor :has() restyles a shared set in Blink (has.node.test.ts). */
 .cp-stepper:has(> input:disabled) {
   --cp-ink-muted: var(--cp-ink-disabled);
 }
 
 /* While a press rolls the number, the field's own text hides behind the
- * roll that stepper.ts lays over it. */
+ * roll that @cplieger/ui/stepper lays over it. */
 .cp-stepper-show {
   position: absolute;
   display: none;

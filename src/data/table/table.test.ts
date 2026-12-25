@@ -898,9 +898,7 @@ describe("a table row's fill", () => {
     q(el, "input").click();
     const selected = resolved("var(--cp-selected)");
     expect(fills(el)).toEqual([selected, selected, selected]);
-    expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(
-      resolved("var(--cp-fill-edged)"),
-    );
+    expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(resolved("var(--cp-fill)"));
   });
 
   it("keeps an app's cell colour at rest, gives way to the selection, and returns after it", () => {

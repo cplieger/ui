@@ -570,6 +570,7 @@ Level A. Adopted. Met by ui. [Understanding 2.5.3](https://www.w3.org/WAI/WCAG22
 A control's accessible name starts with its visible words, and a hidden destination word is added after them. The account button is named by the initials it shows, then ", account" ("CP, account"), and "Account" alone while its avatar shows no text.
 
 - axe: `label-content-name-mismatch` (experimental in 4.13.0).
+- Unit: src/system/templates.test.ts, "names the account button by the initials it shows, first", on every app page template.
 - Manual: name against visible text per control.
 
 ### 2.5.4 Motion actuation
@@ -1191,7 +1192,7 @@ Shift+Tab always goes back to the previous stop: no ui element catches Tab to mo
 
 A supplemental requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#custom-keys-documented)
 
-Every custom shortcut is listed in the shortcut list (`#shortcuts`), opened by '?' and from the header, on the view it works on.
+Every custom shortcut is listed in the shortcut list (`@cplieger/ui/shortcuts`), opened by '?' and from the header, on the view it works on.
 
 - Manual: the dialog cards (each shortcut the gallery binds appears in its list).
 
@@ -2015,6 +2016,7 @@ The flows below depend on what is spoken, so only the owner can check them, by e
 | The drag alternative | VoiceOver with Safari on macOS, NVDA with Firefox | `gallery/pages/data.html` | The list as a list of 3. After Move down, "Japanese, position 2 of 3" once, focus staying on the button. The first item's Move up as dimmed or unavailable. |
 | A disclosure | VoiceOver with Safari on macOS. WebKit on Linux gives a `summary` the role unknown. | `gallery/pages/navigation.html` | The summary's words with collapsed or expanded, and the change when pressed. |
 | An error summary | NVDA with Firefox, VoiceOver with Safari on macOS, TalkBack with Chrome | `gallery/pages/settings.html` | On a refused save, the summary's heading with its count, then its list of fields. After a link, the field with its error as its description. |
+| Sign-in | NVDA with Firefox, VoiceOver with Safari on macOS and iOS | `gallery/pages/sign-in.html` | After a wrong password, "The username or password is wrong." once, then the password field holding focus. The countdown said at its start and its end only. |
 
 ### axe rules
 

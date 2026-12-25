@@ -544,6 +544,43 @@ describe("enhanceShortcuts", () => {
     expect(pop.matches(":popover-open")).toBe(false);
   });
 
+  it("answers nothing while focus is in a modal dialog or an open popover inside a shadow root", () => {
+    const { ran } = page();
+    const host = field("<div></div>");
+    const root = host.attachShadow({ mode: "open" });
+    // Static test markup, never caller text.
+    root.setHTMLUnsafe(
+      '<dialog><button type="button">In</button></dialog><div popover><button type="button">Pop</button></div>',
+    );
+    const dialog = root.querySelector("dialog") as HTMLDialogElement;
+    dialog.showModal();
+    const inDialog = dialog.querySelector("button") as HTMLButtonElement;
+    inDialog.focus();
+    press({ key: "j" }, inDialog);
+    press({ key: "k", ctrlKey: true }, inDialog);
+    dialog.close();
+    const pop = root.querySelector("[popover]") as HTMLElement;
+    pop.showPopover();
+    const inPop = pop.querySelector("button") as HTMLButtonElement;
+    inPop.focus();
+    press({ key: "j" }, inPop);
+    press({ key: "k", ctrlKey: true }, inPop);
+    expect(ran).toEqual([]);
+  });
+
+  it("answers nothing while focus is in a popover held by a shadow host inside it", () => {
+    const { ran } = page();
+    const pop = field("<div popover><div></div></div>");
+    const host = pop.firstElementChild as HTMLElement;
+    // Static test markup, never caller text.
+    host.attachShadow({ mode: "open" }).setHTMLUnsafe('<button type="button">In</button>');
+    pop.showPopover();
+    const b = host.shadowRoot?.querySelector("button") as HTMLButtonElement;
+    b.focus();
+    press({ key: "j" }, b);
+    expect(ran).toEqual([]);
+  });
+
   it("answers nothing during an input method's composition", () => {
     const { ran } = page();
     document.body.dispatchEvent(

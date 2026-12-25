@@ -199,7 +199,7 @@ export function boxGrid(boxes: readonly (Box | undefined)[], reach: number): Gri
 
 /** Each of `boxes` that `meeting(box, visit)` may find overlapping `box`,
  *  visited once each, among them every one that does. */
-interface BoxIndex {
+export interface BoxIndex {
   meeting(box: Box, visit: (k: number) => void): void;
 }
 

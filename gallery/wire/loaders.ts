@@ -3,9 +3,9 @@
  * the header card's mark and cog.
  */
 
-import { enhanceLoader } from "#loader";
-import { turn } from "#turn";
-import { enhanceWordmark } from "#wordmark";
+import { enhanceLoader } from "@cplieger/ui/loader";
+import { turn } from "@cplieger/ui/turn";
+import { enhanceWordmark } from "@cplieger/ui/wordmark";
 
 // A load slower than 1.5 seconds says what runs in the status line, which
 // stays one node so each change of its words is announced.

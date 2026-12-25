@@ -1,6 +1,6 @@
 # stepper
 
-`#stepper`
+`@cplieger/ui/stepper`
 
 A number between a minus and a plus. Each press steps the number field by its own `step`, within `min` and `max`, and the number rolls to its new value. The [forms guide](../guide/forms.md) says when to use it.
 
@@ -16,7 +16,7 @@ A number between a minus and a plus. Each press steps the number field by its ow
 ```
 
 ```ts
-import { enhanceStepper } from "#stepper";
+import { enhanceStepper } from "@cplieger/ui/stepper";
 
 enhanceStepper(stepper, { signal: page.signal });
 ```

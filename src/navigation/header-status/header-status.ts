@@ -391,7 +391,7 @@ const item = (key: string | undefined, kid: Node): HTMLLIElement =>
 function place(parent: Element, kids: readonly Element[]): void {
   const keep = new Set(kids);
   for (const child of [...parent.children]) {
-    // A question asked from the panel, `#ask`'s, is mounted in
+    // A question asked from the panel, `@cplieger/ui/ask`'s, is mounted in
     // it so the panel stays open under it.
     if (!keep.has(child) && !isTag(child, "dialog")) {
       child.remove();

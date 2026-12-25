@@ -1,6 +1,6 @@
 # state-history
 
-`#state-history`
+`@cplieger/ui/state-history`
 
 The states of one thing over time, such as a service's last 25 checks, as a strip of one cell per observation in its state's colour. The strip has no axis. Its name sums the states up in words, a legend pairs each colour with its word, and a Table view chip shows the same observations as a table, so colour is never the only channel. The [charts guide](../guide/charts.md#outside-a-chart) says when to use it, and the [inventory](../guide/inventory.md#charts-and-figures) lists its class.
 
@@ -14,7 +14,7 @@ The states of one thing over time, such as a service's last 25 checks, as a stri
 ```
 
 ```ts
-import { createStateHistory } from "#state-history";
+import { createStateHistory } from "@cplieger/ui/state-history";
 
 const strip = createStateHistory(
   checks.map((c) => ({ state: c.state, label: c.at })),

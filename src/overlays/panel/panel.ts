@@ -35,7 +35,7 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
   const listen = until(signal);
   const capture = until(signal, true);
   holdPopup(panel, signal);
-  // A question asked from the panel opens inside it (`#ask`),
+  // A question asked from the panel opens inside it (`@cplieger/ui/ask`),
   // and its parts are the question's, not the panel's.
   const own = (el: Element): boolean => {
     const d = el.closest("dialog");
@@ -65,7 +65,7 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
     (panel.id !== "" &&
       el.getAttribute("commandfor") === panel.id &&
       (el.getAttribute("command") ?? "").endsWith("popover"));
-  const openerAt = (t: EventTarget | null): HTMLElement | null => {
+  const openerAt = (t: EventTarget | undefined): HTMLElement | null => {
     for (let n = isElement(t) ? t : null; n !== null; n = n.parentElement) {
       if (opens(n)) {
         return n;
@@ -73,7 +73,7 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
     }
     return null;
   };
-  const root = panel.ownerDocument;
+  const root = panel.getRootNode() as Document | ShadowRoot;
   // The button that opened the panel; a script's showPopover() names none,
   // so the first button that opens it stands in.
   let from: HTMLElement | null = null;
@@ -123,7 +123,7 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
   root.addEventListener(
     "click",
     (e) => {
-      const o = openerAt(e.target);
+      const o = openerAt(e.composedPath()[0]);
       if (o === null) {
         return;
       }
@@ -179,7 +179,7 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
       if (!isPointerEvent(e) || e.pointerType !== "mouse") {
         return;
       }
-      const t = e.target;
+      const t = e.composedPath()[0];
       if (rested && within(t ?? null)) {
         clearTimeout(leaveTimer);
         return;
@@ -205,7 +205,7 @@ export function enhancePanel(panel: HTMLElement, options: PanelOptions = {}): vo
       if (!isPointerEvent(e) || e.pointerType !== "mouse") {
         return;
       }
-      const t = e.target;
+      const t = e.composedPath()[0];
       const to = e.relatedTarget;
       const o = openerAt(t);
       if (o !== null && !(isNode(to) && o.contains(to))) {

@@ -1,4 +1,4 @@
-/* A state history, which state-history.ts builds: the strip of
+/* A state history, which @cplieger/ui/state-history builds: the strip of
  * observations as an <svg> of one <rect> per observation in its data-tone,
  * a .cp-legend of a chip per state, and the same observations as a table
  * in a flush .cp-panel (data-part="table"), which the Table view toggle

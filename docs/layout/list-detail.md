@@ -42,7 +42,7 @@ The heading takes focus when the detail opens, so it needs `tabindex="-1"`. Show
 ## Script
 
 ```ts
-import { type DetailOpenEvent, enhanceListDetail } from "#list-detail";
+import { type DetailOpenEvent, enhanceListDetail } from "@cplieger/ui/list-detail";
 
 const root = document.getElementById("sources")!;
 const detail = enhanceListDetail(root, {

@@ -8,6 +8,7 @@
   align-content: start;
   align-items: center;
   padding: var(--cp-space-4);
+  background: none;
   color: var(--cp-ink);
   font: inherit;
   text-align: start;

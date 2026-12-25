@@ -4,14 +4,14 @@
  */
 
 import { announce } from "@cplieger/ui/announce";
-import { ask } from "#ask";
-import { closeDialog } from "#dialog";
-import { guardChanges } from "#form";
+import { ask } from "@cplieger/ui/ask";
+import { closeDialog } from "@cplieger/ui/dialog";
+import { guardChanges } from "@cplieger/ui/form";
 import { createIcons } from "@cplieger/ui/icons";
-import { roll } from "#roll";
-import { enhanceTabs } from "#tabs";
+import { roll } from "@cplieger/ui/roll";
+import { enhanceTabs } from "@cplieger/ui/tabs";
 import { toast } from "@cplieger/ui/toast";
-import { enhanceTokens } from "#tokens";
+import { enhanceTokens } from "@cplieger/ui/tokens";
 
 const icons = createIcons<string>({ base: new URL("icons/svg/", location.href).href });
 

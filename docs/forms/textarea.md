@@ -1,6 +1,6 @@
 # textarea
 
-`#textarea`
+`@cplieger/ui/textarea`
 
 A text area in body leading that grows with its text from 2.2 controls tall up to ten lines, then scrolls. It counts its characters, or what you measure instead, against a limit when it has one. The stylesheet sizes a `textarea.cp-input` to its content where the engine supports `field-sizing`, and the script does it elsewhere. The [forms guide](../guide/forms.md) says when to use it.
 
@@ -13,7 +13,7 @@ A text area in body leading that grows with its text from 2.2 controls tall up t
 ```
 
 ```ts
-import { enhanceTextarea, utf8Length } from "#textarea";
+import { enhanceTextarea, utf8Length } from "@cplieger/ui/textarea";
 
 enhanceTextarea(note, { max: 140, count: noteCount, signal: page.signal });
 

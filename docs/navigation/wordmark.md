@@ -1,6 +1,6 @@
 # wordmark
 
-`#wordmark`
+`@cplieger/ui/wordmark`
 
 A small surprise hidden in the app's name: five quick presses on a `.cp-wordmark` flip its `.cp-mark` round once on a spring and throw stars from it. The presses fall within 1.5 seconds; a slower press starts the count again. Under reduced motion nothing plays. The [navigation guide](../guide/navigation.md) says when to use it.
 
@@ -13,7 +13,7 @@ The five presses must reach the same wordmark on the page. A link that loads a n
 A mark with a logo is named the same way: beside the written name an `<img>` takes `alt=""` and an `<svg>` `aria-hidden="true"`. A mark alone names the link, through an `<img>`'s `alt` or the link's `aria-label` with the svg `aria-hidden="true"`.
 
 ```ts
-import { enhanceWordmark } from "#wordmark";
+import { enhanceWordmark } from "@cplieger/ui/wordmark";
 
 const name = document.querySelector<HTMLElement>(".cp-wordmark");
 if (name !== null) {

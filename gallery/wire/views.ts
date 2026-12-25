@@ -5,10 +5,10 @@
  * stepper sets.
  */
 
-import { type DetailOpenEvent, enhanceListDetail } from "#list-detail";
+import { type DetailOpenEvent, enhanceListDetail } from "@cplieger/ui/list-detail";
 import { enhanceSplitter } from "@cplieger/ui/splitter";
-import { enhanceTabs } from "#tabs";
-import { enhanceVideo } from "#video";
+import { enhanceTabs } from "@cplieger/ui/tabs";
+import { enhanceVideo } from "@cplieger/ui/video";
 
 import { routeListDetail } from "./route.js";
 

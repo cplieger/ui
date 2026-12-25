@@ -13,8 +13,6 @@ export default [
   { ignores: ["src/data/frame/contract/**"] },
   // Written by npm run system:sync, esbuild's output byte for byte.
   { ignores: ["bin/**"] },
-  // Written from the trial app before its scenes.
-  { ignores: ["pages/trial/web/*/api.gen.ts"] },
   // Node's types would reach every browser module through tsconfig.json, so
   // the command is checked under tsconfig.test.json, which carries them.
   {
@@ -44,7 +42,4 @@ export default [
   // The gallery suite the three gallery.<engine>.node.test.ts files run,
   // linted as those test files are.
   { files: ["gallery/test-helpers/**"], ...tseslint.configs.disableTypeChecked },
-  // The scenes the three *.scene.test.ts files play, linted as those are; what
-  // they read inside a page has no types there.
-  { files: ["pages/scenes/**", "pages/trial/**"], ...tseslint.configs.disableTypeChecked },
 ];

@@ -1,11 +1,11 @@
 # roving-focus
 
-`#roving-focus`
+`@cplieger/ui/roving-focus`
 
 One Tab stop for a group of controls, such as a toolbar or a row of chips. Tab enters the group at the item last used, and the arrow keys, Home and End move among its items. The [navigation guide](../guide/navigation.md) says when to use it.
 
 ```ts
-import { enhanceRovingFocus } from "#roving-focus";
+import { enhanceRovingFocus } from "@cplieger/ui/roving-focus";
 
 enhanceRovingFocus(toolbar, { signal: page.signal });
 const rows = enhanceRovingFocus(list, { items: "a", orientation: "vertical" });

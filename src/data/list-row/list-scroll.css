@@ -16,7 +16,7 @@
 }
 
 /* A windowed list in the box is as tall as its rows, so the box alone
- * scrolls it with its foot; keyed-list.ts then windows by the
+ * scrolls it with its foot; @cplieger/ui/keyed-list then windows by the
  * box's view. */
 .cp-list-scroll > .cp-list[data-virtual] {
   block-size: auto;

@@ -59,7 +59,7 @@
   gap: var(--cp-space-1);
 }
 
-/* A sortable header's button (table.ts). Its arrow shows on the
+/* A sortable header's button (@cplieger/ui/table). Its arrow shows on the
  * sorted column and turns over for descending. */
 .cp-sort {
   display: inline-flex;
@@ -374,7 +374,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* A row that opens its detail does so from a chevron in its own first
- * column (table.ts). The chevron turns to point down, which in
+ * column (@cplieger/ui/table). The chevron turns to point down, which in
  * a right-to-left row, where it is mirrored, is the other way round. */
 .cp-table [data-col="expand"] {
   padding-inline-end: 0;

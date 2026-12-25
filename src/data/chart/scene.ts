@@ -34,7 +34,7 @@ import type { Box } from "./notes.js";
 /** Where the plot's guide lines stand, in plot px before snapping: the
  *  gridlines, the zero lines and a band's row hairlines, each upright at an
  *  x or across at a y. */
-interface Guides {
+export interface Guides {
   readonly grid: { readonly x: readonly number[]; readonly y: readonly number[] };
   readonly zero: { readonly x: readonly number[]; readonly y: readonly number[] };
   readonly rows: readonly number[];
@@ -104,7 +104,7 @@ export interface Line {
   readonly b: Point;
 }
 
-interface Scene {
+export interface Scene {
   readonly fills: readonly Fill[];
   /** Dots and other small marks, each its bounding box. */
   readonly marks: readonly Box[];

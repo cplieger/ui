@@ -8,15 +8,93 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 
-const pkg = JSON.parse(await readFile(join(PACKAGE_ROOT, "package.json"), "utf8")) as {
-  exports: Record<string, string>;
-  imports: Record<string, string>;
-};
-// No module does anything as it loads: each starts its work from a call. The
-// one that is a program of its own, the messages' service worker, is all effect.
-const PURE = Object.entries({ ...pkg.exports, ...pkg.imports }).filter(
-  ([name, file]) => /\.[jt]s$/.test(file) && name !== "./pages/worker",
-);
+// No subpath does anything as it loads: each starts its work from a call.
+const PURE = [
+  "/account",
+  "/active-filters",
+  "/anchor",
+  "/announce",
+  "/ask",
+  "/attention",
+  "/batch-report",
+  "/chart",
+  "/checkbox",
+  "/chip",
+  "/choice",
+  "/combobox",
+  "/confirm",
+  "/connection-test",
+  "/copy",
+  "/date-range",
+  "/dialog",
+  "/eslint",
+  "/file",
+  "/form",
+  "/format",
+  "/frame",
+  "/header-status",
+  "/held-list",
+  "/highlight",
+  "/icons",
+  "/jobs",
+  "/keyed-list",
+  "/link",
+  "/list-detail",
+  "/list-row",
+  "/load-more",
+  "/loader",
+  "/loading-region",
+  "/markdown",
+  "/menu",
+  "/meter",
+  "/notifications",
+  "/notifications-next-click",
+  "/outcome",
+  "/overflow",
+  "/pairs",
+  "/palette",
+  "/panel",
+  "/pill",
+  "/popconfirm",
+  "/press",
+  "/proposal",
+  "/qr",
+  "/radio-focus",
+  "/range",
+  "/ranked-bars",
+  "/relative-time",
+  "/reorder",
+  "/roll",
+  "/rules",
+  "/roving-focus",
+  "/search",
+  "/secret",
+  "/select-panel",
+  "/settings",
+  "/share-bar",
+  "/shortcuts",
+  "/skeleton",
+  "/sparkle",
+  "/sparkline",
+  "/splitter",
+  "/state-history",
+  "/stepper",
+  "/table",
+  "/tabs",
+  "/testing",
+  "/textarea",
+  "/theme",
+  "/thread",
+  "/toast",
+  "/toggle",
+  "/tokens",
+  "/tooltip",
+  "/turn",
+  "/video",
+  "/view-transition",
+  "/wordmark",
+  "/worker",
+];
 
 type Bundle = (entry: string) => Promise<string>;
 
@@ -55,12 +133,23 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-/** Bundle an entry that imports `file` of the package only for its effect. */
-async function bundleEffectOnly(bundle: Bundle, file: string): Promise<string> {
-  const entry = join(dir, `entry${file.replaceAll(/[./]+/g, "-")}.js`);
-  await writeFile(entry, `import "./node_modules/@cplieger/ui/${file}";\n`);
+/** Bundle an entry that imports `@cplieger/ui<subpath>` only for its effect. */
+async function bundleEffectOnly(bundle: Bundle, subpath: string): Promise<string> {
+  const entry = join(dir, `entry${subpath.replaceAll("/", "-")}.js`);
+  await writeFile(entry, `import "@cplieger/ui${subpath}";\n`);
   return bundle(entry);
 }
+
+it("lists every exported module", async () => {
+  const pkg = JSON.parse(await readFile(join(PACKAGE_ROOT, "package.json"), "utf8")) as {
+    exports: Record<string, unknown>;
+  };
+  // Stylesheets, fonts and icon files are exports but not modules.
+  const exported = Object.entries(pkg.exports)
+    .filter(([, target]) => typeof target === "string" && /\.[jt]s$/.test(target))
+    .map(([key]) => key.slice(1));
+  expect(exported.toSorted()).toEqual(PURE.toSorted());
+});
 
 // Nothing here is timed: a bundle is CPU work, which a loaded host stretches
 // past node's 5 s default (6 s measured at a load of 60), so only a hang fails.
@@ -68,9 +157,9 @@ const BUNDLE_MS = 30_000;
 
 describe.each(Object.entries(bundlers))("sideEffects under %s", (_name, bundle) => {
   it.each(PURE)(
-    "an effect-only import of %s bundles to no code",
-    async (_module, file) => {
-      const code = await bundleEffectOnly(bundle, file);
+    "an effect-only import of @cplieger/ui%s bundles to no code",
+    async (subpath) => {
+      const code = await bundleEffectOnly(bundle, subpath);
       expect(code.replaceAll(/\/\/.*$/gm, "").trim()).toBe("");
     },
     BUNDLE_MS,

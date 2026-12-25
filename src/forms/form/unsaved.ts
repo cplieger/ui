@@ -198,7 +198,7 @@ const links = shared((signal) => {
       ) {
         return;
       }
-      const start = e.target;
+      const start = e.composedPath()[0];
       const link = isElement(start) ? start.closest("a[href], area[href]") : null;
       if (!(isTag(link, "a") || isTag(link, "area")) || link === passing) {
         return;

@@ -1,13 +1,13 @@
 # press
 
-`#press`
+`@cplieger/ui/press`
 
 One pressed state for a mouse, a finger, a pen and the keyboard. It puts `data-cp-pressed` on the control being pressed, so a stylesheet can draw a press that also shows under a finger. `:active` alone cannot, because iOS Safari applies it only where a page listens for `touchstart`, and a quick tap in any browser holds it for a frame or two. The [buttons guide](../guide/buttons.md) says when to use it.
 
 ## Usage
 
 ```ts
-import { installPress } from "#press";
+import { installPress } from "@cplieger/ui/press";
 
 const page = new AbortController();
 installPress({ signal: page.signal }); // at startup

@@ -1043,12 +1043,80 @@ const noCustomElement = {
   },
 };
 
+const ASK_DOCS = "https://github.com/cplieger/ui/blob/dev/docs/feedback/notifications.md";
+
+/** The subpath only the two apps exempt from asking on a press may import. */
+const NEXT_CLICK = "@cplieger/ui/notifications-next-click";
+
+/** Whether a module specifier names the deferred ask, a query or hash a
+ *  bundler resolves past included. */
+const nextClick = (/** @type {Node | null | undefined} */ source) =>
+  source !== null &&
+  source !== undefined &&
+  staticText(unwrap(source))?.replace(/[?#].*/s, "") === NEXT_CLICK;
+
+/** @type {Rule.RuleModule} */
+const askOnPress = {
+  meta: {
+    type: "problem",
+    docs: {
+      description: "The app references no deferred notification ask",
+      url: ASK_DOCS,
+    },
+    schema: [],
+    messages: {
+      deferred: `Ask for the notification permission only from a press, on the control that turns this device's browser notifications on or on an offer beside work the person waits on: call \`askNotifications(event)\` from \`@cplieger/ui/notifications\` first in that click handler. \`${NEXT_CLICK}\` asks on a later click, which only the two exempt apps may do. A type alone comes in through \`import type\`, or \`export type\` for a re-export. See ${ASK_DOCS}`,
+    },
+  },
+  create(context) {
+    const a = analysis(context.sourceCode);
+    const imports = (/** @type {Node} */ node, /** @type {Node | null | undefined} */ source) => {
+      if (nextClick(source)) {
+        context.report({ node, messageId: "deferred" });
+      }
+    };
+    return {
+      ImportDeclaration(node) {
+        if (kind(node, "importKind") !== "type") {
+          imports(node, /** @type {Node} */ (node.source));
+        }
+      },
+      ExportNamedDeclaration(node) {
+        if (kind(node, "exportKind") !== "type") {
+          imports(node, /** @type {Node | null | undefined} */ (node.source));
+        }
+      },
+      ExportAllDeclaration(node) {
+        if (kind(node, "exportKind") !== "type") {
+          imports(node, /** @type {Node} */ (node.source));
+        }
+      },
+      ImportExpression(node) {
+        imports(node, /** @type {Node} */ (node.source));
+      },
+      CallExpression(node) {
+        if (a.isGlobal(/** @type {Node} */ (node.callee), ["require"])) {
+          imports(node, /** @type {Node | undefined} */ (node.arguments[0]));
+        }
+      },
+      TSImportEqualsDeclaration(/** @type {Node} */ node) {
+        const ref = /** @type {{ moduleReference?: { type: string; expression?: Node } }} */ (node)
+          .moduleReference;
+        if (kind(node, "importKind") !== "type" && ref?.type === "TSExternalModuleReference") {
+          imports(node, ref.expression);
+        }
+      },
+    };
+  },
+};
+
 const rules = {
   "known-class": knownClass,
   "known-icon": knownIcon,
   "no-inline-style": noInlineStyle,
   "no-own-sheet": noOwnSheet,
   "no-custom-element": noCustomElement,
+  "ask-on-press": askOnPress,
 };
 
 /** @type {Linter.Config} */
