@@ -102,6 +102,7 @@
     "./fonts/*": "./fonts/*"
   },
   "bin": {
+    "cp-message-words": "bin/cp-message-words.js",
     "cp-shell-colours": "bin/cp-shell-colours.js"
   },
   "scripts": {
