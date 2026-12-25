@@ -6,8 +6,8 @@
  * error states, and phone-width frames.
  */
 
-import { renderChart, type Chart, type ChartSpec } from "#chart";
-import type { BoxesFrame, CategoriesFrame, FrameBoxes, SeriesFrame } from "#frame";
+import { renderChart, type Chart, type ChartSpec } from "@cplieger/ui/chart";
+import type { BoxesFrame, CategoriesFrame, FrameBoxes, SeriesFrame } from "@cplieger/ui/frame";
 
 const S = 1_000;
 const MIN = 60 * S;

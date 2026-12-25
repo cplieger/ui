@@ -1,0 +1,286 @@
+# Screens
+
+The screens around the accounts of an app built on `@cplieger/access`, from sign-in to the security log. The [account](../screens/account.md) module draws every screen here, and its page says how an app mounts each one. They build on [Design language](../design.md) and on the [layouts](layouts.md) and [lists](lists.md) guides.
+
+A screen shows a method or a section only when the app mounts its routes and `GET /api/auth/state` or `GET /api/auth/me` turns it on. A method the app leaves out is absent, never a disabled control. "Off in this app" is only for a method the app wires and has turned off.
+
+## The gate page
+
+Sign-in, setup and invites each open a gate page outside the app frame.
+
+1. `.cp-gate` is the page's `<main>`. It holds the app's `.cp-wordmark` with its `.cp-mark`, one `.cp-panel` with the task, and at most one line under the panel, the app's own, such as a link to its help.
+2. The panel starts with the screen's `<h1>`, then a notice slot, then the form. Its buttons sit in a `.cp-stack`, so they take the panel's width. The panel's last line says how to get back in, such as "Lost access? Ask the app's owner for a temporary password."
+
+   A setup of several steps is `.cp-gate[data-variant="steps"]`. Its panel starts with the `.cp-steps` list and its `.cp-steps-compact` line, each done step a link back to its address, then the step's `<h1>`, its notice slot and its form. The step's buttons sit in one `data-part="actions"` row: Back first, a link to the step before, and the primary last. A setup inside such a step leaves out its own `<h1>`.
+3. One button on the page is primary, the main form's submit or else the only method.
+4. `<title>` is the screen and the app, such as "Sign in · Release tracker". The theme follows the person's choice from `@cplieger/ui/theme`, which needs no account.
+
+A password field holds a quiet Show button inside its end, in a `.cp-input-wrap`, so it keeps the width of the username field above it. The button has `eye` and `eye-off` and an `aria-pressed` that follows the state, which [secret](../forms/secret.md)'s `enhanceReveal` keeps. Passwords here run to 15 characters or more, so reading one back saves a retry.
+
+![The sign-in gate page in the light theme: the mark and name over one panel with a session-ended notice, a password form, the passkey and single sign-on buttons and the recovery hint, and a help link under the panel](../images/system-sign-in-light.png)
+
+![The same page on a phone in the dark theme, the panel the width of the screen and its controls sized for a finger](../images/system-sign-in-phone.png)
+
+## Sign-in
+
+In order, the panel holds:
+
+1. The `<h1>` "Sign in".
+2. The notice slot.
+3. When password sign-in is on, a form with Username, Password and the primary "Sign in". Username takes `autocomplete="username"`, `autocapitalize="none"`, `autocorrect="off"` and `spellcheck="false"`, and Password takes `autocomplete="current-password"`.
+4. An `<hr>`, then "Sign in with a passkey" with `key-round` when passkeys are on, and "Continue with" and the app's provider label when single sign-on is on, a button that asks the server for the provider's address, reads "Opening…" while it waits, then goes there.
+5. The recovery hint.
+
+When `passkeySupport()` reports `conditional`, the username field's `autocomplete` is `"username webauthn"` and the page starts `signInWithPasskey` with `mediation: "conditional"` on load, so the browser's autofill offers the passkeys. Abort it before the passkey button's own request or a password submit.
+
+After a password sign-in, call `storePasswordCredential` so the browser offers to save it. Then go to the `next` query value when it is a path on this origin, starting with `/` and not `//`, or else to the app's home.
+
+| Answer | Shows | Words |
+| --- | --- | --- |
+| `auth_invalid_credentials` | a danger notice, and focus on the password with its text selected | "The username or password is wrong." |
+| `auth_rate_limited` | a warning notice with a countdown when `Retry-After` gives a wait of a second or more, the submit held until it ends; otherwise the notice says to try again later | "Too many attempts. Try again in 0:42." |
+| `auth_busy` | one silent retry after a second, then a danger notice | "The server is busy. Try again in a moment." |
+| `auth_unavailable` | a danger notice | "Sign-in is unavailable right now. Try again in a few seconds." |
+| `auth_username_invalid` | a field error on Username | "Enter your username." for `empty`, "This username contains a character that cannot be used." for `disallowed_character` |
+| `auth_sso_only` | a danger notice, and focus on the provider's button | "Use your organisation's sign-in." |
+| `auth_second_factor_required` with no reason, when the app turned the second-factor rule on during the sign-in | a warning notice, the form kept | "This app now requires a second factor. Sign in again to use or set up one." |
+| `auth_bad_request` `redirect_too_long`, on the provider's button | a danger notice | "This page's address is too long for single sign-on to return to. Open the app's home page and sign in from there." |
+| passkey `cancelled` | nothing, since the person closed the prompt | |
+| passkey `timeout`, `ceremony-expired` | a warning notice | "The passkey request ran out of time. Try again." |
+| passkey `unknown-credential` | a warning notice | "That passkey is not registered here. Try another one, or sign in another way." |
+| passkey `verification-failed` | a danger notice | "That passkey could not be checked. Try again." |
+| `auth_ceremony_invalid`, `auth_unknown_credential`, `auth_assertion_failed` or `auth_registration_failed` on a passkey add or registration, or a proof | the words of `ceremony-expired`, `unknown-credential` and, for the last two, `verification-failed` | |
+| passkey `failed` `SecurityError` | a danger notice, and the page offers no passkey from then on | "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate." |
+| `auth_origin_refused` | a danger notice | "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL." |
+
+The countdown announces its start and its end only. A lockout never shows on the first step, because the server answers a locked method as a wrong password.
+
+A sign-in that follows another step opens with a neutral notice: "Your session ended. Sign in to continue.", "Setup is already done. Sign in." or "You signed out.".
+
+**Single sign-on.** The provider sends the browser back to a page, never a JSON error. `readOIDCReturn(location.search)` reads the outcome, and the page removes it from the URL with `history.replaceState`. The return carries the code alone, so an error shows as the notice for its code: `auth_oidc_failed` says "Single sign-on did not finish. Try again, or sign in another way." and `auth_oidc_unavailable` "Single sign-on is unavailable right now. Try again in a moment, or sign in another way." An identity the app's admission rule refuses returns `auth_forbidden`, on the sign-in screen and on a link's or step-up's own page, linked to an account or not: "This app does not admit this account. Ask an administrator." A step-up's own page is whichever screen started it, Account and security, Users or Access settings, and each words its failure the same way. A callback that repeats or mixes its response parameters lands `auth_oidc_failed`, and a provider key set past its 7-day limit lands `auth_oidc_unavailable`. Where the app requires a second factor, a provider sign-in that reported none lands `auth_second_factor_required`, on the sign-in screen and on a link's or step-up's own page: "Authelia did not report a second factor for this sign-in, and this app requires one. Try again, and use your second factor at Authelia." A link or step-up whose callback arrives under another session than the one that began it (someone signed in on the browser in between) lands `person_required`, which links or confirms nothing: "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again." A step-up whose provider signed in an account other than the one linked to the person lands `auth_invalid_credentials`: "{provider} signed in a different account from the one linked to yours. Sign out of {provider}, then try again."
+
+The app's single sign-on mode changes the panel:
+
+- Alongside, the default, keeps the panel as above.
+- For linked accounts adds the line "Accounts linked to Authelia sign in with it." under the provider's button, and a linked person's password attempt answers `auth_sso_only`.
+- Single sign-on only shows one primary "Sign in with Authelia", then an inline disclosure "Owner sign-in" holding "For the app's owners." and the password form and passkey, since an owner keeps their own sign-in under every mode. In an app that mounts the pending link with its admin link, the recovery follows the recovery hint: "With a temporary password from the app's owner, link your Authelia sign-in to your account." and "Recover with Authelia" (`oidcStartRecover`), which goes to the answer's address. Authelia signs the person in again and returns with `not_linked`, creating and signing in no account; the identity's proof is fresh and no new account is offered, so the link asks at once for the account's username and the owner's temporary password. A recovery whose identity already signs in to an account returns `auth_identity_taken`: "This Authelia account already signs in to an account here. Sign in with Authelia instead." A refused start says why in a notice: `auth_oidc_unavailable` as on a return, a rate limit as on the password form.
+
+**Linking a new identity**, in an app that mounts the pending link; the sign-in that links also needs its return page (`linkReturn`). A return with `not_linked` shows "Link this identity" and "You signed in with Authelia as mika.", then:
+
+1. "Link to an existing account": in a browser already signed in, "You are signed in here as sam." and "Link to sam" (`oidcLinkPending`), which links the identity and opens the app; a sign-in older than the recent window says "Your sign-in as sam is too old to link this identity directly." and offers the sign-in below instead. Otherwise the person signs in to it on this page with a method other than single sign-on, and the screen starts the account's own link flow (`oidcStartLink`): the provider signs the person in once more and returns to `linkReturn`, where Account and security says "Authelia is linked. You can sign in with it." or why not. A refused start leaves the person signed in, with its words and Continue. Under single sign-on only, it asks instead for the account's username and the temporary password the app's owner gave them, with "Link account". While the identity's provider proof is not fresh (`fresh: false`, as after any plain sign-in), "Confirm with Authelia" stands in their place, with "Linking needs a new sign-in with Authelia first, to confirm this identity is yours."; it goes to the provider (`oidcStartConfirm`), whose return, `?oidc=confirmed`, reads the identity again and draws the form empty with "Authelia confirmed this identity. Fill in the form again and send it." A submit answering `confirm_required`, a link or a creation, starts the same confirm. A return of `auth_invalid_credentials` while the identity waits says "Authelia signed in a different account from the one waiting to be linked." Nothing is sent by itself on a return.
+2. "Create a new account" where the answer allows it, with Username filled from the provider's suggestion and "Create account".
+
+Every write on the identity (the create, either link and the confirm's start) sends the `attempt` the pending read answered for the identity on the page. A newer provider sign-in in this browser replaces that identity, and a write naming the old one answers `auth_not_found`. After a write's `auth_not_found` the screen reads the pending identity again: one with another `attempt` is drawn in its place with "This sign-in was replaced by a newer one.", and anything else ends the attempt as below.
+
+On the link's return, and on a create, a link, an admin link or the confirm's start, `auth_identity_taken` says "That identity is linked to another account.", `auth_already_linked` says "Your account already has a single sign-on identity. Unlink it first." and `auth_oidc_unavailable` says "Single sign-on is unavailable right now. Try again in a moment, or sign in another way." With reason `oidc_multi_factor_unset`, which every single sign-on call answers while the app requires a second factor and names no multi-factor claim from the provider (the link and step-up starts and an invite's acceptance by single sign-on included), it says "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way." A return carries no reason, so it keeps the first words. On the return, `auth_recent_auth_required` says "Linking Authelia needs a recent sign-in. Choose Link Authelia again to confirm it is you." A pending sign-in that ended (`auth_not_found` from the pending read or a return, or from a submit when no newer identity waits: its 10 minutes passed, or a sign-in or sign-out in this browser ended it) says "Your sign-in with Authelia ended: it timed out, or a newer sign-in in this browser replaced it. Sign in again." over the provider's button, for every form on the screen, and sends nothing more. The screen never clears the pending cookie itself. `provisioning_disabled` says "New accounts by single sign-on are turned off. Ask an administrator." A create, a link or an admin link answering `auth_second_factor_required` with reason `oidc_assurance` keeps the identity waiting, since access keeps it: "Authelia did not report a second factor for this sign-in, and this app requires one. Confirm with Authelia, and use your second factor there.", with "Confirm with Authelia" (`oidcStartConfirm`), whose return draws the form again; a host without the confirm goes back to the sign-in screen with the return's words. A create, a link or an admin link answering `auth_forbidden` with reason `not_admitted` ends the attempt the same way, with "This app does not admit this account. Ask an administrator." over the plain sign-in screen: access has cleared the pending identity.
+
+**A copied passkey.** A sign-in answer with `clone_warning` reaches the app, whose page then shows a warning notice, "One of your passkeys may have been copied.", linked to the passkeys in Account and security. A sign-in that goes on to the provider to link an identity does not reach the app, so the next sign-in carries the warning.
+
+## The second step
+
+A password sign-in that needs more answers with a pending sign-in: a ticket, the next step and the methods it allows. The panel swaps its form for the step under the same `<h1>`, and keeps the ticket in memory only. Each answer's newer ticket replaces it, and a lapsed one, after 10 minutes, says "This sign-in timed out. Start again." and goes back to the form with the username kept.
+
+- A second factor asks one way at a time, the code first, then a passkey, then the recovery code, each other way a quiet button such as "Use a passkey" or "Use your recovery code". The code is one field of 6 digits, with `inputmode="numeric"` and `autocomplete="one-time-code"`: "Enter the 6-digit code from your authenticator app." The recovery code field takes the 16 characters in any case, with or without dashes, and groups them in fours as typed.
+- After a temporary password, "Choose your password" says "Your temporary password worked. Choose your own, then sign in with it." and asks for a new password with "Save password", or offers "Register a passkey instead". The replacement signs nobody in: the server answers `credential_set` with no session, and the sign-in form comes back with the username kept and "Your new password is set. Sign in with it.", or "Your passkey is registered. Sign in with it." Where the app requires a second factor, the new password leads to setting one up first, and that step's finish answers `credential_set` the same way.
+- "Set up a second factor" comes when the app requires one and the account has none ("You used your recovery code. Set up a new authenticator" after a recovery code, with "Finishing this signs you out on every other device.", since that enrolment ends the account's other sessions). It offers the QR code and key of an authenticator app with its first code, or "Register a passkey", only for the second factors the app wires.
+
+| Answer | Words |
+| --- | --- |
+| `auth_code_invalid` `code_invalid` | on the field, "That code is not right." |
+| `auth_code_invalid` `code_reused` | on the field, "That code was already used. Wait for the next one. If you did not just sign in elsewhere, someone else may have, and you should change your password." |
+| `auth_code_invalid` `method_locked` | "Too many wrong codes. Sign in with a passkey, or ask the app's owner to reset your authenticator app.", the passkey part only when one is allowed, and the way is dropped |
+| `auth_rate_limited` | the countdown, with the submit held, when `Retry-After` gives a wait; otherwise "Try again later" |
+| `auth_totp_disabled` | the code field goes, the ticket stays |
+| `auth_second_factor_unavailable` | "Codes from an authenticator app cannot be checked right now. Try again later, or confirm it is you another way." |
+| `auth_password_rejected` `is_temporary_password` | "This is the temporary password you were given. Choose your own." |
+| `auth_forbidden` `no_usable_method` | "This app allows no second factor this account can set up. Ask an administrator." |
+
+When the step that binds the first second factor answers with a recovery code, the code shows once before the app opens, or before the sign-in form comes back after a temporary password ([Secrets shown once](#secrets-shown-once)).
+
+**A temporary password.** A temporary password, which the owner issues on the server, is typed in the sign-in form. "Use a temporary password" under the password field relabels it "Temporary password", with the help "The app's owner gave it to you. You choose your own password next.", and the browser is never offered to save it. With password sign-in off, the field is labelled "Temporary password" alone.
+
+## Plain HTTP
+
+Access refuses every credential route over plain HTTP with `auth_https_required`; its public setup and sign-in routes may read the body before they check the transport, so the screens send nothing there. A page counts as HTTPS only when its own address is `https:` and the browser reads it as a secure context, so an `http://localhost` port is plain HTTP. Over plain HTTP, sign-in, setup, an invite, Account and security, Users and Access settings draw only "This app needs HTTPS.", with the primary link "Open Release tracker over HTTPS" when the app gives its HTTPS address, and no form. An invite or setup link opened over plain HTTP keeps its token in the address and adds "Then open the link you were sent again, with https:// in place of http://.", since the HTTPS link never carries it. A call refused with `auth_https_required` ends the screen and draws the same, with no Retry, dialog or other section left, and a recent sign-in over plain HTTP says "Confirming it is you needs HTTPS. Open the app over HTTPS to do this."
+
+## A page that cannot run a passkey
+
+No screen offers a passkey where it cannot run: no passkey button, autofill, second step, setup choice, "Add a passkey", proof or step-up way. Password, the authenticator app and single sign-on stay offered. A page cannot run a passkey when:
+
+- `passkeySupport()` answers no `webauthn`: the page is not a secure context, or the browser has no `PublicKeyCredential`;
+- the page is not served over `https:`. WebAuthn admits `http://localhost`, but the screens need HTTPS for every credential;
+- its host is one `@cplieger/access` takes as no relying party: an IP address, such as an app's own certificate on `https://192.168.1.10:8443`, a single label other than `localhost`, such as `https://nas`, or a name with a trailing dot or an empty label ([WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/#sctn-createCredential), "valid domain"; access `docs/webauthn.md`, "The origin a ceremony expects");
+- the page's permissions policy denies `publickey-credentials-get` or `publickey-credentials-create`, which hides the operation it denies. A browser that cannot report its policy counts as allowing both;
+- a ceremony on it failed with `SecurityError`, the browser refusing passkeys for this page's origin or certificate.
+
+On a refusal every passkey control already drawn leaves the page at once, whichever screen or dialog started the ceremony, even one closed since, and a control pressed after that starts no ceremony. The screen says "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate." The page offers no passkey until it reloads; a reload or another tab starts afresh.
+
+The screens also hold back what only a passkey could finish here:
+
+- Sign-in with password sign-in off offers no temporary password, whose only replacement is then a passkey, and says "A temporary password works only when the app is opened at its HTTPS hostname." when other ways stay. Linking single sign-on with a temporary password stays offered.
+- Account and security offers Remove password only when single sign-on is linked or a passkey for this address can run here.
+- Setup invites a passkey after the password only where "Add a passkey" can run. A proof whose code locks recommends a passkey only while the dialog still offers one.
+- A pending step's passkey leaves in place: an authenticator key already shown stays, with its code field.
+
+Where a passkey was the only way, sign-in, the second step, linking and step-up say "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them." in place of "Sign-in is turned off. Ask the app's admin.", "This account cannot finish signing in to this app. Ask an admin." and "Nothing on this account can confirm it is you here. Sign out, then sign in again.", and setup says it in place of "This page cannot create the first account. Ask the app's admin." Sign-in keeps an arrival notice above it. A browser with no WebAuthn still says "Sign-in is turned off. Ask the app's admin." and "This page cannot create the first account. Ask the app's admin."
+
+A certificate the browser does not trust shows only as a ceremony's refusal: no browser tells a page about it beforehand. Firefox refuses with `SecurityError` for an exception the person added for an unknown issuer or a wrong name, so the passkey leaves the page after the first try; it runs the ceremony under an exception for an expired certificate alone, and on a loopback host. Chromium refuses with `NotAllowedError`, which `@cplieger/access` 1.0.0-dev.20 reads as the person closing the prompt: the passkey stays offered, and each try ends with no words. WebKit does not refuse a ceremony for a certificate.
+
+## First run and invites
+
+While `GET /api/auth/state` says `setup_required`, every address opens the setup gate, "Set up Release tracker", with a form to create the first account:
+
+1. Setup token, where the app asks for one, with help "Run this on the app's host to print it:" and the whole host command the app passes, such as `docker exec <container> <app> setup-token`, the same at every address. A setup link fills it.
+2. Username, with help "Letters, digits, dots, dashes and underscores. No spaces."
+3. Password, with `autocomplete="new-password"` and help naming the app's bounds, `state()`'s `password_length`: "15 to 128 characters. A few unrelated words make a strong one." The page sets no `minlength` or `maxlength`, since those count code units rather than characters. It counts characters of the composed (NFC) form, as access does: a password outside the bounds is marked when the person leaves the field and refused before sending. The server's refusal shows on the field.
+4. The primary "Create account".
+
+After a password setup the app may offer a passkey: "Add a passkey to sign in without typing your password. You can also add one later.", with "Add a passkey" and "Skip". Then the app opens on its own [first run](layouts.md#first-run) states. Where the app requires a second factor, the answer is a pending sign-in whose next step is enrolment: the account exists, and the token is spent, only once the person sets one up. The screen continues into the sign-in's own setup step, and its recovery code, in the same panel.
+
+| Answer | Words |
+| --- | --- |
+| `auth_setup_token_required` | on the token field, "Enter the setup token." When the second-factor step's finish answers it, the attempt is over: the screen goes back to the form, its token kept, and says it there. So does every refusal that finish ends the attempt with (`auth_setup_complete` on setup, `auth_username_taken` on a registration, `auth_registration_closed` and `auth_registration_full` on a registration), each worded as on the form's own submit. |
+| `auth_token_invalid` | on the token field, "That setup token does not work. Make a new one with the command above." |
+| `auth_setup_complete` | the sign-in page, with a neutral notice "Setup is already done. Sign in." |
+| `auth_breach_check_unavailable` | a warning notice, "The password check is not answering. Try again in a moment. Your password can stay as it is." |
+
+An app may word the token's refusal by the page's address, such as one sentence at `localhost` or an IP address and another at a name.
+
+Every new-password field shows `auth_password_rejected` on itself, by reason:
+
+| Reason | Words |
+| --- | --- |
+| `too_short`, `too_long` | "Use 15 to 128 characters.", with the bounds from `state()` |
+| `contains_username` | "Leave your username out of the password." |
+| `contains_forbidden_word` | "Leave the app's name and words like "password" out of it." |
+| `common` | "That password is too common. Choose another." |
+| `breached` | "That password has appeared in a data breach. Choose another." |
+
+**Links.** An invite or setup link carries its token as `#token=<value>`. The page reads it with `takeFragmentToken("token")` before anything else runs, which also removes it from the address bar.
+
+**An invite**, in a multi-user app, opens such a link. The invite names the account it creates, so the gate "Join Release tracker" asks for a password alone, with "Create account", and offers "Accept with Authelia" when single sign-on is on, alone under single sign-on only. "This invite is for you alone. Do not forward it." sits under the form. The browser keeps the password under the name the answer gives. Under the app's second-factor rule it continues into the same setup step as first run. A missing token, or `auth_token_invalid` on submit, replaces the form with a `.cp-empty`: "This invite link does not work. Ask whoever sent it for a new one." Access answers `auth_token_invalid` too for an invite whose name an account took since it was made, so the link says nothing about the accounts the app holds. An acceptance by single sign-on that returns with `auth_token_invalid` says "This invite no longer works. Ask whoever sent it for a new one." on the sign-in screen. Accepting needs HTTPS.
+
+**Registration**, while `state()` reads `registration` `"open"` or `"approval"`, is a link on the sign-in screen, "Create an account", to the gate "Create your Release tracker account". It asks for a username and a password, with "Create account", and offers "Create with a passkey" under an `<hr>` where passkeys work on the page, alone and primary when password sign-in is off. Under `"approval"`, "An administrator approves each new account. You can sign in once yours is approved." sits over the form. "Back to sign-in" sits under every state. Under the app's second-factor rule a password registration continues into the same setup step as first run, and the account exists only once it finishes. An account that waits for approval replaces the form with a `.cp-empty`, after its recovery code where one was issued: "Your account is waiting for an administrator's approval. You can sign in once it is approved." So do `"off"`, an absent `registration` and `auth_registration_closed`: "This app is not taking new accounts. Ask an administrator for an invite."; and a page that can offer neither way: "This page cannot create an account. Ask an administrator." `auth_registration_full` is a warning notice, "Too many new accounts are waiting for approval. Try again later.", and `auth_sso_only` says "Use your organisation's sign-in." The name and password refusals show on their fields, as on setup. Registering needs HTTPS.
+
+## Getting back in
+
+There are no recovery links. A person who lost every way in asks the app's owner for a temporary password, which they type in the sign-in form and then replace with their own password or passkey. Under single sign-on only, where the person has no sign-in form, the temporary password links their provider sign-in instead, through the recovery under the sign-in panel's hint ([Sign-in](#sign-in)). A person who lost their second factor signs in with their recovery code, then sets up a new one.
+
+The recovery code is one code of 16 characters, shown once when the first second factor is bound, and again whenever it is replaced or used. "Replace…" in Account and security makes a new one after a code from the authenticator app or a passkey.
+
+## Step-up
+
+An action that needs a recent sign-in runs through `withStepUp`. When the server asks for one, a `.cp-dialog` opens:
+
+1. Its title is "Confirm it is you", and its sentence names the action, such as "Revoking a key needs a recent sign-in."
+2. It offers only the ways the account holds: a password field with the primary "Confirm" while the password may step up, a code field for the authenticator app, "Use a passkey" and "Use Authelia". Focus starts in the first field, or else on the first way.
+3. A wrong password or code is a field error, "The password is wrong." or "That code is not right.", since the person is signed in.
+4. Cancel closes the dialog, shows no error, and returns focus to the action's control.
+5. After a step-up, the action runs again once, and its result shows as usual.
+
+A person who holds a second factor steps up with it, not a password. If a stale page sends the password anyway, the dialog says "Step up with your code or passkey." and keeps the code and passkey only.
+
+Some writes need a full sign-in, which a code from the authenticator app does not give: creating or rotating a key, applying a single sign-on mode and saving the second-factor rule on. The server asks with `full_sign_in`, and the dialog offers no code, only the ways `withStepUp` accepts, under "A code from your authenticator app is not enough for this. Confirm it is you another way." When the code is the account's only way here, nothing opens, and the step-up fails with "A code from your authenticator app is not enough for this. Sign out, then sign in again to do it."
+
+Single sign-on leaves the page, so `withStepUp` cannot run the action again. The step-up navigates only to the URL access's start route answers, and returns to a fixed path on this origin with no query or fragment. The action whose write asked for the step-up, named by the write itself and kept across a Retry, with the id of the account that began it, is held in `@cplieger/access`'s `continuation`, a `sessionStorage` entry under a nonce that is spent on read, and only `?continue=<nonce>` rides the return. The address never carries an action name or anything the person typed. On the return with `stepped_up`, the screen says "Identity confirmed." in a success notice, with a button naming the held action, such as "Continue: Revoke". The button shows only when the screen's own first read of the account, made on the return, answers the account that began the step-up, and a press reads `me()` again first: another account, a failed read or a control no longer drawn drops the held action, and the notice stands alone. Only that button reopens the action's question or form, its text fields empty, a rename in place included, and the notice goes. "Add a passkey" reopens its proof form when the person holds a second factor. An action that writes at once, such as "Add a passkey" without one, only takes focus. A return that holds no action, Access settings' included, shows the notice alone. Every screen a step-up returns to takes the return the same way, spending the continuation once, so on a page that shows several of them the held action reaches its own screen whichever mounts first, and only that screen says "Identity confirmed.". Nothing opens or runs by itself after a redirect. A tab that cannot keep the action, such as one whose storage is blocked, stays in the dialog with "This browser tab cannot keep the action while you sign in elsewhere. Allow this site's storage, or confirm another way." and does not leave. The return waits for its section to draw, however slow the first read, until the screen ends.
+
+**A second-factor proof.** Adding or removing a passkey while a second factor is held, replacing the recovery code and removing the authenticator app ask for that factor itself: a dialog "Confirm with your second factor" with a code field, or a passkey. A passkey add or removal that the server answers `second_factor_proof_required`, because a second factor was set up elsewhere since the page drew, reads the account again and says what the next press asks, such as "Adding a passkey needs a code from your authenticator app or one of your passkeys."
+
+## Account and security
+
+The header reaches it through the account button, `.cp-account`, a menu button whose menu says who is signed in, links to this page as "Account and security" and ends with "Sign out".
+
+The page says who is signed in and when, "Signed in as mika with a passkey at 9:02 AM.", or "Signed in as mika with Authelia. Sign-in time unknown." when the identity provider stated no sign-in time, followed by "Last confirmed at 9:40 AM." when the session's last step-up is later. These times, and the keys', invites' and temporary passwords' times below, are [format](../core/format.md)'s `date(at, "near")`: the time alone today, the day and month added another day, and the year added outside this year. The sessions table's "Signed in" cell shows the same "Last confirmed" time under the sign-in. The page then has one section each for the profile, the sign-in methods, the sessions and the API keys, in that order, and the security log for an admin. Inside an app's own settings part the sections are `<h3>` under the part's `<h2>`. Each section saves on its own. The methods, passkeys, sessions and keys are `.cp-table`s, since they compare values down columns. Each table sits in a flush `.cp-panel` that scrolls it sideways on a phone. While the table is wider than the panel, the panel is a region named by the table's heading and ", table", such as "API keys, table", with `tabindex="0"`, so the arrow keys reach every column. A table that fits adds no stop. A panel that holds focus when its table comes to fit, after the window widens, keeps its role, name and stop until focus leaves it, so focus never drops to the page. A redraw while the panel holds focus, such as the read the window's focus starts, puts focus on the new panel at the same scroll. A row with one action shows it as a small button with a short word, "Change…" named "Change password…". A row with more holds them in a ⋯ menu, as [row actions](lists.md#tables) asks.
+
+![Account and security in the dark theme: who is signed in, the profile, the sign-in methods with their states, the passkeys with one that may be copied, the sessions, and the API keys with one retiring after a rotation](../images/system-security-dark.png)
+
+**Profile.** The username as a fact, and the display name, saved with "Save profile".
+
+**Sign-in methods.** One row per method, its state a `.cp-state`: "Set" or "Not set", "Turned off" for a locked method, "Linked to Authelia" for single sign-on.
+
+- Password: "Change password…", which asks for the current and the new one, or "Set a password…" when there is none, and "Remove password…" in the apps that allow it.
+- Passkeys: the count and "Add a passkey". The Passkeys table under the methods shows the name, the date it was added, its last use, and a chip for "Synced" (`backed_up`) or "This device only". A passkey with `clone_warning` shows a warning chip "May be copied", and one whose `rp_id` is not this app's shows "Not usable here". Its actions are "Rename…", an edit of the name in place, and "Remove…" when it may go.
+- Authenticator app, where the app wires it: "Set up an authenticator app" for a person with a password, a dialog with the QR code of the app's link, its key in groups of four with Copy, and the first code ("Turn on"). Once set: "Set up 3 Nov", "Replace authenticator app", which asks for a code from the new app and then the old one, and "Remove authenticator app…". "Off in this app" while the app has turned them off.
+- Recovery code: "Set" or "Not set", and "Replace…".
+- Single sign-on: "Linked to Authelia" with "Unlink…", or "Link Authelia" when `can_link_oidc` is true.
+- A locked password, authenticator app or recovery code gets the line "Password was turned off after many failed attempts." and the way it comes back, since only binding it again ends its lock, in both trust contexts. The row keeps its own binding. The screen cannot tell which context this browser is in, and a locked password or authenticator app is refused here as a wrong one, so a lock in one context says where the binding works: "Change it in a browser where it still works to turn it back on, or ask the owner to reset it on the server." beside "Change password…", and "Replace it in a browser where it still works to turn it back on, or ask the owner to reset it on the server." beside "Replace authenticator app". A first password and a recovery code's replacement ask for no proof of the locked method, so they read "Set a new password to turn it back on." beside "Set a password…" and "Replace it to turn it back on." beside the recovery code's "Replace…". While the password is locked, a refused password in the change, remove and step-up dialogs reads "The current password is wrong, or it was turned off in this browser after many failed attempts." ("The password is wrong, or …" in step-up), and a replacement refused for the lock reads "Too many wrong codes in this browser. Replace your authenticator app in a browser where it still works, or ask the app's owner to reset it." A password or an authenticator app locked in both contexts is refused in every browser, so its row offers nothing that asks for it. The password's line says "Ask the owner to reset it on the server.", and the authenticator app's "Next time you sign in, use your recovery code to set up a new one." while a recovery code is held and unlocked, else the owner's reset. A row with no binding to offer says the owner's reset too, and a person whose sign-in single sign-on manages reads the first sentence alone. Passkeys and single sign-on never lock.
+
+Where the app manages sign-in through single sign-on for this person (`MeResponse.sso_only`), the rows keep their state with no actions and the line "Authelia manages how you sign in."
+
+| Answer | Words |
+| --- | --- |
+| `auth_last_method` | "Set up another way to sign in here before you remove this." |
+| `auth_last_method` `last_second_factor` | "This app requires a second factor. Set up another one before you remove this." |
+| `auth_last_method` `owner_needs_break_glass`, removing the password | "As an owner, you sign in with your password while the app's proxy is down, so it stays." |
+| `auth_last_method` `owner_needs_break_glass`, removing the authenticator app | "As an owner, you sign in with your password and authenticator app while the app's proxy is down. Get a new recovery code before you remove it." |
+| `auth_duplicate_credential`, register `duplicate` | "That passkey is already on your account." |
+| register `not-discoverable` | "That authenticator cannot keep a passkey for this app. Try another one." |
+| `auth_identity_taken` | "That identity is linked to another account." |
+| `auth_forbidden` `totp_needs_password` | "Set a password first: an authenticator app protects password sign-in." |
+| `auth_not_found` | no words, and the list refreshes without the item |
+| `auth_unavailable`, on this page and the admin's | "The app cannot do this right now. Try again in a few seconds." |
+
+`registerPasskey` tells the person's password manager about a new passkey. The screen calls `sendSignals` when it loads, after a removal and after a new display name, so the password manager drops a passkey the server no longer accepts and shows the current name. A passkey's own name lives only on the server, so a rename sends nothing.
+
+**Sessions.** This device first, marked "This device", then the others by last activity. Its columns are the label or else the browser, such as "Firefox on Linux", the sign-in method, the sign-in time and the last activity, each as a `<time>`, and the address. A session whose identity provider stated no sign-in time reads "Unknown" there. Row actions are "Rename…" and "Sign out". The section's action is "Sign out everywhere else…", and its confirmation names the count, such as "Sign out 3 other sessions".
+
+**API keys.** Each key's label, its two ends in `.cp-mono` (`rt_exa…nce`), its scopes as chips, expiry, last use and state. A key another key made reads "Minted by ci" under its label, and a key with no label reads "Unnamed key".
+
+- "Create key…" asks for a label of at most 128 characters once access maps it, marked "(Required)" in its label, the scopes, and an expiry of 30, 90 or 365 days or "Never", 90 by default. The scopes are an access level, one of a radio group with "No level" first and none chosen, then extra permissions as checkboxes, each with its line. The form asks for at least one. An app whose every key holds exactly one level drops "No level", may start on its least-privileged level, and the form asks for a level. `auth_key_label_taken` says "You already have a key named Agent." on the label. The key shows once.
+- "Rename…" edits the label in place: Enter saves and Escape puts it back.
+- "Rotate…", on an active key that has not expired, asks "Rotate backup script?" with "A new secret replaces the current one, shown once. The current secret keeps working until this machine first uses the new one, or for 1 hour." and "Lost or leaked? Revoke it instead." The new secret shows once, and the row reads "Retiring until 14:32" until the machine uses it or the time passes.
+- "Revoke…" asks first and says what stops, as in "Revoke backup script? Anything using it stops working at once, both its current and its previous secret." A key that minted others counts them: "Revoke ci and the key it minted?"
+
+A person who may not make keys here sees the app's own line and link in place of "Create key…".
+
+## Secrets shown once
+
+A new API key or secret, a recovery code, an invite link and an authenticator app's key show once, and no list carries them again.
+
+1. Show it in a dialog, never in a toast, in a `.cp-code` with a Copy button, as [copy](../forms/copy.md) describes. The `<code>` takes `tabindex="0"`, so the arrow keys reach the end of a long value.
+2. Above it, a warning notice: "Copy it now. It will not be shown again."
+3. Hold it with [secret](../forms/secret.md)'s `shownOnce`, which clears it when the dialog closes and on `pagehide`. "Done" dismisses it, and until it is copied, Escape and a press outside keep the dialog open.
+   An authenticator app's key, during setup or a pending sign-in's enrolment, leaves the page on `pagehide`: the setup dialog closes, at once or once a finish already sent answers, and a pending enrolment that the back/forward cache brings back begins a new key.
+4. An API key, new or rotated, may carry the app's own line under it, saying where the secret goes.
+5. A recovery code adds "Download", the line "Keep it offline, such as on paper, away from this device." and a checkbox "I saved my recovery code" that enables Continue.
+
+## Admin
+
+A multi-user app's admin pages use the [table patterns](lists.md#tables):
+
+- The users table shows each person with "Owner" and "You" where they apply, the role with "from the identity provider" when it comes from there, how they sign in ("Password, 2 passkeys, Authenticator app, Authelia", "Temporary password until 14 Nov, 18:00", "Local sign-in dormant"), and Enabled or Disabled. Its row actions are "Edit…", "Make owner" or "Remove owner", "Unlink single sign-on…" and "Delete…", each where it applies. On the admin's own row only "Remove owner" shows.
+- A temporary password, a second factor's reset and a new single sign-on link are made on the app's admin socket, never on this screen. One line under the table says so, once for the whole list since it holds for every row: to an owner, "To issue a temporary password, reset a second factor or replace a single sign-on link, use the app's admin socket on the server."; to another admin, the same with "ask the owner to reset the account on the server."
+- "Add user…" asks for a username, with the help "Required.", and a role. It says "The account has no way to sign in until the owner issues it a temporary password on the server.", and, where the app takes invites, "To let the person choose their own password, invite them instead." "Invite…" asks for the account's name, with the help "Required.", a role and a lifetime, 7 days by default, and shows the link once. A name an account holds says "That username is taken. Choose another." on the field, and an invalid one its rule's words, with the dialog kept open and no link made. The waiting invites table lists the kind, the account each invite creates, the role, the dates and who made each one, never the link, and a key's live invites under its row name the account too.
+- "Unlink single sign-on…" says what the person can do next: sign in with their own password or passkey, with their temporary password, or only by linking single sign-on with it. Where the link is their only way in, it says "It works only while alice keeps another way to sign in. The owner replaces a link on the server.", and the server's `auth_last_method` says "This account would have no way to sign in. The owner replaces its link on the server."
+- Every API key uses the API keys table with a "Belongs to" column and Revoke only. A key's row links the people it reached, and a person's row shows the keys that last acted on them as breadcrumbs, each a link to the users list filtered by that key: "Users reached through ci", with "Show all users".
+- The break-glass sign-in, at the app's own address while its proxy is down, takes a password and, where the app requires a second factor, an authenticator app or a recovery code; a passkey never works there. Where the app passes the owners lacking it, from access's `Service.BreakGlass`, each one's row reads "No sign-in while the proxy is down: needs a temporary password from the server", and a listed owner viewing the list reads, above it, "Add a password and, where the app requires a second factor, an authenticator app, so you can sign in while the proxy is down. Until then, a temporary password issued on the server's admin socket gets you in."
+- In an app with one account, nothing here that needs a second person shows.
+
+Refusals say whose action it is, and what to do instead:
+
+| Refusal | Words |
+| --- | --- |
+| `auth_forbidden` `owner_target` | "Only an owner can change an owner." |
+| `auth_forbidden` `owner_role` | "An owner is always an admin. Remove them as an owner first." |
+| `auth_forbidden` `owner_needs_break_glass` | "An owner needs a password, with an authenticator app or a recovery code when the app requires a second factor." |
+| `auth_forbidden` `last_owner` | "This is the last owner. Make someone else an owner first." |
+| `auth_last_method`, on an unlink | "This account would have no way to sign in. The owner replaces its link on the server." |
+| `auth_forbidden`, any other | "This is not allowed." |
+
+**Access settings**, for admins: how people sign in with the provider, one of "Alongside", "For linked accounts" and "Single sign-on only", each with its line, and "Owners keep their own password and passkeys under every choice." Choosing one checks first and says who it changes ("2 accounts are not linked yet and could not sign in") or "Nobody's sign-in changes.". Single sign-on only needs an owner with the break-glass sign-in: an owner without one reads "Add a password to your own account first, with an authenticator app or a recovery code when the app requires a second factor.", and another admin, while no owner has one, reads the `owner_needs_break_glass` words above. Only an owner gets "Apply", after a recent sign-in. Any other admin sees the same check with "Only an owner can change this." While the app names no provider, the section checks the current mode as it draws and says why under it from the start: "Set up single sign-on first.", or, where the app requires a second factor and names no multi-factor claim from the provider, "Single sign-on is off: the app requires a second factor, and its settings name no multi-factor claim from the identity provider. Set that claim, or turn off Require a second factor." "Authenticator app" and "Require a second factor" are switches on the app's own settings page, saved by its own form; the rule's switch adds "Turning it on signs out at once everyone who signed in with a password alone, or by single sign-on without a second factor. Turning it off again signs none of them back in."
+
+## Security log
+
+A `.cp-table` of what succeeded and what changed, newest first:
+
+1. Its columns are the time as a `<time>`, what happened, the account, who did it, the address and the entry's class as a chip, Change or Session. The app words each kind it knows and shows an unknown one as sent. Who is "You", a person, a key by its label, or "The app's own command".
+2. Above the table: the kind filter, the account filter for an admin, the order as "Newest first" and "Oldest first", the answer's count for each class, and, when the size limit has removed entries, a neutral notice such as "312 older entries were removed."
+3. Under it, a `.cp-pager`: "Older" asks for `before` the smallest seq shown, and "Newer" for `after` the largest with `oldest_first`, shown in the page's order again ("Earlier" and "Later" oldest first). Each read asks for one entry more than the page shows, so the side it reads toward is offered exactly when that entry came back. Newest first, a Newer page that reaches the newest end is the first page again, and the address drops its `after`. A refresh says how many entries were written since only on the log's newest end, since on any other page the size limit shifts older entries in. There is no total, since entries keep arriving. A page holds 50 entries. The address holds the view, so a page opens in a new tab.
+4. Its help says that failed sign-ins are not recorded.
+
+## Words
+
+- "Sign in" and "Sign out", never "log in", "login" as a verb, or "log out".
+- "Passkey" in lowercase inside a sentence, and "single sign-on" spelled out.
+- No code, status or reason shows on screen.
+- Never say which half of a credential was wrong, whether a username exists or why a link failed. On the first step of a sign-in, never say that a method is locked or how many attempts are left. "That username is taken" is the one exception, on screens where the person is signed in or invited.

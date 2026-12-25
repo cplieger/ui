@@ -1,11 +1,11 @@
 # qr
 
-`#qr`
+`@cplieger/ui/qr`
 
 A text drawn as a QR code, such as the `otpauth://` link an authenticator app scans to add an account. The code is encoded in the page, so a secret it holds is never sent anywhere to be drawn. The [text guide](../guide/text.md) says when to use it.
 
 ```ts
-import { qrCode } from "#qr";
+import { qrCode } from "@cplieger/ui/qr";
 
 box.replaceChildren(qrCode(uri));
 ```

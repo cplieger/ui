@@ -261,7 +261,7 @@ function exact(
 }
 
 /** `t` takes typed text. */
-function editing(t: EventTarget | null): boolean {
+function editing(t: EventTarget | undefined): boolean {
   if (isTag(t, "input")) {
     return !KEYLESS.has(t.type);
   }
@@ -271,7 +271,7 @@ function editing(t: EventTarget | null): boolean {
 /** Focus is where a letter types or picks, or on a control that acts on
  *  the key itself. */
 function typing(e: KeyboardEvent): boolean {
-  const t = e.target;
+  const t = e.composedPath()[0];
   if (!isElement(t)) {
     return false;
   }
@@ -288,11 +288,12 @@ function typesText(e: KeyboardEvent, apple: boolean): boolean {
     return true;
   }
   const option = apple && e.altKey && !e.ctrlKey && !e.metaKey;
-  return char(e.key) && (option || e.getModifierState("AltGraph")) && editing(e.target);
+  return char(e.key) && (option || e.getModifierState("AltGraph")) && editing(e.composedPath()[0]);
 }
 
 /** An overlay keeps its keys, Escape among them: a modal dialog makes the
- *  page under it inert, and focus in an open popover belongs to it. */
+ *  page under it inert, and focus in an open popover belongs to it. The
+ *  composed path reaches one inside a shadow root, or holding its host. */
 function overlaid(e: KeyboardEvent): boolean {
   return (
     document.querySelector("dialog:modal") !== null ||

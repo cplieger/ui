@@ -24,6 +24,8 @@ export const isDocument = (x: unknown): x is Document => typeOf(x) === 9;
 /** A text, CDATA, processing instruction or comment node. */
 export const isCharacterData = (x: unknown): x is CharacterData =>
   [3, 4, 7, 8].includes(typeOf(x) ?? 0);
+export const isShadowRoot = (x: unknown): x is ShadowRoot =>
+  typeOf(x) === 11 && (x as { host?: unknown }).host !== undefined;
 export const isHTML = (x: unknown): x is HTMLElement => isElement(x) && x.namespaceURI === XHTML;
 export const isSVG = (x: unknown): x is SVGElement => isElement(x) && x.namespaceURI === SVG;
 export const isMathML = (x: unknown): x is MathMLElement =>

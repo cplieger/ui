@@ -1,4 +1,4 @@
-/* Ranked bars (ranked-bars.ts): a table cell's number with a bar
+/* Ranked bars (@cplieger/ui/ranked-bars): a table cell's number with a bar
  * after it, sized against its column's largest. The bars share one start, so
  * their lengths compare, and the numbers end against them. */
 .cp-table [data-bar] {

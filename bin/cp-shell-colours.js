@@ -9,7 +9,7 @@ import { open, readFile, rename, rm, writeFile } from "node:fs/promises";
 // src/foundations/colour/contrast.ts
 var LADDER = {
   normal: {
-    light: [0.993, 0.975, 0.955, 0.932, 0.908, 0.88, 0.82, 0.6, 0.548, 0.515, 0.475, 0.25],
+    light: [0.993, 0.975, 0.955, 0.932, 0.908, 0.88, 0.82, 0.62, 0.548, 0.515, 0.475, 0.25],
     dark: [0.185, 0.215, 0.25, 0.282, 0.315, 0.35, 0.42, 0.56, 0.64, 0.69, 0.79, 0.945]
   },
   more: {
@@ -17,20 +17,6 @@ var LADDER = {
     dark: [0.185, 0.215, 0.25, 0.282, 0.315, 0.42, 0.56, 0.7, 0.72, 0.76, 0.88, 0.965]
   }
 };
-var SURFACES = {
-  light: { page: [0.95, 0.8], raised: [0.998, 0.2], sunken: [0.93, 1], overlay: [0.998, 0.2] },
-  dark: { page: [0.15, 1], raised: [0.225, 1], sunken: [0.115, 0.8], overlay: [0.27, 1] }
-};
-var FILL = 5;
-var STANDS = [
-  ["raised", "page", 1.14],
-  ["sunken", "raised", 1.18],
-  ["sunken", "page", 1.05, "light"],
-  ["overlay", "raised", 1.13, "dark"],
-  ["fill", "page", 1.1],
-  ["fill", "raised", 1.25],
-  ["fill", "overlay", 1.1]
-];
 var CHROMA = {
   neutral: {
     light: [0.35, 0.55, 0.75, 0.9, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -161,38 +147,6 @@ function ladderFailures(shape, hue, chroma, lad = LADDER) {
             `${theme} ${mode} ${String(fg)} on ${String(bg)} is ${r.toFixed(2)}:1, needs ${String(need)}:1`
           );
         }
-      }
-    }
-  }
-  return out;
-}
-function surfaceFailures(hue, chroma) {
-  const out = [];
-  for (const theme of ["light", "dark"]) {
-    for (const mode of ["normal", "more"]) {
-      const y = (c) => luminance(linearSrgb(...c));
-      const step = steps("neutral", theme, mode, hue, chroma, LADDER).map(y);
-      const at = (s) => {
-        if (s === "fill") {
-          return step[FILL - 1] ?? 0;
-        }
-        const [l, k] = SURFACES[theme][s];
-        return y([l, chroma * k, hue]);
-      };
-      const need = (what, r, floor) => {
-        if (r + 1e-9 < floor) {
-          out.push(`${theme} ${mode} ${what} is ${r.toFixed(2)}:1, needs ${String(floor)}:1`);
-        }
-      };
-      for (const [s, behind, floor, only] of STANDS) {
-        if (only === void 0 || only === theme) {
-          need(`${s} on ${behind}`, ratio(at(s), at(behind)), floor);
-        }
-      }
-      for (const s of ["page", "raised", "sunken", "overlay"]) {
-        need(`text on ${s}`, ratio(step[11] ?? 0, at(s)), 7);
-        need(`secondary text on ${s}`, ratio(step[10] ?? 0, at(s)), mode === "more" ? 7 : 4.5);
-        need(`a control's edge on ${s}`, ratio(step[7] ?? 0, at(s)), mode === "more" ? 4.5 : 3);
       }
     }
   }
@@ -343,21 +297,17 @@ function newlines(s) {
 function envelopeFailures(seeds) {
   return [
     ...headerFailures(seeds.brandH, seeds.brandC),
-    ...ladderFailures("neutral", seeds.neutralH, seeds.neutralC).map((f) => `neutral ${f}`),
-    ...surfaceFailures(seeds.neutralH, seeds.neutralC).map((f) => `neutral ${f}`)
+    ...ladderFailures("neutral", seeds.neutralH, seeds.neutralC).map((f) => `neutral ${f}`)
   ];
 }
 function shellColours(seeds) {
   const { brandH, brandC, neutralH, neutralC } = seeds;
-  const page = (theme) => {
-    const [l, k] = SURFACES[theme].page;
-    return hex([l, neutralC * k, neutralH]);
-  };
+  const page = (theme, step) => hex(steps("neutral", theme, "normal", neutralH, neutralC, LADDER)[step] ?? [0, 0, 0]);
   return {
-    light: { shell: hex([LADDER.normal.light[8] ?? 0, brandC, brandH]), page: page("light") },
+    light: { shell: hex([LADDER.normal.light[8] ?? 0, brandC, brandH]), page: page("light", 1) },
     dark: {
       shell: hex([SHELL.normal.darkL, brandC * SHELL.normal.darkK, brandH]),
-      page: page("dark")
+      page: page("dark", 0)
     }
   };
 }

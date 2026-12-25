@@ -901,27 +901,40 @@ describe("enhanceSettings", () => {
     },
   );
 
-  it("keeps a pressed short category in a box, and ends the hold when the box scrolls back", async () => {
-    const host = document.createElement("div");
-    document.body.append(host);
-    const inner =
-      '<div class="cp-settings"><nav class="cp-settings-nav"><ul class="cp-list">' +
-      row("Connections", "#b-con") +
-      row("Checks", "#b-chk") +
-      row("Display", "#b-dis") +
-      '</ul></nav><form><section id="b-con" style="block-size: 120vh"><input></section>' +
-      '<section id="b-chk" style="block-size: 40px"><input></section>' +
-      '<section id="b-dis" style="block-size: 120vh"><input></section></form></div>';
-    const scrolling = 'style="block-size: 80vh; overflow-y: auto"';
-    host.innerHTML = `<div id="b-box" ${scrolling}>${inner}</div>`;
-    const box = host.querySelector("#b-box") as HTMLElement;
-    const links = [...host.querySelectorAll<HTMLAnchorElement>("a.cp-list-row")];
-    enhanceSettings(host.querySelector("form") as HTMLFormElement, { signal: life.signal });
-    const pressed = await pressChecks(links, box.getBoundingClientRect().top, box);
-    await scrollHome(document.getElementById("b-con") as HTMLElement, box);
-    const current = links.findIndex((l) => l.hasAttribute("aria-current"));
-    expect([pressed, current]).toEqual([1, 0]);
-  });
+  it.each(["its own tree", "a shadow root it is slotted into"])(
+    "keeps a pressed short category in a box in %s, and ends the hold when the box scrolls back",
+    async (where) => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      const inner =
+        '<div class="cp-settings"><nav class="cp-settings-nav"><ul class="cp-list">' +
+        row("Connections", "#b-con") +
+        row("Checks", "#b-chk") +
+        row("Display", "#b-dis") +
+        '</ul></nav><form><section id="b-con" style="block-size: 120vh"><input></section>' +
+        '<section id="b-chk" style="block-size: 40px"><input></section>' +
+        '<section id="b-dis" style="block-size: 120vh"><input></section></form></div>';
+      const scrolling = 'style="block-size: 80vh; overflow-y: auto"';
+      if (where === "its own tree") {
+        host.innerHTML = `<div id="b-box" ${scrolling}>${inner}</div>`;
+      } else {
+        host.innerHTML = `<settings-test-pane>${inner}</settings-test-pane>`;
+        const pane = host.querySelector("settings-test-pane") as HTMLElement;
+        pane.attachShadow({ mode: "open" }).innerHTML =
+          `<div id="b-box" ${scrolling}><slot></slot></div>`;
+      }
+      const box = (host.querySelector("#b-box") ??
+        host
+          .querySelector("settings-test-pane")
+          ?.shadowRoot?.getElementById("b-box")) as HTMLElement;
+      const links = [...host.querySelectorAll<HTMLAnchorElement>("a.cp-list-row")];
+      enhanceSettings(host.querySelector("form") as HTMLFormElement, { signal: life.signal });
+      const pressed = await pressChecks(links, box.getBoundingClientRect().top, box);
+      await scrollHome(document.getElementById("b-con") as HTMLElement, box);
+      const current = links.findIndex((l) => l.hasAttribute("aria-current"));
+      expect([pressed, current]).toEqual([1, 0]);
+    },
+  );
 
   it("keeps a short category pressed during another press's smooth glide the other way", async () => {
     const host = document.createElement("div");
@@ -1214,6 +1227,55 @@ describe("enhanceSettings", () => {
     life.abort();
     expect(nav.querySelector(".cp-field")).toBeNull();
     expect(dots(links)).toEqual(["", "", ""]);
+  });
+
+  it("finds a category's section in the form's shadow root", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const shadow = host.attachShadow({ mode: "open" });
+    shadow.innerHTML =
+      '<div class="cp-settings"><nav class="cp-settings-nav"><ul class="cp-list">' +
+      row("Connections", "#s-con") +
+      row("Checks", "#s-chk") +
+      '</ul></nav><form><section id="s-con"><input></section><section id="s-chk"><input></section></form></div>';
+    const form = shadow.querySelector("form") as HTMLFormElement;
+    const links = [...shadow.querySelectorAll<HTMLAnchorElement>("a.cp-list-row")];
+    enhanceSettings(form, { signal: life.signal }).paint([
+      shadow.querySelectorAll("input")[1] as Element,
+    ]);
+    expect(dots(links)).toEqual(["", "Checks, unsaved changes"]);
+  });
+
+  it("follows a scroller in the form's shadow root: the press's own jump keeps the hold, a later scroll ends it", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const shadow = host.attachShadow({ mode: "open" });
+    const tall = ' style="min-block-size: 120vh"';
+    shadow.innerHTML =
+      '<div class="cp-settings" style="block-size: 80vh; overflow-y: auto"><nav class="cp-settings-nav"><ul class="cp-list">' +
+      row("Connections", "#s-con", ' aria-current="location"') +
+      row("Checks", "#s-chk") +
+      row("Display", "#s-dis") +
+      `</ul></nav><form><section id="s-con"${tall}><input></section>` +
+      `<section id="s-chk"${tall}><input></section><section id="s-dis"><input></section></form></div>`;
+    const scroller = shadow.querySelector(".cp-settings") as HTMLElement;
+    const form = shadow.querySelector("form") as HTMLFormElement;
+    const links = [...shadow.querySelectorAll<HTMLAnchorElement>("a.cp-list-row")];
+    for (const link of links) {
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        shadow.getElementById(link.hash.slice(1))?.scrollIntoView();
+      });
+    }
+    enhanceSettings(form, { signal: life.signal });
+    const current = (): number => links.findIndex((l) => l.hasAttribute("aria-current"));
+    const landed = ends(scroller);
+    links[2]?.click();
+    await landed;
+    await reported(shadow.getElementById("s-chk") as HTMLElement);
+    expect([current(), scroller.scrollTop > 0]).toEqual([2, true]);
+    await scrollHome(shadow.getElementById("s-con") as HTMLElement, scroller);
+    expect(current()).toBe(0);
   });
 
   it("finds a section whose fragment does not percent-decode whole, as the browser does", () => {

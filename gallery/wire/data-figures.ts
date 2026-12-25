@@ -4,12 +4,12 @@
  * on the Data page.
  */
 
-import { markKept } from "#list-row";
-import { enhanceMeter } from "#meter";
-import { enhanceRankedBars } from "#ranked-bars";
-import { roll } from "#roll";
-import { enhanceShareBar } from "#share-bar";
-import { renderSparkline, type SparklineOptions } from "#sparkline";
+import { markKept } from "@cplieger/ui/list-row";
+import { enhanceMeter } from "@cplieger/ui/meter";
+import { enhanceRankedBars } from "@cplieger/ui/ranked-bars";
+import { roll } from "@cplieger/ui/roll";
+import { enhanceShareBar } from "@cplieger/ui/share-bar";
+import { renderSparkline, type SparklineOptions } from "@cplieger/ui/sparkline";
 
 const root = document.documentElement;
 

@@ -1,6 +1,6 @@
 # search
 
-`#search`
+`@cplieger/ui/search`
 
 A search field with the glass at its start and a clear button at its end, which shows only while the field holds text. The stylesheet draws the glass, and `enhanceSearch` gives an empty clear button its `x` icon span. The [forms guide](../guide/forms.md) says when to use it.
 
@@ -12,7 +12,7 @@ A search field with the glass at its start and a clear button at its end, which 
 ```
 
 ```ts
-import { enhanceSearch } from "#search";
+import { enhanceSearch } from "@cplieger/ui/search";
 
 enhanceSearch(search, { signal: page.signal });
 ```

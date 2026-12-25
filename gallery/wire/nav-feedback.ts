@@ -1,17 +1,25 @@
 /**
  * nav-feedback.ts — the gallery's wiring for the navigation and feedback
  * cards that run on the library: the header's status demo, the jump field,
- * the content tabs, the accordion, the toasts, the status
- * chip that changes, and the look of the frames that show the bottom bar.
+ * the content tabs, the accordion, the toasts in and away from the page,
+ * the notification ask, the status chip that changes, and the look of the
+ * frames that show the bottom bar.
  */
 
 import { announce, installAnnouncer } from "@cplieger/ui/announce";
-import { flashChip } from "#chip";
-import { enhanceCombobox } from "#combobox";
-import { createHeaderStatus, type StatusModel, type StatusWork } from "#header-status";
-import { enhanceShortcuts } from "#shortcuts";
-import { enhanceTabs } from "#tabs";
-import { toast, type ToastKind, type ToastOptions } from "@cplieger/ui/toast";
+import { flashChip } from "@cplieger/ui/chip";
+import { enhanceCombobox } from "@cplieger/ui/combobox";
+import { createHeaderStatus, type StatusModel, type StatusWork } from "@cplieger/ui/header-status";
+import { askNotifications } from "@cplieger/ui/notifications";
+import { enhanceShortcuts } from "@cplieger/ui/shortcuts";
+import { enhanceTabs } from "@cplieger/ui/tabs";
+import {
+  closeToasts,
+  toast,
+  type ToastHandle,
+  type ToastKind,
+  type ToastOptions,
+} from "@cplieger/ui/toast";
 
 installAnnouncer();
 
@@ -270,6 +278,72 @@ document.querySelector("[data-toast-busy]")?.addEventListener("click", () => {
     });
   }, 600);
 });
+
+// The demo reaches the browser only while its Browser notifications switch is on.
+const delivered = (): "browser-or-page" | "page" =>
+  document.querySelector<HTMLInputElement>("[data-notify-ask]")?.checked === true
+    ? "browser-or-page"
+    : "page";
+const finished = (title: string, body: string): ToastOptions => ({
+  kind: "success",
+  title,
+  body,
+  subject: "check",
+  surface: delivered(),
+  open: () => announce("Opening the check"),
+});
+// The demo's browser notification, so turning the switch off takes it back.
+// A raise that fell back to the page by then stays: the person sees it there.
+let raised: ToastHandle | undefined;
+const keep = (handle: ToastHandle): void => {
+  raised = handle.shown === "browser" ? handle : undefined;
+};
+document.querySelector("[data-toast-away]")?.addEventListener("click", () => {
+  setTimeout(() => {
+    keep(toast(finished("Check finished", "33 entries have a better release.")));
+  }, 5000);
+});
+document.querySelector("[data-toast-again]")?.addEventListener("click", () => {
+  keep(toast(finished("Check finished again", "34 entries have a better release.")));
+});
+document.querySelector("[data-toast-close]")?.addEventListener("click", () => {
+  raised = undefined;
+  void closeToasts("check");
+});
+
+const NOTIFY_HINTS = {
+  granted: "Toasts reach this browser while you are away from the page.",
+  denied: "This browser blocks notifications from this page. Allow them in its site settings.",
+  default: "The browser gave no answer. Turn this on to ask again.",
+  unsupported: "This browser cannot show notifications.",
+  insecure: "Notifications need a secure page: open this one over HTTPS.",
+} as const;
+const notify = document.querySelector<HTMLInputElement>("[data-notify-ask]");
+const notifyHelp = document.getElementById("t-notify-help");
+if (notify !== null && notifyHelp !== null) {
+  let presses = 0;
+  notify.addEventListener("click", (event) => {
+    const press = ++presses;
+    if (!notify.checked) {
+      if (raised?.shown === "browser") {
+        raised.dismiss();
+      }
+      raised = undefined;
+    }
+    if (notify.checked) {
+      void askNotifications(event).then((answer) => {
+        if (press !== presses) {
+          return;
+        }
+        notify.checked = answer === "granted";
+        notifyHelp.textContent = NOTIFY_HINTS[answer];
+        if (answer !== "granted") {
+          announce(NOTIFY_HINTS[answer]);
+        }
+      });
+    }
+  });
+}
 
 const CHIP_STATES = [
   { tone: "success", icon: "check", word: "Up" },

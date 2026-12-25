@@ -1,6 +1,6 @@
 # active-filters
 
-`#active-filters`
+`@cplieger/ui/active-filters`
 
 The filters in force over a table or a list, as a row of chips that each end their filter, with Clear filters after them and the result count nearby. The [lists guide](../guide/lists.md#tables) says where the row sits, and the [inventory](../guide/inventory.md#lists-and-tables) lists its classes.
 
@@ -25,7 +25,7 @@ The filters in force over a table or a list, as a row of chips that each end the
 ## Script
 
 ```ts
-import { enhanceActiveFilters } from "#active-filters";
+import { enhanceActiveFilters } from "@cplieger/ui/active-filters";
 
 const active = enhanceActiveFilters(row, {
   count: document.getElementById("results-count")!,

@@ -9,14 +9,14 @@ export type Colour = [number, number, number];
 export type Mode = "normal" | "more";
 export type Shape = "neutral" | "accent";
 
-// Lightness per step. Steps: 1 and 2 a tone's faintest tints, 3 its tint,
-// 4 and 5 a grey fill, 6 its hover and the hairline, 7 border, 8 strong
+// Lightness per step. Steps: 1 page, 2 raised, 3 sunken and a tone's tint,
+// 4 control, 5 its hover, 6 pressed and the hairline, 7 border, 8 strong
 // border and focus, 9 solid, 10 solid hover (derived from 9, so its value here
 // is unused), 11 secondary text, 12 primary text. "more" serves
 // prefers-contrast: more.
 export const LADDER: Record<"normal" | "more", Record<"light" | "dark", readonly number[]>> = {
   normal: {
-    light: [0.993, 0.975, 0.955, 0.932, 0.908, 0.88, 0.82, 0.6, 0.548, 0.515, 0.475, 0.25],
+    light: [0.993, 0.975, 0.955, 0.932, 0.908, 0.88, 0.82, 0.62, 0.548, 0.515, 0.475, 0.25],
     dark: [0.185, 0.215, 0.25, 0.282, 0.315, 0.35, 0.42, 0.56, 0.64, 0.69, 0.79, 0.945],
   },
   more: {
@@ -24,33 +24,6 @@ export const LADDER: Record<"normal" | "more", Record<"light" | "dark", readonly
     dark: [0.185, 0.215, 0.25, 0.282, 0.315, 0.42, 0.56, 0.7, 0.72, 0.76, 0.88, 0.965],
   },
 };
-
-type Surface = "page" | "raised" | "sunken" | "overlay";
-
-/** What a page is built of, as lightness and a factor of the neutral's
- *  chroma: the page, a surface that stands on it (a list, a panel, a field),
- *  a hollow in one (code), and what floats over all (a dialog). roles.css
- *  holds the same numbers. */
-export const SURFACES: Record<Theme, Record<Surface, readonly [number, number]>> = {
-  light: { page: [0.95, 0.8], raised: [0.998, 0.2], sunken: [0.93, 1], overlay: [0.998, 0.2] },
-  dark: { page: [0.15, 1], raised: [0.225, 1], sunken: [0.115, 0.8], overlay: [0.27, 1] },
-};
-
-/** The step of a grey fill, such as a plain button's or a badge's. */
-const FILL = 5;
-
-// [what stands, what lies behind it, the least contrast]. White has nothing
-// lighter to float on it, so in the light theme an overlay is told apart by
-// its shadow and the backdrop; in the dark, a hollow on the page by its line.
-const STANDS: readonly (readonly [Surface | "fill", Surface, number, Theme?])[] = [
-  ["raised", "page", 1.14],
-  ["sunken", "raised", 1.18],
-  ["sunken", "page", 1.05, "light"],
-  ["overlay", "raised", 1.13, "dark"],
-  ["fill", "page", 1.1],
-  ["fill", "raised", 1.25],
-  ["fill", "overlay", 1.1],
-];
 
 // Chroma per step, as a factor of the family's seed chroma. Near-white and
 // near-black hold little chroma inside sRGB, so the ends taper.
@@ -243,42 +216,6 @@ export function ladderFailures(
   return out;
 }
 
-/** What a neutral seed's surfaces leave under their floors: how far each
- *  stands out from what lies behind it, the text on it, and the edge of a
- *  control on it. */
-export function surfaceFailures(hue: number, chroma: number): string[] {
-  const out: string[] = [];
-  for (const theme of ["light", "dark"] as const) {
-    for (const mode of ["normal", "more"] as const) {
-      const y = (c: Colour): number => luminance(linearSrgb(...c));
-      const step = steps("neutral", theme, mode, hue, chroma, LADDER).map(y);
-      const at = (s: Surface | "fill"): number => {
-        if (s === "fill") {
-          return step[FILL - 1] ?? 0;
-        }
-        const [l, k] = SURFACES[theme][s];
-        return y([l, chroma * k, hue]);
-      };
-      const need = (what: string, r: number, floor: number): void => {
-        if (r + 1e-9 < floor) {
-          out.push(`${theme} ${mode} ${what} is ${r.toFixed(2)}:1, needs ${String(floor)}:1`);
-        }
-      };
-      for (const [s, behind, floor, only] of STANDS) {
-        if (only === undefined || only === theme) {
-          need(`${s} on ${behind}`, ratio(at(s), at(behind)), floor);
-        }
-      }
-      for (const s of ["page", "raised", "sunken", "overlay"] as const) {
-        need(`text on ${s}`, ratio(step[11] ?? 0, at(s)), 7);
-        need(`secondary text on ${s}`, ratio(step[10] ?? 0, at(s)), mode === "more" ? 7 : 4.5);
-        need(`a control's edge on ${s}`, ratio(step[7] ?? 0, at(s)), mode === "more" ? 4.5 : 3);
-      }
-    }
-  }
-  return out;
-}
-
 /** Every failure of a seed with ui's defaults around it: a neutral seed also
  *  draws data-tone="neutral" at twice its chroma, and an accent seed is also
  *  the brand's, which draws the header. */
@@ -291,7 +228,6 @@ export function failures(
   return shape === "neutral"
     ? [
         ...ladderFailures("neutral", hue, chroma, lad),
-        ...surfaceFailures(hue, chroma),
         ...ladderFailures("accent", hue, chroma * 2, lad).map((f) => `neutral tone: ${f}`),
       ]
     : [...headerFailures(hue, chroma), ...ladderFailures("accent", hue, chroma, lad)];

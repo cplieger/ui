@@ -24,7 +24,7 @@ export interface SelectPanelOptions {
  * by a button's `popovertarget` or `commandfor`, holding a `<form>` with a
  * text `<input>`, a `role="listbox"` of `role="option"` rows checked by
  * `aria-selected`, and its submit button; a `p.cp-empty` shows, announced,
- * while none matches. The list is an inline `#combobox` of
+ * while none matches. The list is an inline `@cplieger/ui/combobox` of
  * several. Throws a `TypeError` when the form, field or listbox is missing.
  */
 export function enhanceSelectPanel(panel: HTMLElement, options: SelectPanelOptions): void {

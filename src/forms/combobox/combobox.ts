@@ -143,7 +143,8 @@ export function enhanceCombobox(
       popup.hidePopover();
     }
   };
-  const focused = (): boolean => input.ownerDocument.activeElement === input;
+  const focused = (): boolean =>
+    (input.getRootNode() as Document | ShadowRoot).activeElement === input;
   /** Shows or hides the popup and the no-match line for the options now
    *  shown. */
   const update = (activate: "keep" | "first" | "last" | "none"): void => {

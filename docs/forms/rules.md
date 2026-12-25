@@ -1,6 +1,6 @@
 # rules
 
-`#rules`
+`@cplieger/ui/rules`
 
 Rules that read as sentences with pickers in them, such as "When the audio is [Japanese], fetch [English] [+]". They sit in columns like a table, the condition, the verb, the targets and the row's buttons, so every picker starts where the one above it does. In a box under 36rem each rule wraps as a plain sentence. The [forms guide](../guide/forms.md) says when to use it.
 
@@ -20,7 +20,7 @@ Rules that read as sentences with pickers in them, such as "When the audio is [J
 ```
 
 ```ts
-import { enhanceRules } from "#rules";
+import { enhanceRules } from "@cplieger/ui/rules";
 
 enhanceRules(rules, {
   max: 3,

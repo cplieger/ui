@@ -10,7 +10,7 @@
   font-size: var(--cp-text-xs);
 }
 
-/* A tooltip (tooltip.ts): above its control, flipping below
+/* A tooltip (@cplieger/ui/tooltip): above its control, flipping below
  * near the window's top, fading up a quarter rem as it shows. It names or
  * hints; the control keeps its own name. The mouse may move onto it
  * (WCAG 1.4.13), so it takes the pointer while open, and nothing outside

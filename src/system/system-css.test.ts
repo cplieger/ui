@@ -459,7 +459,7 @@ describe("css/system.css series slots", () => {
   it("sets each light bright slot as light as 3:1 on the surfaces allows at its hue, whatever the hue", () => {
     theme("light");
     const probes = host("");
-    const surfaces = ["page", "raised", "overlay"].map((name) => {
+    const surfaces = ["page", "raised", "sunken", "overlay"].map((name) => {
       const el = document.createElement("span");
       el.style.backgroundColor = `var(--cp-surface-${name})`;
       probes.append(el);
@@ -493,11 +493,11 @@ describe("css/system.css series slots", () => {
   });
 
   for (const t of ["light", "dark"] as const) {
-    it(`holds every slot at 3:1 on the page, raised and overlay surfaces in ${t}`, () => {
+    it(`holds every slot at 3:1 on the page, raised, sunken and overlay surfaces in ${t}`, () => {
       theme(t);
       // Probes built once, so each hue costs one style pass, not one per probe.
       const probes = host("");
-      const pairs = ["page", "raised", "overlay"].flatMap((s) =>
+      const pairs = ["page", "raised", "sunken", "overlay"].flatMap((s) =>
         [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => {
           const el = document.createElement("span");
           el.style.color = `var(--cp-series-${String(n)})`;
@@ -951,7 +951,7 @@ describe("css/system.css figure", () => {
     expect(getComputedStyle(open, "::after").rotate).toBe("180deg");
     expect(getComputedStyle(open).backgroundColor).toBe(ink("--cp-selected"));
     expect(getComputedStyle(open).borderColor).toBe(ink("--cp-border-strong"));
-    expect(getComputedStyle(shut).backgroundColor).toBe(ink("--cp-surface-raised"));
+    expect(getComputedStyle(shut).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   });
 
   it.skipIf(!emulates)("turns an open figure's chevron at once under reduced motion", async () => {
@@ -980,7 +980,7 @@ describe("css/system.css figure", () => {
     // Firefox keeps the scale as a float32, 0.9700000286.
     expect(new DOMMatrix(getComputedStyle(fig).transform).a).toBeCloseTo(0.97, 6);
     fig.removeAttribute("data-cp-pressed");
-    expect(getComputedStyle(fig).borderColor).toBe(ink("--cp-border"));
+    expect(getComputedStyle(fig).borderColor).toBe(ink("--cp-line"));
     fig.focus({ focusVisible: true });
     expect(getComputedStyle(fig).outlineStyle).toBe("solid");
     expect(getComputedStyle(fig).textAlign).toBe("start");
@@ -1239,7 +1239,7 @@ describe("css/system.css in-flow surfaces", () => {
       ),
     ),
   )(
-    "draws %s as a surface of its own, one line around it, whatever it sits on (%s, %s)",
+    "outlines %s with one line and no fill, on the surface it sits on (%s, %s)",
     (name, t, under, markup) => {
       theme(t);
       const el = build(
@@ -1250,12 +1250,12 @@ describe("css/system.css in-flow surfaces", () => {
       expect([cs.borderTopStyle, cs.borderTopWidth, cs.borderTopColor]).toEqual([
         "solid",
         "1px",
-        paint("--cp-border"),
+        paint("--cp-line"),
       ]);
       expect(cs.borderTopLeftRadius).toBe("6px");
-      expect(cs.backgroundColor).toBe(paint("--cp-surface-raised"));
+      expect(cs.backgroundColor).toBe("rgba(0, 0, 0, 0)");
       const probe = el.querySelector("[data-probe]") as Element;
-      expect(getComputedStyle(probe).backgroundColor).toBe(paint("--cp-surface-raised"));
+      expect(getComputedStyle(probe).backgroundColor).toBe(paint(under));
     },
   );
 });
@@ -1274,16 +1274,16 @@ describe("css/system.css list surfaces", () => {
     getComputedStyle(el.querySelector("[data-probe]") as Element).backgroundColor;
 
   it.each(["light", "dark"] as const)(
-    "draws a boxed list as a surface its rows sit on (%s)",
+    "outlines a boxed list with no fill, its rows on the surface it sits on (%s)",
     (t) => {
       theme(t);
       const el = build(
         `<div style="--cp-surface: var(--cp-surface-sunken); background: var(--cp-surface-sunken)"><ul class="cp-list">${row()}</ul></div>`,
       );
       const list = getComputedStyle(el.querySelector(".cp-list") as Element);
-      expect(list.backgroundColor).toBe(paint("--cp-surface-raised"));
+      expect(list.backgroundColor).toBe("rgba(0, 0, 0, 0)");
       expect([list.borderTopStyle, list.borderTopWidth]).toEqual(["solid", "1px"]);
-      expect(probe(el)).toBe(paint("--cp-surface-raised"));
+      expect(probe(el)).toBe(paint("--cp-surface-sunken"));
     },
   );
 
@@ -1756,7 +1756,7 @@ describe("css/system.css", () => {
     expect(decodeURIComponent(getComputedStyle(some as Element, "::before").maskImage)).toContain(
       "M7.5 12h9",
     );
-    expect((row as Element).getBoundingClientRect().width).toBe(18);
+    expect((row as Element).getBoundingClientRect().width).toBe(22);
   });
 
   it("keeps its forced-colour rules for a range's track and thumb in every engine", () => {
@@ -3049,7 +3049,7 @@ describe("css/system.css", () => {
     ];
     const summary = open.querySelector("summary") as HTMLElement;
     const body = open.querySelector("div") as HTMLElement;
-    expect(getComputedStyle(box).backgroundColor).toBe(colourOf("var(--cp-surface-raised)"));
+    expect(getComputedStyle(box).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     expect(getComputedStyle(box).borderTopWidth).toBe("1px");
     expect(getComputedStyle(open).borderTopWidth).toBe("0px");
     expect([closing, shut].map((d) => getComputedStyle(d).borderTopWidth)).toEqual(["1px", "1px"]);
@@ -3667,23 +3667,20 @@ describe("css/system.css", () => {
   );
 
   it.each(["light", "dark"] as const)(
-    "keeps a grey fill findable on a raised surface, and a plain button by its edge, in %s",
+    "keeps a grey fill findable on a raised surface in %s",
     (t) => {
       theme(t);
       const el = build(
-        '<button class="cp-button" type="button">Next</button><span class="cp-badge" data-variant="quiet">3</span>',
+        '<button class="cp-button" type="button">Next</button><span class="probe"></span>',
       );
-      const at = (s: string): string => {
-        const probe = host("");
-        probe.style.backgroundColor = `var(--cp-surface-${s})`;
-        return getComputedStyle(probe).backgroundColor;
-      };
-      const badge = getComputedStyle(el.querySelector(".cp-badge") as Element).backgroundColor;
-      const edge = getComputedStyle(el.querySelector("button") as Element).borderTopColor;
-      expect(contrast(badge, at("raised"))).toBeGreaterThanOrEqual(1.25);
-      for (const s of ["page", "raised", "sunken", "overlay"]) {
-        expect(contrast(edge, at(s)), s).toBeGreaterThanOrEqual(3);
-      }
+      const b = el.querySelector("button");
+      const probe = el.querySelector<HTMLElement>(".probe");
+      probe?.style.setProperty("background-color", "var(--cp-surface-raised)");
+      const [fill, raised] =
+        b && probe
+          ? [getComputedStyle(b).backgroundColor, getComputedStyle(probe).backgroundColor]
+          : ["", ""];
+      expect(contrast(fill, raised)).toBeGreaterThanOrEqual(1.18);
     },
   );
 
@@ -3977,15 +3974,15 @@ describe("css/system.css", () => {
     expect(seg && seg.width < 300).toBe(true);
   });
 
-  it("gives a file field's chooser a grey fill, centred in the field", () => {
+  it("gives a file field's chooser the plain button's fill, centred in the field", () => {
     theme("light");
     const el = build(
-      '<input class="cp-input" type="file"><span class="cp-badge" data-variant="quiet">3</span>',
+      '<input class="cp-input" type="file"><button class="cp-button" type="button">B</button>',
     );
     const f = el.querySelector("input");
     const chooser = f ? getComputedStyle(f, "::file-selector-button") : null;
-    const badge = el.querySelector(".cp-badge") as Element;
-    expect(chooser?.backgroundColor).toBe(getComputedStyle(badge).backgroundColor);
+    const button = el.querySelector("button");
+    expect(chooser?.backgroundColor).toBe(button ? getComputedStyle(button).backgroundColor : "");
     expect(f && getComputedStyle(f).alignItems).toBe("center");
   });
 

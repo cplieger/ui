@@ -1,4 +1,4 @@
-/* The pill pill.ts slides under a segmented choice's chosen
+/* The pill @cplieger/ui/pill slides under a segmented choice's chosen
  * segment, a tab strip's selected tab or a nav's current link. Placed by
  * row and column, so a wrapped choice slides to its line. Once it is
  * there, the choices paint no fill of their own. */

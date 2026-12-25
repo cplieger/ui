@@ -4,12 +4,12 @@
  * the gallery's copy of the server's wire shapes in `data/thread.json`.
  */
 
-import { enhanceConfirm } from "#confirm";
-import { type ReportedError, reportErrors } from "#form";
-import type { HeldList } from "#held-list";
+import { enhanceConfirm } from "@cplieger/ui/confirm";
+import { type ReportedError, reportErrors } from "@cplieger/ui/form";
+import type { HeldList } from "@cplieger/ui/held-list";
 import { renderMarkdown } from "@cplieger/ui/markdown";
-import { enhanceRelativeTime } from "#relative-time";
-import { enhanceTextarea, utf8Length } from "#textarea";
+import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
+import { enhanceTextarea, utf8Length } from "@cplieger/ui/textarea";
 import {
   type EventWords,
   type ThreadEvent,
@@ -21,7 +21,7 @@ import {
   markReplaced,
   pollTally,
   rootView,
-} from "#thread";
+} from "@cplieger/ui/thread";
 
 import fixture from "../data/thread.json";
 import { readButton, readSummary } from "./feedback.js";

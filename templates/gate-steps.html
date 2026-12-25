@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" class="cp">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Connect Sonarr · Set up Release tracker</title>
+    <link rel="stylesheet" href="../css/system.css">
+  </head>
+  <body>
+    <main class="cp-gate" data-variant="steps">
+      <!-- region: brand: the app's mark and name -->
+      <div class="cp-wordmark">
+        <span class="cp-mark" aria-hidden="true">R</span>Release tracker
+      </div>
+      <!-- region: panel: one step of the setup; each step is its own address, so the page needs no script -->
+      <section class="cp-panel" aria-labelledby="step-title">
+        <div class="cp-stack">
+          <!-- slot: steps: a done step a link back to its address, the current one aria-current="step", which a screen reader says; the others say their state in hidden words; the compact line, shown under 24rem, names every step and its state in hidden words -->
+          <ol class="cp-steps" role="list" aria-label="Setup steps">
+            <li data-state="done"><a href="#">Account</a><span class="cp-visually-hidden">, done</span></li>
+            <li data-state="current" aria-current="step">Sonarr</li>
+            <li data-state="todo">Check<span class="cp-visually-hidden">, to come</span></li>
+          </ol>
+          <p class="cp-steps-compact">Step 2 of 3<span class="cp-visually-hidden">: Account, done; Sonarr, current step; Check, to come</span></p>
+          <!-- slot: heading: the step's number and its task -->
+          <h1 id="step-title" tabindex="-1">Step 2 of 3: Connect Sonarr</h1>
+          <!-- slot: notices: a .cp-notice for the step as a whole -->
+          <!-- slot: form: the step's fields, then its actions -->
+          <form class="cp-stack" action="#" method="post">
+            <div class="cp-field">
+              <label class="cp-label" for="sonarr-url">Address</label>
+              <input class="cp-input" id="sonarr-url" name="url" type="url" value="http://sonarr.lan:8989" spellcheck="false" enterkeyhint="next">
+            </div>
+            <!-- The step posts with no script, so a key, token or password is set in Settings over HTTPS once setup is done -->
+            <p class="cp-help">Add Sonarr's API key in Settings once setup is done.</p>
+            <!-- slot: actions: Back, a link to the step before, first; the one primary last -->
+            <div data-part="actions">
+              <a class="cp-button" data-variant="quiet" href="#">Back</a>
+              <button class="cp-button" data-variant="primary" type="submit">Next</button>
+            </div>
+          </form>
+        </div>
+      </section>
+      <!-- region: foot: the about line, the one line under the panel: the product's version, then its source, licence or docs links -->
+      <p class="cp-meta" data-part="about">
+        <span>Version 3.0.0</span>
+        <a href="https://github.com/example/release-tracker" rel="external">Source<span class="cp-visually-hidden">, opens GitHub</span></a>
+        <a href="https://github.com/example/release-tracker/blob/main/LICENSE" rel="external">Licence<span class="cp-visually-hidden">, opens GitHub</span></a>
+      </p>
+    </main>
+  </body>
+</html>

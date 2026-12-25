@@ -5,7 +5,7 @@
  * and the name of a screen page's main.
  */
 
-import { enhancePill } from "#pill";
+import { enhancePill } from "@cplieger/ui/pill";
 
 import { emulateMotion } from "../motion.js";
 

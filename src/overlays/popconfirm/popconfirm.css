@@ -1,4 +1,4 @@
-/* A small confirmation (popconfirm.ts): a question and its two
+/* A small confirmation (@cplieger/ui/popconfirm): a question and its two
  * answers in a .cp-popover[data-variant="panel"] by the button that asked,
  * narrower and closer-set than a panel. After popover.css. */
 .cp-popover.cp-popconfirm {

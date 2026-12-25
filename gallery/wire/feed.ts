@@ -3,15 +3,15 @@
  */
 
 import { announce, installAnnouncer } from "@cplieger/ui/announce";
-import { enhanceConfirm } from "#confirm";
-import { enhanceConnectionTest } from "#connection-test";
-import { type FieldError, reportErrors } from "#form";
-import { type HeldList, enhanceHeldList } from "#held-list";
-import { enhanceLoadMore } from "#load-more";
+import { enhanceConfirm } from "@cplieger/ui/confirm";
+import { enhanceConnectionTest } from "@cplieger/ui/connection-test";
+import { type FieldError, reportErrors } from "@cplieger/ui/form";
+import { type HeldList, enhanceHeldList } from "@cplieger/ui/held-list";
+import { enhanceLoadMore } from "@cplieger/ui/load-more";
 import { renderMarkdown } from "@cplieger/ui/markdown";
-import { enhanceRelativeTime } from "#relative-time";
-import { enhanceReorder } from "#reorder";
-import { enhanceTextarea, utf8Length } from "#textarea";
+import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
+import { enhanceReorder } from "@cplieger/ui/reorder";
+import { enhanceTextarea, utf8Length } from "@cplieger/ui/textarea";
 
 import { readButton, readSummary } from "./feedback.js";
 

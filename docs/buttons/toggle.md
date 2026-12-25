@@ -1,6 +1,6 @@
 # toggle
 
-`#toggle`
+`@cplieger/ui/toggle`
 
 An on and off button such as Pin, Favourite, Notify me or the theme. A press flips `aria-pressed`. While it is on, the button shows its other drawing, in its tone when it has one. A change plays its motion. A toggle that starts on does not play it, nor does one pressed while it is not drawn, as from a toolbar's [More menu](overflow.md). The [buttons guide](../guide/buttons.md) says when to use it.
 
@@ -12,7 +12,7 @@ An on and off button such as Pin, Favourite, Notify me or the theme. A press fli
 ```
 
 ```ts
-import { enhanceToggle } from "#toggle";
+import { enhanceToggle } from "@cplieger/ui/toggle";
 
 const pin = enhanceToggle(button, { onChange: (on) => api.setPinned(id, on), signal: page.signal });
 pin.set(false); // after the server refused, without the motion

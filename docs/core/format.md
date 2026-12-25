@@ -1,11 +1,11 @@
 # format
 
-`#format`
+`@cplieger/ui/format`
 
 One way to write a number, a count, a share, a byte size, a duration and a moment, so every app's words and every chart read the same, in the page's language. Each writer is `Intl` under a fixed rule, and binds a number to its unit with a no-break space, so "3 runs" or "1.0 MB" never breaks across a line. The unit is bound on whichever side the language writes it, as in Swahili's "MB 1.0". The [text guide](../guide/text.md) says when to use it.
 
 ```ts
-import { bytes, count, date, duration, number, percent, relative } from "#format";
+import { bytes, count, date, duration, number, percent, relative } from "@cplieger/ui/format";
 
 number(1234.5); // "1,234.5"
 count(3, { one: "run", other: "runs" }); // "3 runs"

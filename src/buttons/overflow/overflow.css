@@ -1,4 +1,4 @@
-/* A toolbar that keeps to one line (overflow.ts): the buttons
+/* A toolbar that keeps to one line (@cplieger/ui/overflow): the buttons
  * that do not fit wait in its More menu. Until its script runs it wraps,
  * as a .cp-toolbar does, so no button is ever out of reach. */
 .cp-overflow {

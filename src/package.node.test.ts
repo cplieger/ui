@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
@@ -17,17 +17,25 @@ const TSC = join(ROOT, "node_modules", ".bin", "tsc");
 const run = promisify(execFile);
 
 // Modules a /menu import must never pull in: each is a screen's worth of code.
-const HEAVY = ["@cplieger/ui/src/data/chart/"];
+const HEAVY = ["@cplieger/ui/src/data/chart/", "@cplieger/ui/src/screens/account/"];
 
-// The entry points that reach @cplieger/reactive: a part an app takes one by
-// one stays free of it, but for the Copy button of a code block.
+// The subpaths that reach @cplieger/reactive, an optional peer an app installs
+// only for these, as the README and each one's doc say.
 const REACTIVE_SUBPATHS = [
+  "@cplieger/ui/account",
+  "@cplieger/ui/batch-report",
+  "@cplieger/ui/confirm",
+  "@cplieger/ui/copy",
+  "@cplieger/ui/file",
+  "@cplieger/ui/header-status",
+  "@cplieger/ui/keyed-list",
+  "@cplieger/ui/load-more",
+  "@cplieger/ui/loading-region",
   "@cplieger/ui/markdown",
-  "@cplieger/ui/pages",
-  "@cplieger/ui/pages/account",
-  "@cplieger/ui/pages/overview",
-  "@cplieger/ui/pages/screens",
-  "@cplieger/ui/pages/sign-in",
+  "@cplieger/ui/outcome",
+  "@cplieger/ui/proposal",
+  "@cplieger/ui/thread",
+  "@cplieger/ui/turn",
 ];
 
 // An app's compiler options. ui ships TypeScript source, so an app's own tsc
@@ -234,24 +242,6 @@ describe("the published package", () => {
     expect(missing).toEqual([]);
   });
 
-  // An app is written from this guide, so its first example is an app: with
-  // the guide's own compiler options, and calls as the api library writes them.
-  it("compiles the example of the pages' guide", async () => {
-    const guide = await readFile(join(ROOT, "pages/README.md"), "utf8");
-    const files = [...guide.matchAll(/^```(?:ts|json)\n\/\/ (\S+\.\w+)\n(.*?)^```/gms)];
-    expect(files.map((f) => f[1])).toEqual([
-      "tsconfig.json",
-      "src/screens.ts",
-      "src/words.ts",
-      "src/main.ts",
-    ]);
-    const at = join(app, "guide");
-    await mkdir(join(at, "src"), { recursive: true });
-    await cp(join(ROOT, "pages/src/testdata/guide.api.txt"), join(at, "src/api.gen.ts"));
-    await Promise.all(files.map(([, name = "", text = ""]) => writeFile(join(at, name), text)));
-    expect(await typeCheck(at)).toBe("");
-  }, 120_000);
-
   // The ESLint plugin is JavaScript Node loads from an app's eslint config,
   // so it is loaded here and left out of the browser checks below.
   it("loads the ESLint plugin in Node", async () => {
@@ -277,8 +267,8 @@ describe("the published package", () => {
     );
     expect(out).toEqual({ stdout: "", stderr: "" });
     expect(JSON.parse(await readFile(join(app, "theme-color.gen.json"), "utf8"))).toEqual({
-      light: { shell: "#3672bb", page: "#eceff3" },
-      dark: { shell: "#113866", page: "#090b0f" },
+      light: { shell: "#3672bb", page: "#f5f7fa" },
+      dark: { shell: "#113866", page: "#111316" },
     });
   });
 
@@ -291,7 +281,7 @@ describe("the published package", () => {
       await writeFile(
         join(app, "all.ts"),
         modules
-          .map((m) => `export * as ${m.replaceAll(/[-/]/g, "_")} from "@cplieger/ui/${m}";\n`)
+          .map((m) => `export * as ${m.replaceAll("-", "_")} from "@cplieger/ui/${m}";\n`)
           .join(""),
       );
       await writeFile(join(app, "live.ts"), LIVE_MENU + LIVE_TOAST);
@@ -300,6 +290,24 @@ describe("the published package", () => {
         JSON.stringify({ compilerOptions: APP_COMPILER_OPTIONS, include: ["all.ts", "live.ts"] }),
       );
       expect(await typeCheck(join(app, "tsconfig.json"))).toBe("");
+    },
+    CHECK_MS,
+  );
+
+  it(
+    "type-checks @cplieger/ui/worker in a service worker, under the WebWorker lib alone",
+    async () => {
+      const sw = join(app, "sw");
+      await mkdir(sw, { recursive: true });
+      await writeFile(join(sw, "sw.ts"), LIVE_WORKER);
+      await writeFile(
+        join(sw, "tsconfig.json"),
+        JSON.stringify({
+          compilerOptions: { ...APP_COMPILER_OPTIONS, lib: ["ESNext", "WebWorker"] },
+          include: ["sw.ts"],
+        }),
+      );
+      expect(await typeCheck(join(sw, "tsconfig.json"))).toBe("");
     },
     CHECK_MS,
   );
@@ -324,7 +332,7 @@ describe("the published package", () => {
   );
 
   it(
-    "bundles a live menu that does not reach chart, within its budget",
+    "bundles a live menu that reaches neither chart nor account, within its budget",
     async () => {
       const out = await bundle("live-menu.ts", LIVE_MENU, true);
       const entry = Object.keys(out.metafile.inputs).find((p) => p.endsWith("live-menu.ts")) ?? "";
@@ -333,6 +341,27 @@ describe("the published package", () => {
       expect(bytes, `measured at ${String(bytes)} bytes`).toBeLessThanOrEqual(
         ceiling(MEASURED.menu),
       );
+    },
+    CHECK_MS,
+  );
+
+  // The README and each subpath's doc tell an app to install the optional
+  // httpwire peer for exactly these subpaths.
+  it(
+    "bundles the httpwire peer into only the subpaths that read instants",
+    async () => {
+      const modules = Object.entries(manifest.exports)
+        .filter(([key, target]) => /\.ts$/.test(target) && !key.includes("*"))
+        .map(([key]) => key.slice(2));
+      const outs = await Promise.all(
+        modules.map((m, i) =>
+          bundle(`reach-${String(i)}.js`, `export * as m from "@cplieger/ui/${m}";\n`),
+        ),
+      );
+      const reach = modules.filter((_, i) =>
+        Object.keys(outs[i]?.metafile.inputs ?? {}).some((p) => p.includes("@cplieger/httpwire")),
+      );
+      expect(reach.sort()).toEqual(["account", "chart", "frame", "outcome"]);
     },
     CHECK_MS,
   );
@@ -358,7 +387,7 @@ describe("the published package", () => {
   );
 });
 
-const LIVE_MENU = `import { enhanceMenu } from "./node_modules/@cplieger/ui/src/overlays/menu/menu.js";
+const LIVE_MENU = `import { enhanceMenu } from "@cplieger/ui/menu";
 
 const menu = document.querySelector<HTMLElement>("[role=menu]");
 if (menu !== null) {
@@ -369,4 +398,14 @@ if (menu !== null) {
 const LIVE_TOAST = `import { toast } from "@cplieger/ui/toast";
 
 toast({ title: "Saved", kind: "success" }).dismiss();
+`;
+
+const LIVE_WORKER = `import { toastClicked } from "@cplieger/ui/worker";
+
+declare const self: ServiceWorkerGlobalScope;
+self.addEventListener("notificationclick", (e) => {
+  if (toastClicked(e)) {
+    return;
+  }
+});
 `;

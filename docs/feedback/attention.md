@@ -1,11 +1,11 @@
 # attention
 
-`#attention`
+`@cplieger/ui/attention`
 
 Shows outside the page how many things want the person: a count first in the tab's title, the installed app's badge, and a variant of the tab icon. The host feeds it one count, such as the header status's needs-you count in an app on `@cplieger/ui`, or a terminal's tab cues. The [status guide](../guide/status.md#notifications) says when it shows.
 
 ```ts
-import { createAttention } from "#attention";
+import { createAttention } from "@cplieger/ui/attention";
 
 const attention = createAttention({ signal: page.signal });
 attention.report({ count: 3, icon: null }); // "(3) Inbox", and a badge of 3

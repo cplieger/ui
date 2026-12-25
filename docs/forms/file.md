@@ -1,10 +1,10 @@
 # file
 
-`#file`
+`@cplieger/ui/file`
 
 A file field with its limits and its list. A file of a type the field does not accept, or over its size limit, is refused with a sentence on the field, and the files taken are listed by name and size. In a `.cp-drop`, the field also takes files dropped on it. Each file sent lists its upload's state, with Retry when it fails. The [forms guide](../guide/forms.md) says when to use it.
 
-The subpath imports `@cplieger/reactive/dom`, which npm installs with ui.
+The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
 
 ```html
 <div class="cp-field">
@@ -19,7 +19,7 @@ The subpath imports `@cplieger/reactive/dom`, which npm installs with ui.
 ```
 
 ```ts
-import { enhanceFiles } from "#file";
+import { enhanceFiles } from "@cplieger/ui/file";
 
 const subs = enhanceFiles(input, { maxSize: 10 * 1024 * 1024, list, onChange: queue, signal: page.signal });
 subs.files; // the files the field holds
@@ -31,7 +31,7 @@ subs.files; // the files the field holds
 - A refused file leaves the field, so a form sends only the files taken. Its sentence goes on the field as [form](form.md)'s `reportErrors` shows errors, and clears with the next choice that takes everything. The field clears only its own error, and `reportErrors` leaves it.
 - The sentence is by default "Only .ass or .srt files can be added." or "Files over 10 MB cannot be added.", and `words` gives other `tooBig`, `wrongType` and `chosen` words.
 - Without `multiple` the field takes the first file only.
-- `list`, a [list](../data/list-row.md) such as a `ul.cp-list[data-density="compact"]`, gets one row per file taken: a `div.cp-list-row` of the `file-text` glyph, the name in a `.cp-cell-stack` and the size in its `data-part="end"`. The [icon list](../foundations/icons.md) draws the glyph, so it paints with no icon script, and a name with no break point wraps inside its row. The list draws nothing until the first file is taken. A size, the limit in the refusal's sentence included, is written by [`bytes`](../core/format.md) in binary units, in the language of the page around the list or the field, such as "12.0 KiB" or "4.2 MiB". Write a size the app shows beside the field with `bytes(n, "binary")` from `#format`, so it reads the same way.
+- `list`, a [list](../data/list-row.md) such as a `ul.cp-list[data-density="compact"]`, gets one row per file taken: a `div.cp-list-row` of the `file-text` glyph, the name in a `.cp-cell-stack` and the size in its `data-part="end"`. The [icon list](../foundations/icons.md) draws the glyph, so it paints with no icon script, and a name with no break point wraps inside its row. The list draws nothing until the first file is taken. A size, the limit in the refusal's sentence included, is written by [`bytes`](../core/format.md) in binary units, in the language of the page around the list or the field, such as "12.0 KiB" or "4.2 MiB". Write a size the app shows beside the field with `bytes(n, "binary")` from `@cplieger/ui/format`, so it reads the same way.
 - Each choice is said through [announce](../feedback/announce.md), by default "2 files chosen", with a refused file's sentence after it, and `onChange` gets the files taken.
 - A field nobody filled is the form's to report on submit, since the forms pattern keeps submit enabled. That error clears with the next choice the field takes whole.
 - A reset of the field's form empties the list and clears the refusal.
@@ -40,7 +40,7 @@ subs.files; // the files the field holds
 ## Uploads
 
 ```ts
-import { uploadFile } from "#file";
+import { uploadFile } from "@cplieger/ui/file";
 
 dialog.addEventListener("close", () => {
   for (const file of picked) {

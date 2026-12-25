@@ -1,13 +1,13 @@
 # theme
 
-`#theme`
+`@cplieger/ui/theme`
 
 A stored theme choice of `light`, `dark` or `system`. The choice is a plain string under the `localStorage` key `cp-theme`, which ui names, so each browser keeps its own choice for the origin and no app chooses a key ([App conventions](../app-conventions.md#theme-storage)). In `system` it follows the OS preference live through `matchMedia`, and every tab follows a choice made in another. The [surfaces guide](../guide/surfaces.md) says when to use it.
 
 ## Usage
 
 ```ts
-import { createTheme } from "#theme";
+import { createTheme } from "@cplieger/ui/theme";
 
 const theme = createTheme();
 theme.set("dark");
@@ -19,7 +19,7 @@ theme.dispose();
 Before first paint, an external blocking `<script src>` in `<head>` applies the stored choice. The module imports nothing, so that script loads only this file:
 
 ```ts
-import { applyTheme } from "#theme";
+import { applyTheme } from "@cplieger/ui/theme";
 
 applyTheme();
 ```
@@ -37,7 +37,8 @@ Where the page allows an inline script, `themeInitSnippet` gives the same as a s
 - `createTheme(opts?)` returns a `ThemeController` with `get()`, `set(choice)`, `resolved()`, `cycle()`, `getSystem()` and `dispose()`. Each time it applies the theme (when it starts, on `set` and `cycle`, on an OS change under `system` and on a choice from another tab), it repaints the [theme-color metas](#the-theme-color-metas) before `onChange` runs.
 - `ThemeOptions` = `{ storage?; attribute?; onChange?; onSystemChange?; signal? }`. Aborting `signal` does what `dispose()` does, and a controller made under an aborted `signal` applies and follows nothing: its `set()` and `cycle()` change only the choice `get()` reads. A page has one live controller: a second `createTheme` disposes the first, whose `set()` and `cycle()` still apply and call its `onChange`. `attribute` defaults to `data-theme` and is set on `<html>` with the resolved value. `onSystemChange(system)` runs on every OS change, whatever the choice, so a label such as "System (now dark)" stays true.
 - `applyTheme({ storage?, attribute? }?)` resolves the stored choice once, writes the attribute, repaints the [theme-color metas](#the-theme-color-metas) and returns the value, leaving no listener. A storage error or an unknown value resolves as `system`, and a missing `matchMedia` as `light`. It and `createTheme` resolve the same stored value the same way.
-- `themeInitSnippet({ attribute? }?)` returns a self-contained script as a string. Inline it in a blocking `<head>` script so the right theme paints before stylesheets load, a place where a real import cannot run. It repaints the [theme-color metas](#the-theme-color-metas) as `applyTheme` does. The script it returns never throws.
+- `themeInitSnippet({ attribute? }?)` returns a self-contained script as a string. Inline it in a blocking `<head>` script so the right theme paints before stylesheets load, a place where a real import cannot run. It repaints the [theme-color metas](#the-theme-color-metas) as `applyTheme` does. The script it returns never throws. A key string in place of the options throws a `TypeError` when the snippet is made.
+- Options that carry `storageKey`, which earlier releases took, make `createTheme`, `applyTheme` and `themeInitSnippet` throw a `TypeError`, "The storageKey option was removed, and ui stores the theme under cp-theme". [Upgrading](../migrating.md#the-theme-is-stored-under-uis-own-key) says how to move a choice stored under an old key.
 
 ### The `storage` option
 

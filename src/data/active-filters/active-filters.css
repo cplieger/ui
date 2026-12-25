@@ -1,4 +1,4 @@
-/* The filters in force (active-filters.ts): a wrapping row of
+/* The filters in force (@cplieger/ui/active-filters): a wrapping row of
  * chips, each with its Remove, then Clear filters. */
 .cp-active-filters {
   display: flex;

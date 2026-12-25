@@ -81,10 +81,11 @@ const move: fc.Arbitrary<Move> = fc.oneof(
 
 /** The page around the categories, its smooth scrolling and its
  *  scroll-padding-top. `box` puts them in a box that scrolls in a page that
- *  scrolls too; `short` makes Checks too short to reach the band; `tail` adds Logs, a tall
+ *  scrolls too, in their own tree or slotted into a shadow root's; `short`
+ *  makes Checks too short to reach the band; `tail` adds Logs, a tall
  *  category below Display, so a jump to it glides past Checks. */
 interface Setup {
-  readonly box: "none" | "light";
+  readonly box: "none" | "light" | "shadow";
   readonly smooth: "none" | "root" | "both";
   readonly padding: "auto" | "48px" | "10%" | "calc(10% + 8px)";
   readonly short: boolean;
@@ -92,12 +93,22 @@ interface Setup {
 }
 
 const setup: fc.Arbitrary<Setup> = fc.record({
-  box: fc.constantFrom("none", "light"),
+  box: fc.constantFrom("none", "light", "shadow"),
   smooth: fc.constantFrom("none", "root", "both"),
   padding: fc.constantFrom("auto", "48px", "10%", "calc(10% + 8px)"),
   short: fc.boolean(),
   tail: fc.boolean(),
 });
+
+/** A custom element whose shadow root scrolls what is slotted into it. */
+class Pane extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" }).innerHTML =
+      '<div style="block-size: 80vh; overflow-y: auto"><slot></slot></div>';
+  }
+}
+customElements.define("settings-property-pane", Pane);
 
 /** Waits until the page and `pane` have stopped scrolling for three frames. */
 async function still(pane: Element | null = null): Promise<void> {
@@ -142,6 +153,7 @@ async function run(page: Setup, moves: readonly Move[]): Promise<void> {
   const all = page.tail ? [0, 1, 2, 3] : [0, 1, 2];
   host.innerHTML =
     (nested ? '<header style="block-size: 10vh"></header>' : "") +
+    (page.box === "shadow" ? "<settings-property-pane>" : "") +
     `<div class="cp-settings"${pane}><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list">` +
     rows(all) +
     "</ul></nav><form>" +
@@ -150,13 +162,19 @@ async function run(page: Setup, moves: readonly Move[]): Promise<void> {
     '<section id="s-dis"><h2>Display</h2><textarea rows="2">1\n2\n3\n4\n5\n6\n7\n8</textarea></section>' +
     (page.tail ? '<section id="s-log" style="block-size: 150vh"><h2>Logs</h2></section>' : "") +
     "</form></div>" +
+    (page.box === "shadow" ? "</settings-property-pane>" : "") +
     (nested ? '<footer style="block-size: 100vh"></footer>' : "");
   document.body.append(host);
   const nav = host.querySelector("nav") as HTMLElement;
   const ul = host.querySelector("ul") as HTMLElement;
   const box = host.querySelector("textarea") as HTMLTextAreaElement;
   const scroller =
-    page.box === "light" ? (host.querySelector(".cp-settings") as HTMLElement) : null;
+    page.box === "light"
+      ? (host.querySelector(".cp-settings") as HTMLElement)
+      : page.box === "shadow"
+        ? (host.querySelector("settings-property-pane")?.shadowRoot
+            ?.firstElementChild as HTMLElement)
+        : null;
   const live = (): HTMLAnchorElement[] => [
     ...nav.querySelectorAll<HTMLAnchorElement>("a.cp-list-row"),
   ];
@@ -313,6 +331,7 @@ describe("enhanceSettings' pressed-category hold, for any order of events", () =
           [{ ...flat, smooth: "root" }, [{ kind: "press", at: 2 }]],
           [{ ...flat, padding: "10%", short: true }, [{ kind: "press", at: 1 }]],
           [{ ...flat, box: "light", smooth: "root", short: true }, [{ kind: "press", at: 1 }]],
+          [{ ...flat, box: "shadow", short: true }, [{ kind: "press", at: 1 }]],
           [
             { ...flat, smooth: "root", short: true, tail: true },
             [

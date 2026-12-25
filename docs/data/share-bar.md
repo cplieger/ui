@@ -1,6 +1,6 @@
 # share-bar
 
-`#share-bar`
+`@cplieger/ui/share-bar`
 
 The parts of a whole, such as a library's copies by verdict, as one bar of segments sized by share. A 2px gap separates the segments, each has a tip, and a legend of chips sits under the bar. A Table view toggle shows the same numbers as a table. The page writes the table, so the numbers are there before the script runs and without it. The [charts guide](../guide/charts.md) says when to use it.
 
@@ -23,7 +23,7 @@ The parts of a whole, such as a library's copies by verdict, as one bar of segme
 ```
 
 ```ts
-import { enhanceShareBar } from "#share-bar";
+import { enhanceShareBar } from "@cplieger/ui/share-bar";
 
 enhanceShareBar(verdicts, { toggle, signal: page.signal });
 ```

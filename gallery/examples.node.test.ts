@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = join(import.meta.dirname, "..");
-const DIRS = ["gallery/pages", "gallery/wire", "docs/system"];
+const DIRS = ["gallery/pages", "gallery/wire", "docs/system", "templates"];
 
 /** A line teaching that the app is set up through its environment. */
 const FROM_ENV =

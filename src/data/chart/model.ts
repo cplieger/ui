@@ -112,11 +112,6 @@ export interface RectModel {
 /** The sum of bucket `i`'s values, a `null` as 0. */
 export const bucketTotal = (m: RectModel, i: number): number => m.totals[i] ?? 0;
 
-/** Whether bucket `i` holds no count at all, every value a gap: its total is
- *  then unknown and not 0. */
-export const bucketUnknown = (m: RectModel, i: number): boolean =>
-  m.series.every((s) => (s.y[i] ?? null) === null);
-
 /** The height series `s` draws in bucket `i`, a `null` as 0: under "share"
  *  its share of the bucket's total, 0 when the total is, else its value. */
 export function drawnValue(m: RectModel, s: SeriesModel, i: number): number {
@@ -595,7 +590,7 @@ export interface Model {
    *  `format`, else a plain number. */
   readonly amountText: (v: number) => string;
   /** A share of a whole, a pie's slice's or a tree's part's (`percent` in
-   *  `#format`). */
+   *  `@cplieger/ui/format`). */
   readonly shareText: (v: number) => string;
   /** The width keys of `xText` off a time x and named columns, `yText`, `rText`
    *  and `amountText`; undefined where a format has none. */

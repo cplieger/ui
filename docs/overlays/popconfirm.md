@@ -1,6 +1,6 @@
 # popconfirm
 
-`#popconfirm`
+`@cplieger/ui/popconfirm`
 
 A small confirmation next to its button, for a short removal that does not need a dialog. A `.cp-popover.cp-popconfirm[data-variant="panel"]`, a [panel](panel.md)'s box at 16rem with a closer inset, holds the question and a `<form>` with its two answers, and opens by its button's `popovertarget`. It closes on Escape and on a press outside by itself. The [overlays guide](../guide/overlays.md) says when to use it.
 
@@ -18,7 +18,7 @@ A small confirmation next to its button, for a short removal that does not need 
 ```
 
 ```ts
-import { enhancePopconfirm } from "#popconfirm";
+import { enhancePopconfirm } from "@cplieger/ui/popconfirm";
 
 enhancePopconfirm(popover, { onConfirm: () => removeLabel(), signal: page.signal });
 ```

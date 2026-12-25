@@ -3,7 +3,7 @@
  * in the tab's title and the app's badge, and a variant tab icon.
  */
 
-import { createAttention } from "#attention";
+import { createAttention } from "@cplieger/ui/attention";
 
 const add = document.querySelector<HTMLButtonElement>("button[data-attention-add]");
 const clear = document.querySelector<HTMLButtonElement>("button[data-attention-clear]");

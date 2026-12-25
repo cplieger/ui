@@ -4,21 +4,21 @@
  */
 
 import { announce, installAnnouncer } from "@cplieger/ui/announce";
-import { installAnchors } from "#anchor";
-import { enhanceConfirm, type Confirm } from "#confirm";
-import { closeDialog, installDialogs } from "#dialog";
-import { enhanceContextMenu, enhanceMenu } from "#menu";
-import { enhanceOverflow } from "#overflow";
-import { enhancePalette, type Palette } from "#palette";
-import { enhancePanel } from "#panel";
-import { enhancePopconfirm } from "#popconfirm";
-import { enhanceRovingFocus } from "#roving-focus";
-import { enhanceSelectPanel } from "#select-panel";
-import { enhanceShortcuts, type Shortcut } from "#shortcuts";
+import { installAnchors } from "@cplieger/ui/anchor";
+import { enhanceConfirm, type Confirm } from "@cplieger/ui/confirm";
+import { closeDialog, installDialogs } from "@cplieger/ui/dialog";
+import { enhanceContextMenu, enhanceMenu } from "@cplieger/ui/menu";
+import { enhanceOverflow } from "@cplieger/ui/overflow";
+import { enhancePalette, type Palette } from "@cplieger/ui/palette";
+import { enhancePanel } from "@cplieger/ui/panel";
+import { enhancePopconfirm } from "@cplieger/ui/popconfirm";
+import { enhanceRovingFocus } from "@cplieger/ui/roving-focus";
+import { enhanceSelectPanel } from "@cplieger/ui/select-panel";
+import { enhanceShortcuts, type Shortcut } from "@cplieger/ui/shortcuts";
 import { toast } from "@cplieger/ui/toast";
-import { enhancePill } from "#pill";
-import { enhanceToggle } from "#toggle";
-import { turn } from "#turn";
+import { enhancePill } from "@cplieger/ui/pill";
+import { enhanceToggle } from "@cplieger/ui/toggle";
+import { turn } from "@cplieger/ui/turn";
 
 installAnchors();
 installAnnouncer();
