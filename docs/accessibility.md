@@ -570,7 +570,6 @@ Level A. Adopted. Met by ui. [Understanding 2.5.3](https://www.w3.org/WAI/WCAG22
 A control's accessible name starts with its visible words, and a hidden destination word is added after them. The account button is named by the initials it shows, then ", account" ("CP, account"), and "Account" alone while its avatar shows no text.
 
 - axe: `label-content-name-mismatch` (experimental in 4.13.0).
-- Unit: src/system/templates.test.ts, "names the account button by the initials it shows, first", on every app page template.
 - Manual: name against visible text per control.
 
 ### 2.5.4 Motion actuation

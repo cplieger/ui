@@ -12,7 +12,6 @@ import {
   frameNames,
   nameMain,
   pageNames,
-  templateNames,
   withBackStrip,
 } from "./build.js";
 
@@ -130,7 +129,7 @@ describe("buildGallery's demo pages", () => {
         }
       }
       const wrong: string[] = [];
-      for (const demo of [...frameNames, ...templateNames]) {
+      for (const demo of frameNames) {
         const html = await read(demo);
         const back = /<nav class="g-back" aria-label="Gallery"><a href="([^"]+)">/.exec(html)?.[1];
         const to = back === undefined ? "" : normalize(join(dirname(demo), back));

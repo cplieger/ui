@@ -92,8 +92,7 @@
     "./icons/svg/*": "./icons/svg/*",
     "./icons/marks/*": "./icons/marks/*",
     "./fonts/*": "./fonts/*",
-    "./css/system": "./css/system.css",
-    "./templates/*": "./templates/*"
+    "./css/system": "./css/system.css"
   },
   "bin": {
     "cp-shell-colours": "./bin/cp-shell-colours.js"
@@ -174,7 +173,6 @@
     "css/",
     "icons/",
     "fonts/",
-    "templates/",
     "docs/**/*.md",
     "jsr.json",
     "LICENSE",

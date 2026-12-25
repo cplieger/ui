@@ -1,6 +1,6 @@
 # Inventory
 
-Every element `@cplieger/ui` ships, by group. Each group names its pages, which hold each module's markup, options and API, and its guide, which says when to use which element. The tables list the classes in `@cplieger/ui/css/system`, and every class applies only where markup uses it. [Design language](../design.md) covers the foundations they apply, and the [page templates](../../templates/README.md) put them together into whole screens.
+Every element `@cplieger/ui` ships, by group. Each group names its pages, which hold each module's markup, options and API, and its guide, which says when to use which element. The tables list the classes in `@cplieger/ui/css/system`, and every class applies only where markup uses it. [Design language](../design.md) covers the foundations they apply.
 
 ## Layouts
 

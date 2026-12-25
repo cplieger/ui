@@ -16,7 +16,7 @@ import {
 } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { frameNames, pageNames, templateNames } from "../build.js";
+import { frameNames, pageNames } from "../build.js";
 import { serveGallery, type Served } from "../serve.js";
 
 const ENGINES: Record<string, BrowserType> = { chromium, firefox, webkit };
@@ -1135,7 +1135,7 @@ export function galleryTests(name: string): void {
       });
     };
 
-    it.each([...pageNames, ...frameNames, ...templateNames])(
+    it.each([...pageNames, ...frameNames])(
       "loads %s with no error, every icon painted, every row title an element, nothing wider than a phone and each account button named by its text",
       async (page) => {
         const report: Record<string, unknown> = {};
@@ -1609,7 +1609,7 @@ export function galleryTests(name: string): void {
       60_000,
     );
 
-    it.each([...pageNames, ...frameNames, ...templateNames])(
+    it.each([...pageNames, ...frameNames])(
       "keeps %s's tip toggles named buttons, any under aria-hidden out of the keyboard's reach, each info glyph bare on its text's cap band",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
@@ -1697,7 +1697,7 @@ export function galleryTests(name: string): void {
     );
 
     it.each([
-      ...[...pageNames, ...frameNames, ...templateNames].map((page) => `${page}.html`),
+      ...[...pageNames, ...frameNames].map((page) => `${page}.html`),
       ...SYSTEM_SCREENS.map((file) => `docs/system/${file}`),
     ])(
       "keeps %s's markerless lists a list in Safari, and each avatar out of the name beside it or an image named alone",
@@ -1800,7 +1800,7 @@ export function galleryTests(name: string): void {
       }
     }, 60_000);
 
-    it.each([...pageNames, ...frameNames, ...templateNames])(
+    it.each([...pageNames, ...frameNames])(
       "changes nothing on %s under the mouse but its controls",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
@@ -1904,7 +1904,7 @@ export function galleryTests(name: string): void {
       return wrong;
     };
 
-    it.each([...pageNames, ...frameNames, ...templateNames])(
+    it.each([...pageNames, ...frameNames])(
       "makes each row on %s of one action that action, whole, and leaves any other row to its controls",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
@@ -4276,7 +4276,7 @@ export function galleryTests(name: string): void {
       expect(missing).toEqual([..."cdefijklnpqrsvwyz", "dialog", "details", "hidden", "popover"]);
     }, 60_000);
 
-    it.each([...pageNames, ...templateNames])(
+    it.each([...pageNames])(
       "shows Required on every required field of %s",
       async (page) => {
         const tab = await (browser as Browser).newPage();
@@ -4350,22 +4350,6 @@ export function galleryTests(name: string): void {
       },
       60_000,
     );
-
-    it("shows a template's destination as a route change, focus on its h1", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/templates/app.html`);
-      const item = tab.locator(".cp-header .cp-nav-item:not([aria-current])").first();
-      const label = await item.locator(".cp-nav-label").textContent();
-      await item.click();
-      const state = await tab.evaluate(() => ({
-        heading: document.querySelector("main h1")?.textContent,
-        current: document.querySelector(".cp-nav-item[aria-current='page'] .cp-nav-label")
-          ?.textContent,
-        focused: document.activeElement === document.querySelector("main h1"),
-      }));
-      await tab.close();
-      expect(state).toEqual({ heading: label, current: label, focused: true });
-    }, 60_000);
 
     // WCAG 4.1.3: a result count that follows a choice is a status message, so it reaches a
     // screen reader without focus moving to the button that shows it.
@@ -5428,23 +5412,6 @@ export function galleryTests(name: string): void {
       expect({ pressed, chord }).toEqual({ pressed: "jump-in", chord: "jump-in" });
     }, 60_000);
 
-    it("presses a scripted template's theme toggle into the dark theme and back", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/templates/app.html`);
-      const toggle = tab.locator(".cp-toggle[data-kind='theme']");
-      const read = () =>
-        tab.evaluate(() => [
-          document.documentElement.dataset["theme"],
-          document.querySelector(".cp-toggle[data-kind='theme']")?.getAttribute("aria-pressed"),
-        ]);
-      await toggle.click();
-      const dark = await read();
-      await toggle.click();
-      const light = await read();
-      await tab.close();
-      expect({ dark, light }).toEqual({ dark: ["dark", "true"], light: ["light", "false"] });
-    }, 60_000);
-
     it("stops focus and scrolling above the gallery controls at every width", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/index.html`);
@@ -5608,7 +5575,7 @@ export function galleryTests(name: string): void {
       60_000,
     );
 
-    it.each([...frameNames, ...templateNames])(
+    it.each([...frameNames])(
       "leads %s back to the gallery card that opens it",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
@@ -6075,7 +6042,7 @@ export function galleryTests(name: string): void {
       });
     }, 60_000);
 
-    it.each([...pageNames, ...frameNames, ...templateNames])(
+    it.each([...pageNames, ...frameNames])(
       "flips each shown section on %s on each of two presses of its summary",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
@@ -6113,7 +6080,7 @@ export function galleryTests(name: string): void {
 
     // One owner per control: its page's wiring or the component that makes it.
     // Counted at the enhancer, so a second call a guard ignores still fails.
-    it.each([...pageNames, ...frameNames, ...templateNames])(
+    it.each([...pageNames, ...frameNames])(
       "enhances each control on %s once, through load, rows drawn later and a route and Back",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });

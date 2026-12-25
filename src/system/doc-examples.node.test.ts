@@ -40,9 +40,9 @@ const FRAGMENTS = new HtmlValidate({
 });
 
 // Markdown pages an app reads: npm ships README.md beside `files`.
-const PAGES = ["README.md", "templates/README.md"];
-// Whole HTML pages: the page templates and the reference screens.
-const DOCUMENT_DIRS = ["templates", "docs/system"];
+const PAGES = ["README.md"];
+// Whole HTML pages: the reference screens.
+const DOCUMENT_DIRS = ["docs/system"];
 
 interface Block {
   page: string;
@@ -292,10 +292,10 @@ describe("the docs' examples", () => {
   });
 });
 
-describe("the page templates and reference screens", () => {
+describe("the reference screens", () => {
   it("pass html-validate", async () => {
     const files = (await Promise.all(DOCUMENT_DIRS.map((d) => filesIn(d, ".html")))).flat();
-    expect(files.length).toBeGreaterThan(10);
+    expect(files.length).toBeGreaterThan(3);
     const found: string[] = [];
     for (const file of files) {
       const report = await DOCUMENTS.validateFile(join(ROOT, file));

@@ -43,7 +43,7 @@ A person's own display name, passkeys and sessions are on `/account`, never in S
 
 ## Theme storage
 
-The theme choice is stored under one key that ui names, `cp-theme`, in `localStorage`, so each browser keeps one choice for each origin, and apps served from one origin share it. No app chooses the key or stores the theme anywhere else. [theme](core/theme.md) reads and writes it. An app that stored the theme under a key of its own copies that choice to `cp-theme` once, as [Upgrading](migrating.md#copying-a-choice-stored-under-the-old-key) shows.
+The theme choice is stored under one key that ui names, `cp-theme`, in `localStorage`, so each browser keeps one choice for each origin, and apps served from one origin share it. No app chooses the key or stores the theme anywhere else. [theme](core/theme.md) reads and writes it.
 
 ## Shell colours
 

@@ -64,20 +64,6 @@ const FRAMES: readonly (readonly [
 
 export const frameNames: readonly string[] = FRAMES.map(([frame]) => `frame-${frame}`);
 
-/** The page templates, copied to `templates/` as they ship, each with the
- *  layouts page's card it links back to. All but the scriptless ones gain
- *  the frame script, so they take the look their card's link carries. */
-const TEMPLATES: readonly (readonly [template: string, script: boolean, card: string])[] = [
-  ["app", true, "app-frame"],
-  ["list-detail", true, "list-detail"],
-  ["settings", true, "settings-frame"],
-  ["not-found", true, "not-found"],
-  ["gate", true, "gate"],
-  ["gate-steps", true, "gate"],
-  ["gate-message", false, "gate-message"],
-  ["accounts-unavailable", false, "accounts-unavailable"],
-];
-
 /** The strip a demo page opens with: one link back to the card that opened
  *  it, `href` relative to the demo page. It comes after a skip link, which
  *  stays the page's first Tab stop. */
@@ -110,8 +96,6 @@ export function withBackStrip(page: string, strip: string): string {
   const after = skip.test(page) ? skip.lastIndex : body + "<body>".length;
   return `${page.slice(0, after)}\n    ${strip}${page.slice(after)}`;
 }
-
-export const templateNames: readonly string[] = TEMPLATES.map(([t]) => `templates/${t}`);
 
 function nav(current: string): string {
   const parent = PAGES.find(([page]) => page === current)?.[4] ?? current;
@@ -279,29 +263,6 @@ export async function buildGallery(out = join(HERE, "dist")): Promise<void> {
       .trimEnd()
       .replaceAll("<div data-drawn-icons></div>", drawn);
     await writeFile(join(out, `frame-${name}.html`), bare(title, body, script, back, phone));
-  }
-  await mkdir(join(out, "templates"));
-  for (const [name, script, card] of TEMPLATES) {
-    // A template links no icon, the app's to choose; with none a browser
-    // asks the server for /favicon.ico, which the gallery has not. Its
-    // stylesheet is linked crossorigin, as the gallery's are (motion.ts).
-    const page = withBackStrip(
-      (await readFile(join(ROOT, "templates", `${name}.html`), "utf8"))
-        .replace(
-          "  </head>",
-          '    <link rel="icon" href="data:,">\n    <link rel="stylesheet" href="../demo.css" crossorigin>\n  </head>',
-        )
-        .replaceAll(
-          '<link rel="stylesheet" href="../css/system.css">',
-          '<link rel="stylesheet" href="../css/system.css" crossorigin>',
-        ),
-      backStrip(`../layouts.html#${card}`),
-    );
-    const tag = '    <script type="module" src="../frame.js"></script>\n  </body>';
-    await writeFile(
-      join(out, "templates", `${name}.html`),
-      script ? page.replace("  </body>", tag) : page,
-    );
   }
   await build({
     // Against the repo root, where npm runs the script, and literals, so a

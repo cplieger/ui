@@ -72,7 +72,6 @@ toast({ kind: "success", title: "Source added" });
 | `@cplieger/ui/frame` | the types of the chart data frames a Go service sends with `github.com/cplieger/go/chartdata/v2`, `applyEvent`, which applies its events to a drawn frame, and `readCount`, `readRead` and `describeRead`, which check and word a read beside a figure |
 | `@cplieger/ui/icons` | Lucide's lines in the package's own stroke, a few drawings of its own, and the factory that paints them |
 | `@cplieger/ui/testing` | checks for an app's tests that its screens and stylesheet use the design language only, and browser helpers for a live screen in several tabs: see [testing](docs/testing/testing.md) |
-| `@cplieger/ui/templates/*` | whole screens in plain HTML on the stylesheet, each region named, on npm only: see [Page templates](templates/README.md) |
 | `@cplieger/ui/<module>` | one component's script |
 
 ## API
@@ -105,8 +104,7 @@ Every page below ships in the package, without its images, under `docs/` on npm 
 - The [inventory](docs/guide/inventory.md) lists every element and class by group, with each group's pages and guide.
 - The guides say which element does which job: [layouts and settings](docs/guide/layouts.md), [lists and tables](docs/guide/lists.md), [charts](docs/guide/charts.md), [text](docs/guide/text.md), [buttons](docs/guide/buttons.md), [forms](docs/guide/forms.md), [navigation](docs/guide/navigation.md), [status](docs/guide/status.md), [motion](docs/guide/motion.md), [surfaces](docs/guide/surfaces.md), [icons](docs/guide/icons.md) and [overlays](docs/guide/overlays.md).
 - The [app conventions](docs/app-conventions.md) name the screen paths, settings categories, theme key, words and jobs screen every app shares.
-- The [page templates](templates/README.md) are whole screens to copy: the app page, list and detail, settings, not found, and the gate pages, one of them for a message with no script.
-- [Upgrading](docs/migrating.md) lists the changes a newer dev tag asks of an app, and maps each subpath earlier releases carried to its replacement.
+- [Upgrading](docs/migrating.md) lists what changed since 1.3.0-dev.93 in the parts an app takes one by one.
 
 ## Credits
 
