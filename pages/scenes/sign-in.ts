@@ -256,6 +256,45 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     );
     return p;
   },
+  /** The new sign-in has replaced the old one before its answer is here: the
+   *  page hears of the end first, and must not take it for one. */
+  async freshAnswerLate(): Promise<Person> {
+    const a = await app();
+    const p = await open(a);
+    const s = await first(p, a);
+    await titles(p);
+    await p.route(
+      "**/api/searches",
+      (r) =>
+        r.fulfill({
+          status: 403,
+          contentType: "application/json",
+          body: '{"code":"fresh_sign_in_needed","message":"x","request_id":"r"}',
+        }),
+      { times: 1 },
+    );
+    await p.route("**/api/sign-in", async (r) => {
+      if (r.request().method() !== "POST") {
+        await r.continue();
+        return;
+      }
+      const answer = await r.fetch();
+      await new Promise((done) => setTimeout(done, 1500));
+      await r.fulfill({ response: answer });
+    });
+    await p
+      .getByRole("button", { name: /^Search now/ })
+      .first()
+      .click();
+    await sure(p, s);
+    await until(
+      "the press goes again",
+      () => p.calls.filter((c) => c === "POST /api/searches").length === 2,
+    );
+    ok((await p.getByRole("heading", { name: "Sign in to Trial" }).count()) === 0, "still in");
+    await titles(p);
+    return p;
+  },
   /** The sign-in ends while nothing is typed: nothing of the page stays. */
   async ends(): Promise<Person> {
     const a = await app();

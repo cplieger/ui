@@ -6,7 +6,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
@@ -50,7 +50,31 @@ async function page(name: string, entry: string): Promise<void> {
   ]);
 }
 
+/** The page reads one-time codes and solves the puzzle of the sign-in by
+ *  itself. Its examples are those of the access module the trial app uses. */
+async function sameExamples(): Promise<void> {
+  const access = "github.com/cplieger/access";
+  const { stdout } = await run("go", ["list", "-m", "-f", "{{.Dir}}", access], { cwd: TRIAL });
+  for (const [ours, theirs] of [
+    ["one-time", "onetime"],
+    ["puzzle", "puzzle"],
+  ] as const) {
+    const [mine, now] = await Promise.all(
+      [
+        join(ROOT, `pages/src/testdata/${ours}.json`),
+        join(stdout.trim(), theirs, "testdata/examples.json"),
+      ].map(async (file) => JSON.stringify(JSON.parse(await readFile(file, "utf8")))),
+    );
+    if (mine !== now) {
+      throw new Error(
+        `pages/src/testdata/${ours}.json: ${access}/${theirs} has other examples now`,
+      );
+    }
+  }
+}
+
 export default async function setup(): Promise<void> {
+  await sameExamples();
   await rm(OUT, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
   let program = process.env["SSE_FIXTURE"];

@@ -49,21 +49,38 @@ export async function open(engine: EngineName): Promise<void> {
 
 export const close = (): Promise<void> => browser.close();
 
-/** What a scene opened, closed with it. */
-const mine = new AsyncLocalStorage<(() => unknown)[]>();
+/** What a scene opened: closed with it, and its windows told of when it fails. */
+interface Opened {
+  readonly close: (() => unknown)[];
+  readonly windows: Seen[];
+}
+const mine = new AsyncLocalStorage<Opened>();
 export const atEnd = (close: () => unknown): void => {
-  mine.getStore()?.push(close);
+  mine.getStore()?.close.push(close);
 };
+/** What a window shows, and what it asked for last. */
+async function shows(page: Seen): Promise<string> {
+  const text = await page
+    .locator("body")
+    .innerText({ timeout: 1000 })
+    .catch(() => "(gone)");
+  const words = text.replaceAll(/\s+/g, " ").slice(0, 600);
+  return `${page.url()} shows: ${words}\n  asked last: ${page.calls.slice(-8).join(", ")}`;
+}
 export async function alone(scene: () => Promise<Seen>): Promise<void> {
-  const opened: (() => unknown)[] = [];
+  const opened: Opened = { close: [], windows: [] };
   await mine.run(opened, async () => {
     try {
       const page = await scene();
       if (page.faults.length > 0) {
         throw new Error(`The page has faults: ${page.faults.join("\n")}`);
       }
+    } catch (e) {
+      const windows = await Promise.all(opened.windows.map(shows));
+      const what = e instanceof Error ? e.message : String(e);
+      throw new Error([what, ...windows].join("\n"), { cause: e });
     } finally {
-      for (const close of opened.toReversed()) {
+      for (const close of opened.close.toReversed()) {
         await Promise.resolve(close()).catch(() => undefined);
       }
     }
@@ -132,6 +149,7 @@ const NOISE =
 /** Follows what a page asks for and what goes wrong in it. */
 export function follow(page: Page, quiet: readonly string[] = []): Seen {
   const seen = Object.assign(page, { faults: [] as string[], calls: [] as string[] });
+  mine.getStore()?.windows.push(seen);
   // In WebKit the picture itself adds a style, which the page rightly refuses.
   let shooting = false;
   const shot = page.screenshot.bind(page);
