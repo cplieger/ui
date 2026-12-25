@@ -2,7 +2,7 @@
 
 This page covers the foundations of the design language that `@cplieger/ui/css/system` implements, for type, layout, touch, shape and motion. [Colour](design-colour.md) covers its colours and the [inventory](guide/inventory.md) its elements and classes. One guide per group says which element does which job, such as [layouts](guide/layouts.md), [forms](guide/forms.md), [status](guide/status.md) for loading and notifications, and [overlays](guide/overlays.md), and the inventory links each group's guide. Read this page and the guides before you build a screen with the stylesheet. [Principles](principles.md) covers how the parts are built, and [Accessibility](accessibility.md) the bar every part is built and reviewed against.
 
-[App conventions](app-conventions.md) names the screen paths, settings categories, theme key, words and jobs screen every app shares.
+[App conventions](app-conventions.md) names the addresses, the theme key and the file of colours every app shares.
 
 The language is for screens someone works in, such as libraries, queues, settings and logs, so the layout, the navigation and the controls stay the ones people already know.
 

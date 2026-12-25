@@ -95,6 +95,13 @@ export type Fill<Row, I> = {
     [F in Str<Row>]: Row[F] extends Must<Flat<I>>[K] ? F : never;
   }[Str<Row>];
 };
+/** The inputs of a call that take one of these words, and those that take
+ *  several of them. */
+type Takes<I, V> = {
+  [K in Str<I>]-?: [V] extends [NonNullable<I[K]>] ? K : never;
+}[Str<I>];
+type WordsOf<K, T> = T extends keyof K ? (K[T] extends readonly (infer V)[] ? V : never) : never;
+type KeysOf<T> = T extends unknown ? keyof T : never;
 /** The fields of `Row` whose values are known words. */
 export type Chosen<Row> = {
   [F in Str<Row>]: Row[F] extends string ? (string extends Row[F] ? never : F) : never;
@@ -211,13 +218,21 @@ export interface ListOf<
   readonly search?: Str<C[N]["in"]>;
   readonly search_word?: Str<W>;
   /** Which input takes the sorting, and its known words. */
-  readonly sort?: { readonly by: Str<C[N]["in"]>; readonly values: Str<K> };
-  /** Which input, the known words it takes, and its heading. */
+  readonly sort?: {
+    readonly [T in Str<K>]: {
+      readonly by: Takes<C[N]["in"], WordsOf<K, T>>;
+      readonly values: T;
+    };
+  }[Str<K>];
+  /** Which input, the known words it takes, and its heading. Several can be
+   *  ticked, so the input is a list. */
   readonly filters?: readonly {
-    readonly by: Str<C[N]["in"]>;
-    readonly values: Str<K>;
-    readonly heading: Str<W>;
-  }[];
+    readonly [T in Str<K>]: {
+      readonly by: Takes<C[N]["in"], WordsOf<K, T>[]>;
+      readonly values: T;
+      readonly heading: Str<W>;
+    };
+  }[Str<K>][];
   readonly id: Str<Item<C[N]["out"]>>;
   readonly title: Str<Item<C[N]["out"]>>;
   readonly facts?: readonly Fact<W, Item<C[N]["out"]>>[];
@@ -260,6 +275,11 @@ type Suggested<C extends Record<Str<C>, AnyCall>> = {
     readonly own?: true;
   };
 }[ListCalls<C>];
+/** Refuses what no field knows: a list that is read as it is written passes
+ *  such a slip by itself. */
+type NoOther<F, Known> = {
+  readonly [I in keyof F]: Readonly<Record<Exclude<KeysOf<F[I]>, Known>, never>>;
+};
 /** What the save takes and the form does not show. Each must be named, and
  *  goes back as it was read; what was not read must be a field. */
 type Unshown<C extends Record<Str<C>, AnyCall>, R extends Str<C>, S extends Str<C>, F> = {
@@ -284,6 +304,7 @@ export interface FormOf<
   F = readonly FieldOf<C, W, R, S>[],
 > {
   readonly path: string;
+  /** The screen the way back leads to. */
   readonly back: string;
   readonly read: R;
   readonly save: S;
@@ -376,7 +397,8 @@ type Settable<C> = { [N in Str<C>]: N extends `settings.save_${infer S}` ? S : n
 export function screensFor<C extends Record<Str<C>, AnyCall>, K, W extends Sentences>(): {
   list: <N extends ListCalls<C>>(s: ListOf<C, W, N, K>) => Screen;
   form: <R extends Str<C>, S extends Str<C>, const F extends readonly FieldOf<C, W, R, S>[]>(
-    s: FormOf<C, W, R, S, F> & Keeps<C, R, S, F>,
+    s: FormOf<C, W, R, S, F> &
+      Keeps<C, R, S, F> & { readonly fields: NoOther<F, keyof FieldOf<C, W, R, S>> },
   ) => Screen;
   /** The parts of the settings a new app begins with, for `start`. */
   first: (...parts: readonly Settable<C>[]) => readonly string[];

@@ -70,6 +70,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
   let row: Row = {};
   let tag: string | undefined;
   let guard: Saving["guard"] | undefined;
+  let done: Saving["done"] | undefined;
   let form: HTMLFormElement | undefined;
   let parts = new Map<string, Field>();
   let lost = false; // a press got no answer, and nothing was read since
@@ -296,7 +297,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
       mayPress,
     );
     form = made.form;
-    ({ guard } = made);
+    ({ guard, done } = made);
     const next = made.form;
     room.replaceChildren(next);
   };
@@ -311,6 +312,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
       return;
     }
     if (a.ok) {
+      const pressed_ = from.querySelector(".cp-savebar")?.contains(document.activeElement) === true;
       row = a.value as Row;
       tag = a.tag ?? tag;
       if (JSON.stringify(body(from)) === JSON.stringify(sent)) {
@@ -324,6 +326,10 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
       reportErrors(from, [], { summary, heading: () => "" });
       said.replaceChildren();
       head();
+      done?.();
+      if (pressed_) {
+        heading.focus({ preventScroll: true }); // the button is gone
+      }
       announce(page.say("form.saved"));
       return;
     }
@@ -338,6 +344,7 @@ export const formView: Draw<Screen> = (page, screen, _url, id, signal) => {
         head();
         if (guard?.count === 0) {
           said.replaceChildren();
+          done?.();
           announce(page.say("form.saved"));
           return;
         }

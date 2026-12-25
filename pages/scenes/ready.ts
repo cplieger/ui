@@ -153,6 +153,8 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     );
     await p.getByRole("button", { name: "Save changes" }).click();
     await p.locator("main .cp-heading-row").getByText("Switched off").waitFor();
+    await p.locator(".cp-savebar").getByText("Saved.").waitFor();
+    await p.locator(".cp-savebar").waitFor({ state: "hidden" });
     await p.setViewportSize(phone);
     await p.look("phone-key");
     await p.setViewportSize({ width: 1280, height: 800 });
@@ -432,13 +434,15 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     await p.getByLabel("Key", { exact: true }).fill("a-secret-key");
     await p.getByText("2 unsaved changes").waitFor();
     await p.getByRole("button", { name: "Save changes" }).click();
-    await p.getByText("Allowed is 5 to 1,440.").waitFor();
+    await p.getByText("Allowed is 5 to 1440.").waitFor();
     await p.look("laptop-settings-wrong");
     await p.getByLabel("Time between two rounds").fill("30");
     await p.getByRole("button", { name: "Save changes" }).click();
     await p.getByText(/^Last changed by ann/).waitFor();
     // the new entry stays unfolded
     await p.getByText("One is saved. Type a new one to replace it.").waitFor();
+    await p.waitForTimeout(1000); // the change that the save was has come by then
+    ok(await p.locator(".cp-savebar").getByText("Saved.").isVisible(), "it says that it is saved");
     await p.look("laptop-settings-saved");
     ok(
       (await p.locator("body").innerText()).includes("a-secret-key") === false &&
@@ -918,10 +922,12 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     await folder.evaluate((x) => {
       x.dataset["mine"] = "";
     });
-    const heard = p.waitForResponse((r) => r.url().endsWith("/api/settings/shelf"));
-    await q.getByRole("button", { name: "Save changes" }).click();
-    await heard;
-    await p.waitForTimeout(500);
+    const save = async (): Promise<void> => {
+      await q.getByRole("button", { name: "Save changes" }).click();
+      await q.locator(".cp-savebar").getByText("Saved.").waitFor();
+      await p.waitForTimeout(700); // the change has come to the other page by then
+    };
+    await save();
     ok(
       await folder.evaluate(
         (x: HTMLInputElement) =>
@@ -934,6 +940,30 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     );
     await p.keyboard.press("Tab");
     await until("the new value comes", async () => (await folder.inputValue()) === "/elsewhere");
+    // What is typed stays; the newer value comes once it is given up.
+    await folder.fill("/mine");
+    await q.getByLabel("Folder").fill("/third");
+    await save();
+    ok((await folder.inputValue()) === "/mine", "what is typed stays");
+    await p.getByRole("button", { name: "Discard" }).click();
+    await until("the newer value comes", async () => (await folder.inputValue()) === "/third");
+    // After a save nothing can be typed until what was saved is read again.
+    await p.route("**/api/settings/shelf", async (r) => {
+      if (r.request().method() === "GET") {
+        await p.waitForTimeout(1500);
+      }
+      await r.continue();
+    });
+    await folder.fill("/fourth");
+    const saved = p.waitForResponse((r) => r.request().method() === "PUT");
+    await p.getByRole("button", { name: "Save changes" }).click();
+    await saved;
+    await p.waitForTimeout(300);
+    ok(await folder.evaluate((x) => x.closest("[inert]") !== null), "it waits for the new form");
+    await p.locator(".cp-savebar").getByText("Saved.").waitFor();
+    await folder.fill("/fifth");
+    ok((await folder.inputValue()) === "/fifth", "and then goes on");
+    ok(!(await p.locator(".cp-savebar").getByText("Saved.").isVisible()), "nor is that saved");
     return p;
   },
   /** The settings alone are refused, then everything is taken: said as what it is. */
@@ -1049,7 +1079,7 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     await p.getByLabel("Networks at home").fill("10.20.30.0/24");
     await p.getByRole("button", { name: "Save changes" }).click();
     await sure(p, p);
-    await p.getByText("Allowed is 5 to 1,440.").waitFor();
+    await p.getByText("Allowed is 5 to 1440.").waitFor();
     await p.getByLabel("Signed out elsewhere").fill("45");
     await p.getByRole("button", { name: "Save changes" }).click();
     await until("it is saved", () =>

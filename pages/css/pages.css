@@ -60,6 +60,19 @@
   display: none;
 }
 
+/* The bars take half of the room there is, so that they can be told apart. */
+.cp-page-bars {
+  container-type: inline-size;
+}
+
+.cp-page-bars [data-bar] {
+  --cp-bar-w: min(50cqi, 36rem);
+}
+
+.cp-page-bars th[scope="row"] {
+  overflow-wrap: anywhere;
+}
+
 /* A name inside a panel, as a chart's own. */
 .cp-page-parts .cp-panel h2 {
   font-size: var(--cp-text-md);
@@ -78,6 +91,13 @@
  * their weight, and a reader hears it. */
 .cp-page-pair [data-differs] > td {
   font-weight: var(--cp-weight-strong);
+}
+
+/* A short text has room for a name of some length, and in a narrow window the
+ * whole line. A number needs less. */
+.cp-setting > :is(.cp-input:not(textarea, [inputmode="numeric"]), .cp-input-wrap) {
+  flex: 0 1 22rem;
+  min-inline-size: 0;
 }
 
 /* A long text takes its own line under its label. */

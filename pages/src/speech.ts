@@ -36,11 +36,16 @@ export function langOf(): Lang {
   }
 }
 
+/** A limit as it is typed: 1450, and only from 10,000 on in groups. */
+export const written = (n: number, lang: string): string =>
+  new Intl.NumberFormat(lang, { useGrouping: "min2" }).format(n);
+
 /** What is wrong with a field. A limit is one of a number, of the length of a
  *  text, or of how many are chosen. */
 export function faultWords(said: Speech, f: FieldFault, of: "number" | "text" | "several"): string {
   const { code, min, max } = f;
-  const values = { code, min: min ?? 0, max: max ?? 0 };
+  const limit = (n = 0): number | string => (of === "number" ? written(n, said.lang) : n);
+  const values = { code, min: limit(min), max: limit(max) };
   let key = `fault.${code}`;
   if (code === "out_of_range") {
     key = {

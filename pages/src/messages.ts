@@ -47,8 +47,9 @@ type Preset = Exclude<Wish["choice"], "own">;
  *  be a way to hear nothing at all. */
 export function presetsOf(offered: readonly Pick<Kind, "level" | "off" | "always">[]): Preset[] {
   const levels = new Set(offered.filter((k) => !k.always && !k.off).map((k) => k.level));
-  const some = (["urgent", "important", "ordinary"] as const).filter((x) => levels.has(x));
-  return some.length === 0 ? ["all"] : some.map((x) => (x === "ordinary" ? "all" : x));
+  return (["urgent", "important", "ordinary"] as const)
+    .filter((x) => levels.has(x))
+    .map((x) => (x === "ordinary" ? "all" : x));
 }
 /** The one of them that does what was chosen, or kind by kind when none does,
  *  as in an app that has no such messages any more. */
@@ -255,7 +256,12 @@ export function messagesView(page: Page, signal: AbortSignal): View {
     return section(
       say("message.which"),
       say("message.which_help"),
-      h("div", { class: "cp-panel" }, h("div", { class: "cp-stack" }, choice, boxes)),
+      h(
+        "div",
+        { class: "cp-panel" },
+        // Without a preset there is nothing to choose but each kind by itself.
+        h("div", { class: "cp-stack" }, presets.length > 0 && choice, boxes),
+      ),
     );
   };
 
@@ -374,7 +380,11 @@ export function messagesView(page: Page, signal: AbortSignal): View {
     for (const m of unseen) {
       came.add(m.id);
     }
-    s.show(all, () => [listPart(list as Messages), wishPart(wish as Wish), where ?? false]);
+    s.show(all, () => [
+      listPart(list as Messages),
+      (wish as Wish).offered.length > 0 && wishPart(wish as Wish),
+      where ?? false,
+    ]);
     if (unseen.length > 0 && all.every((a) => a.ok)) {
       page.whenActive(() => {
         if (!signal.aborted && document.visibilityState === "visible") {

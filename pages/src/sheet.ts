@@ -41,8 +41,13 @@ export interface Sheet {
   readonly ask: (q: Question) => () => Promise<boolean>;
   /** Something the app shows only once. */
   readonly once: (title: string, lead: string, name: string, text: string) => Promise<boolean>;
-  /** Shows what was read, or that it could not be. */
-  readonly show: (answers: readonly Answer[], draw: () => readonly (HTMLElement | false)[]) => void;
+  /** Shows what was read, or that it could not be. While something is pressed
+   *  it waits, and then asks whether it is still wanted. */
+  readonly show: (
+    answers: readonly Answer[],
+    draw: () => readonly (HTMLElement | false)[],
+    still?: () => boolean,
+  ) => void;
 }
 /** Everything a list call gives, page after page: for lists nobody expects
  *  to be long, and that must not be taken for complete when they are not. */
@@ -219,7 +224,7 @@ export function sheet(page: Page, title: string, read: () => Promise<void>, back
           return [h("p", {}, lead), ...secrets(said, life).shown(label, text, text)];
         },
       }),
-    show: (answers, draw) => {
+    show: (answers, draw, still = () => true) => {
       const wrong = answers.find((a) => !a.ok);
       if (wrong !== undefined) {
         const again = button(say("page.again"), { icon: "refresh-cw" });
@@ -230,7 +235,9 @@ export function sheet(page: Page, title: string, read: () => Promise<void>, back
         return;
       }
       keepFocus(room, () => {
-        room.replaceChildren(...draw().filter((x) => x !== false));
+        if (still()) {
+          room.replaceChildren(...draw().filter((x) => x !== false));
+        }
       });
     },
   };

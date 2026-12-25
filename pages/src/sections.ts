@@ -93,11 +93,13 @@ export function sectionView(page: Page, name: string, signal: AbortSignal, step?
       restarts.length,
       ...told.filter((f) => f.restart === true).map((f) => f.path),
     );
-    s.meta.textContent =
-      v.by === ""
-        ? say("set.never")
-        : say("set.by", { who: foreign(v.by), time: at(v.at, page.lang) });
     return {
+      head: () => {
+        s.meta.textContent =
+          v.by === ""
+            ? say("set.never")
+            : say("set.by", { who: foreign(v.by), time: at(v.at, page.lang) });
+      },
       tag: now.tag,
       value: v.value,
       fields: settingFields(page, {
@@ -178,7 +180,6 @@ export function signInSettingsView(page: Page, signal: AbortSignal): View {
       here?: string;
       public_networks: readonly string[];
     };
-    s.meta.textContent = say("set.sign_in_lead");
     const more: Child[] = [
       public_networks.length > 0 &&
         notice(
@@ -187,6 +188,9 @@ export function signInSettingsView(page: Page, signal: AbortSignal): View {
         ),
     ];
     return {
+      head: () => {
+        s.meta.textContent = say("set.sign_in_lead");
+      },
       tag,
       value,
       more,

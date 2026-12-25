@@ -6,7 +6,7 @@ The pages of small self-hosted apps, and the design language and parts they are 
 
 ![A library screen in the design language: a coloured header with destinations and a status saying a full check is working, a rail of filters with counts, a table of entries with posters, chips and row actions, and a status line](docs/images/system-library-dark.png)
 
-The stylesheet styles the browser's own elements and a set of `.cp-*` classes, in light and dark, from a few colour seeds each app sets. Each script adds only what the browser lacks, such as a menu's keys or a toast's queue. npm installs two small packages with it: [`@cplieger/reactive`](https://github.com/cplieger/reactive) runs a button's busy, done and rest cycle, and `@cplieger/httpwire` reads a server's times.md), whose code blocks have a Copy button on its busy, done and rest cycle. It ships as ESM-only TypeScript source, so it needs a bundler that compiles TypeScript 6 or later. The browsers it needs are on [the browser floor](docs/design.md#browser-floor).
+The stylesheet styles the browser's own elements and a set of `.cp-*` classes, in light and dark, from a few colour seeds each app sets. Each script adds only what the browser lacks, such as a menu's keys or a toast's queue. npm installs two small packages with it: [`@cplieger/reactive`](https://github.com/cplieger/reactive) runs a button's busy, done and rest cycle, and `@cplieger/httpwire` reads the times a server sends. It ships as ESM-only TypeScript source, so it needs a bundler that compiles TypeScript 6 or later. The browsers it needs are on [the browser floor](docs/design.md#browser-floor).
 
 ## Why use it
 
@@ -71,7 +71,7 @@ toast({ kind: "success", title: "Source added" });
 
 Every other part is there for the pages, and changes whenever they need it, so no app can import it. Inside this repository each has a name, such as `#menu`, that `package.json` lists under `imports`. The [inventory](docs/guide/inventory.md) lists them all, with every class, and the gallery shows them: `npm run gallery`.
 
-The reference of what an app imports, generated from the doc comments, is on [JSR](https://jsr.io/@cplieger/ui/doc). For signals, keyed DOM rendering, requests and server actions, use [`@cplieger/reactive`](https://github.com/cplieger/reactive).
+The reference of what an app imports, generated from the doc comments, is on [JSR](https://jsr.io/@cplieger/ui/doc) for each stable version. For signals, keyed DOM rendering, requests and server actions, use [`@cplieger/reactive`](https://github.com/cplieger/reactive).
 
 ## Documentation
 
@@ -82,7 +82,7 @@ Every page below ships in the package, without its images, under `docs/` on npm 
 - The [design language](docs/design.md) covers type, layout, touch, shape and motion, and [colour](docs/design-colour.md) the seeds, steps, tones, harmony colours and series colours.
 - The [inventory](docs/guide/inventory.md) lists every element and class by group, with each group's pages and guide.
 - The guides say which element does which job: [layouts and settings](docs/guide/layouts.md), [lists and tables](docs/guide/lists.md), [charts](docs/guide/charts.md), [text](docs/guide/text.md), [buttons](docs/guide/buttons.md), [forms](docs/guide/forms.md), [navigation](docs/guide/navigation.md), [status](docs/guide/status.md), [motion](docs/guide/motion.md), [surfaces](docs/guide/surfaces.md), [icons](docs/guide/icons.md) and [overlays](docs/guide/overlays.md).
-- The [app conventions](docs/app-conventions.md) name the screen paths, settings categories, theme key, words and jobs screen every app shares.
+- The [app conventions](docs/app-conventions.md) name the addresses, the theme key and the file of colours every app shares.
 - [Upgrading](docs/migrating.md) lists what changed since 1.3.0-dev.93 in the parts an app takes one by one.
 
 ## Credits

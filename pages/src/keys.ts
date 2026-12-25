@@ -124,21 +124,25 @@ export function keyView(
     const name = foreign(k.name);
     const mine = String(k.person) === page.person();
     const from = all.find((x) => x.id === k.above);
-    s.heading.replaceChildren(h("bdi", {}, name));
-    document.title = `${name} · ${page.app.name}`;
-    s.meta.textContent = [
-      mine ? "" : say("key.whose", { name: whose(k.person) }),
-      say("own.made", { time: at(k.made, page.lang) }),
-      k.above === undefined
-        ? ""
-        : say("key.from", { name: from === undefined ? say("key.another") : foreign(from.name) }),
-    ]
-      .filter((x) => x !== "")
-      .join(" · ");
-    s.tools.replaceChildren(
-      ...[keyState(said, k, signal)].filter((x) => typeof x === "object").flat(),
-    );
     return {
+      head: () => {
+        s.heading.replaceChildren(h("bdi", {}, name));
+        document.title = `${name} · ${page.app.name}`;
+        s.meta.textContent = [
+          mine ? "" : say("key.whose", { name: whose(k.person) }),
+          say("own.made", { time: at(k.made, page.lang) }),
+          k.above === undefined
+            ? ""
+            : say("key.from", {
+                name: from === undefined ? say("key.another") : foreign(from.name),
+              }),
+        ]
+          .filter((x) => x !== "")
+          .join(" · ");
+        s.tools.replaceChildren(
+          ...[keyState(said, k, signal)].filter((x) => typeof x === "object").flat(),
+        );
+      },
       tag: String(k.revision),
       value: { name: k.name, holds: k.holds, grave: k.grave, ends: k.ends, off: k.off },
       fields: form(k, (permissions.value as { items: readonly Permission[] }).items, mine),

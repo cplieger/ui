@@ -13,7 +13,11 @@ export interface Saving {
   /** Where the faults of a save are listed. */
   readonly summary: HTMLElement;
   readonly guard: ReturnType<typeof guardChanges>;
+  /** Says for a while, where the button was, that all is saved. */
+  readonly done: (ms?: number) => void;
 }
+/** How long it says so. */
+export const A_WHILE = 5000;
 
 export function savingForm(
   said: Speech,
@@ -24,6 +28,8 @@ export function savingForm(
   /** On the button of a step: it stands there also while nothing changed,
    *  since to save what the app came with is a decision too. */
   step?: string,
+  /** Told when nothing is changed any more. */
+  clean?: () => void,
 ): Saving {
   const { say } = said;
   const summary = h(
@@ -56,6 +62,7 @@ export function savingForm(
       c.disabled = true;
     }
   }
+  let told: ReturnType<typeof setTimeout> | undefined;
   const guard = guardChanges(form, {
     signal,
     within: () => true, // the runner asks before it leaves
@@ -69,9 +76,14 @@ export function savingForm(
     },
     onChange: (changes) => {
       const none = changes.length === 0;
+      clearTimeout(told);
+      go.hidden = false;
       bar.hidden = none && step === undefined;
       discard.hidden = none;
       count.textContent = none ? "" : say("form.unsaved", { count: changes.length });
+      if (none) {
+        clean?.();
+      }
     },
   });
   let sending = false;
@@ -92,5 +104,25 @@ export function savingForm(
       go.removeAttribute("aria-disabled");
     });
   });
-  return { form, summary, guard };
+  signal.addEventListener("abort", () => {
+    clearTimeout(told);
+  });
+  const done = (ms = A_WHILE): void => {
+    if (guard.count > 0 || step !== undefined) {
+      return;
+    }
+    count.replaceChildren(
+      h("span", { class: "cp-cluster" }, glyph("circle-check"), say("form.saved")),
+    );
+    discard.hidden = true;
+    go.hidden = true;
+    bar.hidden = false;
+    clearTimeout(told);
+    told = setTimeout(() => {
+      bar.hidden = true;
+      go.hidden = false;
+      count.textContent = "";
+    }, ms);
+  };
+  return { form, summary, guard, done };
 }

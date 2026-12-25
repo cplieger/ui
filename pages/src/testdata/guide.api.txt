@@ -1,0 +1,45 @@
+/** The page code of the app in pages/README.md, as far as its example needs it.
+ *  The package's test compiles the example against it. */
+
+type Kind = "film" | "series";
+type State = "complete" | "gaps" | "searching";
+type SortBy = "name" | "year";
+interface Title {
+  id: number;
+  name: string;
+  kind: Kind;
+  year: number;
+  state: State;
+  seen: string | null;
+  note: string;
+  tags: string[];
+}
+
+export interface Calls {
+  "titles.list": {
+    in: { limit?: number; next?: string; search?: string; state?: State[]; sort?: SortBy };
+    out: { items: Title[]; total?: number; next: string | null };
+  };
+  "titles.get": { in: { id: number }; out: Title };
+  "titles.save": {
+    in: { id: number; body: { name: string; year: number; note: string; tags: string[] } };
+    out: Title;
+  };
+  "titles.search": { in: { id: number }; out: undefined };
+}
+export const WORDS = {
+  State: ["complete", "gaps", "searching"],
+  SortBy: ["name", "year"],
+} as const;
+export const CODES = { no_such_title: { status: 404 }, sign_in_needed: { status: 401 } } as const;
+export const FIELD_CODES = { out_of_range: "The value is outside its limits." } as const;
+export const CALLS = {
+  "titles.list": { method: "GET", path: "/api/titles", needs: "titles.read" },
+} as const;
+export const SHAPES = {};
+
+type Answer = { ok: true; value: unknown } | { ok: false; code: string };
+export const call = <N extends keyof Calls>(_name: N, _input: Calls[N]["in"]): Promise<Answer> =>
+  Promise.resolve({ ok: false, code: "no_answer" });
+export const watch =
+  (_name: string, _input: object, _each: (message: never) => void) => (): void => undefined;
