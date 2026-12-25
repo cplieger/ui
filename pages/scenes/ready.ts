@@ -966,6 +966,42 @@ export const scenes: Readonly<Record<string, () => Promise<Person>>> = {
     ok(!(await p.locator(".cp-savebar").getByText("Saved.").isVisible()), "nor is that saved");
     return p;
   },
+  /** A copy is on its way back: another is not offered, and refused with a
+   *  sentence when somebody else was quicker. */
+  async copyWaits(): Promise<Person> {
+    const a = await app();
+    const p = await open(a);
+    await first(p, a, { list: "Titles" });
+    await p.goto("/settings/copies");
+    const restore = p.getByRole("button", { name: /^Restore/ });
+    await restore.first().waitFor();
+    await p.route("**/api/copies/*/restore", (r) =>
+      r.fulfill({ status: 409, json: { code: "copy_waits", message: "Wait.", request_id: "1" } }),
+    );
+    await restore.first().click();
+    const d = p.getByRole("dialog");
+    await d.getByRole("button", { name: "Restore" }).click();
+    if (await p.locator("dialog[aria-labelledby=sign-again]").isVisible()) {
+      await sure(p, p);
+    }
+    await d.locator(".cp-notice").getByText("A copy is on its way back already.").waitFor();
+    await d.getByRole("button", { name: "Cancel" }).click();
+    await p.route("**/api/copies", async (r) => {
+      const got = await r.fetch();
+      const all = (await got.json()) as object;
+      const placed = new Date().toISOString();
+      await r.fulfill({
+        response: got,
+        json: { ...all, last_restore: { state: "waiting", copy: "x", placed } },
+      });
+    });
+    await p.reload();
+    await p.getByRole("button", { name: "Do not restore" }).waitFor();
+    ok((await restore.count()) === 0, "no second one is offered");
+    ok((await p.getByRole("button", { name: /^Check/ }).count()) > 0, "looking is");
+    await p.look("laptop-copies-waits");
+    return p;
+  },
   /** The settings alone are refused, then everything is taken: said as what it is. */
   async restoreAfterRefusal(): Promise<Person> {
     const a = await app("first");
