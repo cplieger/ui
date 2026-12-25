@@ -6,11 +6,12 @@
 
 import { place } from "./address.js";
 import { h, link, wholePage, type Child } from "./draw.js";
+import { keyView } from "./keys.js";
 import { peopleView, personView } from "./people.js";
 import { problemsView } from "./problems.js";
 import type { Page, View } from "./run.js";
 import { changesView, sectionsOf, sectionView, signInSettingsView, titleOf } from "./sections.js";
-import { copiesView, jobsView, keysView, logView } from "./upkeep.js";
+import { copiesView, jobsView, keysView, logView, names } from "./upkeep.js";
 
 interface Part {
   readonly name: string;
@@ -28,7 +29,24 @@ const PARTS: readonly Part[] = [
     draw: (page, signal, id) =>
       id === undefined ? peopleView(page, signal) : personView(page, id, signal),
   },
-  { name: "keys", needs: "keys.list", words: "keys.title", draw: keysView },
+  {
+    name: "keys",
+    needs: "keys.list",
+    words: "keys.title",
+    draw: (page, signal, id) =>
+      id === undefined
+        ? keysView(page, signal)
+        : keyView(
+            page,
+            id,
+            {
+              call: "keys.list",
+              back: `${page.settings}/keys`,
+              names: () => names(page),
+            },
+            signal,
+          ),
+  },
   {
     name: "sign-in",
     needs: "sign_in_settings.get",

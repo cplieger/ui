@@ -6,10 +6,11 @@
  */
 
 import { announce } from "../../src/feedback/announce/announce.js";
-import { loginService } from "./address.js";
-import { h, mark, select, uid, type Child } from "./draw.js";
+import { loginService, place } from "./address.js";
+import { h, link, mark, select, uid } from "./draw.js";
 import { at, foreign } from "./entry.js";
 import { end } from "./device.js";
+import { DAYS, keyFacts, keyState, type Key } from "./keys.js";
 import { hasMessages } from "./messages.js";
 import type { Page, View } from "./run.js";
 import type { Answer } from "./screens.js";
@@ -18,6 +19,7 @@ import {
   ago,
   atField,
   fault,
+  onlyLooks,
   permissionTicks,
   rows,
   section,
@@ -27,7 +29,6 @@ import {
   ticked,
   type Permission,
 } from "./sheet.js";
-import type { Speech } from "./speech.js";
 import { inWindow } from "./window.js";
 
 interface Me {
@@ -54,20 +55,6 @@ interface Session {
   readonly from?: string;
   readonly browser: string;
 }
-export interface Key {
-  readonly id: number;
-  readonly person: number;
-  readonly name: string;
-  readonly hint: string;
-  readonly asleep: boolean;
-  readonly holds: readonly string[];
-  readonly grave: readonly string[];
-  readonly ends: string | null;
-  readonly used: string | null;
-}
-
-/** After how many days a key may end; 0 is never. */
-const DAYS = [0, 30, 90, 365];
 
 /** The browser and the system out of what a browser calls itself, or that
  *  text itself when it is an unknown one. */
@@ -426,6 +413,7 @@ export function accountView(page: Page, signal: AbortSignal): View {
             said,
             list.items.filter((p) => p.give_keys),
             new Set(),
+            onlyLooks(page),
           ),
         );
         return [form];
@@ -462,8 +450,12 @@ export function accountView(page: Page, signal: AbortSignal): View {
       keys.length > 0 &&
         rows(keys, (k) => {
           const name = foreign(k.name);
+          const to = place(`${page.account}/keys/${String(k.id)}`);
           return {
-            title: h("bdi", {}, name),
+            title:
+              to === undefined
+                ? h("bdi", {}, name)
+                : link(to, { "data-open": "" }, h("bdi", {}, name)),
             facts: keyFacts(said, k),
             end: keyState(said, k, signal),
             act: press(
@@ -487,12 +479,3 @@ export function accountView(page: Page, signal: AbortSignal): View {
   void read();
   return { root: s.root, title: say("own.title") };
 }
-
-export const keyFacts = (said: Speech, k: Key): string =>
-  said.say("own.key_facts", { hint: foreign(k.hint), count: k.holds.length + k.grave.length });
-export const keyState = (said: Speech, k: Key, signal: AbortSignal): Child =>
-  k.asleep
-    ? mark("warning", said.say("own.asleep"))
-    : k.used === null
-      ? said.say("own.never_used")
-      : ago(k.used, signal);

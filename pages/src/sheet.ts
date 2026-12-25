@@ -333,16 +333,27 @@ export interface Permission {
   readonly give_keys: boolean;
   readonly give_people: boolean;
 }
-export const permissionWords = (said: Speech, p: Permission): string => {
+export const permissionWords = (said: Speech, p: Pick<Permission, "name" | "about">): string => {
   const own = said.word("may", p.name);
   return own === p.name ? p.about.replace(/\.$/, "") : own;
 };
+/** Whether a permission lets one look and change nothing: every call that
+ *  needs it only reads. */
+export function onlyLooks(page: Page): (name: string) => boolean {
+  const { CALLS } = page.app.api;
+  return (name) => {
+    const calls = Object.values(CALLS).filter((c) => c.needs === name);
+    return calls.length > 0 && calls.every((c) => c.method === "GET");
+  };
+}
 /** What a person or a key may do, to be ticked: ordinary things first, what
- *  can do harm apart from them and never ticked beforehand. */
+ *  can do harm apart from them and never ticked beforehand. With `looks`, one
+ *  press ticks whatever changes nothing. */
 export function permissionTicks(
   said: Speech,
   all: readonly Permission[],
   chosen: ReadonlySet<string>,
+  looks?: (name: string) => boolean,
 ): HTMLElement {
   const { say } = said;
   const part = (grave: boolean): Child => {
@@ -365,7 +376,22 @@ export function permissionTicks(
       ),
     );
   };
-  return h("div", { class: "cp-stack" }, part(false), part(true));
+  const root = h("div", { class: "cp-stack" }, part(false), part(true));
+  if (looks !== undefined && all.some((p) => !p.grave && looks(p.name))) {
+    const only = button(say("may.only_looks"), { small: true });
+    only.addEventListener("click", () => {
+      for (const box of root.querySelectorAll("input")) {
+        const on = box.name === "holds" && looks(box.value);
+        if (box.checked !== on && !box.disabled) {
+          box.checked = on;
+          box.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+      announce(say("may.only_looks_done"));
+    });
+    root.prepend(h("div", {}, only));
+  }
+  return root;
 }
 export const ticked = (from: HTMLElement | undefined, name: "holds" | "grave"): string[] =>
   [...(from?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`) ?? [])]

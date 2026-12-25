@@ -6,9 +6,11 @@
 
 import { announce } from "../../src/feedback/announce/announce.js";
 import { place } from "./address.js";
-import { h, link, mark, uid, type Child } from "./draw.js";
+import { showError } from "../../src/forms/form/form.js";
+import { h, link, mark, select, uid, type Child } from "./draw.js";
 import { editor, type Fields, type Made } from "./editor.js";
 import { at, foreign } from "./entry.js";
+import type { KeySaved } from "./keys.js";
 import type { Page, View } from "./run.js";
 import type { Answer } from "./screens.js";
 import { secrets } from "./secrets.js";
@@ -339,29 +341,93 @@ export function personView(page: Page, id: string, signal: AbortSignal): View {
         setting(
           say("people.remove"),
           say("people.remove_help"),
-          s.press(say("own.remove"), small(name, say("own.remove")), async () => {
-            const gone = await inWindow(said, {
-              title: say("people.remove_ask", { name }),
-              body: () => [h("p", {}, say("people.remove_why"))],
-              go: say("own.remove"),
-              danger: true,
-              send: async () => {
-                const a = await s.send("people.remove", { id });
-                return a.ok ? undefined : page.why(a);
-              },
-            });
-            if (gone) {
-              edit.drop();
-              announce(say("people.removed"));
-              page.go(listAt(page));
-            }
-          }),
+          s.press(say("own.remove"), small(name, say("own.remove")), () => remove(name)),
         ),
     ];
     return (
       parts.some((x) => x !== false) &&
       section(say("people.help"), undefined, h("div", { class: "cp-panel" }, ...parts))
     );
+  };
+  /** Removes somebody. When they have keys, the app asks what becomes of each,
+   *  and so does the window: nothing is decided for the person. */
+  const remove = async (name: string): Promise<void> => {
+    const fates = h("div", { class: "cp-stack" });
+    const choices = (): HTMLSelectElement[] => [...fates.querySelectorAll("select")];
+    let made: readonly KeySaved[] = [];
+    const ask = (keys: readonly string[]): void => {
+      const words = say("people.has_keys", { name });
+      announce(words);
+      fates.replaceChildren(
+        h("p", {}, words),
+        ...keys.map((key) => {
+          const field = uid("fate");
+          // Going on means that they become one's own, which not everybody may.
+          const may = page.may("keys.take_over") && page.may("keys.list");
+          const ways = may
+            ? (["goes_on_with_new_secret", "goes_on", "ends"] as const)
+            : (["ends"] as const);
+          return h(
+            "div",
+            { class: "cp-field" },
+            h("label", { class: "cp-label", for: field }, h("bdi", {}, foreign(key))),
+            select(
+              [
+                { value: "", words: say("people.key_choose") },
+                ...ways.map((w) => ({ value: w, words: said.word("KeyThen", w) })),
+              ],
+              "",
+              { id: field, "data-key-name": key },
+            ),
+          );
+        }),
+      );
+    };
+    const gone = await inWindow(said, {
+      title: say("people.remove_ask", { name }),
+      body: () => [h("p", {}, say("people.remove_why")), fates],
+      go: say("own.remove"),
+      danger: true,
+      send: async () => {
+        const open = choices().find((x) => x.value === "");
+        if (open !== undefined) {
+          showError(open, say("people.key_choose_first"));
+          open.focus();
+          return "";
+        }
+        const a = await s.send("people.remove", {
+          id,
+          body: {
+            keys: choices().map((x) => ({ name: x.dataset["keyName"] ?? "", then: x.value })),
+          },
+        });
+        if (a.ok) {
+          made = (a.value as { keys: readonly KeySaved[] }).keys;
+          return undefined;
+        }
+        const left = a.code === "has_keys" ? a.refusal?.detail?.["keys"] : undefined;
+        if (Array.isArray(left)) {
+          ask(left.map(String));
+          choices()[0]?.focus();
+          return ""; // a question, and no fault
+        }
+        return page.why(a);
+      },
+    });
+    if (!gone) {
+      return;
+    }
+    edit.drop();
+    announce(say("people.removed"));
+    for (const k of made) {
+      await s.once(
+        say("key.secret_of", { name: foreign(k.key.name) }),
+        say("own.key_made_help"),
+        say("own.key"),
+        k.secret ?? "",
+      );
+    }
+    page.go(listAt(page));
   };
   const newCode = async (name: string): Promise<void> => {
     let both: HTMLInputElement | undefined;

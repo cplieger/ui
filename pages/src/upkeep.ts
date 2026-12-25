@@ -6,17 +6,18 @@
 
 import { announce } from "../../src/feedback/announce/announce.js";
 import { notice } from "../../src/feedback/notice/notice.js";
-import { keyFacts, keyState, type Key } from "./account.js";
-import { h, mark, type Child } from "./draw.js";
+import { place } from "./address.js";
+import { h, link, mark, type Child } from "./draw.js";
 import { at, foreign } from "./entry.js";
+import { keyFacts, keyState, type Key } from "./keys.js";
 import type { Person } from "./people.js";
 import type { Page, View } from "./run.js";
 import type { Tone } from "./screens.js";
-import { every, rows, section, sheet, small } from "./sheet.js";
+import { every, permissionWords, rows, section, sheet, small } from "./sheet.js";
 import { inWindow } from "./window.js";
 
 /** The names of the people behind numbers, where one may see them. */
-async function names(page: Page): Promise<(id: number | undefined) => string> {
+export async function names(page: Page): Promise<(id: number | undefined) => string> {
   const all = page.may("people.list")
     ? new Map(
         ((await every(page, "people.list")).items as readonly Person[]).map((p) => [
@@ -47,32 +48,14 @@ export function keysView(page: Page, signal: AbortSignal): View {
         keys.length > 0 &&
           rows(keys, (k) => {
             const name = foreign(k.name);
+            const to = place(`${page.settings}/keys/${String(k.id)}`);
             return {
-              title: h("bdi", {}, name),
+              title:
+                to === undefined
+                  ? h("bdi", {}, name)
+                  : link(to, { "data-open": "" }, h("bdi", {}, name)),
               facts: `${whose(k.person)} · ${keyFacts(said, k)}`,
               end: keyState(said, k, signal),
-              act: h(
-                "div",
-                { class: "cp-toolbar" },
-                k.asleep &&
-                  page.may("keys.wake") &&
-                  s.press(say("people.wake"), small(name, say("people.wake")), () =>
-                    s.change("keys.wake", { id: k.id }, say("people.woken")),
-                  ),
-                page.may("keys.withdraw") &&
-                  s.press(
-                    say("own.withdraw"),
-                    small(name, say("own.withdraw")),
-                    s.ask({
-                      title: say("own.key_withdraw"),
-                      lead: say("own.key_withdraw_why", { name }),
-                      go: say("own.withdraw"),
-                      call: "keys.withdraw",
-                      input: { id: k.id },
-                      done: say("own.key_withdrawn"),
-                    }),
-                  ),
-              ),
             };
           }),
       ];
@@ -89,6 +72,12 @@ interface LogLine {
   readonly when: string;
   readonly what: string;
   readonly by: { readonly person?: number; readonly key?: number };
+  /** As they were called then. */
+  readonly by_name?: string;
+  readonly by_key?: string;
+  /** What somebody or a key may do since then, and what no more. */
+  readonly gained?: readonly string[];
+  readonly lost?: readonly string[];
   readonly from?: string;
   readonly person?: number;
   readonly name?: string;
@@ -126,10 +115,32 @@ export function logView(page: Page, signal: AbortSignal): View {
         rows(lines, (l) => {
           const about = l.name === undefined ? "" : foreign(l.name);
           const known = said.word("log", l.what);
-          const by = l.by.person === l.person && l.by.key === undefined ? "" : whose(l.by.person);
+          const who = l.by.person === undefined ? whose(undefined) : foreign(l.by_name ?? "");
+          const self = l.by.person === l.person && l.by.key === undefined;
+          const by = self
+            ? ""
+            : l.by_key === undefined || l.by_key === ""
+              ? say("log.by", { who: who === "" ? whose(l.by.person) : who })
+              : say("log.by_key", { who, key: foreign(l.by_key) });
+          // Their words hold commas themselves.
+          const rights = (all: readonly string[]): string =>
+            all
+              .map((x) =>
+                x === "admin"
+                  ? say("people.is_admin")
+                  : permissionWords(said, { name: x, about: x }),
+              )
+              .join("; ");
+          const { gained = [], lost = [] } = l;
           return {
             title: known === l.what ? foreign(l.what) : known,
-            facts: [about, by === "" ? "" : say("log.by", { who: by }), foreign(l.from ?? "")]
+            facts: [
+              about,
+              by,
+              foreign(l.from ?? ""),
+              gained.length === 0 ? "" : say("log.gained", { what: rights(gained) }),
+              lost.length === 0 ? "" : say("log.lost", { what: rights(lost) }),
+            ]
               .filter((x) => x !== "")
               .join(" · "),
             end: h(

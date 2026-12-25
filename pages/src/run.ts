@@ -20,6 +20,7 @@ import { at } from "./entry.js";
 import type { Answer, Api, Change, Screen, Shape } from "./screens.js";
 import { bell, hasMessages, messagesView } from "./messages.js";
 import { followPresses } from "./device.js";
+import { keyView } from "./keys.js";
 import { markProblems } from "./problems.js";
 import { letGo } from "./secrets.js";
 import { fromService, gate, signIn, troubleOf } from "./sign-in.js";
@@ -95,6 +96,8 @@ export interface Page {
   go(to: string): void;
   /** Where the ready pages stand. */
   readonly settings: string;
+  /** Where the pages of one's own account stand. */
+  readonly account: string;
   /** The person signed out: the page begins again, here and in every tab. */
   left(): void;
   /** Fills in an entry's number: `/titles/:id`. */
@@ -246,6 +249,7 @@ export function start(app: App): void {
         : place(path.replace(":id", part));
     },
     settings: settingsAt,
+    account: mineAt,
     admin: () => someone?.admin === true,
     go: (to) => {
       navigation.navigate(place(to) ?? "/");
@@ -741,6 +745,9 @@ export function start(app: App): void {
       }
     }
   };
+  /** The number of the key of one's own that an address names. */
+  const ownKey = (url: URL): string | undefined =>
+    new URLPattern({ pathname: `${mineAt}/keys/:id` }).exec(url.href)?.pathname.groups["id"];
   const open = (url: URL, before: unknown, first: boolean): void => {
     ending.abort();
     ending = new AbortController();
@@ -753,9 +760,20 @@ export function start(app: App): void {
         ? accountView(page, ending.signal)
         : url.pathname === messagesAt && rings !== false
           ? messagesView(page, ending.signal)
-          : inside(url.pathname, settingsAt) && partsOf(page).length > 0
-            ? settingsView(page, url, ending.signal)
-            : undefined;
+          : ownKey(url) !== undefined
+            ? keyView(
+                page,
+                ownKey(url) ?? "",
+                {
+                  call: "me.keys",
+                  back: mineAt,
+                  names: () => Promise.resolve(() => someone?.name ?? ""),
+                },
+                ending.signal,
+              )
+            : inside(url.pathname, settingsAt) && partsOf(page).length > 0
+              ? settingsView(page, url, ending.signal)
+              : undefined;
     if (ready !== undefined) {
       show(ready);
       arrive(before, first);

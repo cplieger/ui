@@ -118,6 +118,10 @@ export const english = {
   "fault.not_yours": "You can make keys only for yourself.",
   "fault.after_the_key_that_makes_it": "A key ends no later than the key that made it.",
   "fault.too_many_generations": "Keys made by keys are too many deep here.",
+  "fault.not_held_above":
+    "The key it was made with may not do this. Give it to that one first, or take this one over.",
+  "fault.inherits_from_themself":
+    "The keys would go to the person who is removed. Take them over for somebody else first.",
   "fault.not_integer": "Enter a whole number.",
   "fault.not_boolean": "Choose yes or no.",
   "fault.not_number": "Enter a number.",
@@ -176,6 +180,10 @@ export const english = {
     "You cannot give what you may not do yourself, nor change somebody who may do more.",
   "code.no_session": "A key is not signed in, so it cannot sign out.",
   "code.no_such_key": "This key is no longer there.",
+  "code.not_your_key":
+    "Only the person a key belongs to can give it more, a later end or a new secret. Take the key over first.",
+  "code.person_only": "Only a person can take a key over, not another key.",
+  "code.has_keys": "This person has keys. Say what becomes of each.",
   "code.no_such_passkey": "This passkey is no longer there.",
   "code.no_such_person": "This person is no longer there.",
   "code.no_such_session": "This sign-in has ended already.",

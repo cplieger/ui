@@ -47,6 +47,8 @@ export interface Edited {
   /** The fields that work only after a restart. */
   readonly restarts?: readonly string[];
   readonly read: () => Promise<Made | Answer>;
+  /** Told what the save answered, once the form shows it. */
+  readonly saved?: (value: unknown) => Promise<void>;
 }
 export interface Editor {
   readonly draw: () => Promise<void>;
@@ -129,6 +131,7 @@ export function editor(page: Page, spec: Edited): Editor {
       s.heading.focus({ preventScroll: true });
       announce(words);
       s.trouble.replaceChildren(...(later ? [notice("warning", words)] : []));
+      await spec.saved?.(a.value);
       return;
     }
     if (a.code !== "changed") {
