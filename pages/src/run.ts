@@ -178,10 +178,13 @@ export function start(app: App): void {
     return items === undefined ? out : named(items.i);
   };
   /** Goes to a step of the history; one that was called off is no fault. */
-  const travel = (key: string): void => {
-    const { committed, finished } = navigation.traverseTo(key);
+  /** A way that is not gone, for unsaved changes or a newer way, is no fault. */
+  const under = ({ committed, finished }: NavigationResult): void => {
     committed?.catch(() => undefined);
     finished?.catch(() => undefined);
+  };
+  const travel = (key: string): void => {
+    under(navigation.traverseTo(key));
   };
   /** What says that somebody is there who presses nothing. */
   const reasons = new Set<() => boolean>();
@@ -247,7 +250,7 @@ export function start(app: App): void {
     address: (query) => {
       const to = `${location.pathname}${query.size === 0 ? "" : `?${query.toString()}`}`;
       if (to !== location.pathname + location.search) {
-        navigation.navigate(to, { history: "replace", info: "address" });
+        under(navigation.navigate(to, { history: "replace", info: "address" }));
       }
     },
     at: (screen, id) => {
@@ -262,7 +265,7 @@ export function start(app: App): void {
     account: mineAt,
     admin: () => someone?.admin === true,
     go: (to) => {
-      navigation.navigate(place(to) ?? "/");
+      under(navigation.navigate(place(to) ?? "/"));
     },
     left: () => {
       ending.abort();
@@ -850,7 +853,7 @@ export function start(app: App): void {
         if (back !== undefined) {
           travel(back);
         } else {
-          navigation.navigate(to.href);
+          under(navigation.navigate(to.href));
         }
       });
       return;
