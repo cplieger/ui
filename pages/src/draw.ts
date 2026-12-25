@@ -308,6 +308,16 @@ export function severalField(
   };
 }
 
+/** The chips of a field, as they stand before its code is there. */
+export const chipsOf = (values: readonly string[]): HTMLElement[] =>
+  values.map((v) =>
+    h(
+      "span",
+      { class: "cp-token", "data-value": v },
+      h("span", {}, v),
+      h("button", { type: "button" }),
+    ),
+  );
 /** Several short texts as chips, with a list that suggests more. The code that
  *  makes it live comes after it. */
 export function chipsField(
@@ -320,21 +330,10 @@ export function chipsField(
     id,
     type: "text",
     autocomplete: "off",
+    readonly: "", // until its code is there: what is typed before would be lost
     "aria-describedby": help === undefined ? undefined : `${id}-help`,
   });
-  const box = h(
-    "div",
-    { class: "cp-tokens" },
-    ...values.map((v) =>
-      h(
-        "span",
-        { class: "cp-token", "data-value": v },
-        h("span", {}, v),
-        h("button", { type: "button" }),
-      ),
-    ),
-    control,
-  );
+  const box = h("div", { class: "cp-tokens" }, ...chipsOf(values), control);
   const list = h("ul", { class: "cp-popover cp-listbox", id: `${id}-list`, "aria-label": words });
   const root = row(h("label", { class: "cp-label", for: id }, words), help, box, id);
   root.append(list);

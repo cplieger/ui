@@ -10,7 +10,7 @@ import { showError } from "../../src/forms/form/form.js";
 import { h, link, mark, select, uid, type Child } from "./draw.js";
 import { editor, type Fields, type Made } from "./editor.js";
 import { at, foreign } from "./entry.js";
-import type { KeySaved } from "./keys.js";
+import { showSecrets, type KeyMade } from "./keys.js";
 import type { Page, View } from "./run.js";
 import type { Answer } from "./screens.js";
 import { secrets } from "./secrets.js";
@@ -354,33 +354,40 @@ export function personView(page: Page, id: string, signal: AbortSignal): View {
   const remove = async (name: string): Promise<void> => {
     const fates = h("div", { class: "cp-stack" });
     const choices = (): HTMLSelectElement[] => [...fates.querySelectorAll("select")];
-    let made: readonly KeySaved[] = [];
-    const ask = (keys: readonly string[]): void => {
+    let made: readonly KeyMade[] = [];
+    const ask = (keys: readonly { readonly id: string; readonly name: string }[]): void => {
       const words = say("people.has_keys", { name });
       announce(words);
-      fates.replaceChildren(
-        h("p", {}, words),
-        ...keys.map((key) => {
-          const field = uid("fate");
-          // Going on means that they become one's own, which not everybody may.
-          const may = page.may("keys.take_over") && page.may("keys.list");
-          const ways = may
-            ? (["goes_on_with_new_secret", "goes_on", "ends"] as const)
-            : (["ends"] as const);
-          return h(
-            "div",
-            { class: "cp-field" },
-            h("label", { class: "cp-label", for: field }, h("bdi", {}, foreign(key))),
-            select(
-              [
-                { value: "", words: say("people.key_choose") },
-                ...ways.map((w) => ({ value: w, words: said.word("KeyThen", w) })),
-              ],
-              "",
-              { id: field, "data-key-name": key },
-            ),
-          );
-        }),
+      // The app names those it still has to hear about: what was said about
+      // the others stays.
+      if (fates.childElementCount === 0) {
+        fates.append(h("p", {}, words));
+      }
+      const known = new Set(choices().map((x) => x.dataset["key"]));
+      fates.append(
+        ...keys
+          .filter((key) => !known.has(key.id))
+          .map((key) => {
+            const field = uid("fate");
+            // Going on means that they become one's own, which not everybody may.
+            const may = page.may("keys.take_over") && page.may("keys.list");
+            const ways = may
+              ? (["goes_on_with_new_secret", "goes_on", "ends"] as const)
+              : (["ends"] as const);
+            return h(
+              "div",
+              { class: "cp-field" },
+              h("label", { class: "cp-label", for: field }, h("bdi", {}, foreign(key.name))),
+              select(
+                [
+                  { value: "", words: say("people.key_choose") },
+                  ...ways.map((w) => ({ value: w, words: said.word("KeyThen", w) })),
+                ],
+                "",
+                { id: field, "data-key": key.id },
+              ),
+            );
+          }),
       );
     };
     const gone = await inWindow(said, {
@@ -398,17 +405,19 @@ export function personView(page: Page, id: string, signal: AbortSignal): View {
         const a = await s.send("people.remove", {
           id,
           body: {
-            keys: choices().map((x) => ({ name: x.dataset["keyName"] ?? "", then: x.value })),
+            keys: choices().map((x) => ({ key: Number(x.dataset["key"]), then: x.value })),
           },
         });
         if (a.ok) {
-          made = (a.value as { keys: readonly KeySaved[] }).keys;
+          made = (a.value as { secrets: readonly KeyMade[] }).secrets;
           return undefined;
         }
-        const left = a.code === "has_keys" ? a.refusal?.detail?.["keys"] : undefined;
-        if (Array.isArray(left)) {
-          ask(left.map(String));
-          choices()[0]?.focus();
+        const { keys, ids } = (a.code === "has_keys" ? a.refusal?.detail : undefined) ?? {};
+        if (Array.isArray(keys) && Array.isArray(ids)) {
+          ask(ids.map((x, i) => ({ id: String(x), name: String(keys[i]) })));
+          choices()
+            .find((x) => x.value === "")
+            ?.focus();
           return ""; // a question, and no fault
         }
         return page.why(a);
@@ -419,14 +428,7 @@ export function personView(page: Page, id: string, signal: AbortSignal): View {
     }
     edit.drop();
     announce(say("people.removed"));
-    for (const k of made) {
-      await s.once(
-        say("key.secret_of", { name: foreign(k.key.name) }),
-        say("own.key_made_help"),
-        say("own.key"),
-        k.secret ?? "",
-      );
-    }
+    await showSecrets(said, s.once, made);
     page.go(listAt(page));
   };
   const newCode = async (name: string): Promise<void> => {

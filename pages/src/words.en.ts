@@ -78,6 +78,8 @@ export const english = {
 
   "form.save": "Save changes",
   "form.discard": "Discard",
+  "form.both_saved":
+    "Both changes are saved. Look at what stands here now: some of it is from the other one.",
   "form.unsaved": "{count, plural, one {# unsaved change} other {# unsaved changes}}",
   "form.unsaved_label": "Unsaved changes",
   "form.saved": "Saved.",

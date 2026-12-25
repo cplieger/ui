@@ -254,6 +254,8 @@ type Suggested<C extends Record<Str<C>, AnyCall>> = {
   readonly [N in ListCalls<C>]: {
     readonly call: N;
     readonly value: Text<Item<C[N]["out"]>>;
+    /** The input of that call that searches, where there are more than 200. */
+    readonly search?: Str<C[N]["in"]>;
     /** Words nobody used yet may be added too. */
     readonly own?: true;
   };

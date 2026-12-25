@@ -23,6 +23,7 @@ import {
   sheet,
   small,
   type Permission,
+  type Sheet,
 } from "./sheet.js";
 import type { Speech } from "./speech.js";
 import { inWindow } from "./window.js";
@@ -49,10 +50,25 @@ export interface Key {
   readonly above?: number;
   readonly revision: number;
 }
-/** A key with a new secret, when it got one. */
-export interface KeySaved {
+/** A key with its new secret. */
+export interface KeyMade {
   readonly key: Key;
-  readonly secret?: string;
+  readonly secret: string;
+}
+/** Shows new secrets one after the other: the app says each only once. */
+export async function showSecrets(
+  said: Speech,
+  once: Sheet["once"],
+  made: readonly KeyMade[],
+): Promise<void> {
+  for (const { key, secret } of made) {
+    await once(
+      said.say("key.secret_of", { name: foreign(key.name) }),
+      said.say("own.key_made_help"),
+      said.say("own.key"),
+      secret,
+    );
+  }
 }
 
 /** After how many days a key may end; 0 is never. */
@@ -126,9 +142,13 @@ export function keyView(
       tag: String(k.revision),
       value: { name: k.name, holds: k.holds, grave: k.grave, ends: k.ends, off: k.off },
       fields: form(k, (permissions.value as { items: readonly Permission[] }).items, mine),
-      after: help(k, name, mine, whose),
+      after: help(k, name, mine, whose, below(all, k)),
     };
   };
+
+  /** How many keys were made with it, or with one of those. */
+  const below = (all: readonly Key[], k: Key): number =>
+    all.filter((x) => x.above === k.id).reduce((n, x) => n + 1 + below(all, x), 0);
 
   const form = (k: Key, all: readonly Permission[], mine: boolean): Fields => {
     const field = uid("key");
@@ -141,16 +161,18 @@ export function keyView(
       autocomplete: "off",
     });
     name.defaultValue = k.name;
-    const now = Date.now();
     const until = k.ends === null ? Infinity : Date.parse(k.ends);
     const ends = select(
       [
         ...(k.ends === null ? [] : [{ value: "as_it_is", words: at(k.ends, page.lang) }]),
         ...DAYS.filter(
-          (d) => mine || (d > 0 && now + d * DAY < until) || (d === 0 && k.ends === null),
+          (d) => mine || (d > 0 && Date.now() + d * DAY < until) || (d === 0 && k.ends === null),
         ).map((d) => ({
           value: String(d),
-          words: d === 0 ? say("own.key_never") : say("own.key_days", { days: d }),
+          words:
+            d > 0
+              ? say("own.key_days", { days: d })
+              : say(k.above === undefined ? "own.key_never" : "key.with_that_one"),
         })),
       ],
       k.ends === null ? "0" : "as_it_is",
@@ -179,10 +201,11 @@ export function keyView(
       const all_ = boxes(list_);
       return [
         // In the order they came, so that an untouched list stays the same.
+        // One that became grave since goes: what is not ticked, the key has not.
         ...had.filter(
           (x) =>
             !all_.some((b) => b.value === x && !b.checked) &&
-            !(list_ === "holds" && boxes("grave").some((b) => b.value === x && b.checked)),
+            !(list_ === "holds" && all.some((p) => p.name === x && p.grave)),
         ),
         ...all_.filter((b) => b.checked && !had.includes(b.value)).map((b) => b.value),
       ];
@@ -230,7 +253,7 @@ export function keyView(
               ? k.ends
               : days === "0"
                 ? null
-                : new Date(now + Number(days) * DAY).toISOString(),
+                : new Date(Date.now() + Number(days) * DAY).toISOString(),
           off: off.checked,
         };
       },
@@ -245,20 +268,10 @@ export function keyView(
     };
   };
 
-  /** Shows a new secret, which the app says only once. */
-  const show = async (name: string, saved: KeySaved | undefined): Promise<void> => {
-    if (saved?.secret !== undefined) {
-      await s.once(
-        say("key.secret_of", { name }),
-        say("own.key_made_help"),
-        say("own.key"),
-        saved.secret,
-      );
-    }
-  };
   /** A question with one tick, then the call, then the new secret. */
   const withTick = async (o: {
-    readonly name: string;
+    /** The key as the question names it. Another one by now is refused. */
+    readonly revision: number;
     readonly title: string;
     readonly lead: string;
     readonly tick: string;
@@ -266,9 +279,11 @@ export function keyView(
     readonly go: string;
     readonly call: string;
     readonly body: (on: boolean) => object;
+    readonly made: (value: unknown) => readonly KeyMade[];
     readonly done: string;
   }): Promise<void> => {
-    let made: KeySaved | undefined;
+    let made: readonly KeyMade[] = [];
+    const end = { lost: false };
     const box = uid("tick");
     const tick = h("input", {
       class: "cp-checkbox",
@@ -295,17 +310,27 @@ export function keyView(
         ),
       ],
       send: async () => {
-        const a = await s.send(o.call, { id, body: o.body(tick.checked) });
+        const a = await page.send(
+          o.call,
+          { id, body: o.body(tick.checked) },
+          { tag: String(o.revision) },
+        );
         if (a.ok) {
-          made = a.value as KeySaved;
+          made = o.made(a.value);
           return undefined;
         }
-        return page.why(a);
+        end.lost = a.code === "no_answer";
+        return end.lost ? undefined : page.why(a);
       },
     });
+    if (end.lost) {
+      await edit.draw(); // what became of it stands there now
+      s.complain(say("key.answer_lost"));
+      return;
+    }
     if (did) {
       announce(o.done);
-      await show(o.name, made);
+      await showSecrets(said, s.once, made);
       await edit.draw();
     }
   };
@@ -315,6 +340,7 @@ export function keyView(
     name: string,
     mine: boolean,
     whose: (id: number | undefined) => string,
+    others: number,
   ): HTMLElement => {
     const parts: Child[] = [
       k.asleep &&
@@ -333,16 +359,18 @@ export function keyView(
           say(mine ? "key.free_help" : "key.take_over_help"),
           s.press(say("key.take_over"), { small: true }, () =>
             withTick({
-              name,
+              revision: k.revision,
               title: say("key.take_over_ask", { name }),
-              lead: mine
-                ? say("key.free_why")
-                : say("key.take_over_why", { name: whose(k.person) }),
+              lead: [
+                mine ? say("key.free_why") : say("key.take_over_why", { name: whose(k.person) }),
+                others > 0 && !mine ? say("key.others", { count: others }) : "",
+              ].join(" "),
               tick: say("key.fresh"),
               tick_help: say("key.fresh_help"),
               go: say("key.take_over"),
               call: "keys.take_over",
               body: (on) => ({ new_secret: on }),
+              made: (value) => (value as { secrets: readonly KeyMade[] }).secrets,
               done: say("key.taken_over"),
             }),
           ),
@@ -396,7 +424,7 @@ export function keyView(
             {},
             s.press(say("key.new_secret"), { icon: "refresh-cw" }, () =>
               withTick({
-                name,
+                revision: k.revision,
                 title: say("key.new_secret_ask", { name }),
                 lead: say("key.new_secret_why"),
                 tick: say("key.keep_old"),
@@ -404,6 +432,7 @@ export function keyView(
                 go: say("key.new_secret"),
                 call: "keys.new_secret",
                 body: (on) => ({ keep_old: on }),
+                made: (value) => [value as KeyMade],
                 done: say("key.has_new_secret"),
               }),
             ),
@@ -426,8 +455,8 @@ export function keyView(
     input: { id },
     read,
     saved: async (value) => {
-      const now = value as KeySaved;
-      await show(foreign(now.key.name), now);
+      const { key, secret } = value as { key: Key; secret?: string };
+      await showSecrets(said, s.once, secret === undefined ? [] : [{ key, secret }]);
     },
   });
   page.hear(list.call, () => void edit.draw(), signal);

@@ -100,6 +100,11 @@ export const accountEnglish = {
   "key.keep_old": "Let the present one work for one more day",
   "key.keep_old_help":
     "So nothing stops while you change it. Untick this when somebody else may know it.",
+  "key.with_that_one": "With the key it was made with",
+  "key.answer_lost":
+    "The answer got lost, so nobody has seen the new secret. Make another one: what uses the key now goes on working for a day when you leave the tick.",
+  "key.others":
+    "{count, plural, one {# key that was made with it comes along} other {# keys that were made with it come along}}. With a new secret each of them gets one too.",
   "key.has_new_secret": "The key has a new secret.",
   "key.take_over": "Take it over",
   "key.take_over_help": "It is yours then, with every key made with it.",

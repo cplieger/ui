@@ -141,7 +141,7 @@ export const settingsEnglish = {
   "people.remove_why":
     "Their account and sign-ins go for good. To keep them out for a while, switch them off instead.",
   "people.has_keys":
-    "{name} has keys. Say what becomes of each; keys made with one of them follow it.",
+    "{name} has keys. Say what becomes of each. Keys made with one of them follow it.",
   "people.key_choose": "Choose",
   "people.key_choose_first": "Say what becomes of this key.",
   "KeyThen.goes_on_with_new_secret": "It goes on as yours, with a new secret",
@@ -158,6 +158,7 @@ export const settingsEnglish = {
   "log.look": "Take a look",
   "log.by": "by {who}",
   "log.by_key": "by {who} with the key {key}",
+  "log.was": "before, it belonged to {name}",
   "log.gained": "may now: {what}",
   "log.lost": "may no longer: {what}",
   "log.server": "the server",

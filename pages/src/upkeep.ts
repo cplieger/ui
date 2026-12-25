@@ -75,6 +75,8 @@ interface LogLine {
   /** As they were called then. */
   readonly by_name?: string;
   readonly by_key?: string;
+  /** Whose key it was before it was taken over. */
+  readonly was_name?: string;
   /** What somebody or a key may do since then, and what no more. */
   readonly gained?: readonly string[];
   readonly lost?: readonly string[];
@@ -116,7 +118,9 @@ export function logView(page: Page, signal: AbortSignal): View {
           const about = l.name === undefined ? "" : foreign(l.name);
           const known = said.word("log", l.what);
           const who = l.by.person === undefined ? whose(undefined) : foreign(l.by_name ?? "");
-          const self = l.by.person === l.person && l.by.key === undefined;
+          // Whose key it became is the one who took it, and that is the news.
+          const self =
+            l.by.person === l.person && l.by.key === undefined && l.what !== "key.taken_over";
           const by = self
             ? ""
             : l.by_key === undefined || l.by_key === ""
@@ -137,6 +141,7 @@ export function logView(page: Page, signal: AbortSignal): View {
             facts: [
               about,
               by,
+              l.was_name === undefined ? "" : say("log.was", { name: foreign(l.was_name) }),
               foreign(l.from ?? ""),
               gained.length === 0 ? "" : say("log.gained", { what: rights(gained) }),
               lost.length === 0 ? "" : say("log.lost", { what: rights(lost) }),

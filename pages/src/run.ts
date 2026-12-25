@@ -197,6 +197,9 @@ export function start(app: App): void {
         (await api.call(call as never, input as never, options)) as Answer;
       const a = await once();
       if (a.ok) {
+        // The sign-in ended while this was on its way: it is for whoever sent
+        // it, and waits until they are back. For somebody else it never comes.
+        await asking;
         return a;
       }
       if (a.code === "other_version") {
