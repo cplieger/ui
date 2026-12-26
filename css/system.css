@@ -5297,6 +5297,7 @@ textarea.cp-input {
   display: inline-flex;
   align-items: center;
   gap: 0.125rem;
+  max-inline-size: 100%;
   min-block-size: 1.5rem;
   padding-inline: var(--cp-space-2) 2px;
   border-radius: var(--cp-radius-round);
@@ -5307,9 +5308,15 @@ textarea.cp-input {
   animation: cp-token-in 420ms var(--cp-ease-bounce);
 }
 
+/* One long word breaks inside the chip, not out of the field. */
+.cp-token > span {
+  min-inline-size: 0;
+}
+
 .cp-token > button {
   position: relative;
   display: grid;
+  flex: none;
   place-items: center;
   inline-size: 1.5rem;
   block-size: 1.5rem;
