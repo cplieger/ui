@@ -8,7 +8,7 @@
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { h, setProp } from "../../core/tree/tree.js";
-import { codeOf, reasonOf } from "./answer.js";
+import { codeOf, lost, reasonOf } from "./answer.js";
 import type { AccountView, SecurityClient } from "./client.js";
 import { accountForm, actionButton, field } from "./dom.js";
 import { cycle, slot } from "./screen.js";
@@ -119,6 +119,9 @@ export function drawProfile<C extends SecurityClient>(
         }
         return undefined;
       });
+      if (lost(answer)) {
+        void ctx.refresh();
+      }
     });
   });
   return (got) => {

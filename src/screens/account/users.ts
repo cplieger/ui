@@ -18,6 +18,7 @@ import {
   codeOf,
   failedReturn,
   genericSignedIn,
+  lost,
   reasonOf,
   usernameWords,
   type Said,
@@ -51,7 +52,7 @@ import {
 } from "./dom.js";
 import { notice } from "../../feedback/notice/notice.js";
 import { drawKeys, type KeysSection } from "./keys.js";
-import { screenPart } from "./part.js";
+import { leftAlone, screenPart } from "./part.js";
 import { holding, reopen, resumed, returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
@@ -399,6 +400,15 @@ export function mountUsers<C extends UsersClient>(
     return false;
   };
 
+  /** `settle` for a write to the people or their invites. */
+  const wrote = (answer: StepUpAnswer<unknown>): boolean => {
+    const did = settle(answer);
+    if (lost(answer)) {
+      void refresh();
+    }
+    return did;
+  };
+
   const failed = (r: Refusal, again: () => void): void => {
     if (endsSession(r, leave)) {
       return;
@@ -682,6 +692,19 @@ export function mountUsers<C extends UsersClient>(
     }
   }
 
+  // The keys table reads by itself when the window comes to the front, so the
+  // press that brought it there may land on a person's row.
+  const alone = leftAlone(root, signal);
+  const relabel = async (): Promise<void> => {
+    await alone();
+    const me = people.drawn()?.viewer;
+    if (me !== undefined && !signal.aborted) {
+      redrawKeepingFocus(root, headline, () => {
+        drawPeople(me);
+      });
+    }
+  };
+
   /** Every account's keys, drawn once and read again after a change. */
   function drawEveryKey(): void {
     if (!has("admin-keys")) {
@@ -712,11 +735,8 @@ export function mountUsers<C extends UsersClient>(
             () => read(() => client.adminKeys()),
             (answer) => {
               got = answer;
-              const me = people.drawn()?.viewer;
-              if (takeKeys(answer) && me !== undefined) {
-                redrawKeepingFocus(root, headline, () => {
-                  drawPeople(me);
-                });
+              if (takeKeys(answer)) {
+                void relabel();
               }
             },
           );
@@ -929,7 +949,7 @@ export function mountUsers<C extends UsersClient>(
       confirm === undefined
         ? { answer: await work() }
         : await cycle(confirm, work, (a) => a.kind === "done" && a.result.ok);
-    if (got !== undefined && settle(got.answer)) {
+    if (got !== undefined && wrote(got.answer)) {
       notices.show("success", w["users.approved"](u.username));
       await refresh(`user-edit-${String(u.id)}`);
     } else {
@@ -962,7 +982,7 @@ export function mountUsers<C extends UsersClient>(
       opener.focus();
       return;
     }
-    if (settle(await write(q.action, q.work, q.key))) {
+    if (wrote(await write(q.action, q.work, q.key))) {
       notices.show("success", q.done);
       await refresh(q.focus);
     } else {
@@ -991,7 +1011,7 @@ export function mountUsers<C extends UsersClient>(
       return;
     }
     if (
-      settle(
+      wrote(
         await write("auth.admin_owner", () => set(u.id, { owner }), `user-owner-${String(u.id)}`),
       )
     ) {
@@ -1082,7 +1102,7 @@ export function mountUsers<C extends UsersClient>(
             return;
           }
           await d.close();
-          if (settle(a)) {
+          if (wrote(a)) {
             notices.show("success", w["users.saved"](u.username));
             await refresh(`user-edit-${String(u.id)}`);
           }
@@ -1157,7 +1177,7 @@ export function mountUsers<C extends UsersClient>(
           }
           await d.close();
           if (made.kind !== "done" || !made.result.ok) {
-            settle(made);
+            wrote(made);
             return;
           }
           const u = made.result.data;
@@ -1231,7 +1251,7 @@ export function mountUsers<C extends UsersClient>(
           }
           await d.close();
           if (a.kind !== "done" || !a.result.ok) {
-            settle(a);
+            wrote(a);
             return;
           }
           link.hash = `token=${encodeURIComponent(a.result.data.token)}`;

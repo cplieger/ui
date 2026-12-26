@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { date } from "../../core/format/format.js";
 import { enhanceBatchBar } from "../../data/table/table.js";
@@ -149,6 +149,46 @@ describe("enhanceOutcome", () => {
     expect(document.activeElement).toBe(link);
     await delivered();
     expect([said("polite"), said("assertive")]).toEqual(["", ""]);
+  });
+
+  /** The click a double click ends with. */
+  const secondClick = (): MouseEvent =>
+    new MouseEvent("click", { detail: 2, bubbles: true, cancelable: true });
+
+  it("runs once at a double click, and leaves the link a quick answer put in its place unfollowed", async () => {
+    const { cell, button } = row();
+    const run = vi.fn(() => Promise.resolve(PINNED));
+    enhanceOutcome(button, { run, words: { busy: "Downloading…" }, signal: life.signal });
+    let followed = 0;
+    cell.addEventListener("click", (e) => {
+      followed += (e.target as Element).closest("a") !== null && !e.defaultPrevented ? 1 : 0;
+      e.preventDefault();
+    });
+    await userEvent.dblClick(button, { delay: 60 });
+    await until(() => cell.querySelector(".cp-outcome > a") !== null);
+    cell.querySelector(".cp-outcome > a")?.dispatchEvent(secondClick());
+    expect([run.mock.calls.length, followed]).toEqual([1, 0]);
+    await userEvent.click(cell.querySelector(".cp-outcome > a") as HTMLElement);
+    expect(followed).toBe(1);
+  });
+
+  it("leaves Undo unpressed by a double click on the Retry it comes up for", async () => {
+    const { cell, button } = row();
+    const undo = vi.fn(() => Promise.resolve());
+    const run = vi
+      .fn<() => Promise<OutcomeResult>>()
+      .mockRejectedValueOnce(new Error("Refused"))
+      .mockResolvedValue({ words: "Ignored", undo });
+    enhanceOutcome(button, { run, words: { busy: "Ignoring…" }, signal: life.signal });
+    await userEvent.click(button);
+    const retry = retryIn(cell);
+    await until(() => !retry.inert);
+    await userEvent.dblClick(retry, { delay: 60 });
+    await delivered();
+    [...cell.querySelectorAll("button")]
+      .find((b) => b.textContent.includes("Undo"))!
+      .dispatchEvent(secondClick());
+    expect([run.mock.calls.length, undo.mock.calls.length]).toEqual([2, 0]);
   });
 
   it("says the app's words for a success", async () => {

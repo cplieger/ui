@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { server, userEvent } from "vitest/browser";
 
 import type { KeyView } from "./client.js";
 import type { KeyScopes } from "./keys.js";
-import { BACKUP, Fake, ok, refuse } from "./test-helpers/fake.js";
+import { BACKUP, Fake, noAnswer, ok, refuse } from "./test-helpers/fake.js";
 import {
   actions,
   answerQuestion,
@@ -65,6 +65,13 @@ const keysSection = (region: HTMLElement): HTMLElement =>
 
 const stateOf = (row: HTMLTableRowElement): string =>
   row.querySelector(".cp-state")?.textContent ?? "";
+
+/** The ⋯ button of a row's menu. */
+const moreOf = (row: HTMLTableRowElement): HTMLButtonElement =>
+  row.querySelector<HTMLButtonElement>("button[popovertarget]") as HTMLButtonElement;
+
+/** Longer than a redraw waits to look again whether the table is left alone. */
+const waited = (): Promise<void> => new Promise((done) => setTimeout(done, 300));
 
 /** Opens Create key… and answers its dialog. */
 async function openCreate(region: HTMLElement): Promise<HTMLDialogElement> {
@@ -576,6 +583,76 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     expect(again.textContent).toContain("The secret from the last rotation stops working at once.");
   });
 
+  it.each([
+    ["none came", noAnswer, "The app is not answering."],
+    ["none came in time", { ...noAnswer, code: "timeout" }, "The app is not answering."],
+    ["it could not be read", { ...noAnswer, code: "decode" }, "The app is not answering."],
+    [
+      "it was no answer of the app",
+      { ...noAnswer, code: "unexpected" },
+      "The app is not answering.",
+    ],
+    ["a server in front of the app gave one", refuse(502), "The server could not do this."],
+  ])("shows a key made though the answer got lost: %s", async (_why, answer, said) => {
+    const fake = new Fake().answer("keys", ok([]), ok([BACKUP])).answer("createKey", answer);
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const d = await openCreate(region);
+    await userEvent.fill(field(d, "label"), "backup script");
+    await userEvent.click(button(d, "Create key"));
+    await keyRow(region, "backup script");
+    expect(noticeOf(keysSection(region))).toContain(said);
+  });
+
+  it("warns that the old secret stops at once, after a rotation whose answer got lost", async () => {
+    const fake = new Fake()
+      .answer("keys", ok([BACKUP]), ok([{ ...BACKUP, previous_until: hour(0.75) }]))
+      .answer("rotateKey", noAnswer);
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    await press(await keyRow(region, "backup script"), "Rotate…");
+    await answerQuestion("Rotate backup script?", "Rotate key");
+    const row = await vi.waitFor(async () => {
+      const r = await keyRow(region, "backup script");
+      expect(stateOf(r)).toMatch(/^Retiring until /);
+      return r;
+    });
+    await press(row, "Rotate…");
+    const again = await dialogOf("Rotate backup script?");
+    expect(again.textContent).toContain("The secret from the last rotation stops working at once.");
+  });
+
+  it("keeps that warning while the read after the lost answer has not answered, and drops it once one did", async () => {
+    const pending = Promise.withResolvers<unknown>();
+    const fake = new Fake()
+      .answer("keys", ok([BACKUP]), () => pending.promise, ok([BACKUP, CHILD]))
+      .answer("rotateKey", noAnswer);
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const warned = async (): Promise<boolean> => {
+      await press(await keyRow(region, "backup script"), "Rotate…");
+      const d = await dialogOf("Rotate backup script?");
+      const says = d.textContent.includes(
+        "The secret from the last rotation stops working at once.",
+      );
+      await answerQuestion("Rotate backup script?", "Cancel");
+      return says;
+    };
+    await press(await keyRow(region, "backup script"), "Rotate…");
+    await answerQuestion("Rotate backup script?", "Rotate key");
+    await vi.waitFor(() => {
+      expect(fake.named("keys")).toHaveLength(2);
+    });
+    expect(await warned()).toBe(true);
+    pending.resolve(refuse(503, "auth_unavailable"));
+    await vi.waitFor(() => {
+      expect(noticeOf(keysSection(region))).toContain("The app cannot do this right now.");
+    });
+    expect(await warned()).toBe(true);
+    window.dispatchEvent(new FocusEvent("focus"));
+    await vi.waitFor(async () => {
+      expect(await keyRows(region)).toHaveLength(2);
+    });
+    expect(await warned()).toBe(false);
+  });
+
   it("shows a rotated secret once when its previous_until is no instant", async () => {
     const fake = new Fake()
       .answer("keys", ok([BACKUP]))
@@ -875,6 +952,67 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     await vi.waitFor(() => {
       expect(fake.named("keys")).toHaveLength(3);
     });
+  });
+
+  it("opens a row's menu at a press the keys are read again under, and draws them once it closes", async () => {
+    const again = Promise.withResolvers<unknown>();
+    const fake = new Fake().answer("keys", ok([BACKUP]), () => again.promise);
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const more = moreOf(await keyRow(region, "backup script"));
+    const r = more.getBoundingClientRect();
+    const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    await server.commands.press(at, "down");
+    window.dispatchEvent(new FocusEvent("focus"));
+    again.resolve(ok([BACKUP, CHILD]));
+    await waited();
+    expect(more.isConnected).toBe(true);
+    await server.commands.press(at, "up");
+    const menu = document.getElementById(more.getAttribute("popovertarget") ?? "");
+    await waited();
+    expect(menu?.matches(":popover-open")).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(async () => {
+      expect(await keyRows(region)).toHaveLength(2);
+    });
+  });
+
+  it("holds the keys back for a press while a second finger comes and goes", async () => {
+    const fake = new Fake().answer("keys", ok([BACKUP]), ok([BACKUP, CHILD]));
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const more = moreOf(await keyRow(region, "backup script"));
+    const r = more.getBoundingClientRect();
+    const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    await server.commands.press(at, "down");
+    for (const type of ["pointerdown", "pointerup"]) {
+      const second = { pointerId: 99, pointerType: "touch", isPrimary: false, bubbles: true };
+      keysSection(region).querySelector("table")?.dispatchEvent(new PointerEvent(type, second));
+    }
+    window.dispatchEvent(new FocusEvent("focus"));
+    await waited();
+    expect(more.isConnected).toBe(true);
+    await server.commands.press(at, "up");
+    await waited();
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(async () => {
+      expect(await keyRows(region)).toHaveLength(2);
+    });
+  });
+
+  it("gives focus back to its row at a Cancel, though the keys were read again under the question", async () => {
+    const fake = new Fake().answer("keys", ok([BACKUP]), ok([BACKUP, CHILD]));
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    await press(await keyRow(region, "backup script"), "Revoke…");
+    await dialogOf("Revoke backup script?");
+    window.dispatchEvent(new FocusEvent("focus"));
+    await vi.waitFor(() => {
+      expect(fake.named("keys")).toHaveLength(2);
+    });
+    await waited();
+    await answerQuestion("Revoke backup script?", "Cancel");
+    await vi.waitFor(async () => {
+      expect(await keyRows(region)).toHaveLength(2);
+    });
+    expect(document.activeElement).toBe(moreOf(await keyRow(region, "backup script")));
   });
 
   it("reads the keys again when Rename… ends, after a retiring key's end passed during it", async () => {

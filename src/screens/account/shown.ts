@@ -66,6 +66,23 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
   box.append(label, code);
   stack.append(box);
 
+  // Until the person has it, a reload or a closed tab gets the browser's own
+  // question; a page that hid has emptied the text and has nothing to keep.
+  // Listened to no longer than that, so the page can stay in the back-forward
+  // cache.
+  const onUnload = (e: BeforeUnloadEvent): void => {
+    if (text.textContent !== "") {
+      e.preventDefault();
+    }
+  };
+  const asking = (on: boolean): void => {
+    if (on) {
+      addEventListener("beforeunload", onUnload);
+    } else {
+      removeEventListener("beforeunload", onUnload);
+    }
+  };
+  asking(true);
   const kept = shownOnce(text, spec.saved === undefined ? { dialog } : {});
   enhanceCopy(copy, {
     source: text,
@@ -74,6 +91,7 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
       ? {
           onCopy: () => {
             kept.copied();
+            asking(false);
           },
         }
       : {}),
@@ -117,6 +135,7 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
     stack.append(choice);
     done.setAttribute("aria-disabled", "true");
     check.addEventListener("change", () => {
+      asking(!check.checked);
       if (check.checked) {
         done.removeAttribute("aria-disabled");
       } else {
@@ -160,6 +179,7 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
     dialog.addEventListener(
       "close",
       () => {
+        asking(false);
         dialog.remove();
         resolve();
       },

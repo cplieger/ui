@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { Readiness } from "./client.js";
-import { Fake, meWith, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
+import type { Readiness, SSOMode } from "./client.js";
+import { Fake, meWith, noAnswer, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { button, dialogOf, noticeOf, useScreen } from "./test-helpers/security.js";
 import type { AccountAction, Runner } from "./run.js";
@@ -19,20 +19,21 @@ const NONE: Readiness = {
   temporary_passwords_withdrawn: 0,
 };
 
+/** The state of an app under `sso`. */
+const stateUnder = (sso: SSOMode): ReturnType<typeof ok> =>
+  ok({
+    setup_required: false,
+    password_login: true,
+    passkeys: true,
+    oidc_provider: "Authelia",
+    sso,
+    secure: true,
+  });
+
 /** An owner of a multi-user app, over HTTPS, under `sso`. */
-const owned = (sso: "alongside" | "for_linked" | "only" = "alongside"): Fake =>
+const owned = (sso: SSOMode = "alongside"): Fake =>
   new Fake()
-    .always(
-      "state",
-      ok({
-        setup_required: false,
-        password_login: true,
-        passkeys: true,
-        oidc_provider: "Authelia",
-        sso,
-        secure: true,
-      }),
-    )
+    .always("state", stateUnder(sso))
     .always("me", ok(meWith({}, { owner: true, single_user: false })));
 
 /** `owned`, with a state that names no provider, under "for_linked". */
@@ -209,6 +210,26 @@ describe("mountAccessSettings", () => {
     expect(fake.named("adminApplySSO")[0]?.args).toEqual(["only"]);
     expect(ran).toEqual(["auth.admin_sso_apply"]);
     expect(applyOf(region).hidden).toBe(true);
+  });
+
+  it("shows the mode that was applied though the answer got lost", async () => {
+    const fake = owned();
+    fake.answer("adminApplySSO", () => {
+      fake.always("state", stateUnder("only"));
+      return noAnswer;
+    });
+    const { region } = mount(fake);
+    await radios(region);
+    await choose(region, "Single sign-on only");
+    await vi.waitFor(() => {
+      expect(applyOf(region).hidden).toBe(false);
+    });
+    await userEvent.click(applyOf(region));
+    await vi.waitFor(() => {
+      expect(applyOf(region).hidden).toBe(true);
+    });
+    expect((await radios(region)).map((r) => r.checked)).toEqual([false, false, true]);
+    expect(noticeOf(region)).toContain("The app is not answering.");
   });
 
   it("words a loosening's restored sign-ins, one in the singular", async () => {
