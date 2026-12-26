@@ -3607,6 +3607,7 @@ form:has(.cp-savebar:not([hidden])) {
 .cp-input-wrap {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .cp-input-wrap > .cp-input {
@@ -4680,10 +4681,17 @@ span.cp-checkbox::after {
 }
 
 /* A select: the native <select>, so its list and keys are the platform's,
- * in the field's box with the language's chevron at its end. */
+ * in the field's box with the language's chevron at its end. The column
+ * keeps a long option from widening it. */
 .cp-select {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A table scrolls in its panel, so a picker in a cell keeps its words. */
+.cp-table .cp-select {
+  grid-template-columns: auto;
 }
 
 .cp-select > select.cp-input {
@@ -5402,7 +5410,7 @@ textarea.cp-input {
 
 .cp-rules > ol {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(14rem, 1fr) auto;
   gap: var(--cp-space-2);
   align-items: center;
   margin: 0;
