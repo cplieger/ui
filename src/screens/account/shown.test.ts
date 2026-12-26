@@ -71,8 +71,12 @@ describe("showSecret and a page about to close", () => {
     document.querySelector("dialog")!.close();
     await Promise.all(kept);
     kept.push(showSecret(SPEC, defaultAccountWords));
+    const code = document.querySelector("dialog code")!;
     document.querySelector("dialog")!.close();
     await Promise.all(kept);
+    expect(asks()).toBe(false);
+    // A listener left behind would hear the old text: closing took it away.
+    code.textContent = SPEC.secret;
     expect(asks()).toBe(false);
   });
 

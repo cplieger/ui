@@ -327,8 +327,10 @@ describe("the stream example of the video page", () => {
           static readonly isTypeSupported = plays;
           duration = 0;
           addSourceBuffer(type: string): object {
-            fed.push(type);
-            return {};
+            if (!plays(type)) {
+              throw new DOMException(type, "NotSupportedError");
+            }
+            return { type };
           }
         },
         "name",
@@ -346,7 +348,7 @@ describe("the stream example of the video page", () => {
         },
       },
       item: { seconds: 60 },
-      stream: () => undefined,
+      stream: (buffer: { readonly type: string }) => fed.push(buffer.type),
       restartStreamAt: () => undefined,
     });
     opened?.dispatchEvent(new Event("sourceopen"));

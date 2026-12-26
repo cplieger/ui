@@ -68,17 +68,21 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
 
   // Until the person has it, a reload or a closed tab gets the browser's own
   // question; a page that hid has emptied the text and has nothing to keep.
-  let has = false;
-  const shows = new AbortController();
-  addEventListener(
-    "beforeunload",
-    (e) => {
-      if (!has && text.textContent !== "") {
-        e.preventDefault();
-      }
-    },
-    { signal: shows.signal },
-  );
+  // Listened to no longer than that, so the page can stay in the back-forward
+  // cache.
+  const onUnload = (e: BeforeUnloadEvent): void => {
+    if (text.textContent !== "") {
+      e.preventDefault();
+    }
+  };
+  const asking = (on: boolean): void => {
+    if (on) {
+      addEventListener("beforeunload", onUnload);
+    } else {
+      removeEventListener("beforeunload", onUnload);
+    }
+  };
+  asking(true);
   const kept = shownOnce(text, spec.saved === undefined ? { dialog } : {});
   enhanceCopy(copy, {
     source: text,
@@ -87,7 +91,7 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
       ? {
           onCopy: () => {
             kept.copied();
-            has = true;
+            asking(false);
           },
         }
       : {}),
@@ -131,8 +135,8 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
     stack.append(choice);
     done.setAttribute("aria-disabled", "true");
     check.addEventListener("change", () => {
-      has = check.checked;
-      if (has) {
+      asking(!check.checked);
+      if (check.checked) {
         done.removeAttribute("aria-disabled");
       } else {
         done.setAttribute("aria-disabled", "true");
@@ -175,7 +179,7 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
     dialog.addEventListener(
       "close",
       () => {
-        shows.abort();
+        asking(false);
         dialog.remove();
         resolve();
       },

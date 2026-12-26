@@ -151,6 +151,10 @@ describe("enhanceOutcome", () => {
     expect([said("polite"), said("assertive")]).toEqual(["", ""]);
   });
 
+  /** The click a double click ends with. */
+  const secondClick = (): MouseEvent =>
+    new MouseEvent("click", { detail: 2, bubbles: true, cancelable: true });
+
   it("runs once at a double click, and leaves the link a quick answer put in its place unfollowed", async () => {
     const { cell, button } = row();
     const run = vi.fn(() => Promise.resolve(PINNED));
@@ -162,6 +166,7 @@ describe("enhanceOutcome", () => {
     });
     await userEvent.dblClick(button, { delay: 60 });
     await until(() => cell.querySelector(".cp-outcome > a") !== null);
+    cell.querySelector(".cp-outcome > a")?.dispatchEvent(secondClick());
     expect([run.mock.calls.length, followed]).toEqual([1, 0]);
     await userEvent.click(cell.querySelector(".cp-outcome > a") as HTMLElement);
     expect(followed).toBe(1);
@@ -180,6 +185,9 @@ describe("enhanceOutcome", () => {
     await until(() => !retry.inert);
     await userEvent.dblClick(retry, { delay: 60 });
     await delivered();
+    [...cell.querySelectorAll("button")]
+      .find((b) => b.textContent.includes("Undo"))!
+      .dispatchEvent(secondClick());
     expect([run.mock.calls.length, undo.mock.calls.length]).toEqual([2, 0]);
   });
 

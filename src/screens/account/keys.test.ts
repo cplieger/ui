@@ -585,6 +585,13 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
 
   it.each([
     ["none came", noAnswer, "The app is not answering."],
+    ["none came in time", { ...noAnswer, code: "timeout" }, "The app is not answering."],
+    ["it could not be read", { ...noAnswer, code: "decode" }, "The app is not answering."],
+    [
+      "it was no answer of the app",
+      { ...noAnswer, code: "unexpected" },
+      "The app is not answering.",
+    ],
     ["a server in front of the app gave one", refuse(502), "The server could not do this."],
   ])("shows a key made though the answer got lost: %s", async (_why, answer, said) => {
     const fake = new Fake().answer("keys", ok([]), ok([BACKUP])).answer("createKey", answer);
@@ -958,6 +965,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     window.dispatchEvent(new FocusEvent("focus"));
     again.resolve(ok([BACKUP, CHILD]));
     await waited();
+    expect(more.isConnected).toBe(true);
     await server.commands.press(at, "up");
     const menu = document.getElementById(more.getAttribute("popovertarget") ?? "");
     await waited();

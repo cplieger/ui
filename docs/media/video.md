@@ -45,7 +45,7 @@ offsetField.addEventListener("change", () => {
 
 The module never fetches. The app owns the stream: it sets `mediaSource.duration` to the item's length, so the bar spans the whole item, and places each part it appends at its time in the item with `sourceBuffer.timestampOffset`. A seek outside what is buffered fires the video's `seeking`, where the app starts its fetch again from `video.currentTime`.
 
-An iPhone has `ManagedMediaSource` in place of `MediaSource`, and Safari opens one only on a video that is not offered to another screen, so the example turns that offer off there alone. TypeScript's own types leave `ManagedMediaSource` out, so the example names its type. H.264 with AAC in MP4 plays in Chrome, Edge, Firefox and Safari. Some builds of Chromium leave H.264 out, so an app asks with `isTypeSupported` for the type its server sends.
+An iPhone has `ManagedMediaSource` in place of `MediaSource`, and Safari opens one only on a video that is not offered to another screen, or that names a second source for it. The example turns that offer off, there alone. TypeScript's own types leave `ManagedMediaSource` out, so the example names its type. H.264 with AAC in MP4 plays in Chrome, Edge, Firefox and Safari. Some builds of Chromium leave H.264 out, so an app asks with `isTypeSupported` for the type its server sends.
 
 ```ts
 const type = 'video/mp4; codecs="avc1.64001f,mp4a.40.2"';
