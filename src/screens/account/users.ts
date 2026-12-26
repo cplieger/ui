@@ -51,7 +51,7 @@ import {
 } from "./dom.js";
 import { notice } from "../../feedback/notice/notice.js";
 import { drawKeys, type KeysSection } from "./keys.js";
-import { screenPart } from "./part.js";
+import { leftAlone, screenPart } from "./part.js";
 import { holding, reopen, resumed, returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
@@ -682,6 +682,19 @@ export function mountUsers<C extends UsersClient>(
     }
   }
 
+  // The keys table reads by itself when the window comes to the front, so the
+  // press that brought it there may land on a person's row.
+  const alone = leftAlone(root, signal);
+  const relabel = async (): Promise<void> => {
+    await alone();
+    const me = people.drawn()?.viewer;
+    if (me !== undefined && !signal.aborted) {
+      redrawKeepingFocus(root, headline, () => {
+        drawPeople(me);
+      });
+    }
+  };
+
   /** Every account's keys, drawn once and read again after a change. */
   function drawEveryKey(): void {
     if (!has("admin-keys")) {
@@ -712,11 +725,8 @@ export function mountUsers<C extends UsersClient>(
             () => read(() => client.adminKeys()),
             (answer) => {
               got = answer;
-              const me = people.drawn()?.viewer;
-              if (takeKeys(answer) && me !== undefined) {
-                redrawKeepingFocus(root, headline, () => {
-                  drawPeople(me);
-                });
+              if (takeKeys(answer)) {
+                void relabel();
               }
             },
           );

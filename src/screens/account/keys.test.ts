@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { server, userEvent } from "vitest/browser";
 
 import type { KeyView } from "./client.js";
 import type { KeyScopes } from "./keys.js";
@@ -65,6 +65,13 @@ const keysSection = (region: HTMLElement): HTMLElement =>
 
 const stateOf = (row: HTMLTableRowElement): string =>
   row.querySelector(".cp-state")?.textContent ?? "";
+
+/** The ⋯ button of a row's menu. */
+const moreOf = (row: HTMLTableRowElement): HTMLButtonElement =>
+  row.querySelector<HTMLButtonElement>("button[popovertarget]") as HTMLButtonElement;
+
+/** Longer than a redraw waits to look again whether the table is left alone. */
+const waited = (): Promise<void> => new Promise((done) => setTimeout(done, 300));
 
 /** Opens Create key… and answers its dialog. */
 async function openCreate(region: HTMLElement): Promise<HTMLDialogElement> {
@@ -875,6 +882,66 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     await vi.waitFor(() => {
       expect(fake.named("keys")).toHaveLength(3);
     });
+  });
+
+  it("opens a row's menu at a press the keys are read again under, and draws them once it closes", async () => {
+    const again = Promise.withResolvers<unknown>();
+    const fake = new Fake().answer("keys", ok([BACKUP]), () => again.promise);
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const more = moreOf(await keyRow(region, "backup script"));
+    const r = more.getBoundingClientRect();
+    const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    await server.commands.press(at, "down");
+    window.dispatchEvent(new FocusEvent("focus"));
+    again.resolve(ok([BACKUP, CHILD]));
+    await waited();
+    await server.commands.press(at, "up");
+    const menu = document.getElementById(more.getAttribute("popovertarget") ?? "");
+    await waited();
+    expect(menu?.matches(":popover-open")).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(async () => {
+      expect(await keyRows(region)).toHaveLength(2);
+    });
+  });
+
+  it("holds the keys back for a press while a second finger comes and goes", async () => {
+    const fake = new Fake().answer("keys", ok([BACKUP]), ok([BACKUP, CHILD]));
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const more = moreOf(await keyRow(region, "backup script"));
+    const r = more.getBoundingClientRect();
+    const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    await server.commands.press(at, "down");
+    for (const type of ["pointerdown", "pointerup"]) {
+      const second = { pointerId: 99, pointerType: "touch", isPrimary: false, bubbles: true };
+      keysSection(region).querySelector("table")?.dispatchEvent(new PointerEvent(type, second));
+    }
+    window.dispatchEvent(new FocusEvent("focus"));
+    await waited();
+    expect(more.isConnected).toBe(true);
+    await server.commands.press(at, "up");
+    await waited();
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(async () => {
+      expect(await keyRows(region)).toHaveLength(2);
+    });
+  });
+
+  it("gives focus back to its row at a Cancel, though the keys were read again under the question", async () => {
+    const fake = new Fake().answer("keys", ok([BACKUP]), ok([BACKUP, CHILD]));
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    await press(await keyRow(region, "backup script"), "Revoke…");
+    await dialogOf("Revoke backup script?");
+    window.dispatchEvent(new FocusEvent("focus"));
+    await vi.waitFor(() => {
+      expect(fake.named("keys")).toHaveLength(2);
+    });
+    await waited();
+    await answerQuestion("Revoke backup script?", "Cancel");
+    await vi.waitFor(async () => {
+      expect(await keyRows(region)).toHaveLength(2);
+    });
+    expect(document.activeElement).toBe(moreOf(await keyRow(region, "backup script")));
   });
 
   it("reads the keys again when Rename… ends, after a retiring key's end passed during it", async () => {

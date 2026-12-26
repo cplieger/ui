@@ -28,7 +28,7 @@ import {
   accountId,
 } from "./dom.js";
 import { instantDate, readInstant } from "./instant.js";
-import { screenPart } from "./part.js";
+import { leftAlone, screenPart } from "./part.js";
 import { nameRefused } from "./rename.js";
 import { duration, holdFor, isHeld, question, retryButton, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
@@ -186,6 +186,12 @@ export function drawKeys(
   const refresh = async (focus?: string): Promise<void> => {
     await part.refresh(focus);
   };
+  // The press that brings the window to the front lands while the keys are
+  // read again for it.
+  const alone = leftAlone(content, ctx.signal);
+  const look = (): void => {
+    void part.refresh(undefined, alone);
+  };
 
   /** The soonest previous secret's end, when the row goes Active again. */
   const schedule = (): void => {
@@ -207,10 +213,10 @@ export function drawKeys(
     } else {
       pastEnd = undefined;
     }
-    timer = setTimeout(() => void refresh(), Math.min(wait, DAY_MS));
+    timer = setTimeout(look, Math.min(wait, DAY_MS));
   };
 
-  window.addEventListener("focus", () => void refresh(), ctx.life);
+  window.addEventListener("focus", look, ctx.life);
   ctx.signal?.addEventListener(
     "abort",
     () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { server, userEvent } from "vitest/browser";
 
 import type { KeyView, StateResponse, TokenView, UserView } from "./client.js";
 import {
@@ -1122,6 +1122,34 @@ describe("mountUsers, who a key reached", () => {
     expect(keys.textContent).not.toContain("stale");
     const bot = await rowOf(region, "bot");
     expect(bot.querySelector("nav.cp-crumbs a")?.textContent).toBe("deploy");
+  });
+
+  it("opens a person's menu at a press the keys are read again under, and renames the key once it closes", async () => {
+    const again = Promise.withResolvers<unknown>();
+    const fake = reached();
+    const { region } = mount(fake);
+    const keys = await section(region, "admin-keys");
+    await vi.waitFor(() => {
+      expect(keys.textContent).toContain("nightly");
+    });
+    const more = (await rowOf(region, "bot")).querySelector<HTMLElement>("button[popovertarget]")!;
+    const r = more.getBoundingClientRect();
+    const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    fake.answer("adminKeys", () => again.promise);
+    await server.commands.press(at, "down");
+    window.dispatchEvent(new FocusEvent("focus"));
+    again.resolve(ok([{ ...CI, label: "deploy" }, NIGHTLY]));
+    await vi.waitFor(() => {
+      expect(keys.textContent).toContain("deploy");
+    });
+    await server.commands.press(at, "up");
+    const menu = document.getElementById(more.getAttribute("popovertarget") ?? "");
+    expect(menu?.matches(":popover-open")).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(async () => {
+      const bot = await rowOf(region, "bot");
+      expect(bot.querySelector("nav.cp-crumbs a")?.textContent).toBe("deploy");
+    });
   });
 
   it("stops calling a key revoked once the keys table's own read is refused", async () => {
