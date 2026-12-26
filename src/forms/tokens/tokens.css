@@ -69,7 +69,6 @@
   display: inline-flex;
   align-items: center;
   gap: 0.125rem;
-  max-inline-size: 100%;
   min-block-size: 1.5rem;
   padding-inline: var(--cp-space-2) 2px;
   border-radius: var(--cp-radius-round);
@@ -82,7 +81,7 @@
 
 /* One long word breaks inside the chip, not out of the field. */
 .cp-token > span {
-  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .cp-token > button {
