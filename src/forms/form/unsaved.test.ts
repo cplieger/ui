@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { attributeWrites } from "../../core/test-helpers/writes.js";
 
@@ -11,6 +11,21 @@ import { enhanceTokens } from "../tokens/tokens.js";
 import { type FreshValues, guardChanges, leavePage } from "./form.js";
 
 let life = new AbortController();
+
+// The shipped rule hides the live regions announce() writes a refusal's
+// words into, in whichever question is open; shown, they widen and re-centre
+// it under a press in progress.
+beforeAll(async () => {
+  const sheet = document.createElement("link");
+  sheet.rel = "stylesheet";
+  sheet.href = new URL("../../foundations/base/base.css", import.meta.url).href;
+  const loaded = new Promise((resolve, reject) => {
+    sheet.addEventListener("load", resolve, { once: true });
+    sheet.addEventListener("error", reject, { once: true });
+  });
+  document.head.append(sheet);
+  await loaded;
+});
 
 afterEach(() => {
   life.abort();
@@ -1277,6 +1292,23 @@ describe("guardChanges: in a dialog", () => {
     await expect.poll(() => [subject.value, bcc.value]).toEqual(["", ""]);
     await new Promise((r) => setTimeout(r, 0));
     expect([d.open, cc.value, question()]).toEqual([true, "@otto", null]);
+  });
+
+  it("keeps a question still when a refusal said before it opened reaches it", async () => {
+    const { d, f } = twoForms();
+    d.showModal();
+    await userEvent.type(get(f, "#subject"), "Hello");
+    await userEvent.click(document.body, { position: { x: 5, y: 5 } });
+    await userEvent.keyboard("{Escape}");
+    const q = question() as HTMLDialogElement;
+    const before = q.getBoundingClientRect().toJSON() as DOMRect;
+    const region = q.querySelector('[data-cp-politeness="polite"]');
+    await vi.waitFor(() => {
+      expect(region?.textContent, "the refusal's words, read in the question").toContain(
+        "still here",
+      );
+    });
+    expect(q.getBoundingClientRect().toJSON()).toEqual(before);
   });
 
   it("asks only about the guarded form that holds a change, and shakes on a press outside", async () => {

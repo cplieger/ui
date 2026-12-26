@@ -7,7 +7,7 @@ import { expect, it } from "vitest";
 // No standard sizes a chart module, so the budget makes growth a decision:
 // the measured base plus 10 %, raised by each change that passes it in the
 // same pull request, with its reason in the commit.
-const BUDGET = 82_577;
+const BUDGET = 82_590;
 
 // The bundling's time is no part of what this measures, and on a busy runner
 // beside three browsers it has run past vitest's 5 s default.

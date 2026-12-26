@@ -15,6 +15,8 @@ declare module "vitest/browser" {
 // A 12-second clip the gallery already ships, fetched into a blob so the
 // source is an object URL, as a MediaSource-fed pane's is.
 const SAMPLE = new URL("../../../gallery/media/sample.webm", import.meta.url).href;
+/** One frame of SAMPLE, which runs at 24 frames a second. */
+const FRAME = 1 / 24;
 const VTT = [
   "WEBVTT",
   "",
@@ -287,29 +289,44 @@ async function advancing(video: HTMLVideoElement): Promise<void> {
   expect(video.paused).toBe(false);
 }
 
-/** Armed before load(): where the first seek on `src` lands, read at its
- *  `seeked`, so an earlier seek or a later one cannot stand in for it. */
-function landing(video: HTMLVideoElement, src: string): Promise<number> {
+/** Armed before load(): resolves at the `seeked` of the first seek on
+ *  `src`, so an earlier seek or a later one cannot stand in for it. */
+function landing(video: HTMLVideoElement, src: string): Promise<void> {
   return new Promise((resolve) => {
     const seeking = (): void => {
       if (video.currentSrc === src) {
         video.removeEventListener("seeking", seeking);
-        video.addEventListener("seeked", () => resolve(video.currentTime), { once: true });
+        video.addEventListener(
+          "seeked",
+          () => {
+            resolve();
+          },
+          { once: true },
+        );
       }
     };
     video.addEventListener("seeking", seeking);
   });
 }
 
-/** Resolves once `video` has landed at `at` and plays on from there. Only
- *  the last played range starts there: an engine can play a few milliseconds
+/** Resolves once the seek `landed` waits for has landed at `at` and `video`
+ *  plays on from there, read from its last played range: at the `seeked` of
+ *  a seek made while it plays, WebKit can report a time from before the seek
+ *  (measured 0.019 s for a seek to 3.006 s) or one already played past it.
+ *  Only the last range starts there: an engine can play a few milliseconds
  *  from 0 before a move made at the first frame's data (measured). */
-async function playsFrom(video: HTMLVideoElement, landed: Promise<number>, at: number) {
-  expect(await landed, "where the seek landed").toBeCloseTo(at, 1);
-  await advancing(video);
-  expect(video.currentTime, "on from where it landed").toBeGreaterThan(at);
+async function playsFrom(video: HTMLVideoElement, landed: Promise<unknown>, at: number) {
+  await landed;
+  // Playback fires timeupdate as it moves, which a loaded host can space past a poll's 1 s.
+  while (video.currentTime <= at) {
+    await next(video, "timeupdate");
+  }
+  expect(video.paused).toBe(false);
   const last = video.played.length - 1;
-  expect(video.played.start(last), "where playback started").toBeCloseTo(at, 1);
+  expect(
+    Math.abs(video.played.start(last) - at),
+    "seconds from the place to where playback ran from",
+  ).toBeLessThan(FRAME);
 }
 
 /** Holds each `type` event the browser fires at `video` until the returned
@@ -893,10 +910,10 @@ describe("enhanceVideo", () => {
       expect(log.writes, "no seek before the data comes").toEqual([]);
       const moved = next(video, "seeked");
       await video.play();
-      await moved;
+      await playsFrom(video, moved, 7.5);
       expect(log.plays, "only the app's own play()").toEqual(["loadedmetadata"]);
       expect(log.writes, "the move once the app plays").toEqual([[7.5, "loadeddata"]]);
-      expect(handle.position).toBeGreaterThanOrEqual(7.5);
+      expect(handle.position).toBeGreaterThan(7.5);
     });
   }
 
@@ -1182,12 +1199,8 @@ describe("enhanceVideo", () => {
         log.writes.map(([at]) => at),
         "the person's seek alone",
       ).toEqual([to]);
-      if (video.seeking) {
-        await next(video, "seeked");
-      }
-      expect(video.currentTime, "where the person sought").toBeCloseTo(to, 0);
+      await playsFrom(video, video.seeking ? next(video, "seeked") : Promise.resolve(), to);
       expect(log.plays, "one play(), at load()").toEqual(["load"]);
-      await advancing(video);
     });
   }
 
@@ -1418,9 +1431,7 @@ describe("enhanceVideo", () => {
       handle.load(url, 4);
       await expect.poll(() => video.currentSrc).toBe(url);
       expect(video.srcObject).toBeNull();
-      await moved;
-      expect(video.currentTime).toBeCloseTo(4, 1);
-      await advancing(video);
+      await playsFrom(video, moved, 4);
     } finally {
       for (const track of stream.getTracks()) {
         track.stop();
