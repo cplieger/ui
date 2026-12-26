@@ -597,6 +597,18 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     );
   };
 
+  // A quick answer puts its link, Undo or Retry where the pressed button was,
+  // under the second half of a double click.
+  outcome.addEventListener(
+    "click",
+    (e) => {
+      if (e.detail > 1) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    until(life.signal, true),
+  );
   for (const c of runs) {
     // Fixed whatever the cell: the hold must not depend on where the button
     // was when it was enhanced.
