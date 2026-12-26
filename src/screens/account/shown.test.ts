@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { showSecret } from "./shown.js";
 import { reduceMotion } from "./test-helpers/motion.js";
@@ -36,6 +37,52 @@ describe("showSecret held until saved", () => {
     done.click();
     await expect(shown).resolves.toBeUndefined();
     expect(code.textContent).toBe("");
+  });
+});
+
+describe("showSecret and a page about to close", () => {
+  /** Whether the browser asks before it closes or reloads the page. */
+  const asks = (): boolean => !dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+  it("asks until the secret is copied", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: () => Promise.resolve() } });
+    const kept = [showSecret(SPEC, defaultAccountWords)];
+    expect(asks()).toBe(true);
+    await userEvent.click(document.querySelector("dialog .cp-copy")!);
+    await vi.waitFor(() => {
+      expect(asks()).toBe(false);
+    });
+    document.querySelector("dialog")!.close();
+    await Promise.all(kept);
+    vi.unstubAllGlobals();
+  });
+
+  it("asks until the person says that they saved the code, and no more once it has closed", async () => {
+    const saved = { label: "I saved this code", first: "Save the code first." };
+    const kept = [showSecret({ ...SPEC, saved }, defaultAccountWords)];
+    expect(asks()).toBe(true);
+    const check = document.querySelector("dialog input[type=checkbox]")!;
+    await userEvent.click(check);
+    expect(asks()).toBe(false);
+    await userEvent.click(check);
+    expect(asks()).toBe(true);
+    await userEvent.click(check);
+    expect(asks()).toBe(false);
+    document.querySelector("dialog")!.close();
+    await Promise.all(kept);
+    kept.push(showSecret(SPEC, defaultAccountWords));
+    document.querySelector("dialog")!.close();
+    await Promise.all(kept);
+    expect(asks()).toBe(false);
+  });
+
+  it("asks no more once the page was hidden, which took the secret away", async () => {
+    const kept = showSecret(SPEC, defaultAccountWords);
+    dispatchEvent(new PageTransitionEvent("pagehide"));
+    expect(document.querySelector("dialog code")?.textContent).toBe("");
+    expect(asks()).toBe(false);
+    document.querySelector("dialog")!.close();
+    await kept;
   });
 });
 

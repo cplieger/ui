@@ -66,6 +66,19 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
   box.append(label, code);
   stack.append(box);
 
+  // Until the person has it, a reload or a closed tab gets the browser's own
+  // question; a page that hid has emptied the text and has nothing to keep.
+  let has = false;
+  const shows = new AbortController();
+  addEventListener(
+    "beforeunload",
+    (e) => {
+      if (!has && text.textContent !== "") {
+        e.preventDefault();
+      }
+    },
+    { signal: shows.signal },
+  );
   const kept = shownOnce(text, spec.saved === undefined ? { dialog } : {});
   enhanceCopy(copy, {
     source: text,
@@ -74,6 +87,7 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
       ? {
           onCopy: () => {
             kept.copied();
+            has = true;
           },
         }
       : {}),
@@ -117,7 +131,8 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
     stack.append(choice);
     done.setAttribute("aria-disabled", "true");
     check.addEventListener("change", () => {
-      if (check.checked) {
+      has = check.checked;
+      if (has) {
         done.removeAttribute("aria-disabled");
       } else {
         done.setAttribute("aria-disabled", "true");
@@ -160,6 +175,7 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
     dialog.addEventListener(
       "close",
       () => {
+        shows.abort();
         dialog.remove();
         resolve();
       },
