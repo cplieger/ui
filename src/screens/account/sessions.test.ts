@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import type { SessionView } from "./client.js";
 import { deviceName } from "./device.js";
-import { HERE, Fake, ok, refuse } from "./test-helpers/fake.js";
+import { HERE, Fake, noAnswer, ok, refuse } from "./test-helpers/fake.js";
 import {
   actions,
   answerQuestion,
@@ -55,6 +55,19 @@ const sessionsSection = (region: HTMLElement): HTMLElement =>
 const three = (): Fake => new Fake().answer("sessions", ok([LAN, PHONE_SESSION, HERE]));
 
 describe("mountSecurity: sessions", () => {
+  it("takes a session away that was signed out though the answer got lost", async () => {
+    const fake = new Fake()
+      .answer("sessions", ok([PHONE_SESSION, HERE]), ok([HERE]))
+      .answer("revokeSession", noAnswer);
+    const { region } = mount(fake, { parts: ["sessions"] });
+    const [, phone] = await sessionRows(region);
+    await press(phone as HTMLTableRowElement, "Sign out Mika's phone");
+    await vi.waitFor(async () => {
+      expect(await sessionRows(region)).toHaveLength(1);
+    });
+    expect(noticeOf(sessionsSection(region))).toContain("The app is not answering.");
+  });
+
   it("draws sessions whose times are no instant", async () => {
     const odd: SessionView = {
       ...LAN,

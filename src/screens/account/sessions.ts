@@ -10,7 +10,7 @@ import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { enhanceRelativeTime } from "../../data/relative-time/relative-time.js";
 import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
-import { codeOf } from "./answer.js";
+import { codeOf, lost } from "./answer.js";
 import type { Refusal, SecurityClient, SessionView } from "./client.js";
 import { deviceName } from "./device.js";
 import { readInstant } from "./instant.js";
@@ -19,6 +19,7 @@ import { screenPart } from "./part.js";
 import { nameRefused } from "./rename.js";
 import { cycle, question, read, retryButton, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
+import type { StepUpAnswer } from "./step-up.js";
 import { isTag } from "../../core/realm/realm.js";
 
 export interface SessionsSection {
@@ -193,7 +194,7 @@ export function drawSessions<C extends SecurityClient>(
         if (codeOf(a.result) === "auth_not_found") {
           edit.close();
         }
-        ctx.settle(a, notices, (r) => (gone(r) === null ? null : unavailable(r, edit.retry)));
+        settle(a, edit.retry);
         edit.noted(notices);
         return false;
       },
@@ -214,6 +215,14 @@ export function drawSessions<C extends SecurityClient>(
     return null;
   }
 
+  function settle(a: StepUpAnswer<unknown>, again: () => unknown): boolean {
+    const did = ctx.settle(a, notices, (r) => (gone(r) === null ? null : unavailable(r, again)));
+    if (lost(a)) {
+      void refresh();
+    }
+    return did;
+  }
+
   function revoke(s: SessionView, name: string, opener: HTMLElement): void {
     notices.clear();
     const run = async (): Promise<void> => {
@@ -232,7 +241,7 @@ export function drawSessions<C extends SecurityClient>(
         void refresh();
         return;
       }
-      ctx.settle(a, notices, (r) => (gone(r) === null ? null : unavailable(r, run)));
+      settle(a, run);
       if (opener.isConnected) {
         opener.focus();
       }
@@ -267,7 +276,7 @@ export function drawSessions<C extends SecurityClient>(
         if (got === undefined) {
           return;
         }
-        if (ctx.settle(got.answer, notices, (r) => unavailable(r, run))) {
+        if (settle(got.answer, run)) {
           notices.show("success", w["sessions.othersDone"]);
           await refresh();
           heading.focus();

@@ -8,7 +8,7 @@ import { _resetForTest } from "./passkey-page.js";
 import { mountAccessSettings } from "./settings.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
-import { Fake, PHONE, meWith, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
+import { Fake, PHONE, meWith, noAnswer, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { nextTask } from "./test-helpers/task.js";
 import {
@@ -481,6 +481,25 @@ describe("mountSecurity: the profile", () => {
     await vi.waitFor(() => {
       expect(errorOf(field(region, "display_name"))).toMatch(/emoji made of several symbols/);
     });
+  });
+
+  it("takes a name that was saved though the answer got lost as the stored one", async () => {
+    let stored: string | undefined;
+    const fake = new Fake()
+      .always("me", () => ok(namedMe(stored)))
+      .answer("updateProfile", () => {
+        stored = "Mika";
+        return noAnswer;
+      });
+    const { region } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, "Mika");
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(input.defaultValue).toBe("Mika");
+    });
+    expect(region.textContent).toContain("The app is not answering.");
   });
 
   it("clears the field when the server maps the display name to empty", async () => {
@@ -966,6 +985,21 @@ describe("mountSecurity: passkeys", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(region.querySelector("tbody input.cp-input")).toBe(input);
     expect(fake.named("renamePasskey")).toHaveLength(0);
+  });
+
+  it("lists a passkey that was added though the answer got lost", async () => {
+    const fake = new Fake()
+      .answer("passkeys", ok([]), ok([PHONE]))
+      .answer("registerPasskey", { kind: "failed", error: noAnswer });
+    const { region } = mount(fake, { parts: ["passkeys"] });
+    await vi.waitFor(() => {
+      expect(region.querySelector("[data-cp-action='passkey-add']")).not.toBeNull();
+    });
+    await userEvent.click(region.querySelector("[data-cp-action='passkey-add']") as HTMLElement);
+    await vi.waitFor(() => {
+      expect(region.textContent).toContain(PHONE.name);
+    });
+    expect(region.textContent).toContain("The app is not answering.");
   });
 
   it("removes one after a danger question, and tells the password manager", async () => {

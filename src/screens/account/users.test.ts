@@ -7,6 +7,7 @@ import {
   BACKUP,
   Fake,
   meWith,
+  noAnswer,
   ok,
   plainLocalhost,
   refuse,
@@ -148,6 +149,20 @@ describe("mountUsers", () => {
     expect(robin?.cells[2]?.textContent).toBe("Password, 2 passkeys");
     expect(robin?.cells[3]?.textContent).toBe("Waiting for approval");
     expect(region.querySelectorAll("[style]")).toHaveLength(0);
+  });
+
+  it("lists a person who was approved though the answer got lost", async () => {
+    const fake = new Fake()
+      .always("me", ok(owner))
+      .answer("adminUsers", ok([ME, ROBIN]))
+      .always("adminUsers", ok([ME, { ...ROBIN, enabled: true, methods: ALICE_USER.methods }]))
+      .answer("adminUpdateUser", noAnswer);
+    const { region } = mount(fake);
+    await press(await rowOf(region, "robin"), "Approve");
+    await vi.waitFor(async () => {
+      expect((await rowOf(region, "robin")).cells[3]?.textContent).toBe("Enabled");
+    });
+    expect(region.textContent).toContain("The app is not answering.");
   });
 
   it("draws the newest of two reads, whichever answers last", async () => {
@@ -1322,6 +1337,28 @@ describe("mountUsers, who a key reached", () => {
     expect(fake.named("adminRevokeKey")[0]?.args).toEqual([12]);
     expect(ran).toEqual(["auth.admin_key_revoke"]);
     expect(fake.named("adminUsers").length).toBeGreaterThan(before);
+  });
+
+  it("takes a revoked key's invites away with it, though the answer got lost", async () => {
+    const fake = reached();
+    fake.answer("adminRevokeKey", () => {
+      fake.always("adminKeys", ok([])).always("adminTokens", ok([FROM_ADMIN]));
+      return noAnswer;
+    });
+    const { region } = mount(fake);
+    const keys = await section(region, "admin-keys");
+    const ci = await vi.waitFor(() => {
+      const row = keys.querySelector<HTMLTableRowElement>("tbody tr:not([data-part])");
+      expect(row).not.toBeNull();
+      return row!;
+    });
+    await press(ci, "Revoke ci…");
+    await answerQuestion("Revoke ci and the key it minted?", "Revoke key");
+    await vi.waitFor(async () => {
+      expect((await section(region, "invites")).textContent).not.toContain("build-bot");
+      expect(keys.querySelector("tbody tr")).toBeNull();
+    });
+    expect(noticeOf(keys)).toContain("The app is not answering.");
   });
 });
 

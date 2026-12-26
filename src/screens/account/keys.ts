@@ -12,7 +12,7 @@ import { glyph } from "../../foundations/icons/glyph.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
-import { codeOf, reasonOf, retryAfter } from "./answer.js";
+import { codeOf, lost, reasonOf, retryAfter } from "./answer.js";
 import type { KeyCreated, KeyView, Refusal, Result, SecurityClient, TokenView } from "./client.js";
 import { formDialog, type FormDialog } from "./dialogs.js";
 import {
@@ -166,6 +166,9 @@ export function drawKeys(
     return help === undefined ? {} : { help };
   };
 
+  /** The keys whose last rotation got no answer, until the list is read. */
+  const unsure = new Set<number>();
+
   const labelOf = (k: KeyView): string => (k.label === "" ? w["keys.unnamed"] : k.label);
 
   // Reads overlap: focus, the timer, every key action.
@@ -180,6 +183,7 @@ export function drawKeys(
     },
     draw: (got) => {
       list = got;
+      unsure.clear();
       draw();
     },
   });
@@ -259,6 +263,15 @@ export function drawKeys(
         return null;
       default:
         return unavailable(r, again);
+    }
+  };
+
+  const settle = (a: StepUpAnswer<unknown>, again: () => unknown): void => {
+    ctx.settle(a, notices, (r) => refused(r, again));
+    if (lost(a)) {
+      // An admin's lost revoke may have ended invites too, which the people
+      // part reads; its draw reads the keys again.
+      void (admin === undefined ? refresh() : admin.revoked());
     }
   };
 
@@ -673,7 +686,7 @@ export function drawKeys(
     if (answer.kind === "done" && answer.result.ok) {
       return answer.result.data;
     }
-    ctx.settle(answer, notices, (r) => refused(r, () => undefined));
+    settle(answer, () => undefined);
     return undefined;
   }
 
@@ -815,7 +828,7 @@ export function drawKeys(
         if (codeOf(a.result) === "auth_not_found") {
           edit.close();
         }
-        ctx.settle(a, notices, (r) => refused(r, edit.retry));
+        settle(a, edit.retry);
         edit.noted(notices);
         return false;
       },
@@ -836,7 +849,7 @@ export function drawKeys(
     const name = labelOf(k);
     const sentence = [
       w["keys.rotateSentence"](overlap ?? w["keys.overlap"]),
-      ...(typeof k.previous_until === "string" ? [w["keys.rotateAgain"]] : []),
+      ...(typeof k.previous_until === "string" || unsure.has(k.id) ? [w["keys.rotateAgain"]] : []),
       w["keys.rotateLeaked"],
     ].join(" ");
     const yes = await question(sentence, {
@@ -884,7 +897,10 @@ export function drawKeys(
       await refresh(`key-rotate-${String(k.id)}`);
       return;
     }
-    ctx.settle(a, notices, (r) => refused(r, () => send(k, rotateKey, opener)));
+    if (lost(a)) {
+      unsure.add(k.id);
+    }
+    settle(a, () => send(k, rotateKey, opener));
     if (opener.isConnected) {
       opener.focus();
     }
@@ -926,7 +942,7 @@ export function drawKeys(
         heading.focus();
         return;
       }
-      ctx.settle(a, notices, (r) => refused(r, run));
+      settle(a, run);
       if (opener.isConnected) {
         opener.focus();
       }
