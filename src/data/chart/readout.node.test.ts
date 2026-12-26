@@ -141,6 +141,37 @@ describe("the legend row of stacked columns", () => {
     expect(last.entries[3]?.value).toBe("No data");
     expect(last.total).toBe("11");
   });
+
+  it("reads no total in a bucket nobody counted", () => {
+    const gone = named(
+      ["Announce", per(24, (i) => (i === 3 ? null : 1))],
+      ["Path", per(24, (i) => (i === 3 ? null : 2))],
+    );
+    const some = model(posts(gone));
+    expect(bucketReading(some, some.marks[0] as RectModel, 3, words).total).toBe("No data");
+  });
+
+  it("reads No data over the domain for what nobody counted at all, and 0 for a counted 0", () => {
+    const gone = per(24, () => null);
+    const zero = per(24, (i) => (i === 3 ? 0 : null));
+    for (const arrange of ["stack", "share"]) {
+      const none = overall(
+        model(posts(named(["Announce", gone], ["Path", gone]), { arrange })),
+        words,
+      );
+      expect(chips(none)?.map((c) => c[2])).toEqual(["No data", "No data"]);
+      expect(none?.total).toBe("No data");
+      const some = overall(
+        model(posts(named(["Announce", gone], ["Path", zero]), { arrange })),
+        words,
+      );
+      expect(chips(some)?.map((c) => c[2])).toEqual(["No data", "0"]);
+      expect(some?.total).toBe(arrange === "share" ? `0${nb}posts` : "0");
+    }
+    expect(overall(model(posts(named(["Announce", gone]))), words)?.entries[0]?.value).toBe(
+      "No data",
+    );
+  });
 });
 
 describe("the legend row of grouped columns", () => {

@@ -1395,6 +1395,31 @@ describe("the summary of small multiples", () => {
     );
   });
 
+  it("says No data for a panel of columns nobody counted, and 0 for one that counted 0", () => {
+    const panel = (name: string, coal: Values, gas: Values): Panel => ({
+      key: name,
+      name,
+      data: binsFrame([0, 10], [10, 20], [], {
+        axis: "value",
+        series: named(["Coal", coal], ["Gas", gas]),
+      }),
+    });
+    const m = model({
+      mark: { mark: "rect" },
+      facets: {
+        by: "category",
+        panels: [
+          panel("Germany", [3, 4], [null, null]),
+          panel("France", [null, null], [null, null]),
+          panel("Malta", [0, null], [0, 0]),
+        ],
+      },
+    });
+    expect(generatedSummary(m, words)).toBe(
+      "3 panels. Germany. 7, every 10 from 0 to 20: Coal 7, Gas No data. Busiest: 10 to 20, 4. France. No data, every 10 from 0 to 20. Malta. 0, every 10 from 0 to 20: Coal 0, Gas 0.",
+    );
+  });
+
   it("names per-series bar panels whose sentences do not name their series, and says the shared rows once", () => {
     const panel = (name: string, coal: number): Panel => ({
       key: name,
