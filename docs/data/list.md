@@ -84,7 +84,7 @@ A part of a row is a thing: a text, a number, or one of these. Several are an ar
 | Thing | Shows |
 | --- | --- |
 | `{ text, href }` | a text that leads to a page of the app |
-| `{ text, out }` | a text that leads outside. An address that [link](../content/link.md) refuses is shown as text |
+| `{ text, out }` | a text that leads outside. An address that the [link check](../content/link.md) refuses is shown as text |
 | `{ at }` | a moment, such as "3 hours ago", kept current |
 | `{ state, tone?, icon? }` | a short word in its tone, after the tone's glyph or the icon named |
 | `{ icon, tone? }` | an icon |
