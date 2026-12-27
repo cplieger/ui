@@ -61,7 +61,15 @@ export type { Unfold } from "./panes.js";
 export type { ManyAct } from "./ticks.js";
 export type { Column, RowParts, Show } from "./rows.js";
 export type { ListWords, TickWords } from "./words.js";
-export type { StateThing, Thing, Tone } from "../../core/shown/shown.js";
+export type {
+  CodeThing,
+  IconThing,
+  LinkThing,
+  StateThing,
+  Thing,
+  TimeThing,
+  Tone,
+} from "../../core/shown/shown.js";
 
 /** How long a first reading shows nothing, and then at least its bones, in ms. */
 const BONES = { showDelayMs: 200, minVisibleMs: 400 };

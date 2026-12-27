@@ -16,7 +16,7 @@ export interface Order {
 }
 
 /** An order by the place of its column. */
-export interface ColumnOrder {
+interface ColumnOrder {
   readonly column: number;
   readonly down: boolean;
 }

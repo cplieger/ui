@@ -29,6 +29,7 @@ const REACTIVE_SUBPATHS = [
   "@cplieger/ui/file",
   "@cplieger/ui/header-status",
   "@cplieger/ui/keyed-list",
+  "@cplieger/ui/list",
   "@cplieger/ui/load-more",
   "@cplieger/ui/loading-region",
   "@cplieger/ui/markdown",

@@ -10454,7 +10454,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
  * deep one no further than the sixth, so its words keep their room. */
 .cp-list > li[aria-level] > .cp-list-row {
   padding-inline-start: calc(
-    var(--cp-list-inset) + min(var(--cp-list-level) - 1, 6) * var(--cp-space-5)
+    var(--cp-list-inset) + min(var(--cp-list-level, 1) - 1, 6) * var(--cp-space-5)
   );
 }
 

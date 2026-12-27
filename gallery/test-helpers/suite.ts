@@ -465,7 +465,8 @@ function installProbe(): void {
   const CONTROL = `${ACTION}, [data-cp-row-action]`;
   // A popup's option is a list row whose popup marks the reached option
   // and draws its hover; css/system.css's popup option tests hold those.
-  const ROWS = '.cp-list-row:not([role="option"], [role^="menuitem"]), .cp-table tbody tr';
+  const ROWS =
+    '.cp-list-row:not([role="option"], [role^="menuitem"]), .cp-table tbody tr:not([data-part="spacer"])';
   const SELECTED =
     '[aria-current]:not([aria-current="false"]), label:has(> :is(.cp-checkbox, .cp-radio):checked), [aria-selected="true"]';
   const PAINT = [
