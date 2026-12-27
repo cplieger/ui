@@ -64,7 +64,7 @@ A change to a shared value, such as a colour, a shadow or a spacing, reaches eve
 
 Every UI element is built here, even when only one app uses it, so the next app finds it ready. An app keeps the code that is not UI: its data, routes, permissions and rules, and its words, which it passes to the elements as options. Its stylesheet holds only its colour seeds and its own tones and glyphs. The app also adds its logo. [testing](testing/testing.md)'s checks fail anything more in its stylesheet or on its screens.
 
-A page is an arrangement of pieces in zones, each showing data of the app's own API. A piece is an element of this library, and a zone is a part of the page that holds pieces. An app will describe that arrangement as data, in JSON files, and a package in this repository will draw the page from it. A description will name pieces, their documented options and the API's fields. It will hold no style, no markup and no code. Until that package is released, a page is put together from the library's markup and modules, as the [layouts guide](guide/layouts.md) shows.
+A page is an arrangement of pieces in zones, each showing data of the app's own API. A piece is an element of this library, and a zone is a part of the page that holds pieces. An app will describe that arrangement as data, in JSON files, and a package in this repository will draw the page from it. A description will name pieces, their documented options and the fields of the API, as the app's OpenAPI document names them. It will hold no style, no markup and no code. Until that package is released, a page is put together from the library's markup and modules, as the [layouts guide](guide/layouts.md) shows.
 
 A piece is built in a general form, for apps that do not exist yet as well. An app's need goes down these steps and stops at the first that works:
 
@@ -72,7 +72,7 @@ A piece is built in a general form, for apps that do not exist yet as well. An a
 2. When it almost fits, the piece gains the missing feature, for every app.
 3. When neither works, a new piece is proposed. The proposal says why the first two steps do not fit, and its features come from what every app that could use it needs, never from one app's page. The maintainers of all the apps review its design before it is built, and each app that uses it tries it afterwards.
 
-When none of the three fits, the maintainer of this repository decides.
+When none of the three fits, the maintainer of this repository decides whether the app gets a custom component or a library of its own.
 
 Several forms of one thing are options of one piece. An app never overrides, wraps or restyles a piece. A difference it needs becomes a documented option that every app can use.
 

@@ -67,7 +67,7 @@ The command runs `scripts/sync-icons.mjs`, plain Node with no `node_modules`, so
 1. It fetches that one tarball from the npm registry, and refuses it unless its sha512 is the lockfile's `integrity`.
 2. It writes the names in `iconNames`, restyled by `src/foundations/icons/test-helpers/lucide.ts`. `icons.node.test.ts` checks the shipped files against the same restyling.
 
-It writes nothing in any of these cases:
+The script writes nothing in any of these cases:
 
 - A drawing holds anything beyond its shapes' geometry.
 - An own drawing or a named Lucide one is missing.
