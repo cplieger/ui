@@ -608,7 +608,7 @@ describe("before there is anything", () => {
   });
 
   it("goes on with the bones when another set is asked for meanwhile", async () => {
-    const l = make();
+    const l = make({ columns });
     l.show({ set: "a" });
     await vi.waitFor(() => {
       expect(host.querySelector("[data-skeleton]")).not.toBeNull();
@@ -616,10 +616,14 @@ describe("before there is anything", () => {
     l.show({ items: films("A"), set: "a" });
     l.show({ set: "b" });
     await new Promise((done) => setTimeout(done, 450));
+    host.style.width = "900px";
+    await frame();
+    await frame();
+    expect(host.querySelector("[data-skeleton]")).not.toBeNull();
     expect(texts().join("")).toBe("");
     l.show({ items: films("B"), set: "b" });
     await vi.waitFor(() => {
-      expect(texts()).toEqual(["B"]);
+      expect(host.querySelector("tbody")?.textContent).toContain("B");
     });
   });
 
@@ -935,6 +939,15 @@ describe("fields in the rows", () => {
       ["b", { served: true }],
     ]);
     expect(tick(0).checked).toBe(true);
+  });
+
+  it("say their value once, in the field", () => {
+    host.style.width = "600px";
+    const l = setup(() => Promise.resolve(undefined));
+    l.show({ items: [repo("a", { served: true, state: "private" })] });
+    expect(tick(0).checked).toBe(true);
+    expect(rows()[0]?.textContent).toContain("private");
+    expect(rows()[0]?.textContent).not.toContain("yes");
   });
 
   it("keep a change through news and another set, and count those out of view", () => {

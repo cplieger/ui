@@ -137,6 +137,8 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
    *  offer has counted. */
   let waiting: { readonly entries: readonly Entry<T>[]; readonly rows: number } | undefined;
   let twice = false;
+  /** Bones stand in place of rows. */
+  let boned = false;
   let body: Body | undefined;
   /** The place of the term taken away last, and those whose going the app has
    *  not shown yet. */
@@ -752,6 +754,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   /** What was shown when the last one began. */
   let begun: Shown<T> | undefined;
   const start = (): void => {
+    boned = false;
     turn += 1;
     measure();
     body?.held.discard();
@@ -767,10 +770,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
 
   // ---- a first reading shows bones, but not when it is quick
   let bones: ReturnType<typeof skeletonTiming> | undefined;
-  /** They stand in place of rows. */
-  let boned = false;
   const wait = (): void => {
-    heard = "";
     bones ??= skeletonTiming(
       () => {
         measure();
@@ -787,10 +787,10 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       { ...BONES, ...(signal !== undefined && { signal }) },
     );
   };
-  /** Shows what has come by the time the bones may go. */
+  /** Shows what has come by the time the bones may go. They stay where the
+   *  app has begun another reading since. */
   const arrive = (): void => {
     bones = undefined;
-    boned = false;
     if (over()) {
       return;
     }
@@ -835,7 +835,6 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       } else {
         bones?.cancel();
         bones = undefined;
-        boned = false;
         start();
       }
       return;
