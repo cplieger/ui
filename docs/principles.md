@@ -56,7 +56,7 @@ Every element works with a finger, a mouse and a keyboard, and sizes itself for 
 
 ## The gallery is the finish line
 
-`gallery/` shows each element on a card, and the card is the element's reference. A card marked Built shows its element's look and behaviour through the library's public classes and modules alone, so a change to an element in `src/` shows on its card. The sample data, the made-up server behind a callback and the frame around the card are the gallery's. A card is marked Mockup while any of its look comes from `gallery/gallery.css`, a component on it is simulated rather than the library's, or an action it shows does nothing. A change meant to leave the look alone is checked against the cards before and after.
+`gallery/` shows each element on a card, and the card is the element's reference. A card marked Built shows its element's look and behaviour through the library's public classes and modules alone, so a change to an element in `src/` shows on its card. The sample data, the made-up server behind a callback and the frame around the card are the gallery's. A card is marked Mockup while any of its look comes from `gallery/gallery.css`, a component on it is simulated rather than the library's, or an action it shows does nothing. A change meant to leave the look alone is checked against the cards before and after. A change to a shared value, such as a colour, a shadow or a spacing, reaches every element that uses it. Before it lands, every card is looked at in both themes, old beside new, and the accessibility checks run on all of them.
 
 ## Apps describe, the library draws
 
@@ -68,7 +68,9 @@ A piece is built in a general form, for apps that do not exist yet as well:
 
 1. An existing piece is tried as it is, with its options.
 2. When it almost fits, the piece gains the missing feature, for every app.
-3. Only when neither works is a new piece built. Its features come from what every app that could use it needs, never from one app's page.
+3. When neither works, a new piece is proposed. The proposal says why the first two steps do not fit, and its features come from what every app that could use it needs, never from one app's page. The people who maintain those apps agree to its design before it is built, and try it in their app afterwards.
+
+When none of the three fits, the maintainer of this repository decides.
 
 Several forms of one thing are options of one piece. An app never overrides, wraps or restyles a piece. A difference it needs becomes a documented option that every app can use. Options that exclude one another become one option with named values.
 
