@@ -11,7 +11,7 @@ The browser's own elements do the behaviour:
 - `<details>` for sections that open and close
 - native checkboxes, radios and selects for choices
 
-A script exists only for what the platform lacks, such as a menu's keys, a toast's queue or a press under a finger. It works on the element already in the page instead of replacing it, so the markup keeps working when the script has not loaded. The modules work on elements in the document. Inside a shadow root they are not supported. A feature one engine lacks is used only where its absence still leaves something usable.
+A script exists only for what the platform lacks, such as a menu's keys, a toast's queue or a press under a finger. It works on the element already in the page instead of replacing it, so a piece's markup keeps working when the script has not loaded. The modules work on elements in the document. Inside a shadow root they are not supported. A feature one engine lacks is used only where its absence still leaves something usable.
 
 ## Nothing runs on import
 
@@ -58,10 +58,22 @@ Every element works with a finger, a mouse and a keyboard, and sizes itself for 
 
 `gallery/` shows each element on a card, and the card is the element's reference. A card marked Built shows its element's look and behaviour through the library's public classes and modules alone, so a change to an element in `src/` shows on its card. The sample data, the made-up server behind a callback and the frame around the card are the gallery's. A card is marked Mockup while any of its look comes from `gallery/gallery.css`, a component on it is simulated rather than the library's, or an action it shows does nothing. A change meant to leave the look alone is checked against the cards before and after.
 
-## Apps compose, the library supplies
+A change to a shared value, such as a colour, a shadow or a spacing, reaches every element that uses it. Before it lands, every card is looked at in both themes, old beside new, and goes through the [checks by hand](accessibility.md#checks-by-hand).
 
-Every UI element is built here, even when only one app uses it, so the next app finds it ready. An app keeps the code that is not UI: its data, routes, permissions, rules and screen order, and its words, which it passes to the elements as options. Its stylesheet holds only its colour seeds and its own tones and glyphs, and its markup adds its logo; [testing](testing/testing.md)'s checks fail anything more in its stylesheet or on its screens. When an element is missing or does not fit, it is added or extended here, and the app uses it. An app does not keep its own version of a piece the library has.
+## Apps describe, the library draws
 
-A piece grows only as far as a named screen needs. A new subpath, option or variant names the app screen that asks for it, and an option exists only where an app has two real behaviours to choose between. When options start to exclude one another, the next need is written as markup with the library's classes, and the one-call function stays for the common case. [CONTRIBUTING.md](../CONTRIBUTING.md#rules) holds what a change must land with.
+Every UI element is built here, even when only one app uses it, so the next app finds it ready. An app keeps the code that is not UI: its data, routes, permissions and rules, and its words, which it passes to the elements as options. Its stylesheet holds only its colour seeds and its own tones and glyphs. The app also adds its logo. [testing](testing/testing.md)'s checks fail anything more in its stylesheet or on its screens.
+
+A page is an arrangement of pieces in zones, each showing data of the app's own API. A piece is an element of this library, and a zone is a part of the page that holds pieces. An app will describe that arrangement as data, in JSON files, and a package in this repository will draw the page from it. A description will name pieces, their documented options and the fields of the API, as the app's OpenAPI document names them. It will hold no style, no markup and no code. Until that package is released, a page is put together from the library's markup and modules, as the [layouts guide](guide/layouts.md) shows.
+
+A piece is built in a general form, for apps that do not exist yet as well. An app's need goes down these steps and stops at the first that works:
+
+1. An existing piece is tried as it is, with its options.
+2. When it almost fits, the piece gains the missing feature, for every app.
+3. When neither works, a new piece is proposed. The proposal says why the first two steps do not fit, and its features come from what every app that could use it needs, never from one app's page. The maintainers of all the apps review its design before it is built, and each app that uses it tries it afterwards.
+
+When none of the three fits, the maintainer of this repository decides whether the app gets a custom component or a library of its own.
+
+Several forms of one thing are options of one piece. An app never overrides, wraps or restyles a piece. A difference it needs becomes a documented option that every app can use.
 
 Overlays coordinate through the browser's top layer and the DOM. There is no central overlay stack, focus manager, portal or positioning engine. Interaction code is shared between modules only once the same failure is reproduced in two real enhancers, and that composed case becomes its test.
