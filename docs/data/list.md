@@ -6,7 +6,7 @@ The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](
 
 The one list. You give it items and say how each is shown, and it draws itself: as rows or as a table, in groups, with what can be done with a row, while it loads, when it is empty and when a reading fails. You write no markup for it. The [lists guide](../guide/lists.md) says when to use it.
 
-This page is new and still changes. A later version adds a board and a tree.
+This page is new and still changes. A later version adds a board.
 
 ```html
 <div id="films"></div>
@@ -47,23 +47,26 @@ films.show({ items: await server.films() });
   - `order` = `{ by, down }` is the order the server gave the rows, by a column's `sort` name. Another order is shown at once, also to a person who reads the list.
   - `terms` are the search terms in force that nothing else on the page shows, each `{ name, text }`. They stand above the rows, so no term is hidden.
   - `failed` is why the last reading failed, as a sentence. What you leave out beside it, such as `items`, stays as it was, unless `set` names another list.
-- `ListOptions` = `{ name, key, row?, columns?, by?, go?, acts?, many?, save?, unfold?, order?, terms?, fresh?, old?, empty, more?, retry?, words?, signal? }`.
+- `ListOptions` = `{ name, key, row?, columns?, by?, parent?, open?, go?, current?, acts?, many?, save?, unfold?, order?, terms?, fresh?, old?, empty, more?, retry?, words?, signal? }`.
   - `name` is the list's name for a screen reader.
   - `key(item)` tells items apart. When two have the same key, the list says so and shows no row.
   - `row` = `{ lead?, title, line?, facts?, state?, end? }` draws rows. Each part is a function that gives a [thing](#things). The title holds words, since the row's buttons are named by them. Beside `columns`, `row` is what a narrow page shows.
   - `columns` draws a table. A column is `{ head, value, line?, kind?, sort?, field? }`, and `kind` is `"title"`, `"number"` or `"state"`. `sort` makes the head a button that sorts: a function gives the value to sort by, and the list sorts its rows itself, or a name is what the server sorts by, and `order` is told. Where the list is under 44rem wide, the same columns are drawn as rows: the title and its line, the other values in one line and the states, so no value is left out, and the orders stand in a menu above them. The title names the row for a screen reader.
-  - `by` = `{ of, order?, head? }` puts the items into groups. `of(item)` names the item's group, `order` lists the names in their order, and `head(name, items)` gives the words of its heading. A group with no item is not shown.
+  - `by` = `{ of, order?, head? }` puts the items into groups. `of(item)` names the item's group, `order` lists the names in their order, and `head(name, items, now)` gives the words of its heading, where `now(item)` holds the values of its fields as they stand, saved or not. A group with no item is not shown.
+  - `parent(item)` is the key of the row an item stands under, which makes the list a tree. A row with others under it has a button that shows them and puts them away. An item whose parent is not among the items stands at the top. A tree has no `by`, `columns` or `unfold`.
+  - `open` is a `Set` of the keys whose rows are shown. The list reads it and writes to it, so keep it to show the tree again as a person left it, or give it to two lists that should stand alike.
   - `go(item)` is the address of the item's own page. The title leads there.
+  - `current(item)` marks the row whose detail stands beside the list, with `true`, or whose page is open, with `"page"`.
   - `acts(item)` is what can be done with it, each `{ name, label, run, first?, danger?, closed? }`. The one marked `first` is a button in the row and the others stand in the row's menu. `closed` is why it cannot be done now, and stands with it in the menu. While `run` has not settled, its button reads busy and a second press does nothing.
   - `many` is what can be done with several items at once. Each row then has a box, a table's head has one for all shown, and a bar with the count and the acts stands above the rows while something is chosen. An act is `{ name, label, run(items, every), danger?, closed?, sends?, every? }`.
     - `closed(item)` is why it cannot be done with an item. The bar says how many cannot and why, and `run` gets the others.
-    - `sends(item)` is what would be sent for an item, as a text. When it changes, the item is no longer chosen, and the list says so. An item that is only out of view stays chosen.
+    - `sends(item)` is what would be sent for an item, as a text. When it changes, or when no act can be done with the item any more, it is no longer chosen, and the list says so. An item that is only out of view stays chosen.
     - `closed` that throws counts as a reason, so nothing is sent that the app could not judge.
     - `every: true` is for an act that can take the whole set by its terms. Once all shown are chosen and `total` is higher, the bar offers all of them, and `run` gets `every` as `true`.
     - What was sent is no longer chosen once `run` has succeeded, and stays chosen when it fails. Clear and Escape give up all of it.
-  - `save(changes)` saves what a person changed in the rows, all in one call. A column with `field` = `{ name, value(item), choices?(item), closed?(item) }` is a box for yes or no, or a choice where `choices` gives `{ value, text }`. While something is changed, a bar with the count, Discard and Save stands under the rows. A change is `{ key, item, values }`, with the new values by the fields' names.
-    - A change stays through news, another order and another set, and the bar says how many are not in view. It goes when the server has the same value, or when `closed` gives a reason, which stands under the field.
-    - `save` settles once `show` has brought what is saved. When nothing was saved, it returns the reasons, each `{ key?, field?, text }`: they stand at their fields, or in the bar without a key, and no change is lost.
+  - `save(changes)` saves what a person changed in the rows, all in one call. A column with `field` = `{ name, value(item), choices?(item), closed?(item) }` is a box for yes or no, or a choice where `choices` gives `{ value, text }`. While something is changed, a bar with the count, Discard and Save stands under the rows. A change is `{ key, item, values }`, with the new values by the fields' names. `item` is the one of the first change, with its version, so your server can refuse to write over what somebody else has saved since. After a refusal it is the item of now.
+    - A change stays through news, another order and another set, and the bar says how many are not in view. It goes when the server has the same value, when its choice is no longer among the `choices`, or when `closed` gives a reason, which stands under the field.
+    - `save` settles once `show` has brought what is saved. When nothing was saved, it returns the reasons, each `{ key?, field?, text }`: they stand in the bar with the row and the field they are for, and at the field itself, and no change is lost. Until `save` has settled, nothing is sent a second time.
   - `unfold` = `{ open(host, item, signal), has?(item) }` is what opens in a row, from a button at its start. `open` fills `host`, which already stands in the page. `signal` ends when the row closes or its item goes. A function it returns gets the item again whenever new items come. What is open stays as it is, with what was typed in it, while the row is out of view, moves, or the list changes between rows and a table.
   - `order({ by, down })` is told the order a person wants. It calls `show` with the rows in that order, and the head changes then.
   - `terms(left)` is told the names that are left when a person takes a term away. Without it the terms have no button.

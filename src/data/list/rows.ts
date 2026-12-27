@@ -5,10 +5,10 @@
  */
 
 import { h, type Described, type Kid } from "../../core/draw/draw.js";
-import { isShown, shown, textOf, unlinked, type Thing } from "../../core/shown/shown.js";
+import { isShown, shown, unlinked, type Thing } from "../../core/shown/shown.js";
 import { buttonsOf, type Act } from "./acts.js";
 import type { RowField } from "./edits.js";
-import type { HeadEntry, SortValue } from "./model.js";
+import type { SortValue } from "./model.js";
 import type { AllWords } from "./words.js";
 
 /** What stands somewhere for an item. */
@@ -42,6 +42,9 @@ export interface RowOptions<T> {
   readonly acts?: (item: T) => readonly Act[];
   /** The address of the item's own page. Its title leads there. */
   readonly go?: (item: T) => string;
+  /** Is what is open now: beside the list, or `"page"` where the title leads
+   *  to the page itself. */
+  readonly current?: (item: T) => boolean | "page";
   /** Not seen before: the title is set in the heading weight. */
   readonly fresh?: (item: T) => boolean;
   /** Shown from an earlier reading: in muted ink. */
@@ -50,7 +53,10 @@ export interface RowOptions<T> {
 
 /** Whether a row is open, and what it opens. */
 export interface Fold {
-  readonly id: string;
+  /** The button's name. */
+  readonly name: string;
+  /** The element it opens. A tree's rows have none. */
+  readonly id?: string;
   readonly open: boolean;
   readonly toggle: () => void;
 }
@@ -60,6 +66,8 @@ export interface RowDrawing {
   /** The menu every row shares. */
   readonly menu: string;
   readonly slim: boolean;
+  /** What the row is called. */
+  readonly name: string;
   readonly words: AllWords;
   /** The box that chooses it. */
   readonly box: Described | undefined;
@@ -67,12 +75,17 @@ export interface RowDrawing {
   readonly fold: Fold | null | undefined;
 }
 
-/** Draws a column's field for an item whose row is called `name`. */
-export type FieldOf<T> = (column: Column<T>, item: T, name: string) => Kid;
+/** Draws a column's field, or nothing for a column without one. */
+export type FieldOf<T> = (column: Column<T>, item: T) => Kid;
 
 /** What shows something, wrapped; else nothing. */
 const some = (thing: Thing, wrap: (kid: Kid) => Kid, between?: string): Kid =>
   isShown(thing) ? wrap(shown(thing, between)) : null;
+
+const currentOf = <T>(item: T, { current }: RowOptions<T>): string | undefined => {
+  const now = current?.(item) ?? false;
+  return now === false ? undefined : String(now);
+};
 
 const flag = (on: boolean | undefined): true | undefined => (on === true ? true : undefined);
 
@@ -80,11 +93,15 @@ function titleOf<T>(item: T, title: Thing, options: RowOptions<T>): Kid {
   const href = options.go?.(item);
   return href === undefined
     ? h("span", { key: "title" }, shown(title))
-    : h("a", { key: "title", href }, shown(unlinked(title)));
+    : h(
+        "a",
+        { key: "title", href, "aria-current": currentOf(item, options) },
+        shown(unlinked(title)),
+      );
 }
 
 /** The button that opens a row named `name`. */
-const opener = (fold: Fold | null, name: string, words: AllWords): Described =>
+const opener = (fold: Fold | null): Described =>
   fold === null
     ? h("span", { key: "fold", class: "cp-list-shut" })
     : h(
@@ -97,7 +114,7 @@ const opener = (fold: Fold | null, name: string, words: AllWords): Described =>
           type: "button",
           "aria-expanded": String(fold.open),
           "aria-controls": fold.open ? fold.id : undefined,
-          "aria-label": words.open(name),
+          "aria-label": fold.name,
           on: { click: fold.toggle },
         },
         h("span", { class: "cp-icon", "data-cp-icon": "chevron-right", "aria-hidden": "true" }),
@@ -108,7 +125,7 @@ export function listRow<T>(
   item: T,
   parts: RowParts<T>,
   options: RowOptions<T>,
-  { menu, slim, words, box, fold }: RowDrawing,
+  { menu, slim, words, name, box, fold }: RowDrawing,
 ): Described {
   const title = parts.title(item);
   const state = some(parts.state?.(item), (kid) =>
@@ -121,9 +138,10 @@ export function listRow<T>(
       class: "cp-list-row",
       "data-unread": flag(options.fresh?.(item)),
       "data-kept": flag(options.old?.(item)),
+      "data-current": flag(currentOf(item, options) !== undefined),
     },
     box,
-    fold !== undefined && opener(fold, textOf(title), words),
+    fold !== undefined && opener(fold),
     some(parts.lead?.(item), (kid) => kid),
     h(
       "span",
@@ -139,7 +157,7 @@ export function listRow<T>(
     ),
     (end !== null || (state !== null && !slim)) &&
       h("span", { key: "end", "data-part": "end" }, end, !slim && state),
-    buttonsOf(options.acts?.(item) ?? [], textOf(title), menu, words),
+    buttonsOf(options.acts?.(item) ?? [], name, menu, words),
   );
 }
 
@@ -167,11 +185,14 @@ export function partsOf<T>(
   };
 }
 
+/** A column's second line. */
+const under = <T>({ line }: Column<T>, item: T): Kid =>
+  some(line?.(item), (kid) => h("small", { key: "line", class: "cp-meta" }, kid), " · ");
+
 /** The fields of a row on a narrow page, each after its column's head. */
 export const rowFields = <T>(
   item: T,
   columns: readonly Column<T>[],
-  parts: RowParts<T>,
   fieldOf: FieldOf<T>,
 ): Described =>
   h(
@@ -182,7 +203,8 @@ export const rowFields = <T>(
         "div",
         { key: String(i) },
         h("span", { class: "cp-meta", "aria-hidden": "true" }, column.head),
-        fieldOf(column, item, textOf(parts.title(item))),
+        fieldOf(column, item),
+        under(column, item),
       ),
     ),
   );
@@ -195,21 +217,29 @@ export function tableRow<T>(
   item: T,
   columns: readonly Column<T>[],
   options: RowOptions<T>,
-  { menu, words, box, fold }: RowDrawing,
+  { menu, words, name, box, fold }: RowDrawing,
   fieldOf?: FieldOf<T>,
 ): Kid[] {
   const title = titleColumn(columns);
-  const name = textOf(title?.value(item));
   const cells = columns.map((column, i) => {
     const { value, line, kind, field } = column;
     if (field !== undefined && fieldOf !== undefined) {
-      return h("td", { key: String(i), "data-col": "field" }, fieldOf(column, item, name));
+      return h(
+        "td",
+        { key: String(i), "data-col": "field" },
+        fieldOf(column, item),
+        under(column, item),
+      );
     }
     const isTitle = column === title;
     const thing = value(item);
-    const under = some(line?.(item), (kid) => h("small", { class: "cp-meta" }, kid), " · ");
     if (isTitle) {
-      const stack = h("div", { class: "cp-cell-stack" }, titleOf(item, thing, options), under);
+      const stack = h(
+        "div",
+        { class: "cp-cell-stack" },
+        titleOf(item, thing, options),
+        under(column, item),
+      );
       return h(
         "th",
         { key: String(i), scope: "row", "data-col": colOf(kind) },
@@ -220,11 +250,11 @@ export function tableRow<T>(
     const kids =
       line === undefined
         ? shown(thing)
-        : h("div", { class: "cp-cell-stack" }, h("span", null, shown(thing)), under);
+        : h("div", { class: "cp-cell-stack" }, h("span", null, shown(thing)), under(column, item));
     return h("td", { key: String(i), "data-col": colOf(kind) }, kids);
   });
   if (fold !== undefined) {
-    cells.unshift(h("td", { key: "fold", "data-col": "expand" }, opener(fold, name, words)));
+    cells.unshift(h("td", { key: "fold", "data-col": "expand" }, opener(fold)));
   }
   if (box !== undefined) {
     cells.unshift(h("td", { key: "select", "data-col": "select" }, box));
@@ -275,16 +305,8 @@ export function tableHead<T>(
 }
 
 /** A group's head: a heading, and in a table across all its columns. */
-export function headRow<T>(
-  entry: HeadEntry<T>,
-  words: ((name: string, items: readonly T[]) => Thing) | undefined,
-  columns: number,
-): Described {
-  const heading = h(
-    "h3",
-    { class: "cp-list-heading" },
-    shown(words?.(entry.head, entry.items) ?? entry.head),
-  );
+export function headRow(words: Thing, columns: number): Described {
+  const heading = h("h3", { class: "cp-list-heading" }, shown(words));
   return columns === 0 ? heading : h("td", { colspan: columns }, heading);
 }
 

@@ -49,7 +49,9 @@ interface Words {
   readonly menu: string;
   /** The name of the button that opens a row. */
   readonly open: (name: string) => string;
-  /** The name of the column with those buttons. */
+  /** The name of the button that shows what is under a row of a tree. */
+  readonly under: (name: string) => string;
+  /** The name of the column with the buttons that open a row. */
   readonly details: string;
   /** The terms in force, the button that takes one away, and that for all. */
   readonly terms: string;
@@ -99,6 +101,7 @@ const LIST: Words = {
   others: (name) => `More for ${name}`,
   menu: "More",
   open: (name) => `Details of ${name}`,
+  under: (name) => `What is under ${name}`,
   details: "Details",
   terms: "Filters in force",
   remove: (term) => `Remove ${term}`,
@@ -107,7 +110,7 @@ const LIST: Words = {
   sortBy: "Sort by",
   unsorted: "Default order",
   turn: (down) => (down ? "Descending, turn the order" : "Ascending, turn the order"),
-  field: (head, name) => `${head}: ${name}`,
+  field: (head, name) => `${head}, ${name}`,
   unsaved: "Unsaved changes",
   changes: (n, out) =>
     `${n === 1 ? "1 unsaved change" : `${number(n)} unsaved changes`}${out === 0 ? "" : `, ${number(out)} not in view`}`,

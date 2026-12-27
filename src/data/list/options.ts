@@ -5,7 +5,7 @@
 
 import type { Thing } from "../../core/shown/shown.js";
 import type { Term } from "./around.js";
-import type { Change, Refusal } from "./edits.js";
+import type { Change, FieldValue, Refusal } from "./edits.js";
 import type { GroupBy } from "./model.js";
 import type { Order } from "./orders.js";
 import type { Unfold } from "./panes.js";
@@ -22,7 +22,21 @@ export interface ListOptions<T> extends RowOptions<T> {
   readonly row?: RowParts<T>;
   /** Draws a table. On a narrow page the same columns are drawn as rows. */
   readonly columns?: readonly Column<T>[];
-  readonly by?: GroupBy<T> & { readonly head?: (name: string, items: readonly T[]) => Thing };
+  readonly by?: GroupBy<T> & {
+    /** The words of a group's heading. `now` gives the values of an item's
+     *  fields as they stand, also those not saved yet. */
+    readonly head?: (
+      name: string,
+      items: readonly T[],
+      now: (item: T) => Readonly<Record<string, FieldValue>>,
+    ) => Thing;
+  };
+  /** The key of the row an item stands under, which makes the list a tree.
+   *  Not together with `by`, `columns` or `unfold`. */
+  readonly parent?: (item: T) => string | undefined;
+  /** The keys of the rows of a tree whose own rows are shown. The list reads
+   *  it and writes to it, so two lists with the same one stand alike. */
+  readonly open?: Set<string>;
   /** What can be done with several items at once. Each row then has a box. */
   readonly many?: readonly ManyAct<T>[];
   /** Saves what a person has changed in the columns' fields, all in one call.

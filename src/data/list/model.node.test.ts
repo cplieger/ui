@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { changeOf, entriesOf, freshen, isHead, sorted } from "./model.js";
+import { changeOf, entriesOf, freshen, isHead, sorted, treeOf } from "./model.js";
 
 interface Film {
   readonly id: string;
@@ -132,5 +132,49 @@ describe("sorted", () => {
     ] as const;
     expect(sorted(items, ([, n]) => n, false).map(([k]) => k)).toEqual(["z", "x", "y"]);
     expect(sorted(items, ([, n]) => n, true).map(([k]) => k)).toEqual(["x", "y", "z"]);
+  });
+});
+
+describe("treeOf", () => {
+  const tree = (links: Readonly<Record<string, string | undefined>>, ...open: string[]): string[] =>
+    treeOf(
+      Object.keys(links),
+      (k) => k,
+      (k) => links[k],
+      new Set(open),
+    ).map(
+      ({ item, branch }) => `${item}${String(branch?.level)}${branch?.has === true ? "+" : ""}`,
+    );
+
+  it("loses no row: one without its parent and a ring stand at the top", () => {
+    expect(tree({ a: "gone", b: "c", c: "b", d: "d" }, "b", "c", "d")).toEqual([
+      "a1",
+      "b1+",
+      "c2+",
+      "d1+",
+    ]);
+  });
+
+  it("does not show those of a ring twice, nor what is under a closed one", () => {
+    expect(tree({ b: "c", c: "b", e: "c" })).toEqual(["b1+"]);
+    expect(tree({ a: undefined, b: "a", c: "b" }, "b")).toEqual(["a1+"]);
+  });
+
+  it("holds every item once when all are open, whatever the parents say", () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.option(fc.nat(9), { nil: undefined }), { maxLength: 10 }),
+        (parents) => {
+          const links = Object.fromEntries(
+            parents.map((up, i) => [
+              `k${String(i)}`,
+              up === undefined ? undefined : `k${String(up)}`,
+            ]),
+          );
+          const rows = tree(links, ...Object.keys(links)).map((row) => row.slice(0, 2));
+          expect(rows.toSorted()).toEqual(Object.keys(links).toSorted());
+        },
+      ),
+    );
   });
 });

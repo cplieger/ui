@@ -22,6 +22,9 @@ export interface HeadEntry<T> {
 export interface RowEntry<T> {
   readonly id: string;
   readonly item: T;
+  /** Where it stands in a tree: how deep, from 1, and whether rows are under
+   *  it and shown. */
+  readonly branch?: { readonly level: number; readonly has: boolean; readonly open: boolean };
 }
 
 export type Entry<T> = HeadEntry<T> | RowEntry<T>;
@@ -70,6 +73,52 @@ export function entriesOf<T>(
     }
   }
   return { entries };
+}
+
+/**
+ * `items` as a tree: each under the one `parent` names, in the order they
+ * come, and what is under a row only while its key is in `open`. One whose
+ * parent is not among them stands at the top, and so does a ring of parents.
+ */
+export function treeOf<T>(
+  items: readonly T[],
+  key: (item: T) => string,
+  parent: (item: T) => string | undefined,
+  open: ReadonlySet<string>,
+): readonly RowEntry<T>[] {
+  const keys = new Set(items.map(key));
+  const under = new Map<string, T[]>();
+  const top: T[] = [];
+  for (const item of items) {
+    const up = parent(item);
+    if (up === undefined || !keys.has(up)) {
+      top.push(item);
+    } else {
+      under.set(up, [...(under.get(up) ?? []), item]);
+    }
+  }
+  const rows: RowEntry<T>[] = [];
+  const seen = new Set<string>();
+  const put = (item: T, level: number, shown: boolean): void => {
+    const k = key(item);
+    if (seen.has(k)) {
+      return;
+    }
+    seen.add(k);
+    const kids = under.get(k) ?? [];
+    const branch = { level, has: kids.length > 0, open: open.has(k) };
+    if (shown) {
+      rows.push({ id: rowId(k), item, branch });
+    }
+    for (const kid of kids) {
+      put(kid, level + 1, shown && branch.open);
+    }
+  };
+  // Those of a ring are reached from no top.
+  for (const item of [...top, ...items]) {
+    put(item, 1, true);
+  }
+  return rows;
 }
 
 /** A value to sort by. Nothing stands at the end, in either order. */

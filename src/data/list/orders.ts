@@ -4,6 +4,7 @@
  * @module
  */
 
+import { safely } from "../../core/safely/safely.js";
 import { sorted } from "./model.js";
 import type { Column, HeadOrder } from "./rows.js";
 import type { AllWords } from "./words.js";
@@ -87,7 +88,16 @@ export function ordersOf<T>(columns: readonly Column<T>[], env: OrdersEnv): Orde
     sort: (items) => {
       const value = own === undefined ? undefined : columns[own.column]?.sort;
       return typeof value === "function"
-        ? sorted(items, value, own?.down === true, env.lang())
+        ? sorted(
+            items,
+            (item) =>
+              safely(
+                () => value(item),
+                () => undefined,
+              ),
+            own?.down === true,
+            env.lang(),
+          )
         : items;
     },
     news: (order) => {

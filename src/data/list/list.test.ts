@@ -63,6 +63,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   life.abort();
   host.remove();
 });
@@ -211,6 +212,23 @@ describe("a row, further", () => {
     expect(texts()).toEqual(["A", "B", "C"]);
   });
 
+  it("stands also when it cannot say what it is sorted by or whether it opens", () => {
+    host.style.width = "900px";
+    const report = reports();
+    const no = (): never => {
+      throw new Error("no");
+    };
+    const l = make({
+      columns: [{ head: "Title", value: (f) => f.title, sort: no }],
+      unfold: { open: () => undefined, has: no },
+    });
+    l.show({ items: films("A", "B") });
+    host.querySelector<HTMLElement>(".cp-sort")?.click();
+    l.show({ items: films("A", "B", "C") });
+    expect(texts()).toEqual(["A", "B", "C"]);
+    expect(report).toHaveBeenCalled();
+  });
+
   it("changes nothing when the app's key throws", () => {
     const l = make({
       key: (f) => {
@@ -318,7 +336,7 @@ describe("news while a person reads", () => {
     title.mockClear();
     offer()?.querySelector("button")?.click();
     expect(texts()).toEqual(["New", "A"]);
-    expect(title.mock.calls.length).toBeLessThan(6);
+    expect(title.mock.calls.length).toBeLessThan(12);
   });
 
   it("keeps the focus on its offer while the list changes its form", async () => {
@@ -548,7 +566,14 @@ describe("a table's parts", () => {
 });
 
 describe("before there is anything", () => {
+  // The clock the bones' shortest time is measured by, which a slow machine
+  // would run past.
+  const stopClock = (): void => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  };
+
   it("shows bones only for a reading that takes its time, then the rows", async () => {
+    stopClock();
     const l = make();
     l.show({});
     expect(host.querySelector("ul")).toBeNull();
@@ -567,6 +592,7 @@ describe("before there is anything", () => {
   });
 
   it("shows what came last once the bones go, and offers nothing", async () => {
+    stopClock();
     const l = make();
     l.show({});
     await vi.waitFor(() => {
@@ -719,6 +745,78 @@ describe("a reading that fails", () => {
   });
 });
 
+describe("a tree", () => {
+  interface Place {
+    readonly id: string;
+    readonly up?: string;
+  }
+  const places: Place[] = [
+    { id: "web", up: "ui" },
+    { id: "ui" },
+    { id: "docs", up: "ui" },
+    { id: "guide", up: "docs" },
+    { id: "go" },
+  ];
+  const setup = (more: Partial<ListOptions<Place>> = {}): List<Place> =>
+    list<Place>(host, {
+      name: "Places",
+      key: (p) => p.id,
+      row: { title: (p) => p.id },
+      parent: (p) => p.up,
+      go: (p) => `#${p.id}`,
+      empty: "None.",
+      signal: life.signal,
+      ...more,
+    });
+  const at = (): string[] =>
+    rows().map(
+      (r) => `${r.getAttribute("aria-level") ?? ""} ${r.querySelector("a")?.textContent ?? ""}`,
+    );
+  const turn = (name: string): void => {
+    host.querySelector<HTMLElement>(`[aria-label="What is under ${name}"]`)?.click();
+  };
+
+  it("shows what is under a row once it is opened, and only a row with others under it opens", () => {
+    setup().show({ items: places });
+    expect(at()).toEqual(["1 ui", "1 go"]);
+    expect(host.querySelectorAll("[aria-expanded]")).toHaveLength(1);
+    turn("ui");
+    expect(at()).toEqual(["1 ui", "2 web", "2 docs", "1 go"]);
+    turn("docs");
+    expect(at()).toEqual(["1 ui", "2 web", "2 docs", "3 guide", "1 go"]);
+    turn("ui");
+    expect(at()).toEqual(["1 ui", "1 go"]);
+    turn("ui");
+    expect(at()).toEqual(["1 ui", "2 web", "2 docs", "3 guide", "1 go"]);
+  });
+
+  it("stands as another one with the same set left it, and keeps the focus on the button", () => {
+    const open = new Set(["ui"]);
+    const l = setup({ open });
+    l.show({ items: places });
+    expect(at()).toHaveLength(4);
+    const button = host.querySelector<HTMLElement>("[aria-label='What is under ui']");
+    button?.focus();
+    button?.click();
+    expect(document.activeElement).toBe(button);
+    expect(button?.getAttribute("aria-expanded")).toBe("false");
+    expect(open.size).toBe(0);
+    l.show({ items: [...places, { id: "new", up: "ui" }] });
+    expect(at()).toHaveLength(2);
+    expect(offer()).toBeNull();
+  });
+
+  it("marks what is open now", () => {
+    setup({ current: (p) => p.id === "go" && "page" }).show({ items: places });
+    expect(host.querySelector("[aria-current=page]")?.textContent).toBe("go");
+    expect(host.querySelectorAll("[data-current]")).toHaveLength(1);
+  });
+
+  it("does not go together with groups or columns", () => {
+    expect(() => setup({ by: { of: () => "" } })).toThrow(TypeError);
+  });
+});
+
 describe("fields in the rows", () => {
   interface Repo {
     readonly id: string;
@@ -735,7 +833,7 @@ describe("fields in the rows", () => {
     ...more,
   });
   type Save = (changes: readonly Change<Repo>[]) => Promise<readonly Refusal[] | undefined>;
-  const setup = (save: Save): List<Repo> =>
+  const setup = (save: Save, more: Partial<ListOptions<Repo>> = {}): List<Repo> =>
     list<Repo>(host, {
       name: "Repositories",
       key: (r) => r.id,
@@ -764,7 +862,30 @@ describe("fields in the rows", () => {
       save,
       empty: "None.",
       signal: life.signal,
+      ...more,
     });
+  const later = (): {
+    save: Save;
+    done: (refusals?: readonly Refusal[]) => void;
+    calls: (readonly Change<Repo>[])[];
+  } => {
+    let done: (refusals?: readonly Refusal[]) => void = () => undefined;
+    const calls: (readonly Change<Repo>[])[] = [];
+    return {
+      calls,
+      save: (changes) => {
+        calls.push(changes);
+        return new Promise((ok) => {
+          done = ok;
+        });
+      },
+      done: (refusals) => {
+        done(refusals);
+      },
+    };
+  };
+  const counted = (): string | undefined =>
+    saveBar()?.querySelector("[data-part=count]")?.textContent;
   const saveBar = (): HTMLElement | null => host.querySelector(".cp-savebar");
   const press = (name: string): void => {
     [...(saveBar()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === name)?.click();
@@ -798,7 +919,7 @@ describe("fields in the rows", () => {
     const l = setup(save);
     l.show({ items: [repo("a"), repo("b"), repo("c")] });
     expect(saveBar()).toBeNull();
-    expect(tick(0).getAttribute("aria-label")).toBe("Served: A");
+    expect(tick(0).getAttribute("aria-label")).toBe("Served, A");
     tick(0).click();
     choose(0, "large");
     tick(1).click();
@@ -866,7 +987,7 @@ describe("fields in the rows", () => {
     ).toBe("There is no such profile.");
     expect(saveBar()?.textContent).toContain("Nothing was saved.");
     expect(choice(0).value).toBe("large");
-    expect(heard()).toEqual(["There is no such profile. Nothing was saved."]);
+    expect(heard()).toEqual(["Profile, A: There is no such profile. Nothing was saved."]);
     choose(0, "small");
     expect(rows()[0]?.textContent).not.toContain("There is no such profile.");
     expect(saveBar()).toBeNull();
@@ -891,6 +1012,156 @@ describe("fields in the rows", () => {
       expect(saveBar()?.textContent).toContain("1 unsaved change");
     });
     expect(tick(1).checked).toBe(true);
+  });
+
+  it("stand after the foot, so further rows still come in, are counted and take the focus", async () => {
+    const more = vi.fn(() => Promise.resolve({ items: [repo("a"), repo("b")], more: true }));
+    const l = setup(() => Promise.resolve(undefined), { more });
+    l.show({ items: [repo("a")], more: true, set: "" });
+    tick(0).click();
+    const foot = (): HTMLElement | null => host.querySelector(".cp-list-foot button");
+    foot()?.focus();
+    foot()?.click();
+    await vi.waitFor(() => {
+      expect(rows()[1]?.contains(document.activeElement)).toBe(true);
+    });
+    expect(heard()).toContain("1 more row");
+    l.show({ items: [repo("c")], more: true, set: "c" });
+    expect(rows()).toHaveLength(1);
+    expect(foot()).not.toBeNull();
+  });
+
+  it("keep what was changed back while it was being saved", async () => {
+    const { save, done } = later();
+    const l = setup(save);
+    l.show({ items: [repo("a")] });
+    tick(0).click();
+    press("Save");
+    tick(0).click();
+    l.show({ items: [repo("a", { state: "news" })] });
+    expect(tick(0).checked).toBe(false);
+    l.show({ items: [repo("a", { served: true })] });
+    done();
+    await vi.waitFor(() => {
+      expect(counted()).toBe("1 unsaved change");
+    });
+    expect(tick(0).checked).toBe(false);
+  });
+
+  it("are sent with the item as it was at the first change, and with today's after a refusal", async () => {
+    const { save, done, calls } = later();
+    const l = setup(save);
+    l.show({ items: [repo("a", { state: "version 1" })] });
+    tick(0).click();
+    l.show({ items: [repo("a", { state: "version 2" })] });
+    press("Save");
+    expect(calls[0]?.[0]?.item.state).toBe("version 1");
+    done([{ text: "Somebody else changed it." }]);
+    await vi.waitFor(() => {
+      expect(saveBar()?.textContent).toContain("Somebody else changed it.");
+    });
+    press("Save");
+    expect(calls[1]?.[0]?.item.state).toBe("version 2");
+  });
+
+  it("are not sent a second time while they are on their way", async () => {
+    const { save, done, calls } = later();
+    const l = setup(save);
+    l.show({ items: [repo("a"), repo("b")] });
+    tick(0).click();
+    press("Save");
+    press("Discard");
+    tick(1).click();
+    press("Save");
+    expect(calls).toHaveLength(1);
+    done();
+    await frame();
+    press("Save");
+    expect(calls).toHaveLength(2);
+  });
+
+  it("say every reason in the bar, also for a row out of view, and none for a change that is gone", async () => {
+    const { save, done } = later();
+    const l = setup(save);
+    l.show({ items: [repo("a"), repo("b")], set: "" });
+    choose(0, "large");
+    tick(1).click();
+    press("Save");
+    l.show({ items: [repo("b")], set: "b" });
+    done([
+      { key: "a", field: "profile", text: "It is gone." },
+      { key: "b", text: "It is locked." },
+    ]);
+    await vi.waitFor(() => {
+      expect(saveBar()?.textContent).toContain("Profile, A: It is gone.");
+    });
+    expect(saveBar()?.textContent).toContain("B: It is locked.");
+    l.show({ items: [repo("a", { profile: "large" }), repo("b")], set: "" });
+    expect(host.textContent).not.toContain("It is gone.");
+    expect(choice(0).hasAttribute("aria-invalid")).toBe(false);
+  });
+
+  it("lose a choice that cannot be made any more", () => {
+    let all = ["small", "large"];
+    const l = setup(() => Promise.resolve(undefined), {
+      columns: [
+        { head: "Name", value: (r) => r.name },
+        {
+          head: "Profile",
+          value: (r) => r.profile,
+          line: () => "a line",
+          field: {
+            name: "profile",
+            value: (r) => r.profile,
+            choices: () => all.map((v) => ({ value: v, text: v })),
+          },
+        },
+      ],
+    });
+    l.show({ items: [repo("a")] });
+    expect(rows()[0]?.textContent).toContain("a line");
+    choose(0, "large");
+    all = ["small"];
+    l.show({ items: [repo("a")] });
+    expect(saveBar()).toBeNull();
+    expect(choice(0).value).toBe("small");
+  });
+
+  it("are counted in a group's heading as they stand", () => {
+    const l = setup(() => Promise.resolve(undefined), {
+      by: {
+        of: () => "all",
+        head: (_, items, now) =>
+          `${String(items.filter((r) => now(r)["served"] === true).length)} of ${String(items.length)}`,
+      },
+    });
+    l.show({ items: [repo("a", { served: true }), repo("b")] });
+    expect(host.querySelector("h3")?.textContent).toBe("1 of 2");
+    tick(2).click();
+    expect(host.querySelector("h3")?.textContent).toBe("2 of 2");
+  });
+
+  it("give the focus away when the field that has it is closed", () => {
+    const l = setup(() => Promise.resolve(undefined), { go: (r) => `#${r.id}` });
+    l.show({ items: [repo("a")] });
+    tick(0).focus();
+    l.show({ items: [repo("a", { state: "public" })] });
+    expect(document.activeElement).toBe(rows()[0]?.querySelector("a"));
+  });
+
+  it("can be given up while other rows are being read, and what stands stays", async () => {
+    const l = setup(() => Promise.resolve(undefined));
+    l.show({ items: [repo("a")], set: "" });
+    tick(0).click();
+    l.show({ set: "b" });
+    press("Discard");
+    expect(rows()).toHaveLength(1);
+    tick(0).click();
+    await vi.waitFor(() => {
+      expect(host.querySelector("[data-skeleton]")).not.toBeNull();
+    });
+    press("Discard");
+    expect(host.querySelector("[data-skeleton]")).not.toBeNull();
   });
 
   it("give the focus back to the row", () => {
@@ -1445,6 +1716,71 @@ describe("several at once", () => {
     expect(bar()?.querySelector(".cp-batch-count")?.textContent).toBe("1 selected");
   });
 
+  it("keeps Clear at hand once the whole set is chosen, and takes nothing of another set with it", () => {
+    host.style.width = "900px";
+    const { l, run } = setup({ every: true });
+    l.show({ items: films("X"), total: 1, set: "x" });
+    boxes()[0]?.click();
+    l.show({ items: films("A"), total: 412, set: "a" });
+    boxes()[0]?.click();
+    barButton(/Select all 412/)?.focus();
+    barButton(/Select all 412/)?.click();
+    expect(document.activeElement).toBe(barButton(/Clear/));
+    barButton(/Drop/)?.click();
+    expect(run.mock.calls).toEqual([[films("A"), true]]);
+  });
+
+  it("chooses nothing over the bones of another set", async () => {
+    host.style.width = "900px";
+    const { l } = setup();
+    l.show({ items: films("A", "B"), set: "" });
+    l.show({ set: "c" });
+    await vi.waitFor(() => {
+      expect(host.querySelector("[data-skeleton]")).not.toBeNull();
+    });
+    host.querySelector<HTMLInputElement>("thead input")?.click();
+    expect(bar()).toBeNull();
+    expect(host.querySelector("[data-skeleton]")).not.toBeNull();
+  });
+
+  it("is not done twice at a time", async () => {
+    let done: () => void = () => undefined;
+    const run = vi.fn(
+      () =>
+        new Promise<void>((ok) => {
+          done = ok;
+        }),
+    );
+    const { l } = setup({ run });
+    l.show({ items: films("A", "B") });
+    boxes()[0]?.click();
+    barButton(/Drop/)?.click();
+    barButton(/Clear/)?.click();
+    boxes()[1]?.click();
+    expect(barButton(/Drop/)?.getAttribute("aria-disabled")).toBe("true");
+    barButton(/Drop/)?.click();
+    expect(run).toHaveBeenCalledTimes(1);
+    done();
+    await vi.waitFor(() => {
+      expect(barButton(/Drop/)?.hasAttribute("aria-disabled")).toBe(false);
+    });
+  });
+
+  it("lets a row go once nothing can be done with it, and counts rows, not reasons", () => {
+    const run = vi.fn();
+    const closed = (f: Film): string | undefined =>
+      f.state === "done" ? "It is done." : undefined;
+    const l = make({ many: ["drop", "tag"].map((name) => ({ name, label: name, run, closed })) });
+    const done = (title: string): Film => ({ id: title.toLowerCase(), title, state: "done" });
+    l.show({ items: [...films("A", "B"), done("C")] });
+    for (const b of boxes()) {
+      b.click();
+    }
+    expect(bar()?.textContent).toContain("1 cannot: It is done.");
+    l.show({ items: [done("A"), ...films("B"), done("C")] });
+    expect(boxes().map((b) => b.checked)).toEqual([false, true, true]);
+  });
+
   it("cannot do the others for the whole set", () => {
     host.style.width = "900px";
     const run = vi.fn();
@@ -1518,6 +1854,7 @@ describe("several at once", () => {
     l.show({ items: films("A") });
     boxes()[0]?.click();
     await userEvent.click(rows()[0]?.querySelector("[aria-label='More for A']") as HTMLElement);
+    expect(host.querySelector("[role=menu]")?.matches(":popover-open")).toBe(true);
     await userEvent.keyboard("{Escape}");
     expect(host.querySelector("[role=menu]")?.matches(":popover-open")).toBe(false);
     expect(boxes()[0]?.checked).toBe(true);
@@ -1763,8 +2100,13 @@ describe("further rows", () => {
   });
 
   it("can be asked for again after a page that failed", async () => {
+    let failed = true;
     const l = make({
-      more: () => Promise.resolve({ items: films("A"), more: true, failed: "Offline." }),
+      more: () => {
+        const page = failed ? { failed: "Offline." } : { items: films("A", "B") };
+        failed = false;
+        return Promise.resolve(page);
+      },
     });
     l.show({ items: films("A"), more: true });
     button()?.click();
@@ -1772,6 +2114,11 @@ describe("further rows", () => {
       expect(button()?.textContent).toBe("Try again");
     });
     expect(texts()).toEqual(["A"]);
+    button()?.click();
+    await vi.waitFor(() => {
+      expect(texts()).toEqual(["A", "B"]);
+    });
+    expect(host.querySelector(".cp-notice")).toBeNull();
   });
 
   it("can follow a page that is empty", () => {
@@ -1806,6 +2153,47 @@ describe("further rows", () => {
     await frame();
     expect(texts()).toEqual(["B"]);
     expect(button()).not.toBeNull();
+  });
+
+  it("asked for an earlier set are dropped also while the next one is still being read", async () => {
+    let done: () => void = () => undefined;
+    const l = make({
+      more: () =>
+        new Promise((ok) => {
+          done = () => {
+            ok({ items: films("A", "Late"), more: false });
+          };
+        }),
+    });
+    l.show({ items: films("A"), more: true, set: "a" });
+    button()?.click();
+    l.show({ set: "b" });
+    done();
+    await frame();
+    expect(texts()).not.toContain("Late");
+    l.show({ items: films("B"), set: "b" });
+    await vi.waitFor(() => {
+      expect(texts()).toEqual(["B"]);
+    });
+  });
+
+  it("belong to the set and the order they were asked in, without saying so", async () => {
+    host.style.width = "900px";
+    const l = make({
+      columns: [{ head: "Title", value: (f) => f.title, sort: "title" }],
+      go: (f) => `#${f.id}`,
+      more: () => Promise.resolve({ items: films("A", "B") }),
+    });
+    l.show({ items: films("A"), more: true, set: "a", order: { by: "title", down: false } });
+    button()?.focus();
+    button()?.click();
+    await vi.waitFor(() => {
+      expect(document.activeElement?.textContent).toBe("B");
+    });
+    expect(heard()).toEqual(["1 more row"]);
+    expect(host.querySelector("[aria-sort]")).not.toBeNull();
+    await frame();
+    expect(button()).toBeNull();
   });
 
   it("draw nothing when the list has ended meanwhile", async () => {

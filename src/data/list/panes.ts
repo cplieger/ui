@@ -24,29 +24,31 @@ export interface Unfold<T> {
 interface Pane<T> {
   readonly el: HTMLElement;
   readonly ends: AbortController;
-  item: T;
-  /** Not there until it has been filled. */
+  /** What the app gave to be told the item's news. */
   news?: ((item: T) => void) | undefined;
-  filled: boolean;
 }
 
 export interface Panes<T> {
   has(item: T): boolean;
   isOpen(id: string): boolean;
-  toggle(id: string, item: T): void;
+  toggle(id: string): void;
   /** Puts what is open in `id`'s row into `slot`. */
   put(id: string, slot: Element): void;
   /** Takes the items of now: one that has gone, or has nothing to open any
    *  more, ends. */
   news(items: ReadonlyMap<string, T>): void;
-  /** Fills what has come to stand in the page. */
-  fill(): void;
+  /** Fills what has just been opened, once it stands in the page. */
+  fill(id: string, item: T): void;
   end(): void;
 }
 
 export function panesOf<T>(unfold: Unfold<T>, broken: string): Panes<T> {
   const open = new Map<string, Pane<T>>();
-  const has = (item: T): boolean => unfold.has?.(item) ?? true;
+  const has = (item: T): boolean =>
+    safely(
+      () => unfold.has?.(item) ?? true,
+      () => false,
+    );
   const close = (id: string): void => {
     open.get(id)?.ends.abort();
     open.delete(id);
@@ -54,12 +56,11 @@ export function panesOf<T>(unfold: Unfold<T>, broken: string): Panes<T> {
   return {
     has,
     isOpen: (id) => open.has(id),
-    toggle: (id, item) => {
+    toggle: (id) => {
       if (open.has(id)) {
         close(id);
       } else {
-        const el = document.createElement("div");
-        open.set(id, { el, ends: new AbortController(), item, filled: false });
+        open.set(id, { el: document.createElement("div"), ends: new AbortController() });
       }
     },
     put: (id, slot) => {
@@ -73,8 +74,7 @@ export function panesOf<T>(unfold: Unfold<T>, broken: string): Panes<T> {
         const item = items.get(id);
         if (item === undefined || !has(item)) {
           close(id);
-        } else if (item !== pane.item) {
-          pane.item = item;
+        } else {
           safely(
             () => pane.news?.(item),
             () => undefined,
@@ -82,18 +82,16 @@ export function panesOf<T>(unfold: Unfold<T>, broken: string): Panes<T> {
         }
       }
     },
-    fill: () => {
-      for (const pane of open.values()) {
-        if (!pane.filled && pane.el.isConnected) {
-          pane.filled = true;
-          pane.news = safely(
-            () => unfold.open(pane.el, pane.item, pane.ends.signal),
-            () => {
-              pane.el.textContent = broken;
-              return undefined;
-            },
-          );
-        }
+    fill: (id, item) => {
+      const pane = open.get(id);
+      if (pane !== undefined) {
+        pane.news = safely(
+          () => unfold.open(pane.el, item, pane.ends.signal),
+          () => {
+            pane.el.textContent = broken;
+            return undefined;
+          },
+        );
       }
     },
     end: () => {

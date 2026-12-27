@@ -84,3 +84,47 @@
 .cp-list-fields small {
   grid-column: 1 / -1;
 }
+
+/* A row of a tree stands one step further in for each row it is under, and a
+ * deep one no further than the sixth, so its words keep their room. */
+.cp-list > li[aria-level] > .cp-list-row {
+  padding-inline-start: calc(
+    var(--cp-list-inset) + min(var(--cp-list-level) - 1, 6) * var(--cp-space-5)
+  );
+}
+
+/* The row whose title leads to what is open now, as list-row.css draws a row
+ * that is one link. */
+.cp-list-row[data-current] {
+  background: var(--cp-selected);
+  color: var(--cp-accent-12);
+  font-weight: var(--cp-weight-medium);
+}
+
+.cp-list-row[data-current] :is(small, .cp-meta, time) {
+  font-weight: var(--cp-weight-body);
+}
+
+.cp-list-row[data-current] > .cp-cell-stack > a {
+  color: inherit;
+}
+
+@media (forced-colors: active) {
+  .cp-list-row[data-current]:not(:focus-visible) {
+    outline: var(--cp-line-w) solid CanvasText;
+    outline-offset: calc(-1 * var(--cp-line-w));
+  }
+}
+
+/* Whatever the focus scrolls into view lands clear of the bar that saves the
+ * fields, as in a form (settings.css). */
+.cp-list-frame[data-edited] {
+  --cp-savebar-clear: calc(
+    var(--cp-control-h) + 2 * var(--cp-space-3) + 2 * var(--cp-line-w) + var(--cp-space-3) +
+      var(--cp-focus-w) + var(--cp-focus-offset)
+  );
+}
+
+.cp-list-frame :is(a[href], button, input, select, textarea, [tabindex]) {
+  scroll-margin-block-end: var(--cp-savebar-clear, 0);
+}

@@ -66,7 +66,9 @@ export function ticksOf<T>(
   env: TicksEnv<T>,
 ): Ticks<T> {
   /** Each is an object of its own, so what was chosen anew is known. */
-  const chosen = new Map<string, { item: T; readonly sends: string }>();
+  const chosen = new Map<string, { item: T; readonly sends: string; open: boolean }>();
+  /** The acts at work. */
+  const running = new Set<string>();
   let every = false;
   let last: string | undefined;
   // One item the app has no answer for must not take the bar away.
@@ -80,6 +82,8 @@ export function ticksOf<T>(
       () => act.closed?.(item),
       () => env.unclear,
     );
+  /** Whether any act can be done with it. */
+  const isOpen = (item: T): boolean => acts.some((act) => closed(act, item) === undefined);
   const count = (): number => (every ? env.total() : chosen.size);
   const outOfView = (): number => {
     const items = env.items();
@@ -92,7 +96,7 @@ export function ticksOf<T>(
   const set = (id: string, item: T, on: boolean): void => {
     last = id;
     if (on) {
-      chosen.set(id, { item, sends: sends(item) });
+      chosen.set(id, { item, sends: sends(item), open: isOpen(item) });
     } else {
       chosen.delete(id);
     }
@@ -133,7 +137,7 @@ export function ticksOf<T>(
     const items = [...chosen.values()].map(({ item }) => item);
     const open = items.filter((item) => closed(act, item) === undefined);
     const n = every ? env.total() : open.length;
-    const off = n === 0 || (every && act.every !== true);
+    const off = n === 0 || running.has(act.name) || (every && act.every !== true);
     return h(
       "button",
       {
@@ -149,8 +153,15 @@ export function ticksOf<T>(
               return;
             }
             const sent = [...chosen];
+            running.add(act.name);
+            env.changed();
             withAsyncFeedback(event.currentTarget as HTMLButtonElement, async () => {
-              await act.run(open, every);
+              try {
+                await act.run(open, every);
+              } finally {
+                running.delete(act.name);
+                env.changed();
+              }
               // What was chosen meanwhile stays.
               for (const [id, one] of sent) {
                 if (chosen.get(id) === one) {
@@ -210,9 +221,10 @@ export function ticksOf<T>(
       const items = env.items();
       const total = env.total();
       const whole = !every && total > items.size && [...items.keys()].every((id) => chosen.has(id));
-      const reasons = acts.flatMap((act) =>
-        [...chosen.values()].flatMap(({ item }) => closed(act, item) ?? []),
+      const reasons = [...chosen.values()].map(({ item }) =>
+        acts.flatMap((act) => closed(act, item) ?? []),
       );
+      const cannot = reasons.filter((some) => some.length > 0);
       return h(
         "section",
         {
@@ -223,20 +235,26 @@ export function ticksOf<T>(
         },
         h("span", { class: "cp-batch-count" }, words.count(count(), outOfView())),
         !every &&
-          reasons.length > 0 &&
-          h("small", null, words.cannot(reasons.length, [...new Set(reasons)])),
+          cannot.length > 0 &&
+          h("small", null, words.cannot(cannot.length, [...new Set(cannot.flat())])),
         whole &&
           acts.some((act) => act.every === true) &&
           h(
             "button",
             {
               key: "every",
+              "data-part": "every",
               class: "cp-button",
               type: "button",
               "data-variant": "quiet",
               "data-size": "sm",
               on: {
                 click: () => {
+                  // The whole set, and nothing of another one.
+                  const here = env.items();
+                  for (const id of [...chosen.keys()].filter((id) => !here.has(id))) {
+                    chosen.delete(id);
+                  }
                   every = true;
                   tell();
                 },
@@ -248,6 +266,7 @@ export function ticksOf<T>(
           "button",
           {
             key: "clear",
+            "data-part": "clear",
             class: "cp-button",
             type: "button",
             "data-size": "sm",
@@ -266,8 +285,10 @@ export function ticksOf<T>(
         if (item === undefined) {
           continue;
         }
-        if (sends(item) === was.sends) {
+        const open = isOpen(item);
+        if (sends(item) === was.sends && (open || !was.open)) {
           was.item = item;
+          was.open = open;
         } else {
           chosen.delete(id);
           changed += 1;
@@ -281,7 +302,7 @@ export function ticksOf<T>(
         // Further rows of the whole set are chosen too, as they are now.
         for (const [id, item] of items) {
           if (!chosen.has(id)) {
-            chosen.set(id, { item, sends: sends(item) });
+            set(id, item, true);
           }
         }
       }
