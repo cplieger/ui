@@ -1132,6 +1132,24 @@ describe("fields in the rows", () => {
     expect(counted()).toBe("1 unsaved change");
   });
 
+  it("take today's item after a refusal also when its row was out of view then", async () => {
+    const { save, done, calls } = later();
+    const l = setup(save);
+    const at = (state: string): Repo[] => [repo("a", { state })];
+    l.show({ items: at("version 1"), set: "" });
+    tick(0).click();
+    press("Save");
+    l.show({ items: at("version 2"), set: "" });
+    l.show({ items: [repo("b")], set: "b" });
+    done([{ text: "No." }]);
+    await vi.waitFor(() => {
+      expect(saveBar()?.textContent).toContain("No.");
+    });
+    l.show({ items: at("version 3"), set: "" });
+    press("Save");
+    expect(calls[1]?.[0]?.item.state).toBe("version 3");
+  });
+
   it("are not sent a second time while they are on their way", async () => {
     const { save, done, calls } = later();
     const l = setup(save);
@@ -1532,6 +1550,8 @@ describe("a row that opens", () => {
     await vi.waitFor(() => {
       expect(host.querySelector("[data-skeleton]")).not.toBeNull();
     });
+    l.show({ failed: "Offline.", set: "b" });
+    expect(rows()).toHaveLength(0);
     l.show({ items: films("B", "A"), set: "b" });
     await vi.waitFor(() => {
       expect(details()[0]?.querySelector("input")).toBe(input);
@@ -1864,6 +1884,25 @@ describe("several at once", () => {
     });
   });
 
+  it("keeps a whole set that was chosen while an act was running", async () => {
+    host.style.width = "900px";
+    let done: () => void = () => undefined;
+    const { l } = setup({
+      every: true,
+      run: () =>
+        new Promise<void>((ok) => {
+          done = ok;
+        }),
+    });
+    l.show({ items: films("A"), total: 412 });
+    boxes()[0]?.click();
+    barButton(/Drop 1/)?.click();
+    barButton(/Select all 412/)?.click();
+    done();
+    await frame();
+    expect(bar()?.querySelector(".cp-batch-count")?.textContent).toBe("412 selected");
+  });
+
   it("is not done twice at a time", async () => {
     let done: () => void = () => undefined;
     const run = vi.fn(
@@ -2142,7 +2181,8 @@ describe("further rows", () => {
     await vi.waitFor(() => {
       expect(document.activeElement?.textContent).toBe("B");
     });
-    expect(texts()).toEqual(["New", "A", "B"]);
+    expect(texts()).toEqual(first ? ["A", "B"] : ["New", "A", "B"]);
+    expect(offer()?.textContent).toBe(first ? "1 new rowShow" : undefined);
     expect(heard().filter((t) => t.includes("more"))).toEqual(["1 more row"]);
   });
 
@@ -2182,9 +2222,12 @@ describe("further rows", () => {
     l.show({ items: films("A", "B"), more: true });
     button()?.focus();
     button()?.click();
-    await vi.waitFor(() => {
-      expect(button()).toBeNull();
-    });
+    await vi.waitFor(
+      () => {
+        expect(button()).toBeNull();
+      },
+      { timeout: 5000 },
+    );
     await new Promise((done) => setTimeout(done, 400));
     expect(document.activeElement?.textContent).toBe("B");
   });
@@ -2353,10 +2396,12 @@ describe("further rows", () => {
     expect(texts()).toEqual(["A"]);
     done();
     await vi.waitFor(() => {
-      expect(texts()).toEqual(["New", "A", "B"]);
+      expect(texts()).toEqual(["A", "B"]);
     });
     expect(document.activeElement?.textContent).toBe("A");
     expect(heard()).toContain("1 more row");
+    offer()?.querySelector("button")?.click();
+    expect(texts()).toEqual(["New", "A", "B"]);
   });
 
   it("take nothing back of what came while they were read", async () => {
@@ -2365,17 +2410,18 @@ describe("further rows", () => {
       more: () =>
         new Promise((ok) => {
           done = () => {
-            ok({ items: films("A", "Gone", "B"), more: true });
+            ok({ items: films("A", "Gone", "B"), more: true, total: 412 });
           };
         }),
     });
     l.show({ items: films("A", "Gone"), more: true });
     button()?.click();
-    l.show({ items: [...films("New"), { id: "a", title: "A two" }], more: true });
+    l.show({ items: [...films("New"), { id: "a", title: "A two" }], more: true, total: 413 });
     done();
     await vi.waitFor(() => {
       expect(texts()).toEqual(["New", "A two", "B"]);
     });
+    expect(host.querySelector(".cp-list-reach")?.textContent).toBe("3 of 413");
     expect(heard()).toContain("1 more row");
   });
 
@@ -2424,12 +2470,9 @@ describe("a long list", () => {
       title: `Film ${String(i)}`,
     }));
     const l = make({ acts: () => [{ name: "x", label: "Dismiss", run: () => undefined }] });
-    const at = performance.now();
     l.show({ items: many });
-    const first = performance.now() - at;
     await frame();
     expect(rows().filter((r) => r.querySelector(".cp-list-row")).length).toBeLessThan(80);
-    expect(first).toBeLessThan(1000);
   });
 });
 

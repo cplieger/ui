@@ -5,10 +5,9 @@
  * @module
  */
 
-import { withAsyncFeedback } from "@cplieger/reactive/dom";
-
 import { h, type Described, type Kid } from "../../core/draw/draw.js";
 import { safely } from "../../core/safely/safely.js";
+import type { Busy } from "./acts.js";
 import type { AllWords } from "./words.js";
 
 export type FieldValue = string | boolean;
@@ -52,6 +51,7 @@ export interface EditsEnv<T> {
   /** Draws the fields and the bar anew. */
   readonly changed: () => void;
   readonly tell: (words: string) => void;
+  readonly busy: Busy;
   readonly words: Pick<
     AllWords,
     "save" | "discard" | "unsaved" | "changes" | "field" | "dropped" | "unclear"
@@ -74,6 +74,8 @@ export interface Edits<T> {
 
 interface Changed<T> {
   item: T;
+  /** It was refused, so the next save sends the item as it is then. */
+  refused?: boolean;
   readonly row: string;
   readonly values: Map<string, FieldValue>;
 }
@@ -124,6 +126,10 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
     for (const item of env.items()) {
       const key = env.key(item);
       const change = changes.get(key);
+      if (change?.refused === true) {
+        change.item = item;
+        change.refused = false;
+      }
       for (const { field } of change === undefined ? [] : env.fields) {
         const value = change?.values.get(field.name);
         // One that is on its way is judged once the answer is there.
@@ -164,12 +170,12 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
     } finally {
       sent = undefined;
     }
-    // Whoever saves one of these again has seen what the item is now.
-    for (const item of env.items()) {
-      const key = env.key(item);
+    // Whoever saves one of these again has seen what the item is now, or
+    // sees it when its row comes back.
+    for (const { key } of now) {
       const change = changes.get(key);
-      if (change !== undefined && now.some((one) => one.key === key)) {
-        change.item = item;
+      if (change !== undefined) {
+        change.refused = true;
       }
     }
     news();
@@ -266,7 +272,7 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
       if (changes.size === 0) {
         return null;
       }
-      const busy = sent !== undefined;
+      const saving = sent !== undefined;
       return h(
         "div",
         { key: "save", class: "cp-savebar", role: "group", "aria-label": words.unsaved },
@@ -300,13 +306,11 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
             class: "cp-button",
             type: "button",
             "data-variant": "primary",
-            "aria-disabled": busy ? "true" : undefined,
+            "aria-disabled": saving ? "true" : undefined,
             on: {
               click: (event) => {
-                if (!busy) {
-                  withAsyncFeedback(event.currentTarget as HTMLButtonElement, save).catch(
-                    reportError,
-                  );
+                if (!saving) {
+                  env.busy(event.currentTarget as HTMLButtonElement, save);
                 }
               },
             },

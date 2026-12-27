@@ -8,6 +8,8 @@
  * @module
  */
 
+import { withAsyncFeedback } from "@cplieger/reactive/dom";
+
 import { begin, draw, h, release, type Described, type Use } from "../../core/draw/draw.js";
 import { instances, whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
@@ -21,7 +23,7 @@ import { enhanceKeyedList, type KeyedList } from "../keyed-list/keyed-list.js";
 import { installRowActions } from "../list-row/list-row.js";
 import { focusOn, landing } from "../list-row/row.js";
 import { enhanceLoadMore, type LoadMorePage } from "../load-more/load-more.js";
-import { menuOf, type Act } from "./acts.js";
+import { menuOf, type Act, type Busy } from "./acts.js";
 import { foot, notice, orderMenu, reach, termsOf } from "./around.js";
 import { editsOf } from "./edits.js";
 import {
@@ -145,7 +147,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   let turn = 0;
   /** The turn whose further rows are being read. */
   let paging: number | undefined;
-  /** The list is being drawn in its other form under a person's hands. */
+  /** What waits is carried over, whoever reads the list. */
   let changing = false;
   const standsFor = new WeakMap<Element, Entry<T>>();
   installRowActions(signal === undefined ? {} : { signal });
@@ -157,6 +159,9 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       repaint();
       shell();
     }
+  };
+  const busy: Busy = (button, work) => {
+    withAsyncFeedback(button, work, signal === undefined ? {} : { signal }).catch(reportError);
   };
   const ticks =
     options.many === undefined
@@ -171,6 +176,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
             }
           },
           unclear: words.unclear,
+          busy,
         });
   const panes = options.unfold === undefined ? undefined : panesOf(options.unfold, words.broken);
   const edits =
@@ -191,6 +197,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
             }
           },
           words,
+          busy,
           id: menu,
         });
   const fieldOf: FieldOf<T> | undefined =
@@ -295,7 +302,15 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     }
     const name = textOf(asRows.title(entry.item));
     const fold = foldOf(entry, name);
-    const drawing = { menu, slim, words, name, box: ticks?.box(entry.id, entry.item, name), fold };
+    const drawing = {
+      menu,
+      slim,
+      words,
+      busy,
+      name,
+      box: ticks?.box(entry.id, entry.item, name),
+      fold,
+    };
     if (!table) {
       const { branch } = entry;
       setAttr(el, "aria-level", branch === undefined ? null : String(branch.level));
@@ -411,7 +426,10 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     byId = new Map(next.map((e) => [e.id, e]));
     ticks?.news();
     edits?.news();
-    panes?.news(standing());
+    // Only rows that came can say that one is gone.
+    if (shown.items !== undefined) {
+      panes?.news(standing());
+    }
   };
   const repaint = (): void => {
     for (const entry of entries) {
@@ -470,6 +488,16 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     }
   };
   const isWaiting = (): boolean => waiting !== undefined;
+  /** Shows `next` at once and holds `later` back as before. */
+  const carry = (next: readonly Entry<T>[], later: readonly Entry<T>[] | undefined): void => {
+    body?.held.discard();
+    place(next);
+    if (later !== undefined) {
+      changing = true;
+      offer(later);
+      changing = false;
+    }
+  };
 
   // ---- what stands round the rows
   const attach = (el: Element, ends: AbortSignal): void => {
@@ -552,7 +580,15 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       if (page === undefined || mine !== turn || ends.aborted) {
         return { items: [], more: true };
       }
-      const next = shown.items === from ? page : { ...page, items: joined(from, page.items) };
+      // News since then is newer than what the page says of anything else.
+      const next: Shown<T> =
+        shown.items === from
+          ? page
+          : {
+              items: joined(from, page.items),
+              ...(page.more !== undefined && { more: page.more }),
+              ...(page.failed !== undefined && { failed: page.failed }),
+            };
       const known = new Set(shown.items?.map(key));
       take(next, true);
       if (next.failed !== undefined) {
@@ -694,7 +730,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
         stands && more && shown.total !== undefined && reach(count, shown.total, words),
         // After the foot, which finds the rows right before it.
         saving,
-        options.acts !== undefined && menuOf(menu, words.menu, actsAt),
+        options.acts !== undefined && menuOf(menu, words.menu, actsAt, busy),
       ),
     );
     hear(wrong ?? (empty ? textOf(options.empty) : ""));
@@ -802,6 +838,16 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       start();
       return;
     }
+    if (page && waiting !== undefined && body !== undefined && !twice) {
+      // The page comes in, and what waits goes on waiting.
+      const held = new Set(waiting.entries.map((e) => e.id));
+      const added = next.items.filter((item) => {
+        const id = rowId(key(item));
+        return !held.has(id) && !byId.has(id);
+      });
+      carry(arrange([...standing().values(), ...added]).entries, coming);
+      return;
+    }
     if (page || body === undefined || twice) {
       body?.held.discard();
       place(coming);
@@ -845,20 +891,14 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     const id = from !== undefined && host.contains(from) ? standsFor.get(from)?.id : undefined;
     const pending = ".cp-list-pending button";
     const atOffer = focused !== null && focused === host.querySelector(pending);
-    const later = waiting?.entries;
-    body.held.discard();
-    place(entries);
+    const waited = isWaiting();
+    carry(entries, waiting?.entries);
     const to = id === undefined ? undefined : body.engine.reveal(id, { scroll: false });
     if (to !== undefined && document.activeElement !== focused) {
       focusOn(landing(to), { preventScroll: true });
     }
-    if (later !== undefined) {
-      changing = true;
-      offer(later);
-      changing = false;
-      if (atOffer) {
-        host.querySelector<HTMLElement>(pending)?.focus({ preventScroll: true });
-      }
+    if (waited && atOffer) {
+      host.querySelector<HTMLElement>(pending)?.focus({ preventScroll: true });
     }
   };
   // Drawing in the observer's own turn would resize what it observes.

@@ -4,8 +4,6 @@
  * @module
  */
 
-import { withAsyncFeedback } from "@cplieger/reactive/dom";
-
 import { draw, h, type Described, type Kid } from "../../core/draw/draw.js";
 import { enhanceMenu } from "../../overlays/menu/menu.js";
 import type { AllWords } from "./words.js";
@@ -23,12 +21,14 @@ export interface Act {
   readonly closed?: string;
 }
 
-/** Runs `act` through `button`'s busy cycle, where a second press is none. */
-function run(act: Act, button: HTMLButtonElement): void {
-  withAsyncFeedback(button, async () => {
+/** Runs `work` through a button's busy cycle, where a second press is none. */
+export type Busy = (button: HTMLButtonElement, work: () => Promise<void>) => void;
+
+const run = (act: Act, button: HTMLButtonElement, busy: Busy): void => {
+  busy(button, async () => {
     await act.run();
-  }).catch(reportError);
-}
+  });
+};
 
 /** The one to press at once: a lone one, else the first of those that are open. */
 const firstOf = (acts: readonly Act[]): Act | undefined => {
@@ -44,6 +44,7 @@ export function buttonsOf(
   name: string,
   menu: string,
   words: Pick<AllWords, "act" | "others">,
+  busy: Busy,
 ): Described[] {
   const first = firstOf(acts);
   const buttons: Described[] = [];
@@ -61,7 +62,7 @@ export function buttonsOf(
           "aria-label": words.act(first.label, name),
           on: {
             click: (event) => {
-              run(first, pressed(event));
+              run(first, pressed(event), busy);
             },
           },
         },
@@ -95,6 +96,7 @@ export function menuOf(
   id: string,
   name: string,
   actsOf: (opener: Element) => readonly Act[],
+  busy: Busy,
 ): Described {
   return h("div", {
     key: "menu",
@@ -118,7 +120,7 @@ export function menuOf(
               ? undefined
               : actsOf(opener).find(({ name }) => name === chosen.dataset["act"]);
           if (act !== undefined && act.closed === undefined && opener !== null) {
-            run(act, opener as HTMLButtonElement);
+            run(act, opener as HTMLButtonElement, busy);
           }
         },
       });

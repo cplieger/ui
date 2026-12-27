@@ -6,7 +6,7 @@
 
 import { h, type Described, type Kid } from "../../core/draw/draw.js";
 import { isShown, shown, unlinked, type Thing } from "../../core/shown/shown.js";
-import { buttonsOf, type Act } from "./acts.js";
+import { buttonsOf, type Act, type Busy } from "./acts.js";
 import type { RowField } from "./edits.js";
 import type { SortValue } from "./model.js";
 import type { AllWords } from "./words.js";
@@ -69,6 +69,7 @@ export interface RowDrawing {
   /** What the row is called. */
   readonly name: string;
   readonly words: AllWords;
+  readonly busy: Busy;
   /** The box that chooses it. */
   readonly box: Described | undefined;
   /** What opens in it, or `null` where only other rows have something. */
@@ -125,7 +126,7 @@ export function listRow<T>(
   item: T,
   parts: RowParts<T>,
   options: RowOptions<T>,
-  { menu, slim, words, name, box, fold }: RowDrawing,
+  { menu, slim, words, name, busy, box, fold }: RowDrawing,
 ): Described {
   const title = parts.title(item);
   const state = some(parts.state?.(item), (kid) =>
@@ -157,7 +158,7 @@ export function listRow<T>(
     ),
     (end !== null || (state !== null && !slim)) &&
       h("span", { key: "end", "data-part": "end" }, end, !slim && state),
-    buttonsOf(options.acts?.(item) ?? [], name, menu, words),
+    buttonsOf(options.acts?.(item) ?? [], name, menu, words, busy),
   );
 }
 
@@ -217,7 +218,7 @@ export function tableRow<T>(
   item: T,
   columns: readonly Column<T>[],
   options: RowOptions<T>,
-  { menu, words, name, box, fold }: RowDrawing,
+  { menu, words, name, busy, box, fold }: RowDrawing,
   fieldOf?: FieldOf<T>,
 ): Kid[] {
   const title = titleColumn(columns);
@@ -262,7 +263,7 @@ export function tableRow<T>(
   if (options.acts === undefined) {
     return cells;
   }
-  const buttons = buttonsOf(options.acts(item), name, menu, words);
+  const buttons = buttonsOf(options.acts(item), name, menu, words, busy);
   return [
     ...cells,
     h("td", { key: "acts", "data-col": "actions" }, h("div", { class: "cp-toolbar" }, buttons)),

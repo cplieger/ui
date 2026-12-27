@@ -5,12 +5,11 @@
  * @module
  */
 
-import { withAsyncFeedback } from "@cplieger/reactive/dom";
-
 import { h, type Described } from "../../core/draw/draw.js";
 import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { safely } from "../../core/safely/safely.js";
 import { announce } from "../../feedback/announce/announce.js";
+import type { Busy } from "./acts.js";
 import type { TickWords } from "./words.js";
 
 /** An act on several items at once. */
@@ -40,6 +39,7 @@ export interface TicksEnv<T> {
   readonly state: (words: string) => void;
   /** Why an act cannot be done with an item the app has no answer for. */
   readonly unclear: string;
+  readonly busy: Busy;
 }
 
 export interface Ticks<T> {
@@ -160,15 +160,17 @@ export function ticksOf<T>(
             );
             running.add(act.name);
             env.changed();
-            withAsyncFeedback(event.currentTarget as HTMLButtonElement, async () => {
+            env.busy(event.currentTarget as HTMLButtonElement, async () => {
               try {
                 await act.run(open, every !== undefined);
               } finally {
                 running.delete(act.name);
                 env.changed();
               }
-              // What was chosen meanwhile stays.
-              for (const [id, one] of sent) {
+              // What was chosen meanwhile stays, and so does all of it under a
+              // whole set that was.
+              const other = every !== undefined && every !== whole;
+              for (const [id, one] of other ? [] : sent) {
                 if (chosen.get(id) === one) {
                   chosen.delete(id);
                 }
@@ -177,7 +179,7 @@ export function ticksOf<T>(
                 every = undefined;
               }
               tell();
-            }).catch(reportError);
+            });
           },
         },
       },
