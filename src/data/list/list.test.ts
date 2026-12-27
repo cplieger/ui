@@ -1132,6 +1132,22 @@ describe("fields in the rows", () => {
     expect(counted()).toBe("1 unsaved change");
   });
 
+  it("send the newest item a person saw when they save again without going back to its row", async () => {
+    const { save, done, calls } = later();
+    const l = setup(save);
+    l.show({ items: [repo("a", { state: "version 1" })], set: "" });
+    tick(0).click();
+    press("Save");
+    l.show({ items: [repo("a", { state: "version 2" })], set: "" });
+    l.show({ items: [repo("b")], set: "b" });
+    done([{ text: "No." }]);
+    await vi.waitFor(() => {
+      expect(saveBar()?.textContent).toContain("No.");
+    });
+    press("Save");
+    expect(calls[1]?.[0]?.item.state).toBe("version 2");
+  });
+
   it("take today's item after a refusal also when its row was out of view then", async () => {
     const { save, done, calls } = later();
     const l = setup(save);
@@ -1903,6 +1919,28 @@ describe("several at once", () => {
     expect(bar()?.querySelector(".cp-batch-count")?.textContent).toBe("412 selected");
   });
 
+  it("keeps what the whole set was chosen with, also when a box is pressed before the act ends", async () => {
+    host.style.width = "900px";
+    let done: () => void = () => undefined;
+    const run = vi.fn(
+      () =>
+        new Promise<void>((ok) => {
+          done = ok;
+        }),
+    );
+    const { l } = setup({ every: true, run });
+    l.show({ items: films("A", "B"), total: 412 });
+    host.querySelector<HTMLInputElement>("thead input")?.click();
+    barButton(/Drop 2/)?.click();
+    barButton(/Select all 412/)?.click();
+    boxes()[1]?.click();
+    done();
+    await vi.waitFor(() => {
+      expect(barButton(/Drop/)?.hasAttribute("aria-disabled")).toBe(false);
+    });
+    expect(boxes().map((b) => b.checked)).toEqual([true, false]);
+  });
+
   it("is not done twice at a time", async () => {
     let done: () => void = () => undefined;
     const run = vi.fn(
@@ -2423,6 +2461,32 @@ describe("further rows", () => {
     });
     expect(host.querySelector(".cp-list-reach")?.textContent).toBe("3 of 413");
     expect(heard()).toContain("1 more row");
+  });
+
+  it("leave a newer total and the focus on the offer as they are", async () => {
+    let done: () => void = () => undefined;
+    const items = films("A");
+    const l = make({
+      go: (f) => `#${f.id}`,
+      more: () =>
+        new Promise((ok) => {
+          done = () => {
+            ok({ items: films("A", "B"), more: true, total: 2 });
+          };
+        }),
+    });
+    l.show({ items, more: true, total: 3 });
+    button()?.click();
+    host.querySelector("a")?.focus();
+    l.show({ items, more: true, total: 9 });
+    l.show({ items: films("New", "A"), more: true, total: 9 });
+    offer()?.querySelector("button")?.focus();
+    done();
+    await vi.waitFor(() => {
+      expect(texts()).toEqual(["A", "B"]);
+    });
+    expect(host.querySelector(".cp-list-reach")?.textContent).toBe("2 of 9");
+    expect(offer()?.contains(document.activeElement)).toBe(true);
   });
 
   it("are all counted where the list's own order puts them", async () => {

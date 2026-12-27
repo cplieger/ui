@@ -73,8 +73,11 @@ export interface Edits<T> {
 }
 
 interface Changed<T> {
-  item: T;
-  /** It was refused, so the next save sends the item as it is then. */
+  /** As it was at the first change. */
+  readonly item: T;
+  /** As it came last. After a refusal a person has seen it, and the next save
+   *  sends this one. */
+  seen: T;
   refused?: boolean;
   readonly row: string;
   readonly values: Map<string, FieldValue>;
@@ -115,7 +118,12 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
     if (onItsWay(key, field.name) === undefined && value === field.value(item)) {
       drop(key, field.name);
     } else {
-      const change = changes.get(key) ?? { item, row: env.name(item), values: new Map() };
+      const change = changes.get(key) ?? {
+        item,
+        seen: item,
+        row: env.name(item),
+        values: new Map(),
+      };
       change.values.set(field.name, value);
       changes.set(key, change);
     }
@@ -126,9 +134,8 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
     for (const item of env.items()) {
       const key = env.key(item);
       const change = changes.get(key);
-      if (change?.refused === true) {
-        change.item = item;
-        change.refused = false;
+      if (change !== undefined) {
+        change.seen = item;
       }
       for (const { field } of change === undefined ? [] : env.fields) {
         const value = change?.values.get(field.name);
@@ -151,9 +158,9 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
     }
   };
   const save = async (): Promise<void> => {
-    const now = [...changes].map(([key, { item, values }]) => ({
+    const now = [...changes].map(([key, { item, seen, refused: again, values }]) => ({
       key,
-      item,
+      item: again === true ? seen : item,
       values: Object.fromEntries(values),
     }));
     sent = now;
@@ -170,8 +177,6 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
     } finally {
       sent = undefined;
     }
-    // Whoever saves one of these again has seen what the item is now, or
-    // sees it when its row comes back.
     for (const { key } of now) {
       const change = changes.get(key);
       if (change !== undefined) {

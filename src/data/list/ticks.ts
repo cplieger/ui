@@ -167,10 +167,8 @@ export function ticksOf<T>(
                 running.delete(act.name);
                 env.changed();
               }
-              // What was chosen meanwhile stays, and so does all of it under a
-              // whole set that was.
-              const other = every !== undefined && every !== whole;
-              for (const [id, one] of other ? [] : sent) {
+              // What was chosen meanwhile stays.
+              for (const [id, one] of sent) {
                 if (chosen.get(id) === one) {
                   chosen.delete(id);
                 }
@@ -259,10 +257,14 @@ export function ticksOf<T>(
               "data-size": "sm",
               on: {
                 click: () => {
-                  // The whole set, and nothing of another one.
+                  // The whole set, and nothing of another one. Each is chosen
+                  // anew, so an act still at work leaves them.
                   const here = env.items();
-                  for (const id of [...chosen.keys()].filter((id) => !here.has(id))) {
+                  for (const [id, one] of [...chosen]) {
                     chosen.delete(id);
+                    if (here.has(id)) {
+                      chosen.set(id, { ...one });
+                    }
                   }
                   every = {};
                   tell();

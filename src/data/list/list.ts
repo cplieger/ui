@@ -147,6 +147,8 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   let turn = 0;
   /** The turn whose further rows are being read. */
   let paging: number | undefined;
+  /** How often something was shown, so a page knows whether it is the newest. */
+  let shows = 0;
   /** What waits is carried over, whoever reads the list. */
   let changing = false;
   const standsFor = new WeakMap<Element, Entry<T>>();
@@ -490,12 +492,18 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   const isWaiting = (): boolean => waiting !== undefined;
   /** Shows `next` at once and holds `later` back as before. */
   const carry = (next: readonly Entry<T>[], later: readonly Entry<T>[] | undefined): void => {
+    const show = (): HTMLElement | null => host.querySelector(".cp-list-pending button");
+    const focused = document.activeElement;
+    const atOffer = focused !== null && focused === show();
     body?.held.discard();
     place(next);
     if (later !== undefined) {
       changing = true;
       offer(later);
       changing = false;
+      if (atOffer) {
+        show()?.focus({ preventScroll: true });
+      }
     }
   };
 
@@ -574,6 +582,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   const read = async (ends: AbortSignal): Promise<LoadMorePage> => {
     const mine = turn;
     const from = shown.items;
+    const told = shows;
     paging = mine;
     try {
       const page = await options.more?.(ends);
@@ -582,7 +591,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       }
       // News since then is newer than what the page says of anything else.
       const next: Shown<T> =
-        shown.items === from
+        shows === told
           ? page
           : {
               items: joined(from, page.items),
@@ -795,6 +804,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   let began = false;
   /** Shows `given`. A `page` a person has asked for waits for nobody. */
   const take = (given: Shown<T>, page: boolean): void => {
+    shows += 1;
     const last = shown;
     const same = given.set === undefined || given.set === last.set;
     // A failure and a page leave the rest as it was.
@@ -889,16 +899,10 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     const focused = document.activeElement;
     const from = focused?.closest("li, tr") ?? undefined;
     const id = from !== undefined && host.contains(from) ? standsFor.get(from)?.id : undefined;
-    const pending = ".cp-list-pending button";
-    const atOffer = focused !== null && focused === host.querySelector(pending);
-    const waited = isWaiting();
     carry(entries, waiting?.entries);
     const to = id === undefined ? undefined : body.engine.reveal(id, { scroll: false });
     if (to !== undefined && document.activeElement !== focused) {
       focusOn(landing(to), { preventScroll: true });
-    }
-    if (waited && atOffer) {
-      host.querySelector<HTMLElement>(pending)?.focus({ preventScroll: true });
     }
   };
   // Drawing in the observer's own turn would resize what it observes.
