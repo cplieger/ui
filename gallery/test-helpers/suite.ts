@@ -1403,9 +1403,7 @@ export function galleryTests(name: string): void {
       await ask.click();
       await expect.poll(() => help.textContent(), { timeout: 10_000 }).toBe(refusal);
       await expect
-        .poll(async () => (await heardSoFar(tab))?.some((said) => said.endsWith(refusal)), {
-          timeout: 5_000,
-        })
+        .poll(async () => (await heardSoFar(tab))?.includes(refusal), { timeout: 5_000 })
         .toBe(true);
       const asks = await tab.evaluate(() => (Notification as unknown as { asks: number }).asks);
       const checked = await ask.isChecked();
