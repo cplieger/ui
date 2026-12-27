@@ -58,6 +58,7 @@ export function listRow<T>(
   options: RowOptions<T>,
   menu: string,
   slim: boolean,
+  box?: Described,
 ): Described {
   const title = parts.title(item);
   const state = some(parts.state?.(item), (kid) => h("span", { class: "cp-cluster" }, kid));
@@ -69,6 +70,7 @@ export function listRow<T>(
       "data-unread": flag(options.fresh?.(item)),
       "data-kept": flag(options.old?.(item)),
     },
+    box,
     some(parts.lead?.(item), (kid) => kid),
     h(
       "span",
@@ -114,6 +116,7 @@ export function tableRow<T>(
   columns: readonly Column<T>[],
   options: RowOptions<T>,
   menu: string,
+  box?: Described,
 ): Kid[] {
   const title = titleColumn(columns);
   const cells = columns.map((column, i) => {
@@ -134,6 +137,9 @@ export function tableRow<T>(
           : stack,
     );
   });
+  if (box !== undefined) {
+    cells.unshift(h("td", { key: "select", "data-col": "select" }, box));
+  }
   if (options.acts === undefined) {
     return cells;
   }
@@ -144,10 +150,15 @@ export function tableRow<T>(
   ];
 }
 
-export function tableHead(columns: readonly Column<never>[], acts: boolean): Described {
+export function tableHead(
+  columns: readonly Column<never>[],
+  acts: boolean,
+  box?: Described,
+): Described {
   return h(
     "tr",
     null,
+    box !== undefined && h("th", { key: "select", scope: "col", "data-col": "select" }, box),
     columns.map(({ head, kind }) => h("th", { scope: "col", "data-col": colOf(kind) }, head)),
     acts &&
       h(

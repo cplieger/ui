@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { commands, userEvent } from "vitest/browser";
 
 import { enhanceRelativeTime } from "../relative-time/relative-time.js";
-import { list, type Act, type List, type ListOptions } from "./list.js";
+import { list, type Act, type List, type ListOptions, type ManyAct } from "./list.js";
 
 vi.mock("../relative-time/relative-time.js", { spy: true });
 
@@ -470,6 +470,124 @@ describe("what can be done with a row", () => {
       items: films("A"),
     });
     expect(rows()[0]?.querySelectorAll("button")).toHaveLength(1);
+  });
+});
+
+describe("several at once", () => {
+  const boxes = (): HTMLInputElement[] => [
+    ...host.querySelectorAll<HTMLInputElement>("li input, tbody input"),
+  ];
+  const bar = (): HTMLElement | null => host.querySelector(".cp-batchbar");
+  const barButton = (name: RegExp): HTMLButtonElement | undefined =>
+    [...(bar()?.querySelectorAll("button") ?? [])].find((b) => name.test(b.textContent));
+  const setup = (
+    more: Partial<ManyAct<Film>> = {},
+  ): { l: List<Film>; run: ReturnType<typeof vi.fn> } => {
+    const run = vi.fn(() => Promise.resolve());
+    const many = [{ name: "drop", label: "Drop", run, ...more }];
+    return { l: make({ many, columns }), run };
+  };
+
+  it("has a box in each row, a bar once one is chosen, and does it for all in one call", async () => {
+    const { l, run } = setup();
+    l.show({ items: films("A", "B", "C") });
+    expect(bar()).toBeNull();
+    expect(boxes()[0]?.getAttribute("aria-label")).toBe("Select A");
+    boxes()[0]?.click();
+    boxes()[2]?.click();
+    expect(bar()?.querySelector(".cp-batch-count")?.textContent).toBe("2 selected");
+    barButton(/Drop 2/)?.click();
+    await vi.waitFor(() => {
+      expect(bar()).toBeNull();
+    });
+    expect(run.mock.calls).toEqual([[films("A", "C"), false]]);
+    expect(boxes().some((b) => b.checked)).toBe(false);
+  });
+
+  it("chooses all shown from the head, and the whole set only where the act can", () => {
+    host.style.width = "900px";
+    const { l, run } = setup({ every: true });
+    l.show({ items: films("A", "B"), total: 412 });
+    const head = host.querySelector<HTMLInputElement>("thead input") as HTMLInputElement;
+    boxes()[0]?.click();
+    expect(head.indeterminate).toBe(true);
+    expect(barButton(/Select all/)).toBeUndefined();
+    head.click();
+    expect(boxes().every((b) => b.checked)).toBe(true);
+    barButton(/Select all 412/)?.click();
+    expect(bar()?.querySelector(".cp-batch-count")?.textContent).toBe("412 selected");
+    barButton(/Drop 412/)?.click();
+    expect(run.mock.calls).toEqual([[films("A", "B"), true]]);
+  });
+
+  it("ends the whole set with the next press on a box", () => {
+    host.style.width = "900px";
+    const { l } = setup({ every: true });
+    l.show({ items: films("A", "B"), total: 412 });
+    host.querySelector<HTMLInputElement>("thead input")?.click();
+    barButton(/Select all 412/)?.click();
+    boxes()[0]?.click();
+    expect(bar()?.querySelector(".cp-batch-count")?.textContent).toBe("1 selected");
+  });
+
+  it("does not offer the whole set for an act that takes rows", () => {
+    host.style.width = "900px";
+    const { l } = setup();
+    l.show({ items: films("A", "B"), total: 412 });
+    host.querySelector<HTMLInputElement>("thead input")?.click();
+    expect(barButton(/Select all/)).toBeUndefined();
+  });
+
+  it("says how many cannot and why, and leaves them out", () => {
+    const { l, run } = setup({ closed: (f) => (f.id === "b" ? "It is done." : undefined) });
+    l.show({ items: films("A", "B") });
+    for (const b of boxes()) {
+      b.click();
+    }
+    expect(bar()?.textContent).toContain("1 cannot: It is done.");
+    barButton(/Drop 1/)?.click();
+    expect(run.mock.calls).toEqual([[films("A"), false]]);
+  });
+
+  it("does nothing while none of them can", () => {
+    const { l, run } = setup({ closed: () => "It is done." });
+    l.show({ items: films("A") });
+    boxes()[0]?.click();
+    expect(barButton(/Drop 0/)?.getAttribute("aria-disabled")).toBe("true");
+    barButton(/Drop 0/)?.click();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("lets a row go whose data would be sent otherwise now, and keeps one that is only out of view", () => {
+    const { l } = setup({ sends: (f) => f.state ?? "" });
+    const at = (state: string): Film[] => [{ id: "a", title: "A", state }, ...films("B")];
+    l.show({ items: at("head 1") });
+    for (const b of boxes()) {
+      b.click();
+    }
+    l.show({ items: at("head 2") });
+    expect(boxes().map((b) => b.checked)).toEqual([false, true]);
+    l.show({ items: films("C"), set: "c" });
+    expect(bar()?.querySelector(".cp-batch-count")?.textContent).toBe("1 selected, 1 not in view");
+    l.show({ items: at("head 2"), set: "" });
+    expect(boxes().map((b) => b.checked)).toEqual([false, true]);
+  });
+
+  it("gives up with Escape or Clear, and the focus stays in the list", async () => {
+    const { l } = setup();
+    l.show({ items: films("A", "B") });
+    for (const how of ["Escape", "Clear"]) {
+      boxes()[1]?.click();
+      if (how === "Escape") {
+        boxes()[1]?.focus();
+        await userEvent.keyboard("{Escape}");
+      } else {
+        barButton(/Clear/)?.focus();
+        barButton(/Clear/)?.click();
+      }
+      expect(bar()).toBeNull();
+      expect(document.activeElement).toBe(boxes()[0]);
+    }
   });
 });
 

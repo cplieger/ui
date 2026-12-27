@@ -10,7 +10,7 @@
 
 import { begin, draw, h, release, type Described, type Kid } from "../../core/draw/draw.js";
 import { instances, whenAborted } from "../../core/lifetime/lifetime.js";
-import { shown as describe, type Thing } from "../../core/shown/shown.js";
+import { shown as describe, textOf, type Thing } from "../../core/shown/shown.js";
 import { setAttr, uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { skeletonTiming } from "../../feedback/skeleton/skeleton.js";
@@ -20,7 +20,7 @@ import { installRowActions } from "../list-row/list-row.js";
 import { focusOn, landing } from "../list-row/row.js";
 import { enhanceLoadMore, type LoadMorePage } from "../load-more/load-more.js";
 import { menuOf, type Act } from "./acts.js";
-import { changeOf, entriesOf, isHead, type Entry, type GroupBy } from "./model.js";
+import { changeOf, entriesOf, isHead, type Entry, type GroupBy, type RowEntry } from "./model.js";
 import {
   headRow,
   listRow,
@@ -31,8 +31,10 @@ import {
   type RowOptions,
   type RowParts,
 } from "./rows.js";
+import { TICK_WORDS, ticksOf, type ManyAct, type TickWords } from "./ticks.js";
 
 export type { Act } from "./acts.js";
+export type { ManyAct, TickWords } from "./ticks.js";
 export type { Column, RowParts, Show } from "./rows.js";
 export type { StateThing, Thing, Tone } from "../../core/shown/shown.js";
 
@@ -43,6 +45,8 @@ export interface ListWords {
   readonly more?: string;
   readonly retry?: string;
   readonly twice?: string;
+  /** Those of the boxes and their bar. */
+  readonly ticks?: Partial<TickWords>;
 }
 
 export interface ListOptions<T> extends RowOptions<T> {
@@ -54,6 +58,8 @@ export interface ListOptions<T> extends RowOptions<T> {
   /** Draws a table. On a narrow page the same columns are drawn as rows. */
   readonly columns?: readonly Column<T>[];
   readonly by?: GroupBy<T> & { readonly head?: (name: string, items: readonly T[]) => Thing };
+  /** What can be done with several items at once. Each row then has a box. */
+  readonly many?: readonly ManyAct<T>[];
   /** What stands there when there is no item. */
   readonly empty: Thing;
   /** Reads further rows and calls `show` with them. */
@@ -73,6 +79,8 @@ export interface Shown<T> {
   readonly set?: string;
   /** Further rows are there to read. */
   readonly more?: boolean;
+  /** How many rows the set has in all. Default: the items. */
+  readonly total?: number;
   /** Why the last reading failed, as a sentence. Items beside it are older. */
   readonly failed?: string;
 }
@@ -89,7 +97,7 @@ const TABLE_REM = 44;
 const SLIM_REM = 30;
 const FIRST_ROWS = 5;
 
-const WORDS: Required<ListWords> = {
+const WORDS: Required<Omit<ListWords, "ticks">> = {
   held: (n) => (n === 0 ? "The list has changed" : n === 1 ? "1 new row" : `${String(n)} new rows`),
   more: "Show more",
   retry: "Try again",
@@ -98,6 +106,9 @@ const WORDS: Required<ListWords> = {
 
 const remPx = (): number =>
   Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+
+/** An automatic popover takes Escape to close itself. */
+const OPEN = '[popover]:popover-open:not([popover="manual" i], [popover="hint" i])';
 
 const lists = instances();
 
@@ -138,19 +149,56 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   let reading: number | undefined;
   const standsFor = new WeakMap<Element, Entry<T>>();
   installRowActions(signal === undefined ? {} : { signal });
+  const ticks =
+    options.many === undefined
+      ? undefined
+      : ticksOf<T>(
+          options.many,
+          { ...TICK_WORDS, ...options.words?.ticks },
+          {
+            items: () =>
+              new Map(entries.flatMap((e) => (isHead(e) ? [] : [[e.id, e.item] as const]))),
+            total: () => shown.total ?? shown.items?.length ?? 0,
+            changed: () => {
+              const was = document.activeElement;
+              repaint();
+              shell();
+              // The bar went from under the focus.
+              if (was !== document.activeElement) {
+                toBoxes();
+              }
+            },
+            say: (text) => {
+              announce(text, "polite", { from: host });
+            },
+          },
+        );
+  const toBoxes = (): void => {
+    host
+      .querySelector<HTMLElement>(
+        ":is([data-col], label)[data-col='select'] input, label[data-part='select'] input",
+      )
+      ?.focus();
+  };
 
   // ---- one row
+  const boxOf = (entry: RowEntry<T>): Described | undefined =>
+    ticks?.box(entry.id, entry.item, textOf(asRows.title(entry.item)));
   const paint = (el: HTMLElement, entry: Entry<T>): void => {
     standsFor.set(el, entry);
     if (isHead(entry)) {
-      const wide = table ? (columns?.length ?? 0) + (options.acts === undefined ? 0 : 1) : 0;
+      const wide = table
+        ? (columns?.length ?? 0) +
+          (options.acts === undefined ? 0 : 1) +
+          (ticks === undefined ? 0 : 1)
+        : 0;
       draw(el, headRow(entry, by?.head, wide));
     } else if (table) {
       setAttr(el, "data-unread", options.fresh?.(entry.item) === true ? "" : null);
       setAttr(el, "data-kept", options.old?.(entry.item) === true ? "" : null);
-      draw(el, ...tableRow(entry.item, columns ?? [], options, menu));
+      draw(el, ...tableRow(entry.item, columns ?? [], options, menu, boxOf(entry)));
     } else {
-      draw(el, listRow(entry.item, asRows, options, menu, slim));
+      draw(el, listRow(entry.item, asRows, options, menu, slim, boxOf(entry)));
     }
   };
   const row = (id: string): HTMLElement => {
@@ -179,6 +227,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   const stand = (next: readonly Entry<T>[]): void => {
     entries = next;
     byId = new Map(next.map((e) => [e.id, e]));
+    ticks?.news();
   };
   const repaint = (): void => {
     for (const entry of entries) {
@@ -266,7 +315,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       h(
         "table",
         { class: "cp-table", "aria-label": options.name, "aria-busy": busy },
-        h("thead", null, tableHead(columns ?? [], options.acts !== undefined)),
+        h("thead", null, tableHead(columns ?? [], options.acts !== undefined, ticks?.head())),
         h("tbody", { use: attach }),
       ),
     );
@@ -355,6 +404,21 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       notice(failed, items === undefined ? "danger" : "warning", options.retry)
     );
   };
+  /** Escape gives up what is chosen, unless something open takes it. */
+  const escape = (event: Event): void => {
+    const { key: pressed, defaultPrevented } = event as KeyboardEvent;
+    if (
+      pressed === "Escape" &&
+      !defaultPrevented &&
+      ticks !== undefined &&
+      ticks.any() &&
+      document.querySelector(OPEN) === null
+    ) {
+      event.preventDefault();
+      ticks.clear();
+      toBoxes();
+    }
+  };
   const shell = (bones = false): void => {
     const { items } = shown;
     const more = options.more !== undefined && (shown.more === true || reading === turn);
@@ -364,8 +428,9 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       host,
       h(
         "div",
-        { class: "cp-list-frame" },
+        { class: "cp-list-frame", on: { keydown: escape } },
         said(),
+        ticks?.bar(),
         empty &&
           shown.failed === undefined &&
           h("div", { key: "empty", class: "cp-empty" }, describe(options.empty)),
