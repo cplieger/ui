@@ -95,7 +95,7 @@ const LIST: Words = {
   broken: "This row cannot be shown.",
   unclear: "It cannot be checked now.",
   actions: "Actions",
-  act: (label, name) => `${label}: ${name}`,
+  act: (label, name) => `${label} ${name}`,
   others: (name) => `More for ${name}`,
   menu: "More",
   open: (name) => `Details of ${name}`,

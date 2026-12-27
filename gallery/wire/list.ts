@@ -4,7 +4,7 @@
  * rows from a made-up server.
  */
 
-import { list, type Act, type StateThing } from "@cplieger/ui/list";
+import { list, type Act, type Shown, type StateThing } from "@cplieger/ui/list";
 
 type State = "failed" | "waiting" | "done";
 
@@ -147,29 +147,29 @@ if (box !== null) {
     fresh: (e) => e.fresh === true,
     acts,
     empty: "Nothing matches.",
-    more: () =>
-      later(() => {
+    more: async () => {
+      await later(() => {
         entries = [...entries, ...take(MORE)];
         more = false;
-        show();
-      }),
+      });
+      return now();
+    },
     retry: () => {
       failed = undefined;
       show();
     },
   });
   const show = (): void => {
-    films.show({
-      items: entries.filter(({ state }) => only === undefined || state === only),
-      set: only ?? "",
-      more,
-      total: entries.length + (more ? MORE.length : 0),
-      ...(only !== undefined && {
-        terms: [{ name: "state", text: `State: ${STATES[only].state}` }],
-      }),
-      ...(failed !== undefined && { failed }),
-    });
+    films.show(now());
   };
+  const now = (): Shown<Entry> => ({
+    items: entries.filter(({ state }) => only === undefined || state === only),
+    set: only ?? "",
+    more,
+    total: entries.length + (more ? MORE.length : 0),
+    ...(only !== undefined && { terms: [{ name: "state", text: `State: ${STATES[only].state}` }] }),
+    ...(failed !== undefined && { failed }),
+  });
   const on = (what: string, run: () => void): void => {
     document.querySelector(`[data-one-list="${what}"]`)?.addEventListener("click", run);
   };

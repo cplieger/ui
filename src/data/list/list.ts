@@ -566,11 +566,13 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   /** Escape gives up what is chosen, unless something open takes it. */
   const escape = (event: Event): void => {
     const { key: pressed, defaultPrevented } = event as KeyboardEvent;
+    const at = event.target as Element;
     if (
       pressed === "Escape" &&
       !defaultPrevented &&
-      // Not for a list in an open row.
-      (event.target as Element).closest(".cp-list-frame") === event.currentTarget &&
+      // Not for a list in an open row, nor for a menu that has just closed.
+      at.closest(".cp-list-frame") === event.currentTarget &&
+      at.closest("[popover]") === null &&
       ticks !== undefined &&
       ticks.any() &&
       document.querySelector(OPEN) === null
