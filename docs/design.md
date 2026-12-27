@@ -14,7 +14,7 @@ The stylesheet fixes the controls, the navigation, the type, the spacing, the ra
 
 1. Its colour seeds, a hue and a chroma each for its accent, its neutrals and, if it differs, its brand.
 2. Which [series colour](design-colour.md#series-colours) each category in its data takes, such as one slot per verdict with `data-series`, and its own tones for states the built-in ones do not name.
-3. The shapes of its own information, built from the language's tokens, such as the verdict bar of a release tracker or the timing track of a subtitle editor. These carry most of an app's identity, so give each one a job in the task.
+3. Which [elements](guide/inventory.md) show its information, such as a bar with the share of each verdict or a track with the timing of a subtitle. These carry most of an app's identity, so give each one a job in the task. A shape the library does not have is [added here](principles.md#apps-describe-the-library-draws), so every app can use it.
 4. Its words, so labels, buttons and messages use the app's own vocabulary.
 
 ## Set up

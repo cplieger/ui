@@ -8,9 +8,16 @@ Signals, DOM rendering, requests and server actions are in [`@cplieger/reactive`
 
 ## Rules
 
-- A new subpath, option or variant follows the order in [Apps describe, the library draws](docs/principles.md#apps-describe-the-library-draws): it says which existing pieces were tried and why none fits, and it lists what each app that could use it needs. A chart mark needs no waiting app, since the marks are a catalogue apps choose from, but it follows the same order.
-- A component is added only when all of this lands together: its markup; its CSS; its script, only where the platform lacks the behaviour, taking a signal; its page under `docs/`; a gallery card that runs the shipped code; its tests, with its row in the lifecycle table; and the exports, README list and `PURE` entry the subpath rule below names. The menu module is the example to copy.
-- An option is a documented part of its piece, drawn on its card and tested, and every app can use it. Options that exclude one another become one option with named values. A need the piece does not cover is never left to markup of an app's own. A central overlay stack or focus manager is not added.
+- A new subpath, option or variant follows the order in [Apps describe, the library draws](docs/principles.md#apps-describe-the-library-draws). An option or a variant says why the piece falls short without it. A new piece says why no existing one can be extended. Both list what each app that could use them needs. A chart mark needs no waiting app, since the marks are a catalogue apps choose from, but it follows the same order.
+- A component is added only when all of this lands together. The menu module is the example to copy.
+  - its markup and its CSS
+  - its script, taking a signal, only where the platform lacks the behaviour
+  - its page under `docs/`
+  - a gallery card that runs the shipped code
+  - its tests, with its row in the lifecycle table
+  - the exports, README list and `PURE` entry the subpath rule below names
+- A new or changed element takes its colours, shadows and spacing from the stylesheet's shared values, never from its own.
+- An option is a documented part of its piece, drawn on its card and tested, and every app can use it. A new option that excludes another becomes a named value of it. A need the piece does not cover is never left to markup of an app's own. A central overlay stack or focus manager is not added.
 - A subpath added, renamed or removed changes `exports` in both `package.json` and `jsr.json`, its `docs/` page, the README module list, and `PURE` in `src/side-effects.node.test.ts`. `./css/system`, `./fonts/*`, `./templates/*`, the icon file subpaths and the `cp-shell-colours` command stay npm only.
 - `src/package.node.test.ts` packs ui as npm does and installs the tarball into an app with an app's strict compiler options, so it runs before every dev tag. It fails when a shipped module imports a file `files` leaves out, when a subpath does not type-check or bundle there, when a live `/menu` import reaches `/chart` or `/account` (it prints the import chain) or passes its budget, when the stylesheet points at a missing font or glyph, when a deep import such as `@cplieger/ui/src/content/markdown/markdown.ts` resolves, or when the installed `cp-shell-colours` command does not run.
 - A change keeps to the [principles](docs/principles.md) and meets the [accessibility bar](docs/accessibility.md). Nothing runs at load: `src/side-effects.node.test.ts` fails a subpath whose effect-only import leaves code. A page-wide install uses `shared()` from `src/core/lifetime/lifetime.ts`.
