@@ -17,7 +17,8 @@ import { ensureId, setAttr } from "../../core/tree/tree.js";
 import { isTag } from "../../core/realm/realm.js";
 
 export type { Control } from "./field-error.js";
-export { guardChanges, leavePage } from "./unsaved.js";
+export { leavePage } from "./leaving.js";
+export { guardChanges } from "./unsaved.js";
 export type { FreshValue, FreshValues, Guard, GuardOptions, UnsavedWords } from "./unsaved.js";
 
 /** Marks `field` valid: its error hides and no longer describes it, whoever
