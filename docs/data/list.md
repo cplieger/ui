@@ -1,0 +1,86 @@
+# list
+
+`@cplieger/ui/list`
+
+The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
+
+The one list. You give it items and say how each is shown, and it draws itself: as rows or as a table, in groups, with what can be done with a row, while it loads, when it is empty and when a reading fails. You write no markup for it. The [lists guide](../guide/lists.md) says when to use it.
+
+This page is new and still changes. A later version adds selected rows with their bar, an order by column, fields in the rows, a board and a tree.
+
+```html
+<div id="films"></div>
+```
+
+```ts
+import { list } from "@cplieger/ui/list";
+
+const films = list(document.getElementById("films"), {
+  name: "Films",
+  key: (film) => film.id,
+  columns: [
+    { head: "Title", kind: "title", value: (film) => film.title, line: (film) => film.studio },
+    { head: "State", kind: "state", value: (film) => ({ state: "Missing", tone: "danger" }) },
+    { head: "Added", value: (film) => ({ at: film.added }) },
+  ],
+  go: (film) => `/films/${film.id}`,
+  acts: (film) => [
+    { name: "grab", label: "Grab", first: true, run: () => server.grab(film.id) },
+    { name: "remove", label: "Remove", danger: true, run: () => server.remove(film.id) },
+  ],
+  empty: "No film matches.",
+  signal: page.signal,
+});
+
+films.show({}); // nothing has come yet
+films.show({ items: await server.films() });
+```
+
+## API
+
+- `list(host, options)` draws into `host` and returns `{ show(shown) }`. Nothing shows until `show` is called.
+- `show(shown)` is the one way to change the list. `Shown` = `{ items?, set?, more?, failed? }`.
+  - `items` are the items in their order, or `undefined` while none have ever come. A first reading that takes over 200ms shows a skeleton, for at least 400ms.
+  - `set` names the rows asked for, such as the search terms. Another name is another list, which begins at its start. The same name is news for the list a person is reading.
+  - `more` says that further rows can be read.
+  - `failed` is why the last reading failed, as a sentence. The items beside it are older and stay.
+- `ListOptions` = `{ name, key, row?, columns?, by?, go?, acts?, fresh?, old?, empty, more?, retry?, words?, signal? }`.
+  - `name` is the list's name for a screen reader.
+  - `key(item)` tells items apart. When two have the same key, the list says so and shows no row.
+  - `row` = `{ lead?, title, line?, facts?, state?, end? }` draws rows. Each part is a function that gives a [thing](#things).
+  - `columns` draws a table. A column is `{ head, value, line?, kind? }`, and `kind` is `"title"`, `"number"` or `"state"`. Where the list is under 44rem wide, the same columns are drawn as rows: the title and its line, the other values in one line and the states, so no value is left out.
+  - `by` = `{ of, order?, head? }` puts the items into groups. `of(item)` names the item's group, `order` lists the names in their order, and `head(name, items)` gives the words of its heading. A group with no item is not shown.
+  - `go(item)` is the address of the item's own page. The title leads there.
+  - `acts(item)` is what can be done with it, each `{ name, label, run, first?, danger?, closed? }`. The one marked `first` is a button in the row and the others stand in the row's menu. `closed` is why it cannot be done now, and stands with it in the menu. While `run` has not settled, its button reads busy and a second press does nothing.
+  - `fresh(item)` sets the title in the heading weight, and `old(item)` sets the row in muted ink.
+  - `empty` is what stands there when there is no item.
+  - `more()` reads further rows and calls `show` with all of them. Its button is shown while `shown.more` is true.
+  - `retry()` reads again after a failure. With none, no button is shown.
+  - `words` = `{ held?, more?, retry?, twice? }` replaces the list's own words.
+  - `signal` ends everything in the list. What is drawn stays.
+
+## Things
+
+A part of a row is a thing: a text, a number, or one of these. Several are an array, and what is `null`, `undefined`, `false` or an empty text is left out.
+
+| Thing | Shows |
+| --- | --- |
+| `{ text, href }` | a text that leads to a page of the app |
+| `{ text, out }` | a text that leads outside. An address that [link](../content/link.md) refuses is shown as text |
+| `{ at }` | a moment, such as "3 hours ago", kept current |
+| `{ state, tone?, icon? }` | a short word in its tone, after the tone's glyph or the icon named |
+| `{ icon, tone? }` | an icon |
+| `{ code }` | an id, a path or a command |
+
+## Behaviour
+
+- News never moves a row under a person who reads. While the focus or the pointer is in the list, or its start is out of view, rows that come, go or move wait behind an offer such as "2 new rows", as in [held-list](held-list.md). What changes inside a row shows at once.
+- A row keeps its element through every change, so the focus, a selection and a press that began before the change stay. A row that moves to another group glides there.
+- A long list draws only the rows in view, as in [keyed-list](keyed-list.md).
+- "Show more" adds the rows after the others and moves the focus to the first of them, as in [load-more](load-more.md).
+- When the list becomes narrow or wide enough to change between rows and a table, the focus goes to the same item.
+- The module does nothing when it is imported.
+
+## Tests
+
+- Unit: `src/data/list/model.node.test.ts` for the order of groups and rows, `src/data/list/list.test.ts` for the list in a browser, `src/core/draw/draw.test.ts` for what stays when it is drawn again.

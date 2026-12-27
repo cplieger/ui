@@ -139,7 +139,9 @@ function writeLive(el: Element & Record<string, unknown>, props: Props, last: Pr
   }
 }
 
+/** Ends what runs on an element and in it. Its listeners hear no more. */
 function end(stand: Stand): void {
+  heard.delete(stand.node as Element);
   stand.ends?.abort();
   stand.inside.forEach(end);
 }
@@ -189,7 +191,9 @@ function sync(host: Element, stands: Stand[], kids: readonly Kid[], born: Stand[
     end(gone);
     gone.node.remove();
   }
-  const place = new Map(paired.flatMap((stand, i) => (stand === null ? [] : [[stand, i] as const])));
+  const place = new Map(
+    paired.flatMap((stand, i) => (stand === null ? [] : [[stand, i] as const])),
+  );
   const order = stands.flatMap((stand) => place.get(stand) ?? []);
   const held = focusedChild(host);
   const focused = stands.find((stand) => kept.has(stand) && stand.node === held);
@@ -246,7 +250,8 @@ export function draw(host: Element, ...kids: Kid[]): void {
   begin(host);
 }
 
-/** Ends all that runs in `host` and forgets it. What it shows stays. */
+/** Ends all that runs in `host`, its listeners too, and forgets it. What it
+ *  shows stays. */
 export function release(host: Element): void {
   hosts.get(host)?.stands.forEach(end);
   hosts.delete(host);

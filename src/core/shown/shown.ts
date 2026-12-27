@@ -83,7 +83,7 @@ const link = ({ text, href, out }: LinkThing): Kid => {
     : h("a", { href: outside.url.href, rel: "external noreferrer" }, text);
 };
 
-const time = ({ at }: TimeThing): Kid => {
+const time = ({ at }: TimeThing, nth: number): Kid => {
   const date = new Date(at);
   if (Number.isNaN(date.getTime())) {
     return null;
@@ -92,7 +92,7 @@ const time = ({ at }: TimeThing): Kid => {
   return h("time", {
     // Another moment is another element: its words are kept current by a
     // clock of its own.
-    key: iso,
+    key: `${String(nth)} ${iso}`,
     datetime: iso,
     use: (el, signal) => {
       enhanceRelativeTime(el as HTMLTimeElement, { signal });
@@ -114,10 +114,14 @@ export function textOf(thing: Thing): string {
 
 /** Describes `thing`. `between` stands between several of them. */
 export function shown(thing: Thing, between = ""): Kid {
+  return described(thing, between, { times: 0 });
+}
+
+function described(thing: Thing, between: string, seen: { times: number }): Kid {
   if (isList(thing)) {
     return thing
       .filter(isShown)
-      .flatMap((one, i) => (i === 0 ? [shown(one)] : [between, shown(one)]));
+      .flatMap((one, i) => [i > 0 && between, described(one, "", seen)]);
   }
   if (typeof thing === "number") {
     return number(thing);
@@ -129,7 +133,8 @@ export function shown(thing: Thing, between = ""): Kid {
     return link(thing);
   }
   if ("at" in thing) {
-    return time(thing);
+    seen.times += 1;
+    return time(thing, seen.times);
   }
   if ("code" in thing) {
     return h("code", null, thing.code);

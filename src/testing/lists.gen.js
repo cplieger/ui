@@ -62,6 +62,7 @@ export const SYSTEM_CLASSES = new Set([
   "cp-list",
   "cp-list-detail",
   "cp-list-foot",
+  "cp-list-frame",
   "cp-list-heading",
   "cp-list-pending",
   "cp-list-row",

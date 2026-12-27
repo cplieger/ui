@@ -25,11 +25,19 @@ describe("entriesOf", () => {
   });
 
   it("puts a group nobody named after the named ones, and loses none of its rows", () => {
-    expect(ids(entriesOf([film("x", "new"), film("a")], key, by))).toEqual(["# ok 1", "a", "# new 1", "x"]);
+    expect(ids(entriesOf([film("x", "new"), film("a")], key, by))).toEqual([
+      "# ok 1",
+      "a",
+      "# new 1",
+      "x",
+    ]);
   });
 
   it("names a key two items have and shows none of them", () => {
-    expect(entriesOf([film("a"), film("b"), film("a", "broken")], key, by)).toEqual({ entries: [], twice: "a" });
+    expect(entriesOf([film("a"), film("b"), film("a", "broken")], key, by)).toEqual({
+      entries: [],
+      twice: "a",
+    });
   });
 
   it("never mixes up a row and a head of the same name", () => {
@@ -38,7 +46,9 @@ describe("entriesOf", () => {
   });
 
   it("shows every item once, whatever the groups", () => {
-    const films = fc.uniqueArray(fc.record({ id: fc.string(), state: fc.string() }), { selector: (f) => f.id });
+    const films = fc.uniqueArray(fc.record({ id: fc.string(), state: fc.string() }), {
+      selector: (f) => f.id,
+    });
     fc.assert(
       fc.property(films, fc.uniqueArray(fc.string()), (list, order) => {
         const { entries } = entriesOf(list, key, { of: by.of, order });
@@ -51,7 +61,8 @@ describe("entriesOf", () => {
 });
 
 describe("changeOf", () => {
-  const of = (...films: Film[]): ReturnType<typeof entriesOf<Film>>["entries"] => entriesOf(films, key, by).entries;
+  const of = (...films: Film[]): ReturnType<typeof entriesOf<Film>>["entries"] =>
+    entriesOf(films, key, by).entries;
 
   it("says nothing moves when only fields change", () => {
     const next = entriesOf([{ ...film("a"), title: "new" } as Film], key, by).entries;
@@ -66,6 +77,9 @@ describe("changeOf", () => {
 
   it("sees a row that goes, and one that changes its group", () => {
     expect(changeOf(of(film("a"), film("b")), of(film("a")))).toEqual({ added: [], moves: true });
-    expect(changeOf(of(film("a"), film("b")), of(film("a"), film("b", "broken")))).toEqual({ added: [], moves: true });
+    expect(changeOf(of(film("a"), film("b")), of(film("a"), film("b", "broken")))).toEqual({
+      added: [],
+      moves: true,
+    });
   });
 });

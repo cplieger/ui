@@ -48,9 +48,7 @@ const flag = (on: boolean | undefined): true | undefined => (on === true ? true 
 
 function titleOf<T>(item: T, title: Thing, options: RowOptions<T>): Kid {
   const href = options.go?.(item);
-  return href === undefined
-    ? h("span", null, shown(title))
-    : h("a", { href }, textOf(title));
+  return href === undefined ? h("span", null, shown(title)) : h("a", { href }, textOf(title));
 }
 
 /** A row of a `.cp-list`. In a slim one the states stand under the words. */
@@ -86,19 +84,24 @@ export function listRow<T>(
   );
 }
 
+/** The column that names the row: the one that says so, else the first. */
+const titleColumn = <T>(columns: readonly Column<T>[]): Column<T> | undefined =>
+  columns.find(({ kind }) => kind === "title") ?? columns[0];
+
 /** A table's columns as a row's parts: the title and its line, the states,
- *  and every other value in one line, so a narrow page leaves none out. */
+ *  and every other value with its line, so a narrow page leaves none out. */
 export function partsOf<T>(columns: readonly Column<T>[]): RowParts<T> {
-  const title = columns.find(({ kind }) => kind === "title") ?? columns[0];
+  const title = titleColumn(columns);
+  const rest = columns.filter((c) => c !== title);
   const all =
     (list: readonly Column<T>[]): Show<T> =>
     (item) =>
-      list.map(({ value }) => value(item));
+      list.flatMap(({ value, line }) => [value(item), line?.(item)]);
   return {
     title: title?.value ?? (() => null),
     ...(title?.line !== undefined && { line: title.line }),
-    facts: all(columns.filter((c) => c !== title && c.kind !== "state")),
-    state: all(columns.filter((c) => c.kind === "state")),
+    facts: all(rest.filter(({ kind }) => kind !== "state")),
+    state: all(rest.filter(({ kind }) => kind === "state")),
   };
 }
 
@@ -112,9 +115,13 @@ export function tableRow<T>(
   options: RowOptions<T>,
   menu: string,
 ): Kid[] {
-  const cells = columns.map(({ value, line, kind }, i) => {
-    const isTitle = kind === "title";
-    const words = isTitle ? titleOf(item, value(item), options) : h("span", null, shown(value(item)));
+  const title = titleColumn(columns);
+  const cells = columns.map((column, i) => {
+    const { value, line, kind } = column;
+    const isTitle = column === title;
+    const words = isTitle
+      ? titleOf(item, value(item), options)
+      : h("span", null, shown(value(item)));
     const under = some(line?.(item), (kid) => h("small", { class: "cp-meta" }, kid), " · ");
     const stack = h("div", { class: "cp-cell-stack" }, words, under);
     return h(
@@ -130,7 +137,6 @@ export function tableRow<T>(
   if (options.acts === undefined) {
     return cells;
   }
-  const title = columns.find(({ kind }) => kind === "title") ?? columns[0];
   const buttons = buttonsOf(options.acts(item), textOf(title?.value(item)), menu);
   return [
     ...cells,

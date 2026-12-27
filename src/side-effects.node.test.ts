@@ -39,6 +39,7 @@ const PURE = [
   "/jobs",
   "/keyed-list",
   "/link",
+  "/list",
   "/list-detail",
   "/list-row",
   "/load-more",

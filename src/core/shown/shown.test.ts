@@ -43,6 +43,8 @@ describe("shown", () => {
     expect(time?.dateTime).toMatch(/^\d{4}-/);
     expect(time?.textContent).toMatch(/3/);
     expect(html({ at: Number.NaN })).toBe("");
+    html([{ at: 0 }, [{ at: 0 }]]);
+    expect(host.querySelectorAll("time")).toHaveLength(2);
   });
 
   it("draws a state in its tone with the tone's glyph or its own", () => {

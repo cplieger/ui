@@ -8,17 +8,18 @@
  * @module
  */
 
-import { begin, draw, h, release, type Described } from "../../core/draw/draw.js";
-import { whenAborted } from "../../core/lifetime/lifetime.js";
+import { begin, draw, h, release, type Described, type Kid } from "../../core/draw/draw.js";
+import { instances, whenAborted } from "../../core/lifetime/lifetime.js";
 import { shown as describe, type Thing } from "../../core/shown/shown.js";
 import { setAttr, uid } from "../../core/tree/tree.js";
+import { announce } from "../../feedback/announce/announce.js";
 import { skeletonTiming } from "../../feedback/skeleton/skeleton.js";
 import { enhanceHeldList, type HeldList } from "../held-list/held-list.js";
 import { enhanceKeyedList, type KeyedList } from "../keyed-list/keyed-list.js";
 import { installRowActions } from "../list-row/list-row.js";
 import { focusOn, landing } from "../list-row/row.js";
-import { enhanceLoadMore } from "../load-more/load-more.js";
-import { menuOf } from "./acts.js";
+import { enhanceLoadMore, type LoadMorePage } from "../load-more/load-more.js";
+import { menuOf, type Act } from "./acts.js";
 import { changeOf, entriesOf, isHead, type Entry, type GroupBy } from "./model.js";
 import {
   headRow,
@@ -98,6 +99,8 @@ const WORDS: Required<ListWords> = {
 const remPx = (): number =>
   Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
+const lists = instances();
+
 /** The rows' own element with what keeps them. */
 interface Body {
   readonly engine: KeyedList;
@@ -105,11 +108,14 @@ interface Body {
 }
 
 /**
- * Draws a list into `host`. Nothing shows until `show` is called. Aborting
- * `signal` ends everything in it; what is drawn stays.
+ * Draws a list into `host`, which holds nothing else from then on. Nothing
+ * shows until `show` is called. Aborting `signal` ends everything in it; what
+ * is drawn stays. A second list in the same host ends the first.
  */
 export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
-  const { signal, by, columns, key } = options;
+  const { by, columns, key } = options;
+  // Null only for a signal that has already aborted: nothing is drawn then.
+  const signal = lists.replace(host, options.signal) ?? options.signal;
   const words = { ...WORDS, ...options.words };
   const menu = uid("list-menu");
   const asRows = options.row ?? partsOf(columns ?? []);
@@ -117,14 +123,19 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   let table = columns !== undefined && rem() >= TABLE_REM;
   let slim = rem() < SLIM_REM;
   let shown: Shown<T> = {};
+  /** What stands in the page. */
   let entries: readonly Entry<T>[] = [];
-  let twice = false;
   let byId = new Map<string, Entry<T>>();
+  /** What came last and waits behind the offer, with how many new rows the
+   *  offer has counted. */
+  let waiting: { readonly entries: readonly Entry<T>[]; readonly rows: number } | undefined;
+  let twice = false;
   let body: Body | undefined;
-  let set: string | undefined;
-  let reading = false; // a press on "Show more" is under way
-  // The new rows the offer has counted already.
-  let offered = new Set<string>();
+  /** Grows with each set of rows asked for, so what was begun for an earlier
+   *  one is known. */
+  let turn = 0;
+  /** The turn whose further rows are being read. */
+  let reading: number | undefined;
   const standsFor = new WeakMap<Element, Entry<T>>();
   installRowActions(signal === undefined ? {} : { signal });
 
@@ -150,27 +161,25 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     }
     return el;
   };
-  /** A row begins once it stands in the page, and ends when it has left for
-   *  good: neither when it only moves nor while the engine keeps it pinned. */
-  const watch = new MutationObserver((records) => {
+  /** A row begins once it stands in the page and ends when it has left. One
+   *  that only moves is in the page again by the time this runs. */
+  const settle = (records: readonly MutationRecord[]): void => {
     for (const el of new Set(records.flatMap((r) => [...r.addedNodes, ...r.removedNodes]))) {
-      const id = standsFor.get(el as Element)?.id;
       if (el.isConnected) {
         begin(el as Element);
-      } else if (id !== undefined && body?.engine.rowOf(id) !== el) {
+      } else {
         release(el as Element);
       }
     }
-  });
+  };
+  const watch = new MutationObserver(settle);
 
   // ---- all rows
-  const take = (): void => {
-    const next = entriesOf(shown.items ?? [], key, by);
-    entries = next.entries;
-    twice = next.twice !== undefined;
-    byId = new Map(entries.map((e) => [e.id, e]));
+  const isWaiting = (): boolean => waiting !== undefined;
+  const stand = (next: readonly Entry<T>[]): void => {
+    entries = next;
+    byId = new Map(next.map((e) => [e.id, e]));
   };
-  /** Draws the newest items into the rows that stand. */
   const repaint = (): void => {
     for (const entry of entries) {
       const el = body?.engine.rowOf(entry.id);
@@ -179,30 +188,63 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       }
     }
   };
-  const place = (anew: boolean): void => {
-    const ids = entries.map((e) => e.id);
-    if (anew) {
-      body?.engine.reset(ids);
-    } else {
-      body?.engine.update(ids);
+  /** Shows `next` in place of what stands. */
+  const place = (next: readonly Entry<T>[], anew = false): void => {
+    const had = body;
+    waiting = undefined;
+    stand(next);
+    shell();
+    // A body made just now has drawn them already.
+    if (had !== undefined && had === body) {
+      const ids = next.map((e) => e.id);
+      if (anew) {
+        had.engine.reset(ids);
+      } else {
+        had.engine.update(ids);
+      }
+      repaint();
     }
-    repaint();
+  };
+  /** Holds `next` back while a person reads the list, else shows it. */
+  const offer = (next: readonly Entry<T>[]): void => {
+    const { added, moves } = changeOf(entries, next);
+    if (body === undefined || !moves) {
+      // Nothing to wait for, also when what waited has gone again.
+      body?.held.discard();
+      waiting = undefined;
+      return;
+    }
+    const first = waiting === undefined;
+    const counted = waiting?.rows ?? 0;
+    waiting = { entries: next, rows: added.length };
+    if (first || added.length !== counted) {
+      body.held.change((): Iterable<Element> => {
+        const now = waiting?.entries;
+        if (now !== undefined) {
+          const rows = changeOf(entries, now).added;
+          place(now);
+          return rows.flatMap((id) => body?.engine.rowOf(id) ?? []);
+        }
+        return [];
+      }, added.length - counted);
+    }
+    // The offer says its count itself, but not when it counts none.
+    if (first && isWaiting() && added.length === 0) {
+      announce(words.held(0), "polite", { from: host });
+    }
   };
 
   // ---- what stands round the rows
   const attach = (el: Element, ends: AbortSignal): void => {
     const rows = el as HTMLUListElement;
+    watch.observe(rows, { childList: true });
     body = {
       engine: enhanceKeyedList(rows, { keys: entries.map((e) => e.id), row, signal: ends }),
       held: enhanceHeldList(rows, { words: { count: words.held }, signal: ends }),
     };
-    watch.observe(rows, { childList: true });
-    begin(rows);
-    for (const child of rows.children) {
-      begin(child);
-    }
-    ends.addEventListener("abort", () => {
+    whenAborted(ends, () => {
       body = undefined;
+      settle(watch.takeRecords());
       watch.disconnect();
       for (const child of rows.children) {
         release(child);
@@ -232,7 +274,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       ),
     );
   };
-  const notice = (text: string, tone: "danger" | "warning"): Described =>
+  const notice = (text: string, tone: "danger" | "warning", retry?: () => void): Described =>
     h(
       "div",
       { key: "notice", class: "cp-notice", "data-tone": tone, role: "status" },
@@ -242,75 +284,102 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
         "aria-hidden": "true",
       }),
       h("div", { "data-part": "body" }, text),
-      options.retry !== undefined &&
+      retry !== undefined &&
         h(
           "button",
-          { class: "cp-button", type: "button", "data-size": "sm", on: { click: options.retry } },
+          { class: "cp-button", type: "button", "data-size": "sm", on: { click: retry } },
           words.retry,
         ),
     );
+  /** One page of further rows: the rows that are new, for the focus and the
+   *  count. A failure `show` was told of is one here too, so the button
+   *  offers another try. */
+  const read = async (): Promise<LoadMorePage> => {
+    const mine = turn;
+    const before = new Set(entries.map((e) => e.id));
+    reading = mine;
+    try {
+      await options.more?.();
+      if (mine === turn && shown.failed !== undefined) {
+        throw new Error(shown.failed);
+      }
+    } finally {
+      // The button goes only after the focus has left it.
+      setTimeout(() => {
+        if (reading === mine) {
+          reading = undefined;
+          if (signal?.aborted !== true) {
+            shell();
+          }
+        }
+      });
+    }
+    const added = entries.filter((e) => !isHead(e) && !before.has(e.id));
+    return {
+      items: mine === turn ? added.flatMap((e) => body?.engine.rowOf(e.id) ?? []) : [],
+      more: shown.more === true,
+    };
+  };
   const foot = (): Described =>
     h(
       "div",
-      { key: "foot", class: "cp-list-foot" },
+      { key: `foot ${String(turn)}`, class: "cp-list-foot" },
       h(
         "button",
         {
           class: "cp-button",
           type: "button",
-          // The words stand as load-more wants them, so it moves none.
           use: (button, ends) => {
-            enhanceLoadMore(button as HTMLButtonElement, {
-              signal: ends,
-              load: async () => {
-                const before = new Set(entries.map((e) => e.id));
-                reading = true;
-                try {
-                  await options.more?.();
-                } finally {
-                  // The button goes only after the focus has left it.
-                  setTimeout(() => {
-                    reading = false;
-                    shell(false);
-                  });
-                }
-                const added = entries.filter((e) => !before.has(e.id));
-                return {
-                  items: added.flatMap((e) => body?.engine.rowOf(e.id) ?? []),
-                  more: shown.more === true,
-                };
-              },
-            });
+            enhanceLoadMore(button as HTMLButtonElement, { signal: ends, load: read });
           },
         },
-        h("span", { class: "cp-icon", "data-cp-icon": "spinner-arc", "data-part": "busy", "aria-hidden": "true" }),
+        // As load-more wants them, so it moves no words of ours.
+        h("span", {
+          class: "cp-icon",
+          "data-cp-icon": "spinner-arc",
+          "data-part": "busy",
+          "aria-hidden": "true",
+        }),
         h("span", { class: "cp-roll" }, words.more),
       ),
     );
-  const shell = (loading: boolean): void => {
-    const { items, failed, more } = shown;
-    const nothing = items?.length === 0;
+  const actsAt = (el: Element): readonly Act[] => {
+    const at = el.closest("li, tr");
+    const entry = at === null ? undefined : standsFor.get(at);
+    return entry === undefined || isHead(entry) ? [] : (options.acts?.(entry.item) ?? []);
+  };
+  const said = (): Kid => {
+    if (twice) {
+      return notice(words.twice, "danger");
+    }
+    const { items, failed } = shown;
+    return (
+      failed !== undefined &&
+      notice(failed, items === undefined ? "danger" : "warning", options.retry)
+    );
+  };
+  const shell = (bones = false): void => {
+    const { items } = shown;
+    const more = options.more !== undefined && (shown.more === true || reading === turn);
+    const empty = items?.length === 0 && !more;
+    const body = !twice && !empty && (items !== undefined || bones);
     draw(
       host,
       h(
         "div",
         { class: "cp-list-frame" },
-        twice && notice(words.twice, "danger"),
-        failed !== undefined && notice(failed, items === undefined ? "danger" : "warning"),
-        nothing && failed === undefined && h("div", { key: "empty", class: "cp-empty" }, describe(options.empty)),
-        !twice && !nothing && (items !== undefined || loading) && rows(),
-        (more === true || reading) && options.more !== undefined && foot(),
-        options.acts !== undefined &&
-          menuOf(menu, (opener) => {
-            const el = opener.closest("li, tr");
-            const entry = el === null ? undefined : standsFor.get(el);
-            return entry === undefined || isHead(entry) ? [] : (options.acts?.(entry.item) ?? []);
-          }),
+        said(),
+        empty &&
+          shown.failed === undefined &&
+          h("div", { key: "empty", class: "cp-empty" }, describe(options.empty)),
+        body && rows(),
+        body && more && foot(),
+        options.acts !== undefined && menuOf(menu, actsAt),
       ),
     );
   };
 
-  // ---- the first reading shows bones, but not for one that is quick
+  // ---- a first reading shows bones, but not when it is quick
   let bones: ReturnType<typeof skeletonTiming> | undefined;
   const wait = (): void => {
     bones ??= skeletonTiming(
@@ -322,20 +391,14 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     );
   };
 
-  const now = (anew: boolean): void => {
-    const had = body;
-    offered = new Set();
-    take();
-    shell(false);
-    // A body made just now has drawn the entries already.
-    if (had !== undefined && had === body) {
-      place(anew);
-    }
-  };
-
+  let began = false;
   const show = (next: Shown<T>): void => {
     if (signal?.aborted === true) {
       return;
+    }
+    if (!began) {
+      began = true;
+      host.replaceChildren();
     }
     const last = shown;
     shown = next;
@@ -345,53 +408,49 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       } else {
         bones?.cancel();
         bones = undefined;
-        shell(false);
+        shell();
       }
       return;
     }
-    if (last.items === undefined || bones !== undefined) {
+    const got = entriesOf(next.items, key, by);
+    twice = got.twice !== undefined;
+    const anew = last.items === undefined || next.set !== last.set;
+    if (anew || bones !== undefined) {
+      turn += 1;
       const timing = bones;
       bones = undefined;
-      set = next.set;
+      const begun = turn;
+      const go = (): void => {
+        body?.held.discard();
+        place(got.entries, true);
+      };
       if (timing === undefined) {
-        now(true);
+        go();
       } else {
+        // A later `show` may have been drawn by then.
         timing.commit(() => {
-          now(true);
+          if (begun === turn && signal?.aborted !== true) {
+            place(entriesOf(shown.items ?? [], key, by).entries, true);
+          }
         });
       }
       return;
     }
-    if (next.set !== set) {
-      set = next.set;
+    if (reading === turn || body === undefined || twice) {
       body?.held.discard();
-      now(true);
+      place(got.entries);
       return;
     }
-    const coming = entriesOf(next.items, key, by).entries;
-    const { added, moves } = changeOf(entries, coming);
-    const go = (): Iterable<Element> => {
-      now(false);
-      return added.flatMap((id) => body?.engine.rowOf(id) ?? []);
-    };
-    if (body === undefined || !moves || reading) {
-      go();
-      return;
-    }
-    // The rows that are there show their news at once; what would move them
-    // waits while a person is reading the list.
-    const fresh = new Map(coming.map((e) => [e.id, e]));
+    // What stands shows its news at once, and what went wrong too; what would
+    // move a row waits while a person reads.
+    const fresh = new Map(got.entries.map((e) => [e.id, e]));
     body.held.patch(() => {
-      entries = entries.map((e) => fresh.get(e.id) ?? e);
-      byId = new Map(entries.map((e) => [e.id, e]));
+      stand(entries.map((e) => fresh.get(e.id) ?? e));
       repaint();
       return undefined;
     });
-    const news = added.filter((id) => !offered.has(id));
-    offered = new Set([...offered, ...news]);
-    if (body.held.held === 0 || news.length > 0) {
-      body.held.change(go, news.length);
-    }
+    shell();
+    offer(got.entries);
   };
 
   const resized = (): void => {
@@ -405,26 +464,34 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       return;
     }
     // Rows and a table are other elements: the focus goes to the same item.
+    // An open menu gives it back to its row first.
+    const open = document.getElementById(menu);
+    if (open?.matches(":popover-open") === true) {
+      open.hidePopover();
+    }
     const from = document.activeElement?.closest("li, tr") ?? undefined;
     const id = from !== undefined && host.contains(from) ? standsFor.get(from)?.id : undefined;
+    const later = waiting?.entries;
     body?.held.discard();
-    take();
-    shell(false);
+    place(entries);
     const to = id === undefined ? undefined : body?.engine.reveal(id, { scroll: false });
     if (to !== undefined) {
       focusOn(landing(to), { preventScroll: true });
     }
+    if (later !== undefined) {
+      offer(later);
+    }
   };
   // Drawing in the observer's own turn would resize what it observes.
-  let turn = 0;
+  let frame = 0;
   const sizes = new ResizeObserver(() => {
-    cancelAnimationFrame(turn);
-    turn = requestAnimationFrame(resized);
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(resized);
   });
   sizes.observe(host);
   whenAborted(signal, () => {
     sizes.disconnect();
-    cancelAnimationFrame(turn);
+    cancelAnimationFrame(frame);
     bones?.cancel();
     release(host);
   });

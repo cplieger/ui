@@ -42,7 +42,7 @@ export function buttonsOf(acts: readonly Act[], name: string, menu: string): Des
       h(
         "button",
         {
-          key: first.name,
+          key: `act ${first.name}`,
           class: "cp-button",
           type: "button",
           "data-size": "sm",
@@ -64,7 +64,7 @@ export function buttonsOf(acts: readonly Act[], name: string, menu: string): Des
       h(
         "button",
         {
-          key: "more",
+          key: "menu",
           class: "cp-button",
           type: "button",
           "data-variant": "quiet",
@@ -90,17 +90,20 @@ export function menuOf(id: string, actsOf: (opener: Element) => readonly Act[]):
     role: "menu",
     "aria-label": "More",
     use: (menu, signal) => {
-      let shown: readonly Act[] = [];
       enhanceMenu(menu as HTMLElement, {
         signal,
         onOpen: (opener) => {
-          shown = actsOf(opener);
+          const shown = actsOf(opener);
           const primary = shown.find((act) => act.first === true && act.closed === undefined);
           draw(menu, ...shown.filter((act) => act !== primary).map(item));
         },
         onSelect: (chosen, opener) => {
-          const act = shown.find(({ name }) => name === chosen.dataset["act"]);
-          if (act !== undefined && opener !== null) {
+          // The row may have changed while its menu was open.
+          const act =
+            opener === null
+              ? undefined
+              : actsOf(opener).find(({ name }) => name === chosen.dataset["act"]);
+          if (act !== undefined && act.closed === undefined && opener !== null) {
             run(act, opener as HTMLButtonElement);
           }
         },
