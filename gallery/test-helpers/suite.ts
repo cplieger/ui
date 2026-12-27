@@ -1052,8 +1052,10 @@ async function installProbe(): Promise<void> {
     },
   };
   (globalThis as unknown as { cpProbe: () => Probe }).cpProbe = () => probe;
-  // A pause takes effect at a later frame, and until then an animation runs on.
-  await Promise.allSettled(document.getAnimations().map((a) => a.ready));
+  // A pause takes effect at a later frame, and until then an animation runs
+  // on. Its `ready` may never settle, so the frames are the wait.
+  await frame();
+  await frame();
 }
 
 // The page's global, which installProbe sets; only callbacks sent to the
