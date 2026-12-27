@@ -1359,7 +1359,7 @@ export function galleryTests(name: string): void {
       await expect.poll(() => raised.count(), { timeout: 5_000 }).toBe(0);
       await expect
         .poll(
-          async () => (await heardSoFar(tab))?.some((said) => said.includes("Opening the check")),
+          async () => (await heardSoFar(tab))?.some((said) => said.endsWith("Opening the check")),
           {
             timeout: 5_000,
           },
@@ -1403,7 +1403,7 @@ export function galleryTests(name: string): void {
       await ask.click();
       await expect.poll(() => help.textContent(), { timeout: 10_000 }).toBe(refusal);
       await expect
-        .poll(async () => (await heardSoFar(tab))?.some((said) => said.includes(refusal)), {
+        .poll(async () => (await heardSoFar(tab))?.some((said) => said.endsWith(refusal)), {
           timeout: 5_000,
         })
         .toBe(true);
