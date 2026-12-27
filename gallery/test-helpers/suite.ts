@@ -208,6 +208,7 @@ async function recordHeard(tab: Page): Promise<void> {
   });
 }
 
+/** Each update of a live region so far; one can hold several announcements. */
 function heardSoFar(tab: Page): Promise<string[] | undefined> {
   return tab.evaluate(() => (globalThis as { cpHeard?: string[] }).cpHeard);
 }
@@ -1357,9 +1358,12 @@ export function galleryTests(name: string): void {
       await raised.locator(".cp-toast-open").click();
       await expect.poll(() => raised.count(), { timeout: 5_000 }).toBe(0);
       await expect
-        .poll(async () => (await heardSoFar(tab))?.includes("Opening the check"), {
-          timeout: 5_000,
-        })
+        .poll(
+          async () => (await heardSoFar(tab))?.some((said) => said.endsWith("Opening the check")),
+          {
+            timeout: 5_000,
+          },
+        )
         .toBe(true);
       await tab.getByRole("button", { name: "Raise again, same subject" }).click();
       await expect.poll(() => raised.count(), { timeout: 5_000 }).toBe(1);
