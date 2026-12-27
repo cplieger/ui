@@ -15,7 +15,7 @@ export type Use = (el: Element, signal: AbortSignal) => void;
 
 type Attribute = string | number | boolean | null | undefined;
 
-export interface Props {
+interface Props {
   /** Tells an element apart from its siblings, so it stays the same one when
    *  they change their order. Without it, the place among the others that have
    *  none decides. */
