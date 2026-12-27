@@ -1,6 +1,10 @@
 # Lists
 
-Which element holds a set of things, and how it behaves. A list is a column of rows that each open or name one thing, values compared down a column belong in a table, and a conversation is a list of cards. Each element's page holds its markup and API: [list-row](../data/list-row.md), [table](../data/table.md), [keyed-list](../data/keyed-list.md), [held-list](../data/held-list.md), [load-more](../data/load-more.md), [reorder](../data/reorder.md), [thread](../data/thread.md) and [active-filters](../data/active-filters.md). The [inventory](inventory.md#lists-and-tables) lists their classes.
+Which element holds a set of things, and how it behaves. A list is a column of rows that each open or name one thing, values compared down a column belong in a table, and a conversation is a list of cards. [list](../data/list.md) draws a list or a table by itself, and follows every rule of this page. For markup of your own, each element's page holds its markup and API: [list-row](../data/list-row.md), [table](../data/table.md), [keyed-list](../data/keyed-list.md), [held-list](../data/held-list.md), [load-more](../data/load-more.md), [reorder](../data/reorder.md), [thread](../data/thread.md) and [active-filters](../data/active-filters.md). The [inventory](inventory.md#lists-and-tables) lists their classes.
+
+## A list that draws itself
+
+[list](../data/list.md) takes items and says how each is shown. It draws the rows or the table, the groups, the acts, the boxes with their bar, the first loading, a failure and the empty state, and it holds news back while a person reads. Use it for every list whose rows come from an API. Write the markup below where a page is not drawn by script, or where a row needs a shape that list does not have.
 
 ## The list
 
