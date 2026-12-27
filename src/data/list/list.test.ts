@@ -1,10 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 
+import { announce } from "../../feedback/announce/announce.js";
 import { enhanceRelativeTime } from "../relative-time/relative-time.js";
 import { list, type Act, type List, type ListOptions, type ManyAct } from "./list.js";
 
 vi.mock("../relative-time/relative-time.js", { spy: true });
+vi.mock("../../feedback/announce/announce.js", { spy: true });
 
 declare module "vitest/browser" {
   interface BrowserCommands {
@@ -45,12 +47,14 @@ afterAll(() => {
 beforeEach(async () => {
   // A mouse left over the list by the case before would be a person reading.
   await commands.move({ x: innerWidth - 2, y: innerHeight - 2 });
+  vi.mocked(announce).mockClear();
   life = new AbortController();
   host = document.createElement("div");
   host.style.width = "600px";
   document.body.append(host);
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   life.abort();
   host.remove();
 });
@@ -73,6 +77,18 @@ const rows = (): HTMLElement[] => [
 ];
 const texts = (): (string | null)[] => rows().map((r) => r.textContent);
 const offer = (): HTMLElement | null => host.querySelector(".cp-list-pending");
+const over = async (el: Element | null | undefined): Promise<void> => {
+  const box = (el as HTMLElement).getBoundingClientRect();
+  await commands.move({ x: box.x + 20, y: box.y + box.height / 2 });
+};
+/** What has been said, newest last. */
+const heard = (): string[] => vi.mocked(announce).mock.calls.map(([text]) => text);
+/** Counts what is reported to the page as an uncaught error, and keeps it. */
+const reports = (): ReturnType<typeof vi.fn> => {
+  const report = vi.fn();
+  vi.stubGlobal("reportError", report);
+  return report;
+};
 const frame = (): Promise<unknown> =>
   new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 const columns: ListOptions<Film>["columns"] = [
@@ -132,6 +148,80 @@ describe("a row", () => {
   });
 });
 
+describe("a row, further", () => {
+  it("keeps the focus when something comes in before its words", () => {
+    let icon = false;
+    const l = make({
+      go: (f) => `#${f.id}`,
+      row: {
+        lead: () => icon && { icon: "check" },
+        title: (f) => f.title,
+        line: () => icon && "a line",
+      },
+    });
+    l.show({ items: films("A") });
+    const link = host.querySelector("a");
+    link?.focus();
+    icon = true;
+    l.show({ items: films("A") });
+    expect(host.querySelector(".cp-list-row > .cp-icon")).not.toBeNull();
+    expect(host.querySelector("a")).toBe(link);
+    expect(document.activeElement).toBe(link);
+  });
+
+  it("shows any title in its link, and a link in it as words", async () => {
+    make({ row: { title: () => [{ text: "Page", href: "#p" }, { at: 0 }] }, go: () => "#x" }).show({
+      items: films("A"),
+    });
+    await frame();
+    const links = [...host.querySelectorAll("a")];
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["#x"]);
+    expect(links[0]?.textContent).toMatch(/^Page.+/);
+  });
+
+  it("that the app cannot show leaves the others alone, and comes back once it can", () => {
+    const report = reports();
+    const l = make({
+      row: {
+        title: (f) => {
+          if (f.state === "bad") {
+            throw new Error("no title");
+          }
+          return f.title;
+        },
+      },
+    });
+    const at = (state: string): Film[] => [
+      ...films("A"),
+      { id: "b", title: "B", state },
+      ...films("C"),
+    ];
+    l.show({ items: at("bad") });
+    expect(texts()).toEqual(["A", "This row cannot be shown.", "C"]);
+    expect(report).toHaveBeenCalled();
+    l.show({ items: at("good") });
+    expect(texts()).toEqual(["A", "B", "C"]);
+  });
+
+  it("changes nothing when the app's key throws", () => {
+    const l = make({
+      key: (f) => {
+        if (f.id === "x") {
+          throw new Error("no key");
+        }
+        return f.id;
+      },
+    });
+    l.show({ items: films("A") });
+    expect(() => {
+      l.show({ items: films("X") });
+    }).toThrow("no key");
+    expect(texts()).toEqual(["A"]);
+    l.show({ items: films("A", "B") });
+    expect(texts()).toEqual(["A", "B"]);
+  });
+});
+
 describe("groups", () => {
   const by: ListOptions<Film>["by"] = {
     of: (f) => f.state ?? "",
@@ -158,13 +248,86 @@ describe("groups", () => {
   it("have a head across all columns of a table", () => {
     host.style.width = "900px";
     make({ by, columns, acts: () => [] }).show({ items: [{ id: "a", title: "A", state: "fine" }] });
-    const head = rows()[0]?.querySelector("th");
+    const head = rows()[0]?.querySelector("td");
     expect(head?.colSpan).toBe(5);
     expect(head?.querySelector("h3")?.textContent).toBe("fine 1");
   });
 });
 
+describe("a group's head", () => {
+  it("counts the rows under it, not those that wait", () => {
+    const l = make({
+      by: { of: (f) => f.state ?? "", head: (name, items) => `${name} ${String(items.length)}` },
+      go: (f) => `#${f.id}`,
+    });
+    const at = (...titles: string[]): Film[] =>
+      films(...titles).map((f) => ({ ...f, state: "ok" }));
+    l.show({ items: at("A") });
+    host.querySelector("a")?.focus();
+    l.show({ items: at("A", "B") });
+    expect(texts()).toEqual(["ok 1", "A"]);
+    offer()?.querySelector("button")?.click();
+    expect(texts()).toEqual(["ok 2", "A", "B"]);
+  });
+});
+
 describe("news while a person reads", () => {
+  it("waits also when nothing would be left, and the focus stays in the list", () => {
+    const l = make({ go: (f) => `#${f.id}` });
+    l.show({ items: films("A") });
+    host.querySelector("a")?.focus();
+    l.show({ items: [] });
+    expect(texts()).toEqual(["A"]);
+    expect(host.querySelector(".cp-empty")).toBeNull();
+    const show = offer()?.querySelector("button");
+    show?.focus();
+    show?.click();
+    expect(texts()).toEqual([]);
+    expect(document.activeElement).toBe(host.querySelector(".cp-empty"));
+  });
+
+  it("waits while a row's menu is open", async () => {
+    const run = vi.fn();
+    const l = make({ acts: () => ["a", "b"].map((name) => ({ name, label: name, run })) });
+    l.show({ items: films("A", "B"), set: "" });
+    await userEvent.click(rows()[1]?.querySelector("[aria-label='More for B']") as HTMLElement);
+    await commands.move({ x: innerWidth - 2, y: innerHeight - 2 });
+    l.show({ items: films("New", "A", "B"), set: "" });
+    expect(texts().map((t) => t?.trim())).toEqual(["A", "B"]);
+    l.show({ items: films("C"), set: "c" });
+    host.querySelector<HTMLElement>("[data-act=a]")?.click();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("draws once at the end, however often it came", () => {
+    const title = vi.fn((f: Film) => f.title);
+    const l = make({ row: { title }, go: (f) => `#${f.id}` });
+    l.show({ items: films("A") });
+    host.querySelector("a")?.focus();
+    for (let i = 0; i < 40; i += 1) {
+      l.show({ items: films("New", "A") });
+    }
+    title.mockClear();
+    offer()?.querySelector("button")?.click();
+    expect(texts()).toEqual(["New", "A"]);
+    expect(title.mock.calls.length).toBeLessThan(6);
+  });
+
+  it("keeps the focus on its offer while the list changes its form", async () => {
+    host.style.width = "900px";
+    const l = make({ columns, go: (f) => `#${f.id}` });
+    l.show({ items: films("A") });
+    host.querySelector("a")?.focus();
+    l.show({ items: films("B", "A") });
+    offer()?.querySelector("button")?.focus();
+    host.style.width = "400px";
+    await vi.waitFor(() => {
+      expect(host.querySelector("table")).toBeNull();
+    });
+    expect(texts()).toEqual(["A"]);
+    expect(offer()?.contains(document.activeElement)).toBe(true);
+  });
+
   it("waits behind an offer that says how many, and what stands there changes at once", async () => {
     const l = make({ go: (f) => `#${f.id}` });
     l.show({ items: films("A", "B") });
@@ -266,19 +429,19 @@ describe("a table", () => {
   it("has a column for each value, and on a narrow page a row that leaves none out", async () => {
     host.style.width = "900px";
     make({ columns, go: (f) => `#${f.id}` }).show({ items: [item] });
-    expect([...host.querySelectorAll("th")].map((c) => c.textContent)).toEqual([
+    expect([...host.querySelectorAll("thead th")].map((c) => c.textContent)).toEqual([
       "Title",
       "Size",
       "Found",
       "State",
     ]);
-    expect([...host.querySelectorAll("td")].map((c) => c.textContent)).toEqual([
+    expect([...host.querySelectorAll("tbody :is(td, th)")].map((c) => c.textContent)).toEqual([
       "Akira1,988",
       "4 GB",
       "todayby hand",
       "new",
     ]);
-    expect(host.querySelectorAll("td")[1]?.dataset["col"]).toBe("num");
+    expect(host.querySelectorAll<HTMLElement>("tbody :is(td, th)")[1]?.dataset["col"]).toBe("num");
     (host.querySelector("a") as HTMLElement).focus();
     host.style.width = "400px";
     await vi.waitFor(() => {
@@ -288,7 +451,7 @@ describe("a table", () => {
     expect(document.activeElement?.textContent).toBe("Akira");
     host.style.width = "900px";
     await vi.waitFor(() => {
-      expect(host.querySelectorAll("td")).toHaveLength(4);
+      expect(host.querySelectorAll("tbody :is(td, th)")).toHaveLength(4);
     });
   });
 
@@ -323,6 +486,44 @@ describe("a table", () => {
   });
 });
 
+describe("a table's parts", () => {
+  it("name the row by its title, and a head stands over all columns", () => {
+    host.style.width = "900px";
+    make({ columns, by: { of: () => "all" } }).show({ items: films("A") });
+    expect(host.querySelector("tbody th[scope=row]")?.textContent).toBe("A");
+    expect(host.querySelector<HTMLTableCellElement>("tbody td:has(h3)")?.colSpan).toBe(4);
+  });
+
+  it("keep their elements when a second line comes", () => {
+    host.style.width = "900px";
+    const l = make({
+      columns: [
+        { head: "Title", value: (f) => f.title },
+        { head: "By", value: () => ({ text: "Somebody", href: "#s" }), line: (f) => f.foundBy },
+      ],
+    });
+    l.show({ items: films("A") });
+    const link = host.querySelector("a");
+    link?.focus();
+    l.show({ items: [{ id: "a", title: "A", foundBy: "by hand" }] });
+    expect(host.querySelector("small")?.textContent).toBe("by hand");
+    expect(document.activeElement).toBe(link);
+  });
+
+  it("stay while the list is hidden for a while", async () => {
+    host.style.width = "900px";
+    make({ columns }).show({ items: films("A") });
+    const table = host.querySelector("table");
+    host.hidden = true;
+    await frame();
+    await frame();
+    host.hidden = false;
+    await frame();
+    await frame();
+    expect(host.querySelector("table")).toBe(table);
+  });
+});
+
 describe("before there is anything", () => {
   it("shows bones only for a reading that takes its time, then the rows", async () => {
     const l = make();
@@ -333,12 +534,44 @@ describe("before there is anything", () => {
     });
     expect(host.querySelector("ul")?.getAttribute("aria-busy")).toBe("true");
     l.show({ items: films("A") });
+    expect(host.querySelector("[data-skeleton]")).not.toBeNull(); // no flash
     await vi.waitFor(() => {
       expect(texts()).toEqual(["A"]);
     });
     expect(host.querySelector("ul")?.hasAttribute("aria-busy")).toBe(false);
     l.show({ items: films("B") });
     expect(texts()).toEqual(["B"]);
+  });
+
+  it("shows what came last once the bones go, and offers nothing", async () => {
+    const l = make();
+    l.show({});
+    await vi.waitFor(() => {
+      expect(host.querySelector("[data-skeleton]")).not.toBeNull();
+    });
+    await over(host.querySelector("ul"));
+    l.show({ items: films("A") });
+    l.show({ items: films("B", "A") });
+    await vi.waitFor(() => {
+      expect(texts()).toEqual(["B", "A"]);
+    });
+    expect(offer()).toBeNull();
+  });
+
+  it("goes on with the bones when another set is asked for meanwhile", async () => {
+    const l = make();
+    l.show({ set: "a" });
+    await vi.waitFor(() => {
+      expect(host.querySelector("[data-skeleton]")).not.toBeNull();
+    });
+    l.show({ items: films("A"), set: "a" });
+    l.show({ set: "b" });
+    await new Promise((done) => setTimeout(done, 450));
+    expect(texts().join("")).toBe("");
+    l.show({ items: films("B"), set: "b" });
+    await vi.waitFor(() => {
+      expect(texts()).toEqual(["B"]);
+    });
   });
 
   it("shows no bones for a quick one", async () => {
@@ -383,9 +616,64 @@ describe("a reading that fails", () => {
     expect(host.querySelector(".cp-notice")?.textContent).toContain("same key");
   });
 
+  it("leaves what it does not speak of as it was", async () => {
+    const l = make({ more: () => Promise.resolve() });
+    l.show({ items: films("A"), more: true, set: "a" });
+    l.show({ items: films("A"), set: "a", failed: "Offline." });
+    await frame();
+    expect(host.querySelector(".cp-list-foot")).not.toBeNull();
+    l.show({ failed: "Offline." });
+    expect(texts()).toEqual(["A"]);
+    l.show({ failed: "Offline.", set: "b" });
+    expect(texts()).toEqual([]);
+  });
+
+  it("says the failure also after two rows had one key", () => {
+    const l = make();
+    l.show({ items: [...films("A"), ...films("A")] });
+    l.show({ failed: "Offline." });
+    expect(host.querySelector(".cp-notice")?.textContent).toContain("Offline.");
+  });
+
+  it("gives the focus to the rows once another try has brought them", () => {
+    const l = make({
+      go: (f) => `#${f.id}`,
+      retry: () => {
+        l.show({ items: films("A") });
+      },
+    });
+    l.show({ failed: "Offline." });
+    const again = host.querySelector<HTMLElement>(".cp-notice button");
+    again?.focus();
+    again?.click();
+    expect(document.activeElement).toBe(host.querySelector("li a"));
+  });
+
   it("says one thing when two go wrong", () => {
     make().show({ items: [...films("A"), ...films("A")], failed: "Offline." });
     expect(host.querySelectorAll(".cp-notice")).toHaveLength(1);
+  });
+});
+
+describe("what a person who does not see it hears", () => {
+  it("is a failure, once, and again after another try", () => {
+    const l = make({ retry: () => undefined });
+    l.show({ items: films("A"), failed: "Offline." });
+    l.show({ items: films("A"), failed: "Offline." });
+    expect(heard()).toEqual(["Offline."]);
+    host.querySelector<HTMLElement>(".cp-notice button")?.click();
+    l.show({ items: films("A"), failed: "Offline." });
+    expect(heard()).toEqual(["Offline.", "Offline."]);
+  });
+
+  it("is how many another set has, or that it has none, and not the first one", () => {
+    const l = make();
+    l.show({ items: films("A", "B"), set: "" });
+    expect(heard()).toEqual([]);
+    l.show({ items: films("A"), set: "a" });
+    l.show({ items: films("C", "D"), set: "c", total: 412 });
+    l.show({ items: [], set: "x" });
+    expect(heard()).toEqual(["1 row", "412 rows", "No film matches."]);
   });
 });
 
@@ -463,6 +751,33 @@ describe("what can be done with a row", () => {
     });
     expect(host.querySelector("[role=menu]")?.matches(":popover-open")).toBe(false);
     expect(host.querySelector("li")?.contains(document.activeElement)).toBe(true);
+  });
+
+  it("has the focus still when it cannot be done any more", async () => {
+    let closed = false;
+    const l = make({
+      acts: () => [
+        {
+          name: "merge",
+          label: "Merge",
+          first: true,
+          ...(closed && { closed: "It is merged." }),
+          run: () => {
+            closed = true;
+            l.show({ items: films("A") });
+            return undefined;
+          },
+        },
+        { name: "close", label: "Close", run: () => undefined },
+      ],
+    });
+    l.show({ items: films("A") });
+    const button = host.querySelector<HTMLElement>("[data-part=primary]");
+    button?.focus();
+    button?.click();
+    await frame();
+    expect(host.querySelector("[data-part=primary]")).toBeNull();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("More for A");
   });
 
   it("needs no menu for a single act", () => {
@@ -573,7 +888,45 @@ describe("several at once", () => {
     expect(boxes().map((b) => b.checked)).toEqual([false, true]);
   });
 
-  it("gives up with Escape or Clear, and the focus stays in the list", async () => {
+  it("says how many are chosen, and that a changed one is not", () => {
+    const { l } = setup({ sends: (f) => f.state ?? "" });
+    l.show({ items: films("A") });
+    boxes()[0]?.click();
+    l.show({ items: [{ id: "a", title: "A", state: "head 2" }] });
+    expect(heard()).toEqual(["1 selected", "1 row has changed and is no longer selected"]);
+  });
+
+  it("keeps its bar when the app has no answer for an item", () => {
+    const report = reports();
+    const bad = (): string => {
+      throw new Error("none");
+    };
+    const { l } = setup({ sends: bad, closed: bad });
+    l.show({ items: films("A") });
+    boxes()[0]?.click();
+    expect(bar()?.querySelector(".cp-batch-count")?.textContent).toBe("1 selected");
+    expect(report).toHaveBeenCalled();
+  });
+
+  it("draws nothing when the list has ended before the act has", async () => {
+    let done: () => void = () => undefined;
+    const { l } = setup({
+      run: () =>
+        new Promise<void>((ok) => {
+          done = ok;
+        }),
+    });
+    l.show({ items: films("A") });
+    boxes()[0]?.click();
+    barButton(/Drop/)?.click();
+    life.abort();
+    host.replaceChildren();
+    done();
+    await frame();
+    expect(host.childNodes).toHaveLength(0);
+  });
+
+  it("gives up with Escape or Clear, and the focus stays at the row", async () => {
     const { l } = setup();
     l.show({ items: films("A", "B") });
     for (const how of ["Escape", "Clear"]) {
@@ -586,12 +939,86 @@ describe("several at once", () => {
         barButton(/Clear/)?.click();
       }
       expect(bar()).toBeNull();
-      expect(document.activeElement).toBe(boxes()[0]);
+      expect(document.activeElement).toBe(boxes()[1]);
     }
   });
 });
 
 describe("further rows", () => {
+  const button = (): HTMLButtonElement | null => host.querySelector(".cp-list-foot button");
+
+  it.each([
+    ["that waited", true],
+    ["that came with them", false],
+  ])("are told from news %s: they are counted and take the focus", async (_, first) => {
+    const l = make({
+      go: (f) => `#${f.id}`,
+      more: () => {
+        l.show({ items: films("New", "A", "B"), more: true });
+        return Promise.resolve();
+      },
+    });
+    l.show({ items: films("A"), more: true });
+    await over(rows()[0]);
+    if (first) {
+      l.show({ items: films("New", "A"), more: true });
+      expect(offer()).not.toBeNull();
+    }
+    button()?.focus();
+    button()?.click();
+    await vi.waitFor(() => {
+      expect(document.activeElement?.textContent).toBe("B");
+    });
+    expect(texts()).toEqual(["New", "A", "B"]);
+    expect(heard().filter((t) => t.includes("more"))).toEqual(["1 more row"]);
+  });
+
+  it("come into the form the list has by then", async () => {
+    host.style.width = "900px";
+    const run = vi.fn();
+    const l = make({
+      columns,
+      acts: () => [{ name: "x", label: "Dismiss", run }],
+      more: () => {
+        l.show({ items: films("A", "B"), more: false });
+        return Promise.resolve();
+      },
+    });
+    l.show({ items: films("A"), more: true });
+    host.style.width = "400px";
+    await vi.waitFor(() => {
+      expect(host.querySelector("table")).toBeNull();
+    });
+    button()?.click();
+    await vi.waitFor(() => {
+      expect(button()).toBeNull();
+    });
+    await frame();
+    l.show({ items: [...films("A"), { id: "b", title: "B two" }] });
+    expect(host.querySelectorAll("ul > li > .cp-list-row")).toHaveLength(2);
+    expect(rows()[1]?.querySelector(".cp-cell-stack")?.textContent).toBe("B two");
+    rows()[1]?.querySelector("button")?.click();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("leave the focus on the last row when there were none", async () => {
+    const l = make({
+      go: (f) => `#${f.id}`,
+      more: async () => {
+        await new Promise((done) => setTimeout(done, 300));
+        l.show({ items: films("A", "B"), more: false });
+      },
+    });
+    l.show({ items: films("A", "B"), more: true });
+    button()?.focus();
+    button()?.click();
+    await vi.waitFor(() => {
+      expect(button()).toBeNull();
+    });
+    await new Promise((done) => setTimeout(done, 400));
+    expect(document.activeElement?.textContent).toBe("B");
+  });
+
   it("come after the others, also for a person who reads, and take the focus", async () => {
     const l = make({
       go: (f) => `#${f.id}`,
@@ -601,16 +1028,15 @@ describe("further rows", () => {
       },
     });
     l.show({ items: films("A"), more: true });
-    host.querySelector("a")?.focus();
-    await userEvent.click(host.querySelector(".cp-list-foot button") as HTMLElement);
+    await over(rows()[0]);
+    button()?.focus();
+    button()?.click();
     await vi.waitFor(() => {
       expect(document.activeElement?.textContent).toBe("B");
     });
     expect(texts()).toEqual(["A", "B", "C"]);
     expect(host.querySelector(".cp-list-foot")).toBeNull();
   });
-
-  const button = (): HTMLButtonElement | null => host.querySelector(".cp-list-foot button");
 
   it("count and take the focus without the heads of new groups", async () => {
     const l = make({
@@ -627,6 +1053,7 @@ describe("further rows", () => {
     await vi.waitFor(() => {
       expect(document.activeElement?.textContent).toBe("B1");
     });
+    expect(heard()).toContain("1 more row");
   });
 
   it("can be asked for again after a page that failed", async () => {
@@ -639,7 +1066,7 @@ describe("further rows", () => {
     l.show({ items: films("A"), more: true });
     button()?.click();
     await vi.waitFor(() => {
-      expect(button()?.textContent).toBe("Retry");
+      expect(button()?.textContent).toBe("Try again");
     });
     expect(texts()).toEqual(["A"]);
   });
@@ -776,6 +1203,16 @@ describe("what runs in a row", () => {
 });
 
 describe("the end", () => {
+  it("does not come through a second list that never began", () => {
+    const l = make();
+    l.show({ items: films("A") });
+    const gone = new AbortController();
+    gone.abort();
+    make({ signal: gone.signal }).show({ items: films("X") });
+    l.show({ items: films("A", "B") });
+    expect(texts()).toEqual(["A", "B"]);
+  });
+
   it("draws nothing more and leaves what stands", () => {
     const l = make();
     l.show({ items: films("A") });

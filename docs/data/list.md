@@ -6,7 +6,7 @@ The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](
 
 The one list. You give it items and say how each is shown, and it draws itself: as rows or as a table, in groups, with what can be done with a row, while it loads, when it is empty and when a reading fails. You write no markup for it. The [lists guide](../guide/lists.md) says when to use it.
 
-This page is new and still changes. A later version adds selected rows with their bar, an order by column, fields in the rows, a board and a tree.
+This page is new and still changes. A later version adds an order by column, rows that open, fields in the rows, a board and a tree.
 
 ```html
 <div id="films"></div>
@@ -39,24 +39,30 @@ films.show({ items: await server.films() });
 ## API
 
 - `list(host, options)` draws into `host` and returns `{ show(shown) }`. Nothing shows until `show` is called.
-- `show(shown)` is the one way to change the list. `Shown` = `{ items?, set?, more?, failed? }`.
+- `show(shown)` is the one way to change the list. `Shown` = `{ items?, set?, more?, total?, failed? }`.
   - `items` are the items in their order, or `undefined` while none have ever come. A first reading that takes over 200ms shows a skeleton, for at least 400ms.
-  - `set` names the rows asked for, such as the search terms. Another name is another list, which begins at its start. The same name is news for the list a person is reading.
+  - `set` names the rows asked for, such as the search terms. Another name is another list, which begins at its start and says how many rows it has. The same name is news for the list a person is reading.
   - `more` says that further rows can be read.
-  - `failed` is why the last reading failed, as a sentence. The items beside it are older and stay.
-- `ListOptions` = `{ name, key, row?, columns?, by?, go?, acts?, fresh?, old?, empty, more?, retry?, words?, signal? }`.
+  - `total` is how many rows the set has in all, by default as many as `items`.
+  - `failed` is why the last reading failed, as a sentence. What you leave out beside it, such as `items`, stays as it was, unless `set` names another list.
+- `ListOptions` = `{ name, key, row?, columns?, by?, go?, acts?, many?, fresh?, old?, empty, more?, retry?, words?, signal? }`.
   - `name` is the list's name for a screen reader.
   - `key(item)` tells items apart. When two have the same key, the list says so and shows no row.
-  - `row` = `{ lead?, title, line?, facts?, state?, end? }` draws rows. Each part is a function that gives a [thing](#things).
-  - `columns` draws a table. A column is `{ head, value, line?, kind? }`, and `kind` is `"title"`, `"number"` or `"state"`. Where the list is under 44rem wide, the same columns are drawn as rows: the title and its line, the other values in one line and the states, so no value is left out.
+  - `row` = `{ lead?, title, line?, facts?, state?, end? }` draws rows. Each part is a function that gives a [thing](#things). The title holds words, since the row's buttons are named by them. Beside `columns`, `row` is what a narrow page shows.
+  - `columns` draws a table. A column is `{ head, value, line?, kind? }`, and `kind` is `"title"`, `"number"` or `"state"`. Where the list is under 44rem wide, the same columns are drawn as rows: the title and its line, the other values in one line and the states, so no value is left out. The title names the row for a screen reader.
   - `by` = `{ of, order?, head? }` puts the items into groups. `of(item)` names the item's group, `order` lists the names in their order, and `head(name, items)` gives the words of its heading. A group with no item is not shown.
   - `go(item)` is the address of the item's own page. The title leads there.
   - `acts(item)` is what can be done with it, each `{ name, label, run, first?, danger?, closed? }`. The one marked `first` is a button in the row and the others stand in the row's menu. `closed` is why it cannot be done now, and stands with it in the menu. While `run` has not settled, its button reads busy and a second press does nothing.
+  - `many` is what can be done with several items at once. Each row then has a box, a table's head has one for all shown, and a bar with the count and the acts stands above the rows while something is chosen. An act is `{ name, label, run(items, every), danger?, closed?, sends?, every? }`.
+    - `closed(item)` is why it cannot be done with an item. The bar says how many cannot and why, and `run` gets the others.
+    - `sends(item)` is what would be sent for an item, as a text. When it changes, the item is no longer chosen, and the list says so. An item that is only out of view stays chosen.
+    - `every: true` is for an act that can take the whole set by its terms. Once all shown are chosen and `total` is higher, the bar offers all of them, and `run` gets `every` as `true`.
+    - What is chosen goes once `run` has settled, with Clear, and with Escape.
   - `fresh(item)` sets the title in the heading weight, and `old(item)` sets the row in muted ink.
   - `empty` is what stands there when there is no item.
   - `more()` reads further rows and calls `show` with all of them. Its button is shown while `shown.more` is true.
   - `retry()` reads again after a failure. With none, no button is shown.
-  - `words` = `{ held?, more?, retry?, twice? }` replaces the list's own words.
+  - `words` replaces every word the list says by itself. `ListWords` names them, those of the boxes and their bar under `ticks`.
   - `signal` ends everything in the list. What is drawn stays.
 
 ## Things
@@ -74,10 +80,13 @@ A part of a row is a thing: a text, a number, or one of these. Several are an ar
 
 ## Behaviour
 
-- News never moves a row under a person who reads. While the focus or the pointer is in the list, or its start is out of view, rows that come, go or move wait behind an offer such as "2 new rows", as in [held-list](held-list.md). What changes inside a row shows at once.
+- News never moves a row under a person who reads. While the focus or the pointer is in the list, a row's menu is open, or the list's start is out of view, rows that come, go or move wait behind an offer such as "2 new rows", as in [held-list](held-list.md). What changes inside a row shows at once.
 - A row keeps its element through every change, so the focus, a selection and a press that began before the change stay. A row that moves to another group glides there.
 - A long list draws only the rows in view, as in [keyed-list](keyed-list.md).
 - "Show more" adds the rows after the others and moves the focus to the first of them, as in [load-more](load-more.md).
+- A function of yours that throws for one item leaves the others as they are. That row reads "This row cannot be shown.", and the error is reported to the page as an uncaught one.
+- A failure, an empty list and how many rows another set has are said through [announce](../feedback/announce.md), as well as shown.
+- The focus never falls to the page. When what has it goes, the row, the last row or the empty list's words take it.
 - When the list becomes narrow or wide enough to change between rows and a table, the focus goes to the same item.
 - The module does nothing when it is imported.
 

@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { changeOf, entriesOf, isHead } from "./model.js";
+import { changeOf, entriesOf, freshen, isHead } from "./model.js";
 
 interface Film {
   readonly id: string;
@@ -81,5 +81,21 @@ describe("changeOf", () => {
       added: [],
       moves: true,
     });
+  });
+});
+
+describe("freshen", () => {
+  it("rewrites the rows that stand, and a head has those under it", () => {
+    const group = { of: (f: Film): string => f.id.slice(0, 1) };
+    const last = entriesOf([film("a1"), film("b1"), film("b2")], key, group).entries;
+    const next = entriesOf([film("a1", "new"), film("a2"), film("b2", "new")], key, group).entries;
+    const now = freshen(last, next);
+    expect(now.map((e) => (isHead(e) ? e.items.map(key) : [e.item.id, e.item.state]))).toEqual([
+      ["a1"],
+      ["a1", "new"],
+      ["b1", "b2"],
+      ["b1", "ok"],
+      ["b2", "new"],
+    ]);
   });
 });

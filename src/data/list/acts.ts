@@ -8,6 +8,7 @@ import { withAsyncFeedback } from "@cplieger/reactive/dom";
 
 import { draw, h, type Described, type Kid } from "../../core/draw/draw.js";
 import { enhanceMenu } from "../../overlays/menu/menu.js";
+import type { AllWords } from "./words.js";
 
 export interface Act {
   /** Tells it apart from the row's others. */
@@ -29,13 +30,22 @@ function run(act: Act, button: HTMLButtonElement): void {
   }).catch(reportError);
 }
 
+/** The one to press at once: a lone one, else the first of those that are open. */
+const firstOf = (acts: readonly Act[]): Act | undefined => {
+  const open = acts.filter((act) => act.closed === undefined);
+  return acts.length === 1 ? open[0] : open.find((act) => act.first === true);
+};
+
 const pressed = (event: Event): HTMLButtonElement => event.currentTarget as HTMLButtonElement;
 
 /** The buttons of a row named `name`, whose menu is `menu`. */
-export function buttonsOf(acts: readonly Act[], name: string, menu: string): Described[] {
-  const open = acts.filter((act) => act.closed === undefined);
-  const lone = acts.length === 1 && open.length === 1;
-  const first = lone ? open[0] : open.find((act) => act.first === true);
+export function buttonsOf(
+  acts: readonly Act[],
+  name: string,
+  menu: string,
+  words: Pick<AllWords, "act" | "others">,
+): Described[] {
+  const first = firstOf(acts);
   const buttons: Described[] = [];
   if (first !== undefined) {
     buttons.push(
@@ -47,8 +57,8 @@ export function buttonsOf(acts: readonly Act[], name: string, menu: string): Des
           type: "button",
           "data-size": "sm",
           "data-variant": first.first === true ? "primary" : undefined,
-          "data-part": lone ? undefined : "primary",
-          "aria-label": `${first.label}: ${name}`,
+          "data-part": acts.length === 1 ? undefined : "primary",
+          "aria-label": words.act(first.label, name),
           on: {
             click: (event) => {
               run(first, pressed(event));
@@ -70,7 +80,7 @@ export function buttonsOf(acts: readonly Act[], name: string, menu: string): Des
           "data-variant": "quiet",
           "data-size": "sm",
           popovertarget: menu,
-          "aria-label": `More for ${name}`,
+          "aria-label": words.others(name),
         },
         h("span", { class: "cp-icon", "data-cp-icon": "ellipsis", "aria-hidden": "true" }),
       ),
@@ -81,21 +91,25 @@ export function buttonsOf(acts: readonly Act[], name: string, menu: string): Des
 
 /** The menu that every row's ⋯ opens. `actsOf` gives the acts of the row its
  *  opener stands in. */
-export function menuOf(id: string, actsOf: (opener: Element) => readonly Act[]): Described {
+export function menuOf(
+  id: string,
+  name: string,
+  actsOf: (opener: Element) => readonly Act[],
+): Described {
   return h("div", {
     key: "menu",
     class: "cp-popover cp-menu",
     id,
     popover: "auto",
     role: "menu",
-    "aria-label": "More",
+    "aria-label": name,
     use: (menu, signal) => {
       enhanceMenu(menu as HTMLElement, {
         signal,
         onOpen: (opener) => {
           const shown = actsOf(opener);
-          const primary = shown.find((act) => act.first === true && act.closed === undefined);
-          draw(menu, ...shown.filter((act) => act !== primary).map(item));
+          const first = firstOf(shown);
+          draw(menu, ...shown.filter((act) => act !== first).map(item));
         },
         onSelect: (chosen, opener) => {
           // The row may have changed while its menu was open.

@@ -8,7 +8,7 @@
 import { gate } from "../../content/link/link.js";
 import { enhanceRelativeTime } from "../../data/relative-time/relative-time.js";
 import { h, type Kid } from "../draw/draw.js";
-import { number } from "../format/format.js";
+import { date, number } from "../format/format.js";
 
 export type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
 
@@ -106,10 +106,21 @@ export function textOf(thing: Thing): string {
     return thing.map(textOf).join("");
   }
   if (typeof thing === "object" && thing !== null) {
+    if ("at" in thing) {
+      return Number.isNaN(new Date(thing.at).getTime()) ? "" : date(thing.at);
+    }
     const { text, state, code } = thing as Partial<LinkThing & StateThing & CodeThing>;
     return text ?? state ?? code ?? "";
   }
   return thing === false || thing === null || thing === undefined ? "" : String(thing);
+}
+
+/** `thing` with its links as plain texts, for what is a link itself. */
+export function unlinked(thing: Thing): Thing {
+  if (isList(thing)) {
+    return thing.map(unlinked);
+  }
+  return typeof thing === "object" && thing !== null && "text" in thing ? thing.text : thing;
 }
 
 /** Describes `thing`. `between` stands between several of them. */
@@ -119,9 +130,7 @@ export function shown(thing: Thing, between = ""): Kid {
 
 function described(thing: Thing, between: string, seen: { times: number }): Kid {
   if (isList(thing)) {
-    return thing
-      .filter(isShown)
-      .flatMap((one, i) => [i > 0 && between, described(one, "", seen)]);
+    return thing.filter(isShown).flatMap((one, i) => [i > 0 && between, described(one, "", seen)]);
   }
   if (typeof thing === "number") {
     return number(thing);

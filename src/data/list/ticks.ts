@@ -9,6 +9,9 @@ import { withAsyncFeedback } from "@cplieger/reactive/dom";
 
 import { h, type Described } from "../../core/draw/draw.js";
 import { whenAborted } from "../../core/lifetime/lifetime.js";
+import { safely } from "../../core/safely/safely.js";
+import { announce } from "../../feedback/announce/announce.js";
+import type { TickWords } from "./words.js";
 
 /** An act on several items at once. */
 export interface ManyAct<T> {
@@ -26,34 +29,6 @@ export interface ManyAct<T> {
   readonly every?: boolean;
 }
 
-export interface TickWords {
-  readonly count: (n: number, outOfView: number) => string;
-  readonly every: (total: number) => string;
-  readonly all: (n: number) => string;
-  readonly one: (name: string) => string;
-  readonly clear: string;
-  readonly cleared: string;
-  readonly act: (label: string, n: number) => string;
-  readonly cannot: (n: number, reasons: readonly string[]) => string;
-  readonly changed: (n: number) => string;
-}
-
-export const TICK_WORDS: TickWords = {
-  count: (n, out) =>
-    out === 0 ? `${String(n)} selected` : `${String(n)} selected, ${String(out)} not in view`,
-  every: (n) => `Select all ${n.toLocaleString()}`,
-  all: (n) => `Select all ${String(n)} shown`,
-  one: (name) => `Select ${name}`,
-  clear: "Clear",
-  cleared: "Selection cleared",
-  act: (label, n) => `${label} ${String(n)}`,
-  cannot: (n, reasons) => `${String(n)} cannot: ${reasons.join(" ")}`,
-  changed: (n) =>
-    n === 1
-      ? "1 row has changed and is no longer selected"
-      : `${String(n)} rows have changed and are no longer selected`,
-};
-
 export interface TicksEnv<T> {
   /** The items in the page, by id, in their order. */
   readonly items: () => ReadonlyMap<string, T>;
@@ -61,7 +36,8 @@ export interface TicksEnv<T> {
   readonly total: () => number;
   /** Draws the boxes and the bar anew. */
   readonly changed: () => void;
-  readonly say: (words: string) => void;
+  /** Says how much is chosen. */
+  readonly state: (words: string) => void;
 }
 
 export interface Ticks<T> {
@@ -75,6 +51,8 @@ export interface Ticks<T> {
   news(): void;
   /** Whether anything is chosen. */
   any(): boolean;
+  /** The one a person chose last. */
+  last(): string | undefined;
   clear(): void;
 }
 
@@ -85,7 +63,18 @@ export function ticksOf<T>(
 ): Ticks<T> {
   const chosen = new Map<string, { readonly item: T; readonly sends: string }>();
   let every = false;
-  const sends = (item: T): string => JSON.stringify(acts.map((act) => act.sends?.(item) ?? ""));
+  let last: string | undefined;
+  // One item the app has no answer for must not take the bar away.
+  const sends = (item: T): string =>
+    safely(
+      () => JSON.stringify(acts.map((act) => act.sends?.(item) ?? "")),
+      () => "",
+    );
+  const closed = (act: ManyAct<T>, item: T): string | undefined =>
+    safely(
+      () => act.closed?.(item),
+      () => undefined,
+    );
   const count = (): number => (every ? env.total() : chosen.size);
   const outOfView = (): number => {
     const items = env.items();
@@ -93,9 +82,10 @@ export function ticksOf<T>(
   };
   const tell = (): void => {
     env.changed();
-    env.say(count() === 0 ? words.cleared : words.count(count(), outOfView()));
+    env.state(count() === 0 ? words.cleared : words.count(count(), outOfView()));
   };
   const set = (id: string, item: T, on: boolean): void => {
+    last = id;
     if (on) {
       chosen.set(id, { item, sends: sends(item) });
     } else {
@@ -136,7 +126,7 @@ export function ticksOf<T>(
 
   const button = (act: ManyAct<T>): Described => {
     const items = [...chosen.values()].map(({ item }) => item);
-    const open = items.filter((item) => act.closed?.(item) === undefined);
+    const open = items.filter((item) => closed(act, item) === undefined);
     const n = every ? env.total() : open.length;
     const off = n === 0 || (every && act.every !== true);
     return h(
@@ -207,7 +197,7 @@ export function ticksOf<T>(
       const total = env.total();
       const whole = !every && total > items.size && [...items.keys()].every((id) => chosen.has(id));
       const reasons = acts.flatMap((act) =>
-        [...chosen.values()].flatMap(({ item }) => act.closed?.(item) ?? []),
+        [...chosen.values()].flatMap(({ item }) => closed(act, item) ?? []),
       );
       return h(
         "section",
@@ -271,10 +261,11 @@ export function ticksOf<T>(
       }
       if (changed > 0) {
         every = false;
-        env.say(words.changed(changed));
+        announce(words.changed(changed));
       }
     },
     any: () => chosen.size > 0,
+    last: () => last,
     clear,
   };
 }

@@ -5,9 +5,10 @@
  */
 
 import { h, type Described, type Kid } from "../../core/draw/draw.js";
-import { isShown, shown, textOf, type Thing } from "../../core/shown/shown.js";
+import { isShown, shown, textOf, unlinked, type Thing } from "../../core/shown/shown.js";
 import { buttonsOf, type Act } from "./acts.js";
 import type { HeadEntry } from "./model.js";
+import type { AllWords } from "./words.js";
 
 /** What stands somewhere for an item. */
 export type Show<T> = (item: T) => Thing;
@@ -40,6 +41,16 @@ export interface RowOptions<T> {
   readonly old?: (item: T) => boolean;
 }
 
+/** What a row is drawn with that is not its own. */
+export interface RowDrawing {
+  /** The menu every row shares. */
+  readonly menu: string;
+  readonly slim: boolean;
+  readonly words: AllWords;
+  /** The box that chooses it. */
+  readonly box: Described | undefined;
+}
+
 /** What shows something, wrapped; else nothing. */
 const some = (thing: Thing, wrap: (kid: Kid) => Kid, between?: string): Kid =>
   isShown(thing) ? wrap(shown(thing, between)) : null;
@@ -48,7 +59,9 @@ const flag = (on: boolean | undefined): true | undefined => (on === true ? true 
 
 function titleOf<T>(item: T, title: Thing, options: RowOptions<T>): Kid {
   const href = options.go?.(item);
-  return href === undefined ? h("span", null, shown(title)) : h("a", { href }, textOf(title));
+  return href === undefined
+    ? h("span", { key: "title" }, shown(title))
+    : h("a", { key: "title", href }, shown(unlinked(title)));
 }
 
 /** A row of a `.cp-list`. In a slim one the states stand under the words. */
@@ -56,12 +69,12 @@ export function listRow<T>(
   item: T,
   parts: RowParts<T>,
   options: RowOptions<T>,
-  menu: string,
-  slim: boolean,
-  box?: Described,
+  { menu, slim, words, box }: RowDrawing,
 ): Described {
   const title = parts.title(item);
-  const state = some(parts.state?.(item), (kid) => h("span", { class: "cp-cluster" }, kid));
+  const state = some(parts.state?.(item), (kid) =>
+    h("span", { key: "state", class: "cp-cluster" }, kid),
+  );
   const end = some(parts.end?.(item), (kid) => kid);
   return h(
     "div",
@@ -74,15 +87,19 @@ export function listRow<T>(
     some(parts.lead?.(item), (kid) => kid),
     h(
       "span",
-      { class: "cp-cell-stack" },
+      { key: "words", class: "cp-cell-stack" },
       titleOf(item, title, options),
-      some(parts.line?.(item), (kid) => h("small", null, kid), " · "),
-      some(parts.facts?.(item), (kid) => h("small", { class: "cp-meta" }, kid), " · "),
+      some(parts.line?.(item), (kid) => h("small", { key: "line" }, kid), " · "),
+      some(
+        parts.facts?.(item),
+        (kid) => h("small", { key: "facts", class: "cp-meta" }, kid),
+        " · ",
+      ),
       slim && state,
     ),
     (end !== null || (state !== null && !slim)) &&
-      h("span", { "data-part": "end" }, end, !slim && state),
-    buttonsOf(options.acts?.(item) ?? [], textOf(title), menu),
+      h("span", { key: "end", "data-part": "end" }, end, !slim && state),
+    buttonsOf(options.acts?.(item) ?? [], textOf(title), menu, words),
   );
 }
 
@@ -115,27 +132,28 @@ export function tableRow<T>(
   item: T,
   columns: readonly Column<T>[],
   options: RowOptions<T>,
-  menu: string,
-  box?: Described,
+  { menu, words, box }: RowDrawing,
 ): Kid[] {
   const title = titleColumn(columns);
   const cells = columns.map((column, i) => {
     const { value, line, kind } = column;
     const isTitle = column === title;
-    const words = isTitle
-      ? titleOf(item, value(item), options)
-      : h("span", null, shown(value(item)));
+    const thing = value(item);
     const under = some(line?.(item), (kid) => h("small", { class: "cp-meta" }, kid), " · ");
-    const stack = h("div", { class: "cp-cell-stack" }, words, under);
-    return h(
-      "td",
-      { key: String(i), "data-col": colOf(kind) },
-      isTitle
-        ? h("div", { class: "cp-title-cell" }, stack)
-        : under === null
-          ? shown(value(item))
-          : stack,
-    );
+    if (isTitle) {
+      const stack = h("div", { class: "cp-cell-stack" }, titleOf(item, thing, options), under);
+      return h(
+        "th",
+        { key: String(i), scope: "row", "data-col": colOf(kind) },
+        h("div", { class: "cp-title-cell" }, stack),
+      );
+    }
+    // A second line that comes later must not take the first one's element.
+    const kids =
+      line === undefined
+        ? shown(thing)
+        : h("div", { class: "cp-cell-stack" }, h("span", null, shown(thing)), under);
+    return h("td", { key: String(i), "data-col": colOf(kind) }, kids);
   });
   if (box !== undefined) {
     cells.unshift(h("td", { key: "select", "data-col": "select" }, box));
@@ -143,7 +161,7 @@ export function tableRow<T>(
   if (options.acts === undefined) {
     return cells;
   }
-  const buttons = buttonsOf(options.acts(item), textOf(title?.value(item)), menu);
+  const buttons = buttonsOf(options.acts(item), textOf(title?.value(item)), menu, words);
   return [
     ...cells,
     h("td", { key: "acts", "data-col": "actions" }, h("div", { class: "cp-toolbar" }, buttons)),
@@ -152,19 +170,19 @@ export function tableRow<T>(
 
 export function tableHead(
   columns: readonly Column<never>[],
-  acts: boolean,
-  box?: Described,
+  acts: string | undefined,
+  box: Described | undefined,
 ): Described {
   return h(
     "tr",
     null,
     box !== undefined && h("th", { key: "select", scope: "col", "data-col": "select" }, box),
     columns.map(({ head, kind }) => h("th", { scope: "col", "data-col": colOf(kind) }, head)),
-    acts &&
+    acts !== undefined &&
       h(
         "th",
         { scope: "col", "data-col": "actions" },
-        h("span", { class: "cp-visually-hidden" }, "Actions"),
+        h("span", { class: "cp-visually-hidden" }, acts),
       ),
   );
 }
@@ -180,5 +198,15 @@ export function headRow<T>(
     { class: "cp-list-heading" },
     shown(words?.(entry.head, entry.items) ?? entry.head),
   );
-  return columns === 0 ? heading : h("th", { colspan: columns, scope: "row" }, heading);
+  return columns === 0 ? heading : h("td", { colspan: columns }, heading);
 }
+
+/** What stands for a row the app could not show. */
+export const brokenRow = (words: string, columns: number): Described =>
+  columns === 0
+    ? h(
+        "div",
+        { class: "cp-list-row" },
+        h("span", { class: "cp-cell-stack" }, h("span", null, words)),
+      )
+    : h("td", { colspan: columns }, words);

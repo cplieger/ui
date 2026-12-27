@@ -72,6 +72,21 @@ export function entriesOf<T>(
   return { entries };
 }
 
+/** `last` as it stands, each row with what `next` says of it now. A head has
+ *  the rows that stand under it, not those that still wait. */
+export function freshen<T>(last: readonly Entry<T>[], next: readonly Entry<T>[]): Entry<T>[] {
+  const now = new Map(next.map((e) => [e.id, e]));
+  const rows = last.map((e) => (isHead(e) ? e : (now.get(e.id) ?? e)));
+  return rows.map((e, i) => {
+    if (!isHead(e)) {
+      return e;
+    }
+    const end = rows.findIndex((other, at) => at > i && isHead(other));
+    const under = rows.slice(i + 1, end === -1 ? undefined : end);
+    return { ...e, items: under.flatMap((r) => (isHead(r) ? [] : [r.item])) };
+  });
+}
+
 /** What `next` does to `last`: the rows that are new, and whether a row comes,
  *  goes or moves at all. A change of neither only rewrites rows in place. */
 export function changeOf(
