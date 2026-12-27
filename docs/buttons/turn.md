@@ -18,5 +18,5 @@ button.addEventListener("click", () => {
 });
 ```
 
-- `turn(button, { by })` plays one turn of the button's `.cp-icon`. A turn already playing keeps going. `by` is the share of a full turn, 1 by default; a part turn lands on a spring. A settings cog with six teeth takes `{ by: 1 / 6 }` and rests looking as it started.
+- `turn(button, { by })` plays one turn of the button's `.cp-icon`. A turn already playing keeps going. `by` is the share of a full turn, 1 by default. A part turn lands on a spring. A settings cog with six teeth takes `{ by: 1 / 6 }` and rests looking as it started.
 - `turnWhile(button, work)` turns the icon of `button`, an `HTMLButtonElement`, for 4.5 seconds at most, through the cycle above, then settles as `work` does, after any busy hold of its own run. A failure puts the button back at rest at once and rejects with the work's reason. A call on a button already pending or busy leaves its turn and busy mark to the run that holds them, and settles as its own work does: one busy stretch keeps one turn or pulse, so it still stops moving within 5 seconds.

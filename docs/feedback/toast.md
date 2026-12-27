@@ -90,5 +90,5 @@ await closeToasts((subject) => subject.startsWith("run:"));
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `looking` | `"focused"` | `"focused"`: the page is focused and visible. `"visible"`: the page is visible, as a terminal on a second screen is watched. A function: the host's own answer, asked at each raise; one that throws reads as away. |
+| `looking` | `"focused"` | `"focused"`: the page is focused and visible. `"visible"`: the page is visible, as a terminal on a second screen is watched. A function: the host's own answer, asked at each raise. One that throws reads as away. |
 | `icon` | none | The URL of the browser notification's icon, such as `"/icon-192.png"`. |
