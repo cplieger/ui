@@ -9955,7 +9955,9 @@ div.cp-list-foot {
   border-block-start: 0;
 }
 
-.cp-list-foot > .cp-button {
+/* Twice the class: a button whose work it confirms is as wide as its words
+ * (confirm.css), and here it is the row. */
+.cp-list-foot > .cp-button.cp-button {
   --cp-press-scale: 1;
 
   inline-size: 100%;
@@ -10359,6 +10361,19 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
 .cp-table tbody tr[data-part="spacer"][aria-hidden]:last-child > td {
   border-block-end: 0;
+}
+
+/* The one list: what went wrong, the rows, and what reads more, one under
+ * another. */
+.cp-list-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cp-space-2);
+}
+
+/* A group's head across a table's columns stands in the middle of its row. */
+.cp-table th > .cp-list-heading {
+  margin: 0;
 }
 
 /* A list the person puts in order, its items any content: rows when it is

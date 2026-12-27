@@ -1,0 +1,148 @@
+/**
+ * shown.ts — what a piece can show, as plain data: a text, a link, a time, a
+ * state in its tone, an icon, or several of them. Whoever fills a piece says
+ * what it is, and never how it is written.
+ * @module
+ */
+
+import { gate } from "../../content/link/link.js";
+import { enhanceRelativeTime } from "../../data/relative-time/relative-time.js";
+import { h, type Kid } from "../draw/draw.js";
+import { number } from "../format/format.js";
+
+export type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
+
+/** A text that leads somewhere. */
+export interface LinkThing {
+  readonly text: string;
+  /** An address of the app's own, from its table of pages. */
+  readonly href?: string;
+  /** An address from outside. One that `gate` refuses is shown as text. */
+  readonly out?: string;
+}
+/** A moment, as "3 hours ago", kept current. */
+export interface TimeThing {
+  readonly at: Date | number;
+}
+/** A short word in its tone, after the tone's glyph or the one named. */
+export interface StateThing {
+  readonly state: string;
+  readonly tone?: Tone;
+  readonly icon?: string;
+}
+export interface IconThing {
+  readonly icon: string;
+  readonly tone?: Tone;
+}
+/** An id, a path or a command. */
+export interface CodeThing {
+  readonly code: string;
+}
+
+export type Thing =
+  | string
+  | number
+  | false
+  | null
+  | undefined
+  | LinkThing
+  | TimeThing
+  | StateThing
+  | IconThing
+  | CodeThing
+  | readonly Thing[];
+
+const GLYPH: Readonly<Record<Tone, string | undefined>> = {
+  neutral: undefined,
+  accent: "circle-dot",
+  success: "circle-check",
+  warning: "triangle-alert",
+  danger: "circle-x",
+};
+
+const isList = (thing: Thing): thing is readonly Thing[] => Array.isArray(thing);
+
+/** Whether `thing` shows anything. */
+export function isShown(thing: Thing): boolean {
+  if (isList(thing)) {
+    return thing.some(isShown);
+  }
+  return thing !== undefined && thing !== null && thing !== false && thing !== "";
+}
+
+const glyph = (icon: string, tone?: Tone): Kid =>
+  h("span", { class: "cp-icon", "data-cp-icon": icon, "data-tone": tone, "aria-hidden": "true" });
+
+const link = ({ text, href, out }: LinkThing): Kid => {
+  if (href !== undefined) {
+    return h("a", { href }, text);
+  }
+  const outside = out === undefined ? null : gate(out);
+  return outside === null
+    ? text
+    : h("a", { href: outside.url.href, rel: "external noreferrer" }, text);
+};
+
+const time = ({ at }: TimeThing): Kid => {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  const iso = date.toISOString();
+  return h("time", {
+    // Another moment is another element: its words are kept current by a
+    // clock of its own.
+    key: iso,
+    datetime: iso,
+    use: (el, signal) => {
+      enhanceRelativeTime(el as HTMLTimeElement, { signal });
+    },
+  });
+};
+
+/** The words of `thing`, for a name that holds no more than text. */
+export function textOf(thing: Thing): string {
+  if (isList(thing)) {
+    return thing.map(textOf).join("");
+  }
+  if (typeof thing === "object" && thing !== null) {
+    const { text, state, code } = thing as Partial<LinkThing & StateThing & CodeThing>;
+    return text ?? state ?? code ?? "";
+  }
+  return thing === false || thing === null || thing === undefined ? "" : String(thing);
+}
+
+/** Describes `thing`. `between` stands between several of them. */
+export function shown(thing: Thing, between = ""): Kid {
+  if (isList(thing)) {
+    return thing
+      .filter(isShown)
+      .flatMap((one, i) => (i === 0 ? [shown(one)] : [between, shown(one)]));
+  }
+  if (typeof thing === "number") {
+    return number(thing);
+  }
+  if (typeof thing !== "object" || thing === null) {
+    return thing;
+  }
+  if ("text" in thing) {
+    return link(thing);
+  }
+  if ("at" in thing) {
+    return time(thing);
+  }
+  if ("code" in thing) {
+    return h("code", null, thing.code);
+  }
+  const { icon, tone = "neutral" } = thing;
+  if ("state" in thing) {
+    const mark = icon ?? GLYPH[tone];
+    return h(
+      "span",
+      { class: "cp-state", "data-tone": tone },
+      mark !== undefined && glyph(mark),
+      thing.state,
+    );
+  }
+  return icon === undefined ? null : glyph(icon, thing.tone);
+}

@@ -189,9 +189,7 @@ function sync(host: Element, stands: Stand[], kids: readonly Kid[], born: Stand[
     end(gone);
     gone.node.remove();
   }
-  const place = new Map(
-    paired.flatMap((stand, i) => (stand === null ? [] : [[stand, i] as const])),
-  );
+  const place = new Map(paired.flatMap((stand, i) => (stand === null ? [] : [[stand, i] as const])));
   const order = stands.flatMap((stand) => place.get(stand) ?? []);
   const held = focusedChild(host);
   const focused = stands.find((stand) => kept.has(stand) && stand.node === held);
@@ -246,6 +244,12 @@ export function draw(host: Element, ...kids: Kid[]): void {
   hosts.set(host, at);
   sync(host, at.stands, kids, at.born);
   begin(host);
+}
+
+/** Ends all that runs in `host` and forgets it. What it shows stays. */
+export function release(host: Element): void {
+  hosts.get(host)?.stands.forEach(end);
+  hosts.delete(host);
 }
 
 /** Runs each `use` that waited for `host` to stand in the page. */

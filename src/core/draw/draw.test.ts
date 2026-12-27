@@ -2,7 +2,7 @@ import { commands } from "vitest/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fc from "fast-check";
 
-import { begin, draw, h, type Kid } from "./draw.js";
+import { begin, draw, h, release, type Kid } from "./draw.js";
 
 let host: HTMLElement;
 beforeEach(() => {
@@ -16,10 +16,7 @@ const one = (css: string): HTMLElement => host.querySelector(css) as HTMLElement
 
 describe("what a description says", () => {
   it("draws elements, text and nothing for what is not there", () => {
-    draw(
-      host,
-      h("p", { class: "a", hidden: true, title: null }, "x ", 3, null, false, [h("b", null, "y")]),
-    );
+    draw(host, h("p", { class: "a", hidden: true, title: null }, "x ", 3, null, false, [h("b", null, "y")]));
     expect(host.innerHTML).toBe('<p class="a" hidden="">x 3<b>y</b></p>');
   });
 
@@ -95,26 +92,7 @@ describe("what stays", () => {
   it("ends a press that began before the list was drawn anew", async () => {
     const pressed = vi.fn();
     const list = (rows: string[], n: number): void => {
-      draw(
-        host,
-        rows.map((k) =>
-          h(
-            "div",
-            { key: k },
-            h(
-              "button",
-              {
-                on: {
-                  click: () => {
-                    pressed(k, n);
-                  },
-                },
-              },
-              `${k}${String(n)}`,
-            ),
-          ),
-        ),
-      );
+      draw(host, rows.map((k) => h("div", { key: k }, h("button", { on: { click: () => { pressed(k, n); } } }, `${k}${String(n)}`))));
     };
     list(["a", "b"], 1);
     const box = (host.querySelectorAll("button")[1] as HTMLElement).getBoundingClientRect();
@@ -173,24 +151,14 @@ describe("fields", () => {
   });
 
   it("chooses an option that comes later than its choice", () => {
-    const choice = (options: string[]): Kid =>
-      h(
-        "select",
-        { value: "b" },
-        options.map((value) => h("option", { value })),
-      );
+    const choice = (options: string[]): Kid => h("select", { value: "b" }, options.map((value) => h("option", { value })));
     draw(host, choice([]));
     draw(host, choice(["a", "b", "c"]));
     expect((one("select") as HTMLSelectElement).value).toBe("b");
   });
 
   it("leaves a choice alone that no description makes", () => {
-    const choice = (title: string): Kid =>
-      h(
-        "select",
-        { title },
-        ["a", "b"].map((value) => h("option", { value })),
-      );
+    const choice = (title: string): Kid => h("select", { title }, ["a", "b"].map((value) => h("option", { value })));
     draw(host, choice("1"));
     (one("select") as HTMLSelectElement).value = "b";
     draw(host, choice("2"));
@@ -198,14 +166,7 @@ describe("fields", () => {
   });
 
   it("chooses an option that comes in the same drawing", () => {
-    draw(
-      host,
-      h(
-        "select",
-        { value: "b" },
-        ["a", "b", "c"].map((value) => h("option", { value })),
-      ),
-    );
+    draw(host, h("select", { value: "b" }, ["a", "b", "c"].map((value) => h("option", { value }))));
     expect((one("select") as HTMLSelectElement).value).toBe("b");
   });
 });
@@ -269,17 +230,24 @@ describe("use, when the page is not there yet or changes meanwhile", () => {
     const row = document.createElement("li");
     host.append(row);
     let ended: AbortSignal | undefined;
-    draw(
-      row,
-      h("p", {
-        use: (_, signal) => {
-          ended = signal;
-        },
-      }),
-    );
+    draw(row, h("p", { use: (_, signal) => { ended = signal; } }));
     row.remove();
     draw(row);
     expect(ended?.aborted).toBe(true);
+  });
+});
+
+describe("release", () => {
+  it("ends what runs, inside too, and leaves what is shown", () => {
+    const signals: AbortSignal[] = [];
+    const use = (_: Element, signal: AbortSignal): void => {
+      signals.push(signal);
+    };
+    draw(host, h("div", { use }, h("p", { use }, "x")));
+    release(host);
+    expect(signals.map((s) => s.aborted)).toEqual([true, true]);
+    expect(host.textContent).toBe("x");
+    release(host);
   });
 });
 
@@ -296,11 +264,7 @@ describe("keys", () => {
   it("refuses two siblings with one key before anything changes", () => {
     draw(host, h("p", null, "before"));
     expect(() => {
-      draw(
-        host,
-        h("p", null, "after"),
-        h("ul", null, h("li", { key: "a" }), h("li", { key: "a" })),
-      );
+      draw(host, h("p", null, "after"), h("ul", null, h("li", { key: "a" }), h("li", { key: "a" })));
     }).toThrow(TypeError);
     expect(host.textContent).toBe("before");
   });
@@ -308,28 +272,21 @@ describe("keys", () => {
   it("always ends at the order it is told, with every kept row the same element", () => {
     const rows = fc.uniqueArray(fc.integer({ min: 0, max: 12 }), { maxLength: 12 });
     fc.assert(
-      fc.property(
-        fc.array(rows, { minLength: 1, maxLength: 6 }),
-        fc.nat({ max: 12 }),
-        (steps, focus) => {
-          const list = document.createElement("ul");
-          host.replaceChildren(list);
-          let was = new Map<string, Element>();
-          for (const step of steps) {
-            draw(
-              list,
-              step.map((k) => h("li", { key: String(k), tabindex: "-1" }, k)),
-            );
-            expect([...list.children].map((e) => e.textContent)).toEqual(step.map(String));
-            const now = new Map([...list.children].map((e) => [e.textContent, e]));
-            for (const [k, el] of now) {
-              expect(was.get(k) ?? el).toBe(el);
-            }
-            was = now;
-            (now.get(String(focus)) as HTMLElement | undefined)?.focus();
+      fc.property(fc.array(rows, { minLength: 1, maxLength: 6 }), fc.nat({ max: 12 }), (steps, focus) => {
+        const list = document.createElement("ul");
+        host.replaceChildren(list);
+        let was = new Map<string, Element>();
+        for (const step of steps) {
+          draw(list, step.map((k) => h("li", { key: String(k), tabindex: "-1" }, k)));
+          expect([...list.children].map((e) => e.textContent)).toEqual(step.map(String));
+          const now = new Map([...list.children].map((e) => [e.textContent, e]));
+          for (const [k, el] of now) {
+            expect(was.get(k) ?? el).toBe(el);
           }
-        },
-      ),
+          was = now;
+          (now.get(String(focus)) as HTMLElement | undefined)?.focus();
+        }
+      }),
       { numRuns: 60 },
     );
   });
