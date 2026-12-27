@@ -5307,9 +5307,15 @@ textarea.cp-input {
   animation: cp-token-in 420ms var(--cp-ease-bounce);
 }
 
+/* One long word breaks inside the chip, not out of the field. */
+.cp-token > span {
+  overflow-wrap: anywhere;
+}
+
 .cp-token > button {
   position: relative;
   display: grid;
+  flex: none;
   place-items: center;
   inline-size: 1.5rem;
   block-size: 1.5rem;
