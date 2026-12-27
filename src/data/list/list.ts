@@ -214,22 +214,19 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       waiting = undefined;
       return;
     }
-    const first = waiting === undefined;
-    const counted = waiting?.rows ?? 0;
+    const before = waiting?.rows;
     waiting = { entries: next, rows: added.length };
-    if (first || added.length !== counted) {
-      body.held.change((): Iterable<Element> => {
-        const now = waiting?.entries;
-        if (now !== undefined) {
-          const rows = changeOf(entries, now).added;
-          place(now);
-          return rows.flatMap((id) => body?.engine.rowOf(id) ?? []);
-        }
-        return [];
-      }, added.length - counted);
-    }
+    body.held.change(
+      () => {
+        const now = waiting?.entries ?? entries;
+        const rows = changeOf(entries, now).added;
+        place(now);
+        return rows.flatMap((id) => body?.engine.rowOf(id) ?? []);
+      },
+      added.length - (before ?? 0),
+    );
     // The offer says its count itself, but not when it counts none.
-    if (first && isWaiting() && added.length === 0) {
+    if (before === undefined && isWaiting() && added.length === 0) {
       announce(words.held(0), "polite", { from: host });
     }
   };

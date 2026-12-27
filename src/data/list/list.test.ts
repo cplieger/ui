@@ -187,6 +187,8 @@ describe("news while a person reads", () => {
     l.show({ items: films("A") });
     host.querySelector("a")?.focus();
     l.show({ items: films("B", "A") });
+    l.show({ items: films("C", "D", "A") });
+    expect(offer()?.textContent).toBe("2 new rowsShow");
     l.show({ items: films("C", "A") });
     expect(offer()?.textContent).toBe("1 new rowShow");
     l.show({ items: films("A") });
@@ -288,6 +290,23 @@ describe("a table", () => {
     await vi.waitFor(() => {
       expect(host.querySelectorAll("td")).toHaveLength(4);
     });
+  });
+
+  it("leads to the item's page from its first column when none is called the title", async () => {
+    host.style.width = "900px";
+    const plain = [
+      { head: "Name", value: (f: Film) => f.title },
+      { head: "Size", value: (f: Film) => f.size },
+    ];
+    make({ columns: plain, go: (f) => `#${f.id}` }).show({ items: [item] });
+    const links = (): (string | null)[] =>
+      [...host.querySelectorAll("a")].map((a) => a.textContent);
+    expect(links()).toEqual(["Akira"]);
+    host.style.width = "400px";
+    await vi.waitFor(() => {
+      expect(host.querySelector("table")).toBeNull();
+    });
+    expect(links()).toEqual(["Akira"]);
   });
 
   it("marks what is new and what is from before", () => {
@@ -618,11 +637,14 @@ describe("what runs in a row", () => {
     scrollTo(0, 0);
   });
 
-  it("ends a row that goes in the same moment as the list", () => {
+  it("ends a row that goes in the same moment as the list", async () => {
     const l = timed();
     l.show({ items: films("A"), set: "a" });
+    await frame();
+    expect(clocks()).toEqual({ A: false });
     l.show({ items: films("B"), set: "b" });
     life.abort();
+    expect(clocks()).toMatchObject({ A: true });
     expect(Object.values(clocks())).not.toContain(false);
   });
 
