@@ -97,7 +97,7 @@ Over plain HTTP, sign-in, setup, an invite, Account and security, Users and Acce
 
 ## Account and security
 
-`mountSecurity` also takes `rpId`, the app's passkey relying party ID (default: a passkey is usable here when this page's host is its `rp_id` or under it), `redirect`, where linking single sign-on and a single sign-on step-up come back (a canonical path on this origin of at most 480 bytes, with no query, fragment, control byte, encoded separator or dot segment. By default it is this page's path, and any other value throws a `RangeError` at mount), and `log: { kinds, everyone }`, which words the app's own log kinds and, with `everyone`, shows every entry in place of the viewer's own.
+`mountSecurity` also takes `rpId`, the app's passkey relying party ID (default: a passkey is usable here when this page's host is its `rp_id` or under it), `redirect`, where linking single sign-on and a single sign-on step-up come back (by default this page's path, and otherwise a canonical path on this origin of at most 480 bytes, with no query, fragment, control byte, encoded separator or dot segment, else a `RangeError` at mount), and `log: { kinds, everyone }`, which words the app's own log kinds and, with `everyone`, shows every entry in place of the viewer's own.
 
 Every write runs through `stepUp`, so a refusal asking for a recent sign-in opens "Confirm it is you" with the action's own sentence, such as "Revoking a key needs a recent sign-in.", and a write that needs none costs nothing. A new secret or recovery code shows once in a dialog, held with [secret](../forms/secret.md)'s `shownOnce`.
 

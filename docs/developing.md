@@ -36,7 +36,8 @@ Change the source and run the command, then commit what it writes. Never edit th
 
 | Files | Source | Command |
 | --- | --- | --- |
-| `css/system.css`, and the colour block in `src/foundations/colour/ladders.css` | `src/system/header.css` and the files in `src/system/manifest.txt` | `npm run system:sync` |
+| `css/system.css` | `src/system/header.css` and the files in `src/system/manifest.txt` | `npm run system:sync` |
+| the colour block in `src/foundations/colour/ladders.css` | `src/foundations/colour/contrast.ts` | `npm run system:sync` |
 | `bin/cp-shell-colours.js` | `src/foundations/colour/shell-colours.cli.ts` | `npm run system:sync` |
 | `src/data/frame/contract/` and `src/data/frame/limits.ts` | chartdata at the tag `chartdata.json` pins | `npm run frames:sync` |
 | `icons/svg/` and `icons/LICENSE-lucide` | the `lucide-static` release `package-lock.json` pins | `npm run icons:sync` |
