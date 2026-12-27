@@ -94,7 +94,12 @@ export function treeOf<T>(
     if (up === undefined || !keys.has(up)) {
       top.push(item);
     } else {
-      under.set(up, [...(under.get(up) ?? []), item]);
+      const kids = under.get(up);
+      if (kids === undefined) {
+        under.set(up, [item]);
+      } else {
+        kids.push(item);
+      }
     }
   }
   const rows: RowEntry<T>[] = [];

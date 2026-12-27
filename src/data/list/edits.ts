@@ -107,8 +107,12 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
   const put = (field: RowField<T>, item: T, value: FieldValue): void => {
     const key = env.key(item);
     last = key;
-    drop(key, field.name);
-    if (value !== base(field, item, key)) {
+    refused = refused.filter((r) => r.key !== key || r.field !== field.name);
+    // While it is on its way nobody knows what the server will have, so what a
+    // person wants stays said.
+    if (onItsWay(key, field.name) === undefined && value === field.value(item)) {
+      drop(key, field.name);
+    } else {
       const change = changes.get(key) ?? { item, row: env.name(item), values: new Map() };
       change.values.set(field.name, value);
       changes.set(key, change);
@@ -141,14 +145,15 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
     }
   };
   const save = async (): Promise<void> => {
-    sent = [...changes].map(([key, { item, values }]) => ({
+    const now = [...changes].map(([key, { item, values }]) => ({
       key,
       item,
       values: Object.fromEntries(values),
     }));
+    sent = now;
     try {
-      refused = (await env.save(sent)) ?? [];
-      for (const { key, values } of refused.length === 0 ? sent : []) {
+      refused = (await env.save(now)) ?? [];
+      for (const { key, values } of refused.length === 0 ? now : []) {
         for (const [name, value] of Object.entries(values)) {
           // What was changed again meanwhile is not saved yet.
           if (changes.get(key)?.values.get(name) === value) {
@@ -159,10 +164,11 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
     } finally {
       sent = undefined;
     }
-    // Whoever saves again has seen what the item is now.
+    // Whoever saves one of these again has seen what the item is now.
     for (const item of env.items()) {
-      const change = changes.get(env.key(item));
-      if (change !== undefined) {
+      const key = env.key(item);
+      const change = changes.get(key);
+      if (change !== undefined && now.some((one) => one.key === key)) {
         change.item = item;
       }
     }

@@ -69,7 +69,9 @@ export function ticksOf<T>(
   const chosen = new Map<string, { item: T; readonly sends: string; open: boolean }>();
   /** The acts at work. */
   const running = new Set<string>();
-  let every = false;
+  /** The whole set is chosen. Another object each time, so an act that ends
+   *  knows whether it is still the one it was done for. */
+  let every: object | undefined;
   let last: string | undefined;
   // One item the app has no answer for must not take the bar away.
   const sends = (item: T): string =>
@@ -105,7 +107,7 @@ export function ticksOf<T>(
   const clear = (): void => {
     if (chosen.size > 0) {
       chosen.clear();
-      every = false;
+      every = undefined;
       tell();
     }
   };
@@ -125,7 +127,7 @@ export function ticksOf<T>(
         ...state,
         on: {
           change: (event) => {
-            every = false;
+            every = undefined;
             change(checked(event));
             tell();
           },
@@ -137,7 +139,7 @@ export function ticksOf<T>(
     const items = [...chosen.values()].map(({ item }) => item);
     const open = items.filter((item) => closed(act, item) === undefined);
     const n = every ? env.total() : open.length;
-    const off = n === 0 || running.has(act.name) || (every && act.every !== true);
+    const off = n === 0 || running.has(act.name) || (every !== undefined && act.every !== true);
     return h(
       "button",
       {
@@ -152,12 +154,15 @@ export function ticksOf<T>(
             if (off) {
               return;
             }
-            const sent = [...chosen];
+            const whole = every;
+            const sent = [...chosen].filter(
+              ([, { item }]) => every !== undefined || closed(act, item) === undefined,
+            );
             running.add(act.name);
             env.changed();
             withAsyncFeedback(event.currentTarget as HTMLButtonElement, async () => {
               try {
-                await act.run(open, every);
+                await act.run(open, every !== undefined);
               } finally {
                 running.delete(act.name);
                 env.changed();
@@ -168,7 +173,9 @@ export function ticksOf<T>(
                   chosen.delete(id);
                 }
               }
-              every = false;
+              if (every === whole) {
+                every = undefined;
+              }
               tell();
             }).catch(reportError);
           },
@@ -195,7 +202,7 @@ export function ticksOf<T>(
 
   return {
     box: (id, item, name) =>
-      input(words.one(name), { checked: every || chosen.has(id) }, (on) => {
+      input(words.one(name), { checked: every !== undefined || chosen.has(id) }, (on) => {
         set(id, item, on);
       }),
     head: () => {
@@ -255,7 +262,7 @@ export function ticksOf<T>(
                   for (const id of [...chosen.keys()].filter((id) => !here.has(id))) {
                     chosen.delete(id);
                   }
-                  every = true;
+                  every = {};
                   tell();
                 },
               },
@@ -295,7 +302,7 @@ export function ticksOf<T>(
         }
       }
       if (changed > 0) {
-        every = false;
+        every = undefined;
         announce(words.changed(changed));
       }
       if (every) {
@@ -309,7 +316,7 @@ export function ticksOf<T>(
     },
     another: () => {
       if (every) {
-        every = false;
+        every = undefined;
         tell();
       }
     },

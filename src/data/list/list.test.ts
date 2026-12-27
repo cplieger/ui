@@ -1064,6 +1064,74 @@ describe("fields in the rows", () => {
     expect(calls[1]?.[0]?.item.state).toBe("version 2");
   });
 
+  it("keep the first item also when the same field is changed again, and when another row is saved", async () => {
+    const { save, done, calls } = later();
+    const l = setup(save);
+    const at = (state: string): Repo[] => [repo("a"), repo("b", { state })];
+    l.show({ items: at("version 1") });
+    choose(1, "large");
+    l.show({ items: at("version 2") });
+    choose(1, "small");
+    choose(1, "large");
+    expect(counted()).toBe("1 unsaved change");
+    press("Save");
+    expect(calls[0]?.[0]?.item.state).toBe("version 2"); // it was given up in between
+    done();
+    await vi.waitFor(() => {
+      expect(saveBar()).toBeNull();
+    });
+    tick(0).click();
+    press("Save");
+    tick(1).click();
+    l.show({ items: at("version 3") });
+    done([{ text: "No." }]);
+    await vi.waitFor(() => {
+      expect(saveBar()?.textContent).toContain("No.");
+    });
+    press("Save");
+    expect(calls[2]?.find(({ key }) => key === "b")?.item.state).toBe("version 2");
+  });
+
+  it("keep the first item when a choice is changed to a third one", () => {
+    const { save, calls } = later();
+    const three = ["small", "large", "huge"].map((v) => ({ value: v, text: v }));
+    const l = setup(save, {
+      columns: [
+        {
+          head: "Profile",
+          value: (r) => r.profile,
+          field: { name: "profile", value: (r) => r.profile, choices: () => three },
+        },
+        { head: "Name", value: (r) => r.name },
+      ],
+    });
+    l.show({ items: [repo("a", { state: "version 1" })] });
+    choose(0, "large");
+    l.show({ items: [repo("a", { state: "version 2" })] });
+    choose(0, "huge");
+    press("Save");
+    expect(calls[0]?.[0]).toMatchObject({
+      item: { state: "version 1" },
+      values: { profile: "huge" },
+    });
+  });
+
+  it("are still there after a refusal, whatever was pressed meanwhile", async () => {
+    const { save, done } = later();
+    const l = setup(save);
+    l.show({ items: [repo("a")] });
+    tick(0).click();
+    press("Save");
+    tick(0).click();
+    tick(0).click();
+    done([{ key: "a", field: "served", text: "Not now." }]);
+    await vi.waitFor(() => {
+      expect(saveBar()?.textContent).toContain("Not now.");
+    });
+    expect(tick(0).checked).toBe(true);
+    expect(counted()).toBe("1 unsaved change");
+  });
+
   it("are not sent a second time while they are on their way", async () => {
     const { save, done, calls } = later();
     const l = setup(save);
@@ -1454,6 +1522,25 @@ describe("a row that opens", () => {
     expect(lives).toHaveLength(1);
   });
 
+  it("keeps what was typed through the bones of another search that finds the row too", async () => {
+    const l = make({ unfold });
+    l.show({ items: films("A"), set: "" });
+    opener(0).click();
+    const input = details()[0]?.querySelector("input") as HTMLInputElement;
+    input.value = "typed";
+    l.show({ set: "b" });
+    await vi.waitFor(() => {
+      expect(host.querySelector("[data-skeleton]")).not.toBeNull();
+    });
+    l.show({ items: films("B", "A"), set: "b" });
+    await vi.waitFor(() => {
+      expect(details()[0]?.querySelector("input")).toBe(input);
+    });
+    expect(lives[0]?.signal.aborted).toBe(false);
+    l.show({ items: films("C"), set: "c" });
+    expect(lives[0]?.signal.aborted).toBe(true);
+  });
+
   it("stays open while it is out of view", async () => {
     host.style.width = "900px";
     make({ columns, unfold }).show({
@@ -1741,6 +1828,40 @@ describe("several at once", () => {
     host.querySelector<HTMLInputElement>("thead input")?.click();
     expect(bar()).toBeNull();
     expect(host.querySelector("[data-skeleton]")).not.toBeNull();
+  });
+
+  it("leaves the whole of another set chosen when an act of the last one ends, and what it could not take", async () => {
+    host.style.width = "900px";
+    let done: () => void = () => undefined;
+    const closed = (f: Film): string | undefined => (f.id === "b" ? "It is done." : undefined);
+    const { l } = setup({
+      every: true,
+      closed,
+      run: () =>
+        new Promise<void>((ok) => {
+          done = ok;
+        }),
+    });
+    l.show({ items: films("A", "B"), set: "a" });
+    for (const b of boxes()) {
+      b.click();
+    }
+    barButton(/Drop 1/)?.click();
+    l.show({ items: films("C"), total: 412, set: "c" });
+    boxes()[0]?.click();
+    barButton(/Select all 412/)?.click();
+    done();
+    await frame();
+    expect(bar()?.querySelector(".cp-batch-count")?.textContent).toBe("412 selected");
+    barButton(/Clear/)?.click();
+    l.show({ items: films("A", "B"), set: "a" });
+    boxes()[0]?.click();
+    boxes()[1]?.click();
+    barButton(/Drop 1/)?.click();
+    done();
+    await vi.waitFor(() => {
+      expect(boxes().map((b) => b.checked)).toEqual([false, true]);
+    });
   });
 
   it("is not done twice at a time", async () => {
@@ -2235,6 +2356,26 @@ describe("further rows", () => {
       expect(texts()).toEqual(["New", "A", "B"]);
     });
     expect(document.activeElement?.textContent).toBe("A");
+    expect(heard()).toContain("1 more row");
+  });
+
+  it("take nothing back of what came while they were read", async () => {
+    let done: () => void = () => undefined;
+    const l = make({
+      more: () =>
+        new Promise((ok) => {
+          done = () => {
+            ok({ items: films("A", "Gone", "B"), more: true });
+          };
+        }),
+    });
+    l.show({ items: films("A", "Gone"), more: true });
+    button()?.click();
+    l.show({ items: [...films("New"), { id: "a", title: "A two" }], more: true });
+    done();
+    await vi.waitFor(() => {
+      expect(texts()).toEqual(["New", "A two", "B"]);
+    });
     expect(heard()).toContain("1 more row");
   });
 

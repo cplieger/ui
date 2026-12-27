@@ -525,17 +525,26 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     }
     heard = text;
   };
+  /** The rows of now with what a page adds to those of its beginning, `from`:
+   *  news that came while it was read is newer than what it says of them. */
+  const joined = (from: readonly T[] = [], page: readonly T[] = []): readonly T[] => {
+    const now = shown.items ?? [];
+    const known = new Set([...from, ...now].map(key));
+    return [...now, ...page.filter((item) => !known.has(key(item)))];
+  };
   /** One page of further rows: those that are new, for the focus and the
    *  count. A failure it tells of is one here too, so the button offers
    *  another try. */
   const read = async (ends: AbortSignal): Promise<LoadMorePage> => {
     const mine = turn;
+    const from = shown.items;
     paging = mine;
     try {
-      const next = await options.more?.(ends);
-      if (next === undefined || mine !== turn || over()) {
+      const page = await options.more?.(ends);
+      if (page === undefined || mine !== turn || ends.aborted) {
         return { items: [], more: true };
       }
+      const next = shown.items === from ? page : { ...page, items: joined(from, page.items) };
       const known = new Set(shown.items?.map(key));
       take(next, true);
       if (next.failed !== undefined) {
@@ -544,8 +553,8 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       // The page follows the rows of before in what came, whatever the order
       // and the groups make of it. What came among those is news.
       const items = shown.items ?? [];
-      const page = items.slice(items.findLastIndex((item) => known.has(key(item))) + 1);
-      const ids = new Set(page.map((item) => rowId(key(item))));
+      const fresh = items.slice(items.findLastIndex((item) => known.has(key(item))) + 1);
+      const ids = new Set(fresh.map((item) => rowId(key(item))));
       return {
         items: entries.flatMap((e) => (ids.has(e.id) ? (rowOf(e) ?? []) : [])),
         more: shown.more === true,
@@ -714,8 +723,10 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
         measure();
         body?.held.discard();
         waiting = undefined;
-        // What is chosen in them would be of the last set.
-        stand([]);
+        // What is chosen in them would be of the last set. What is open in a
+        // row waits for the rows that come: its own may be among them.
+        entries = [];
+        byId = new Map();
         boned = true;
         shell();
         body?.engine.reset(Array.from({ length: FIRST_ROWS }, () => undefined));
