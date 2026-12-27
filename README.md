@@ -2,20 +2,22 @@
 
 [![npm](https://img.shields.io/npm/v/@cplieger/ui)](https://www.npmjs.com/package/@cplieger/ui) [![JSR](https://jsr.io/badges/@cplieger/ui)](https://jsr.io/@cplieger/ui) [![Mutation (TS)](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/ui/badges/mutation-ts.json)](https://github.com/cplieger/ui/issues?q=label%3Astryker-tracker)
 
-This README may describe changes that are not released yet. For the newest stable release, follow the [README on the `main` branch](https://github.com/cplieger/ui/blob/main/README.md).
-
 `@cplieger/ui` is a design language and the components built on it, for browser apps that draw their interface with plain HTML and DOM code.
 
 ![A library screen in the design language: a coloured header with destinations and a status saying a full check is working, a rail of filters with counts, a table of entries with posters, chips and row actions, and a status line](docs/images/system-library-dark.png)
 
-The stylesheet styles the browser's own elements and a set of `.cp-*` classes, in light and dark, from a few colour seeds each app sets. Each script adds only what the browser lacks, such as a menu's keys or a toast's queue. It has two runtime dependencies, both optional peers that an app installs beside ui only when it imports a subpath that needs them. `@cplieger/httpwire` 1.0.0-dev.23 or later reads the server's RFC 3339 instants for `./account`, `./chart`, `./frame` and `./outcome`. [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later runs the button cycle and keeps a keyed list's focus for [account](docs/screens/account.md), [batch-report](docs/feedback/batch-report.md), [confirm](docs/buttons/confirm.md), [copy](docs/forms/copy.md), [file](docs/forms/file.md), [header-status](docs/navigation/header-status.md), [keyed-list](docs/data/keyed-list.md), [load-more](docs/data/load-more.md), [loading-region](docs/feedback/loading-region.md), [markdown](docs/content/markdown.md), [outcome](docs/feedback/outcome.md), [proposal](docs/feedback/proposal.md), [thread](docs/data/thread.md) and [turn](docs/buttons/turn.md). It ships as ESM-only TypeScript source, so it needs a bundler that compiles TypeScript 6 or later. The browsers it needs are on [the browser floor](docs/design.md#browser-floor).
+This README may describe changes that are not released yet. For the newest stable release, follow the [README on the `main` branch](https://github.com/cplieger/ui/blob/main/README.md).
+
+The stylesheet styles the browser's own elements and a set of `.cp-*` classes, in light and dark, from a few colour seeds each app sets. Each script adds only what the browser lacks, such as a menu's keys or a toast's queue.
+
+ui has two optional runtime [dependencies](docs/dependencies.md), for the subpaths that need them. It ships as ESM-only TypeScript source, so it needs a bundler that compiles TypeScript 6 or later. The browsers it needs are on [the browser floor](docs/design.md#browser-floor). Its license is Apache-2.0.
 
 ## Why use it
 
-- Dialogs, popovers and disclosures are the browser's own `<dialog>`, `popover` and `<details>`, so focus, Escape, a press outside a popover and the top layer work with no script.
-- Every control is one height and sizes itself for a mouse or a finger from the device's primary pointer, or from the tier the app states, so a row of fields and buttons lines up on a desktop and under a thumb.
+- Dialogs, popovers and disclosures are the browser's own elements, so focus, Escape, a press outside a popover and the top layer work with no script.
+- Every control is one height and sizes itself for a mouse or a finger, so a row of fields and buttons lines up under both.
 - The stylesheet computes every colour step, both themes and the harmony colours from an accent hue and a neutral hue, and a test holds each pair of text and fill to its contrast.
-- Each component starts from a call you make and touches nothing as it loads, so a bundler drops what you do not import. One that stays on the page takes an `AbortSignal` for its lifetime.
+- A component touches nothing as it loads, so a bundler drops what you do not import.
 
 Consider [Pico CSS](https://picocss.com) for classless styles on content pages, or [Shoelace](https://shoelace.style) for web components.
 
@@ -102,6 +104,7 @@ The full reference, generated from the doc comments, is on [JSR](https://jsr.io/
 
 Every page below ships in the package, without its images, under `docs/` on npm and JSR, so the copy in `node_modules/@cplieger/ui/docs/` describes the version an app installed.
 
+- [Dependencies](docs/dependencies.md) names the optional packages and the subpaths that need each.
 - The [principles](docs/principles.md) are the decisions every part follows.
 - [Accessibility](docs/accessibility.md) is the bar every part is built and reviewed against: each WCAG 2.2, WCAG 3 draft and ARIA ruling, how ui meets it and how it is tested.
 - The [design language](docs/design.md) covers type, layout, touch, shape and motion, and [colour](docs/design-colour.md) the seeds, steps, tones, harmony colours and series colours.
@@ -110,6 +113,7 @@ Every page below ships in the package, without its images, under `docs/` on npm 
 - The [app conventions](docs/app-conventions.md) name the screen paths, settings categories, theme key, words and jobs screen every app shares.
 - The [page templates](templates/README.md) are whole screens to copy: the app page, list and detail, settings, not found, and the gate pages, one of them for a message with no script.
 - [Upgrading](docs/migrating.md) lists the changes a newer dev tag asks of an app, and maps each subpath earlier releases carried to its replacement.
+- [Developing ui](docs/developing.md) gives the rules and checks for a change to the library in full.
 
 ## Credits
 

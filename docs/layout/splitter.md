@@ -20,9 +20,9 @@ The range starts at 0 when `collapse` is set, since a closed pane is 0 across, a
 
 `.cp-splitter` draws the handle, on a flex or grid row or column of the app's own:
 
-- a line of `--cp-line-w` in `--cp-line`, which takes that width in the layout, while its hit area, `--cp-hit-min` across (24px under a mouse, 44px under a finger), reaches over both panes' edges above them;
-- the resize cursor for its `aria-orientation`, `col-resize` or `row-resize`, `touch-action: none` and no text selection;
-- the line in `--cp-border-strong` under a hovering mouse, in `--cp-accent` while dragged, and in `CanvasText`, then `Highlight` while dragged, in forced colours;
+- a line of `--cp-line-w` in `--cp-line`, which takes that width in the layout, while its hit area, `--cp-hit-min` across (24px under a mouse, 44px under a finger), reaches over both panes' edges above them.
+- the resize cursor for its `aria-orientation`, `col-resize` or `row-resize`, `touch-action: none` and no text selection.
+- the line in `--cp-border-strong` under a hovering mouse, in `--cp-accent` while dragged, and in `CanvasText`, then `Highlight` while dragged, in forced colours.
 - the focus ring every control takes.
 
 A host that draws its own handle leaves the class off, and gives the handle `touch-action: none`, or a touch drag pans the page and cancels.

@@ -527,7 +527,7 @@ Level AA. Adopted. Met by ui. [Understanding 2.4.11](https://www.w3.org/WAI/WCAG
 
 A focused control is never wholly under the bottom bar, a toast or an open popover: under 40rem the root's `scroll-padding-block-end` is the bottom bar's height, so Tab scrolls a control out from under it. The header and the status line do not stick. While a table's or a list's sticky batch bar shows, each control in the rows beside it takes the bar's height as its `scroll-margin-block-start`, on top of the root's scroll padding, so Shift+Tab up through the rows scrolls each one clear of the bar.
 
-- Unit: Tab through a long page under the bottom bar, src/navigation/nav/nav.test.ts; Shift+Tab up through a table's and a list's rows under their batch bar, src/data/table/table.test.ts.
+- Unit: Tab through a long page under the bottom bar, src/navigation/nav/nav.test.ts. Shift+Tab up through a table's and a list's rows under their batch bar, src/data/table/table.test.ts.
 - Manual: `elementsFromPoint()` at the focused box's corners and centre per focus stop.
 
 ### 2.4.12 Focus not obscured (enhanced)
@@ -1446,7 +1446,7 @@ A multi-step process lists all its steps at each step in the step track (`.cp-st
 
 A core requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#current-step-indicated)
 
-The current step is marked visibly and by `aria-current="step"`, which a screen reader says as "current step", on the steps (`.cp-steps`) and the step track (`.cp-track`) alike; the other steps say ", done" or ", to come" in visually hidden words. A step track's current step holds a native `<progress>`, so its value is read too.
+The current step is marked visibly and by `aria-current="step"`, which a screen reader says as "current step", on the steps (`.cp-steps`) and the step track (`.cp-track`) alike. The other steps say ", done" or ", to come" in visually hidden words. A step track's current step holds a native `<progress>`, so its value is read too.
 
 - Unit: src/system/templates.test.ts, "gate-steps.html marks each step's state in words and holds one step".
 - axe: `aria-valid-attr-value`.
@@ -2010,7 +2010,7 @@ The flows below depend on what is spoken, so only the owner can check them, by e
 | A question and a bottom sheet | NVDA with Firefox, TalkBack with Chrome, VoiceOver with Safari on iOS. On iOS a dialog is a sheet at 390px. | `gallery/pages/overlays.html` | The question as the dialog's name, then the safe choice that holds focus. After Escape, the button that opened it. |
 | The combobox | NVDA with Firefox, VoiceOver with Safari on macOS | `gallery/pages/forms.html` | Each option and its position as Down and Up move, focus staying in the field, then the count the app announces. |
 | The palette | NVDA with Chrome, VoiceOver with Safari on macOS | `gallery/pages/overlays.html` | The field and the first action once Ctrl+K or Command+K opens it, and the empty line's words while no action matches. |
-| Tokens | NVDA with Firefox, VoiceOver with Safari on macOS | `gallery/pages/forms.html` | Each change once, such as "dub added; seasonal is already chosen", and "French removed" after Backspace, then the neighbour's name. |
+| Tokens | NVDA with Firefox, VoiceOver with Safari on macOS | `gallery/pages/forms.html` | Each change once, such as `dub added; seasonal is already chosen`, and "French removed" after Backspace, then the neighbour's name. |
 | A text area past its limit | NVDA with Firefox, VoiceOver with Safari on macOS | `gallery/pages/forms.html` | The field as invalid, with its count as its description, once the limit is crossed. |
 | A chart's text alternative and table view | NVDA with Firefox, VoiceOver with Safari on macOS, TalkBack with Chrome | `gallery/pages/charts.html` | The chart's name and summary. Table view as a toggle with its pressed state, then the table by its heading. A key move inside a panel as the panel's name first, such as "North, Mar 2023: 6.1%." |
 | The drag alternative | VoiceOver with Safari on macOS, NVDA with Firefox | `gallery/pages/data.html` | The list as a list of 3. After Move down, "Japanese, position 2 of 3" once, focus staying on the button. The first item's Move up as dimmed or unavailable. |
