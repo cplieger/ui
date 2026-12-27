@@ -1694,7 +1694,9 @@ div.cp-list-foot {
   border-block-start: 0;
 }
 
-.cp-list-foot > .cp-button {
+/* Twice the class: a button whose work it confirms is as wide as its words
+ * (confirm.css), and here it is the row. */
+.cp-list-foot > .cp-button.cp-button {
   --cp-press-scale: 1;
 
   inline-size: 100%;

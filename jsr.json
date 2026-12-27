@@ -32,6 +32,7 @@
     "./jobs": "./src/feedback/jobs/jobs.ts",
     "./keyed-list": "./src/data/keyed-list/keyed-list.ts",
     "./link": "./src/content/link/link.ts",
+    "./list": "./src/data/list/list.ts",
     "./list-detail": "./src/layout/list-detail/list-detail.ts",
     "./list-row": "./src/data/list-row/list-row.ts",
     "./load-more": "./src/data/load-more/load-more.ts",

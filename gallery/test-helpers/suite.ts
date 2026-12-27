@@ -459,13 +459,14 @@ interface Probe {
  * function's source to the page. A control is one by its tag or role, or
  * a row the library marks as one action; a hover is any paint change.
  */
-function installProbe(): void {
+async function installProbe(): Promise<void> {
   const ACTION =
     'a[href], button, input:not([type="hidden"]), select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="treeitem"]';
   const CONTROL = `${ACTION}, [data-cp-row-action]`;
   // A popup's option is a list row whose popup marks the reached option
   // and draws its hover; css/system.css's popup option tests hold those.
-  const ROWS = '.cp-list-row:not([role="option"], [role^="menuitem"]), .cp-table tbody tr';
+  const ROWS =
+    '.cp-list-row:not([role="option"], [role^="menuitem"]), .cp-table tbody tr:not([data-part="spacer"])';
   const SELECTED =
     '[aria-current]:not([aria-current="false"]), label:has(> :is(.cp-checkbox, .cp-radio):checked), [aria-selected="true"]';
   const PAINT = [
@@ -1051,6 +1052,10 @@ function installProbe(): void {
     },
   };
   (globalThis as unknown as { cpProbe: () => Probe }).cpProbe = () => probe;
+  // A pause takes effect at a later frame, and until then an animation runs
+  // on. Its `ready` may never settle, so the frames are the wait.
+  await frame();
+  await frame();
 }
 
 // The page's global, which installProbe sets; only callbacks sent to the

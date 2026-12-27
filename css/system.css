@@ -9955,7 +9955,9 @@ div.cp-list-foot {
   border-block-start: 0;
 }
 
-.cp-list-foot > .cp-button {
+/* Twice the class: a button whose work it confirms is as wide as its words
+ * (confirm.css), and here it is the row. */
+.cp-list-foot > .cp-button.cp-button {
   --cp-press-scale: 1;
 
   inline-size: 100%;
@@ -10359,6 +10361,137 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
 .cp-table tbody tr[data-part="spacer"][aria-hidden]:last-child > td {
   border-block-end: 0;
+}
+
+/* The one list: what went wrong, the terms in force, the rows, and what reads
+ * more, one under another. */
+.cp-list-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cp-space-2);
+}
+
+/* A group's head across a table's columns stands in the middle of its row. */
+.cp-table td > .cp-list-heading {
+  margin: 0;
+}
+
+/* The order of a table that is drawn as rows. */
+.cp-list-order,
+.cp-list-order > label {
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-2);
+}
+
+.cp-list-reach {
+  margin: 0;
+  justify-self: center;
+}
+
+/* What a row opens starts in line with its words, past the chevron. */
+.cp-list > li > [data-part="detail"] {
+  padding-block: var(--cp-space-2) var(--cp-space-5);
+  padding-inline: calc(
+      var(--cp-list-inset) +
+        max(var(--cp-icon-ui) + 2 * (var(--cp-space-2) + var(--cp-line-w)), var(--cp-hit-min)) +
+        var(--cp-list-gap)
+    )
+    var(--cp-list-inset);
+}
+
+/* Keeps the words of a row that has nothing to open in line with the others. */
+.cp-list-shut {
+  flex: none;
+  inline-size: max(
+    var(--cp-icon-ui) + 2 * (var(--cp-space-2) + var(--cp-line-w)),
+    var(--cp-hit-min)
+  );
+}
+
+.cp-table .cp-list-shut {
+  display: none;
+}
+
+.cp-list-row > [aria-expanded] > .cp-icon {
+  transition: rotate 220ms var(--cp-ease-spring);
+}
+
+.cp-list-row > [aria-expanded="true"] > .cp-icon {
+  rotate: 90deg;
+}
+
+.cp-list-row > :where([aria-expanded="true"]) > .cp-icon:dir(rtl) {
+  rotate: -90deg;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-list-row > [aria-expanded] > .cp-icon {
+    transition: none;
+  }
+}
+
+/* A row's fields on a narrow page, each after its column's head, in line with
+ * the row's words. */
+.cp-list-fields {
+  display: grid;
+  gap: var(--cp-space-2);
+  padding: 0 var(--cp-list-inset) var(--cp-space-3);
+}
+
+.cp-list-fields > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--cp-space-3);
+}
+
+.cp-list-fields small {
+  grid-column: 1 / -1;
+}
+
+/* A row of a tree stands one step further in for each row it is under, and a
+ * deep one no further than the sixth, so its words keep their room. */
+.cp-list > li[aria-level] > .cp-list-row {
+  padding-inline-start: calc(
+    var(--cp-list-inset) + min(var(--cp-list-level, 1) - 1, 6) * var(--cp-space-5)
+  );
+}
+
+/* The row whose title leads to what is open now, as list-row.css draws a row
+ * that is one link. */
+.cp-list-row[data-current] {
+  background: var(--cp-selected);
+  color: var(--cp-accent-12);
+  font-weight: var(--cp-weight-medium);
+}
+
+.cp-list-row[data-current] :is(small, .cp-meta, time) {
+  font-weight: var(--cp-weight-body);
+}
+
+.cp-list-row[data-current] > .cp-cell-stack > a {
+  color: inherit;
+}
+
+@media (forced-colors: active) {
+  .cp-list-row[data-current]:not(:focus-visible) {
+    outline: var(--cp-line-w) solid CanvasText;
+    outline-offset: calc(-1 * var(--cp-line-w));
+  }
+}
+
+/* Whatever the focus scrolls into view lands clear of the bar that saves the
+ * fields, as in a form (settings.css). */
+.cp-list-frame[data-edited] {
+  --cp-savebar-clear: calc(
+    var(--cp-control-h) + 2 * var(--cp-space-3) + 2 * var(--cp-line-w) + var(--cp-space-3) +
+      var(--cp-focus-w) + var(--cp-focus-offset)
+  );
+}
+
+.cp-list-frame :is(a[href], button, input, select, textarea, [tabindex]) {
+  scroll-margin-block-end: var(--cp-savebar-clear, 0);
 }
 
 /* A list the person puts in order, its items any content: rows when it is
@@ -14523,6 +14656,11 @@ button.cp-figure[aria-expanded="true"]::after {
 
 [data-cp-confirm="fixed"] > [data-part="faces"] > ::after {
   content: attr(data-words);
+}
+
+/* A copy nobody sees never turns: Firefox runs a hidden animation too. */
+[data-cp-confirm="fixed"] > [data-part="faces"] .cp-icon {
+  animation: none;
 }
 
 /* (0,4,1) lifts this over the primary and quiet hover fills, (0,4,0) rules

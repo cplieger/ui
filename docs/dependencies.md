@@ -24,6 +24,7 @@ This page lists the packages an app installs beside `@cplieger/ui`, for anyone w
 - [file](forms/file.md)
 - [header-status](navigation/header-status.md)
 - [keyed-list](data/keyed-list.md)
+- [list](data/list.md)
 - [load-more](data/load-more.md)
 - [loading-region](feedback/loading-region.md)
 - [markdown](content/markdown.md)

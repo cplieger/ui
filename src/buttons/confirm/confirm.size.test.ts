@@ -39,4 +39,15 @@ describe("a fixed confirm under css/system", () => {
       vi.useRealTimers();
     }
   });
+
+  it("turns no spinner in the hidden copy that holds its width", () => {
+    const host = build(
+      `<button type="button" class="cp-button"><span class="cp-icon" data-cp-icon="download"></span><span class="cp-icon" data-part="busy" data-cp-icon="spinner-arc"></span><span class="cp-icon" data-part="done" data-cp-icon="check"></span><span class="cp-roll">Grab</span></button>`,
+    );
+    const b = q(host, "button") as HTMLButtonElement;
+    enhanceConfirm(b, { width: "fixed", busy: "Grabbing…", done: "Grabbed" });
+    const faces = q(b, ':scope > [data-part="faces"]');
+    expect(faces.querySelector('[data-cp-icon="spinner-arc"]')).not.toBeNull();
+    expect(faces.getAnimations({ subtree: true })).toEqual([]);
+  });
 });

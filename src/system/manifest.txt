@@ -65,6 +65,7 @@ data/list-row/list-scroll.css
 forms/choice/choice.css
 data/held-list/held-list.css
 data/keyed-list/keyed-list.css
+data/list/list.css
 data/reorder/reorder.css
 feedback/chip/chip.css
 feedback/badge/badge.css
