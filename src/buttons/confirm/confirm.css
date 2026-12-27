@@ -83,6 +83,11 @@
   content: attr(data-words);
 }
 
+/* A copy nobody sees never turns: Firefox runs a hidden animation too. */
+[data-cp-confirm="fixed"] > [data-part="faces"] .cp-icon {
+  animation: none;
+}
+
 /* (0,4,1) lifts this over the primary and quiet hover fills, (0,4,0) rules
  * that win a tie by scope proximity. Inside a split button the split paints
  * the fill, so it sets --cp-done-paint to transparent for its parts. */

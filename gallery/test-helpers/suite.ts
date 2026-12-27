@@ -459,7 +459,7 @@ interface Probe {
  * function's source to the page. A control is one by its tag or role, or
  * a row the library marks as one action; a hover is any paint change.
  */
-function installProbe(): void {
+async function installProbe(): Promise<void> {
   const ACTION =
     'a[href], button, input:not([type="hidden"]), select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="treeitem"]';
   const CONTROL = `${ACTION}, [data-cp-row-action]`;
@@ -1052,6 +1052,8 @@ function installProbe(): void {
     },
   };
   (globalThis as unknown as { cpProbe: () => Probe }).cpProbe = () => probe;
+  // A pause takes effect at a later frame, and until then an animation runs on.
+  await Promise.allSettled(document.getAnimations().map((a) => a.ready));
 }
 
 // The page's global, which installProbe sets; only callbacks sent to the
