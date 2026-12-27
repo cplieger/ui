@@ -23,16 +23,28 @@ import { focusOn, landing } from "../list-row/row.js";
 import { enhanceLoadMore, type LoadMorePage } from "../load-more/load-more.js";
 import { menuOf, type Act } from "./acts.js";
 import { foot, notice, orderMenu, reach, termsOf } from "./around.js";
-import { changeOf, entriesOf, freshen, isHead, type Entry, type RowEntry } from "./model.js";
+import { editsOf } from "./edits.js";
+import { changeOf, entriesOf, freshen, isHead, rowId, type Entry, type RowEntry } from "./model.js";
 import type { List, ListOptions, Shown } from "./options.js";
 import { ordersOf } from "./orders.js";
 import { panesOf } from "./panes.js";
-import { brokenRow, headRow, listRow, partsOf, tableHead, tableRow, type Fold } from "./rows.js";
+import {
+  brokenRow,
+  headRow,
+  listRow,
+  partsOf,
+  rowFields,
+  tableHead,
+  tableRow,
+  type FieldOf,
+  type Fold,
+} from "./rows.js";
 import { ticksOf } from "./ticks.js";
 import { wordsOf } from "./words.js";
 
 export type { Act } from "./acts.js";
 export type { Term } from "./around.js";
+export type { Change, FieldValue, Refusal, RowField } from "./edits.js";
 export type { SortValue } from "./model.js";
 export type { List, ListOptions, Shown } from "./options.js";
 export type { Order } from "./orders.js";
@@ -81,7 +93,8 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   const over = (): boolean => signal?.aborted === true;
   const words = wordsOf(options.words);
   const menu = uid("list-menu");
-  const asRows = options.row ?? partsOf(columns ?? []);
+  const fields = options.save === undefined ? [] : (columns ?? []).filter(({ field }) => field);
+  const asRows = options.row ?? partsOf(columns ?? [], (column) => fields.includes(column));
   let table = false;
   let slim = false;
   /** Takes the list's width. One that is hidden has none. */
@@ -103,8 +116,10 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   let waiting: { readonly entries: readonly Entry<T>[]; readonly rows: number } | undefined;
   let twice = false;
   let body: Body | undefined;
-  /** The place of the term taken away last. */
+  /** The place of the term taken away last, and those whose going the app has
+   *  not shown yet. */
   let taken = 0;
+  let going: readonly string[] = [];
   /** Grows with each set of rows asked for, so what was begun for an earlier
    *  one is known. */
   let turn = 0;
@@ -114,6 +129,12 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   let changing = false;
   const standsFor = new WeakMap<Element, Entry<T>>();
   installRowActions(signal === undefined ? {} : { signal });
+  const redraw = (): void => {
+    if (!over()) {
+      repaint();
+      shell();
+    }
+  };
   const ticks =
     options.many === undefined
       ? undefined
@@ -121,17 +142,37 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
           items: () =>
             new Map(entries.flatMap((e) => (isHead(e) ? [] : [[e.id, e.item] as const]))),
           total: () => shown.total ?? shown.items?.length ?? 0,
-          changed: () => {
+          changed: redraw,
+          state: (text) => {
             if (!over()) {
-              repaint();
-              shell();
+              announce(text, "polite", { from: host });
             }
           },
-          state: (text) => {
-            announce(text, "polite", { from: host });
-          },
+          unclear: words.unclear,
         });
   const panes = options.unfold === undefined ? undefined : panesOf(options.unfold, words.broken);
+  const edits =
+    options.save === undefined
+      ? undefined
+      : editsOf<T>({
+          fields: fields.flatMap(({ field }) => field ?? []),
+          save: options.save,
+          key,
+          items: () =>
+            new Map(entries.flatMap((e) => (isHead(e) ? [] : [[key(e.item), e.item] as const]))),
+          changed: redraw,
+          tell: (text) => {
+            if (!over()) {
+              announce(text);
+            }
+          },
+          words,
+          id: menu,
+        });
+  const fieldOf: FieldOf<T> | undefined =
+    edits &&
+    ((column, item, name) =>
+      column.field === undefined ? null : edits.field(column.field, column.head, item, name));
   const isMenuOpen = (): boolean =>
     document.getElementById(menu)?.matches(":popover-open") === true;
   const rowOf = (entry: Entry<T> | undefined): HTMLElement | undefined =>
@@ -167,7 +208,12 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       }
     }
     const drawn = entries.filter((e) => !isHead(e) && rowOf(e) !== undefined);
-    const chosen = was.closest(".cp-batchbar") === null ? undefined : ticks?.last();
+    const chosen =
+      was.closest(".cp-batchbar") !== null
+        ? ticks?.last()
+        : was.closest(".cp-savebar") !== null
+          ? rowId(edits?.last() ?? "")
+          : undefined;
     const entry = was.closest(".cp-list-foot") === null ? drawn[0] : drawn.at(-1);
     return (
       (chosen === undefined ? undefined : body?.engine.rowOf(chosen)) ??
@@ -184,16 +230,18 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   const wide = (): number =>
     (columns?.length ?? 0) +
     [options.acts, ticks, panes].filter((part) => part !== undefined).length;
-  const foldOf = (entry: RowEntry<T>): Fold | undefined =>
-    panes?.has(entry.item) === true
-      ? {
-          id: paneId(entry.id),
-          open: panes.isOpen(entry.id),
-          toggle: () => {
-            turnRow(entry.id);
-          },
-        }
-      : undefined;
+  const foldOf = (entry: RowEntry<T>): Fold | null | undefined =>
+    panes === undefined
+      ? undefined
+      : panes.has(entry.item)
+        ? {
+            id: paneId(entry.id),
+            open: panes.isOpen(entry.id),
+            toggle: () => {
+              turnRow(entry.id);
+            },
+          }
+        : null;
   const fill = (el: HTMLElement, entry: Entry<T>): void => {
     if (isHead(entry)) {
       draw(el, headRow(entry, by?.head, table ? wide() : 0));
@@ -206,6 +254,9 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       draw(
         el,
         listRow(entry.item, asRows, options, drawing),
+        fieldOf !== undefined &&
+          fields.length > 0 &&
+          rowFields(entry.item, fields, asRows, fieldOf),
         open && h("div", { key: "detail", "data-part": "detail", id: fold.id }),
       );
       if (open && el.lastElementChild !== null) {
@@ -213,7 +264,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       }
       return;
     }
-    draw(el, ...tableRow(entry.item, columns ?? [], options, drawing));
+    draw(el, ...tableRow(entry.item, columns ?? [], options, drawing, fieldOf));
     setAttr(el, "data-unread", options.fresh?.(entry.item) === true ? "" : null);
     setAttr(el, "data-kept", options.old?.(entry.item) === true ? "" : null);
   };
@@ -304,6 +355,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     entries = next;
     byId = new Map(next.map((e) => [e.id, e]));
     ticks?.news();
+    edits?.news();
     panes?.news(new Map(next.flatMap((e) => (isHead(e) ? [] : [[e.id, e.item] as const]))));
   };
   const repaint = (): void => {
@@ -426,18 +478,31 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     }
     heard = text;
   };
-  /** One page of further rows: the rows that are new, for the focus and the
-   *  count. A failure `show` was told of is one here too, so the button
-   *  offers another try. */
-  const read = async (): Promise<LoadMorePage> => {
+  /** One page of further rows: those that are new, for the focus and the
+   *  count. A failure it tells of is one here too, so the button offers
+   *  another try. */
+  const read = async (ends: AbortSignal): Promise<LoadMorePage> => {
     const mine = turn;
-    const before = new Set([...entries, ...(waiting?.entries ?? [])].map((e) => e.id));
     paging = mine;
     try {
-      await options.more?.();
-      if (mine === turn && shown.failed !== undefined) {
-        throw new Error(shown.failed);
+      const next = await options.more?.(ends);
+      if (next === undefined || mine !== turn || over()) {
+        return { items: [], more: true };
       }
+      const known = new Set(shown.items?.map(key));
+      take(next, true);
+      if (next.failed !== undefined) {
+        throw new Error(next.failed);
+      }
+      // The page follows the rows of before in what came, whatever the order
+      // and the groups make of it. What came among those is news.
+      const items = shown.items ?? [];
+      const page = items.slice(items.findLastIndex((item) => known.has(key(item))) + 1);
+      const ids = new Set(page.map((item) => rowId(key(item))));
+      return {
+        items: entries.flatMap((e) => (ids.has(e.id) ? (rowOf(e) ?? []) : [])),
+        more: shown.more === true,
+      };
     } finally {
       // The button goes only after the focus has left it.
       setTimeout(() => {
@@ -449,15 +514,6 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
         }
       });
     }
-    // News that came along stands among the rows of before, a page after
-    // them, unless groups take it apart.
-    const added = entries.filter((e) => !isHead(e) && !before.has(e.id));
-    const page = entries.slice(entries.findLastIndex((e) => before.has(e.id)) + 1);
-    const items = by === undefined && page.length > 0 ? page : added;
-    return {
-      items: mine === turn ? items.flatMap((e) => rowOf(e) ?? []) : [],
-      more: shown.more === true,
-    };
   };
   const wire: Use = (button, ends) => {
     enhanceLoadMore(button as HTMLButtonElement, {
@@ -493,10 +549,11 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   });
   /** Whether the server's order is another one since the last list began. */
   let turned = false;
-  const take = (names: readonly string[]): void => {
+  const remove = (names: readonly string[]): void => {
     const all = (shown.terms ?? []).map(({ name }) => name);
     taken = Math.max(0, all.indexOf(names[0] ?? ""));
-    options.terms?.(all.filter((name) => !names.includes(name)));
+    going = [...going, ...names];
+    options.terms?.(all.filter((name) => !going.includes(name)));
   };
 
   /** The acts of the row `el` stands in, as they are now: none once it has
@@ -512,6 +569,8 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     if (
       pressed === "Escape" &&
       !defaultPrevented &&
+      // Not for a list in an open row.
+      (event.target as Element).closest(".cp-list-frame") === event.currentTarget &&
       ticks !== undefined &&
       ticks.any() &&
       document.querySelector(OPEN) === null
@@ -548,11 +607,12 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
             failed === undefined ? undefined : again,
             words,
           ),
-        terms.length > 0 && termsOf(terms, options.terms === undefined ? undefined : take, words),
+        terms.length > 0 && termsOf(terms, options.terms === undefined ? undefined : remove, words),
         !table && stands && orders.choices.length > 0 && orderMenu(orders, words),
         ticks?.bar(),
         empty && h("div", { key: "empty", class: "cp-empty" }, describe(options.empty)),
         stands && rows(),
+        edits?.bar(),
         stands && more && foot(String(turn), wire, words),
         stands && more && shown.total !== undefined && reach(count, shown.total, words),
         options.acts !== undefined && menuOf(menu, words.menu, actsAt),
@@ -612,10 +672,8 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   };
 
   let began = false;
-  const show = (given: Shown<T>): void => {
-    if (over()) {
-      return;
-    }
+  /** Shows `given`. A `page` a person has asked for waits for nobody. */
+  const take = (given: Shown<T>, page: boolean): void => {
     const last = shown;
     const same = given.set === undefined || given.set === last.set;
     const next = given.failed !== undefined && same ? { ...last, ...given } : given;
@@ -629,6 +687,10 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     shown = next;
     coming = got.entries;
     twice = got.twice !== undefined;
+    going = going.filter((name) => next.terms?.some((term) => term.name === name));
+    if (next.set !== last.set) {
+      ticks?.another();
+    }
     if (next.items === undefined) {
       if (next.failed === undefined) {
         wait();
@@ -647,7 +709,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       start();
       return;
     }
-    if (paging === turn || body === undefined || twice) {
+    if (page || body === undefined || twice) {
       body?.held.discard();
       place(coming);
       return;
@@ -658,6 +720,10 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     body.held.patch(() => {
       stand(moves ? freshen(entries, coming) : coming);
       repaint();
+      if (table && panes !== undefined) {
+        // What was open may have nothing to show any more.
+        body?.engine.update(ids());
+      }
     });
     shell();
     offer(coming);
@@ -716,5 +782,11 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     panes?.end();
     release(host);
   });
-  return { show };
+  return {
+    show: (given) => {
+      if (!over()) {
+        take(given, false);
+      }
+    },
+  };
 }

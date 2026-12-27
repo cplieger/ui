@@ -5,6 +5,7 @@
 
 import type { Thing } from "../../core/shown/shown.js";
 import type { Term } from "./around.js";
+import type { Change, Refusal } from "./edits.js";
 import type { GroupBy } from "./model.js";
 import type { Order } from "./orders.js";
 import type { Unfold } from "./panes.js";
@@ -24,6 +25,10 @@ export interface ListOptions<T> extends RowOptions<T> {
   readonly by?: GroupBy<T> & { readonly head?: (name: string, items: readonly T[]) => Thing };
   /** What can be done with several items at once. Each row then has a box. */
   readonly many?: readonly ManyAct<T>[];
+  /** Saves what a person has changed in the columns' fields, all in one call.
+   *  It settles once `show` has brought what is saved, or gives why nothing
+   *  was. */
+  readonly save?: (changes: readonly Change<T>[]) => Promise<readonly Refusal[] | undefined>;
   /** What opens in a row, from a button at its start. */
   readonly unfold?: Unfold<T>;
   /** What stands there when there is no item. */
@@ -33,8 +38,9 @@ export interface ListOptions<T> extends RowOptions<T> {
   readonly order?: (order: Order) => void;
   /** Is told which terms are left when a person takes one away. */
   readonly terms?: (left: readonly string[]) => void;
-  /** Reads further rows and calls `show` with them. */
-  readonly more?: () => Promise<void>;
+  /** Reads further rows and gives what to show then: all rows, those of
+   *  before too. It is dropped when another set was asked for meanwhile. */
+  readonly more?: (signal: AbortSignal) => Promise<Shown<T>>;
   /** Reads again after a failure. */
   readonly retry?: () => void;
   readonly words?: ListWords;

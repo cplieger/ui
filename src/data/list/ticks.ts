@@ -38,6 +38,8 @@ export interface TicksEnv<T> {
   readonly changed: () => void;
   /** Says how much is chosen. */
   readonly state: (words: string) => void;
+  /** Why an act cannot be done with an item the app has no answer for. */
+  readonly unclear: string;
 }
 
 export interface Ticks<T> {
@@ -49,6 +51,8 @@ export interface Ticks<T> {
   bar(): Described | null;
   /** Takes what is true of the items now. */
   news(): void;
+  /** Another set is asked for: the whole of the last one is chosen no more. */
+  another(): void;
   /** Whether anything is chosen. */
   any(): boolean;
   /** The one a person chose last. */
@@ -61,7 +65,8 @@ export function ticksOf<T>(
   words: TickWords,
   env: TicksEnv<T>,
 ): Ticks<T> {
-  const chosen = new Map<string, { readonly item: T; readonly sends: string }>();
+  /** Each is an object of its own, so what was chosen anew is known. */
+  const chosen = new Map<string, { item: T; readonly sends: string }>();
   let every = false;
   let last: string | undefined;
   // One item the app has no answer for must not take the bar away.
@@ -73,7 +78,7 @@ export function ticksOf<T>(
   const closed = (act: ManyAct<T>, item: T): string | undefined =>
     safely(
       () => act.closed?.(item),
-      () => undefined,
+      () => env.unclear,
     );
   const count = (): number => (every ? env.total() : chosen.size);
   const outOfView = (): number => {
@@ -140,12 +145,21 @@ export function ticksOf<T>(
         "aria-disabled": off ? "true" : undefined,
         on: {
           click: (event) => {
-            if (!off) {
-              withAsyncFeedback(event.currentTarget as HTMLButtonElement, async () => {
-                await act.run(open, every);
-                clear();
-              }).catch(reportError);
+            if (off) {
+              return;
             }
+            const sent = [...chosen];
+            withAsyncFeedback(event.currentTarget as HTMLButtonElement, async () => {
+              await act.run(open, every);
+              // What was chosen meanwhile stays.
+              for (const [id, one] of sent) {
+                if (chosen.get(id) === one) {
+                  chosen.delete(id);
+                }
+              }
+              every = false;
+              tell();
+            }).catch(reportError);
           },
         },
       },
@@ -253,7 +267,7 @@ export function ticksOf<T>(
           continue;
         }
         if (sends(item) === was.sends) {
-          chosen.set(id, { item, sends: was.sends });
+          was.item = item;
         } else {
           chosen.delete(id);
           changed += 1;
@@ -262,6 +276,20 @@ export function ticksOf<T>(
       if (changed > 0) {
         every = false;
         announce(words.changed(changed));
+      }
+      if (every) {
+        // Further rows of the whole set are chosen too, as they are now.
+        for (const [id, item] of items) {
+          if (!chosen.has(id)) {
+            chosen.set(id, { item, sends: sends(item) });
+          }
+        }
+      }
+    },
+    another: () => {
+      if (every) {
+        every = false;
+        tell();
       }
     },
     any: () => chosen.size > 0,

@@ -10400,6 +10400,19 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
     var(--cp-list-inset);
 }
 
+/* Keeps the words of a row that has nothing to open in line with the others. */
+.cp-list-shut {
+  flex: none;
+  inline-size: max(
+    var(--cp-icon-ui) + 2 * (var(--cp-space-2) + var(--cp-line-w)),
+    var(--cp-hit-min)
+  );
+}
+
+.cp-table .cp-list-shut {
+  display: none;
+}
+
 .cp-list-row > [aria-expanded] > .cp-icon {
   transition: rotate 220ms var(--cp-ease-spring);
 }
@@ -10416,6 +10429,25 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   .cp-list-row > [aria-expanded] > .cp-icon {
     transition: none;
   }
+}
+
+/* A row's fields on a narrow page, each after its column's head, in line with
+ * the row's words. */
+.cp-list-fields {
+  display: grid;
+  gap: var(--cp-space-2);
+  padding: 0 var(--cp-list-inset) var(--cp-space-3);
+}
+
+.cp-list-fields > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--cp-space-3);
+}
+
+.cp-list-fields small {
+  grid-column: 1 / -1;
 }
 
 /* A list the person puts in order, its items any content: rows when it is

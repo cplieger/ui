@@ -54,7 +54,13 @@ export function ordersOf<T>(columns: readonly Column<T>[], env: OrdersEnv): Orde
   const put = (column: number, down: boolean): void => {
     const sort = columns[column]?.sort;
     if (typeof sort === "string") {
-      env.ask?.({ by: sort, down });
+      if (own !== undefined && given?.by === sort && given.down === down) {
+        // The rows came in that order.
+        own = undefined;
+        env.changed();
+      } else {
+        env.ask?.({ by: sort, down });
+      }
     } else if (sort !== undefined) {
       own = { column, down };
       env.changed();

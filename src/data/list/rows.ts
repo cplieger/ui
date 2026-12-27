@@ -7,6 +7,7 @@
 import { h, type Described, type Kid } from "../../core/draw/draw.js";
 import { isShown, shown, textOf, unlinked, type Thing } from "../../core/shown/shown.js";
 import { buttonsOf, type Act } from "./acts.js";
+import type { RowField } from "./edits.js";
 import type { HeadEntry, SortValue } from "./model.js";
 import type { AllWords } from "./words.js";
 
@@ -30,6 +31,9 @@ export interface Column<T> {
   /** Makes the head a button that sorts by it: the value to sort by, or the
    *  name the server sorts by, which `order` is told. */
   readonly sort?: string | ((item: T) => SortValue);
+  /** Makes the value a field that a person can change, where the list has a
+   *  `save`. */
+  readonly field?: RowField<T>;
   /** What it is: the row's title, a number, or a state. Default: text. */
   readonly kind?: "title" | "number" | "state";
 }
@@ -59,9 +63,12 @@ export interface RowDrawing {
   readonly words: AllWords;
   /** The box that chooses it. */
   readonly box: Described | undefined;
-  /** What opens in it, by the element's id. */
-  readonly fold: Fold | undefined;
+  /** What opens in it, or `null` where only other rows have something. */
+  readonly fold: Fold | null | undefined;
 }
+
+/** Draws a column's field for an item whose row is called `name`. */
+export type FieldOf<T> = (column: Column<T>, item: T, name: string) => Kid;
 
 /** What shows something, wrapped; else nothing. */
 const some = (thing: Thing, wrap: (kid: Kid) => Kid, between?: string): Kid =>
@@ -77,22 +84,24 @@ function titleOf<T>(item: T, title: Thing, options: RowOptions<T>): Kid {
 }
 
 /** The button that opens a row named `name`. */
-const opener = (fold: Fold, name: string, words: AllWords): Described =>
-  h(
-    "button",
-    {
-      key: "fold",
-      class: "cp-button",
-      "data-variant": "quiet",
-      "data-size": "sm",
-      type: "button",
-      "aria-expanded": String(fold.open),
-      "aria-controls": fold.open ? fold.id : undefined,
-      "aria-label": words.open(name),
-      on: { click: fold.toggle },
-    },
-    h("span", { class: "cp-icon", "data-cp-icon": "chevron-right", "aria-hidden": "true" }),
-  );
+const opener = (fold: Fold | null, name: string, words: AllWords): Described =>
+  fold === null
+    ? h("span", { key: "fold", class: "cp-list-shut" })
+    : h(
+        "button",
+        {
+          key: "fold",
+          class: "cp-button",
+          "data-variant": "quiet",
+          "data-size": "sm",
+          type: "button",
+          "aria-expanded": String(fold.open),
+          "aria-controls": fold.open ? fold.id : undefined,
+          "aria-label": words.open(name),
+          on: { click: fold.toggle },
+        },
+        h("span", { class: "cp-icon", "data-cp-icon": "chevron-right", "aria-hidden": "true" }),
+      );
 
 /** A row of a `.cp-list`. In a slim one the states stand under the words. */
 export function listRow<T>(
@@ -140,9 +149,12 @@ const titleColumn = <T>(columns: readonly Column<T>[]): Column<T> | undefined =>
 
 /** A table's columns as a row's parts: the title and its line, the states,
  *  and every other value with its line, so a narrow page leaves none out. */
-export function partsOf<T>(columns: readonly Column<T>[]): RowParts<T> {
+export function partsOf<T>(
+  columns: readonly Column<T>[],
+  edited: (column: Column<T>) => boolean = () => false,
+): RowParts<T> {
   const title = titleColumn(columns);
-  const rest = columns.filter((c) => c !== title);
+  const rest = columns.filter((c) => c !== title && !edited(c));
   const all =
     (list: readonly Column<T>[]): Show<T> =>
     (item) =>
@@ -155,6 +167,26 @@ export function partsOf<T>(columns: readonly Column<T>[]): RowParts<T> {
   };
 }
 
+/** The fields of a row on a narrow page, each after its column's head. */
+export const rowFields = <T>(
+  item: T,
+  columns: readonly Column<T>[],
+  parts: RowParts<T>,
+  fieldOf: FieldOf<T>,
+): Described =>
+  h(
+    "div",
+    { key: "fields", class: "cp-list-fields" },
+    columns.map((column, i) =>
+      h(
+        "div",
+        { key: String(i) },
+        h("span", { class: "cp-meta", "aria-hidden": "true" }, column.head),
+        fieldOf(column, item, textOf(parts.title(item))),
+      ),
+    ),
+  );
+
 const colOf = (kind: Column<unknown>["kind"]): string | undefined =>
   kind === "number" ? "num" : undefined;
 
@@ -164,10 +196,15 @@ export function tableRow<T>(
   columns: readonly Column<T>[],
   options: RowOptions<T>,
   { menu, words, box, fold }: RowDrawing,
+  fieldOf?: FieldOf<T>,
 ): Kid[] {
   const title = titleColumn(columns);
+  const name = textOf(title?.value(item));
   const cells = columns.map((column, i) => {
-    const { value, line, kind } = column;
+    const { value, line, kind, field } = column;
+    if (field !== undefined && fieldOf !== undefined) {
+      return h("td", { key: String(i), "data-col": "field" }, fieldOf(column, item, name));
+    }
     const isTitle = column === title;
     const thing = value(item);
     const under = some(line?.(item), (kid) => h("small", { class: "cp-meta" }, kid), " · ");
@@ -186,7 +223,6 @@ export function tableRow<T>(
         : h("div", { class: "cp-cell-stack" }, h("span", null, shown(thing)), under);
     return h("td", { key: String(i), "data-col": colOf(kind) }, kids);
   });
-  const name = textOf(title?.value(item));
   if (fold !== undefined) {
     cells.unshift(h("td", { key: "fold", "data-col": "expand" }, opener(fold, name, words)));
   }

@@ -36,7 +36,8 @@ export interface Panes<T> {
   toggle(id: string, item: T): void;
   /** Puts what is open in `id`'s row into `slot`. */
   put(id: string, slot: Element): void;
-  /** Takes the items of now: one that has gone ends. */
+  /** Takes the items of now: one that has gone, or has nothing to open any
+   *  more, ends. */
   news(items: ReadonlyMap<string, T>): void;
   /** Fills what has come to stand in the page. */
   fill(): void;
@@ -45,12 +46,13 @@ export interface Panes<T> {
 
 export function panesOf<T>(unfold: Unfold<T>, broken: string): Panes<T> {
   const open = new Map<string, Pane<T>>();
+  const has = (item: T): boolean => unfold.has?.(item) ?? true;
   const close = (id: string): void => {
     open.get(id)?.ends.abort();
     open.delete(id);
   };
   return {
-    has: (item) => unfold.has?.(item) ?? true,
+    has,
     isOpen: (id) => open.has(id),
     toggle: (id, item) => {
       if (open.has(id)) {
@@ -69,7 +71,7 @@ export function panesOf<T>(unfold: Unfold<T>, broken: string): Panes<T> {
     news: (items) => {
       for (const [id, pane] of open) {
         const item = items.get(id);
-        if (item === undefined) {
+        if (item === undefined || !has(item)) {
           close(id);
         } else if (item !== pane.item) {
           pane.item = item;

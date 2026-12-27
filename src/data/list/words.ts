@@ -39,6 +39,8 @@ interface Words {
   readonly twice: string;
   /** Stands in place of a row the app could not show. */
   readonly broken: string;
+  /** Why something cannot be done, where the app could not say it. */
+  readonly unclear: string;
   /** The name of the column with the acts. */
   readonly actions: string;
   /** The name of a row's button, and of the one that opens its menu. */
@@ -60,6 +62,15 @@ interface Words {
   readonly sortBy: string;
   readonly unsorted: string;
   readonly turn: (down: boolean) => string;
+  /** The name of a field in a row, by its column's head. */
+  readonly field: (head: string, name: string) => string;
+  /** The bar while changes wait: its name, how many, and its buttons. */
+  readonly unsaved: string;
+  readonly changes: (n: number, outOfView: number) => string;
+  readonly save: string;
+  readonly discard: string;
+  /** Said when a field can no longer be changed and its change is gone. */
+  readonly dropped: (n: number) => string;
   /** How many rows stand there, of how many. */
   readonly of: (rows: number, total: number) => string;
 }
@@ -82,6 +93,7 @@ const LIST: Words = {
   count: (n) => rows(n),
   twice: "Two rows of this list have the same key, so it cannot be shown.",
   broken: "This row cannot be shown.",
+  unclear: "It cannot be checked now.",
   actions: "Actions",
   act: (label, name) => `${label}: ${name}`,
   others: (name) => `More for ${name}`,
@@ -95,6 +107,16 @@ const LIST: Words = {
   sortBy: "Sort by",
   unsorted: "Default order",
   turn: (down) => (down ? "Descending, turn the order" : "Ascending, turn the order"),
+  field: (head, name) => `${head}: ${name}`,
+  unsaved: "Unsaved changes",
+  changes: (n, out) =>
+    `${n === 1 ? "1 unsaved change" : `${number(n)} unsaved changes`}${out === 0 ? "" : `, ${number(out)} not in view`}`,
+  save: "Save",
+  discard: "Discard",
+  dropped: (n) =>
+    n === 1
+      ? "1 change is gone, since it cannot be made any more"
+      : `${number(n)} changes are gone, since they cannot be made any more`,
   of: (n, total) => `${number(n)} of ${number(total)}`,
 };
 

@@ -30,7 +30,7 @@ export const isHead = <T>(entry: Entry<T>): entry is HeadEntry<T> => "head" in e
 
 /** Rows and heads share one list, so their ids must not meet. */
 const headId = (name: string): string => `head ${name}`;
-const rowId = (key: string): string => `row ${key}`;
+export const rowId = (key: string): string => `row ${key}`;
 
 /**
  * The entries of `items` in the order they are shown. `twice` is a key two
@@ -105,15 +105,21 @@ export function sorted<T>(
  *  the rows that stand under it, not those that still wait. */
 export function freshen<T>(last: readonly Entry<T>[], next: readonly Entry<T>[]): Entry<T>[] {
   const now = new Map(next.map((e) => [e.id, e]));
-  const rows = last.map((e) => (isHead(e) ? e : (now.get(e.id) ?? e)));
-  return rows.map((e, i) => {
-    if (!isHead(e)) {
-      return e;
+  const rows: Entry<T>[] = [];
+  let under: T[] = [];
+  for (const e of last.toReversed()) {
+    if (isHead(e)) {
+      rows.push({ ...e, items: under.toReversed() });
+      under = [];
+    } else {
+      const row = now.get(e.id) ?? e;
+      rows.push(row);
+      if (!isHead(row)) {
+        under.push(row.item);
+      }
     }
-    const end = rows.findIndex((other, at) => at > i && isHead(other));
-    const under = rows.slice(i + 1, end === -1 ? undefined : end);
-    return { ...e, items: under.flatMap((r) => (isHead(r) ? [] : [r.item])) };
-  });
+  }
+  return rows.toReversed();
 }
 
 /** What `next` does to `last`: the rows that are new, and whether a row comes,
