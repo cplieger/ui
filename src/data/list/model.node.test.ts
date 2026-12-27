@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { changeOf, entriesOf, freshen, isHead } from "./model.js";
+import { changeOf, entriesOf, freshen, isHead, sorted } from "./model.js";
 
 interface Film {
   readonly id: string;
@@ -97,5 +97,40 @@ describe("freshen", () => {
       ["b1", "ok"],
       ["b2", "new"],
     ]);
+  });
+});
+
+describe("sorted", () => {
+  const by = (values: (string | number | null | undefined)[], down = false): unknown[] =>
+    sorted(
+      values.map((v) => ({ v })),
+      ({ v }) => v,
+      down,
+      "sv",
+    ).map(({ v }) => v);
+
+  it("puts numbers before words, words in the language's order, and nothing at the end", () => {
+    expect(by(["b", null, 10, "ö", 9, "z", "a10", "a9", ""])).toEqual([
+      9,
+      10,
+      "a9",
+      "a10",
+      "b",
+      "z",
+      "ö",
+      null,
+      "",
+    ]);
+    expect(by([1, undefined, 2], true)).toEqual([2, 1, undefined]);
+  });
+
+  it("keeps the order of equals both ways", () => {
+    const items = [
+      ["x", 1],
+      ["y", 1],
+      ["z", 0],
+    ] as const;
+    expect(sorted(items, ([, n]) => n, false).map(([k]) => k)).toEqual(["z", "x", "y"]);
+    expect(sorted(items, ([, n]) => n, true).map(([k]) => k)).toEqual(["x", "y", "z"]);
   });
 });

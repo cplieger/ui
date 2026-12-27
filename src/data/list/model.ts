@@ -72,6 +72,35 @@ export function entriesOf<T>(
   return { entries };
 }
 
+/** A value to sort by. Nothing stands at the end, in either order. */
+export type SortValue = string | number | null | undefined;
+
+/** `items` by what `value` gives for each, numbers before words, words as
+ *  `lang` orders them. Items with the same value keep their order. */
+export function sorted<T>(
+  items: readonly T[],
+  value: (item: T) => SortValue,
+  down: boolean,
+  lang?: string,
+): readonly T[] {
+  const { compare } = new Intl.Collator(lang, { numeric: true });
+  const sign = down ? -1 : 1;
+  const rank = (v: SortValue): number => (typeof v === "number" ? 0 : 1);
+  const none = (v: SortValue): boolean => v === undefined || v === null || v === "";
+  const by = (a: SortValue, b: SortValue): number => {
+    if (none(a) || none(b)) {
+      return Number(none(a)) - Number(none(b));
+    }
+    const apart =
+      typeof a === "number" && typeof b === "number"
+        ? a - b
+        : rank(a) - rank(b) || compare(String(a), String(b));
+    return sign * apart;
+  };
+  const values = new Map(items.map((item) => [item, value(item)]));
+  return items.toSorted((a, b) => by(values.get(a), values.get(b)));
+}
+
 /** `last` as it stands, each row with what `next` says of it now. A head has
  *  the rows that stand under it, not those that still wait. */
 export function freshen<T>(last: readonly Entry<T>[], next: readonly Entry<T>[]): Entry<T>[] {

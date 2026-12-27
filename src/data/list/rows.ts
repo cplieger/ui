@@ -7,7 +7,7 @@
 import { h, type Described, type Kid } from "../../core/draw/draw.js";
 import { isShown, shown, textOf, unlinked, type Thing } from "../../core/shown/shown.js";
 import { buttonsOf, type Act } from "./acts.js";
-import type { HeadEntry } from "./model.js";
+import type { HeadEntry, SortValue } from "./model.js";
 import type { AllWords } from "./words.js";
 
 /** What stands somewhere for an item. */
@@ -27,6 +27,9 @@ export interface Column<T> {
   readonly value: Show<T>;
   /** A second line under the value. */
   readonly line?: Show<T>;
+  /** Makes the head a button that sorts by it: the value to sort by, or the
+   *  name the server sorts by, which `order` is told. */
+  readonly sort?: string | ((item: T) => SortValue);
   /** What it is: the row's title, a number, or a state. Default: text. */
   readonly kind?: "title" | "number" | "state";
 }
@@ -41,6 +44,13 @@ export interface RowOptions<T> {
   readonly old?: (item: T) => boolean;
 }
 
+/** Whether a row is open, and what it opens. */
+export interface Fold {
+  readonly id: string;
+  readonly open: boolean;
+  readonly toggle: () => void;
+}
+
 /** What a row is drawn with that is not its own. */
 export interface RowDrawing {
   /** The menu every row shares. */
@@ -49,6 +59,8 @@ export interface RowDrawing {
   readonly words: AllWords;
   /** The box that chooses it. */
   readonly box: Described | undefined;
+  /** What opens in it, by the element's id. */
+  readonly fold: Fold | undefined;
 }
 
 /** What shows something, wrapped; else nothing. */
@@ -64,12 +76,30 @@ function titleOf<T>(item: T, title: Thing, options: RowOptions<T>): Kid {
     : h("a", { key: "title", href }, shown(unlinked(title)));
 }
 
+/** The button that opens a row named `name`. */
+const opener = (fold: Fold, name: string, words: AllWords): Described =>
+  h(
+    "button",
+    {
+      key: "fold",
+      class: "cp-button",
+      "data-variant": "quiet",
+      "data-size": "sm",
+      type: "button",
+      "aria-expanded": String(fold.open),
+      "aria-controls": fold.open ? fold.id : undefined,
+      "aria-label": words.open(name),
+      on: { click: fold.toggle },
+    },
+    h("span", { class: "cp-icon", "data-cp-icon": "chevron-right", "aria-hidden": "true" }),
+  );
+
 /** A row of a `.cp-list`. In a slim one the states stand under the words. */
 export function listRow<T>(
   item: T,
   parts: RowParts<T>,
   options: RowOptions<T>,
-  { menu, slim, words, box }: RowDrawing,
+  { menu, slim, words, box, fold }: RowDrawing,
 ): Described {
   const title = parts.title(item);
   const state = some(parts.state?.(item), (kid) =>
@@ -84,6 +114,7 @@ export function listRow<T>(
       "data-kept": flag(options.old?.(item)),
     },
     box,
+    fold !== undefined && opener(fold, textOf(title), words),
     some(parts.lead?.(item), (kid) => kid),
     h(
       "span",
@@ -132,7 +163,7 @@ export function tableRow<T>(
   item: T,
   columns: readonly Column<T>[],
   options: RowOptions<T>,
-  { menu, words, box }: RowDrawing,
+  { menu, words, box, fold }: RowDrawing,
 ): Kid[] {
   const title = titleColumn(columns);
   const cells = columns.map((column, i) => {
@@ -155,35 +186,55 @@ export function tableRow<T>(
         : h("div", { class: "cp-cell-stack" }, h("span", null, shown(thing)), under);
     return h("td", { key: String(i), "data-col": colOf(kind) }, kids);
   });
+  const name = textOf(title?.value(item));
+  if (fold !== undefined) {
+    cells.unshift(h("td", { key: "fold", "data-col": "expand" }, opener(fold, name, words)));
+  }
   if (box !== undefined) {
     cells.unshift(h("td", { key: "select", "data-col": "select" }, box));
   }
   if (options.acts === undefined) {
     return cells;
   }
-  const buttons = buttonsOf(options.acts(item), textOf(title?.value(item)), menu, words);
+  const buttons = buttonsOf(options.acts(item), name, menu, words);
   return [
     ...cells,
     h("td", { key: "acts", "data-col": "actions" }, h("div", { class: "cp-toolbar" }, buttons)),
   ];
 }
 
-export function tableHead(
-  columns: readonly Column<never>[],
+/** The order a head shows, and what a press on it does. */
+export interface HeadOrder {
+  readonly now: "ascending" | "descending" | undefined;
+  readonly press: () => void;
+}
+
+export function tableHead<T>(
+  columns: readonly Column<T>[],
+  orderOf: (column: number) => HeadOrder | undefined,
+  first: { readonly box: Described | undefined; readonly fold: string | undefined },
   acts: string | undefined,
-  box: Described | undefined,
 ): Described {
+  const unseen = (words: string): Described => h("span", { class: "cp-visually-hidden" }, words);
   return h(
     "tr",
     null,
-    box !== undefined && h("th", { key: "select", scope: "col", "data-col": "select" }, box),
-    columns.map(({ head, kind }) => h("th", { scope: "col", "data-col": colOf(kind) }, head)),
-    acts !== undefined &&
-      h(
+    first.box !== undefined &&
+      h("th", { key: "select", scope: "col", "data-col": "select" }, first.box),
+    first.fold !== undefined &&
+      h("th", { key: "fold", scope: "col", "data-col": "expand" }, unseen(first.fold)),
+    columns.map(({ head, kind }, i) => {
+      const order = orderOf(i);
+      return h(
         "th",
-        { scope: "col", "data-col": "actions" },
-        h("span", { class: "cp-visually-hidden" }, acts),
-      ),
+        { scope: "col", "data-col": colOf(kind), "aria-sort": order?.now },
+        order === undefined
+          ? head
+          : h("button", { class: "cp-sort", type: "button", on: { click: order.press } }, head),
+      );
+    }),
+    acts !== undefined &&
+      h("th", { key: "acts", scope: "col", "data-col": "actions" }, unseen(acts)),
   );
 }
 

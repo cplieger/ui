@@ -1,6 +1,7 @@
 /**
- * list.ts — the gallery's one list: twelve entries of a library as a table in
- * groups, with news, acts and further rows from a made-up server.
+ * list.ts — the gallery's one list: entries of a library as a table in groups,
+ * with news, acts, boxes, orders, a term in force, rows that open and further
+ * rows from a made-up server.
  */
 
 import { list, type Act, type StateThing } from "@cplieger/ui/list";
@@ -41,6 +42,7 @@ if (box !== null) {
   let entries: Entry[] = [];
   let failed: string | undefined;
   let more = true;
+  let only: State | undefined;
   const take = (from: typeof TITLES): Entry[] =>
     from.map(([title, year, state, size]) => ({ id: title, title, year, state, size }));
   const later = (run: () => void, ms = 700): Promise<void> =>
@@ -85,10 +87,63 @@ if (box !== null) {
       head: (state, items) => `${STATES[state as State].state}, ${String(items.length)}`,
     },
     columns: [
-      { head: "Title", kind: "title", value: (e) => e.title, line: (e) => String(e.year) },
+      {
+        head: "Title",
+        kind: "title",
+        value: (e) => e.title,
+        line: (e) => String(e.year),
+        sort: (e) => e.title,
+      },
       { head: "State", kind: "state", value: (e) => STATES[e.state] },
-      { head: "Size", kind: "number", value: (e) => `${e.size.toFixed(1)} GB` },
+      {
+        head: "Size",
+        kind: "number",
+        value: (e) => `${e.size.toFixed(1)} GB`,
+        sort: (e) => e.size,
+      },
     ],
+    unfold: {
+      open: (at, e) => {
+        const facts = document.createElement("dl");
+        facts.className = "cp-facts";
+        const put = ({ year, size, state }: Entry): void => {
+          facts.replaceChildren(
+            ...[
+              ["Year", String(year)],
+              ["Size", `${size.toFixed(1)} GB`],
+              ["State", STATES[state].state],
+            ].flatMap(([label = "", value = ""]) => {
+              const dt = document.createElement("dt");
+              const dd = document.createElement("dd");
+              dt.textContent = label;
+              dd.textContent = value;
+              return [dt, dd];
+            }),
+          );
+        };
+        put(e);
+        at.append(facts);
+        return put;
+      },
+    },
+    many: [
+      {
+        name: "remove",
+        label: "Remove",
+        danger: true,
+        closed: (e) => (e.state === "waiting" ? "It is on its way." : undefined),
+        run: (chosen) =>
+          later(() => {
+            const gone = new Set(chosen.map(({ id }) => id));
+            entries = entries.filter(({ id }) => !gone.has(id));
+            show();
+          }),
+      },
+    ],
+    terms: () => {
+      only = undefined;
+      show();
+    },
     fresh: (e) => e.fresh === true,
     acts,
     empty: "Nothing matches.",
@@ -104,7 +159,16 @@ if (box !== null) {
     },
   });
   const show = (): void => {
-    films.show({ items: entries, more, ...(failed !== undefined && { failed }) });
+    films.show({
+      items: entries.filter(({ state }) => only === undefined || state === only),
+      set: only ?? "",
+      more,
+      total: entries.length + (more ? MORE.length : 0),
+      ...(only !== undefined && {
+        terms: [{ name: "state", text: `State: ${STATES[only].state}` }],
+      }),
+      ...(failed !== undefined && { failed }),
+    });
   };
   const on = (what: string, run: () => void): void => {
     document.querySelector(`[data-one-list="${what}"]`)?.addEventListener("click", run);
@@ -123,6 +187,10 @@ if (box !== null) {
       },
       ...entries,
     ];
+    show();
+  });
+  on("only", () => {
+    only = "failed";
     show();
   });
   on("fail", () => {

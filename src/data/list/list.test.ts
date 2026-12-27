@@ -655,6 +655,279 @@ describe("a reading that fails", () => {
   });
 });
 
+describe("the order", () => {
+  const sortable: ListOptions<Film>["columns"] = [
+    { head: "Title", kind: "title", value: (f) => f.title, sort: "title" },
+    { head: "Year", kind: "number", value: (f) => f.year, sort: (f) => f.year },
+    { head: "State", value: (f) => f.state },
+  ];
+  const three: Film[] = [
+    { id: "a", title: "A", year: 1990 },
+    { id: "b", title: "B" },
+    { id: "c", title: "C", year: 988 },
+  ];
+  const head = (name: string): HTMLElement =>
+    [...host.querySelectorAll<HTMLElement>("thead .cp-sort")].find(
+      (b) => b.textContent === name,
+    ) as HTMLElement;
+  const titles = (): (string | null | undefined)[] =>
+    rows().map((r) => r.querySelector(".cp-cell-stack")?.firstElementChild?.textContent);
+
+  it("is the list's own for a value, with what has none at the end both ways", () => {
+    host.style.width = "900px";
+    const order = vi.fn();
+    const l = make({ columns: sortable, order });
+    l.show({ items: three });
+    expect(host.querySelectorAll("thead .cp-sort")).toHaveLength(2);
+    head("Year").click();
+    expect(titles()).toEqual(["C", "A", "B"]);
+    expect(head("Year").parentElement?.getAttribute("aria-sort")).toBe("ascending");
+    head("Year").click();
+    expect(titles()).toEqual(["A", "C", "B"]);
+    expect(head("Year").parentElement?.getAttribute("aria-sort")).toBe("descending");
+    expect(heard()).toEqual(["Sorted by Year, ascending", "Sorted by Year, descending"]);
+    l.show({ items: [...three, { id: "d", title: "D", year: 1989 }] });
+    expect(titles()).toEqual(["A", "D", "C", "B"]);
+    expect(order).not.toHaveBeenCalled();
+  });
+
+  it("is only told for a name of the server's, and shown once its rows are there", () => {
+    host.style.width = "900px";
+    const order = vi.fn();
+    const l = make({ columns: sortable, order, go: (f) => `#${f.id}` });
+    l.show({ items: three, order: { by: "title", down: false } });
+    expect(head("Title").parentElement?.getAttribute("aria-sort")).toBe("ascending");
+    head("Title").focus();
+    head("Title").click();
+    expect(order.mock.calls).toEqual([[{ by: "title", down: true }]]);
+    expect(titles()).toEqual(["A", "B", "C"]);
+    l.show({ items: three.toReversed(), order: { by: "title", down: true } });
+    expect(titles()).toEqual(["C", "B", "A"]); // not behind an offer
+    expect(head("Title").parentElement?.getAttribute("aria-sort")).toBe("descending");
+    expect(document.activeElement).toBe(head("Title"));
+    expect(heard()).toEqual(["Sorted by Title, descending"]);
+  });
+
+  it("can be chosen while the rows are still being read", async () => {
+    host.style.width = "900px";
+    const l = make({ columns: sortable });
+    l.show({});
+    await vi.waitFor(() => {
+      expect(host.querySelector("[data-skeleton]")).not.toBeNull();
+    });
+    head("Year").click();
+    expect(host.querySelector("[data-skeleton]")).not.toBeNull();
+    l.show({ items: three });
+    await vi.waitFor(() => {
+      expect(titles()).toEqual(["C", "A", "B"]);
+    });
+  });
+
+  it("gives up the list's own when the server's changes", () => {
+    host.style.width = "900px";
+    const l = make({ columns: sortable, order: () => undefined });
+    l.show({ items: three, order: { by: "title", down: false } });
+    head("Year").click();
+    expect(host.querySelectorAll("[aria-sort]")).toHaveLength(1);
+    l.show({ items: three.toReversed(), order: { by: "title", down: true } });
+    expect(titles()).toEqual(["C", "B", "A"]);
+    expect(host.querySelector("[aria-sort]")).toBe(head("Title").parentElement);
+  });
+
+  it("stands above the rows on a narrow page", () => {
+    host.style.width = "400px";
+    make({ columns: sortable }).show({ items: three });
+    const choice = host.querySelector("select") as HTMLSelectElement;
+    expect([...choice.options].map((o) => o.textContent)).toEqual([
+      "Default order",
+      "Title",
+      "Year",
+    ]);
+    expect(host.querySelector(".cp-list-order button")).toBeNull();
+    choice.value = "1";
+    choice.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(titles()).toEqual(["C", "A", "B"]);
+    expect(choice.value).toBe("1");
+    host.querySelector<HTMLElement>(".cp-list-order button")?.click();
+    expect(titles()).toEqual(["A", "C", "B"]);
+  });
+});
+
+describe("the terms in force", () => {
+  const terms = [
+    { name: "kind", text: "Kind: TV" },
+    { name: "year", text: "Year: 1988" },
+    { name: "by", text: "By: me" },
+  ];
+  const chips = (): HTMLElement[] => [
+    ...host.querySelectorAll<HTMLElement>(".cp-active-filters > .cp-token"),
+  ];
+
+  it("stand above the list and are told only, until the app has taken one away", async () => {
+    const left = vi.fn();
+    const l = make({ terms: left });
+    l.show({ items: films("A"), set: "kyb", terms });
+    expect(chips().map((c) => c.textContent)).toEqual(["Kind: TV", "Year: 1988", "By: me"]);
+    const remove = chips()[1]?.querySelector("button");
+    expect(remove?.getAttribute("aria-label")).toBe("Remove Year: 1988");
+    remove?.focus();
+    await userEvent.keyboard("{Delete}");
+    expect(left.mock.calls).toEqual([[["kind", "by"]]]);
+    expect(chips()).toHaveLength(3);
+    l.show({
+      items: films("A", "B"),
+      set: "kb",
+      terms: terms.filter(({ name }) => name !== "year"),
+    });
+    expect(chips()).toHaveLength(2);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Remove By: me");
+  });
+
+  it("go together, and the focus goes to what is there then", () => {
+    const l = make({
+      terms: (left) => {
+        expect(left).toEqual([]);
+        l.show({ items: films("A"), set: "" });
+      },
+      go: (f) => `#${f.id}`,
+    });
+    l.show({ items: [], set: "k", terms });
+    const clear = host.querySelector<HTMLElement>(".cp-active-filters > .cp-button");
+    clear?.focus();
+    clear?.click();
+    expect(host.querySelector(".cp-active-filters")).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector("li a"));
+  });
+
+  it("have no button when the app cannot take them away", () => {
+    make().show({ items: films("A"), terms });
+    expect(chips()).toHaveLength(3);
+    expect(host.querySelectorAll(".cp-active-filters button")).toHaveLength(0);
+  });
+});
+
+describe("a row that opens", () => {
+  const lives: {
+    item: Film;
+    signal: AbortSignal;
+    host: HTMLElement;
+    news: ReturnType<typeof vi.fn>;
+  }[] = [];
+  const unfold: ListOptions<Film>["unfold"] = {
+    open: (at, item, signal) => {
+      expect(at.isConnected).toBe(true);
+      const input = document.createElement("input");
+      at.append(`About ${item.title}`, input);
+      const news = vi.fn();
+      lives.push({ item, signal, host: at, news });
+      return news;
+    },
+    has: (f) => f.state !== "bare",
+  };
+  const opener = (n: number): HTMLElement =>
+    rows()[n]?.querySelector("[aria-expanded]") as HTMLElement;
+  const details = (): HTMLElement[] => [
+    ...host.querySelectorAll<HTMLElement>("[data-part=detail]:not([data-cp-leaving])"),
+  ];
+  beforeEach(() => {
+    lives.length = 0;
+  });
+
+  it.each([
+    ["rows", "600px"],
+    ["a table", "900px"],
+  ])("shows what the app draws, in %s, until it is closed", async (_, width) => {
+    host.style.width = width;
+    const l = make({ columns, unfold });
+    l.show({ items: [...films("A", "B"), { id: "c", title: "C", state: "bare" }] });
+    expect(opener(2)).toBeNull();
+    expect(opener(0).getAttribute("aria-label")).toBe("Details of A");
+    opener(0).focus();
+    opener(0).click();
+    expect(details().map((d) => d.textContent)).toEqual(["About A"]);
+    expect(opener(0).getAttribute("aria-expanded")).toBe("true");
+    expect(opener(0).getAttribute("aria-controls")).toBe(details()[0]?.id);
+    expect(document.activeElement).toBe(opener(0));
+    opener(0).click();
+    expect(details()).toHaveLength(0);
+    expect(lives[0]?.signal.aborted).toBe(true);
+    expect(opener(0).hasAttribute("aria-controls")).toBe(false);
+    await frame();
+  });
+
+  it("gives it the item's news, and ends it with the item", () => {
+    const l = make({ unfold });
+    const b = films("B");
+    l.show({ items: [...films("A"), ...b] });
+    opener(0).click();
+    l.show({ items: [{ id: "a", title: "A2" }, ...b] });
+    expect(lives).toHaveLength(1);
+    expect(lives[0]?.news.mock.calls).toEqual([[{ id: "a", title: "A2" }]]);
+    l.show({ items: b });
+    expect(lives[0]?.signal.aborted).toBe(true);
+  });
+
+  it("keeps what was typed, and the focus, when the list changes its form or its order", async () => {
+    host.style.width = "900px";
+    const l = make({ columns, unfold });
+    l.show({ items: films("A", "B") });
+    opener(0).click();
+    const input = details()[0]?.querySelector("input") as HTMLInputElement;
+    input.value = "typed";
+    input.focus();
+    host.style.width = "400px";
+    await vi.waitFor(() => {
+      expect(host.querySelector("table")).toBeNull();
+    });
+    expect(details()[0]?.querySelector("input")).toBe(input);
+    expect(document.activeElement).toBe(input);
+    l.show({ items: films("B", "A"), set: "turned" });
+    expect(details()[0]?.closest("li")).toBe(rows()[1]);
+    expect(input.value).toBe("typed");
+    expect(lives).toHaveLength(1);
+  });
+
+  it("stays open while it is out of view", async () => {
+    host.style.width = "900px";
+    make({ columns, unfold }).show({
+      items: films(...Array.from({ length: 500 }, (_, i) => `F${String(i)}`)),
+    });
+    opener(0).click();
+    (document.activeElement as HTMLElement).blur();
+    host.scrollIntoView({ block: "end" });
+    await vi.waitFor(() => {
+      expect(details()).toHaveLength(0);
+    });
+    expect(lives[0]?.signal.aborted).toBe(false);
+    scrollTo(0, 0);
+    await vi.waitFor(() => {
+      expect(details().map((d) => d.textContent)).toEqual(["About F0"]);
+    });
+    expect(lives).toHaveLength(1);
+  });
+
+  it("ends with the list", () => {
+    make({ unfold }).show({ items: films("A") });
+    opener(0).click();
+    life.abort();
+    expect(lives[0]?.signal.aborted).toBe(true);
+  });
+
+  it("says so when the app cannot fill it", () => {
+    const report = reports();
+    make({
+      unfold: {
+        open: () => {
+          throw new Error("no");
+        },
+      },
+    }).show({ items: films("A") });
+    opener(0).click();
+    expect(details()[0]?.textContent).toBe("This row cannot be shown.");
+    expect(report).toHaveBeenCalled();
+  });
+});
+
 describe("what a person who does not see it hears", () => {
   it("is a failure, once, and again after another try", () => {
     const l = make({ retry: () => undefined });
@@ -1113,6 +1386,16 @@ describe("further rows", () => {
     done();
     await new Promise((settled) => setTimeout(settled, 30));
     expect(host.childNodes).toHaveLength(0);
+  });
+
+  it("say how far the list goes, where that is known", () => {
+    const l = make({ more: () => Promise.resolve(), by: { of: () => "all" } });
+    l.show({ items: films("A", "B"), more: true });
+    expect(host.querySelector(".cp-list-reach")).toBeNull();
+    l.show({ items: films("A", "B"), more: true, total: 1412 });
+    expect(host.querySelector(".cp-list-reach")?.textContent).toBe("2 of 1,412");
+    l.show({ items: films("A", "B"), more: false, total: 2 });
+    expect(host.querySelector(".cp-list-reach")).toBeNull();
   });
 
   it("are read by a button as wide as the list", () => {

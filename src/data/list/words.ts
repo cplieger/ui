@@ -45,6 +45,23 @@ interface Words {
   readonly act: (label: string, name: string) => string;
   readonly others: (name: string) => string;
   readonly menu: string;
+  /** The name of the button that opens a row. */
+  readonly open: (name: string) => string;
+  /** The name of the column with those buttons. */
+  readonly details: string;
+  /** The terms in force, the button that takes one away, and that for all. */
+  readonly terms: string;
+  readonly remove: (term: string) => string;
+  readonly clearTerms: string;
+  /** Said when the list is in another order. */
+  readonly sorted: (column: string, down: boolean) => string;
+  /** The order on a narrow page: its name, what it reads while the list has
+   *  none of its columns' orders, and the button that turns it. */
+  readonly sortBy: string;
+  readonly unsorted: string;
+  readonly turn: (down: boolean) => string;
+  /** How many rows stand there, of how many. */
+  readonly of: (rows: number, total: number) => string;
 }
 
 export interface ListWords extends Partial<Words> {
@@ -69,6 +86,16 @@ const LIST: Words = {
   act: (label, name) => `${label}: ${name}`,
   others: (name) => `More for ${name}`,
   menu: "More",
+  open: (name) => `Details of ${name}`,
+  details: "Details",
+  terms: "Filters in force",
+  remove: (term) => `Remove ${term}`,
+  clearTerms: "Clear filters",
+  sorted: (column, down) => `Sorted by ${column}, ${down ? "descending" : "ascending"}`,
+  sortBy: "Sort by",
+  unsorted: "Default order",
+  turn: (down) => (down ? "Descending, turn the order" : "Ascending, turn the order"),
+  of: (n, total) => `${number(n)} of ${number(total)}`,
 };
 
 const TICKS: TickWords = {

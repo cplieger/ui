@@ -1,0 +1,66 @@
+/**
+ * options.ts — what an app gives the one list, and what it shows.
+ * @module
+ */
+
+import type { Thing } from "../../core/shown/shown.js";
+import type { Term } from "./around.js";
+import type { GroupBy } from "./model.js";
+import type { Order } from "./orders.js";
+import type { Unfold } from "./panes.js";
+import type { Column, RowOptions, RowParts } from "./rows.js";
+import type { ManyAct } from "./ticks.js";
+import type { ListWords } from "./words.js";
+
+export interface ListOptions<T> extends RowOptions<T> {
+  /** The list's name, as a screen reader says it. */
+  readonly name: string;
+  readonly key: (item: T) => string;
+  /** What a row shows. One of `row` and `columns` is needed. Beside
+   *  `columns`, it is what a narrow page shows. */
+  readonly row?: RowParts<T>;
+  /** Draws a table. On a narrow page the same columns are drawn as rows. */
+  readonly columns?: readonly Column<T>[];
+  readonly by?: GroupBy<T> & { readonly head?: (name: string, items: readonly T[]) => Thing };
+  /** What can be done with several items at once. Each row then has a box. */
+  readonly many?: readonly ManyAct<T>[];
+  /** What opens in a row, from a button at its start. */
+  readonly unfold?: Unfold<T>;
+  /** What stands there when there is no item. */
+  readonly empty: Thing;
+  /** Is told the order a person wants, by the `sort` name of its column. It
+   *  calls `show` with the rows in that order. */
+  readonly order?: (order: Order) => void;
+  /** Is told which terms are left when a person takes one away. */
+  readonly terms?: (left: readonly string[]) => void;
+  /** Reads further rows and calls `show` with them. */
+  readonly more?: () => Promise<void>;
+  /** Reads again after a failure. */
+  readonly retry?: () => void;
+  readonly words?: ListWords;
+  readonly signal?: AbortSignal;
+}
+
+export interface Shown<T> {
+  /** The items, or `undefined` while none have ever come. */
+  readonly items?: readonly T[];
+  /** Names the rows asked for, such as the search terms. Another name is
+   *  another list and begins at its start; the same name is news for the one
+   *  a person is reading. */
+  readonly set?: string;
+  /** Further rows are there to read. */
+  readonly more?: boolean;
+  /** How many rows the set has in all. Default: the items. */
+  readonly total?: number;
+  /** The order the server gave them. */
+  readonly order?: Order;
+  /** The terms in force that nothing else on the page shows. */
+  readonly terms?: readonly Term[];
+  /** Why the last reading failed, as a sentence. What is left out beside it,
+   *  such as the items, stays as it was. */
+  readonly failed?: string;
+}
+
+export interface List<T> {
+  show(shown: Shown<T>): void;
+}

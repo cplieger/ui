@@ -8,10 +8,11 @@
  * @module
  */
 
-import { begin, draw, h, release, type Described } from "../../core/draw/draw.js";
+import { begin, draw, h, release, type Described, type Use } from "../../core/draw/draw.js";
 import { instances, whenAborted } from "../../core/lifetime/lifetime.js";
+import { localeOf } from "../../core/locale/locale.js";
 import { safely } from "../../core/safely/safely.js";
-import { shown as describe, textOf, type Thing } from "../../core/shown/shown.js";
+import { shown as describe, textOf } from "../../core/shown/shown.js";
 import { setAttr, uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { skeletonTiming } from "../../feedback/skeleton/skeleton.js";
@@ -21,76 +22,25 @@ import { installRowActions } from "../list-row/list-row.js";
 import { focusOn, landing } from "../list-row/row.js";
 import { enhanceLoadMore, type LoadMorePage } from "../load-more/load-more.js";
 import { menuOf, type Act } from "./acts.js";
-import {
-  changeOf,
-  entriesOf,
-  freshen,
-  isHead,
-  type Entry,
-  type GroupBy,
-  type RowEntry,
-} from "./model.js";
-import {
-  brokenRow,
-  headRow,
-  listRow,
-  partsOf,
-  tableHead,
-  tableRow,
-  type Column,
-  type RowOptions,
-  type RowParts,
-} from "./rows.js";
-import { ticksOf, type ManyAct } from "./ticks.js";
-import { wordsOf, type ListWords } from "./words.js";
+import { foot, notice, orderMenu, reach, termsOf } from "./around.js";
+import { changeOf, entriesOf, freshen, isHead, type Entry, type RowEntry } from "./model.js";
+import type { List, ListOptions, Shown } from "./options.js";
+import { ordersOf } from "./orders.js";
+import { panesOf } from "./panes.js";
+import { brokenRow, headRow, listRow, partsOf, tableHead, tableRow, type Fold } from "./rows.js";
+import { ticksOf } from "./ticks.js";
+import { wordsOf } from "./words.js";
 
 export type { Act } from "./acts.js";
+export type { Term } from "./around.js";
+export type { SortValue } from "./model.js";
+export type { List, ListOptions, Shown } from "./options.js";
+export type { Order } from "./orders.js";
+export type { Unfold } from "./panes.js";
 export type { ManyAct } from "./ticks.js";
 export type { Column, RowParts, Show } from "./rows.js";
 export type { ListWords, TickWords } from "./words.js";
 export type { StateThing, Thing, Tone } from "../../core/shown/shown.js";
-
-export interface ListOptions<T> extends RowOptions<T> {
-  /** The list's name, as a screen reader says it. */
-  readonly name: string;
-  readonly key: (item: T) => string;
-  /** What a row shows. One of `row` and `columns` is needed. Beside
-   *  `columns`, it is what a narrow page shows. */
-  readonly row?: RowParts<T>;
-  /** Draws a table. On a narrow page the same columns are drawn as rows. */
-  readonly columns?: readonly Column<T>[];
-  readonly by?: GroupBy<T> & { readonly head?: (name: string, items: readonly T[]) => Thing };
-  /** What can be done with several items at once. Each row then has a box. */
-  readonly many?: readonly ManyAct<T>[];
-  /** What stands there when there is no item. */
-  readonly empty: Thing;
-  /** Reads further rows and calls `show` with them. */
-  readonly more?: () => Promise<void>;
-  /** Reads again after a failure. */
-  readonly retry?: () => void;
-  readonly words?: ListWords;
-  readonly signal?: AbortSignal;
-}
-
-export interface Shown<T> {
-  /** The items, or `undefined` while none have ever come. */
-  readonly items?: readonly T[];
-  /** Names the rows asked for, such as the search terms. Another name is
-   *  another list and begins at its start; the same name is news for the one
-   *  a person is reading. */
-  readonly set?: string;
-  /** Further rows are there to read. */
-  readonly more?: boolean;
-  /** How many rows the set has in all. Default: the items. */
-  readonly total?: number;
-  /** Why the last reading failed, as a sentence. What is left out beside it,
-   *  such as the items, stays as it was. */
-  readonly failed?: string;
-}
-
-export interface List<T> {
-  show(shown: Shown<T>): void;
-}
 
 /** How long a first reading shows nothing, and then at least its bones, in ms. */
 const BONES = { showDelayMs: 200, minVisibleMs: 400 };
@@ -102,6 +52,9 @@ const FIRST_ROWS = 5;
 
 const remPx = (): number =>
   Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+
+/** What is open in a row stands under this and the row's own key. */
+const OPENED = "open ";
 
 /** An automatic popover takes Escape to close itself. */
 const OPEN = '[popover]:popover-open:not([popover="manual" i], [popover="hint" i])';
@@ -150,6 +103,8 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   let waiting: { readonly entries: readonly Entry<T>[]; readonly rows: number } | undefined;
   let twice = false;
   let body: Body | undefined;
+  /** The place of the term taken away last. */
+  let taken = 0;
   /** Grows with each set of rows asked for, so what was begun for an earlier
    *  one is known. */
   let turn = 0;
@@ -176,6 +131,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
             announce(text, "polite", { from: host });
           },
         });
+  const panes = options.unfold === undefined ? undefined : panesOf(options.unfold, words.broken);
   const isMenuOpen = (): boolean =>
     document.getElementById(menu)?.matches(":popover-open") === true;
   const rowOf = (entry: Entry<T> | undefined): HTMLElement | undefined =>
@@ -188,15 +144,28 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     const was = document.activeElement;
     const inside = was !== null && was !== host && host.contains(was);
     draws();
-    if (inside && !host.contains(document.activeElement)) {
-      const next = to(was);
-      if (next !== null && next !== undefined) {
-        focusOn(landing(next), { preventScroll: true });
-      }
+    if (!inside || host.contains(document.activeElement)) {
+      return;
+    }
+    if (host.contains(was)) {
+      // It was moved with what is open in a row.
+      (was as HTMLElement).focus({ preventScroll: true });
+      return;
+    }
+    const next = to(was);
+    if (next !== null && next !== undefined) {
+      focusOn(landing(next), { preventScroll: true });
     }
   };
   /** Where the focus goes from a part round the rows that has gone. */
   const nearest = (was: Element): Element | null | undefined => {
+    if (was.closest(".cp-active-filters, .cp-token") !== null) {
+      const left = [...host.querySelectorAll(".cp-active-filters > .cp-token")];
+      const next = left[taken] ?? left.at(-1);
+      if (next !== undefined) {
+        return next;
+      }
+    }
     const drawn = entries.filter((e) => !isHead(e) && rowOf(e) !== undefined);
     const chosen = was.closest(".cp-batchbar") === null ? undefined : ticks?.last();
     const entry = was.closest(".cp-list-foot") === null ? drawn[0] : drawn.at(-1);
@@ -213,15 +182,35 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     ticks?.box(entry.id, entry.item, textOf(asRows.title(entry.item)));
   /** How many columns the table has. */
   const wide = (): number =>
-    (columns?.length ?? 0) + Number(options.acts !== undefined) + Number(ticks !== undefined);
+    (columns?.length ?? 0) +
+    [options.acts, ticks, panes].filter((part) => part !== undefined).length;
+  const foldOf = (entry: RowEntry<T>): Fold | undefined =>
+    panes?.has(entry.item) === true
+      ? {
+          id: paneId(entry.id),
+          open: panes.isOpen(entry.id),
+          toggle: () => {
+            turnRow(entry.id);
+          },
+        }
+      : undefined;
   const fill = (el: HTMLElement, entry: Entry<T>): void => {
     if (isHead(entry)) {
       draw(el, headRow(entry, by?.head, table ? wide() : 0));
       return;
     }
-    const drawing = { menu, slim, words, box: boxOf(entry) };
+    const fold = foldOf(entry);
+    const drawing = { menu, slim, words, box: boxOf(entry), fold };
     if (!table) {
-      draw(el, listRow(entry.item, asRows, options, drawing));
+      const open = fold?.open === true;
+      draw(
+        el,
+        listRow(entry.item, asRows, options, drawing),
+        open && h("div", { key: "detail", "data-part": "detail", id: fold.id }),
+      );
+      if (open && el.lastElementChild !== null) {
+        panes?.put(entry.id, el.lastElementChild);
+      }
       return;
     }
     draw(el, ...tableRow(entry.item, columns ?? [], options, drawing));
@@ -246,13 +235,56 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       () => el.querySelector("[popovertarget]") ?? el,
     );
   };
+  /** A table's row for what is open in the row before it. */
+  const paneRow = (entry: Entry<T>): HTMLElement => {
+    const el = document.createElement("tr");
+    // The boxes' column stays empty, so what opens stands under the words.
+    if (ticks !== undefined) {
+      el.insertCell();
+    }
+    const slot = el.insertCell();
+    slot.colSpan = wide() - Number(ticks !== undefined);
+    el.id = paneId(entry.id);
+    el.dataset["part"] = "detail";
+    standsFor.set(el, entry);
+    panes?.put(entry.id, slot);
+    return el;
+  };
   const row = (id: string): HTMLElement => {
+    const opened = byId.get(id.slice(OPENED.length));
+    if (id.startsWith(OPENED) && opened !== undefined) {
+      return paneRow(opened);
+    }
     const el = document.createElement(table ? "tr" : "li");
     const entry = byId.get(id);
     if (entry !== undefined) {
       paint(el, entry);
     }
     return el;
+  };
+  const paneId = (id: string): string => `${menu}-${id}`.replaceAll(/\s+/gu, "_");
+  /** The rows' keys for the engine. In a table what is open is a row too. */
+  const ids = (): string[] =>
+    entries.flatMap(({ id }) =>
+      table && panes?.isOpen(id) === true ? [id, `${OPENED}${id}`] : [id],
+    );
+  /** Opens a row or closes it, and the others glide. */
+  const turnRow = (id: string): void => {
+    const entry = byId.get(id);
+    if (entry === undefined || isHead(entry)) {
+      return;
+    }
+    panes?.toggle(id, entry.item);
+    body?.held.patch(() => {
+      const el = rowOf(entry);
+      if (el !== undefined) {
+        paint(el, entry);
+      }
+      if (table) {
+        body?.engine.update(ids());
+      }
+    });
+    panes?.fill();
   };
   /** A row begins once it stands in the page and ends when it has left. One
    *  that only moves is in the page again by the time this runs. */
@@ -272,6 +304,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     entries = next;
     byId = new Map(next.map((e) => [e.id, e]));
     ticks?.news();
+    panes?.news(new Map(next.flatMap((e) => (isHead(e) ? [] : [[e.id, e.item] as const]))));
   };
   const repaint = (): void => {
     for (const entry of entries) {
@@ -291,11 +324,10 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       frame();
       // A body made just now has drawn them already.
       if (had !== undefined && had === body) {
-        const ids = next.map((e) => e.id);
         if (anew) {
-          had.engine.reset(ids);
+          had.engine.reset(ids());
         } else {
-          had.engine.update(ids);
+          had.engine.update(ids());
         }
         repaint();
       }
@@ -337,7 +369,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     const rows = el as HTMLUListElement;
     watch.observe(rows, { childList: true });
     body = {
-      engine: enhanceKeyedList(rows, { keys: entries.map((e) => e.id), row, signal: ends }),
+      engine: enhanceKeyedList(rows, { keys: ids(), row, signal: ends }),
       held: enhanceHeldList(rows, {
         words: { count: words.held, show: words.show },
         reading: () => changing || isMenuOpen(),
@@ -376,8 +408,9 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
           null,
           tableHead(
             columns ?? [],
+            (column) => orders.head(column),
+            { box: ticks?.head(), fold: panes === undefined ? undefined : words.details },
             options.acts === undefined ? undefined : words.actions,
-            ticks?.head(),
           ),
         ),
         h("tbody", { use: attach }),
@@ -393,33 +426,6 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     }
     heard = text;
   };
-  const notice = (text: string, tone: "danger" | "warning", retry?: () => void): Described =>
-    h(
-      "div",
-      { key: "notice", class: "cp-notice", "data-tone": tone },
-      h("span", {
-        class: "cp-icon",
-        "data-cp-icon": tone === "danger" ? "circle-x" : "triangle-alert",
-        "aria-hidden": "true",
-      }),
-      h("div", { "data-part": "body" }, text),
-      retry !== undefined &&
-        h(
-          "button",
-          {
-            class: "cp-button",
-            type: "button",
-            "data-size": "sm",
-            on: {
-              click: () => {
-                heard = "";
-                retry();
-              },
-            },
-          },
-          words.retry,
-        ),
-    );
   /** One page of further rows: the rows that are new, for the focus and the
    *  count. A failure `show` was told of is one here too, so the button
    *  offers another try. */
@@ -453,38 +459,46 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       more: shown.more === true,
     };
   };
-  const foot = (): Described =>
-    h(
-      "div",
-      { key: `foot ${String(turn)}`, class: "cp-list-foot" },
-      h(
-        "button",
-        {
-          class: "cp-button",
-          type: "button",
-          use: (button, ends) => {
-            enhanceLoadMore(button as HTMLButtonElement, {
-              signal: ends,
-              load: read,
-              words: {
-                busy: words.loading,
-                count: words.added,
-                failed: words.pageFailed,
-                retry: words.retry,
-              },
-            });
-          },
-        },
-        // As load-more wants them, so it moves no words of ours.
-        h("span", {
-          class: "cp-icon",
-          "data-cp-icon": "spinner-arc",
-          "data-part": "busy",
-          "aria-hidden": "true",
-        }),
-        h("span", { class: "cp-roll" }, words.more),
-      ),
-    );
+  const wire: Use = (button, ends) => {
+    enhanceLoadMore(button as HTMLButtonElement, {
+      signal: ends,
+      load: read,
+      words: {
+        busy: words.loading,
+        count: words.added,
+        failed: words.pageFailed,
+        retry: words.retry,
+      },
+    });
+  };
+
+  // ---- the order and the terms
+  const tellOrder = (): void => {
+    announce(orders.said(), "polite", { from: host });
+  };
+  const orders = ordersOf(columns ?? [], {
+    ask: options.order,
+    changed: () => {
+      coming = entriesOf(orders.sort(shown.items ?? []), key, by).entries;
+      // Else the rows that come are the first in this order.
+      if (bones !== undefined) {
+        return;
+      }
+      body?.held.discard();
+      place(coming);
+      tellOrder();
+    },
+    lang: () => localeOf(host),
+    words,
+  });
+  /** Whether the server's order is another one since the last list began. */
+  let turned = false;
+  const take = (names: readonly string[]): void => {
+    const all = (shown.terms ?? []).map(({ name }) => name);
+    taken = Math.max(0, all.indexOf(names[0] ?? ""));
+    options.terms?.(all.filter((name) => !names.includes(name)));
+  };
+
   /** The acts of the row `el` stands in, as they are now: none once it has
    *  gone. */
   const actsAt = (el: Element): readonly Act[] => {
@@ -512,6 +526,15 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     const none = items !== undefined && !twice && !more && entries.length === 0;
     const stands = !twice && !none && (items !== undefined || bones);
     const empty = none && failed === undefined;
+    const { terms = [] } = shown;
+    const count = entries.filter((e) => !isHead(e)).length;
+    const again =
+      options.retry === undefined
+        ? undefined
+        : (): void => {
+            heard = "";
+            options.retry?.();
+          };
     const wrong = failed ?? (twice ? words.twice : undefined);
     draw(
       host,
@@ -522,12 +545,16 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
           notice(
             wrong,
             stands ? "warning" : "danger",
-            failed === undefined ? undefined : options.retry,
+            failed === undefined ? undefined : again,
+            words,
           ),
+        terms.length > 0 && termsOf(terms, options.terms === undefined ? undefined : take, words),
+        !table && stands && orders.choices.length > 0 && orderMenu(orders, words),
         ticks?.bar(),
         empty && h("div", { key: "empty", class: "cp-empty" }, describe(options.empty)),
         stands && rows(),
-        stands && more && foot(),
+        stands && more && foot(String(turn), wire, words),
+        stands && more && shown.total !== undefined && reach(count, shown.total, words),
         options.acts !== undefined && menuOf(menu, words.menu, actsAt),
       ),
     );
@@ -540,17 +567,20 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   };
 
   // ---- another list
-  /** The set that began last. */
-  let begun: { readonly set: string | undefined } | undefined;
+  /** What was shown when the last one began. */
+  let begun: Shown<T> | undefined;
   const start = (): void => {
     turn += 1;
     measure();
     body?.held.discard();
     place(coming, true);
-    if (begun !== undefined && begun.set !== shown.set && entries.length > 0) {
+    if (begun !== undefined && turned) {
+      tellOrder();
+    } else if (begun !== undefined && begun.set !== shown.set && entries.length > 0) {
       announce(words.count(shown.total ?? shown.items?.length ?? 0), "polite", { from: host });
     }
-    begun = { set: shown.set };
+    turned = false;
+    begun = shown;
   };
 
   // ---- a first reading shows bones, but not when it is quick
@@ -590,7 +620,8 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     const same = given.set === undefined || given.set === last.set;
     const next = given.failed !== undefined && same ? { ...last, ...given } : given;
     // Where the app's `key` or `by` throws, nothing has changed yet.
-    const got = entriesOf(next.items ?? [], key, by);
+    turned = orders.news(next.order) || turned;
+    const got = entriesOf(orders.sort(next.items ?? []), key, by);
     if (!began) {
       began = true;
       host.replaceChildren();
@@ -612,7 +643,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       bones.commit(arrive);
       return;
     }
-    if (last.items === undefined || next.set !== last.set) {
+    if (last.items === undefined || next.set !== last.set || turned) {
       start();
       return;
     }
@@ -659,7 +690,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     body.held.discard();
     place(entries);
     const to = id === undefined ? undefined : body.engine.reveal(id, { scroll: false });
-    if (to !== undefined) {
+    if (to !== undefined && document.activeElement !== focused) {
       focusOn(landing(to), { preventScroll: true });
     }
     if (later !== undefined) {
@@ -682,6 +713,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     sizes.disconnect();
     cancelAnimationFrame(asked);
     bones?.cancel();
+    panes?.end();
     release(host);
   });
   return { show };
