@@ -6329,7 +6329,20 @@ export function galleryTests(name: string): void {
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
         await tab.goto(`${origin}/${page}.html`);
-        await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+        // Its made-up servers answer within a second and move what stands below,
+        // so a press before that lands beside its summary.
+        await tab.evaluate(async () => {
+          await document.fonts.ready;
+          const end = performance.now() + 10_000;
+          for (let h = -1, since = 0, now = 0; now < end && now - since < 1000;) {
+            await new Promise(requestAnimationFrame);
+            now = performance.now();
+            if (document.documentElement.scrollHeight !== h) {
+              h = document.documentElement.scrollHeight;
+              since = now;
+            }
+          }
+        });
         // Handles, not indexes: a virtual list drops a row a press scrolls away.
         const sections = (await tab
           .locator("details:has(> summary)")
