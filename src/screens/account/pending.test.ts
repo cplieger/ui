@@ -156,6 +156,46 @@ describe("mountSignIn: the second factor", () => {
     expect(fake.named("loginCode").map((c) => c.args[0])).toEqual(["t1", "t1"]);
   });
 
+  it("says the format on the field when the server could not read the code", async () => {
+    const fake = new Fake().answer("loginCode", refuse(400, "invalid_body"));
+    const { panel } = await stepped(fake);
+    await userEvent.fill(input(panel, "code"), "111111");
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(errorOf(input(panel, "code"))).toBe("Enter the 6 digits from your authenticator app.");
+    });
+  });
+
+  it("drops the passkey once the app turned passkeys off, keeping the code", async () => {
+    const fake = new Fake().answer("loginSecondPasskey", {
+      kind: "failed",
+      error: refuse(503, "auth_passkeys_unavailable"),
+    });
+    const { panel } = await stepped(fake);
+    await userEvent.click(button(panel, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "Passkeys are turned off in this app. Use another way.",
+      );
+    });
+    expect(button(panel, "Use a passkey")).toBeUndefined();
+    expect(input(panel, "code")).not.toBeNull();
+  });
+
+  it("goes back to the form when the account has no second factor this app takes", async () => {
+    const fake = new Fake().answer("loginCode", refuse(403, "auth_forbidden", "no_usable_method"));
+    const { panel } = await stepped(fake);
+    await userEvent.fill(input(panel, "code"), "111111");
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "This account cannot finish signing in to this app. Ask an admin.",
+      );
+    });
+    expect(input(panel, "code")).toBeNull();
+    expect(input(panel, "username").value).toBe("mika");
+  });
+
   it("continues with the newest ticket each answer carries", async () => {
     const fake = new Fake().answer(
       "loginCode",

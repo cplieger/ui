@@ -278,6 +278,22 @@ describe("stepUp: the password", () => {
     expect(sent()).toBe(1);
   });
 
+  it.each(["auth_required", "auth_session_expired"])(
+    "closes and hands the refusal back when the step-up answers %s",
+    async (code) => {
+      const gone = refuse(401, code);
+      const { sent, answer } = start(new Fake().answer("stepUpPassword", gone));
+      const d = await dialogOf();
+      await userEvent.fill(field(d, "password"), "lantern harbour");
+      await userEvent.click(button(d, "Confirm"));
+      expect(await answer).toMatchObject({ kind: "failed", refusal: gone });
+      expect(sent()).toBe(1);
+      await vi.waitFor(() => {
+        expect(d.isConnected).toBe(false);
+      });
+    },
+  );
+
   it("asks for the password before sending anything when the field is empty", async () => {
     const { fake } = start();
     const d = await dialogOf();
@@ -440,6 +456,16 @@ describe("stepUp: a code from an authenticator app", () => {
     expect(buttons(d)).toEqual(["Use a passkey", "Use Authelia", "Cancel", "Confirm"]);
   });
 
+  it("says the format on the field when the server could not read the code", async () => {
+    start(new Fake().answer("me", ok(codeFirst)).answer("stepUpCode", refuse(400, "invalid_body")));
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "code"), "123456");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "code"))).toBe("Enter the 6 digits from your authenticator app.");
+    });
+  });
+
   it("drops the code when the app turned authenticator apps off", async () => {
     const fake = new Fake()
       .answer("me", ok(withApp))
@@ -452,6 +478,7 @@ describe("stepUp: a code from an authenticator app", () => {
     await vi.waitFor(() => {
       expect(noticeOf(d)).toBe("Authenticator apps were just turned off in this app.");
     });
+    expect(shown(field(d, "code"))).toBe(false);
     expect(buttons(d)).not.toContain("Use your authenticator app");
   });
 
@@ -765,6 +792,34 @@ describe("stepUp: a passkey and single sign-on", () => {
     await vi.waitFor(() => {
       expect(noticeOf(d)).toBe(defaultAccountWords.auth_oidc_unavailable);
     });
+  });
+
+  it("closes and hands the refusal back when the session ended before the passkey's start", async () => {
+    const over = refuse(401, "auth_session_expired");
+    const { answer } = start(new Fake().answer("stepUpPasskeyBegin", over));
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    expect(await answer).toMatchObject({ kind: "failed", refusal: over });
+  });
+
+  it("drops the passkey once the app turned passkeys off", async () => {
+    start(new Fake().answer("stepUpPasskeyBegin", refuse(503, "auth_passkeys_unavailable")));
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe("Passkeys are turned off in this app. Use another way.");
+    });
+    expect(buttons(d)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
+  });
+
+  it("drops single sign-on once the account's identity is no longer linked there", async () => {
+    start(new Fake().answer("oidcStartStepUp", refuse(404, "not_found")));
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(defaultAccountWords.auth_oidc_unavailable);
+    });
+    expect(buttons(d)).toEqual(["Use a passkey", "Cancel", "Confirm"]);
   });
 
   it("says single sign-on is held off when the start answers oidc_multi_factor_unset", async () => {

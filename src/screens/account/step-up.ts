@@ -353,8 +353,13 @@ async function confirmed<T>(
    *  "stale" keeps it once a fresh `me()` has redrawn its ways. */
   const failed = (
     d: Dialog,
-    error: AuthErr | PasskeyMiss,
+    miss: AuthErr | PasskeyMiss,
   ): StepUpAnswer<T> | "stale" | undefined => {
+    // A passkey's step the server refused counts as any other refusal.
+    const error =
+      "kind" in miss && miss.kind === "failed" && typeof miss.error !== "string"
+        ? miss.error
+        : miss;
     if ("kind" in error) {
       missed(d, error);
       return undefined;

@@ -521,15 +521,16 @@ describe("mountAccessSettings", () => {
     expect(fake.named("adminApplySSO")).toHaveLength(1);
   });
 
-  it("offers Retry when the server is unavailable for the readiness read", async () => {
-    const fake = owned().answer("adminSSOReadiness", refuse(503, "accounts_unavailable"));
+  it.each([
+    ["accounts_unavailable", "The app cannot do this right now. Try again in a few seconds."],
+    ["auth_busy", "The server is busy. Try again in a moment."],
+  ])("offers Retry when the readiness read answers %s", async (code, said) => {
+    const fake = owned().answer("adminSSOReadiness", refuse(503, code));
     const { region } = mount(fake);
     await radios(region);
     await choose(region, "For linked accounts");
     await vi.waitFor(() => {
-      expect(readinessOf(region)).toBe(
-        "The app cannot do this right now. Try again in a few seconds.",
-      );
+      expect(readinessOf(region)).toBe(said);
     });
     await userEvent.click(button(region, "Retry"));
     await vi.waitFor(() => {

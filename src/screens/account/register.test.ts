@@ -427,6 +427,7 @@ describe("mountRegister: each refusal", () => {
       .answer(
         "registerPassword",
         refuse(409, "auth_username_taken"),
+        refuse(400, "auth_username_invalid", "not_an_address"),
         refuse(400, "auth_password_rejected", "common"),
       );
     const { panel } = mount(fake);
@@ -434,6 +435,10 @@ describe("mountRegister: each refusal", () => {
     await register(panel);
     await vi.waitFor(() => {
       expect(errorOf(panel, "username")).toBe("That address is taken. Choose another.");
+    });
+    await register(panel);
+    await vi.waitFor(() => {
+      expect(errorOf(panel, "username")).toBe("Use a mail address, such as ada@home.");
     });
     await register(panel);
     await vi.waitFor(() => {

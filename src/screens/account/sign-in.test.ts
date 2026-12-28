@@ -961,6 +961,41 @@ describe("mountSignIn: passkey", () => {
 });
 
 describe("mountSignIn: single sign-on return", () => {
+  it.each([
+    ["auth_busy", "danger", "The server is busy. Try again in a moment."],
+    [
+      "accounts_unavailable",
+      "danger",
+      "Sign-in is unavailable right now. Try again in a few seconds.",
+    ],
+    [
+      "not_found",
+      "warning",
+      "Your sign-in with Authelia ended: it timed out, or a newer sign-in in this browser replaced it. Sign in again.",
+    ],
+    [
+      "auth_token_invalid",
+      "danger",
+      "This invite no longer works. Ask whoever sent it for a new one.",
+    ],
+    [
+      "auth_identity_taken",
+      "warning",
+      "This Authelia account already signs in to an account here. Sign in with Authelia instead.",
+    ],
+    [
+      "auth_oidc_state_lost",
+      "warning",
+      "Your sign-in with Authelia expired, or it began in another browser. Start again.",
+    ],
+  ])("words a return that failed with %s over the form", async (code, tone, text) => {
+    const { panel } = mount(new Fake(), { search: `?auth_error=${code}` });
+    await drawn(panel);
+    expect(noticeOf(panel)?.textContent).toBe(text);
+    expect(noticeOf(panel)?.dataset["tone"]).toBe(tone);
+    expect(input(panel, "password")).not.toBeNull();
+  });
+
   it("removes the outcome from the address and keeps the rest", async () => {
     const before = location.href;
     history.replaceState(null, "", "?next=/feed&auth_error=auth_oidc_failed");

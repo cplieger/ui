@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { failedReturn, generic, retryAfter } from "./answer.js";
+import { failedReturn, generic, genericSignedIn, needsSecure, retryAfter } from "./answer.js";
 import { plainPage, refuse } from "./test-helpers/fake.js";
 import { defaultAccountWords } from "./words.js";
 
@@ -160,5 +160,24 @@ describe("failedReturn", () => {
     [undefined, "danger", "Single sign-on did not finish. Try again, or sign in another way."],
   ] as const)("words a return that failed with %s", (code, tone, text) => {
     expect(failedReturn(code, defaultAccountWords, "Authelia")).toEqual({ tone, text });
+  });
+});
+
+describe("genericSignedIn", () => {
+  it.each([
+    ["accounts_unavailable", "The app cannot do this right now. Try again in a few seconds."],
+    ["auth_invalid_credentials", defaultAccountWords["generic.signInAgain"]],
+    ["auth_key_invalid", defaultAccountWords["generic.signInAgain"]],
+    ["auth_busy", "The server is busy. Try again in a moment."],
+  ])("words %s for a person who is signed in", (code, words) => {
+    expect(genericSignedIn(refuse(401, code), defaultAccountWords).text).toBe(words);
+  });
+});
+
+describe("needsSecure", () => {
+  it("knows the server's refusal and the client's own, and no other", () => {
+    expect(needsSecure(refuse(403, "auth_https_required"))).toBe(true);
+    expect(needsSecure(plainPage)).toBe(true);
+    expect(needsSecure(refuse(403, "auth_forbidden"))).toBe(false);
   });
 });

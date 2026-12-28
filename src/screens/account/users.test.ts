@@ -32,6 +32,7 @@ import {
 import type { AccountAction } from "./run.js";
 import { mountAccessSettings } from "./settings.js";
 import { mountUsers, type UsersOptions, type UsersScreen } from "./users.js";
+import { defaultAccountWords } from "./words.js";
 
 useScreen();
 
@@ -497,6 +498,37 @@ describe("mountUsers", () => {
     await userEvent.click(button(d, "Save"));
     expect(errorOf(first)).toBe("Choose at least one.");
     expect(fake.named("adminUpdateUser")).toHaveLength(1);
+  });
+
+  it("says so when the app dropped a permission since the form opened", async () => {
+    const fake = people(ME, ALICE_USER).answer(
+      "adminUpdateUser",
+      refuse(400, "auth_unknown_right"),
+    );
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "Delete releases");
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(errorOf(d.querySelector<HTMLInputElement>(".cp-choices input")!)).toBe(
+        "This app no longer has one of these. Reload the page, then choose again.",
+      );
+    });
+  });
+
+  it("says a person was deleted elsewhere, and reads the list again", async () => {
+    const fake = people(ME, ALICE_USER).answer("adminUpdateUser", refuse(404, "not_found"));
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Edit…");
+    const reads = fake.named("adminUsers").length;
+    const d = await dialogOf("Edit alice");
+    await tick(d, "Delete releases");
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(defaultAccountWords["users.gone"]);
+      expect(fake.named("adminUsers").length).toBeGreaterThan(reads);
+    });
   });
 
   it("says a permission the app no longer has counts for nothing, and lets a change drop it", async () => {
