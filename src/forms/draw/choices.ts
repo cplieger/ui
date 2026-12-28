@@ -24,7 +24,7 @@ interface Read {
   known: Known;
 }
 
-export interface Reads {
+interface Reads {
   /** What is known for the field at `stand`. Asks what nobody has asked yet. */
   of(stand: string, source: ReadChoices, now: Values, form: Values): Known;
   /** Asks again for one that failed. */
