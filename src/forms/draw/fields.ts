@@ -36,9 +36,22 @@ interface Base {
 }
 
 export interface Choice {
+  /** Never empty: that is no choice at all. */
   readonly value: string;
   readonly text: string;
   readonly help?: string;
+  /** The heading it stands under, with those beside it that have the same. */
+  readonly group?: string;
+}
+
+/** Choices that somebody else knows, such as the repositories of a server. */
+export interface ReadChoices {
+  /** Is given the values of the fields that `by` names. Fields that ask the
+   *  same share one answer. */
+  readonly read: (values: Values, signal: AbortSignal) => Promise<readonly Choice[]>;
+  /** The fields it hangs on, beside it or in the form. When one of them has
+   *  another value it is asked again. */
+  readonly by?: readonly string[];
 }
 
 /** A choice that brings fields of its own. Their names stand beside the
@@ -60,8 +73,8 @@ export type Field = Base &
         readonly example?: string;
       }
     | { readonly kind: "yes" }
-    | { readonly kind: "choice"; readonly choices: readonly Choice[] }
-    | { readonly kind: "choices"; readonly choices: readonly Choice[] }
+    | { readonly kind: "choice"; readonly choices: readonly Choice[] | ReadChoices }
+    | { readonly kind: "choices"; readonly choices: readonly Choice[] | ReadChoices }
     | {
         readonly kind: "number";
         readonly min?: number;
@@ -208,6 +221,8 @@ export interface Spot {
   readonly stand: string;
   /** What it is called, with its row before it: "Site 2, Address". */
   readonly called: string;
+  /** The choice that brings it, where one does. */
+  readonly shape?: string;
   /** What `when` and `closed` are given. */
   readonly near: readonly [now: Values, form: Values];
 }
@@ -249,7 +264,19 @@ function spotsAt(
           )
         : [];
     const called = `${around.called}${field.label}`;
-    return [{ field, entry, base, ...here, called, near: [seen, form] }, ...inside];
+    const shape = item.of?.is;
+    return [
+      {
+        field,
+        entry,
+        base,
+        ...here,
+        called,
+        ...(shape !== undefined && { shape }),
+        near: [seen, form],
+      },
+      ...inside,
+    ];
   });
 }
 
@@ -265,10 +292,19 @@ export function labelAt(entries: readonly Entry[], path: string): string | undef
   return label === undefined ? row : `${row}, ${label}`;
 }
 
-/** Refuses fields that could not be told apart, or a secret that could go to
- *  another row than its own. */
-export function verify(form: string, entries: readonly Entry[], isKeyed = true): void {
+/** Refuses fields that could not be told apart, a secret that could go to
+ *  another row than its own, and choices that hang on what they never see. */
+export function verify(
+  form: string,
+  entries: readonly Entry[],
+  isKeyed = true,
+  outer: readonly string[] = [],
+): void {
   const items = itemsOf(entries);
+  const seen = [
+    ...outer,
+    ...items.flatMap(({ field: { kind, name } }) => (kind === "secret" ? [] : [name])),
+  ];
   for (const [i, { field, of }] of items.entries()) {
     const isTwice = items.slice(0, i).some(
       (one) =>
@@ -288,7 +324,20 @@ export function verify(form: string, entries: readonly Entry[], isKeyed = true):
       throw new TypeError(`form: the rows with the secret "${field.name}" need a key`);
     }
     if (field.kind === "rows") {
-      verify(form, field.fields, isKeyed && field.key !== undefined);
+      if (
+        fieldsOf(field.fields).some(({ kind, name }) => kind === "secret" && name === field.key)
+      ) {
+        throw new TypeError(`form: a secret cannot be the key of "${field.name}"`);
+      }
+      verify(form, field.fields, isKeyed && field.key !== undefined, seen);
+    }
+    if ((field.kind === "choice" || field.kind === "choices") && "read" in field.choices) {
+      const missing = field.choices.by?.find((name) => !seen.includes(name));
+      if (missing !== undefined) {
+        throw new TypeError(
+          `form: the choices of "${field.name}" hang on "${missing}", which is no field they are given`,
+        );
+      }
     }
   }
 }
@@ -309,8 +358,12 @@ function shownAmong(
   let turning = false;
   for (;;) {
     const names = new Set(shown.map(({ field }) => field.name));
-    // What stands in a row is the row's own affair.
-    const seen = only(shapes, now, ({ name }, path) => path !== name || names.has(name));
+    // What stands in a row is the row's own affair, and a secret nobody's.
+    const seen = only(
+      shapes,
+      now,
+      ({ name, secret }, path) => secret !== true && (path !== name || names.has(name)),
+    );
     const next = items.filter((item) => {
       const { field, entry, of } = item;
       return (

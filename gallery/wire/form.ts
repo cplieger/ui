@@ -1,7 +1,8 @@
 /**
  * form.ts — the gallery's one form: the limits of a machine, with a made-up
  * server that checks while one types, refuses a name, and is changed by
- * somebody else; and one with a list, whose rows are moved, added and removed.
+ * somebody else; one with a list, whose rows are moved, added and removed; and
+ * one whose choices are read.
  */
 
 import { form, type FormShown, type Values } from "@cplieger/ui/form";
@@ -239,4 +240,91 @@ if (list !== null) {
     refuse = true;
   });
   all.show(stands());
+}
+
+const choices = document.getElementById("choices-form");
+if (choices !== null) {
+  let fails = false;
+  /** Answers after a moment, or not at all where the next one is to fail. */
+  const read = <T>(value: T, signal: AbortSignal): Promise<T> =>
+    new Promise((done, fail) => {
+      const refuse = fails;
+      fails = false;
+      setTimeout(() => {
+        if (refuse || signal.aborted) {
+          fail(new Error("Nobody answers there."));
+        } else {
+          done(value);
+        }
+      }, 700);
+    });
+  const PEOPLE = ["ada", "grace", "linus", "margaret", "dennis", "barbara", "ken", "radia"];
+  const THINGS = ["player", "server", "tools", "notes", "photos", "mail", "backup", "site"];
+  const repositories = (owner: unknown): { value: string; text: string; group: string }[] =>
+    THINGS.flatMap((thing) =>
+      ["app", "docs", "api"].map((part) => ({
+        value: `${String(owner)}/${thing}-${part}`,
+        text: `${thing}-${part}`,
+        group: part === "docs" ? "Pages" : "Programs",
+      })),
+    );
+  form(choices, {
+    name: "Repository",
+    fields: [
+      {
+        name: "server",
+        label: "Server",
+        kind: "choice",
+        choices: [
+          { value: "home", text: "At home" },
+          { value: "work", text: "At work", help: "Only through the tunnel." },
+        ],
+      },
+      {
+        name: "owner",
+        label: "Owner",
+        kind: "choice",
+        needed: true,
+        choices: {
+          by: ["server"],
+          read: ({ server }, signal) =>
+            read(
+              PEOPLE.slice(server === "home" ? 5 : 0).map((name) => ({ value: name, text: name })),
+              signal,
+            ),
+        },
+      },
+      {
+        name: "main",
+        label: "Main repository",
+        kind: "choice",
+        when: ({ owner }) => owner !== undefined,
+        choices: {
+          by: ["owner"],
+          read: ({ owner }, signal) => read(repositories(owner), signal),
+        },
+      },
+      {
+        name: "more",
+        label: "Others",
+        kind: "choices",
+        when: ({ owner }) => owner !== undefined,
+        choices: {
+          by: ["owner"],
+          read: ({ owner }, signal) => read(repositories(owner), signal),
+        },
+      },
+    ],
+    save: () =>
+      new Promise((done) => {
+        setTimeout(() => {
+          done(undefined);
+        }, 600);
+      }),
+  }).show({
+    data: { server: "home", owner: "ken", main: "ken/player-app", more: ["ken/tools-api"] },
+  });
+  document.querySelector('[data-choices-form="fail"]')?.addEventListener("click", () => {
+    fails = true;
+  });
 }

@@ -518,6 +518,8 @@ describe("a list whose rows have no id", () => {
   it("holds no secret, since it could go to another row", () => {
     const fields: Entry[] = [{ ...RULES, fields: [{ name: "key", label: "Key", kind: "secret" }] }];
     expect(() => make({ fields })).toThrow(TypeError);
+    const known: Entry = { ...SITES, key: "key" };
+    expect(() => make({ fields: [known] })).toThrow(TypeError);
     const nested: Entry[] = [
       {
         ...RULES,
