@@ -43,7 +43,7 @@ export interface Choice {
 
 /** A choice that brings fields of its own. Their names stand beside the
  *  choice's, and two shapes may use one name for the same kind of field. */
-export interface ShapeChoice extends Choice {
+interface ShapeChoice extends Choice {
   readonly fields: readonly Field[];
 }
 
@@ -268,16 +268,16 @@ export function labelAt(entries: readonly Entry[], path: string): string | undef
 export function verify(form: string, entries: readonly Entry[], isKeyed = true): void {
   const items = itemsOf(entries);
   for (const [i, { field, of }] of items.entries()) {
-    const isTwice = items
-      .slice(0, i)
-      .some(
-        (one) =>
-          one.field.name === field.name &&
-          (one.field.kind !== field.kind ||
-            one.of === undefined ||
-            of === undefined ||
-            (one.of.by === of.by && one.of.is === of.is)),
-      );
+    const isTwice = items.slice(0, i).some(
+      (one) =>
+        one.field.name === field.name &&
+        // In two shapes one name is one kind of value.
+        (JSON.stringify(shapesOf([one.field])) !== JSON.stringify(shapesOf([field])) ||
+          one.field.kind !== field.kind ||
+          one.of === undefined ||
+          of === undefined ||
+          (one.of.by === of.by && one.of.is === of.is)),
+    );
     if (isTwice) {
       throw new TypeError(`form: two fields of "${form}" have the name "${field.name}"`);
     }

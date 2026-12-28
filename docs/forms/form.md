@@ -65,7 +65,7 @@ machine.show({ of: id, data, secrets: { token: "set" }, version });
 }
 ```
 
-- `key` is the member that tells one row from the others, such as its id. It is sent though nobody sees it, and a new row has none until the server has given it one in `saved`. What was typed into a row, its errors and its secret go along with it wherever it is moved. Without `key` the list is one value: somebody else's change to it and one's own then meet as a whole, and a secret in it is a `TypeError`, since it could reach another row than its own.
+- `key` is the member that tells one row from the others, such as its id. It is sent though nobody sees it, and two rows with one are a `TypeError`. A new row has none until the server has given it one in `saved`: answer the rows with what was sent, or in the order they were sent, so that each finds its own. What was typed into a row, its errors and its secret go along with it wherever it is moved. Without `key` the list is one value: somebody else's change to it and one's own then meet as a whole, and a secret in it is a `TypeError`, since it could reach another row than its own.
 - `ordered: true` lets a person move rows, with buttons, with Alt and the arrow keys. `most` ends the adding.
 - `one` is what a row is called where it has no `title` yet, and in a message about it: "Site 3, Address". `start` holds what a new row begins with.
 - Errors, `clear`, `secrets` and `closed` name a field by its place in what was sent, such as `sites[2].key`. The form finds the row, also when it was moved meanwhile.

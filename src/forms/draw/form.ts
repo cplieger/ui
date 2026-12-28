@@ -149,11 +149,14 @@ interface Spots {
   readonly list: readonly Spot[];
   readonly byStand: ReadonlyMap<string, Spot>;
   readonly paths: ReadonlySet<string>;
+  /** Those of each row, by its stand; "" for the form's own. */
+  readonly byBase: ReadonlyMap<string, readonly Spot[]>;
 }
 const spotsOf = (list: readonly Spot[]): Spots => ({
   list,
   byStand: new Map(list.map((spot) => [spot.stand, spot])),
   paths: new Set(list.map(({ path }) => path)),
+  byBase: Map.groupBy(list, ({ base }) => base),
 });
 
 interface Wrong {
@@ -306,9 +309,10 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       return;
     }
     const { field, path } = spot;
+    const [were, spots] = [now, allNow()];
     now = set(now, path, value);
     if (field.kind === "shape") {
-      begin(field, path);
+      fit((stand) => valueAt(stand, spots, were));
     }
     if (text === undefined) {
       typed.delete(stand);
@@ -326,22 +330,36 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     }
     redraw();
   };
-  /** Another shape: what was said of its fields and typed into them belongs to
-   *  the last one, and so does a secret, unless this shape is the stored one. */
-  const begin = ({ name, choices }: FieldOf<"shape">, path: string): void => {
-    const around = path.slice(0, path.length - name.length);
-    const stored = before === undefined ? undefined : spotsOf(spotsIn(entries, before, true));
-    const were = (stand: string): Value =>
-      stored === undefined ? undefined : valueAt(stand, stored, before);
-    const isStored = same(were(standOf(now, path)), at(now, path));
-    for (const inner of fieldsOf(choices.flatMap(({ fields }) => fields))) {
-      const at = around + inner.name;
-      const stand = standOf(now, at);
-      for (const said of [typed, wrong, elsewhere, left]) {
-        said.delete(stand);
+  /** A secret belongs to the shape it was typed or stored for, and so does
+   *  what was said of a shape's fields. `was` gives what stood in a field
+   *  until now. */
+  const fit = (was: (stand: string) => Value): void => {
+    const old = before;
+    const spots = old === undefined ? undefined : spotsOf(spotsIn(entries, old, true));
+    const stored = (stand: string): Value => old && valueAt(stand, spots, old);
+    for (const { field, path, stand } of allNow().list) {
+      if (field.kind !== "shape") {
+        continue;
       }
-      if (inner.kind === "secret") {
-        now = set(now, at, (isStored ? were(stand) : undefined) ?? NONE);
+      const isNew = !same(was(stand), at(now, path));
+      const isStored = same(stored(stand), at(now, path));
+      if (!isNew && isStored) {
+        continue;
+      }
+      const beside = (text: string, name: string): string =>
+        text.slice(0, text.length - field.name.length) + name;
+      for (const { name, kind } of fieldsOf(field.choices.flatMap(({ fields }) => fields))) {
+        const [inner, place] = [beside(stand, name), beside(path, name)];
+        if (isNew) {
+          for (const said of [typed, wrong, elsewhere, left]) {
+            said.delete(inner);
+          }
+        }
+        if (kind === "secret") {
+          const mine = isNew ? undefined : (at(now, place) as Secret | undefined);
+          const theirs = isStored ? (stored(inner) as Secret | undefined) : undefined;
+          now = set(now, place, { ...mine, state: (theirs ?? NONE).state });
+        }
       }
     }
   };
@@ -728,6 +746,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     const [were, spots] = [now, allNow()];
     now = values;
     before = stored;
+    fit((stand) => valueAt(stand, spots, were));
     for (const spot of allNow().list) {
       const { stand, path } = spot;
       if (!same(valueAt(stand, spots, were), at(now, path), true)) {
@@ -1024,9 +1043,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
               h(
                 "div",
                 { class: "cp-form", "data-part": "fields", role: "group", "aria-label": title },
-                shownNow()
-                  .list.filter(({ base }) => base === own)
-                  .map(oneField),
+                shownNow().byBase.get(own)?.map(oneField),
               ),
             );
           }),
@@ -1072,7 +1089,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   };
 
   const frame = (): void => {
-    const spots = shownNow().list.filter((spot) => spot.base === "");
+    const spots = shownNow().byBase.get("") ?? [];
     const wrongs = faults();
     const listed = listing && wrongs.length + general.length > 0;
     const waiting = changed();

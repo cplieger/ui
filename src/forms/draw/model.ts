@@ -129,8 +129,8 @@ export const fresh = (values: Values = {}): Values => {
 /**
  * `values` as a form holds them: a mark on every thing, and at each secret's
  * place what `secrets` says of its path. A thing keeps the mark it has in
- * `like`, what the form has held until now: the one with its id, or in a list
- * without ids the one at its place.
+ * `like`, what the form has held until now: the one with its id, or without
+ * one the one at its place. Two with one id are a `TypeError`.
  */
 export function marked(
   fields: readonly Shape[],
@@ -150,54 +150,73 @@ export function marked(
     if (rows === undefined || !Array.isArray(list)) {
       continue;
     }
+    const idOf = (thing: Value): Value => (key === undefined ? undefined : at(thing, key));
+    const ids = new Set<Value>();
     const were = listOf(at(like, name));
-    const taken = new Set<string>();
+    const nameless = were.filter((one) => isEmpty(idOf(one)));
     out = set(
       out,
       name,
       listOf(list).map((thing, i) => {
-        const id = key === undefined ? undefined : at(thing, key);
-        const old =
-          key === undefined
-            ? were[i]
-            : isEmpty(id)
-              ? undefined
-              : were.find((one) => same(at(one, key), id));
+        const id = idOf(thing);
+        if (ids.has(id)) {
+          throw new TypeError(`form: two rows of "${path}" have the key ${JSON.stringify(id)}`);
+        }
+        const old = isEmpty(id) ? nameless.shift() : were.find((one) => same(idOf(one), id));
+        if (!isEmpty(id)) {
+          ids.add(id);
+        }
         const inside = marked(rows, isObject(thing) ? thing : {}, secrets, old, nth(path, i));
         const mark =
           markOf(old) || markOf(thing) || (isEmpty(id) ? "" : `id ${JSON.stringify(id)}`);
-        // Two with one id are still two.
-        if (mark === "" || taken.has(mark)) {
-          return fresh(inside);
-        }
-        taken.add(mark);
-        return { ...inside, [MARK]: mark };
+        return mark === "" ? fresh(inside) : { ...inside, [MARK]: mark };
       }),
     );
   }
   return out;
 }
 
-/** `sent` with the ids the server has given to the new things in it: those
- *  that had none, in the order they were sent, are the ones of `back` that
- *  `sent` does not know. */
+/**
+ * `sent` with the ids the server has given to the new things in it, which are
+ * those of `back` that `sent` does not know. They are found by what they hold.
+ * Where the server has changed that, their order tells, if it counts or only
+ * one is left; else they get none, since an id at the wrong thing would carry
+ * its changes to another one.
+ */
 export function named(fields: readonly Shape[], sent: Values, back: Values): Values {
   let out = sent;
-  for (const { name, rows, key } of fields) {
+  for (const { name, rows, key, ordered } of fields) {
     if (rows === undefined || key === undefined || !has(sent, name)) {
       continue;
     }
     const [went, came] = [listOf(at(sent, name)), listOf(at(back, name))];
-    const twin = (list: readonly Value[], one: Value): Value =>
-      list.find((other) => same(at(other, key), at(one, key)));
+    const isSame = (one: Value, other: Value): boolean =>
+      rows.every(
+        (row) =>
+          row.secret === true ||
+          row.rows !== undefined ||
+          !isObject(one) ||
+          !has(one, row.name) ||
+          same(at(one, row.name), at(other, row.name), row.ordered),
+      );
+    const news = came.filter((one) => !went.some((old) => same(at(old, key), at(one, key))));
+    const twins = new Map<Value, Value>(
+      went.map((one) => [one, came.find((other) => same(at(other, key), at(one, key)))]),
+    );
     const nameless = went.filter((one) => isEmpty(at(one, key)));
-    const news = came.filter((one) => twin(went, one) === undefined);
+    for (const one of nameless) {
+      const place = news.findIndex((other) => isSame(one, other));
+      twins.set(one, place < 0 ? undefined : news.splice(place, 1)[0]);
+    }
+    const rest = nameless.filter((one) => twins.get(one) === undefined);
+    if (rest.length === news.length && (ordered === true || rest.length === 1)) {
+      rest.forEach((one, i) => twins.set(one, news[i]));
+    }
     out = set(
       out,
       name,
       went.map((one) => {
-        const n = nameless.indexOf(one);
-        const other = n < 0 ? twin(came, one) : nameless.length === news.length ? news[n] : null;
+        const other = twins.get(one);
         return isObject(one) && isObject(other)
           ? { ...named(rows, one, other), [key]: at(other, key) }
           : one;

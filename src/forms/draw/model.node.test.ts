@@ -333,12 +333,31 @@ describe("the mark of a row", () => {
     expect(new Set(now2).size).toBe(5);
   });
 
-  it("gives no id where it cannot tell which is which", () => {
-    const now = sites(stored, (all) => [...all, { url: "new" }, { url: "newer" }]);
-    const back = named(FIELDS, now, {
-      sites: [...(STORED["sites"] as readonly Values[]), { id: 9, url: "new" }],
-    });
-    expect(list(back).map(({ id }) => id)).toEqual([1, 2, 3, undefined, undefined]);
+  it("gives a new row the id of the one that holds the same, else of the one at its place", () => {
+    const old = STORED["sites"] as readonly Values[];
+    const now = sites(stored, (all) => [...all, { url: "x" }, { url: "y" }, { url: "z" }]);
+    const ids = (back: readonly Values[], fields = FIELDS): unknown =>
+      list(named(fields, now, { sites: back })).map(({ id }) => id);
+    const [x, y, z] = [
+      { id: 7, url: "x" },
+      { id: 8, url: "y" },
+      { id: 9, url: "z" },
+    ];
+    expect(ids([z, ...old, y, x])).toEqual([1, 2, 3, 7, 8, 9]);
+    // One the server has written otherwise is the one that is left.
+    expect(ids([...old, { id: 8, url: "Y" }, z, x])).toEqual([1, 2, 3, 7, 8, 9]);
+    const two = [...old, { id: 7, url: "X" }, { id: 8, url: "Y" }, z];
+    expect(ids(two)).toEqual([1, 2, 3, 7, 8, 9]);
+    const loose = FIELDS.map(({ ordered: _, ...field }) => field);
+    expect(ids(two, loose)).toEqual([1, 2, 3, undefined, undefined, 9]);
+    expect(ids([...old, x])).toEqual([1, 2, 3, 7, undefined, undefined]);
+  });
+
+  it("stays with a row that has no id yet when the same is read again", () => {
+    const now = marked(FIELDS, { sites: [{ url: "a" }, { id: 1 }, { url: "b" }] });
+    const again = marked(FIELDS, { sites: [{ id: 1 }, { url: "a" }, { url: "b" }] }, {}, now);
+    const [a, one, b] = stands(now);
+    expect(stands(again)).toEqual([one, a, b]);
   });
 
   it("hangs on the place in a list without ids", () => {
@@ -347,10 +366,8 @@ describe("the mark of a row", () => {
     expect(at0(marked(FIELDS, STORED))).not.toBe(at0(stored));
   });
 
-  it("tells two rows apart that have one id", () => {
-    const twice = marked(FIELDS, { sites: [{ id: 1 }, { id: 1 }] });
-    expect(new Set(stands(twice)).size).toBe(2);
-    expect(new Set(stands(marked(FIELDS, twice, {}, twice))).size).toBe(2);
+  it("cannot tell two rows apart that have one id, and says so", () => {
+    expect(() => marked(FIELDS, { sites: [{ id: 1 }, { id: 1 }] })).toThrow(TypeError);
   });
 });
 

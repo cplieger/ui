@@ -518,9 +518,50 @@ describe("a shape", () => {
     expect(host.textContent).toContain("Saved");
   });
 
+  it("keeps no secret for another shape that somebody else has chosen", () => {
+    const it = make({ fields: [LOGIN] });
+    it.show({ data: { login: "token" }, secrets: { secret: "set" }, version: "1" });
+    button("Replace").click();
+    typeSecret(host, "mine");
+    it.show({ data: { login: "name", user: "ada" }, secrets: { secret: "set" }, version: "2" });
+    expect(legends()).toContain("Password (Required)");
+    expect(host.querySelector("input[type=password]")).toBeNull();
+    expect(host.textContent).toContain("Saved");
+    expect(bar()).toBeUndefined();
+  });
+
+  it("shows no secret as saved that is another shape's, whatever comes meanwhile", () => {
+    const it = make({ fields: [LOGIN] });
+    it.show({ data: { login: "token" }, secrets: { secret: "set" }, version: "1" });
+    choose("Name and password");
+    button("Set").click();
+    typeSecret(host, "mine");
+    it.show({ data: { login: "token" }, secrets: { secret: "set" }, version: "2" });
+    expect(host.querySelector<HTMLInputElement>("input[type=password]")?.value).toBe("mine");
+    button("Keep it as it is").click();
+    expect(host.textContent).toContain("Not set");
+  });
+
   it("refuses two fields of one name that could stand beside each other", () => {
     const twice: Entry = { name: "user", label: "User", kind: "text" };
     expect(() => make({ fields: [LOGIN, twice] })).toThrow(TypeError);
     expect(() => make({ fields: [twice, LOGIN] })).toThrow(TypeError);
+    const list = (name: string): Entry => ({
+      name: "how",
+      label: "How",
+      kind: "shape",
+      choices: ["a", "b"].map((value) => ({
+        value,
+        text: value,
+        fields: [
+          {
+            ...SITES,
+            fields: [{ name: value === "a" ? "x" : name, label: "X", kind: "text" as const }],
+          },
+        ],
+      })),
+    });
+    expect(() => make({ fields: [list("x")] })).not.toThrow();
+    expect(() => make({ fields: [list("y")] })).toThrow(TypeError);
   });
 });
