@@ -6,14 +6,14 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 ## The account screens run on the newest `@cplieger/access`
 
-`@cplieger/ui/account` needs `@cplieger/access` 1.0.0-dev.67 or later, on the server and in the page. Take both and this version of ui in one release: each side refuses the other's older answers. access's own [upgrade notes](https://github.com/cplieger/access/blob/dev/docs/migrating.md) say what your server and your store change.
+`@cplieger/ui/account` needs `@cplieger/access` 1.0.0-dev.69 or later, on the server and in the page. Take both and this version of ui in one release: each side refuses the other's older answers. access's own [upgrade notes](https://github.com/cplieger/access/blob/dev/docs/migrating.md) say what your server and your store change.
 
 ### The screens call access themselves, and its types are access's
 
 - **Before and now.** Each screen took the access module as `access`, and ui had a shape of its own for its client and for each answer, such as `SignInClient` and `UserView`. Now the screens import `@cplieger/access`, an optional peer of ui, take `client`, the app's `AuthClient`, and ui exports none of those types.
 - **Why.** ui's copies stood still while access changed its names, so a refusal such as "Too many attempts" showed as an unknown failure. A name that access changes is now a type error in ui.
 - **Search for.** `access,` or `access:` in the options of any account screen or `stepUp`, a type parameter such as `mountSignIn<`, `secureTransport`, and any type import from `@cplieger/ui/account`, in TypeScript and JavaScript.
-- **Write instead.** `npm install @cplieger/access@^1.0.0-dev.67`, and drop `access`. Import each answer's type from `@cplieger/access`: `MeResponse` for `MeView`, `SignedInResponse` for `SignedIn`, `PendingLinkResponse` for `PendingLinkView`, `SignInOutcome` for `PasswordAnswer`, `PasskeyEnrolmentOutcome` for `PendingPasskeyOutcome`, `PendingTOTPBeginResponse` for `TotpBegin`, `RightView` and `Right` for a key's scopes, `Settled` for `Result`, and the same name for the others. `AuthClient` takes the place of every `…Client` type. A test that faked the module mocks `@cplieger/access` in place of it.
+- **Write instead.** `npm install @cplieger/access@^1.0.0-dev.69`, and drop `access`. Import each answer's type from `@cplieger/access`: `MeResponse` for `MeView`, `SignedInResponse` for `SignedIn`, `PendingLinkResponse` for `PendingLinkView`, `SignInOutcome` for `PasswordAnswer`, `PasskeyEnrolmentOutcome` for `PendingPasskeyOutcome`, `PendingTOTPBeginResponse` for `TotpBegin`, `RightView` and `Right` for a key's scopes, `Settled` for `Result`, and the same name for the others. `AuthClient` takes the place of every `…Client` type. A test that faked the module mocks `@cplieger/access` in place of it.
 - **Left alone.** TypeScript refuses `access` and the missing types. JavaScript ignores `access`, and the build fails to resolve `@cplieger/access` until it is installed.
 - **Apps affected.** Every app that mounts an account screen.
 - **Check.** Three wrong passwords and then the server's rate limit say "Too many attempts. Try again in 0:42.", with the wait counting down.
@@ -57,6 +57,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 | `generic.malformed`, `generic.mixedCredentials` | `bad_body`, `auth_mixed_credentials` |
 | `auth_forbidden.owner_role` | `auth_forbidden.owner_rights` |
 | `auth_token_invalid`, `auth_token_invalid.invite` | `setup.tokenWrong`, `invite.gone` |
+| `auth_forbidden.not_admitted`, for a return from the provider | `oidc.refused`. The old key stays for the other refusals |
 | `auth_username_invalid` | `auth_username_invalid.` and the reason |
 | `keys.signInAgain` | `generic.signInAgain` |
 | `signIn.username`, `setup.username`, `users.username`, `link.username` | `address.label` |
@@ -68,6 +69,28 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Left alone.** TypeScript refuses an old key in an object literal typed as `Partial<AccountWords>`. JavaScript ignores it, and ui's own sentence shows. These keys are gone with nothing in their place: `keys.level`, `keys.levelNeeded`, `keys.noLevel`, `keys.noScope`, `keys.permissions`, `keys.scopeNeeded`, `keys.scopes`, `passkey.untrusted`, `plain.reopen`, `signIn.temporaryHere`, `stepUp.cancel`, `stepUp.done`, `stepUp.https`, `stepUp.wrongOrLocked` and `users.inviteLineUntimed`.
 - **Apps affected.** An app that passes `words` with one of these keys.
 - **Check.** The app's own sentence shows for each answer it words.
+- **Page templates.** None.
+
+### The setup screen asks for the setup token only when access does
+
+- **Before and now.** `mountSetup` drew the setup token's field whenever the app passed `token` or the link brought one. Now it draws the field when `state()` reads `setup_token_required`, which access answers for each visitor, and when a setup is refused for want of the token.
+- **Why.** Once your server passes access's rule for local clients, somebody who opens the new app at home sets it up without a token.
+- **Search for.** `mountSetup(`, and your own test that fills the field named `token`.
+- **Write instead.** Keep `token: { command }`, which words the field's help. Delete a check of your own that decides whether to pass it.
+- **Left alone.** The field shows to a visitor only when access asks for the token.
+- **Apps affected.** Every app that mounts the setup screen.
+- **Check.** With access's rule passed, a new app opened at `http://localhost` or by its home address in numbers shows no "Setup token", and one opened by a name shows it.
+- **Page templates.** None.
+
+### A sign-in, setup, invite or registration page begins anew when Back brings it back
+
+- **Before and now.** Only the sign-in screen handled a page that the back/forward cache brought back, by loading its address again. The other three ignored every press on it. Now each of the four reads the state again and draws an empty form, and an invite or setup link's token stays in memory for it. Each empties its fields for passwords, tokens and codes when the person leaves the page.
+- **Why.** A page the browser keeps holds the sign-in it handed on, and what was typed in it.
+- **Search for.** `pageshow` beside an account screen, and a `navigate` option that expects the page's own address.
+- **Write instead.** Nothing. If your page's script must run again on such a visit, listen to `pageshow` yourself and look at `persisted`.
+- **Left alone.** `navigate` is no longer called with `location.href`.
+- **Apps affected.** Every app that mounts one of the four screens.
+- **Check.** Choose "Continue with Authelia", then press Back: the form is empty and signs in.
 - **Page templates.** None.
 
 ### A page over plain HTTP is the server's
