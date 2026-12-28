@@ -113,18 +113,21 @@ export function shownIn(entries: readonly Entry[], now: Values): ReadonlySet<str
   );
   const shapes = shapesOf(fields.map(({ field }) => field));
   let shown = new Set(fields.map(({ field }) => field.name));
-  for (let round = 0; round <= fields.length; round++) {
+  const were = new Set<string>();
+  let turning = false;
+  for (;;) {
     const seen = only(shapes, now, ({ name }) => shown.has(name));
-    const next = new Set(
-      fields
-        .filter(({ field, group }) => group?.when?.(seen) !== false && field.when?.(seen) !== false)
-        .map(({ field }) => field.name),
-    );
-    if (next.size === shown.size && [...next].every((name) => shown.has(name))) {
-      return next;
+    const next = fields
+      .filter(({ field, group }) => group?.when?.(seen) !== false && field.when?.(seen) !== false)
+      .map(({ field }) => field.name)
+      // Once a set comes back, one that goes stays away, so it ends.
+      .filter((name) => !turning || shown.has(name));
+    if (next.length === shown.size && next.every((name) => shown.has(name))) {
+      return shown;
     }
-    // After a few rounds one that comes and goes stays away.
-    shown = round < 3 ? next : new Set([...next].filter((name) => shown.has(name)));
+    shown = new Set(next);
+    const mark = next.join("\n");
+    turning ||= were.has(mark);
+    were.add(mark);
   }
-  return shown;
 }

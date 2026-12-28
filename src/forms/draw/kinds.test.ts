@@ -243,6 +243,16 @@ describe("a long secret", () => {
     expect((await save())?.values).toEqual({ a: "-----BEGIN\nKEY" });
   });
 
+  it("can be removed only where nothing needs it", () => {
+    const buttons = (): (string | null)[] =>
+      [...host.querySelectorAll("[data-field] button")].map((b) => b.textContent);
+    one({ name: "a", label: "Key", kind: "secret" }, {}, { a: "set" });
+    expect(buttons()).toEqual(["Replace", "Remove"]);
+    host.replaceChildren();
+    one({ name: "a", label: "Key", kind: "secret", needed: true }, {}, { a: "set" });
+    expect(buttons()).toEqual(["Replace"]);
+  });
+
   it("is said to be unreadable where the server cannot open it", () => {
     one({ name: "a", label: "Key", kind: "secret" }, {}, { a: "unreadable" });
     expect(host.textContent).toContain("Saved, but it cannot be read");

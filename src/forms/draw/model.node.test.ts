@@ -4,16 +4,12 @@ import { describe, expect, it } from "vitest";
 import {
   at,
   changes,
-  fresh,
   marked,
-  markOf,
   merge,
-  named,
   only,
   out,
   same,
   set,
-  standOf,
   type Shape,
   type Values,
 } from "./model.js";
@@ -26,6 +22,7 @@ const FIELDS: readonly Shape[] = [
   { name: "sites", key: "id", ordered: true, rows: [{ name: "url" }, { name: "priority" }] },
   { name: "rules", rows: [{ name: "from" }, { name: "to" }] },
 ];
+const LISTS = FIELDS.filter(({ rows }) => rows !== undefined);
 const STORED: Values = {
   id: 7,
   name: "Akira",
@@ -46,7 +43,7 @@ const urls = (values: Values): unknown =>
   (at(values, "sites") as readonly Values[]).map(({ url }) => url);
 /** `values` with the things of `sites` in another order or number. */
 const sites = (values: Values, edit: (list: Values[]) => Values[]): Values =>
-  set(values, "sites", edit([...(at(values, "sites") as readonly Values[])]));
+  marked(LISTS, set(values, "sites", edit([...(at(values, "sites") as readonly Values[])])));
 
 describe("a path", () => {
   it("reads and writes what stands there, and changes nothing else", () => {
@@ -94,7 +91,7 @@ describe("changes", () => {
   });
 
   it("tells a thing that is new, gone or moved from one that is changed", () => {
-    const added = sites(stored, (list) => [fresh({ url: "new" }), ...list]);
+    const added = sites(stored, (list) => [{ url: "new" }, ...list]);
     expect(changes(FIELDS, stored, added)).toEqual([{ path: "sites[0]", what: "added" }]);
     const removed = sites(stored, (list) => list.slice(1));
     expect(changes(FIELDS, stored, removed)).toEqual([{ path: "sites", what: "removed" }]);
@@ -110,7 +107,7 @@ describe("changes", () => {
 
 describe("out", () => {
   it("holds the shown fields, each thing with its id, and nothing else", () => {
-    const now = sites(set(stored, "name", "B"), ([a]) => [a as Values, fresh({ url: "new" })]);
+    const now = sites(set(stored, "name", "B"), ([a]) => [a as Values, { url: "new" }]);
     const { values } = out(
       FIELDS,
       only(FIELDS, now, ({ name }) => name !== "tags" && name !== "priority"),
@@ -183,7 +180,7 @@ describe("merge", () => {
   });
 
   it("leaves out what the person removed and keeps what they added", () => {
-    const mine = sites(stored, ([a, , c]) => [a, fresh({ url: "new" }), c] as Values[]);
+    const mine = sites(stored, ([a, , c]) => [a, { url: "new" }, c] as Values[]);
     expect(urls(merge(FIELDS, stored, stored, mine).values)).toEqual(["one", "new", "three"]);
   });
 
@@ -223,25 +220,6 @@ describe("merge", () => {
       }),
       { numRuns: 1000 },
     );
-  });
-});
-
-describe("named", () => {
-  it("gives a new thing the id the server gave it, so it is the same one afterwards", () => {
-    const mine = sites(stored, (list) => [...list, fresh({ url: "four" }), fresh({ url: "five" })]);
-    const back = marked(
-      FIELDS,
-      sites(STORED, (list) => [...list, { id: 4, url: "four" }, { id: 5, url: "five" }]),
-    );
-    const typedOn = set(mine, "sites[4].url", "fünf");
-    const went = only(FIELDS, mine, all);
-    const [sent, now] = [named(FIELDS, went, back, went), named(FIELDS, went, back, typedOn)];
-    expect(markOf(at(now, "sites[4]"))).toBe(markOf(at(back, "sites[4]")));
-    const { values, elsewhere } = merge(FIELDS, stored, back, now, sent);
-    expect(elsewhere.size).toBe(0);
-    expect(urls(values)).toEqual(["one", "two", "three", "four", "fünf"]);
-    expect(at(values, "sites[4].id")).toBe(5);
-    expect(changes(FIELDS, back, values)).toEqual([{ path: "sites[4].url", what: "changed" }]);
   });
 });
 
@@ -326,15 +304,5 @@ describe("a secret", () => {
     const { values, elsewhere } = merge(SECRET, read, back, now);
     expect(at(values, "token")).toMatchObject({ state: "not_set", text: "mine" });
     expect(elsewhere.size).toBe(0);
-  });
-});
-
-describe("standOf", () => {
-  it("names a field by the things it stands in, wherever they are", () => {
-    const moved = sites(stored, ([a, b, c]) => [c, a, b] as Values[]);
-    expect(standOf(moved, "sites[0].url")).toBe(standOf(stored, "sites[2].url"));
-    expect(standOf(stored, "limits.memory")).toBe("limits.memory");
-    const twins = sites(stored, () => [fresh(), fresh()]);
-    expect(standOf(twins, "sites[0].url")).not.toBe(standOf(twins, "sites[1].url"));
   });
 });

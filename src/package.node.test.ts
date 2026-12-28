@@ -27,6 +27,7 @@ const REACTIVE_SUBPATHS = [
   "@cplieger/ui/confirm",
   "@cplieger/ui/copy",
   "@cplieger/ui/file",
+  "@cplieger/ui/form",
   "@cplieger/ui/header-status",
   "@cplieger/ui/keyed-list",
   "@cplieger/ui/list",

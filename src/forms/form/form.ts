@@ -17,6 +17,12 @@ import { ensureId, setAttr } from "../../core/tree/tree.js";
 import { isTag } from "../../core/realm/realm.js";
 
 export type { Control } from "./field-error.js";
+export { form } from "../draw/form.js";
+export type { FieldRefusal, Findings, Form, FormOptions, FormShown, Saving } from "../draw/form.js";
+export type { Choice, Entry, Field, Group } from "../draw/fields.js";
+export type { ClosedValue } from "../draw/kinds.js";
+export type { SecretState, Value, Values } from "../draw/model.js";
+export type { FormWords } from "../draw/words.js";
 export { leavePage } from "./leaving.js";
 export { guardChanges } from "./unsaved.js";
 export type { FreshValue, FreshValues, Guard, GuardOptions, UnsavedWords } from "./unsaved.js";

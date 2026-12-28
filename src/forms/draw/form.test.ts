@@ -208,6 +208,14 @@ describe("a field", () => {
     expect(input("days").value).toBe("1");
   });
 
+  it("leaves a number as it is while it is typed", () => {
+    make().show({ data: DATA });
+    type("days", "3.");
+    expect(input("days").value).toBe("3.");
+    type("days", "3.0");
+    expect(input("days").value).toBe("3.0");
+  });
+
   it("goes up and down by keys, ten at a time with Shift", () => {
     make().show({ data: DATA });
     const key = (name: string, shiftKey = false): void => {
@@ -250,6 +258,52 @@ describe("a field", () => {
     }).show({ data: DATA });
     expect(input("name").disabled).toBe(true);
     expect(box("name").textContent).toContain("It is fixed.");
+  });
+});
+
+describe("what is typed and no value yet", () => {
+  const typeToken = (text: string): HTMLInputElement => {
+    const el = box("repos").querySelector(".cp-tokens > input") as HTMLInputElement;
+    el.focus();
+    el.value = text;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    return el;
+  };
+
+  it("is left alone while something else is drawn", () => {
+    const f = make();
+    f.show({ data: DATA });
+    const el = typeToken("c");
+    f.show({ data: { ...DATA, days: 31 } });
+    expect(el.value).toBe("c");
+    expect(box("repos").querySelectorAll(".cp-token")).toHaveLength(2);
+  });
+
+  it("is kept when the server's news hides its field", () => {
+    const f = make();
+    f.show({ data: DATA });
+    typeToken("c");
+    f.show({ data: { ...DATA, all: true } });
+    expect(box("repos")).toBeNull();
+    input("all").click();
+    expect([...box("repos").querySelectorAll(".cp-token")].map((t) => t.textContent)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+  });
+
+  it("makes a reload ask, and goes with Discard", () => {
+    const f = make();
+    f.show({ data: DATA });
+    const reload = (): boolean => dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    expect(reload()).toBe(true);
+    const el = typeToken("c");
+    expect(reload()).toBe(false);
+    type("name", "x");
+    button("Discard").click();
+    expect(el.value).toBe("");
+    expect(reload()).toBe(true);
   });
 });
 
@@ -367,8 +421,49 @@ describe("a refusal", () => {
     button("Save").click();
     await turn();
     await answer([{ field: "note", text: "No." }]);
-    expect(host.querySelector("details")?.open).toBe(true);
+    const group = host.querySelector("details") as HTMLDetailsElement;
+    expect(group.open).toBe(true);
     expect(document.activeElement).toBe(input("note"));
+    type("note", "right");
+    expect(errorOf("note")).toBeUndefined();
+    expect(group.open).toBe(true);
+    group.open = false;
+    button("Save").click();
+    await turn();
+    await answer([{ field: "note", text: "Still no." }]);
+    expect(group.open).toBe(true);
+  });
+
+  it("of a field with nothing to press stands above the form", async () => {
+    const { save, answer } = later();
+    make({
+      save,
+      submit: "Create",
+      fields: [{ name: "name", label: "Name", kind: "text", closed: () => "It is fixed." }],
+    }).show({ data: { name: "a" } });
+    button("Create").click();
+    await turn();
+    await answer([{ field: "name", text: "It is too old." }]);
+    const summary = host.querySelector<HTMLElement>("[data-part=summary]");
+    expect(document.activeElement).toBe(summary);
+    expect(errorOf("name")).toBe("It is too old.");
+  });
+
+  it("of a set goes to the first of it that can be chosen", async () => {
+    const { save, answer } = later();
+    make({
+      save,
+      check: () =>
+        Promise.resolve({ fields: { mode: { closed: [{ value: "safe", text: "Not now." }] } } }),
+    }).show({ data: { ...DATA, mode: "" } });
+    await vi.waitFor(() => {
+      expect(box("mode").textContent).toContain("Not now.");
+    });
+    type("name", "x");
+    button("Save").click();
+    await turn();
+    await answer([{ field: "mode", text: "Choose one." }]);
+    expect(document.activeElement).toBe(box("mode").querySelectorAll("input")[1]);
   });
 
   it("is said when the save did not work at all, and nothing is lost", async () => {
@@ -409,6 +504,64 @@ describe("while a save is on its way", () => {
     expect(input("days").value).toBe("30");
     expect(input("name").value).toBe("typed on");
     expect(bar()).toBe("2 unsaved changes");
+  });
+
+  it("another thing that is shown is none of it", async () => {
+    const { save, answer } = later();
+    const f = make({ save });
+    f.show({ of: "1", data: DATA, version: "1" });
+    type("name", "for one");
+    button("Save").click();
+    await turn();
+    f.show({ of: "2", data: { ...DATA, name: "Two" }, version: "9" });
+    expect(input("name").value).toBe("Two");
+    type("days", "7");
+    await answer([{ field: "name", text: "Not for you." }]);
+    expect(input("name").value).toBe("Two");
+    expect(errorOf("name")).toBeUndefined();
+    expect(bar()).toBe("1 unsaved change");
+  });
+
+  it("the next one carries the version that came of it", async () => {
+    const { save, sent, answer } = later();
+    const f = make({ save });
+    f.show({ data: DATA, version: "1" });
+    type("days", "20");
+    button("Save").click();
+    await turn();
+    f.show({ data: { ...DATA, days: 20 }, version: "2" });
+    await answer();
+    type("days", "21");
+    button("Save").click();
+    await turn();
+    expect(sent.map(({ version }) => version)).toEqual(["1", "2"]);
+  });
+
+  it("what is typed after the press does not go along", async () => {
+    const { save, sent, answer } = later();
+    make({ save, each: true }).show({ data: DATA, secrets: { token: "set" } });
+    input("all").click();
+    await turn();
+    type("name", "at the press");
+    button("Save").click();
+    button("Replace").click();
+    type("token", "after it");
+    await answer();
+    expect(sent[1]?.values).toMatchObject({ name: "at the press" });
+    expect(sent[1]?.values["token"]).toBeUndefined();
+  });
+
+  it("a field that was emptied takes what the server puts there", async () => {
+    const { save, answer } = later();
+    const f = make({ save });
+    f.show({ data: DATA });
+    type("days", "");
+    button("Save").click();
+    await turn();
+    f.show({ data: { ...DATA, days: 7 } });
+    await answer();
+    expect(input("days").value).toBe("7");
+    expect(bar()).toBeUndefined();
   });
 
   it("a second press is none", async () => {
@@ -472,6 +625,45 @@ describe("a switch that is saved at once", () => {
     expect(sent[1]?.values).toMatchObject({ all: true, mode: "full" });
     await answer();
     expect(bar()).toBeUndefined();
+  });
+
+  it("is not sent while it is wrong", async () => {
+    const { save, sent } = later();
+    make({
+      save,
+      each: true,
+      fields: [{ name: "all", label: "Agreed", kind: "yes", needed: true }],
+    }).show({ data: { all: true } });
+    input("all").click();
+    await turn();
+    expect(sent).toHaveLength(0);
+    expect(errorOf("all")).toBe("Fill this in.");
+  });
+
+  it("chosen again while it is on its way is sent after it, also when that one is refused", async () => {
+    const { save, sent, answer } = later();
+    make({
+      save,
+      each: true,
+      fields: [
+        {
+          name: "m",
+          label: "Mode",
+          kind: "choice",
+          choices: ["a", "b", "c"].map((value) => ({ value, text: value })),
+        },
+      ],
+    }).show({ data: { m: "a" } });
+    const [, b, c] = [...box("m").querySelectorAll("input")];
+    b?.click();
+    await turn();
+    c?.click();
+    await answer([{ field: "m", text: "Not b." }]);
+    expect(sent.map(({ values }) => values["m"])).toEqual(["b", "c"]);
+    expect(c?.checked).toBe(true);
+    await answer();
+    expect(c?.checked).toBe(true);
+    expect(errorOf("m")).toBeUndefined();
   });
 
   it("goes back when it is refused, and says why", async () => {
@@ -612,6 +804,38 @@ describe("a check while one types", () => {
     expect(errorOf("days")).toBe("Not seen.");
   });
 
+  it("is asked nothing of a secret, nor of what is no value", async () => {
+    const { check, asked } = checked();
+    make({ check }).show({ data: DATA, secrets: { token: "set" } });
+    button("Replace").click();
+    type("token", "do not tell");
+    type("limits.memory", "8 Gx");
+    await wait(400);
+    expect(JSON.stringify(asked.map(({ values }) => values))).not.toContain("do not tell");
+    expect(asked.at(-1)?.values).toEqual({
+      name: "Akira",
+      days: 30,
+      all: false,
+      repos: ["a", "b"],
+      mode: "safe",
+    });
+  });
+
+  it("found wrong something that has changed since, and stops no save", async () => {
+    const { check, asked } = checked();
+    const { save, sent } = later();
+    make({ check, save }).show({ data: DATA });
+    type("name", "x");
+    await wait(400);
+    asked.at(-1)?.answer({ fields: { name: { text: "Only with 30 days." } } });
+    await wait(0);
+    expect(errorOf("name")).toBe("Only with 30 days.");
+    type("days", "31");
+    button("Save").click();
+    await wait(0);
+    expect(sent).toHaveLength(1);
+  });
+
   it("that does not answer stops nobody", async () => {
     const heard = vi.fn((e: Event) => {
       e.preventDefault();
@@ -640,7 +864,7 @@ describe("leaving", () => {
     });
     button("Keep editing", document.body).click();
     expect(await asked).toBe(false);
-    expect(bar()).toBe("1 unsaved change");
+    expect((box("repos").querySelector(".cp-tokens > input") as HTMLInputElement).value).toBe("c");
   });
 });
 

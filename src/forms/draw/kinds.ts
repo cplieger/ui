@@ -24,11 +24,15 @@ export interface ClosedValue {
 export interface OwnControl {
   /** Is told the value at every drawing. */
   readonly update: (value: Value) => void;
-  /** Runs before what was typed counts. */
+  /** Whether something is typed that is no value yet. */
+  readonly pending: () => boolean;
+  /** Makes a value of it. */
   readonly settle: () => void;
+  /** Forgets it. */
+  readonly drop: () => void;
 }
 
-export interface FieldEnv {
+interface FieldEnv {
   /** The id of the control. */
   readonly id: string;
   readonly value: Value;
@@ -37,6 +41,8 @@ export interface FieldEnv {
   readonly typed?: string | undefined;
   /** What a person has made of it. */
   readonly put: (value: Value, typed?: string) => void;
+  /** To call when what `pending` answers may have changed. */
+  readonly typing: () => void;
   /** Takes a control that changes its own markup. Gives what ends it. */
   readonly own: (control: OwnControl) => () => void;
   /** For the control: whether it is wrong or closed, and what describes it. */
@@ -319,6 +325,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
         h("input", {
           ...props,
           id,
+          class: "cp-input",
           type: "text",
           inputmode: "text",
           autocomplete: "off",
@@ -366,7 +373,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
   },
 
   tokens: {
-    draw: (field, { id, put, props, words, own }) =>
+    draw: (field, { id, put, props, words, own, typing }) =>
       h(
         "div",
         {
@@ -392,6 +399,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
                   taking = false;
                 }
               },
+              pending: () => (input?.value.trim() ?? "") !== "",
               settle: () => {
                 // One that nobody has ended with Enter counts too.
                 const text = input?.value.trim() ?? "";
@@ -399,11 +407,23 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
                   input.value = "";
                 }
               },
+              drop: () => {
+                if (input !== null) {
+                  input.value = "";
+                }
+              },
             });
             signal.addEventListener("abort", end, { once: true });
           },
         },
-        h("input", { ...props, id, type: "text", placeholder: words.add, autocomplete: "off" }),
+        h("input", {
+          ...props,
+          id,
+          type: "text",
+          placeholder: words.add,
+          autocomplete: "off",
+          on: { input: typing },
+        }),
       ),
     say: (_, value, words) =>
       isEmpty(value) ? words.nothing : (value as readonly string[]).join(", "),
@@ -478,7 +498,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
       };
       return h(
         "div",
-        { key: "edit", class: "cp-stack", "data-part": "edit" },
+        { key: "edit", class: "cp-field", "data-part": "edit" },
         field.long === true
           ? h("textarea", { ...control, rows: 6, autocomplete: "off", "data-format": "code" })
           : h(
@@ -517,7 +537,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
 
 /** Stands for a time that is half filled in: the browser does not say what is
  *  there. */
-export const HALF = "half";
+const HALF = "half";
 
 const sayAmount = ({ of, unit }: FieldOf<"amount">, n: number): string => {
   const text = writeAmount(n, of, unit);
@@ -538,6 +558,10 @@ const isBlank = (field: Field, value: Value): boolean => {
   }
   return field.kind === "yes" ? value !== true : isEmpty(value);
 };
+
+/** Whether a value could be made of what was typed. */
+export const isRead = (field: Field, value: Value): boolean =>
+  field.kind === "number" || field.kind === "amount" ? typeof value !== "string" : value !== HALF;
 
 /** What is wrong with what stands in `field`, as far as it can be told
  *  without the server. */

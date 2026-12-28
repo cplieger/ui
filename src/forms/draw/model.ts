@@ -43,9 +43,9 @@ export interface Secret extends Values {
 }
 
 /** Whether a field is shown, given the values around it and where they stand. */
-export type IsShown<S extends Shape> = (field: S, path: string) => boolean;
+type IsShown<S extends Shape> = (field: S, path: string) => boolean;
 
-export interface Change {
+interface Change {
   readonly path: string;
   readonly what: "changed" | "added" | "removed" | "moved";
 }
@@ -76,6 +76,14 @@ export function at(values: Value, path: string): Value {
   }
   return value;
 }
+
+/** Whether something stands at `path`, and be it nothing. */
+const has = (values: Values, path: string): boolean => {
+  const steps = path.split(".");
+  const last = steps.pop() ?? "";
+  const around = steps.length === 0 ? values : at(values, steps.join("."));
+  return isObject(around) && Object.hasOwn(around, last);
+};
 
 /** `values` with `value` at `path`. What lies beside the way stays the same
  *  object. */
@@ -108,11 +116,10 @@ type Thing = Values & { readonly [MARK]?: string };
 
 let marks = 0;
 /** The mark of a thing in a list. */
-export const markOf = (thing: Value): string =>
-  isObject(thing) ? ((thing as Thing)[MARK] ?? "") : "";
+const markOf = (thing: Value): string => (isObject(thing) ? ((thing as Thing)[MARK] ?? "") : "");
 
 /** A new thing for a list. */
-export const fresh = (values: Values = {}): Values => {
+const fresh = (values: Values = {}): Values => {
   marks += 1;
   return { ...values, [MARK]: `new ${String(marks)}` };
 };
@@ -192,26 +199,6 @@ const isMoved = (a: ReadonlyMap<string, Values>, b: ReadonlyMap<string, Values>)
   return [...a.keys()].filter((mark) => b.has(mark)).some((mark, i) => mark !== inBoth[i]);
 };
 
-// ---- where a field stands, whatever its place
-
-/** `path` with the marks of the things it goes through in place of their
- *  numbers. What is said of a field hangs on it, so it goes along when the
- *  thing is moved. */
-export function standOf(values: Values, path: string): string {
-  let stand = "";
-  let here = "";
-  for (const step of stepsOf(path)) {
-    if (typeof step === "number") {
-      here = nth(here, step);
-      stand += `<${markOf(at(values, here))}>`;
-    } else {
-      here = under(here, step);
-      stand = under(stand, step);
-    }
-  }
-  return stand;
-}
-
 // ---- what is changed, what goes out
 
 const secretAt = (values: Values, name: string): Secret =>
@@ -268,13 +255,14 @@ export function only<S extends Shape>(
     const { name, rows, key } = field;
     const path = under(base, name);
     const value = at(now, name);
-    if (value === undefined || !isShown(field, path)) {
+    if (!isShown(field, path)) {
       continue;
     }
+    // One that was emptied stands in it too, as nothing.
     values = set(
       values,
       name,
-      rows === undefined
+      rows === undefined || value === undefined
         ? value
         : listOf(value).map((thing, i) => ({
             ...(key !== undefined && { [key]: at(thing, key) }),
@@ -323,7 +311,7 @@ export function out(fields: readonly Shape[], held: Values, base = ""): Sent {
 
 // ---- somebody else has saved
 
-export interface Merged {
+interface Merged {
   readonly values: Values;
   /** What stands elsewhere now, by the path of a field both have changed.
    *  `undefined` for a thing that is gone there. */
@@ -358,12 +346,12 @@ export function merge(
       continue;
     }
     const [there, here] = [at(theirs, name), at(mine, name)];
-    const went = sent === undefined ? undefined : at(sent, name);
-    const was = went ?? at(before, name);
+    const isSent = sent !== undefined && has(sent, name);
+    const was = isSent ? at(sent, name) : at(before, name);
     if (rows === undefined || key === undefined) {
       if (!same(was, here, ordered)) {
         values = set(values, name, here);
-        if (went === undefined && !same(there, was, ordered) && !same(there, here, ordered)) {
+        if (!isSent && !same(there, was, ordered) && !same(there, here, ordered)) {
           elsewhere.set(path, there);
         }
       }
@@ -381,14 +369,7 @@ export function merge(
         }
         continue;
       }
-      const inside = merge(
-        rows,
-        old ?? {},
-        other,
-        mineNow,
-        went === undefined ? undefined : old,
-        place,
-      );
+      const inside = merge(rows, old ?? {}, other, mineNow, isSent ? old : undefined, place);
       list.push(inside.values);
       for (const [where, value] of inside.elsewhere) {
         elsewhere.set(where, value);
@@ -429,41 +410,4 @@ function* placed(
     }
   }
   yield* order.filter(stays);
-}
-
-/**
- * Takes the ids a server has given to new things: those of `sent` that had
- * none, in the order they were sent, are the ones of `back` that `sent` does
- * not know. Gives `values` with the same ids and marks.
- */
-export function named(
-  fields: readonly Shape[],
-  sent: Values,
-  back: Values,
-  values: Values,
-): Values {
-  let known = values;
-  for (const { name, rows, key } of fields) {
-    if (rows === undefined || key === undefined) {
-      continue;
-    }
-    const [went, came] = [byMark(at(sent, name)), byMark(at(back, name))];
-    const news = [...came].filter(([mark]) => !went.has(mark)).map(([, thing]) => thing);
-    const nameless = [...went.keys()].filter((mark) => !mark.startsWith("id "));
-    if (news.length !== nameless.length) {
-      continue;
-    }
-    const ids = new Map(nameless.map((mark, i) => [mark, news[i]]));
-    known = set(
-      known,
-      name,
-      listOf(at(known, name)).map((thing) => {
-        const now = ids.get(markOf(thing));
-        return now === undefined
-          ? thing
-          : ({ ...(thing as Values), [key]: now[key], [MARK]: markOf(now) } as Values);
-      }),
-    );
-  }
-  return known;
 }

@@ -4408,6 +4408,29 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within,
   mask: url("../icons/svg/circle-x.svg") center / contain no-repeat;
 }
 
+/* A drawn form's groups and secrets are fieldsets, for their name alone: the
+ * platform's frame around them goes. */
+fieldset:is(.cp-form, .cp-field) {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* A legend takes no part in the grid, so it brings its own distance. */
+fieldset.cp-form > legend {
+  margin-block-end: var(--cp-space-3);
+  font-weight: var(--cp-weight-strong);
+}
+
+fieldset.cp-field > legend {
+  margin-block-end: var(--cp-space-1);
+}
+
+.cp-form > details > .cp-form {
+  margin-block-start: var(--cp-space-3);
+}
+
 /* A checkbox: the native input, a rounded square that twirls into an accent
  * circle as it checks while its mark draws in, and holds a dash for a group
  * that is partly on (:indeterminate). A span.cp-checkbox is the same box

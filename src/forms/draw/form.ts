@@ -24,6 +24,7 @@ import {
 } from "./fields.js";
 import {
   drawControl,
+  isRead,
   isSet,
   sayValue,
   wrongWith,
@@ -148,8 +149,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   }
   const base = uid("form");
   const idOf = ({ name }: Field): string => `${base}-${name.replaceAll(/[^\w-]/gu, "_")}`;
-  const life = new AbortController();
-  const over = AbortSignal.any(signal === undefined ? [life.signal] : [signal, life.signal]);
+  const over = signal ?? new AbortController().signal;
 
   let before: Values | undefined;
   let now: Values = {};
@@ -174,7 +174,12 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   /** News that came while a save was on its way. */
   let saving = false;
   /** Fields that are saved by themselves, while they are. */
-  const alone = new Set<string>();
+  const alone = new Map<string, number>();
+  /** Rises when another thing is shown. What was begun for the last one is
+   *  none of this one's. */
+  let era = 0;
+  /** Groups that were opened for an error. They stay open. */
+  const opened = new Set<string>();
   let news: FormShown | undefined;
   const owners = new Map<string, OwnControl>();
 
@@ -233,16 +238,11 @@ export function form(host: HTMLElement, options: FormOptions): Form {
 
   const put = (field: Field, value: Value, text?: string): void => {
     const { name } = field;
-    const were = shownNow();
     now = set(now, name, value);
     if (text === undefined) {
       typed.delete(name);
     } else {
       typed.set(name, text);
-    }
-    if ([...were].some((one) => one !== name && !shownNow().has(one))) {
-      // What goes out of view keeps what was typed into it.
-      settle(name);
     }
     if (wrong.get(name)?.own === true) {
       judge(field);
@@ -252,15 +252,17 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     elsewhere.delete(name);
     moved();
     if (options.each === true && AT_ONCE.has(field.kind)) {
-      saveOne(field).catch(reportError);
+      judge(field);
+      if (!wrong.has(name)) {
+        saveOne(field, value).catch(reportError);
+      }
     }
     redraw();
   };
-  const settle = (but?: string): void => {
-    for (const [name, control] of owners) {
-      if (name !== but) {
-        control.settle();
-      }
+  /** Makes values of what is typed and is none yet. */
+  const settle = (): void => {
+    for (const control of owners.values()) {
+      control.settle();
     }
   };
   const leaveField = (field: Field): void => {
@@ -288,15 +290,22 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       }, CHECK_AFTER);
     }
   };
+  /** What a check is asked about: no secret, and nothing that is no value. */
+  const asking = (): Values => {
+    const names = shownNow();
+    return only(shapes, now, ({ name, secret }) => {
+      const field = byName.get(name);
+      return (
+        secret !== true && names.has(name) && field !== undefined && isRead(field, at(now, name))
+      );
+    });
+  };
   const ask = async (): Promise<void> => {
     const mine = turn;
     const one = new AbortController();
     asked = one;
     try {
-      const found = await options.check?.(
-        out(shapes, seen()).values,
-        AbortSignal.any([over, one.signal]),
-      );
+      const found = await options.check?.(asking(), AbortSignal.any([over, one.signal]));
       if (mine === turn && !over.aborted) {
         findings = found ?? {};
         checkedTurn = mine;
@@ -333,23 +342,30 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     const names = shownNow();
     return fields.filter((field) => names.has(field.name) && wrongOf(field) !== undefined);
   };
+  /** The list of errors is shown, though it may hold only one. */
+  let listing = false;
   const toFault = (): void => {
-    redraw();
     const [first, second] = faults();
-    if (first !== undefined && second === undefined && general.length === 0) {
-      focusField(first);
-    } else {
+    listing = first === undefined || second !== undefined || general.length > 0;
+    redraw();
+    if (!listing && first !== undefined && !focusField(first)) {
+      // Nothing in the field can take the focus.
+      listing = true;
+      redraw();
+    }
+    if (listing) {
       host.querySelector<HTMLElement>("[data-part=summary]")?.focus();
     }
   };
   /** Sends `kept`, and takes what the server makes of it. Gives its reasons
    *  where it took nothing. */
   const deliver = async (kept: Values): Promise<readonly FieldRefusal[] | "newer" | undefined> => {
+    const mine = era;
     saving = true;
     redraw();
     try {
       const answer = await options.save({ ...out(shapes, kept), version }, over);
-      if (over.aborted) {
+      if (over.aborted || mine !== era) {
         return undefined;
       }
       const refusals = Array.isArray(answer) ? (answer as readonly FieldRefusal[]) : [];
@@ -359,40 +375,27 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       }
       return refusals.length > 0 ? refusals : "newer";
     } finally {
-      saving = false;
-      take(news);
+      if (mine === era) {
+        saving = false;
+        take(news);
+      }
     }
   };
-  /** One save at a time: the next begins with what the last has made true. */
+  /** One save at a time: the next begins with what the last has made true.
+   *  What waits for another thing than the one that is shown is dropped. */
   let line: Promise<unknown> = Promise.resolve();
-  const inLine = <T>(work: () => Promise<T>): Promise<T> => {
-    const mine = line.then(work);
-    line = mine.catch(() => undefined);
-    return mine;
+  const inLine = (work: () => Promise<void>): Promise<void> => {
+    const mine = era;
+    const turned = line.then(() => (mine === era && !over.aborted ? work() : undefined));
+    line = turned.catch(() => undefined);
+    return turned;
   };
   let pressed = false;
   const save = async (): Promise<void> => {
     if (pressed || before === undefined) {
       return;
     }
-    pressed = true;
-    try {
-      await inLine(saveAll);
-    } catch (error) {
-      if (!over.aborted) {
-        general = [words.failed];
-        toFault();
-        throw error;
-      }
-    } finally {
-      pressed = false;
-      redraw();
-    }
-  };
-  const saveAll = async (): Promise<void> => {
-    if (over.aborted) {
-      return;
-    }
+    const mine = era;
     settle();
     tried = true;
     general = [];
@@ -408,50 +411,86 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       toFault();
       return;
     }
-    const answer = await deliver(seen());
-    if (answer === undefined) {
-      tried = false;
-    } else if (answer !== "newer") {
-      refuse(answer);
-      toFault();
-    }
-  };
-  /** Saves one field by itself: what is stored, with this one as it is now. */
-  const saveOne = async (field: Field): Promise<void> => {
-    const { name } = field;
-    alone.add(name);
+    // As it stands at the press, whatever is typed until it is its turn.
+    const kept = seen();
+    pressed = true;
     try {
       await inLine(async () => {
-        const value = at(now, name);
-        const once = async (): ReturnType<typeof deliver> => {
-          if (over.aborted || before === undefined || same(value, at(before, name))) {
-            return undefined;
-          }
-          const draft = set(before, name, value);
-          const names = shownIn(entries, draft);
-          return deliver(only(shapes, draft, (shape) => names.has(shape.name)));
-        };
-        let answer = await once();
-        // Somebody was faster, with another field: this one is laid over theirs.
-        answer = answer === "newer" ? await once() : answer;
-        if (answer !== undefined) {
-          back(field, answer === "newer" ? words.failed : answer.map((one) => one.text).join(" "));
+        const answer = await deliver(kept);
+        if (mine !== era || answer === "newer") {
+          return;
+        }
+        if (answer === undefined) {
+          tried = false;
+          listing = false;
+        } else {
+          refuse(answer);
+          toFault();
         }
       });
     } catch (error) {
-      if (!over.aborted) {
-        back(field, words.failed);
-        throw error;
+      if (!over.aborted && mine === era) {
+        general = [words.failed];
+        toFault();
       }
+      throw error;
     } finally {
-      alone.delete(name);
+      pressed = false;
       redraw();
     }
   };
-  /** Shows what is true again, and why. */
-  const back = ({ name, label }: Field, text: string): void => {
+  /** Saves one field by itself: what is stored, with this one laid over it. */
+  const saveOne = async (field: Field, value: Value): Promise<void> => {
+    const { name } = field;
+    const mine = era;
+    alone.set(name, (alone.get(name) ?? 0) + 1);
+    const once = async (): ReturnType<typeof deliver> => {
+      // Where it was changed again, the next one in the line has it.
+      if (before === undefined || !same(value, at(now, name)) || same(value, at(before, name))) {
+        return undefined;
+      }
+      const draft = set(before, name, value);
+      const names = shownIn(entries, draft);
+      return deliver(only(shapes, draft, (shape) => names.has(shape.name)));
+    };
+    try {
+      await inLine(async () => {
+        let answer = await once();
+        // Somebody was faster, with another field: this one is laid over theirs.
+        answer = answer === "newer" && mine === era ? await once() : answer;
+        if (answer !== undefined && mine === era) {
+          back(
+            field,
+            value,
+            answer === "newer" ? words.failed : answer.map((one) => one.text).join(" "),
+          );
+        }
+      });
+    } catch (error) {
+      if (!over.aborted && mine === era) {
+        back(field, value, words.failed);
+      }
+      throw error;
+    } finally {
+      if (mine === era) {
+        const left = (alone.get(name) ?? 1) - 1;
+        if (left > 0) {
+          alone.set(name, left);
+        } else {
+          alone.delete(name);
+        }
+      }
+      redraw();
+    }
+  };
+  /** Shows what is true again, and why, unless a newer one waits its turn. */
+  const back = ({ name, label }: Field, value: Value, text: string): void => {
+    if (!same(value, at(now, name))) {
+      return;
+    }
     now = set(now, name, at(before ?? {}, name));
     wrong.set(name, { text });
+    moved();
     announce(`${label}: ${text}`, "assertive", { from: host });
   };
   /** Takes what is stored now after a save of `kept` that worked. */
@@ -471,7 +510,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       theirs = marked(shapes, stored.data, stored.secrets);
       ({ version } = stored);
     }
-    now = merge(shapes, old, theirs, now, kept).values;
+    hold(merge(shapes, old, theirs, now, kept).values);
     before = theirs;
     for (const { name } of shapes) {
       // What was not sent and still waits keeps what is said of it.
@@ -485,7 +524,17 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     forgetTyped();
     moved();
   };
-  /** What was typed no longer stands where a value came from elsewhere. */
+  /** Takes values from outside. What was typed no longer stands where one of
+   *  them is another. */
+  const hold = (values: Values): void => {
+    for (const name of [...typed.keys()]) {
+      if (!same(at(values, name), at(now, name), true)) {
+        typed.delete(name);
+      }
+    }
+    now = values;
+  };
+  /** What was typed is written as its value is, once it is saved and left. */
   const forgetTyped = (): void => {
     const held = focused()?.closest("[data-field]")?.getAttribute("data-field");
     for (const name of [...typed.keys()]) {
@@ -509,6 +558,13 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         host.replaceChildren();
       }
       ({ of } = shown);
+      era += 1;
+      saving = false;
+      alone.clear();
+      opened.clear();
+      for (const control of owners.values()) {
+        control.drop();
+      }
       before = theirs;
       now = theirs;
       typed.clear();
@@ -518,14 +574,10 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       general = [];
       findings = {};
       tried = false;
+      listing = false;
     } else {
       const merged = merge(shapes, before, theirs, now);
-      for (const { name } of shapes) {
-        if (at(merged.values, name) !== at(now, name)) {
-          typed.delete(name);
-        }
-      }
-      now = merged.values;
+      hold(merged.values);
       before = theirs;
       for (const [name, value] of merged.elsewhere) {
         const field = byName.get(name);
@@ -556,12 +608,16 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       return;
     }
     now = before;
+    for (const control of owners.values()) {
+      control.drop();
+    }
     typed.clear();
     wrong.clear();
     elsewhere.clear();
     left.clear();
     general = [];
     tried = false;
+    listing = false;
     moved();
     redraw();
   };
@@ -572,11 +628,13 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     const box = host.querySelector(`[data-field="${CSS.escape(field.name)}"]`);
     return (
       box?.querySelector<HTMLElement>(`#${CSS.escape(idOf(field))}`) ??
-      box?.querySelector<HTMLElement>("input:checked, input, button") ??
+      box?.querySelector<HTMLElement>("input:checked:enabled") ??
+      box?.querySelector<HTMLElement>(":is(input, button):enabled") ??
       null
     );
   };
-  const focusField = (field: Field): void => {
+  /** Whether the field has something that takes the focus. */
+  const focusField = (field: Field): boolean => {
     const control = controlOf(field);
     const group = control?.closest("details");
     if (group !== null && group !== undefined) {
@@ -584,6 +642,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     }
     control?.focus();
     control?.scrollIntoView({ block: "nearest" });
+    return control !== null && focused() === control;
   };
 
   const oneField = (field: Field, values: Values): Kid => {
@@ -604,6 +663,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       typed: typed.get(name),
       put: (value, was) => {
         put(field, value, was);
+      },
+      typing: () => {
+        leaving.changed();
       },
       own: (one) => {
         owners.set(name, one);
@@ -678,8 +740,6 @@ export function form(host: HTMLElement, options: FormOptions): Form {
           "details",
           {
             key,
-            class: "cp-disclosure",
-            // Opened for an error, and never closed under a person's hands.
             open: open ? true : undefined,
           },
           h("summary", null, group.group),
@@ -692,7 +752,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     const names = shownNow();
     const values = only(shapes, now, ({ name }) => names.has(name));
     const wrongs = faults();
-    const listed = tried && (wrongs.length > 1 || general.length > 0);
+    const listed = listing && wrongs.length + general.length > 0;
     const waiting = changed();
     const warnings = findings.warnings ?? [];
     draw(
@@ -762,13 +822,11 @@ export function form(host: HTMLElement, options: FormOptions): Form {
               names.has(name),
             );
             const drawn = inside.map((field) => oneField(field, values));
+            if (isGroup(entry) && inside.some((field) => wrongOf(field) !== undefined)) {
+              opened.add(entry.group);
+            }
             return isGroup(entry)
-              ? inside.length > 0 &&
-                  oneGroup(
-                    entry,
-                    drawn,
-                    inside.some((field) => wrongOf(field) !== undefined),
-                  )
+              ? inside.length > 0 && oneGroup(entry, drawn, opened.has(entry.group))
               : drawn;
           }),
         warnings.length > 0 &&
@@ -847,6 +905,12 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       again = true;
       return;
     }
+    // What goes out of view keeps what was typed into it.
+    for (const [name, control] of owners) {
+      if (!shownNow().has(name)) {
+        control.settle();
+      }
+    }
     // While a control is being left, nothing in the form has the focus.
     const held = focused();
     const name = held?.closest("[data-field]")?.getAttribute("data-field");
@@ -872,8 +936,11 @@ export function form(host: HTMLElement, options: FormOptions): Form {
 
   const leaving = guardLeaving(host, {
     waiting: () => {
-      settle();
-      return changed();
+      // What is typed and no value yet is a change nobody has counted.
+      const pending = [...owners].filter(
+        ([name, control]) => control.pending() && !isChangedAt(name),
+      );
+      return changed() + pending.length;
     },
     drop: discard,
     words: words.leaving,
@@ -898,7 +965,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       if (over.aborted) {
         return;
       }
-      if (saving) {
+      if (saving && shown.of === of) {
         news = shown;
         return;
       }
