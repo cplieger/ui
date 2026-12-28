@@ -27,6 +27,19 @@ export interface Shape {
   readonly key?: string;
   /** The order of a list counts. */
   readonly ordered?: boolean;
+  /** Its value is a `Secret`. */
+  readonly secret?: true;
+}
+
+/** What the server says of a secret it holds and never shows. */
+export type SecretState = "set" | "not_set" | "unreadable";
+
+/** A secret's value in a form: its state, and what a person wants of it. */
+export interface Secret extends Values {
+  readonly state: SecretState;
+  /** Takes its place. An empty text is one that is still to be typed. */
+  readonly text?: string | undefined;
+  readonly clear?: true | undefined;
 }
 
 /** Whether a field is shown, given the values around it and where they stand. */
@@ -95,7 +108,8 @@ type Thing = Values & { readonly [MARK]?: string };
 
 let marks = 0;
 /** The mark of a thing in a list. */
-export const markOf = (thing: Value): string => (isObject(thing) ? ((thing as Thing)[MARK] ?? "") : "");
+export const markOf = (thing: Value): string =>
+  isObject(thing) ? ((thing as Thing)[MARK] ?? "") : "";
 
 /** A new thing for a list. */
 export const fresh = (values: Values = {}): Values => {
@@ -103,17 +117,28 @@ export const fresh = (values: Values = {}): Values => {
   return { ...values, [MARK]: `new ${String(marks)}` };
 };
 
-/** `values` with a mark on every thing: its id where it has one. */
-export function marked(fields: readonly Shape[], values: Values): Values {
+/** `values` as a form holds them: a mark on every thing, its id where it has
+ *  one, and at each secret's place what `secrets` says of its path. */
+export function marked(
+  fields: readonly Shape[],
+  values: Values,
+  secrets: Readonly<Record<string, SecretState>> = {},
+  base = "",
+): Values {
   let out = values;
-  for (const { name, rows, key } of fields) {
+  for (const { name, rows, key, secret } of fields) {
+    const path = under(base, name);
+    if (secret === true) {
+      out = set(out, name, { state: secrets[path] ?? "not_set" });
+      continue;
+    }
     const list = at(values, name);
     if (rows !== undefined && Array.isArray(list)) {
       out = set(
         out,
         name,
-        listOf(list).map((thing) => {
-          const inside = marked(rows, isObject(thing) ? thing : {});
+        listOf(list).map((thing, i) => {
+          const inside = marked(rows, isObject(thing) ? thing : {}, secrets, nth(path, i));
           const id = key === undefined ? undefined : inside[key];
           if (isEmpty(id)) {
             return markOf(inside) === "" ? fresh(inside) : inside;
@@ -149,7 +174,9 @@ export function same(a: Value, b: Value, ordered = false): boolean {
     const plain = !ordered && [...x, ...y].every((one) => typeof one !== "object");
     return (
       x.length === y.length &&
-      (plain ? x.every((one) => y.includes(one)) && y.every((one) => x.includes(one)) : x.every((one, i) => same(one, y[i], ordered)))
+      (plain
+        ? x.every((one) => y.includes(one)) && y.every((one) => x.includes(one))
+        : x.every((one, i) => same(one, y[i], ordered)))
     );
   }
   if (isObject(a) && isObject(b)) {
@@ -165,7 +192,31 @@ const isMoved = (a: ReadonlyMap<string, Values>, b: ReadonlyMap<string, Values>)
   return [...a.keys()].filter((mark) => b.has(mark)).some((mark, i) => mark !== inBoth[i]);
 };
 
+// ---- where a field stands, whatever its place
+
+/** `path` with the marks of the things it goes through in place of their
+ *  numbers. What is said of a field hangs on it, so it goes along when the
+ *  thing is moved. */
+export function standOf(values: Values, path: string): string {
+  let stand = "";
+  let here = "";
+  for (const step of stepsOf(path)) {
+    if (typeof step === "number") {
+      here = nth(here, step);
+      stand += `<${markOf(at(values, here))}>`;
+    } else {
+      here = under(here, step);
+      stand = under(stand, step);
+    }
+  }
+  return stand;
+}
+
 // ---- what is changed, what goes out
+
+const secretAt = (values: Values, name: string): Secret =>
+  (at(values, name) as Secret | undefined) ?? { state: "not_set" };
+const wants = ({ text, clear }: Secret): boolean => text !== undefined || clear === true;
 
 /** What a person has changed in the fields that are shown. */
 export function changes<S extends Shape>(
@@ -181,6 +232,9 @@ export function changes<S extends Shape>(
       return [];
     }
     const [was, is] = [at(saved, field.name), at(now, field.name)];
+    if (field.secret === true) {
+      return wants(secretAt(now, field.name)) ? [{ path, what: "changed" }] : [];
+    }
     if (field.rows === undefined || field.key === undefined) {
       return same(was, is, field.ordered) ? [] : [{ path, what: "changed" }];
     }
@@ -202,34 +256,69 @@ export function changes<S extends Shape>(
   });
 }
 
-/** The values of the fields that are shown, by the names of the API. A thing
- *  in a list goes with its id. */
-export function out<S extends Shape>(
+/** What stands in the fields that are shown, as the form holds it. */
+export function only<S extends Shape>(
   fields: readonly S[],
   now: Values,
-  isShown: IsShown<S> = () => true,
+  isShown: IsShown<S>,
   base = "",
 ): Values {
-  let sent: Values = {};
+  let values: Values = {};
   for (const field of fields) {
-    const path = under(base, field.name);
-    const value = at(now, field.name);
+    const { name, rows, key } = field;
+    const path = under(base, name);
+    const value = at(now, name);
     if (value === undefined || !isShown(field, path)) {
       continue;
     }
-    const { rows, key } = field;
-    sent = set(
-      sent,
-      field.name,
+    values = set(
+      values,
+      name,
       rows === undefined
         ? value
         : listOf(value).map((thing, i) => ({
-            ...(key !== undefined && !isEmpty(at(thing, key)) && { [key]: at(thing, key) }),
-            ...out(rows as readonly S[], thing as Values, isShown, nth(path, i)),
+            ...(key !== undefined && { [key]: at(thing, key) }),
+            ...only(rows as readonly S[], thing as Values, isShown, nth(path, i)),
+            [MARK]: markOf(thing),
           })),
     );
   }
-  return sent;
+  return values;
+}
+
+export interface Sent {
+  readonly values: Values;
+  /** The paths of the secrets to be removed. */
+  readonly clear: readonly string[];
+}
+
+/** `held` as it goes to the server: a secret only when it is to be another. */
+export function out(fields: readonly Shape[], held: Values, base = ""): Sent {
+  let values = held;
+  const clear: string[] = [];
+  for (const { name, rows, secret } of fields) {
+    const path = under(base, name);
+    const value = at(held, name);
+    if (value === undefined) {
+      continue;
+    }
+    if (secret === true) {
+      const want = value as Secret;
+      if (want.clear === true) {
+        clear.push(path);
+      }
+      values = set(values, name, want.clear === true || want.text === "" ? undefined : want.text);
+    } else if (rows !== undefined) {
+      const things = listOf(value).map((thing, i) => out(rows, thing as Values, nth(path, i)));
+      clear.push(...things.flatMap((thing) => thing.clear));
+      values = set(
+        values,
+        name,
+        things.map((thing) => thing.values),
+      );
+    }
+  }
+  return { values, clear };
 }
 
 // ---- somebody else has saved
@@ -243,24 +332,38 @@ export interface Merged {
 
 /**
  * What a form holds once `theirs` is stored: what a person has not touched
- * since `before` becomes theirs, what they have touched stays `mine`.
+ * since `before` becomes theirs, what they have touched stays `mine`. With
+ * `sent`, `theirs` is the answer to the person's own save: what the server
+ * has made of it is no news of somebody else, and a secret that was sent is
+ * wanted no more.
  */
 export function merge(
   fields: readonly Shape[],
   before: Values,
   theirs: Values,
   mine: Values,
+  sent?: Values,
   base = "",
 ): Merged {
   let values = theirs;
   const elsewhere = new Map<string, Value>();
-  for (const { name, rows, key, ordered } of fields) {
+  for (const { name, rows, key, ordered, secret } of fields) {
     const path = under(base, name);
-    const [was, there, here] = [at(before, name), at(theirs, name), at(mine, name)];
+    if (secret === true) {
+      const { text, clear } = secretAt(mine, name);
+      const went = sent === undefined ? undefined : secretAt(sent, name);
+      if (went === undefined || went.text !== text || went.clear !== clear) {
+        values = set(values, name, { ...secretAt(theirs, name), text, clear });
+      }
+      continue;
+    }
+    const [there, here] = [at(theirs, name), at(mine, name)];
+    const went = sent === undefined ? undefined : at(sent, name);
+    const was = went ?? at(before, name);
     if (rows === undefined || key === undefined) {
       if (!same(was, here, ordered)) {
         values = set(values, name, here);
-        if (!same(there, was, ordered) && !same(there, here, ordered)) {
+        if (went === undefined && !same(there, was, ordered) && !same(there, here, ordered)) {
           elsewhere.set(path, there);
         }
       }
@@ -268,22 +371,27 @@ export function merge(
     }
     const [olds, others, own] = [byMark(was), byMark(there), byMark(here)];
     const list: Values[] = [];
-    for (const [mark, order] of placed(olds, others, own, ordered)) {
+    for (const mark of placed(olds, others, own, ordered)) {
       const [old, other, mineNow] = [olds.get(mark), others.get(mark), own.get(mark)];
       const place = nth(path, list.length);
-      if (order === "theirs" || mineNow === undefined) {
-        list.push(other ?? {});
-      } else if (other === undefined) {
-        list.push(mineNow);
-        if (old !== undefined) {
+      if (other === undefined || mineNow === undefined) {
+        list.push(mineNow ?? other ?? {});
+        if (mineNow !== undefined && old !== undefined) {
           elsewhere.set(place, undefined);
         }
-      } else {
-        const inside = merge(rows, old ?? {}, other, mineNow, place);
-        list.push(inside.values);
-        for (const [at_, value] of inside.elsewhere) {
-          elsewhere.set(at_, value);
-        }
+        continue;
+      }
+      const inside = merge(
+        rows,
+        old ?? {},
+        other,
+        mineNow,
+        went === undefined ? undefined : old,
+        place,
+      );
+      list.push(inside.values);
+      for (const [where, value] of inside.elsewhere) {
+        elsewhere.set(where, value);
       }
     }
     values = set(values, name, list);
@@ -299,7 +407,7 @@ function* placed(
   others: ReadonlyMap<string, Values>,
   own: ReadonlyMap<string, Values>,
   ordered = false,
-): Generator<readonly [mark: string, from: "mine" | "theirs"]> {
+): Generator<string> {
   const stays = (mark: string): boolean => {
     if (own.has(mark)) {
       // They have removed it: it stays only where the person has changed it.
@@ -320,9 +428,7 @@ function* placed(
       order.splice(last, 0, mark);
     }
   }
-  for (const mark of order.filter(stays)) {
-    yield [mark, own.has(mark) ? "mine" : "theirs"];
-  }
+  yield* order.filter(stays);
 }
 
 /**

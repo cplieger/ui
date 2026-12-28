@@ -44,9 +44,14 @@ const sizeOf = (of: AmountOf, name: string): number | undefined =>
     names.some((one) => one.toLowerCase() === name.toLowerCase()),
   )?.[0];
 
-/** The number a person wrote. "1,500" has a thousand in it and "1,5" a half. */
-const numberIn = (text: string): number =>
-  Number(/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/u.test(text) ? text.replaceAll(",", "") : text.replace(",", "."));
+/** The number a person wrote, or `NaN`: "1,500" has a thousand in it, "1,5"
+ *  and "0,500" a half. */
+export const numberIn = (text: string): number => {
+  const plain = text.trim().replace("\u2212", "-");
+  const thousands = /^-?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/u.test(plain);
+  const point = thousands ? plain.replaceAll(",", "") : plain.replace(",", ".");
+  return /^-?(?:\d+\.?\d*|\.\d+)$/u.test(point) ? Number(point) : Number.NaN;
+};
 
 /**
  * The amount in `text`, in whole small units, or `undefined` for what is

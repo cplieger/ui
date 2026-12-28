@@ -1,7 +1,30 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { readAmount, writeAmount, type AmountOf } from "./amount.js";
+import { numberIn, readAmount, writeAmount, type AmountOf } from "./amount.js";
+
+describe("numberIn", () => {
+  it.each<[string, number]>([
+    ["1500", 1500],
+    ["1,500", 1500],
+    ["1,500.25", 1500.25],
+    ["1,234,567", 1_234_567],
+    ["1,5", 1.5],
+    ["0,500", 0.5],
+    [".5", 0.5],
+    ["-3", -3],
+    ["\u22123.5", -3.5],
+    [" 7 ", 7],
+    ["", Number.NaN],
+    ["1e3", Number.NaN],
+    ["1,50,0", Number.NaN],
+    ["Infinity", Number.NaN],
+    ["0x10", Number.NaN],
+    ["7 apples", Number.NaN],
+  ])("reads %j as %d", (text, n) => {
+    expect(numberIn(text)).toBe(n);
+  });
+});
 
 describe("readAmount", () => {
   it.each<[string, AmountOf, string, number]>([
@@ -65,7 +88,14 @@ describe("writeAmount", () => {
   it("writes what reads as the same number again", () => {
     fc.assert(
       fc.property(
-        fc.constantFrom<[AmountOf, string]>(["bytes", "GB"], ["bytes", "GiB"], ["bytes", "B"], ["ms", "h"], ["ms", "ms"], ["milli", ""]),
+        fc.constantFrom<[AmountOf, string]>(
+          ["bytes", "GB"],
+          ["bytes", "GiB"],
+          ["bytes", "B"],
+          ["ms", "h"],
+          ["ms", "ms"],
+          ["milli", ""],
+        ),
         fc.nat({ max: Number.MAX_SAFE_INTEGER }),
         fc.nat({ max: 6 }),
         ([of, unit], n, zeros) => {
