@@ -347,16 +347,21 @@ export function form(host: HTMLElement, options: FormOptions): Form {
 
   // ---- saving
 
+  /** What is said of a field where it does not stand. */
+  const named = ({ field = "", text }: FieldRefusal): string => {
+    const label = byName.get(field)?.label;
+    return label === undefined ? text : `${label}: ${text}`;
+  };
   /** Puts what is wrong at its field, and what has none above the form. */
   const refuse = (refusals: readonly FieldRefusal[]): void => {
     const names = shownNow();
     general = [];
-    for (const { field, text } of refusals) {
+    for (const refusal of refusals) {
+      const { field, text } = refusal;
       if (field !== undefined && names.has(field)) {
         wrong.set(field, { text });
       } else {
-        const label = field === undefined ? undefined : byName.get(field)?.label;
-        general = [...general, label === undefined ? text : `${label}: ${text}`];
+        general = [...general, named(refusal)];
       }
     }
   };
@@ -933,7 +938,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             h(
               "div",
               { "data-part": "body" },
-              warnings.map(({ text }) => h("p", null, text)),
+              warnings.map((warning) => h("p", null, named(warning))),
             ),
           ),
         unchecked && h("p", { key: "unchecked", class: "cp-help" }, words.unchecked),

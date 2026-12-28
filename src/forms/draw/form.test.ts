@@ -808,13 +808,14 @@ describe("a check while one types", () => {
     await wait(400);
     asked[0]?.answer({
       fields: { mode: { closed: [{ value: "full", text: "Not with every repository." }] } },
-      warnings: [{ text: "It can leave the container." }],
+      warnings: [{ text: "It can leave the container." }, { field: "days", text: "Quite long." }],
     });
     await wait(0);
     expect(box("mode").textContent).toContain("Not with every repository.");
     // It is what stands there, so it stays a choice that can be left.
     expect(box("mode").querySelector<HTMLInputElement>("input:checked")?.disabled).toBe(false);
     expect(host.textContent).toContain("It can leave the container.");
+    expect(host.textContent).toContain("Keep for: Quite long.");
     type("name", "x");
     await wait(400);
     asked[1]?.answer({ fields: { name: { text: "Taken." }, days: { text: "Not seen." } } });
