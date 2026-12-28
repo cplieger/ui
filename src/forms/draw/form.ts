@@ -93,6 +93,9 @@ export interface Findings {
 /** What goes to the server, with the version of the data it was made from. */
 export interface Saving extends Sent {
   readonly version: string | undefined;
+  /** The fields that are not sent: those that are not shown, and in a check
+   *  those whose text is no value yet. */
+  readonly hidden: readonly string[];
 }
 
 export type SaveAnswer =
@@ -114,7 +117,7 @@ export interface FormOptions {
     again: () => void,
   ) => Promise<SaveAnswer | undefined>;
   /** Asks the server what is wrong or closed, and saves nothing. */
-  readonly check?: (values: Values, signal: AbortSignal) => Promise<Findings>;
+  readonly check?: (asked: Saving, signal: AbortSignal) => Promise<Findings>;
   /** A tick and a choice are saved as soon as they are made. If the server
    *  refuses one, it goes back and says why. */
   readonly each?: boolean;
@@ -134,10 +137,14 @@ export interface FormShown {
   /** For each path of a secret what the server says of it. */
   readonly secrets?: Readonly<Record<string, SecretState>> | undefined;
   readonly version?: string | undefined;
+  /** What is stored and not allowed any more. */
+  readonly wrong?: readonly FieldRefusal[] | undefined;
 }
 
 export interface Form {
   show(shown: FormShown): void;
+  /** Fills in these values, as if a person had. */
+  fill(values: Values): void;
   /** Asks before what was typed is lost. True to go on. */
   leave(): Promise<boolean>;
 }
@@ -461,15 +468,25 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       }, CHECK_AFTER);
     }
   };
-  /** What a check is asked about: no secret, and nothing that is no value. */
-  const asking = (): Values => {
-    const paths = new Set(
-      shownNow().list.flatMap(({ field, path }) =>
-        field.kind !== "secret" && isRead(field, at(now, path)) ? [path] : [],
+  /** What goes out of `values`: the fields of `spots`. */
+  const sending = (values: Values, spots: readonly Spot[]): Saving => {
+    const paths = new Set(spots.map(({ path }) => path));
+    const all = allNow().byBase.get("") ?? [];
+    return {
+      ...out(
+        shapes,
+        only(shapes, values, (_, path) => paths.has(path)),
       ),
-    );
-    return only(shapes, now, (_, path) => paths.has(path));
+      hidden: [...new Set(all.map(({ path }) => path).filter((path) => !paths.has(path)))],
+      version,
+    };
   };
+  /** What a check is asked about: nothing that is no value yet. */
+  const asking = (): Saving =>
+    sending(
+      now,
+      shownNow().list.filter(({ field, path }) => isRead(field, at(now, path))),
+    );
   const ask = async (): Promise<void> => {
     const mine = turn;
     const one = new AbortController();
@@ -562,7 +579,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         if (tries === TRIES) {
           return [];
         }
-        const answer = await options.save({ ...out(shapes, kept), version }, over, () => {
+        const sent = sending(kept, spotsIn(entries, kept));
+        const answer = await options.save(sent, over, () => {
           if (mine === era && saving && !over.aborted) {
             resending = true;
             announce(words.resending, "polite", { from: host });
@@ -889,6 +907,16 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       }
     }
     moved();
+    for (const { field, text } of shown.wrong ?? []) {
+      const stand = standOf(now, field ?? "");
+      if (!allNow().byStand.has(stand)) {
+        general = [
+          ...new Set([...general, inWords({ ...(field !== undefined && { field }), text })]),
+        ];
+      } else if (!isChangedAt(stand)) {
+        wrong.set(stand, { text });
+      }
+    }
   };
   const discard = (): void => {
     if (before === undefined) {
@@ -1455,6 +1483,19 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         return;
       }
       take(shown);
+      redraw();
+    },
+    fill: (values) => {
+      if (before === undefined || over.aborted) {
+        return;
+      }
+      const given = marked(shapes, values, undefined, now);
+      const names = shapes.filter(({ name, secret }) => secret !== true && has(given, name));
+      hold(
+        names.reduce((next, { name }) => set(next, name, at(given, name)), now),
+        before,
+      );
+      moved();
       redraw();
     },
     leave: () => leaving.leave(),

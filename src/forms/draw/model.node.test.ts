@@ -288,15 +288,15 @@ describe("a secret", () => {
       { id: 2, url: "two" },
     ],
   };
-  const read = marked(SECRET, data, { token: "set", "sites[1].key": "unreadable" });
+  const read = marked(SECRET, data, { token: "usable", "sites[1].key": "again" });
 
   it("stands as its state, and goes out only when it is to be another", () => {
-    expect(at(read, "token")).toEqual({ state: "set" });
+    expect(at(read, "token")).toEqual({ state: "usable" });
     expect(at(read, "sites[0].key")).toEqual({ state: "not_set" });
-    expect(at(read, "sites[1].key")).toEqual({ state: "unreadable" });
+    expect(at(read, "sites[1].key")).toEqual({ state: "again" });
     expect(plain(out(SECRET, read).values)).toEqual(data);
-    const now = set(set(read, "token", { state: "set", clear: true }), "sites[1].key", {
-      state: "unreadable",
+    const now = set(set(read, "token", { state: "usable", clear: true }), "sites[1].key", {
+      state: "again",
       text: "new",
     });
     const sent = out(SECRET, now);
@@ -306,14 +306,14 @@ describe("a secret", () => {
   });
 
   it("sends nothing for one that is still to be typed, and counts it", () => {
-    const now = set(read, "token", { state: "set", text: "" });
+    const now = set(read, "token", { state: "usable", text: "" });
     expect(at(out(SECRET, now).values, "token")).toBeUndefined();
     expect(changes(SECRET, read, now)).toHaveLength(1);
   });
 
   it("moves with its thing", () => {
     const now = sites(
-      set(read, "sites[1].key", { state: "unreadable", text: "for two" }),
+      set(read, "sites[1].key", { state: "again", text: "for two" }),
       ([a, b]) => [b, a] as Values[],
     );
     expect(plain(out(SECRET, now).values)).toEqual({
@@ -325,11 +325,11 @@ describe("a secret", () => {
   });
 
   it("is wanted no more once it was sent, and a newer one stays", () => {
-    const now = set(read, "token", { state: "set", text: "first" });
+    const now = set(read, "token", { state: "usable", text: "first" });
     const sent = laid(SECRET, read, only(SECRET, now, all));
-    const back = marked(SECRET, data, { token: "set" });
-    expect(at(merge(SECRET, sent, back, now).values, "token")).toEqual({ state: "set" });
-    const newer = set(read, "token", { state: "set", text: "second" });
+    const back = marked(SECRET, data, { token: "usable" });
+    expect(at(merge(SECRET, sent, back, now).values, "token")).toEqual({ state: "usable" });
+    const newer = set(read, "token", { state: "usable", text: "second" });
     expect(at(merge(SECRET, sent, back, newer).values, "token")).toMatchObject({
       text: "second",
     });
@@ -360,7 +360,7 @@ describe("a secret", () => {
 
   it("says nothing of what somebody else has made of it but its state", () => {
     const back = marked(SECRET, data, { token: "not_set" });
-    const now = set(read, "token", { state: "set", text: "mine" });
+    const now = set(read, "token", { state: "usable", text: "mine" });
     const { values, elsewhere } = merge(SECRET, read, back, now);
     expect(at(values, "token")).toMatchObject({ state: "not_set", text: "mine" });
     expect(elsewhere.size).toBe(0);
@@ -480,19 +480,19 @@ describe("what was sent, once the server has taken it", () => {
       { name: "sites", key: "id", rows: [{ name: "url" }, { name: "key", secret: true }] },
     ];
     const kept: Values = {
-      a: { state: "set", clear: true },
-      b: { state: "unreadable" },
+      a: { state: "usable", clear: true },
+      b: { state: "again" },
       sites: [
         { id: 1, url: "one", key: { state: "not_set", text: "k" } },
-        { id: 2, url: "two", key: { state: "set", text: "" } },
+        { id: 2, url: "two", key: { state: "usable", text: "" } },
       ],
     };
     expect(taken(fields, kept)).toEqual({
       a: { state: "not_set" },
-      b: { state: "unreadable" },
+      b: { state: "again" },
       sites: [
-        { id: 1, url: "one", key: { state: "set" } },
-        { id: 2, url: "two", key: { state: "set" } },
+        { id: 1, url: "one", key: { state: "usable" } },
+        { id: 2, url: "two", key: { state: "usable" } },
       ],
     });
   });

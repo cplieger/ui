@@ -62,7 +62,7 @@ export async function answered<T>(
     : {
         refused: fields.map((field): FieldRefusal => ({
           ...nameOf(field.path, [options.at ?? []].flat()),
-          text: texts[field.code] ?? textOf(field, words),
+          text: texts[field.code] ?? fieldText(field, words),
         })),
       };
 }
@@ -81,7 +81,7 @@ const nameOf = (path: string, members: readonly string[]): { readonly field?: st
 };
 
 /** The form says it as it says its own, where the server only names a rule. */
-const textOf = ({ code, message, range }: EnvelopeField, words: AllWords): string => {
+export const fieldText = ({ code, message, range }: EnvelopeField, words: AllWords): string => {
   if (code === "required") {
     return words.missing;
   }

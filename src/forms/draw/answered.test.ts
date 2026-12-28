@@ -246,7 +246,12 @@ describe("in a form", () => {
     await vi.waitFor(() => {
       expect(sent).toHaveLength(2);
     });
-    expect(sent[1]).toEqual({ values: { port: 587, host: "new" }, clear: [], version: "2" });
+    expect(sent[1]).toEqual({
+      values: { port: 587, host: "new" },
+      clear: [],
+      hidden: [],
+      version: "2",
+    });
   });
 
   it.each([

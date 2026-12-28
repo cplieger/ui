@@ -120,7 +120,7 @@ const later = (): {
 
 describe("a form", () => {
   it("shows what is stored, and nothing to save", () => {
-    make().show({ data: DATA, secrets: { token: "set" } });
+    make().show({ data: DATA, secrets: { token: "usable" } });
     expect(input("name").value).toBe("Akira");
     expect(input("days").value).toBe("30");
     expect(input("limits.memory").value).toBe("8");
@@ -148,6 +148,18 @@ describe("a form", () => {
     expect(el.getAttribute("aria-invalid")).toBe("true");
   });
 
+  it("is filled in as if a person had typed it, and keeps what they have typed", () => {
+    const f = make();
+    f.show({ data: DATA });
+    type("days", "31");
+    f.fill({ name: "From a template" });
+    expect(input("name").value).toBe("From a template");
+    expect(input("days").value).toBe("31");
+    expect(host.querySelector("[data-part=count]")?.textContent).toBe("2 unsaved changes");
+    button("Discard").click();
+    expect(input("name").value).toBe(DATA.name);
+  });
+
   it("counts what is changed, and puts it back", () => {
     make().show({ data: DATA });
     type("name", "B");
@@ -162,7 +174,7 @@ describe("a form", () => {
 
   it("sends what is shown by the names of the API, with the version it was made from", async () => {
     const { save, sent, answer } = later();
-    make({ save }).show({ data: DATA, version: "7", secrets: { token: "set" } });
+    make({ save }).show({ data: DATA, version: "7", secrets: { token: "usable" } });
     type("limits.memory", "1.5 GB");
     input("all").click();
     expect(box("repos")).toBeNull();
@@ -172,6 +184,7 @@ describe("a form", () => {
       {
         values: { name: "Akira", days: 30, limits: { memory: 1.5e9 }, all: true, mode: "safe" },
         clear: [],
+        hidden: ["repos"],
         version: "7",
       },
     ]);
@@ -324,7 +337,7 @@ describe("what is typed and no value yet", () => {
 describe("a secret", () => {
   it("is never shown, and goes out only when it is to be another", async () => {
     const { save, sent, answer } = later();
-    make({ save }).show({ data: DATA, secrets: { token: "set" } });
+    make({ save }).show({ data: DATA, secrets: { token: "usable" } });
     button("Replace").click();
     const field = input("token");
     expect(document.activeElement).toBe(field);
@@ -356,7 +369,7 @@ describe("a secret", () => {
 
   it("is removed by its path, and kept again", async () => {
     const { save, sent } = later();
-    make({ save }).show({ data: DATA, secrets: { token: "set" } });
+    make({ save }).show({ data: DATA, secrets: { token: "usable" } });
     button("Remove").focus();
     button("Remove").click();
     expect(box("token").textContent).toContain("Removed when you save");
@@ -550,7 +563,7 @@ describe("while a save is on its way", () => {
 
   it("what is typed after the press does not go along", async () => {
     const { save, sent, answer } = later();
-    make({ save, each: true }).show({ data: DATA, secrets: { token: "set" } });
+    make({ save, each: true }).show({ data: DATA, secrets: { token: "usable" } });
     input("all").click();
     await turn();
     type("name", "at the press");
@@ -762,7 +775,7 @@ describe("a check while one types", () => {
     const asked: { values: unknown; signal: AbortSignal; answer: (f: Findings) => void }[] = [];
     return {
       asked,
-      check: (values, signal) =>
+      check: ({ values }, signal) =>
         new Promise((answer) => {
           asked.push({ values, signal, answer });
         }),
@@ -828,20 +841,20 @@ describe("a check while one types", () => {
     expect(errorOf("days")).toBe("Not seen.");
   });
 
-  it("is asked nothing of a secret, nor of what is no value", async () => {
+  it("is asked what a save would send, but for what is no value", async () => {
     const { check, asked } = checked();
-    make({ check }).show({ data: DATA, secrets: { token: "set" } });
+    make({ check }).show({ data: DATA, secrets: { token: "usable" } });
     button("Replace").click();
-    type("token", "do not tell");
+    type("token", "a new one");
     type("limits.memory", "8 Gx");
     await wait(400);
-    expect(JSON.stringify(asked.map(({ values }) => values))).not.toContain("do not tell");
     expect(asked.at(-1)?.values).toEqual({
       name: "Akira",
       days: 30,
       all: false,
       repos: ["a", "b"],
       mode: "safe",
+      token: "a new one",
     });
   });
 
@@ -1096,12 +1109,12 @@ describe("a save that was not taken", () => {
 describe("a secret that somebody else may have changed as well", () => {
   it("is asked about before it is written over", async () => {
     const { save, sent, answer } = later();
-    make({ save }).show({ data: DATA, version: "1", secrets: { token: "set" } });
+    make({ save }).show({ data: DATA, version: "1", secrets: { token: "usable" } });
     button("Replace").click();
     type("token", "mine");
     button("Save").click();
     await turn();
-    await answer({ newer: { data: DATA, version: "2", secrets: { token: "set" } } });
+    await answer({ newer: { data: DATA, version: "2", secrets: { token: "usable" } } });
     expect(sent).toHaveLength(1);
     expect(box("token").textContent).toContain("Somebody else has saved meanwhile.");
     expect(input("token").value).toBe("mine");
@@ -1112,10 +1125,10 @@ describe("a secret that somebody else may have changed as well", () => {
 
   it("is not, where the same version is read again", () => {
     const f = make();
-    f.show({ data: DATA, version: "1", secrets: { token: "set" } });
+    f.show({ data: DATA, version: "1", secrets: { token: "usable" } });
     button("Replace").click();
     type("token", "mine");
-    f.show({ data: DATA, version: "1", secrets: { token: "set" } });
+    f.show({ data: DATA, version: "1", secrets: { token: "usable" } });
     expect(button("Save")).toBeDefined();
     expect(box("token").textContent).not.toContain("meanwhile");
   });

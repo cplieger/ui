@@ -32,7 +32,7 @@ export interface Shape {
 }
 
 /** What the server says of a secret it holds and never shows. */
-export type SecretState = "set" | "not_set" | "unreadable";
+export type SecretState = "not_set" | "usable" | "again";
 
 /** A secret's value in a form: its state, and what a person wants of it. */
 export interface Secret extends Values {
@@ -410,7 +410,7 @@ export function taken(fields: readonly Shape[], kept: Values): Values {
     const value = at(kept, name);
     if (secret === true) {
       const { state, text, clear } = value as Secret;
-      const is = clear === true ? "not_set" : text === undefined || text === "" ? state : "set";
+      const is = clear === true ? "not_set" : text === undefined || text === "" ? state : "usable";
       values = set(values, name, { state: is });
     } else if (rows !== undefined) {
       values = set(
