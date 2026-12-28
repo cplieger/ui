@@ -2,15 +2,14 @@
 
 Where a page part stands inside an app that has a look of its own, the app gives it that look here. Two apps that show the same settings then share the page, and each keeps its colours, its type and its corners.
 
-The part stands in an element with `class="cp"`. The app sets the names below on that element:
+The part stands in an element with `class="cp"`. The app sets the names below on `:root`, after the stylesheet. What opens over the page, such as a menu or a question, then has the same look:
 
 ```css
+@import "@cplieger/ui/css/system";
+
 :root {
   --cp-accent-h: 250;
   --cp-accent-c: 0.15;
-}
-
-.tools {
   --cp-surface-page: var(--panel);
   --cp-ink: var(--text);
   --cp-accent: var(--blue);
@@ -20,14 +19,16 @@ The part stands in an element with `class="cp"`. The app sets the names below on
 }
 ```
 
-Begin with the two seeds of the accent and of the greys on `:root`. Every colour is computed from them, the washes and the coloured words too. Then set a name of the table where your app has an exact value. An app whose whole page is built with this library sets the [seeds](../design-colour.md#seeds) and nothing here.
+Begin with the two seeds of the accent and of the greys. Every colour is computed from them, the washes and the coloured words too, for the light and the dark theme and for a person who asks for more contrast. Then set a name of the table where your app has an exact value. Such a value is the same in every theme, unless it is a `light-dark()` or a variable of your own that changes with the theme. Set on one element in place of `:root`, a name holds in there alone.
+
+An app whose whole page is built with this library sets the [seeds](../design-colour.md#seeds) and nothing here.
 
 These names stay. A name is removed or renamed only as an announced break, and a test sets each one to another value and sees it arrive.
 
 | Name | What it is |
 | --- | --- |
-| `--cp-accent-h`, `--cp-accent-c` | the accent's hue and chroma, on `:root` only |
-| `--cp-neutral-h`, `--cp-neutral-c` | the same for the greys, on `:root` only |
+| `--cp-accent-h`, `--cp-accent-c` | the accent's hue and chroma, only on `:root` |
+| `--cp-neutral-h`, `--cp-neutral-c` | the same for the greys, only on `:root` |
 | `--cp-surface-page` | the ground the part stands on |
 | `--cp-surface-raised` | the ground of a field and of what lies a step above the page |
 | `--cp-surface-overlay` | the ground of a menu and a dialog |
@@ -51,7 +52,7 @@ These names stay. A name is removed or renamed only as an announced break, and a
 | `--cp-look-control`, `--cp-look-control-sm` | the height of a button and a field, and of a small one, under a mouse. Under a finger both are 44px |
 | `--cp-look-row` | the height of a list's row. Under a finger it is 44px at least |
 | `--cp-look-row-pad`, `--cp-look-row-inset` | the space above and below a row's words, and beside them |
-| `--cp-look-list-surface` | a ground for a whole list. Without it a list has none |
+| `--cp-look-list-surface` | a ground for a list in a box. Without it a list has none |
 | `--cp-look-title-font` | the font of the names in a list, such as the mono for tools |
 
 The names with `look` have no value of their own: without one, the part is drawn as everywhere else.

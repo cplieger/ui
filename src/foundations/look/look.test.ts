@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { build, q, useSystemSheet } from "../../system/test-helpers/css.js";
+import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import guide from "../../../docs/foundations/look.md?raw";
 
 useSystemSheet({ still: true });
@@ -88,12 +88,20 @@ const read = (el: HTMLElement, at: string, property: string): string =>
   getComputedStyle(at === ":scope" ? el : q(el, at)).getPropertyValue(property);
 
 describe("the look an app gives a part of its page", () => {
-  it.each(onPart)("%s arrives", (name, value, markup, at, property, is) => {
-    const el = part(markup);
-    expect(read(el, at, property)).not.toBe(is ?? value);
-    el.style.setProperty(name, value);
-    expect(read(el, at, property)).toBe(is ?? value);
-  });
+  it.each(onPart)(
+    "%s arrives, from the root and from the part",
+    (name, value, markup, at, property, is) => {
+      const el = part(markup);
+      const own = read(el, at, property);
+      expect(own).not.toBe(is ?? value);
+      for (const { style } of [root, el]) {
+        style.setProperty(name, value);
+        expect(read(el, at, property)).toBe(is ?? value);
+        style.removeProperty(name);
+        expect(read(el, at, property)).toBe(own);
+      }
+    },
+  );
 
   it.each(onRoot)("%s arrives from the root", (name, value, markup, at, property) => {
     const el = part(markup);
@@ -107,6 +115,12 @@ describe("the look an app gives a part of its page", () => {
       [...cell.matchAll(/`(--cp-[\w-]+)`/g)].map(([, name]) => name),
     );
     expect(named.toSorted()).toEqual([...onPart, ...onRoot].map(([name]) => name).toSorted());
+  });
+
+  it("takes the colours of the steps where an app sets none", () => {
+    expect(resolved("var(--cp-accent-hover)")).toBe(resolved("var(--cp-accent-10)"));
+    expect(resolved("var(--cp-on-accent)")).toBe(resolved("var(--cp-accent-on)"));
+    expect(resolved("var(--cp-focus-ring)")).toBe(resolved("var(--cp-accent-9)"));
   });
 
   it("draws what follows from the accent anew", () => {
