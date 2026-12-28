@@ -45,8 +45,8 @@
 
   :root:where(:not([data-pointer="coarse"], [data-targets="larger"])) {
     --cp-targets: fine;
-    --cp-control-h: 2rem;
-    --cp-control-h-sm: 1.625rem;
+    --cp-control-h: var(--cp-look-control, 2rem);
+    --cp-control-h-sm: var(--cp-look-control-sm, 1.625rem);
     --cp-hit-min: 24px;
     --cp-row-h: 2.25rem;
   }
@@ -62,14 +62,22 @@
 
 :root:where([data-pointer="fine"]:not([data-targets="larger"])) {
   --cp-targets: fine;
-  --cp-control-h: 2rem;
-  --cp-control-h-sm: 1.625rem;
+  --cp-control-h: var(--cp-look-control, 2rem);
+  --cp-control-h-sm: var(--cp-look-control-sm, 1.625rem);
   --cp-hit-min: 24px;
   --cp-row-h: 2.25rem;
 }
 
 :where(html.cp[data-pointer="fine"]) {
   overscroll-behavior: none;
+}
+
+/* The sizes an app gives a part of its page. Under a finger the tier's stay. */
+@container style(--cp-targets: fine) {
+  :where(.cp:not(html)) {
+    --cp-control-h: var(--cp-look-control, inherit);
+    --cp-control-h-sm: var(--cp-look-control-sm, inherit);
+  }
 }
 
 /* At the coarse sizes, a control drawn smaller than a finger's target, a

@@ -96,6 +96,7 @@ Each module is one subpath, grouped here by what it is for:
 - Behaviour every page shares: [press](docs/core/press.md), [radio-focus](docs/core/radio-focus.md), [roving-focus](docs/core/roving-focus.md), [roll](docs/core/roll.md), [pill](docs/core/pill.md), [sparkle](docs/core/sparkle.md), [theme](docs/core/theme.md) and [view-transition](docs/core/view-transition.md).
 - Service worker: [worker](docs/core/worker.md), the click on a toast's browser notification.
 - Tests: [testing](docs/testing/testing.md), the checks that an app draws with the design language only and the tabs of a live screen, and [eslint](docs/eslint/eslint.md), the same check over its sources.
+- [look](docs/foundations/look.md): the names an app with a look of its own gives a part of its page that look with.
 - [icons](docs/foundations/icons.md): `createIcons`, `iconNames` and `ownIconNames`, and the glyphs the stylesheet paints [with no script](docs/foundations/icons.md#with-no-script).
 
 The full reference, generated from the doc comments, is on [JSR](https://jsr.io/@cplieger/ui/doc). For signals, keyed DOM rendering, requests and server actions, use [`@cplieger/reactive`](https://github.com/cplieger/reactive). An app on it passes its owner's `signal` to each component here.

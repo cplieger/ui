@@ -29,6 +29,13 @@
   overflow: visible;
 }
 
+/* A boxed list on a ground of its own, where the app's look has one. */
+.cp-list:not([data-surface="plain"], [data-surface="card"]) {
+  --cp-surface: var(--cp-look-list-surface, inherit);
+
+  background: var(--cp-look-list-surface, transparent);
+}
+
 /* The :where keeps a grid's own gap. */
 .cp-list[data-surface="card"]:where(:not([data-layout="grid"])) {
   gap: var(--cp-space-2);
@@ -64,9 +71,9 @@
  * shell sets all of them, so a list nested in a row takes its own values,
  * and the root sets them for a row outside a list. */
 :where(:root, .cp-list, .cp-menu, .cp-listbox, .cp-select-panel, .cp-palette, .cp-choices) {
-  --cp-list-row-min: 3.25rem;
-  --cp-list-pad-block: var(--cp-space-2);
-  --cp-list-inset: var(--cp-space-4);
+  --cp-list-row-min: max(var(--cp-look-row, 3.25rem), var(--cp-hit-min));
+  --cp-list-pad-block: var(--cp-look-row-pad, var(--cp-space-2));
+  --cp-list-inset: var(--cp-look-row-inset, var(--cp-space-4));
   --cp-list-gap: var(--cp-space-3);
   --cp-list-avatar: 2rem;
   --cp-list-cover-w: var(--cp-cover-row-w);
@@ -154,7 +161,7 @@
 
 /* Over a list with no box, the heading lines up with its rows' content. */
 .cp-list-heading:has(+ .cp-list[data-surface="plain"]) {
-  padding-inline: var(--cp-space-4);
+  padding-inline: var(--cp-look-row-inset, var(--cp-space-4));
 }
 
 .cp-list-heading:has(+ .cp-list[data-surface="plain"][data-density="compact"]),
@@ -428,6 +435,12 @@
 
 /* A name with no break point, such as a file's or a path, wraps inside the
  * row rather than widening it. */
+/* A thing's name, in the font the app's look has for it. */
+:where(.cp-list > li > .cp-list-row > .cp-cell-stack > :first-child),
+:where(.cp-title-cell > .cp-cell-stack > :first-child) {
+  font-family: var(--cp-look-title-font, inherit);
+}
+
 .cp-list-row > .cp-cell-stack {
   --cp-two-lines: var(--cp-list-two-lines);
 

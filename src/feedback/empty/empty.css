@@ -58,7 +58,7 @@
   & > .cp-icon {
     --cp-icon-size: var(--cp-icon-hero);
 
-    color: var(--cp-accent-9);
+    color: var(--cp-accent);
     animation: cp-float 2.4s ease-in-out 2 alternate;
   }
 

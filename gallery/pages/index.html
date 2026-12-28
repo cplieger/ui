@@ -5,7 +5,7 @@
   </header>
 
   <nav class="g-index" aria-label="On this page">
-    <a href="#colour">Colour</a><a href="#harmony">Harmony colours</a><a href="#type">Type</a><a href="#shape">Space and shape</a><a href="#icons">Icons</a>
+    <a href="#colour">Colour</a><a href="#harmony">Harmony colours</a><a href="#type">Type</a><a href="#shape">Space and shape</a><a href="#look">An app's look</a><a href="#icons">Icons</a>
   </nav>
 
   <section class="g-section" id="colour">
@@ -98,6 +98,43 @@
           <input class="cp-input g-focus-demo" value="Focused field" aria-label="Focused field">
         </div>
         <footer>The ring shows for the keyboard, never for a pointer, in every theme.</footer>
+      </div>
+    </div>
+  </section>
+
+  <section class="g-section" id="look">
+    <h2>An app's look</h2>
+    <p>The same part in two apps that have a look of their own. Each gives it colours, type, corners and sizes through the names of the look guide, and changes nothing else.</p>
+    <div class="g-grid">
+      <div class="card" data-new>
+        <h2>Round, on a filled ground</h2>
+        <div class="stage">
+          <div class="cp" data-theme="light" style="inline-size: 100%; padding: 0.75rem; --cp-surface-page: oklch(97% 0.01 80deg); --cp-surface-raised: oklch(100% 0 0deg); --cp-ink: oklch(25% 0.02 60deg); --cp-ink-muted: oklch(45% 0.02 60deg); --cp-line: oklch(88% 0.02 80deg); --cp-fill: oklch(92% 0.02 80deg); --cp-accent: oklch(45% 0.12 150deg); --cp-radius-control: 1rem; --cp-radius-surface: 0.875rem; --cp-radius-chip: 1rem; --cp-look-row: 4rem; --cp-look-list-surface: oklch(100% 0 0deg)">
+            <ul class="cp-list" role="list" aria-label="Tools, round, on a filled ground">
+              <li><div class="cp-list-row"><span class="cp-cell-stack"><span>gopls</span><small>0.21.0</small></span><span class="cp-chip">Up to date</span><button class="cp-button" type="button" data-size="sm">Update</button></div></li>
+              <li><div class="cp-list-row"><span class="cp-cell-stack"><span>biome</span><small>2.3.4</small></span><span class="cp-chip" data-tone="danger">Failed</span><button class="cp-button" type="button" data-size="sm">Update</button></div></li>
+            </ul>
+            <div class="cp-field"><label class="cp-label" for="look-soft">Wait before an update</label><input class="cp-input" id="look-soft" value="3 days"><p class="cp-help">Then it is installed by itself.</p></div>
+            <div class="cp-setting"><label class="cp-label" for="look-soft-on">Every night</label><input class="cp-switch" id="look-soft-on" type="checkbox" role="switch" checked></div>
+            <button class="cp-button" type="button" data-variant="primary">Save</button>
+          </div>
+        </div>
+        <footer>Its own colours and corners, taller rows, and a list on a ground of its own.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Small and square</h2>
+        <div class="stage">
+          <div class="cp" data-theme="dark" style="inline-size: 100%; padding: 0.75rem; --cp-surface-page: oklch(16% 0.005 280deg); --cp-surface-raised: oklch(20% 0.005 280deg); --cp-ink: oklch(92% 0.005 280deg); --cp-ink-muted: oklch(72% 0.005 280deg); --cp-line: oklch(100% 0 0deg / 16%); --cp-border-strong: oklch(100% 0 0deg / 45%); --cp-fill: oklch(28% 0.005 280deg); --cp-accent: oklch(72% 0.15 300deg); --cp-font-body: system-ui, sans-serif; --cp-text-sm: 0.8125rem; --cp-text-xs: 0.75rem; --cp-radius-control: 0; --cp-radius-surface: 0; --cp-radius-chip: 0; --cp-look-control: 1.75rem; --cp-look-control-sm: 1.5rem; --cp-look-row: 2.25rem; --cp-look-row-pad: 0.125rem; --cp-look-row-inset: 0.5rem; --cp-look-title-font: var(--cp-font-mono)">
+            <ul class="cp-list" role="list" aria-label="Tools, small and square">
+              <li><div class="cp-list-row"><span class="cp-cell-stack"><span>gopls</span><small>0.21.0</small></span><span class="cp-chip">Up to date</span><button class="cp-button" type="button" data-size="sm">Update</button></div></li>
+              <li><div class="cp-list-row"><span class="cp-cell-stack"><span>biome</span><small>2.3.4</small></span><span class="cp-chip" data-tone="danger">Failed</span><button class="cp-button" type="button" data-size="sm">Update</button></div></li>
+            </ul>
+            <div class="cp-field"><label class="cp-label" for="look-flat">Wait before an update</label><input class="cp-input" id="look-flat" value="3 days"><p class="cp-help">Then it is installed by itself.</p></div>
+            <div class="cp-setting"><label class="cp-label" for="look-flat-on">Every night</label><input class="cp-switch" id="look-flat-on" type="checkbox" role="switch" checked></div>
+            <button class="cp-button" type="button" data-variant="primary">Save</button>
+          </div>
+        </div>
+        <footer>Dense rows, square corners, the system's font, and names in fixed width.</footer>
       </div>
     </div>
   </section>

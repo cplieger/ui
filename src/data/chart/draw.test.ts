@@ -1120,12 +1120,13 @@ describe("surfaces", () => {
   });
 
   // A surface token named alone as a fill, as `background: var(--cp-surface-raised)`,
-  // or the accent's wash a reader's own card paints.
+  // the accent's wash a reader's own card paints, or an app's ground for a list,
+  // without which the surface around it stays.
   const surfaceOf = (style: CSSStyleDeclaration): string | undefined =>
     ["background", "background-color"]
       .map(
         (p) =>
-          /^var\(--cp-(?:surface-[a-z]+|accent-wash)\)$/u.exec(
+          /^var\(--cp-(?:surface-[a-z]+|accent-wash|look-list-surface, transparent)\)$/u.exec(
             style.getPropertyValue(p).trim(),
           )?.[0],
       )
@@ -1147,7 +1148,11 @@ describe("surfaces", () => {
     // A pseudo-element holds no element, so no chart can sit on it.
     const wrong = painted
       .filter((r) => !/::[\w-]+$/u.test(r.selectorText))
-      .filter((r) => r.style.getPropertyValue("--cp-surface").trim() !== surfaceOf(r.style))
+      .filter(
+        (r) =>
+          r.style.getPropertyValue("--cp-surface").trim() !==
+          surfaceOf(r.style)?.replace(", transparent)", ", inherit)"),
+      )
       .map((r) => r.selectorText);
     expect(wrong).toEqual([]);
     const stray = rules
