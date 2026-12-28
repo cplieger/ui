@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
-import guide from "../../../docs/foundations/look.md?raw";
 
 useSystemSheet({ still: true });
 
@@ -88,20 +87,19 @@ const read = (el: HTMLElement, at: string, property: string): string =>
   getComputedStyle(at === ":scope" ? el : q(el, at)).getPropertyValue(property);
 
 describe("the look an app gives a part of its page", () => {
-  it.each(onPart)(
-    "%s arrives, from the root and from the part",
-    (name, value, markup, at, property, is) => {
+  for (const [name, value, markup, at, property, is = value] of onPart) {
+    it(`${name} arrives, from the root and from the part`, () => {
       const el = part(markup);
       const own = read(el, at, property);
-      expect(own).not.toBe(is ?? value);
+      expect(own).not.toBe(is);
       for (const { style } of [root, el]) {
         style.setProperty(name, value);
-        expect(read(el, at, property)).toBe(is ?? value);
+        expect(read(el, at, property)).toBe(is);
         style.removeProperty(name);
         expect(read(el, at, property)).toBe(own);
       }
-    },
-  );
+    });
+  }
 
   it.each(onRoot)("%s arrives from the root", (name, value, markup, at, property) => {
     const el = part(markup);
@@ -110,7 +108,9 @@ describe("the look an app gives a part of its page", () => {
     expect(read(el, at, property)).not.toBe(before);
   });
 
-  it("is the list of the guide, name for name", () => {
+  it("is the list of the guide, name for name", async () => {
+    const file = await fetch(new URL("../../../docs/foundations/look.md", import.meta.url));
+    const guide = await file.text();
     const named = [...guide.matchAll(/^\| (`--cp-.*?) \|/gm)].flatMap(([, cell = ""]) =>
       [...cell.matchAll(/`(--cp-[\w-]+)`/g)].map(([, name]) => name),
     );
