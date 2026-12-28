@@ -55,14 +55,14 @@ machine.show({ of: id, data, secrets: { token: "set" }, version });
 **A list of things.** A field of the kind `rows` draws each thing with its `fields`, a button to remove it, and one that adds another:
 
 ```ts
-{
+const sites = {
   name: "sites", label: "Sites", kind: "rows", one: "Site", add: "Add a site", key: "id", ordered: true,
   title: ({ address }) => address as string, start: { address: "https://" },
   fields: [
     { name: "address", label: "Address", kind: "text", needed: true },
     { name: "key", label: "Key", kind: "secret" },
   ],
-}
+};
 ```
 
 - `key` is the member that tells one row from the others, such as its id. It is sent though nobody sees it, and two rows with one are a `TypeError`. A new row has none until the server has given it one, so a form with rows answers `{ saved }` with what is stored: without it the row would be sent as a new one again. The form finds each new row by what it holds, and a list with `ordered` by its place. What was typed into a row, its errors and its secret go along with it wherever it is moved. Without `key` the list is one value: somebody else's change to it and one's own then meet as a whole, and a secret in it is a `TypeError`, since it could reach another row than its own.
