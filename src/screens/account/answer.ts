@@ -14,6 +14,7 @@ import type {
   PasswordLength,
   Refusal,
   RegisterMiss,
+  Result,
   StateResponse,
 } from "./client.js";
 import type { AccountWords } from "./words.js";
@@ -27,6 +28,18 @@ export interface Said {
 // A code from the fetch layer itself ("network", "decode") carries status 0
 // or a 2xx, and must never read as the server's.
 const fromServer = (r: Refusal): boolean => r.status >= 400 && r.status <= 599;
+
+const UNREAD: readonly unknown[] = ["network", "timeout", "decode", "unexpected"];
+
+/** Whether a write got no answer of the app's own: none came, it could not be
+ *  read, or a server in front of the app answered for it, as a 502 with no
+ *  code. It may have been done all the same, so what it changes is read again. */
+export function lost(a: { readonly kind: string; readonly result?: Result<unknown> }): boolean {
+  const r = a.result;
+  return (
+    r?.ok === false && (UNREAD.includes(r.code) || (r.status >= 500 && codeOf(r) === undefined))
+  );
+}
 
 export function codeOf(r: Refusal): string | undefined {
   return fromServer(r) && typeof r.code === "string" && r.code !== "" ? r.code : undefined;

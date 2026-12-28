@@ -10,7 +10,7 @@
 
 .cp-rules > ol {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(14rem, 1fr) auto;
   gap: var(--cp-space-2);
   align-items: center;
   margin: 0;

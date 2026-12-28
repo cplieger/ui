@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { server, userEvent } from "vitest/browser";
 
 import type { KeyView, StateResponse, TokenView, UserView } from "./client.js";
 import {
@@ -7,6 +7,7 @@ import {
   BACKUP,
   Fake,
   meWith,
+  noAnswer,
   ok,
   plainLocalhost,
   refuse,
@@ -148,6 +149,20 @@ describe("mountUsers", () => {
     expect(robin?.cells[2]?.textContent).toBe("Password, 2 passkeys");
     expect(robin?.cells[3]?.textContent).toBe("Waiting for approval");
     expect(region.querySelectorAll("[style]")).toHaveLength(0);
+  });
+
+  it("lists a person who was approved though the answer got lost", async () => {
+    const fake = new Fake()
+      .always("me", ok(owner))
+      .answer("adminUsers", ok([ME, ROBIN]))
+      .always("adminUsers", ok([ME, { ...ROBIN, enabled: true, methods: ALICE_USER.methods }]))
+      .answer("adminUpdateUser", noAnswer);
+    const { region } = mount(fake);
+    await press(await rowOf(region, "robin"), "Approve");
+    await vi.waitFor(async () => {
+      expect((await rowOf(region, "robin")).cells[3]?.textContent).toBe("Enabled");
+    });
+    expect(region.textContent).toContain("The app is not answering.");
   });
 
   it("draws the newest of two reads, whichever answers last", async () => {
@@ -1124,6 +1139,34 @@ describe("mountUsers, who a key reached", () => {
     expect(bot.querySelector("nav.cp-crumbs a")?.textContent).toBe("deploy");
   });
 
+  it("opens a person's menu at a press the keys are read again under, and renames the key once it closes", async () => {
+    const again = Promise.withResolvers<unknown>();
+    const fake = reached();
+    const { region } = mount(fake);
+    const keys = await section(region, "admin-keys");
+    await vi.waitFor(() => {
+      expect(keys.textContent).toContain("nightly");
+    });
+    const more = (await rowOf(region, "bot")).querySelector<HTMLElement>("button[popovertarget]")!;
+    const r = more.getBoundingClientRect();
+    const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    fake.answer("adminKeys", () => again.promise);
+    await server.commands.press(at, "down");
+    window.dispatchEvent(new FocusEvent("focus"));
+    again.resolve(ok([{ ...CI, label: "deploy" }, NIGHTLY]));
+    await vi.waitFor(() => {
+      expect(keys.textContent).toContain("deploy");
+    });
+    await server.commands.press(at, "up");
+    const menu = document.getElementById(more.getAttribute("popovertarget") ?? "");
+    expect(menu?.matches(":popover-open")).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(async () => {
+      const bot = await rowOf(region, "bot");
+      expect(bot.querySelector("nav.cp-crumbs a")?.textContent).toBe("deploy");
+    });
+  });
+
   it("stops calling a key revoked once the keys table's own read is refused", async () => {
     const fake = reached();
     const { region } = mount(fake);
@@ -1294,6 +1337,28 @@ describe("mountUsers, who a key reached", () => {
     expect(fake.named("adminRevokeKey")[0]?.args).toEqual([12]);
     expect(ran).toEqual(["auth.admin_key_revoke"]);
     expect(fake.named("adminUsers").length).toBeGreaterThan(before);
+  });
+
+  it("takes a revoked key's invites away with it, though the answer got lost", async () => {
+    const fake = reached();
+    fake.answer("adminRevokeKey", () => {
+      fake.always("adminKeys", ok([])).always("adminTokens", ok([FROM_ADMIN]));
+      return noAnswer;
+    });
+    const { region } = mount(fake);
+    const keys = await section(region, "admin-keys");
+    const ci = await vi.waitFor(() => {
+      const row = keys.querySelector<HTMLTableRowElement>("tbody tr:not([data-part])");
+      expect(row).not.toBeNull();
+      return row!;
+    });
+    await press(ci, "Revoke ci…");
+    await answerQuestion("Revoke ci and the key it minted?", "Revoke key");
+    await vi.waitFor(async () => {
+      expect((await section(region, "invites")).textContent).not.toContain("build-bot");
+      expect(keys.querySelector("tbody tr")).toBeNull();
+    });
+    expect(noticeOf(keys)).toContain("The app is not answering.");
   });
 });
 

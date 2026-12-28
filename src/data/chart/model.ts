@@ -112,6 +112,19 @@ export interface RectModel {
 /** The sum of bucket `i`'s values, a `null` as 0. */
 export const bucketTotal = (m: RectModel, i: number): number => m.totals[i] ?? 0;
 
+/** Whether bucket `i` holds no count at all, every value a gap: its total is
+ *  then unknown and not 0. */
+export const bucketUnknown = (m: RectModel, i: number): boolean =>
+  m.series.every((s) => (s.y[i] ?? null) === null);
+
+/** The sum of the values nobody left out, null when every one is a gap. */
+export const knownSum = (values: readonly (number | null)[]): number | null =>
+  values.reduce((n, v) => (v === null ? n : (n ?? 0) + v), null);
+
+/** Series `s`'s sum over the buckets `m` shows, null when all are gaps. */
+export const seriesSum = (m: RectModel, s: SeriesModel): number | null =>
+  knownSum(m.shown.map((i) => s.y[i] ?? null));
+
 /** The height series `s` draws in bucket `i`, a `null` as 0: under "share"
  *  its share of the bucket's total, 0 when the total is, else its value. */
 export function drawnValue(m: RectModel, s: SeriesModel, i: number): number {

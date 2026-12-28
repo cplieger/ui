@@ -14,11 +14,14 @@ import {
   barsApart,
   barTotal,
   bucketTotal,
+  bucketUnknown,
   cellCount,
   drawnTotal,
+  knownSum,
   pointLink,
   sampleTotal,
   sampleValue,
+  seriesSum,
   type AreaModel,
   type BarModel,
   type BarSeriesModel,
@@ -145,9 +148,6 @@ function entries(
     value: valueOf(model, value(s), words),
   }));
 }
-
-const sum = (s: SeriesModel, shown: readonly number[]) =>
-  shown.reduce((n, i) => n + (s.y[i] ?? 0), 0);
 
 /** The last sample inside the domain where series `s` has a value, or -1. */
 export function lastSample(m: SampleModel, s: SeriesModel): number {
@@ -695,19 +695,18 @@ export function overall(model: Model, words: Words): Reading | undefined {
     case undefined:
       return undefined;
     case "rect": {
-      const grand = m.series.reduce((n, s) => n + sum(s, m.shown), 0);
+      const grand = knownSum(m.series.map((s) => seriesSum(m, s)));
+      const share = (v: number) =>
+        grand !== null && grand > 0 ? model.yText(v / grand) : model.amountText(v);
       const all =
         m.arrange === "share"
-          ? m.series.map((s) => ({
-              slot: s.slot,
-              name: s.name,
-              value:
-                grand > 0
-                  ? model.yText(sum(s, m.shown) / grand)
-                  : model.amountText(sum(s, m.shown)),
-            }))
-          : entries(model, m.series, (s) => sum(s, m.shown), words);
-      const total = totalled(m) ? totalText(model, m, grand) : undefined;
+          ? m.series.map((s) => {
+              const v = seriesSum(m, s);
+              return { slot: s.slot, name: s.name, value: v === null ? words.noData : share(v) };
+            })
+          : entries(model, m.series, (s) => seriesSum(m, s), words);
+      const known = grand === null ? words.noData : totalText(model, m, grand);
+      const total = totalled(m) ? known : undefined;
       return { at: legendDomain(model, words), entries: all, total };
     }
     case "area": {
@@ -797,7 +796,8 @@ export function overall(model: Model, words: Words): Reading | undefined {
 /** Bucket `i` of `m`: its interval, each series' value or share and a
  *  stack's total, none for a group. */
 export function bucketReading(model: Model, m: RectModel, i: number, words: Words): Reading {
-  const total = totalled(m) ? totalText(model, m, bucketTotal(m, i)) : undefined;
+  const known = bucketUnknown(m, i) ? words.noData : totalText(model, m, bucketTotal(m, i));
+  const total = totalled(m) ? known : undefined;
   const all =
     m.series.length > 1
       ? m.series.map((s) => ({

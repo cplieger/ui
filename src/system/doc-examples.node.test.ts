@@ -1,5 +1,6 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
+import { runInNewContext } from "node:vm";
 
 import { HtmlValidate, type ConfigData, type RuleConfig } from "html-validate";
 import ts from "typescript";
@@ -304,5 +305,76 @@ describe("the page templates and reference screens", () => {
       }
     }
     expect(found).toEqual([]);
+  });
+});
+
+describe("the stream example of the video page", () => {
+  const page = "docs/media/video.md";
+  const code = all.find((b) => b.page === page && b.code.includes("sourceopen"))?.code ?? "";
+
+  /** What the example did in a browser that has the media sources `has` and
+   *  plays the types `plays` allows. */
+  function played(
+    has: readonly ("MediaSource" | "ManagedMediaSource")[],
+    plays = (type: string) => type.startsWith("video/mp4;"),
+  ): { readonly used: string; readonly fed: string[]; readonly offered: boolean } {
+    const fed: string[] = [];
+    const element = { disableRemotePlayback: false, addEventListener: () => undefined };
+    let opened: EventTarget | undefined;
+    const kind = (name: string) =>
+      Object.defineProperty(
+        class extends EventTarget {
+          static readonly isTypeSupported = plays;
+          duration = 0;
+          addSourceBuffer(type: string): object {
+            if (!plays(type)) {
+              throw new DOMException(type, "NotSupportedError");
+            }
+            return { type };
+          }
+        },
+        "name",
+        { value: name },
+      );
+    runInNewContext(ts.transpile(code, { target: ts.ScriptTarget.ESNext }), {
+      ...Object.fromEntries(has.map((name) => [name, kind(name)])),
+      URL: { createObjectURL: (s: EventTarget) => (opened = s) },
+      pane: { querySelector: () => element },
+      video: {
+        // Safari opens a managed one only while remote playback is off.
+        load: () => {
+          const managed = opened?.constructor.name === "ManagedMediaSource";
+          opened = managed && !element.disableRemotePlayback ? undefined : opened;
+        },
+      },
+      item: { seconds: 60 },
+      stream: (buffer: { readonly type: string }) => fed.push(buffer.type),
+      restartStreamAt: () => undefined,
+    });
+    opened?.dispatchEvent(new Event("sourceopen"));
+    return {
+      used: opened?.constructor.name ?? "none",
+      fed,
+      offered: !element.disableRemotePlayback,
+    };
+  }
+
+  it("opens and feeds a stream on an iPhone, which has ManagedMediaSource alone", () => {
+    const did = played(["ManagedMediaSource"]);
+    expect(did.used).toBe("ManagedMediaSource");
+    expect(did.fed).toHaveLength(1);
+  });
+
+  it("feeds a MediaSource where there is one, and leaves the video offered to other screens", () => {
+    for (const has of [["MediaSource"], ["MediaSource", "ManagedMediaSource"]] as const) {
+      const did = played(has);
+      expect(did).toMatchObject({ used: "MediaSource", offered: true });
+      expect(did.fed).toHaveLength(1);
+    }
+  });
+
+  it("says so where the browser cannot play the type or has no media source", () => {
+    expect(() => played(["MediaSource"], () => false)).toThrow("cannot play");
+    expect(() => played([])).toThrow("cannot play");
   });
 });

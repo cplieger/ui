@@ -1,0 +1,39 @@
+# Dependencies
+
+This page lists the packages an app installs beside `@cplieger/ui`, for anyone who adds it to an app.
+
+`@cplieger/ui` has two runtime dependencies, both optional peers. An app installs one beside ui only when it imports a subpath that needs it.
+
+## @cplieger/httpwire
+
+`@cplieger/httpwire` 1.0.0-dev.23 or later reads the server's RFC 3339 instants. These subpaths need it:
+
+- `./account`: [account](screens/account.md)
+- `./chart`: [chart](data/chart.md)
+- `./frame`: [frame](data/frame.md)
+- `./outcome`: [outcome](feedback/outcome.md)
+
+## @cplieger/reactive
+
+[`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later runs the button cycle and keeps a keyed list's focus. These subpaths need it:
+
+- [account](screens/account.md)
+- [batch-report](feedback/batch-report.md)
+- [confirm](buttons/confirm.md)
+- [copy](forms/copy.md)
+- [file](forms/file.md)
+- [form](forms/form.md)
+- [header-status](navigation/header-status.md)
+- [keyed-list](data/keyed-list.md)
+- [list](data/list.md)
+- [load-more](data/load-more.md)
+- [loading-region](feedback/loading-region.md)
+- [markdown](content/markdown.md)
+- [outcome](feedback/outcome.md)
+- [proposal](feedback/proposal.md)
+- [thread](data/thread.md)
+- [turn](buttons/turn.md)
+
+## ESLint
+
+ESLint 9 or later is an optional peer too, for an app's checks and not for its page. Only the [eslint](eslint/eslint.md) subpath needs it.

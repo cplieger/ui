@@ -12,7 +12,7 @@ import { sketch } from "./dom.js";
 import type { Heading } from "./focus.js";
 import { redrawKeepingFocus } from "./focus.js";
 import { renameHold, type RenameSpec } from "./rename.js";
-import { latest, type Slot } from "./screen.js";
+import { latest, sleep, type Slot } from "./screen.js";
 
 interface PartSpec<T> {
   /** What `draw` fills. */
@@ -49,9 +49,10 @@ export interface Part<T> {
    * focus stays, or goes to the heading when the draw took its control. A
    * refusal leaves what is drawn under its notice; an `unchanged` answer
    * only drops that notice; an open edit holds the draw back and drops
-   * the request. True when it drew.
+   * the request. `held`, for a read the person did not ask for, settles
+   * before its answer draws. True when it drew.
    */
-  refresh(focus?: string | null): Promise<boolean>;
+  refresh(focus?: string | null, held?: () => Promise<void>): Promise<boolean>;
   /** `refresh`, with `aria-busy` on `busy` while it runs and a sketch in
    *  `content` while it is slow and nothing is drawn. */
   load(focus?: string | null): Promise<boolean>;
@@ -75,6 +76,49 @@ export interface Part<T> {
   drawn(): T | undefined;
   /** Draws the data drawn last again, unless an open edit holds it. */
   redraw(): void;
+}
+
+/** How long after its end a press may still give its click: a tap's can come
+ *  in a task after its pointerup. */
+const CLICK_MS = 50;
+
+/**
+ * Answers a wait for `root` to be left alone: no press in it that has yet to
+ * give its click, no menu open in it and no dialog over it. A draw meanwhile
+ * would take the pressed control, the menu, or the button the dialog gives
+ * focus back to. The wait ends with `signal` too.
+ */
+export function leftAlone(root: HTMLElement, signal?: AbortSignal): () => Promise<void> {
+  const on = { capture: true, ...(signal !== undefined && { signal }) };
+  let press: PointerEvent | undefined;
+  root.addEventListener(
+    "pointerdown",
+    (e) => {
+      // Only a primary pointer's press gives a click: a second finger's is none.
+      press = e.isPrimary ? e : press;
+    },
+    on,
+  );
+  for (const end of ["pointerup", "pointercancel"] as const) {
+    const over = (e: PointerEvent): void => {
+      const ended = press;
+      if (ended?.pointerId === e.pointerId) {
+        setTimeout(() => {
+          press = press === ended ? undefined : press;
+        }, CLICK_MS);
+      }
+    };
+    window.addEventListener(end, over, on);
+  }
+  const busy = (): boolean =>
+    press !== undefined ||
+    root.querySelector(":popover-open") !== null ||
+    [...document.querySelectorAll("dialog:modal")].some((d) => !d.contains(root));
+  return async () => {
+    while (busy() && signal?.aborted !== true) {
+      await sleep(2 * CLICK_MS, signal);
+    }
+  };
 }
 
 export function screenPart<T>(spec: PartSpec<T>): Part<T> {
@@ -142,22 +186,27 @@ export function screenPart<T>(spec: PartSpec<T>): Part<T> {
     }
   };
 
-  const refresh = (focus?: string | null): Promise<boolean> => {
+  const refresh = (focus?: string | null, held?: () => Promise<void>): Promise<boolean> => {
     if (spec.follows !== true || running === undefined) {
-      return track(reread(focus));
+      return track(reread(focus, held));
     }
     queued ??= idle().then(() => {
       queued = undefined;
-      return refresh(focus);
+      return refresh(focus, held);
     });
     return queued;
   };
 
-  const reread = async (focus?: string | null): Promise<boolean> => {
+  const reread = async (focus?: string | null, held?: () => Promise<void>): Promise<boolean> => {
     wanted = focus === undefined ? wanted : focus;
     runs += 1;
     let drew = false;
-    await reads.run(spec.read, (got) => {
+    const work = async (): Promise<Result<T> | undefined> => {
+      const got = await spec.read();
+      await held?.();
+      return got;
+    };
+    await reads.run(held === undefined ? spec.read : work, (got) => {
       if (got === undefined) {
         return;
       }

@@ -4,6 +4,7 @@
 .cp-input-wrap {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .cp-input-wrap > .cp-input {

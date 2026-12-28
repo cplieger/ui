@@ -12,6 +12,7 @@ import { enhanceReveal } from "../../forms/secret/secret.js";
 import {
   checkLength,
   codeOf,
+  lost,
   oidcOffWords,
   passwordMisfit,
   passkeyMiss,
@@ -445,7 +446,7 @@ export function drawMethods<C extends SecurityClient>(
       return undefined;
     }
     await d.close();
-    return ctx.settle(answer, notices);
+    return settle(answer);
   }
 
   /** `send`'s gate for a password: a page that is not HTTPS ends the
@@ -486,6 +487,17 @@ export function drawMethods<C extends SecurityClient>(
     if (code !== undefined) {
       await showRecoveryCode(code, w);
     }
+  }
+
+  function settle(
+    a: StepUpAnswer<unknown>,
+    own?: (r: Refusal) => Said | null | undefined,
+  ): boolean {
+    const did = ctx.settle(a, notices, own);
+    if (lost(a)) {
+      void ctx.refresh();
+    }
+    return did;
   }
 
   function done(text: string, focus?: string): void {
@@ -772,7 +784,7 @@ export function drawMethods<C extends SecurityClient>(
       }
       const a = got.answer;
       if (a.kind !== "done" || !a.result.ok) {
-        ctx.settle(a, notices, (r) => proofAsked(r, w["proof.add"], "passkey-add"));
+        settle(a, (r) => proofAsked(r, w["proof.add"], "passkey-add"));
         return;
       }
       const outcome = a.result.data;
@@ -822,7 +834,7 @@ export function drawMethods<C extends SecurityClient>(
         if (code === "auth_not_found") {
           edit.close();
         }
-        ctx.settle(a, notices, (r) => {
+        settle(a, (r) => {
           if (codeOf(r) !== "auth_unavailable") {
             return undefined;
           }
@@ -864,7 +876,7 @@ export function drawMethods<C extends SecurityClient>(
           `passkey-remove-${String(k.id)}`,
         ),
       );
-      if (ctx.settle(a, notices, (r) => proofAsked(r, w["proof.remove"]))) {
+      if (settle(a, (r) => proofAsked(r, w["proof.remove"]))) {
         void access.sendSignals(client);
         done(w["passkeys.removed"](nameOf(k)));
       } else {
@@ -891,7 +903,7 @@ export function drawMethods<C extends SecurityClient>(
       }
       const a = got.answer;
       if (a.kind !== "done" || !a.result.ok) {
-        ctx.settle(a, notices, factorWords);
+        settle(a, factorWords);
         return;
       }
       const end = await setUpFactor({
@@ -905,7 +917,7 @@ export function drawMethods<C extends SecurityClient>(
       if (end.kind === "done") {
         done(replace ? w["totp.replaced"] : w["totp.added"], "totp-replace");
       } else if (end.kind === "refused") {
-        ctx.settle(end.answer, notices, factorWords);
+        settle(end.answer, factorWords);
       }
     });
   }
@@ -958,7 +970,7 @@ export function drawMethods<C extends SecurityClient>(
         codeOf(r) === "auth_last_method" && reasonOf(r) === "owner_needs_break_glass"
           ? { tone: "danger", text: w["auth_last_method.owner_needs_break_glass"]("totp") }
           : factorWords(r);
-      if (ctx.settle(a, notices, own)) {
+      if (settle(a, own)) {
         done(w["totp.removed"]);
       } else {
         opener.focus();
@@ -995,7 +1007,7 @@ export function drawMethods<C extends SecurityClient>(
         void ctx.refresh("recovery-code-replace");
         return;
       }
-      ctx.settle(a, notices, factorWords);
+      settle(a, factorWords);
       opener.focus();
     });
   }
@@ -1021,7 +1033,7 @@ export function drawMethods<C extends SecurityClient>(
         ctx.navigate(a.result.data.url);
         return;
       }
-      ctx.settle(a, notices, (r) =>
+      settle(a, (r) =>
         codeOf(r) === "auth_oidc_unavailable"
           ? { tone: "danger", text: oidcOffWords(r, w) }
           : undefined,
@@ -1046,7 +1058,7 @@ export function drawMethods<C extends SecurityClient>(
         () => client.oidcUnlink(),
         "oidc-unlink",
       );
-      if (ctx.settle(a, notices)) {
+      if (settle(a)) {
         done(w["oidc.unlinked"](provider), "oidc-link");
       } else {
         opener.focus();

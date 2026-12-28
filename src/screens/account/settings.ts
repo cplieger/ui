@@ -12,7 +12,7 @@ import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h, setAttr } from "../../core/tree/tree.js";
-import { codeOf, failedReturn, genericSignedIn, reasonOf, type Said } from "./answer.js";
+import { codeOf, failedReturn, genericSignedIn, lost, reasonOf, type Said } from "./answer.js";
 import type {
   AccessSettingsClient,
   AccountView,
@@ -476,6 +476,12 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
           return;
         }
         if (plain(r) || endsSession(r, leave)) {
+          return;
+        }
+        if (lost(a)) {
+          const words = wordsFor(r);
+          notices.show(words.tone, words.text);
+          void part.refresh();
           return;
         }
         // A change refused for the state it meets, the readiness read's own

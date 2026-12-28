@@ -2,6 +2,64 @@
 
 `@cplieger/ui/form`
 
+`form` draws a whole form from a list of fields: names, help, errors, the bar with what is not saved. What a person types stays theirs, whatever comes from the server meanwhile. The rest of this page is for a form whose markup is written by hand.
+
+```ts
+import { form } from "@cplieger/ui/form";
+
+const machine = form(host, {
+  name: "Machine",
+  fields: [
+    { name: "name", label: "Name", kind: "text", needed: true, help: "Jobs name it in runs-on." },
+    { name: "limits.memory", label: "Memory", kind: "amount", of: "bytes", unit: "GiB", max: 64 * GiB },
+    { name: "token", label: "Access token", kind: "secret" },
+  ],
+  save: async ({ values, clear, version }, signal) => {
+    const answer = await api.save(id, values, { clear, version, signal });
+    if (answer.refusals) return { refused: answer.refusals }; // [{ field: "name", text: "Another machine has this name." }]
+    if (answer.conflict) return { newer: shownOf(await api.read(id)) };
+    return { saved: shownOf(answer.machine) }; // { data, secrets, version }
+  },
+  signal: page.signal,
+});
+machine.show({ of: id, data, secrets: { token: "set" }, version });
+```
+
+- `show` gives the form what is stored. `of` names the thing: another name begins the form anew, and the same one is news about it. `data` of a new thing holds the values it begins with; they are sent and count as no change. `secrets` says for each secret's path what the server has of it: `"set"`, `"not_set"` or `"unreadable"`.
+- `save` gets the values of the fields that are shown, by the names of the API, `clear` with the paths of the secrets to remove, and the `version` of the data that stands in the form. It resolves with one of these, where `saved` and `newer` hold the same data as `show` takes:
+  - `{ saved }`: what is stored now. A new thing gives its `of` here, and the form goes on as that thing. Without an answer, what was sent counts as stored.
+  - `{ refused }`: the reasons, each with the `field` it is about, if any.
+  - `{ newer }`: somebody else was faster, and nothing was saved. The form takes what they stored and sends the save again, laid over it. It stops where both changed the same field: the field says what stands elsewhere, and the button says "Save over it". A secret that is to be replaced stops it too, since nobody can tell whether theirs is another one.
+- The button is busy until the promise settles. When it rejects, the form says that nothing was saved, and the error goes to the page's `error` event.
+- Without `submit`, a bar with "Save" and "Discard" comes with the first change. `submit: "Create"` gives a button that always stands under the form instead.
+- `each: true` saves a tick and a choice as soon as it is made: what is stored, with that field alone. A second one waits for the first. One that is refused goes back and says why, and so does one that somebody else has changed meanwhile. A choice that brings a field that must be filled in waits for "Save" together with it.
+- `leave()` asks before what was typed is lost, and resolves true to go on. A link, a dialog's close and a reload ask by themselves. The browser's Back asks where the app's router calls `leavePage`, as [Unsaved changes](#unsaved-changes) says.
+- Another `of` while a save is on its way begins anew at once. What comes of that save then changes nothing here. What `show` brings with the same `of` waits until the save has settled.
+
+**Fields.** Each has a `name` (its path in the data, such as `limits.memory`), a `label` and a `kind`. `help` stands under it. `needed` refuses a save without it. `when(now)` shows it only then: a hidden field is not sent, and keeps what was typed for when it comes back. Only a time that was half filled in comes back empty, since the browser does not say what stands there. `closed(now)` gives the reason why it cannot be changed. Fields under one heading are a group: `{ group: "Limits", fields: [...] }`, with `folded: true` closed until somebody opens it or an error stands in it.
+
+| `kind` | What it is | Options |
+| --- | --- | --- |
+| `text` | A line, or a box with `lines` | `format` (`url`, `email`, `code`), `most` characters, `example` |
+| `yes` | A box to tick | |
+| `choice` | One of several: beside each other up to four, else a menu | `choices` with `value`, `text`, `help` |
+| `choices` | Several of a set | `choices` |
+| `number` | A line with less and more | `min`, `max`, `step`, `unit` |
+| `amount` | A size, a time or a share as people write it: "8 GB", "1 h 30 min", "1.5". The value is a whole number of the small unit | `of` (`bytes`, `ms`, `milli`), `unit`, `min`, `max` |
+| `time` | A time of day | |
+| `tokens` | Several texts | `ordered`, `most` |
+| `secret` | "Saved" or "Not set", with Replace and Remove. What is stored is never shown | `long` for several lines |
+
+**What cannot be read stays.** "8 Gx" stays in the field as it was typed, with an error once one leaves it, and is not sent. An error of the form's own goes as soon as the value is right. One from the server goes with the first change of its field. An error of a field that is not shown, or of none, stands above the form. With one error the save puts the focus into its field, and with several onto the list of them.
+
+**Somebody else has saved.** Call `show` with what is stored now. Fields a person has not touched take the new values. The ones they have changed keep theirs, and say "Saved elsewhere as 30" where both changed the same.
+
+**A check while one types.** `check(values, signal)` asks the server what is wrong, and saves nothing. It is never given a secret, nor a field whose text is no value yet. It is asked at the start and 400 ms after the last change, and an answer counts only for the values it was asked about. It gives `fields` by their names, each with a `text` for what is wrong and `closed` for choices that cannot be taken now, and `warnings`. Only a `text` stops the save. When it fails, the form says that it could not be checked and can be saved.
+
+`words` replaces any word the form says by itself. A second call on the same host replaces the first form, and `signal` ends it.
+
+## Markup by hand
+
 A form's errors and its unsaved changes, as the [forms pattern](../guide/forms.md#a-form) asks. Each field with an error is marked invalid and gets its sentence under it. One field's error alone opens what hides its field, as a summary link does, and moves focus to it. Any other mix fills the form's summary with a link to each field and each section with an error, across the form's sections, and moves focus to it. An error of the whole document shows in its notice. What the person typed stays, and [the guard](#unsaved-changes) asks before a navigation or a close drops it.
 
 ```html
@@ -95,7 +153,7 @@ notice.querySelector("button").addEventListener("click", async () => {
 - A page run by `@cplieger/reactive/router` gives it `leavePage` as its `confirmLeave`, as in `startRouter({ routes, confirmLeave: leavePage, signal })`, and leaves link presses to the router. While it runs, the router marks `<html data-router-links>`, and the guard then asks nothing on a press. Any other question, such as one for an upload in progress, goes in `router.guard`, which the router asks first. A no there keeps the changes, since `leavePage` is asked only after every router guard says yes. A router without that `confirmLeave` does not work with guarded forms: its close command and Back move without asking them. A navigation link lets its press bubble to the document, where the router hears it. A widget that takes a link over prevents its default and calls the router's `go` once.
 - `within(to)` says which addresses keep the form on the page, given each as a `URL`, for a router that shows another part of the same form there. A link to such an address asks nothing and the changes stay. A Settings page that is one form takes `(to) => to.pathname === "/settings" || to.pathname.startsWith("/settings/")`, so moving between categories, or back to Settings itself, keeps every change and its category's dot, and an item whose tabs are in its query keeps the path it mounted at, `const here = location.pathname`, and takes `(to) => to.pathname === here`. `location` is no help inside `within`, since at a Back it already reads the address gone to.
 - With several guards holding changes, such as a page's form and the form of a dialog open over it, each asks in turn. Only once every one has its yes are the forms discarded and the link pressed again, so a no keeps every change. A form changed while a question shows is asked about in its turn. Once its turn has passed, it keeps its change and the link is not pressed.
-- The browser's Back cannot be stopped by a page, so an app's router calls `leavePage(to)` before it acts on `popstate`, with the address it went to, and puts its entry back when the promise resolves false. It asks every guard holding a change and none whose `within` accepts `to`, one at a time, and stops at the first no. A direct call checks only each guard's `within`, so a move that changes only the fragment asks too, since the router decides what a Back leaves; `@cplieger/reactive/router` asks nothing for a Back that stays on its route. True means the person chose to go, and their changes are discarded. `leavePage(to, signal)` takes the question down and resolves false, discarding nothing, once `signal` aborts, as when the move it was asked for is given up.
+- The browser's Back cannot be stopped by a page, so an app's router calls `leavePage(to)` before it acts on `popstate`, with the address it went to, and puts its entry back when the promise resolves false. It asks every guard holding a change and none whose `within` accepts `to`, one at a time, and stops at the first no. A direct call checks only each guard's `within`, so a move that changes only the fragment asks too, since the router decides what a Back leaves. `@cplieger/reactive/router` asks nothing for a Back that stays on its route. True means the person chose to go, and their changes are discarded. `leavePage(to, signal)` takes the question down and resolves false, discarding nothing, once `signal` aborts, as when the move it was asked for is given up.
 - `guard.leave()` asks for one form alone, such as before a panel that holds it closes, and resolves false too when a cancelled reset kept the changes.
 - In a `.cp-dialog`, Escape, a `command="close"` button and a close request ask first too, whether the form was guarded before or after the dialog opened. On the answer the changes are discarded and then the dialog closes, so its `close` listeners find the form discarded. A reset that a listener cancels keeps the dialog open with the changes, as `leave()` resolves false. A question a leave asked about a dialog's form goes when the page closes the dialog, and the leave resolves false.
 - A dialog that a `@cplieger/reactive/router` given that `confirmLeave` binds, marked `data-router-dialog`, asks nothing on these. The router takes the close request, asks its own guards and then `leavePage`, and closes the dialog on a yes. The page's own forms are asked about too, unless their `within` accepts the address the close moves to. A hold and a press outside a `data-keep-typed` dialog still shake it. Each Escape on it while a change waits goes to the router as a close request, so a second one cannot close it unasked, and a close the platform makes whatever a page does, such as a phone's back gesture, shows the dialog again with its form as it was and asks before the router leaves the route. Its opener moves to its route, such as a link to the dialog's address. The router marks the dialog only while its route has it open, so one a `command="show-modal"` button opens is not the router's, and its guard asks on Escape and on a close as an unbound dialog's does.

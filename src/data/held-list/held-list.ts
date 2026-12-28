@@ -40,6 +40,9 @@ export interface HeldListOptions {
    *  opens, else the table. */
   readonly beside?: Element;
   readonly words?: HeldListWords;
+  /** What else counts as the reader being in the list, such as a row's menu
+   *  that is open outside it. */
+  readonly reading?: () => boolean;
   /** How long the count stays the same before it is said, in ms. Default
    *  500. */
   readonly settle?: number;
@@ -185,6 +188,9 @@ export function enhanceHeldList(
   };
 
   const inList = (): boolean => {
+    if (options.reading?.() === true) {
+      return true;
+    }
     const active = list.ownerDocument.activeElement;
     if ((active !== null && region.contains(active)) || region.matches(":hover")) {
       return true;

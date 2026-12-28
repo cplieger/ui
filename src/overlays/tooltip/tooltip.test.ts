@@ -3,8 +3,9 @@ import { cdp, page, server, userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { clearError, showError } from "../../forms/form/form.js";
+import { enhanceMenu } from "../menu/menu.js";
 import { enhancePanel } from "../panel/panel.js";
-import { installTooltips } from "./tooltip.js";
+import { installTipsFor, installTooltips } from "./tooltip.js";
 
 declare module "vitest/browser" {
   interface BrowserCommands {
@@ -117,6 +118,100 @@ describe("installTooltips", () => {
     expect(showing()).toBe(true);
     b.blur();
     expect(showing()).toBe(false);
+  });
+
+  it.each([
+    ["the opener", false],
+    ["an element around it", true],
+  ])(
+    "shows the tip of a menu's opener once the menu has closed and gave it the focus: on %s",
+    async (_on, around) => {
+      const faults: unknown[] = [];
+      const heard = (e: ErrorEvent) => {
+        faults.push(e.error);
+        e.preventDefault();
+      };
+      addEventListener("error", heard);
+      onTestFinished(() => {
+        removeEventListener("error", heard);
+      });
+      installTooltips({ signal: life.signal });
+      const b = control("More for this file", "More");
+      b.setAttribute("popovertarget", "more");
+      if (around) {
+        const span = document.createElement("span");
+        span.dataset["cpTip"] = b.dataset["cpTip"];
+        delete b.dataset["cpTip"];
+        b.replaceWith(span);
+        span.append(b);
+      }
+      const menu = document.createElement("div");
+      menu.id = "more";
+      menu.setAttribute("popover", "");
+      menu.setAttribute("role", "menu");
+      const item = document.createElement("button");
+      item.type = "button";
+      item.setAttribute("role", "menuitem");
+      item.textContent = "Remove";
+      menu.append(item);
+      document.body.append(menu);
+      enhanceMenu(menu, { signal: life.signal });
+      await userEvent.tab();
+      await userEvent.keyboard("{Enter}");
+      await expect.poll(() => document.activeElement).toBe(item);
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(() => document.activeElement).toBe(b);
+      await expect.poll(showing).toBe(true);
+      expect(faults).toEqual([]);
+    },
+  );
+
+  it("keeps the tip away when Escape or a blur follows before the menu has closed", async () => {
+    installTooltips({ signal: life.signal });
+    const b = control("More for this file", "More");
+    const menu = document.createElement("div");
+    menu.popover = "auto";
+    document.body.append(menu);
+    await userEvent.tab();
+    await userEvent.keyboard("{Escape}");
+    for (const then of [
+      () => b.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+      () => {
+        b.blur();
+      },
+    ]) {
+      b.blur();
+      menu.showPopover();
+      menu.addEventListener(
+        "beforetoggle",
+        () => {
+          b.focus();
+          then();
+        },
+        { once: true },
+      );
+      menu.hidePopover();
+      await new Promise((done) => setTimeout(done, 50));
+      expect(showing()).toBe(false);
+    }
+  });
+
+  it("shows it in a frame's document too", async () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const doc = frame.contentDocument as Document;
+    doc.body.innerHTML =
+      '<button type="button" data-cp-tip="More for this file" aria-label="More" popovertarget="more">…</button>' +
+      '<div id="more" popover role="menu"><button type="button" role="menuitem">Remove</button></div>';
+    const [b, item] = doc.querySelectorAll("button");
+    installTipsFor(doc.body, { signal: life.signal });
+    enhanceMenu(doc.getElementById("more") as HTMLElement, { signal: life.signal });
+    b?.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => doc.activeElement).toBe(item);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => doc.querySelector(".cp-tooltip:popover-open")).not.toBeNull();
+    expect(doc.activeElement).toBe(b);
   });
 
   it("describes a control by a tip that says more than its name, and not by one that repeats it", async () => {

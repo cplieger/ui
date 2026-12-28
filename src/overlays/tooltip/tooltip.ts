@@ -11,7 +11,14 @@ import { holdPopup } from "../popup/popup.js";
 import { listIds, toggleId } from "../../core/aria-list/aria-list.js";
 import { shared } from "../../core/lifetime/lifetime.js";
 import { installRadioFocus } from "../../core/radio-focus/radio-focus.js";
-import { isElement, isNode, isPointerEvent, isShadowRoot, isTag } from "../../core/realm/realm.js";
+import {
+  isElement,
+  isNode,
+  isPointerEvent,
+  isShadowRoot,
+  isTag,
+  windowOf,
+} from "../../core/realm/realm.js";
 
 export interface TooltipOptions {
   /** How long a mouse rests on a control before its tip shows, in ms.
@@ -206,6 +213,8 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
   let shownFor: HTMLElement | null = null;
   let opened: Opened = "mouse";
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Opens a tip the browser refused, unless `close` comes first. */
+  let openTimer: ReturnType<typeof setTimeout> | undefined;
   // Where the mouse last was in the window, null once it left the window.
   let mouseAt: { readonly x: number; readonly y: number } | null = null;
   // An ID reference does not cross a shadow root, so a control in one is
@@ -269,6 +278,7 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
   /** Hides the tip, and leaves a control the mouse rests on to show its own. */
   const close = (): void => {
     clearTimeout(leaveTimer);
+    clearTimeout(openTimer);
     watch.disconnect();
     seen.disconnect();
     tree.disconnect();
@@ -296,6 +306,7 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
       close();
     }
     clearTimeout(leaveTimer);
+    clearTimeout(openTimer);
     // A control not yet seen, as one focused in the task that opens its
     // popover at opacity 0, shows no tip.
     if (!present(el)) {
@@ -341,7 +352,19 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
     if (!tip.isConnected) {
       doc.body.append(tip);
     }
-    tip.showPopover({ source: el });
+    const open = (): void => {
+      tip.showPopover({ source: el });
+    };
+    try {
+      open();
+    } catch (e) {
+      // A menu that closes gives its opener the focus while the browser still
+      // closes it, and the browser opens no other popover in that moment.
+      if (!(e instanceof windowOf(tip).DOMException && e.name === "InvalidStateError")) {
+        throw e;
+      }
+      openTimer = setTimeout(open);
+    }
   };
   // A rest of the pointer is a length of time, so a timer measures it. A
   // tip the keys or a press showed stays until blur, a press or Escape, so

@@ -200,10 +200,15 @@ function prepare(button: HTMLButtonElement): void {
  */
 export function enhanceLoadMore(button: HTMLButtonElement, options: LoadMoreOptions): void {
   const { load, signal } = options;
-  const place = options.list === undefined ? placeOf(button) : placeIn(options.list);
-  if (place === null) {
-    throw new TypeError("enhanceLoadMore: the button is in no list's foot");
-  }
+  // Asked at each page: the app may have drawn the list as another element.
+  const placeNow = (): Place => {
+    const place = options.list === undefined ? placeOf(button) : placeIn(options.list);
+    if (place === null) {
+      throw new TypeError("enhanceLoadMore: the button is in no list's foot");
+    }
+    return place;
+  };
+  placeNow();
   if (signal?.aborted === true) {
     return;
   }
@@ -246,7 +251,7 @@ export function enhanceLoadMore(button: HTMLButtonElement, options: LoadMoreOpti
     }
     const items = [...next.items];
     const focus = waiting();
-    place.put(items);
+    placeNow().put(items);
     label = next.label ?? label;
     cycle.setRest(label);
     const first = items.find((el) => !el.matches(MARKS) && el.isConnected);
@@ -274,7 +279,7 @@ export function enhanceLoadMore(button: HTMLButtonElement, options: LoadMoreOpti
               return;
             }
             const to = button.contains(button.ownerDocument.activeElement)
-              ? place.lastRow()
+              ? placeNow().lastRow()
               : undefined;
             part.remove();
             if (to !== undefined) {

@@ -1,0 +1,103 @@
+/**
+ * words.ts — every word a form says by itself, for an app in another language.
+ * What a field is called and what an error of the server says come from the
+ * app.
+ * @module
+ */
+
+import { number } from "../../core/format/format.js";
+import type { LeavingWords } from "../form/leaving.js";
+
+interface Words {
+  readonly save: string;
+  /** In place of `save` while a field stands otherwise elsewhere. */
+  readonly over: string;
+  readonly discard: string;
+  /** The name of the bar with both. */
+  readonly unsaved: string;
+  readonly changes: (n: number) => string;
+  readonly needed: string;
+  /** Above the form, when several fields have an error. */
+  readonly wrong: (n: number) => string;
+  /** Said to a screen reader when the bar goes. */
+  readonly saved: string;
+  readonly discarded: string;
+  /** What a save that did not work says. */
+  readonly failed: string;
+  /** What a check that did not answer says. */
+  readonly unchecked: string;
+  /** Under a field that somebody else has changed as well. */
+  readonly elsewhere: (value: string) => string;
+  /** The same under a secret, whose value nobody is shown. */
+  readonly unseen: string;
+  readonly missing: string;
+  readonly noNumber: string;
+  readonly noAmount: (example: string) => string;
+  readonly noTime: string;
+  readonly between: (min: string, max: string) => string;
+  readonly atLeast: (min: string) => string;
+  readonly atMost: (max: string) => string;
+  readonly tooLong: (most: number) => string;
+  readonly fewer: string;
+  readonly more: string;
+  readonly add: string;
+  readonly nothing: string;
+  readonly yes: string;
+  readonly no: string;
+  /** A secret's states and buttons. */
+  readonly set: string;
+  readonly notSet: string;
+  readonly unreadable: string;
+  readonly cleared: string;
+  readonly replace: string;
+  readonly enter: string;
+  readonly clear: string;
+  readonly keep: string;
+  readonly show: (label: string) => string;
+  readonly leaving: LeavingWords;
+}
+
+export type FormWords = Partial<Words>;
+export type AllWords = Words;
+
+const WORDS: Words = {
+  save: "Save",
+  over: "Save over it",
+  discard: "Discard",
+  unsaved: "Unsaved changes",
+  changes: (n) => (n === 1 ? "1 unsaved change" : `${number(n)} unsaved changes`),
+  needed: "(Required)",
+  wrong: (n) => (n === 1 ? "1 thing needs a fix" : `${number(n)} things need a fix`),
+  saved: "Saved",
+  discarded: "Changes discarded",
+  failed: "Nothing was saved. Try again.",
+  unchecked: "This could not be checked. You can still save it.",
+  elsewhere: (value) => (value === "" ? "Cleared elsewhere" : `Saved elsewhere as ${value}`),
+  unseen: "Somebody else has saved meanwhile. This may have changed too.",
+  missing: "Fill this in.",
+  noNumber: "Enter a number, such as 5 or 1.5.",
+  noAmount: (example) => `Enter an amount, such as ${example}.`,
+  noTime: "Enter a time, such as 14:30.",
+  between: (min, max) => `Enter ${min} to ${max}.`,
+  atLeast: (min) => `Enter ${min} or more.`,
+  atMost: (max) => `Enter ${max} or less.`,
+  tooLong: (most) => `Use at most ${number(most)} characters.`,
+  fewer: "Less",
+  more: "More",
+  add: "Add",
+  nothing: "Nothing",
+  yes: "Yes",
+  no: "No",
+  set: "Saved",
+  notSet: "Not set",
+  unreadable: "Saved, but it cannot be read",
+  cleared: "Removed when you save",
+  replace: "Replace",
+  enter: "Set",
+  clear: "Remove",
+  keep: "Keep it as it is",
+  show: (label) => `Show ${label}`,
+  leaving: {},
+};
+
+export const wordsOf = (own: FormWords = {}): AllWords => ({ ...WORDS, ...own });

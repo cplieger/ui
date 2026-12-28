@@ -32,6 +32,7 @@ import {
   barsApart,
   barTotal,
   bucketTotal,
+  bucketUnknown,
   cellCount,
   drawnTotal,
   pointLink,
@@ -95,7 +96,8 @@ function rectRows(model: Model, m: RectModel, words: Words): Row[] {
       num: true,
     }));
     if (total) {
-      cells.push({ parts: [model.amountText(bucketTotal(m, i))], num: true });
+      const text = bucketUnknown(m, i) ? words.noData : model.amountText(bucketTotal(m, i));
+      cells.push({ parts: [text], num: true });
     }
     return {
       // Both edges: panels' buckets may share a start and differ in end.

@@ -11,11 +11,13 @@ import { grainsBetween } from "../scale/time.js";
 import {
   barTotal,
   bucketTotal,
+  bucketUnknown,
   cellCount,
   cellOrder,
   pointLink,
   sampleTotal,
   sampleValue,
+  seriesSum,
   slopeChange,
   type BarModel,
   type BoxModel,
@@ -91,19 +93,21 @@ function sizeText(
   return words.every(text);
 }
 
-const seriesTotal = (m: RectModel, s: SeriesModel): number =>
-  m.shown.reduce((n, i) => n + (s.y[i] ?? 0), 0);
-
 function rectSummary(model: Model, m: RectModel, words: Words): string[] {
   const unit = model.spec.y?.unit;
   const total = m.shown.reduce((n, i) => n + bucketTotal(m, i), 0);
-  const all = counted(model.amountText(total), total, unit, model);
+  const known = m.shown.some((i) => !bucketUnknown(m, i));
+  const all = known ? counted(model.amountText(total), total, unit, model) : words.noData;
   const range = domainText(model, words);
-  const part = (s: SeriesModel) =>
-    m.arrange === "share" && total > 0
-      ? model.yText(seriesTotal(m, s) / total)
-      : model.amountText(seriesTotal(m, s));
-  const parts = m.series.length > 1 ? m.series.map((s) => `${s.name} ${part(s)}`).join(", ") : "";
+  const part = (s: SeriesModel) => {
+    const v = seriesSum(m, s);
+    if (v === null) {
+      return words.noData;
+    }
+    return m.arrange === "share" && total > 0 ? model.yText(v / total) : model.amountText(v);
+  };
+  const parts =
+    known && m.series.length > 1 ? m.series.map((s) => `${s.name} ${part(s)}`).join(", ") : "";
   if (model.kind === "histogram") {
     const out = [words.binSummary(all, range)];
     if (parts !== "") {

@@ -2,12 +2,12 @@
 
 `@cplieger/ui/video`
 
-A video under the library's controls: play and pause, a seek bar with the current and total time, and one caption track whose times an offset moves, the caption on screen redrawn the moment the offset changes. It suits a preview pane, such as checking a subtitle's timing against the picture. The [text guide](../guide/text.md) says when to use it.
+A video under the library's controls: play and pause, a seek bar with the current and total time, and one caption track whose times an offset moves, the caption on screen redrawn the moment the offset changes. It suits a preview pane, such as checking a caption file's timing against the picture. The [text guide](../guide/text.md) says when to use it.
 
 ```html
 <div class="cp-video">
-  <video controls playsinline preload="metadata">
-    <track kind="subtitles" src="/api/preview/subtitle?id=12" srclang="en" label="English" default>
+  <video src="/media/intro.mp4" controls playsinline preload="metadata">
+    <track kind="subtitles" src="/captions/intro.en.vtt" srclang="en" label="English" default>
   </video>
 </div>
 ```
@@ -45,12 +45,25 @@ offsetField.addEventListener("change", () => {
 
 The module never fetches. The app owns the stream: it sets `mediaSource.duration` to the item's length, so the bar spans the whole item, and places each part it appends at its time in the item with `sourceBuffer.timestampOffset`. A seek outside what is buffered fires the video's `seeking`, where the app starts its fetch again from `video.currentTime`.
 
+An iPhone has `ManagedMediaSource` in place of `MediaSource`, and Safari opens one only on a video that is not offered to another screen, or that names a second source for it. The example turns that offer off, there alone. TypeScript's own types leave `ManagedMediaSource` out, so the example names its type. H.264 with AAC in MP4 plays in Chrome, Edge, Firefox and Safari. Some builds of Chromium leave H.264 out, so an app asks with `isTypeSupported` for the type its server sends.
+
 ```ts
-const source = new MediaSource();
+const type = 'video/mp4; codecs="avc1.64001f,mp4a.40.2"';
+const kinds = globalThis as Partial<
+  Record<"MediaSource" | "ManagedMediaSource", typeof MediaSource>
+>;
+const Source = kinds.MediaSource ?? kinds.ManagedMediaSource;
+if (Source?.isTypeSupported(type) !== true) {
+  throw new Error("This browser cannot play the stream.");
+}
+if (kinds.MediaSource === undefined) {
+  pane.querySelector("video")!.disableRemotePlayback = true;
+}
+const source = new Source();
 video.load(URL.createObjectURL(source), 0);
 source.addEventListener("sourceopen", () => {
   source.duration = item.seconds;
-  const buffer = source.addSourceBuffer('video/webm; codecs="vp9,opus"');
+  const buffer = source.addSourceBuffer(type);
   stream(buffer, 0);
 });
 pane.querySelector("video")?.addEventListener("seeking", (e) => {

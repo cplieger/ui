@@ -1,0 +1,149 @@
+/**
+ * acts.ts — what can be done with a row: one button to press at once, the
+ * rest in one menu that every row of a list shares.
+ * @module
+ */
+
+import { draw, h, type Described, type Kid } from "../../core/draw/draw.js";
+import { enhanceMenu } from "../../overlays/menu/menu.js";
+import type { AllWords } from "./words.js";
+
+export interface Act {
+  /** Tells it apart from the row's others. */
+  readonly name: string;
+  readonly label: string;
+  /** What it does. The button reads busy until it has settled. */
+  readonly run: () => Promise<void> | undefined;
+  /** The one to press at once. The first of a row that is open. */
+  readonly first?: boolean;
+  readonly danger?: boolean;
+  /** Why it cannot be done now. It stands in the menu with the reason. */
+  readonly closed?: string;
+}
+
+/** Runs `work` through a button's busy cycle, where a second press is none. */
+export type Busy = (button: HTMLButtonElement, work: () => Promise<void>) => void;
+
+const run = (act: Act, button: HTMLButtonElement, busy: Busy): void => {
+  busy(button, async () => {
+    await act.run();
+  });
+};
+
+/** The one to press at once: a lone one, else the first of those that are open. */
+const firstOf = (acts: readonly Act[]): Act | undefined => {
+  const open = acts.filter((act) => act.closed === undefined);
+  return acts.length === 1 ? open[0] : open.find((act) => act.first === true);
+};
+
+const pressed = (event: Event): HTMLButtonElement => event.currentTarget as HTMLButtonElement;
+
+/** The buttons of a row named `name`, whose menu is `menu`. */
+export function buttonsOf(
+  acts: readonly Act[],
+  name: string,
+  menu: string,
+  words: Pick<AllWords, "act" | "others">,
+  busy: Busy,
+): Described[] {
+  const first = firstOf(acts);
+  const buttons: Described[] = [];
+  if (first !== undefined) {
+    buttons.push(
+      h(
+        "button",
+        {
+          key: `act ${first.name}`,
+          class: "cp-button",
+          type: "button",
+          "data-size": "sm",
+          "data-variant": first.first === true ? "primary" : undefined,
+          "data-part": acts.length === 1 ? undefined : "primary",
+          "aria-label": words.act(first.label, name),
+          on: {
+            click: (event) => {
+              run(first, pressed(event), busy);
+            },
+          },
+        },
+        first.label,
+      ),
+    );
+  }
+  if (acts.length > buttons.length) {
+    buttons.push(
+      h(
+        "button",
+        {
+          key: "menu",
+          class: "cp-button",
+          type: "button",
+          "data-variant": "quiet",
+          "data-size": "sm",
+          popovertarget: menu,
+          "aria-label": words.others(name),
+        },
+        h("span", { class: "cp-icon", "data-cp-icon": "ellipsis", "aria-hidden": "true" }),
+      ),
+    );
+  }
+  return buttons;
+}
+
+/** The menu that every row's ⋯ opens. `actsOf` gives the acts of the row its
+ *  opener stands in. */
+export function menuOf(
+  id: string,
+  name: string,
+  actsOf: (opener: Element) => readonly Act[],
+  busy: Busy,
+): Described {
+  return h("div", {
+    key: "menu",
+    class: "cp-popover cp-menu",
+    id,
+    popover: "auto",
+    role: "menu",
+    "aria-label": name,
+    use: (menu, signal) => {
+      enhanceMenu(menu as HTMLElement, {
+        signal,
+        onOpen: (opener) => {
+          const shown = actsOf(opener);
+          const first = firstOf(shown);
+          draw(menu, ...shown.filter((act) => act !== first).map(item));
+        },
+        onSelect: (chosen, opener) => {
+          // The row may have changed while its menu was open.
+          const act =
+            opener === null
+              ? undefined
+              : actsOf(opener).find(({ name }) => name === chosen.dataset["act"]);
+          if (act !== undefined && act.closed === undefined && opener !== null) {
+            run(act, opener as HTMLButtonElement, busy);
+          }
+        },
+      });
+    },
+  });
+}
+
+const item = (act: Act): Kid =>
+  h(
+    "button",
+    {
+      key: act.name,
+      class: "cp-list-row",
+      type: "button",
+      role: "menuitem",
+      "data-act": act.name,
+      "data-tone": act.danger === true ? "danger" : undefined,
+      "aria-disabled": act.closed === undefined ? undefined : "true",
+    },
+    h(
+      "span",
+      { class: "cp-cell-stack" },
+      h("span", null, act.label),
+      act.closed !== undefined && h("small", null, act.closed),
+    ),
+  );
