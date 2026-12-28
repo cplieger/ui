@@ -14,7 +14,7 @@ import {
   type Frame,
   type Page,
 } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it as every } from "vitest";
 
 import { frameNames, pageNames, templateNames } from "../build.js";
 import { serveGallery, type Served } from "../serve.js";
@@ -1062,9 +1062,32 @@ async function installProbe(): Promise<void> {
 // page call it.
 declare const cpProbe: () => Probe;
 
-/** Registers the gallery's checks in engine `name`, one engine per test
- *  file: vitest runs a file's tests in series and files in parallel. */
-export function galleryTests(name: string): void {
+/** Registers one half of the gallery's checks in engine `name`, every second
+ *  one, a file each: vitest runs a file's tests in series and files in
+ *  parallel. A check opens what it needs, so it can stand in either half. */
+export function galleryTests(name: string, half: 1 | 2): void {
+  let count = 0;
+  const isMine = (): boolean => {
+    count += 1;
+    return count % 2 === half - 1;
+  };
+  const it = Object.assign(
+    (...args: Parameters<typeof every>) => {
+      if (isMine()) {
+        every(...args);
+      }
+    },
+    {
+      each: (rows: readonly unknown[]) => every.each(rows.filter(isMine)),
+      runIf:
+        (isWanted: boolean) =>
+        (...args: Parameters<typeof every>) => {
+          if (isMine()) {
+            every.runIf(isWanted)(...args);
+          }
+        },
+    },
+  ) as unknown as typeof every;
   let served: Served | undefined;
 
   beforeAll(async () => {

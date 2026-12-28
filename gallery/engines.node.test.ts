@@ -47,7 +47,7 @@ function ciList(...args: string[]): { name?: string; file: string; projectName: 
 // See galleryTests' JSDoc in test-helpers/suite.ts. The suite names come
 // from collecting the files (--no-static-parse), because each wrapper
 // registers its checks through an imported function.
-it("runs each engine's gallery once, in its own file on its own CI shard, in parallel", () => {
+it("runs each engine's gallery once, in two files on two CI shards, in parallel", () => {
   const shards = Array.from(
     { length: vitestShards },
     (_, i) =>
@@ -66,7 +66,7 @@ it("runs each engine's gallery once, in its own file on its own CI shard, in par
     }
   }
   const found: Record<string, { file: string; shards: number[]; repeated: number }[]> = {};
-  for (const [key, tests] of names) {
+  for (const [key, tests] of [...names].toSorted(([a], [b]) => (a < b ? -1 : 1))) {
     const [engine, file] = JSON.parse(key) as [string, string];
     (found[engine] ??= []).push({
       file: file.slice(ROOT.length + 1),
@@ -76,14 +76,33 @@ it("runs each engine's gallery once, in its own file on its own CI shard, in par
   }
   expect(found).toEqual(
     Object.fromEntries(
-      browsers
-        .toSorted()
-        .map((engine, i) => [
-          engine,
-          [{ file: `gallery/gallery.${engine}.node.test.ts`, shards: [i + 1], repeated: 0 }],
-        ]),
+      browsers.toSorted().map((engine, i) => [
+        engine,
+        [1, 2].map((half) => ({
+          file: `gallery/gallery.${engine}.${String(half)}.node.test.ts`,
+          shards: [((2 * i + half - 1) % vitestShards) + 1],
+          repeated: 0,
+        })),
+      ]),
     ),
   );
+  // Each check stands in one half of its engine, and every engine has them all.
+  const checks = [...names].map(
+    ([key, tests]) =>
+      [
+        (JSON.parse(key) as [string, string])[0],
+        tests.map((name) => name.replace(/^the gallery in \w+ > /, "")),
+      ] as const,
+  );
+  const of = (engine: string) =>
+    checks
+      .filter(([one]) => one === engine)
+      .flatMap(([, tests]) => tests)
+      .toSorted();
+  for (const engine of browsers) {
+    expect(new Set(of(engine)).size).toBe(of(engine).length);
+    expect(of(engine)).toEqual(of("chromium"));
+  }
 
   const test = config.test ?? {};
   const node = (test.projects ?? []).find(
@@ -96,10 +115,9 @@ it("runs each engine's gallery once, in its own file on its own CI shard, in par
   expect(node?.test.maxWorkers).not.toBe(1);
 }, 60_000);
 
-// A gallery file runs its engine's whole gallery, the longest file of that
-// engine, so two on one CI shard can run that shard past its job timeout.
-it("gives each engine's gallery file a CI shard of its own, whatever the other files", async () => {
-  expect(vitestShards).toBeGreaterThanOrEqual(browsers.length);
+// The gallery's files are the longest of all, so too many of them on one CI
+// shard can run that shard past its job timeout.
+it("deals the gallery's files out to the CI shards evenly, whatever the other files", async () => {
   const Sequencer = config.test?.sequence?.sequencer ?? BaseSequencer;
   const shard = (files: TestSpecification[], index: number, count: number) =>
     new Sequencer({ config: { root: ROOT, shard: { index, count } } } as unknown as Vitest).shard(
@@ -109,10 +127,14 @@ it("gives each engine's gallery file a CI shard of its own, whatever the other f
     ({ moduleId: file, project: { name: projectName } }) as unknown as TestSpecification;
   const real = ciList("--filesOnly").map(({ file, projectName }) => spec(file, projectName));
   const galleries = real.filter((file) =>
-    /\/gallery\/gallery\.\w+\.node\.test\.ts$/.test(file.moduleId),
+    /\/gallery\/gallery\.\w+\.\d\.node\.test\.ts$/.test(file.moduleId),
   );
   expect(galleries.map((file) => file.moduleId).toSorted()).toEqual(
-    browsers.map((engine) => join(ROOT, `gallery/gallery.${engine}.node.test.ts`)).toSorted(),
+    browsers
+      .flatMap((engine) =>
+        [1, 2].map((half) => join(ROOT, `gallery/gallery.${engine}.${String(half)}.node.test.ts`)),
+      )
+      .toSorted(),
   );
   const extra = (count: number) =>
     Array.from({ length: count }, (_, i) =>
@@ -149,19 +171,13 @@ it("gives each engine's gallery file a CI shard of its own, whatever the other f
       };
     }),
   );
-  const engines = browsers.toSorted();
+  const names = galleries.map((gallery) => gallery.moduleId.slice(ROOT.length)).toSorted();
   expect(results).toEqual(
     inventories.map((files) => ({
       files: files.length,
       missing: 0,
       repeated: 0,
-      galleries: Object.fromEntries(
-        engines.map((engine, i) => [`/gallery/gallery.${engine}.node.test.ts`, [i + 1]]),
-      ),
+      galleries: Object.fromEntries(names.map((name, i) => [name, [(i % vitestShards) + 1]])),
     })),
-  );
-
-  await expect(shard(real, 1, browsers.length - 1)).rejects.toThrow(
-    `cplieger.vitestShards of at least ${String(browsers.length)}`,
   );
 }, 30_000);
