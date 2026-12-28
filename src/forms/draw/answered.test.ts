@@ -3,7 +3,7 @@ import type { ClientResult } from "@cplieger/reactive/fetch";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
-import { answered, type AnsweredOptions } from "./answered.js";
+import { answered, inside, type AnsweredOptions } from "./answered.js";
 import { form, type SaveAnswer, type Saving } from "./form.js";
 
 useSystemSheet();
@@ -287,5 +287,22 @@ describe("in a form", () => {
     });
     again();
     expect(host.textContent).not.toContain(words);
+  });
+});
+
+describe("what stands in a member of the request", () => {
+  it.each([
+    ["value.port", "port"],
+    ["value.retry.times", "retry.times"],
+    ["value.sites[2].key", "sites[2].key"],
+    ["value[port]", "port"],
+    ["value[retry].times", "retry.times"],
+    ["value[sites][2].key", "sites[2].key"],
+    ["secrets.password", "password"],
+    ["value", undefined],
+    ["values.port", undefined],
+    ["clear[0]", undefined],
+  ])("%s is %s", (path, name) => {
+    expect(inside(path, ["value", "secrets"])).toBe(name);
   });
 });

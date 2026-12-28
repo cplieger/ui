@@ -9,7 +9,7 @@ import type { EnvelopeRange } from "@cplieger/httpwire";
 import type { ClientOpts, ClientResult } from "@cplieger/reactive/fetch";
 
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
-import { answered, fieldText } from "./answered.js";
+import { answered, fieldText, inside } from "./answered.js";
 import { fieldsOf, type Entry } from "./fields.js";
 import { form, type Findings, type Form, type FormShown, type Saving } from "./form.js";
 import { at, set, type SecretState, type Values } from "./model.js";
@@ -103,10 +103,7 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
     texts[code] ??
     fieldText({ path, code, message: words.notAllowed, ...(range && { range }) }, words);
   /** The form's name of a path, without the member it stands in. */
-  const fieldOf = (path: string): string => {
-    const member = MEMBERS.find((one) => path.startsWith(`${one}.`));
-    return member === undefined ? path : path.slice(member.length + 1);
-  };
+  const fieldOf = (path: string): string => inside(path, MEMBERS) ?? path;
   const take = (now: SectionView<V>): FormShown => {
     view = now;
     hasFailed = false;

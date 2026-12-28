@@ -71,13 +71,25 @@ export async function answered<T>(
 const sentence = ({ message, remediation }: ErrorEnvelope): string =>
   message === remediation ? message : `${message} ${remediation}`.trim();
 
+/** What stands in a member of the request, by its path in there: `port` for
+ *  `value.port`, and for `value[port]`, as it is where the members of `value`
+ *  are only known while the app runs. */
+export const inside = (path: string, members: readonly string[]): string | undefined => {
+  for (const member of members) {
+    const rest = path.startsWith(member)
+      ? /^(?:\.|\[([^\]]+)\])(.*)$/su.exec(path.slice(member.length))
+      : null;
+    if (rest !== null) {
+      return `${rest[1] ?? ""}${rest[2] ?? ""}`;
+    }
+  }
+  return undefined;
+};
+
 /** The form's name of a field, or none for what is no field of it. */
 const nameOf = (path: string, members: readonly string[]): { readonly field?: string } => {
-  const member = members.find((one) => path.startsWith(`${one}.`));
-  if (member !== undefined) {
-    return { field: path.slice(member.length + 1) };
-  }
-  return members.length === 0 ? { field: path } : {};
+  const field = members.length === 0 ? path : inside(path, members);
+  return field === undefined ? {} : { field };
 };
 
 /** The form says it as it says its own, where the server only names a rule. */

@@ -318,26 +318,29 @@ describe("a section of the settings", () => {
     expect(box("user").textContent).toContain("No place is left.");
   });
 
-  it("says at its field what is stored and not allowed any more", async () => {
-    const made = make({
-      get: () =>
-        Promise.resolve(
-          ok(
-            view({
-              invalid: [{ path: "value.port", code: "range", range: { max: 9, of: "value" } }],
-            }),
+  it.each(["value.port", "value[port]"])(
+    "says at %s what is stored and not allowed any more",
+    async (path) => {
+      const made = make({
+        get: () =>
+          Promise.resolve(
+            ok(
+              view({
+                invalid: [{ path, code: "range", range: { max: 9, of: "value" } }],
+              }),
+            ),
           ),
-        ),
-    });
-    await drawn();
-    expect(box("port").textContent).toContain("Enter 9 or less.");
-    type("port", "8");
-    expect(box("port").textContent).not.toContain("Enter 9 or less.");
-    // It is said of what is stored, and not of what a person has put there.
-    await made.reload();
-    expect(input("port").value).toBe("8");
-    expect(box("port").textContent).not.toContain("Enter 9 or less.");
-  });
+      });
+      await drawn();
+      expect(box("port").textContent).toContain("Enter 9 or less.");
+      type("port", "8");
+      expect(box("port").textContent).not.toContain("Enter 9 or less.");
+      // It is said of what is stored, and not of what a person has put there.
+      await made.reload();
+      expect(input("port").value).toBe("8");
+      expect(box("port").textContent).not.toContain("Enter 9 or less.");
+    },
+  );
 
   it("offers what a backup had, fills it in by a press and saves nothing", async () => {
     const save = vi.fn((_: Sent) => Promise.resolve(ok(view({ tag: "2" }))));
