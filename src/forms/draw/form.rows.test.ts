@@ -140,7 +140,10 @@ describe("the rows of a list", () => {
     type(row(1), "Address", "zwei");
     button("Remove", row(0).querySelector("fieldset") as HTMLElement).click();
     expect(await press()).toEqual({
-      hidden: [],
+      whole: {
+        proxies: false,
+        sites: DATA.sites.map((one) => (one.id === 2 ? { ...one, address: "zwei" } : one)),
+      },
       values: {
         proxies: false,
         sites: [

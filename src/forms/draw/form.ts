@@ -63,6 +63,7 @@ import {
   type Sent,
   type Value,
   type Values,
+  whole,
 } from "./model.js";
 import { wordsOf, type FormWords } from "./words.js";
 
@@ -93,9 +94,10 @@ export interface Findings {
 /** What goes to the server, with the version of the data it was made from. */
 export interface Saving extends Sent {
   readonly version: string | undefined;
-  /** The fields that are not sent: those that are not shown, and in a check
-   *  those whose text is no value yet. */
-  readonly hidden: readonly string[];
+  /** All that is stored in that version, also what no field shows, with
+   *  `values` laid over it. For a server that takes a thing whole: what was
+   *  emptied is `null` in it, and no secret stands in it. */
+  readonly whole: Values;
 }
 
 export type SaveAnswer =
@@ -471,15 +473,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   /** What goes out of `values`: the fields of `spots`. */
   const sending = (values: Values, spots: readonly Spot[]): Saving => {
     const paths = new Set(spots.map(({ path }) => path));
-    const all = allNow().byBase.get("") ?? [];
-    return {
-      ...out(
-        shapes,
-        only(shapes, values, (_, path) => paths.has(path)),
-      ),
-      hidden: [...new Set(all.map(({ path }) => path).filter((path) => !paths.has(path)))],
-      version,
-    };
+    const held = only(shapes, values, (_, path) => paths.has(path));
+    return { ...out(shapes, held), whole: whole(shapes, before ?? {}, held), version };
   };
   /** What a check is asked about: nothing that is no value yet. */
   const asking = (): Saving =>
@@ -696,7 +691,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         return false;
       }
       if (mine === era) {
-        general = [words.failed];
+        general = [words.unknown];
         toFault();
       }
       throw error;
@@ -738,7 +733,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         return;
       }
       if (mine === era) {
-        back(spot, value);
+        back(spot, value, words.unknown);
       }
       throw error;
     } finally {
@@ -765,8 +760,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     moved();
     announce(`${field.label}: ${text}`, "assertive", { from: host });
   };
+  /** Whether all of `values`, what a save has sent, stands there. */
   const isStored = (values: Values): boolean => {
-    const { paths } = shownNow();
+    const { paths } = spotsOf(spotsIn(entries, values));
     return changes(shapes, before ?? {}, values, (_, path) => paths.has(path)).length === 0;
   };
   /** Takes what is stored now after a save of `kept` that worked. */
@@ -909,7 +905,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     moved();
     for (const { field, text } of shown.wrong ?? []) {
       const stand = standOf(now, field ?? "");
-      if (!allNow().byStand.has(stand)) {
+      if (!shownNow().byStand.has(stand)) {
+        listing = true;
         general = [
           ...new Set([...general, inWords({ ...(field !== undefined && { field }), text })]),
         ];

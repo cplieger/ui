@@ -249,9 +249,39 @@ describe("in a form", () => {
     expect(sent[1]).toEqual({
       values: { port: 587, host: "new" },
       clear: [],
-      hidden: [],
+      whole: { port: 587, host: "new" },
       version: "2",
     });
+  });
+
+  it("is sent again where it does not stand there, though its field is hidden by now", async () => {
+    const sent: Saving[] = [];
+    const first = Promise.withResolvers<SaveAnswer>();
+    form(host, {
+      name: "Mail",
+      fields: [
+        { name: "port", label: "Port", kind: "number" },
+        { name: "host", label: "Host", kind: "text", when: ({ port }) => port !== 1 },
+      ],
+      save: (saving) => {
+        sent.push(saving);
+        return sent.length === 1 ? first.promise : Promise.resolve(undefined);
+      },
+      signal: life.signal,
+    }).show({ data: { port: 25, host: "old" }, version: "1" });
+    const field = host.querySelector('[data-field="host"] input') as HTMLInputElement;
+    field.value = "new";
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    button("Save")?.click();
+    await vi.waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+    type("1");
+    first.resolve({ newer: { data: { port: 25, host: "old" }, version: "2" } });
+    await vi.waitFor(() => {
+      expect(sent).toHaveLength(2);
+    });
+    expect(sent[1]?.values).toEqual({ port: 25, host: "new" });
   });
 
   it.each([

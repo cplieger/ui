@@ -12,7 +12,7 @@ import { draw, h, release, type Kid } from "../../core/draw/draw.js";
 import { answered, fieldText, inside } from "./answered.js";
 import { fieldsOf, type Entry } from "./fields.js";
 import { form, type Findings, type Form, type FormShown, type Saving } from "./form.js";
-import { at, set, type SecretState, type Values } from "./model.js";
+import { at, type SecretState, type Values } from "./model.js";
 import { wordsOf, type FormWords } from "./words.js";
 
 /** A section as its calls answer it. */
@@ -89,11 +89,21 @@ export interface Section {
 
 const MEMBERS = ["value", "secrets"];
 
+const hasSecret = (entries: readonly Entry[]): boolean =>
+  fieldsOf(entries).some(
+    (field) => field.kind === "secret" || (field.kind === "rows" && hasSecret(field.fields)),
+  );
+
 export function section<V extends object>(host: HTMLElement, options: SectionOptions<V>): Section {
   const { name, calls, texts = {} } = options;
   const words = wordsOf(options.words);
   const signal = options.signal ?? new AbortController().signal;
   const fields = fieldsOf(options.fields);
+  if (fields.some((field) => field.kind === "rows" && hasSecret(field.fields))) {
+    throw new TypeError(
+      `section: "${name}" has a secret in a row. Such a list has calls of its own`,
+    );
+  }
   let view: SectionView<V> | undefined;
   let hasFailed = false;
   let turn = 0;
@@ -119,20 +129,17 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
       })),
     };
   };
-  /** The section is sent whole: what the form does not show stays as it is. */
-  const bodyOf = ({ values, clear, hidden }: Saving): SectionBody<V> => {
-    let value = (view?.value ?? {}) as Values;
+  /** The section is sent whole, and its secrets in a member of their own. */
+  const bodyOf = ({ values, whole, clear }: Saving): SectionBody<V> => {
     const secrets: Record<string, string> = {};
     for (const { name: path, kind } of fields) {
       const now = at(values, path);
-      if (kind !== "secret") {
-        value = hidden.includes(path) ? value : set(value, path, now ?? null);
-      } else if (typeof now === "string") {
+      if (kind === "secret" && typeof now === "string") {
         secrets[path] = now;
       }
     }
     return {
-      value: value as V,
+      value: whole as V,
       ...(Object.keys(secrets).length > 0 && { secrets }),
       ...(clear.length > 0 && { clear }),
     };

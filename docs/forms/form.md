@@ -26,7 +26,7 @@ machine.show({ of: id, data, secrets: { token: "usable" }, version });
 ```
 
 - `show` gives the form what is stored. `of` names the thing: another name begins the form anew, and the same one is news about it. `data` of a new thing holds the values it begins with; they are sent and count as no change. `secrets` says for each secret's path what the server has of it: `"not_set"`, `"usable"`, or `"again"` where a person has to type it again. `wrong` holds what is stored and not allowed any more, each as in `refused`.
-- `save` gets the values of the fields that are shown, by the names of the API, `clear` with the paths of the secrets to remove, the `version` of the data that stands in the form, and `hidden` with the fields that are not sent, since they are not shown. It resolves with one of these, where `saved` and `newer` hold the same data as `show` takes:
+- `save` gets the values of the fields that are shown, by the names of the API, `clear` with the paths of the secrets to remove, the `version` of the data that stands in the form, and `whole`, all that is stored in that version with `values` laid over it. `whole` is for a server that takes a thing whole: it holds what no field shows, `null` for what was emptied, and no secret. It resolves with one of these, where `saved` and `newer` hold the same data as `show` takes:
   - `{ saved }`: what is stored now. A new thing gives its `of` here, and the form goes on as that thing. Without an answer, what was sent counts as stored.
   - `{ refused }`: the reasons, each with the `field` it is about, if any.
   - `{ newer }`: somebody else was faster, and nothing was saved. The form takes what they stored and sends the save again, laid over it. It stops where both changed the same field: the field says what stands elsewhere, and the button says "Save over it". A secret that is to be replaced stops it too, since nobody can tell whether theirs is another one.
@@ -83,8 +83,8 @@ const mail = section(host, {
 ```
 
 - It reads the section and shows it. When that fails, it says so and offers another try, and never shows defaults in its place.
-- It saves the section whole, under its tag. What no field shows is sent as it was read. Where somebody else has saved meanwhile, the form lays the changes over theirs.
-- A field has the name that it has in the section's `value`, and a secret its own. `texts` has a sentence for each code of the app's own rules, for a save as for a check.
+- It saves the section whole, under its tag. What no field shows is sent as it was read, in the rows of a list too. Where somebody else has saved meanwhile, the form lays the changes over theirs.
+- A field has the name that it has in the section's `value`, and a secret its own. A list whose rows hold a secret is no section and a `TypeError`: storewire gives such a list calls of its own. `texts` has a sentence for each code of the app's own rules, for a save as for a check.
 - What is stored and not allowed any more is said at its field. What a backup or a file says of the section stands above the form, with a button that fills it in and saves nothing.
 - `reload()` reads it again, as after somebody else has saved it. What is typed stays. `leave()` is the form's.
 

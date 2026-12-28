@@ -184,7 +184,7 @@ describe("a form", () => {
       {
         values: { name: "Akira", days: 30, limits: { memory: 1.5e9 }, all: true, mode: "safe" },
         clear: [],
-        hidden: ["repos"],
+        whole: { ...DATA, limits: { memory: 1.5e9 }, all: true },
         version: "7",
       },
     ]);
@@ -505,7 +505,7 @@ describe("a refusal", () => {
     await turn();
     await fail();
     expect(host.querySelector("[data-part=summary]")?.textContent).toContain(
-      "Nothing was saved. Try again.",
+      "It is not known whether this was saved. Reload the page to see what is stored.",
     );
     expect(input("name").value).toBe("x");
     expect(bar()).toBe("1 unsaved change");
@@ -632,6 +632,23 @@ describe("a switch that is saved at once", () => {
     expect(input("all").checked).toBe(true);
     expect(input("name").value).toBe("half typ");
     expect(bar()).toBe("1 unsaved change");
+  });
+
+  it("goes back and does not claim to know, where the save ended with an error", async () => {
+    const heard = vi.fn((e: Event) => {
+      e.preventDefault();
+    });
+    addEventListener("error", heard, { signal: life.signal });
+    const { save, fail } = later();
+    make({ save, each: true }).show({ data: DATA });
+    input("all").click();
+    await turn();
+    await fail();
+    expect(input("all").checked).toBe(false);
+    expect(box("all")?.textContent).toContain("It is not known whether this was saved.");
+    await vi.waitFor(() => {
+      expect(heard).toHaveBeenCalled();
+    });
   });
 
   it("goes after the one before it, and carries that one", async () => {

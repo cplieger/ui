@@ -178,6 +178,120 @@ describe("a section of the settings", () => {
     });
   });
 
+  it("keeps in each row what no field shows, and says what was emptied there", async () => {
+    interface Feeds {
+      readonly host: string;
+      readonly feeds: readonly {
+        readonly id: string;
+        readonly url: string;
+        readonly every: number | null;
+        readonly note: string;
+      }[];
+    }
+    const feeds: Feeds = {
+      host: "a",
+      feeds: [
+        { id: "1", url: "https://one", every: 5, note: "first" },
+        { id: "2", url: "https://two", every: 5, note: "second" },
+      ],
+    };
+    const sent: SectionBody<Feeds>[] = [];
+    const answer = (value: Feeds, tag: string): ClientResult<SectionView<Feeds>, string> =>
+      ok({ value, tag, secrets: {} });
+    section<Feeds>(host, {
+      name: "Feeds",
+      calls: {
+        get: () => Promise.resolve(answer(feeds, "1")),
+        save: ({ body }) => {
+          sent.push(body);
+          return Promise.resolve(answer(body.value, "2"));
+        },
+      },
+      fields: [
+        { name: "host", label: "Host", kind: "text" },
+        {
+          name: "feeds",
+          label: "Feeds",
+          kind: "rows",
+          key: "id",
+          one: "Feed",
+          add: "Add a feed",
+          fields: [
+            { name: "url", label: "Address", kind: "text" },
+            { name: "every", label: "Every", kind: "number" },
+          ],
+        },
+      ],
+      signal: life.signal,
+    });
+    await drawn();
+    const second = [...host.querySelectorAll<HTMLInputElement>("[data-field] input")].slice(-2);
+    for (const [i, text] of ["https://new", ""].entries()) {
+      (second[i] as HTMLInputElement).value = text;
+      second[i]?.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
+    button("Save")?.click();
+    await vi.waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+    expect(JSON.parse(JSON.stringify(sent[0]?.value))).toEqual({
+      ...feeds,
+      feeds: [feeds.feeds[0], { id: "2", url: "https://new", every: null, note: "second" }],
+    });
+  });
+
+  const token: Entry = { name: "token", label: "Token", kind: "secret" };
+  const list = (field: Entry): Entry => ({
+    name: "sites",
+    label: "Sites",
+    kind: "rows",
+    key: "id",
+    one: "Site",
+    add: "Add",
+    fields: [field],
+  });
+  it.each([
+    ["in its rows", list(token)],
+    ["in a group of them", list({ group: "Access", fields: [token] })],
+    ["in the rows of a row", list(list(token))],
+  ])("refuses a list that has a secret %s", (_, field) => {
+    expect(() => make({}, { fields: [field] })).toThrow('section: "Mail" has a secret in a row.');
+  });
+
+  it("sends with the next save what was read with its tag, though a save was answered later", async () => {
+    const sent: Sent[] = [];
+    let now = view();
+    const late = Promise.withResolvers<ClientResult<SectionView<Mail>, string>>();
+    const made = make({
+      get: () => Promise.resolve(ok(now)),
+      save: (args) => {
+        sent.push(args);
+        return sent.length === 1 ? late.promise : Promise.resolve(ok(view({ tag: "4" })));
+      },
+    });
+    await drawn();
+    type("host", "mine");
+    button("Save")?.click();
+    await vi.waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+    now = view({ value: { ...MAIL, host: "mine", kept: "theirs" }, tag: "3" });
+    await made.reload();
+    late.resolve(ok(view({ value: { ...MAIL, host: "mine" }, tag: "2" })));
+    await vi.waitFor(() => {
+      expect(button("Save")).toBeUndefined();
+    });
+    type("host", "again");
+    button("Save")?.click();
+    await vi.waitFor(() => {
+      expect(sent).toHaveLength(2);
+    });
+    expect(sent[1]).toEqual({
+      ifMatch: "3",
+      body: { value: { ...MAIL, host: "again", kept: "theirs" } },
+    });
+  });
+
   it("removes a secret by its name", async () => {
     const sent: Sent[] = [];
     make({
@@ -341,6 +455,26 @@ describe("a section of the settings", () => {
       expect(box("port").textContent).not.toContain("Enter 9 or less.");
     },
   );
+
+  it("says above the form what is not allowed any more at a field that is hidden", async () => {
+    make(
+      {
+        get: () =>
+          Promise.resolve(
+            ok(
+              view({
+                value: { ...MAIL, port: 1 },
+                invalid: [{ path: "value.user", code: "user_gone" }],
+              }),
+            ),
+          ),
+      },
+      { texts: { user_gone: "Nobody has this name any more." } },
+    );
+    await drawn();
+    expect(box("user")).toBeNull();
+    expect(host.textContent).toContain("Nobody has this name any more.");
+  });
 
   it("offers what a backup had, fills it in by a press and saves nothing", async () => {
     const save = vi.fn((_: Sent) => Promise.resolve(ok(view({ tag: "2" }))));

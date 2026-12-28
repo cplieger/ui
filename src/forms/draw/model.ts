@@ -400,6 +400,30 @@ export function laid(fields: readonly Shape[], old: Values, sent: Values): Value
   return values;
 }
 
+/** What is stored with `sent` laid over it, for a server that takes a thing
+ *  whole. What was emptied is `null` in it, and no secret stands in it. */
+export const whole = (fields: readonly Shape[], old: Values, sent: Values): Values =>
+  bare(fields, laid(fields, old, sent));
+
+function bare(fields: readonly Shape[], held: Values): Values {
+  let values = held;
+  for (const { name, rows, secret } of fields) {
+    const value = at(held, name);
+    if (secret === true) {
+      values = set(values, name, undefined);
+    } else if (value === undefined && has(held, name)) {
+      values = set(values, name, null);
+    } else if (rows !== undefined && value !== undefined) {
+      values = set(
+        values,
+        name,
+        listOf(value).map((thing) => bare(rows, thing as Values)),
+      );
+    }
+  }
+  return values;
+}
+
 /** `kept` once the server has taken it: each secret is what was sent. */
 export function taken(fields: readonly Shape[], kept: Values): Values {
   let values = kept;
