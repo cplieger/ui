@@ -31,6 +31,7 @@ import { genericSignedIn, needsSecure, unsent } from "./answer.js";
 import { deviceName } from "./device.js";
 import { cell, cellStack, heading, selectBox, table, time, accountId } from "./dom.js";
 import { notice } from "../../feedback/notice/notice.js";
+import { redrawKeepingFocus } from "./focus.js";
 import { screenPart, type Got, type Part } from "./part.js";
 import { rightLabel } from "./rights.js";
 import {
@@ -590,6 +591,9 @@ export function drawLog(
     switch (authCode(r)) {
       case "auth_right_required":
         if (ctx.forbidden === undefined) {
+          redrawKeepingFocus(body, title, () => {
+            filters.remove();
+          });
           notices.show("danger", w["log.forbidden"]);
         } else {
           ctx.forbidden();
@@ -620,6 +624,9 @@ export function drawLog(
   // Drawing ----------------------------------------------------------------
 
   const draw = (p: Page): void => {
+    if (!filters.isConnected) {
+      body.prepend(filters);
+    }
     const page = p.log;
     const fmt = new Intl.NumberFormat();
     const count = (c: string): number => page.classes.find((x) => x.class === c)?.count ?? 0;

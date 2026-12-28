@@ -9,6 +9,7 @@ import type { AuthErr } from "@cplieger/access";
 
 import { setAttr } from "../../core/tree/tree.js";
 import { skeletonTiming } from "../../feedback/skeleton/skeleton.js";
+import { noRight } from "./answer.js";
 import { sketch } from "./dom.js";
 import type { Heading } from "./focus.js";
 import { redrawKeepingFocus } from "./focus.js";
@@ -52,7 +53,8 @@ export interface Part<T> {
    * Reads again and draws the answer while it is the newest read. `focus`
    * names the control focused after the draw, null the heading; with none,
    * focus stays, or goes to the heading when the draw took its control. A
-   * refusal leaves what is drawn under its notice; an `unchanged` answer
+   * refusal leaves what is drawn under its notice, unless it says the
+   * permission is gone, which empties the part; an `unchanged` answer
    * only drops that notice; an open edit holds the draw back and drops
    * the request. `held`, for a read the person did not ask for, settles
    * before its answer draws. True when it drew.
@@ -218,7 +220,9 @@ export function screenPart<T>(spec: PartSpec<T>): Part<T> {
       const asked = wanted;
       wanted = undefined;
       if (!got.ok) {
-        if (drawn === undefined) {
+        // Whoever lost the permission lost what was drawn with it.
+        if (drawn === undefined || noRight(got)) {
+          drawn = undefined;
           redrawKeepingFocus(scope, spec.heading, () => {
             handOn();
             spec.content.replaceChildren();

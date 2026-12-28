@@ -20,8 +20,8 @@ import {
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { setAttr } from "../../core/tree/tree.js";
 import { clearError, showError } from "../../forms/form/form.js";
-import { generic, genericSignedIn, passkeyMiss, type PasskeyMiss } from "./answer.js";
-import { codeField, sixDigits } from "./code.js";
+import { genericSignedIn, passkeyMiss, unsent, type PasskeyMiss } from "./answer.js";
+import { codeField, codeWords, sending, sixDigits } from "./code.js";
 import { formDialog } from "./dialogs.js";
 import { actionButton } from "./dom.js";
 import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
@@ -54,14 +54,21 @@ export function proofWays(
   };
 }
 
+/** A proof's second run, after a step-up in the middle: access takes a code
+ *  once, and a passkey's answer only for the session it was made in, which
+ *  the step-up ended. */
+const SPENT = unsent("proof spent");
+
 /**
- * Asks for a proof and runs `write` with it, keeping the dialog open on a
- * code the server refused; answers what `write` answered, or cancelled.
- * The caller checks that one of `spec.code` and `spec.passkey` holds.
+ * Asks for a proof and runs `call` with it through `write`, keeping the
+ * dialog open on a code the server refused, and for a new proof when a
+ * step-up came between; answers what `write` answered, or cancelled. The
+ * caller checks that one of `spec.code` and `spec.passkey` holds.
  */
 export async function withProof<T>(
   spec: ProofSpec,
-  write: (proof: SecondFactorProof) => Promise<StepUpAnswer<T>>,
+  call: (proof: SecondFactorProof) => Promise<Settled<T>>,
+  write: (work: () => Promise<Settled<T>>) => Promise<StepUpAnswer<T>>,
 ): Promise<StepUpAnswer<T>> {
   const w = spec.words;
   const life = spec.signal === undefined ? {} : { signal: spec.signal };
@@ -112,6 +119,15 @@ export async function withProof<T>(
   let result: StepUpAnswer<T> = { kind: "cancelled" };
   /** What a refused proof does: true keeps the dialog open. */
   const kept = (r: AuthErr): boolean => {
+    if (r === SPENT) {
+      const byCode = code.input.value !== "";
+      d.notices.show("neutral", w["proof.again"](byCode));
+      code.input.value = "";
+      if (byCode) {
+        code.input.focus();
+      }
+      return true;
+    }
     switch (authCode(r)) {
       case "auth_code_invalid":
         if (authReason(r) === "method_locked") {
@@ -120,7 +136,7 @@ export async function withProof<T>(
           d.notices.show("danger", w["auth_code_invalid.method_locked"](passkey.isConnected));
           return passkey.isConnected;
         }
-        showError(code.input, generic(r, w).text);
+        showError(code.input, codeWords(r, sixDigits(code.input.value), w));
         code.input.focus();
         code.input.select();
         return true;
@@ -148,7 +164,18 @@ export async function withProof<T>(
     }
   };
   /** Sends `proof`; true once the dialog may close. */
-  const send = async (proof: SecondFactorProof): Promise<boolean> => take(await write(proof));
+  const send = async (proof: SecondFactorProof): Promise<boolean> => {
+    let sent = false;
+    return take(
+      await write(() => {
+        if (sent) {
+          return Promise.resolve(SPENT);
+        }
+        sent = true;
+        return call(proof);
+      }),
+    );
+  };
   const take = (answer: StepUpAnswer<T>): boolean => {
     if (answer.kind === "done" && !answer.result.ok && kept(answer.result)) {
       return false;
@@ -172,7 +199,7 @@ export async function withProof<T>(
     d.notices.clear();
     void d
       .run(
-        () => send({ code: digits }),
+        () => send({ code: sending(digits) }),
         (closes) => closes,
       )
       .then((got) => {

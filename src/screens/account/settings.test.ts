@@ -94,6 +94,38 @@ const readinessOf = (region: HTMLElement): string =>
 const applyOf = (region: HTMLElement): HTMLButtonElement =>
   region.querySelector<HTMLButtonElement>("button[type='submit']")!;
 
+describe("mountAccessSettings: a permission taken away meanwhile", () => {
+  const NONE_LEFT = ok(meWith({}, { user: { ...MIKA, rights: [] } }));
+  const GONE = "You do not have the permission to do this. Ask an admin.";
+  const why = (region: HTMLElement): string =>
+    region.querySelector("[data-part='notice'] .cp-notice [data-part='body']")?.textContent ?? "";
+
+  it.each(["a check", "a change"])("takes the choices away on %s, keeping why", async (what) => {
+    const fake = owned();
+    const { region } = mount(fake);
+    await radios(region);
+    if (what === "a check") {
+      fake.always("adminSSOReadiness", refuse(403, "auth_right_required"));
+    } else {
+      fake.always("adminApplySSO", refuse(403, "auth_right_required"));
+    }
+    fake.always("me", NONE_LEFT);
+    await choose(region, "Single sign-on only");
+    if (what === "a change") {
+      await vi.waitFor(() => {
+        expect(applyOf(region).hidden).toBe(false);
+      });
+      await userEvent.click(applyOf(region));
+    }
+    await vi.waitFor(() => {
+      expect(region.querySelector("form")).toBeNull();
+    });
+    expect(why(region)).toBe(GONE);
+    expect(region.querySelector("input, button")).toBeNull();
+    expect(document.activeElement).toBe(region.querySelector("h2"));
+  });
+});
+
 describe("mountAccessSettings", () => {
   it("offers the three modes, the stored one chosen, each with its line", async () => {
     const { region } = mount(owned("for_linked"));

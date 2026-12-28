@@ -391,6 +391,57 @@ describe("mountUsers", () => {
     });
   });
 
+  it("takes Can sign in from a person who has no permission, sending that alone", async () => {
+    const none = { ...ALICE_USER, rights: [] };
+    const fake = people(ME, none);
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "Can sign in");
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(fake.named("adminUpdateUser")[0]?.args).toEqual([2, { enabled: false }]);
+    });
+  });
+
+  it("asks for a permission once every one was taken from a person who had some", async () => {
+    const fake = people(ME, ALICE_USER);
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "View");
+    await userEvent.click(button(d, "Save"));
+    expect(errorOf(d.querySelector<HTMLInputElement>(".cp-choices input")!)).toBe(
+      "Choose at least one.",
+    );
+    expect(fake.named("adminUpdateUser")).toHaveLength(0);
+  });
+
+  it("compares permissions as sets: one unticked and ticked again changes nothing, in whatever order they came", async () => {
+    const held = { ...ALICE_USER, rights: counting("commands", "view") };
+    const fake = people(ME, held);
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "View");
+    await tick(d, "View");
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(document.querySelector("dialog[open]")).toBeNull();
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("adminUpdateUser")).toHaveLength(0);
+  });
+
+  it("offers no Add user and no Invite to somebody who can give nothing", async () => {
+    const lone = meWith({}, { user: { ...MIKA, rights: counting("users") } });
+    const { region } = mount(people(ME, ALICE_USER).always("me", ok(lone)));
+    await rowOf(region, "alice");
+    const bar = region.querySelector<HTMLElement>("[data-part='users-bar']")!;
+    expect(bar.querySelectorAll("button")).toHaveLength(0);
+    expect(bar.hidden).toBe(true);
+  });
+
   it("offers no owner actions in an app with one account", async () => {
     const fake = people(ME).always("me", ok(meWith({}, { owner: true, single_user: true })));
     const { region } = mount(fake);
@@ -726,6 +777,37 @@ describe("mountUsers", () => {
         "You do not have the permission to see the users. Ask an admin.",
       );
     });
+  });
+
+  it("takes every control away once the permission is gone, keeping why, and gives them back with it", async () => {
+    const fake = people(ME, ALICE_USER).always("adminKeys", ok([BACKUP]));
+    const { region, screen } = mount(fake);
+    const row = await rowOf(region, "alice");
+    await vi.waitFor(() => {
+      expect(region.querySelectorAll("table")).toHaveLength(2);
+    });
+    fake.always("adminUsers", refuse(403, "auth_right_required"));
+    fake.always("adminKeys", refuse(403, "auth_right_required"));
+    fake.always("adminUpdateUser", refuse(403, "auth_right_required"));
+    await press(row, "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "Can sign in");
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "You do not have the permission to see the users. Ask an admin.",
+      );
+    });
+    expect(region.querySelector("table, button, input")).toBeNull();
+    expect(document.activeElement).toBe(region.querySelector("h2"));
+    fake.always("adminUsers", ok([ME, ALICE_USER])).always("adminKeys", ok([BACKUP]));
+    await screen.refresh();
+    await rowOf(region, "alice");
+    await vi.waitFor(() => {
+      expect(region.querySelectorAll("table")).toHaveLength(2);
+    });
+    expect(button(region, "Add user…")).toBeDefined();
+    expect(noticeOf(region)).toBe("");
   });
 
   it("offers Retry when the list cannot be read", async () => {

@@ -13,7 +13,7 @@ import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/d
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h, setAttr } from "../../core/tree/tree.js";
 import { retryAfter } from "./answer.js";
-import { accountForm, actionButton, heading } from "./dom.js";
+import { accountForm, actionButton, forgetting, heading } from "./dom.js";
 import { cycle, holdFor, slot, type Hold, type Slot } from "./screen.js";
 import type { AccountWords } from "./words.js";
 import { isHTML } from "../../core/realm/realm.js";
@@ -116,9 +116,12 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
   if (signal?.aborted === true) {
     hasClosed(undefined);
   } else {
+    const shut = new AbortController();
+    forgetting(dialog, shut.signal);
     dialog.addEventListener(
       "close",
       () => {
+        shut.abort();
         dialog.remove();
         if (opener?.isConnected === true) {
           opener.focus();

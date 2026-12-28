@@ -21,7 +21,7 @@ import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import type { Tone } from "../../foundations/icons/glyph.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h, setAttr } from "../../core/tree/tree.js";
-import { failedReturn, genericSignedIn, lost, type Said } from "./answer.js";
+import { failedReturn, genericSignedIn, lost, noRight, type Said } from "./answer.js";
 import { accountForm, actionButton, heading, line, accountId } from "./dom.js";
 import { screenPart } from "./part.js";
 import {
@@ -152,7 +152,12 @@ export function mountAccessSettings(
     },
     draw: ({ state, me }) => {
       if (!shows(me)) {
-        region.replaceChildren();
+        // The words for a permission taken away meanwhile outlast its form.
+        const why = content.hasChildNodes() ? notices.shown() : undefined;
+        content.replaceChildren();
+        if (why === undefined) {
+          region.replaceChildren();
+        }
         return;
       }
       if (!root.isConnected) {
@@ -168,6 +173,13 @@ export function mountAccessSettings(
       }
     },
   });
+
+  /** Says why above the form and reads again what it draws from. */
+  const gone = (r: AuthErr): void => {
+    const words = wordsFor(r);
+    notices.show(words.tone, words.text);
+    void part.refresh();
+  };
 
   /** `off`: the state names no provider, which it does while single
    *  sign-on is off for a reason every mode's readiness then answers. */
@@ -271,7 +283,9 @@ export function mountAccessSettings(
       }
       readiness.root.removeAttribute("aria-busy");
       if (!r.ok) {
-        if (!x.over(r)) {
+        if (noRight(r)) {
+          gone(r);
+        } else if (!x.over(r)) {
           const said = wordsFor(r);
           readiness.show(said.tone, said.text, passing(r) ? retry(mode) : undefined);
         }
@@ -357,9 +371,7 @@ export function mountAccessSettings(
           return;
         }
         if (lost(a)) {
-          const words = wordsFor(r);
-          notices.show(words.tone, words.text);
-          void part.refresh();
+          gone(r);
           return;
         }
         // A change refused for the state it meets, the readiness read's own

@@ -25,7 +25,7 @@ import { gate } from "../../content/link/link.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { h, setAttr } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
-import { failedReturn, generic, lost } from "./answer.js";
+import { failedReturn, generic, lost, noRight } from "./answer.js";
 import { formDialog, type FormDialog } from "./dialogs.js";
 import { redrawKeepingFocus } from "./focus.js";
 import {
@@ -46,7 +46,7 @@ import { notice } from "../../feedback/notice/notice.js";
 import { drawKeys, type KeysSection } from "./keys.js";
 import { leftAlone, screenPart, type Got } from "./part.js";
 import { reopen } from "./resume.js";
-import { rightChips, rightLabel, rightsField, type RightsField } from "./rights.js";
+import { givesAny, rightChips, rightLabel, rightsField, type RightsField } from "./rights.js";
 import type { AccountAction } from "./run.js";
 import { cycle, latest, question, read, slot, failedRead } from "./screen.js";
 import { showSecret } from "./shown.js";
@@ -240,7 +240,12 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
   };
 
   const failed = (r: AuthErr, retry: () => void): void => {
-    if (authCode(r) === "auth_right_required") {
+    if (noRight(r)) {
+      redrawKeepingFocus(root, headline, () => {
+        bar.replaceChildren();
+        invitesPart.root.remove();
+        keysPart.root.remove();
+      });
       notices.show("danger", w["users.forbidden"]);
     } else {
       x.unread(r, notices, retry);
@@ -429,7 +434,8 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
 
   function drawBar(me: MeResponse): void {
     bar.replaceChildren();
-    if (me.single_user) {
+    // A new person gets at least one permission from who adds them.
+    if (me.single_user || !givesAny(me, rights)) {
       setAttr(bar, "hidden", "");
       return;
     }
@@ -523,6 +529,9 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
     if (!has("admin-keys")) {
       return;
     }
+    if (!keysPart.root.isConnected) {
+      root.append(keysPart.root);
+    }
     if (keysView !== undefined) {
       void keysView.refresh();
       return;
@@ -562,7 +571,6 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
         },
       },
     );
-    root.append(keysPart.root);
   }
 
   function row(u: UserView, actions: readonly Action[], through: boolean): HTMLTableRowElement {
@@ -866,15 +874,16 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
         return;
       }
       const chosen = given?.value() ?? held;
+      const same = chosen.length === held.length && chosen.every((r) => held.includes(r));
       const change = {
-        ...(chosen.join() === held.join() ? {} : { rights: chosen }),
+        ...(same ? {} : { rights: chosen }),
         ...(box.checked === u.enabled ? {} : { enabled: box.checked }),
       };
       if (Object.keys(change).length === 0) {
         void d.close();
         return;
       }
-      if (given !== undefined && chosen.length === 0) {
+      if (given !== undefined && !same && chosen.length === 0) {
         given.refuse(w["invalid_body.no_rights"]);
         return;
       }

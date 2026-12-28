@@ -42,6 +42,16 @@ export function drawSessions(
   content.dataset["part"] = "sessions";
   body.replaceChildren(notices.root, content);
   let list: readonly SessionView[] = [];
+  /** The sessions being signed out, and this one once it is. */
+  const leaving = new Set<string>();
+  // A page Back brings back asks the server again, which says how it stands.
+  addEventListener(
+    "pageshow",
+    () => {
+      leaving.clear();
+    },
+    ctx.life,
+  );
   const part = screenPart<readonly SessionView[]>({
     content,
     heading,
@@ -200,8 +210,12 @@ export function drawSessions(
   }
 
   function revoke(s: SessionView, name: string, opener: HTMLElement): void {
-    notices.clear();
     const run = async (): Promise<void> => {
+      if (leaving.has(s.id)) {
+        return;
+      }
+      leaving.add(s.id);
+      notices.clear();
       const a = await ctx.write(
         "auth.session_revoke",
         w["security.recent"],
@@ -213,10 +227,12 @@ export function drawSessions(
           ctx.leave("signed-out");
           return;
         }
+        leaving.delete(s.id);
         notices.show("success", w["sessions.signedOut"](name));
         void refresh();
         return;
       }
+      leaving.delete(s.id);
       settle(a, run);
       if (opener.isConnected) {
         opener.focus();

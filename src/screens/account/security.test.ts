@@ -936,6 +936,96 @@ describe("mountSecurity: passkeys", () => {
     expect(calls[1]?.args[1]).toEqual({ code: "654321" });
   });
 
+  it("sends a code once: a sign-in confirmed in the middle asks for the next one, and no one is suspected", async () => {
+    const recent = { kind: "failed", error: refuse(403, "auth_recent_auth_required") } as const;
+    const reused = {
+      kind: "failed",
+      error: refuse(401, "auth_code_invalid", "code_reused"),
+    } as const;
+    const fake = new Fake()
+      .always(
+        "me",
+        ok(
+          meWith({
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer("registerPasskey", recent, reused);
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.fill(field(d, "code"), "314159");
+    await userEvent.click(button(d, "Confirm"));
+    const up = await dialogOf("Confirm it is you");
+    await userEvent.fill(field(up, "code"), "314159");
+    await userEvent.click(button(up, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "You confirmed it is you. Now enter the next code your authenticator app shows.",
+      );
+    });
+    expect(fake.named("stepUpCode")).toHaveLength(1);
+    expect(fake.named("registerPasskey")).toHaveLength(1);
+    expect(d.open).toBe(true);
+    expect(field(d, "code").value).toBe("");
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(field(d, "code"));
+    });
+    // The same digits again, too early for the next code.
+    await userEvent.fill(field(d, "code"), "314159");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "code"))).toBe("That code was already used. Wait for the next one.");
+    });
+    await userEvent.fill(field(d, "code"), "271828");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Passkey added.");
+    });
+    expect(fake.named("registerPasskey").map((c) => c.args[1])).toEqual([
+      { code: "314159" },
+      { code: "314159" },
+      { code: "271828" },
+    ]);
+  });
+
+  it("asks for the passkey again after a sign-in confirmed in the middle, which ended the session its answer was for", async () => {
+    const fake = new Fake()
+      .always(
+        "me",
+        ok(
+          meWith({
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .always("passkeys", ok([PHONE]))
+      .answer("removePasskey", refuse(403, "auth_recent_auth_required"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(passkeyRows(region)[0] as HTMLElement, "Remove…");
+    await answerQuestion("Remove Phone?", "Remove passkey");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.click(button(d, "Use a passkey"));
+    const up = await dialogOf("Confirm it is you");
+    await userEvent.fill(field(up, "code"), "161803");
+    await userEvent.click(button(up, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe("You confirmed it is you. Now use your passkey once more.");
+    });
+    expect(fake.named("removePasskey")).toHaveLength(1);
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Phone removed.");
+    });
+    expect(fake.named("passkeyProof")).toHaveLength(2);
+    expect(fake.named("removePasskey")).toHaveLength(2);
+  });
+
   it("renames one in its cell: Enter saves, and Escape puts the name back", async () => {
     const { fake, region, ran } = mount();
     await ready(region);
@@ -2007,11 +2097,11 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(location.search).not.toContain("auth_error");
   });
 
-  it("says the app does not admit the account a link or step-up signed in", async () => {
+  it("says the app did not accept the account a link or step-up signed in", async () => {
     const { region } = mount(new Fake(), { search: "?auth_error=auth_forbidden" });
     await ready(region);
     await vi.waitFor(() => {
-      expect(noticeOf(region)).toBe("This app does not admit this account. Ask an administrator.");
+      expect(noticeOf(region)).toBe("This app did not accept this sign-in. Ask an administrator.");
     });
   });
 
@@ -2025,6 +2115,37 @@ describe("mountSecurity: locks and single sign-on", () => {
     });
   });
 
+  it.each([
+    ["under single sign-on only", { sso_only: true }, {}, "only", false],
+    ["an owner under single sign-on only", { owner: true }, {}, "only", true],
+    [
+      "with no password and no passkey",
+      {},
+      { password: false, passkey_count: 0 },
+      "alongside",
+      false,
+    ],
+    [
+      "with a password alone while password sign-in is off",
+      {},
+      { passkey_count: 0, password_login: false },
+      "alongside",
+      false,
+    ],
+    ["with a password alone", {}, { passkey_count: 0 }, "alongside", true],
+    ["with a passkey alone", {}, { password: false }, "alongside", true],
+    ["whose own ways sleep while linked", { sso_only: true }, {}, "for_linked", true],
+  ] as const)("offers Unlink where access takes it: %s", async (_, me, methods, sso, offered) => {
+    const fake = new Fake()
+      .always("state", ok({ ...everyMethod, sso }))
+      .always("me", ok(meWith(methods, me)));
+    const { region } = mount(fake);
+    await ready(region);
+    const row = rowOf(region, "Single sign-on");
+    expect(row.cells[1]?.textContent).toBe("Linked to Authelia");
+    expect(actions(row)).toEqual(offered ? ["Unlink Authelia…"] : []);
+  });
+
   it("unlinks after a danger question", async () => {
     const { fake, region } = mount();
     await ready(region);
@@ -2034,6 +2155,28 @@ describe("mountSecurity: locks and single sign-on", () => {
       expect(noticeOf(region)).toBe("Authelia is unlinked.");
     });
     expect(fake.named("oidcUnlink")).toHaveLength(1);
+  });
+});
+
+describe("mountSecurity: a page left with a form open", () => {
+  it("empties the typed passwords and codes, and the browser keeps a saved one all the same", async () => {
+    const { region, fake } = mount();
+    await ready(region);
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    await userEvent.fill(field(d, "current_password"), "lantern harbour");
+    await userEvent.fill(field(d, "password"), "a quiet copper kettle");
+    dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    expect([field(d, "current_password").value, field(d, "password").value]).toEqual(["", ""]);
+    await userEvent.fill(field(d, "current_password"), "lantern harbour");
+    await userEvent.fill(field(d, "password"), "a quiet copper kettle");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(fake.named("storePasswordCredential").map((c) => c.args)).toEqual([
+        ["mika", "a quiet copper kettle"],
+      ]);
+    });
+    expect([field(d, "current_password").value, field(d, "password").value]).toEqual(["", ""]);
   });
 });
 

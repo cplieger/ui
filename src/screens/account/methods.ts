@@ -289,7 +289,12 @@ export function drawMethods(
   if (has("single-sign-on") && (m.oidc_available || m.oidc_linked)) {
     const name = w["oidc.title"];
     const actions: Action[] = [];
-    if (m.oidc_linked) {
+    // Under single sign-on only nothing of a person's own signs them in, so
+    // access refuses the unlink, as it does with nothing of their own held.
+    const ownWay =
+      (me.owner || ctx.state.sso !== "only") &&
+      (m.passkey_count > 0 || (m.password && m.password_login && !everywhere("password")));
+    if (m.oidc_linked && ownWay) {
       actions.push({
         text: w["oidc.unlinkLabel"](provider),
         short: w["oidc.unlink"],
@@ -300,7 +305,7 @@ export function drawMethods(
           unlinkProvider(opener);
         },
       });
-    } else if (me.can_link_oidc && m.oidc_available) {
+    } else if (!m.oidc_linked && me.can_link_oidc && m.oidc_available) {
       actions.push({
         text: w["oidc.link"](provider),
         key: "oidc-link",
@@ -647,10 +652,11 @@ export function drawMethods(
   function proved<T>(
     need: boolean,
     reason: string,
-    write: (proof?: SecondFactorProof) => Promise<StepUpAnswer<T>>,
+    call: (proof?: SecondFactorProof) => Promise<Settled<T>>,
+    write: (work: () => Promise<Settled<T>>) => Promise<StepUpAnswer<T>>,
   ): Promise<StepUpAnswer<T>> {
     if (!need || (!ways.code && !ways.passkey)) {
-      return write();
+      return write(() => call());
     }
     return withProof(
       {
@@ -661,7 +667,8 @@ export function drawMethods(
         passkey: ways.passkey,
         ...ctx.life,
       },
-      (proof) => write(proof),
+      call,
+      write,
     );
   }
 
@@ -680,23 +687,21 @@ export function drawMethods(
     void busyRun(
       confirm,
       () =>
-        proved(needsProof, w["proof.add"], (proof) =>
-          ctx.write(
-            "auth.passkey_add",
-            w["passkeys.recentAdd"],
-            async () => {
-              // A proof's refusal can retire passkeys while its dialog stays.
-              const outcome: RegisterOutcome = passkeysWork("create")
-                ? noteRefusal(await registerPasskey(client, proof))
-                : { kind: "failed", error: "SecurityError" };
-              return (
-                outcome.kind === "failed" && typeof outcome.error !== "string"
-                  ? outcome.error
-                  : { ok: true, status: 200, headers: new Headers(), data: outcome }
-              ) as Settled<RegisterOutcome>;
-            },
-            "passkey-add",
-          ),
+        proved(
+          needsProof,
+          w["proof.add"],
+          async (proof) => {
+            // A proof's refusal can retire passkeys while its dialog stays.
+            const outcome: RegisterOutcome = passkeysWork("create")
+              ? noteRefusal(await registerPasskey(client, proof))
+              : { kind: "failed", error: "SecurityError" };
+            return (
+              outcome.kind === "failed" && typeof outcome.error !== "string"
+                ? outcome.error
+                : { ok: true, status: 200, headers: new Headers(), data: outcome }
+            ) as Settled<RegisterOutcome>;
+          },
+          (work) => ctx.write("auth.passkey_add", w["passkeys.recentAdd"], work, "passkey-add"),
         ),
       (a) => a.kind === "done" && a.result.ok && a.result.data.kind === "registered",
     ).then((got) => {
@@ -759,13 +764,17 @@ export function drawMethods(
       if (!yes) {
         return;
       }
-      const a = await proved(needsProof, w["proof.remove"], (proof) =>
-        ctx.write(
-          "auth.passkey_remove",
-          w["passkeys.recentRemove"],
-          () => client.removePasskey(k.id, proof),
-          `passkey-remove-${String(k.id)}`,
-        ),
+      const a = await proved(
+        needsProof,
+        w["proof.remove"],
+        (proof) => client.removePasskey(k.id, proof),
+        (work) =>
+          ctx.write(
+            "auth.passkey_remove",
+            w["passkeys.recentRemove"],
+            work,
+            `passkey-remove-${String(k.id)}`,
+          ),
       );
       if (settle(a, (r) => proofAsked(r, w["proof.remove"]))) {
         void sendSignals(client);
@@ -838,13 +847,11 @@ export function drawMethods(
       if (!yes) {
         return;
       }
-      const a = await proved(totp.usable, w["proof.removeTotp"], (proof) =>
-        ctx.write(
-          "auth.totp_remove",
-          w["totp.recentRemove"],
-          () => client.removeTOTP(proof),
-          "totp-remove",
-        ),
+      const a = await proved(
+        totp.usable,
+        w["proof.removeTotp"],
+        (proof) => client.removeTOTP(proof),
+        (work) => ctx.write("auth.totp_remove", w["totp.recentRemove"], work, "totp-remove"),
       );
       const own = (r: AuthErr): Said | undefined =>
         authCode(r) === "auth_last_method" && authReason(r) === "owner_needs_break_glass"
@@ -870,11 +877,12 @@ export function drawMethods(
       }
       const a = await withProof(
         { client, words: w, reason: w["proof.replace"], ...ways, ...ctx.life },
-        (proof) =>
+        (proof) => client.regenerateRecoveryCode(proof),
+        (work) =>
           ctx.write(
             "auth.recovery_code_replace",
             w["recoveryCode.recent"],
-            () => client.regenerateRecoveryCode(proof),
+            work,
             "recovery-code-replace",
           ),
       );

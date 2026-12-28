@@ -158,6 +158,14 @@ describe("stepUp: the dialog", () => {
     expect(d.querySelectorAll("[style]")).toHaveLength(0);
   });
 
+  it("empties what was typed as the page is left, as for the provider", async () => {
+    start();
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    expect(field(d, "password").value).toBe("");
+  });
+
   it("leaves out each method the account lacks, the browser lacks or the host does not mount", async () => {
     const fake = new Fake()
       .answer("me", ok(meWith({ passkey_count: 0, oidc_linked: true })))
@@ -417,19 +425,20 @@ describe("stepUp: a code from an authenticator app", () => {
   });
 
   it.each([
-    ["code_invalid", "That code is not right."],
+    ["code_invalid", "482913", "That code is not right."],
     [
       "code_reused",
+      "593024",
       "That code was already used. Wait for the next one. If you did not just sign in elsewhere, someone else may have, and you should change your password.",
     ],
-  ])("words a %s refusal on the code's field and keeps the dialog", async (reason, words) => {
+  ])("words a %s refusal on the code's field and keeps the dialog", async (reason, code, words) => {
     const fake = new Fake()
       .answer("me", ok(withApp))
       .answer("stepUpCode", refuse(401, "auth_code_invalid", reason));
     start(fake);
     const d = await dialogOf();
     await userEvent.click(button(d, "Use your authenticator app"));
-    await userEvent.fill(field(d, "code"), "123456");
+    await userEvent.fill(field(d, "code"), code);
     await userEvent.click(button(d, "Confirm"));
     await vi.waitFor(() => {
       expect(errorOf(field(d, "code"))).toBe(words);

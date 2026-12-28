@@ -269,6 +269,7 @@ describe("mountSecurityLog: the table", () => {
     "user_approved",
     "registration_expired",
     "accounts_restored",
+    "accounts_reset",
   ];
   const SESSIONS = [
     "signed_in",
@@ -680,6 +681,24 @@ describe("mountSecurityLog: its states", () => {
         "You do not have the permission to read the security log. Ask an admin.",
       );
     });
+  });
+
+  it("takes the entries and the filters away once the permission is gone, and gives them back with it", async () => {
+    const fake = new Fake().always("adminSecurityLog", server([entry(1)]));
+    const { region, refresh } = mount(fake);
+    await rows(region);
+    region.querySelector("select")?.focus();
+    fake.always("adminSecurityLog", refuse(403, "auth_right_required"));
+    await refresh();
+    expect(noticeText(region)).toBe(
+      "You do not have the permission to read the security log. Ask an admin.",
+    );
+    expect(region.querySelector("table, select, a, button")).toBeNull();
+    expect(document.activeElement).toBe(region.querySelector("h2"));
+    fake.always("adminSecurityLog", server([entry(1)]));
+    await refresh();
+    await rows(region);
+    expect(region.querySelectorAll("select").length).toBeGreaterThan(0);
   });
 
   it("words a read refused for a key sent with the cookie, not as a bad page", async () => {

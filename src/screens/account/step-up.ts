@@ -30,8 +30,8 @@ import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h, setAttr } from "../../core/tree/tree.js";
 import { generic, passkeyMiss, retryAfter, unsent, type PasskeyMiss, type Said } from "./answer.js";
-import { codeField, sixDigits } from "./code.js";
-import { accountForm, actionButton, heading, passwordField } from "./dom.js";
+import { codeField, codeWords, sending, sixDigits } from "./code.js";
+import { accountForm, actionButton, forgetting, heading, passwordField } from "./dom.js";
 import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 import { returnPath } from "./resume.js";
 import { runDirect, type AccountAction, type Runner } from "./run.js";
@@ -383,7 +383,7 @@ async function confirmed<T>(
             text: w["auth_code_invalid.method_locked"](offered.includes("passkey")),
           });
         } else {
-          d.fieldError("code", generic(error, w).text);
+          d.fieldError("code", codeWords(error, sixDigits(d.code()), w));
         }
         return undefined;
       case "auth_totp_disabled":
@@ -437,8 +437,10 @@ async function confirmed<T>(
       return await withStepUp(through, act, {
         prompt,
         password: () => Promise.resolve(blocked() ? null : (ui?.password() ?? null)),
-        code: () =>
-          Promise.resolve(blocked() || ui === undefined ? null : (sixDigits(ui.code()) ?? null)),
+        code: () => {
+          const digits = blocked() || ui === undefined ? undefined : sixDigits(ui.code());
+          return Promise.resolve(digits === undefined ? null : sending(digits));
+        },
         signal: latch.signal,
         navigate: (url) => {
           if (!blocked()) {
@@ -513,6 +515,7 @@ async function confirmed<T>(
     const sso = actionButton(w["stepUp.useProvider"](provider), { icon: "log-in" });
     const confirmSso = enhanceConfirm(sso, { busy: w["stepUp.busy"], done: false, ...until });
     stack.append(password.root, code.root, rule, methods);
+    forgetting(dialog, until.signal);
     footer.append(submit);
     let offer: Offer = first;
     let mode: "password" | "totp" | undefined;

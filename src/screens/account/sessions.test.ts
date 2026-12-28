@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { deviceName } from "./device.js";
+import { leaveAndReturn } from "./test-helpers/cached.js";
 import { HERE, Fake, noAnswer, ok, refuse } from "./test-helpers/fake.js";
 import {
   actions,
@@ -299,6 +300,50 @@ describe("mountSecurity: sessions", () => {
     await vi.waitFor(() => {
       expect(region.textContent).not.toContain("Sign out everywhere else");
     });
+  });
+
+  it("sends one sign-out for this device however often it is pressed, and tells the host once", async () => {
+    const why: string[] = [];
+    const fake = new Fake().always("sessions", ok([HERE]));
+    const release = fake.hold("revokeSession");
+    const { region } = mount(fake, {
+      parts: ["sessions"],
+      onSignedOut: ({ reason }) => {
+        why.push(reason);
+      },
+    });
+    const [row] = await sessionRows(region);
+    const out = button(row!, "Sign out");
+    out.click();
+    out.click();
+    release();
+    await vi.waitFor(() => {
+      expect(why).toEqual(["signed-out"]);
+    });
+    fake.always("revokeSession", refuse(401, "auth_session_expired"));
+    out.click();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("revokeSession")).toHaveLength(1);
+    expect(why).toEqual(["signed-out"]);
+    leaveAndReturn();
+    out.click();
+    await vi.waitFor(() => {
+      expect(why).toEqual(["signed-out", "session-ended"]);
+    });
+  });
+
+  it("signs a device out on Retry after a sign-out the app could not do", async () => {
+    const fake = new Fake()
+      .always("sessions", ok([PHONE_SESSION, HERE]))
+      .answer("revokeSession", refuse(503, "accounts_unavailable"));
+    const { region } = mount(fake, { parts: ["sessions"] });
+    const rows = await sessionRows(region);
+    await userEvent.click(button(rows[1]!, "Sign out"));
+    await userEvent.click(await vi.waitFor(() => button(sessionsSection(region), "Retry")));
+    await vi.waitFor(() => {
+      expect(noticeOf(sessionsSection(region))).toBe("Mika's phone is signed out.");
+    });
+    expect(fake.named("revokeSession")).toHaveLength(2);
   });
 
   it("reopens the held sign-out question on Continue after a step-up's return, and signs out nothing by itself", async () => {

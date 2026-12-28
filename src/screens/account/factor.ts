@@ -21,8 +21,8 @@ import { clearError, showError } from "../../forms/form/form.js";
 import { qrCode } from "../../media/qr/qr.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { h } from "../../core/tree/tree.js";
-import { generic, genericSignedIn, needsSecure } from "./answer.js";
-import { codeField, inFours, sixDigits } from "./code.js";
+import { genericSignedIn, needsSecure } from "./answer.js";
+import { codeField, codeWords, inFours, sending, sixDigits } from "./code.js";
 import { formDialog } from "./dialogs.js";
 import { accountId } from "./dom.js";
 import { showSecret } from "./shown.js";
@@ -109,10 +109,8 @@ export async function setUpFactor(spec: FactorSpec): Promise<FactorEnd> {
     switch (authCode(r)) {
       case "auth_code_invalid":
         if (reason !== "method_locked") {
-          return mark(
-            old !== undefined && reason !== "code_invalid" ? old.input : fresh.input,
-            generic(r, w).text,
-          );
+          const at = old !== undefined && reason !== "code_invalid" ? old.input : fresh.input;
+          return mark(at, codeWords(r, sixDigits(at.value), w));
         }
         d.notices.show(
           "danger",
@@ -168,7 +166,7 @@ export async function setUpFactor(spec: FactorSpec): Promise<FactorEnd> {
           const answer = await spec.finish({
             ticket: spec.begun.ticket,
             code: digits,
-            ...(current === undefined ? {} : { current_code: current }),
+            ...(current === undefined ? {} : { current_code: sending(current) }),
           });
           if (answer.kind === "cancelled") {
             return false;

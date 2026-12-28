@@ -48,6 +48,11 @@ export function rightChips(
   return box;
 }
 
+/** Whether `me` may give one of `rights` to a person, or the app has none to
+ *  give. */
+export const givesAny = (me: MeResponse, rights: readonly Right[]): boolean =>
+  rights.length === 0 || rights.some((r) => me.owner || (r.name !== "users" && may(me, r.name)));
+
 export interface RightsField {
   readonly root: HTMLElement;
   /** The names ticked, in the app's order. */
