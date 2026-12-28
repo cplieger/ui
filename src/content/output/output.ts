@@ -60,6 +60,16 @@ export function output(host: HTMLElement, options: OutputOptions): Output {
             box = el as HTMLElement;
             box.append(text);
             enhanceScrollRegion(box, { label: options.name, namedBy: null, signal: ends });
+            // One that was hidden has lost its place when it is shown again.
+            const resized = new ResizeObserver(() => {
+              if (!isAway) {
+                toEnd();
+              }
+            });
+            resized.observe(box);
+            ends.addEventListener("abort", () => {
+              resized.disconnect();
+            });
           },
           on: {
             scroll: () => {
@@ -111,11 +121,16 @@ export function output(host: HTMLElement, options: OutputOptions): Output {
         paint();
       } else {
         // A text that is only cut and added to keeps what somebody has marked in it.
-        const before = box.scrollHeight;
+        const { scrollTop, scrollHeight } = box;
         text.deleteData(0, lines.slice(0, first).join("\n").length + (first > 0 ? 1 : 0));
-        box.scrollTop -= before - box.scrollHeight;
-        const more = now.slice(lines.length - first).join("\n");
-        text.appendData(more === "" ? "" : `\n${more}`);
+        const cut = scrollHeight - box.scrollHeight;
+        text.appendData(
+          now
+            .slice(lines.length - first)
+            .map((line) => `\n${line}`)
+            .join(""),
+        );
+        box.scrollTop = scrollTop - cut;
       }
       lines = [...now];
       if (!isAway) {

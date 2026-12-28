@@ -91,6 +91,36 @@ describe("the output of a job", () => {
     expect(button()).not.toBeNull();
   });
 
+  it("stays where somebody reads near the end, while the start goes", async () => {
+    const out = make();
+    out.show(lines(0, 200));
+    await frame();
+    await scroll(box().scrollTop - 100);
+    const read = topLine();
+    out.show(lines(100, 210));
+    expect(topLine()).toBe(read);
+  });
+
+  it("shows an empty line at the end, too", () => {
+    const out = make();
+    out.show(["a"]);
+    out.show(["a", ""]);
+    out.show(["a", "", "b"]);
+    expect(box().textContent).toBe("a\n\nb");
+  });
+
+  it("stands at its end when it is shown after it was hidden", async () => {
+    const out = make();
+    host.hidden = true;
+    out.show(lines(0, 200));
+    await frame();
+    host.hidden = false;
+    await vi.waitFor(() => {
+      expect(fromEnd()).toBeLessThan(2);
+    });
+    expect(button()).toBeNull();
+  });
+
   it("takes a list that the app goes on writing into", () => {
     const out = make();
     const all = lines(0, 3);
