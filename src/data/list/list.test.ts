@@ -583,6 +583,20 @@ describe("a table's parts", () => {
     ]);
   });
 
+  it("keep several states of one cell apart", () => {
+    host.style.width = "900px";
+    make({
+      columns: [
+        { head: "Title", value: (f) => f.title },
+        { head: "State", kind: "state", value: () => [{ state: "Failed" }, { state: "Pinned" }] },
+      ],
+    }).show({ items: films("A") });
+    const [first, second] = [...host.querySelectorAll("td .cp-cluster > *")].map((el) =>
+      el.getBoundingClientRect(),
+    );
+    expect((second?.left ?? 0) - (first?.right ?? 0)).toBeGreaterThan(3);
+  });
+
   it("keep their elements when a second line comes", () => {
     host.style.width = "900px";
     const l = make({
@@ -987,6 +1001,92 @@ describe("fields in the rows", () => {
       ["b", { served: true }],
     ]);
     expect(tick(0).checked).toBe(true);
+  });
+
+  describe("that are saved at once", () => {
+    const flip = (row: number): HTMLInputElement =>
+      rows()[row]?.querySelector("input[role=switch]") as HTMLInputElement;
+    const note = (row: number): string | undefined =>
+      rows()[row]?.querySelector(".cp-field-error")?.textContent;
+
+    it("are switches, send one change and need no bar", async () => {
+      host.style.width = "900px";
+      const { save, done, calls } = later();
+      const l = setup(save, { each: true });
+      l.show({ items: [repo("a"), repo("b")] });
+      flip(0).click();
+      expect(calls[0]?.map(({ key, values }) => [key, values])).toEqual([["a", { served: true }]]);
+      expect(flip(0).checked).toBe(true);
+      expect(saveBar()).toBeNull();
+      // One that is made meanwhile goes after it, and one that is taken back
+      // before its turn is sent as it stands then.
+      flip(1).click();
+      choose(1, "large");
+      expect(calls).toHaveLength(1);
+      l.show({ items: [repo("a", { served: true }), repo("b")] });
+      done();
+      await vi.waitFor(() => {
+        expect(calls).toHaveLength(2);
+      });
+      expect(calls[1]?.map(({ key, values }) => [key, values])).toEqual([
+        ["b", { served: true, profile: "large" }],
+      ]);
+      l.show({
+        items: [repo("a", { served: true }), repo("b", { served: true, profile: "large" })],
+      });
+      done();
+      await frame();
+      expect(calls).toHaveLength(2);
+      expect([flip(1).checked, choice(1).value]).toEqual([true, "large"]);
+    });
+
+    it("go back when they are refused, with the reason under them, until they are changed again", async () => {
+      host.style.width = "900px";
+      const { save, done, calls } = later();
+      setup(save, { each: true }).show({ items: [repo("a"), repo("b")] });
+      flip(0).click();
+      done([{ key: "a", field: "served", text: "It has no address." }]);
+      await vi.waitFor(() => {
+        expect(note(0)).toBe("It has no address.");
+      });
+      expect(flip(0).checked).toBe(false);
+      expect(note(1)).toBeUndefined();
+      expect(flip(0).getAttribute("aria-invalid")).toBe("true");
+      flip(0).click();
+      expect(note(0)).toBeUndefined();
+      expect(calls).toHaveLength(2);
+    });
+
+    it("go back when nobody answers, and keep what was changed again meanwhile", async () => {
+      host.style.width = "900px";
+      const quiet = (event: ErrorEvent): void => {
+        event.preventDefault();
+      };
+      window.addEventListener("error", quiet, { signal: life.signal });
+      const fails: ((error: Error) => void)[] = [];
+      const values: unknown[] = [];
+      setup(
+        (changes) => {
+          values.push(changes[0]?.values);
+          return new Promise((_, no) => {
+            fails.push(no);
+          });
+        },
+        { each: true },
+      ).show({ items: [repo("a")] });
+      choose(0, "large");
+      flip(0).click();
+      flip(0).click();
+      flip(0).click();
+      fails[0]?.(new Error("no line"));
+      await vi.waitFor(() => {
+        expect(fails).toHaveLength(2);
+      });
+      expect(values).toEqual([{ profile: "large" }, { served: true }]);
+      expect(choice(0).value).toBe("small");
+      expect(note(0)).toBe("This could not be saved. Try again.");
+      expect(flip(0).checked).toBe(true);
+    });
   });
 
   it("say their value once, in the field", () => {
@@ -1739,6 +1839,34 @@ describe("what can be done with a row", () => {
       { name: "close", label: "Close", danger: true, run: () => run(f, "close") },
       { name: "queue", label: "Queue", closed: "It has conflicts.", run: () => run(f, "queue") },
     ];
+
+  it("shows whether one is on, in the menu and at its button, and none is the page's main button", async () => {
+    const run = vi.fn(() => Promise.resolve());
+    const pin = { name: "pin", label: "Keep this version", run };
+    make({
+      acts: (f) => [
+        { name: "update", label: "Update", first: true, run },
+        { ...pin, on: f.id === "a" },
+      ],
+    }).show({ items: films("A", "B") });
+    expect(host.querySelector("[data-part=primary]")?.hasAttribute("data-variant")).toBe(false);
+    const checked: (string | null)[] = [];
+    for (const row of [0, 1]) {
+      rows()[row]?.querySelector<HTMLElement>("[popovertarget]")?.click();
+      await vi.waitFor(() => {
+        expect(host.querySelector("[role=menuitemcheckbox]")?.checkVisibility()).toBe(true);
+      });
+      const item = host.querySelector<HTMLElement>("[role=menuitemcheckbox]");
+      checked.push(item?.getAttribute("aria-checked") ?? null);
+      item?.click();
+      host.querySelector<HTMLElement>(":popover-open")?.hidePopover();
+    }
+    expect(checked).toEqual(["true", "false"]);
+    expect(run).toHaveBeenCalledTimes(2);
+    host.replaceChildren();
+    make({ acts: () => [{ ...pin, on: true }] }).show({ items: films("A") });
+    expect(host.querySelector("[aria-label='Keep this version A']")?.ariaPressed).toBe("true");
+  });
 
   it("runs the first one from its button, once for two presses", async () => {
     let done: () => void = () => undefined;

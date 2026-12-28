@@ -71,6 +71,8 @@ interface Words {
   readonly changes: (n: number, outOfView: number) => string;
   readonly save: string;
   readonly discard: string;
+  /** At a field that is saved at once, when nobody has answered. */
+  readonly unsent: string;
   /** Said when a field can no longer be changed and its change is gone. */
   readonly dropped: (n: number) => string;
   /** How many rows stand there, of how many. */
@@ -116,6 +118,7 @@ const LIST: Words = {
     `${n === 1 ? "1 unsaved change" : `${number(n)} unsaved changes`}${out === 0 ? "" : `, ${number(out)} not in view`}`,
   save: "Save",
   discard: "Discard",
+  unsent: "This could not be saved. Try again.",
   dropped: (n) =>
     n === 1
       ? "1 change is gone, since it cannot be made any more"

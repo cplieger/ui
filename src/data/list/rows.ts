@@ -273,11 +273,16 @@ export function tableRow<T>(
         h("div", { class: "cp-title-cell" }, stack),
       );
     }
+    // Several states keep apart as in a row of a list.
+    const own =
+      kind === "state"
+        ? some(thing, (kid) => h("span", { class: "cp-cluster" }, kid))
+        : shown(thing);
     // A second line that comes later must not take the first one's element.
     const kids =
       line === undefined
-        ? shown(thing)
-        : h("div", { class: "cp-cell-stack" }, h("span", null, shown(thing)), under(column, item));
+        ? own
+        : h("div", { class: "cp-cell-stack" }, h("span", null, own), under(column, item));
     return h("td", { key: String(i), "data-col": colOf(kind) }, kids);
   });
   if (fold !== undefined) {

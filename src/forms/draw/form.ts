@@ -974,6 +974,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             },
             props,
             closed: findings.fields?.[stand]?.closed ?? OPEN,
+            atOnce: options.each === true && spot.base === "",
             lost: state === undefined ? lostOf(field, at(now, path)) : [],
             words,
           });
