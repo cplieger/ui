@@ -155,6 +155,9 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   const { max = Infinity, name, suggestions, textOf = (v: string) => v } = options;
   const shared = options.limit;
   const allowNew = options.allowNew ?? suggestions === undefined;
+  /** What is typed twice in another case is one value. Of what is listed,
+   *  each is one of its own. */
+  const fold = (v: string): string => (allowNew ? v.toLowerCase() : v);
   const words = {
     remove: options.words?.remove ?? ((v: string) => `Remove ${v}`),
     added: options.words?.added ?? ((v: string) => `${v} added`),
@@ -175,7 +178,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   const chips = (): HTMLElement[] => chipsOf(box);
   const values = (): string[] => chips().map((c) => c.dataset["value"] ?? "");
   const has = (v: string): HTMLElement | undefined =>
-    chips().find((c) => (c.dataset["value"] ?? "").toLowerCase() === v.toLowerCase());
+    chips().find((c) => fold(c.dataset["value"] ?? "") === fold(v));
   const together = (): Set<string> => (shared === undefined ? new Set() : counted(shared));
   /** At the shared limit: true once its fields hold `limit.max` values. */
   const atShared = (): boolean => shared !== undefined && together().size >= shared.max;
@@ -330,7 +333,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     return chip;
   };
   const attempt = (raw: string): boolean => {
-    const v = raw.trim();
+    const v = allowNew ? raw.trim() : raw;
     if (v === "") {
       return false;
     }
@@ -590,7 +593,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       onQuery: (whole) => {
         const text = cut(whole)[1];
         const q = text.toLowerCase();
-        const taken = new Set(values().map((v) => v.toLowerCase()));
+        const taken = new Set(values().map(fold));
         const rank = rankBy(text);
         // The offer to add takes no rank, so it sorts after every match.
         const ranks = new Map<HTMLElement, number>();
@@ -602,7 +605,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
           const r = rank(o.textContent);
           exact ||= v === q;
           ranks.set(o, r);
-          setAttr(o, "hidden", taken.has(v) || !room(v) || !matches(r) ? "" : null);
+          setAttr(o, "hidden", taken.has(fold(valueOf(o))) || !room(v) || !matches(r) ? "" : null);
         }
         order.sort((o) => ranks.get(o) ?? Number.POSITIVE_INFINITY);
         if (fresh !== null) {

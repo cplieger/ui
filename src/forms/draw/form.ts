@@ -139,6 +139,7 @@ export interface Form {
 
 /** How long after the last change the server is asked, in ms. */
 const CHECK_AFTER = 400;
+const OPEN: readonly never[] = [];
 /** What can be saved by itself: one press makes it whole. */
 const AT_ONCE: ReadonlySet<Kind> = new Set<Kind>(["yes", "choice", "choices", "shape"]);
 /** How often one save is sent, laid over what others stored meanwhile. */
@@ -293,7 +294,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     return tried || left.has(stand) || isChanged(spot) ? findings.fields?.[stand]?.text : undefined;
   };
   const judge = ({ field, path, stand }: Spot): void => {
-    const text = wrongWith(field, at(now, path), words);
+    const text = owners.get(stand)?.wrong?.() ?? wrongWith(field, at(now, path), words);
     if (text !== undefined) {
       wrong.set(stand, { text, own: true });
     } else if (wrong.get(stand)?.own === true) {
@@ -429,8 +430,12 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     if (typeof at(now, spot.path) === "number") {
       typed.delete(stand);
     }
+    const control = owners.get(stand);
+    if (control?.wrong !== undefined) {
+      control.settle();
+    }
     // Whoever only came by is not told to fill it in.
-    if (tried || isChanged(spot)) {
+    if (tried || isChanged(spot) || control?.wrong?.() !== undefined) {
       left.add(stand);
       judge(spot);
     }
@@ -893,13 +898,17 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   };
 
   /** What stands in the place of choices that are read. */
-  const sources = reads((failed) => {
-    redraw();
-    const spot = shownNow().byStand.get(failed ?? "");
-    if (spot !== undefined) {
-      announce(`${spot.called}: ${words.unread}`, "polite", { from: host });
-    }
-  }, over);
+  const sources = reads(
+    (failed) => {
+      redraw();
+      const spot = shownNow().byStand.get(failed ?? "");
+      if (spot !== undefined) {
+        announce(`${spot.called}: ${words.unread}`, "polite", { from: host });
+      }
+    },
+    CHECK_AFTER,
+    over,
+  );
   const known = ({ field, stand, near }: Spot): { readonly field: Field } & Partial<Known> => {
     if ((field.kind !== "choice" && field.kind !== "choices") || !("read" in field.choices)) {
       return { field };
@@ -913,9 +922,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       return [];
     }
     const { choices } = field;
-    return (Array.isArray(value) ? (value as readonly string[]) : [value as string])
-      .filter((one) => !isEmpty(one) && !choices.some((choice) => choice.value === one))
-      .map((one) => ({ value: one, text: one, help: words.noChoice }));
+    return ((Array.isArray(value) ? value : [value]) as readonly (string | number)[])
+      .filter((one) => !isEmpty(one) && !choices.some(({ value }) => value === String(one)))
+      .map((one) => ({ value: String(one), text: String(one), help: words.noChoice }));
   };
 
   const oneField = (spot: Spot): Kid => {
@@ -949,16 +958,22 @@ export function form(host: HTMLElement, options: FormOptions): Form {
               put(stand, value, was);
             },
             typing: () => {
+              if (wrong.get(stand)?.own === true) {
+                judge(spot);
+                redraw();
+              }
               leaving.changed();
             },
             own: (one) => {
               owners.set(stand, one);
               return () => {
-                owners.delete(stand);
+                if (owners.get(stand) === one) {
+                  owners.delete(stand);
+                }
               };
             },
             props,
-            closed: findings.fields?.[stand]?.closed ?? [],
+            closed: findings.fields?.[stand]?.closed ?? OPEN,
             lost: state === undefined ? lostOf(field, at(now, path)) : [],
             words,
           });
@@ -1004,7 +1019,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         h("span", { key: "error", class: "cp-field-error", id: `${id}-error` }, text),
     ];
     const box = {
-      key: stand,
+      // Another shape's field of the same name is another field.
+      key: `${stand} ${spot.shape ?? ""}`,
       "data-field": stand,
       on: {
         focusout: (event: Event) => {
@@ -1170,7 +1186,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     const spots = shownNow().byBase.get("") ?? [];
     const wrongs = faults();
     const listed = listing && wrongs.length + general.length > 0;
-    const waiting = changed();
+    const waiting = unsaved();
     const warnings = findings.warnings ?? [];
     draw(
       host,
@@ -1325,10 +1341,16 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   /** Draws, and gives the focus to what is nearest where it stood. */
   let drawing = false;
   let again = false;
+  /** The field that had the focus and has nothing now that takes it. */
+  let waits: string | undefined;
   const focused = (): Element | null => {
     const held = (host.getRootNode() as Document | ShadowRoot).activeElement;
     return host.contains(held) ? held : null;
   };
+  /** What is typed and no value yet is a change too. */
+  const unsaved = (): number =>
+    changed() +
+    [...owners].filter(([stand, control]) => control.pending() && !isChangedAt(stand)).length;
   const redraw = (): void => {
     if (over.aborted) {
       return;
@@ -1357,21 +1379,22 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     } finally {
       drawing = false;
     }
-    if (held !== null && focused() === null) {
-      const spot = shownNow().byStand.get(stand ?? "");
+    const lost = held !== null && focused() === null ? stand : undefined;
+    // Its choices were on their way, and nobody has gone elsewhere since.
+    const back = lost ?? (focused() === host.querySelector("form") ? waits : undefined);
+    waits = undefined;
+    if (back !== undefined || (held !== null && focused() === null)) {
+      const spot = shownNow().byStand.get(back ?? "");
       const control = spot === undefined ? null : controlOf(spot);
       (control ?? host.querySelector("form"))?.focus({ preventScroll: true });
+      if (control === null) {
+        waits = back ?? undefined;
+      }
     }
   };
 
   const leaving = guardLeaving(host, {
-    waiting: () => {
-      // What is typed and no value yet is a change nobody has counted.
-      const pending = [...owners].filter(
-        ([stand, control]) => control.pending() && !isChangedAt(stand),
-      );
-      return changed() + pending.length;
-    },
+    waiting: unsaved,
     drop: discard,
     words: words.leaving,
     signal: over,

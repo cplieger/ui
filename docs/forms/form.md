@@ -80,13 +80,18 @@ const sites = {
 ```ts
 const owner = {
   name: "owner", label: "Owner", kind: "choice",
-  choices: { read: (now, form, signal) => api.owners(now.server, signal), by: ["server"] },
+  choices: { read: ({ server }, signal) => api.owners(server, signal), by: ["server"] },
 };
 ```
 
-- `read` resolves with the choices. It is asked once the field is shown, and again when a field named in `by` has another value. Those fields stand beside it, in its row or in the form. An answer to an older question changes nothing, and its `signal` aborts.
+- `read` is given the values of the fields that `by` names, and resolves with the choices. A field of `by` stands beside this one, in its row or in the form, and is no secret. Another name is a `TypeError`.
+- It is asked once the field is shown, and again when one of those values is another, after a short pause for whoever is still typing. An older question then changes nothing any more, and its `signal` aborts. Fields that ask the same, such as those of several rows, share one answer.
 - Until the answer is there the field shows what is stored and says that it reads the choices. When `read` rejects, it says so with "Try again", and the error goes to the page's `error` event. Neither stops a save: what is stored is sent as it was.
-- `read`, `when` and `closed` are never given a secret.
+- A choice that comes twice counts once. Where there is none, the field says that there is nothing to choose from.
+
+**Among many choices** a line searches. It takes the choice that is pressed, or the best match with Enter. A name that is typed whole counts too. What names none stays in the line, the field says "Choose one from the list.", and nothing is saved until it is right. Escape takes back what was typed.
+
+- A `value` is a text and never empty: no choice at all is the empty one.
 - A `group` puts a choice under a heading. Those without one stand first, such as "Every repository".
 - What is chosen and is no choice any more stays in view by its value with "No longer there", and is sent as it was until somebody chooses another.
 

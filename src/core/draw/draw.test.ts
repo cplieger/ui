@@ -322,6 +322,17 @@ describe("keys", () => {
     expect(host.textContent).toBe("before");
   });
 
+  it("does not look again into a still description that is the very same", () => {
+    const list = h("ul", { still: true }, h("input", { type: "checkbox", checked: false }));
+    draw(host, h("p", null, "1"), list);
+    host.querySelector("input")?.click();
+    draw(host, h("p", null, "2"), list);
+    expect(host.querySelector("input")?.checked).toBe(true);
+    expect(host.querySelector("p")?.textContent).toBe("2");
+    draw(host, h("ul", null, h("li", { key: "a", class: "y" }, "b")));
+    expect(host.innerHTML).toBe('<ul><li class="y">b</li></ul>');
+  });
+
   it("always ends at the order it is told, with every kept row the same element", () => {
     const rows = fc.uniqueArray(fc.integer({ min: 0, max: 12 }), { maxLength: 12 });
     fc.assert(

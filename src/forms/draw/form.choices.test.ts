@@ -67,12 +67,12 @@ const many = (n: number, more: (i: number) => Partial<Choice> = () => ({})): rea
 
 /** A source each of whose questions the test answers. */
 const source = () => {
-  const asked: { now: Values; form: Values; signal: AbortSignal }[] = [];
+  const asked: { now: Values; signal: AbortSignal }[] = [];
   const answers: PromiseWithResolvers<readonly Choice[]>[] = [];
   return {
     asked,
-    read: (now: Values, all: Values, signal: AbortSignal) => {
-      asked.push({ now, form: all, signal });
+    read: (now: Values, signal: AbortSignal) => {
+      asked.push({ now, signal });
       const one = Promise.withResolvers<readonly Choice[]>();
       answers.push(one);
       return one.promise;
@@ -81,6 +81,11 @@ const source = () => {
       answers[n]?.resolve(choices);
       await turn();
     },
+    /** Whoever types is given a pause before the next question goes out. */
+    questions: (n: number): Promise<void> =>
+      vi.waitFor(() => {
+        expect(asked).toHaveLength(n);
+      }),
     fail: async (n: number): Promise<void> => {
       answers[n]?.reject(new Error("no line"));
       await turn();
@@ -95,10 +100,10 @@ describe("choices that are read", () => {
     { name: "owner", label: "Owner", kind: "choice", choices: { read, by: ["server"] } },
   ];
 
-  it("are asked for once, with what stands in the form but no secret", async () => {
+  it("are asked for once, with the values they hang on", async () => {
     const { asked, read, answer } = source();
     make(fields(read)).show({ data: { server: "a", owner: "v1" }, secrets: { token: "set" } });
-    expect(asked.map(({ now }) => now)).toEqual([{ server: "a", owner: "v1" }]);
+    expect(asked.map(({ now }) => now)).toEqual([{ server: "a" }]);
     expect(box("owner").textContent).toContain("v1. Reading the choices");
     expect(box("owner").querySelectorAll("input")).toHaveLength(0);
     await answer(0, many(3));
@@ -112,18 +117,21 @@ describe("choices that are read", () => {
   });
 
   it("are asked for again when what they hang on is another, and only the last answer counts", async () => {
-    const { asked, read, answer } = source();
+    const { asked, read, answer, questions } = source();
     make(fields(read)).show({ data: { server: "a", owner: "v1" } });
     type("server", "b");
-    expect(asked).toHaveLength(2);
     expect(asked[0]?.signal.aborted).toBe(true);
+    type("server", "bc");
+    type("server", "bcd");
+    await questions(2);
+    expect(asked[1]?.now).toEqual({ server: "bcd" });
     await answer(1, many(2));
     await answer(0, many(4));
     expect(box("owner").querySelectorAll("input")).toHaveLength(2);
   });
 
   it("say nothing of a question that nobody waits for any more", async () => {
-    const { read, fail } = source();
+    const { read, fail, questions } = source();
     const errors: unknown[] = [];
     window.addEventListener(
       "error",
@@ -137,6 +145,7 @@ describe("choices that are read", () => {
     make(fields(read), { signal: other.signal }).show({ data: { server: "a" } });
     type("server", "b");
     await fail(0);
+    await questions(2);
     other.abort();
     await fail(1);
     // What is said goes out a moment later.
@@ -146,7 +155,7 @@ describe("choices that are read", () => {
   });
 
   it("keep what stands there when nobody answers, and can be asked for again", async () => {
-    const { asked, read, answer, fail } = source();
+    const { asked, read, answer, fail, questions } = source();
     const sent: Saving[] = [];
     make(fields(read), {
       save: (saving) => {
@@ -164,6 +173,7 @@ describe("choices that are read", () => {
     expect(errors).toEqual(["no line"]);
     expect(box("owner").textContent).toContain("v1. The choices could not be read.");
     type("server", "a ");
+    await questions(2);
     await fail(1);
     window.removeEventListener("error", hear);
     button("Save").click();
@@ -183,6 +193,78 @@ describe("choices that are read", () => {
     it.show({ of: "2", data: { server: "a", owner: "v1" } });
     expect(asked).toHaveLength(2);
     expect(asked[0]?.signal.aborted).toBe(true);
+  });
+
+  it("take a choice that comes twice as one, and a stored number for its text", async () => {
+    const { read, answer } = source();
+    make([
+      ...fields(read),
+      { name: "nr", label: "Nr", kind: "choice", choices: [{ value: "1", text: "One" }] },
+    ]).show({ data: { server: "a", owner: "v1", nr: 1 } });
+    await answer(0, [...many(3), { value: "v1", text: "Repo 1" }]);
+    expect(box("owner").querySelectorAll("input")).toHaveLength(3);
+    expect(input("nr").checked).toBe(true);
+    expect(box("nr").textContent).not.toContain("No longer there");
+  });
+
+  it("are asked for once by all that ask the same, and by none any more once the last has gone", async () => {
+    const { asked, read, answer } = source();
+    const it = make([
+      {
+        name: "sites",
+        label: "Sites",
+        kind: "rows",
+        one: "Site",
+        add: "Add",
+        key: "id",
+        fields: [
+          { name: "server", label: "Server", kind: "text" },
+          { name: "owner", label: "Owner", kind: "choice", choices: { read, by: ["server"] } },
+        ],
+      },
+    ]);
+    const site = (id: number): Values => ({ id, server: "a" });
+    it.show({ of: "1", data: { sites: [site(1), site(2), site(3)] }, version: "1" });
+    expect(asked).toHaveLength(1);
+    it.show({ of: "1", data: { sites: [site(3)] }, version: "2" });
+    expect(asked[0]?.signal.aborted).toBe(false);
+    await answer(0, many(2));
+    expect(host.querySelectorAll("ol input[type=radio]")).toHaveLength(2);
+    it.show({ of: "2", data: { sites: [] } });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.signal.aborted).toBe(true);
+  });
+
+  it("give the focus back to the field that had it", async () => {
+    const { read, answer } = source();
+    const it = make(fields(read));
+    it.show({ of: "1", data: { server: "a", owner: "v1" }, version: "1" });
+    await answer(0, many(20));
+    input("owner").focus();
+    it.show({ of: "1", data: { server: "b", owner: "v1" }, version: "2" });
+    await vi.waitFor(async () => {
+      await answer(1, many(20));
+      expect(input("owner").value).toBe("Repo 1");
+    });
+    expect(document.activeElement).toBe(input("owner"));
+  });
+
+  it("say so when there are none", async () => {
+    const { read, answer } = source();
+    make(fields(read)).show({ data: { server: "a" } });
+    await answer(0, []);
+    expect(box("owner").textContent).toBe("OwnerThere is nothing to choose from.");
+  });
+
+  it("hang on a field that they are given, else it is a mistake", () => {
+    const { read } = source();
+    const hangs = (by: readonly string[]) => () =>
+      make([
+        { name: "token", label: "Token", kind: "secret" },
+        { name: "owner", label: "Owner", kind: "choice", choices: { read, by } },
+      ]);
+    expect(hangs(["token"])).toThrow(TypeError);
+    expect(hangs(["server"])).toThrow(TypeError);
   });
 
   it("are each shape's own, though both have a field of one name", async () => {
@@ -279,8 +361,8 @@ describe("choices that are read", () => {
     expect(second?.querySelectorAll("input[type=radio]")).toHaveLength(2);
   });
 
-  it("hang on a field of the row, else on one of the form", () => {
-    const { asked, read } = source();
+  it("hang on a field of the row, else on one of the form", async () => {
+    const { asked, read, questions } = source();
     make([
       { name: "region", label: "Region", kind: "text" },
       {
@@ -303,12 +385,13 @@ describe("choices that are read", () => {
     ]).show({ data: { region: "x", sites: [{ id: 1, server: "a" }] } });
     expect(asked).toHaveLength(1);
     type("region", "y");
-    expect(asked[1]?.form["region"]).toBe("y");
+    await questions(2);
+    expect(asked[1]?.now).toEqual({ server: "a", region: "y" });
     const server = host.querySelector("ol input") as HTMLInputElement;
     server.value = "b";
     server.dispatchEvent(new InputEvent("input", { bubbles: true }));
-    expect(asked[2]?.now["server"]).toBe("b");
-    expect(asked).toHaveLength(3);
+    await questions(3);
+    expect(asked[2]?.now).toEqual({ server: "b", region: "y" });
   });
 });
 
@@ -341,15 +424,100 @@ describe("one of many", () => {
     expect(input("repo").value).toBe("Repo 5");
   });
 
-  it("goes back to the choice when what was typed is none, and is emptied only where it may be", async () => {
+  it("keeps what names no choice, says so, and saves nothing until it is right", async () => {
+    const sent: Saving[] = [];
+    make([FIELD], {
+      save: (saving) => {
+        sent.push(saving);
+        return Promise.resolve(undefined);
+      },
+    }).show({ data: { repo: "v3" } });
+    type("repo", "39");
+    input("repo").blur();
+    expect(input("repo").value).toBe("39");
+    expect(box("repo").textContent).toContain("Choose one from the list.");
+    button("Save").click();
+    await turn();
+    expect(sent).toEqual([]);
+    expect(document.activeElement).toBe(input("repo"));
+    type("repo", "repo 39 ");
+    button("Save").click();
+    await turn();
+    expect(sent[0]?.values).toEqual({ repo: "v39" });
+    expect(box("repo").textContent).not.toContain("Choose one from the list.");
+    type("repo", "zzz");
+    input("repo").blur();
+    button("Discard").click();
+    expect(input("repo").value).toBe("Repo 39");
+    expect(box("repo").textContent).not.toContain("Choose one from the list.");
+  });
+
+  it("shows every choice to whoever comes back to it", () => {
+    make([FIELD]).show({ data: { repo: "v12" } });
+    input("repo").focus();
+    expect(shown("repo")).toHaveLength(40);
+    type("repo", "12");
+    expect(shown("repo")).toEqual(["v12"]);
+    key("repo", "Enter");
+    expect(box("repo").querySelector(":popover-open")).toBeNull();
+    input("repo").click();
+    expect(shown("repo")).toHaveLength(40);
+  });
+
+  it("takes back with Escape what was typed, and leaves the next one to the dialog", () => {
+    const asked = vi.fn(() => Promise.resolve(undefined));
+    make([FIELD], { each: true, save: asked }).show({ data: { repo: "v12" } });
+    const escape = (): boolean => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      input("repo").dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    type("repo", "zz");
+    expect([escape(), input("repo").value]).toEqual([true, "zz"]);
+    expect([escape(), input("repo").value]).toEqual([true, "Repo 12"]);
+    expect([escape(), input("repo").value]).toEqual([false, "Repo 12"]);
+    type("repo", "zz");
+    input("repo").blur();
+    expect(box("repo").textContent).toContain("Choose one from the list.");
+    input("repo").focus();
+    escape();
+    escape();
+    expect(box("repo").textContent).not.toContain("Choose one from the list.");
+    input("repo").blur();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("takes a name as the line can hold it", async () => {
+    const choices = [
+      ...many(20),
+      { value: "two", text: "Two\nlines" },
+      { value: "end", text: "At the end " },
+      { value: "none", text: "" },
+    ];
+    const it = make([{ name: "repo", label: "Repository", kind: "choice", choices, needed: true }]);
+    it.show({ data: { repo: "two" } });
+    input("repo").focus();
+    input("repo").blur();
+    expect(await it.leave()).toBe(true);
+    type("repo", "at the end");
+    input("repo").blur();
+    expect(bar()).toBe("1 unsaved change");
+    expect(box("repo").textContent).not.toContain("Choose one from the list.");
+    type("repo", " ");
+    input("repo").blur();
+    expect(input("repo").value).toBe("At the end ");
+  });
+
+  it("goes back to the choice when it is emptied where it may not be", async () => {
     const it = make([FIELD, { ...FIELD, name: "other", needed: true } as Entry]);
     it.show({ data: { repo: "v3", other: "v4" } });
     type("repo", "nothing like it");
     expect(await Promise.race([it.leave(), turn().then(() => "asks")])).toBe("asks");
     document.querySelector<HTMLElement>("dialog[open] button")?.click();
-    input("repo").focus();
-    input("repo").blur();
-    expect(input("repo").value).toBe("Repo 3");
     type("repo", "");
     input("repo").blur();
     expect(bar()).toBe("1 unsaved change");
@@ -370,7 +538,7 @@ describe("one of many", () => {
     input("repo").blur();
     type("repo", "akira");
     input("repo").blur();
-    expect(input("repo").value).toBe("Repo 1");
+    expect(box("repo").textContent).toContain("Choose one from the list.");
     type("repo", "akira");
     key("repo", "ArrowDown");
     key("repo", "Enter");
@@ -419,13 +587,18 @@ describe("one of many", () => {
     expect(box("repo").querySelector("[data-value=v5]")?.textContent).toContain("Gone.");
     type("repo", "repo 5");
     input("repo").blur();
-    expect(input("repo").value).toBe("Repo 7");
+    expect(box("repo").textContent).toContain("Choose one from the list.");
+    expect(bar()).toBe("1 unsaved change");
   });
 
   it("keeps what stands there and is no choice", () => {
     make([FIELD]).show({ data: { repo: "old" } });
     expect(input("repo").value).toBe("old");
-    expect(box("repo").querySelector("[data-value=old]")?.textContent).toContain("No longer there");
+    const line = [...box("repo").querySelectorAll<HTMLElement>(".cp-help")].find(
+      (one) => one.textContent === "old: No longer there",
+    );
+    expect(line?.checkVisibility()).toBe(true);
+    expect(input("repo").getAttribute("aria-describedby")?.split(" ")).toContain(line?.id);
     input("repo").focus();
     input("repo").blur();
     expect(input("repo").value).toBe("old");
@@ -466,11 +639,66 @@ describe("several of many", () => {
       },
     }).show({ data: { name: "", repos: ["v1"] } });
     type("name", "A");
-    type("repos", "repo 1");
+    type("repos", "repo");
     button("Save").click();
     await turn();
-    expect(sent[0]?.values).toEqual({ name: "A", repos: ["v1"] });
-    expect(input("repos").value).toBe("");
+    expect(sent).toEqual([]);
+    expect(input("repos").value).toBe("repo");
+    expect(box("repos").textContent).toContain("Choose one from the list.");
+    // The whole name of one counts without its Enter, and of one that is
+    // chosen already it is no second one.
+    for (const name of ["repo 12", "Repo 1"]) {
+      type("repos", name);
+      input("repos").blur();
+      expect(input("repos").value).toBe("");
+      expect(box("repos").textContent).not.toContain("Choose one from the list.");
+    }
+    button("Save").click();
+    await turn();
+    expect(sent[0]?.values).toEqual({ name: "A", repos: ["v1", "v12"] });
+  });
+
+  it("are told apart by every letter", () => {
+    const choices = [
+      ...many(20),
+      { value: "Main", text: "Main" },
+      { value: "main", text: "main" },
+      { value: " x ", text: "x" },
+    ];
+    make([{ ...FIELD, choices } as Entry]).show({ data: { repos: ["Main"] } });
+    const press = (value: string): void => {
+      input("repos").focus();
+      [...box("repos").querySelectorAll<HTMLElement>("[role=option]")]
+        .find((one) => one.dataset["value"] === value)
+        ?.click();
+    };
+    press("main");
+    press(" x ");
+    expect(
+      [...box("repos").querySelectorAll<HTMLElement>(".cp-token")].map(
+        (one) => one.dataset["value"],
+      ),
+    ).toEqual(["Main", "main", " x "]);
+  });
+
+  it("are another shape's own where both have a field of one name", () => {
+    const people = (who: string): readonly Choice[] =>
+      Array.from({ length: 20 }, (_, i) => ({ value: String(i), text: `${who} ${String(i)}` }));
+    make([
+      {
+        name: "how",
+        label: "How",
+        kind: "shape",
+        choices: ["Ada", "Ken"].map((who, i) => ({
+          value: String(i),
+          text: who,
+          fields: [{ name: "who", label: "Who", kind: "choices", choices: people(who) }],
+        })),
+      },
+    ]).show({ data: { how: "0", who: ["1"] } });
+    expect(box("who").querySelector(".cp-token")?.textContent).toBe("Ada 1");
+    box("how").querySelectorAll("input")[1]?.click();
+    expect(box("who").querySelector(".cp-token")?.textContent).toBe("Ken 1");
   });
 
   it("are chips by their names, with a line that searches", () => {
@@ -478,6 +706,7 @@ describe("several of many", () => {
     const names = (): string[] =>
       [...box("repos").querySelectorAll(".cp-token")].map((one) => one.textContent);
     expect(names()).toEqual(["Repo 1", "gone"]);
+    expect(box("repos").textContent).toContain("gone: No longer there");
     type("repos", "repo 12");
     expect(shown("repos")).toEqual(["v12"]);
     key("repos", "ArrowDown");

@@ -287,7 +287,7 @@ if (choices !== null) {
         needed: true,
         choices: {
           by: ["server"],
-          read: ({ server }, _, signal) =>
+          read: ({ server }, signal) =>
             read(
               PEOPLE.slice(server === "home" ? 5 : 0).map((name) => ({ value: name, text: name })),
               signal,
@@ -301,7 +301,7 @@ if (choices !== null) {
         when: ({ owner }) => owner !== undefined,
         choices: {
           by: ["owner"],
-          read: ({ owner }, _, signal) => read(repositories(owner), signal),
+          read: ({ owner }, signal) => read(repositories(owner), signal),
         },
       },
       {
@@ -311,7 +311,7 @@ if (choices !== null) {
         when: ({ owner }) => owner !== undefined,
         choices: {
           by: ["owner"],
-          read: ({ owner }, _, signal) => read(repositories(owner), signal),
+          read: ({ owner }, signal) => read(repositories(owner), signal),
         },
       },
     ],

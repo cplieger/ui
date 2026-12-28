@@ -45,6 +45,10 @@ interface Words {
   readonly search: string;
   /** While the choices are read, and when nobody has answered. */
   readonly noMatch: string;
+  /** What was typed names none of the choices. */
+  readonly notListed: string;
+  /** In place of a choice where there is none. */
+  readonly noneThere: string;
   readonly reading: string;
   readonly unread: string;
   readonly again: string;
@@ -109,6 +113,8 @@ const WORDS: Words = {
   add: "Add",
   search: "Search",
   noMatch: "Nothing matches.",
+  notListed: "Choose one from the list.",
+  noneThere: "There is nothing to choose from.",
   reading: "Reading the choices",
   unread: "The choices could not be read.",
   again: "Try again",

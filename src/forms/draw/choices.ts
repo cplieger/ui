@@ -16,6 +16,7 @@ export interface Known {
   readonly again?: true;
 }
 
+/** One question. Every field that asks the same shares it. */
 interface Read {
   readonly source: ReadChoices;
   readonly asked: string;
@@ -32,31 +33,42 @@ export interface Reads {
   only(stands: ReadonlySet<string>): void;
 }
 
-/** `changed` is called when an answer has come, with the field where nobody
- *  has answered. */
-export function reads(changed: (failed?: string) => void, over: AbortSignal): Reads {
+/** `changed` is called when an answer has come, with a field where nobody
+ *  has answered. Who types into what a question hangs on is given `pause`. */
+export function reads(changed: (failed?: string) => void, pause: number, over: AbortSignal): Reads {
   const all = new Map<string, Read>();
-  /** The fields a person has asked again for. */
-  const retried = new Set<string>();
-  const forget = (stand: string): void => {
-    all.get(stand)?.ends.abort();
+  let retried: Read | undefined;
+  const leave = (stand: string): void => {
+    const one = all.get(stand);
     all.delete(stand);
+    if (one !== undefined && ![...all.values()].includes(one)) {
+      one.ends.abort();
+    }
   };
-  const listen = (stand: string, one: Read, answer: Promise<readonly Choice[]>): Promise<void> => {
+  const ask = (one: Read, values: Values): void => {
+    const isOver = (): boolean => one.ends.signal.aborted || over.aborted;
+    if (isOver()) {
+      return;
+    }
     const take = (known: Known): void => {
-      if (all.get(stand) === one && !over.aborted) {
+      if (!isOver()) {
         one.known = known;
-        changed(known.state === undefined ? undefined : stand);
+        const [failed] = [...all].find(([, read]) => read === one) ?? [];
+        changed(known.state === undefined ? undefined : failed);
       }
     };
-    return answer.then(
+    // One that throws has not answered either.
+    void new Promise<readonly Choice[]>((done) => {
+      done(one.source.read(values, AbortSignal.any([over, one.ends.signal])));
+    }).then(
       (choices) => {
-        take({ choices });
+        // What comes twice, as between two pages of an answer, is one choice.
+        take({ choices: [...new Map(choices.map((choice) => [choice.value, choice])).values()] });
       },
       (error: unknown) => {
-        take({ choices: [], state: "failed" });
         // One that was ended because nobody waits for it is no error.
-        if (!one.ends.signal.aborted && !over.aborted) {
+        if (!isOver()) {
+          take({ choices: [], state: "failed" });
           reportError(error);
         }
       },
@@ -64,43 +76,53 @@ export function reads(changed: (failed?: string) => void, over: AbortSignal): Re
   };
   return {
     of: (stand, source, now, form) => {
-      const { read, by = [] } = source;
-      const asked = JSON.stringify(
-        by.map((name): Value => at(now, name) ?? at(form, name) ?? null),
+      const values = Object.fromEntries(
+        (source.by ?? []).map((name): [string, Value] => [name, at(now, name) ?? at(form, name)]),
       );
+      const asked = JSON.stringify(Object.values(values).map((value) => value ?? null));
+      const isIt = (read: Read | undefined): boolean =>
+        read?.source === source && read.asked === asked;
       const old = all.get(stand);
-      if (old?.source === source && old.asked === asked) {
+      if (old !== undefined && isIt(old)) {
         return old.known;
       }
-      forget(stand);
-      const ends = new AbortController();
+      leave(stand);
+      const twin = [...all.values()].find(isIt);
+      if (twin !== undefined) {
+        all.set(stand, twin);
+        return twin.known;
+      }
+      const isAgain = isIt(retried);
       const one: Read = {
         source,
         asked,
-        ends,
-        known: {
-          choices: [],
-          state: "reading",
-          ...(retried.delete(stand) && { again: true as const }),
-        },
+        ends: new AbortController(),
+        known: { choices: [], state: "reading", ...(isAgain && { again: true }) },
       };
+      retried = undefined;
       all.set(stand, one);
-      // One that throws has not answered either.
-      const answer = new Promise<readonly Choice[]>((done) => {
-        done(read(now, form, AbortSignal.any([over, ends.signal])));
-      });
-      void listen(stand, one, answer);
+      if (old?.source !== source) {
+        ask(one, values);
+      } else {
+        setTimeout(() => {
+          ask(one, values);
+        }, pause);
+      }
       return one.known;
     },
     again: (stand) => {
-      forget(stand);
-      retried.add(stand);
+      retried = all.get(stand);
+      for (const [other, read] of all) {
+        if (read === retried) {
+          leave(other);
+        }
+      }
       changed();
     },
     only: (stands) => {
       for (const stand of all.keys()) {
         if (!stands.has(stand)) {
-          forget(stand);
+          leave(stand);
         }
       }
     },
