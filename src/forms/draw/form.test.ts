@@ -701,6 +701,19 @@ describe("a switch that is saved at once", () => {
 });
 
 describe("somebody else's save", () => {
+  it("of a field that is not shown now asks nothing", () => {
+    const f = make();
+    f.show({ data: DATA, version: "1" });
+    const repos = box("repos").querySelector(".cp-tokens > input") as HTMLInputElement;
+    repos.value = "c";
+    input("all").click();
+    f.show({ data: { ...DATA, repos: ["d"] }, version: "2" });
+    expect(button("Save")).toBeDefined();
+    input("all").click();
+    expect(box("repos").textContent).toContain("Saved elsewhere as d");
+    expect(button("Save over it")).toBeDefined();
+  });
+
   it("changes what one has not touched, and says what it is where both changed it", () => {
     const f = make();
     f.show({ data: DATA, version: "1" });
@@ -899,6 +912,18 @@ describe("the focus", () => {
 });
 
 describe("another thing", () => {
+  it("is another form, in which what is typed and no value yet counts too", () => {
+    const f = make();
+    f.show({ of: "1", data: DATA });
+    const name = input("name");
+    f.show({ of: "2", data: DATA });
+    expect(input("name")).not.toBe(name);
+    const token = box("repos").querySelector(".cp-tokens > input") as HTMLInputElement;
+    token.value = "c";
+    token.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+  });
+
   it("is not left again by a save of the last one", async () => {
     const { save, sent, answer } = later();
     const f = make({ save });
@@ -1214,6 +1239,7 @@ describe("Save behind a switch that is on its way", () => {
 
 describe("a switch that is saved at once, beside others", () => {
   it("goes back where somebody changed the same, and says what stands there", async () => {
+    installAnnouncer({ signal: life.signal });
     const { save, sent, answer } = later();
     make({
       save,
@@ -1237,6 +1263,9 @@ describe("a switch that is saved at once, beside others", () => {
       true,
     ]);
     expect(errorOf("days")).toBe("Saved elsewhere as Mon, Wed");
+    await vi.waitFor(() => {
+      expect(said()).toBe("|Days: Saved elsewhere as Mon, Wed");
+    });
     expect(bar()).toBeUndefined();
   });
 

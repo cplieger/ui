@@ -192,6 +192,16 @@ describe("a time", () => {
     expect(reload()).toBe(false);
     expect(await save()).toBeUndefined();
     expect(error()).toBe("Enter a time, such as 14:30.");
+    expect(control().validity.badInput).toBe(true);
+  });
+
+  it("that is half filled in says so once one leaves it", async () => {
+    one({ name: "a", label: "A", kind: "time" }, { a: "" });
+    await userEvent.click(control());
+    await userEvent.keyboard("10");
+    host.querySelector<HTMLButtonElement>("button[type=submit]")?.focus();
+    expect(error()).toBe("Enter a time, such as 14:30.");
+    expect(control().validity.badInput).toBe(true);
   });
 
   it("can be emptied part by part", async () => {
