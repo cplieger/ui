@@ -1016,7 +1016,7 @@ describe("fields in the rows", () => {
       l.show({ items: [repo("a"), repo("b")] });
       flip(0).click();
       expect(calls[0]?.map(({ key, values }) => [key, values])).toEqual([["a", { served: true }]]);
-      expect(flip(0).checked).toBe(true);
+      expect([flip(0).checked, flip(0).className]).toEqual([true, "cp-switch"]);
       expect(saveBar()).toBeNull();
       // One that is made meanwhile goes after it, and one that is taken back
       // before its turn is sent as it stands then.
@@ -1055,14 +1055,57 @@ describe("fields in the rows", () => {
       flip(0).click();
       expect(note(0)).toBeUndefined();
       expect(calls).toHaveLength(2);
+      // Nothing of a refused call was saved, and the reason stands where it is.
+      flip(1).click();
+      choose(1, "large");
+      done();
+      await vi.waitFor(() => {
+        expect(calls).toHaveLength(3);
+      });
+      done([{ key: "b", field: "served", text: "It has no address." }]);
+      await vi.waitFor(() => {
+        expect(flip(1).checked).toBe(false);
+      });
+      expect(choice(1).value).toBe("small");
+      expect(rows()[1]?.querySelectorAll(".cp-field-error")).toHaveLength(1);
+    });
+
+    it("send what was changed again while the first one was refused", async () => {
+      host.style.width = "900px";
+      const { save, done, calls } = later();
+      const sizes = ["small", "large", "huge"].map((v) => ({ value: v, text: v }));
+      setup(save, {
+        each: true,
+        columns: [
+          { head: "Name", value: (r) => r.name },
+          {
+            head: "Profile",
+            value: (r) => r.profile,
+            field: { name: "profile", value: (r) => r.profile, choices: () => sizes },
+          },
+        ],
+      }).show({ items: [repo("a")] });
+      choose(0, "large");
+      choose(0, "huge");
+      done([{ text: "Not large." }]);
+      await vi.waitFor(() => {
+        expect(calls).toHaveLength(2);
+      });
+      expect(calls[1]?.[0]?.values).toEqual({ profile: "huge" });
+      expect(choice(0).value).toBe("huge");
     });
 
     it("go back when nobody answers, and keep what was changed again meanwhile", async () => {
       host.style.width = "900px";
-      const quiet = (event: ErrorEvent): void => {
-        event.preventDefault();
-      };
-      window.addEventListener("error", quiet, { signal: life.signal });
+      const errors: string[] = [];
+      window.addEventListener(
+        "error",
+        (event) => {
+          event.preventDefault();
+          errors.push((event.error as Error).message);
+        },
+        { signal: life.signal },
+      );
       const fails: ((error: Error) => void)[] = [];
       const values: unknown[] = [];
       setup(
@@ -1082,6 +1125,7 @@ describe("fields in the rows", () => {
       await vi.waitFor(() => {
         expect(fails).toHaveLength(2);
       });
+      expect(errors).toEqual(["no line"]);
       expect(values).toEqual([{ profile: "large" }, { served: true }]);
       expect(choice(0).value).toBe("small");
       expect(note(0)).toBe("This could not be saved. Try again.");

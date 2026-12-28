@@ -8644,7 +8644,7 @@ describe("css/system.css a row's primary beside its menu", () => {
     theme("light");
     const el = build(
       `<div style="inline-size: 26rem"><ul class="cp-list" role="list" style="inline-size: 17rem">${rowMarkup(482)}</ul><div class="cp-panel" data-flush><table class="cp-table"><tbody>${tableMarkup(483)}</tbody></table></div></div>` +
-        `<div style="inline-size: 40rem"><ul class="cp-list" role="list" style="inline-size: 18rem">${rowMarkup(484)}</ul><div class="cp-panel" data-flush><table class="cp-table"><tbody>${tableMarkup(485)}</tbody></table></div></div>${MENU}`,
+        `<div style="inline-size: 40rem"><ul class="cp-list" role="list" style="inline-size: 20rem">${rowMarkup(484)}</ul><div class="cp-panel" data-flush><table class="cp-table"><tbody>${tableMarkup(485)}</tbody></table></div></div>${MENU}`,
     );
     const menu = q(el, "#g3-more");
     menu.style.transition = "none";
