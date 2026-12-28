@@ -288,16 +288,16 @@ describe("a long secret", () => {
   it("can be removed only where nothing needs it", () => {
     const buttons = (): (string | null)[] =>
       [...host.querySelectorAll("[data-field] button")].map((b) => b.textContent);
-    one({ name: "a", label: "Key", kind: "secret" }, {}, { a: "set" });
+    one({ name: "a", label: "Key", kind: "secret" }, {}, { a: "usable" });
     expect(buttons()).toEqual(["Replace", "Remove"]);
     host.replaceChildren();
-    one({ name: "a", label: "Key", kind: "secret", needed: true }, {}, { a: "set" });
+    one({ name: "a", label: "Key", kind: "secret", needed: true }, {}, { a: "usable" });
     expect(buttons()).toEqual(["Replace"]);
   });
 
-  it("is said to be unreadable where the server cannot open it", () => {
-    one({ name: "a", label: "Key", kind: "secret" }, {}, { a: "unreadable" });
-    expect(host.textContent).toContain("Saved, but it cannot be read");
+  it("is to be typed again where the server cannot use it", () => {
+    one({ name: "a", label: "Key", kind: "secret" }, {}, { a: "again" });
+    expect(host.textContent).toContain("Type it again");
   });
 });
 

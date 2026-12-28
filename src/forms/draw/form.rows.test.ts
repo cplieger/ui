@@ -53,7 +53,7 @@ const DATA = {
     { id: 3, address: "three", limit: 3e9 },
   ],
 };
-const SECRETS = { "sites[0].key": "set", "sites[2].key": "unreadable" } as const;
+const SECRETS = { "sites[0].key": "usable", "sites[2].key": "again" } as const;
 
 const make = (options: Partial<FormOptions> = {}): Form =>
   form(host, {
@@ -140,6 +140,10 @@ describe("the rows of a list", () => {
     type(row(1), "Address", "zwei");
     button("Remove", row(0).querySelector("fieldset") as HTMLElement).click();
     expect(await press()).toEqual({
+      whole: {
+        proxies: false,
+        sites: DATA.sites.map((one) => (one.id === 2 ? { ...one, address: "zwei" } : one)),
+      },
       values: {
         proxies: false,
         sites: [
@@ -166,7 +170,7 @@ describe("the rows of a list", () => {
           ...values,
           sites: (values["sites"] as readonly Values[]).map((one, i) => ({ id: i + 1, ...one })),
         },
-        secrets: { "sites[3].key": "set" },
+        secrets: { "sites[3].key": "usable" },
       },
     }));
     it.show({ data: DATA });
@@ -331,7 +335,7 @@ describe("what is wrong in a row", () => {
 
   it("is found by the check, by the place the row had when it was asked", async () => {
     make({
-      check: (values) =>
+      check: ({ values }) =>
         Promise.resolve({
           fields: Object.fromEntries(
             (values["sites"] as readonly Values[]).flatMap(({ address }, i) =>
@@ -569,7 +573,7 @@ describe("what a row hides", () => {
     const { it, press } = await saved({ fields: list("id") });
     it.show({
       data: { all: true, sites: [{ id: 1, address: "a", note: "x" }] },
-      secrets: { "sites[0].key": "set" },
+      secrets: { "sites[0].key": "usable" },
     });
     input(host, "All").click();
     type(row(0), "Address", "b");
@@ -671,7 +675,7 @@ describe("a shape", () => {
 
   it("brings its own fields, and a secret is none of another shape's", async () => {
     const { it, press } = await saved({ fields: [LOGIN] });
-    it.show({ data: { login: "token" }, secrets: { secret: "set" } });
+    it.show({ data: { login: "token" }, secrets: { secret: "usable" } });
     expect(legends()).toEqual(["Sign-in", "Token"]);
     expect(host.textContent).toContain("Saved");
     button("Replace").click();
@@ -705,7 +709,7 @@ describe("a shape", () => {
         sent.push(saving);
         return Promise.resolve(undefined);
       },
-    }).show({ data: { login: "token", user: "ada" }, secrets: { secret: "set" } });
+    }).show({ data: { login: "token", user: "ada" }, secrets: { secret: "usable" } });
     choose("Name and password");
     await turn();
     expect(sent).toHaveLength(0);
@@ -744,10 +748,10 @@ describe("a shape", () => {
 
   it("keeps no secret for another shape that somebody else has chosen", () => {
     const it = make({ fields: [LOGIN] });
-    it.show({ data: { login: "token" }, secrets: { secret: "set" }, version: "1" });
+    it.show({ data: { login: "token" }, secrets: { secret: "usable" }, version: "1" });
     button("Replace").click();
     typeSecret(host, "mine");
-    it.show({ data: { login: "name", user: "ada" }, secrets: { secret: "set" }, version: "2" });
+    it.show({ data: { login: "name", user: "ada" }, secrets: { secret: "usable" }, version: "2" });
     expect(legends()).toContain("Password (Required)");
     expect(host.querySelector("input[type=password]")).toBeNull();
     expect(host.textContent).toContain("Saved");
@@ -756,11 +760,11 @@ describe("a shape", () => {
 
   it("shows no secret as saved that is another shape's, whatever comes meanwhile", () => {
     const it = make({ fields: [LOGIN] });
-    it.show({ data: { login: "token" }, secrets: { secret: "set" }, version: "1" });
+    it.show({ data: { login: "token" }, secrets: { secret: "usable" }, version: "1" });
     choose("Name and password");
     button("Set").click();
     typeSecret(host, "mine");
-    it.show({ data: { login: "token" }, secrets: { secret: "set" }, version: "2" });
+    it.show({ data: { login: "token" }, secrets: { secret: "usable" }, version: "2" });
     expect(host.querySelector<HTMLInputElement>("input[type=password]")?.value).toBe("mine");
     button("Keep it as it is").click();
     expect(host.textContent).toContain("Not set");

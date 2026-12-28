@@ -102,7 +102,7 @@ describe("choices that are read", () => {
 
   it("are asked for once, with the values they hang on", async () => {
     const { asked, read, answer } = source();
-    make(fields(read)).show({ data: { server: "a", owner: "v1" }, secrets: { token: "set" } });
+    make(fields(read)).show({ data: { server: "a", owner: "v1" }, secrets: { token: "usable" } });
     expect(asked.map(({ now }) => now)).toEqual([{ server: "a" }]);
     expect(box("owner").textContent).toContain("v1. Reading the choices");
     expect(box("owner").querySelectorAll("input")).toHaveLength(0);

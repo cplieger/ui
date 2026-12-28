@@ -32,7 +32,7 @@ export interface Shape {
 }
 
 /** What the server says of a secret it holds and never shows. */
-export type SecretState = "set" | "not_set" | "unreadable";
+export type SecretState = "not_set" | "usable" | "again";
 
 /** A secret's value in a form: its state, and what a person wants of it. */
 export interface Secret extends Values {
@@ -363,7 +363,7 @@ export function only<S extends Shape>(
     values = set(
       values,
       name,
-      rows === undefined || value === undefined
+      rows === undefined || !Array.isArray(value)
         ? value
         : listOf(value).map((thing, i) => ({
             ...(key !== undefined && !isEmpty(at(thing, key)) && { [key]: at(thing, key) }),
@@ -388,7 +388,7 @@ export function laid(fields: readonly Shape[], old: Values, sent: Values): Value
     values = set(
       values,
       name,
-      rows === undefined || value === undefined
+      rows === undefined || !Array.isArray(value)
         ? value
         : listOf(value).map((thing) => {
             const mark = markOf(thing);
@@ -396,6 +396,30 @@ export function laid(fields: readonly Shape[], old: Values, sent: Values): Value
             return laid(rows, { ...olds.get(mark), ...own }, thing as Values);
           }),
     );
+  }
+  return values;
+}
+
+/** What is stored with `sent` laid over it, for a server that takes a thing
+ *  whole. What was emptied is `null` in it, and no secret stands in it. */
+export const whole = (fields: readonly Shape[], old: Values, sent: Values): Values =>
+  bare(fields, laid(fields, old, sent));
+
+function bare(fields: readonly Shape[], held: Values): Values {
+  let values = held;
+  for (const { name, rows, secret } of fields) {
+    const value = at(held, name);
+    if (secret === true) {
+      values = set(values, name, undefined);
+    } else if (value === undefined && has(held, name)) {
+      values = set(values, name, null);
+    } else if (rows !== undefined && Array.isArray(value)) {
+      values = set(
+        values,
+        name,
+        listOf(value).map((thing) => bare(rows, thing as Values)),
+      );
+    }
   }
   return values;
 }
@@ -410,7 +434,7 @@ export function taken(fields: readonly Shape[], kept: Values): Values {
     const value = at(kept, name);
     if (secret === true) {
       const { state, text, clear } = value as Secret;
-      const is = clear === true ? "not_set" : text === undefined || text === "" ? state : "set";
+      const is = clear === true ? "not_set" : text === undefined || text === "" ? state : "usable";
       values = set(values, name, { state: is });
     } else if (rows !== undefined) {
       values = set(
@@ -445,7 +469,7 @@ export function out(fields: readonly Shape[], held: Values, base = ""): Sent {
         clear.push(path);
       }
       values = set(values, name, want.clear === true || want.text === "" ? undefined : want.text);
-    } else if (rows !== undefined) {
+    } else if (rows !== undefined && Array.isArray(value)) {
       const things = listOf(value).map((thing, i) => out(rows, thing as Values, nth(path, i)));
       clear.push(...things.flatMap((thing) => thing.clear));
       values = set(

@@ -63,6 +63,7 @@ import {
   type Sent,
   type Value,
   type Values,
+  whole,
 } from "./model.js";
 import { wordsOf, type FormWords } from "./words.js";
 
@@ -93,23 +94,33 @@ export interface Findings {
 /** What goes to the server, with the version of the data it was made from. */
 export interface Saving extends Sent {
   readonly version: string | undefined;
+  /** All that is stored in that version, also what no field shows, with
+   *  `values` laid over it. For a server that takes a thing whole: what was
+   *  emptied is `null` in it, and no secret stands in it. */
+  readonly whole: Values;
 }
 
 export type SaveAnswer =
   /** What is stored now. */
   | { readonly saved: FormShown }
   | { readonly refused: readonly FieldRefusal[] }
-  /** Nothing was saved, since somebody else was faster: what they stored. */
-  | { readonly newer: FormShown };
+  /** What is stored now, since somebody else was faster and nothing was saved.
+   *  `unsure` where that is not known, as after a lost answer. */
+  | { readonly newer: FormShown; readonly unsure?: true };
 
 export interface FormOptions {
   /** The form's name, as a screen reader says it. */
   readonly name: string;
   readonly fields: readonly Entry[];
-  /** Saves. With no answer, what was sent counts as what is stored. */
-  readonly save: (saving: Saving, signal: AbortSignal) => Promise<SaveAnswer | undefined>;
+  /** Saves. With no answer, what was sent counts as what is stored. `again` is
+   *  to be called when it is sent once more, so the form can say so. */
+  readonly save: (
+    saving: Saving,
+    signal: AbortSignal,
+    again: () => void,
+  ) => Promise<SaveAnswer | undefined>;
   /** Asks the server what is wrong or closed, and saves nothing. */
-  readonly check?: (values: Values, signal: AbortSignal) => Promise<Findings>;
+  readonly check?: (asked: Saving, signal: AbortSignal) => Promise<Findings>;
   /** A tick and a choice are saved as soon as they are made. If the server
    *  refuses one, it goes back and says why. */
   readonly each?: boolean;
@@ -129,10 +140,14 @@ export interface FormShown {
   /** For each path of a secret what the server says of it. */
   readonly secrets?: Readonly<Record<string, SecretState>> | undefined;
   readonly version?: string | undefined;
+  /** What is stored and not allowed any more. */
+  readonly wrong?: readonly FieldRefusal[] | undefined;
 }
 
 export interface Form {
   show(shown: FormShown): void;
+  /** Fills in these values, as if a person had. */
+  fill(values: Values): void;
   /** Asks before what was typed is lost. True to go on. */
   leave(): Promise<boolean>;
 }
@@ -216,6 +231,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   let asked: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let saving = false;
+  /** The save on its way had no answer and is sent again. */
+  let resending = false;
   /** Fields that are saved by themselves, while they are. */
   const alone = new Map<string, number>();
   /** Rises when another thing is shown. What was begun for the last one is
@@ -454,15 +471,18 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       }, CHECK_AFTER);
     }
   };
-  /** What a check is asked about: no secret, and nothing that is no value. */
-  const asking = (): Values => {
-    const paths = new Set(
-      shownNow().list.flatMap(({ field, path }) =>
-        field.kind !== "secret" && isRead(field, at(now, path)) ? [path] : [],
-      ),
-    );
-    return only(shapes, now, (_, path) => paths.has(path));
+  /** What goes out of `values`: the fields of `spots`. */
+  const sending = (values: Values, spots: readonly Spot[]): Saving => {
+    const paths = new Set(spots.map(({ path }) => path));
+    const held = only(shapes, values, (_, path) => paths.has(path));
+    return { ...out(shapes, held), whole: whole(shapes, before ?? {}, held), version };
   };
+  /** What a check is asked about: nothing that is no value yet. */
+  const asking = (): Saving =>
+    sending(
+      now,
+      shownNow().list.filter(({ field, path }) => isRead(field, at(now, path))),
+    );
   const ask = async (): Promise<void> => {
     const mine = turn;
     const one = new AbortController();
@@ -540,13 +560,30 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     const mine = era;
     saving = true;
     redraw();
+    let isUnsure = false;
     try {
-      for (let tries = 0; tries < TRIES; tries += 1) {
+      for (let tries = 0; ; tries += 1) {
         const kept = make();
         if (kept === undefined) {
           return "stopped";
         }
-        const answer = await options.save({ ...out(shapes, kept), version }, over);
+        // It was saved though its answer was lost, or somebody else has saved
+        // the same.
+        if (tries > 0 && isStored(kept)) {
+          saved(kept, undefined);
+          return undefined;
+        }
+        if (tries === TRIES) {
+          return isUnsure ? [{ text: words.unknown }] : [];
+        }
+        const sent = sending(kept, spotsIn(entries, kept));
+        const answer = await options.save(sent, over, () => {
+          if (mine === era && saving && !over.aborted) {
+            resending = true;
+            announce(words.resending, "polite", { from: host });
+            redraw();
+          }
+        });
         if (over.aborted || mine !== era) {
           return undefined;
         }
@@ -571,14 +608,15 @@ export function form(host: HTMLElement, options: FormOptions): Form {
           saved(kept, answer?.saved);
           return undefined;
         }
+        isUnsure = answer.unsure === true;
         take({ ...answer.newer, of });
         // What is gone is not typed into any more.
         redraw();
       }
-      return [];
     } finally {
       if (mine === era) {
         saving = false;
+        resending = false;
         if (news !== undefined) {
           take(news);
         }
@@ -656,7 +694,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         return false;
       }
       if (mine === era) {
-        general = [words.failed];
+        general = [words.unknown];
         toFault();
       }
       throw error;
@@ -698,7 +736,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         return;
       }
       if (mine === era) {
-        back(spot, value);
+        back(spot, value, words.unknown);
       }
       throw error;
     } finally {
@@ -724,6 +762,11 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     wrong.set(name, { text });
     moved();
     announce(`${field.label}: ${text}`, "assertive", { from: host });
+  };
+  /** Whether all of `values`, what a save has sent, stands there. */
+  const isStored = (values: Values): boolean => {
+    const { paths } = spotsOf(spotsIn(entries, values));
+    return changes(shapes, before ?? {}, values, (_, path) => paths.has(path)).length === 0;
   };
   /** Takes what is stored now after a save of `kept` that worked. */
   const saved = (kept: Values, stored: FormShown | undefined): void => {
@@ -863,6 +906,20 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       }
     }
     moved();
+    if (shown.wrong !== undefined) {
+      general = [];
+    }
+    for (const { field, text } of shown.wrong ?? []) {
+      const stand = standOf(now, field ?? "");
+      if (!shownNow().byStand.has(stand)) {
+        listing = true;
+        general = [
+          ...new Set([...general, inWords({ ...(field !== undefined && { field }), text })]),
+        ];
+      } else if (!isChangedAt(stand)) {
+        wrong.set(stand, { text });
+      }
+    }
   };
   const discard = (): void => {
     if (before === undefined) {
@@ -1311,14 +1368,19 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       isOver ? words.over : (options.submit ?? words.save),
     );
     if (options.submit !== undefined) {
-      return h("div", { key: "foot" }, submit);
+      return h(
+        "div",
+        { key: "foot" },
+        submit,
+        resending && h("p", { class: "cp-help" }, words.resending),
+      );
     }
     return (
       (waiting > 0 || pressed) &&
       h(
         "div",
         { key: "foot", class: "cp-savebar", role: "group", "aria-label": words.unsaved },
-        h("span", { "data-part": "count" }, words.changes(waiting)),
+        h("span", { "data-part": "count" }, resending ? words.resending : words.changes(waiting)),
         h(
           "button",
           {
@@ -1424,6 +1486,19 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         return;
       }
       take(shown);
+      redraw();
+    },
+    fill: (values) => {
+      if (before === undefined || over.aborted) {
+        return;
+      }
+      const given = marked(shapes, values, undefined, now);
+      const names = shapes.filter(({ name, secret }) => secret !== true && has(given, name));
+      hold(
+        names.reduce((next, { name }) => set(next, name, at(given, name)), now),
+        before,
+      );
+      moved();
       redraw();
     },
     leave: () => leaving.leave(),
