@@ -8,6 +8,7 @@
 import { withAsyncFeedback } from "@cplieger/reactive/dom";
 import { announce } from "../../feedback/announce/announce.js";
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
+import { instances } from "../../core/lifetime/lifetime.js";
 import { isShown as isSaid, shown as said } from "../../core/shown/shown.js";
 import { uid } from "../../core/tree/tree.js";
 import { guardLeaving } from "../form/leaving.js";
@@ -21,7 +22,14 @@ import {
   type Group,
   type Kind,
 } from "./fields.js";
-import { drawControl, isSet, sayValue, wrongWith, type ClosedValue } from "./kinds.js";
+import {
+  drawControl,
+  isSet,
+  sayValue,
+  wrongWith,
+  type ClosedValue,
+  type OwnControl,
+} from "./kinds.js";
 import {
   at,
   changes,
@@ -122,8 +130,15 @@ interface Wrong {
   readonly own?: true;
 }
 
+const forms = instances();
+
+/**
+ * Draws a form into `host`, which shows what it held until the first `show`.
+ * A second call on the same host takes the place of the first.
+ */
 export function form(host: HTMLElement, options: FormOptions): Form {
-  const { signal, fields: entries } = options;
+  const signal = forms.replace(host, options.signal) ?? options.signal;
+  const { fields: entries } = options;
   const words = wordsOf(options.words);
   const fields = fieldsOf(entries);
   const shapes = shapesOf(fields);
@@ -161,10 +176,18 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   /** Fields that are saved by themselves, while they are. */
   const alone = new Set<string>();
   let news: FormShown | undefined;
-  /** What the parts with a text of their own have to give before it counts. */
-  const settles = new Map<string, () => void>();
+  const owners = new Map<string, OwnControl>();
 
-  const shownNow = (): ReadonlySet<string> => shownIn(entries, now);
+  // The values are never changed in place, so what was found for them holds.
+  let shownFor: Values | undefined;
+  let names: ReadonlySet<string> = new Set();
+  const shownNow = (): ReadonlySet<string> => {
+    if (shownFor !== now) {
+      names = shownIn(entries, now);
+      shownFor = now;
+    }
+    return names;
+  };
   const seen = (): Values => {
     const names = shownNow();
     return only(shapes, now, ({ name }) => names.has(name));
@@ -234,9 +257,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     redraw();
   };
   const settle = (but?: string): void => {
-    for (const [name, run] of settles) {
+    for (const [name, control] of owners) {
       if (name !== but) {
-        run();
+        control.settle();
       }
     }
   };
@@ -367,6 +390,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     }
   };
   const saveAll = async (): Promise<void> => {
+    if (over.aborted) {
+      return;
+    }
     settle();
     tried = true;
     general = [];
@@ -479,6 +505,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     const theirs = marked(shapes, shown.data, shown.secrets);
     ({ version } = shown);
     if (before === undefined || shown.of !== of) {
+      if (before === undefined) {
+        host.replaceChildren();
+      }
       ({ of } = shown);
       before = theirs;
       now = theirs;
@@ -576,10 +605,10 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       put: (value, was) => {
         put(field, value, was);
       },
-      settles: (run) => {
-        settles.set(name, run);
+      own: (one) => {
+        owners.set(name, one);
         return () => {
-          settles.delete(name);
+          owners.delete(name);
         };
       },
       props: {
@@ -761,6 +790,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         before !== undefined && foot(waiting),
       ),
     );
+    for (const [name, control] of owners) {
+      control.update(at(now, name));
+    }
     leaving.changed();
   };
   const foot = (waiting: number): Kid => {
@@ -853,6 +885,10 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       clearTimeout(timer);
       asked?.abort();
       release(host);
+      // Nobody hears it any more, and the browser would leave the page.
+      host.querySelector("form")?.addEventListener("submit", (event) => {
+        event.preventDefault();
+      });
     },
     { once: true },
   );

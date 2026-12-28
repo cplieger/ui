@@ -6,17 +6,26 @@
  */
 
 import { h, type Kid } from "../../core/draw/draw.js";
+import { pieceOf } from "../form/pieces.js";
 import { enhanceReveal } from "../secret/secret.js";
 import { enhanceTokens } from "../tokens/tokens.js";
 import { numberIn, readAmount, writeAmount } from "./amount.js";
 import type { Choice, Field, FieldOf, Kind } from "./fields.js";
-import { isEmpty, type Secret, type Value } from "./model.js";
+import { isEmpty, same, type Secret, type Value } from "./model.js";
 import type { AllWords } from "./words.js";
 
 /** A value of a choice that cannot be taken now, and why. */
 export interface ClosedValue {
   readonly value: string;
   readonly text: string;
+}
+
+/** A control whose inside belongs to its helper and not to the drawing. */
+export interface OwnControl {
+  /** Is told the value at every drawing. */
+  readonly update: (value: Value) => void;
+  /** Runs before what was typed counts. */
+  readonly settle: () => void;
 }
 
 export interface FieldEnv {
@@ -28,8 +37,8 @@ export interface FieldEnv {
   readonly typed?: string | undefined;
   /** What a person has made of it. */
   readonly put: (value: Value, typed?: string) => void;
-  /** Takes what is to run before what was typed counts. Gives what ends it. */
-  readonly settles: (run: () => void) => () => void;
+  /** Takes a control that changes its own markup. Gives what ends it. */
+  readonly own: (control: OwnControl) => () => void;
   /** For the control: whether it is wrong or closed, and what describes it. */
   readonly props: Readonly<Record<string, string | boolean | undefined>>;
   readonly closed: readonly ClosedValue[];
@@ -357,39 +366,45 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
   },
 
   tokens: {
-    draw: (field, { id, value, put, props, words, settles }) => {
-      const chosen = Array.isArray(value) ? (value as readonly string[]) : [];
-      return h(
+    draw: (field, { id, put, props, words, own }) =>
+      h(
         "div",
         {
           class: "cp-tokens",
           use: (box, signal) => {
+            let taking = false;
             const tokens = enhanceTokens(box as HTMLElement, {
               signal,
               ...(field.most !== undefined && { max: field.most }),
-              onChange: put,
+              onChange: (values) => {
+                if (!taking) {
+                  put(values);
+                }
+              },
             });
             const input = box.querySelector("input");
-            const end = settles(() => {
-              // One that nobody has ended with Enter counts too.
-              if (input !== null && input.value.trim() !== "" && tokens.add(input.value.trim())) {
-                input.value = "";
-              }
+            const end = own({
+              update: (value) => {
+                const chosen = (value ?? []) as readonly string[];
+                if (!same(chosen, tokens.values, true)) {
+                  taking = true;
+                  pieceOf(box)?.set({ "": chosen });
+                  taking = false;
+                }
+              },
+              settle: () => {
+                // One that nobody has ended with Enter counts too.
+                const text = input?.value.trim() ?? "";
+                if (input !== null && text !== "" && tokens.add(text)) {
+                  input.value = "";
+                }
+              },
             });
             signal.addEventListener("abort", end, { once: true });
           },
         },
-        chosen.map((one) =>
-          h(
-            "span",
-            { key: one, class: "cp-token", "data-value": one },
-            h("span", null, one),
-            h("button", { type: "button", "aria-label": `Remove ${one}` }),
-          ),
-        ),
         h("input", { ...props, id, type: "text", placeholder: words.add, autocomplete: "off" }),
-      );
-    },
+      ),
     say: (_, value, words) =>
       isEmpty(value) ? words.nothing : (value as readonly string[]).join(", "),
   },
