@@ -114,6 +114,8 @@ interface Opened {
   part?: Part;
   /** It was saved elsewhere before it could be told. */
   isStale?: boolean;
+  /** A form's section was read, so a field that is not there is not shown. */
+  isRead?: boolean;
 }
 interface Found {
   readonly to: Place;
@@ -199,8 +201,12 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
       return its.origin === to.origin && its.pathname === to.pathname && its.search === to.search;
     });
   const reach = (): void => {
-    const part = opened.get(open ?? "")?.part;
-    if (due !== undefined && part !== undefined && part.point?.(due) !== false) {
+    const now = opened.get(open ?? "");
+    if (
+      due !== undefined &&
+      now?.part !== undefined &&
+      (now.part.point?.(due) !== false || now.isRead === true)
+    ) {
       due = undefined;
     }
   };
@@ -220,10 +226,9 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
         within,
         onChange: waits,
         onRead: () => {
+          now.isRead = true;
           if (one.name === open) {
             reach();
-            // A field that is not shown is not waited for.
-            due = undefined;
           }
         },
         signal,
@@ -241,6 +246,9 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
       now.part =
         (await one.open(box, { signal: AbortSignal.any([signal, life.signal]), waits, within })) ??
         {};
+      if (signal.aborted) {
+        return;
+      }
       render();
       if (now.isStale === true) {
         now.part.changed?.();
