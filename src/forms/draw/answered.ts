@@ -49,7 +49,9 @@ export async function answered<T>(
     const now = await read();
     if (now.ok) {
       const shown = stored(now.data);
-      return result.ok ? { saved: shown } : { newer: shown };
+      return result.ok
+        ? { saved: shown }
+        : { newer: shown, ...(result.mayHaveRun && { unsure: true as const }) };
     }
     return refused(!result.ok && !result.mayHaveRun ? words.unseen : words.unknown);
   }

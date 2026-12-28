@@ -1105,6 +1105,20 @@ describe("a save that was not taken", () => {
     expect(input("name").value).toBe("mine");
   });
 
+  it("does not claim to know after the third time, where the last answer was lost", async () => {
+    const { save, answer } = later();
+    make({ save }).show({ data: DATA, version: "1" });
+    type("name", "mine");
+    button("Save").click();
+    await turn();
+    for (let i = 0; i < 3; i += 1) {
+      await answer({ newer: { data: DATA, version: "1" }, unsure: true });
+    }
+    const summary = host.querySelector("[data-part=summary]")?.textContent;
+    expect(summary).toContain("It is not known whether this was saved.");
+    expect(summary).not.toContain("Nothing was saved.");
+  });
+
   it("because the page is gone is no error", async () => {
     const heard = vi.fn((e: Event) => {
       e.preventDefault();

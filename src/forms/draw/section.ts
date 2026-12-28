@@ -114,8 +114,10 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
     fieldText({ path, code, message: words.notAllowed, ...(range && { range }) }, words);
   /** The form's name of a path, without the member it stands in. */
   const fieldOf = (path: string): string => inside(path, MEMBERS) ?? path;
-  const take = (now: SectionView<V>): FormShown => {
-    view = now;
+  const take = (now: SectionView<V>, isNewest = true): FormShown => {
+    if (isNewest) {
+      view = now;
+    }
     hasFailed = false;
     render();
     return {
@@ -220,20 +222,23 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
             made = form(box as HTMLElement, {
               name,
               fields: options.fields,
-              save: (saving, ends, again) =>
-                answered(
+              save: (saving, ends, again) => {
+                const mine = turn;
+                return answered(
                   calls.save(
                     { ifMatch: saving.version ?? "", body: bodyOf(saving) },
                     { signal: ends, onAgain: again },
                   ),
                   {
-                    stored: take,
+                    // What was read meanwhile is newer than its answer.
+                    stored: (now) => take(now, mine === turn),
                     read: () => calls.get({ signal: ends }),
                     at: MEMBERS,
                     texts,
                     words,
                   },
-                ),
+                );
+              },
               ...(calls.check !== undefined && { check }),
               ...(options.each !== undefined && { each: options.each }),
               words,

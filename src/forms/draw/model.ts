@@ -363,7 +363,7 @@ export function only<S extends Shape>(
     values = set(
       values,
       name,
-      rows === undefined || value === undefined
+      rows === undefined || !Array.isArray(value)
         ? value
         : listOf(value).map((thing, i) => ({
             ...(key !== undefined && !isEmpty(at(thing, key)) && { [key]: at(thing, key) }),
@@ -388,7 +388,7 @@ export function laid(fields: readonly Shape[], old: Values, sent: Values): Value
     values = set(
       values,
       name,
-      rows === undefined || value === undefined
+      rows === undefined || !Array.isArray(value)
         ? value
         : listOf(value).map((thing) => {
             const mark = markOf(thing);
@@ -413,7 +413,7 @@ function bare(fields: readonly Shape[], held: Values): Values {
       values = set(values, name, undefined);
     } else if (value === undefined && has(held, name)) {
       values = set(values, name, null);
-    } else if (rows !== undefined && value !== undefined) {
+    } else if (rows !== undefined && Array.isArray(value)) {
       values = set(
         values,
         name,
@@ -469,7 +469,7 @@ export function out(fields: readonly Shape[], held: Values, base = ""): Sent {
         clear.push(path);
       }
       values = set(values, name, want.clear === true || want.text === "" ? undefined : want.text);
-    } else if (rows !== undefined) {
+    } else if (rows !== undefined && Array.isArray(value)) {
       const things = listOf(value).map((thing, i) => out(rows, thing as Values, nth(path, i)));
       clear.push(...things.flatMap((thing) => thing.clear));
       values = set(

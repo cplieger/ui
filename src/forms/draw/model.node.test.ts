@@ -16,6 +16,7 @@ import {
   taken,
   type Shape,
   type Values,
+  whole,
 } from "./model.js";
 
 const FIELDS: readonly Shape[] = [
@@ -125,6 +126,21 @@ describe("out", () => {
     });
     // A new one has none, and says none.
     expect(Object.keys(at(values, "sites[1]") as Values)).toEqual(["url"]);
+  });
+});
+
+describe("what is stored, with what was sent laid over it", () => {
+  const LIST = [
+    { name: "name" },
+    { name: "sites", key: "url", rows: [{ name: "url" }, { name: "every" }] },
+  ];
+  it("leaves a list that is no list yet as it is, sent or not", () => {
+    const old = { name: "a", sites: null };
+    expect(whole(LIST, old, { name: "b" })).toEqual({ name: "b", sites: null });
+    const held = only(LIST, old, () => true);
+    expect(held).toEqual(old);
+    expect(out(LIST, held).values).toEqual(old);
+    expect(whole(LIST, old, held)).toEqual(old);
   });
 });
 

@@ -277,10 +277,11 @@ describe("a section of the settings", () => {
     });
     now = view({ value: { ...MAIL, host: "mine", kept: "theirs" }, tag: "3" });
     await made.reload();
-    late.resolve(ok(view({ value: { ...MAIL, host: "mine" }, tag: "2" })));
+    late.resolve(ok(view({ value: { ...MAIL, host: "mine" }, tag: "2", offered: MAIL })));
     await vi.waitFor(() => {
       expect(button("Save")).toBeUndefined();
     });
+    expect(host.querySelector(".cp-notice")).toBeNull();
     type("host", "again");
     button("Save")?.click();
     await vi.waitFor(() => {
@@ -457,14 +458,15 @@ describe("a section of the settings", () => {
   );
 
   it("says above the form what is not allowed any more at a field that is hidden", async () => {
-    make(
+    let isRight = false;
+    const made = make(
       {
         get: () =>
           Promise.resolve(
             ok(
               view({
                 value: { ...MAIL, port: 1 },
-                invalid: [{ path: "value.user", code: "user_gone" }],
+                ...(!isRight && { invalid: [{ path: "value.user", code: "user_gone" }] }),
               }),
             ),
           ),
@@ -474,6 +476,9 @@ describe("a section of the settings", () => {
     await drawn();
     expect(box("user")).toBeNull();
     expect(host.textContent).toContain("Nobody has this name any more.");
+    isRight = true;
+    await made.reload();
+    expect(host.textContent).not.toContain("Nobody has this name any more.");
   });
 
   it("offers what a backup had, fills it in by a press and saves nothing", async () => {

@@ -104,8 +104,9 @@ export type SaveAnswer =
   /** What is stored now. */
   | { readonly saved: FormShown }
   | { readonly refused: readonly FieldRefusal[] }
-  /** Nothing was saved, since somebody else was faster: what they stored. */
-  | { readonly newer: FormShown };
+  /** What is stored now, since somebody else was faster and nothing was saved.
+   *  `unsure` where that is not known, as after a lost answer. */
+  | { readonly newer: FormShown; readonly unsure?: true };
 
 export interface FormOptions {
   /** The form's name, as a screen reader says it. */
@@ -559,6 +560,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     const mine = era;
     saving = true;
     redraw();
+    let isUnsure = false;
     try {
       for (let tries = 0; ; tries += 1) {
         const kept = make();
@@ -572,7 +574,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
           return undefined;
         }
         if (tries === TRIES) {
-          return [];
+          return isUnsure ? [{ text: words.unknown }] : [];
         }
         const sent = sending(kept, spotsIn(entries, kept));
         const answer = await options.save(sent, over, () => {
@@ -606,6 +608,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
           saved(kept, answer?.saved);
           return undefined;
         }
+        isUnsure = answer.unsure === true;
         take({ ...answer.newer, of });
         // What is gone is not typed into any more.
         redraw();
@@ -903,6 +906,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       }
     }
     moved();
+    if (shown.wrong !== undefined) {
+      general = [];
+    }
     for (const { field, text } of shown.wrong ?? []) {
       const stand = standOf(now, field ?? "");
       if (!shownNow().byStand.has(stand)) {

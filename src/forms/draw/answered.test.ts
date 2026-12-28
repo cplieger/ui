@@ -62,14 +62,17 @@ describe("what came of a call", () => {
   });
 
   it.each([
-    ["somebody else was faster", refusal("stale_version")],
-    ["the precondition failed", refusal("precondition_failed")],
-    ["no answer came", lost("network", true)],
-    ["it took too long", lost("timeout", true)],
-    ["the page ended it on its way", lost("cancelled", true)],
-    ["the server does not know", refusal("outcome_unknown", {}, true)],
-  ])("is what stands there now, where %s", async (_, result) => {
-    expect(await answer(result)).toEqual({ newer: { data: { port: 25 }, version: "2" } });
+    ["somebody else was faster", refusal("stale_version"), {}],
+    ["the precondition failed", refusal("precondition_failed"), {}],
+    ["no answer came", lost("network", true), { unsure: true }],
+    ["it took too long", lost("timeout", true), { unsure: true }],
+    ["the page ended it on its way", lost("cancelled", true), { unsure: true }],
+    ["the server does not know", refusal("outcome_unknown", {}, true), { unsure: true }],
+  ])("is what stands there now, where %s", async (_, result, more) => {
+    expect(await answer(result)).toEqual({
+      newer: { data: { port: 25 }, version: "2" },
+      ...more,
+    });
   });
 
   it("is a refusal that says what is known, where that cannot be read either", async () => {
