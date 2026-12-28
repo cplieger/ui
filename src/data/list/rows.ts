@@ -5,7 +5,7 @@
  */
 
 import { h, type Described, type Kid } from "../../core/draw/draw.js";
-import { isShown, shown, unlinked, type Thing } from "../../core/shown/shown.js";
+import { isShown, leads, shown, textOf, unlinked, type Thing } from "../../core/shown/shown.js";
 import { buttonsOf, type Act, type Busy } from "./acts.js";
 import type { RowField } from "./edits.js";
 import type { SortValue } from "./model.js";
@@ -90,15 +90,38 @@ const currentOf = <T>(item: T, { current }: RowOptions<T>): string | undefined =
 
 const flag = (on: boolean | undefined): true | undefined => (on === true ? true : undefined);
 
-function titleOf<T>(item: T, title: Thing, options: RowOptions<T>): Kid {
+/** A line that is cut where it has no room, as a button that shows the whole
+ *  of it: under a mouse, a finger and the keys. */
+const cutLine = (key: string, look: string | undefined, thing: Thing, between?: string): Kid =>
+  h(
+    "button",
+    {
+      key,
+      class: look,
+      type: "button",
+      "data-cp-tip": textOf(thing, between),
+      "data-cp-tip-toggle": true,
+    },
+    shown(thing, between),
+  );
+
+function titleOf<T>(item: T, title: Thing, options: RowOptions<T>, isCut = false): Kid {
   const href = options.go?.(item);
-  return href === undefined
-    ? h("span", { key: "title" }, shown(title))
-    : h(
-        "a",
-        { key: "title", href, "aria-current": currentOf(item, options) },
-        shown(unlinked(title)),
-      );
+  if (href !== undefined) {
+    return h(
+      "a",
+      {
+        key: "title",
+        href,
+        "aria-current": currentOf(item, options),
+        "data-cp-tip": isCut ? textOf(title) : undefined,
+      },
+      shown(unlinked(title)),
+    );
+  }
+  return isCut && isShown(title) && !leads(title)
+    ? cutLine("title", undefined, title)
+    : h("span", { key: "title" }, shown(title));
 }
 
 /** The button that opens a row named `name`. */
@@ -235,11 +258,14 @@ export function tableRow<T>(
     const isTitle = column === title;
     const thing = value(item);
     if (isTitle) {
+      const second = line?.(item);
       const stack = h(
         "div",
         { class: "cp-cell-stack" },
-        titleOf(item, thing, options),
-        under(column, item),
+        titleOf(item, thing, options, true),
+        isShown(second) && !leads(second)
+          ? cutLine("line", "cp-meta", second, " · ")
+          : under(column, item),
       );
       return h(
         "th",
