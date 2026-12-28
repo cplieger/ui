@@ -191,6 +191,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
             field === undefined ? [] : [{ head, field }],
           ),
           save: options.save,
+          each: options.each === true,
           key,
           name: (item) => textOf(asRows.title(item)),
           items: () => standing().values(),

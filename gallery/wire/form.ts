@@ -1,10 +1,11 @@
 /**
  * form.ts — the gallery's one form: the limits of a machine, with a made-up
  * server that checks while one types, refuses a name, and is changed by
- * somebody else.
+ * somebody else; one with a list, whose rows are moved, added and removed; and
+ * one whose choices are read; and a section of the settings with its three calls.
  */
 
-import { form, type FormShown, type Values } from "@cplieger/ui/form";
+import { form, section, type FormShown, type SectionView, type Values } from "@cplieger/ui/form";
 
 const GiB = 1024 ** 3;
 const box = document.getElementById("one-form");
@@ -20,7 +21,7 @@ if (box !== null) {
     nightly: "04:17",
     note: "",
   };
-  let token: "set" | "not_set" = "set";
+  let token: "usable" | "not_set" = "usable";
   let version = 1;
   let refuse = false;
   const later = <T>(value: () => T, ms = 600): Promise<T> =>
@@ -83,7 +84,7 @@ if (box !== null) {
         ],
       },
     ],
-    check: (now) =>
+    check: ({ values: now }) =>
       later(
         () => ({
           fields:
@@ -112,7 +113,7 @@ if (box !== null) {
       }
       const { token: _new, ...rest } = values;
       stored = { ...stored, ...rest };
-      token = clear.includes("token") ? "not_set" : _new === undefined ? token : "set";
+      token = clear.includes("token") ? "not_set" : _new === undefined ? token : "usable";
       version += 1;
       return { saved: stands() };
     },
@@ -135,4 +136,312 @@ if (box !== null) {
     refuse = true;
   });
   machine.show(stands());
+}
+
+const list = document.getElementById("rows-form");
+if (list !== null) {
+  interface Site extends Values {
+    readonly id: number;
+    readonly key?: string;
+  }
+  let sites: readonly Site[] = [
+    { id: 1, address: "https://one.example", login: "key", limit: 100 },
+    { id: 2, address: "https://two.example", login: "name", user: "ada", limit: 50 },
+    { id: 3, address: "https://three.example", login: "none", limit: 10 },
+  ];
+  let keys: ReadonlySet<number> = new Set([1, 2]);
+  let version = 1;
+  let refuse = false;
+  const stands = (): FormShown => ({
+    of: "sites",
+    data: { sites },
+    secrets: Object.fromEntries(
+      sites.flatMap(({ id }, i) =>
+        keys.has(id) ? [[`sites[${String(i)}].key`, "usable" as const]] : [],
+      ),
+    ),
+    version: String(version),
+  });
+  const all = form(list, {
+    name: "Sites",
+    fields: [
+      {
+        name: "sites",
+        label: "Sites, the best one first",
+        kind: "rows",
+        one: "Site",
+        add: "Add a site",
+        key: "id",
+        ordered: true,
+        most: 6,
+        title: ({ address }) =>
+          typeof address === "string" && address !== "" ? address : undefined,
+        start: { address: "", login: "none", limit: 10 },
+        fields: [
+          { name: "address", label: "Address", kind: "text", format: "url", needed: true },
+          { name: "limit", label: "Asked at most", kind: "number", min: 1, unit: "times a day" },
+          {
+            name: "login",
+            label: "Signs in with",
+            kind: "shape",
+            choices: [
+              { value: "none", text: "Nothing", fields: [] },
+              {
+                value: "key",
+                text: "A key",
+                fields: [{ name: "key", label: "Key", kind: "secret", needed: true }],
+              },
+              {
+                value: "name",
+                text: "A name and a password",
+                fields: [
+                  { name: "user", label: "Name", kind: "text", needed: true },
+                  { name: "key", label: "Password", kind: "secret", needed: true },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    save: async ({ values, version: from }) => {
+      await new Promise((done) => {
+        setTimeout(done, 600);
+      });
+      if (refuse) {
+        refuse = false;
+        return { refused: [{ field: "sites[0].address", text: "Nobody answers there." }] };
+      }
+      if (from !== String(version)) {
+        return { newer: stands() };
+      }
+      let next = Math.max(0, ...sites.map(({ id }) => id));
+      const sent = (values["sites"] as readonly Site[]).map((site) => ({
+        ...site,
+        id: site.id ?? (next += 1),
+      }));
+      const hasKey = ({ id, login, key }: Site): boolean =>
+        login !== "none" && (key !== undefined || keys.has(id));
+      keys = new Set(sent.filter(hasKey).map(({ id }) => id));
+      sites = sent.map(({ key: _new, ...site }) => site);
+      version += 1;
+      return { saved: stands() };
+    },
+  });
+  const on = (what: string, run: () => void): void => {
+    document.querySelector(`[data-rows-form="${what}"]`)?.addEventListener("click", run);
+  };
+  on("elsewhere", () => {
+    sites = sites.filter((_, i) => i !== 1);
+    version += 1;
+    all.show(stands());
+  });
+  on("refuse", () => {
+    refuse = true;
+  });
+  all.show(stands());
+}
+
+const choices = document.getElementById("choices-form");
+if (choices !== null) {
+  let fails = false;
+  /** Answers after a moment, or not at all where the next one is to fail. */
+  const read = <T>(value: T, signal: AbortSignal): Promise<T> =>
+    new Promise((done, fail) => {
+      const refuse = fails;
+      fails = false;
+      setTimeout(() => {
+        if (refuse || signal.aborted) {
+          fail(new Error("Nobody answers there."));
+        } else {
+          done(value);
+        }
+      }, 700);
+    });
+  const PEOPLE = ["ada", "grace", "linus", "margaret", "dennis", "barbara", "ken", "radia"];
+  const THINGS = ["player", "server", "tools", "notes", "photos", "mail", "backup", "site"];
+  const repositories = (owner: unknown): { value: string; text: string; group: string }[] =>
+    THINGS.flatMap((thing) =>
+      ["app", "docs", "api"].map((part) => ({
+        value: `${String(owner)}/${thing}-${part}`,
+        text: `${thing}-${part}`,
+        group: part === "docs" ? "Pages" : "Programs",
+      })),
+    );
+  form(choices, {
+    name: "Repository",
+    fields: [
+      {
+        name: "server",
+        label: "Server",
+        kind: "choice",
+        choices: [
+          { value: "home", text: "At home" },
+          { value: "work", text: "At work", help: "Only through the tunnel." },
+        ],
+      },
+      {
+        name: "owner",
+        label: "Owner",
+        kind: "choice",
+        needed: true,
+        choices: {
+          by: ["server"],
+          read: ({ server }, signal) =>
+            read(
+              PEOPLE.slice(server === "home" ? 5 : 0).map((name) => ({ value: name, text: name })),
+              signal,
+            ),
+        },
+      },
+      {
+        name: "main",
+        label: "Main repository",
+        kind: "choice",
+        when: ({ owner }) => owner !== undefined,
+        choices: {
+          by: ["owner"],
+          read: ({ owner }, signal) => read(repositories(owner), signal),
+        },
+      },
+      {
+        name: "more",
+        label: "Others",
+        kind: "choices",
+        when: ({ owner }) => owner !== undefined,
+        choices: {
+          by: ["owner"],
+          read: ({ owner }, signal) => read(repositories(owner), signal),
+        },
+      },
+    ],
+    save: () =>
+      new Promise((done) => {
+        setTimeout(() => {
+          done(undefined);
+        }, 600);
+      }),
+  }).show({
+    data: { server: "home", owner: "ken", main: "ken/player-app", more: ["ken/tools-api"] },
+  });
+  document.querySelector('[data-choices-form="fail"]')?.addEventListener("click", () => {
+    fails = true;
+  });
+}
+
+const mail = document.getElementById("section-form");
+if (mail !== null) {
+  interface Mail {
+    readonly host: string;
+    readonly port: number | null;
+    readonly user: string;
+  }
+  let stored: SectionView<Mail> = {
+    value: { host: "mail.example.org", port: 25, user: "ada" },
+    tag: "1",
+    secrets: { password: "again" },
+    offered: { host: "old.example.org", port: 25, user: "ada" },
+  };
+  let isDown = false;
+  let loses = false;
+  type Answer<T> =
+    | { readonly ok: true; readonly status: 200; readonly data: T; readonly headers: Headers }
+    | {
+        readonly ok: false;
+        readonly failure: "network";
+        readonly status: 0;
+        readonly sent: true;
+        readonly mayHaveRun: boolean;
+      };
+  const after = <T>(
+    data: () => T,
+    isLost: () => boolean,
+    mayHaveRun: boolean,
+  ): Promise<Answer<T>> =>
+    new Promise((done) => {
+      setTimeout(() => {
+        const value = data();
+        done(
+          isLost()
+            ? { ok: false, failure: "network", status: 0, sent: true, mayHaveRun }
+            : { ok: true, status: 200, data: value, headers: new Headers() },
+        );
+      }, 600);
+    });
+  const part = section<Mail>(mail, {
+    name: "Mail",
+    calls: {
+      get: () =>
+        after(
+          () => stored,
+          () => isDown,
+          false,
+        ),
+      save: ({ body }, opts) => {
+        if (loses) {
+          setTimeout(() => {
+            opts?.onAgain?.({
+              ok: false,
+              failure: "network",
+              status: 0,
+              sent: true,
+              mayHaveRun: true,
+            });
+          }, 200);
+        }
+        return after(
+          () => {
+            const has = body.secrets?.["password"] !== undefined;
+            const { offered: _gone, ...rest } = stored;
+            stored = {
+              ...rest,
+              value: body.value,
+              tag: String(Number(stored.tag) + 1),
+              secrets: has ? { password: "usable" } : stored.secrets,
+            };
+            return stored;
+          },
+          () => {
+            const was = loses;
+            loses = false;
+            return was;
+          },
+          true,
+        );
+      },
+      check: ({ body }) =>
+        after(
+          () => ({
+            fields: {},
+            warnings:
+              body.value.port === 25 ? [{ code: "mail_unencrypted", field: "value.port" }] : [],
+          }),
+          () => false,
+          false,
+        ),
+    },
+    fields: [
+      { name: "host", label: "Server", kind: "text", needed: true },
+      { name: "port", label: "Port", kind: "number", min: 1, max: 65_535 },
+      { name: "user", label: "Name", kind: "text" },
+      { name: "password", label: "Password", kind: "secret" },
+    ],
+    texts: { mail_unencrypted: "25 is the port without encryption. Most servers take 587 too." },
+  });
+  const on = (what: string, run: () => void): void => {
+    document.querySelector(`[data-section-form="${what}"]`)?.addEventListener("click", run);
+  };
+  on("elsewhere", () => {
+    stored = { ...stored, value: { ...stored.value, user: "grace" }, tag: "9" };
+    void part.reload();
+  });
+  on("lose", () => {
+    loses = true;
+  });
+  on("down", () => {
+    isDown = true;
+    void part.reload().then(() => {
+      isDown = false;
+    });
+  });
 }

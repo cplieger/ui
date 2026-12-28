@@ -24,6 +24,19 @@ interface Words {
   readonly discarded: string;
   /** What a save that did not work says. */
   readonly failed: string;
+  /** Of a section of the settings: while it is read, when it could not be, and
+   *  what a backup says of it. */
+  readonly loading: string;
+  readonly unopened: (name: string) => string;
+  readonly offered: string;
+  readonly fill: string;
+  /** For a refusal that nobody has a sentence for. */
+  readonly notAllowed: string;
+  /** For a save that is certain not to have been done, for one nobody knows
+   *  of, and while it is sent again. */
+  readonly unanswered: string;
+  readonly unknown: string;
+  readonly resending: string;
   /** What a check that did not answer says. */
   readonly unchecked: string;
   /** Under a field that somebody else has changed as well. */
@@ -41,19 +54,45 @@ interface Words {
   readonly fewer: string;
   readonly more: string;
   readonly add: string;
+  /** In a line that searches through many choices. */
+  readonly search: string;
+  /** While the choices are read, and when nobody has answered. */
+  readonly noMatch: string;
+  /** What was typed names none of the choices. */
+  readonly notListed: string;
+  /** In place of a choice where there is none. */
+  readonly noneThere: string;
+  readonly reading: string;
+  readonly unread: string;
+  readonly again: string;
+  /** Beside what is stored and is no choice any more. */
+  readonly noChoice: string;
   readonly nothing: string;
   readonly yes: string;
   readonly no: string;
   /** A secret's states and buttons. */
   readonly set: string;
   readonly notSet: string;
-  readonly unreadable: string;
+  readonly typeAgain: string;
   readonly cleared: string;
   readonly replace: string;
   readonly enter: string;
   readonly clear: string;
   readonly keep: string;
   readonly show: (label: string) => string;
+  /** Of the rows of a list: how many there are, and what is done to one. */
+  readonly rows: (n: number) => string;
+  readonly tooMany: (most: number) => string;
+  readonly up: (row: string) => string;
+  readonly down: (row: string) => string;
+  readonly drop: (row: string) => string;
+  /** Said when one is gone, and when one is in another place. */
+  readonly dropped: (row: string) => string;
+  readonly place: (row: string, position: number, count: number) => string;
+  /** Under a list that somebody else has changed or ordered as well. */
+  readonly others: string;
+  /** At a row that was changed here and removed by somebody else. */
+  readonly gone: string;
   readonly leaving: LeavingWords;
 }
 
@@ -71,6 +110,14 @@ const WORDS: Words = {
   saved: "Saved",
   discarded: "Changes discarded",
   failed: "Nothing was saved. Try again.",
+  loading: "Loading…",
+  unopened: (name) => `${name} could not be read.`,
+  offered: "A backup or a file had other values for this.",
+  fill: "Fill them in",
+  notAllowed: "This is not allowed.",
+  unanswered: "The server did not answer. Nothing was saved.",
+  unknown: "It is not known whether this was saved. Reload the page to see what is stored.",
+  resending: "No connection. Trying again…",
   unchecked: "This could not be checked. You can still save it.",
   elsewhere: (value) => (value === "" ? "Cleared elsewhere" : `Saved elsewhere as ${value}`),
   unseen: "Somebody else has saved meanwhile. This may have changed too.",
@@ -85,18 +132,35 @@ const WORDS: Words = {
   fewer: "Less",
   more: "More",
   add: "Add",
+  search: "Search",
+  noMatch: "Nothing matches.",
+  notListed: "Choose one from the list.",
+  noneThere: "There is nothing to choose from.",
+  reading: "Reading the choices",
+  unread: "The choices could not be read.",
+  again: "Try again",
+  noChoice: "No longer there",
   nothing: "Nothing",
   yes: "Yes",
   no: "No",
   set: "Saved",
   notSet: "Not set",
-  unreadable: "Saved, but it cannot be read",
+  typeAgain: "Type it again: what was saved here cannot be used",
   cleared: "Removed when you save",
   replace: "Replace",
   enter: "Set",
   clear: "Remove",
   keep: "Keep it as it is",
   show: (label) => `Show ${label}`,
+  rows: (n) => (n === 0 ? "none" : number(n)),
+  tooMany: (most) => `Remove some: at most ${number(most)}.`,
+  up: (row) => `Move ${row} up`,
+  down: (row) => `Move ${row} down`,
+  drop: (row) => `Remove ${row}`,
+  dropped: (row) => `${row} removed`,
+  place: (row, position, count) => `${row}, position ${number(position)} of ${number(count)}`,
+  others: "Somebody else has changed this list too.",
+  gone: "Removed elsewhere. It is added again if you save.",
   leaving: {},
 };
 

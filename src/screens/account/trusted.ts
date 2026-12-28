@@ -37,7 +37,7 @@ export function trustedDevice(
   };
 }
 
-const TICK = "cp-trusted-device";
+const TICK = "account-trusted-device";
 
 /** Keeps the tick while the person signs in at the provider, whose return
  *  loads the page anew. */

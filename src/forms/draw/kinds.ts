@@ -10,6 +10,7 @@ import { pieceOf } from "../form/pieces.js";
 import { enhanceReveal } from "../secret/secret.js";
 import { enhanceTokens } from "../tokens/tokens.js";
 import { numberIn, readAmount, writeAmount } from "./amount.js";
+import { enhanceCombobox } from "../combobox/combobox.js";
 import type { Choice, Field, FieldOf, Kind } from "./fields.js";
 import { isEmpty, same, type Secret, type Value } from "./model.js";
 import type { AllWords } from "./words.js";
@@ -30,6 +31,8 @@ export interface OwnControl {
   readonly settle: () => void;
   /** Forgets it. */
   readonly drop: () => void;
+  /** What is wrong with what is typed and stays no value. */
+  readonly wrong?: () => string | undefined;
 }
 
 interface FieldEnv {
@@ -43,6 +46,10 @@ interface FieldEnv {
   readonly put: (value: Value, typed?: string) => void;
   /** To call when what `pending` answers may have changed. */
   readonly typing: () => void;
+  /** It is saved as soon as it is changed. */
+  readonly atOnce: boolean;
+  /** What is chosen and no choice any more. */
+  readonly lost: readonly Choice[];
   /** Takes a control that changes its own markup. Gives what ends it. */
   readonly own: (control: OwnControl) => () => void;
   /** For the control: whether it is wrong or closed, and what describes it. */
@@ -92,7 +99,222 @@ const described = (props: FieldEnv["props"], own: string | undefined): string | 
 };
 
 /** Up to this many choices stand beside each other. */
-const FEW = 4;
+const FEW = 6;
+/** More than these nobody reads through: one searches. */
+const MANY = 15;
+
+/** Those that are read stand in their place by the time a field is drawn. */
+const listed = (field: FieldOf<"choice" | "choices" | "shape">): readonly Choice[] =>
+  "read" in field.choices ? [] : field.choices;
+
+/** The choices under their headings, those without one first. */
+const grouped = (
+  choices: readonly Choice[],
+  one: (choice: Choice) => Kid,
+  box: (heading: string, inside: Kid) => Kid,
+): Kid =>
+  [...Map.groupBy(choices, ({ group = "" }) => group)]
+    .toSorted(([a], [b]) => Number(a !== "") - Number(b !== ""))
+    .map(([heading, inside]) => (heading === "" ? inside.map(one) : box(heading, inside.map(one))));
+
+/** Choices that stand beside each other, under their headings. */
+const boxes = (choices: readonly Choice[], one: (choice: Choice) => Kid): Kid =>
+  grouped(choices, one, (heading, inside) =>
+    h(
+      "fieldset",
+      { key: `group ${heading}`, class: "cp-choices" },
+      h("legend", { class: "cp-help" }, heading),
+      inside,
+    ),
+  );
+
+/** What a drawn list calls `value`. A control is made once, so it asks the
+ *  list, which always holds the choices of now. */
+const nameIn = (list: Element | null, value: Value): string =>
+  list?.querySelector(`[role="option"][data-value="${CSS.escape(textIn(value))}"]`)?.firstChild
+    ?.textContent ?? textIn(value);
+
+/** The one choice in a list that `text` names. Two of one name are told apart
+ *  in the list. */
+const byText = (list: Element, text: string): string | undefined => {
+  const [one, second] = [
+    ...list.querySelectorAll<HTMLElement>('[role="option"]:not([aria-disabled="true"])'),
+  ].filter(
+    (option) => option.firstChild?.textContent?.trim().toLowerCase() === text.trim().toLowerCase(),
+  );
+  return second === undefined ? one?.dataset["value"] : undefined;
+};
+
+/** Says under a search what is chosen and no choice any more. */
+const lostLine = ({ id, lost, words }: FieldEnv): Kid =>
+  lost.length > 0 &&
+  h(
+    "span",
+    { key: "lost", class: "cp-help", id: `${id}-lost` },
+    `${lost.map(({ text }) => text).join(", ")}: ${words.noChoice}`,
+  );
+const describedLost = ({ id, lost, props }: FieldEnv): string | undefined =>
+  described(props, lost.length > 0 ? `${id}-lost` : undefined);
+
+const noneThere = (choices: readonly Choice[], { lost, words }: FieldEnv): Kid =>
+  choices.length + lost.length === 0 && h("span", { class: "cp-help" }, words.noneThere);
+
+/** By its id, in whatever tree `el` stands. */
+const beside = (el: Element, id: string): HTMLElement | null =>
+  (el.getRootNode() as Document | ShadowRoot).getElementById(id);
+
+/** What stands under a search: a list drawn once for the same choices, since
+ *  there may be thousands and every key draws the form. */
+const lists = new WeakMap<
+  readonly Choice[],
+  Map<string, { readonly closed: FieldEnv["closed"]; readonly list: Kid }>
+>();
+const options: typeof listOf = (id, label, choices, closed, look) => {
+  const drawn = lists.get(choices) ?? new Map<string, never>();
+  lists.set(choices, drawn);
+  const old = drawn.get(id);
+  if (old?.closed === closed) {
+    return old.list;
+  }
+  const list = listOf(id, label, choices, closed, look);
+  drawn.set(id, { closed, list });
+  return list;
+};
+const listOf = (
+  id: string,
+  label: string,
+  choices: readonly Choice[],
+  closed: FieldEnv["closed"],
+  look?: string,
+): Kid =>
+  h(
+    "ul",
+    { still: true, class: look, id: `${id}-list`, role: "listbox", "aria-label": label },
+    grouped(
+      choices,
+      ({ value, text, help }) => {
+        const why = closed.find((one) => one.value === value)?.text ?? help;
+        return h(
+          "li",
+          {
+            key: value,
+            class: "cp-list-row",
+            role: "option",
+            "data-value": value,
+            "aria-disabled": closed.some((one) => one.value === value) ? "true" : undefined,
+          },
+          text,
+          why !== undefined && h("small", null, why),
+        );
+      },
+      (heading, inside) =>
+        h(
+          "li",
+          { key: `group ${heading}`, role: "group", "aria-label": heading },
+          h("p", { class: "cp-list-heading", "aria-hidden": "true" }, heading),
+          inside,
+        ),
+    ),
+  );
+
+/** One of many: a line that shows the choice, and searches while one types. */
+const search = (field: FieldOf<"choice" | "shape">, env: FieldEnv): Kid => {
+  const { id, props, put, words, own, typing } = env;
+  return h(
+    "div",
+    { key: "search", class: "cp-field" },
+    h("input", {
+      ...props,
+      "aria-describedby": describedLost(env),
+      id,
+      class: "cp-input",
+      type: "text",
+      autocomplete: "off",
+      spellcheck: "false",
+      placeholder: words.search,
+      on: { input: typing },
+      use: (el, signal) => {
+        const input = el as HTMLInputElement;
+        const [list, popup, empty] = ["list", "popup", "none"].map((part) =>
+          beside(input, `${id}-${part}`),
+        );
+        let is: Value;
+        // What the line made of the name: a browser drops a line break.
+        let written = "";
+        const write = (value: Value): void => {
+          is = value;
+          input.value = isEmpty(is) ? "" : nameIn(list ?? null, is);
+          written = input.value;
+        };
+        const isTyped = (): boolean => input.value !== written;
+        const choose = (value: Value): void => {
+          write(value);
+          put(value);
+        };
+        if (list && popup && empty) {
+          enhanceCombobox(input, list, {
+            popup,
+            empty,
+            // Until somebody types, the name of the choice is no search.
+            filter: (option) => (isTyped() ? option.textContent : input.value),
+            autoActivate: true,
+            openOnFocus: true,
+            clearOnEscape: false,
+            onAccept: (option) => {
+              choose(option.dataset["value"]);
+            },
+            signal,
+          });
+        }
+        input.addEventListener(
+          "keydown",
+          (event) => {
+            // The first Escape closed the list. This one takes back what is
+            // typed, and the next is for the dialog around it.
+            if (event.key === "Escape" && !event.defaultPrevented && isTyped()) {
+              event.preventDefault();
+              write(is);
+              typing();
+            }
+          },
+          { signal },
+        );
+        const end = own({
+          update: (value) => {
+            if (!same(value, is) || !isTyped()) {
+              write(value);
+            }
+          },
+          pending: isTyped,
+          settle: () => {
+            const text = input.value.trim();
+            if (!isTyped()) {
+              return;
+            }
+            const value = text === "" || !list ? undefined : byText(list, text);
+            if (value !== undefined || (text === "" && field.needed !== true)) {
+              choose(value);
+            } else if (text === "") {
+              write(is);
+            }
+          },
+          drop: () => {
+            write(is);
+          },
+          wrong: () => (isTyped() ? words.notListed : undefined),
+        });
+        signal.addEventListener("abort", end, { once: true });
+      },
+    }),
+    h(
+      "div",
+      { class: "cp-popover cp-listbox", id: `${id}-popup` },
+      options(id, field.label, listed(field), env.closed),
+      h("p", { class: "cp-empty", id: `${id}-none`, hidden: true }, words.noMatch),
+    ),
+    lostLine(env),
+  );
+};
 
 const choiceRow = (
   type: "radio" | "checkbox",
@@ -134,6 +356,161 @@ const choiceRow = (
 const nameOf = (choices: readonly Choice[], value: Value): string =>
   choices.find((choice) => choice.value === value)?.text ?? textIn(value);
 
+/** Several texts as chips, typed or taken from `list`. */
+const chips = (
+  env: FieldEnv,
+  {
+    most,
+    list,
+    key,
+    placeholder,
+  }: {
+    readonly most?: number | undefined;
+    readonly list?: Kid;
+    readonly key?: string;
+    readonly placeholder: string;
+  },
+): Kid => [
+  h(
+    "div",
+    {
+      ...(key !== undefined && { key }),
+      class: "cp-tokens",
+      use: (box, signal) => {
+        const { id, put, own, words } = env;
+        let taking = false;
+        const suggestions = beside(box, `${id}-list`);
+        const tokens = enhanceTokens(box as HTMLElement, {
+          signal,
+          ...(most !== undefined && { max: most }),
+          ...(list !== undefined &&
+            suggestions !== null && {
+              suggestions,
+              allowNew: false,
+              textOf: (value) => nameIn(suggestions, value),
+            }),
+          onChange: (values) => {
+            if (!taking) {
+              put(values);
+            }
+          },
+        });
+        const input = box.querySelector("input");
+        const end = own({
+          update: (value) => {
+            const chosen = (value ?? []) as readonly string[];
+            if (!same(chosen, tokens.values, true)) {
+              taking = true;
+              pieceOf(box)?.set({ "": chosen });
+              taking = false;
+            }
+          },
+          pending: () => (input?.value.trim() ?? "") !== "",
+          settle: () => {
+            const text = input?.value.trim() ?? "";
+            if (input === null || text === "") {
+              return;
+            }
+            // One that nobody has ended with Enter counts too, where it is
+            // the name of one that is listed.
+            const value = suggestions === null ? text : byText(suggestions, text);
+            if (value !== undefined && (tokens.values.includes(value) || tokens.add(value))) {
+              input.value = "";
+            }
+          },
+          ...(suggestions !== null && {
+            wrong: () => ((input?.value.trim() ?? "") === "" ? undefined : words.notListed),
+          }),
+          drop: () => {
+            if (input !== null) {
+              input.value = "";
+            }
+          },
+        });
+        signal.addEventListener("abort", end, { once: true });
+      },
+    },
+    h("input", {
+      ...env.props,
+      "aria-describedby": describedLost(env),
+      id: env.id,
+      type: "text",
+      placeholder,
+      autocomplete: "off",
+      on: { input: env.typing },
+    }),
+  ),
+  list,
+  list !== undefined && lostLine(env),
+];
+
+const choice: Row<"choice"> = {
+  set: true,
+  draw: (field, env) => {
+    const { id, value, put, props, closed, words } = env;
+    const choices = listed(field);
+    if (choices.length > MANY) {
+      return search(field, env);
+    }
+    if (choices.length <= FEW) {
+      return [
+        noneThere(choices, env),
+        boxes([...choices, ...env.lost], (choice) =>
+          choiceRow("radio", choice, choice.value === textIn(value), env, () => {
+            put(choice.value);
+          }),
+        ),
+      ];
+    }
+    const known = choices.some((choice) => choice.value === value);
+    return h(
+      "span",
+      { class: "cp-select" },
+      h(
+        "select",
+        {
+          ...props,
+          id,
+          class: "cp-input",
+          "aria-labelledby": `${id}-label`,
+          value: textIn(value),
+          on: {
+            change: (event) => {
+              put((event.currentTarget as HTMLSelectElement).value);
+            },
+          },
+        },
+        // What stands there and is no choice stays in view.
+        !known &&
+          h(
+            "option",
+            { value: textIn(value) },
+            isEmpty(value)
+              ? words.nothing
+              : [textIn(value), ...env.lost.map(({ help = "" }) => help)].join(": "),
+          ),
+        grouped(
+          choices,
+          (choice) => {
+            const why = closed.find((one) => one.value === choice.value)?.text;
+            return h(
+              "option",
+              {
+                key: choice.value,
+                value: choice.value,
+                disabled: why !== undefined && choice.value !== value,
+              },
+              why === undefined ? choice.text : `${choice.text}: ${why}`,
+            );
+          },
+          (label, inside) => h("optgroup", { key: `group ${label}`, label }, inside),
+        ),
+      ),
+    );
+  },
+  say: (field, value) => nameOf(listed(field), value),
+};
+
 const KINDS: { readonly [K in Kind]: Row<K> } = {
   text: {
     draw: (field, { id, value, put, props }) => {
@@ -163,12 +540,13 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
   },
 
   yes: {
-    draw: (_, { id, value, put, props }) =>
+    draw: (_, { id, value, put, props, atOnce }) =>
       h("input", {
         ...props,
         id,
-        class: "cp-checkbox",
+        class: atOnce ? "cp-switch" : "cp-checkbox",
         type: "checkbox",
+        role: atOnce ? "switch" : undefined,
         checked: value === true,
         on: {
           change: (event) => {
@@ -179,80 +557,46 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
     say: (_, value, words) => (value === true ? words.yes : words.no),
   },
 
-  choice: {
-    set: true,
-    draw: (field, env) => {
-      const { id, value, put, props, closed, words } = env;
-      if (field.choices.length <= FEW) {
-        return field.choices.map((choice) =>
-          choiceRow("radio", choice, choice.value === value, env, () => {
-            put(choice.value);
-          }),
-        );
-      }
-      const known = field.choices.some((choice) => choice.value === value);
-      return h(
-        "span",
-        { class: "cp-select" },
-        h(
-          "select",
-          {
-            ...props,
-            id,
-            class: "cp-input",
-            "aria-labelledby": `${id}-label`,
-            value: textIn(value),
-            on: {
-              change: (event) => {
-                put((event.currentTarget as HTMLSelectElement).value);
-              },
-            },
-          },
-          // What stands there and is no choice stays in view.
-          !known &&
-            h(
-              "option",
-              { key: "", value: textIn(value) },
-              isEmpty(value) ? words.nothing : textIn(value),
-            ),
-          field.choices.map((choice) => {
-            const why = closed.find((one) => one.value === choice.value)?.text;
-            return h(
-              "option",
-              {
-                key: choice.value,
-                value: choice.value,
-                disabled: why !== undefined && choice.value !== value,
-              },
-              why === undefined ? choice.text : `${choice.text}: ${why}`,
-            );
-          }),
-        ),
-      );
-    },
-    say: ({ choices }, value) => nameOf(choices, value),
-  },
+  choice,
+  // Its fields stand under it by themselves.
+  shape: choice as unknown as Row<"shape">,
 
   choices: {
     set: true,
     draw: (field, env) => {
-      const chosen = Array.isArray(env.value) ? (env.value as readonly Value[]) : [];
-      return field.choices.map((choice) =>
-        choiceRow("checkbox", choice, chosen.includes(choice.value), env, (on) => {
-          // In the order they stand in, and what is no choice stays.
-          env.put([
-            ...chosen.filter((one) => !field.choices.some(({ value }) => value === one)),
-            ...field.choices
-              .map(({ value }) => value)
-              .filter((value) => (value === choice.value ? on : chosen.includes(value))),
-          ]);
-        }),
-      );
+      const choices = listed(field);
+      const chosen = Array.isArray(env.value) ? env.value.map(textIn) : [];
+      if (choices.length > MANY) {
+        return chips(env, {
+          list: options(env.id, field.label, choices, env.closed, "cp-popover cp-listbox"),
+          key: "search",
+          placeholder: env.words.search,
+        });
+      }
+      return [
+        noneThere(choices, env),
+        boxes([...choices, ...env.lost], (choice) =>
+          choiceRow("checkbox", choice, chosen.includes(choice.value), env, (on) => {
+            const next = new Set(chosen);
+            if (on) {
+              next.add(choice.value);
+            } else {
+              next.delete(choice.value);
+            }
+            // In the order they stand in, after what is no choice any more.
+            const all = choices.map(({ value }) => value);
+            env.put([
+              ...[...next].filter((one) => !all.includes(one)),
+              ...all.filter((value) => next.has(value)),
+            ]);
+          }),
+        ),
+      ];
     },
-    say: ({ choices }, value, words) =>
+    say: (field, value, words) =>
       isEmpty(value)
         ? words.nothing
-        : (value as readonly Value[]).map((one) => nameOf(choices, one)).join(", "),
+        : (value as readonly Value[]).map((one) => nameOf(listed(field), one)).join(", "),
   },
 
   number: {
@@ -270,7 +614,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
         );
         put(Number(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, from)).toFixed(places)));
       };
-      const button = (by: number, name: string, glyph: string): Kid =>
+      const button = (by: number, name: string, glyph: Kid): Kid =>
         h(
           "button",
           {
@@ -287,7 +631,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
               },
             },
           },
-          icon(glyph),
+          glyph,
         );
       return h(
         "div",
@@ -295,7 +639,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
         h(
           "div",
           { class: "cp-stepper", role: "group", "aria-labelledby": `${id}-label` },
-          button(-step, words.fewer, "minus"),
+          button(-step, words.fewer, icon("minus")),
           h("input", {
             ...props,
             "aria-describedby": described(props, unit === undefined ? undefined : `${id}-unit`),
@@ -317,7 +661,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
               },
             },
           }),
-          button(step, words.more, "plus"),
+          button(step, words.more, icon("plus")),
         ),
         unit !== undefined && h("span", { id: `${id}-unit` }, unit),
       );
@@ -364,6 +708,17 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
     say: (field, value) => (typeof value === "number" ? sayAmount(field, value) : textIn(value)),
   },
 
+  // The form draws the rows, since each holds fields of its own.
+  rows: {
+    set: true,
+    draw: () => null,
+    wrong: ({ most }, value, words) =>
+      most !== undefined && Array.isArray(value) && value.length > most
+        ? words.tooMany(most)
+        : undefined,
+    say: (_, value, words) => words.rows(Array.isArray(value) ? value.length : 0),
+  },
+
   time: {
     // The browser tells nobody of a time that is half filled in, or of the
     // last part that is emptied, so it is read again when it is left.
@@ -406,58 +761,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
   },
 
   tokens: {
-    draw: (field, { id, put, props, words, own, typing }) =>
-      h(
-        "div",
-        {
-          class: "cp-tokens",
-          use: (box, signal) => {
-            let taking = false;
-            const tokens = enhanceTokens(box as HTMLElement, {
-              signal,
-              ...(field.most !== undefined && { max: field.most }),
-              onChange: (values) => {
-                if (!taking) {
-                  put(values);
-                }
-              },
-            });
-            const input = box.querySelector("input");
-            const end = own({
-              update: (value) => {
-                const chosen = (value ?? []) as readonly string[];
-                if (!same(chosen, tokens.values, true)) {
-                  taking = true;
-                  pieceOf(box)?.set({ "": chosen });
-                  taking = false;
-                }
-              },
-              pending: () => (input?.value.trim() ?? "") !== "",
-              settle: () => {
-                // One that nobody has ended with Enter counts too.
-                const text = input?.value.trim() ?? "";
-                if (input !== null && text !== "" && tokens.add(text)) {
-                  input.value = "";
-                }
-              },
-              drop: () => {
-                if (input !== null) {
-                  input.value = "";
-                }
-              },
-            });
-            signal.addEventListener("abort", end, { once: true });
-          },
-        },
-        h("input", {
-          ...props,
-          id,
-          type: "text",
-          placeholder: words.add,
-          autocomplete: "off",
-          on: { input: typing },
-        }),
-      ),
+    draw: ({ most }, env) => chips(env, { most, placeholder: env.words.add }),
     say: (_, value, words) =>
       isEmpty(value) ? words.nothing : (value as readonly string[]).join(", "),
   },
@@ -491,10 +795,10 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
         const [glyph, said]: readonly [string, string] =
           clear === true
             ? ["trash-2", words.cleared]
-            : state === "set"
+            : state === "usable"
               ? ["lock", words.set]
-              : state === "unreadable"
-                ? ["triangle-alert", words.unreadable]
+              : state === "again"
+                ? ["triangle-alert", words.typeAgain]
                 : ["circle-dashed", words.notSet];
         return h(
           "div",
@@ -563,7 +867,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
       (value as Secret | undefined)?.text === "" ? words.missing : undefined,
     say: (_, value, words) => {
       const { state } = (value as Secret | undefined) ?? { state: "not_set" };
-      return state === "set" ? words.set : state === "unreadable" ? words.unreadable : words.notSet;
+      return state === "usable" ? words.set : state === "again" ? words.typeAgain : words.notSet;
     },
   },
 };
@@ -581,7 +885,9 @@ const rowOf = (field: Field): Row<Kind> => KINDS[field.kind] as unknown as Row<K
 
 export const drawControl = (field: Field, env: FieldEnv): Kid => rowOf(field).draw(field, env);
 export const isSet = (field: Field): boolean =>
-  rowOf(field).set === true && !(field.kind === "choice" && field.choices.length > FEW);
+  rowOf(field).set === true &&
+  !((field.kind === "choice" || field.kind === "shape") && listed(field).length > FEW) &&
+  !(field.kind === "choices" && listed(field).length > MANY);
 
 /** Whether nothing stands in a field. */
 const isBlank = (field: Field, value: Value): boolean => {

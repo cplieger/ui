@@ -16,11 +16,11 @@ const ROOT_SKIP = new Set(["gallery", "css", "icons", "coverage", "dist"]);
 /** Skipped at any depth. */
 const NAME_SKIP = new Set(["node_modules", ".git"]);
 const USE =
-  /data-cp-icon(?:="|", ")([a-z0-9-]+)"|cpIcon"?\]? = "([a-z0-9-]+)"|icons\/svg\/([a-z0-9-]+)\.svg|\b(?:glyph|dressGlyph)\((?:[a-z]+, )?"([a-z0-9-]+)"/g;
+  /data-cp-icon(?:="|", ")([a-z0-9-]+)"|cpIcon"?\]? = "([a-z0-9-]+)"|icons\/svg\/([a-z0-9-]+)\.svg|\b(?:glyph|dressGlyph|icon)\((?:[a-z]+, )?"([a-z0-9-]+)"/g;
 
 /** Each glyph the files under `root` name, with the files naming it: an icon
- *  span's `data-cp-icon` in markup, docs or a module, a module's `glyph()` or
- *  `dressGlyph()`, or a drawing a stylesheet masks by its file. Tests, the
+ *  span's `data-cp-icon` in markup, docs or a module, a module's `glyph()`,
+ *  `dressGlyph()` or `icon()`, or a drawing a stylesheet masks by its file. Tests, the
  *  changelog and the list itself are not uses. */
 async function uses(root: string): Promise<Map<string, string[]>> {
   const found = new Map<string, string[]>();
@@ -107,7 +107,7 @@ describe("the use scan", () => {
       await put("src/a/b.ts", 'span.dataset["cpIcon"] = "check";');
       await put(
         "src/a/c.ts",
-        'b.append(glyph("x"), glyph(toneGlyph("danger"))); dressGlyph(clear, "plus");',
+        'b.append(glyph("x"), glyph(toneGlyph("danger"))); dressGlyph(clear, "plus"); icon("minus");',
       );
       await put("src/a/a.css", '.x::before { mask: url("../icons/svg/clock.svg"); }');
       await put("src/foundations/icons/a.css", '.x { mask: url("../icons/svg/timer.svg"); }');
@@ -121,6 +121,7 @@ describe("the use scan", () => {
         "check",
         "clock",
         "copy",
+        "minus",
         "pin",
         "pin-filled",
         "plus",

@@ -6,6 +6,13 @@
   gap: var(--cp-space-2);
 }
 
+/* The table's box, on the same ground as a list's. */
+.cp-list-frame > .cp-panel {
+  --cp-surface: var(--cp-look-list-surface, inherit);
+
+  background: var(--cp-look-list-surface, transparent);
+}
+
 /* A group's head across a table's columns stands in the middle of its row. */
 .cp-table td > .cp-list-heading {
   margin: 0;

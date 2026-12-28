@@ -10,7 +10,7 @@ This page lists the packages an app installs beside `@cplieger/ui`, for anyone w
 
 ## @cplieger/httpwire
 
-`@cplieger/httpwire` 1.0.0-dev.23 or later reads the server's RFC 3339 instants. These subpaths need it:
+`@cplieger/httpwire` 1.0.0-dev.112 or later reads the server's RFC 3339 instants. These subpaths need it:
 
 - `./account`: [account](screens/account.md)
 - `./chart`: [chart](data/chart.md)
@@ -19,7 +19,7 @@ This page lists the packages an app installs beside `@cplieger/ui`, for anyone w
 
 ## @cplieger/reactive
 
-[`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later runs the button cycle and keeps a keyed list's focus. These subpaths need it:
+[`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.21 or later runs the button cycle, sends a page's calls and keeps a keyed list's focus. These subpaths need it:
 
 - [account](screens/account.md)
 - [batch-report](feedback/batch-report.md)

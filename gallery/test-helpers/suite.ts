@@ -2089,6 +2089,7 @@ export function galleryTests(name: string): void {
       });
       await tab.goto(`${origin}/${page}.html`);
       await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+      await drawn(tab);
       await tab.evaluate(installProbe);
       const wrong: string[] = [];
       const layers = await tab.evaluate(() => cpProbe().layers());
@@ -4135,6 +4136,7 @@ export function galleryTests(name: string): void {
       for (const name of ["data", "media"]) {
         const tab = await (browser as Browser).newPage();
         await tab.goto(`${origin}/${name}.html`);
+        await drawn(tab);
         titles.push(
           ...(await tab.evaluate(() =>
             [...document.querySelectorAll(".cp-title-cell > .cp-cell-stack > a")].map((a) => ({
