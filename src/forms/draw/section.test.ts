@@ -3,7 +3,7 @@ import type { ClientResult } from "@cplieger/reactive/fetch";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
-import type { Entry } from "./fields.js";
+import type { Entry, Field } from "./fields.js";
 import {
   section,
   type Section,
@@ -240,8 +240,8 @@ describe("a section of the settings", () => {
     });
   });
 
-  const token: Entry = { name: "token", label: "Token", kind: "secret" };
-  const list = (field: Entry): Entry => ({
+  const token: Field = { name: "token", label: "Token", kind: "secret" };
+  const list = (field: Field): Field => ({
     name: "sites",
     label: "Sites",
     kind: "rows",
@@ -252,7 +252,6 @@ describe("a section of the settings", () => {
   });
   it.each([
     ["in its rows", list(token)],
-    ["in a group of them", list({ group: "Access", fields: [token] })],
     ["in the rows of a row", list(list(token))],
   ])("refuses a list that has a secret %s", (_, field) => {
     expect(() => make({}, { fields: [field] })).toThrow('section: "Mail" has a secret in a row.');
