@@ -62,7 +62,7 @@ const stepsOf = (path: string): readonly Step[] =>
 
 const isObject = (value: Value): value is Values =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-const listOf = (value: Value): readonly Value[] =>
+export const listOf = (value: Value): readonly Value[] =>
   Array.isArray(value) ? (value as readonly Value[]) : [];
 
 /** The value at `path`, or `undefined` where nothing stands. */
@@ -103,8 +103,9 @@ export function set(values: Values, path: string, value: Value): Values {
   return put(values, stepsOf(path)) as Values;
 }
 
-const under = (base: string, name: string): string => (base === "" ? name : `${base}.${name}`);
-const nth = (path: string, i: number): string => `${path}[${String(i)}]`;
+export const under = (base: string, name: string): string =>
+  base === "" ? name : `${base}.${name}`;
+export const nth = (path: string, i: number): string => `${path}[${String(i)}]`;
 
 // ---- the things of a list
 
@@ -112,24 +113,30 @@ const nth = (path: string, i: number): string => `${path}[${String(i)}]`;
  *  copy and move. A spread takes it along, and `JSON.stringify` leaves it
  *  out. */
 const MARK = Symbol("mark");
-type Thing = Values & { readonly [MARK]?: string };
+export type Thing = Values & { readonly [MARK]?: string };
 
 let marks = 0;
-/** The mark of a thing in a list. */
-const markOf = (thing: Value): string => (isObject(thing) ? ((thing as Thing)[MARK] ?? "") : "");
+/** The mark of a thing in a list, "" for what is none. */
+export const markOf = (thing: Value): string =>
+  isObject(thing) ? ((thing as Thing)[MARK] ?? "") : "";
 
 /** A new thing for a list. */
-const fresh = (values: Values = {}): Values => {
+export const fresh = (values: Values = {}): Values => {
   marks += 1;
   return { ...values, [MARK]: `new ${String(marks)}` };
 };
 
-/** `values` as a form holds them: a mark on every thing, its id where it has
- *  one, and at each secret's place what `secrets` says of its path. */
+/**
+ * `values` as a form holds them: a mark on every thing, and at each secret's
+ * place what `secrets` says of its path. A thing keeps the mark it has in
+ * `like`, what the form has held until now: the one with its id, or in a list
+ * without ids the one at its place.
+ */
 export function marked(
   fields: readonly Shape[],
   values: Values,
   secrets: Readonly<Record<string, SecretState>> = {},
+  like: Value = {},
   base = "",
 ): Values {
   let out = values;
@@ -140,22 +147,82 @@ export function marked(
       continue;
     }
     const list = at(values, name);
-    if (rows !== undefined && Array.isArray(list)) {
-      out = set(
-        out,
-        name,
-        listOf(list).map((thing, i) => {
-          const inside = marked(rows, isObject(thing) ? thing : {}, secrets, nth(path, i));
-          const id = key === undefined ? undefined : inside[key];
-          if (isEmpty(id)) {
-            return markOf(inside) === "" ? fresh(inside) : inside;
-          }
-          return { ...inside, [MARK]: `id ${JSON.stringify(id)}` };
-        }),
-      );
+    if (rows === undefined || !Array.isArray(list)) {
+      continue;
     }
+    const were = listOf(at(like, name));
+    const taken = new Set<string>();
+    out = set(
+      out,
+      name,
+      listOf(list).map((thing, i) => {
+        const id = key === undefined ? undefined : at(thing, key);
+        const old =
+          key === undefined
+            ? were[i]
+            : isEmpty(id)
+              ? undefined
+              : were.find((one) => same(at(one, key), id));
+        const inside = marked(rows, isObject(thing) ? thing : {}, secrets, old, nth(path, i));
+        const mark =
+          markOf(old) || markOf(thing) || (isEmpty(id) ? "" : `id ${JSON.stringify(id)}`);
+        // Two with one id are still two.
+        if (mark === "" || taken.has(mark)) {
+          return fresh(inside);
+        }
+        taken.add(mark);
+        return { ...inside, [MARK]: mark };
+      }),
+    );
   }
   return out;
+}
+
+/** `sent` with the ids the server has given to the new things in it: those
+ *  that had none, in the order they were sent, are the ones of `back` that
+ *  `sent` does not know. */
+export function named(fields: readonly Shape[], sent: Values, back: Values): Values {
+  let out = sent;
+  for (const { name, rows, key } of fields) {
+    if (rows === undefined || key === undefined || !has(sent, name)) {
+      continue;
+    }
+    const [went, came] = [listOf(at(sent, name)), listOf(at(back, name))];
+    const twin = (list: readonly Value[], one: Value): Value =>
+      list.find((other) => same(at(other, key), at(one, key)));
+    const nameless = went.filter((one) => isEmpty(at(one, key)));
+    const news = came.filter((one) => twin(went, one) === undefined);
+    out = set(
+      out,
+      name,
+      went.map((one) => {
+        const n = nameless.indexOf(one);
+        const other = n < 0 ? twin(came, one) : nameless.length === news.length ? news[n] : null;
+        return isObject(one) && isObject(other)
+          ? { ...named(rows, one, other), [key]: at(other, key) }
+          : one;
+      }),
+    );
+  }
+  return out;
+}
+
+/** `path` with the marks of the things it goes through in place of their
+ *  numbers. What is said of a field hangs on it, so it goes along when the
+ *  thing is moved. */
+export function standOf(values: Values, path: string): string {
+  let stand = "";
+  let here = "";
+  for (const step of stepsOf(path)) {
+    if (typeof step === "number") {
+      here = nth(here, step);
+      stand += `<${markOf(at(values, here))}>`;
+    } else {
+      here = under(here, step);
+      stand = under(stand, step);
+    }
+  }
+  return stand;
 }
 
 const byMark = (list: Value): ReadonlyMap<string, Values> =>
@@ -203,7 +270,8 @@ const isMoved = (a: ReadonlyMap<string, Values>, b: ReadonlyMap<string, Values>)
 
 const secretAt = (values: Values, name: string): Secret =>
   (at(values, name) as Secret | undefined) ?? { state: "not_set" };
-const wants = ({ text, clear }: Secret): boolean => text !== undefined || clear === true;
+/** Whether a person wants a secret to be another. */
+export const wants = ({ text, clear }: Secret): boolean => text !== undefined || clear === true;
 
 /** What a person has changed in the fields that are shown. */
 export function changes<S extends Shape>(
@@ -265,11 +333,34 @@ export function only<S extends Shape>(
       rows === undefined || value === undefined
         ? value
         : listOf(value).map((thing, i) => ({
-            ...(key !== undefined && { [key]: at(thing, key) }),
+            ...(key !== undefined && !isEmpty(at(thing, key)) && { [key]: at(thing, key) }),
             ...only(rows as readonly S[], thing as Values, isShown, nth(path, i)),
             [MARK]: markOf(thing),
           })),
     );
+  }
+  return values;
+}
+
+/** `kept` once the server has taken it: each secret is what was sent. */
+export function taken(fields: readonly Shape[], kept: Values): Values {
+  let values = kept;
+  for (const { name, rows, secret } of fields) {
+    if (!has(kept, name)) {
+      continue;
+    }
+    const value = at(kept, name);
+    if (secret === true) {
+      const { state, text, clear } = value as Secret;
+      const is = clear === true ? "not_set" : text === undefined || text === "" ? state : "set";
+      values = set(values, name, { state: is });
+    } else if (rows !== undefined) {
+      values = set(
+        values,
+        name,
+        listOf(value).map((thing) => taken(rows, thing as Values)),
+      );
+    }
   }
   return values;
 }

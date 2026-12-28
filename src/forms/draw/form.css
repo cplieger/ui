@@ -8,6 +8,10 @@ fieldset:is(.cp-form, .cp-field) {
 }
 
 /* A legend takes no part in the grid, so it brings its own distance. */
+fieldset:is(.cp-form, .cp-field) > legend {
+  padding: 0;
+}
+
 fieldset.cp-form > legend {
   margin-block-end: var(--cp-space-3);
   font-weight: var(--cp-weight-strong);
@@ -17,7 +21,8 @@ fieldset.cp-field > legend {
   margin-block-end: var(--cp-space-1);
 }
 
-.cp-form > details > .cp-form {
+.cp-form > details > .cp-form,
+.cp-reorder > li > .cp-form {
   margin-block-start: var(--cp-space-3);
 }
 

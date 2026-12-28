@@ -1,7 +1,7 @@
 /**
  * form.ts — the gallery's one form: the limits of a machine, with a made-up
  * server that checks while one types, refuses a name, and is changed by
- * somebody else.
+ * somebody else; and one with a list, whose rows are moved, added and removed.
  */
 
 import { form, type FormShown, type Values } from "@cplieger/ui/form";
@@ -135,4 +135,108 @@ if (box !== null) {
     refuse = true;
   });
   machine.show(stands());
+}
+
+const list = document.getElementById("rows-form");
+if (list !== null) {
+  interface Site extends Values {
+    readonly id: number;
+    readonly key?: string;
+  }
+  let sites: readonly Site[] = [
+    { id: 1, address: "https://one.example", login: "key", limit: 100 },
+    { id: 2, address: "https://two.example", login: "name", user: "ada", limit: 50 },
+    { id: 3, address: "https://three.example", login: "none", limit: 10 },
+  ];
+  let keys: ReadonlySet<number> = new Set([1, 2]);
+  let version = 1;
+  let refuse = false;
+  const stands = (): FormShown => ({
+    of: "sites",
+    data: { sites },
+    secrets: Object.fromEntries(
+      sites.flatMap(({ id }, i) =>
+        keys.has(id) ? [[`sites[${String(i)}].key`, "set" as const]] : [],
+      ),
+    ),
+    version: String(version),
+  });
+  const all = form(list, {
+    name: "Sites",
+    fields: [
+      {
+        name: "sites",
+        label: "Sites, the best one first",
+        kind: "rows",
+        one: "Site",
+        add: "Add a site",
+        key: "id",
+        ordered: true,
+        most: 6,
+        title: ({ address }) =>
+          typeof address === "string" && address !== "" ? address : undefined,
+        start: { address: "", login: "none", limit: 10 },
+        fields: [
+          { name: "address", label: "Address", kind: "text", format: "url", needed: true },
+          { name: "limit", label: "Asked at most", kind: "number", min: 1, unit: "times a day" },
+          {
+            name: "login",
+            label: "Signs in with",
+            kind: "shape",
+            choices: [
+              { value: "none", text: "Nothing", fields: [] },
+              {
+                value: "key",
+                text: "A key",
+                fields: [{ name: "key", label: "Key", kind: "secret", needed: true }],
+              },
+              {
+                value: "name",
+                text: "A name and a password",
+                fields: [
+                  { name: "user", label: "Name", kind: "text", needed: true },
+                  { name: "key", label: "Password", kind: "secret", needed: true },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    save: async ({ values, version: from }) => {
+      await new Promise((done) => {
+        setTimeout(done, 600);
+      });
+      if (refuse) {
+        refuse = false;
+        return { refused: [{ field: "sites[0].address", text: "Nobody answers there." }] };
+      }
+      if (from !== String(version)) {
+        return { newer: stands() };
+      }
+      let next = Math.max(0, ...sites.map(({ id }) => id));
+      const sent = (values["sites"] as readonly Site[]).map((site) => ({
+        ...site,
+        id: site.id ?? (next += 1),
+      }));
+      const hasKey = ({ id, login, key }: Site): boolean =>
+        login !== "none" && (key !== undefined || keys.has(id));
+      keys = new Set(sent.filter(hasKey).map(({ id }) => id));
+      sites = sent.map(({ key: _new, ...site }) => site);
+      version += 1;
+      return { saved: stands() };
+    },
+  });
+  const on = (what: string, run: () => void): void => {
+    document.querySelector(`[data-rows-form="${what}"]`)?.addEventListener("click", run);
+  };
+  on("elsewhere", () => {
+    sites = sites.filter((_, i) => i !== 1);
+    version += 1;
+    all.show(stands());
+  });
+  on("refuse", () => {
+    refuse = true;
+  });
+  all.show(stands());
 }
