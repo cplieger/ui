@@ -22,6 +22,7 @@ This page lists the packages an app installs beside `@cplieger/ui`, for anyone w
 - [confirm](buttons/confirm.md)
 - [copy](forms/copy.md)
 - [file](forms/file.md)
+- [form](forms/form.md)
 - [header-status](navigation/header-status.md)
 - [keyed-list](data/keyed-list.md)
 - [list](data/list.md)

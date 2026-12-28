@@ -1,0 +1,27 @@
+/* A drawn form's groups and secrets are fieldsets, for their name alone: the
+ * platform's frame around them goes. */
+fieldset:is(.cp-form, .cp-field) {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* A legend takes no part in the grid, so it brings its own distance. */
+fieldset.cp-form > legend {
+  margin-block-end: var(--cp-space-3);
+  font-weight: var(--cp-weight-strong);
+}
+
+fieldset.cp-field > legend {
+  margin-block-end: var(--cp-space-1);
+}
+
+.cp-form > details > .cp-form {
+  margin-block-start: var(--cp-space-3);
+}
+
+/* It takes the focus only when what held it is gone. */
+form.cp-form:focus {
+  outline: none;
+}

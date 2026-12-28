@@ -26,6 +26,7 @@ navigation/breadcrumbs/breadcrumbs.css
 buttons/button/button.css
 core/press/press.css
 forms/field/field.css
+forms/draw/form.css
 forms/checkbox/checkbox.css
 forms/radio/radio.css
 forms/select/select.css

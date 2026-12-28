@@ -39,6 +39,7 @@ import "./wire/feedback.js";
 import "./wire/header-status.js";
 import "./wire/keyed.js";
 import "./wire/list.js";
+import "./wire/form.js";
 import "./wire/lists.js";
 import "./wire/loaders.js";
 import "./wire/marks.js";
