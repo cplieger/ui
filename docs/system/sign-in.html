@@ -54,17 +54,18 @@
               <label
                 class="cp-label"
                 for="username"
-                >Username</label
+                >Email address</label
               >
               <input
                 class="cp-input"
                 id="username"
                 name="username"
                 type="text"
+                inputmode="email"
                 autocomplete="username"
                 autocapitalize="none"
                 spellcheck="false"
-                value="mika"
+                value="mika@example.com"
               >
             </div>
             <div class="cp-field">
@@ -102,7 +103,33 @@
                   ></span>
                 </button>
               </div>
+              <div class="cp-cluster">
+                <button
+                  class="cp-button"
+                  data-variant="quiet"
+                  data-size="sm"
+                  type="button"
+                  aria-pressed="false"
+                >
+                  Use a temporary password
+                </button>
+              </div>
             </div>
+            <label class="cp-list-row"
+              ><input
+                class="cp-checkbox"
+                name="trusted_device"
+                type="checkbox"
+                aria-labelledby="trusted"
+                aria-describedby="trusted-help"
+              ><span class="cp-cell-stack"
+                ><span id="trusted">This is a trusted device</span
+                ><small id="trusted-help"
+                  >You stay signed in for 7 days after your last use. Without it: 30 minutes, and it
+                  ends when the browser closes.</small
+                ></span
+              ></label
+            >
             <button
               class="cp-button"
               data-variant="primary"
