@@ -23,15 +23,8 @@ const MENU =
   '<div class="cp-popover" popover="manual"><div class="cp-menu" role="menu"></div></div>';
 const CHIP = '<span class="cp-chip" data-tone="danger">Failed</span>';
 
-type Seen = readonly [
-  name: string,
-  value: string,
-  markup: string,
-  at: string,
-  property: string,
-  is?: string,
-];
-const onPart: readonly Seen[] = [
+type Seen = readonly [name: string, value: string, markup: string, at: string, property: string];
+const onPart: readonly (readonly [...Seen, is?: string])[] = [
   ["--cp-surface-page", COLOUR, "", ":scope", "background-color"],
   ["--cp-surface-raised", COLOUR, INPUT, "input", "background-color"],
   ["--cp-surface-overlay", COLOUR, MENU, ".cp-popover", "background-color"],
