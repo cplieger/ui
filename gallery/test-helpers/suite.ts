@@ -1670,7 +1670,8 @@ export function galleryTests(name: string): void {
         .locator("[data-col='actions']");
       const more = actions.locator("[popovertarget]");
       const field = keys.getByRole("textbox", { name: "Rename backup script" });
-      await expect.poll(() => more.count(), { timeout: 10_000 }).toBe(1);
+      // Some 80 screens stand on this page, and WebKit styles them slowly.
+      await expect.poll(() => more.count(), { timeout: 40_000 }).toBe(1);
       // A keys read the page starts itself, as on the tab's first focus, redraws
       // the table and closes an open menu; open it again until Rename… lands.
       await expect
