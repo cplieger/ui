@@ -28,7 +28,7 @@ const page = settings(host, {
       },
     },
   ],
-  href: ({ section, item }) => `/settings/${section}${item === undefined ? "" : `?at=${item}`}`,
+  href: ({ section, item }) => `/settings/${section}${item === undefined ? "" : `?at=${encodeURIComponent(item)}`}`,
   signal: route.signal,
 });
 page.show({ section: "mail", item: "port" }); // what the address says
@@ -37,14 +37,14 @@ page.show({ section: "mail", item: "port" }); // what the address says
 ## Sections
 
 - A section with `calls` and `fields` is a form, with the options of [section](../forms/form.md#a-section-of-the-settings). It is read when somebody opens it, and nothing else is to be written.
-- A section with `open(box, { signal, waits })` is any part of a page. It is called when somebody opens the section for the first time, so an `import()` in it loads the code only then. When it rejects, the section says so with "Try again", and the error goes to the page's `error` event. `waits(3)` says how many changes wait in it.
+- A section with `open(box, { signal, waits, within })` is any part of a page. It is called when somebody opens the section for the first time, so an `import()` in it loads the code only then. When it rejects, the section says so with "Try again", and the error goes to the page's `error` event. `waits(3)` says how many changes wait in it, for the mark beside its name. Asking before they are lost is the part's own, as a form does: give a [form](../forms/form.md) in it `onChange: waits` and `within`. `signal` ends with the settings, and when `open` fails.
 - What `open` returns, or resolves with, may have `point(item)`, which goes to what the search or an address names, and `changed()`, for when it was saved elsewhere.
 - A section that was opened stays while the settings do. What is typed there is kept while another one is open.
 - `group` puts a section under a heading, with those beside it that have the same. Leave out a section that the person may not see.
 
 ## Places
 
-- `href(to)` gives the address of a place, `{ section, item }`. Every section and everything that is found is then a link, for the app's router to follow. The app calls `show` with what the address says. A link to another section asks nothing about unsaved changes, and a link out of the settings asks once.
+- `href(to)` gives the address of a place, `{ section, item }`. Every section and everything that is found is then a link, for the app's router to follow without loading the page anew. Leave `href` out in an app without such a router. The app calls `show` with what the address says. A link to another section asks nothing about unsaved changes, and a link out of the settings asks once.
 - `go(to)` is told of a press instead of the link being followed. A press with Ctrl, Shift, Alt or Meta, or with another button, stays the link's.
 - With neither, a press opens the section at once.
 - `show({ section, item })` opens a section, the first one without a name. `item` is a field's name or one of the section's `terms`: the field gets the focus and lights up for a moment, as soon as it is read. When no section has the name, the first one opens and the page says that the other is not there any more.

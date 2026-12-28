@@ -80,6 +80,8 @@ export interface SectionOptions<V> {
   readonly within?: (to: URL) => boolean;
   /** Told how many changes wait, each time that is another number. */
   readonly onChange?: (waiting: number) => void;
+  /** Told each time the section was read and is shown. */
+  readonly onRead?: () => void;
   readonly words?: FormWords;
   readonly signal?: AbortSignal;
 }
@@ -87,8 +89,9 @@ export interface SectionOptions<V> {
 export interface Section {
   /** Reads it again, as after somebody else has saved it. What is typed stays. */
   reload(): Promise<void>;
-  /** Goes to a field by its name, once the section is read. */
-  point(name: string): void;
+  /** Goes to a field by its name, as a form's `point`. False where it is not
+   *  shown, or not read yet. */
+  point(name: string): boolean;
   /** Asks before what was typed is lost. True to go on. */
   leave(): Promise<boolean>;
 }
@@ -114,8 +117,6 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
   let hasFailed = false;
   let turn = 0;
   let made: Form | undefined;
-  /** The field to go to once it is there. */
-  let due: string | undefined;
 
   const saidOf = ({ path, code, range }: Fault): string =>
     texts[code] ??
@@ -188,10 +189,7 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
     }
     if (result.ok) {
       made?.show(take(result.data));
-      if (due !== undefined) {
-        made?.point(due);
-        due = undefined;
-      }
+      options.onRead?.();
     } else {
       hasFailed = true;
       render();
@@ -274,13 +272,7 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
   reload().catch(reportError);
   return {
     reload,
-    point: (field) => {
-      if (view === undefined) {
-        due = field;
-      } else {
-        made?.point(field);
-      }
-    },
+    point: (field) => made?.point(field) ?? false,
     leave: () => made?.leave() ?? Promise.resolve(true),
   };
 }

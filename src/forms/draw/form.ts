@@ -153,7 +153,7 @@ export interface Form {
   /** Fills in these values, as if a person had. */
   fill(values: Values): void;
   /** Goes to a field by its name and lights it up for a moment. False where
-   *  it is not shown. */
+   *  it is not shown, as before the first `show`. */
   point(name: string): boolean;
   /** Asks before what was typed is lost. True to go on. */
   leave(): Promise<boolean>;
@@ -1521,7 +1521,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     },
     point: (name) => {
       const spot = shownNow().list.find(({ path }) => path === name);
-      if (spot === undefined) {
+      if (before === undefined || spot === undefined) {
         return false;
       }
       focusField(spot);

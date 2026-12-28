@@ -195,11 +195,13 @@ describe("the sections of the settings", () => {
     });
     addEventListener("error", heard, { signal: life.signal });
     let tries = 0;
+    const ends: AbortSignal[] = [];
     make({
       sections: [
         own({
-          open: async (box) => {
+          open: async (box, { signal }) => {
             tries += 1;
+            ends.push(signal);
             box.append("half ");
             await Promise.resolve();
             if (tries === 1) {
@@ -220,6 +222,7 @@ describe("the sections of the settings", () => {
     await vi.waitFor(() => {
       expect(host.querySelector("section")?.textContent).toBe("Your accounthalf whole");
     });
+    expect(ends.map(({ aborted }) => aborted)).toEqual([true, false]);
   });
 
   it("read themselves again after they were saved elsewhere, and keep what is typed", async () => {
@@ -246,6 +249,20 @@ describe("the sections of the settings", () => {
       made.changed("account");
       expect(changed).toHaveBeenCalled();
     });
+  });
+
+  it("say that one loads, and tell it afterwards that it was saved elsewhere meanwhile", async () => {
+    const changed = vi.fn();
+    const loads = Promise.withResolvers<{ changed: () => void }>();
+    const made = make({ sections: [own({ open: () => loads.promise })] });
+    made.show();
+    expect(host.querySelector("section")?.textContent).toContain("Loading…");
+    made.changed("account");
+    loads.resolve({ changed });
+    await vi.waitFor(() => {
+      expect(changed).toHaveBeenCalledOnce();
+    });
+    expect(host.querySelector("section")?.textContent).not.toContain("Loading…");
   });
 
   it("mark one that says that changes wait in it", () => {
@@ -325,6 +342,57 @@ describe("a place in the settings", () => {
     expect(document.activeElement).toBe(field("host"));
   });
 
+  it("is forgotten when a person has gone elsewhere before it was there", async () => {
+    const ready = Promise.withResolvers<undefined>();
+    hold = ready.promise;
+    const made = make();
+    made.show({ section: "mail", item: "port" });
+    press("Tools");
+    press("Mail");
+    ready.resolve(undefined);
+    await isRead();
+    expect(document.activeElement?.textContent).toBe("Mail");
+  });
+
+  it("waits for its own section and not for one that is read meanwhile", async () => {
+    const ready = Promise.withResolvers<undefined>();
+    hold = ready.promise;
+    const point = vi.fn();
+    const loads = Promise.withResolvers<{ point: (item: string) => void }>();
+    const made = make({
+      sections: [
+        { name: "mail", label: "Mail", calls: MAIL, fields: FIELDS },
+        own({ open: () => loads.promise }),
+      ],
+    });
+    made.show();
+    made.show({ section: "account", item: "Passkeys" });
+    ready.resolve(undefined);
+    await isRead();
+    loads.resolve({ point });
+    await vi.waitFor(() => {
+      expect(point).toHaveBeenCalledWith("Passkeys");
+    });
+  });
+
+  it("takes no focus later, for a field that was not shown when it was asked for", async () => {
+    const fields: readonly Entry[] = [
+      { name: "host", label: "Server", kind: "text" },
+      { name: "port", label: "Port", kind: "number", when: ({ tls }) => tls === "never" },
+      { name: "tls", label: "Encryption", kind: "text" },
+    ];
+    const made = make({ sections: [{ name: "mail", label: "Mail", calls: MAIL, fields }] });
+    made.show({ section: "mail", item: "port" });
+    await isRead();
+    expect(field("port")).toBeNull();
+    stored = { ...stored, tls: "never" };
+    made.changed("mail");
+    await vi.waitFor(() => {
+      expect(field("port")).not.toBeNull();
+    });
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("is told to a section of its own, once that is there", async () => {
     const point = vi.fn();
     const ready = Promise.withResolvers<{ point: (item: string) => void }>();
@@ -381,13 +449,17 @@ describe("a place in the settings", () => {
     host.addEventListener("click", (e) => {
       e.preventDefault();
     });
-    make({ href: ({ section }) => `/settings/${section}` }).show();
+    make({
+      href: ({ section, item = "" }) => `/?settings=${section}&at=${encodeURIComponent(item)}`,
+    }).show();
     await isRead();
     type("host", "mine");
     press("Tools");
+    search("passkeys");
+    press("Passkeys");
     expect(document.querySelector("dialog[open]")).toBeNull();
     const out = document.createElement("a");
-    out.href = "/library";
+    out.href = "/?library";
     host.append(out);
     out.click();
     await vi.waitFor(() => {
@@ -471,9 +543,12 @@ describe("the search of the settings", () => {
     expect(getComputedStyle(list).display).toBe("none");
     await unfold.click();
     expect(getComputedStyle(nav().querySelector("ul") as HTMLElement).display).not.toBe("none");
+    press("Mail");
+    expect(document.activeElement?.tagName).toBe("H2");
     press("Tools");
     expect(getComputedStyle(nav().querySelector("ul") as HTMLElement).display).toBe("none");
     search("port");
+    expect(nav().querySelector("[aria-expanded]")).toBeNull();
     expect(getComputedStyle(nav().querySelector("ul") as HTMLElement).display).not.toBe("none");
   });
 

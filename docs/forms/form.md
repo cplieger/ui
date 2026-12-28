@@ -89,7 +89,7 @@ const mail = section(host, {
 - A field has the name that it has in the section's `value`, and a secret its own. A list whose rows hold a secret is no section and a `TypeError`: storewire gives such a list calls of its own. `texts` has a sentence for each code of the app's own rules, for a save as for a check.
 - What is stored and not allowed any more is said at its field. What a backup or a file says of the section stands above the form, with a button that fills it in and saves nothing.
 - A page of several sections, with a search over them, is [settings](../layout/settings.md).
-- `reload()` reads it again, as after somebody else has saved it. What is typed stays. `point(name)` goes to a field once the section is read. `leave()` is the form's.
+- `reload()` reads it again, as after somebody else has saved it. What is typed stays. `point(name)` goes to a field, and `onRead()` is told each time the section was read and is shown. `leave()` is the form's.
 
 ## Fields
 

@@ -32,12 +32,14 @@ interface Named {
 
 /** A form from the section's calls and fields, as `section` draws it. */
 export interface FormSection
-  extends Named, Omit<SectionOptions<object>, "name" | "signal" | "within" | "onChange"> {}
+  extends
+    Named,
+    Omit<SectionOptions<object>, "name" | "signal" | "within" | "onChange" | "onRead"> {}
 
 /** What an open section answers to, where it does. */
 export interface Part {
   /** Goes to what the search or an address names. */
-  readonly point?: (item: string) => void;
+  readonly point?: (item: string) => unknown;
   /** It was saved elsewhere. */
   readonly changed?: () => void;
 }
@@ -49,10 +51,13 @@ export interface OwnSection extends Named {
   readonly open: (box: HTMLElement, at: At) => Part | undefined | Promise<Part | undefined>;
 }
 interface At {
-  /** Ends with the settings. */
+  /** Ends with the settings, and when `open` fails. */
   readonly signal: AbortSignal;
-  /** To be told how many changes wait in it. */
+  /** To be told how many changes wait in it, for its mark. A form's
+   *  `onChange`. */
   readonly waits: (changes: number) => void;
+  /** Whether an address keeps it on the page. A form's `within`. */
+  readonly within: (to: URL) => boolean;
 }
 
 export interface SettingsOptions {
@@ -76,6 +81,7 @@ export interface SettingsPageWords {
   readonly none: (query: string) => string;
   /** After a section's name, for a screen reader. */
   readonly unsaved: string;
+  readonly loading: string;
   readonly missing: string;
   readonly failed: (label: string) => string;
   readonly again: string;
@@ -95,6 +101,7 @@ const WORDS: SettingsPageWords = {
   found: (n) => (n === 1 ? "1 setting found" : `${String(n)} settings found`),
   none: (query) => `Nothing found for “${query}”.`,
   unsaved: ", unsaved changes",
+  loading: "Loading…",
   missing: "This page of the settings is not there any more.",
   failed: (label) => `${label} could not be opened.`,
   again: "Try again",
@@ -105,8 +112,8 @@ interface Opened {
   waiting: number;
   hasFailed: boolean;
   part?: Part;
-  /** What to go to once it is there. */
-  due?: string | undefined;
+  /** It was saved elsewhere before it could be told. */
+  isStale?: boolean;
 }
 interface Found {
   readonly to: Place;
@@ -178,16 +185,25 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
   let open: string | undefined;
   let isMissing = false;
   let query = "";
+  let found: readonly Found[] = [];
   /** The list of sections is unfolded, where there is no room beside it. */
   let isUnfolded = false;
+  /** What to go to in the open section, once it is there. */
+  let due: string | undefined;
 
   /** An address inside the settings keeps what is typed on the page. */
   const within = (to: URL): boolean =>
     href !== undefined &&
-    sections.some(({ name }) => {
-      const its = new URL(href({ section: name }), location.href);
+    all.some((one) => {
+      const its = new URL(href(one.to), location.href);
       return its.origin === to.origin && its.pathname === to.pathname && its.search === to.search;
     });
+  const reach = (): void => {
+    const part = opened.get(open ?? "")?.part;
+    if (due !== undefined && part !== undefined && part.point?.(due) !== false) {
+      due = undefined;
+    }
+  };
   const start = async (one: One, box: HTMLElement): Promise<void> => {
     const now = opened.get(one.name);
     if (now === undefined) {
@@ -197,33 +213,43 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
       now.waiting = waiting;
       render();
     };
+    if (!("open" in one)) {
+      const made: Section = section(box, {
+        ...one,
+        name: one.label,
+        within,
+        onChange: waits,
+        onRead: () => {
+          if (one.name === open) {
+            reach();
+            // A field that is not shown is not waited for.
+            due = undefined;
+          }
+        },
+        signal,
+      });
+      now.part = {
+        point: (item) => made.point(item),
+        changed: () => {
+          made.reload().catch(reportError);
+        },
+      };
+      return;
+    }
+    const life = new AbortController();
     try {
-      let part: Part | undefined;
-      if ("open" in one) {
-        part = await one.open(box, { signal, waits });
-      } else {
-        const made: Section = section(box, {
-          ...one,
-          name: one.label,
-          within,
-          onChange: waits,
-          signal,
-        });
-        part = {
-          point: (item) => {
-            made.point(item);
-          },
-          changed: () => {
-            made.reload().catch(reportError);
-          },
-        };
+      now.part =
+        (await one.open(box, { signal: AbortSignal.any([signal, life.signal]), waits, within })) ??
+        {};
+      render();
+      if (now.isStale === true) {
+        now.part.changed?.();
       }
-      now.part = part ?? {};
-      if (now.due !== undefined) {
-        now.part.point?.(now.due);
-        now.due = undefined;
+      if (one.name === open) {
+        reach();
       }
     } catch (error) {
+      life.abort();
       if (!signal.aborted) {
         now.hasFailed = true;
         render();
@@ -301,9 +327,8 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
       listed(`in ${its[0]?.name ?? ""}`, group ?? words.nav, its.map(oneSection)),
     ]);
   };
-  const results = (): Kid => {
-    const found = searched(all, query);
-    return found.length === 0
+  const results = (): Kid =>
+    found.length === 0
       ? h("p", { key: "none", class: "cp-help" }, words.none(query))
       : listed(
           "found",
@@ -322,7 +347,6 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
             ),
           ),
         );
-  };
   const search = (): Described =>
     h(
       "div",
@@ -342,10 +366,10 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
         on: {
           input: (event) => {
             query = (event.target as HTMLInputElement).value.trim();
+            found = searched(all, query);
             render();
             if (query !== "") {
-              const { length } = searched(all, query);
-              announce(length === 0 ? words.none(query) : words.found(length));
+              announce(found.length === 0 ? words.none(query) : words.found(found.length));
             }
           },
           keydown: (event) => {
@@ -392,12 +416,17 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
             words.again,
           ),
         )
-      : h("div", {
-          key: "body",
-          use: (box) => {
-            void start(one, box as HTMLElement);
-          },
-        });
+      : [
+          "open" in one &&
+            now?.part === undefined &&
+            h("p", { key: "loading", class: "cp-help" }, words.loading),
+          h("div", {
+            key: "body",
+            use: (box) => {
+              void start(one, box as HTMLElement);
+            },
+          }),
+        ];
   };
   const render = (): void => {
     if (signal.aborted) {
@@ -421,6 +450,7 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
             },
             search(),
             now !== undefined &&
+              query === "" &&
               h(
                 "button",
                 {
@@ -485,7 +515,7 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
       return;
     }
     // The page that comes up with a section open leaves the focus where it is.
-    const isByPerson = open !== undefined && (open !== next.name || query !== "");
+    const isByPerson = open !== undefined && (open !== next.name || query !== "" || isUnfolded);
     isMissing = name !== undefined && next.name !== name;
     open = next.name;
     isUnfolded = false;
@@ -496,13 +526,8 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
     if (isByPerson) {
       host.querySelector<HTMLElement>(`#${CSS.escape(`${id}-${open}`)}`)?.focus();
     }
-    if (item !== undefined && !isMissing) {
-      if (now.part === undefined) {
-        now.due = item;
-      } else {
-        now.part.point?.(item);
-      }
-    }
+    due = isMissing ? undefined : item;
+    reach();
   };
   signal.addEventListener(
     "abort",
@@ -514,7 +539,12 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
   return {
     show,
     changed: (name) => {
-      opened.get(name)?.part?.changed?.();
+      const now = opened.get(name);
+      if (now?.part !== undefined) {
+        now.part.changed?.();
+      } else if (now !== undefined) {
+        now.isStale = true;
+      }
     },
   };
 }
