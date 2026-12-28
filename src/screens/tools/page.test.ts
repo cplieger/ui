@@ -46,6 +46,11 @@ describe("the tools", () => {
     await expect.element(page.getByText("curl")).toBeVisible();
   });
 
+  it("say their version, and the ones that are out or wait", async () => {
+    open(bench([tool("jq", { installed_version: "1.7", latest: "1.8", waiting_version: "1.9" })]));
+    await expect.element(page.getByText("1.7, 1.8 is out, 1.9 waits")).toBeVisible();
+  });
+
   it("are installed by the button in the row", async () => {
     const b = bench([tool("jq", { installed: false })]);
     open(b);

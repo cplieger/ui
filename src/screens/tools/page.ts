@@ -119,11 +119,14 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
         },
         {
           head: "Version",
-          value: (row) => [
-            row.version,
-            row.newer !== undefined && `${row.newer} is out`,
-            row.waiting !== undefined && `${row.waiting.version} waits`,
-          ],
+          value: (row) =>
+            [
+              row.version,
+              row.newer !== undefined && `${row.newer} is out`,
+              row.waiting !== undefined && `${row.waiting.version} waits`,
+            ]
+              .filter(Boolean)
+              .join(", "),
         },
         {
           head: "State",
