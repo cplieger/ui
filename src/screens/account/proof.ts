@@ -6,6 +6,7 @@
  */
 
 import {
+  AUTH_LOST_CODES,
   authCode,
   authReason,
   passkeyProof,
@@ -13,6 +14,7 @@ import {
   type AuthErr,
   type MethodsView,
   type SecondFactorProof,
+  type Settled,
 } from "@cplieger/access";
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
@@ -146,8 +148,8 @@ export async function withProof<T>(
     }
   };
   /** Sends `proof`; true once the dialog may close. */
-  const send = async (proof: SecondFactorProof): Promise<boolean> => {
-    const answer = await write(proof);
+  const send = async (proof: SecondFactorProof): Promise<boolean> => take(await write(proof));
+  const take = (answer: StepUpAnswer<T>): boolean => {
     if (answer.kind === "done" && !answer.result.ok && kept(answer.result)) {
       return false;
     }
@@ -189,6 +191,10 @@ export async function withProof<T>(
         async () => {
           const got = noteRefusal(await passkeyProof(spec.client, { signal: shut.signal }));
           if (got.kind !== "proof") {
+            const error = got.kind === "failed" && typeof got.error !== "string" ? got.error : null;
+            if (error !== null && AUTH_LOST_CODES.some((c) => c === authCode(error))) {
+              return take({ kind: "done", result: error as Settled<T> });
+            }
             missed(got);
             return false;
           }

@@ -2171,6 +2171,22 @@ describe("mountSecurity: a page that cannot run a passkey", () => {
     expect(words(d)).toEqual(["Use a passkey", "Cancel"]);
   });
 
+  it("ends the screen when the session ended before a proof's passkey", async () => {
+    const fake = new Fake()
+      .always("me", ok(meWith({ recovery_code: true, second_factor_held: true })))
+      .answer("passkeyProof", { kind: "failed", error: refuse(401, "auth_session_expired") });
+    const { region, went } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Recovery code"), "Replace recovery code…");
+    await answerQuestion("Replace your recovery code?", "Replace code");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/sign-in?arrived=session-ended"]);
+    });
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
   it("closes the proof on a locked code once the refused passkey is gone, recommending no passkey", async () => {
     const fake = new Fake()
       .always(
