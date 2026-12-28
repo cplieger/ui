@@ -283,6 +283,20 @@ describe("the sections of the settings", () => {
     expect(rows()).toEqual(["Your account"]);
   });
 
+  it("tell nothing to one that comes after they have ended", async () => {
+    const changed = vi.fn();
+    const loads = Promise.withResolvers<{ changed: () => void }>();
+    const made = make({ sections: [own({ open: () => loads.promise })] });
+    made.show();
+    made.changed("account");
+    life.abort();
+    loads.resolve({ changed });
+    await new Promise((done) => {
+      setTimeout(done, 20);
+    });
+    expect(changed).not.toHaveBeenCalled();
+  });
+
   it("say nothing of one that fails after they have ended", async () => {
     const heard = vi.fn((e: Event) => {
       e.preventDefault();
@@ -385,6 +399,7 @@ describe("a place in the settings", () => {
     made.show({ section: "mail", item: "port" });
     await isRead();
     expect(field("port")).toBeNull();
+    made.show({ section: "mail", item: "port" });
     stored = { ...stored, tls: "never" };
     made.changed("mail");
     await vi.waitFor(() => {
