@@ -4,7 +4,7 @@
 
 The page of an app that installs command-line tools with [toolbelt](https://github.com/cplieger/toolbelt): what is installed, updates, a switch for each tool, removal, a search over the public list and Debian's packages, and the job that runs with its output. It makes the calls of toolbelt's `httpapi` with a function the app gives it, so this package depends on nothing of toolbelt.
 
-The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.11 or later, an optional peer of ui, beside ui.
+The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](https://github.com/cplieger/reactive) 3.0.0-dev.21 or later, an optional peer of ui, beside ui.
 
 ```ts
 import { mountTools, tools } from "@cplieger/ui/tools";
