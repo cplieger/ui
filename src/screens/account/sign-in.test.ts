@@ -1184,6 +1184,29 @@ describe("mountSignIn: lifetime", () => {
     expect(input(panel, "username").value).toBe("mika");
   });
 
+  it("has the password out of the page while it empties it, since Chromium keeps no page whose field a script empties on the way out", async () => {
+    const { panel } = mount();
+    await drawn(panel);
+    const field = input(panel, "password");
+    const before = field.nextSibling;
+    await userEvent.fill(field, "lantern harbour");
+    const inPage: boolean[] = [];
+    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+    Object.defineProperty(field, "value", {
+      configurable: true,
+      get: () => value.get!.call(field) as string,
+      set: (v: string) => {
+        inPage.push(field.isConnected);
+        value.set!.call(field, v);
+      },
+    });
+    dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    expect(inPage).toEqual([false]);
+    expect(field.value).toBe("");
+    expect(input(panel, "password")).toBe(field);
+    expect(field.nextSibling).toBe(before);
+  });
+
   it("empties a typed password that is shown, as the person goes to the provider", async () => {
     const navigated: string[] = [];
     const { panel } = mount(new Fake(), {

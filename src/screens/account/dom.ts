@@ -48,23 +48,40 @@ export interface Field {
 /** The fields that hold a password, a token or a one-time code. */
 const secrets = new WeakSet<HTMLInputElement>();
 
+const secretsIn = (root: ParentNode): HTMLInputElement[] =>
+  [...root.querySelectorAll("input")].filter((i) => secrets.has(i) && i.value !== "");
+
 /** Empties the secret fields in `root`. */
 export function forget(root: ParentNode): void {
-  for (const input of root.querySelectorAll("input")) {
-    if (secrets.has(input)) {
-      input.value = "";
-    }
+  for (const input of secretsIn(root)) {
+    input.value = "";
   }
 }
 
 /** Empties the secret fields in `root` as `life` ends, and as the page is
  *  left, since the back/forward cache keeps the page as it stands. */
 export function forgetting(root: ParentNode, life: AbortSignal): void {
-  const now = (): void => {
-    forget(root);
-  };
-  addEventListener("pagehide", now, { signal: life });
-  life.addEventListener("abort", now, { once: true });
+  addEventListener(
+    "pagehide",
+    () => {
+      for (const input of secretsIn(root)) {
+        // Out of the page while it is emptied: Chromium drops a page it is
+        // about to keep when a password field in it is emptied by script.
+        const place = document.createComment("");
+        input.replaceWith(place);
+        input.value = "";
+        place.replaceWith(input);
+      }
+    },
+    { signal: life },
+  );
+  life.addEventListener(
+    "abort",
+    () => {
+      forget(root);
+    },
+    { once: true },
+  );
 }
 
 /** A `.cp-field`: label, input, and help under them. A text field takes
