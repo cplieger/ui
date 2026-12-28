@@ -23,6 +23,10 @@ interface Props {
   /** Listeners by event. The newest description's is the one that runs. */
   readonly on?: Readonly<Record<string, (event: Event) => void>>;
   readonly use?: Use;
+  /** The very same description given again changes nothing and is not looked
+   *  into, as for a list of thousands. A tick or a choice in it is then not
+   *  put back. */
+  readonly still?: boolean;
   /** A tick follows the description at every drawing. */
   readonly checked?: boolean;
   readonly indeterminate?: boolean;
@@ -64,7 +68,7 @@ interface Host {
 
 const SVG = "http://www.w3.org/2000/svg";
 const LIVE = ["checked", "indeterminate", "selected"] as const;
-const RESERVED = new Set<string>(["key", "on", "use", "value", ...LIVE]);
+const RESERVED = new Set<string>(["key", "on", "still", "use", "value", ...LIVE]);
 const hosts = new WeakMap<Element, Host>();
 const heard = new WeakMap<Element, Stand>();
 
@@ -172,7 +176,8 @@ function make(said: Described | string, parent: Element): Stand {
 
 function check(said: readonly (Described | string)[]): void {
   const keys = said.filter(isKeyed).map(idOf);
-  const twice = keys.find((key, i) => keys.indexOf(key) !== i);
+  const seen = new Set<string>();
+  const twice = keys.find((key) => seen.size === seen.add(key).size);
   if (twice !== undefined) {
     throw new TypeError(`draw: two siblings are "${twice}"`);
   }
@@ -216,6 +221,9 @@ function sync(host: Element, stands: Stand[], kids: readonly Kid[], born: Stand[
 
 function update(stand: Stand, next: Described | string, born: Stand[]): void {
   const last = stand.said;
+  if (next === last && typeof next === "object" && next.props.still === true) {
+    return;
+  }
   stand.said = next;
   if (typeof next === "string" || typeof last === "string") {
     if (next !== last) {

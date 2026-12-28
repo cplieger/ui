@@ -98,6 +98,9 @@ export interface TokensOptions {
   readonly name?: string;
   /** The `role="listbox"` of suggestions, as @cplieger/ui/combobox drives. */
   readonly suggestions?: HTMLElement;
+  /** What a value is called on its chip and in what is said, where that is
+   *  not the value itself, such as a name for an id. */
+  readonly textOf?: (value: string) => string;
   /** Whether typed words become a value of their own. Default: true without
    *  suggestions, false with them. */
   readonly allowNew?: boolean;
@@ -149,9 +152,12 @@ function valueOf(option: HTMLElement): string {
  * input. A second call on the same box replaces the first.
  */
 export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): Tokens {
-  const { max = Infinity, name, suggestions } = options;
+  const { max = Infinity, name, suggestions, textOf = (v: string) => v } = options;
   const shared = options.limit;
   const allowNew = options.allowNew ?? suggestions === undefined;
+  /** What is typed twice in another case is one value. Of what is listed,
+   *  each is one of its own. */
+  const fold = (v: string): string => (allowNew ? v.toLowerCase() : v);
   const words = {
     remove: options.words?.remove ?? ((v: string) => `Remove ${v}`),
     added: options.words?.added ?? ((v: string) => `${v} added`),
@@ -172,7 +178,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   const chips = (): HTMLElement[] => chipsOf(box);
   const values = (): string[] => chips().map((c) => c.dataset["value"] ?? "");
   const has = (v: string): HTMLElement | undefined =>
-    chips().find((c) => (c.dataset["value"] ?? "").toLowerCase() === v.toLowerCase());
+    chips().find((c) => fold(c.dataset["value"] ?? "") === fold(v));
   const together = (): Set<string> => (shared === undefined ? new Set() : counted(shared));
   /** At the shared limit: true once its fields hold `limit.max` values. */
   const atShared = (): boolean => shared !== undefined && together().size >= shared.max;
@@ -305,7 +311,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       hidden.value = chip.dataset["value"] ?? "";
       chip.append(hidden);
     }
-    const button = dressRemove(chip, words.remove(chip.dataset["value"] ?? ""));
+    const button = dressRemove(chip, words.remove(textOf(chip.dataset["value"] ?? "")));
     if (button !== null) {
       setAttr(button, "tabindex", "-1");
       unavailable(button);
@@ -320,14 +326,14 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     chip.className = "cp-token";
     chip.dataset["value"] = v;
     const text = document.createElement("span");
-    text.textContent = v;
+    text.textContent = textOf(v);
     const button = document.createElement("button");
     chip.append(text, button);
     dress(chip);
     return chip;
   };
   const attempt = (raw: string): boolean => {
-    const v = raw.trim();
+    const v = allowNew ? raw.trim() : raw;
     if (v === "") {
       return false;
     }
@@ -337,7 +343,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       // Read layout so the shake restarts.
       same.getBoundingClientRect();
       same.setAttribute(AGAIN, "");
-      say(words.already(same.dataset["value"] ?? v));
+      say(words.already(textOf(same.dataset["value"] ?? v)));
       return false;
     }
     if (!room(v)) {
@@ -347,7 +353,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       return false;
     }
     input.before(make(v));
-    say(words.added(v));
+    say(words.added(textOf(v)));
     changed();
     tell();
     return true;
@@ -369,7 +375,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     removeChip(chip);
     next.focus();
     once(() => {
-      say(words.removed(v));
+      say(words.removed(textOf(v)));
       changed();
     });
     tell();
@@ -587,7 +593,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       onQuery: (whole) => {
         const text = cut(whole)[1];
         const q = text.toLowerCase();
-        const taken = new Set(values().map((v) => v.toLowerCase()));
+        const taken = new Set(values().map(fold));
         const rank = rankBy(text);
         // The offer to add takes no rank, so it sorts after every match.
         const ranks = new Map<HTMLElement, number>();
@@ -599,7 +605,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
           const r = rank(o.textContent);
           exact ||= v === q;
           ranks.set(o, r);
-          setAttr(o, "hidden", taken.has(v) || !room(v) || !matches(r) ? "" : null);
+          setAttr(o, "hidden", taken.has(fold(valueOf(o))) || !room(v) || !matches(r) ? "" : null);
         }
         order.sort((o) => ranks.get(o) ?? Number.POSITIVE_INFINITY);
         if (fresh !== null) {

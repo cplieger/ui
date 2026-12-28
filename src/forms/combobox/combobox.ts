@@ -47,9 +47,11 @@ export interface ComboboxOptions {
    *  text, as for a field whose last part alone is matched. Default false:
    *  Enter with nothing active goes to `onText`. */
   readonly autoActivate?: boolean | ((text: string) => boolean);
-  /** Shows the options when the field takes focus. Default false: typing,
-   *  ArrowDown or Alt+ArrowDown shows them. */
+  /** Shows the options when the field takes focus, and when it is pressed
+   *  again. Default false: typing, ArrowDown or Alt+ArrowDown shows them. */
   readonly openOnFocus?: boolean;
+  /** Escape in a field whose popup is closed empties it. Default true. */
+  readonly clearOnEscape?: boolean;
   /** What the popup sits under, as its implicit anchor. Default: the
    *  field. */
   readonly anchor?: HTMLElement;
@@ -250,16 +252,18 @@ export function enhanceCombobox(
     },
     listen,
   );
-  input.addEventListener(
-    "focus",
-    () => {
-      if (options.openOnFocus === true) {
-        query();
-        update("none");
-      }
-    },
-    listen,
-  );
+  for (const event of ["focus", "click"]) {
+    input.addEventListener(
+      event,
+      () => {
+        if (options.openOnFocus === true && (event === "focus" || !isOpen())) {
+          query();
+          update("none");
+        }
+      },
+      listen,
+    );
+  }
   input.addEventListener(
     "keydown",
     (e) => {
@@ -313,7 +317,7 @@ export function enhanceCombobox(
         if (isOpen()) {
           e.preventDefault();
           close();
-        } else if (input.value !== "") {
+        } else if (input.value !== "" && options.clearOnEscape !== false) {
           e.preventDefault();
           input.value = "";
           input.dispatchEvent(new Event("input", { bubbles: true }));
