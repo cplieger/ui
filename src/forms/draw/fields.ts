@@ -39,6 +39,17 @@ export interface Choice {
   readonly value: string;
   readonly text: string;
   readonly help?: string;
+  /** The heading it stands under, with those beside it that have the same. */
+  readonly group?: string;
+}
+
+/** Choices that somebody else knows, such as the repositories of a server. */
+export interface ReadChoices {
+  /** Is given the values beside the field and the form's, without secrets. */
+  readonly read: (now: Values, form: Values, signal: AbortSignal) => Promise<readonly Choice[]>;
+  /** The fields whose values it hangs on. When one of them has another value
+   *  it is asked again. */
+  readonly by?: readonly string[];
 }
 
 /** A choice that brings fields of its own. Their names stand beside the
@@ -60,8 +71,8 @@ export type Field = Base &
         readonly example?: string;
       }
     | { readonly kind: "yes" }
-    | { readonly kind: "choice"; readonly choices: readonly Choice[] }
-    | { readonly kind: "choices"; readonly choices: readonly Choice[] }
+    | { readonly kind: "choice"; readonly choices: readonly Choice[] | ReadChoices }
+    | { readonly kind: "choices"; readonly choices: readonly Choice[] | ReadChoices }
     | {
         readonly kind: "number";
         readonly min?: number;
@@ -288,6 +299,11 @@ export function verify(form: string, entries: readonly Entry[], isKeyed = true):
       throw new TypeError(`form: the rows with the secret "${field.name}" need a key`);
     }
     if (field.kind === "rows") {
+      if (
+        fieldsOf(field.fields).some(({ kind, name }) => kind === "secret" && name === field.key)
+      ) {
+        throw new TypeError(`form: a secret cannot be the key of "${field.name}"`);
+      }
       verify(form, field.fields, isKeyed && field.key !== undefined);
     }
   }
@@ -309,8 +325,12 @@ function shownAmong(
   let turning = false;
   for (;;) {
     const names = new Set(shown.map(({ field }) => field.name));
-    // What stands in a row is the row's own affair.
-    const seen = only(shapes, now, ({ name }, path) => path !== name || names.has(name));
+    // What stands in a row is the row's own affair, and a secret nobody's.
+    const seen = only(
+      shapes,
+      now,
+      ({ name, secret }, path) => secret !== true && (path !== name || names.has(name)),
+    );
     const next = items.filter((item) => {
       const { field, entry, of } = item;
       return (

@@ -41,6 +41,15 @@ interface Words {
   readonly fewer: string;
   readonly more: string;
   readonly add: string;
+  /** In a line that searches through many choices. */
+  readonly search: string;
+  /** While the choices are read, and when nobody has answered. */
+  readonly noMatch: string;
+  readonly reading: string;
+  readonly unread: string;
+  readonly again: string;
+  /** Beside what is stored and is no choice any more. */
+  readonly noChoice: string;
   readonly nothing: string;
   readonly yes: string;
   readonly no: string;
@@ -98,6 +107,12 @@ const WORDS: Words = {
   fewer: "Less",
   more: "More",
   add: "Add",
+  search: "Search",
+  noMatch: "Nothing matches.",
+  reading: "Reading the choices",
+  unread: "The choices could not be read.",
+  again: "Try again",
+  noChoice: "No longer there",
   nothing: "Nothing",
   yes: "Yes",
   no: "No",

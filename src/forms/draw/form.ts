@@ -13,6 +13,7 @@ import { instances } from "../../core/lifetime/lifetime.js";
 import { isShown as isSaid, shown as said } from "../../core/shown/shown.js";
 import { uid } from "../../core/tree/tree.js";
 import { guardLeaving } from "../form/leaving.js";
+import { reads, type Known } from "./choices.js";
 import {
   fieldsOf,
   isGroup,
@@ -21,7 +22,9 @@ import {
   shapesOf,
   spotsIn,
   verify,
+  type Choice,
   type Entry,
+  type Field,
   type FieldOf,
   type Group,
   type Kind,
@@ -41,6 +44,7 @@ import {
   changes,
   fresh,
   has,
+  isEmpty,
   laid,
   listOf,
   marked,
@@ -813,6 +817,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       opened.clear();
       findings = {};
       unchecked = false;
+      // The same questions can have other answers for another thing.
+      sources.only(new Set());
       before = theirs;
       clean(theirs);
     } else {
@@ -834,7 +840,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             ? words.gone
             : spot.field.kind === "rows"
               ? words.others
-              : words.elsewhere(sayValue(spot.field, value, words));
+              : words.elsewhere(sayValue(known(spot).field, value, words));
         elsewhere.set(stand, text);
         if (shownNow().paths.has(listAt(path))) {
           told.push(`${spot?.called ?? labelAt(entries, path) ?? ""}: ${text}`);
@@ -886,8 +892,35 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     return control !== null && focused() === control;
   };
 
+  /** What stands in the place of choices that are read. */
+  const sources = reads((failed) => {
+    redraw();
+    const spot = shownNow().byStand.get(failed ?? "");
+    if (spot !== undefined) {
+      announce(`${spot.called}: ${words.unread}`, "polite", { from: host });
+    }
+  }, over);
+  const known = ({ field, stand, near }: Spot): { readonly field: Field } & Partial<Known> => {
+    if ((field.kind !== "choice" && field.kind !== "choices") || !("read" in field.choices)) {
+      return { field };
+    }
+    const { choices, ...more } = sources.of(stand, field.choices, ...near);
+    return { field: { ...field, choices }, ...more };
+  };
+  /** What is chosen and no choice any more: it stays in view. */
+  const lostOf = (field: Field, value: Value): readonly Choice[] => {
+    if (!("choices" in field) || "read" in field.choices) {
+      return [];
+    }
+    const { choices } = field;
+    return (Array.isArray(value) ? (value as readonly string[]) : [value as string])
+      .filter((one) => !isEmpty(one) && !choices.some((choice) => choice.value === one))
+      .map((one) => ({ value: one, text: one, help: words.noChoice }));
+  };
+
   const oneField = (spot: Spot): Kid => {
-    const { field, path, stand, near } = spot;
+    const { path, stand, near } = spot;
+    const { field, state, again } = known(spot);
     const { label, help } = field;
     const id = idOf(spot);
     const text = wrongOf(spot);
@@ -926,6 +959,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             },
             props,
             closed: findings.fields?.[stand]?.closed ?? [],
+            lost: state === undefined ? lostOf(field, at(now, path)) : [],
             words,
           });
     const names: Kid = [
@@ -933,6 +967,35 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       field.needed === true && [" ", h("span", { class: "cp-required" }, words.needed)],
     ];
     const under: Kid = [
+      state !== undefined &&
+        h(
+          "div",
+          { key: "read", class: "cp-cluster", "data-part": "read" },
+          h(
+            "span",
+            { class: "cp-help" },
+            isEmpty(at(now, path)) ? "" : `${sayValue(field, at(now, path), words)}. `,
+            state === "failed" ? words.unread : words.reading,
+          ),
+          (state === "failed" || again === true) &&
+            h(
+              "button",
+              {
+                "aria-disabled": state === "failed" ? undefined : "true",
+                class: "cp-button",
+                type: "button",
+                "data-size": "sm",
+                on: {
+                  click: () => {
+                    if (state === "failed") {
+                      sources.again(stand);
+                    }
+                  },
+                },
+              },
+              words.again,
+            ),
+        ),
       isSaid(help) && h("span", { key: "help", class: "cp-help", id: `${id}-help` }, said(help)),
       why !== undefined && h("span", { key: "closed", class: "cp-help", id: `${id}-closed` }, why),
       note !== undefined &&
@@ -1211,6 +1274,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         before !== undefined && foot(waiting),
       ),
     );
+    sources.only(new Set(shownNow().byStand.keys()));
     for (const [stand, control] of owners) {
       control.update(valueAt(stand));
     }

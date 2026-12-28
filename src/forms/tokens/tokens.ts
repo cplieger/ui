@@ -98,6 +98,9 @@ export interface TokensOptions {
   readonly name?: string;
   /** The `role="listbox"` of suggestions, as @cplieger/ui/combobox drives. */
   readonly suggestions?: HTMLElement;
+  /** What a value is called on its chip and in what is said, where that is
+   *  not the value itself, such as a name for an id. */
+  readonly textOf?: (value: string) => string;
   /** Whether typed words become a value of their own. Default: true without
    *  suggestions, false with them. */
   readonly allowNew?: boolean;
@@ -149,7 +152,7 @@ function valueOf(option: HTMLElement): string {
  * input. A second call on the same box replaces the first.
  */
 export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): Tokens {
-  const { max = Infinity, name, suggestions } = options;
+  const { max = Infinity, name, suggestions, textOf = (v: string) => v } = options;
   const shared = options.limit;
   const allowNew = options.allowNew ?? suggestions === undefined;
   const words = {
@@ -305,7 +308,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       hidden.value = chip.dataset["value"] ?? "";
       chip.append(hidden);
     }
-    const button = dressRemove(chip, words.remove(chip.dataset["value"] ?? ""));
+    const button = dressRemove(chip, words.remove(textOf(chip.dataset["value"] ?? "")));
     if (button !== null) {
       setAttr(button, "tabindex", "-1");
       unavailable(button);
@@ -320,7 +323,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     chip.className = "cp-token";
     chip.dataset["value"] = v;
     const text = document.createElement("span");
-    text.textContent = v;
+    text.textContent = textOf(v);
     const button = document.createElement("button");
     chip.append(text, button);
     dress(chip);
@@ -337,7 +340,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       // Read layout so the shake restarts.
       same.getBoundingClientRect();
       same.setAttribute(AGAIN, "");
-      say(words.already(same.dataset["value"] ?? v));
+      say(words.already(textOf(same.dataset["value"] ?? v)));
       return false;
     }
     if (!room(v)) {
@@ -347,7 +350,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       return false;
     }
     input.before(make(v));
-    say(words.added(v));
+    say(words.added(textOf(v)));
     changed();
     tell();
     return true;
@@ -369,7 +372,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     removeChip(chip);
     next.focus();
     once(() => {
-      say(words.removed(v));
+      say(words.removed(textOf(v)));
       changed();
     });
     tell();

@@ -77,19 +77,27 @@ describe("a text", () => {
 });
 
 describe("a choice", () => {
-  it("stands beside the others up to four, and in a menu from five on", () => {
-    one({ name: "a", label: "A", kind: "choice", choices: choices(4) }, { a: "v1" });
+  it("stands beside the others up to six, and in a menu from seven on", () => {
+    one({ name: "a", label: "A", kind: "choice", choices: choices(6) }, { a: "v1" });
     expect(host.querySelector("fieldset > legend")?.textContent).toBe("A");
-    expect(host.querySelectorAll("input[type=radio]")).toHaveLength(4);
+    expect(host.querySelectorAll("input[type=radio]")).toHaveLength(6);
     expect(control("input:checked").value).toBe("v1");
     host.replaceChildren();
-    one({ name: "a", label: "A", kind: "choice", choices: choices(5) }, { a: "v1" });
+    one({ name: "a", label: "A", kind: "choice", choices: choices(7) }, { a: "v1" });
     const select = control<HTMLSelectElement>("select");
     expect([select.labels[0]?.textContent, select.value, select.options.length]).toEqual([
       "A",
       "v1",
-      5,
+      7,
     ]);
+  });
+
+  it("is searched for among more than 15", () => {
+    one({ name: "a", label: "A", kind: "choice", choices: choices(15) }, { a: "v1" });
+    expect(host.querySelectorAll("select")).toHaveLength(1);
+    host.replaceChildren();
+    one({ name: "a", label: "A", kind: "choice", choices: choices(16) }, { a: "v1" });
+    expect(control().getAttribute("role")).toBe("combobox");
   });
 
   it("is one set for the keyboard, in each form by itself", () => {
@@ -103,8 +111,10 @@ describe("a choice", () => {
   });
 
   it("keeps a stored value that is no choice in view, and sends it", async () => {
-    const save = one({ name: "a", label: "A", kind: "choice", choices: choices(5) }, { a: "old" });
-    expect(control<HTMLSelectElement>("select").selectedOptions[0]?.textContent).toBe("old");
+    const save = one({ name: "a", label: "A", kind: "choice", choices: choices(7) }, { a: "old" });
+    expect(control<HTMLSelectElement>("select").selectedOptions[0]?.textContent).toBe(
+      "old: No longer there",
+    );
     expect((await save())?.values).toEqual({ a: "old" });
     const select = control<HTMLSelectElement>("select");
     select.value = "v2";
@@ -120,7 +130,7 @@ describe("several choices", () => {
       { a: ["v2", "old"] },
     );
     const boxes = [...host.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
-    expect(boxes.map((b) => b.checked)).toEqual([false, false, true]);
+    expect(boxes.map((b) => b.checked)).toEqual([false, false, true, true]);
     boxes[0]?.click();
     expect((await save())?.values).toEqual({ a: ["old", "v0", "v2"] });
     boxes[2]?.click();

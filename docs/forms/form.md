@@ -42,8 +42,8 @@ machine.show({ of: id, data, secrets: { token: "set" }, version });
 | --- | --- | --- |
 | `text` | A line, or a box with `lines` | `format` (`url`, `email`, `code`), `most` characters, `example` |
 | `yes` | A box to tick | |
-| `choice` | One of several: beside each other up to four, else a menu | `choices` with `value`, `text`, `help` |
-| `choices` | Several of a set | `choices` |
+| `choice` | One of several: beside each other up to six, up to 15 in a menu, more in a line that searches | `choices` with `value`, `text`, `help` and `group`, or read as below |
+| `choices` | Several of a set: boxes, or more than 15 as chips with a line that searches | `choices`, the same |
 | `number` | A line with less and more | `min`, `max`, `step`, `unit` |
 | `amount` | A size, a time or a share as people write it: "8 GB", "1 h 30 min", "1.5". The value is a whole number of the small unit | `of` (`bytes`, `ms`, `milli`), `unit`, `min`, `max` |
 | `time` | A time of day | |
@@ -74,6 +74,21 @@ const sites = {
 - A row can hold a list of its own.
 
 **A choice with fields.** Two choices of a `shape` may use one name for the same kind of field, such as a `secret` that is a token in one and a password in the other. A secret that was stored or typed for one is never kept for the other. Two lists cannot share a name. With `each: true` a choice that brings a secret waits for "Save".
+
+**Choices that are read.** `choices` can be `{ read, by }` where only the server knows them:
+
+```ts
+const owner = {
+  name: "owner", label: "Owner", kind: "choice",
+  choices: { read: (now, form, signal) => api.owners(now.server, signal), by: ["server"] },
+};
+```
+
+- `read` resolves with the choices. It is asked once the field is shown, and again when a field named in `by` has another value. Those fields stand beside it, in its row or in the form. An answer to an older question changes nothing, and its `signal` aborts.
+- Until the answer is there the field shows what is stored and says that it reads the choices. When `read` rejects, it says so with "Try again", and the error goes to the page's `error` event. Neither stops a save: what is stored is sent as it was.
+- `read`, `when` and `closed` are never given a secret.
+- A `group` puts a choice under a heading. Those without one stand first, such as "Every repository".
+- What is chosen and is no choice any more stays in view by its value with "No longer there", and is sent as it was until somebody chooses another.
 
 **What cannot be read stays.** "8 Gx" stays in the field as it was typed, with an error once one leaves it, and is not sent. An error of the form's own goes as soon as the value is right. One from the server goes with the first change of its field. An error of a field that is not shown, or of none, stands above the form. With one error the save puts the focus into its field, and with several onto the list of them.
 
