@@ -54,6 +54,19 @@ interface Words {
   readonly clear: string;
   readonly keep: string;
   readonly show: (label: string) => string;
+  /** Of the rows of a list: how many there are, and what is done to one. */
+  readonly rows: (n: number) => string;
+  readonly tooMany: (most: number) => string;
+  readonly up: (row: string) => string;
+  readonly down: (row: string) => string;
+  readonly drop: (row: string) => string;
+  /** Said when one is gone, and when one is in another place. */
+  readonly dropped: (row: string) => string;
+  readonly place: (row: string, position: number, count: number) => string;
+  /** Under a list that somebody else has changed or ordered as well. */
+  readonly others: string;
+  /** At a row that was changed here and removed by somebody else. */
+  readonly gone: string;
   readonly leaving: LeavingWords;
 }
 
@@ -97,6 +110,15 @@ const WORDS: Words = {
   clear: "Remove",
   keep: "Keep it as it is",
   show: (label) => `Show ${label}`,
+  rows: (n) => (n === 0 ? "none" : number(n)),
+  tooMany: (most) => `Remove some: at most ${number(most)}.`,
+  up: (row) => `Move ${row} up`,
+  down: (row) => `Move ${row} down`,
+  drop: (row) => `Remove ${row}`,
+  dropped: (row) => `${row} removed`,
+  place: (row, position, count) => `${row}, position ${number(position)} of ${number(count)}`,
+  others: "Somebody else has changed this list too.",
+  gone: "Removed elsewhere. It is added again if you save.",
   leaving: {},
 };
 

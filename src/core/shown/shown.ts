@@ -100,10 +100,14 @@ const time = ({ at }: TimeThing, nth: number): Kid => {
   });
 };
 
-/** The words of `thing`, for a name that holds no more than text. */
-export function textOf(thing: Thing): string {
+/** The words of `thing`, for a name that holds no more than text. `between`
+ *  stands between several of them. */
+export function textOf(thing: Thing, between = ""): string {
   if (isList(thing)) {
-    return thing.map(textOf).join("");
+    return thing
+      .filter(isShown)
+      .map((one) => textOf(one))
+      .join(between);
   }
   if (typeof thing === "object" && thing !== null) {
     if ("at" in thing) {
@@ -113,6 +117,13 @@ export function textOf(thing: Thing): string {
     return text ?? state ?? code ?? "";
   }
   return thing === false || thing === null || thing === undefined ? "" : String(thing);
+}
+
+/** Whether `thing` holds something that leads somewhere. */
+export function leads(thing: Thing): boolean {
+  return isList(thing)
+    ? thing.some(leads)
+    : typeof thing === "object" && thing !== null && "text" in thing;
 }
 
 /** `thing` with its links as plain texts, for what is a link itself. */

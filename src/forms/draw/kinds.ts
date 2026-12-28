@@ -134,6 +134,60 @@ const choiceRow = (
 const nameOf = (choices: readonly Choice[], value: Value): string =>
   choices.find((choice) => choice.value === value)?.text ?? textIn(value);
 
+const choice: Row<"choice"> = {
+  set: true,
+  draw: (field, env) => {
+    const { id, value, put, props, closed, words } = env;
+    if (field.choices.length <= FEW) {
+      return field.choices.map((choice) =>
+        choiceRow("radio", choice, choice.value === value, env, () => {
+          put(choice.value);
+        }),
+      );
+    }
+    const known = field.choices.some((choice) => choice.value === value);
+    return h(
+      "span",
+      { class: "cp-select" },
+      h(
+        "select",
+        {
+          ...props,
+          id,
+          class: "cp-input",
+          "aria-labelledby": `${id}-label`,
+          value: textIn(value),
+          on: {
+            change: (event) => {
+              put((event.currentTarget as HTMLSelectElement).value);
+            },
+          },
+        },
+        // What stands there and is no choice stays in view.
+        !known &&
+          h(
+            "option",
+            { key: "", value: textIn(value) },
+            isEmpty(value) ? words.nothing : textIn(value),
+          ),
+        field.choices.map((choice) => {
+          const why = closed.find((one) => one.value === choice.value)?.text;
+          return h(
+            "option",
+            {
+              key: choice.value,
+              value: choice.value,
+              disabled: why !== undefined && choice.value !== value,
+            },
+            why === undefined ? choice.text : `${choice.text}: ${why}`,
+          );
+        }),
+      ),
+    );
+  },
+  say: ({ choices }, value) => nameOf(choices, value),
+};
+
 const KINDS: { readonly [K in Kind]: Row<K> } = {
   text: {
     draw: (field, { id, value, put, props }) => {
@@ -179,59 +233,9 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
     say: (_, value, words) => (value === true ? words.yes : words.no),
   },
 
-  choice: {
-    set: true,
-    draw: (field, env) => {
-      const { id, value, put, props, closed, words } = env;
-      if (field.choices.length <= FEW) {
-        return field.choices.map((choice) =>
-          choiceRow("radio", choice, choice.value === value, env, () => {
-            put(choice.value);
-          }),
-        );
-      }
-      const known = field.choices.some((choice) => choice.value === value);
-      return h(
-        "span",
-        { class: "cp-select" },
-        h(
-          "select",
-          {
-            ...props,
-            id,
-            class: "cp-input",
-            "aria-labelledby": `${id}-label`,
-            value: textIn(value),
-            on: {
-              change: (event) => {
-                put((event.currentTarget as HTMLSelectElement).value);
-              },
-            },
-          },
-          // What stands there and is no choice stays in view.
-          !known &&
-            h(
-              "option",
-              { key: "", value: textIn(value) },
-              isEmpty(value) ? words.nothing : textIn(value),
-            ),
-          field.choices.map((choice) => {
-            const why = closed.find((one) => one.value === choice.value)?.text;
-            return h(
-              "option",
-              {
-                key: choice.value,
-                value: choice.value,
-                disabled: why !== undefined && choice.value !== value,
-              },
-              why === undefined ? choice.text : `${choice.text}: ${why}`,
-            );
-          }),
-        ),
-      );
-    },
-    say: ({ choices }, value) => nameOf(choices, value),
-  },
+  choice,
+  // Its fields stand under it by themselves.
+  shape: choice as unknown as Row<"shape">,
 
   choices: {
     set: true,
@@ -362,6 +366,17 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
         : limits(value, field, say, words);
     },
     say: (field, value) => (typeof value === "number" ? sayAmount(field, value) : textIn(value)),
+  },
+
+  // The form draws the rows, since each holds fields of its own.
+  rows: {
+    set: true,
+    draw: () => null,
+    wrong: ({ most }, value, words) =>
+      most !== undefined && Array.isArray(value) && value.length > most
+        ? words.tooMany(most)
+        : undefined,
+    say: (_, value, words) => words.rows(Array.isArray(value) ? value.length : 0),
   },
 
   time: {
@@ -581,7 +596,8 @@ const rowOf = (field: Field): Row<Kind> => KINDS[field.kind] as unknown as Row<K
 
 export const drawControl = (field: Field, env: FieldEnv): Kid => rowOf(field).draw(field, env);
 export const isSet = (field: Field): boolean =>
-  rowOf(field).set === true && !(field.kind === "choice" && field.choices.length > FEW);
+  rowOf(field).set === true &&
+  !((field.kind === "choice" || field.kind === "shape") && field.choices.length > FEW);
 
 /** Whether nothing stands in a field. */
 const isBlank = (field: Field, value: Value): boolean => {

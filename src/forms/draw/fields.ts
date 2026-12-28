@@ -6,27 +6,45 @@
 
 import type { Thing } from "../../core/shown/shown.js";
 import type { AmountOf } from "./amount.js";
-import { only, type Shape, type Values } from "./model.js";
+import {
+  at,
+  listOf,
+  markOf,
+  nth,
+  only,
+  under,
+  type Shape,
+  type Thing as Row,
+  type Values,
+} from "./model.js";
 
 interface Base {
   /** Where its value stands in the data, such as `connection.name`. An error
-   *  of the server names it the same. */
+   *  of the server names it the same. A field of a list's rows begins at its
+   *  row, and the server says `sites[2].address`. */
   readonly name: string;
   readonly label: string;
   readonly help?: Thing;
   /** Nothing is saved without it. */
   readonly needed?: boolean;
-  /** Shown only then, and only then sent. It is given the values of the
-   *  fields that are shown. */
-  readonly when?: (now: Values) => boolean;
+  /** Shown only then, and only then sent. It is given the values beside it,
+   *  of the fields that are shown: the form's, or its row's and then the
+   *  form's. */
+  readonly when?: (now: Values, form: Values) => boolean;
   /** Why it cannot be changed now. */
-  readonly closed?: (now: Values) => string | undefined;
+  readonly closed?: (now: Values, form: Values) => string | undefined;
 }
 
 export interface Choice {
   readonly value: string;
   readonly text: string;
   readonly help?: string;
+}
+
+/** A choice that brings fields of its own. Their names stand beside the
+ *  choice's, and two shapes may use one name for the same kind of field. */
+interface ShapeChoice extends Choice {
+  readonly fields: readonly Field[];
 }
 
 export type Field = Base &
@@ -69,6 +87,26 @@ export type Field = Base &
         /** Several lines, such as a key file. */
         readonly long?: boolean;
       }
+    | { readonly kind: "shape"; readonly choices: readonly ShapeChoice[] }
+    | {
+        readonly kind: "rows";
+        readonly fields: readonly Field[];
+        /** The member that tells one row from the others, such as its id. It
+         *  goes out though nobody sees it. Without it the list is one value,
+         *  and none of its fields can be a secret. */
+        readonly key?: string;
+        /** The order counts, so rows can be moved. */
+        readonly ordered?: boolean;
+        /** What one row is called, such as "Site". */
+        readonly one: string;
+        /** A row's own name, where it has one. */
+        readonly title?: (row: Values) => string | undefined;
+        /** The button for another one, such as "Add a site". */
+        readonly add: string;
+        /** What a new one begins with. */
+        readonly start?: Values;
+        readonly most?: number;
+      }
   );
 
 export type Kind = Field["kind"];
@@ -80,7 +118,7 @@ export interface Group {
   readonly help?: Thing;
   /** Closed until somebody opens it or an error stands in it. */
   readonly folded?: boolean;
-  readonly when?: (now: Values) => boolean;
+  readonly when?: (now: Values, form: Values) => boolean;
   readonly fields: readonly Field[];
 }
 
@@ -88,45 +126,206 @@ export type Entry = Field | Group;
 
 export const isGroup = (entry: Entry): entry is Group => "group" in entry;
 
-/** Every field of a form, in the order it shows them. */
+/** A field, and what decides whether it is shown. */
+interface Item {
+  readonly field: Field;
+  readonly entry: Entry;
+  /** It belongs to this choice of a shape. */
+  readonly of?: { readonly by: string; readonly is: string };
+}
+
+const itemsOf = (entries: readonly Entry[]): readonly Item[] =>
+  entries.flatMap((entry) =>
+    isGroup(entry)
+      ? entry.fields.flatMap((field) => withShapes({ field, entry }))
+      : withShapes({ field: entry, entry }),
+  );
+const withShapes = (item: Item): readonly Item[] => {
+  const { field, entry } = item;
+  return field.kind !== "shape"
+    ? [item]
+    : [
+        item,
+        ...field.choices.flatMap(({ value, fields }) =>
+          fields.flatMap((one) =>
+            withShapes({ field: one, entry, of: { by: field.name, is: value } }),
+          ),
+        ),
+      ];
+};
+
+/** The fields that stand beside each other, those of every shape among them. */
 export const fieldsOf = (entries: readonly Entry[]): readonly Field[] =>
-  entries.flatMap((entry) => (isGroup(entry) ? entry.fields : [entry]));
+  itemsOf(entries).map(({ field }) => field);
+
+/** Worked out once for each list of fields, since every key asks for them. */
+const layouts = new WeakMap<
+  readonly Entry[],
+  { readonly items: readonly Item[]; readonly shapes: readonly Shape[] }
+>();
+const laidOut = (entries: readonly Entry[]) => {
+  const known = layouts.get(entries);
+  if (known !== undefined) {
+    return known;
+  }
+  const items = itemsOf(entries);
+  const layout = { items, shapes: shapesOf(items.map(({ field }) => field)) };
+  layouts.set(entries, layout);
+  return layout;
+};
+
+/** Whether the order of what stands in it counts. */
+export const isOrdered = (field: Field): boolean => "ordered" in field && field.ordered;
 
 /** What the values have to know of the fields. */
-export const shapesOf = (fields: readonly Field[]): readonly Shape[] =>
-  fields.map((field) => ({
-    name: field.name,
-    ...(field.kind === "secret" && { secret: true as const }),
-    ...(field.kind === "tokens" && field.ordered === true && { ordered: true }),
-  }));
+export function shapesOf(fields: readonly Field[]): readonly Shape[] {
+  const shapes = new Map<string, Shape>();
+  for (const field of fields) {
+    shapes.set(field.name, {
+      name: field.name,
+      ...(field.kind === "secret" && { secret: true as const }),
+      ...(isOrdered(field) && { ordered: true }),
+      ...(field.kind === "rows" && {
+        rows: shapesOf(fieldsOf(field.fields)),
+        ...(field.key !== undefined && { key: field.key }),
+      }),
+    });
+  }
+  return [...shapes.values()];
+}
+
+/** A field where it stands now. */
+export interface Spot {
+  readonly field: Field;
+  /** What the form was given, a field or a group, that it belongs to. */
+  readonly entry: Entry;
+  /** The stand of the row it is in, "" for none. */
+  readonly base: string;
+  /** As the server names it, such as `sites[2].address`. */
+  readonly path: string;
+  /** The same through every move of its row. What is said of a field hangs on
+   *  it. */
+  readonly stand: string;
+  /** What it is called, with its row before it: "Site 2, Address". */
+  readonly called: string;
+  /** What `when` and `closed` are given. */
+  readonly near: readonly [now: Values, form: Values];
+}
+
+/** The fields that are shown, in the order they stand, those in rows too. With
+ *  `all`, every field that has a place, shown or not. */
+export const spotsIn = (entries: readonly Entry[], now: Values, all = false): readonly Spot[] =>
+  spotsAt(entries, now, all, { path: "", base: "", called: "" });
+
+function spotsAt(
+  entries: readonly Entry[],
+  now: Values,
+  all: boolean,
+  around: {
+    readonly path: string;
+    readonly base: string;
+    readonly called: string;
+    readonly entry?: Entry;
+    readonly form?: Values;
+  },
+): readonly Spot[] {
+  const { path, base } = around;
+  const { shown, seen } = shownAmong(entries, now, around.form);
+  const form = around.form ?? seen;
+  return (all ? laidOut(entries).items : shown).flatMap((item): readonly Spot[] => {
+    const { field } = item;
+    const entry = around.entry ?? item.entry;
+    const here = { path: under(path, field.name), stand: under(base, field.name) };
+    const inside =
+      field.kind === "rows"
+        ? listOf(at(now, field.name)).flatMap((row, i) =>
+            spotsAt(field.fields, row as Row, all, {
+              path: nth(here.path, i),
+              base: `${here.stand}<${markOf(row)}>`,
+              called: `${around.called}${field.one} ${String(i + 1)}, `,
+              entry,
+              form,
+            }),
+          )
+        : [];
+    const called = `${around.called}${field.label}`;
+    return [{ field, entry, base, ...here, called, near: [seen, form] }, ...inside];
+  });
+}
+
+/** What a field is called where it stands, or stood. */
+export function labelAt(entries: readonly Entry[], path: string): string | undefined {
+  const [, first = "", place, inside] = /^([^[]*)(?:\[(\d+)\](?:\.(.*))?)?$/u.exec(path) ?? [];
+  const field = fieldsOf(entries).find(({ name }) => name === first);
+  if (field?.kind !== "rows" || place === undefined) {
+    return field?.label;
+  }
+  const row = `${field.one} ${String(Number(place) + 1)}`;
+  const label = inside === undefined ? undefined : labelAt(field.fields, inside);
+  return label === undefined ? row : `${row}, ${label}`;
+}
+
+/** Refuses fields that could not be told apart, or a secret that could go to
+ *  another row than its own. */
+export function verify(form: string, entries: readonly Entry[], isKeyed = true): void {
+  const items = itemsOf(entries);
+  for (const [i, { field, of }] of items.entries()) {
+    const isTwice = items.slice(0, i).some(
+      (one) =>
+        one.field.name === field.name &&
+        (one.field.kind !== field.kind ||
+          // What was filled in for one shape's list would go out for the other's.
+          field.kind === "rows" ||
+          field.kind === "shape" ||
+          one.of === undefined ||
+          of === undefined ||
+          (one.of.by === of.by && one.of.is === of.is)),
+    );
+    if (isTwice) {
+      throw new TypeError(`form: two fields of "${form}" have the name "${field.name}"`);
+    }
+    if (field.kind === "secret" && !isKeyed) {
+      throw new TypeError(`form: the rows with the secret "${field.name}" need a key`);
+    }
+    if (field.kind === "rows") {
+      verify(form, field.fields, isKeyed && field.key !== undefined);
+    }
+  }
+}
 
 /**
- * The names of the fields that are shown. One that hangs on a field that is
- * not shown sees nothing there, so it is judged again until nothing moves;
- * two that hide each other end hidden.
+ * Which of the fields beside each other are shown, and their values. One that
+ * hangs on a field that is not shown sees nothing there, so it is judged again
+ * until nothing moves; two that hide each other end hidden.
  */
-export function shownIn(entries: readonly Entry[], now: Values): ReadonlySet<string> {
-  const fields = entries.flatMap((entry): readonly { field: Field; group: Group | undefined }[] =>
-    isGroup(entry)
-      ? entry.fields.map((field) => ({ field, group: entry }))
-      : [{ field: entry, group: undefined }],
-  );
-  const shapes = shapesOf(fields.map(({ field }) => field));
-  let shown = new Set(fields.map(({ field }) => field.name));
+function shownAmong(
+  entries: readonly Entry[],
+  now: Values,
+  form: Values | undefined,
+): { readonly shown: readonly Item[]; readonly seen: Values } {
+  const { items, shapes } = laidOut(entries);
+  let shown = items;
   const were = new Set<string>();
   let turning = false;
   for (;;) {
-    const seen = only(shapes, now, ({ name }) => shown.has(name));
-    const next = fields
-      .filter(({ field, group }) => group?.when?.(seen) !== false && field.when?.(seen) !== false)
-      .map(({ field }) => field.name)
-      // Once a set comes back, one that goes stays away, so it ends.
-      .filter((name) => !turning || shown.has(name));
-    if (next.length === shown.size && next.every((name) => shown.has(name))) {
-      return shown;
+    const names = new Set(shown.map(({ field }) => field.name));
+    // What stands in a row is the row's own affair.
+    const seen = only(shapes, now, ({ name }, path) => path !== name || names.has(name));
+    const next = items.filter((item) => {
+      const { field, entry, of } = item;
+      return (
+        (of === undefined || at(seen, of.by) === of.is) &&
+        (!isGroup(entry) || entry.when?.(seen, form ?? seen) !== false) &&
+        field.when?.(seen, form ?? seen) !== false &&
+        // Once a set comes back, one that goes stays away, so it ends.
+        (!turning || shown.includes(item))
+      );
+    });
+    if (next.length === shown.length && next.every((item) => shown.includes(item))) {
+      return { shown, seen };
     }
-    shown = new Set(next);
-    const mark = next.join("\n");
+    shown = next;
+    const mark = next.map((item) => items.indexOf(item)).join(" ");
     turning ||= were.has(mark);
     were.add(mark);
   }

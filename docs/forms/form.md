@@ -36,7 +36,7 @@ machine.show({ of: id, data, secrets: { token: "set" }, version });
 - `leave()` asks before what was typed is lost, and resolves true to go on. A link, a dialog's close and a reload ask by themselves. The browser's Back asks where the app's router calls `leavePage`, as [Unsaved changes](#unsaved-changes) says.
 - Another `of` while a save is on its way begins anew at once. What comes of that save then changes nothing here. What `show` brings with the same `of` waits until the save has settled.
 
-**Fields.** Each has a `name` (its path in the data, such as `limits.memory`), a `label` and a `kind`. `help` stands under it. `needed` refuses a save without it. `when(now)` shows it only then: a hidden field is not sent, and keeps what was typed for when it comes back. Only a time that was half filled in comes back empty, since the browser does not say what stands there. `closed(now)` gives the reason why it cannot be changed. Fields under one heading are a group: `{ group: "Limits", fields: [...] }`, with `folded: true` closed until somebody opens it or an error stands in it.
+**Fields.** Each has a `name` (its path in the data, such as `limits.memory`), a `label` and a `kind`. `help` stands under it. `needed` refuses a save without it. `when(now, form)` shows it only then: a hidden field is not sent, and keeps what was typed for when it comes back. `now` holds the values beside it, those of its row for a field in a list, and `form` those of the whole form. Only a time that was half filled in comes back empty, since the browser does not say what stands there. `closed(now, form)` gives the reason why it cannot be changed. Fields under one heading are a group: `{ group: "Limits", fields: [...] }`, with `folded: true` closed until somebody opens it or an error stands in it.
 
 | `kind` | What it is | Options |
 | --- | --- | --- |
@@ -49,6 +49,31 @@ machine.show({ of: id, data, secrets: { token: "set" }, version });
 | `time` | A time of day | |
 | `tokens` | Several texts | `ordered`, `most` |
 | `secret` | "Saved" or "Not set", with Replace and Remove. What is stored is never shown | `long` for several lines |
+| `shape` | A choice that brings fields of its own, which are sent beside it | `choices`, each with its `fields` |
+| `rows` | A list of things, each with its fields | `fields`, `one`, `add`, `key`, `ordered`, `title`, `start`, `most` |
+
+**A list of things.** A field of the kind `rows` draws each thing with its `fields`, a button to remove it, and one that adds another:
+
+```ts
+const sites = {
+  name: "sites", label: "Sites", kind: "rows", one: "Site", add: "Add a site", key: "id", ordered: true,
+  title: ({ address }) => address as string, start: { address: "https://" },
+  fields: [
+    { name: "address", label: "Address", kind: "text", needed: true },
+    { name: "key", label: "Key", kind: "secret" },
+  ],
+};
+```
+
+- `key` is the member that tells one row from the others, such as its id. It is sent though nobody sees it, and two rows with one are a `TypeError`. A new row has none until the server has given it one, so a form with rows answers `{ saved }` with what is stored: without it the row would be sent as a new one again. The form finds each new row by what it holds, and a list with `ordered` by its place. What was typed into a row, its errors and its secret go along with it wherever it is moved. Without `key` the list is one value: somebody else's change to it and one's own then meet as a whole, and a secret in it is a `TypeError`, since it could reach another row than its own.
+- A tick in a row waits for "Save" with `each: true` too, since the row is saved as a whole.
+- `ordered: true` lets a person move rows, with buttons, with Alt and the arrow keys. `most` ends the adding.
+- `one` is what a row is called where it has no `title` yet, and in a message about it: "Site 3, Address". `start` holds what the fields of a new row begin with.
+- Errors, `clear`, `secrets` and `closed` name a field by its place in what was sent, such as `sites[2].key`. The form finds the row, also when it was moved meanwhile.
+- A row that somebody else has removed while one was changing it stays and says so. "Save over it" adds it again as a new one, and its stored secret has to be typed again.
+- A row can hold a list of its own.
+
+**A choice with fields.** Two choices of a `shape` may use one name for the same kind of field, such as a `secret` that is a token in one and a password in the other. A secret that was stored or typed for one is never kept for the other. Two lists cannot share a name. With `each: true` a choice that brings a secret waits for "Save".
 
 **What cannot be read stays.** "8 Gx" stays in the field as it was typed, with an error once one leaves it, and is not sent. An error of the form's own goes as soon as the value is right. One from the server goes with the first change of its field. An error of a field that is not shown, or of none, stands above the form. With one error the save puts the focus into its field, and with several onto the list of them.
 
