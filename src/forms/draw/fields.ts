@@ -174,6 +174,9 @@ const laidOut = (entries: readonly Entry[]) => {
   return layout;
 };
 
+/** Whether the order of what stands in it counts. */
+export const isOrdered = (field: Field): boolean => "ordered" in field && field.ordered;
+
 /** What the values have to know of the fields. */
 export function shapesOf(fields: readonly Field[]): readonly Shape[] {
   const shapes = new Map<string, Shape>();
@@ -181,7 +184,7 @@ export function shapesOf(fields: readonly Field[]): readonly Shape[] {
     shapes.set(field.name, {
       name: field.name,
       ...(field.kind === "secret" && { secret: true as const }),
-      ...("ordered" in field && field.ordered && { ordered: true }),
+      ...(isOrdered(field) && { ordered: true }),
       ...(field.kind === "rows" && {
         rows: shapesOf(fieldsOf(field.fields)),
         ...(field.key !== undefined && { key: field.key }),

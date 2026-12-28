@@ -16,6 +16,7 @@ import { guardLeaving } from "../form/leaving.js";
 import {
   fieldsOf,
   isGroup,
+  isOrdered,
   labelAt,
   shapesOf,
   spotsIn,
@@ -235,9 +236,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   const shownNow = kept((now) => spotsOf(spotsIn(entries, now)));
   /** Every field that has a place, shown or not. */
   const allNow = kept((now) => spotsOf(spotsIn(entries, now, true)));
-  const changesNow = kept((now, before) =>
-    before === undefined ? [] : changes(shapes, before, now),
-  );
+  /** The same of what is stored. */
+  const allBefore = kept((_, before) => spotsOf(spotsIn(entries, before ?? {}, true)));
   const shownOf = (values: Values): Values => {
     const { paths } = values === now ? shownNow() : spotsOf(spotsIn(entries, values));
     return only(shapes, values, (_, path) => paths.has(path));
@@ -253,15 +253,14 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       ? 0
       : changes(shapes, before, now, (_, path) => paths.has(path) && !alone.has(path)).length;
   };
-  /** Whether a person has changed it, or the row or the list it is part of. */
-  const isChanged = ({ path }: Spot): boolean =>
-    changesNow().some(
-      (one) =>
-        one.path === path ||
-        ((one.what === "changed" || one.what === "added") &&
-          path.startsWith(one.path) &&
-          ".[".includes(path.charAt(one.path.length))),
-    );
+  const storedAt = (stand: string): Value => valueAt(stand, allBefore(), before ?? {});
+  /** Whether a person has changed it. In a new row that is what is filled in. */
+  const isChanged = ({ field, path, stand }: Spot): boolean => {
+    const value = at(now, path);
+    return field.kind === "secret"
+      ? wants((value as Secret | undefined) ?? NONE)
+      : before !== undefined && !same(storedAt(stand), value, isOrdered(field));
+  };
   const isChangedAt = (stand: string): boolean => {
     const spot = allNow().byStand.get(stand);
     return spot !== undefined && isChanged(spot);
@@ -334,15 +333,12 @@ export function form(host: HTMLElement, options: FormOptions): Form {
    *  what was said of a shape's fields. `was` gives what stood in a field
    *  until now. */
   const fit = (was: (stand: string) => Value): void => {
-    const old = before;
-    const spots = old === undefined ? undefined : spotsOf(spotsIn(entries, old, true));
-    const stored = (stand: string): Value => old && valueAt(stand, spots, old);
     for (const { field, path, stand } of allNow().list) {
       if (field.kind !== "shape") {
         continue;
       }
       const isNew = !same(was(stand), at(now, path));
-      const isStored = same(stored(stand), at(now, path));
+      const isStored = same(storedAt(stand), at(now, path));
       if (!isNew && isStored) {
         continue;
       }
@@ -357,7 +353,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         }
         if (kind === "secret") {
           const mine = isNew ? undefined : (at(now, place) as Secret | undefined);
-          const theirs = isStored ? (stored(inner) as Secret | undefined) : undefined;
+          const theirs = isStored ? (storedAt(inner) as Secret | undefined) : undefined;
           now = set(now, place, { ...mine, state: (theirs ?? NONE).state });
         }
       }
@@ -382,7 +378,6 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   const rowBox = (stand: string): Element | null =>
     host.querySelector(`[data-row="${CSS.escape(stand)}"]`);
   const editRows = (stand: string, edit: (rows: readonly Value[]) => readonly Value[]): void => {
-    settle();
     put(stand, edit(listOf(valueAt(stand))));
   };
   const add = ({ field, stand }: RowsSpot): void => {
@@ -398,13 +393,12 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     const rows = listOf(valueAt(spot.stand)).map((row) => rowStand(spot.stand, row));
     const place = rows.indexOf(stand);
     editRows(spot.stand, (all) => all.filter((row) => rowStand(spot.stand, row) !== stand));
-    // The next one's button is where the pressed one was.
+    // The next one's button is where the pressed one was. Without a next one
+    // the drawing gives the focus to the button that adds one.
     const next = rows[place + 1] ?? rows[place - 1];
-    const button =
-      next === undefined
-        ? undefined
-        : rowBox(next)?.querySelector<HTMLElement>(":scope > [data-part=head] [data-part=remove]");
-    (button ?? controlOf(spot))?.focus();
+    rowBox(next ?? "")
+      ?.querySelector<HTMLElement>(":scope > [data-part=head] [data-part=remove]")
+      ?.focus();
     announce(words.dropped(title), "polite", { from: host });
   };
 

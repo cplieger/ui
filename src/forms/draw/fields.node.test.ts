@@ -94,6 +94,14 @@ describe("the fields of rows", () => {
     expect(shown([sites], now)).not.toContain("sites[0].proxy");
   });
 
+  it("are seen by a field of the form", () => {
+    const some = yes("warn", (form) =>
+      (form["sites"] as readonly Values[]).some((row) => row["address"] === "a"),
+    );
+    expect(shown([some, sites], now)).toContain("warn");
+    expect(shown([some, sites], { sites: [] })).not.toContain("warn");
+  });
+
   it("keep their stand when the rows change places", () => {
     const [first, second] = now["sites"] as readonly Values[];
     const moved = { ...now, sites: [second ?? {}, first ?? {}] };

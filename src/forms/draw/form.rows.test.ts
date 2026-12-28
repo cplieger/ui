@@ -99,7 +99,7 @@ const hears = (text: string): Promise<void> =>
   vi.waitFor(() => {
     expect(said()).toContain(text);
   });
-const plain = (values: unknown): unknown => JSON.parse(JSON.stringify(values));
+const plain = (values: unknown): unknown => JSON.parse(JSON.stringify(values ?? null));
 /** Saves by the button, and answers what went out with `answer`. */
 const saved = async (options: Partial<FormOptions> = {}, answer?: (sent: Saving) => SaveAnswer) => {
   const sent: Saving[] = [];
@@ -107,7 +107,7 @@ const saved = async (options: Partial<FormOptions> = {}, answer?: (sent: Saving)
     ...options,
     save: (saving) => {
       sent.push(saving);
-      return Promise.resolve(answer?.(saving));
+      return Promise.resolve(answer?.(plain(saving) as Saving));
     },
   });
   const press = async (): Promise<Saving> => {
@@ -192,6 +192,39 @@ describe("the rows of a list", () => {
       address: "vier",
       limit: 1e9,
     });
+    it.show({ data: { sites: [{ id: 4, address: "cuatro" }] } });
+    expect(row(0)).toBe(added);
+    expect(input(added, "Address").value).toBe("cuatro");
+  });
+
+  it("say nothing of what is still to be filled in to somebody who only passes by", () => {
+    make({ fields: [{ ...SITES, key: "id" }] }).show({ data: DATA });
+    button("Add a site").click();
+    input(row(3), "Limit").focus();
+    expect(errors()).toEqual([]);
+    type(row(3), "Limit", "x");
+    type(row(3), "Address", "a");
+    type(row(3), "Address", "");
+    expect(errors(row(3))).toHaveLength(1);
+    expect(errors(row(3))[0]).toContain("Enter an amount");
+  });
+
+  it("wait for Save though a tick is saved at once elsewhere", async () => {
+    const sent: Saving[] = [];
+    make({
+      each: true,
+      save: (saving) => {
+        sent.push(saving);
+        return Promise.resolve(undefined);
+      },
+    }).show({ data: { ...DATA, proxies: true } });
+    input(row(0), "By the proxy").click();
+    await turn();
+    expect(sent).toHaveLength(0);
+    expect(bar()).toBe("1 unsaved change");
+    input(host, "Proxies").click();
+    await turn();
+    expect(sent).toHaveLength(1);
   });
 
   it("go with their button, which leaves the focus at the next one's, and come back", async () => {
@@ -243,6 +276,17 @@ describe("the rows of a list", () => {
     button("Add a site").click();
     expect(errors()).toEqual([]);
     expect(button("Add a site").disabled).toBe(true);
+  });
+
+  it("that are stored and more than there may be stop a save until some are gone", async () => {
+    const { it, sent, press } = await saved({ fields: [{ ...SITES, most: 2 }] });
+    it.show({ data: DATA });
+    type(row(0), "Address", "eins");
+    await press();
+    expect(errors()).toEqual(["Remove some: at most 2."]);
+    expect(sent).toHaveLength(0);
+    button("Remove three").click();
+    expect((await press()).values["sites"]).toHaveLength(2);
   });
 
   it("cannot be changed while their list is closed", () => {
@@ -354,6 +398,31 @@ describe("rows that somebody else has changed", () => {
     await turn();
     expect((plain(sent) as Saving[]).at(-1)?.values["sites"]).toHaveLength(3);
     expect(row(1).textContent).not.toContain("Removed elsewhere.");
+  });
+
+  it("and are gone there are asked about before they are sent, when the save finds it out", async () => {
+    let version = 2;
+    const sent: Saving[] = [];
+    make({
+      save: (saving) => {
+        sent.push(saving);
+        return Promise.resolve(
+          saving.version === String(version)
+            ? undefined
+            : { newer: { ...theirs([DATA.sites[0] as Values]), version: String(version) } },
+        );
+      },
+    }).show({ data: DATA, version: "1" });
+    type(row(1), "Address", "zwei");
+    button("Save").click();
+    await turn();
+    await turn();
+    expect(titles()).toEqual(["one", "zwei"]);
+    expect(sent).toHaveLength(1);
+    version = 2;
+    button("Save over it").click();
+    await turn();
+    expect((plain(sent[1]) as Saving).values["sites"]).toHaveLength(2);
   });
 
   it("say what stands there where both changed the same field", () => {
@@ -518,6 +587,15 @@ describe("a shape", () => {
     expect(host.textContent).toContain("Saved");
   });
 
+  it("leaves what was wrong with the last one's fields behind", async () => {
+    make({ fields: [LOGIN], submit: "Create" }).show({ data: { login: "name" } });
+    button("Create").click();
+    await turn();
+    expect(errors()).toHaveLength(2);
+    choose("Token");
+    expect(errors()).toEqual([]);
+  });
+
   it("keeps no secret for another shape that somebody else has chosen", () => {
     const it = make({ fields: [LOGIN] });
     it.show({ data: { login: "token" }, secrets: { secret: "set" }, version: "1" });
@@ -546,6 +624,13 @@ describe("a shape", () => {
     const twice: Entry = { name: "user", label: "User", kind: "text" };
     expect(() => make({ fields: [LOGIN, twice] })).toThrow(TypeError);
     expect(() => make({ fields: [twice, LOGIN] })).toThrow(TypeError);
+    const both: Entry = {
+      name: "how",
+      label: "How",
+      kind: "shape",
+      choices: [{ value: "a", text: "A", fields: [twice, twice] }],
+    };
+    expect(() => make({ fields: [both] })).toThrow(TypeError);
     const list = (name: string): Entry => ({
       name: "how",
       label: "How",

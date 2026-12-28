@@ -351,6 +351,40 @@ describe("the mark of a row", () => {
     const loose = FIELDS.map(({ ordered: _, ...field }) => field);
     expect(ids(two, loose)).toEqual([1, 2, 3, undefined, undefined, 9]);
     expect(ids([...old, x])).toEqual([1, 2, 3, 7, undefined, undefined]);
+    // One of two that nobody knows is no better than a guess.
+    const one = sites(stored, (all) => [...all, { url: "x" }]);
+    const both = { sites: [...old, { id: 7, url: "X" }, { id: 8, url: "W" }] };
+    expect(list(named(FIELDS, one, both)).map(({ id }) => id)).toEqual([1, 2, 3, undefined]);
+  });
+
+  it("finds a new row beside its secret, and the new rows in it", () => {
+    const fields: readonly Shape[] = [
+      {
+        name: "sites",
+        key: "id",
+        rows: [
+          { name: "url" },
+          { name: "key", secret: true },
+          { name: "wishes", key: "id", rows: [{ name: "language" }] },
+        ],
+      },
+    ];
+    const secret = { state: "not_set", text: "k" } as const;
+    const sent: Values = {
+      sites: [
+        { url: "a", key: secret, wishes: [{ language: "de" }] },
+        { url: "b", key: secret, wishes: [] },
+      ],
+    };
+    const back = named(fields, sent, {
+      sites: [
+        { id: 1, url: "b", wishes: [] },
+        { id: 2, url: "a", wishes: [{ id: 5, language: "de" }] },
+      ],
+    });
+    expect(back).toMatchObject({
+      sites: [{ id: 2, url: "a", key: secret, wishes: [{ id: 5, language: "de" }] }, { id: 1 }],
+    });
   });
 
   it("stays with a row that has no id yet when the same is read again", () => {
