@@ -203,6 +203,24 @@ describe("mountSecurityLog: the table", () => {
     expect(region.querySelectorAll("[style]:not(.cp-pill)")).toHaveLength(0);
   });
 
+  it("names the person of a sign-in, whose entry names only the browser, and the app of one with neither", async () => {
+    const log = [
+      entry(1, { class: "session", kind: "method_locked", method: "password", actor: {} }),
+      entry(2, {
+        class: "session",
+        kind: "signed_in",
+        method: "password",
+        user_id: 1,
+        actor: { user_agent: FIREFOX },
+      }),
+    ];
+    const { region } = mount(new Fake().always("adminSecurityLog", server(log)));
+    expect((await rows(region)).map((r) => r.cells[3]?.textContent)).toEqual([
+      "YouFirefox on Linux",
+      "The app",
+    ]);
+  });
+
   it("asks for 50 entries and one more, newest first, by default", async () => {
     const fake = new Fake().always("adminSecurityLog", server([entry(1)]));
     const { region } = mount(fake);

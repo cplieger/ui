@@ -1312,6 +1312,20 @@ describe("mountSecurity: the authenticator app", () => {
     expect(fake.named("finishTOTP")).toHaveLength(1);
   });
 
+  it("closes the setup once its time ran out, and says so", async () => {
+    const fake = offered(unset).answer("finishTOTP", refuse(401, "auth_token_invalid"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Set up an authenticator app");
+    const d = await dialogOf("Set up an authenticator app");
+    await userEvent.fill(field(d, "code"), "123456");
+    await userEvent.click(button(d, "Turn on"));
+    await vi.waitFor(() => {
+      expect(d.isConnected).toBe(false);
+      expect(noticeOf(region)).toBe("This setup timed out. Start again.");
+    });
+  });
+
   it("keeps the setup open with the generic failure on a refusal it does not know", async () => {
     const fake = offered(unset).answer("finishTOTP", refuse(500, "internal_error"));
     const { region } = mount(fake);

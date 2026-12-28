@@ -687,8 +687,11 @@ export function drawLog(
           : cellStack(name, h("span", { class: "cp-mono" }, `…${a.key_suffix}`)),
       );
     }
-    if (a.user_id !== undefined) {
-      const name = nameOf(a.user_id);
+    // A sign-in's entries name the browser of the session it made, and no
+    // person: that is the account the entry is about.
+    const person = a.user_id ?? ((a.user_agent ?? "") === "" ? undefined : e.user_id);
+    if (person !== undefined) {
+      const name = nameOf(person);
       const named = (a.label ?? "") !== "" || (a.user_agent ?? "") !== "";
       return cell(named ? cellStack(name, deviceName(a, w)) : name);
     }
