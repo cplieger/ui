@@ -80,6 +80,9 @@ export function drawSessions(
       if (s.current) {
         lines.push(w["sessions.this"]);
       }
+      if (s.trusted_device) {
+        lines.push(w["sessions.trusted"]);
+      }
       const actions: Action[] = [];
       if (has("session-rename")) {
         actions.push({

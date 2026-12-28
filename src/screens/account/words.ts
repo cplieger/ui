@@ -646,6 +646,8 @@ export const defaultAccountWords = {
   "sessions.lastActive": "Last active",
   "sessions.address": "Address",
   "sessions.this": "This device",
+  /** The person ticked "This is a trusted device" at the sign-in. */
+  "sessions.trusted": "Trusted device",
   /** A session whose browser the user agent does not name. */
   "sessions.unknownDevice": "A browser",
   "sessions.browserOn": (browser: string, system: string): string => `${browser} on ${system}`,

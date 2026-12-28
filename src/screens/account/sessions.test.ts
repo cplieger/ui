@@ -85,6 +85,19 @@ describe("mountSecurity: sessions", () => {
     expect(region.querySelectorAll("[style]")).toHaveLength(0);
   });
 
+  it("marks a session signed in on a trusted device, beside This device where it is both", async () => {
+    const list = [
+      { ...HERE, trusted_device: true },
+      { ...PHONE_SESSION, trusted_device: true },
+      LAN,
+    ];
+    const { region } = mount(new Fake().answer("sessions", ok(list)), { parts: ["sessions"] });
+    const lines = (await sessionRows(region)).map((r) =>
+      [...(r.cells[0]?.querySelectorAll("small") ?? [])].map((s) => s.textContent),
+    );
+    expect(lines).toEqual([["This device", "Trusted device"], ["Trusted device"], []]);
+  });
+
   it("keeps the offset of a last activity whose UTC year HTML cannot spell", async () => {
     const fake = new Fake().answer(
       "sessions",
