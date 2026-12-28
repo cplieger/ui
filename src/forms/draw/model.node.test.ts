@@ -349,6 +349,15 @@ describe("a secret", () => {
     });
   });
 
+  it("leaves a row that is gone the key a person has typed", () => {
+    const fields: readonly Shape[] = [
+      { name: "hosts", key: "name", rows: [{ name: "name" }, { name: "port" }] },
+    ];
+    const old = marked(fields, { hosts: [{ name: "nas", port: 1 }] });
+    const { values } = merge(fields, old, { hosts: [] }, set(old, "hosts[0].port", 2));
+    expect(plain(values)).toEqual({ hosts: [{ name: "nas", port: 2 }] });
+  });
+
   it("says nothing of what somebody else has made of it but its state", () => {
     const back = marked(SECRET, data, { token: "not_set" });
     const now = set(read, "token", { state: "set", text: "mine" });
