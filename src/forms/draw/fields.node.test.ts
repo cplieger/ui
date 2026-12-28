@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { shapesOf, spotsIn, type Entry, type Field } from "./fields.js";
+import { labelAt, shapesOf, spotsIn, type Entry, type Field } from "./fields.js";
 import { marked, type Values } from "./model.js";
 
 const yes = (name: string, when?: Field["when"]): Field => ({
@@ -109,6 +109,26 @@ describe("the fields of rows", () => {
       spotsIn([sites], values).find(({ path }) => path === address)?.stand;
     expect(standsAt(moved, "sites[1].address")).toBe(standsAt(now, "sites[0].address"));
     expect(standsAt(moved, "sites[0].address")).not.toBe(standsAt(now, "sites[0].address"));
+  });
+});
+
+describe("what a field is called by its path", () => {
+  it("names each row by its place, and what nobody knows not at all", () => {
+    const wishes: Field = {
+      ...{ name: "wishes", label: "Wishes", kind: "rows", one: "Wish", add: "Add" },
+      fields: [{ name: "language.code", label: "Language", kind: "text" }],
+    } as Field;
+    const fields: Entry[] = [
+      {
+        ...{ name: "a.sites", label: "Sites", kind: "rows", one: "Site", add: "Add" },
+        fields: [wishes],
+      } as Field,
+    ];
+    expect(labelAt(fields, "a.sites")).toBe("Sites");
+    expect(labelAt(fields, "a.sites[2]")).toBe("Site 3");
+    expect(labelAt(fields, "a.sites[2].wishes[1].language.code")).toBe("Site 3, Wish 2, Language");
+    expect(labelAt(fields, "a.sites[2].other")).toBe("Site 3");
+    expect(labelAt(fields, "other")).toBeUndefined();
   });
 });
 

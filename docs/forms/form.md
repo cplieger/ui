@@ -57,7 +57,7 @@ machine.show({ of: id, data, secrets: { token: "set" }, version });
 ```ts
 {
   name: "sites", label: "Sites", kind: "rows", one: "Site", add: "Add a site", key: "id", ordered: true,
-  title: ({ address }) => address as string, start: { address: "", limit: 10 },
+  title: ({ address }) => address as string, start: { address: "https://" },
   fields: [
     { name: "address", label: "Address", kind: "text", needed: true },
     { name: "key", label: "Key", kind: "secret" },
@@ -65,14 +65,15 @@ machine.show({ of: id, data, secrets: { token: "set" }, version });
 }
 ```
 
-- `key` is the member that tells one row from the others, such as its id. It is sent though nobody sees it, and two rows with one are a `TypeError`. A new row has none until the server has given it one in `saved`: answer the rows with what was sent, or in the order they were sent, so that each finds its own. What was typed into a row, its errors and its secret go along with it wherever it is moved. Without `key` the list is one value: somebody else's change to it and one's own then meet as a whole, and a secret in it is a `TypeError`, since it could reach another row than its own.
+- `key` is the member that tells one row from the others, such as its id. It is sent though nobody sees it, and two rows with one are a `TypeError`. A new row has none until the server has given it one, so a form with rows answers `{ saved }` with what is stored: without it the row would be sent as a new one again. The form finds each new row by what it holds, and a list with `ordered` by its place. What was typed into a row, its errors and its secret go along with it wherever it is moved. Without `key` the list is one value: somebody else's change to it and one's own then meet as a whole, and a secret in it is a `TypeError`, since it could reach another row than its own.
+- A tick in a row waits for "Save" with `each: true` too, since the row is saved as a whole.
 - `ordered: true` lets a person move rows, with buttons, with Alt and the arrow keys. `most` ends the adding.
-- `one` is what a row is called where it has no `title` yet, and in a message about it: "Site 3, Address". `start` holds what a new row begins with.
+- `one` is what a row is called where it has no `title` yet, and in a message about it: "Site 3, Address". `start` holds what the fields of a new row begin with.
 - Errors, `clear`, `secrets` and `closed` name a field by its place in what was sent, such as `sites[2].key`. The form finds the row, also when it was moved meanwhile.
-- A row that somebody else has removed while one was changing it stays, says so, and is added again only after "Save over it".
+- A row that somebody else has removed while one was changing it stays and says so. "Save over it" adds it again as a new one, and its stored secret has to be typed again.
 - A row can hold a list of its own.
 
-**A choice with fields.** Two choices of a `shape` may use one name for the same kind of field, such as a `secret` that is a token in one and a password in the other. What was stored for one is never kept for the other.
+**A choice with fields.** Two choices of a `shape` may use one name for the same kind of field, such as a `secret` that is a token in one and a password in the other. A secret that was stored or typed for one is never kept for the other. Two lists cannot share a name. With `each: true` a choice that brings a secret waits for "Save".
 
 **What cannot be read stays.** "8 Gx" stays in the field as it was typed, with an error once one leaves it, and is not sent. An error of the form's own goes as soon as the value is right. One from the server goes with the first change of its field. An error of a field that is not shown, or of none, stands above the form. With one error the save puts the focus into its field, and with several onto the list of them.
 

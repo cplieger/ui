@@ -63,6 +63,8 @@ interface Words {
   /** Said when one is gone, and when one is in another place. */
   readonly dropped: (row: string) => string;
   readonly place: (row: string, position: number, count: number) => string;
+  /** Under a list that somebody else has changed or ordered as well. */
+  readonly others: string;
   /** At a row that was changed here and removed by somebody else. */
   readonly gone: string;
   readonly leaving: LeavingWords;
@@ -115,6 +117,7 @@ const WORDS: Words = {
   drop: (row) => `Remove ${row}`,
   dropped: (row) => `${row} removed`,
   place: (row, position, count) => `${row}, position ${number(position)} of ${number(count)}`,
+  others: "Somebody else has changed this list too.",
   gone: "Removed elsewhere. It is added again if you save.",
   leaving: {},
 };

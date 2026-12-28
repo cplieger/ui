@@ -255,14 +255,13 @@ function spotsAt(
 
 /** What a field is called where it stands, or stood. */
 export function labelAt(entries: readonly Entry[], path: string): string | undefined {
-  const [first = "", ...rest] = path.split(/\[\d+\]\.?/u);
+  const [, first = "", place, inside] = /^([^[]*)(?:\[(\d+)\](?:\.(.*))?)?$/u.exec(path) ?? [];
   const field = fieldsOf(entries).find(({ name }) => name === first);
-  const inside = rest.join("[0].");
-  if (field?.kind !== "rows" || rest.length === 0) {
+  if (field?.kind !== "rows" || place === undefined) {
     return field?.label;
   }
-  const row = `${field.one} ${String(Number(/\[(\d+)\]/u.exec(path)?.[1]) + 1)}`;
-  const label = inside === "" ? undefined : labelAt(field.fields, inside);
+  const row = `${field.one} ${String(Number(place) + 1)}`;
+  const label = inside === undefined ? undefined : labelAt(field.fields, inside);
   return label === undefined ? row : `${row}, ${label}`;
 }
 
@@ -274,9 +273,10 @@ export function verify(form: string, entries: readonly Entry[], isKeyed = true):
     const isTwice = items.slice(0, i).some(
       (one) =>
         one.field.name === field.name &&
-        // In two shapes one name is one kind of value.
-        (JSON.stringify(shapesOf([one.field])) !== JSON.stringify(shapesOf([field])) ||
-          one.field.kind !== field.kind ||
+        (one.field.kind !== field.kind ||
+          // What was filled in for one shape's list would go out for the other's.
+          field.kind === "rows" ||
+          field.kind === "shape" ||
           one.of === undefined ||
           of === undefined ||
           (one.of.by === of.by && one.of.is === of.is)),

@@ -178,10 +178,10 @@ export function marked(
 
 /**
  * `sent` with the ids the server has given to the new things in it, which are
- * those of `back` that `sent` does not know. They are found by what they hold.
- * Where the server has changed that, their order tells, if it counts or only
- * one is left; else they get none, since an id at the wrong thing would carry
- * its changes to another one.
+ * those of `back` that `sent` does not know. Each is the one that is most like
+ * it. Where several are, their order tells, if it counts or only one is left;
+ * else they get none, since an id at the wrong thing would carry its changes to
+ * another one.
  */
 export function named(fields: readonly Shape[], sent: Values, back: Values): Values {
   let out = sent;
@@ -190,27 +190,29 @@ export function named(fields: readonly Shape[], sent: Values, back: Values): Val
       continue;
     }
     const [went, came] = [listOf(at(sent, name)), listOf(at(back, name))];
-    const isSame = (one: Value, other: Value): boolean =>
-      rows.every(
-        (row) =>
-          row.secret === true ||
-          row.rows !== undefined ||
-          !isObject(one) ||
-          !has(one, row.name) ||
-          same(at(one, row.name), at(other, row.name), row.ordered),
-      );
-    const news = came.filter((one) => !went.some((old) => same(at(old, key), at(one, key))));
     const twins = new Map<Value, Value>(
       went.map((one) => [one, came.find((other) => same(at(other, key), at(one, key)))]),
     );
-    const nameless = went.filter((one) => isEmpty(at(one, key)));
-    for (const one of nameless) {
-      const place = news.findIndex((other) => isSame(one, other));
-      twins.set(one, place < 0 ? undefined : news.splice(place, 1)[0]);
+    const known = new Set(twins.values());
+    let news = came.filter((one) => !known.has(one));
+    let nameless = went.filter((one) => isEmpty(at(one, key)));
+    const seen = rows.filter((row) => row.secret !== true && row.rows === undefined);
+    /** In how many fields two say the same. */
+    const alike = (one: Value, other: Value): number =>
+      seen.filter(({ name, ordered }) => same(at(one, name), at(other, name), ordered)).length;
+    for (let most = seen.length; most > 0; most -= 1) {
+      for (const one of nameless) {
+        const [first, second] = news.filter((other) => alike(one, other) === most);
+        // Two that are the same in all are the same to everybody.
+        if (first !== undefined && (second === undefined || most === seen.length)) {
+          twins.set(one, first);
+          news = news.filter((other) => other !== first);
+        }
+      }
+      nameless = nameless.filter((one) => twins.get(one) === undefined);
     }
-    const rest = nameless.filter((one) => twins.get(one) === undefined);
-    if (rest.length === news.length && (ordered === true || rest.length === 1)) {
-      rest.forEach((one, i) => twins.set(one, news[i]));
+    if (nameless.length === news.length && (ordered === true || nameless.length === 1)) {
+      nameless.forEach((one, i) => twins.set(one, news[i]));
     }
     out = set(
       out,
@@ -309,8 +311,20 @@ export function changes<S extends Shape>(
     if (field.secret === true) {
       return wants(secretAt(now, field.name)) ? [{ path, what: "changed" }] : [];
     }
-    if (field.rows === undefined || field.key === undefined) {
+    if (field.rows === undefined) {
       return same(was, is, field.ordered) ? [] : [{ path, what: "changed" }];
+    }
+    if (field.key === undefined) {
+      const [olds, news] = [listOf(was), listOf(is)];
+      const isSame = (thing: Value, i: number): boolean =>
+        changes(
+          field.rows as readonly S[],
+          olds[i] as Values,
+          thing as Values,
+          isShown,
+          nth(path, i),
+        ).length === 0;
+      return olds.length === news.length && news.every(isSame) ? [] : [{ path, what: "changed" }];
     }
     const [before, after] = [byMark(was), byMark(is)];
     return [
@@ -356,6 +370,31 @@ export function only<S extends Shape>(
             ...only(rows as readonly S[], thing as Values, isShown, nth(path, i)),
             [MARK]: markOf(thing),
           })),
+    );
+  }
+  return values;
+}
+
+/** `old` with what was sent laid over it, thing by thing: what was not sent
+ *  stays, such as a field that was hidden. */
+export function laid(fields: readonly Shape[], old: Values, sent: Values): Values {
+  let values = old;
+  for (const { name, rows, key } of fields) {
+    if (!has(sent, name)) {
+      continue;
+    }
+    const value = at(sent, name);
+    const olds = byMark(at(old, name));
+    values = set(
+      values,
+      name,
+      rows === undefined || value === undefined
+        ? value
+        : listOf(value).map((thing) => {
+            const mark = markOf(thing);
+            const own = { ...(key !== undefined && { [key]: at(thing, key) }), [MARK]: mark };
+            return laid(rows, { ...olds.get(mark), ...own }, thing as Values);
+          }),
     );
   }
   return values;
@@ -430,17 +469,14 @@ interface Merged {
 
 /**
  * What a form holds once `theirs` is stored: what a person has not touched
- * since `before` becomes theirs, what they have touched stays `mine`. With
- * `sent`, `theirs` is the answer to the person's own save: what the server
- * has made of it is no news of somebody else, and a secret that was sent is
- * wanted no more.
+ * since `before` becomes theirs, what they have touched stays `mine`. After a
+ * save of the person's own, `before` is what was sent (`laid`).
  */
 export function merge(
   fields: readonly Shape[],
   before: Values,
   theirs: Values,
   mine: Values,
-  sent?: Values,
   base = "",
 ): Merged {
   let values = theirs;
@@ -449,37 +485,41 @@ export function merge(
     const path = under(base, name);
     if (secret === true) {
       const { text, clear } = secretAt(mine, name);
-      const went = sent === undefined ? undefined : secretAt(sent, name);
-      if (went === undefined || went.text !== text || went.clear !== clear) {
+      const went = secretAt(before, name);
+      // One that was sent as it stands here is wanted no more.
+      if (went.text !== text || went.clear !== clear) {
         values = set(values, name, { ...secretAt(theirs, name), text, clear });
       }
       continue;
     }
     const [there, here] = [at(theirs, name), at(mine, name)];
-    const isSent = sent !== undefined && has(sent, name);
-    const was = isSent ? at(sent, name) : at(before, name);
+    const was = at(before, name);
     if (rows === undefined || key === undefined) {
       if (!same(was, here, ordered)) {
         values = set(values, name, here);
-        if (!isSent && !same(there, was, ordered) && !same(there, here, ordered)) {
+        if (!same(there, was, ordered) && !same(there, here, ordered)) {
           elsewhere.set(path, there);
         }
       }
       continue;
     }
     const [olds, others, own] = [byMark(was), byMark(there), byMark(here)];
+    if (ordered === true && isMoved(olds, own) && isMoved(olds, others) && isMoved(others, own)) {
+      elsewhere.set(path, there);
+    }
     const list: Values[] = [];
     for (const mark of placed(olds, others, own, ordered)) {
       const [old, other, mineNow] = [olds.get(mark), others.get(mark), own.get(mark)];
       const place = nth(path, list.length);
       if (other === undefined || mineNow === undefined) {
-        list.push(mineNow ?? other ?? {});
-        if (mineNow !== undefined && old !== undefined) {
+        const isGone = mineNow !== undefined && old !== undefined;
+        list.push(isGone ? alone(rows, key, mineNow) : (mineNow ?? other ?? {}));
+        if (isGone) {
           elsewhere.set(place, undefined);
         }
         continue;
       }
-      const inside = merge(rows, old ?? {}, other, mineNow, isSent ? old : undefined, place);
+      const inside = merge(rows, old ?? {}, other, mineNow, place);
       list.push(inside.values);
       for (const [where, value] of inside.elsewhere) {
         elsewhere.set(where, value);
@@ -488,6 +528,17 @@ export function merge(
     values = set(values, name, list);
   }
   return { values, elsewhere };
+}
+
+/** A thing that is stored no more: a new one, whose secrets went with it. One
+ *  whose key a person sees and types keeps that. */
+function alone(rows: readonly Shape[], key: string, thing: Values): Values {
+  const nameless = rows.some(({ name }) => name === key) ? thing : set(thing, key, undefined);
+  return rows.reduce(
+    (values, { name, secret }) =>
+      secret === true ? set(values, name, { ...secretAt(values, name), state: "not_set" }) : values,
+    nameless,
+  );
 }
 
 /** The things that stay in a list and where they stand: mine where a person

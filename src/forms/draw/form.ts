@@ -41,6 +41,7 @@ import {
   changes,
   fresh,
   has,
+  laid,
   listOf,
   marked,
   markOf,
@@ -235,7 +236,11 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   };
   const shownNow = kept((now) => spotsOf(spotsIn(entries, now)));
   /** Every field that has a place, shown or not. */
-  const allNow = kept((now) => spotsOf(spotsIn(entries, now, true)));
+  const allNow = kept((now): Spots => {
+    const all = spotsOf(spotsIn(entries, now, true));
+    // Of two shapes' fields with one name, the one that is shown is meant.
+    return { ...all, byStand: new Map([...all.byStand, ...shownNow().byStand]) };
+  });
   /** The same of what is stored. */
   const allBefore = kept((_, before) => spotsOf(spotsIn(entries, before ?? {}, true)));
   const shownOf = (values: Values): Values => {
@@ -333,7 +338,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
    *  what was said of a shape's fields. `was` gives what stood in a field
    *  until now. */
   const fit = (was: (stand: string) => Value): void => {
-    for (const { field, path, stand } of allNow().list) {
+    for (const { field, path, stand } of allNow().byStand.values()) {
       if (field.kind !== "shape") {
         continue;
       }
@@ -360,8 +365,12 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     }
   };
   /** Whether a field can be saved by itself. One that brings another that
-   *  must be filled in first waits for it. */
-  const isWhole = ({ path }: Spot, value: Value): boolean => {
+   *  must be filled in first waits for it, and a shape for its secret. */
+  const isWhole = ({ field, path }: Spot, value: Value): boolean => {
+    const brings = field.kind === "shape" ? field.choices.find((one) => one.value === value) : null;
+    if (brings?.fields.some(({ kind }) => kind === "secret") === true) {
+      return false;
+    }
     const stored = before ?? {};
     const draft = set(stored, path, value);
     const were = spotsOf(spotsIn(entries, stored)).byStand;
@@ -554,6 +563,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
           return undefined;
         }
         take({ ...answer.newer, of });
+        // What is gone is not typed into any more.
+        redraw();
       }
       return [];
     } finally {
@@ -708,20 +719,15 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   /** Takes what is stored now after a save of `kept` that worked. */
   const saved = (kept: Values, stored: FormShown | undefined): void => {
     const old = before ?? {};
-    const over = (values: Values): Values =>
-      shapes.reduce(
-        (all, { name }) => (has(values, name) ? set(all, name, at(values, name)) : all),
-        old,
-      );
-    let sent = kept;
-    let theirs = over(taken(shapes, kept));
+    let sent = laid(shapes, old, kept);
+    let theirs = taken(shapes, sent);
     if (stored !== undefined) {
       // New rows have the ids now that the server gave them, and stay the same.
-      sent = named(shapes, kept, stored.data);
-      theirs = marked(shapes, stored.data, stored.secrets, over(sent));
+      sent = named(shapes, sent, stored.data);
+      theirs = marked(shapes, stored.data, stored.secrets, sent);
       ({ version, of = of } = stored);
     }
-    hold(merge(shapes, old, theirs, now, sent).values, theirs);
+    hold(merge(shapes, sent, theirs, now).values, theirs);
     for (const said of [wrong, elsewhere, left]) {
       for (const stand of [...said.keys()]) {
         // What was not sent and still waits keeps what is said of it.
@@ -741,7 +747,19 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     now = values;
     before = stored;
     fit((stand) => valueAt(stand, spots, were));
-    for (const spot of allNow().list) {
+    // Rows without a key are one value: what one of them hides is no change.
+    const { paths } = shownNow();
+    const waiting = changes(shapes, stored, now, (_, path) => paths.has(path));
+    for (const { field, path, stand } of shownNow().list) {
+      if (
+        field.kind === "rows" &&
+        field.key === undefined &&
+        !waiting.some((one) => path.startsWith(one.path))
+      ) {
+        now = set(now, path, storedAt(stand));
+      }
+    }
+    for (const spot of allNow().byStand.values()) {
       const { stand, path } = spot;
       if (!same(valueAt(stand, spots, were), at(now, path), true)) {
         typed.delete(stand);
@@ -812,7 +830,11 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         const spot = allNow().byStand.get(stand);
         // Without a field it is a whole row, which is gone there.
         const text =
-          spot === undefined ? words.gone : words.elsewhere(sayValue(spot.field, value, words));
+          spot === undefined
+            ? words.gone
+            : spot.field.kind === "rows"
+              ? words.others
+              : words.elsewhere(sayValue(spot.field, value, words));
         elsewhere.set(stand, text);
         if (shownNow().paths.has(listAt(path))) {
           told.push(`${spot?.called ?? labelAt(entries, path) ?? ""}: ${text}`);
@@ -822,7 +844,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         announce(told.join(". "), "polite", { from: host });
       }
       for (const stand of [...elsewhere.keys()]) {
-        if (allNow().byStand.has(stand) && !isChangedAt(stand)) {
+        const isRow = !allNow().byStand.has(stand);
+        // A row that is there again says so no more.
+        if (isRow ? allBefore().byBase.has(stand) : !isChangedAt(stand)) {
           elsewhere.delete(stand);
         }
       }
@@ -943,6 +967,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
           ...box,
           class:
             field.kind === "secret" ? "cp-field" : field.kind === "rows" ? "cp-form" : "cp-choices",
+          // It closes all that stands in it, the fields of the rows too.
+          disabled: field.kind === "rows" && why !== undefined,
         },
         h("legend", { class: "cp-label", id: `${id}-label` }, names),
         control,
@@ -975,10 +1001,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   /** The rows of a list, each with its fields, and the button for another. */
   const theRows = (
     spot: RowsSpot,
-    props: { readonly "aria-describedby": string | undefined; readonly disabled: boolean },
+    props: { readonly "aria-describedby": string | undefined },
   ): Kid => {
     const { field, path, stand } = spot;
-    const { disabled } = props;
     const rows = listOf(at(now, path));
     const moving = (list: Element, signal: AbortSignal): void => {
       enhanceReorder(list as HTMLOListElement, {
@@ -1003,7 +1028,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
           },
           rows.map((row, i) => {
             const own = rowStand(stand, row);
-            const title = field.title?.(row as Values) ?? `${field.one} ${String(i + 1)}`;
+            const title = titled(field, row, i);
             const note = elsewhere.get(own);
             return h(
               "li",
@@ -1016,15 +1041,11 @@ export function form(host: HTMLElement, options: FormOptions): Form {
                   "span",
                   { "data-part": "move" },
                   field.ordered === true && [
-                    iconButton(words.up(title), "chevron-up", { "data-move": "up", disabled }),
-                    iconButton(words.down(title), "chevron-down", {
-                      "data-move": "down",
-                      disabled,
-                    }),
+                    iconButton(words.up(title), "chevron-up", { "data-move": "up" }),
+                    iconButton(words.down(title), "chevron-down", { "data-move": "down" }),
                   ],
                   iconButton(words.drop(title), "trash-2", {
                     "data-part": "remove",
-                    disabled,
                     on: {
                       click: () => {
                         drop(spot, own, title);
@@ -1052,7 +1073,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             id: idOf(spot),
             class: "cp-button",
             type: "button",
-            disabled: disabled || rows.length >= (field.most ?? Infinity),
+            disabled: rows.length >= (field.most ?? Infinity),
             on: {
               click: () => {
                 add(spot);
@@ -1196,11 +1217,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     leaving.changed();
   };
   const foot = (waiting: number): Kid => {
-    const { byStand } = shownNow();
-    const isOver = [...elsewhere.keys()].some(
-      // A row's own note stands at its list.
-      (stand) => byStand.has(stand) || (stand.endsWith(">") && rowBox(stand) !== null),
-    );
+    const { byStand, byBase } = shownNow();
+    const isOver = [...elsewhere.keys()].some((stand) => byStand.has(stand) || byBase.has(stand));
     const submit = h(
       "button",
       {
@@ -1331,6 +1349,12 @@ const withoutTexts = (found: Findings["fields"]): NonNullable<Findings["fields"]
       closed === undefined ? {} : { closed },
     ]),
   );
+
+/** What a row is called: by its own name, or by its place. */
+const titled = ({ title, one }: FieldOf<"rows">, row: Value, i: number): string => {
+  const own = title?.(row as Values) ?? "";
+  return own === "" ? `${one} ${String(i + 1)}` : own;
+};
 
 /** No secret, and none wanted. */
 const NONE: Secret = { state: "not_set" };

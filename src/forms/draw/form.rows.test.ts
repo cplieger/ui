@@ -295,9 +295,9 @@ describe("the rows of a list", () => {
     make({ fields: [{ ...SITES, closed: () => "Another program keeps them." }] }).show({
       data: DATA,
     });
-    expect(button("Add a site").disabled).toBe(true);
-    expect(button("Remove one").disabled).toBe(true);
-    expect(button("Move one down").disabled).toBe(true);
+    const controls = [...host.querySelectorAll("button, input")];
+    expect(controls).not.toHaveLength(0);
+    expect(controls.filter((one) => one.matches(":enabled"))).toEqual([]);
     expect(host.textContent).toContain("Another program keeps them.");
   });
 });
@@ -398,8 +398,35 @@ describe("rows that somebody else has changed", () => {
     button("Save over it").click();
     await turn();
     await turn();
-    expect((plain(sent) as Saving[]).at(-1)?.values["sites"]).toHaveLength(3);
+    const { values } = (plain(sent) as Saving[]).at(-1) as Saving;
+    // It is a new one there, so it goes without the number of the old one.
+    expect((values["sites"] as readonly Values[])[1]).toEqual({ address: "zwei", limit: 2e9 });
     expect(row(1).textContent).not.toContain("Removed elsewhere.");
+  });
+
+  it("and are gone there no longer say so once they are back, or are removed here too", () => {
+    const [one, two, three] = DATA.sites as unknown as [Values, Values, Values];
+    const it = make();
+    it.show({ data: DATA, version: "1" });
+    type(row(1), "Address", "zwei");
+    it.show(theirs([one, three]));
+    expect(button("Save over it")).toBeDefined();
+    it.show({ ...theirs([one, two, three]), version: "3" });
+    expect(host.textContent).not.toContain("Removed elsewhere.");
+    it.show({ ...theirs([one, three]), version: "4" });
+    button("Remove zwei").click();
+    expect(button("Save over it")).toBeUndefined();
+  });
+
+  it("and stand in another order there and here are asked about", () => {
+    const [one, two, three] = DATA.sites as unknown as [Values, Values, Values];
+    const it = make();
+    it.show({ data: DATA, version: "1" });
+    button("Move three up").click();
+    it.show(theirs([two, one, three]));
+    expect(titles()).toEqual(["one", "three", "two"]);
+    expect(host.textContent).toContain("Somebody else has changed this list too.");
+    expect(button("Save over it")).toBeDefined();
   });
 
   it("and are gone there are asked about before they are sent, when the save finds it out", async () => {
@@ -425,6 +452,22 @@ describe("rows that somebody else has changed", () => {
     button("Save over it").click();
     await turn();
     expect((plain(sent[1]) as Saving).values["sites"]).toHaveLength(2);
+  });
+
+  it("and are gone there go at once, before the save is sent again", async () => {
+    let sent = 0;
+    make({
+      save: () =>
+        (sent += 1) === 1
+          ? Promise.resolve({ newer: theirs([DATA.sites[0] as Values]) })
+          : new Promise(() => undefined),
+    }).show({ data: DATA, version: "1" });
+    type(row(0), "Address", "eins");
+    button("Save").click();
+    await turn();
+    await turn();
+    expect(sent).toBe(2);
+    expect(titles()).toEqual(["eins"]);
   });
 
   it("say what stands there where both changed the same field", () => {
@@ -485,6 +528,68 @@ describe("a list whose rows have no id", () => {
       },
     ];
     expect(() => make({ fields: nested })).toThrow(TypeError);
+  });
+});
+
+describe("what a row hides", () => {
+  const list = (key?: string): Entry[] => [
+    { name: "all", label: "All", kind: "yes" },
+    {
+      name: "sites",
+      label: "Sites",
+      kind: "rows",
+      one: "Site",
+      add: "Add a site",
+      ...(key !== undefined && { key }),
+      fields: [
+        { name: "address", label: "Address", kind: "text" },
+        {
+          name: "note",
+          label: "Note",
+          kind: "text",
+          when: (_, form) => form["all"] === true,
+        },
+        ...(key === undefined
+          ? []
+          : [
+              {
+                name: "key",
+                label: "Key",
+                kind: "secret" as const,
+                when: (_: Values, form: Values) => form["all"] === true,
+              },
+            ]),
+      ],
+    },
+  ];
+
+  it("keeps its stored secret and takes what others put there, through a save", async () => {
+    const { it, press } = await saved({ fields: list("id") });
+    it.show({
+      data: { all: true, sites: [{ id: 1, address: "a", note: "x" }] },
+      secrets: { "sites[0].key": "set" },
+    });
+    input(host, "All").click();
+    type(row(0), "Address", "b");
+    await press();
+    input(host, "All").click();
+    expect(row(0).textContent).toContain("Saved");
+    expect(input(row(0), "Note").value).toBe("x");
+  });
+
+  it("is no change of a list without a key", async () => {
+    const { it, press } = await saved({ fields: list() }, ({ values }) => ({
+      saved: { data: values },
+    }));
+    it.show({ data: { all: true, sites: [{ address: "a" }] } });
+    type(row(0), "Note", "typed");
+    input(host, "All").click();
+    type(row(0), "Address", "b");
+    await press();
+    expect(bar()).toBeUndefined();
+    it.show({ data: { all: false, sites: [{ address: "c" }] }, version: "9" });
+    expect(input(row(0), "Address").value).toBe("c");
+    expect(host.textContent).not.toContain("Somebody else");
   });
 });
 
@@ -589,6 +694,43 @@ describe("a shape", () => {
     expect(host.textContent).toContain("Saved");
   });
 
+  it("waits for Save when it brings a secret, though a choice is saved at once", async () => {
+    const sent: Saving[] = [];
+    make({
+      fields: [LOGIN],
+      each: true,
+      save: (saving) => {
+        sent.push(saving);
+        return Promise.resolve(undefined);
+      },
+    }).show({ data: { login: "token", user: "ada" }, secrets: { secret: "set" } });
+    choose("Name and password");
+    await turn();
+    expect(sent).toHaveLength(0);
+    expect(host.textContent).toContain("Not set");
+    expect(bar()).toBe("1 unsaved change");
+  });
+
+  it("judges a field by the choice that is shown", () => {
+    const user = (needed: boolean): Entry =>
+      ({ name: "user", label: "User", kind: "text", needed }) as Entry;
+    const fields: Entry[] = [
+      {
+        name: "login",
+        label: "Sign-in",
+        kind: "shape",
+        choices: [
+          { value: "a", text: "A", fields: [{ ...user(false) } as never] },
+          { value: "b", text: "B", fields: [{ ...user(true) } as never] },
+        ],
+      },
+    ];
+    make({ fields }).show({ data: { login: "a", user: "x" } });
+    type(host, "User", "");
+    input(host, "B").focus();
+    expect(errors()).toEqual([]);
+  });
+
   it("leaves what was wrong with the last one's fields behind", async () => {
     make({ fields: [LOGIN], submit: "Create" }).show({ data: { login: "name" } });
     button("Create").click();
@@ -633,22 +775,17 @@ describe("a shape", () => {
       choices: [{ value: "a", text: "A", fields: [twice, twice] }],
     };
     expect(() => make({ fields: [both] })).toThrow(TypeError);
-    const list = (name: string): Entry => ({
+    const list = (first: string, second: string): Entry => ({
       name: "how",
       label: "How",
       kind: "shape",
       choices: ["a", "b"].map((value) => ({
         value,
         text: value,
-        fields: [
-          {
-            ...SITES,
-            fields: [{ name: value === "a" ? "x" : name, label: "X", kind: "text" as const }],
-          },
-        ],
+        fields: [{ ...SITES, name: value === "a" ? first : second }],
       })),
     });
-    expect(() => make({ fields: [list("x")] })).not.toThrow();
-    expect(() => make({ fields: [list("y")] })).toThrow(TypeError);
+    expect(() => make({ fields: [list("x", "y")] })).not.toThrow();
+    expect(() => make({ fields: [list("x", "x")] })).toThrow(TypeError);
   });
 });
