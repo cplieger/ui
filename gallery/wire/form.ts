@@ -4,7 +4,7 @@
  * somebody else.
  */
 
-import { form, type Values } from "@cplieger/ui/form";
+import { form, type FormShown, type Values } from "@cplieger/ui/form";
 
 const GiB = 1024 ** 3;
 const box = document.getElementById("one-form");
@@ -103,38 +103,36 @@ if (box !== null) {
       await later(() => undefined);
       if (refuse) {
         refuse = false;
-        return [{ field: "name", text: "Another machine has this name. Choose another one." }];
+        return {
+          refused: [{ field: "name", text: "Another machine has this name. Choose another one." }],
+        };
       }
       if (from !== String(version)) {
-        show();
-        return { newer: true };
+        return { newer: stands() };
       }
       const { token: _new, ...rest } = values;
       stored = { ...stored, ...rest };
       token = clear.includes("token") ? "not_set" : _new === undefined ? token : "set";
       version += 1;
-      show();
-      return undefined;
+      return { saved: stands() };
     },
   });
-  const show = (): void => {
-    machine.show({
-      of: "nas",
-      data: { chosen: ["cplieger/ui"], ...stored },
-      secrets: { token },
-      version: String(version),
-    });
-  };
+  const stands = (): FormShown => ({
+    of: "nas",
+    data: { chosen: ["cplieger/ui"], ...stored },
+    secrets: { token },
+    version: String(version),
+  });
   const on = (what: string, run: () => void): void => {
     document.querySelector(`[data-one-form="${what}"]`)?.addEventListener("click", run);
   };
   on("elsewhere", () => {
     stored = { ...stored, cpus: 6, memory: 16 * GiB, name: "nas-2" };
     version += 1;
-    show();
+    machine.show(stands());
   });
   on("refuse", () => {
     refuse = true;
   });
-  show();
+  machine.show(stands());
 }

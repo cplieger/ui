@@ -78,7 +78,7 @@ export function at(values: Value, path: string): Value {
 }
 
 /** Whether something stands at `path`, and be it nothing. */
-const has = (values: Values, path: string): boolean => {
+export const has = (values: Values, path: string): boolean => {
   const steps = path.split(".");
   const last = steps.pop() ?? "";
   const around = steps.length === 0 ? values : at(values, steps.join("."));

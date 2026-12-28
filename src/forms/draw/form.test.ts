@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { useSystemSheet } from "../../system/test-helpers/css.js";
-import { form, type Findings, type Form, type FormOptions, type Saving } from "./form.js";
+import {
+  form,
+  type FieldRefusal,
+  type Findings,
+  type Form,
+  type FormOptions,
+  type SaveAnswer,
+  type Saving,
+} from "./form.js";
 import type { Entry } from "./fields.js";
 
 useSystemSheet();
@@ -77,15 +86,22 @@ const errorOf = (name: string): string | undefined =>
 const bar = (): string | undefined =>
   host.querySelector(".cp-savebar [data-part=count]")?.textContent;
 const turn = (): Promise<void> => new Promise((done) => setTimeout(done));
+const said = (): string =>
+  [...document.querySelectorAll("[data-cp-live-regions] > *")].map((r) => r.textContent).join("|");
 /** A save that waits until the test answers it. */
 const later = (): {
   save: FormOptions["save"];
   sent: Saving[];
-  answer: (a?: Awaited<ReturnType<FormOptions["save"]>>) => Promise<void>;
+  answer: (a?: SaveAnswer) => Promise<void>;
+  refuse: (refused: readonly FieldRefusal[]) => Promise<void>;
   fail: () => Promise<void>;
 } => {
   const sent: Saving[] = [];
-  let ends: PromiseWithResolvers<Awaited<ReturnType<FormOptions["save"]>>> | undefined;
+  let ends: PromiseWithResolvers<SaveAnswer | undefined> | undefined;
+  const answer = async (a?: SaveAnswer): Promise<void> => {
+    ends?.resolve(a);
+    await turn();
+  };
   return {
     sent,
     save: (saving) => {
@@ -93,10 +109,8 @@ const later = (): {
       ends = Promise.withResolvers();
       return ends.promise;
     },
-    answer: async (a) => {
-      ends?.resolve(a);
-      await turn();
-    },
+    answer,
+    refuse: (refused) => answer({ refused }),
     fail: async () => {
       ends?.reject(new Error("no line"));
       await turn();
@@ -359,12 +373,12 @@ describe("a secret", () => {
 
 describe("a refusal", () => {
   it("stands at its field, takes the focus there, and goes with the first change", async () => {
-    const { save, answer } = later();
+    const { save, refuse } = later();
     make({ save }).show({ data: DATA });
     type("name", "taken");
     button("Save").click();
     await turn();
-    await answer([{ field: "name", text: "Another one has this name." }]);
+    await refuse([{ field: "name", text: "Another one has this name." }]);
     expect(errorOf("name")).toBe("Another one has this name.");
     expect(document.activeElement).toBe(input("name"));
     expect(bar()).toBe("1 unsaved change");
@@ -373,12 +387,12 @@ describe("a refusal", () => {
   });
 
   it("of several fields stands above the form too, with links", async () => {
-    const { save, answer } = later();
+    const { save, refuse } = later();
     make({ save }).show({ data: DATA });
     type("name", "x");
     button("Save").click();
     await turn();
-    await answer([
+    await refuse([
       { field: "name", text: "No." },
       { field: "limits.memory", text: "Too much." },
       { field: "repos", text: "Unknown." },
@@ -392,12 +406,12 @@ describe("a refusal", () => {
   });
 
   it("of a field that is not shown, or of none, is said above the form", async () => {
-    const { save, answer } = later();
+    const { save, refuse } = later();
     make({ save }).show({ data: { ...DATA, all: true } });
     type("name", "x");
     button("Save").click();
     await turn();
-    await answer([{ field: "repos", text: "Unknown." }, { text: "The machine is full." }]);
+    await refuse([{ field: "repos", text: "Unknown." }, { text: "The machine is full." }]);
     const summary = host.querySelector<HTMLElement>("[data-part=summary]");
     expect(document.activeElement).toBe(summary);
     expect([...(summary?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
@@ -408,7 +422,7 @@ describe("a refusal", () => {
   });
 
   it("opens the group its field is folded away in", async () => {
-    const { save, answer } = later();
+    const { save, refuse } = later();
     make({
       save,
       fields: [
@@ -420,7 +434,7 @@ describe("a refusal", () => {
     type("name", "x");
     button("Save").click();
     await turn();
-    await answer([{ field: "note", text: "No." }]);
+    await refuse([{ field: "note", text: "No." }]);
     const group = host.querySelector("details") as HTMLDetailsElement;
     expect(group.open).toBe(true);
     expect(document.activeElement).toBe(input("note"));
@@ -430,12 +444,12 @@ describe("a refusal", () => {
     group.open = false;
     button("Save").click();
     await turn();
-    await answer([{ field: "note", text: "Still no." }]);
+    await refuse([{ field: "note", text: "Still no." }]);
     expect(group.open).toBe(true);
   });
 
   it("of a field with nothing to press stands above the form", async () => {
-    const { save, answer } = later();
+    const { save, refuse } = later();
     make({
       save,
       submit: "Create",
@@ -443,14 +457,14 @@ describe("a refusal", () => {
     }).show({ data: { name: "a" } });
     button("Create").click();
     await turn();
-    await answer([{ field: "name", text: "It is too old." }]);
+    await refuse([{ field: "name", text: "It is too old." }]);
     const summary = host.querySelector<HTMLElement>("[data-part=summary]");
     expect(document.activeElement).toBe(summary);
     expect(errorOf("name")).toBe("It is too old.");
   });
 
   it("of a set goes to the first of it that can be chosen", async () => {
-    const { save, answer } = later();
+    const { save, refuse } = later();
     make({
       save,
       check: () =>
@@ -462,7 +476,7 @@ describe("a refusal", () => {
     type("name", "x");
     button("Save").click();
     await turn();
-    await answer([{ field: "mode", text: "Choose one." }]);
+    await refuse([{ field: "mode", text: "Choose one." }]);
     expect(document.activeElement).toBe(box("mode").querySelectorAll("input")[1]);
   });
 
@@ -498,16 +512,14 @@ describe("while a save is on its way", () => {
     await turn();
     type("days", "30");
     type("name", "typed on");
-    f.show({ data: { ...DATA, days: 20 }, version: "2" });
-    expect(input("days").value).toBe("30");
-    await answer();
+    await answer({ saved: { data: { ...DATA, days: 20 }, version: "2" } });
     expect(input("days").value).toBe("30");
     expect(input("name").value).toBe("typed on");
     expect(bar()).toBe("2 unsaved changes");
   });
 
   it("another thing that is shown is none of it", async () => {
-    const { save, answer } = later();
+    const { save, refuse } = later();
     const f = make({ save });
     f.show({ of: "1", data: DATA, version: "1" });
     type("name", "for one");
@@ -516,7 +528,7 @@ describe("while a save is on its way", () => {
     f.show({ of: "2", data: { ...DATA, name: "Two" }, version: "9" });
     expect(input("name").value).toBe("Two");
     type("days", "7");
-    await answer([{ field: "name", text: "Not for you." }]);
+    await refuse([{ field: "name", text: "Not for you." }]);
     expect(input("name").value).toBe("Two");
     expect(errorOf("name")).toBeUndefined();
     expect(bar()).toBe("1 unsaved change");
@@ -529,8 +541,7 @@ describe("while a save is on its way", () => {
     type("days", "20");
     button("Save").click();
     await turn();
-    f.show({ data: { ...DATA, days: 20 }, version: "2" });
-    await answer();
+    await answer({ saved: { data: { ...DATA, days: 20 }, version: "2" } });
     type("days", "21");
     button("Save").click();
     await turn();
@@ -558,8 +569,7 @@ describe("while a save is on its way", () => {
     type("days", "");
     button("Save").click();
     await turn();
-    f.show({ data: { ...DATA, days: 7 } });
-    await answer();
+    await answer({ saved: { data: { ...DATA, days: 7 } } });
     expect(input("days").value).toBe("7");
     expect(bar()).toBeUndefined();
   });
@@ -583,8 +593,7 @@ describe("while a save is on its way", () => {
     type("name", " nas ");
     button("Save").click();
     await turn();
-    f.show({ data: { ...DATA, name: "nas" } });
-    await answer();
+    await answer({ saved: { data: { ...DATA, name: "nas" } } });
     expect(input("name").value).toBe("nas");
     expect(host.textContent).not.toContain("elsewhere");
   });
@@ -641,7 +650,7 @@ describe("a switch that is saved at once", () => {
   });
 
   it("chosen again while it is on its way is sent after it, also when that one is refused", async () => {
-    const { save, sent, answer } = later();
+    const { save, sent, answer, refuse } = later();
     make({
       save,
       each: true,
@@ -658,7 +667,7 @@ describe("a switch that is saved at once", () => {
     b?.click();
     await turn();
     c?.click();
-    await answer([{ field: "m", text: "Not b." }]);
+    await refuse([{ field: "m", text: "Not b." }]);
     expect(sent.map(({ values }) => values["m"])).toEqual(["b", "c"]);
     expect(c?.checked).toBe(true);
     await answer();
@@ -667,11 +676,11 @@ describe("a switch that is saved at once", () => {
   });
 
   it("goes back when it is refused, and says why", async () => {
-    const { save, answer } = later();
+    const { save, refuse } = later();
     make({ save, each: true }).show({ data: DATA });
     input("all").click();
     await turn();
-    await answer([{ field: "all", text: "Not on this machine." }]);
+    await refuse([{ field: "all", text: "Not on this machine." }]);
     expect(input("all").checked).toBe(false);
     expect(errorOf("all")).toBe("Not on this machine.");
     expect(bar()).toBeUndefined();
@@ -683,8 +692,7 @@ describe("a switch that is saved at once", () => {
     f.show({ data: DATA, version: "1" });
     input("all").click();
     await turn();
-    f.show({ data: { ...DATA, days: 7 }, version: "2" });
-    await answer({ newer: true });
+    await answer({ newer: { data: { ...DATA, days: 7 }, version: "2" } });
     expect(sent[1]).toMatchObject({ version: "2", values: { days: 7, all: true } });
     await answer();
     expect(input("days").value).toBe("7");
@@ -714,9 +722,9 @@ describe("somebody else's save", () => {
     type("name", "mine");
     button("Save").click();
     await turn();
-    f.show({ data: { ...DATA, name: "theirs" }, version: "2" });
-    await answer({ newer: true });
-    expect(sent[0]?.version).toBe("1");
+    await answer({ newer: { data: { ...DATA, name: "theirs" }, version: "2" } });
+    expect(sent.map(({ version }) => version)).toEqual(["1"]);
+    expect(box("name").textContent).toContain("Saved elsewhere as theirs");
     expect(input("name").value).toBe("mine");
     button("Save over it").click();
     await turn();
@@ -888,6 +896,490 @@ describe("the focus", () => {
     expect(document.activeElement).toBe(el);
     expect([el.selectionStart, el.selectionEnd]).toEqual([1, 3]);
   });
+});
+
+describe("another thing", () => {
+  it("is not left again by a save of the last one", async () => {
+    const { save, sent, answer } = later();
+    const f = make({ save });
+    f.show({ of: "1", data: DATA, version: "1" });
+    type("name", "for one");
+    button("Save").click();
+    await turn();
+    f.show({ of: "2", data: { ...DATA, name: "Two" }, version: "9" });
+    type("name", "Two, changed");
+    await answer({ saved: { of: "1", data: { ...DATA, name: "for one", days: 5 }, version: "2" } });
+    expect(input("name").value).toBe("Two, changed");
+    expect(input("days").value).toBe("30");
+    expect(bar()).toBe("1 unsaved change");
+    button("Save").click();
+    await turn();
+    expect(sent[1]?.version).toBe("9");
+  });
+
+  it("can be saved while the last one's save is on its way", async () => {
+    const { save, sent, answer } = later();
+    const f = make({ save });
+    f.show({ of: "1", data: DATA, version: "1" });
+    type("name", "for one");
+    button("Save").click();
+    await turn();
+    f.show({ of: "2", data: { ...DATA, name: "Two" }, version: "9" });
+    expect(bar()).toBeUndefined();
+    type("name", "Two, changed");
+    button("Save").click();
+    await turn();
+    expect(sent.map(({ version }) => version)).toEqual(["1", "9"]);
+    await answer();
+    expect(bar()).toBeUndefined();
+  });
+
+  it("stays busy when the last one's save ends before its own", async () => {
+    const ends: ((a: undefined) => void)[] = [];
+    const f = make({
+      save: () =>
+        new Promise((done) => {
+          ends.push(done);
+        }),
+    });
+    f.show({ of: "1", data: DATA });
+    type("name", "for one");
+    button("Save").click();
+    await turn();
+    f.show({ of: "2", data: DATA });
+    type("name", "for two");
+    button("Save").click();
+    await turn();
+    ends[0]?.(undefined);
+    await turn();
+    expect(button("Discard").disabled).toBe(true);
+    ends[1]?.(undefined);
+    await turn();
+    expect(bar()).toBeUndefined();
+  });
+
+  it("takes nothing over of what a check said, or could not say", async () => {
+    addEventListener(
+      "error",
+      (e) => {
+        e.preventDefault();
+      },
+      { signal: life.signal },
+    );
+    const f = make({ check: () => Promise.reject(new Error("no line")) });
+    f.show({ of: "1", data: DATA });
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain("This could not be checked.");
+    });
+    f.show({ of: "2", data: DATA });
+    expect(host.textContent).not.toContain("This could not be checked.");
+  });
+
+  it("is what a new one becomes once it is saved, with what was typed on", async () => {
+    const { save, sent, answer } = later();
+    const f = make({ save, submit: "Create" });
+    f.show({ data: DATA });
+    button("Create").click();
+    await turn();
+    type("days", "31");
+    await answer({ saved: { of: "7", data: DATA, version: "1" } });
+    expect(input("days").value).toBe("31");
+    f.show({ of: "7", data: DATA, version: "1" });
+    expect(input("days").value).toBe("31");
+    button("Create").click();
+    await turn();
+    expect(sent[1]?.version).toBe("1");
+  });
+});
+
+describe("a save that was not taken", () => {
+  it("is tried anew after a change elsewhere in the form", async () => {
+    const { save, sent, refuse } = later();
+    make({ save }).show({ data: DATA });
+    type("days", "2");
+    button("Save").click();
+    await turn();
+    await refuse([{ field: "name", text: "Not with 2 days." }]);
+    type("days", "3");
+    button("Save").click();
+    await turn();
+    expect(sent).toHaveLength(2);
+    expect(errorOf("name")).toBeUndefined();
+  });
+
+  it("shows no mark of success", async () => {
+    const { save, refuse } = later();
+    make({ save }).show({ data: DATA });
+    type("name", "x");
+    button("Save").click();
+    await turn();
+    await refuse([{ field: "name", text: "No." }]);
+    await turn();
+    expect(button("Save").hasAttribute("data-async-status")).toBe(false);
+  });
+
+  it("goes again by itself where somebody changed something else", async () => {
+    const { save, sent, answer } = later();
+    make({ save }).show({ data: DATA, version: "1" });
+    type("name", "mine");
+    button("Save").click();
+    await turn();
+    await answer({ newer: { data: { ...DATA, days: 7 }, version: "2" } });
+    expect(sent[1]).toMatchObject({ version: "2", values: { name: "mine", days: 7 } });
+    await answer();
+    expect(bar()).toBeUndefined();
+    expect(input("days").value).toBe("7");
+  });
+
+  it("is given up after the third time, and says so", async () => {
+    const { save, sent, answer } = later();
+    make({ save }).show({ data: DATA, version: "1" });
+    type("name", "mine");
+    button("Save").click();
+    await turn();
+    for (const days of [7, 8, 9]) {
+      await answer({ newer: { data: { ...DATA, days }, version: String(days) } });
+    }
+    expect(sent).toHaveLength(3);
+    expect(host.querySelector("[data-part=summary]")?.textContent).toContain(
+      "Nothing was saved. Try again.",
+    );
+    expect(input("name").value).toBe("mine");
+  });
+
+  it("because the page is gone is no error", async () => {
+    const heard = vi.fn((e: Event) => {
+      e.preventDefault();
+    });
+    addEventListener("error", heard);
+    const { save, fail } = later();
+    make({ save }).show({ data: DATA });
+    type("name", "x");
+    button("Save").click();
+    await turn();
+    life.abort();
+    await fail();
+    await turn();
+    removeEventListener("error", heard);
+    expect(heard).not.toHaveBeenCalled();
+  });
+});
+
+describe("a secret that somebody else may have changed as well", () => {
+  it("is asked about before it is written over", async () => {
+    const { save, sent, answer } = later();
+    make({ save }).show({ data: DATA, version: "1", secrets: { token: "set" } });
+    button("Replace").click();
+    type("token", "mine");
+    button("Save").click();
+    await turn();
+    await answer({ newer: { data: DATA, version: "2", secrets: { token: "set" } } });
+    expect(sent).toHaveLength(1);
+    expect(box("token").textContent).toContain("Somebody else has saved meanwhile.");
+    expect(input("token").value).toBe("mine");
+    button("Save over it").click();
+    await turn();
+    expect(sent[1]).toMatchObject({ version: "2", values: { token: "mine" } });
+  });
+
+  it("is not, where the same version is read again", () => {
+    const f = make();
+    f.show({ data: DATA, version: "1", secrets: { token: "set" } });
+    button("Replace").click();
+    type("token", "mine");
+    f.show({ data: DATA, version: "1", secrets: { token: "set" } });
+    expect(button("Save")).toBeDefined();
+    expect(box("token").textContent).not.toContain("meanwhile");
+  });
+});
+
+describe("what comes while a save is on its way", () => {
+  it("and refuses a value that was put right meanwhile says nothing of it", async () => {
+    const { save, sent, refuse } = later();
+    make({ save }).show({ data: DATA });
+    type("name", "taken");
+    button("Save").click();
+    await turn();
+    type("name", "free");
+    await refuse([{ field: "name", text: "Another one has this name." }]);
+    expect(errorOf("name")).toBeUndefined();
+    expect(host.querySelector("[data-part=summary]")).toBeNull();
+    expect(bar()).toBe("1 unsaved change");
+    button("Save").click();
+    await turn();
+    expect(sent[1]?.values).toMatchObject({ name: "free" });
+  });
+
+  it("and was read before it does not undo it", async () => {
+    const { save, answer } = later();
+    const f = make({ save });
+    f.show({ data: DATA, version: "1" });
+    type("name", "mine");
+    button("Save").click();
+    await turn();
+    f.show({ data: DATA, version: "1" });
+    await answer({ saved: { data: { ...DATA, name: "mine" }, version: "2" } });
+    expect(input("name").value).toBe("mine");
+    expect(bar()).toBeUndefined();
+  });
+
+  it("and is newer is taken after it", async () => {
+    const { save, answer } = later();
+    const f = make({ save });
+    f.show({ data: DATA, version: "1" });
+    type("name", "mine");
+    button("Save").click();
+    await turn();
+    f.show({ data: { ...DATA, name: "mine", days: 7 }, version: "3" });
+    await answer({ saved: { data: { ...DATA, name: "mine" }, version: "2" } });
+    expect(input("days").value).toBe("7");
+  });
+
+  it("and is taken when the save was refused", async () => {
+    const { save, refuse } = later();
+    const f = make({ save });
+    f.show({ data: DATA });
+    type("name", "mine");
+    button("Save").click();
+    await turn();
+    f.show({ data: { ...DATA, days: 7 } });
+    await refuse([{ field: "name", text: "No." }]);
+    expect(input("days").value).toBe("7");
+    expect(errorOf("name")).toBe("No.");
+  });
+
+  it("fills a field that was said to be empty", async () => {
+    const f = make();
+    f.show({ data: { ...DATA, name: "" } });
+    type("name", "x");
+    type("name", "");
+    button("More", box("days")).click();
+    button("Save").click();
+    await turn();
+    expect(errorOf("name")).toBe("Fill this in.");
+    f.show({ data: DATA });
+    expect(input("name").value).toBe("Akira");
+    expect(errorOf("name")).toBeUndefined();
+  });
+});
+
+describe("Save behind a switch that is on its way", () => {
+  const behind = async (
+    then: ReturnType<typeof later>,
+    ...typed: readonly (readonly [string, string])[]
+  ): Promise<void> => {
+    make({ save: then.save, each: true }).show({ data: DATA, version: "1" });
+    input("all").click();
+    await turn();
+    for (const [name, text] of typed) {
+      type(name, text);
+    }
+    button("Save").click();
+    await turn();
+  };
+
+  it("writes over nothing that came with it", async () => {
+    const it = later();
+    await behind(it, ["name", "mine"]);
+    await it.answer({ newer: { data: { ...DATA, days: 7 }, version: "2" } });
+    await it.answer({ saved: { data: { ...DATA, days: 7, all: true }, version: "3" } });
+    expect(it.sent[2]).toMatchObject({
+      version: "3",
+      values: { name: "mine", days: 7, all: true },
+    });
+  });
+
+  it("asks first where somebody changed the same", async () => {
+    const it = later();
+    await behind(it, ["days", "20"]);
+    await it.answer({ newer: { data: { ...DATA, days: 7 }, version: "2" } });
+    await it.answer({ saved: { data: { ...DATA, days: 7, all: true }, version: "3" } });
+    expect(it.sent).toHaveLength(2);
+    expect(box("days").textContent).toContain("Saved elsewhere as 7");
+    button("Save over it").click();
+    await turn();
+    expect(it.sent[2]).toMatchObject({ version: "3", values: { days: 20 } });
+  });
+
+  it("does not send again what was refused", async () => {
+    const it = later();
+    await behind(it, ["name", "mine"]);
+    await it.refuse([{ field: "all", text: "Not here." }]);
+    expect(it.sent[1]?.values).toMatchObject({ name: "mine", all: false });
+    await it.answer();
+    expect(input("all").checked).toBe(false);
+    expect(bar()).toBeUndefined();
+  });
+});
+
+describe("a switch that is saved at once, beside others", () => {
+  it("goes back where somebody changed the same, and says what stands there", async () => {
+    const { save, sent, answer } = later();
+    make({
+      save,
+      each: true,
+      fields: [
+        {
+          name: "days",
+          label: "Days",
+          kind: "choices",
+          choices: ["Mon", "Tue", "Wed"].map((value) => ({ value, text: value })),
+        },
+      ],
+    }).show({ data: { days: ["Mon"] }, version: "1" });
+    box("days").querySelectorAll("input")[1]?.click();
+    await turn();
+    await answer({ newer: { data: { days: ["Mon", "Wed"] }, version: "2" } });
+    expect(sent).toHaveLength(1);
+    expect([...box("days").querySelectorAll("input")].map((i) => i.checked)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    expect(errorOf("days")).toBe("Saved elsewhere as Mon, Wed");
+    expect(bar()).toBeUndefined();
+  });
+
+  it("waits for Save when it brings a field that must be filled in", async () => {
+    const { save, sent, answer } = later();
+    make({
+      save,
+      each: true,
+      fields: [
+        { name: "on", label: "Send mail", kind: "yes" },
+        { name: "to", label: "To", kind: "text", needed: true, when: (now) => now["on"] === true },
+      ],
+    }).show({ data: { on: false } });
+    input("on").click();
+    await turn();
+    expect(sent).toHaveLength(0);
+    expect(errorOf("to")).toBeUndefined();
+    type("to", "me");
+    button("Save").click();
+    await turn();
+    expect(sent[0]?.values).toEqual({ on: true, to: "me" });
+    await answer();
+    input("on").click();
+    await turn();
+    input("on").click();
+    expect(sent).toHaveLength(2);
+  });
+
+  it("is saved beside a field that was missing before", async () => {
+    const { save, sent } = later();
+    make({ save, each: true }).show({ data: { ...DATA, name: "" } });
+    input("all").click();
+    await turn();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("waits for Save when somebody else's change makes it bring a field", async () => {
+    const { save, sent, answer } = later();
+    make({
+      save,
+      each: true,
+      fields: [
+        { name: "on", label: "Send mail", kind: "yes" },
+        { name: "far", label: "Elsewhere", kind: "text" },
+        {
+          name: "to",
+          label: "To",
+          kind: "text",
+          needed: true,
+          when: (now) => now["on"] === true && now["far"] === "yes",
+        },
+      ],
+    }).show({ data: { on: false, far: "" }, version: "1" });
+    input("on").click();
+    await turn();
+    await answer({ newer: { data: { on: false, far: "yes" }, version: "2" } });
+    expect(sent).toHaveLength(1);
+    expect(input("on").checked).toBe(true);
+    expect(errorOf("on")).toBeUndefined();
+    expect(bar()).toBe("1 unsaved change");
+  });
+
+  it("is not sent over somebody's change once it was changed again itself", async () => {
+    const { save, sent, answer } = later();
+    make({
+      save,
+      each: true,
+      fields: [
+        {
+          name: "m",
+          label: "Mode",
+          kind: "choice",
+          choices: ["a", "b", "c"].map((value) => ({ value, text: value })),
+        },
+      ],
+    }).show({ data: { m: "a" }, version: "1" });
+    const [, b, c] = [...box("m").querySelectorAll("input")];
+    b?.click();
+    await turn();
+    c?.click();
+    await answer({ newer: { data: { m: "c" }, version: "2" } });
+    expect(sent.map(({ values }) => values["m"])).toEqual(["b"]);
+    expect(c?.checked).toBe(true);
+    expect(bar()).toBeUndefined();
+  });
+
+  it("stays when the rest is discarded", async () => {
+    const { save, answer } = later();
+    make({ save, each: true }).show({ data: DATA });
+    type("name", "x");
+    input("all").click();
+    await turn();
+    button("Discard").click();
+    expect(input("all").checked).toBe(true);
+    await answer();
+    expect(input("all").checked).toBe(true);
+    expect(input("name").value).toBe("Akira");
+    expect(bar()).toBeUndefined();
+  });
+});
+
+describe("the bar", () => {
+  it("gives the focus to the form when it goes, moves nothing, and says why", async () => {
+    installAnnouncer({ signal: life.signal });
+    make().show({ data: DATA });
+    type("name", "x");
+    button("Save").focus();
+    button("Save").click();
+    await vi.waitFor(() => {
+      expect(bar()).toBeUndefined();
+    });
+    expect(document.activeElement).toBe(host.querySelector("form"));
+    await vi.waitFor(() => {
+      expect(said()).toContain("Saved");
+    });
+    type("name", "y");
+    button("Discard").focus();
+    button("Discard").click();
+    expect(document.activeElement).toBe(host.querySelector("form"));
+    await vi.waitFor(() => {
+      expect(said()).toContain("Changes discarded");
+    });
+  });
+
+  it("takes nothing back while it saves", async () => {
+    const { save } = later();
+    make({ save }).show({ data: DATA });
+    type("name", "x");
+    button("Save").click();
+    await turn();
+    expect(button("Discard").disabled).toBe(true);
+  });
+});
+
+it("holds an emptied number as nothing once it is saved", async () => {
+  const { save, answer } = later();
+  make({ save }).show({ data: DATA });
+  type("days", "");
+  button("Save").click();
+  await turn();
+  await answer();
+  expect(input("days").value).toBe("");
+  expect(bar()).toBeUndefined();
 });
 
 it("ends with its signal", () => {

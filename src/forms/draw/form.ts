@@ -34,6 +34,7 @@ import {
 import {
   at,
   changes,
+  has,
   marked,
   merge,
   only,
@@ -77,20 +78,19 @@ export interface Saving extends Sent {
   readonly version: string | undefined;
 }
 
+export type SaveAnswer =
+  /** What is stored now. */
+  | { readonly saved: FormShown }
+  | { readonly refused: readonly FieldRefusal[] }
+  /** Nothing was saved, since somebody else was faster: what they stored. */
+  | { readonly newer: FormShown };
+
 export interface FormOptions {
   /** The form's name, as a screen reader says it. */
   readonly name: string;
   readonly fields: readonly Entry[];
-  /**
-   * Saves. It settles once `show` has brought what is stored, with nothing
-   * for a save that worked, with the reasons for one that was refused, or
-   * with `newer` where somebody else was faster: `show` has brought theirs
-   * then, and the next save writes over it.
-   */
-  readonly save: (
-    saving: Saving,
-    signal: AbortSignal,
-  ) => Promise<readonly FieldRefusal[] | { readonly newer: true } | undefined>;
+  /** Saves. With no answer, what was sent counts as what is stored. */
+  readonly save: (saving: Saving, signal: AbortSignal) => Promise<SaveAnswer | undefined>;
   /** Asks the server what is wrong or closed, and saves nothing. */
   readonly check?: (values: Values, signal: AbortSignal) => Promise<Findings>;
   /** A tick and a choice are saved as soon as they are made. If the server
@@ -106,12 +106,12 @@ export interface FormOptions {
 export interface FormShown {
   /** Names the thing, such as its id. Another name begins the form anew; the
    *  same name is news about what one is changing. */
-  readonly of?: string;
+  readonly of?: string | undefined;
   /** What is stored, or what a new thing begins with. */
   readonly data: Values;
   /** For each path of a secret what the server says of it. */
-  readonly secrets?: Readonly<Record<string, SecretState>>;
-  readonly version?: string;
+  readonly secrets?: Readonly<Record<string, SecretState>> | undefined;
+  readonly version?: string | undefined;
 }
 
 export interface Form {
@@ -124,6 +124,8 @@ export interface Form {
 const CHECK_AFTER = 400;
 /** What can be saved by itself: one press makes it whole. */
 const AT_ONCE: ReadonlySet<Kind> = new Set<Kind>(["yes", "choice", "choices"]);
+/** How often one save is sent, laid over what others stored meanwhile. */
+const TRIES = 3;
 
 interface Wrong {
   readonly text: string;
@@ -143,6 +145,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   const words = wordsOf(options.words);
   const fields = fieldsOf(entries);
   const shapes = shapesOf(fields);
+  const secrets = shapes.filter(({ secret }) => secret === true);
   const byName = new Map(fields.map((field) => [field.name, field]));
   if (byName.size !== fields.length) {
     throw new TypeError(`form: two fields of "${options.name}" have one name`);
@@ -171,15 +174,17 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   let checkedTurn = -1;
   let asked: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  /** News that came while a save was on its way. */
   let saving = false;
   /** Fields that are saved by themselves, while they are. */
   const alone = new Map<string, number>();
   /** Rises when another thing is shown. What was begun for the last one is
    *  none of this one's. */
   let era = 0;
+  /** Rises when somebody else has stored something. */
+  let others = 0;
   /** Groups that were opened for an error. They stay open. */
   const opened = new Set<string>();
+  /** What `show` brought while a save was on its way. */
   let news: FormShown | undefined;
   const owners = new Map<string, OwnControl>();
 
@@ -193,9 +198,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     }
     return names;
   };
-  const seen = (): Values => {
-    const names = shownNow();
-    return only(shapes, now, ({ name }) => names.has(name));
+  const shownOf = (values: Values): Values => {
+    const names = values === now ? shownNow() : shownIn(entries, values);
+    return only(shapes, values, ({ name }) => names.has(name));
   };
   /** How many changes wait for a save. */
   const changed = (): number => {
@@ -233,6 +238,14 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       wrong.delete(field.name);
     }
   };
+  /** Its value is another: what was said of the last one goes. */
+  const judgeAnew = (field: Field): void => {
+    if (wrong.get(field.name)?.own === true) {
+      judge(field);
+    } else {
+      wrong.delete(field.name);
+    }
+  };
 
   // ---- typing
 
@@ -244,20 +257,30 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     } else {
       typed.set(name, text);
     }
-    if (wrong.get(name)?.own === true) {
-      judge(field);
-    } else {
-      wrong.delete(name);
-    }
+    judgeAnew(field);
     elsewhere.delete(name);
     moved();
     if (options.each === true && AT_ONCE.has(field.kind)) {
       judge(field);
-      if (!wrong.has(name)) {
+      if (!wrong.has(name) && isWhole(field, value)) {
         saveOne(field, value).catch(reportError);
       }
     }
     redraw();
+  };
+  /** Whether a field can be saved by itself. One that brings another that
+   *  must be filled in first waits for it. */
+  const isWhole = ({ name }: Field, value: Value): boolean => {
+    const stored = before ?? {};
+    const draft = set(stored, name, value);
+    const were = shownIn(entries, stored);
+    const names = shownIn(entries, draft);
+    return fields.every(
+      (one) =>
+        !names.has(one.name) ||
+        were.has(one.name) ||
+        wrongWith(one, at(draft, one.name), words) === undefined,
+    );
   };
   /** Makes values of what is typed and is none yet. */
   const settle = (): void => {
@@ -357,27 +380,53 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       host.querySelector<HTMLElement>("[data-part=summary]")?.focus();
     }
   };
-  /** Sends `kept`, and takes what the server makes of it. Gives its reasons
-   *  where it took nothing. */
-  const deliver = async (kept: Values): Promise<readonly FieldRefusal[] | "newer" | undefined> => {
+  /**
+   * Sends what `make` gives, and takes what the server makes of it. Where
+   * somebody else was faster, it is made anew over theirs. Gives the reasons
+   * where nothing was taken, and `stopped` where the form shows them already or
+   * something newer stands there.
+   */
+  const deliver = async (
+    make: () => Values | undefined,
+  ): Promise<readonly FieldRefusal[] | "stopped" | undefined> => {
     const mine = era;
     saving = true;
     redraw();
     try {
-      const answer = await options.save({ ...out(shapes, kept), version }, over);
-      if (over.aborted || mine !== era) {
-        return undefined;
+      for (let tries = 0; tries < TRIES; tries += 1) {
+        const kept = make();
+        if (kept === undefined) {
+          return "stopped";
+        }
+        const answer = await options.save({ ...out(shapes, kept), version }, over);
+        if (over.aborted || mine !== era) {
+          return undefined;
+        }
+        if (answer !== undefined && "refused" in answer) {
+          // What was refused may have been put right meanwhile.
+          const still = answer.refused.filter(
+            ({ field }) =>
+              field === undefined || !has(kept, field) || same(at(kept, field), at(now, field)),
+          );
+          return still.length < answer.refused.length && still.length === 0 ? "stopped" : still;
+        }
+        // It was read before this save, so the answer is the newer one.
+        if (news?.version === version) {
+          news = undefined;
+        }
+        if (answer === undefined || "saved" in answer) {
+          saved(kept, answer?.saved);
+          return undefined;
+        }
+        take({ ...answer.newer, of });
       }
-      const refusals = Array.isArray(answer) ? (answer as readonly FieldRefusal[]) : [];
-      if (answer === undefined || (Array.isArray(answer) && refusals.length === 0)) {
-        saved(kept);
-        return undefined;
-      }
-      return refusals.length > 0 ? refusals : "newer";
+      return [];
     } finally {
       if (mine === era) {
         saving = false;
-        take(news);
+        if (news !== undefined) {
+          take(news);
+        }
       }
     }
   };
@@ -391,14 +440,16 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     return turned;
   };
   let pressed = false;
-  const save = async (): Promise<void> => {
-    if (pressed || before === undefined) {
-      return;
+  /** Whether it was saved. */
+  const save = async (): Promise<boolean> => {
+    if (before === undefined) {
+      return false;
     }
     const mine = era;
     settle();
     tried = true;
     general = [];
+    wrong.clear();
     const names = shownNow();
     for (const field of fields.filter(({ name }) => names.has(name))) {
       judge(field);
@@ -409,66 +460,92 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     }
     if (faults().length > 0) {
       toFault();
-      return;
+      return false;
     }
-    // As it stands at the press, whatever is typed until it is its turn.
-    const kept = seen();
+    // As it stands at the press, whatever comes until it is its turn. What
+    // is saved by itself already goes there alone.
+    const was = before;
+    const wanted = [...alone.keys()].reduce(
+      (values, name) => set(values, name, at(was, name)),
+      now,
+    );
+    const seen = others;
+    const make = (): Values | undefined => {
+      const { values, elsewhere: both } = merge(shapes, was, before ?? was, wanted);
+      const shown = shownIn(entries, values);
+      const sent = only(shapes, values, ({ name }) => shown.has(name));
+      const isOver =
+        [...both.keys()].some((name) => shown.has(name)) ||
+        // Nobody can tell whether theirs has another secret too.
+        (seen !== others && changes(secrets, {}, sent).length > 0);
+      return isOver ? undefined : sent;
+    };
+    let done = false;
     pressed = true;
     try {
       await inLine(async () => {
-        const answer = await deliver(kept);
-        if (mine !== era || answer === "newer") {
+        const answer = await deliver(make);
+        if (mine !== era || over.aborted || answer === "stopped") {
           return;
         }
         if (answer === undefined) {
           tried = false;
           listing = false;
+          done = true;
+          announce(words.saved, "polite", { from: host });
         } else {
-          refuse(answer);
+          refuse(answer.length > 0 ? answer : [{ text: words.failed }]);
           toFault();
         }
       });
     } catch (error) {
-      if (!over.aborted && mine === era) {
+      if (over.aborted) {
+        return false;
+      }
+      if (mine === era) {
         general = [words.failed];
         toFault();
       }
       throw error;
     } finally {
-      pressed = false;
-      redraw();
+      if (mine === era) {
+        pressed = false;
+        redraw();
+      }
     }
+    return done;
   };
   /** Saves one field by itself: what is stored, with this one laid over it. */
   const saveOne = async (field: Field, value: Value): Promise<void> => {
     const { name } = field;
     const mine = era;
     alone.set(name, (alone.get(name) ?? 0) + 1);
-    const once = async (): ReturnType<typeof deliver> => {
-      // Where it was changed again, the next one in the line has it.
-      if (before === undefined || !same(value, at(now, name)) || same(value, at(before, name))) {
-        return undefined;
-      }
-      const draft = set(before, name, value);
-      const names = shownIn(entries, draft);
-      return deliver(only(shapes, draft, (shape) => names.has(shape.name)));
-    };
+    // Where it was changed again, the next one in the line has it.
+    const make = (): Values | undefined =>
+      before === undefined ||
+      elsewhere.has(name) ||
+      !same(value, at(now, name)) ||
+      !isWhole(field, value)
+        ? undefined
+        : shownOf(set(before, name, value));
     try {
       await inLine(async () => {
-        let answer = await once();
-        // Somebody was faster, with another field: this one is laid over theirs.
-        answer = answer === "newer" && mine === era ? await once() : answer;
-        if (answer !== undefined && mine === era) {
-          back(
-            field,
-            value,
-            answer === "newer" ? words.failed : answer.map((one) => one.text).join(" "),
-          );
+        if (same(value, at(before, name))) {
+          return;
+        }
+        const answer = await deliver(make);
+        const why =
+          answer === "stopped" ? elsewhere.get(name) : answer?.map((one) => one.text).join(" ");
+        if (why !== undefined && mine === era) {
+          back(field, value, why);
         }
       });
     } catch (error) {
-      if (!over.aborted && mine === era) {
-        back(field, value, words.failed);
+      if (over.aborted) {
+        return;
+      }
+      if (mine === era) {
+        back(field, value);
       }
       throw error;
     } finally {
@@ -479,36 +556,36 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         } else {
           alone.delete(name);
         }
+        redraw();
       }
-      redraw();
     }
   };
   /** Shows what is true again, and why, unless a newer one waits its turn. */
-  const back = ({ name, label }: Field, value: Value, text: string): void => {
+  const back = ({ name, label }: Field, value: Value, why = ""): void => {
     if (!same(value, at(now, name))) {
       return;
     }
+    const text = why === "" ? words.failed : why;
+    elsewhere.delete(name);
     now = set(now, name, at(before ?? {}, name));
     wrong.set(name, { text });
     moved();
     announce(`${label}: ${text}`, "assertive", { from: host });
   };
   /** Takes what is stored now after a save of `kept` that worked. */
-  const saved = (kept: Values): void => {
-    const stored = news;
-    news = undefined;
+  const saved = (kept: Values, stored: FormShown | undefined): void => {
     const old = before ?? {};
     let theirs = old;
     if (stored === undefined) {
       for (const { name, secret } of shapes) {
-        const value = at(kept, name);
-        if (value !== undefined) {
+        if (has(kept, name)) {
+          const value = at(kept, name);
           theirs = set(theirs, name, secret === true ? afterSave(value as Secret) : value);
         }
       }
     } else {
       theirs = marked(shapes, stored.data, stored.secrets);
-      ({ version } = stored);
+      ({ version, of = of } = stored);
     }
     hold(merge(shapes, old, theirs, now, kept).values);
     before = theirs;
@@ -524,15 +601,18 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     forgetTyped();
     moved();
   };
-  /** Takes values from outside. What was typed no longer stands where one of
-   *  them is another. */
+  /** Takes values from outside. What was typed, and what was said of it, goes
+   *  where one of them is another. */
   const hold = (values: Values): void => {
-    for (const name of [...typed.keys()]) {
-      if (!same(at(values, name), at(now, name), true)) {
+    const were = now;
+    now = values;
+    for (const field of fields) {
+      const { name } = field;
+      if (!same(at(were, name), at(now, name), true)) {
         typed.delete(name);
+        judgeAnew(field);
       }
     }
-    now = values;
   };
   /** What was typed is written as its value is, once it is saved and left. */
   const forgetTyped = (): void => {
@@ -546,68 +626,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       }
     }
   };
-  const take = (shown: FormShown | undefined): void => {
-    news = undefined;
-    if (shown === undefined) {
-      return;
-    }
-    const theirs = marked(shapes, shown.data, shown.secrets);
-    ({ version } = shown);
-    if (before === undefined || shown.of !== of) {
-      if (before === undefined) {
-        host.replaceChildren();
-      }
-      ({ of } = shown);
-      era += 1;
-      saving = false;
-      alone.clear();
-      opened.clear();
-      for (const control of owners.values()) {
-        control.drop();
-      }
-      before = theirs;
-      now = theirs;
-      typed.clear();
-      wrong.clear();
-      elsewhere.clear();
-      left.clear();
-      general = [];
-      findings = {};
-      tried = false;
-      listing = false;
-    } else {
-      const merged = merge(shapes, before, theirs, now);
-      hold(merged.values);
-      before = theirs;
-      for (const [name, value] of merged.elsewhere) {
-        const field = byName.get(name);
-        if (field !== undefined) {
-          elsewhere.set(name, words.elsewhere(sayValue(field, value, words)));
-        }
-      }
-      if (merged.elsewhere.size > 0) {
-        announce(
-          [...elsewhere]
-            .map(([name, text]) => `${byName.get(name)?.label ?? name}: ${text}`)
-            .join(". "),
-          "polite",
-          { from: host },
-        );
-      }
-      for (const name of [...elsewhere.keys()]) {
-        const field = byName.get(name);
-        if (field === undefined || !isChanged(field)) {
-          elsewhere.delete(name);
-        }
-      }
-    }
-    moved();
-  };
-  const discard = (): void => {
-    if (before === undefined) {
-      return;
-    }
-    now = before;
+  /** Holds `values` as if nobody had typed or tried anything. */
+  const clean = (values: Values): void => {
+    now = values;
     for (const control of owners.values()) {
       control.drop();
     }
@@ -618,6 +639,66 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     general = [];
     tried = false;
     listing = false;
+  };
+  const take = (shown: FormShown): void => {
+    news = undefined;
+    const theirs = marked(shapes, shown.data, shown.secrets);
+    const isOther = shown.version !== version;
+    ({ version } = shown);
+    if (before === undefined || shown.of !== of) {
+      if (before === undefined) {
+        host.replaceChildren();
+      }
+      ({ of } = shown);
+      era += 1;
+      saving = false;
+      pressed = false;
+      line = Promise.resolve();
+      alone.clear();
+      opened.clear();
+      findings = {};
+      unchecked = false;
+      before = theirs;
+      clean(theirs);
+    } else {
+      const merged = merge(shapes, before, theirs, now);
+      hold(merged.values);
+      before = theirs;
+      const told: string[] = [];
+      if (isOther) {
+        others += 1;
+        for (const { path } of changes(secrets, {}, now)) {
+          elsewhere.set(path, words.unseen);
+        }
+      }
+      for (const [name, value] of merged.elsewhere) {
+        const field = byName.get(name);
+        if (field !== undefined) {
+          const text = words.elsewhere(sayValue(field, value, words));
+          elsewhere.set(name, text);
+          // One that is saved by itself says it once it has gone back.
+          if (shownNow().has(name) && !alone.has(name)) {
+            told.push(`${field.label}: ${text}`);
+          }
+        }
+      }
+      if (told.length > 0) {
+        announce(told.join(". "), "polite", { from: host });
+      }
+      for (const name of [...elsewhere.keys()]) {
+        if (!isChangedAt(name)) {
+          elsewhere.delete(name);
+        }
+      }
+    }
+    moved();
+  };
+  const discard = (): void => {
+    if (before === undefined) {
+      return;
+    }
+    // What is saved by itself is on its way already.
+    clean([...alone.keys()].reduce((values, name) => set(values, name, at(now, name)), before));
     moved();
     redraw();
   };
@@ -670,7 +751,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       own: (one) => {
         owners.set(name, one);
         return () => {
-          owners.delete(name);
+          if (owners.get(name) === one) {
+            owners.delete(name);
+          }
         };
       },
       props: {
@@ -750,7 +833,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
 
   const frame = (): void => {
     const names = shownNow();
-    const values = only(shapes, now, ({ name }) => names.has(name));
+    const values = shownOf(now);
     const wrongs = faults();
     const listed = listing && wrongs.length + general.length > 0;
     const waiting = changed();
@@ -760,7 +843,10 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       h(
         "form",
         {
+          // Another thing's form is another one, so nothing of the last stays.
+          key: String(era),
           class: "cp-form",
+          tabindex: "-1",
           novalidate: true,
           "aria-label": options.name,
           on: {
@@ -768,7 +854,16 @@ export function form(host: HTMLElement, options: FormOptions): Form {
               event.preventDefault();
               const button = host.querySelector<HTMLButtonElement>("button[type=submit]");
               if (button !== null && !pressed) {
-                withAsyncFeedback(button, save, { signal: over }).catch(reportError);
+                // Only what was saved ends with the mark of it.
+                const rest = new AbortController();
+                const press = async (): Promise<void> => {
+                  if (!(await save())) {
+                    rest.abort();
+                  }
+                };
+                withAsyncFeedback(button, press, {
+                  signal: AbortSignal.any([over, rest.signal]),
+                }).catch(reportError);
               }
             },
           },
@@ -854,6 +949,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     leaving.changed();
   };
   const foot = (waiting: number): Kid => {
+    const isOver = [...elsewhere.keys()].some((name) => shownNow().has(name));
     const submit = h(
       "button",
       {
@@ -862,7 +958,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         type: "submit",
         "data-variant": "primary",
       },
-      elsewhere.size > 0 ? words.over : (options.submit ?? words.save),
+      isOver ? words.over : (options.submit ?? words.save),
     );
     if (options.submit !== undefined) {
       return h("div", { key: "foot" }, submit);
@@ -879,8 +975,12 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             key: "discard",
             class: "cp-button",
             type: "button",
+            disabled: pressed,
             on: {
-              click: discard,
+              click: () => {
+                discard();
+                announce(words.discarded, "polite", { from: host });
+              },
             },
           },
           words.discard,
@@ -926,11 +1026,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     }
     if (held !== null && focused() === null) {
       const field = byName.get(name ?? "");
-      const first = fields.find((one) => shownNow().has(one.name));
-      const to = field !== undefined && shownNow().has(field.name) ? field : first;
-      if (to !== undefined) {
-        controlOf(to)?.focus();
-      }
+      const control = field === undefined ? null : controlOf(field);
+      (control ?? host.querySelector("form"))?.focus({ preventScroll: true });
     }
   };
 

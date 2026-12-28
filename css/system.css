@@ -4431,6 +4431,11 @@ fieldset.cp-field > legend {
   margin-block-start: var(--cp-space-3);
 }
 
+/* It takes the focus only when what held it is gone. */
+form.cp-form:focus {
+  outline: none;
+}
+
 /* A checkbox: the native input, a rounded square that twirls into an accent
  * circle as it checks while its mark draws in, and holds a dash for a group
  * that is partly on (:indeterminate). A span.cp-checkbox is the same box

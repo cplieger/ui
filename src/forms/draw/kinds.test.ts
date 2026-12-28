@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { form, type Saving } from "./form.js";
@@ -181,6 +182,27 @@ describe("an amount", () => {
 });
 
 describe("a time", () => {
+  const reload = (): boolean => dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+  it("that is half filled in is a change, and is not sent", async () => {
+    const save = one({ name: "a", label: "A", kind: "time" }, { a: "" });
+    await userEvent.click(control());
+    await userEvent.keyboard("10");
+    expect(control().value).toBe("");
+    expect(reload()).toBe(false);
+    expect(await save()).toBeUndefined();
+    expect(error()).toBe("Enter a time, such as 14:30.");
+  });
+
+  it("can be emptied part by part", async () => {
+    const save = one({ name: "a", label: "A", kind: "time" }, { a: "04:17" });
+    control().focus();
+    await userEvent.keyboard("{Delete}{ArrowRight}{Delete}{ArrowRight}{Delete}");
+    expect(control().validity.badInput).toBe(false);
+    expect((await save())?.values).toEqual({ a: "" });
+    expect(error()).toBeUndefined();
+  });
+
   it("goes out as it stands", async () => {
     const save = one({ name: "a", label: "A", kind: "time" }, { a: "04:17" });
     expect([control().type, control().value]).toEqual(["time", "04:17"]);
@@ -284,4 +306,31 @@ it("draws sixty fields for each letter in less than a frame", () => {
   expect(host.querySelectorAll("[data-field]")).toHaveLength(60);
   console.info(`60 fields: ${each.toFixed(1)} ms for a letter`);
   expect(each).toBeLessThan(100);
+});
+
+describe("what describes a control", () => {
+  const words = (el: Element): string[] =>
+    (el.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "");
+
+  it("has the unit of a number and of an amount", () => {
+    one({ name: "a", label: "A", kind: "number", unit: "days", help: "At the most." }, { a: 1 });
+    expect(words(control())).toEqual(["days", "At the most."]);
+    host.replaceChildren();
+    one({ name: "a", label: "A", kind: "amount", of: "bytes", unit: "GB" }, { a: 1e9 });
+    expect(words(control())).toEqual(["GB"]);
+  });
+
+  it("has the error of a secret that must be set", async () => {
+    const save = one({ name: "a", label: "Key", kind: "secret", needed: true }, {});
+    expect(await save()).toBeUndefined();
+    expect(document.activeElement).toBe(control("button"));
+    expect(words(control("button"))).toEqual(["Key (Required)", "Fill this in."]);
+  });
+
+  it("asks no single choice of a set to be filled in", () => {
+    one({ name: "a", label: "A", kind: "choice", choices: choices(2), needed: true }, { a: "v0" });
+    expect(control().hasAttribute("aria-required")).toBe(false);
+  });
 });

@@ -83,6 +83,14 @@ const limits = (
   return min === undefined ? words.atMost(say(max ?? 0)) : words.atLeast(say(min));
 };
 
+/** The ids of what describes a control: its own before its field's. */
+const described = (props: FieldEnv["props"], own: string | undefined): string | undefined => {
+  const field = props["aria-describedby"];
+  return own !== undefined && typeof field === "string"
+    ? `${own} ${field}`
+    : (own ?? (field as string | undefined));
+};
+
 /** Up to this many choices stand beside each other. */
 const FEW = 4;
 
@@ -95,7 +103,8 @@ const choiceRow = (
 ): Kid => {
   const why = env.closed.find((one) => one.value === value)?.text;
   const note = why ?? help;
-  const { "aria-invalid": _wrong, ...props } = env.props;
+  // Both are the set's, and a radio may carry neither.
+  const { "aria-invalid": _wrong, "aria-required": _needed, ...props } = env.props;
   return h(
     "label",
     { key: value, class: "cp-list-row" },
@@ -289,6 +298,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
           button(-step, words.fewer, "minus"),
           h("input", {
             ...props,
+            "aria-describedby": described(props, unit === undefined ? undefined : `${id}-unit`),
             id,
             type: "text",
             inputmode: Number.isInteger(step) && (min ?? 0) >= 0 ? "numeric" : "decimal",
@@ -324,6 +334,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
         { class: "cp-affix" },
         h("input", {
           ...props,
+          "aria-describedby": described(props, field.unit === "" ? undefined : `${id}-unit`),
           id,
           class: "cp-input",
           type: "text",
@@ -354,19 +365,41 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
   },
 
   time: {
-    draw: (_, { id, value, put, props }) =>
+    // The browser tells nobody of a time that is half filled in, or of the
+    // last part that is emptied, so it is read again when it is left.
+    draw: (_, { id, put, props, own, typing }) =>
       h("input", {
         ...props,
         id,
         class: "cp-input",
         type: "time",
-        // What is half filled in stays: the browser alone knows it.
-        ...(value !== HALF && { value: textIn(value) }),
-        on: {
-          input: (event) => {
-            const input = inputOf(event);
-            put(input.validity.badInput ? HALF : input.value);
-          },
+        on: { keyup: typing },
+        use: (el, signal) => {
+          const input = el as HTMLInputElement;
+          let told: Value;
+          const read = (): void => {
+            const is = input.validity.badInput ? HALF : input.value;
+            if (!same(is, told)) {
+              told = is;
+              put(is);
+            }
+          };
+          const end = own({
+            update: (value) => {
+              told = value;
+              if (value !== HALF && textIn(value) !== input.value) {
+                input.value = textIn(value);
+              }
+            },
+            pending: () => input.validity.badInput,
+            settle: read,
+            drop: () => {
+              input.value = "";
+            },
+          });
+          input.addEventListener("input", read, { signal });
+          input.addEventListener("blur", read, { signal });
+          signal.addEventListener("abort", end, { once: true });
         },
       }),
     wrong: (_, value, words) => (value === HALF ? words.noTime : undefined),
@@ -444,7 +477,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
             class: "cp-button",
             type: "button",
             "data-size": "sm",
-            "aria-describedby": `${id}-label`,
+            "aria-describedby": described(props, `${id}-label`),
             disabled,
             on: {
               click: () => {

@@ -20,3 +20,8 @@ fieldset.cp-field > legend {
 .cp-form > details > .cp-form {
   margin-block-start: var(--cp-space-3);
 }
+
+/* It takes the focus only when what held it is gone. */
+form.cp-form:focus {
+  outline: none;
+}

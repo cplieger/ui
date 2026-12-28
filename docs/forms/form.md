@@ -15,9 +15,10 @@ const machine = form(host, {
     { name: "token", label: "Access token", kind: "secret" },
   ],
   save: async ({ values, clear, version }, signal) => {
-    const answer = await api.save(values, { clear, version, signal });
-    if (answer.refusals) return answer.refusals; // [{ field: "name", text: "Another machine has this name." }]
-    machine.show(await read());
+    const answer = await api.save(id, values, { clear, version, signal });
+    if (answer.refusals) return { refused: answer.refusals }; // [{ field: "name", text: "Another machine has this name." }]
+    if (answer.conflict) return { newer: shownOf(await api.read(id)) };
+    return { saved: shownOf(answer.machine) }; // { data, secrets, version }
   },
   signal: page.signal,
 });
@@ -25,13 +26,17 @@ machine.show({ of: id, data, secrets: { token: "set" }, version });
 ```
 
 - `show` gives the form what is stored. `of` names the thing: another name begins the form anew, and the same one is news about it. `data` of a new thing holds the values it begins with; they are sent and count as no change. `secrets` says for each secret's path what the server has of it: `"set"`, `"not_set"` or `"unreadable"`.
-- `save` gets the values of the fields that are shown, by the names of the API, `clear` with the paths of the secrets to remove, and the `version` of the data that stands in the form. Call `show` with what is stored now and resolve with nothing. Resolve with the reasons when it was refused, or with `{ newer: true }` when somebody else was faster, after `show` has brought theirs. The next save then writes over it, and the button says so. The button is busy until the promise settles. When it rejects, the form says that nothing was saved, and the error goes to the page's `error` event.
+- `save` gets the values of the fields that are shown, by the names of the API, `clear` with the paths of the secrets to remove, and the `version` of the data that stands in the form. It resolves with one of these, where `saved` and `newer` hold the same data as `show` takes:
+  - `{ saved }`: what is stored now. A new thing gives its `of` here, and the form goes on as that thing. Without an answer, what was sent counts as stored.
+  - `{ refused }`: the reasons, each with the `field` it is about, if any.
+  - `{ newer }`: somebody else was faster, and nothing was saved. The form takes what they stored and sends the save again, laid over it. It stops where both changed the same field: the field says what stands elsewhere, and the button says "Save over it". A secret that is to be replaced stops it too, since nobody can tell whether theirs is another one.
+- The button is busy until the promise settles. When it rejects, the form says that nothing was saved, and the error goes to the page's `error` event.
 - Without `submit`, a bar with "Save" and "Discard" comes with the first change. `submit: "Create"` gives a button that always stands under the form instead.
-- `each: true` saves a tick and a choice as soon as it is made: what is stored, with that field alone. A second one waits for the first. A refused one goes back and says why.
+- `each: true` saves a tick and a choice as soon as it is made: what is stored, with that field alone. A second one waits for the first. One that is refused goes back and says why, and so does one that somebody else has changed meanwhile. A choice that brings a field that must be filled in waits for "Save" together with it.
 - `leave()` asks before what was typed is lost, and resolves true to go on. A link, a dialog's close and a reload ask by themselves. The browser's Back asks where the app's router calls `leavePage`, as [Unsaved changes](#unsaved-changes) says.
-- Another `of` while a save is on its way begins anew at once. What comes of that save then changes nothing here.
+- Another `of` while a save is on its way begins anew at once. What comes of that save then changes nothing here. What `show` brings with the same `of` waits until the save has settled.
 
-**Fields.** Each has a `name` (its path in the data, such as `limits.memory`), a `label` and a `kind`. `help` stands under it. `needed` refuses a save without it. `when(now)` shows it only then: a hidden field is not sent, and keeps what was typed for when it comes back. `closed(now)` gives the reason why it cannot be changed. Fields under one heading are a group: `{ group: "Limits", fields: [...] }`, with `folded: true` closed until somebody opens it or an error stands in it.
+**Fields.** Each has a `name` (its path in the data, such as `limits.memory`), a `label` and a `kind`. `help` stands under it. `needed` refuses a save without it. `when(now)` shows it only then: a hidden field is not sent, and keeps what was typed for when it comes back. Only a time that was half filled in comes back empty, since the browser does not say what stands there. `closed(now)` gives the reason why it cannot be changed. Fields under one heading are a group: `{ group: "Limits", fields: [...] }`, with `folded: true` closed until somebody opens it or an error stands in it.
 
 | `kind` | What it is | Options |
 | --- | --- | --- |
