@@ -2150,9 +2150,15 @@ export function galleryTests(name: string, half: 1 | 2): void {
       return wrong;
     };
 
-    it.each([...pageNames, ...frameNames, ...templateNames])(
-      "makes each row on %s of one action that action, whole, and leaves any other row to its controls",
-      async (page) => {
+    // Every second row in a test of its own: all rows of the data page take
+    // longer than the silence CI takes for a hang.
+    it.each(
+      [...pageNames, ...frameNames, ...templateNames].flatMap((page) =>
+        ([1, 2] as const).map((half) => [page, half] as const),
+      ),
+    )(
+      "makes each row on %s of one action that action, whole, and leaves any other row to its controls, half %i",
+      async (page, half) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
         // A live demo, such as a job that ends, changes a row's kind and
         // moves the rows under it mid-sweep, so the page's repeating timers
@@ -2214,8 +2220,10 @@ export function galleryTests(name: string, half: 1 | 2): void {
             }
             return out;
           };
-          for (const [i] of kinds.entries()) {
-            wrong.push(...(await sweep(i)));
+          for (const i of kinds.keys()) {
+            if (i % 2 === half - 1) {
+              wrong.push(...(await sweep(i)));
+            }
           }
           if (layer !== null) {
             await tab.evaluate((l) => {
@@ -2224,8 +2232,15 @@ export function galleryTests(name: string, half: 1 | 2): void {
           }
         }
         await tab.close();
-        wrong.push(...(await taps(page)));
         expect(wrong).toEqual([]);
+      },
+      300_000,
+    );
+
+    it.each([...pageNames, ...frameNames, ...templateNames])(
+      "makes each row on %s of one action that action under a finger too",
+      async (page) => {
+        expect(await taps(page)).toEqual([]);
       },
       300_000,
     );
