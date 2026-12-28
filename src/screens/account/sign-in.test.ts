@@ -464,7 +464,7 @@ describe("mountSignIn: password", () => {
     expect(summary?.hidden).toBe(false);
     expect(summary?.querySelector("strong")?.textContent).toBe("2 fields need a fix");
     expect([...(summary?.querySelectorAll("a") ?? [])].map((a) => a.textContent)).toEqual([
-      "Username",
+      "Email address",
       "Password",
     ]);
     expect(document.activeElement).toBe(summary);
@@ -476,7 +476,7 @@ describe("mountSignIn: password", () => {
     await drawn(panel);
     await signIn(panel);
     await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("The username or password is wrong.");
+      expect(noticeOf(panel)?.textContent).toBe("The email address or password is wrong.");
     });
     const pass = input(panel, "password");
     expect(noticeOf(panel)?.dataset["tone"]).toBe("danger");
@@ -484,7 +484,7 @@ describe("mountSignIn: password", () => {
     expect([pass.selectionStart, pass.selectionEnd]).toEqual([0, pass.value.length]);
     expect(input(panel, "username").value).toBe("mika");
     await vi.waitFor(() => {
-      expect(said("assertive")).toBe("The username or password is wrong.");
+      expect(said("assertive")).toBe("The email address or password is wrong.");
     });
   });
 
@@ -501,7 +501,7 @@ describe("mountSignIn: password", () => {
       expect(user.getAttribute("aria-invalid")).toBe("true");
     });
     expect(document.getElementById(`${user.id}-error`)?.textContent).toBe(
-      "This username contains a character that cannot be used.",
+      "This address contains a character that cannot be used.",
     );
   });
 
@@ -905,6 +905,25 @@ describe("mountSignIn: passkey", () => {
     },
   );
 
+  it("keeps the notice in place when the browser cannot run the autofill, asking once, and says so on a press", async () => {
+    const fake = new Fake()
+      .answer("passkeySupport", { webauthn: true, conditional: true })
+      .always("signInWithPasskey", { kind: "failed", error: "UnknownError" });
+    const { panel } = mount(fake, { arrived: "session-ended" });
+    await drawn(panel);
+    await vi.waitFor(() => {
+      expect(fake.named("signInWithPasskey")).toHaveLength(1);
+    });
+    await nextTask();
+    expect(noticeOf(panel)?.textContent).toBe("Your session ended. Sign in to continue.");
+    await userEvent.click(button(panel, "Sign in with a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "The passkey request did not finish. Try again, or sign in another way.",
+      );
+    });
+  });
+
   it("stops the autofill and drops the passkey once the browser refuses it for the page", async () => {
     const fake = new Fake()
       .answer("passkeySupport", { webauthn: true, conditional: true })
@@ -971,7 +990,7 @@ describe("mountSignIn: writes as actions", () => {
     await drawn(panel);
     await signIn(panel);
     await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("The username or password is wrong.");
+      expect(noticeOf(panel)?.textContent).toBe("The email address or password is wrong.");
     });
     await signIn(panel);
     await vi.waitFor(() => {

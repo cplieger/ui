@@ -32,7 +32,7 @@ import {
   cell,
   cellStack,
   clockAt,
-  field,
+  addressField,
   heading,
   plainButton,
   selectField,
@@ -960,9 +960,7 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
   ): void {
     notices.clear();
     const d = formDialog({ words: w, ...words, done: false, opener, ...life });
-    const name = field({
-      label: w["users.username"],
-      name: "username",
+    const name = addressField(w, {
       autocomplete: "off",
       required: { label: w["form.requiredLabel"], help: w["form.requiredHelp"] },
     });
@@ -979,7 +977,7 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
       const username = name.input.value.trim();
       const chosen = given?.value() ?? [];
       if (username === "") {
-        showError(name.input, w["setup.usernameEmpty"]);
+        showError(name.input, w["address.empty"]);
         name.input.focus();
       } else if (given !== undefined && chosen.length === 0) {
         given.refuse(w["invalid_body.no_rights"]);

@@ -20,7 +20,7 @@ import { enhanceReveal } from "../../forms/secret/secret.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
 import { generic, passkeyMiss } from "./answer.js";
-import { actionButton, field, line, passwordField } from "./dom.js";
+import { actionButton, addressField, line, passwordField } from "./dom.js";
 import { showRecoveryCode } from "./factor.js";
 import {
   clearing,
@@ -156,12 +156,7 @@ export function mountSetup(region: HTMLElement, options: SetupOptions): void {
 
   const setupForm = (state: StateResponse, webauthn: boolean): SetupForm => {
     const token = asks ? tokenField() : undefined;
-    const username = field({
-      label: w["setup.username"],
-      name: "username",
-      autocomplete: "username",
-      help: w["setup.usernameHelp"],
-    });
+    const username = addressField(w, { help: w["address.help"] });
     const password = newPassword(w, state.password_length, life);
     const submit = actionButton(w["setup.submit"], { primary: true, type: "submit" });
     x.holdable.push(submit);
@@ -179,6 +174,7 @@ export function mountSetup(region: HTMLElement, options: SetupOptions): void {
       ...(token === undefined ? [] : [token.root]),
       username.root,
       password.root,
+      ...x.trust(),
       submit,
     );
     return f;
@@ -187,7 +183,7 @@ export function mountSetup(region: HTMLElement, options: SetupOptions): void {
   const setUp = async (f: SetupForm, state: StateResponse, webauthn: boolean): Promise<void> => {
     const ready = f.report([
       ...(f.token === undefined ? [] : emptyError(f.token, w["setup.tokenEmpty"])),
-      ...emptyError(f.username, w["setup.usernameEmpty"]),
+      ...emptyError(f.username, w["address.empty"]),
       ...f.password.errors(),
     ]);
     if (!ready) {

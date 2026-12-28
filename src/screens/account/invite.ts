@@ -72,9 +72,7 @@ export function mountInvite(panel: HTMLElement, options: InviteOptions): void {
         nodes.push(inviteForm(state, webauthn).form);
       }
       if (sso) {
-        if (password) {
-          nodes.push(h("hr"));
-        }
+        nodes.push(...(password ? [h("hr")] : x.trust()));
         ssoNode = ssoButton(!password);
         nodes.push(ssoNode);
       }
@@ -123,7 +121,7 @@ export function mountInvite(panel: HTMLElement, options: InviteOptions): void {
       password,
       confirm: enhanceConfirm(submit, { busy: w["setup.busy"], done: w["setup.done"], ...life }),
     };
-    f.form.append(password.root, submit);
+    f.form.append(password.root, ...x.trust(), submit);
     return f;
   };
 

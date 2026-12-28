@@ -46,6 +46,7 @@ import {
   mountSignIn,
   mountUsers,
   stepUp,
+  trustedDevice,
   type AccountPart,
   type AccountWords,
   type InviteOptions,
@@ -116,7 +117,15 @@ function badName(name: string, field: string): Refused | undefined {
     : undefined;
 }
 
-/** The demo server's refusal of a username it cannot store. */
+/** The demo server's refusal of a new account's name. */
+function badAddress(username: string): Refused | undefined {
+  return (
+    badUsername(username) ??
+    (username.includes("@") ? undefined : refusal(400, "auth_username_invalid", "not_an_address"))
+  );
+}
+
+/** The demo server's refusal of a name it cannot look up. */
 function badUsername(username: string): Refused | undefined {
   return DISALLOWED_USERNAME.test(username) || username === REFUSED_SAMPLE
     ? refusal(400, "auth_username_invalid", "disallowed_character")
@@ -206,7 +215,7 @@ const meOf = (methods: MethodsView, rest: Partial<MeResponse> = {}): MeResponse 
 /** The account a signed-in browser holds on the link screen. */
 const SAM: MeResponse = {
   ...meOf(holds({ passkey_count: 0, oidc_linked: false })),
-  user: { ...SIGNED_IN.user, id: 3, username: "sam" },
+  user: { ...SIGNED_IN.user, id: 3, username: "sam@home" },
 };
 
 const ALICE: PendingLinkResponse = {
@@ -374,7 +383,7 @@ const submitForm = (panel: HTMLElement): void => {
 
 /** Signs in with a password, as the person would. */
 const signInNow = (panel: HTMLElement, password = "lantern harbour"): void => {
-  fill(panel, "username", "mika");
+  fill(panel, "username", "mika@home");
   fill(panel, "password", password);
   submitForm(panel);
 };
@@ -455,7 +464,7 @@ const CARDS: Readonly<Record<string, Card>> = {
   wrong: {
     script: { login: () => refusal(401, "auth_invalid_credentials") },
     then: (panel) => {
-      fill(panel, "username", "mika");
+      fill(panel, "username", "mika@home");
       fill(panel, "password", "lantern harbour");
       submitForm(panel);
     },
@@ -463,7 +472,7 @@ const CARDS: Readonly<Record<string, Card>> = {
   limit: {
     script: { login: () => refusal(429, "rate_limited", undefined, 600) },
     then: (panel) => {
-      fill(panel, "username", "mika");
+      fill(panel, "username", "mika@home");
       fill(panel, "password", "lantern harbour");
       submitForm(panel);
     },
@@ -585,14 +594,14 @@ const CARDS: Readonly<Record<string, Card>> = {
       search: "?oidc=not_linked",
       script: {
         pending: (): Settled<PendingLinkResponse> =>
-          ok({ ...ALICE, attempt, can_create: true, suggested_username: "mika" }),
+          ok({ ...ALICE, attempt, can_create: true, suggested_username: "mika@home" }),
         create: (username: string): Settled<SignedInResponse> => {
           switch (username) {
-            case "taken":
+            case "taken@home":
               return refusal(409, "auth_username_taken");
-            case "late":
+            case "late@home":
               return refusal(404, "not_found");
-            case "newer":
+            case "newer@home":
               attempt = `${attempt}+`;
               return refusal(404, "not_found");
             default:
@@ -606,7 +615,7 @@ const CARDS: Readonly<Record<string, Card>> = {
     search: "?oidc=not_linked",
     script: {
       state: () => ok({ ...PART4, sso: "only" }),
-      pending: () => ok({ ...ALICE, can_create: true, suggested_username: "mika" }),
+      pending: () => ok({ ...ALICE, can_create: true, suggested_username: "mika@home" }),
       admin: (temporary) => {
         switch (temporary) {
           case "wrong":
@@ -706,6 +715,7 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-account-demo]"
     onSignedIn: ({ next }) => {
       toast({ title: `Signed in: the app would open ${next}` });
     },
+    trusted: trustedDevice(),
     ...options,
     client: fake(script),
   });
@@ -721,7 +731,7 @@ function setupByWords(r: SetupPasswordRequest): Settled<SignInOutcome> {
   if (r.token === "wrong") {
     return refusal(401, "auth_token_invalid");
   }
-  const bad = badUsername(r.username);
+  const bad = badAddress(r.username);
   if (bad !== undefined) {
     return bad;
   }
@@ -765,7 +775,7 @@ type SetupCard = Omit<SetupOptions, "client" | "app"> & {
 const TOKEN_COMMAND = "docker exec release-tracker release-tracker setup-token";
 
 const createAccount = (panel: HTMLElement): void => {
-  fill(panel, "username", "mika");
+  fill(panel, "username", "mika@home");
   fill(panel, "password", "lantern harbour quietly");
   submitForm(panel);
 };
@@ -808,6 +818,7 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-setup-demo]"))
     onSetupComplete: () => {
       toast({ title: "Setup was done: the app would open sign-in" });
     },
+    trusted: trustedDevice(),
     ...options,
     client: setupFake(script),
   });
@@ -896,6 +907,7 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-invite-demo]")
     onSignedIn: () => {
       toast({ title: "Joined: the app would open" });
     },
+    trusted: trustedDevice(),
     ...options,
     client: inviteFake(script, accept),
   });
@@ -911,7 +923,7 @@ function registerByWords(
   mode: RegistrationMode,
 ): (r: { readonly username: string; readonly password: string }) => Settled<RegistrationOutcome> {
   return (r) => {
-    if (r.username === "taken") {
+    if (r.username === "taken@home") {
       return refusal(409, "auth_username_taken");
     }
     switch (r.password) {
@@ -976,6 +988,7 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-register-demo]
     onSignedIn: () => {
       toast({ title: "Account created: the app would open" });
     },
+    trusted: trustedDevice(),
     ...options,
     client,
   });
@@ -1964,26 +1977,26 @@ function peopleOf(): UserView[] {
   });
   return [
     person(
-      { id: 1, username: "mika", display_name: "Mika Laine", owner: true, self: true },
+      { id: 1, username: "mika@home", display_name: "Mika Laine", owner: true, self: true },
       { passkey_count: 2, totp: true },
     ),
     person(
-      { id: 2, username: "alice", rights: may("view", "settings") },
+      { id: 2, username: "alice@home", rights: may("view", "settings") },
       { passkey_count: 1, totp: true },
     ),
     person(
       {
         id: 3,
-        username: "sam",
+        username: "sam@home",
         display_name: "Sam Ortiz",
         rights: may("view", "settings", "users"),
         oidc_linked: true,
       },
       { rights_from_provider: true, local_methods_dormant: true },
     ),
-    person({ id: 4, username: "robin", enabled: false }, { waiting_approval: true }),
-    person({ id: 5, username: "nightly-bot", key_lineage: [12, 14] }),
-    person({ id: 6, username: "kai", key_lineage: [12] }, { password: false }),
+    person({ id: 4, username: "robin@home", enabled: false }, { waiting_approval: true }),
+    person({ id: 5, username: "nightly-bot@home", key_lineage: [12, 14] }),
+    person({ id: 6, username: "kai@home", key_lineage: [12] }, { password: false }),
   ];
 }
 
@@ -2006,7 +2019,7 @@ function everyKeyOf(): KeyView[] {
       id: 12,
       user_id: 1,
       lineage_ids: [12],
-      username: "mika",
+      username: "mika@home",
       label: "ci",
       prefix: "rt_ci3",
       suffix: "q2Z",
@@ -2018,7 +2031,7 @@ function everyKeyOf(): KeyView[] {
       id: 14,
       user_id: 1,
       lineage_ids: [12, 14],
-      username: "mika",
+      username: "mika@home",
       label: "nightly",
       prefix: "rt_n8k",
       suffix: "Lw4",
@@ -2031,7 +2044,7 @@ function everyKeyOf(): KeyView[] {
       id: 21,
       user_id: 2,
       lineage_ids: [21],
-      username: "alice",
+      username: "alice@home",
       label: "backup script",
       prefix: "rt_b7a",
       suffix: "m0P",
@@ -2049,7 +2062,7 @@ function tokensOf(): TokenView[] {
     {
       id: "i1",
       purpose: "invite",
-      username: "noor",
+      username: "noor@home",
       rights: ["view", "settings"],
       created_at: ago(3 * HOUR),
       expires_at: later(6 * 24 * HOUR),
@@ -2057,7 +2070,7 @@ function tokensOf(): TokenView[] {
     {
       id: "i2",
       purpose: "invite",
-      username: "build-bot",
+      username: "build-bot@home",
       rights: ["view"],
       created_at: ago(HOUR),
       expires_at: later(2 * 24 * HOUR),
@@ -2135,7 +2148,7 @@ function usersFake(o: {
     },
     async adminInvite(r) {
       await wait(500);
-      const bad = badUsername(r.username);
+      const bad = badAddress(r.username);
       if (bad !== undefined) {
         return bad;
       }

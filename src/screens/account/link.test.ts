@@ -315,16 +315,16 @@ describe("mountSignIn: create a new account for the identity", () => {
     await drawn(panel);
     await userEvent.clear(input(panel, "new_username"));
     await userEvent.click(button(panel, "Create account"));
-    expect(errorOf(panel, "new_username")).toBe("Enter a username.");
+    expect(errorOf(panel, "new_username")).toBe("Enter an email address.");
     expect(fake.named("oidcCreatePending")).toHaveLength(0);
   });
 
   it.each([
-    ["auth_username_taken", undefined, "That username is taken. Choose another."],
+    ["auth_username_taken", undefined, "That address is taken. Choose another."],
     [
       "auth_username_invalid",
       "disallowed_character",
-      "This username contains a character that cannot be used.",
+      "This address contains a character that cannot be used.",
     ],
   ] as const)("shows %s on the username", async (code, reason, words) => {
     const fake = new Fake()
@@ -487,7 +487,7 @@ describe("mountSignIn: link with the owner's temporary password", () => {
     const { panel, fake, went } = linkScreen(onlyFake());
     await drawn(panel);
     expect(panel.textContent).toContain(
-      "Enter the account's username and the temporary password the app's owner gave you.",
+      "Enter the account's email address and the temporary password the app's owner gave you.",
     );
     expect(input(panel, "password")).toBeNull();
     const secret = input(panel, "temporary_password");
@@ -509,7 +509,7 @@ describe("mountSignIn: link with the owner's temporary password", () => {
     const { panel, fake } = linkScreen(onlyFake());
     await drawn(panel);
     await userEvent.click(button(panel, "Link account"));
-    expect(errorOf(panel, "username")).toBe("Enter a username.");
+    expect(errorOf(panel, "username")).toBe("Enter an email address.");
     expect(errorOf(panel, "temporary_password")).toBe("Enter the temporary password.");
     expect(fake.named("oidcLinkByAdmin")).toHaveLength(0);
   });
@@ -526,7 +526,9 @@ describe("mountSignIn: link with the owner's temporary password", () => {
     await drawn(panel);
     await send(panel);
     await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("The username or temporary password is wrong.");
+      expect(noticeOf(panel)?.textContent).toBe(
+        "The email address or temporary password is wrong.",
+      );
     });
     expect(document.activeElement).toBe(input(panel, "temporary_password"));
   });

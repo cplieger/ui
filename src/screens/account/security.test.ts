@@ -724,6 +724,23 @@ describe("mountSecurity: the password", () => {
     expect(fake.named("removePassword")).toHaveLength(2);
   });
 
+  it("says so when a password was set elsewhere since the page was read", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith({ password: false })))
+      .answer("setPassword", refuse(400, "invalid_body", "current_password_required"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Password"), "Set a password…");
+    const d = await dialogOf("Set a password");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "This account has a password by now. Reload the page, then change it.",
+      );
+    });
+  });
+
   it("shows the recovery code a new password issued once, before saying it is saved", async () => {
     const fake = new Fake()
       .answer("me", ok(meWith({ password: false, recovery_code: false })))

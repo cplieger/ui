@@ -138,8 +138,8 @@ describe("mountSetup: the form", () => {
       "Set up Release tracker",
       "Setup token",
       `Run this on the app's host to print it: ${COMMAND}`,
-      "Username",
-      "Letters, digits, dots, dashes and underscores. No spaces.",
+      "Email address",
+      "You sign in with it. An address such as ada@home works too.",
       "Password",
       "15 to 128 characters. A few unrelated words make a strong one.",
       "Create account",
@@ -289,7 +289,7 @@ describe("mountSetup: creating the account", () => {
     await drawn(region);
     await userEvent.click(button(region, "Create account"));
     expect(errorOf(region, "token")).toBe("Enter the setup token.");
-    expect(errorOf(region, "username")).toBe("Enter a username.");
+    expect(errorOf(region, "username")).toBe("Enter an email address.");
     expect(errorOf(region, "password")).toBe("Enter a password.");
     expect(fake.named("setupPassword")).toHaveLength(0);
   });
@@ -327,7 +327,7 @@ describe("mountSetup: creating the account", () => {
       "a username with a character that cannot be used",
       refuse(400, "auth_username_invalid", "disallowed_character"),
       "username",
-      "This username contains a character that cannot be used.",
+      "This address contains a character that cannot be used.",
     ],
     [
       "a common password",
@@ -345,7 +345,7 @@ describe("mountSetup: creating the account", () => {
       "a password holding the username",
       refuse(400, "auth_password_rejected", "contains_username"),
       "password",
-      "Leave your username out of the password.",
+      "Leave your email address out of the password.",
     ],
     [
       "a short password, with access's own bounds before the state sends them",

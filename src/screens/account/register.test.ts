@@ -342,7 +342,7 @@ describe("mountRegister: each outcome", () => {
   it("goes back to the form and marks the name when another person took it during the enrolment", async () => {
     const { panel, fake, joined } = await enrolRefused(refuse(409, "auth_username_taken"));
     await vi.waitFor(() => {
-      expect(errorOf(panel, "username")).toBe("That username is taken. Choose another.");
+      expect(errorOf(panel, "username")).toBe("That address is taken. Choose another.");
     });
     expect(input(panel, "code")).toBeNull();
     expect(fake.named("storePasswordCredential")).toHaveLength(0);
@@ -433,7 +433,7 @@ describe("mountRegister: each refusal", () => {
     await drawn(panel);
     await register(panel);
     await vi.waitFor(() => {
-      expect(errorOf(panel, "username")).toBe("That username is taken. Choose another.");
+      expect(errorOf(panel, "username")).toBe("That address is taken. Choose another.");
     });
     await register(panel);
     await vi.waitFor(() => {

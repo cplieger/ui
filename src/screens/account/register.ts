@@ -20,7 +20,7 @@ import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { h } from "../../core/tree/tree.js";
 import { generic, passkeyMiss } from "./answer.js";
-import { actionButton, field, line } from "./dom.js";
+import { actionButton, addressField, line } from "./dom.js";
 import { showRecoveryCode } from "./factor.js";
 import { emptyError, gateForm, gateScreen, type GateForm, type GateOptions } from "./gate.js";
 import { newPassword, passwordWords, type NewPassword } from "./password.js";
@@ -134,12 +134,7 @@ export function mountRegister(panel: HTMLElement, options: RegisterOptions): voi
     webauthn: boolean,
     withPassword: boolean,
   ): RegisterForm => {
-    const username = field({
-      label: w["setup.username"],
-      name: "username",
-      autocomplete: "username",
-      help: w["setup.usernameHelp"],
-    });
+    const username = addressField(w, { help: w["address.help"] });
     const password = withPassword ? newPassword(w, state.password_length, life) : undefined;
     let confirm: Confirm | undefined;
     const f: RegisterForm = {
@@ -153,12 +148,12 @@ export function mountRegister(panel: HTMLElement, options: RegisterOptions): voi
       username: username.input,
       password,
     };
-    f.form.append(username.root);
+    f.form.append(username.root, ...(password === undefined ? [] : [password.root]), ...x.trust());
     if (password !== undefined) {
       const submit = actionButton(w["setup.submit"], { primary: true, type: "submit" });
       x.holdable.push(submit);
       confirm = enhanceConfirm(submit, { busy: w["setup.busy"], done: w["setup.done"], ...life });
-      f.form.append(password.root, submit);
+      f.form.append(submit);
     }
     return f;
   };
@@ -218,7 +213,7 @@ export function mountRegister(panel: HTMLElement, options: RegisterOptions): voi
   const byPassword = async (f: RegisterForm, confirm: Confirm): Promise<void> => {
     const { password } = f;
     const ready = f.report([
-      ...emptyError(f.username, w["setup.usernameEmpty"]),
+      ...emptyError(f.username, w["address.empty"]),
       ...(password?.errors() ?? []),
     ]);
     if (!ready || password === undefined) {
@@ -285,7 +280,7 @@ export function mountRegister(panel: HTMLElement, options: RegisterOptions): voi
     button.addEventListener(
       "click",
       () => {
-        if (x.held() || !f.report(emptyError(f.username, w["setup.usernameEmpty"]))) {
+        if (x.held() || !f.report(emptyError(f.username, w["address.empty"]))) {
           return;
         }
         notices.clear();

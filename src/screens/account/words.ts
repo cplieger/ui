@@ -215,8 +215,16 @@ export const defaultAccountWords = {
   /** The single sign-on provider's name, when the host gives none. */
   provider: "single sign-on",
 
+  /** The name a person signs in with, on every form that asks for it. */
+  "address.label": "Email address",
+  "address.help": "You sign in with it. An address such as ada@home works too.",
+  "address.empty": "Enter an email address.",
+  "trusted.label": "This is a trusted device",
+  /** The app's two times: on a trusted device, and on any other. */
+  "trusted.help": (trusted: string, other: string): string =>
+    `You stay signed in for ${trusted} after your last use. Without it: ${other}, and it ends when the browser closes.`,
+
   "signIn.title": "Sign in",
-  "signIn.username": "Username",
   "signIn.password": "Password",
   "signIn.submit": "Sign in",
   "signIn.busy": "Signing in…",
@@ -237,7 +245,6 @@ export const defaultAccountWords = {
   "signIn.off": "Sign-in is turned off. Ask the app's admin.",
   /** Password sign-in was turned off while the screen was open. */
   "signIn.passwordOff": "Password sign-in is turned off. Sign in another way.",
-  "signIn.usernameEmpty": "Enter your username.",
   "signIn.passwordEmpty": "Enter your password.",
   /** Said when a rate limit's countdown ends. */
   "signIn.again": "You can sign in again.",
@@ -318,8 +325,6 @@ export const defaultAccountWords = {
   "setup.tokenHelp": "Run this on the app's host to print it:",
   /** In its place, on a page that names no command. */
   "setup.tokenWhere": "The app's setup-token command, run on its host, prints it.",
-  "setup.username": "Username",
-  "setup.usernameHelp": "Letters, digits, dots, dashes and underscores. No spaces.",
   "setup.password": "Password",
   "setup.passwordHelp": (min: number, max: number): string =>
     `${String(min)} to ${String(max)} characters. A few unrelated words make a strong one.`,
@@ -329,7 +334,6 @@ export const defaultAccountWords = {
   "setup.passkey": "Create with a passkey",
   "setup.passkeyBusy": "Waiting for your passkey…",
   "setup.tokenEmpty": "Enter the setup token.",
-  "setup.usernameEmpty": "Enter a username.",
   "setup.passwordEmpty": "Enter a password.",
   /** When the host mounts no part that can create the first account. */
   "setup.noWay": "This page cannot create the first account. Ask the app's admin.",
@@ -397,6 +401,7 @@ export const defaultAccountWords = {
 
   "plain.needed": "This app needs HTTPS.",
   "plain.open": (app: string): string => `Open ${app} over HTTPS`,
+  "plain.days": (n: number): string => `${String(n)} days`,
   "plain.hours": (n: number): string => (n === 1 ? "1 hour" : `${String(n)} hours`),
   "plain.minutes": (n: number): string => (n === 1 ? "1 minute" : `${String(n)} minutes`),
 
@@ -427,7 +432,7 @@ export const defaultAccountWords = {
   "security.recent": "This change needs a recent sign-in.",
 
   "profile.title": "Profile",
-  "profile.username": "Username",
+  "profile.username": "Sign-in name",
   "profile.displayName": "Display name",
   "profile.save": "Save profile",
   "profile.busy": "Saving…",
@@ -809,7 +814,7 @@ export const defaultAccountWords = {
   },
   "users.temporaryUntil": (until: string): string => `Temporary password until ${until}`,
   "users.dormant": "Local sign-in dormant",
-  "users.forbidden": "Only an administrator can see the users.",
+  "users.forbidden": "You do not have the permission to see the users. Ask an admin.",
   "users.recent": "Changing people needs a recent sign-in.",
   "users.gone": "This person is gone.",
   "users.approve": "Approve",
@@ -866,7 +871,6 @@ export const defaultAccountWords = {
    *  password. */
   "users.addSentence": (invites: boolean): string =>
     `The account has no way to sign in until the owner issues it a temporary password on the server.${invites ? " To let the person choose their own password, invite them instead." : ""}`,
-  "users.username": "Username",
   "users.addSubmit": "Add user",
   "users.addBusy": "Adding…",
   "users.added": (name: string): string => `${name} is added.`,
@@ -921,6 +925,9 @@ export const defaultAccountWords = {
   "auth_forbidden.right_not_held": "You can give only permissions you have yourself.",
   /** Permissions chosen from a list the app has changed since. */
   auth_unknown_right: "This app no longer has one of these. Reload the page, then choose again.",
+  /** A password set in another tab since this page was read. */
+  "invalid_body.current_password_required":
+    "This account has a password by now. Reload the page, then change it.",
   "invalid_body.no_rights": "Choose at least one.",
   "auth_forbidden.owner_needs_break_glass":
     "An owner needs a password, with an authenticator app or a recovery code when the app requires a second factor.",
@@ -1060,18 +1067,18 @@ export const defaultAccountWords = {
   auth_passkeys_unavailable: "Passkeys are turned off in this app. Use another way.",
   person_required: "Only a person's signed-in session can do this, not an API key.",
 
-  auth_invalid_credentials: "The username or password is wrong.",
+  auth_invalid_credentials: "The email address or password is wrong.",
   /** `time` is the wait, such as "0:42". */
   rate_limited: (time: string): string => `Too many attempts. Try again in ${time}.`,
   /** A rate limit whose answer gave no wait, as on a single sign-on return. */
   "generic.later": "Too many attempts. Try again in a moment.",
   auth_busy: "The server is busy. Try again in a moment.",
   accounts_unavailable: "Sign-in is unavailable right now. Try again in a few seconds.",
-  "auth_username_invalid.empty": "Enter your username.",
+  "auth_username_invalid.empty": "Enter an email address.",
   "auth_username_invalid.not_an_address": "Use a mail address, such as ada@home.",
   "auth_username_invalid.too_long": "That is too long. Use a shorter one.",
   "auth_username_invalid.disallowed_character":
-    "This username contains a character that cannot be used.",
+    "This address contains a character that cannot be used.",
   auth_origin_refused:
     "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
   auth_oidc_unavailable:
@@ -1104,7 +1111,7 @@ export const defaultAccountWords = {
     `Use ${String(min)} to ${String(max)} characters.`,
   "auth_password_rejected.too_long": (min: number, max: number): string =>
     `Use ${String(min)} to ${String(max)} characters.`,
-  "auth_password_rejected.contains_username": "Leave your username out of the password.",
+  "auth_password_rejected.contains_username": "Leave your email address out of the password.",
   "auth_password_rejected.contains_forbidden_word":
     'Leave the app\'s name and words like "password" out of it.',
   "auth_password_rejected.common": "That password is too common. Choose another.",
@@ -1128,15 +1135,13 @@ export const defaultAccountWords = {
   "link.existingLine": (provider: string): string =>
     `Sign in to that account here, then sign in with ${provider} once more to link it.`,
   "link.adminLine":
-    "Enter the account's username and the temporary password the app's owner gave you.",
-  "link.username": "Username",
+    "Enter the account's email address and the temporary password the app's owner gave you.",
   "link.temporary": "Temporary password",
   "link.submit": "Link account",
   "link.busy": "Linking…",
   "link.done": "Linked",
-  "link.usernameEmpty": "Enter a username.",
   "link.temporaryEmpty": "Enter the temporary password.",
-  "link.wrong": "The username or temporary password is wrong.",
+  "link.wrong": "The email address or temporary password is wrong.",
   "link.notNow":
     "This way of linking is not available now. Sign in to the account and link from it.",
   "link.create": "Create a new account",
@@ -1172,7 +1177,7 @@ export const defaultAccountWords = {
   /** Back from a confirm whose provider sign-in was another identity. */
   "link.otherAccount": (provider: string): string =>
     `${provider} signed in a different account from the one waiting to be linked.`,
-  auth_username_taken: "That username is taken. Choose another.",
+  auth_username_taken: "That address is taken. Choose another.",
   /** A single sign-on return refused the invite: used, revoked, or its
    *  name taken meanwhile. */
   "invite.gone": "This invite no longer works. Ask whoever sent it for a new one.",

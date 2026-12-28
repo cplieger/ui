@@ -12,6 +12,7 @@ const reasons: ReadonlySet<string> = new Set(REASONS);
 
 /** The groups of words that belong to a screen, not to an answer. */
 const OWN: ReadonlySet<string> = new Set([
+  "address",
   "arrived",
   "form",
   "generic",
@@ -44,6 +45,7 @@ const OWN: ReadonlySet<string> = new Set([
   "stepUp",
   "table",
   "totp",
+  "trusted",
   "users",
 ]);
 

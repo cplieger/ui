@@ -352,11 +352,14 @@ export function writer(
   };
 }
 
-/** "12 hours" or "30 minutes", rounded to the larger unit that is whole. */
+/** "7 days", "24 hours" or "30 minutes", in the largest unit that is whole
+ *  and more than one. */
 export function duration(seconds: number, w: AccountWords): string {
-  return seconds >= 3600 && seconds % 3600 === 0
-    ? w["plain.hours"](seconds / 3600)
-    : w["plain.minutes"](Math.max(1, Math.round(seconds / 60)));
+  return seconds >= 172_800 && seconds % 86_400 === 0
+    ? w["plain.days"](seconds / 86_400)
+    : seconds >= 3600 && seconds % 3600 === 0
+      ? w["plain.hours"](seconds / 3600)
+      : w["plain.minutes"](Math.max(1, Math.round(seconds / 60)));
 }
 
 /** A screen's one end for want of HTTPS: `signal` aborts when the host's does

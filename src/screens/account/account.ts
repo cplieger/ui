@@ -27,6 +27,8 @@ export type { SignInArrival, SignInOptions, SignedInEvent } from "./sign-in.js";
 export type { SignedInOptions, SignedOutOptions, SignedOutReason } from "./signed-in.js";
 export { stepUp } from "./step-up.js";
 export type { StepUpAnswer, StepUpOptions } from "./step-up.js";
+export { trustedDevice } from "./trusted.js";
+export type { TrustedDevice } from "./trusted.js";
 export { mountUsers } from "./users.js";
 export type { UsersOptions, UsersScreen } from "./users.js";
 export { defaultAccountWords, wordsOf } from "./words.js";

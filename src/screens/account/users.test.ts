@@ -690,7 +690,9 @@ describe("mountUsers", () => {
     const fake = new Fake().always("adminUsers", refuse(403, "auth_right_required"));
     const { region } = mount(fake);
     await vi.waitFor(() => {
-      expect(noticeOf(region)).toBe("Only an administrator can see the users.");
+      expect(noticeOf(region)).toBe(
+        "You do not have the permission to see the users. Ask an admin.",
+      );
     });
   });
 
@@ -774,7 +776,7 @@ describe("mountUsers", () => {
   });
 
   it.each([
-    ["auth_username_taken", undefined, "That username is taken. Choose another."],
+    ["auth_username_taken", undefined, "That address is taken. Choose another."],
     ["auth_username_invalid", "disallowed_character", undefined],
   ] as const)("keeps %s on the username field", async (code, reason, said) => {
     const fake = people(ME).answer("adminCreateUser", refuse(400, code, reason));
@@ -817,7 +819,7 @@ describe("mountUsers", () => {
       "Required.",
     );
     await userEvent.click(button(d, "Add user"));
-    expect(errorOf(name)).toBe("Enter a username.");
+    expect(errorOf(name)).toBe("Enter an email address.");
   });
 
   it("makes an invite link for a named account and shows it once, its token in the fragment", async () => {
@@ -858,18 +860,18 @@ describe("mountUsers", () => {
     const d = await dialogOf("Invite someone");
     await userEvent.click(button(d, "Make the link"));
     expect(errorOf(d.querySelector<HTMLInputElement>("input[name='username']")!)).toBe(
-      "Enter a username.",
+      "Enter an email address.",
     );
     expect(fake.named("adminInvite")).toHaveLength(0);
     expect(d.open).toBe(true);
   });
 
   it.each([
-    ["auth_username_taken", undefined, "That username is taken. Choose another."],
+    ["auth_username_taken", undefined, "That address is taken. Choose another."],
     [
       "auth_username_invalid",
       "disallowed_character",
-      "This username contains a character that cannot be used.",
+      "This address contains a character that cannot be used.",
     ],
   ] as const)(
     "keeps %s on the invite's name field, with no link made",

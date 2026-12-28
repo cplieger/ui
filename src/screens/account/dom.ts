@@ -12,6 +12,7 @@ import { htmlInstant, instantDate } from "./instant.js";
 import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h, uid } from "../../core/tree/tree.js";
+import type { AccountWords } from "./words.js";
 
 /** An id unique on the page. */
 export function accountId(part: string): string {
@@ -77,6 +78,20 @@ export function field(spec: FieldSpec): Field {
     root.append(help);
   }
   return { root, input };
+}
+
+/** The field for the name a person signs in with, their mail address. A
+ *  name from before signs in too, and access takes addresses that
+ *  `type="email"` refuses, so the browser checks no shape. */
+export function addressField(w: AccountWords, spec: Partial<FieldSpec> = {}): Field {
+  const f = field({
+    label: w["address.label"],
+    name: "username",
+    autocomplete: "username",
+    ...spec,
+  });
+  f.input.inputMode = "email";
+  return f;
 }
 
 interface PasswordField extends Field {

@@ -20,7 +20,7 @@ import {
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { h } from "../../core/tree/tree.js";
 import { generic, type Said } from "./answer.js";
-import { actionButton, field, heading, line } from "./dom.js";
+import { actionButton, addressField, field, heading, line } from "./dom.js";
 import { emptyError, gateForm, providerButton, type GateScreen } from "./gate.js";
 import type { SignedIn } from "./pending.js";
 import type { AccountAction } from "./run.js";
@@ -203,7 +203,7 @@ export function directLink(c: LinkContext, username: string): HTMLElement {
 export function adminLinkForm(c: LinkContext): HTMLFormElement {
   const { x } = c;
   const { client, w } = x;
-  const username = field({ label: w["link.username"], name: "username", autocomplete: "username" });
+  const username = addressField(w);
   const secret = field({
     label: w["link.temporary"],
     name: "temporary_password",
@@ -215,7 +215,7 @@ export function adminLinkForm(c: LinkContext): HTMLFormElement {
   const confirm = enhanceConfirm(submit, { busy: w["link.busy"], done: w["link.done"], ...x.life });
   const f = gateForm(x, [username.input, secret.input], () => {
     const ready = f.report([
-      ...emptyError(username.input, w["link.usernameEmpty"]),
+      ...emptyError(username.input, w["address.empty"]),
       ...emptyError(secret.input, w["link.temporaryEmpty"]),
     ]);
     if (!ready) {
@@ -269,11 +269,9 @@ export function createSection(c: LinkContext, pending: PendingLinkResponse): HTM
   const section = h("section", { class: "cp-stack" });
   const title = heading(2, w["link.create"]);
   section.setAttribute("aria-labelledby", title.id);
-  const username = field({
-    label: w["setup.username"],
+  const username = addressField(w, {
     name: "new_username",
-    autocomplete: "username",
-    help: w["setup.usernameHelp"],
+    help: w["address.help"],
     ...(pending.suggested_username === undefined ? {} : { value: pending.suggested_username }),
   });
   const submit = actionButton(w["setup.submit"], { type: "submit" });
@@ -284,7 +282,7 @@ export function createSection(c: LinkContext, pending: PendingLinkResponse): HTM
     ...x.life,
   });
   const f = gateForm(x, [username.input], () => {
-    if (!f.report(emptyError(username.input, w["setup.usernameEmpty"]))) {
+    if (!f.report(emptyError(username.input, w["address.empty"]))) {
       return;
     }
     const request = { attempt: c.attempt, username: username.input.value.trim() };

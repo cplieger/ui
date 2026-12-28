@@ -38,7 +38,7 @@ export const ok = <T>(data: T): Settled<T> =>
 export const SIGNED_IN: real.SignedInResponse = {
   user: {
     id: 1,
-    username: "mika",
+    username: "mika@home",
     address_confirmed: false,
     rights: [],
     oidc_linked: true,

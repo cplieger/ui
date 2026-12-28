@@ -44,6 +44,7 @@ import {
   type ScreenOptions,
   type Slot,
 } from "./screen.js";
+import { trustBox, type TrustedDevice } from "./trusted.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
 export interface GateOptions extends ScreenOptions {
@@ -51,6 +52,8 @@ export interface GateOptions extends ScreenOptions {
   readonly client: AuthClient;
   /** False leaves out the `<h1>`, for a host that heads the screen itself. */
   readonly heading?: boolean;
+  /** Offers "This is a trusted device", whose `is` the client asks. */
+  readonly trusted?: TrustedDevice;
 }
 
 /** What a screen draws from. */
@@ -100,6 +103,9 @@ export interface GateScreen<D = unknown> {
   readonly held: () => boolean;
   /** The buttons a rate limit holds; a draw replaces them. */
   holdable: HTMLElement[];
+  /** The "This is a trusted device" box, or nothing when the host offers
+   *  none: once in a draw, above the first button that signs in. */
+  readonly trust: () => HTMLElement[];
   /** Runs one write, which sends nothing once `until` has aborted. */
   readonly attempt: ReturnType<typeof writer>;
   /** Reads the state and draws the screen from it, saying `next` over it. */
@@ -133,6 +139,7 @@ export function gateScreen<D>(
   const life = { signal };
   installAnnouncer(life);
   installTooltips(life);
+  options.trusted?.set(false);
 
   const stack = h("div", { class: "cp-stack" });
   const title = options.heading === false ? undefined : heading(1, spec.title(w));
@@ -242,6 +249,7 @@ export function gateScreen<D>(
     },
     held: () => isTaken() || hold?.active() === true,
     holdable: [],
+    trust: () => (options.trusted === undefined ? [] : [trustBox(options.trusted, w)]),
     attempt: writer(run, until),
     load: (next) => {
       said = next;

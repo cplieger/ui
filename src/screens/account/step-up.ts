@@ -46,7 +46,6 @@ import {
   untilEnded,
   type Hold,
   type ScreenOptions,
-  type Slot,
 } from "./screen.js";
 import { wordsOf } from "./words.js";
 import { isHTML } from "../../core/realm/realm.js";
@@ -447,19 +446,8 @@ async function confirmed<T>(
     }
   };
 
-  /** The dialog's frame: its heading, the action's sentence, the notice
-   *  slot and Cancel. Each dialog adds its fields and its primary. */
-  function frame(title: string): {
-    readonly dialog: HTMLDialogElement;
-    readonly form: HTMLFormElement;
-    readonly stack: HTMLElement;
-    readonly sentence: HTMLElement;
-    readonly notices: Slot;
-    readonly footer: HTMLElement;
-    readonly cancel: HTMLButtonElement;
-    readonly own: AbortController;
-    readonly until: { readonly signal: AbortSignal };
-  } {
+  /** The dialog, open from here on: its fields, its ways and its presses. */
+  function stepUpDialog(first: Offer, firstFull: boolean): Dialog {
     // Ends at the dialog's close, so no handler, timer or confirm outlives it.
     const own = new AbortController();
     const until = {
@@ -468,7 +456,7 @@ async function confirmed<T>(
     const dialog = h("dialog", { class: "cp-dialog" });
     const form = accountForm();
     const head = h("header");
-    const headline = heading(2, title);
+    const headline = heading(2, w["stepUp.title"]);
     head.append(headline);
     dialog.setAttribute("aria-labelledby", headline.id);
     const body = h("div", { class: "cp-dialog-body" });
@@ -486,150 +474,19 @@ async function confirmed<T>(
     footer.append(cancel);
     form.append(head, body, footer);
     dialog.append(form);
-    return { dialog, form, stack, sentence, notices, footer, cancel, own, until };
-  }
-
-  /** The shared behaviour of both dialogs: presses, busy, close. */
-  function control(f: ReturnType<typeof frame>, holdable: () => HTMLElement[]) {
-    let waiter: ((c: Choice) => void) | undefined;
-    const queued: Choice[] = [];
-    let endPress: ((ok: boolean) => void) | undefined;
-    let hold: Hold | undefined;
-    let closing = false;
-    /** What had focus as the dialog opened: the browser's close gives it
-     *  focus back. */
-    let before: Element | null = null;
-    const busy = (): boolean => endPress !== undefined;
-    const dismissed = (): boolean =>
-      !closing && (!f.dialog.open || f.dialog.hasAttribute("data-cp-leaving"));
-
-    const deliver = (choice: Choice): void => {
-      if (waiter === undefined) {
-        queued.push(choice);
-      } else {
-        const take = waiter;
-        waiter = undefined;
-        take(choice);
-      }
-    };
-    /** Starts `choice`'s press; false while another press or a hold
-     *  turns it away. */
-    const press = (confirm: Confirm, choice: Choice): boolean => {
-      if (busy() || hold?.active() === true || dismissed()) {
-        return false;
-      }
-      f.notices.clear();
-      setAttr(f.cancel, "aria-disabled", "true");
-      void cycle(
-        confirm,
-        () =>
-          new Promise<boolean>((resolve) => {
-            endPress = resolve;
-            deliver(choice);
-          }),
-        (ok) => ok,
-      );
-      return true;
-    };
-    f.cancel.addEventListener(
-      "click",
-      () => {
-        if (!busy()) {
-          closeDialog(f.dialog, "cancel");
-        }
-      },
-      f.until,
-    );
-    holdDialog(f.dialog, busy, f.until);
-    // An abort listener added to an aborted signal never runs: answer as
-    // the abort would, with no dialog left open for good.
-    if (signal?.aborted === true) {
-      deliver("cancel");
-    } else {
-      f.dialog.addEventListener("close", () => {
-        // The opener takes focus only from the dialog: from what is left
-        // once it closes, or from where the browser's own close put it.
-        const at = document.activeElement;
-        const owned = at === null || at === document.body || at === before || f.dialog.contains(at);
-        f.dialog.remove();
-        f.own.abort();
-        const end = endPress;
-        endPress = undefined;
-        end?.(false);
-        if (owned && opener?.isConnected === true) {
-          opener.focus();
-        }
-        if (!closing) {
-          latch.abort();
-          deliver("cancel");
-        }
-      });
-      signal?.addEventListener(
-        "abort",
-        () => {
-          closeDialog(f.dialog, "cancel");
-        },
-        { once: true },
-      );
-      document.body.append(f.dialog);
-      before = document.activeElement;
-      f.dialog.showModal();
-    }
-    return {
-      press,
-      dismissed,
-      next: (): Promise<Choice> =>
-        new Promise<Choice>((resolve) => {
-          const first = queued.shift();
-          if (first === undefined) {
-            waiter = resolve;
-          } else {
-            resolve(first);
-          }
-        }),
-      idle(): void {
-        const end = endPress;
-        endPress = undefined;
-        f.cancel.removeAttribute("aria-disabled");
-        end?.(false);
-      },
-      say(said: Said): void {
-        f.notices.show(said.tone, said.text);
-      },
-      hold(seconds: number): void {
-        hold = holdFor(
-          seconds,
-          f.notices,
-          holdable(),
-          { text: w.rate_limited, again: w["stepUp.again"] },
-          f.until.signal,
-        );
-      },
-      close(): void {
-        closing = true;
-        const end = endPress;
-        endPress = undefined;
-        end?.(true);
-        closeDialog(f.dialog, "done");
-      },
-    };
-  }
-
-  function stepUpDialog(first: Offer, firstFull: boolean): Dialog {
-    const f = frame(w["stepUp.title"]);
     const fullLine = h("p", {}, w["stepUp.fullSignIn"]);
-    fullLine.id = `${f.sentence.id}-full`;
-    f.sentence.after(fullLine);
+    fullLine.id = `${sentence.id}-full`;
+    sentence.after(fullLine);
     const describe = (full: boolean): void => {
       setAttr(fullLine, "hidden", full ? null : "");
-      toggleId(f.dialog, "aria-describedby", fullLine.id, full);
+      toggleId(dialog, "aria-describedby", fullLine.id, full);
     };
     describe(firstFull);
     const password = passwordField(
       { label: w["stepUp.password"], name: "password", autocomplete: "current-password" },
       w["password.show"],
     );
-    enhanceReveal(password.reveal, password.input, f.until);
+    enhanceReveal(password.reveal, password.input, until);
     const code = codeField({ label: w["stepUp.code"], help: w["stepUp.codeHelp"] });
     const methods = h("div", { class: "cp-stack" });
     methods.dataset["part"] = "methods";
@@ -638,7 +495,7 @@ async function confirmed<T>(
     const confirmSubmit = enhanceConfirm(submit, {
       busy: w["stepUp.busy"],
       done: false,
-      ...f.until,
+      ...until,
     });
     const toCode = actionButton(w["stepUp.useCode"]);
     const toPassword = actionButton(w["stepUp.usePassword"]);
@@ -646,14 +503,12 @@ async function confirmed<T>(
     const confirmPasskey = enhanceConfirm(passkey, {
       busy: w["stepUp.passkeyBusy"],
       done: false,
-      ...f.until,
+      ...until,
     });
     const sso = actionButton(w["stepUp.useProvider"](provider), { icon: "log-in" });
-    const confirmSso = enhanceConfirm(sso, { busy: w["stepUp.busy"], done: false, ...f.until });
-    f.stack.append(password.root, code.root, rule, methods);
-    f.footer.append(submit);
-    const c = control(f, () => [submit, passkey, sso]);
-
+    const confirmSso = enhanceConfirm(sso, { busy: w["stepUp.busy"], done: false, ...until });
+    stack.append(password.root, code.root, rule, methods);
+    footer.append(submit);
     let offer: Offer = first;
     let mode: "password" | "totp" | undefined;
     const draw = (focus: boolean): void => {
@@ -695,7 +550,7 @@ async function confirmed<T>(
     };
     const swap = (to: "password" | "totp"): void => {
       mode = to;
-      f.notices.clear();
+      notices.clear();
       draw(true);
     };
     toCode.addEventListener(
@@ -703,28 +558,28 @@ async function confirmed<T>(
       () => {
         swap("totp");
       },
-      f.until,
+      until,
     );
     toPassword.addEventListener(
       "click",
       () => {
         swap("password");
       },
-      f.until,
+      until,
     );
     passkey.addEventListener(
       "click",
       () => {
-        c.press(confirmPasskey, "passkey");
+        press(confirmPasskey, "passkey");
       },
-      f.until,
+      until,
     );
     sso.addEventListener(
       "click",
       () => {
-        c.press(confirmSso, "oidc");
+        press(confirmSso, "oidc");
       },
-      f.until,
+      until,
     );
     for (const input of [password.input, code.input]) {
       input.addEventListener(
@@ -732,16 +587,16 @@ async function confirmed<T>(
         () => {
           clearError(input);
         },
-        f.until,
+        until,
       );
     }
     // What a press checked is what it sends: a host may reset the form in
     // the submit's own task, before the write reads it.
     let taken = { password: "", code: "" };
-    f.form.addEventListener(
+    form.addEventListener(
       "submit",
       () => {
-        if (c.dismissed()) {
+        if (dismissed()) {
           return;
         }
         if (mode === "password") {
@@ -751,7 +606,7 @@ async function confirmed<T>(
             password.input.focus();
             return;
           }
-          if (c.press(confirmSubmit, "password")) {
+          if (press(confirmSubmit, "password")) {
             taken = { ...taken, password: value };
           }
         } else if (mode === "totp") {
@@ -761,17 +616,135 @@ async function confirmed<T>(
             code.input.focus();
             return;
           }
-          if (c.press(confirmSubmit, "totp")) {
+          if (press(confirmSubmit, "totp")) {
             taken = { ...taken, code: value };
           }
         }
       },
-      f.until,
+      until,
     );
+
+    let waiter: ((c: Choice) => void) | undefined;
+    const queued: Choice[] = [];
+    let endPress: ((ok: boolean) => void) | undefined;
+    let hold: Hold | undefined;
+    let closing = false;
+    /** What had focus as the dialog opened: the browser's close gives it
+     *  focus back. */
+    let before: Element | null = null;
+    const busy = (): boolean => endPress !== undefined;
+    const dismissed = (): boolean =>
+      !closing && (!dialog.open || dialog.hasAttribute("data-cp-leaving"));
+
+    const deliver = (choice: Choice): void => {
+      if (waiter === undefined) {
+        queued.push(choice);
+      } else {
+        const take = waiter;
+        waiter = undefined;
+        take(choice);
+      }
+    };
+    /** Starts `choice`'s press; false while another press or a hold
+     *  turns it away. */
+    const press = (confirm: Confirm, choice: Choice): boolean => {
+      if (busy() || hold?.active() === true || dismissed()) {
+        return false;
+      }
+      notices.clear();
+      setAttr(cancel, "aria-disabled", "true");
+      void cycle(
+        confirm,
+        () =>
+          new Promise<boolean>((resolve) => {
+            endPress = resolve;
+            deliver(choice);
+          }),
+        (ok) => ok,
+      );
+      return true;
+    };
+    cancel.addEventListener(
+      "click",
+      () => {
+        if (!busy()) {
+          closeDialog(dialog, "cancel");
+        }
+      },
+      until,
+    );
+    holdDialog(dialog, busy, until);
+    // An abort listener added to an aborted signal never runs: answer as
+    // the abort would, with no dialog left open for good.
+    if (signal?.aborted === true) {
+      deliver("cancel");
+    } else {
+      dialog.addEventListener("close", () => {
+        // The opener takes focus only from the dialog: from what is left
+        // once it closes, or from where the browser's own close put it.
+        const at = document.activeElement;
+        const owned = at === null || at === document.body || at === before || dialog.contains(at);
+        dialog.remove();
+        own.abort();
+        const end = endPress;
+        endPress = undefined;
+        end?.(false);
+        if (owned && opener?.isConnected === true) {
+          opener.focus();
+        }
+        if (!closing) {
+          latch.abort();
+          deliver("cancel");
+        }
+      });
+      signal?.addEventListener(
+        "abort",
+        () => {
+          closeDialog(dialog, "cancel");
+        },
+        { once: true },
+      );
+      document.body.append(dialog);
+      before = document.activeElement;
+      dialog.showModal();
+    }
     draw(true);
 
     return {
-      ...c,
+      next: (): Promise<Choice> =>
+        new Promise<Choice>((resolve) => {
+          const first = queued.shift();
+          if (first === undefined) {
+            waiter = resolve;
+          } else {
+            resolve(first);
+          }
+        }),
+      idle(): void {
+        const end = endPress;
+        endPress = undefined;
+        cancel.removeAttribute("aria-disabled");
+        end?.(false);
+      },
+      say(said: Said): void {
+        notices.show(said.tone, said.text);
+      },
+      hold(seconds: number): void {
+        hold = holdFor(
+          seconds,
+          notices,
+          [submit, passkey, sso],
+          { text: w.rate_limited, again: w["stepUp.again"] },
+          until.signal,
+        );
+      },
+      close(): void {
+        closing = true;
+        const end = endPress;
+        endPress = undefined;
+        end?.(true);
+        closeDialog(dialog, "done");
+      },
       offer(next: Offer, full: boolean): void {
         const before = mode;
         const lost = methods.contains(document.activeElement);
@@ -780,8 +753,8 @@ async function confirmed<T>(
         draw(false);
         if (mode !== before || (lost && !methods.contains(document.activeElement))) {
           draw(true);
-          if (!f.dialog.contains(document.activeElement)) {
-            f.cancel.focus();
+          if (!dialog.contains(document.activeElement)) {
+            cancel.focus();
           }
         }
       },
@@ -790,7 +763,7 @@ async function confirmed<T>(
       fieldError(which, text): void {
         const input = which === "password" ? password.input : code.input;
         if (input.closest(".cp-field")?.hasAttribute("hidden") === true) {
-          c.say({ tone: "danger", text });
+          notices.show("danger", text);
           return;
         }
         showError(input, text);

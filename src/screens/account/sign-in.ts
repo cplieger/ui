@@ -34,7 +34,7 @@ import {
   type PasskeyMiss,
   type Said,
 } from "./answer.js";
-import { actionButton, accountId, field, heading, line, passwordField } from "./dom.js";
+import { actionButton, accountId, addressField, heading, line, passwordField } from "./dom.js";
 import {
   emptyError,
   gateForm,
@@ -303,7 +303,15 @@ export function mountSignIn(panel: HTMLElement, options: SignInOptions): void {
     // One primary on the page: the password form's, else the only method,
     // else under `sso: "only"` the provider's.
     const alone = !methods.password && others === 1;
-    const form = methods.password ? passwordForm(methods.temporary, !ssoOnly) : undefined;
+    // One box for every way in: in the form when it comes first, else on top.
+    const trust = x.trust();
+    const leads = methods.password && !ssoOnly;
+    const form = methods.password
+      ? passwordForm(methods.temporary, !ssoOnly, leads ? trust : [])
+      : undefined;
+    if (!leads) {
+      nodes.push(...trust);
+    }
     if (ssoOnly) {
       nodes.push(ssoButton(true, w["sso.only"](provider)));
       const local = h("div", { class: "cp-stack" });
@@ -538,13 +546,12 @@ export function mountSignIn(panel: HTMLElement, options: SignInOptions): void {
     go.focus();
   };
 
-  const passwordForm = (temporary: Temporary, primary: boolean): PasswordForm => {
-    const username = field({
-      label: w["signIn.username"],
-      name: "username",
-      autocomplete: "username",
-      ...(typed === undefined ? {} : { value: typed }),
-    });
+  const passwordForm = (
+    temporary: Temporary,
+    primary: boolean,
+    trust: readonly HTMLElement[],
+  ): PasswordForm => {
+    const username = addressField(w, typed === undefined ? {} : { value: typed });
     const password = passwordField(
       { label: w["signIn.password"], name: "password", autocomplete: "current-password" },
       w["password.show"],
@@ -565,7 +572,7 @@ export function mountSignIn(panel: HTMLElement, options: SignInOptions): void {
         isTemporary = on;
       });
     }
-    parts.form.append(username.root, password.root, submit);
+    parts.form.append(username.root, password.root, ...trust, submit);
     return parts;
   };
 
@@ -626,7 +633,7 @@ export function mountSignIn(panel: HTMLElement, options: SignInOptions): void {
     // change the fields before the request is sent.
     const credentials = { username: f.username.value, password: f.password.value };
     const ready = f.report([
-      ...emptyError(f.username, w["signIn.usernameEmpty"]),
+      ...emptyError(f.username, w["address.empty"]),
       ...(credentials.password === ""
         ? [{ field: f.password, message: w["signIn.passwordEmpty"] }]
         : []),
@@ -762,7 +769,11 @@ export function mountSignIn(panel: HTMLElement, options: SignInOptions): void {
           // A write that threw fails again at once, as "failed" does.
           x.refused(null);
         } else if (outcome.kind !== "cancelled" && outcome.kind !== "timeout") {
-          passkeyRefused(outcome);
+          // Nobody pressed anything, so what the browser alone cannot do stays
+          // unsaid, and the notice in place stays: the passkey button says it.
+          if (outcome.kind !== "failed" || typeof outcome.error !== "string") {
+            passkeyRefused(outcome);
+          }
           // "failed" answers at once, before any prompt (a refused begin, no
           // network, a relying party id that does not fit the host), so
           // restarting on it would loop; the passkey button asks again.
