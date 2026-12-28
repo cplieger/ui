@@ -1,12 +1,12 @@
 {
-  "sources": "3ad39c3052ac97a51e7f24e6d4ccf2f0e8b6e6989be4383c0ffc10c1b911514d",
+  "sources": "ba45e231c820b32e23a666309c5edaddc1e9a82021ae1c7a57a125a1228e8ece",
   "images": {
     "system-library-dark": {
       "page": "library",
       "theme": "dark",
       "pointer": "fine",
       "size": [1600, 1000],
-      "sha256": "7a9526bbbefede267b185f71fa453a818da498b17e0760e91e724b694652edaf"
+      "sha256": "7cb55faf5ca4061314d345afaa34238349bd56f536ca30b7cee65486f9e92bcc"
     },
     "system-item-light": {
       "page": "item",

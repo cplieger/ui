@@ -48,7 +48,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Search for.** A server route behind the account screens that sets `Retry-After` to an ISO 8601 date, a date with a numeric zone, or a date with no time.
 - **Write instead.** Send delay-seconds, such as `Retry-After: 42`, or an IMF-fixdate, such as `Retry-After: Wed, 16 Dec 2026 12:00:42 GMT`.
 - **Left alone.** Each refusal for too many attempts shows "Try again later" and lets the person submit at once.
-- **Apps affected.** None known: the fleet's servers send whole seconds.
+- **Apps affected.** None known: the servers of the apps by the same author send whole seconds.
 - **Check.** Refused for too many attempts, the sign-in screen counts down from the server's wait and holds the submit until it ends.
 - **Page templates.** None.
 

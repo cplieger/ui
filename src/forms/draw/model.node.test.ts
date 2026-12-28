@@ -4,12 +4,16 @@ import { describe, expect, it } from "vitest";
 import {
   at,
   changes,
+  laid,
   marked,
   merge,
+  named,
   only,
   out,
   same,
   set,
+  standOf,
+  taken,
   type Shape,
   type Values,
 } from "./model.js";
@@ -119,6 +123,8 @@ describe("out", () => {
       sites: [{ id: 1, url: "one" }, { url: "new" }],
       rules: [{ from: "x", to: "y" }],
     });
+    // A new one has none, and says none.
+    expect(Object.keys(at(values, "sites[1]") as Values)).toEqual(["url"]);
   });
 });
 
@@ -196,7 +202,8 @@ describe("merge", () => {
     // 8 is stored, 20 was sent, 8 is typed again: a change once 20 is stored.
     const sent = only(FIELDS, set(stored, "limits.memory", 20), all);
     const back = marked(FIELDS, set(STORED, "limits.memory", 20));
-    expect(at(merge(FIELDS, stored, back, stored, sent).values, "limits.memory")).toBe(8);
+    const before = laid(FIELDS, stored, sent);
+    expect(at(merge(FIELDS, before, back, stored).values, "limits.memory")).toBe(8);
   });
 
   it("changes nothing where nobody else saved, and gives theirs where the person did nothing", () => {
@@ -224,19 +231,49 @@ describe("merge", () => {
 });
 
 describe("the answer to a save of one's own", () => {
-  it("makes no note of what the server has made of it, and takes it where nothing was typed since", () => {
+  /** What stands in the form once `back` is the answer to `sent`. */
+  const answered = (sent: Values, back: Values, now: Values, old = stored): Values =>
+    merge(FIELDS, laid(FIELDS, old, sent), back, now).values;
+
+  it("is taken where nothing was typed since, and leaves what was", () => {
     const sent = only(FIELDS, set(stored, "name", " nas "), all);
     const back = marked(FIELDS, set(STORED, "name", "nas"));
-    const waited = merge(FIELDS, stored, back, set(stored, "name", " nas "), sent);
-    expect([at(waited.values, "name"), waited.elsewhere.size]).toEqual(["nas", 0]);
-    const typed = merge(FIELDS, stored, back, set(stored, "name", " nas 2"), sent);
-    expect([at(typed.values, "name"), typed.elsewhere.size]).toEqual([" nas 2", 0]);
+    expect(at(answered(sent, back, set(stored, "name", " nas ")), "name")).toBe("nas");
+    expect(at(answered(sent, back, set(stored, "name", " nas 2")), "name")).toBe(" nas 2");
   });
 
   it("empties a field that was hidden and that the server has emptied", () => {
     const sent = only(FIELDS, stored, ({ name }) => name !== "tags");
     const back = marked(FIELDS, set(STORED, "tags", []));
-    expect(at(merge(FIELDS, stored, back, stored, sent).values, "tags")).toEqual([]);
+    expect(at(answered(sent, back, stored), "tags")).toEqual([]);
+  });
+
+  it("brings what somebody else put into a field that a row hid", () => {
+    const sent = only(FIELDS, stored, (_, path) => !path.endsWith("priority"));
+    const back = marked(FIELDS, set(STORED, "sites[1].priority", 9), {}, stored);
+    expect(at(answered(sent, back, stored), "sites[1].priority")).toBe(9);
+  });
+
+  it("keeps the fields beside one that was sent", () => {
+    const fields: readonly Shape[] = [
+      { name: "sites", key: "id", rows: [{ name: "limit.a" }, { name: "limit.b" }] },
+    ];
+    const old = marked(fields, { sites: [{ id: 1, limit: { a: 1, b: 2 } }] });
+    const sent = only(fields, set(old, "sites[0].limit.a", 5), (_, path) => !path.endsWith("b"));
+    expect(plain(laid(fields, old, sent))).toEqual({ sites: [{ id: 1, limit: { a: 5, b: 2 } }] });
+  });
+});
+
+describe("a list both have ordered anew", () => {
+  it("says so, unless both have the same order", () => {
+    const order = (...ids: readonly number[]): Values =>
+      sites(stored, (all) => ids.map((id) => all[id - 1] ?? {}));
+    const both = (theirs: Values, mine: Values): boolean =>
+      merge(FIELDS, stored, theirs, mine).elsewhere.has("sites");
+    expect(both(order(2, 1, 3), order(3, 2, 1))).toBe(true);
+    expect(both(order(2, 1, 3), order(2, 1, 3))).toBe(false);
+    expect(both(order(2, 1, 3), stored)).toBe(false);
+    expect(both(stored, order(2, 1, 3))).toBe(false);
   });
 });
 
@@ -289,13 +326,36 @@ describe("a secret", () => {
 
   it("is wanted no more once it was sent, and a newer one stays", () => {
     const now = set(read, "token", { state: "set", text: "first" });
-    const sent = only(SECRET, now, all);
+    const sent = laid(SECRET, read, only(SECRET, now, all));
     const back = marked(SECRET, data, { token: "set" });
-    expect(at(merge(SECRET, read, back, now, sent).values, "token")).toEqual({ state: "set" });
+    expect(at(merge(SECRET, sent, back, now).values, "token")).toEqual({ state: "set" });
     const newer = set(read, "token", { state: "set", text: "second" });
-    expect(at(merge(SECRET, read, back, newer, sent).values, "token")).toMatchObject({
+    expect(at(merge(SECRET, sent, back, newer).values, "token")).toMatchObject({
       text: "second",
     });
+  });
+
+  it("is stored no more with a row that is gone, which is a new one then", () => {
+    const mine = set(read, "sites[1].url", "zwei");
+    const { values } = merge(
+      SECRET,
+      read,
+      marked(SECRET, { sites: [{ id: 1, url: "one" }] }),
+      mine,
+    );
+    expect(plain(at(values, "sites[1]") as Values)).toEqual({
+      url: "zwei",
+      key: { state: "not_set" },
+    });
+  });
+
+  it("leaves a row that is gone the key a person has typed", () => {
+    const fields: readonly Shape[] = [
+      { name: "hosts", key: "name", rows: [{ name: "name" }, { name: "port" }] },
+    ];
+    const old = marked(fields, { hosts: [{ name: "nas", port: 1 }] });
+    const { values } = merge(fields, old, { hosts: [] }, set(old, "hosts[0].port", 2));
+    expect(plain(values)).toEqual({ hosts: [{ name: "nas", port: 2 }] });
   });
 
   it("says nothing of what somebody else has made of it but its state", () => {
@@ -304,5 +364,136 @@ describe("a secret", () => {
     const { values, elsewhere } = merge(SECRET, read, back, now);
     expect(at(values, "token")).toMatchObject({ state: "not_set", text: "mine" });
     expect(elsewhere.size).toBe(0);
+  });
+});
+
+describe("the mark of a row", () => {
+  const list = (values: Values): readonly Values[] => at(values, "sites") as readonly Values[];
+  const stands = (values: Values): string[] =>
+    list(values).map((_, i) => standOf(values, `sites[${String(i)}].url`));
+
+  it("is kept by the row with its id, wherever it stands and whatever it was before", () => {
+    const now = sites(stored, (all) => [...all, { url: "new" }]);
+    const [one, two, three, added] = stands(now);
+    const back = named(FIELDS, now, {
+      sites: [...(STORED["sites"] as readonly Values[]), { id: 9, url: "new" }],
+    });
+    expect(list(back)[3]).toMatchObject({ id: 9, url: "new" });
+    const read = marked(
+      FIELDS,
+      { sites: [{ id: 9 }, { id: 3 }, { id: 8 }, { id: 1 }, { id: 2 }] },
+      {},
+      back,
+    );
+    const now2 = stands(read);
+    expect([now2[0], now2[1], now2[3], now2[4]]).toEqual([added, three, one, two]);
+    expect(new Set(now2).size).toBe(5);
+  });
+
+  it("gives a new row the id of the one that holds the same, else of the one at its place", () => {
+    const old = STORED["sites"] as readonly Values[];
+    const now = sites(stored, (all) => [...all, { url: "x" }, { url: "y" }, { url: "z" }]);
+    const ids = (back: readonly Values[], fields = FIELDS): unknown =>
+      list(named(fields, now, { sites: back })).map(({ id }) => id);
+    const [x, y, z] = [
+      { id: 7, url: "x" },
+      { id: 8, url: "y" },
+      { id: 9, url: "z" },
+    ];
+    expect(ids([z, ...old, y, x])).toEqual([1, 2, 3, 7, 8, 9]);
+    // One the server has written otherwise is the one that is left.
+    expect(ids([...old, { id: 8, url: "Y" }, z, x])).toEqual([1, 2, 3, 7, 8, 9]);
+    const two = [...old, { id: 7, url: "X" }, { id: 8, url: "Y" }, z];
+    expect(ids(two)).toEqual([1, 2, 3, 7, 8, 9]);
+    const loose = FIELDS.map(({ ordered: _, ...field }) => field);
+    // What stands beside the address tells which is which, where it is not the same.
+    const priced = sites(stored, (all) => [
+      ...all,
+      { url: " x", priority: 7 },
+      { url: " y", priority: 8 },
+    ]);
+    const trimmed = [...old, { id: 5, url: "y", priority: 8 }, { id: 6, url: "x", priority: 7 }];
+    const found = named(loose, priced, { sites: trimmed });
+    expect(list(found).map(({ id }) => id)).toEqual([1, 2, 3, 6, 5]);
+    expect(ids(two, loose)).toEqual([1, 2, 3, undefined, undefined, 9]);
+    expect(ids([...old, x])).toEqual([1, 2, 3, 7, undefined, undefined]);
+    // One of two that nobody knows is no better than a guess.
+    const one = sites(stored, (all) => [...all, { url: "x" }]);
+    const both = { sites: [...old, { id: 7, url: "X" }, { id: 8, url: "W" }] };
+    expect(list(named(FIELDS, one, both)).map(({ id }) => id)).toEqual([1, 2, 3, undefined]);
+  });
+
+  it("finds a new row beside its secret, and the new rows in it", () => {
+    const fields: readonly Shape[] = [
+      {
+        name: "sites",
+        key: "id",
+        rows: [
+          { name: "url" },
+          { name: "key", secret: true },
+          { name: "wishes", key: "id", rows: [{ name: "language" }] },
+        ],
+      },
+    ];
+    const secret = { state: "not_set", text: "k" } as const;
+    const sent: Values = {
+      sites: [
+        { url: "a", key: secret, wishes: [{ language: "de" }] },
+        { url: "b", key: secret, wishes: [] },
+      ],
+    };
+    const back = named(fields, sent, {
+      sites: [
+        { id: 1, url: "b", wishes: [] },
+        { id: 2, url: "a", wishes: [{ id: 5, language: "de" }] },
+      ],
+    });
+    expect(back).toMatchObject({
+      sites: [{ id: 2, url: "a", key: secret, wishes: [{ id: 5, language: "de" }] }, { id: 1 }],
+    });
+  });
+
+  it("stays with a row that has no id yet when the same is read again", () => {
+    const now = marked(FIELDS, { sites: [{ url: "a" }, { id: 1 }, { url: "b" }] });
+    const again = marked(FIELDS, { sites: [{ id: 1 }, { url: "a" }, { url: "b" }] }, {}, now);
+    const [a, one, b] = stands(now);
+    expect(stands(again)).toEqual([one, a, b]);
+  });
+
+  it("hangs on the place in a list without ids", () => {
+    const at0 = (values: Values): string => standOf(values, "rules[0].from");
+    expect(at0(marked(FIELDS, STORED, {}, stored))).toBe(at0(stored));
+    expect(at0(marked(FIELDS, STORED))).not.toBe(at0(stored));
+  });
+
+  it("cannot tell two rows apart that have one id, and says so", () => {
+    expect(() => marked(FIELDS, { sites: [{ id: 1 }, { id: 1 }] })).toThrow(TypeError);
+  });
+});
+
+describe("what was sent, once the server has taken it", () => {
+  it("holds each secret as it is then, in rows too, and all else as it was", () => {
+    const fields: readonly Shape[] = [
+      { name: "a", secret: true },
+      { name: "b", secret: true },
+      { name: "c", secret: true },
+      { name: "sites", key: "id", rows: [{ name: "url" }, { name: "key", secret: true }] },
+    ];
+    const kept: Values = {
+      a: { state: "set", clear: true },
+      b: { state: "unreadable" },
+      sites: [
+        { id: 1, url: "one", key: { state: "not_set", text: "k" } },
+        { id: 2, url: "two", key: { state: "set", text: "" } },
+      ],
+    };
+    expect(taken(fields, kept)).toEqual({
+      a: { state: "not_set" },
+      b: { state: "unreadable" },
+      sites: [
+        { id: 1, url: "one", key: { state: "set" } },
+        { id: 2, url: "two", key: { state: "set" } },
+      ],
+    });
   });
 });

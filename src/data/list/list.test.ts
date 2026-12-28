@@ -7,6 +7,7 @@ import {
   list,
   type Act,
   type Change,
+  type Column,
   type List,
   type ListOptions,
   type ManyAct,
@@ -533,6 +534,53 @@ describe("a table's parts", () => {
     make({ columns, by: { of: () => "all" } }).show({ items: films("A") });
     expect(host.querySelector("tbody th[scope=row]")?.textContent).toBe("A");
     expect(host.querySelector<HTMLTableCellElement>("tbody td:has(h3)")?.colSpan).toBe(4);
+  });
+
+  it("tell the whole of a title and its line, which are cut where they have no room", () => {
+    const link = { text: "Somebody", href: "#s" };
+    const parts = (
+      value: Column<Film>["value"],
+      line: Column<Film>["value"],
+      go?: (item: Film) => string,
+    ): (string | null)[][] => {
+      host.replaceChildren();
+      host.style.width = "900px";
+      make({
+        columns: [{ head: "Title", value, line, kind: "title" }],
+        ...(go !== undefined && { go }),
+      }).show({ items: films("A") });
+      return [...host.querySelectorAll(".cp-title-cell > .cp-cell-stack > *")].map((el) => [
+        el.localName,
+        el.textContent,
+        el.getAttribute("data-cp-tip"),
+        el.getAttribute("data-cp-tip-toggle"),
+      ]);
+    };
+    expect(
+      parts(
+        (f) => f.title,
+        () => ["2 GB", false, "by hand"],
+        () => "#a",
+      ),
+    ).toEqual([
+      ["a", "A", "A", null],
+      ["button", "2 GB · by hand", "2 GB · by hand", ""],
+    ]);
+    expect(
+      parts(
+        (f) => f.title,
+        () => null,
+      ),
+    ).toEqual([["button", "A", "A", ""]]);
+    expect(
+      parts(
+        () => link,
+        () => ["by", link],
+      ),
+    ).toEqual([
+      ["span", "Somebody", null, null],
+      ["small", "by · Somebody", null, null],
+    ]);
   });
 
   it("keep their elements when a second line comes", () => {
