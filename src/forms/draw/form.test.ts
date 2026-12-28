@@ -812,6 +812,8 @@ describe("a check while one types", () => {
     });
     await wait(0);
     expect(box("mode").textContent).toContain("Not with every repository.");
+    // It is what stands there, so it stays a choice that can be left.
+    expect(box("mode").querySelector<HTMLInputElement>("input:checked")?.disabled).toBe(false);
     expect(host.textContent).toContain("It can leave the container.");
     type("name", "x");
     await wait(400);

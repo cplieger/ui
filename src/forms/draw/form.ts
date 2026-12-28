@@ -676,8 +676,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         if (field !== undefined) {
           const text = words.elsewhere(sayValue(field, value, words));
           elsewhere.set(name, text);
-          // One that is saved by itself says it once it has gone back.
-          if (shownNow().has(name) && !alone.has(name)) {
+          if (shownNow().has(name)) {
             told.push(`${field.label}: ${text}`);
           }
         }
@@ -751,9 +750,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       own: (one) => {
         owners.set(name, one);
         return () => {
-          if (owners.get(name) === one) {
-            owners.delete(name);
-          }
+          owners.delete(name);
         };
       },
       props: {
