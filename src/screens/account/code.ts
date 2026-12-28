@@ -1,9 +1,14 @@
 /**
- * code.ts — the field for a six-digit code from an authenticator app.
+ * code.ts — the fields for a six-digit code from an authenticator app and
+ * for a recovery code, and the words of a code access refused.
  * @module
  */
 
+import { authReason, type AuthErr } from "@cplieger/access";
+
+import { generic } from "./answer.js";
 import { field, type Field } from "./dom.js";
+import type { AccountWords } from "./words.js";
 
 /** A `.cp-field` for a six-digit code: numeric keys on a phone, and the
  *  code a password manager or the phone's messages offer. */
@@ -16,6 +21,7 @@ export function codeField(spec: {
     label: spec.label,
     name: spec.name ?? "code",
     autocomplete: "one-time-code",
+    secret: true,
     ...(spec.help === undefined ? {} : { help: spec.help }),
   });
   f.input.inputMode = "numeric";
@@ -28,6 +34,22 @@ export function codeField(spec: {
 export function sixDigits(value: string): string | undefined {
   const code = value.replace(/\s/g, "");
   return /^\d{6}$/.test(code) ? code : undefined;
+}
+
+/** How often this page sent each code. */
+const sent = new Map<string, number>();
+
+/** Counts `code` as sent by this page, and answers it. */
+export function sending(code: string): string {
+  sent.set(code, (sent.get(code) ?? 0) + 1);
+  return code;
+}
+
+/** The words of `r`, which refused `code`. access takes a code once, so one
+ *  this page sent before was used up here and warns of nobody else. */
+export function codeWords(r: AuthErr, code: string | undefined, w: AccountWords): string {
+  const own = authReason(r) === "code_reused" && (sent.get(code ?? "") ?? 0) > 1;
+  return own ? w["stepUp.codeUsed"] : generic(r, w).text;
 }
 
 /** `text` with spaces and dashes dropped, in groups of four joined by
@@ -58,6 +80,7 @@ export function groupedField(
     label: spec.label,
     name: spec.name ?? "recovery_code",
     autocomplete: "off",
+    secret: true,
     ...(spec.help === undefined ? {} : { help: spec.help }),
   });
   const input = f.input;

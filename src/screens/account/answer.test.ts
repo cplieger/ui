@@ -123,6 +123,13 @@ describe("generic: a notice's tone", () => {
   });
 });
 
+it("tells a page whose transport sent a refused key to sign in again, before the app and in it", () => {
+  const r = refuse(401, "auth_key_invalid");
+  const words = "Your sign-in did not check out. Sign in again, then try once more.";
+  expect(generic(r, defaultAccountWords)).toEqual({ tone: "danger", text: words });
+  expect(genericSignedIn(r, defaultAccountWords)).toEqual({ tone: "danger", text: words });
+});
+
 describe("failedReturn", () => {
   it.each([
     [
@@ -130,7 +137,7 @@ describe("failedReturn", () => {
       "danger",
       "Authelia signed in a different account from the one linked to yours. Sign out of Authelia, then try again.",
     ],
-    ["auth_forbidden", "danger", "This app does not admit this account. Ask an administrator."],
+    ["auth_forbidden", "danger", "This app did not accept this sign-in. Ask an administrator."],
     [
       "auth_oidc_unavailable",
       "danger",

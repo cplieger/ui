@@ -37,8 +37,8 @@ import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { h, setAttr } from "../../core/tree/tree.js";
 import { generic, passkeyMiss, type Said } from "./answer.js";
-import { codeField, groupedField, recoveryCode, sixDigits } from "./code.js";
-import { accountForm, actionButton, heading, sketch, type Field } from "./dom.js";
+import { codeField, codeWords, groupedField, recoveryCode, sending, sixDigits } from "./code.js";
+import { accountForm, actionButton, forget, heading, sketch, type Field } from "./dom.js";
 import { authenticatorKey, showRecoveryCode } from "./factor.js";
 import type { GateScreen } from "./gate.js";
 import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
@@ -270,7 +270,7 @@ export function continueSignIn(x: GateScreen, spec: PendingSpec, answer: StepAns
           });
           return;
         }
-        mark(at.input, generic(r, w).text);
+        mark(at.input, codeWords(r, sixDigits(at.input?.value ?? ""), w));
         return;
       case "auth_totp_disabled":
         drop("totp", generic(r, w));
@@ -477,7 +477,7 @@ export function continueSignIn(x: GateScreen, spec: PendingSpec, answer: StepAns
           mark(f.input, w["stepUp.codeFormat"]);
           return;
         }
-        void send(confirm, "auth.sign_in_code", () => client.loginCode(ticket, code), {
+        void send(confirm, "auth.sign_in_code", () => client.loginCode(ticket, sending(code)), {
           method: "totp",
           input: f.input,
           format: w["stepUp.codeFormat"],
@@ -695,44 +695,31 @@ export function continueSignIn(x: GateScreen, spec: PendingSpec, answer: StepAns
         f.input.focus();
       }
     };
-    // Counts begins and page hides: an answer draws only if neither came
-    // after its begin.
-    let drawing = 0;
-    const begin = (): void => {
-      const mine = (drawing += 1);
-      into.replaceChildren(sketch());
-      setAttr(into, "aria-busy", "true");
-      const begin = (): Promise<AuthResult<PendingTOTPBeginResponse>> =>
-        client.pendingTOTPBegin({ ticket: p.ticket });
-      void attempt("auth.enrol_totp", () => read(begin)).then((begun) => {
-        if (!gone() && mine === drawing) {
-          showKey(begun);
-        }
-      });
-    };
+    into.replaceChildren(sketch());
+    setAttr(into, "aria-busy", "true");
     // The back/forward cache keeps the page as `pagehide` leaves it, so the
-    // key goes then; a restored page begins again, which replaces the seed.
+    // key goes then, and none is drawn after it.
+    let left = false;
     addEventListener(
       "pagehide",
       () => {
-        drawing += 1;
+        left = true;
         into.replaceChildren();
       },
       life,
     );
-    addEventListener(
-      "pageshow",
-      (e) => {
-        if (e.persisted && !gone()) {
-          begin();
-        }
-      },
-      life,
-    );
-    begin();
+    void attempt("auth.enrol_totp", () =>
+      read(() => client.pendingTOTPBegin({ ticket: p.ticket })),
+    ).then((begun) => {
+      if (!gone() && !left) {
+        showKey(begun);
+      }
+    });
   };
 
   const draw = (nodes: readonly Node[], focus: HTMLElement | undefined): void => {
+    // What the step before asked for is out of the page, not only of sight.
+    forget(body);
     body.replaceChildren(...nodes);
     focus?.focus();
   };

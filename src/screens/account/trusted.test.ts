@@ -149,6 +149,55 @@ describe("This is a trusted device", () => {
     }
   });
 
+  it.each([
+    ["24 hours", 86_400],
+    ["7 days", 604_800],
+    ["90 minutes", 5_400],
+    ["90 seconds", 90],
+    ["1 hour", 3_600],
+    ["1 minute", 60],
+    ["1 second", 1],
+    ["3601 seconds", 3_601],
+  ])("says %s for %i seconds", async (words, other) => {
+    const panel = await drawFake("sign-in", trustedDevice({ trusted: 604_800, other }));
+    expect(panel.textContent).toContain(`Without it: ${words}, and it ends`);
+  });
+
+  it("stays ticked through a return from the provider that failed, and only through that one", async () => {
+    const fake = (): Fake =>
+      new Fake().always("state", ok(everyMethod)).always("me", refuse(401, "auth_session_expired"));
+    const next = async (search: string): Promise<boolean> => {
+      const trusted = trustedDevice();
+      const panel = await draw("sign-in", fake().client, trusted, search);
+      const box = boxes(panel)[0]!;
+      expect(trusted.is()).toBe(box.checked);
+      panel.remove();
+      return box.checked;
+    };
+    const leave = async (tick: boolean): Promise<void> => {
+      const client = fake();
+      const panel = await draw("sign-in", client.client, trustedDevice());
+      if (tick) {
+        await userEvent.click(boxes(panel)[0]!);
+      }
+      await userEvent.click(button(panel, "Continue with Authelia"));
+      await vi.waitFor(() => {
+        expect(client.named("oidcStartSignIn")).toHaveLength(1);
+        expect(button(panel, "Continue with Authelia").getAttribute("aria-busy")).toBeNull();
+      });
+      panel.remove();
+    };
+    await leave(true);
+    expect(await next("?auth_error=auth_oidc_failed")).toBe(true);
+    expect(await next("?auth_error=auth_oidc_failed")).toBe(false);
+    await leave(true);
+    expect(await next("")).toBe(false);
+    expect(await next("?auth_error=auth_oidc_failed")).toBe(false);
+    await leave(true);
+    await leave(false);
+    expect(await next("?auth_error=auth_oidc_failed")).toBe(false);
+  });
+
   it("is ticked and unticked with the keyboard", async () => {
     const trusted = trustedDevice();
     const panel = await drawFake("sign-in", trusted);

@@ -30,6 +30,8 @@ interface FieldSpec {
   readonly name: string;
   readonly autocomplete: string;
   readonly type?: "text" | "password";
+  /** Holds a one-time code. A password field is secret without it. */
+  readonly secret?: boolean;
   readonly help?: string;
   readonly value?: string;
   /** Marks a field the submit needs, as step 2 of the forms pattern asks:
@@ -43,6 +45,28 @@ export interface Field {
   readonly input: HTMLInputElement;
 }
 
+/** The fields that hold a password, a token or a one-time code. */
+const secrets = new WeakSet<HTMLInputElement>();
+
+/** Empties the secret fields in `root`. */
+export function forget(root: ParentNode): void {
+  for (const input of root.querySelectorAll("input")) {
+    if (secrets.has(input)) {
+      input.value = "";
+    }
+  }
+}
+
+/** Empties the secret fields in `root` as `life` ends, and as the page is
+ *  left, since the back/forward cache keeps the page as it stands. */
+export function forgetting(root: ParentNode, life: AbortSignal): void {
+  const now = (): void => {
+    forget(root);
+  };
+  addEventListener("pagehide", now, { signal: life });
+  life.addEventListener("abort", now, { once: true });
+}
+
 /** A `.cp-field`: label, input, and help under them. A text field takes
  *  no capitals, correction or spell check, since it holds names and
  *  codes. */
@@ -53,6 +77,9 @@ export function field(spec: FieldSpec): Field {
   input.name = spec.name;
   input.type = spec.type ?? "text";
   input.setAttribute("autocomplete", spec.autocomplete);
+  if (spec.type === "password" || spec.secret === true) {
+    secrets.add(input);
+  }
   if (spec.type !== "password") {
     input.setAttribute("autocapitalize", "none");
     input.setAttribute("autocorrect", "off");

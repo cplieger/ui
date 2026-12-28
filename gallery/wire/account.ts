@@ -69,6 +69,7 @@ const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
 /** Every method on but single sign-on. */
 const LOCAL: StateResponse = {
   setup_required: false,
+  setup_token_required: false,
   password_login: true,
   passkeys: true,
   secure: true,
@@ -724,7 +725,7 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-account-demo]"
   }
 }
 
-const SETUP: StateResponse = { ...LOCAL, setup_required: true };
+const SETUP: StateResponse = { ...LOCAL, setup_required: true, setup_token_required: true };
 
 /** The setup answers, by what the person types. */
 function setupByWords(r: SetupPasswordRequest): Settled<SignInOutcome> {

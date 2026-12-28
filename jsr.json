@@ -90,7 +90,7 @@
     "./worker": "./src/core/worker/worker.ts"
   },
   "imports": {
-    "@cplieger/access": "npm:@cplieger/access@^1.0.0-dev.67",
+    "@cplieger/access": "npm:@cplieger/access@^1.0.0-dev.69",
     "@cplieger/httpwire": "npm:@cplieger/httpwire@^1.0.0-dev.23",
     "@cplieger/reactive": "npm:@cplieger/reactive@^3.0.0-dev.11"
   },

@@ -3,10 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { mountRegister, type RegisterOptions } from "./register.js";
+import { leaveAndReturn } from "./test-helpers/cached.js";
 import { keepCode } from "./test-helpers/code.js";
 import { everyMethod, Fake, noSSO, ok, plainPage, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { dialogOf } from "./test-helpers/security.js";
+import { said } from "./test-helpers/sign-in.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -268,6 +270,29 @@ describe("mountRegister: each outcome", () => {
     expect(signInLink(panel)).toBe("/sign-in");
     expect(joined).toEqual([]);
     expect(fake.named("storePasswordCredential")).toHaveLength(1);
+    expect(document.activeElement).toBe(panel.querySelector("h1"));
+    await vi.waitFor(() => {
+      expect(said("polite")).toContain(WAITING);
+    });
+  });
+
+  it("begins anew on the page Back brings back after the account was made", async () => {
+    const fake = new Fake().always("state", ok(OPEN));
+    const { panel, joined } = mount(fake);
+    await drawn(panel);
+    await register(panel);
+    await vi.waitFor(() => {
+      expect(joined).toHaveLength(1);
+    });
+    leaveAndReturn();
+    await vi.waitFor(() => {
+      expect(fake.named("state")).toHaveLength(2);
+      expect(panel.getAttribute("aria-busy")).toBeNull();
+    });
+    await register(panel);
+    await vi.waitFor(() => {
+      expect(joined).toHaveLength(2);
+    });
   });
 
   it("continues into the second factor a rule asks for, then signs in", async () => {
@@ -458,6 +483,10 @@ describe("mountRegister: each refusal", () => {
     });
     expect(panel.querySelector("form")).toBeNull();
     expect(signInLink(panel)).toBe("/sign-in");
+    expect(document.activeElement).toBe(panel.querySelector("h1"));
+    await vi.waitFor(() => {
+      expect(said("assertive")).toBe(CLOSED);
+    });
   });
 
   it.each([

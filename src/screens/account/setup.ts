@@ -10,8 +10,8 @@ import {
   authReason,
   registerPasskey,
   storePasswordCredential,
-  takeFragmentToken,
   type AuthErr,
+  type AuthResult,
   type StateResponse,
 } from "@cplieger/access";
 
@@ -25,6 +25,7 @@ import { showRecoveryCode } from "./factor.js";
 import {
   clearing,
   emptyError,
+  everyLink,
   gateForm,
   gateScreen,
   type GateForm,
@@ -33,16 +34,16 @@ import {
 import { newPassword, passwordWords, type NewPassword } from "./password.js";
 import { noteRefusal, passkeysWork } from "./passkey-page.js";
 import { continueSignIn } from "./pending.js";
-import { cycle, retryButton, untilEnded, writer, isOver } from "./screen.js";
+import { cycle, isOver, read, retryButton, untilEnded, writer } from "./screen.js";
 
 export interface SetupOptions extends GateOptions {
   /** The app's name, for "Set up Release tracker". */
   readonly app: string;
-  /** Asks for the setup token from the start, its help showing `command`
-   *  whole, the host command that prints it, such as
-   *  `docker exec <container> <app> setup-token`. The field starts with
-   *  `value`, else the link's `#token=`. Without it the screen asks once the
-   *  server does, as it does for an app restored from a backup. */
+  /** The host command that prints the setup token, such as
+   *  `docker exec <container> <app> setup-token`, shown whole under the
+   *  token's field, and what the field starts with, else the link's
+   *  `#token=`. The screen shows the field only to a visitor access asks for
+   *  the token. */
   readonly token?: { readonly command: string; readonly value?: string };
   /** Whether to offer a passkey once a password setup is done; the host's
    *  gate, such as its relying party's origin matching this page. Absent:
@@ -57,6 +58,10 @@ export interface SetupOptions extends GateOptions {
   readonly signInPath?: string;
 }
 
+/** Whether `a` refused a setup for want of the setup token. */
+const wantsToken = (a: AuthResult<unknown> | null): boolean =>
+  a?.ok === false && authCode(a) === "auth_setup_token_required";
+
 interface SetupForm extends GateForm {
   token: HTMLInputElement | undefined;
   readonly username: HTMLInputElement;
@@ -67,17 +72,18 @@ interface SetupForm extends GateForm {
 /** Fills `region`, the gate page's panel or a host's step, with the setup
  *  screen. */
 export function mountSetup(region: HTMLElement, options: SetupOptions): void {
-  if (options.signal?.aborted === true) {
-    return;
-  }
-  // Before anything else runs, so the token leaves the address bar at once.
-  const linked = takeFragmentToken("token");
-  /** The form asks for the token. */
-  let asks = options.token !== undefined || linked !== undefined;
+  everyLink(options.signal, (signal, linked) => {
+    setupScreen(region, { ...options, signal }, linked);
+  });
+}
+
+function setupScreen(region: HTMLElement, options: SetupOptions, linked: string | undefined): void {
+  /** A setup was refused for want of the token, whatever the state says. */
+  let asked = false;
   /** The form drawn last. */
   let shown: SetupForm | undefined;
-  /** The token the last setup sent, for the form a further step draws. */
-  let sent: string | undefined;
+  /** What the last setup sent, for the form a further step draws. */
+  let sent: { readonly token?: string; readonly username: string } | undefined;
 
   const screen = gateScreen(region, options, {
     app: options.app,
@@ -129,7 +135,7 @@ export function mountSetup(region: HTMLElement, options: SetupOptions): void {
   /** The setup token's field, its help the host command that prints it. */
   const tokenField = () => {
     const { token } = options;
-    const value = sent ?? token?.value ?? linked;
+    const value = sent?.token ?? token?.value ?? linked;
     const t = passwordField(
       {
         label: w["setup.token"],
@@ -155,8 +161,11 @@ export function mountSetup(region: HTMLElement, options: SetupOptions): void {
   };
 
   const setupForm = (state: StateResponse, webauthn: boolean): SetupForm => {
-    const token = asks ? tokenField() : undefined;
-    const username = addressField(w, { help: w["address.help"] });
+    const token = asked || state.setup_token_required ? tokenField() : undefined;
+    const username = addressField(w, {
+      help: w["address.help"],
+      ...(sent === undefined ? {} : { value: sent.username }),
+    });
     const password = newPassword(w, state.password_length, life);
     const submit = actionButton(w["setup.submit"], { primary: true, type: "submit" });
     x.holdable.push(submit);
@@ -190,12 +199,10 @@ export function mountSetup(region: HTMLElement, options: SetupOptions): void {
       return;
     }
     notices.clear();
-    sent = f.token?.value.trim();
-    const request = {
-      ...(sent === undefined ? {} : { token: sent }),
-      username: f.username.value,
-      password: f.password.input.value,
-    };
+    const token = f.token?.value.trim();
+    sent = { ...(token === undefined ? {} : { token }), username: f.username.value };
+    const request = { ...sent, password: f.password.input.value };
+    let now: AuthResult<StateResponse> | undefined;
     const kept = (): Promise<void> => storePasswordCredential(request.username, request.password);
     const send = () => x.attempt("auth.setup", () => client.setupPassword(request));
     const signsIn = (a: Awaited<ReturnType<typeof send>>): boolean =>
@@ -207,6 +214,9 @@ export function mountSetup(region: HTMLElement, options: SetupOptions): void {
         if (signsIn(answer)) {
           x.take();
           await kept();
+        } else if (f.token === undefined && wantsToken(answer)) {
+          // The state's answer moved under the form, perhaps with more of it.
+          now = await read(() => client.state());
         }
         return answer;
       },
@@ -235,6 +245,8 @@ export function mountSetup(region: HTMLElement, options: SetupOptions): void {
       }
     } else if (x.taken.aborted) {
       return;
+    } else if (now?.ok === true && !now.data.setup_required) {
+      alreadyDone();
     } else if (answer?.ok === true) {
       // Under a second-factor rule the account exists only once the
       // enrolment finishes, so the password is kept with the browser then.
@@ -274,7 +286,7 @@ export function mountSetup(region: HTMLElement, options: SetupOptions): void {
         const message =
           code === "auth_token_invalid" ? w["setup.tokenWrong"] : w.auth_setup_token_required;
         if (f.token === undefined) {
-          asks = true;
+          asked = true;
           const token = tokenField();
           f.token = token.input;
           clearing(token.input, life);
@@ -364,10 +376,15 @@ export function mountSetup(region: HTMLElement, options: SetupOptions): void {
             outcome === null
               ? { tone: "danger" as const, text: w["generic.server"] }
               : passkeyMiss(outcome, w);
-          if (said !== undefined) {
+          // The offer stood open past the time a sign-in counts as recent.
+          const late =
+            said !== undefined && "ok" in said && authCode(said) === "auth_recent_auth_required";
+          if (late) {
+            x.say({ tone: "warning", text: w["setup.offerLate"] });
+          } else if (said !== undefined) {
             x.say("ok" in said ? generic(said, w) : said);
           }
-          if (!passkeysWork("create")) {
+          if (late || !passkeysWork("create")) {
             invitation.remove();
             add.remove();
             skip.focus();

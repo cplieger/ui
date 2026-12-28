@@ -41,12 +41,20 @@ export const needsSecure = (r: AuthErr): boolean => r.code === "auth_https_requi
 
 const UNREAD: readonly unknown[] = ["network", "timeout", "decode", "unexpected"];
 
-/** Whether a write got no answer of the app's own: none came, it could not be
- *  read, or a server in front of the app answered for it, as a 502 with no
- *  code. It may have been done all the same, so what it changes is read again. */
+/** Whether `r` says the person no longer has the permission a part needs, so
+ *  its controls go. */
+export const noRight = (r: AuthErr): boolean => authCode(r) === "auth_right_required";
+
+/** Whether what a write changes is read again after it: it got no answer of
+ *  the app's own, since none came, it could not be read, or a server in front
+ *  of the app answered for it, as a 502 with no code, and may have been done
+ *  all the same, or the permission for it is gone. */
 export function lost(a: { readonly kind: string; readonly result?: AuthResult<unknown> }): boolean {
   const r = a.result;
-  return r?.ok === false && (UNREAD.includes(r.code) || (r.status >= 500 && r.code === undefined));
+  return (
+    r?.ok === false &&
+    (UNREAD.includes(r.code) || (r.status >= 500 && r.code === undefined) || noRight(r))
+  );
 }
 
 /** The refusal's `Retry-After` in whole seconds, rounded up; undefined when absent or invalid. */
@@ -122,6 +130,8 @@ export function generic(r: AuthErr, w: AccountWords): Said {
       return { tone: "danger", text: w["passkey.verification-failed"] };
     case "rate_limited":
       return { tone: "warning", text: w["generic.later"] };
+    case "auth_key_invalid":
+      return { tone: "danger", text: w["generic.signInAgain"] };
     default:
       return {
         tone: WARNS.includes(code) ? "warning" : "danger",
@@ -147,7 +157,7 @@ export function failedReturn(code: AuthCode | undefined, w: AccountWords, provid
     case "auth_invalid_credentials":
       return { tone: "danger", text: w["oidc.otherAccount"](provider) };
     case "auth_forbidden":
-      return { tone: "danger", text: w["auth_forbidden.not_admitted"] };
+      return { tone: "danger", text: w["oidc.refused"] };
     case "auth_oidc_unavailable":
       return { tone: "danger", text: w.auth_oidc_unavailable };
     case "auth_oidc_state_lost":
@@ -171,7 +181,6 @@ export function genericSignedIn(r: AuthErr, w: AccountWords): Said {
     case "accounts_unavailable":
       return { tone: "danger", text: w["generic.unavailable"] };
     case "auth_invalid_credentials":
-    case "auth_key_invalid":
       return { tone: "danger", text: w["generic.signInAgain"] };
     default:
       return generic(r, w);

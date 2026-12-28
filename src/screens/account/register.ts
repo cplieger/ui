@@ -17,12 +17,18 @@ import {
 } from "@cplieger/access";
 
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
-import { glyph } from "../../foundations/icons/glyph.js";
 import { h } from "../../core/tree/tree.js";
 import { generic, passkeyMiss } from "./answer.js";
 import { actionButton, addressField, line } from "./dom.js";
 import { showRecoveryCode } from "./factor.js";
-import { emptyError, gateForm, gateScreen, type GateForm, type GateOptions } from "./gate.js";
+import {
+  emptyError,
+  everyVisit,
+  gateForm,
+  gateScreen,
+  type GateForm,
+  type GateOptions,
+} from "./gate.js";
 import { newPassword, passwordWords, type NewPassword } from "./password.js";
 import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 import { continueSignIn, issued, type StepAnswer } from "./pending.js";
@@ -54,6 +60,12 @@ const made = (a: StepAnswer): boolean => "signed_in" in a || "waiting_approval" 
 /** Fills `panel`, the gate page's `.cp-panel`, with the registration
  *  screen. */
 export function mountRegister(panel: HTMLElement, options: RegisterOptions): void {
+  everyVisit(options.signal, (signal) => {
+    registerScreen(panel, { ...options, signal });
+  });
+}
+
+function registerScreen(panel: HTMLElement, options: RegisterOptions): void {
   /** The form drawn last. */
   let shown: RegisterForm | undefined;
 
@@ -62,13 +74,13 @@ export function mountRegister(panel: HTMLElement, options: RegisterOptions): voi
     title: (w) => w["registration.title"](options.app),
     draw: ({ state, webauthn }, said) => {
       if (state.registration === "off") {
-        settled("circle-alert", w.auth_registration_closed, x.body);
+        settled("circle-alert", w.auth_registration_closed);
         return;
       }
       const password = state.password_login && has("password");
       const passkey = state.passkeys && has("passkeys") && webauthn && passkeysWork("create");
       if (!password && !passkey) {
-        settled("circle-alert", w["registration.noWay"], x.body);
+        settled("circle-alert", w["registration.noWay"]);
         return;
       }
       x.holdable = [];
@@ -109,18 +121,13 @@ export function mountRegister(panel: HTMLElement, options: RegisterOptions): voi
     });
   };
 
-  /** A state with no form, in `into`: only why, and the way back to
-   *  sign-in. */
-  const settled = (icon: "circle-alert" | "clock", text: string, into: HTMLElement): void => {
-    x.holdable = [];
-    notices.clear();
-    const box = h("div", { class: "cp-empty" });
-    box.append(glyph(icon), h("p", {}, text), signInLink());
-    into.replaceChildren(box);
+  /** A state with no form: only why, and the way back to sign-in. */
+  const settled = (icon: "circle-alert" | "clock", text: string): void => {
+    x.settle(icon, text, signInLink());
   };
   const waiting = (): void => {
     x.take();
-    settled("clock", w["pending.waiting"], x.part.lend());
+    settled("clock", w["pending.waiting"]);
   };
 
   const signInLink = (): HTMLAnchorElement => {
@@ -249,7 +256,7 @@ export function mountRegister(panel: HTMLElement, options: RegisterOptions): voi
       const message = passwordWords(r, w, f.state.password_length);
       f.report([{ field: f.password.input, message }]);
     } else if (r !== null && code === "auth_registration_closed" && authReason(r) !== "full") {
-      settled("circle-alert", w.auth_registration_closed, x.part.lend());
+      settled("circle-alert", w.auth_registration_closed);
     } else {
       x.refused(r);
     }
@@ -260,7 +267,7 @@ export function mountRegister(panel: HTMLElement, options: RegisterOptions): voi
     x.holdable.push(button);
     whenRefused(() => {
       if (f.password === undefined) {
-        settled("circle-alert", w["registration.noWay"], x.part.lend());
+        settled("circle-alert", w["registration.noWay"]);
         return;
       }
       const focused = document.activeElement === button;

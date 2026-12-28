@@ -5,6 +5,7 @@ import { userEvent } from "vitest/browser";
 import { mountInvite, type InviteOptions } from "./invite.js";
 import type { AccountAction, Runner } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
+import { leaveAndReturn } from "./test-helpers/cached.js";
 import {
   everyMethod,
   Fake,
@@ -17,6 +18,7 @@ import {
 } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { firstNotice } from "./test-helpers/notices.js";
+import { said } from "./test-helpers/sign-in.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -231,12 +233,64 @@ describe("mountInvite: the token", () => {
     ]);
   });
 
-  it("shows a link with no token as broken, reading nothing", async () => {
+  it("says to open the link again on a page with no token, as after a reload, reading nothing", async () => {
     const { panel, fake } = mount(new Fake(), {}, null);
-    expect(emptyOf(panel)).toBe(
-      "This invite link does not work. Ask whoever sent it for a new one.",
-    );
+    expect(emptyOf(panel)).toBe("Open the invite link again.");
     expect(fake.named("state")).toHaveLength(0);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("takes the token of a link opened again on that page, which the browser does not load anew", async () => {
+    const fake = new Fake();
+    const { panel, joined } = mount(fake, {}, null);
+    fake.fragment = "inv-again";
+    dispatchEvent(new HashChangeEvent("hashchange"));
+    await vi.waitFor(() => {
+      expect(input(panel, "password")).not.toBeNull();
+    });
+    await accept(panel);
+    await vi.waitFor(() => {
+      expect(joined).toEqual(["mika"]);
+    });
+    expect(fake.named("inviteAcceptPassword")[0]?.args[0]).toMatchObject({ token: "inv-again" });
+  });
+
+  it("keeps the form through a change of the address that brings no token", async () => {
+    const { panel, fake } = mount();
+    await drawn(panel);
+    const field = input(panel, "password");
+    dispatchEvent(new HashChangeEvent("hashchange"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(input(panel, "password")).toBe(field);
+    expect(fake.named("state")).toHaveLength(1);
+  });
+
+  it("works again on the page Back brings back from the provider, with the link's token", async () => {
+    const fake = new Fake().always("state", ok(EVERY));
+    fake.fragment = "inv-from-link";
+    const { panel, went, joined } = mount(fake, {}, null);
+    fake.fragment = undefined;
+    await drawn(panel);
+    await userEvent.fill(input(panel, "password"), "typed before leaving");
+    await userEvent.click(button(panel, "Accept with Authelia"));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["https://id.example/authorize?state=invite"]);
+    });
+    expect(input(panel, "password").value).toBe("");
+    leaveAndReturn();
+    await vi.waitFor(() => {
+      expect(fake.named("state")).toHaveLength(2);
+      expect(panel.getAttribute("aria-busy")).toBeNull();
+    });
+    expect(went).toHaveLength(1);
+    await accept(panel);
+    await vi.waitFor(() => {
+      expect(joined).toEqual(["mika"]);
+    });
+    expect(fake.named("inviteAcceptPassword")[0]?.args[0]).toEqual({
+      token: "inv-from-link",
+      password: "lantern harbour quietly",
+    });
   });
 
   it("replaces the form when the server says the invite does not work", async () => {
@@ -250,6 +304,22 @@ describe("mountInvite: the token", () => {
       );
     });
     expect(panel.querySelector("form")).toBeNull();
+    expect(document.activeElement).toBe(panel.querySelector("h1"));
+    await vi.waitFor(() => {
+      expect(said("assertive")).toBe(
+        "This invite link does not work. Ask whoever sent it for a new one.",
+      );
+    });
+  });
+
+  it("gives focus to the words themselves in a host's step with no heading", async () => {
+    const fake = new Fake().answer("inviteAcceptPassword", refuse(401, "auth_token_invalid"));
+    const { panel } = mount(fake, { heading: false });
+    await drawn(panel);
+    await accept(panel);
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(panel.querySelector(".cp-empty"));
+    });
   });
 
   it("says a single-user app takes no invites", async () => {

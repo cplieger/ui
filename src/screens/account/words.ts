@@ -165,6 +165,8 @@ function logKind(
       return "Account approved";
     case "accounts_restored":
       return "Accounts restored from a backup";
+    case "accounts_reset":
+      return "Accounts reset on the server";
     case "registration_expired":
       return "Waiting account removed";
     case "owner_set":
@@ -344,6 +346,10 @@ export const defaultAccountWords = {
   "setup.offerBusy": "Waiting for your passkey…",
   "setup.offerDone": "Passkey added",
   "setup.offerSkip": "Skip",
+  /** The offer stood open past the time a sign-in counts as recent, so the
+   *  server asks for a new one. */
+  "setup.offerLate":
+    "Too much time has passed to add it here. Choose Skip, then add a passkey in your account.",
   "setup.created": "Your account is ready.",
 
   "stepUp.title": "Confirm it is you",
@@ -380,6 +386,8 @@ export const defaultAccountWords = {
   /** The account holds no method this page can confirm with. */
   "stepUp.none":
     "Nothing on this account can confirm it is you here. Sign out, then sign in again.",
+  /** A code this page sent itself, sent again. */
+  "stepUp.codeUsed": "That code was already used. Wait for the next one.",
   /** Said when a rate limit's countdown ends. */
   "stepUp.again": "You can try again.",
   /** A single sign-on step-up's return. */
@@ -404,6 +412,7 @@ export const defaultAccountWords = {
   "plain.days": (n: number): string => `${String(n)} days`,
   "plain.hours": (n: number): string => (n === 1 ? "1 hour" : `${String(n)} hours`),
   "plain.minutes": (n: number): string => (n === 1 ? "1 minute" : `${String(n)} minutes`),
+  "plain.seconds": (n: number): string => (n === 1 ? "1 second" : `${String(n)} seconds`),
 
   /** `when` is the sign-in time, such as "18:40" or "14 Nov, 18:40";
    *  undefined when the identity provider stated none. */
@@ -586,6 +595,12 @@ export const defaultAccountWords = {
     "A new recovery code needs a code from your authenticator app or one of your passkeys.",
   "proof.removeTotp":
     "Removing your authenticator app needs a code from it or one of your passkeys.",
+  /** After "Confirm it is you" in the middle of the action: a code or a
+   *  passkey's answer counts once. */
+  "proof.again": (code: boolean): string =>
+    code
+      ? "You confirmed it is you. Now enter the next code your authenticator app shows."
+      : "You confirmed it is you. Now use your passkey once more.",
   "proof.usePasskey": "Use a passkey",
   "proof.passkeyBusy": "Waiting for your passkey…",
 
@@ -1098,6 +1113,9 @@ export const defaultAccountWords = {
   /** Any single sign-on return that failed: the callback's redirect
    *  carries the code alone, never its reason. */
   auth_oidc_failed: "Single sign-on did not finish. Try again, or sign in another way.",
+  /** A return refused with `auth_forbidden`, whose reason does not come back
+   *  with it. */
+  "oidc.refused": "This app did not accept this sign-in. Ask an administrator.",
   /** A single sign-on identity no account uses, where no pending link is
    *  mounted. `place` names where the person links it. */
   "oidc.not_linked": (provider: string, place: string): string =>
@@ -1161,6 +1179,9 @@ export const defaultAccountWords = {
   /** The browser is signed in to `username`, which the identity can link to. */
   "link.signedIn": (username: string): string => `You are signed in here as ${username}.`,
   "link.direct": (username: string): string => `Link to ${username}`,
+  /** Where the page cannot link by itself: sign in, then link there. */
+  "link.later": (place: string): string =>
+    `Sign in to that account here, then link this identity in ${place}.`,
   /** The signed-in link refused a sign-in older than the recent window. */
   "link.notRecent": (username: string): string =>
     `Your sign-in as ${username} is too old to link this identity directly.`,
@@ -1172,6 +1193,10 @@ export const defaultAccountWords = {
   /** A pending submit refused with `oidc_assurance`, over Confirm. */
   "link.noSecondFactor": (provider: string): string =>
     `${provider} did not report a second factor for this sign-in, and this app requires one. Confirm with ${provider}, and use your second factor there.`,
+  /** A pending submit refused because the second-factor rule was turned on
+   *  while it ran, over Confirm. */
+  "link.secondFactorApplied": (provider: string): string =>
+    `This app now requires a second factor. Confirm with ${provider}, and use your second factor there.`,
   /** Back from the provider with `?oidc=confirmed`: the typed values did
    *  not survive the navigation. */
   "link.confirmedAgain": (provider: string): string =>
@@ -1196,6 +1221,8 @@ export const defaultAccountWords = {
   "invite.rights": (provider: string): string =>
     `What you may do comes from ${provider} after your first sign-in.`,
   "invite.broken": "This invite link does not work. Ask whoever sent it for a new one.",
+  /** The page was loaded with no token in its address, as by a reload. */
+  "invite.noToken": "Open the invite link again.",
   "invite.off": "This invite cannot be accepted here. Ask whoever sent it.",
 
   "registration.title": (app: string): string => `Create your ${app} account`,

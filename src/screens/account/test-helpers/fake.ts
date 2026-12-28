@@ -77,6 +77,7 @@ export const plainPage = {
  *  and no authenticator apps. */
 export const everyMethod: StateResponse = {
   setup_required: false,
+  setup_token_required: false,
   password_login: true,
   passkeys: true,
   oidc_provider: "Authelia",

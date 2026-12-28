@@ -37,6 +37,7 @@ import {
 import { actionButton, accountId, addressField, heading, line, passwordField } from "./dom.js";
 import {
   emptyError,
+  everyVisit,
   gateForm,
   gateScreen,
   providerButton,
@@ -58,6 +59,7 @@ import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 import { continueSignIn, type SignedIn } from "./pending.js";
 import { returnPath } from "./resume.js";
 import { cleanAddress, cycle, nextPath, read, sleep, writer } from "./screen.js";
+import { keepTick } from "./trusted.js";
 
 /** The notice a sign-in opens with, after the step that sent the person
  *  here. */
@@ -79,8 +81,8 @@ export interface SignInOptions extends GateOptions {
    *  leaves it out. Default "Lost access? Ask the app's owner for a
    *  temporary password." */
   readonly recoveryHint?: string | Node | false;
-  /** Where the person links a single sign-on identity, named in the words
-   *  for one that no account uses. Default "Security". */
+  /** Where a signed-in person links a single sign-on identity, named in the
+   *  words for one that no account uses. Default "Security". */
   readonly place?: string;
   /** Default: the `arrived` query value, as setup's default sends it. */
   readonly arrived?: SignInArrival;
@@ -97,7 +99,8 @@ export interface SignInOptions extends GateOptions {
   /** Where linking a pending identity returns after its provider sign-in:
    *  the page that mounts Account and security, which says how the link
    *  ended. A path on this origin as `returnPath` takes it, else a
-   *  `RangeError`. Without it the screen offers no link. */
+   *  `RangeError`. Without it a sign-in here links nothing, and the screen
+   *  says to link the identity in `place` after it. */
   readonly linkReturn?: string;
   /** The registration screen's path, linked while `state()` reads a
    *  registration mode other than `"off"`. Default "/register". */
@@ -138,8 +141,24 @@ interface PasswordForm extends GateForm {
 /** Fills `panel`, the gate page's `.cp-panel`, with the sign-in screen. */
 export function mountSignIn(panel: HTMLElement, options: SignInOptions): void {
   const search = options.search ?? location.search;
+  const next = nextPath(options.next ?? new URLSearchParams(search).get("next"));
+  // A visit after the first has no arrival left to say and reads the state.
+  const { arrived: _arrived, state: _state, ...later } = options;
+  everyVisit(options.signal, (signal, again) => {
+    signInScreen(
+      panel,
+      again ? { ...later, next, search: "", signal } : { ...options, next, search, signal },
+    );
+  });
+}
+
+function signInScreen(
+  panel: HTMLElement,
+  options: SignInOptions & { readonly next: string; readonly search: string },
+): void {
+  const { next, search } = options;
   const query = new URLSearchParams(search);
-  const next = nextPath(options.next ?? query.get("next"));
+  const place = options.place ?? "Security";
   const arrived = options.arrived ?? ARRIVALS.find((a) => a === query.get("arrived"));
   const linkReturn = options.linkReturn === undefined ? undefined : returnPath(options.linkReturn);
   const back = readOIDCReturn(search);
@@ -156,6 +175,7 @@ export function mountSignIn(panel: HTMLElement, options: SignInOptions): void {
     app: options.app,
     title: (w) => w["signIn.title"],
     state: options.state,
+    returned: back.kind !== "none",
     more: (): Promise<Got<Linking>> | undefined => (linking ? readLinking() : undefined),
     draw: (got, after) => {
       ({ state, webauthn } = got);
@@ -174,14 +194,22 @@ export function mountSignIn(panel: HTMLElement, options: SignInOptions): void {
       if (pending?.ok === false && back.kind !== "error") {
         said = lapsed(pending, w, provider);
       }
-      if (x.title !== undefined) {
-        x.title.textContent = w[linking ? "link.title" : "signIn.title"];
-      }
       const can = methodsOf(state, got.conditional);
       // Only this page keeps the passkey back, so signIn.off would be wrong.
       const hidden = state.passkeys && has("passkeys") && webauthn && !can.passkey;
-      const drawn =
-        pending?.ok === true ? drawLink(pending.data, got.more?.account, can) : draw(can);
+      let drawn = pending?.ok === true && drawLink(pending.data, got.more?.account, can);
+      if (!drawn) {
+        // Also for an identity this page has no way to link: signing in the
+        // ordinary way is what is left, under the words for why.
+        linking = false;
+        if (pending?.ok === true) {
+          said ??= hidden ? { tone: "danger", text: w["passkey.refused"] } : returned();
+        }
+        drawn = draw(can);
+      }
+      if (x.title !== undefined) {
+        x.title.textContent = w[linking ? "link.title" : "signIn.title"];
+      }
       if (!drawn) {
         const why = w[hidden ? "passkey.refused" : "signIn.off"];
         if (hidden && said !== undefined && said.text !== why) {
@@ -203,21 +231,6 @@ export function mountSignIn(panel: HTMLElement, options: SignInOptions): void {
   if (back.kind !== "none" || query.has("arrived")) {
     cleanAddress();
   }
-  // A page the back/forward cache restores stays taken, so a screen that
-  // handed on loads afresh, as the page would uncached.
-  addEventListener(
-    "pageshow",
-    (e) => {
-      if (e.persisted && x.taken.aborted) {
-        if (options.navigate === undefined) {
-          location.reload();
-        } else {
-          options.navigate(location.href);
-        }
-      }
-    },
-    life,
-  );
   /** The return left an identity to link, or came back from confirming
    *  one, and the host mounts the link; the pending read decides. */
   let linking: boolean =
@@ -400,7 +413,7 @@ export function mountSignIn(panel: HTMLElement, options: SignInOptions): void {
       case "not_linked":
         return linking
           ? undefined
-          : { tone: "warning", text: w["oidc.not_linked"](provider, options.place ?? "Security") };
+          : { tone: "warning", text: w["oidc.not_linked"](provider, place) };
       case "error":
         switch (back.code) {
           case "auth_busy":
@@ -471,9 +484,10 @@ export function mountSignIn(panel: HTMLElement, options: SignInOptions): void {
     } else {
       // A sign-in here links through the link flow, which needs the page
       // it returns to.
-      local =
-        linkReturn !== undefined &&
-        draw({ ...can, sso: false, mode: "alongside", register: false }, methods);
+      if (linkReturn === undefined) {
+        help = w["link.later"](place);
+      }
+      local = draw({ ...can, sso: false, mode: "alongside", register: false }, methods);
     }
     const nodes: Node[] = [line("", w["link.as"](provider, pending.username_hint))];
     if (local) {
@@ -508,6 +522,17 @@ export function mountSignIn(panel: HTMLElement, options: SignInOptions): void {
       direct = false;
       void load(said);
     },
+    renew: (said) => {
+      direct = false;
+      // The ordinary screen holds the owner's own sign-in, which this view
+      // leaves out under single sign-on only.
+      if (state?.sso === "only") {
+        linking = false;
+        void load({ ...said, text: `${said.text} ${w["link.later"](place)}` });
+      } else {
+        void load(said);
+      }
+    },
   });
 
   /** Starts the link flow for the account just signed in: the provider
@@ -522,6 +547,7 @@ export function mountSignIn(panel: HTMLElement, options: SignInOptions): void {
       return;
     }
     if (answer?.ok === true) {
+      keepTick(options.trusted?.is() === true);
       x.navigate(answer.data.url);
       return;
     }

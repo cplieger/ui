@@ -9,6 +9,7 @@
 import {
   authCode,
   passkeySupport,
+  takeFragmentToken,
   type AuthClient,
   type AuthErr,
   type AuthResult,
@@ -18,13 +19,14 @@ import {
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { h } from "../../core/tree/tree.js";
-import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { notice } from "../../feedback/notice/notice.js";
 import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
+import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import { generic, genericAfter, needsSecure, retryAfter, type Said } from "./answer.js";
-import { accountForm, actionButton, heading } from "./dom.js";
+import { accountForm, actionButton, forgetting, heading } from "./dom.js";
 import { headingOr } from "./focus.js";
 import { screenPart, type Got, type Part } from "./part.js";
 import { runDirect, type AccountAction, type Runner } from "./run.js";
@@ -44,7 +46,7 @@ import {
   type ScreenOptions,
   type Slot,
 } from "./screen.js";
-import { trustBox, type TrustedDevice } from "./trusted.js";
+import { keepTick, takeTick, trustBox, type TrustedDevice } from "./trusted.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
 export interface GateOptions extends ScreenOptions {
@@ -54,6 +56,67 @@ export interface GateOptions extends ScreenOptions {
   readonly heading?: boolean;
   /** Offers "This is a trusted device", whose `is` the client asks. */
   readonly trusted?: TrustedDevice;
+}
+
+/** Mounts a gate screen with `mount` on a signal of its own, and anew each
+ *  time the back/forward cache brings its page back: what the page held is
+ *  over then, a sign-in it handed on and the fields it emptied. `again` marks
+ *  such a visit, whose arrival the first one said. Answers what begins it
+ *  anew. */
+export function everyVisit(
+  host: AbortSignal | undefined,
+  mount: (signal: AbortSignal, again: boolean) => void,
+): () => void {
+  if (host?.aborted === true) {
+    return () => undefined;
+  }
+  let visit = new AbortController();
+  const begin = (again: boolean): void => {
+    visit.abort();
+    visit = new AbortController();
+    mount(host === undefined ? visit.signal : AbortSignal.any([host, visit.signal]), again);
+  };
+  begin(false);
+  addEventListener(
+    "pageshow",
+    (e) => {
+      if (e.persisted) {
+        begin(true);
+      }
+    },
+    host === undefined ? {} : { signal: host },
+  );
+  return () => {
+    begin(true);
+  };
+}
+
+/** `everyVisit` for a page a link with `#token=` opens. The token leaves the
+ *  address at once and is kept here alone, and such a link followed on the
+ *  open page, which the browser does not load again, begins anew with its
+ *  own. */
+export function everyLink(
+  host: AbortSignal | undefined,
+  mount: (signal: AbortSignal, token: string | undefined) => void,
+): void {
+  if (host?.aborted === true) {
+    return;
+  }
+  let token = takeFragmentToken("token");
+  const again = everyVisit(host, (signal) => {
+    mount(signal, token);
+  });
+  addEventListener(
+    "hashchange",
+    () => {
+      const next = takeFragmentToken("token");
+      if (next !== undefined) {
+        token = next;
+        again();
+      }
+    },
+    host === undefined ? {} : { signal: host },
+  );
 }
 
 /** What a screen draws from. */
@@ -70,6 +133,8 @@ interface GateSpec<D> {
   readonly title: (w: AccountWords) => string;
   /** The state's first read, when the host already has it. */
   readonly state?: StateResponse | undefined;
+  /** The provider sent the person back here. */
+  readonly returned?: boolean;
   /** What the screen reads beside the state. Undefined: nothing now. */
   readonly more?: () => Promise<Got<D>> | undefined;
   /** Draws a state read over HTTPS; `said` is what the step before it left
@@ -99,6 +164,8 @@ export interface GateScreen<D = unknown> {
   /** Takes the sign-in and runs `go`, once for the screen's life: a second
    *  way that also signs in hands nothing on. */
   readonly leave: (go: () => void) => void;
+  /** `leave` for `url` at the provider, keeping the tick for the way back. */
+  readonly depart: (url: string) => void;
   /** Whether a rate limit or a sign-in already taken stops a send. */
   readonly held: () => boolean;
   /** The buttons a rate limit holds; a draw replaces them. */
@@ -112,6 +179,9 @@ export interface GateScreen<D = unknown> {
   readonly load: (next?: Said) => Promise<boolean>;
   /** Draws what is drawn again, saying `next` over it. */
   readonly redraw: (next: Said) => void;
+  /** Only `text` under `icon`, then `more`, in place of the forms. Where a
+   *  form stood it is said, and the heading takes focus. */
+  readonly settle: (icon: IconName, text: string, ...more: Node[]) => void;
   /** "This app needs HTTPS" in place of the forms, ending the screen. */
   readonly https: () => void;
   readonly say: (said: Said, action?: HTMLElement) => void;
@@ -139,7 +209,8 @@ export function gateScreen<D>(
   const life = { signal };
   installAnnouncer(life);
   installTooltips(life);
-  options.trusted?.set(false);
+  const ticked = takeTick();
+  options.trusted?.set(ticked && spec.returned === true);
 
   const stack = h("div", { class: "cp-stack" });
   const title = options.heading === false ? undefined : heading(1, spec.title(w));
@@ -158,7 +229,10 @@ export function gateScreen<D>(
   const taken = new AbortController();
   const until = AbortSignal.any([signal, taken.signal]);
   const isTaken = (): boolean => taken.signal.aborted;
+  forgetting(stack, until);
   let handed = false;
+  let drawing = false;
+  let draws = 0;
   let hold: Hold | undefined;
   let httpsOrigin: string | undefined;
   let first = spec.state;
@@ -217,7 +291,10 @@ export function gateScreen<D>(
       said = undefined;
       notices.clear();
       if (got.state.secure) {
+        drawing = true;
         spec.draw(got, words);
+        drawing = false;
+        draws += 1;
       } else {
         https();
       }
@@ -247,6 +324,12 @@ export function gateScreen<D>(
         go();
       }
     },
+    depart: (url) => {
+      screen.leave(() => {
+        keepTick(options.trusted?.is() === true);
+        screen.navigate(url);
+      });
+    },
     held: () => isTaken() || hold?.active() === true,
     holdable: [],
     trust: () => (options.trusted === undefined ? [] : [trustBox(options.trusted, w)]),
@@ -260,6 +343,19 @@ export function gateScreen<D>(
       if (drawn !== undefined && !isTaken()) {
         said = next;
         part.show(drawn);
+      }
+    },
+    settle: (icon, text, ...more) => {
+      const box = h("div", { class: "cp-empty" });
+      box.append(glyph(icon), h("p", {}, text), ...more);
+      screen.holdable = [];
+      notices.clear();
+      (drawing ? body : part.lend()).replaceChildren(box);
+      if (draws > 0) {
+        announce(text, icon === "circle-alert" ? "assertive" : "polite");
+        const to = title ?? box;
+        to.tabIndex = -1;
+        to.focus();
       }
     },
     https,
@@ -380,9 +476,7 @@ export function providerButton(
         (a) => a?.ok === true && !x.until.aborted,
         (a) => {
           if (a?.ok === true) {
-            x.leave(() => {
-              x.navigate(a.data.url);
-            });
+            x.depart(a.data.url);
           }
         },
       ).then((got) => {

@@ -6,7 +6,15 @@ import { noteRefusal } from "./passkey-page.js";
 import type { AccountAction } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { keepCode } from "./test-helpers/code.js";
-import { everyMethod, Fake, ok, plainPage, refuse, signedIn } from "./test-helpers/fake.js";
+import {
+  everyMethod,
+  Fake,
+  noAnswer,
+  ok,
+  plainPage,
+  refuse,
+  signedIn,
+} from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { firstNotice } from "./test-helpers/notices.js";
 import {
@@ -16,6 +24,7 @@ import {
   input,
   mount,
   noticeOf,
+  settled,
   signIn,
   submit,
   useSignIn,
@@ -969,7 +978,7 @@ describe("mountSignIn: the end of a pending sign-in", () => {
 describe("continueSignIn: an authenticator key on a page the browser hides", () => {
   const setup = pending({ next: "enrol", methods: ["totp", "passkey"] });
 
-  it("goes with the page, and a page brought back begins a new key", async () => {
+  it("goes with the page, and a page brought back begins the sign-in anew", async () => {
     const fake = new Fake();
     const { panel } = await stepped(fake, setup);
     await vi.waitFor(() => {
@@ -982,17 +991,10 @@ describe("continueSignIn: an authenticator key on a page the browser hides", () 
     expect(button(panel, "Register a passkey")).toBeDefined();
     dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
     await vi.waitFor(() => {
-      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+      expect(input(panel, "password")).not.toBeNull();
     });
-    expect(fake.named("pendingTOTPBegin").map((c) => c.args)).toEqual([
-      [{ ticket: "t1" }],
-      [{ ticket: "t1" }],
-    ]);
-    await userEvent.fill(input(panel, "code"), "123456");
-    await userEvent.click(button(panel, "Turn on"));
-    await vi.waitFor(() => {
-      expect(fake.named("pendingTOTPFinish")[0]?.args).toEqual(["t1", "123456"]);
-    });
+    expect(button(panel, "Register a passkey")).toBeUndefined();
+    expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
   });
 
   it("draws no key that arrives after the page was hidden", async () => {
@@ -1008,35 +1010,56 @@ describe("continueSignIn: an authenticator key on a page the browser hides", () 
     expect(panel.querySelector("svg.cp-qr")).toBeNull();
     expect(input(panel, "code")).toBeNull();
   });
+});
 
-  it("begins no key on a page brought back once the sign-in moved past the enrolment", async () => {
-    const fake = new Fake().answer("pendingPasskey", {
-      kind: "answered",
-      result: { credential_set: {} },
-    });
-    const { panel } = await stepped(fake, setup);
+describe("continueSignIn: what was typed", () => {
+  it("leaves no password in the form the step replaces", async () => {
+    const fake = new Fake().answer("loginPassword", pending({ methods: ["totp"] }));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    const password = input(panel, "password");
+    await signIn(panel);
     await vi.waitFor(() => {
-      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+      expect(input(panel, "code")).not.toBeNull();
     });
-    await userEvent.click(button(panel, "Register a passkey"));
-    await vi.waitFor(() => {
-      expect(input(panel, "password")).not.toBeNull();
-    });
-    dispatchEvent(new PageTransitionEvent("pagehide"));
-    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
+    expect(password.value).toBe("");
   });
 
-  it("begins no key on a page shown fresh rather than from the cache", async () => {
-    const fake = new Fake();
-    const { panel } = await stepped(fake, setup);
+  it.each([
+    ["code", "totp", "123456"],
+    ["recovery_code", "recovery_code", "ABCD-2345-EFGH-6789"],
+  ] as const)("empties the %s as the page is left", async (name, method, typed) => {
+    const { panel } = await stepped(
+      new Fake(),
+      pending({ next: "second_factor", methods: [method] }),
+    );
     await vi.waitFor(() => {
-      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+      expect(input(panel, name)).not.toBeNull();
     });
-    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
+    await userEvent.fill(input(panel, name), typed);
+    dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    expect(input(panel, name).value).toBe("");
+  });
+
+  it("warns of nobody else over a code this page sent itself", async () => {
+    const reused = refuse(401, "auth_code_invalid", "code_reused");
+    const fake = new Fake().answer("loginCode", noAnswer, reused, reused);
+    const { panel } = await stepped(fake, pending({ next: "second_factor", methods: ["totp"] }));
+    await vi.waitFor(() => {
+      expect(input(panel, "code")).not.toBeNull();
+    });
+    const send = async (code: string): Promise<string> => {
+      await userEvent.fill(input(panel, "code"), code);
+      await userEvent.click(submit(panel));
+      await settled(() => submit(panel).getAttribute("aria-busy") === null);
+      return (
+        input(panel, "code").closest(".cp-field")?.querySelector(".cp-field-error")?.textContent ??
+        ""
+      );
+    };
+    await send("771204");
+    expect(await send("771204")).toBe("That code was already used. Wait for the next one.");
+    expect(await send("660317")).toContain("someone else may have");
   });
 });
 

@@ -9,18 +9,23 @@ import {
   authCode,
   authReason,
   storePasswordCredential,
-  takeFragmentToken,
   type AuthErr,
   type SignedInResponse,
   type StateResponse,
 } from "@cplieger/access";
 
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
-import { glyph } from "../../foundations/icons/glyph.js";
 import { h } from "../../core/tree/tree.js";
 import { notice } from "../../feedback/notice/notice.js";
 import { actionButton, line } from "./dom.js";
-import { gateForm, gateScreen, providerButton, type GateForm, type GateOptions } from "./gate.js";
+import {
+  everyLink,
+  gateForm,
+  gateScreen,
+  providerButton,
+  type GateForm,
+  type GateOptions,
+} from "./gate.js";
 import { newPassword, passwordWords, type NewPassword } from "./password.js";
 import { continueSignIn } from "./pending.js";
 import { cycle } from "./screen.js";
@@ -45,12 +50,12 @@ interface InviteForm extends GateForm {
 
 /** Fills `panel`, the gate page's `.cp-panel`, with the invite screen. */
 export function mountInvite(panel: HTMLElement, options: InviteOptions): void {
-  if (options.signal?.aborted === true) {
-    return;
-  }
-  // Before anything else runs, so the token leaves the address bar at once.
-  const linked = takeFragmentToken("token");
-  const token = (options.token ?? linked ?? "").trim();
+  everyLink(options.signal, (signal, linked) => {
+    inviteScreen(panel, { ...options, signal }, (options.token ?? linked ?? "").trim());
+  });
+}
+
+function inviteScreen(panel: HTMLElement, options: InviteOptions, token: string): void {
   let provider = "";
   let ssoNode: HTMLButtonElement | undefined;
 
@@ -101,15 +106,6 @@ export function mountInvite(panel: HTMLElement, options: InviteOptions): void {
         options.onSignedIn({ user, session_id });
       }
     });
-  };
-
-  /** The invite cannot be used: no form, only why. */
-  const broken = (text: string): void => {
-    x.holdable = [];
-    notices.clear();
-    const box = h("div", { class: "cp-empty" });
-    box.append(glyph("circle-alert"), h("p", {}, text));
-    x.part.lend().replaceChildren(box);
   };
 
   const inviteForm = (state: StateResponse, webauthn: boolean): InviteForm => {
@@ -184,9 +180,9 @@ export function mountInvite(panel: HTMLElement, options: InviteOptions): void {
   const refused = (r: AuthErr | null): void => {
     const code = r === null ? undefined : authCode(r);
     if (code === "auth_token_invalid") {
-      broken(w["invite.broken"]);
+      x.settle("circle-alert", w["invite.broken"]);
     } else if (r !== null && authReason(r) === "single_owner") {
-      broken(w["auth_forbidden.single_owner"]);
+      x.settle("circle-alert", w["auth_forbidden.single_owner"]);
     } else {
       x.refused(r);
       if (code === "auth_sso_only") {
@@ -207,7 +203,8 @@ export function mountInvite(panel: HTMLElement, options: InviteOptions): void {
     });
 
   if (token === "") {
-    broken(w["invite.broken"]);
+    // A reload finds none, since the address gave it up at the first load.
+    x.settle("circle-alert", w["invite.noToken"]);
   } else {
     void x.load();
   }

@@ -352,14 +352,19 @@ export function writer(
   };
 }
 
-/** "7 days", "24 hours" or "30 minutes", in the largest unit that is whole
- *  and more than one. */
+/** "7 days", "24 hours", "30 minutes" or "90 seconds": the largest unit that
+ *  says `seconds` exactly, and days from two on. */
 export function duration(seconds: number, w: AccountWords): string {
-  return seconds >= 172_800 && seconds % 86_400 === 0
-    ? w["plain.days"](seconds / 86_400)
-    : seconds >= 3600 && seconds % 3600 === 0
-      ? w["plain.hours"](seconds / 3600)
-      : w["plain.minutes"](Math.max(1, Math.round(seconds / 60)));
+  const units = [
+    [86_400, w["plain.days"], 172_800],
+    [3600, w["plain.hours"], 3600],
+    [60, w["plain.minutes"], 60],
+  ] as const;
+  const [size, say] = units.find(([n, , from]) => seconds >= from && seconds % n === 0) ?? [
+    1,
+    w["plain.seconds"],
+  ];
+  return say(seconds / size);
 }
 
 /** A screen's one end for want of HTTPS: `signal` aborts when the host's does

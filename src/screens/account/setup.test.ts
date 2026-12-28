@@ -5,6 +5,7 @@ import { userEvent } from "vitest/browser";
 import { _resetForTest } from "./passkey-page.js";
 import type { AccountAction } from "./run.js";
 import { mountSetup, type SetupOptions } from "./setup.js";
+import { leaveAndReturn } from "./test-helpers/cached.js";
 import { keepCode } from "./test-helpers/code.js";
 import {
   everyMethod,
@@ -55,13 +56,16 @@ const REFUSED =
   "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.";
 
 const SETUP: StateResponse = { ...noSSO(everyMethod), setup_required: true };
+/** The same from a visitor who needs the setup token. */
+const ASKS: StateResponse = { ...SETUP, setup_token_required: true };
 
 type Options = Partial<Omit<SetupOptions, "client">>;
 
 function mount(
-  fake = new Fake().answer("state", ok(SETUP)),
+  given?: Fake,
   options: Options = {},
 ): { region: HTMLElement; fake: Fake; went: string[] } {
+  const fake = given ?? new Fake().answer("state", ok(options.token === undefined ? SETUP : ASKS));
   const region = document.createElement("section");
   region.className = "cp-panel";
   document.body.append(region);
@@ -167,7 +171,7 @@ describe("mountSetup: the form", () => {
   });
 
   it("fills the token from the link's fragment, taken before the state is read", async () => {
-    const fake = new Fake().answer("state", ok(SETUP));
+    const fake = new Fake().answer("state", ok(ASKS));
     fake.fragment = "tok-9f2";
     const { region } = mount(fake, withToken);
     expect(fake.calls[0]?.name).toBe("takeFragmentToken");
@@ -175,14 +179,25 @@ describe("mountSetup: the form", () => {
     expect(input(region, "token").value).toBe("tok-9f2");
   });
 
-  it("asks for no token when the app needs none and no link brought one", async () => {
-    const { region } = mount();
+  it("asks for no token when the server needs none, though the app names a command and a link brought one", async () => {
+    const fake = new Fake().answer("state", ok(SETUP));
+    fake.fragment = "tok-9f2";
+    const { region, went } = mount(fake, withToken);
     await drawn(region);
     expect(input(region, "token")).toBeNull();
+    expect(region.textContent).not.toContain(COMMAND);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+    expect(fake.named("setupPassword")[0]?.args[0]).toEqual({
+      username: "mika",
+      password: "lantern harbour quietly",
+    });
   });
 
   it("fills a link's token on a page whose app names no command", async () => {
-    const fake = new Fake().answer("state", ok(SETUP));
+    const fake = new Fake().answer("state", ok(ASKS));
     fake.fragment = "tok-9f2";
     const { region } = mount(fake);
     await drawn(region);
@@ -230,6 +245,55 @@ describe("mountSetup: the form", () => {
     await userEvent.click(button(region, "Retry"));
     await vi.waitFor(() => {
       expect(input(region, "username")).not.toBeNull();
+    });
+  });
+});
+
+describe("mountSetup: a page left and brought back", () => {
+  it("begins anew with the link's token, which stood only in memory", async () => {
+    const fake = new Fake().always("state", ok(ASKS));
+    fake.fragment = "tok-9f2";
+    const { region, went } = mount(fake, withToken);
+    fake.fragment = undefined;
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+    expect(input(region, "token").value).toBe("");
+    leaveAndReturn();
+    await vi.waitFor(() => {
+      expect(input(region, "token").value).toBe("tok-9f2");
+    });
+    expect(input(region, "password").value).toBe("");
+    expect(location.href).not.toContain("tok-9f2");
+    await create(region);
+    await vi.waitFor(() => {
+      expect(fake.named("setupPassword").map((c) => c.args[0])).toEqual([
+        expect.objectContaining({ token: "tok-9f2" }),
+        expect.objectContaining({ token: "tok-9f2" }),
+      ]);
+    });
+  });
+
+  it("empties the token and the password as the page is left", async () => {
+    const { region } = mount(undefined, { token: { command: COMMAND, value: "tok-1" } });
+    await drawn(region);
+    await fillIn(region);
+    dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    expect(input(region, "token").value).toBe("");
+    expect(input(region, "password").value).toBe("");
+    expect(input(region, "username").value).toBe("mika");
+  });
+
+  it("takes the token of a link followed on the open page", async () => {
+    const fake = new Fake().always("state", ok(ASKS));
+    const { region } = mount(fake, withToken);
+    await drawn(region);
+    fake.fragment = "tok-late";
+    dispatchEvent(new HashChangeEvent("hashchange"));
+    await vi.waitFor(() => {
+      expect(input(region, "token").value).toBe("tok-late");
     });
   });
 });
@@ -356,7 +420,7 @@ describe("mountSetup: creating the account", () => {
   ];
   for (const [what, answer, name, words] of fieldCases) {
     it(`shows ${what} on its field and keeps every value`, async () => {
-      const fake = new Fake().answer("state", ok(SETUP)).answer("setupPassword", answer);
+      const fake = new Fake().answer("state", ok(ASKS)).answer("setupPassword", answer);
       const { region } = mount(fake, { token: { command: COMMAND, value: "tok-1" } });
       await drawn(region);
       await create(region);
@@ -369,9 +433,9 @@ describe("mountSetup: creating the account", () => {
     });
   }
 
-  it("asks for the token once the server does, as for an app restored from a backup, keeping what was typed", async () => {
+  it("asks for the token once the server does, as when it found a copy of the app meanwhile, keeping what was typed", async () => {
     const fake = new Fake()
-      .answer("state", ok(SETUP))
+      .answer("state", ok(SETUP), ok(ASKS))
       .answer("setupPassword", refuse(401, "auth_setup_token_required"));
     const { region, went } = mount(fake);
     await drawn(region);
@@ -384,6 +448,9 @@ describe("mountSetup: creating the account", () => {
       "username",
       "password",
     ]);
+    expect(fake.named("state")).toHaveLength(2);
+    expect(input(region, "username").value).toBe("mika");
+    expect(input(region, "password").value).toBe("lantern harbour quietly");
     await userEvent.fill(input(region, "token"), " tok-1 ");
     expect(input(region, "token").hasAttribute("aria-invalid")).toBe(false);
     await userEvent.click(button(region, "Create account"));
@@ -397,9 +464,34 @@ describe("mountSetup: creating the account", () => {
     });
   });
 
+  it("goes to sign-in when the state read for the token says somebody set the app up", async () => {
+    const fake = new Fake()
+      .answer("state", ok(SETUP), ok(everyMethod))
+      .answer("setupPassword", refuse(401, "auth_setup_token_required"));
+    const { region, went } = mount(fake);
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/sign-in?arrived=setup-complete"]);
+    });
+    expect(input(region, "token")).toBeNull();
+  });
+
+  it("asks for the token when the state cannot be read again", async () => {
+    const fake = new Fake()
+      .answer("state", ok(SETUP), noAnswer)
+      .answer("setupPassword", refuse(401, "auth_setup_token_required"));
+    const { region } = mount(fake);
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(errorOf(region, "token")).toBe("Enter the setup token.");
+    });
+  });
+
   it("names the whole command at every address, and says a missing token the same way", async () => {
     const fake = new Fake()
-      .answer("state", ok(SETUP))
+      .answer("state", ok(ASKS))
       .answer("setupPassword", refuse(400, "auth_setup_token_required"));
     const { region } = mount(fake, withToken);
     await drawn(region);
@@ -683,6 +775,27 @@ async function savedCode(): Promise<string | null | undefined> {
 }
 
 describe("mountSetup: the recovery code after the passkey offer", () => {
+  it("says to skip a passkey whose offer stood open too long, and offers it no more", async () => {
+    const fake = new Fake().answer("state", ok(SETUP)).answer("registerPasskey", {
+      kind: "failed",
+      error: refuse(403, "auth_recent_auth_required"),
+    });
+    const { region } = mount(fake, { offerPasskey: () => true });
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(button(region, "Add a passkey")).toBeDefined();
+    });
+    await userEvent.click(button(region, "Add a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)?.textContent).toBe(
+        "Too much time has passed to add it here. Choose Skip, then add a passkey in your account.",
+      );
+    });
+    expect(button(region, "Add a passkey")).toBeUndefined();
+    expect(document.activeElement).toBe(button(region, "Skip"));
+  });
+
   it("shows the code the passkey issued once, then goes on", async () => {
     const fake = new Fake().answer("state", ok(SETUP)).answer("registerPasskey", {
       kind: "registered",
@@ -856,7 +969,7 @@ describe("mountSetup: a second factor first", () => {
   });
 
   it("goes back to the form with the token when the person starts again", async () => {
-    const fake = new Fake().always("state", ok(SETUP)).answer("setupPassword", enrol);
+    const fake = new Fake().always("state", ok(ASKS)).answer("setupPassword", enrol);
     const { region } = mount(fake, { token: { command: COMMAND, value: "tok-1" } });
     await drawn(region);
     await create(region);
@@ -867,6 +980,7 @@ describe("mountSetup: a second factor first", () => {
     await vi.waitFor(() => {
       expect(input(region, "token").value).toBe("tok-1");
     });
+    expect(input(region, "username").value).toBe("mika");
     expect(input(region, "password")).not.toBeNull();
     expect(fake.named("storePasswordCredential")).toHaveLength(0);
   });
@@ -1005,7 +1119,7 @@ describe("mountSetup: a second factor first", () => {
     });
 
     it(`keeps the token the person typed when ${what} needs one`, async () => {
-      const fake = answers(new Fake().always("state", ok(SETUP)).answer("setupPassword", enrol));
+      const fake = answers(new Fake().always("state", ok(ASKS)).answer("setupPassword", enrol));
       const { region } = mount(fake, { token: { command: COMMAND, value: "tok-1" } });
       await drawn(region);
       await userEvent.fill(input(region, "token"), "tok-typed");

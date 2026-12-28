@@ -5,6 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import { accountRunner, type DefineAction, type Runner } from "./run.js";
 import { noteRefusal } from "./passkey-page.js";
 import { mountSetup } from "./setup.js";
+import { leaveAndReturn } from "./test-helpers/cached.js";
 import { inState, whileBusy } from "./test-helpers/busy.js";
 import { everyMethod, Fake, noAnswer, noSSO, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, sendsOnSubmitCall, submitsNatively } from "./test-helpers/native.js";
@@ -1071,9 +1072,9 @@ describe("mountSignIn: lifetime", () => {
     expect(submit(panel).hasAttribute("aria-disabled")).toBe(false);
   });
 
-  it("opens the page afresh when the back/forward cache restores it after the sign-in went on", async () => {
+  it("begins anew on the page Back brings back after the sign-in went on, going to the same place", async () => {
     const navigated: string[] = [];
-    const { panel } = mount(new Fake(), {
+    const { panel, fake } = mount(new Fake(), {
       search: "?next=/feed",
       navigate: (url) => {
         navigated.push(url);
@@ -1084,13 +1085,21 @@ describe("mountSignIn: lifetime", () => {
     await vi.waitFor(() => {
       expect(navigated).toEqual(["/feed"]);
     });
-    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-    expect(navigated).toEqual(["/feed", location.href]);
+    leaveAndReturn();
+    await vi.waitFor(() => {
+      expect(fake.named("state")).toHaveLength(2);
+      expect(panel.getAttribute("aria-busy")).toBeNull();
+    });
+    expect(input(panel, "password").value).toBe("");
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(navigated).toEqual(["/feed", "/feed"]);
+    });
   });
 
   it("leaves a restored page alone once its signal aborts", async () => {
     const navigated: string[] = [];
-    const { panel } = mount(new Fake(), {
+    const { panel, fake } = mount(new Fake(), {
       navigate: (url) => {
         navigated.push(url);
       },
@@ -1101,8 +1110,80 @@ describe("mountSignIn: lifetime", () => {
       expect(navigated).toHaveLength(1);
     });
     endScreen();
-    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    const markup = panel.innerHTML;
+    leaveAndReturn();
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(navigated).toHaveLength(1);
+    expect(panel.innerHTML).toBe(markup);
+    expect(fake.named("state")).toHaveLength(1);
+  });
+
+  it("says an arrival and a return once, never on the page Back brings back", async () => {
+    const { panel, fake } = mount(new Fake(), {
+      search: "?arrived=signed-out&auth_error=auth_oidc_failed",
+      state: everyMethod,
+    });
+    await drawn(panel);
+    expect(noticeOf(panel)).not.toBeNull();
+    expect(fake.named("state")).toHaveLength(0);
+    leaveAndReturn();
+    await vi.waitFor(() => {
+      expect(fake.named("state")).toHaveLength(1);
+      expect(panel.getAttribute("aria-busy")).toBeNull();
+    });
+    expect(noticeOf(panel)).toBeNull();
+  });
+
+  it("empties the password while the browser keeps it, which gets what was typed", async () => {
+    const fake = new Fake();
+    const release = fake.hold("storePasswordCredential");
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(fake.named("storePasswordCredential").map((c) => c.args)).toEqual([
+        ["mika", "lantern harbour"],
+      ]);
+    });
+    expect(input(panel, "password").value).toBe("");
+    expect(input(panel, "username").value).toBe("mika");
+    release();
+  });
+
+  it.each([
+    [
+      "as the page is left",
+      () => {
+        dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+      },
+    ],
+    ["as the host ends the screen", endScreen],
+  ])("empties the password %s", async (_, leave) => {
+    const { panel } = mount();
+    await drawn(panel);
+    await userEvent.fill(input(panel, "username"), "mika");
+    await userEvent.fill(input(panel, "password"), "lantern harbour");
+    leave();
+    expect(input(panel, "password").value).toBe("");
+    expect(input(panel, "username").value).toBe("mika");
+  });
+
+  it("empties a typed password that is shown, as the person goes to the provider", async () => {
+    const navigated: string[] = [];
+    const { panel } = mount(new Fake(), {
+      navigate: (url) => {
+        navigated.push(url);
+      },
+    });
+    await drawn(panel);
+    await userEvent.fill(input(panel, "password"), "lantern harbour");
+    await userEvent.click(panel.querySelector<HTMLElement>("button[aria-label='Show password']")!);
+    expect(input(panel, "password").type).toBe("text");
+    await userEvent.click(button(panel, "Continue with Authelia"));
+    await vi.waitFor(() => {
+      expect(navigated).toHaveLength(1);
+    });
+    expect(input(panel, "password").value).toBe("");
   });
 
   it("does nothing on an aborted signal", () => {
@@ -1579,7 +1660,7 @@ describe("mountSignIn: recovery by single sign-on", () => {
     expect(fake.named("oidcStartSignIn")).toEqual([]);
   });
 
-  it("opens the page afresh when the back/forward cache restores it after Recover went to the provider", async () => {
+  it("offers Recover again on the page Back brings back from the provider", async () => {
     const navigated: string[] = [];
     const { panel } = mount(only(), {
       navigate: (url) => {
@@ -1591,8 +1672,15 @@ describe("mountSignIn: recovery by single sign-on", () => {
     await vi.waitFor(() => {
       expect(navigated).toEqual([RECOVER_URL]);
     });
-    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-    expect(navigated).toEqual([RECOVER_URL, location.href]);
+    leaveAndReturn();
+    await vi.waitFor(() => {
+      expect(button(panel, "Recover with Authelia")).toBeDefined();
+      expect(panel.getAttribute("aria-busy")).toBeNull();
+    });
+    await userEvent.click(button(panel, "Recover with Authelia"));
+    await vi.waitFor(() => {
+      expect(navigated).toEqual([RECOVER_URL, RECOVER_URL]);
+    });
   });
 
   it.each([
@@ -2195,24 +2283,30 @@ describe("mountSignIn: single sign-on", () => {
     ]);
   });
 
-  it("opens the page afresh when the back/forward cache restores it after the start went to the provider", async () => {
+  it("takes the start again on the page Back brings back, and leaves a page shown for the first time alone", async () => {
     const navigated: string[] = [];
-    const { panel } = mount(new Fake(), {
+    const { panel, fake } = mount(new Fake(), {
       navigate: (url) => {
         navigated.push(url);
       },
     });
     await drawn(panel);
-    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-    expect(navigated).toEqual([]);
     await userEvent.click(button(panel, "Continue with Authelia"));
     await vi.waitFor(() => {
       expect(navigated).toEqual(["https://id.example/authorize?state=signin"]);
     });
     dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }));
-    expect(navigated).toHaveLength(1);
-    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-    expect(navigated).toEqual(["https://id.example/authorize?state=signin", location.href]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fake.named("state")).toHaveLength(1);
+    leaveAndReturn();
+    await vi.waitFor(() => {
+      expect(fake.named("state")).toHaveLength(2);
+      expect(panel.getAttribute("aria-busy")).toBeNull();
+    });
+    await userEvent.click(button(panel, "Continue with Authelia"));
+    await vi.waitFor(() => {
+      expect(navigated).toHaveLength(2);
+    });
   });
 
   it("runs the start as auth.sign_in_oidc", async () => {

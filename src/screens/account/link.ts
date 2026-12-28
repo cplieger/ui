@@ -41,6 +41,9 @@ export interface LinkContext {
   readonly redraw: (said: Said) => void;
   /** Draws the link again as for a signed-out browser, saying why. */
   readonly signedOut: (said: Said) => void;
+  /** The browser's own sign-in is too old to link with: offers a new one,
+   *  saying why. */
+  readonly renew: (said: Said) => void;
 }
 
 /** The words for a pending link that cannot go on: its sign-in lapsed,
@@ -84,10 +87,12 @@ async function refused(c: LinkContext, r: AuthErr | null): Promise<void> {
   } else if (code === "auth_forbidden" && reason === "not_admitted") {
     // access cleared the pending identity, so the attempt ends.
     c.reload({ tone: "danger", text: x.w["auth_forbidden.not_admitted"] });
-  } else if (code === "auth_second_factor_required" && reason === "oidc_assurance") {
+  } else if (code === "auth_second_factor_required") {
     // access keeps the identity pending, so a confirm whose provider
-    // sign-in reports a second factor lets the next submit through.
-    x.say({ tone: "warning", text: x.w["link.noSecondFactor"](provider) }, confirmButton(c, false));
+    // sign-in reports a second factor lets the next submit through. With no
+    // reason the rule was turned on while the submit ran.
+    const why = reason === "oidc_assurance" ? "link.noSecondFactor" : "link.secondFactorApplied";
+    x.say({ tone: "warning", text: x.w[why](provider) }, confirmButton(c, false));
   } else {
     x.refused(r);
   }
@@ -114,10 +119,7 @@ async function confirmPending(c: LinkContext): Promise<void> {
     return;
   }
   if (answer?.ok === true) {
-    const { url } = answer.data;
-    x.leave(() => {
-      x.navigate(url);
-    });
+    x.depart(answer.data.url);
   } else {
     await refused(c, answer);
   }
@@ -183,7 +185,7 @@ export function directLink(c: LinkContext, username: string): HTMLElement {
         (r) => {
           if (authCode(r) === "auth_recent_auth_required") {
             // A step-up would rotate the session, which ends the pending identity.
-            c.signedOut({ tone: "warning", text: w["link.notRecent"](username) });
+            c.renew({ tone: "warning", text: w["link.notRecent"](username) });
           } else if (signedOutBy(r)) {
             c.signedOut({ tone: "neutral", text: w["arrived.session-ended"] });
           } else {

@@ -15,7 +15,8 @@ import type { AccountWords } from "./words.js";
 export interface TrustedDevice {
   /** Whether the person called this device trusted. */
   readonly is: () => boolean;
-  /** What the screen's box does; a screen starts with it off. */
+  /** What the screen's box does. A screen starts with it off, except for the
+   *  tick of a sign-in that comes back from the provider. */
   readonly set: (on: boolean) => void;
   /** How many seconds a sign-in lasts after its last use. */
   readonly lasts: { readonly trusted: number; readonly other: number };
@@ -34,6 +35,33 @@ export function trustedDevice(
     },
     lasts,
   };
+}
+
+const TICK = "cp-trusted-device";
+
+/** Keeps the tick while the person signs in at the provider, whose return
+ *  loads the page anew. */
+export function keepTick(on: boolean): void {
+  try {
+    if (on) {
+      sessionStorage.setItem(TICK, "1");
+    } else {
+      sessionStorage.removeItem(TICK);
+    }
+  } catch {
+    // A tab without storage: the box starts off again.
+  }
+}
+
+/** Takes the tick kept before, once. */
+export function takeTick(): boolean {
+  try {
+    const on = sessionStorage.getItem(TICK) !== null;
+    sessionStorage.removeItem(TICK);
+    return on;
+  } catch {
+    return false;
+  }
 }
 
 /** The box, as `trusted` holds it. */
