@@ -795,10 +795,10 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
         const [glyph, said]: readonly [string, string] =
           clear === true
             ? ["trash-2", words.cleared]
-            : state === "set"
+            : state === "usable"
               ? ["lock", words.set]
-              : state === "unreadable"
-                ? ["triangle-alert", words.unreadable]
+              : state === "again"
+                ? ["triangle-alert", words.typeAgain]
                 : ["circle-dashed", words.notSet];
         return h(
           "div",
@@ -867,7 +867,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
       (value as Secret | undefined)?.text === "" ? words.missing : undefined,
     say: (_, value, words) => {
       const { state } = (value as Secret | undefined) ?? { state: "not_set" };
-      return state === "set" ? words.set : state === "unreadable" ? words.unreadable : words.notSet;
+      return state === "usable" ? words.set : state === "again" ? words.typeAgain : words.notSet;
     },
   },
 };

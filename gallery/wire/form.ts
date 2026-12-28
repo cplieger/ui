@@ -2,10 +2,10 @@
  * form.ts — the gallery's one form: the limits of a machine, with a made-up
  * server that checks while one types, refuses a name, and is changed by
  * somebody else; one with a list, whose rows are moved, added and removed; and
- * one whose choices are read.
+ * one whose choices are read; and a section of the settings with its three calls.
  */
 
-import { form, type FormShown, type Values } from "@cplieger/ui/form";
+import { form, section, type FormShown, type SectionView, type Values } from "@cplieger/ui/form";
 
 const GiB = 1024 ** 3;
 const box = document.getElementById("one-form");
@@ -21,7 +21,7 @@ if (box !== null) {
     nightly: "04:17",
     note: "",
   };
-  let token: "set" | "not_set" = "set";
+  let token: "usable" | "not_set" = "usable";
   let version = 1;
   let refuse = false;
   const later = <T>(value: () => T, ms = 600): Promise<T> =>
@@ -84,7 +84,7 @@ if (box !== null) {
         ],
       },
     ],
-    check: (now) =>
+    check: ({ values: now }) =>
       later(
         () => ({
           fields:
@@ -113,7 +113,7 @@ if (box !== null) {
       }
       const { token: _new, ...rest } = values;
       stored = { ...stored, ...rest };
-      token = clear.includes("token") ? "not_set" : _new === undefined ? token : "set";
+      token = clear.includes("token") ? "not_set" : _new === undefined ? token : "usable";
       version += 1;
       return { saved: stands() };
     },
@@ -157,7 +157,7 @@ if (list !== null) {
     data: { sites },
     secrets: Object.fromEntries(
       sites.flatMap(({ id }, i) =>
-        keys.has(id) ? [[`sites[${String(i)}].key`, "set" as const]] : [],
+        keys.has(id) ? [[`sites[${String(i)}].key`, "usable" as const]] : [],
       ),
     ),
     version: String(version),
@@ -326,5 +326,122 @@ if (choices !== null) {
   });
   document.querySelector('[data-choices-form="fail"]')?.addEventListener("click", () => {
     fails = true;
+  });
+}
+
+const mail = document.getElementById("section-form");
+if (mail !== null) {
+  interface Mail {
+    readonly host: string;
+    readonly port: number | null;
+    readonly user: string;
+  }
+  let stored: SectionView<Mail> = {
+    value: { host: "mail.example.org", port: 25, user: "ada" },
+    tag: "1",
+    secrets: { password: "again" },
+    offered: { host: "old.example.org", port: 25, user: "ada" },
+  };
+  let isDown = false;
+  let loses = false;
+  type Answer<T> =
+    | { readonly ok: true; readonly status: 200; readonly data: T; readonly headers: Headers }
+    | {
+        readonly ok: false;
+        readonly failure: "network";
+        readonly status: 0;
+        readonly sent: true;
+        readonly mayHaveRun: boolean;
+      };
+  const after = <T>(
+    data: () => T,
+    isLost: () => boolean,
+    mayHaveRun: boolean,
+  ): Promise<Answer<T>> =>
+    new Promise((done) => {
+      setTimeout(() => {
+        const value = data();
+        done(
+          isLost()
+            ? { ok: false, failure: "network", status: 0, sent: true, mayHaveRun }
+            : { ok: true, status: 200, data: value, headers: new Headers() },
+        );
+      }, 600);
+    });
+  const part = section<Mail>(mail, {
+    name: "Mail",
+    calls: {
+      get: () =>
+        after(
+          () => stored,
+          () => isDown,
+          false,
+        ),
+      save: ({ body }, opts) => {
+        if (loses) {
+          setTimeout(() => {
+            opts?.onAgain?.({
+              ok: false,
+              failure: "network",
+              status: 0,
+              sent: true,
+              mayHaveRun: true,
+            });
+          }, 200);
+        }
+        return after(
+          () => {
+            const has = body.secrets?.["password"] !== undefined;
+            const { offered: _gone, ...rest } = stored;
+            stored = {
+              ...rest,
+              value: body.value,
+              tag: String(Number(stored.tag) + 1),
+              secrets: has ? { password: "usable" } : stored.secrets,
+            };
+            return stored;
+          },
+          () => {
+            const was = loses;
+            loses = false;
+            return was;
+          },
+          true,
+        );
+      },
+      check: ({ body }) =>
+        after(
+          () => ({
+            fields: {},
+            warnings:
+              body.value.port === 25 ? [{ code: "mail_unencrypted", field: "value.port" }] : [],
+          }),
+          () => false,
+          false,
+        ),
+    },
+    fields: [
+      { name: "host", label: "Server", kind: "text", needed: true },
+      { name: "port", label: "Port", kind: "number", min: 1, max: 65_535 },
+      { name: "user", label: "Name", kind: "text" },
+      { name: "password", label: "Password", kind: "secret" },
+    ],
+    texts: { mail_unencrypted: "25 is the port without encryption. Most servers take 587 too." },
+  });
+  const on = (what: string, run: () => void): void => {
+    document.querySelector(`[data-section-form="${what}"]`)?.addEventListener("click", run);
+  };
+  on("elsewhere", () => {
+    stored = { ...stored, value: { ...stored.value, user: "grace" }, tag: "9" };
+    void part.reload();
+  });
+  on("lose", () => {
+    loses = true;
+  });
+  on("down", () => {
+    isDown = true;
+    void part.reload().then(() => {
+      isDown = false;
+    });
   });
 }

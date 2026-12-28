@@ -24,6 +24,19 @@ interface Words {
   readonly discarded: string;
   /** What a save that did not work says. */
   readonly failed: string;
+  /** Of a section of the settings: while it is read, when it could not be, and
+   *  what a backup says of it. */
+  readonly loading: string;
+  readonly unopened: (name: string) => string;
+  readonly offered: string;
+  readonly fill: string;
+  /** For a refusal that nobody has a sentence for. */
+  readonly notAllowed: string;
+  /** For a save that is certain not to have been done, for one nobody knows
+   *  of, and while it is sent again. */
+  readonly unanswered: string;
+  readonly unknown: string;
+  readonly resending: string;
   /** What a check that did not answer says. */
   readonly unchecked: string;
   /** Under a field that somebody else has changed as well. */
@@ -60,7 +73,7 @@ interface Words {
   /** A secret's states and buttons. */
   readonly set: string;
   readonly notSet: string;
-  readonly unreadable: string;
+  readonly typeAgain: string;
   readonly cleared: string;
   readonly replace: string;
   readonly enter: string;
@@ -97,6 +110,14 @@ const WORDS: Words = {
   saved: "Saved",
   discarded: "Changes discarded",
   failed: "Nothing was saved. Try again.",
+  loading: "Loading…",
+  unopened: (name) => `${name} could not be read.`,
+  offered: "A backup or a file had other values for this.",
+  fill: "Fill them in",
+  notAllowed: "This is not allowed.",
+  unanswered: "The server did not answer. Nothing was saved.",
+  unknown: "It is not known whether this was saved. Reload the page to see what is stored.",
+  resending: "No connection. Trying again…",
   unchecked: "This could not be checked. You can still save it.",
   elsewhere: (value) => (value === "" ? "Cleared elsewhere" : `Saved elsewhere as ${value}`),
   unseen: "Somebody else has saved meanwhile. This may have changed too.",
@@ -124,7 +145,7 @@ const WORDS: Words = {
   no: "No",
   set: "Saved",
   notSet: "Not set",
-  unreadable: "Saved, but it cannot be read",
+  typeAgain: "Type it again: what was saved here cannot be used",
   cleared: "Removed when you save",
   replace: "Replace",
   enter: "Set",

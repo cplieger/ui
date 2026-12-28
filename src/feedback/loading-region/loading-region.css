@@ -26,8 +26,8 @@
   background: linear-gradient(
       90deg,
       transparent,
-      var(--cp-accent-9) 30%,
-      var(--cp-accent-9) 70%,
+      var(--cp-accent) 30%,
+      var(--cp-accent) 70%,
       transparent
     )
     140% 0 / 40% 100% no-repeat;
@@ -59,7 +59,7 @@
  * at full opacity. */
 @media (prefers-reduced-motion: reduce) {
   [data-cp-load="refreshing"]::before {
-    background: var(--cp-accent-9);
+    background: var(--cp-accent);
     animation: cp-busy-pulse 2s ease-in-out 2;
   }
 }

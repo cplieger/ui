@@ -48,7 +48,7 @@
 }
 
 .cp-toast {
-  --cp-toast-tone: var(--cp-accent-9);
+  --cp-toast-tone: var(--cp-accent);
   --cp-surface: var(--cp-surface-overlay);
 
   position: relative;

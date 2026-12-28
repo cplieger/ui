@@ -22,19 +22,73 @@ const machine = form(host, {
   },
   signal: page.signal,
 });
-machine.show({ of: id, data, secrets: { token: "set" }, version });
+machine.show({ of: id, data, secrets: { token: "usable" }, version });
 ```
 
-- `show` gives the form what is stored. `of` names the thing: another name begins the form anew, and the same one is news about it. `data` of a new thing holds the values it begins with; they are sent and count as no change. `secrets` says for each secret's path what the server has of it: `"set"`, `"not_set"` or `"unreadable"`.
-- `save` gets the values of the fields that are shown, by the names of the API, `clear` with the paths of the secrets to remove, and the `version` of the data that stands in the form. It resolves with one of these, where `saved` and `newer` hold the same data as `show` takes:
+- `show` gives the form what is stored. `of` names the thing: another name begins the form anew, and the same one is news about it. `data` of a new thing holds the values it begins with; they are sent and count as no change. `secrets` says for each secret's path what the server has of it: `"not_set"`, `"usable"`, or `"again"` where a person has to type it again. `wrong` holds what is stored and not allowed any more, each as in `refused`.
+- `save` gets the values of the fields that are shown, by the names of the API, `clear` with the paths of the secrets to remove, the `version` of the data that stands in the form, and `whole`, all that is stored in that version with `values` laid over it. `whole` is for a server that takes a thing whole: it holds what no field shows, `null` for what was emptied, and no secret. It resolves with one of these, where `saved` and `newer` hold the same data as `show` takes:
   - `{ saved }`: what is stored now. A new thing gives its `of` here, and the form goes on as that thing. Without an answer, what was sent counts as stored.
   - `{ refused }`: the reasons, each with the `field` it is about, if any.
-  - `{ newer }`: somebody else was faster, and nothing was saved. The form takes what they stored and sends the save again, laid over it. It stops where both changed the same field: the field says what stands elsewhere, and the button says "Save over it". A secret that is to be replaced stops it too, since nobody can tell whether theirs is another one.
-- The button is busy until the promise settles. When it rejects, the form says that nothing was saved, and the error goes to the page's `error` event.
+  - `{ newer }`: somebody else was faster, and nothing was saved. With `unsure: true` it is not known, as after a lost answer. The form takes what they stored and sends the save again, laid over it. It stops where both changed the same field: the field says what stands elsewhere, and the button says "Save over it". A secret that is to be replaced stops it too, since nobody can tell whether theirs is another one.
+- `answered` makes this answer out of what a generated client's call resolves with, as [below](#a-calls-result) says.
+- The button is busy until the promise settles. When it rejects, the form says that it is not known whether it was saved, and the error goes to the page's `error` event.
 - Without `submit`, a bar with "Save" and "Discard" comes with the first change. `submit: "Create"` gives a button that always stands under the form instead.
 - `each: true` saves a yes or no, which is a switch then, and a choice as soon as it is made: what is stored, with that field alone. A second one waits for the first. One that is refused goes back and says why, and so does one that somebody else has changed meanwhile. A choice that brings a field that must be filled in waits for "Save" together with it.
+- `fill(values)` puts values into the fields as if a person had typed them, such as those of a template.
 - `leave()` asks before what was typed is lost, and resolves true to go on. A link, a dialog's close and a reload ask by themselves. The browser's Back asks where the app's router calls `leavePage`, as [Unsaved changes](#unsaved-changes) says.
 - Another `of` while a save is on its way begins anew at once. What comes of that save then changes nothing here. What `show` brings with the same `of` waits until the save has settled.
+
+## A call's result
+
+`answered(call, options)` turns the result of `clientRequest` from `@cplieger/reactive/fetch`, or of a client that is generated over it, into what `save` resolves with:
+
+```ts
+import { answered, form } from "@cplieger/ui/form";
+
+form(host, {
+  name: "Mail",
+  fields,
+  save: ({ values, version }, signal, again) =>
+    answered(api.mail.save({ body: values, ifMatch: version }, { signal, onAgain: again }), {
+      stored: (mail) => ({ data: mail.value, version: mail.tag }),
+      read: () => api.mail.get({ signal }),
+      at: "value",
+    }),
+});
+```
+
+- `stored` says what the form shows of what is stored. `read` reads it again: where somebody else was faster, where nobody knows whether the save was done, and where its answer holds nothing. The form lays the person's changes over it. Where they stand there already, the save is done, and nothing is sent twice.
+- Refused fields stand at the form's own. `at` names the members of the request that they stand in, such as `value`, which are taken off their paths. A missing field and one outside its range are said in the form's words, everything else in the server's. `texts` gives a sentence of your own for a code.
+- When it is certain that nothing was done, the form says that the server did not answer and that nothing was saved.
+- `again` is for a client that sends a save again by itself. The form says "No connection. Trying again…" until the answer is there.
+
+## A section of the settings
+
+`section` is a form over the three calls that [storewire's settings](https://github.com/cplieger/go/blob/dev/storewire/docs/settings.md) give each section of an app: read, save, and ask what a save would refuse. An app names the fields, and nothing else is to be written:
+
+```ts
+import { section } from "@cplieger/ui/form";
+
+const mail = section(host, {
+  name: "Mail",
+  calls: { get: settingsMailGet, save: settingsMailSave, check: settingsMailSaveCheck },
+  fields: [
+    { name: "host", label: "Server", kind: "text", needed: true },
+    { name: "port", label: "Port", kind: "number", min: 1, max: 65535 },
+    { name: "password", label: "Password", kind: "secret" },
+  ],
+  texts: { mail_no_password: "A name needs a password." },
+  signal: page.signal,
+});
+```
+
+- It reads the section and shows it. When that fails, it says so and offers another try, and never shows defaults in its place.
+- It saves the section whole, under its tag. What no field shows is sent as it was read, in the rows of a list too. Where somebody else has saved meanwhile, the form lays the changes over theirs.
+- A field has the name that it has in the section's `value`, and a secret its own. A list whose rows hold a secret is no section and a `TypeError`: storewire gives such a list calls of its own. `texts` has a sentence for each code of the app's own rules, for a save as for a check.
+- What is stored and not allowed any more is said at its field. What a backup or a file says of the section stands above the form, with a button that fills it in and saves nothing.
+- `reload()` reads it again, as after somebody else has saved it. What is typed stays. `leave()` is the form's.
+
+## Fields
 
 **Fields.** Each has a `name` (its path in the data, such as `limits.memory`), a `label` and a `kind`. `help` stands under it. `needed` refuses a save without it. `when(now, form)` shows it only then: a hidden field is not sent, and keeps what was typed for when it comes back. `now` holds the values beside it, those of its row for a field in a list, and `form` those of the whole form. Only a time that was half filled in comes back empty, since the browser does not say what stands there. `closed(now, form)` gives the reason why it cannot be changed. Fields under one heading are a group: `{ group: "Limits", fields: [...] }`, with `folded: true` closed until somebody opens it or an error stands in it.
 
@@ -99,7 +153,7 @@ const owner = {
 
 **Somebody else has saved.** Call `show` with what is stored now. Fields a person has not touched take the new values. The ones they have changed keep theirs, and say "Saved elsewhere as 30" where both changed the same.
 
-**A check while one types.** `check(values, signal)` asks the server what is wrong, and saves nothing. It is never given a secret, nor a field whose text is no value yet. It is asked at the start and 400 ms after the last change, and an answer counts only for the values it was asked about. It gives `fields` by their names, each with a `text` for what is wrong and `closed` for choices that cannot be taken now, and `warnings`. Only a `text` stops the save. When it fails, the form says that it could not be checked and can be saved.
+**A check while one types.** `check(asked, signal)` asks the server what is wrong, and saves nothing. It is given what a save would send, but for a field whose text is no value yet. It is asked at the start and 400 ms after the last change, and an answer counts only for the values it was asked about. It gives `fields` by their names, each with a `text` for what is wrong and `closed` for choices that cannot be taken now, and `warnings`. Only a `text` stops the save. When it fails, the form says that it could not be checked and can be saved.
 
 `words` replaces any word the form says by itself. A second call on the same host replaces the first form, and `signal` ends it.
 

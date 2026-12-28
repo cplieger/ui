@@ -120,8 +120,8 @@
   },
   "devDependencies": {
     "@cplieger/access": "1.0.0-dev.31",
-    "@cplieger/httpwire": "1.0.0-dev.109",
-    "@cplieger/reactive": "3.0.0-dev.17",
+    "@cplieger/httpwire": "1.0.0-dev.112",
+    "@cplieger/reactive": "3.0.0-dev.21",
     "@cplieger/sse": "3.0.0-dev.38",
     "@eslint/js": "10.0.1",
     "@fontsource-variable/atkinson-hyperlegible-mono": "5.3.1",
@@ -153,8 +153,8 @@
     "vitest": "5.1.2"
   },
   "peerDependencies": {
-    "@cplieger/httpwire": "^1.0.0-dev.23",
-    "@cplieger/reactive": "^3.0.0-dev.11",
+    "@cplieger/httpwire": "^1.0.0-dev.112",
+    "@cplieger/reactive": "^3.0.0-dev.21",
     "eslint": ">=9"
   },
   "peerDependenciesMeta": {
@@ -170,7 +170,7 @@
   },
   "overrides": {
     "qs": "^6.17.2",
-    "minimatch": "^11.0.23"
+    "minimatch": "^11.0.24"
   },
   "files": [
     "bin/",
