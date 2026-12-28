@@ -442,6 +442,14 @@ describe("mountUsers", () => {
     expect(bar.hidden).toBe(true);
   });
 
+  it("offers both in an app that has no permissions to give", async () => {
+    const plain = meWith({}, { user: { ...MIKA, rights: counting("users") } });
+    const { region } = mount(people(ME).always("me", ok(plain)).always("rights", ok([])));
+    await rowOf(region, "mika");
+    expect(button(region, "Add user…")).toBeDefined();
+    expect(button(region, "Invite…")).toBeDefined();
+  });
+
   it("offers no owner actions in an app with one account", async () => {
     const fake = people(ME).always("me", ok(meWith({}, { owner: true, single_user: true })));
     const { region } = mount(fake);
@@ -799,6 +807,7 @@ describe("mountUsers", () => {
       );
     });
     expect(region.querySelector("table, button, input")).toBeNull();
+    expect([...region.querySelectorAll("h2, h3")].map((n) => n.textContent)).toEqual(["Users"]);
     expect(document.activeElement).toBe(region.querySelector("h2"));
     fake.always("adminUsers", ok([ME, ALICE_USER])).always("adminKeys", ok([BACKUP]));
     await screen.refresh();

@@ -1118,6 +1118,22 @@ describe("mountSignIn: lifetime", () => {
     expect(fake.named("state")).toHaveLength(1);
   });
 
+  it("ends the autofill's request of the page that was left, and asks again on the one Back brings back", async () => {
+    const fake = new Fake()
+      .always("passkeySupport", { webauthn: true, conditional: true })
+      .always("signInWithPasskey", () => new Promise(() => undefined));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    leaveAndReturn();
+    await vi.waitFor(() => {
+      expect(fake.named("signInWithPasskey")).toHaveLength(2);
+    });
+    const ended = fake
+      .named("signInWithPasskey")
+      .map((c) => (c.args[1] as { readonly signal: AbortSignal }).signal.aborted);
+    expect(ended).toEqual([true, false]);
+  });
+
   it("says an arrival and a return once, never on the page Back brings back", async () => {
     const { panel, fake } = mount(new Fake(), {
       search: "?arrived=signed-out&auth_error=auth_oidc_failed",

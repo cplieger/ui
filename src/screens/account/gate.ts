@@ -326,7 +326,9 @@ export function gateScreen<D>(
     },
     depart: (url) => {
       screen.leave(() => {
-        keepTick(options.trusted?.is() === true);
+        if (options.trusted?.is() === true) {
+          keepTick();
+        }
         screen.navigate(url);
       });
     },

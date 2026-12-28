@@ -188,7 +188,7 @@
   </section>
   <section class="g-section" id="setup">
     <h2>Setup</h2>
-    <p><code>mountSetup(region, options)</code> creates the first account: the setup token when the app asks for one, an email address and a password. It fills the gate page's panel, or a step of the app's own setup with no heading of its own. After a password setup the app may offer a passkey.</p>
+    <p><code>mountSetup(region, options)</code> creates the first account: the setup token from a visitor access asks for one, an email address and a password. It fills the gate page's panel, or a step of the app's own setup with no heading of its own. After a password setup the app may offer a passkey.</p>
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2>The setup page</h2>
@@ -204,7 +204,12 @@
           <h3 id="setup-step-title">Step 2 of 3: your account</h3>
           <div data-setup-demo="step"></div>
         </section>
-        <footer>With <code>heading: false</code> the screen draws no heading: the app's step heads it. No token field, since this app asks for none.</footer>
+        <footer>With <code>heading: false</code> the screen draws no heading: the app's step heads it. No token field, since access asks no token of this visitor.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>A token asked for after all</h2>
+        <section class="cp-panel" data-setup-demo="asked"></section>
+        <footer>The form began with no token field, and access refused the setup for want of one. The field joins the form, and every value typed stays.</footer>
       </div>
       <div class="card" data-new>
         <h2>The passkey offer</h2>
@@ -256,9 +261,14 @@
         <footer>Under single sign-on only, the provider is the one way to accept.</footer>
       </div>
       <div class="card" data-new>
+        <h2>A page loaded again</h2>
+        <section class="cp-panel" data-invite-demo="reloaded"></section>
+        <footer>The token left the address at the first load, so a reload finds none.</footer>
+      </div>
+      <div class="card" data-new>
         <h2>A link that does not work</h2>
         <section class="cp-panel" data-invite-demo="broken"></section>
-        <footer>No token in the link, or one the server refuses.</footer>
+        <footer>An invite the server refuses: used, withdrawn or too old.</footer>
       </div>
       <div class="card" data-new>
         <h2>One owner</h2>

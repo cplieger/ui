@@ -59,7 +59,6 @@ import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 import { continueSignIn, type SignedIn } from "./pending.js";
 import { returnPath } from "./resume.js";
 import { cleanAddress, cycle, nextPath, read, sleep, writer } from "./screen.js";
-import { keepTick } from "./trusted.js";
 
 /** The notice a sign-in opens with, after the step that sent the person
  *  here. */
@@ -547,7 +546,6 @@ function signInScreen(
       return;
     }
     if (answer?.ok === true) {
-      keepTick(options.trusted?.is() === true);
       x.navigate(answer.data.url);
       return;
     }

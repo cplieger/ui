@@ -41,13 +41,9 @@ const TICK = "account-trusted-device";
 
 /** Keeps the tick while the person signs in at the provider, whose return
  *  loads the page anew. */
-export function keepTick(on: boolean): void {
+export function keepTick(): void {
   try {
-    if (on) {
-      sessionStorage.setItem(TICK, "1");
-    } else {
-      sessionStorage.removeItem(TICK);
-    }
+    sessionStorage.setItem(TICK, "1");
   } catch {
     // A tab without storage: the box starts off again.
   }

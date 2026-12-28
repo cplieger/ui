@@ -78,8 +78,6 @@ export function mountSetup(region: HTMLElement, options: SetupOptions): void {
 }
 
 function setupScreen(region: HTMLElement, options: SetupOptions, linked: string | undefined): void {
-  /** A setup was refused for want of the token, whatever the state says. */
-  let asked = false;
   /** The form drawn last. */
   let shown: SetupForm | undefined;
   /** What the last setup sent, for the form a further step draws. */
@@ -161,7 +159,7 @@ function setupScreen(region: HTMLElement, options: SetupOptions, linked: string 
   };
 
   const setupForm = (state: StateResponse, webauthn: boolean): SetupForm => {
-    const token = asked || state.setup_token_required ? tokenField() : undefined;
+    const token = state.setup_token_required ? tokenField() : undefined;
     const username = addressField(w, {
       help: w["address.help"],
       ...(sent === undefined ? {} : { value: sent.username }),
@@ -286,7 +284,6 @@ function setupScreen(region: HTMLElement, options: SetupOptions, linked: string 
         const message =
           code === "auth_token_invalid" ? w["setup.tokenWrong"] : w.auth_setup_token_required;
         if (f.token === undefined) {
-          asked = true;
           const token = tokenField();
           f.token = token.input;
           clearing(token.input, life);

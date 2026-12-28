@@ -725,7 +725,9 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-account-demo]"
   }
 }
 
-const SETUP: StateResponse = { ...LOCAL, setup_required: true, setup_token_required: true };
+const SETUP: StateResponse = { ...LOCAL, setup_required: true };
+/** The same for a visitor access asks for the setup token. */
+const ASKS: StateResponse = { ...SETUP, setup_token_required: true };
 
 /** The setup answers, by what the person types. */
 function setupByWords(r: SetupPasswordRequest): Settled<SignInOutcome> {
@@ -782,8 +784,20 @@ const createAccount = (panel: HTMLElement): void => {
 };
 
 const SETUP_CARDS: Readonly<Record<string, SetupCard>> = {
-  page: { token: { command: TOKEN_COMMAND }, offerPasskey: () => true },
+  page: {
+    token: { command: TOKEN_COMMAND },
+    offerPasskey: () => true,
+    script: { state: ASKS },
+  },
   step: { heading: false },
+  asked: {
+    token: { command: TOKEN_COMMAND },
+    script: {
+      setup: (r) =>
+        r.token === undefined ? refusal(401, "auth_setup_token_required") : setupByWords(r),
+    },
+    then: createAccount,
+  },
   offer: { offerPasskey: () => true, then: createAccount },
   rule: {
     script: {
@@ -796,6 +810,7 @@ const SETUP_CARDS: Readonly<Record<string, SetupCard>> = {
   },
   token: {
     token: { command: TOKEN_COMMAND, value: "wrong" },
+    script: { state: ASKS },
     then: createAccount,
   },
   plain: {
@@ -879,7 +894,15 @@ const INVITE_CARDS: Readonly<Record<string, InviteCard>> = {
       submitForm(panel);
     },
   },
-  broken: {},
+  reloaded: {},
+  broken: {
+    token: "inv-1",
+    accept: () => refusal(401, "auth_token_invalid"),
+    then: (panel) => {
+      fill(panel, "password", "lantern harbour quietly");
+      submitForm(panel);
+    },
+  },
   "single-owner": {
     token: "inv-1",
     accept: () => refusal(403, "auth_forbidden", "single_owner"),
