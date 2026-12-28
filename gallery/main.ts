@@ -49,6 +49,7 @@ import "./wire/settings.js";
 import "./wire/settings-page.js";
 import "./wire/templates.js";
 import "./wire/thread.js";
+import "./wire/tools.js";
 import "./wire/views.js";
 
 const all = <E extends Element>(selector: string): E[] => [

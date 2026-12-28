@@ -17,7 +17,7 @@ const TSC = join(ROOT, "node_modules", ".bin", "tsc");
 const run = promisify(execFile);
 
 // Modules a /menu import must never pull in: each is a screen's worth of code.
-const HEAVY = ["@cplieger/ui/src/data/chart/", "@cplieger/ui/src/screens/account/"];
+const HEAVY = ["@cplieger/ui/src/data/chart/", "@cplieger/ui/src/screens/"];
 
 // The subpaths that reach @cplieger/reactive, an optional peer an app installs
 // only for these, as the README and each one's doc say.
@@ -38,6 +38,7 @@ const REACTIVE_SUBPATHS = [
   "@cplieger/ui/proposal",
   "@cplieger/ui/settings",
   "@cplieger/ui/thread",
+  "@cplieger/ui/tools",
   "@cplieger/ui/turn",
 ];
 

@@ -33,6 +33,7 @@ This page lists the packages an app installs beside `@cplieger/ui`, for anyone w
 - [proposal](feedback/proposal.md)
 - [settings](layout/settings.md)
 - [thread](data/thread.md)
+- [tools](screens/tools.md)
 - [turn](buttons/turn.md)
 
 ## ESLint

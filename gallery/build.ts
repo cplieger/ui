@@ -47,6 +47,7 @@ const PAGES: readonly (readonly [
   ["messages", "Messages", "messages-square", "Screen: messages", "layouts"],
   ["not-found", "Not found", "telescope", "Screen: not found", "layouts"],
   ["account", "Account", "user", "Screens: account", "layouts"],
+  ["tools", "Tools", "terminal", "Screen: tools", "layouts"],
   ["scope", "Scope", "list-checks", "Scope against other libraries"],
 ];
 
