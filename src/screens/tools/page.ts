@@ -62,7 +62,10 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
   if (signal === null) {
     return;
   }
-  const { tools, openList, servers = false } = options;
+  const { tools, openList } = options;
+  let servers = options.servers === true;
+  /** What stands in the page ends with it, and with its own element. */
+  const both = (until: AbortSignal): AbortSignal => AbortSignal.any([signal, until]);
   const title = uid("tools-add");
   installPress({ signal });
   installDialogs({ signal });
@@ -98,7 +101,7 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
       .rows(servers)
       ?.find((row) => row.key === key)
       ?.acts.find((one) => one.name === name);
-    if (act !== undefined && act.on !== on) {
+    if (act !== undefined && act.closed === undefined && act.on !== on) {
       await act.run();
     }
   };
@@ -167,27 +170,22 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
       },
       empty: tools.empty(servers),
       retry: () => void tools.refresh(),
-      signal: until,
+      signal: both(until),
     });
   };
 
   /** What unfolds under a row: its facts, and the switches one needs seldom. */
   const drawMore = (box: HTMLElement, row: Row, until: AbortSignal): ((now: Row) => void) => {
-    const inside = row.acts.filter((act) => act.inside === true);
+    const inside = (now: Row): readonly Act[] => now.acts.filter((act) => act.inside === true);
     const dataOf = (now: Row): Record<string, boolean> =>
-      Object.fromEntries(
-        inside.map(({ name, on }) => [
-          name,
-          (now.acts.find((act) => act.name === name)?.on ?? on) === true,
-        ]),
-      );
+      Object.fromEntries(inside(now).map(({ name, on }) => [name, on === true]));
     const nowOf = (): Row => tools.rows(servers)?.find(({ key }) => key === row.key) ?? row;
     let show: (now: Row) => void = () => undefined;
-    const switches = (at: Element, gone: AbortSignal): void => {
+    const switches = (now: Row, at: Element, gone: AbortSignal): void => {
       const shown = form(at as HTMLElement, {
         name: `More about ${row.name}`,
         each: true,
-        fields: inside.map(({ name, label, note }) => ({
+        fields: inside(now).map(({ name, label, note }) => ({
           name,
           label,
           kind: "yes" as const,
@@ -201,12 +199,15 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
         },
         signal: gone,
       });
-      show = (now) => {
-        shown.show({ of: row.key, data: dataOf(now) });
+      show = (news) => {
+        shown.show({ of: row.key, data: dataOf(news) });
       };
-      show(row);
     };
     const paintMore = (now: Row): void => {
+      const names = inside(now).map(({ name }) => name);
+      if (names.length === 0) {
+        show = () => undefined;
+      }
       draw(
         box,
         now.facts.length > 0 &&
@@ -215,11 +216,12 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
             { key: "facts", class: "cp-stack", "data-gap": "tight" },
             ...now.facts.map((fact) => h("li", null, fact)),
           ),
-        inside.length > 0 &&
+        // While the tool is being installed there are none, and afterwards there may be others.
+        names.length > 0 &&
           h("div", {
-            key: "switches",
+            key: names.join(" "),
             use: (at, gone) => {
-              switches(at, AbortSignal.any([until, gone]));
+              switches(now, at, AbortSignal.any([signal, until, gone]));
             },
           }),
       );
@@ -245,7 +247,7 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
         order: [tools.heading("app"), tools.heading("image"), tools.heading("apt")],
       },
       empty: "",
-      signal: until,
+      signal: both(until),
     });
   };
 
@@ -276,7 +278,7 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
           ? { refused: [{ field: "days", text: got.why }] }
           : { newer: { data: { days: got.now } } };
       },
-      signal: until,
+      signal: both(until),
     });
   };
 
@@ -320,14 +322,17 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
           first: true,
           ...(hit.queued && { closed: "Its install waits or runs." }),
           run: async () => {
-            if ((await hit.install()) && dialog?.open === true) {
+            const mine = searching;
+            const taken = await hit.install();
+            // The dialog may have been closed and opened for another search meanwhile.
+            if (taken && mine === searching && dialog?.open === true) {
               closeDialog(dialog);
             }
           },
         },
       ],
       empty: "",
-      signal: until,
+      signal: both(until),
     });
   };
   const addDialog = (): Kid => {
@@ -358,7 +363,7 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
               {
                 class: "cp-search",
                 use: (el, until) => {
-                  enhanceSearch(el as HTMLElement, { signal: until });
+                  enhanceSearch(el as HTMLElement, { signal: both(until) });
                 },
               },
               h("input", {
@@ -491,13 +496,14 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
             button(
               "all",
               plain("all", "Show all tools", () => {
-                mountTools(host, { ...options, servers: false });
+                servers = false;
+                paint();
                 host.querySelector("button")?.focus();
               }),
               "quiet",
             ),
           ),
-        h("div", { key: "tools", use: drawRows }),
+        h("div", { key: servers ? "servers" : "tools", use: drawRows }),
         bar.list !== undefined && h("small", { key: "list" }, bar.list.join(" · ")),
         waits !== undefined && h("div", { key: "days", use: drawDays }),
         rest.length > 0 &&

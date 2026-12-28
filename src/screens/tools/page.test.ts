@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import { mountTools } from "./page.js";
 import type { ToolsPageOptions } from "./page.js";
 import { tools } from "./state.js";
-import { bench, job, refused, tool } from "./test-helpers/server.js";
+import { bench, job, late, refused, tool } from "./test-helpers/server.js";
 
 type Bench = ReturnType<typeof bench>;
 
@@ -97,6 +97,18 @@ describe("the tools", () => {
     await expect.element(scripts).toBeChecked();
   });
 
+  it("have other switches in an open row once they are installed", async () => {
+    const b = bench([tool("prettier", { installing: true, installed: false })]);
+    const host = open(b);
+    await expect.element(page.getByText("prettier")).toBeVisible();
+    host.querySelector<HTMLElement>("[aria-expanded]")?.click();
+    await expect.element(page.getByText("Source: npm:prettier")).toBeVisible();
+    expect(page.getByRole("switch", { name: "Run install scripts" }).query()).toBeNull();
+    b.state.inventory.tools = [tool("prettier")];
+    b.news({ kind: "connected" });
+    await expect.element(page.getByRole("switch", { name: "Run install scripts" })).toBeVisible();
+  });
+
   it("say why they could not be read, and try again", async () => {
     const b = bench([tool("jq")]);
     b.next("GET ", () => refused(503, "tools_unavailable"));
@@ -166,6 +178,22 @@ describe("a tool that is not there yet", () => {
     await expect.element(page.getByRole("dialog", { name: "Add a tool" })).toBeVisible();
   });
 
+  it("does not close a new search when the install of an old one is taken", async () => {
+    const b = bench();
+    b.state.found.results = [{ name: "ripgrep", source: "aqua:x" }];
+    const slow = late();
+    b.next("POST ", slow.answer);
+    open(b);
+    await press("Add a tool");
+    await press("Install ripgrep");
+    await press("Close");
+    await press("Add a tool");
+    await userEvent.type(page.getByRole("searchbox"), "bio");
+    slow.give({ status: 202, body: { job: null } });
+    await expect.poll(() => b.asked.filter((line) => line === "GET ").length).toBeGreaterThan(1);
+    await expect.element(page.getByRole("searchbox")).toHaveValue("bio");
+  });
+
   it("is searched for anew each time", async () => {
     const b = bench();
     open(b);
@@ -189,13 +217,28 @@ describe("the page", () => {
     await expect.poll(() => b.state.days).toBe(3);
   });
 
-  it("shows the language servers alone until a person wants all", async () => {
+  it("shows the language servers alone until a person wants all, and keeps what was typed", async () => {
     const b = bench([tool("gopls", { lsp: true }), tool("jq")]);
     open(b, { servers: true });
     await expect.element(page.getByText("gopls")).toBeVisible();
     expect(page.getByText("jq").query()).toBeNull();
+    const days = page.getByRole("textbox", { name: "A new version waits" });
+    await days.fill("7");
     await press("Show all tools");
     await expect.element(page.getByText("jq")).toBeVisible();
+    await expect.element(days).toHaveValue("7");
+  });
+
+  it("does nothing any more once it has ended, while the tools go on", async () => {
+    const b = bench([tool("jq", { installed: false })]);
+    const end = new AbortController();
+    open(b, { signal: end.signal });
+    const install = page.getByRole("button", { name: "Install jq" });
+    await expect.element(install).toBeVisible();
+    end.abort();
+    await install.click();
+    await new Promise((settled) => setTimeout(settled, 50));
+    expect(change(b)).toBeUndefined();
   });
 
   it("opens the list as a file where the app can", async () => {

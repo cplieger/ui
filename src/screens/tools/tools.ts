@@ -23,4 +23,14 @@ export type {
   ToolsOptions,
   Work,
 } from "./state.js";
-export type { Inventory, Job, Limit, OwnTool, ToolInfo } from "./wire.js";
+export type {
+  Inventory,
+  Job,
+  Jobs,
+  Limit,
+  ListInfo,
+  OwnTool,
+  SearchAnswer,
+  SearchHit,
+  ToolInfo,
+} from "./wire.js";

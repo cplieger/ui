@@ -3,7 +3,14 @@
  * installs, updates and removes them in its own memory.
  */
 
-import { mountTools, tools, type Answer, type News, type ToolInfo } from "@cplieger/ui/tools";
+import {
+  mountTools,
+  tools,
+  type Answer,
+  type Job,
+  type News,
+  type ToolInfo,
+} from "@cplieger/ui/tools";
 import { toast } from "@cplieger/ui/toast";
 
 const box = document.getElementById("tools-page");
@@ -54,6 +61,15 @@ if (box !== null) {
   let jobs = 0;
   let hear: (news: News) => void = () => undefined;
   let stop: (() => void) | undefined;
+  let active: Job | undefined;
+  let recent: Job[] = [];
+  /** Says what became of a job, and keeps it for whoever asks. */
+  const say = (job: Job): void => {
+    const over = job.state !== "queued" && job.state !== "running";
+    active = over ? undefined : job;
+    recent = over ? [job, ...recent].slice(0, 10) : recent;
+    hear({ kind: "job", job });
+  };
   const set = (names: readonly string[], more: Partial<ToolInfo>): void => {
     list = list.map((one) => (names.includes(one.name) ? { ...one, ...more } : one));
   };
@@ -62,7 +78,7 @@ if (box !== null) {
     const id = `demo-${String(++jobs)}`;
     const job = { id, kind, names };
     set(names, { installing: true });
-    hear({ kind: "job", job: { ...job, state: "queued" } });
+    say({ ...job, state: "queued" });
     const end = (state: string): void => {
       clearInterval(timer);
       stop = undefined;
@@ -70,13 +86,13 @@ if (box !== null) {
       if (state === "done") {
         done();
       }
-      hear({ kind: "job", job: { ...job, state } });
+      say({ ...job, state });
     };
     let step = 0;
     const timer = setInterval(() => {
       step += 1;
       if (step === 1) {
-        hear({ kind: "job", job: { ...job, state: "running" } });
+        say({ ...job, state: "running" });
       }
       hear({ kind: "output", id, lines: [`${names.join(", ")}: step ${String(step)} of 5`] });
       if (step === 5) {
@@ -97,7 +113,7 @@ if (box !== null) {
           system: [{ name: "git", installed: true }],
           apt_packages: [{ name: "curl", version: "8.14.1" }],
         },
-        jobs: { waiting: [], recent: [] },
+        jobs: { active, waiting: [], recent },
         catalog: {
           source: "refreshed",
           url: "https://example.com",
@@ -189,7 +205,7 @@ if (box !== null) {
         hear = listener;
       },
       notify: ({ text }) => {
-        toast(text);
+        toast({ title: text });
       },
       signal: page.signal,
     }),

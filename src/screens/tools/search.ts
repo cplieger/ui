@@ -70,7 +70,7 @@ function countLine(answer: SearchAnswer, text: string, app: string): string {
 }
 
 function badgesOf(hit: SearchHit): Badge[] {
-  const source = hit.source.split(":", 1)[0] ?? hit.source;
+  const source = kindOf(hit.source);
   return [
     source === "apt"
       ? {

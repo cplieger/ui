@@ -135,6 +135,18 @@ describe("an answer that never came", () => {
     expect(b.notes[0]?.text).toMatch(/no answer came/);
   });
 
+  it.each([[], {}, { tools: [] }, { tools: [{ name: 1 }], system: [] }, "x"])(
+    "is one too when the tools read %j",
+    async (body) => {
+      const b = bench([tool("jq")]);
+      const kept = await open(b);
+      b.next("GET ", () => ({ status: 200, body }));
+      await kept.refresh();
+      expect(kept.failed()).toBeDefined();
+      expect(kept.rows()).toHaveLength(1);
+    },
+  );
+
   it("is one too when a proxy answered in the server's place", async () => {
     const b = bench([tool("jq")]);
     const kept = await open(b);

@@ -157,6 +157,15 @@ function read<S extends Shape>(shape: S, from: unknown): Of<S> {
   return out as Of<S>;
 }
 
+/** A member that is always sent, `undefined` when it is `null`. */
+function sent(from: unknown, name: string): unknown {
+  const value = part(from, name);
+  if (value === undefined && !Object.hasOwn(from as object, name)) {
+    throw new TypeError(`tools: no ${name}`);
+  }
+  return value;
+}
+
 /** The things of a list. Go writes an empty one as `null` too. */
 function each<T>(from: unknown, one: (from: unknown) => T): readonly T[] {
   if (from !== undefined && !Array.isArray(from)) {
@@ -176,14 +185,14 @@ function readJob(from: unknown): Job {
 
 /** The job of an answer to a change, which may have started none. */
 export function readStarted(from: unknown): Job | undefined {
-  const job = part(from, "job");
+  const job = sent(from, "job");
   return job === undefined ? undefined : readJob(job);
 }
 
 export function readInventory(from: unknown): Inventory {
   return {
-    tools: each(part(from, "tools"), (one) => read(TOOL, one)),
-    system: each(part(from, "system"), (one) => read(IMAGE, one)),
+    tools: each(sent(from, "tools"), (one) => read(TOOL, one)),
+    system: each(sent(from, "system"), (one) => read(IMAGE, one)),
     own: each(part(from, "own"), (one) => read(OWN, one)),
     apt_packages: each(part(from, "apt_packages"), (one) => read(APT, one)),
   };
@@ -193,8 +202,8 @@ export function readJobs(from: unknown): Jobs {
   const active = part(from, "active");
   return {
     ...(active !== undefined && { active: readJob(active) }),
-    waiting: each(part(from, "waiting"), readJob),
-    recent: each(part(from, "recent"), readJob),
+    waiting: each(sent(from, "waiting"), readJob),
+    recent: each(sent(from, "recent"), readJob),
   };
 }
 
@@ -210,7 +219,7 @@ export function readDays(from: unknown): number {
 }
 
 export function readSearch(from: unknown): SearchAnswer {
-  return { ...read(FOUND, from), results: each(part(from, "results"), (one) => read(HIT, one)) };
+  return { ...read(FOUND, from), results: each(sent(from, "results"), (one) => read(HIT, one)) };
 }
 
 /** A text of a refusal's body, or empty. */

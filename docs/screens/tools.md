@@ -15,11 +15,14 @@ const kept = tools({
     const answer = await fetch(`/api/tools${path}`, {
       method,
       signal,
-      ...(body !== undefined && { body: JSON.stringify(body) }),
+      ...(body !== undefined && {
+        body: JSON.stringify(body),
+        headers: { "Content-Type": "application/json" },
+      }),
     });
-    return { status: answer.status, body: await answer.json() };
+    return { status: answer.status, body: await answer.json().catch(() => undefined) };
   },
-  notify: ({ text }) => toast(text),
+  notify: ({ text }) => toast({ title: text }),
   signal: signedIn.signal,
 });
 
@@ -33,7 +36,7 @@ Installing a tool runs code on the server, and a search can run `apt-get update`
 `tools(options)` keeps the tools of one server current. It lives longer than the page, as long as the sign-in, so a page that opens again shows what runs.
 
 - `app` is the app's name, for words such as "My app needs these".
-- `send` sends one call and resolves with the status and the parsed body, also when the server refuses. It rejects when no answer came. It must not repeat a call.
+- `send` sends one call and resolves with the status and the parsed body, also when the server refuses. A body that is empty or no JSON is `undefined`. It rejects when no answer came. It must not repeat a call.
 - `on(hear, signal)` passes on the server's events, when the app has a stream: `{ kind: "job", job }` for toolbelt's `Config.OnJobChanged`, `{ kind: "output", id, lines }` for `Config.OnJobOutput`, and `{ kind: "connected" }` each time the stream opens. Without `on`, the tools are read every two seconds while a job is under way and every 30 seconds otherwise, as long as a page is open.
 - `confirm(question)` asks a yes or no. Default: [ask](../overlays/ask.md). A question has a `title`, a `text`, the word for `yes` and whether it is a `danger`.
 - `notify(note)` tells the person something, such as why a tool was not installed. A note has a `text` and may have an `act` with a `label` and `run`.
