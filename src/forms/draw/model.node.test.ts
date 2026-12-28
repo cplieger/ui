@@ -122,6 +122,8 @@ describe("out", () => {
       sites: [{ id: 1, url: "one" }, { url: "new" }],
       rules: [{ from: "x", to: "y" }],
     });
+    // A new one has none, and says none.
+    expect(Object.keys(at(values, "sites[1]") as Values)).toEqual(["url"]);
   });
 });
 

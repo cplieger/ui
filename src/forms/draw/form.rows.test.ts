@@ -198,8 +198,10 @@ describe("the rows of a list", () => {
   });
 
   it("say nothing of what is still to be filled in to somebody who only passes by", () => {
-    make({ fields: [{ ...SITES, key: "id" }] }).show({ data: DATA });
+    const fields = SITES.fields.map((field) => ({ ...field, needed: true }));
+    make({ fields: [{ ...SITES, fields }] }).show({ data: DATA });
     button("Add a site").click();
+    button("Set", row(3)).focus();
     input(row(3), "Limit").focus();
     expect(errors()).toEqual([]);
     type(row(3), "Limit", "x");
