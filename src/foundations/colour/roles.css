@@ -36,16 +36,12 @@
   --cp-border-strong: var(--cp-neutral-8);
   --cp-ink: var(--cp-neutral-12);
   --cp-ink-muted: var(--cp-neutral-11);
-  --cp-ink-disabled: color-mix(in oklab, var(--cp-neutral-11), transparent 45%);
   --cp-accent: var(--cp-accent-9);
-  --cp-accent-hover: var(--cp-accent-10);
-  --cp-on-accent: var(--cp-accent-on);
   --cp-accent-ink: var(--cp-accent-11);
   --cp-accent-wash: var(--cp-accent-3);
   --cp-selected: var(--cp-accent-4);
   /* A done fill: a green dark enough for white words in both themes, about 5:1. */
   --cp-done-fill: oklch(from var(--cp-success-9) min(l, 0.52) c h);
-  --cp-focus-ring: var(--cp-accent-9);
   --cp-selection-bg: var(--cp-accent-5);
   --cp-brand: oklch(var(--cp-brand-l) var(--cp-brand-c) var(--cp-brand-h));
   --cp-on-brand: contrast-color(var(--cp-brand));
@@ -83,6 +79,29 @@
     var(--cp-shell-bg),
     contrast-color(var(--cp-shell-ink)) 12%
   );
+}
+
+/* What follows from a role, computed again on every .cp element, so that an
+ * app that gives one a role of its own gives it these too. */
+:where(:root, .cp) {
+  --cp-ink-disabled: color-mix(in oklab, var(--cp-ink-muted), transparent 45%);
+  --cp-accent-hover: color-mix(
+    in oklab,
+    var(--cp-accent),
+    contrast-color(contrast-color(var(--cp-accent))) var(--cp-solid-hover-mix)
+  );
+  --cp-on-accent: contrast-color(var(--cp-accent));
+  --cp-focus-ring: var(--cp-accent);
+}
+
+/* A tone inside such an element starts at its accent. */
+:where(.cp:not(html)) {
+  --cp-tone-3: var(--cp-accent-wash);
+  --cp-tone-4: var(--cp-selected);
+  --cp-tone-9: var(--cp-accent);
+  --cp-tone-10: var(--cp-accent-hover);
+  --cp-tone-11: var(--cp-accent-ink);
+  --cp-tone-on: var(--cp-on-accent);
 }
 
 /* A chart key the nine series slots left out: no series hue, so it reads as

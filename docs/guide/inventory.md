@@ -210,7 +210,7 @@ Pages: [theme](../core/theme.md).
 
 When to use each: [Icons](icons.md).
 
-Pages: [icons](../foundations/icons.md).
+Pages: [icons](../foundations/icons.md), [look](../foundations/look.md).
 
 Inside `.cp`, the icons from `@cplieger/ui/icons` take the language's sizes, and a `.cp-icon` span naming one of the glyphs the library's own markup uses paints from its `data-cp-icon` alone, with no script, as [icons](../foundations/icons.md#with-no-script) lists. A `<kbd>` is a key cap in the body font, and a `<kbd>` of `<kbd>`s, such as Ctrl K, is one combination whose inner keys are the caps. In a menu item a key is muted words at its end. A `<mark>` is a matched word, such as one a search found in a result, in a wash of the third harmony colour with small corners.
 
