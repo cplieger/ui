@@ -70,6 +70,7 @@ const SHOTS: readonly Shot[] = [
     theme: "light",
     pointer: "fine",
     size: [1280, 800],
+    full: true,
   },
   {
     image: "system-sign-in-phone",
@@ -78,6 +79,7 @@ const SHOTS: readonly Shot[] = [
     pointer: "coarse",
     size: [390, 844],
     scale: 2,
+    full: true,
   },
   {
     image: "system-settings-light",

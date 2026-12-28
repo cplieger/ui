@@ -51,7 +51,8 @@
       "theme": "light",
       "pointer": "fine",
       "size": [1280, 800],
-      "sha256": "a5625a9127a05749a719d832939e572c5c5868d1237d28c133e97b0335554557"
+      "full": true,
+      "sha256": "3ce6a0d6f4211ffbc7f2e954ead35e4772e5416e3635d95c233304bed4224ae9"
     },
     "system-sign-in-phone": {
       "page": "sign-in",
@@ -59,7 +60,8 @@
       "pointer": "coarse",
       "size": [390, 844],
       "scale": 2,
-      "sha256": "5656fca58557c14d71fbcad50b37bb13fd3fdedff294b24a1b2251ae0cbe28a8"
+      "full": true,
+      "sha256": "c1f89a980a1633d36bcda9c29bab2cde2a8f638645da967ec9ea70cb2965965c"
     },
     "system-settings-light": {
       "page": "settings",
