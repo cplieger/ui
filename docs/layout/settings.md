@@ -2,9 +2,68 @@
 
 `@cplieger/ui/settings`
 
-The script of a settings page, as the [layouts guide](../guide/layouts.md#settings) describes it. It paints what the form's unsaved-changes guard reports: the save bar and its count, a dot on each category that holds a change, and a category select for a narrow screen. On a page of sections it also marks the category in view.
+`settings` draws the settings of an app from a list of its sections: the sections beside the open one, a search over all of them, and a mark at each one with unsaved changes.
 
-## Markup
+```ts
+import { settings } from "@cplieger/ui/settings";
+
+const page = settings(host, {
+  sections: [
+    {
+      name: "mail",
+      label: "Mail",
+      calls: { get: settingsMailGet, save: settingsMailSave, check: settingsMailSaveCheck },
+      fields: [
+        { name: "host", label: "Server", kind: "text", needed: true },
+        { name: "port", label: "Port", kind: "number", min: 1, max: 65535 },
+      ],
+    },
+    {
+      name: "account",
+      label: "Your account",
+      terms: ["Password", "Passkeys"],
+      open: async (box, { signal }) => {
+        const { security } = await import("./security.js");
+        security(box, signal);
+      },
+    },
+  ],
+  href: ({ section, item }) => `/settings/${section}${item === undefined ? "" : `?at=${item}`}`,
+  signal: route.signal,
+});
+page.show({ section: "mail", item: "port" }); // what the address says
+```
+
+## Sections
+
+- A section with `calls` and `fields` is a form, with the options of [section](../forms/form.md#a-section-of-the-settings). It is read when somebody opens it, and nothing else is to be written.
+- A section with `open(box, { signal, waits })` is any part of a page. It is called when somebody opens the section for the first time, so an `import()` in it loads the code only then. When it rejects, the section says so with "Try again", and the error goes to the page's `error` event. `waits(3)` says how many changes wait in it.
+- What `open` returns, or resolves with, may have `point(item)`, which goes to what the search or an address names, and `changed()`, for when it was saved elsewhere.
+- A section that was opened stays while the settings do. What is typed there is kept while another one is open.
+- `group` puts a section under a heading, with those beside it that have the same. Leave out a section that the person may not see.
+
+## Places
+
+- `href(to)` gives the address of a place, `{ section, item }`. Every section and everything that is found is then a link, for the app's router to follow. The app calls `show` with what the address says. A link to another section asks nothing about unsaved changes, and a link out of the settings asks once.
+- `go(to)` is told of a press instead of the link being followed. A press with Ctrl, Shift, Alt or Meta, or with another button, stays the link's.
+- With neither, a press opens the section at once.
+- `show({ section, item })` opens a section, the first one without a name. `item` is a field's name or one of the section's `terms`: the field gets the focus and lights up for a moment, as soon as it is read. When no section has the name, the first one opens and the page says that the other is not there any more.
+- When a person opens a section, its heading gets the focus. When the page comes up with one, the focus stays where it is.
+- `changed(name)` reads a section again that was saved elsewhere, or by an import. What is typed stays.
+
+## Search
+
+The line above the sections finds a section by its label, its group and its `terms`, and a field by its label, its help, its choices and the fields in its rows. What begins with the words comes first, then what holds them. Enter takes the first, and Escape gives the sections back. Nothing is asked of the server.
+
+## A small box
+
+The page measures the box it stands in. Under 48rem the sections fold up under the name of the open one.
+
+`words` replaces any word the page says by itself, and `signal` ends the page with everything in it.
+
+## Markup by hand
+
+The script of a settings page, as the [layouts guide](../guide/layouts.md#settings) describes it. It paints what the form's unsaved-changes guard reports: the save bar and its count, a dot on each category that holds a change, and a category select for a narrow screen. On a page of sections it also marks the category in view.
 
 ```html
 <div class="cp-settings">
@@ -31,7 +90,7 @@ The script of a settings page, as the [layouts guide](../guide/layouts.md#settin
 
 An app links each category to its address, `/settings/<category>`, as [App conventions](../app-conventions.md#screen-paths) says, and marks the open one `aria-current="page"`: every field of the form is then that category's. Opening `/settings` opens the first category the app has. The script also drives a page of sections whose links are fragments, such as `#connections`, and marks the section in view there. The gallery uses that page, but an app's categories are addresses.
 
-## Script
+### Script
 
 ```ts
 import { guardChanges } from "@cplieger/ui/form";

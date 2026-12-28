@@ -35,6 +35,8 @@ machine.show({ of: id, data, secrets: { token: "usable" }, version });
 - Without `submit`, a bar with "Save" and "Discard" comes with the first change. `submit: "Create"` gives a button that always stands under the form instead.
 - `each: true` saves a yes or no, which is a switch then, and a choice as soon as it is made: what is stored, with that field alone. A second one waits for the first. One that is refused goes back and says why, and so does one that somebody else has changed meanwhile. A choice that brings a field that must be filled in waits for "Save" together with it.
 - `fill(values)` puts values into the fields as if a person had typed them, such as those of a template.
+- `point(name)` goes to a field and lights it up for a moment. It returns false for one that is not shown.
+- `onChange(waiting)` is told how many changes wait, each time that is another number. `within(to)` says whether an address keeps the form on the page, so that a link there asks nothing.
 - `leave()` asks before what was typed is lost, and resolves true to go on. A link, a dialog's close and a reload ask by themselves. The browser's Back asks where the app's router calls `leavePage`, as [Unsaved changes](#unsaved-changes) says.
 - Another `of` while a save is on its way begins anew at once. What comes of that save then changes nothing here. What `show` brings with the same `of` waits until the save has settled.
 
@@ -86,7 +88,8 @@ const mail = section(host, {
 - It saves the section whole, under its tag. What no field shows is sent as it was read, in the rows of a list too. Where somebody else has saved meanwhile, the form lays the changes over theirs.
 - A field has the name that it has in the section's `value`, and a secret its own. A list whose rows hold a secret is no section and a `TypeError`: storewire gives such a list calls of its own. `texts` has a sentence for each code of the app's own rules, for a save as for a check.
 - What is stored and not allowed any more is said at its field. What a backup or a file says of the section stands above the form, with a button that fills it in and saves nothing.
-- `reload()` reads it again, as after somebody else has saved it. What is typed stays. `leave()` is the form's.
+- A page of several sections, with a search over them, is [settings](../layout/settings.md).
+- `reload()` reads it again, as after somebody else has saved it. What is typed stays. `point(name)` goes to a field once the section is read. `leave()` is the form's.
 
 ## Fields
 

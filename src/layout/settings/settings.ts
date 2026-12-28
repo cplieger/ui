@@ -6,6 +6,16 @@
  * @module
  */
 
+export {
+  settings,
+  type FormSection,
+  type OwnSection,
+  type Part,
+  type Place,
+  type SettingsOptions as SettingsPageOptions,
+  type SettingsPage,
+  type SettingsPageWords,
+} from "./page.js";
 import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { coveredStart, pageScroller, scrollersOf } from "../../core/scroller/scroller.js";
 import { holdsFocus, refocus } from "../../forms/form/refocus.js";

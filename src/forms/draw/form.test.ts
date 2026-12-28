@@ -1089,6 +1089,17 @@ describe("a save that was not taken", () => {
     expect(input("days").value).toBe("7");
   });
 
+  it("is told how many changes wait, once for each number", async () => {
+    const onChange = vi.fn();
+    make({ onChange }).show({ data: DATA });
+    type("name", "m");
+    type("name", "mine");
+    type("days", "7");
+    button("Discard").click();
+    await turn();
+    expect(onChange.mock.calls).toEqual([[1], [2], [0]]);
+  });
+
   it("is given up after the third time, and says so", async () => {
     const { save, sent, answer } = later();
     make({ save }).show({ data: DATA, version: "1" });

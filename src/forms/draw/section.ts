@@ -76,6 +76,10 @@ export interface SectionOptions<V> {
   readonly texts?: Readonly<Record<string, string>>;
   /** As a form's: a yes or no and a choice are saved as soon as they are made. */
   readonly each?: boolean;
+  /** Whether `to` keeps the section on the page, so a link there asks nothing. */
+  readonly within?: (to: URL) => boolean;
+  /** Told how many changes wait, each time that is another number. */
+  readonly onChange?: (waiting: number) => void;
   readonly words?: FormWords;
   readonly signal?: AbortSignal;
 }
@@ -83,6 +87,8 @@ export interface SectionOptions<V> {
 export interface Section {
   /** Reads it again, as after somebody else has saved it. What is typed stays. */
   reload(): Promise<void>;
+  /** Goes to a field by its name, once the section is read. */
+  point(name: string): void;
   /** Asks before what was typed is lost. True to go on. */
   leave(): Promise<boolean>;
 }
@@ -108,6 +114,8 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
   let hasFailed = false;
   let turn = 0;
   let made: Form | undefined;
+  /** The field to go to once it is there. */
+  let due: string | undefined;
 
   const saidOf = ({ path, code, range }: Fault): string =>
     texts[code] ??
@@ -180,6 +188,10 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
     }
     if (result.ok) {
       made?.show(take(result.data));
+      if (due !== undefined) {
+        made?.point(due);
+        due = undefined;
+      }
     } else {
       hasFailed = true;
       render();
@@ -241,6 +253,8 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
               },
               ...(calls.check !== undefined && { check }),
               ...(options.each !== undefined && { each: options.each }),
+              ...(options.within !== undefined && { within: options.within }),
+              ...(options.onChange !== undefined && { onChange: options.onChange }),
               words,
               signal,
             });
@@ -260,6 +274,13 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
   reload().catch(reportError);
   return {
     reload,
+    point: (field) => {
+      if (view === undefined) {
+        due = field;
+      } else {
+        made?.point(field);
+      }
+    },
     leave: () => made?.leave() ?? Promise.resolve(true),
   };
 }
