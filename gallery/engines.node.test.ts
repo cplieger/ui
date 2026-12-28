@@ -16,6 +16,10 @@ const { browsers, vitestShards } = (
   }
 ).cplieger;
 
+/** The one check that asks what only Chromium's DevTools say. */
+const CHROMIUM_ONLY =
+  "restyles under a tenth of the page, not all of it, once a node is added to a chart";
+
 /** What `vitest list` resolves with CI's environment and every configured
  *  engine: one entry per project and file with --filesOnly, else per test. */
 function ciList(...args: string[]): { name?: string; file: string; projectName: string }[] {
@@ -101,7 +105,9 @@ it("runs each engine's gallery once, in two files on two CI shards, in parallel"
       .toSorted();
   for (const engine of browsers) {
     expect(new Set(of(engine)).size).toBe(of(engine).length);
-    expect(of(engine)).toEqual(of("chromium"));
+    expect(of("chromium").filter((name) => !of(engine).includes(name))).toEqual(
+      engine === "chromium" ? [] : [CHROMIUM_ONLY],
+    );
   }
 
   const test = config.test ?? {};
