@@ -24,6 +24,11 @@ interface Words {
   readonly discarded: string;
   /** What a save that did not work says. */
   readonly failed: string;
+  /** For a save that is certain not to have been done, for one nobody knows
+   *  of, and while it is sent again. */
+  readonly unanswered: string;
+  readonly unknown: string;
+  readonly resending: string;
   /** What a check that did not answer says. */
   readonly unchecked: string;
   /** Under a field that somebody else has changed as well. */
@@ -97,6 +102,9 @@ const WORDS: Words = {
   saved: "Saved",
   discarded: "Changes discarded",
   failed: "Nothing was saved. Try again.",
+  unanswered: "The server did not answer. Nothing was saved.",
+  unknown: "It is not known whether this was saved. Reload the page to see what is stored.",
+  resending: "No connection. Trying again…",
   unchecked: "This could not be checked. You can still save it.",
   elsewhere: (value) => (value === "" ? "Cleared elsewhere" : `Saved elsewhere as ${value}`),
   unseen: "Somebody else has saved meanwhile. This may have changed too.",

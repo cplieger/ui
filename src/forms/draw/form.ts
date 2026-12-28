@@ -106,8 +106,13 @@ export interface FormOptions {
   /** The form's name, as a screen reader says it. */
   readonly name: string;
   readonly fields: readonly Entry[];
-  /** Saves. With no answer, what was sent counts as what is stored. */
-  readonly save: (saving: Saving, signal: AbortSignal) => Promise<SaveAnswer | undefined>;
+  /** Saves. With no answer, what was sent counts as what is stored. `again` is
+   *  to be called when it is sent once more, so the form can say so. */
+  readonly save: (
+    saving: Saving,
+    signal: AbortSignal,
+    again: () => void,
+  ) => Promise<SaveAnswer | undefined>;
   /** Asks the server what is wrong or closed, and saves nothing. */
   readonly check?: (values: Values, signal: AbortSignal) => Promise<Findings>;
   /** A tick and a choice are saved as soon as they are made. If the server
@@ -216,6 +221,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   let asked: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let saving = false;
+  /** The save on its way had no answer and is sent again. */
+  let resending = false;
   /** Fields that are saved by themselves, while they are. */
   const alone = new Map<string, number>();
   /** Rises when another thing is shown. What was begun for the last one is
@@ -541,12 +548,27 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     saving = true;
     redraw();
     try {
-      for (let tries = 0; tries < TRIES; tries += 1) {
+      for (let tries = 0; ; tries += 1) {
         const kept = make();
         if (kept === undefined) {
           return "stopped";
         }
-        const answer = await options.save({ ...out(shapes, kept), version }, over);
+        // It was saved though its answer was lost, or somebody else has saved
+        // the same.
+        if (tries > 0 && isStored(kept)) {
+          saved(kept, undefined);
+          return undefined;
+        }
+        if (tries === TRIES) {
+          return [];
+        }
+        const answer = await options.save({ ...out(shapes, kept), version }, over, () => {
+          if (mine === era && saving && !over.aborted) {
+            resending = true;
+            announce(words.resending, "polite", { from: host });
+            redraw();
+          }
+        });
         if (over.aborted || mine !== era) {
           return undefined;
         }
@@ -575,10 +597,10 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         // What is gone is not typed into any more.
         redraw();
       }
-      return [];
     } finally {
       if (mine === era) {
         saving = false;
+        resending = false;
         if (news !== undefined) {
           take(news);
         }
@@ -724,6 +746,10 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     wrong.set(name, { text });
     moved();
     announce(`${field.label}: ${text}`, "assertive", { from: host });
+  };
+  const isStored = (values: Values): boolean => {
+    const { paths } = shownNow();
+    return changes(shapes, before ?? {}, values, (_, path) => paths.has(path)).length === 0;
   };
   /** Takes what is stored now after a save of `kept` that worked. */
   const saved = (kept: Values, stored: FormShown | undefined): void => {
@@ -1311,14 +1337,19 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       isOver ? words.over : (options.submit ?? words.save),
     );
     if (options.submit !== undefined) {
-      return h("div", { key: "foot" }, submit);
+      return h(
+        "div",
+        { key: "foot" },
+        submit,
+        resending && h("p", { class: "cp-help" }, words.resending),
+      );
     }
     return (
       (waiting > 0 || pressed) &&
       h(
         "div",
         { key: "foot", class: "cp-savebar", role: "group", "aria-label": words.unsaved },
-        h("span", { "data-part": "count" }, words.changes(waiting)),
+        h("span", { "data-part": "count" }, resending ? words.resending : words.changes(waiting)),
         h(
           "button",
           {

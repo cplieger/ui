@@ -17,6 +17,8 @@ import { ensureId, setAttr } from "../../core/tree/tree.js";
 import { isTag } from "../../core/realm/realm.js";
 
 export type { Control } from "./field-error.js";
+export { answered } from "../draw/answered.js";
+export type { AnsweredOptions } from "../draw/answered.js";
 export { form } from "../draw/form.js";
 export type {
   FieldRefusal,

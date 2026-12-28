@@ -30,11 +30,38 @@ machine.show({ of: id, data, secrets: { token: "set" }, version });
   - `{ saved }`: what is stored now. A new thing gives its `of` here, and the form goes on as that thing. Without an answer, what was sent counts as stored.
   - `{ refused }`: the reasons, each with the `field` it is about, if any.
   - `{ newer }`: somebody else was faster, and nothing was saved. The form takes what they stored and sends the save again, laid over it. It stops where both changed the same field: the field says what stands elsewhere, and the button says "Save over it". A secret that is to be replaced stops it too, since nobody can tell whether theirs is another one.
+- `answered` makes this answer out of what a generated client's call resolves with, as [below](#a-calls-result) says.
 - The button is busy until the promise settles. When it rejects, the form says that nothing was saved, and the error goes to the page's `error` event.
 - Without `submit`, a bar with "Save" and "Discard" comes with the first change. `submit: "Create"` gives a button that always stands under the form instead.
 - `each: true` saves a yes or no, which is a switch then, and a choice as soon as it is made: what is stored, with that field alone. A second one waits for the first. One that is refused goes back and says why, and so does one that somebody else has changed meanwhile. A choice that brings a field that must be filled in waits for "Save" together with it.
 - `leave()` asks before what was typed is lost, and resolves true to go on. A link, a dialog's close and a reload ask by themselves. The browser's Back asks where the app's router calls `leavePage`, as [Unsaved changes](#unsaved-changes) says.
 - Another `of` while a save is on its way begins anew at once. What comes of that save then changes nothing here. What `show` brings with the same `of` waits until the save has settled.
+
+### A call's result
+
+`answered(call, options)` turns the result of `clientRequest` from `@cplieger/reactive/fetch`, or of a client that is generated over it, into what `save` resolves with:
+
+```ts
+import { answered, form } from "@cplieger/ui/form";
+
+form(host, {
+  name: "Mail",
+  fields,
+  save: ({ values, version }, signal, again) =>
+    answered(api.mail.save({ body: values, ifMatch: version }, { signal, onAgain: again }), {
+      stored: (mail) => ({ data: mail.value, version: mail.tag }),
+      read: () => api.mail.get({ signal }),
+      at: "value",
+    }),
+});
+```
+
+- `stored` says what the form shows of what is stored. `read` reads it again: where somebody else was faster, where nobody knows whether the save was done, and where its answer holds nothing. The form lays the person's changes over it. Where they stand there already, the save is done, and nothing is sent twice.
+- Refused fields stand at the form's own. `at` names the members of the request that they stand in, such as `value`, which are taken off their paths. A missing field and one outside its range are said in the form's words, everything else in the server's. `texts` gives a sentence of your own for a code.
+- When it is certain that nothing was done, the form says that the server did not answer and that nothing was saved.
+- `again` is for a client that sends a save again by itself. The form says "No connection. Trying again…" until the answer is there.
+
+### Fields
 
 **Fields.** Each has a `name` (its path in the data, such as `limits.memory`), a `label` and a `kind`. `help` stands under it. `needed` refuses a save without it. `when(now, form)` shows it only then: a hidden field is not sent, and keeps what was typed for when it comes back. `now` holds the values beside it, those of its row for a field in a list, and `form` those of the whole form. Only a time that was half filled in comes back empty, since the browser does not say what stands there. `closed(now, form)` gives the reason why it cannot be changed. Fields under one heading are a group: `{ group: "Limits", fields: [...] }`, with `folded: true` closed until somebody opens it or an error stands in it.
 
