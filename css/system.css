@@ -9425,7 +9425,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* A list whose rows hold a primary beside their ⋯ is the box that hides it:
- * under 30rem the ⋯ menu draws it (enhanceMenu), and a primary away from
+ * under 18rem the ⋯ menu draws it (enhanceMenu), and a primary away from
  * rest (its data-async-status) shows, as its run draws there. Containment sizes the list
  * as if empty, so a shrink-to-fit host, such as a popover, gets 24rem from
  * it, or the window less 2rem. */
@@ -9434,7 +9434,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   contain-intrinsic-inline-size: min(24rem, calc(100vw - 2rem));
 }
 
-@container cp-actions (width < 30rem) {
+@container cp-actions (width < 18rem) {
   /* stylelint-disable-next-line selector-max-attribute -- the part and its run's state, on it or a button in it, are each an attribute */
   .cp-list-row > [data-part="primary"]:where(:not([data-async-status], :has([data-async-status]))) {
     display: none;
@@ -15772,6 +15772,10 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 
 :where(.cp) .cp-icon:where([data-cp-icon="message-square"]) {
   --cp-icon-image: url("../icons/svg/message-square.svg");
+}
+
+:where(.cp) .cp-icon:where([data-cp-icon="minus"]) {
+  --cp-icon-image: url("../icons/svg/minus.svg");
 }
 
 :where(.cp) .cp-icon:where([data-cp-icon="moon"]) {

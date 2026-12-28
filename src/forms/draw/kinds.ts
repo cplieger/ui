@@ -46,6 +46,8 @@ interface FieldEnv {
   readonly put: (value: Value, typed?: string) => void;
   /** To call when what `pending` answers may have changed. */
   readonly typing: () => void;
+  /** It is saved as soon as it is changed. */
+  readonly atOnce: boolean;
   /** What is chosen and no choice any more. */
   readonly lost: readonly Choice[];
   /** Takes a control that changes its own markup. Gives what ends it. */
@@ -538,12 +540,13 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
   },
 
   yes: {
-    draw: (_, { id, value, put, props }) =>
+    draw: (_, { id, value, put, props, atOnce }) =>
       h("input", {
         ...props,
         id,
-        class: "cp-checkbox",
+        class: atOnce ? "cp-switch" : "cp-checkbox",
         type: "checkbox",
+        role: atOnce ? "switch" : undefined,
         checked: value === true,
         on: {
           change: (event) => {
@@ -611,7 +614,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
         );
         put(Number(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, from)).toFixed(places)));
       };
-      const button = (by: number, name: string, glyph: string): Kid =>
+      const button = (by: number, name: string, glyph: Kid): Kid =>
         h(
           "button",
           {
@@ -628,7 +631,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
               },
             },
           },
-          icon(glyph),
+          glyph,
         );
       return h(
         "div",
@@ -636,7 +639,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
         h(
           "div",
           { class: "cp-stepper", role: "group", "aria-labelledby": `${id}-label` },
-          button(-step, words.fewer, "minus"),
+          button(-step, words.fewer, icon("minus")),
           h("input", {
             ...props,
             "aria-describedby": described(props, unit === undefined ? undefined : `${id}-unit`),
@@ -658,7 +661,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
               },
             },
           }),
-          button(step, words.more, "plus"),
+          button(step, words.more, icon("plus")),
         ),
         unit !== undefined && h("span", { id: `${id}-unit` }, unit),
       );

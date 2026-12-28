@@ -17,6 +17,9 @@ export interface Act {
   /** The one to press at once. The first of a row that is open. */
   readonly first?: boolean;
   readonly danger?: boolean;
+  /** For one that stays on until it is pressed again, such as a pin: whether
+   *  it is on now. Its label is the same in both. */
+  readonly on?: boolean;
   /** Why it cannot be done now. It stands in the menu with the reason. */
   readonly closed?: string;
 }
@@ -57,9 +60,9 @@ export function buttonsOf(
           class: "cp-button",
           type: "button",
           "data-size": "sm",
-          "data-variant": first.first === true ? "primary" : undefined,
           "data-part": acts.length === 1 ? undefined : "primary",
           "aria-label": words.act(first.label, name),
+          "aria-pressed": first.on === undefined ? undefined : String(first.on),
           on: {
             click: (event) => {
               run(first, pressed(event), busy);
@@ -135,11 +138,13 @@ const item = (act: Act): Kid =>
       key: act.name,
       class: "cp-list-row",
       type: "button",
-      role: "menuitem",
+      role: act.on === undefined ? "menuitem" : "menuitemcheckbox",
+      "aria-checked": act.on === undefined ? undefined : String(act.on),
       "data-act": act.name,
       "data-tone": act.danger === true ? "danger" : undefined,
       "aria-disabled": act.closed === undefined ? undefined : "true",
     },
+    act.on !== undefined && h("span", { class: "cp-checkbox", "aria-hidden": "true" }),
     h(
       "span",
       { class: "cp-cell-stack" },

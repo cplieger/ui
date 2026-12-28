@@ -1,7 +1,7 @@
 /**
- * edits.ts — fields in the rows of a list, saved together. A change stays
- * while its row is out of view, and what the server brings meanwhile changes
- * the rest of the row and not the change.
+ * edits.ts — fields in the rows of a list, saved together, or each at once. A
+ * change stays while its row is out of view, and what the server brings
+ * meanwhile changes the rest of the row and not the change.
  * @module
  */
 
@@ -43,6 +43,8 @@ export interface EditsEnv<T> {
   readonly fields: readonly { readonly head: string; readonly field: RowField<T> }[];
   /** Saves all changes in one call. */
   readonly save: (changes: readonly Change<T>[]) => Promise<readonly Refusal[] | undefined>;
+  /** Saves a change as soon as it is made. */
+  readonly each: boolean;
   readonly key: (item: T) => string;
   /** What a row is called. */
   readonly name: (item: T) => string;
@@ -54,7 +56,7 @@ export interface EditsEnv<T> {
   readonly busy: Busy;
   readonly words: Pick<
     AllWords,
-    "save" | "discard" | "unsaved" | "changes" | "field" | "dropped" | "unclear"
+    "save" | "discard" | "unsaved" | "changes" | "field" | "dropped" | "unclear" | "unsent"
   >;
   /** Begins every id of this list. */
   readonly id: string;
@@ -128,6 +130,9 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
       changes.set(key, change);
     }
     env.changed();
+    if (env.each) {
+      void sendEach();
+    }
   };
   const news = (): void => {
     let dropped = 0;
@@ -189,6 +194,37 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
     }
     env.changed();
   };
+  /** One call at a time: what is changed meanwhile goes with the next. */
+  const sendEach = async (): Promise<void> => {
+    while (sent === undefined && changes.size > 0) {
+      const now = [...changes].flatMap(([key, { values }]) =>
+        [...values].map(([name, value]) => ({ key, name, value })),
+      );
+      const unsent: readonly Refusal[] = await save().then(
+        () => refused,
+        (error: unknown) => {
+          reportError(error);
+          env.tell(words.unsent);
+          return [{ text: words.unsent }];
+        },
+      );
+      if (unsent.length === 0) {
+        continue;
+      }
+      // It goes back to what is stored, unless it was changed again.
+      for (const { key, name, value } of now) {
+        if (changes.get(key)?.values.get(name) === value) {
+          drop(key, name);
+        }
+      }
+      refused = now.flatMap(({ key, name }) =>
+        unsent
+          .filter((r) => (r.key ?? key) === key && (r.field ?? name) === name)
+          .map(({ text }) => ({ key, field: name, text })),
+      );
+      env.changed();
+    }
+  };
   /** A refusal with the row and the field it is for. */
   const reason = ({ key, field, text }: Refusal): string => {
     const row = key === undefined ? undefined : changes.get(key)?.row;
@@ -215,7 +251,7 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
       const change = changes.get(key)?.values.get(field.name);
       const now = change ?? base(field, item, key);
       const wrong =
-        change === undefined
+        change === undefined && !env.each
           ? undefined
           : refused.find((r) => r.key === key && r.field === field.name)?.text;
       const note = wrong ?? why;
@@ -233,8 +269,9 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
               { key: "field", "data-part": "field" },
               h("input", {
                 ...props,
-                class: "cp-checkbox",
+                class: env.each ? "cp-switch" : "cp-checkbox",
                 type: "checkbox",
+                role: env.each ? "switch" : undefined,
                 checked: now === true,
                 on: {
                   change: (event) => {
@@ -274,7 +311,7 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
       ];
     },
     bar: () => {
-      if (changes.size === 0) {
+      if (changes.size === 0 || env.each) {
         return null;
       }
       const saving = sent !== undefined;

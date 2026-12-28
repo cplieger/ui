@@ -43,6 +43,9 @@ export interface ListOptions<T> extends RowOptions<T> {
    *  It settles once `show` has brought what is saved, or gives why nothing
    *  was. */
   readonly save?: (changes: readonly Change<T>[]) => Promise<readonly Refusal[] | undefined>;
+  /** Saves each change by itself, as soon as it is made: a yes or no is a
+   *  switch then. One that is refused goes back, with the reason under it. */
+  readonly each?: boolean;
   /** What opens in a row, from a button at its start. */
   readonly unfold?: Unfold<T>;
   /** What stands there when there is no item. */

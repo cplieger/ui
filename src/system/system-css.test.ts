@@ -8640,11 +8640,11 @@ describe("css/system.css a row's primary beside its menu", () => {
   const MENU =
     '<div id="g3-more" class="cp-popover cp-menu" popover role="menu"><button class="cp-list-row" role="menuitem" type="button">Close</button></div>';
 
-  it("hides a list row's and a table row's primary under 30rem and the shared menu draws it", async () => {
+  it("hides a list row's primary under 18rem and a table row's under 30rem, and the shared menu draws it", async () => {
     theme("light");
     const el = build(
-      `<div style="inline-size: 26rem"><ul class="cp-list" role="list">${rowMarkup(482)}</ul><div class="cp-panel" data-flush><table class="cp-table"><tbody>${tableMarkup(483)}</tbody></table></div></div>` +
-        `<div style="inline-size: 40rem"><ul class="cp-list" role="list">${rowMarkup(484)}</ul><div class="cp-panel" data-flush><table class="cp-table"><tbody>${tableMarkup(485)}</tbody></table></div></div>${MENU}`,
+      `<div style="inline-size: 26rem"><ul class="cp-list" role="list" style="inline-size: 17rem">${rowMarkup(482)}</ul><div class="cp-panel" data-flush><table class="cp-table"><tbody>${tableMarkup(483)}</tbody></table></div></div>` +
+        `<div style="inline-size: 40rem"><ul class="cp-list" role="list" style="inline-size: 20rem">${rowMarkup(484)}</ul><div class="cp-panel" data-flush><table class="cp-table"><tbody>${tableMarkup(485)}</tbody></table></div></div>${MENU}`,
     );
     const menu = q(el, "#g3-more");
     menu.style.transition = "none";
@@ -8675,7 +8675,7 @@ describe("css/system.css a row's primary beside its menu", () => {
     const busy =
       '<span class="cp-icon" data-part="busy"></span><span class="cp-icon" data-part="done"></span>';
     const el = build(
-      `<div style="inline-size: 26rem"><ul class="cp-list" role="list"><li><div class="cp-list-row"><span class="cp-cell-stack">Fix #7</span><button class="cp-button" data-size="sm" type="button" data-part="primary">${busy}<span class="cp-roll">Merge #7</span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="g3-more" aria-label="More for #7">⋯</button></div></li></ul>` +
+      `<div style="inline-size: 26rem"><ul class="cp-list" role="list" style="inline-size: 17rem"><li><div class="cp-list-row"><span class="cp-cell-stack">Fix #7</span><button class="cp-button" data-size="sm" type="button" data-part="primary">${busy}<span class="cp-roll">Merge #7</span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="g3-more" aria-label="More for #7">⋯</button></div></li></ul>` +
         `<div class="cp-panel" data-flush><table class="cp-table"><tbody><tr><td>Fix #8</td><td data-col="actions"><div class="cp-toolbar"><button class="cp-button" data-size="sm" type="button" data-part="primary">${busy}<span class="cp-roll">Merge #8</span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="g3-more" aria-label="More for #8">⋯</button></div></td></tr></tbody></table></div></div>${MENU}`,
     );
     const menu = q(el, "#g3-more");
