@@ -8,7 +8,7 @@
 import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { build } from "esbuild";
+import { build, type Plugin } from "esbuild";
 
 const HERE = import.meta.dirname;
 const ROOT = join(HERE, "..");
@@ -263,6 +263,18 @@ ${script ? '<script type="module" src="frame.js"></script>\n' : ""}</body>
   );
 }
 
+/** Puts wire/access.ts in the place of the access package, whose own
+ *  import of it stays. */
+const madeUpAccess: Plugin = {
+  name: "made-up-access",
+  setup(b) {
+    const path = join(HERE, "wire", "access.ts");
+    b.onResolve({ filter: /^@cplieger\/access$/ }, ({ importer }) =>
+      importer === path ? undefined : { path },
+    );
+  },
+};
+
 /** Builds the gallery into `out`, emptied first. */
 export async function buildGallery(out = join(HERE, "dist")): Promise<void> {
   await rm(out, { recursive: true, force: true });
@@ -320,6 +332,7 @@ export async function buildGallery(out = join(HERE, "dist")): Promise<void> {
     // the gallery's own, imported for its effects alone.
     ignoreAnnotations: true,
     logLevel: "warning",
+    plugins: [madeUpAccess],
   });
   await cp(join(HERE, "gallery.css"), join(out, "gallery.css"));
   await cp(join(HERE, "demo.css"), join(out, "demo.css"));

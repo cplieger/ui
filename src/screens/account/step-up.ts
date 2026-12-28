@@ -6,6 +6,21 @@
  * @module
  */
 
+import {
+  authCode,
+  authReason,
+  continuation,
+  passkeySupport,
+  withStepUp,
+  type AuthErr,
+  type MethodsView,
+  type Settled,
+  type StateResponse,
+  type StepUpClient,
+  type StepUpMethod,
+  type StepUpResult,
+} from "@cplieger/access";
+
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { clearError, showError } from "../../forms/form/form.js";
@@ -14,55 +29,31 @@ import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/d
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h, setAttr } from "../../core/tree/tree.js";
-import {
-  aboutRequest,
-  codeOf,
-  generic,
-  oidcOffWords,
-  passkeyMiss,
-  reasonOf,
-  retryAfter,
-  type Said,
-} from "./answer.js";
-import type {
-  MethodsView,
-  PasskeyMiss,
-  Refusal,
-  Result,
-  StateResponse,
-  StepUpAccess,
-  StepUpChoice,
-  StepUpClient,
-  StepUpResult,
-} from "./client.js";
+import { generic, passkeyMiss, retryAfter, unsent, type PasskeyMiss, type Said } from "./answer.js";
 import { codeField, sixDigits } from "./code.js";
 import { accountForm, actionButton, heading, passwordField } from "./dom.js";
 import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 import { returnPath } from "./resume.js";
-import { runDirect, type Runner } from "./run.js";
+import { runDirect, type AccountAction, type Runner } from "./run.js";
 import {
   cycle,
   ENDED,
   holdFor,
-  ingest,
+  opens,
   partsOf,
   read,
   slot,
   untilEnded,
   type Hold,
-  type Policy,
   type ScreenOptions,
   type Slot,
 } from "./screen.js";
-import { PLAIN, secureTransport, send, type Gate } from "./send.js";
 import { wordsOf } from "./words.js";
 import { isHTML } from "../../core/realm/realm.js";
 
-export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOptions, "search"> {
-  /** The host's `@cplieger/access` client. */
-  readonly client: C;
-  /** The host's `@cplieger/access` module, `import * as access`. */
-  readonly access: StepUpAccess<C>;
+export interface StepUpOptions extends Omit<ScreenOptions, "search"> {
+  /** The app's `@cplieger/access` client. */
+  readonly client: StepUpClient;
   /** The sentence naming the action, such as "Revoking a key needs a
    *  recent sign-in." */
   readonly reason: string;
@@ -75,7 +66,7 @@ export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOption
    *  page's path. */
   readonly redirect?: string;
   /** A JSON value a single sign-on step-up holds for its return, which
-   *  reads it with `access.continuation.take(location.search)`. */
+   *  reads it with access's `continuation.take(location.search)`. */
   readonly resume?: unknown;
   /** Takes focus as the dialog closes. Default: what had focus as it
    *  opened. */
@@ -84,19 +75,20 @@ export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOption
 
 export type StepUpAnswer<T> =
   /** The action's own answer, after at most one step-up. */
-  | { readonly kind: "done"; readonly result: Result<T> }
+  | { readonly kind: "done"; readonly result: Settled<T> }
   /** The person cancelled; nothing ran again. */
   | { readonly kind: "cancelled" }
   /** Single sign-on: the page is leaving, and the action did not run again. */
   | { readonly kind: "redirecting" }
   /** The step-up cannot go on, in `words`; `refusal` is the answer that
    *  ended it, such as a session that ended. */
-  | { readonly kind: "failed"; readonly words: string; readonly refusal?: Refusal };
+  | { readonly kind: "failed"; readonly words: string; readonly refusal?: AuthErr };
 
-type Method = "password" | "totp" | "passkey" | "oidc";
-type Offer = readonly Method[];
+type Offer = readonly StepUpMethod[];
+type Choice = StepUpMethod | "cancel";
 
-const STOPPED = { ok: false, status: 0, error: "step-up ended" } as const;
+/** The order the dialog offers the methods in. */
+const METHODS: Offer = ["password", "totp", "passkey", "oidc"];
 
 /** How long `resume` waits for the return: a provider round trip that
  *  may include signing in there. */
@@ -104,51 +96,47 @@ const HOLD_MS = 600_000;
 
 /** The single sign-on start's answer when the tab could not hold the action
  *  for the return: no request is sent. */
-const UNHELD: Refusal = { ok: false, status: 0, error: "continuation not held" };
+const UNHELD = unsent("continuation not held");
 
-/** The client `withStepUp` is handed: the calls `@cplieger/access`'s
- *  `withStepUp` makes, each on `client` itself. Its step-up writes go
- *  through `run` and `send`'s gate; a read rejects once `blocked` answers
- *  true, at once if it waits then, so no write or browser prompt follows it. A
- *  single sign-on start returns to `back()`, whatever `withStepUp` asks. */
-function stepUpCalls<C extends object>(
-  client: C,
+/** `client` as `withStepUp` calls it: its writes go through `run`, and
+ *  once `blocked` answers true every call rejects, at once if it waits then,
+ *  so no write or browser prompt follows. A single sign-on start returns to
+ *  `back()`, whatever `withStepUp` asks. */
+function stepUpCalls(
+  client: StepUpClient,
   run: Runner,
   blocked: () => boolean,
-  gate: Gate,
+  signal: AbortSignal,
   back: () => string | undefined,
-): C {
-  const host = client as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
-  const stop = (): Promise<never> => Promise.reject(new Error("step-up ended"));
-  const read =
-    (name: string) =>
-    async (...args: unknown[]): Promise<unknown> => {
-      const answer = await untilEnded(() => Promise.resolve(host[name]?.(...args)), gate.signal);
-      return blocked() || answer === ENDED ? stop() : answer;
-    };
-  const calls = {
-    me: read("me"),
-    stepUpPasskeyBegin: read("stepUpPasskeyBegin"),
+): StepUpClient {
+  const reads = async <T>(work: () => Promise<Settled<T>>): Promise<Settled<T>> => {
+    const answer = await untilEnded(work, signal);
+    if (blocked() || answer === ENDED) {
+      throw new Error("step-up ended");
+    }
+    return answer;
+  };
+  const writes = <T>(name: AccountAction, work: () => Promise<T>): Promise<T> =>
+    run(name, () => (blocked() ? Promise.reject(new Error("step-up ended")) : work()));
+  return {
+    me: () => reads(() => client.me()),
+    stepUpPasskeyBegin: () => reads(() => client.stepUpPasskeyBegin()),
     oidcStartStepUp: () => {
       const redirect = back();
       return redirect === undefined
         ? Promise.resolve(UNHELD)
-        : read("oidcStartStepUp")({ redirect });
+        : reads(() => client.oidcStartStepUp({ redirect }));
     },
-    stepUpPassword: (r: unknown) =>
-      run("auth.step_up", send(gate, "step-up-password", client as never, r as never)),
-    stepUpCode: (...args: unknown[]) =>
-      run("auth.step_up_code", send(gate, "step-up-code", client as never, args as never)),
-    stepUpPasskeyFinish: (...args: unknown[]) =>
-      run("auth.step_up", send(gate, "step-up-passkey", client as never, args as never)),
+    stepUpPassword: (r) => writes("auth.step_up", () => client.stepUpPassword(r)),
+    stepUpCode: (code) => writes("auth.step_up_code", () => client.stepUpCode(code)),
+    stepUpPasskeyFinish: (ceremony, credential) =>
+      writes("auth.step_up", () => client.stepUpPasskeyFinish(ceremony, credential)),
   };
-  // withStepUp calls only these six on the client it is given.
-  return calls as unknown as C;
 }
 
 interface Dialog {
   /** The next press: a method, or "cancel" once the person closes it. */
-  next(): Promise<StepUpChoice>;
+  next(): Promise<Choice>;
   /** Ends the pressed control's busy state. */
   idle(): void;
   /** `full`: the code is held but cannot confirm this write. */
@@ -163,61 +151,34 @@ interface Dialog {
 
 /**
  * Runs `action`; when the server asks for a recent sign-in, confirms it is you with the methods
- * the account holds, the host mounts and `withStepUp` accepts, then runs `action` once more.
- * `action` gets a signal that aborts once the host's signal aborts or the dialog closes; a write it
- * hands its runner after that abort is the host's. An ok answer `action` returns still comes back
- * after a dialog close. On a page `secureTransport` refuses, nothing runs and it fails with
- * `auth_https_required`.
+ * access offers for this page and the host mounts, then runs `action` once more. `action` gets a
+ * signal that aborts once the host's signal aborts or the dialog closes; a write it hands its
+ * runner after that abort is the host's. An ok answer `action` returns still comes back after a
+ * dialog close.
  */
-export function stepUp<T, C extends StepUpClient>(
-  action: (cancelled: AbortSignal) => Promise<Result<T>>,
-  options: StepUpOptions<C>,
+export function stepUp<T>(
+  action: (cancelled: AbortSignal) => Promise<Settled<T>>,
+  options: StepUpOptions,
 ): Promise<StepUpAnswer<T>> {
-  const redirect = returnPath(options.redirect);
-  const policy = ingest(options.state);
-  return stepUpOn(action, { ...options, redirect }, () => policy);
+  return confirmed(action, options, returnPath(options.redirect));
 }
 
-/**
- * @internal `stepUp`, reading the state through `policy` for the
- * provider's name, so a screen's later read counts. `options.redirect`
- * is `returnPath`'s.
- * `operation` spans several writes' step-ups: this one's cancellation
- * aborts it, and once aborted it answers every later one cancelled.
- */
-export async function stepUpOn<T, C extends StepUpClient>(
-  action: (cancelled: AbortSignal) => Promise<Result<T>>,
-  options: StepUpOptions<C>,
-  policy: () => Policy,
-  operation?: AbortController,
+async function confirmed<T>(
+  action: (cancelled: AbortSignal) => Promise<Settled<T>>,
+  options: StepUpOptions,
+  redirect: string,
 ): Promise<StepUpAnswer<T>> {
-  const { client, access, signal } = options;
-  const redirect = options.redirect ?? location.pathname;
+  const { client, signal } = options;
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
-  /** The state now, when it holds every field; `null` does not. */
-  const stated = (): StateResponse | undefined => {
-    const p = policy();
-    return p.kind === "valid" ? p.state : undefined;
-  };
-  const provider = stated()?.oidc_provider ?? w.provider;
+  const provider = options.state?.oidc_provider ?? w.provider;
   const life = signal === undefined ? {} : { signal };
   // Aborts at the host's abort or the dialog's close.
   const latch = new AbortController();
-  if (signal?.aborted === true || operation?.signal.aborted === true) {
+  if (signal?.aborted === true) {
     return { kind: "cancelled" };
   }
-  if (!secureTransport()) {
-    return { kind: "failed", words: w["stepUp.https"], refusal: PLAIN };
-  }
-  latch.signal.addEventListener(
-    "abort",
-    () => {
-      operation?.abort();
-    },
-    { once: true },
-  );
   const onAbort = (): void => {
     latch.abort();
   };
@@ -230,25 +191,23 @@ export async function stepUpOn<T, C extends StepUpClient>(
 
   let ui: Dialog | undefined;
   /** Methods the server turned away since the last `me()`. */
-  const dropped = new Set<Method>();
-  let webauthn: boolean | undefined;
+  const dropped = new Set<StepUpMethod>();
   /** The press a later round's prompt answers with. */
-  let chosen: StepUpChoice | undefined;
+  let chosen: Choice | undefined;
   /** The last press, whichever prompt took it. */
-  let last: StepUpChoice | undefined;
+  let last: Choice | undefined;
   let offered: Offer = [];
   /** The account's code could confirm here, but the write asks for a full
    *  sign-in, which `withStepUp` never offers a code for. */
   let needsFull = false;
   /** Only this page kept a passkey out of the offer. */
   let hidden = false;
-  /** The last methods read hold a password lock: access answers a locked
-   *  password, right or not, as plain `auth_invalid_credentials`. */
-  let passwordLocked = false;
   const over = new AbortController();
   let ended: StepUpAnswer<T> | undefined;
-  let refusal: Result<T> | undefined;
-  let replay: Result<T> | undefined;
+  let refusal: AuthErr | undefined;
+  /** The first refusal that asked for a step-up, which a later round replays. */
+  let asked: Settled<T> | undefined;
+  let replay: Settled<T> | undefined;
 
   // After the abort, whatever a pending request or passkey answers, no
   // write, retry or navigation starts.
@@ -266,30 +225,18 @@ export async function stepUpOn<T, C extends StepUpClient>(
       return redirect;
     }
     try {
-      return `${redirect}?continue=${access.continuation.put(options.resume, HOLD_MS)}`;
+      return `${redirect}?continue=${continuation.put(options.resume, HOLD_MS)}`;
     } catch {
       return undefined;
     }
   };
-  // A page that is not HTTPS sends no proof: access refuses each.
-  const through = stepUpCalls(
-    client,
-    run,
-    blocked,
-    {
-      signal: latch.signal,
-      withheld: () => {
-        ended = { kind: "failed", words: w["stepUp.https"] };
-      },
-    },
-    back,
-  );
+  const through = stepUpCalls(client, run, blocked, latch.signal, back);
 
   // A later round replays the first refusal, so withStepUp reads `me()` and
   // asks again without sending the action a second time.
-  const act = async (): Promise<Result<T>> => {
+  const act = async (): Promise<Settled<T>> => {
     if (blocked()) {
-      return refusal ?? STOPPED;
+      return unsent("step-up ended");
     }
     if (replay !== undefined) {
       const answer = replay;
@@ -297,41 +244,33 @@ export async function stepUpOn<T, C extends StepUpClient>(
       return answer;
     }
     const answer = await action(latch.signal);
-    if (!answer.ok && !latch.signal.aborted && codeOf(answer) === "auth_recent_auth_required") {
+    if (!answer.ok && !latch.signal.aborted && authCode(answer) === "auth_recent_auth_required") {
       refusal = answer;
+      asked = answer;
     }
     return answer;
   };
 
-  /** What `m` and this page offer, within `accepted` when a prompt names it. */
-  const offerOf = async (m: MethodsView, accepted?: Offer): Promise<Offer> => {
-    const support =
-      webauthn === undefined
-        ? await untilEnded(() => access.passkeySupport(), latch.signal)
-        : { webauthn };
+  /** What access offers for this page, `m`, that the host mounts and the
+   *  browser can run, less the methods the server turned away. */
+  const offerOf = async (m: MethodsView): Promise<Offer> => {
+    const support = await untilEnded(() => passkeySupport(), latch.signal);
     if (blocked() || support === ENDED) {
       return [];
     }
-    webauthn = support.webauthn;
-    passwordLocked = m.locks.some((l) => l.method === "password" && (l.untrusted || l.trusted));
-    const offer: Method[] = [];
-    if (m.password && m.password_login && m.password_step_up !== false && has("password")) {
-      offer.push("password");
-    }
-    const held = m.totp?.usable === true && has("second-factor");
-    needsFull = held && refusal?.ok === false && reasonOf(refusal) === "full_sign_in";
-    if (held && !needsFull) {
-      offer.push("totp");
-    }
-    const passkey = m.passkey_count > 0 && m.passkeys_available && webauthn && has("passkeys");
-    hidden = passkey && !passkeysWork("get");
-    if (passkey && !hidden) {
-      offer.push("passkey");
-    }
-    if (m.oidc_linked && m.oidc_available && has("single-sign-on")) {
-      offer.push("oidc");
-    }
-    offered = offer.filter((o) => (accepted?.includes(o) ?? true) && !dropped.has(o));
+    const mounted: Readonly<Record<StepUpMethod, boolean>> = {
+      password: has("password"),
+      totp: has("second-factor"),
+      passkey: has("passkeys") && support.webauthn,
+      oidc: has("single-sign-on"),
+    };
+    const offer = METHODS.filter((o) => m.step_up.includes(o) && mounted[o]);
+    needsFull =
+      offer.includes("totp") && refusal !== undefined && authReason(refusal) === "full_sign_in";
+    hidden = offer.includes("passkey") && !passkeysWork("get");
+    offered = offer.filter(
+      (o) => !dropped.has(o) && !(o === "totp" && needsFull) && !(o === "passkey" && hidden),
+    );
     return offered;
   };
 
@@ -357,23 +296,23 @@ export async function stepUpOn<T, C extends StepUpClient>(
   };
 
   const none = (): string =>
-    w[hidden ? "passkey.untrusted" : needsFull ? "stepUp.fullSignInNone" : "stepUp.none"];
+    w[hidden ? "passkey.refused" : needsFull ? "stepUp.fullSignInNone" : "stepUp.none"];
 
-  const press = async (d: Dialog): Promise<StepUpChoice> => {
+  const press = async (d: Dialog): Promise<Choice> => {
     const got = await d.next();
     last = blocked() ? "cancel" : got;
     return last;
   };
 
   /** Stops offering `m`, which the server turned away. */
-  const drop = (d: Dialog, m: Method): void => {
+  const drop = (d: Dialog, m: StepUpMethod): void => {
     dropped.add(m);
     offered = offered.filter((o) => o !== m);
     d.offer(offered, needsFull);
   };
 
-  const prompt = async (methods: MethodsView, accepted: Offer): Promise<StepUpChoice> => {
-    const offer = await offerOf(methods, accepted);
+  const prompt = async (methods: MethodsView): Promise<Choice> => {
+    const offer = await offerOf(methods);
     if (blocked()) {
       return "cancel";
     }
@@ -402,8 +341,8 @@ export async function stepUpOn<T, C extends StepUpClient>(
   };
 
   /** Shows a refusal no field takes. */
-  const refused = (d: Dialog, r: Refusal): void => {
-    const seconds = codeOf(r) === "auth_rate_limited" ? retryAfter(r) : undefined;
+  const refused = (d: Dialog, r: AuthErr): void => {
+    const seconds = authCode(r) === "rate_limited" ? retryAfter(r) : undefined;
     if (seconds !== undefined && seconds > 0) {
       d.hold(seconds);
     } else {
@@ -415,7 +354,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
    *  "stale" keeps it once a fresh `me()` has redrawn its ways. */
   const failed = (
     d: Dialog,
-    error: Refusal | PasskeyMiss,
+    error: AuthErr | PasskeyMiss,
   ): StepUpAnswer<T> | "stale" | undefined => {
     if ("kind" in error) {
       missed(d, error);
@@ -425,67 +364,55 @@ export async function stepUpOn<T, C extends StepUpClient>(
       d.say({ tone: "warning", text: w["stepUp.noStorage"] });
       return undefined;
     }
-    switch (codeOf(error)) {
+    switch (authCode(error)) {
       case "auth_invalid_credentials":
-        d.fieldError("password", w[passwordLocked ? "stepUp.wrongOrLocked" : "stepUp.wrong"]);
+        d.fieldError("password", w["stepUp.wrong"]);
         return undefined;
-      case "auth_bad_request":
-        if (aboutRequest(error)) {
-          refused(d, error);
-        } else {
-          d.fieldError("code", w["stepUp.codeFormat"]);
-        }
+      case "invalid_body":
+        d.fieldError("code", w["stepUp.codeFormat"]);
         return undefined;
-      case "auth_code_invalid": {
-        const reason = reasonOf(error);
-        if (reason === "method_locked") {
+      case "auth_code_invalid":
+        if (authReason(error) === "method_locked") {
           drop(d, "totp");
           d.say({
             tone: "danger",
             text: w["auth_code_invalid.method_locked"](offered.includes("passkey")),
           });
         } else {
-          d.fieldError(
-            "code",
-            reason === "code_reused"
-              ? w["auth_code_invalid.code_reused"]
-              : w["auth_code_invalid.code_invalid"],
-          );
+          d.fieldError("code", generic(error, w).text);
         }
         return undefined;
-      }
       case "auth_totp_disabled":
         drop(d, "totp");
-        d.say({ tone: "warning", text: w.auth_totp_disabled });
-        return undefined;
-      case "auth_second_factor_unavailable":
-        d.say({ tone: "warning", text: w.auth_second_factor_unavailable });
-        return undefined;
+        break;
+      case "auth_passkeys_unavailable":
+        drop(d, "passkey");
+        break;
       case "auth_password_login_disabled":
         drop(d, "password");
         d.say({ tone: "neutral", text: w["stepUp.passwordOff"] });
         return undefined;
+      case "not_found":
+        // The identity is no longer linked at this provider.
+        drop(d, "oidc");
+        d.say({ tone: "danger", text: w.auth_oidc_unavailable });
+        return undefined;
       case "auth_second_factor_required":
-        if (reasonOf(error) !== "second_factor_held") {
-          refused(d, error);
-          return undefined;
+        if (authReason(error) !== "second_factor_held") {
+          break;
         }
         drop(d, "oidc");
         drop(d, "password");
         d.say({ tone: "neutral", text: w["stepUp.secondFactorHeld"] });
         return "stale";
-      case "auth_https_required":
-        return { kind: "failed", words: w["stepUp.https"], refusal: error };
-      case "auth_oidc_unavailable":
-        d.say({ tone: "danger", text: oidcOffWords(error, w) });
-        return undefined;
       case "auth_required":
       case "auth_session_expired":
         return { kind: "failed", words: generic(error, w).text, refusal: error };
       default:
-        refused(d, error);
-        return undefined;
+        break;
     }
+    refused(d, error);
+    return undefined;
   };
 
   const missed = (d: Dialog, miss: PasskeyMiss): void => {
@@ -500,19 +427,15 @@ export async function stepUpOn<T, C extends StepUpClient>(
     }
   };
 
-  const navigate =
-    options.navigate ??
-    ((url: string): void => {
-      globalThis.location.assign(url);
-    });
+  const navigate = opens(options);
   const round = async (): Promise<StepUpResult<T> | null> => {
     try {
-      return await access.withStepUp(through, act, {
+      return await withStepUp(through, act, {
         prompt,
         password: () => Promise.resolve(blocked() ? null : (ui?.password() ?? null)),
         code: () =>
           Promise.resolve(blocked() || ui === undefined ? null : (sixDigits(ui.code()) ?? null)),
-        redirect,
+        signal: latch.signal,
         navigate: (url) => {
           if (!blocked()) {
             navigate(url);
@@ -558,7 +481,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
     stack.append(sentence, notices.root);
     body.append(stack);
     const footer = h("footer");
-    const cancel = h("button", { class: "cp-button" }, w["stepUp.cancel"]);
+    const cancel = h("button", { class: "cp-button" }, w["security.cancel"]);
     cancel.type = "button";
     footer.append(cancel);
     form.append(head, body, footer);
@@ -568,8 +491,8 @@ export async function stepUpOn<T, C extends StepUpClient>(
 
   /** The shared behaviour of both dialogs: presses, busy, close. */
   function control(f: ReturnType<typeof frame>, holdable: () => HTMLElement[]) {
-    let waiter: ((c: StepUpChoice) => void) | undefined;
-    const queued: StepUpChoice[] = [];
+    let waiter: ((c: Choice) => void) | undefined;
+    const queued: Choice[] = [];
     let endPress: ((ok: boolean) => void) | undefined;
     let hold: Hold | undefined;
     let closing = false;
@@ -580,7 +503,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
     const dismissed = (): boolean =>
       !closing && (!f.dialog.open || f.dialog.hasAttribute("data-cp-leaving"));
 
-    const deliver = (choice: StepUpChoice): void => {
+    const deliver = (choice: Choice): void => {
       if (waiter === undefined) {
         queued.push(choice);
       } else {
@@ -591,7 +514,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
     };
     /** Starts `choice`'s press; false while another press or a hold
      *  turns it away. */
-    const press = (confirm: Confirm, choice: StepUpChoice): boolean => {
+    const press = (confirm: Confirm, choice: Choice): boolean => {
       if (busy() || hold?.active() === true || dismissed()) {
         return false;
       }
@@ -655,8 +578,8 @@ export async function stepUpOn<T, C extends StepUpClient>(
     return {
       press,
       dismissed,
-      next: (): Promise<StepUpChoice> =>
-        new Promise<StepUpChoice>((resolve) => {
+      next: (): Promise<Choice> =>
+        new Promise<Choice>((resolve) => {
           const first = queued.shift();
           if (first === undefined) {
             waiter = resolve;
@@ -678,7 +601,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
           seconds,
           f.notices,
           holdable(),
-          { text: w.auth_rate_limited, again: w["stepUp.again"] },
+          { text: w.rate_limited, again: w["stepUp.again"] },
           f.until.signal,
         );
       },
@@ -934,7 +857,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
       if (chosen === "cancel" || blocked()) {
         return settle({ kind: "cancelled" });
       }
-      replay = refusal;
+      replay = asked;
     }
   }
 }

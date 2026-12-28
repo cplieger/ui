@@ -1,20 +1,30 @@
+import type {
+  AuthClient,
+  LogEntryView,
+  SecurityLogView,
+  Settled,
+  StateResponse,
+} from "@cplieger/access";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { LogEntryView, LogQuery, Result, SecurityLogView, StateResponse } from "./client.js";
 import { mountSecurityLog, type SecurityLogOptions } from "./log.js";
 import {
+  ALICE_USER,
+  counting,
   everyMethod,
   Fake,
-  type FakeClient,
   meWith,
+  MIKA,
   noSSO,
   ok,
-  plainLocalhost,
+  plainPage,
   refuse,
 } from "./test-helpers/fake.js";
 import { mount as mountScreen, useScreen } from "./test-helpers/security.js";
 import { nextTask } from "./test-helpers/task.js";
+
+type LogQuery = NonNullable<Parameters<AuthClient["adminSecurityLog"]>[0]>;
 
 useScreen();
 
@@ -42,12 +52,12 @@ const entry = (seq: number, rest: Partial<LogEntryView> = {}): LogEntryView => (
  *  `oldestFirst`, at most `limit` entries (above 500 refused), a bound
  *  past JSON's exact range refused, and every class's counts. */
 function server(log: readonly LogEntryView[], evicted = 0) {
-  return (q: LogQuery = {}): Result<SecurityLogView> => {
+  return (q: LogQuery = {}): Settled<SecurityLogView> => {
     if ((q.limit ?? 50) > 500) {
-      return refuse(400, "auth_bad_request", "log_limit") as Result<SecurityLogView>;
+      return refuse(400, "bad_query", "log_limit") as Settled<SecurityLogView>;
     }
     if ((q.after ?? 0) > Number.MAX_SAFE_INTEGER || (q.before ?? 0) > Number.MAX_SAFE_INTEGER) {
-      return refuse(400, "auth_bad_request", "log_range") as Result<SecurityLogView>;
+      return refuse(400, "bad_query", "log_range") as Settled<SecurityLogView>;
     }
     const match = log.filter(
       (e) =>
@@ -80,10 +90,7 @@ interface Mounted {
   readonly refresh: () => Promise<void>;
 }
 
-function mount(
-  fake: Fake,
-  options: Partial<Omit<SecurityLogOptions<FakeClient>, "client">> = {},
-): Mounted {
+function mount(fake: Fake, options: Partial<Omit<SecurityLogOptions, "client">> = {}): Mounted {
   const region = document.createElement("div");
   document.body.append(region);
   const queries: string[] = [];
@@ -155,7 +162,7 @@ describe("mountSecurityLog: the table", () => {
       }),
       entry(12, {
         kind: "user_created",
-        role: "user",
+        added: ["view", "delete"],
         user_id: 3,
         actor: { out_of_band: "socket" },
       }),
@@ -180,7 +187,7 @@ describe("mountSecurityLog: the table", () => {
     expect(r[3]!.cells[4]!.querySelector(".cp-mono")).not.toBeNull();
     expect(text(r[2]!).slice(1, 4)).toEqual(["API key revoked", "You", "Key ci…q2Z"]);
     expect(text(r[1]!).slice(1, 4)).toEqual([
-      "Account created as a user",
+      "Account created with View, Delete releases",
       "Person 3",
       "The app's own command",
     ]);
@@ -203,8 +210,8 @@ describe("mountSecurityLog: the table", () => {
     expect(asked(fake)[0]).toEqual({ limit: 51 });
   });
 
-  // access's account.eventKinds at v1.0.0-dev.29, each by its class;
-  // sessions_expired is the kind the log never holds.
+  // access's account.eventKinds, each by its class; sessions_expired is the
+  // kind the log never holds.
   const CHANGES = [
     "user_sessions_revoked",
     "password_set",
@@ -221,9 +228,11 @@ describe("mountSecurityLog: the table", () => {
     "user_disabled",
     "user_enabled",
     "user_deleted",
-    "role_changed",
+    "rights_changed",
     "user_created",
+    "user_renamed",
     "invite_issued",
+    "invite_revoked",
     "method_locked",
     "method_reenabled",
     "owner_set",
@@ -231,7 +240,7 @@ describe("mountSecurityLog: the table", () => {
     "sso_mode_changed",
     "temporary_password_withdrawn",
     "temporary_password_set",
-    "role_synced",
+    "rights_synced",
     "totp_added",
     "totp_replaced",
     "totp_removed",
@@ -241,6 +250,7 @@ describe("mountSecurityLog: the table", () => {
     "second_factor_reset",
     "user_approved",
     "registration_expired",
+    "accounts_restored",
   ];
   const SESSIONS = [
     "signed_in",
@@ -323,10 +333,7 @@ describe("mountSecurityLog: the table", () => {
       .always("adminSecurityLog", server([entry(1, { user_id: 2, actor: { user_id: 3 } })]))
       .answer(
         "adminUsers",
-        ok([
-          { id: 2, username: "alice" },
-          { id: 3, username: "sam", display_name: "Sam Ortiz" },
-        ]),
+        ok([ALICE_USER, { ...ALICE_USER, id: 3, username: "sam", display_name: "Sam Ortiz" }]),
       );
     const { region, queries } = mount(fake);
     const [row] = await rows(region);
@@ -391,15 +398,6 @@ describe("mountSecurityLog: the address and the pages", () => {
     });
     await rows(region);
     expect(asked(fake)[0]).toEqual({ limit: 51 });
-  });
-
-  it("draws an entry whose occurred_at is no instant as the server wrote it, and spans the range over the rest", async () => {
-    const log = [entry(1, { occurred_at: "yesterday" }), entry(2)];
-    const { region } = mount(new Fake().always("adminSecurityLog", server(log)));
-    const drawn = await rows(region);
-    expect(drawn).toHaveLength(2);
-    expect(drawn[1]?.cells[0]?.textContent).toBe("yesterday");
-    expect(region.querySelector(".cp-pager > span")?.textContent).not.toContain("yesterday");
   });
 
   it("spans the pager's range from the earliest instant to the latest, whatever their offsets", async () => {
@@ -605,20 +603,18 @@ describe("mountSecurityLog: its states", () => {
     expect(queries.at(-1)).toBe("");
   });
 
-  it("reads no log on an http://localhost page, and says HTTPS is needed", async () => {
-    plainLocalhost();
-    const fake = new Fake().always("adminSecurityLog", server([]));
+  it("says HTTPS is needed on a page access sends nothing from", async () => {
+    const fake = new Fake().always("adminSecurityLog", plainPage);
     const { region } = mount(fake);
     await vi.waitFor(() => {
       expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
     });
     expect(region.querySelector("table, select, button")).toBeNull();
-    expect(fake.named("adminSecurityLog")).toHaveLength(0);
   });
 
   it("offers Retry on a failed read, which reads again", async () => {
     const fake = new Fake()
-      .answer("adminSecurityLog", refuse(503, "auth_unavailable"))
+      .answer("adminSecurityLog", refuse(503, "accounts_unavailable"))
       .always("adminSecurityLog", server([entry(1)]));
     const { region } = mount(fake);
     await vi.waitFor(() => {
@@ -629,7 +625,7 @@ describe("mountSecurityLog: its states", () => {
   });
 
   it.each([
-    ["a refusal", refuse(503, "auth_unavailable"), "[data-part='notice'] .cp-notice"],
+    ["a refusal", refuse(503, "accounts_unavailable"), "[data-part='notice'] .cp-notice"],
     ["an empty page", server([]), ".cp-empty"],
   ])(
     "keeps what a newer load drew, %s, when an older load answers past the sketch's delay",
@@ -652,25 +648,24 @@ describe("mountSecurityLog: its states", () => {
     },
   );
 
-  it("words a kind the server does not know, and a refusal to a non-admin", async () => {
+  it("words a kind the server does not know, and a refusal to a person without the permission", async () => {
     const fake = new Fake()
-      .answer("adminSecurityLog", refuse(400, "auth_bad_request", "log_kind"))
-      .answer("adminSecurityLog", refuse(403, "auth_forbidden"));
+      .answer("adminSecurityLog", refuse(400, "bad_query", "log_kind"))
+      .answer("adminSecurityLog", refuse(403, "auth_right_required"));
     const first = mount(fake, { search: "?kind=tracker.gone" });
     await vi.waitFor(() => {
       expect(noticeText(first.region)).toBe("This app does not record that kind of entry.");
     });
     const second = mount(fake);
     await vi.waitFor(() => {
-      expect(noticeText(second.region)).toBe("Only an administrator can read the security log.");
+      expect(noticeText(second.region)).toBe(
+        "You do not have the permission to read the security log. Ask an admin.",
+      );
     });
   });
 
   it("words a read refused for a key sent with the cookie, not as a bad page", async () => {
-    const fake = new Fake().answer(
-      "adminSecurityLog",
-      refuse(400, "auth_bad_request", "mixed_credentials"),
-    );
+    const fake = new Fake().answer("adminSecurityLog", refuse(400, "auth_mixed_credentials"));
     const { region } = mount(fake);
     await vi.waitFor(() => {
       expect(noticeText(region)).toBe(
@@ -730,7 +725,7 @@ describe("mountSecurityLog: refresh", () => {
     const log = range(1, 2);
     let burst = false;
     const fake = new Fake().always("adminSecurityLog", (q: LogQuery = {}) =>
-      burst && q.after === undefined ? refuse(503, "auth_unavailable") : server(log)(q),
+      burst && q.after === undefined ? refuse(503, "accounts_unavailable") : server(log)(q),
     );
     const { region, refresh } = mount(fake, { limit: 2 });
     expect(seqs(await rows(region))).toEqual([2, 1]);
@@ -1009,7 +1004,7 @@ describe("mountSecurityLog: refresh", () => {
     const fake = new Fake().always("adminSecurityLog", server(range(1, 8)));
     const { region, refresh } = mount(fake, { limit: 5 });
     expect(seqs(await rows(region))).toEqual([8, 7, 6, 5, 4]);
-    fake.answer("adminSecurityLog", refuse(503, "auth_unavailable"));
+    fake.answer("adminSecurityLog", refuse(503, "accounts_unavailable"));
     await userEvent.click(pagerLink(region, "Older"));
     await vi.waitFor(() => {
       expect(noticeText(region)).toBe(
@@ -1064,10 +1059,10 @@ describe("mountSecurity: the security log section", () => {
     });
   });
 
-  it("has no log for a person who is not an admin, or whom the server refuses", async () => {
+  it("has no log for a person who may not manage people, or whom the server refuses", async () => {
     const user = new Fake().always(
       "me",
-      ok(meWith({}, { user: { id: 2, username: "alice", role: "user" } })),
+      ok(meWith({}, { user: { ...MIKA, id: 2, rights: counting("view", "api_keys") } })),
     );
     const a = mountScreen(user, { parts: ["profile", "security-log"] });
     await vi.waitFor(() => {
@@ -1076,7 +1071,7 @@ describe("mountSecurity: the security log section", () => {
     expect(a.region.textContent).not.toContain("Security log");
     expect(user.named("adminSecurityLog")).toHaveLength(0);
 
-    const refused = new Fake().always("adminSecurityLog", refuse(403, "auth_forbidden"));
+    const refused = new Fake().always("adminSecurityLog", refuse(403, "auth_right_required"));
     const b = mountScreen(refused, { parts: ["profile", "security-log"] });
     await vi.waitFor(() => {
       expect(refused.named("adminSecurityLog")).toHaveLength(1);

@@ -5,14 +5,19 @@
  * @module
  */
 
+import type { AuthErr } from "@cplieger/access";
+
 import { setAttr } from "../../core/tree/tree.js";
 import { skeletonTiming } from "../../feedback/skeleton/skeleton.js";
-import type { Refusal, Result } from "./client.js";
 import { sketch } from "./dom.js";
 import type { Heading } from "./focus.js";
 import { redrawKeepingFocus } from "./focus.js";
 import { renameHold, type RenameSpec } from "./rename.js";
 import { latest, sleep, type Slot } from "./screen.js";
+
+/** What a read answers: its data, or the refusal of one of the calls it
+ *  makes. */
+export type Got<T> = { readonly ok: true; readonly data: T } | AuthErr;
 
 interface PartSpec<T> {
   /** What `draw` fills. */
@@ -25,9 +30,9 @@ interface PartSpec<T> {
   readonly notices: Slot;
   readonly signal?: AbortSignal | undefined;
   /** The part's read; undefined when it did not run. */
-  readonly read: () => Promise<Result<T> | undefined>;
+  readonly read: () => Promise<Got<T> | undefined>;
   /** Shows a refused read in `notices`, with Retry running `again`. */
-  readonly refused: (r: Refusal, again: () => void) => void;
+  readonly refused: (r: AuthErr, again: () => void) => void;
   /** Takes a current read's data, whether or not an open edit holds the
    *  draw back. */
   readonly took?: (data: T) => void;
@@ -60,7 +65,7 @@ export interface Part<T> {
   show(data: T, focus?: string | null): void;
   /** Shows a refusal of a read the screen ran itself as the part's, so
    *  the next draw drops it; what is drawn stays. */
-  failed(r: Refusal): void;
+  failed(r: AuthErr): void;
   /** Edits a name in place: while any edit is open no read draws, and
    *  focus goes back to the edit's own opener when it ends. On a name
    *  already being edited it focuses that field. */
@@ -165,7 +170,7 @@ export function screenPart<T>(spec: PartSpec<T>): Part<T> {
 
   // Retry asks again for the focus the refused read was to draw with, and
   // with nothing drawn it is the first read again.
-  const fail = (r: Refusal, asked: string | null | undefined): void => {
+  const fail = (r: AuthErr, asked: string | null | undefined): void => {
     spec.refused(r, () => void (drawn === undefined ? load(asked) : refresh(asked)));
     failure = spec.notices.shown();
   };
@@ -201,7 +206,7 @@ export function screenPart<T>(spec: PartSpec<T>): Part<T> {
     wanted = focus === undefined ? wanted : focus;
     runs += 1;
     let drew = false;
-    const work = async (): Promise<Result<T> | undefined> => {
+    const work = async (): Promise<Got<T> | undefined> => {
       const got = await spec.read();
       await held?.();
       return got;

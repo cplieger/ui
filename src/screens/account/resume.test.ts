@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Continuation } from "./client.js";
 import { _resetForTest, reopen, resumed } from "./resume.js";
 import { slot } from "./screen.js";
+import { Fake, ok } from "./test-helpers/fake.js";
 import { nextTask } from "./test-helpers/task.js";
 import { defaultAccountWords } from "./words.js";
 
 const HELD = { action: "key-revoke-12", user: 1 };
-const viewer = () => Promise.resolve({ ok: true, data: { user: { id: 1 } } } as const);
+const viewer = () => Promise.resolve(ok({ user: { id: 1 } }));
 
 let life = new AbortController();
 afterEach(() => {
@@ -94,29 +94,15 @@ describe("reopen", () => {
   });
 });
 
-/** A continuation holding `value`, spent on its first read, as access's. */
-function holding(value: unknown): Continuation & { readonly reads: { n: number } } {
-  const reads = { n: 0 };
-  let left: unknown = value;
-  return {
-    reads,
-    put: () => "n".repeat(22),
-    take: () => {
-      reads.n += 1;
-      const v = left;
-      left = undefined;
-      return v;
-    },
-  };
-}
-
 describe("resumed", () => {
   it("routes one return to its screen whichever screens read it first", () => {
-    const c = holding({ screen: "security", ...HELD });
+    const fake = new Fake();
+    void fake.client;
+    fake.continued = { screen: "security", ...HELD };
     const search = `?oidc=stepped_up&continue=${"m".repeat(22)}`;
-    expect(resumed(c, search, "users")).toBe("elsewhere");
-    expect(resumed(c, search, "settings")).toBe("elsewhere");
-    expect(resumed(c, search, "security")).toEqual(HELD);
-    expect(c.reads.n).toBe(1);
+    expect(resumed(search, "users")).toBe("elsewhere");
+    expect(resumed(search, "settings")).toBe("elsewhere");
+    expect(resumed(search, "security")).toEqual(HELD);
+    expect(fake.named("continuation.take")).toHaveLength(1);
   });
 });

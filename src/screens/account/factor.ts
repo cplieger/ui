@@ -6,32 +6,36 @@
  * @module
  */
 
+import {
+  authCode,
+  authReason,
+  refusedFields,
+  type AuthErr,
+  type RecoveryCodeIssuedResponse,
+  type TOTPBeginResponse,
+  type TOTPFinishRequest,
+} from "@cplieger/access";
+
 import { enhanceCopy } from "../../forms/copy/copy.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { qrCode } from "../../media/qr/qr.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { h } from "../../core/tree/tree.js";
-import { aboutRequest, codeOf, genericSignedIn, reasonOf, retryAfter } from "./answer.js";
-import type { Refusal, TotpBegin } from "./client.js";
+import { generic, genericSignedIn, needsSecure } from "./answer.js";
 import { codeField, inFours, sixDigits } from "./code.js";
 import { formDialog } from "./dialogs.js";
 import { accountId } from "./dom.js";
-import { holdFor, type Hold } from "./screen.js";
 import { showSecret } from "./shown.js";
 import type { StepUpAnswer } from "./step-up.js";
 import type { AccountWords } from "./words.js";
 
 interface FactorSpec {
-  readonly begun: TotpBegin;
+  readonly begun: TOTPBeginResponse;
   /** Replacing: the old app's code is asked too. */
   readonly replace: boolean;
   readonly words: AccountWords;
   /** Sends the finish. */
-  readonly finish: (r: {
-    readonly ticket: string;
-    readonly code: string;
-    readonly current_code?: string;
-  }) => Promise<StepUpAnswer<{ readonly recovery_code?: string }>>;
+  readonly finish: (r: TOTPFinishRequest) => Promise<StepUpAnswer<RecoveryCodeIssuedResponse>>;
   readonly signal?: AbortSignal;
 }
 
@@ -49,12 +53,12 @@ export async function setUpFactor(spec: FactorSpec): Promise<FactorEnd> {
   const { signal } = spec;
   const life = signal === undefined ? {} : { signal };
   const d = formDialog({
+    words: w,
     title: spec.replace ? w["totp.replaceTitle"] : w["totp.setUpTitle"],
     sentence: w["totp.scan"],
     submit: w["totp.confirm"],
     busy: w["totp.busy"],
     done: w["totp.done"],
-    cancel: w["security.cancel"],
     ...life,
   });
 
@@ -86,83 +90,63 @@ export async function setUpFactor(spec: FactorSpec): Promise<FactorEnd> {
     });
   }
 
-  let hold: Hold | undefined;
   let ended: FactorEnd = { kind: "cancelled" };
   let code: string | undefined;
 
   /** Marks the field a refusal names: true keeps the dialog open. */
-  const kept = (r: Refusal): boolean => {
+  const kept = (r: AuthErr): boolean => {
     const mark = (input: HTMLInputElement, words: string): true => {
       showError(input, words);
       input.focus();
       input.select();
       return true;
     };
-    const reason = reasonOf(r);
-    const target = old !== undefined && reason !== "code_invalid" ? old.input : fresh.input;
-    switch (codeOf(r)) {
+    if (needsSecure(r) || d.waits(r)) {
+      return !needsSecure(r);
+    }
+    const reason = authReason(r);
+    const said = genericSignedIn(r, w);
+    switch (authCode(r)) {
       case "auth_code_invalid":
-        switch (reason) {
-          case "current_code_invalid":
-            return mark(target, w["auth_code_invalid.current_code_invalid"]);
-          case "code_reused":
-            return mark(target, w["auth_code_invalid.code_reused"]);
-          case "method_locked":
-            d.notices.show(
-              "danger",
-              spec.replace ? w["totp.replaceLocked"] : w["auth_code_invalid.method_locked"](false),
-            );
-            return true;
-          default:
-            return mark(fresh.input, w["auth_code_invalid.code_invalid"]);
+        if (reason !== "method_locked") {
+          return mark(
+            old !== undefined && reason !== "code_invalid" ? old.input : fresh.input,
+            generic(r, w).text,
+          );
         }
-      case "auth_bad_request":
-        if (aboutRequest(r)) {
-          d.notices.show("danger", genericSignedIn(r, w).text);
-          return true;
-        }
+        d.notices.show(
+          "danger",
+          spec.replace ? w["totp.replaceLocked"] : w["auth_code_invalid.method_locked"](false),
+        );
+        return true;
+      case "invalid_body": {
+        const oldRefused =
+          reason === "second_factor_proof_required" ||
+          refusedFields(r.body).some((f) => f.path === "current_code");
         return mark(
-          reason === "second_factor_proof_required" && old !== undefined ? old.input : fresh.input,
+          old !== undefined && oldRefused ? old.input : fresh.input,
           w["stepUp.codeFormat"],
         );
-      case "auth_second_factor_unavailable":
-        d.notices.show("warning", w.auth_second_factor_unavailable);
-        return true;
-      case "auth_rate_limited": {
-        const seconds = retryAfter(r);
-        if (seconds === undefined || seconds <= 0) {
-          d.notices.show("warning", w["auth_rate_limited.later"]);
-          return true;
-        }
-        hold = holdFor(
-          seconds,
-          d.notices,
-          [d.submit],
-          { text: w.auth_rate_limited, again: w["stepUp.again"] },
-          signal,
-        );
-        return true;
       }
-      case "auth_forbidden":
-        if (reason !== "totp_needs_password") {
-          d.notices.show("danger", genericSignedIn(r, w).text);
-          return true;
-        }
-        return false;
       case "auth_token_invalid":
       case "auth_totp_disabled":
-      case "auth_https_required":
       case "auth_required":
       case "auth_session_expired":
         return false;
+      case "auth_forbidden":
+        if (reason === "totp_needs_password") {
+          return false;
+        }
+        break;
       default:
-        d.notices.show("danger", genericSignedIn(r, w).text);
-        return true;
+        break;
     }
+    d.notices.show(said.tone, said.text);
+    return true;
   };
 
   d.form.addEventListener("submit", () => {
-    if (d.busy() || hold?.active() === true) {
+    if (d.held()) {
       return;
     }
     const digits = sixDigits(fresh.input.value);
@@ -220,7 +204,7 @@ export async function setUpFactor(spec: FactorSpec): Promise<FactorEnd> {
 /** The QR code of an authenticator link beside its key as text, in groups
  *  of four with Copy, which copies the key alone. */
 export function authenticatorKey(
-  begun: { readonly uri: string; readonly text: string },
+  begun: Pick<TOTPBeginResponse, "uri" | "text">,
   w: AccountWords,
   signal?: AbortSignal,
 ): HTMLElement {

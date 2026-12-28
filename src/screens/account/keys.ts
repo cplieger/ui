@@ -1,10 +1,21 @@
 /**
  * keys.ts — the one API keys table: Account and security's own keys, with
- * Create key…, the scope picker, Rename… in place and Rotate…; and the
- * admin's every-account table, with each key's owner, origin, the people
- * it reached and its live invites. Both revoke.
+ * Create key…, Rename… in place and Rotate…; and the admin's every-account
+ * table, with each key's owner, origin, the people it reached and its live
+ * invites. Both revoke.
  * @module
  */
+
+import {
+  authCode,
+  authReason,
+  type AuthErr,
+  type AuthResult,
+  type KeyCreatedResponse,
+  type KeyView,
+  type Settled,
+  type TokenView,
+} from "@cplieger/access";
 
 import { enhanceRowDetail } from "../../data/table/table.js";
 import { clearError, showError } from "../../forms/form/form.js";
@@ -12,53 +23,28 @@ import { glyph } from "../../foundations/icons/glyph.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
-import { codeOf, lost, reasonOf, retryAfter } from "./answer.js";
-import type { KeyCreated, KeyView, Refusal, Result, SecurityClient, TokenView } from "./client.js";
+import { generic, genericSignedIn, lost } from "./answer.js";
 import { formDialog, type FormDialog } from "./dialogs.js";
 import {
   cell,
   cellStack,
   clockAt,
-  clockIf,
   field,
   plainButton,
+  selectField,
   stateMark,
   table,
   time,
-  accountId,
 } from "./dom.js";
 import { instantDate, readInstant } from "./instant.js";
 import { leftAlone, screenPart } from "./part.js";
-import { nameRefused } from "./rename.js";
-import { duration, holdFor, isHeld, question, retryButton, slot } from "./screen.js";
+import { named } from "./rename.js";
+import { rightChips, rightLabel, rightsField } from "./rights.js";
+import { duration, question, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
 import { showSecret } from "./shown.js";
+import type { OwnWords } from "./signed-in.js";
 import type { StepUpAnswer } from "./step-up.js";
-
-/** One scope a key may carry, as the host's app defines it. */
-export interface KeyScope {
-  /** The scope's name in access's `Rules.Scopes`. */
-  readonly value: string;
-  readonly label: string;
-  /** What a key with it can do, under its label. */
-  readonly line?: string;
-}
-
-/**
- * The scope picker of Create key…: an ordered level, one of `levels` or
- * none, then any of `permissions`. With either group, a key needs a level
- * or a permission.
- */
-export interface KeyScopes {
-  readonly levels?: readonly KeyScope[];
-  readonly permissions?: readonly KeyScope[];
-  /** Every key holds one of `levels`: no "No level" choice, and a key
-   *  with permissions only is refused before sending. */
-  readonly required?: boolean;
-  /** The level checked when Create key… opens, one of `levels`' values.
-   *  Default: none. */
-  readonly initial?: string;
-}
 
 /**
  * The app's line under a new secret, such as where to put it, for a key
@@ -67,38 +53,32 @@ export interface KeyScopes {
  */
 export type KeyNote = (made: "create" | "rotate", key: KeyView) => string | Node | undefined;
 
-/** Throws a `RangeError` for scopes no picker can offer: `required` with
- *  no levels, or an `initial` that is not one of them. */
-export function checkScopes(scopes: KeyScopes | undefined): void {
-  const levels = scopes?.levels ?? [];
-  if (scopes?.required === true && levels.length === 0) {
-    throw new RangeError("scopes.required needs levels");
-  }
-  const initial = scopes?.initial;
-  if (initial !== undefined && !levels.some((s) => s.value === initial)) {
-    throw new RangeError(`scopes.initial "${initial}" is not one of the levels`);
-  }
-}
-
 /** What a keys table reads from the screen it is part of. */
 export type KeysCtx = Pick<
-  Ctx<SecurityClient>,
-  "w" | "has" | "signal" | "life" | "scopes" | "keysElsewhere" | "keyNote" | "write" | "settle"
+  Ctx,
+  | "client"
+  | "w"
+  | "has"
+  | "signal"
+  | "life"
+  | "rights"
+  | "viewer"
+  | "keysElsewhere"
+  | "keyNote"
+  | "write"
+  | "settle"
+  | "unread"
+  | "retried"
 >;
 
 /** The calls a keys table makes. */
 export interface KeyCalls {
   /** Answers undefined when a newer read of the same keys took over,
    *  which the table takes as no change; never rejects. */
-  list(): Promise<Result<readonly KeyView[]> | undefined>;
-  revoke(id: number): Promise<Result<void>>;
-  /** The person's own keys: Create key…, Rename… and Rotate…. */
-  readonly own?: {
-    readonly create: SecurityClient["createKey"];
-    readonly rename: SecurityClient["renameKey"];
-    readonly rotate: SecurityClient["rotateKey"];
-  };
-  /** The admin's every-account table. */
+  list(): Promise<AuthResult<readonly KeyView[]> | undefined>;
+  revoke(id: number): Promise<Settled<void>>;
+  /** The admin's every-account table. Absent: the person's own keys, with
+   *  Create key…, Rename… and Rotate…. */
   readonly admin?: KeysAdmin;
 }
 
@@ -132,20 +112,14 @@ export function drawKeys(
   heading: HTMLHeadingElement,
   calls: KeyCalls,
 ): KeysSection {
-  const { w, has } = ctx;
-  const { own, admin } = calls;
+  const { client, w, has, rights } = ctx;
+  const { admin } = calls;
+  const own = admin === undefined;
   const notices = slot(h("div"), heading);
   notices.root.dataset["part"] = "notice";
   const content = h("div", { class: "cp-stack" });
   content.dataset["part"] = "keys";
   body.replaceChildren(notices.root, content);
-  const levels = ctx.scopes?.levels ?? [];
-  const permissions = ctx.scopes?.permissions ?? [];
-  const picked = levels.length > 0 || permissions.length > 0;
-  const scopeLabel = new Map([...levels, ...permissions].map((s) => [s.value, s.label]));
-  const levelValues = new Set(levels.map((s) => s.value));
-  const levelRequired = ctx.scopes?.required === true;
-  const initial = ctx.scopes?.initial;
   let list: readonly KeyView[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   // A past end the server still sent, and the wait before asking again:
@@ -179,7 +153,7 @@ export function drawKeys(
     signal: ctx.signal,
     read: () => calls.list(),
     refused: (r, again) => {
-      ctx.settle({ kind: "done", result: r }, notices, (x) => unavailable(x, again));
+      ctx.unread(r, notices, again);
     },
     draw: (got) => {
       list = got;
@@ -221,7 +195,7 @@ export function drawKeys(
   };
 
   window.addEventListener("focus", look, ctx.life);
-  ctx.signal?.addEventListener(
+  ctx.signal.addEventListener(
     "abort",
     () => {
       clearTimeout(timer);
@@ -229,41 +203,15 @@ export function drawKeys(
     { once: true },
   );
 
-  /** Offers Retry on `auth_unavailable`, the one answer worth repeating. */
-  const unavailable = (r: Refusal, again: () => unknown): null | undefined => {
-    if (codeOf(r) !== "auth_unavailable") {
-      return undefined;
-    }
-    notices.show("danger", w["generic.unavailable"], retryButton(w["generic.retry"], again));
-    return null;
-  };
-
   /** The key routes' own answers, then Retry, else the shared words. */
-  const refused = (r: Refusal, again: () => unknown): null | undefined => {
-    switch (codeOf(r)) {
-      case "auth_not_found":
-        notices.show("neutral", w["keys.gone"]);
-        void refresh();
-        return null;
-      case "auth_invalid_credentials":
-      case "auth_key_invalid":
-        notices.show("danger", w["keys.signInAgain"]);
-        return null;
-      case "auth_body_too_large":
-        notices.show("danger", w.auth_body_too_large);
-        return null;
-      case "auth_forbidden":
-        notices.show(
-          "danger",
-          reasonOf(r) === "key_expired" ? w["keys.expiredRefused"] : w.auth_forbidden,
-        );
-        return null;
-      case "person_required":
-        notices.show("danger", w.person_required);
-        return null;
-      default:
-        return unavailable(r, again);
+  const refused = (r: AuthErr, again: () => unknown): ReturnType<OwnWords> => {
+    if (authCode(r) === "not_found") {
+      void refresh();
+      return { tone: "neutral", text: w["keys.gone"] };
     }
+    return authReason(r) === "key_expired"
+      ? { tone: "danger", text: w["keys.expiredRefused"] }
+      : ctx.retried(notices, again)(r);
   };
 
   const settle = (a: StepUpAnswer<unknown>, again: () => unknown): void => {
@@ -291,7 +239,6 @@ export function drawKeys(
       return;
     }
     parts.push(...create);
-    const scoped = picked || list.some((k) => k.scopes.length > 0);
     const invites = new Map(list.map((k) => [k.id, invitesOf(k.id)]));
     const detailed = [...invites.values()].some((i) => i.length > 0);
     const t = table(
@@ -301,7 +248,7 @@ export function drawKeys(
         { text: w["keys.label"] },
         ...(admin === undefined ? [] : [{ text: w["keys.owner"], priority: "mid" as const }]),
         { text: w["keys.key"], priority: "mid" },
-        ...(scoped ? [{ text: w["keys.scopes"], priority: "low" as const }] : []),
+        { text: w["rights.title"], priority: "low" },
         { text: w["keys.expires"], priority: "low" },
         { text: w["keys.lastUsed"], priority: "low" },
         { text: w["keys.state"] },
@@ -310,7 +257,7 @@ export function drawKeys(
       w["table.scroll"],
     );
     for (const k of list) {
-      t.body.append(...row(k, now, scoped, detailed ? (invites.get(k.id) ?? []) : undefined));
+      t.body.append(...row(k, now, detailed ? (invites.get(k.id) ?? []) : undefined));
     }
     parts.push(t.root);
     content.replaceChildren(...parts);
@@ -346,7 +293,7 @@ export function drawKeys(
 
   /** Create key…, or the host's line where keys are made elsewhere. */
   const createControl = (): Node[] => {
-    if (own === undefined) {
+    if (!own) {
       return [];
     }
     if (ctx.keysElsewhere !== undefined) {
@@ -362,7 +309,7 @@ export function drawKeys(
     b.addEventListener(
       "click",
       () => {
-        createKey(b, own.create);
+        createKey(b);
       },
       ctx.life,
     );
@@ -375,7 +322,6 @@ export function drawKeys(
   const row = (
     k: KeyView,
     now: number,
-    scoped: boolean,
     invites: readonly TokenView[] | undefined,
   ): HTMLTableRowElement[] => {
     const name = labelOf(k);
@@ -397,25 +343,25 @@ export function drawKeys(
       lines.push(reachedLink(k.id, name));
     }
     const actions: Action[] = [];
-    if (own !== undefined) {
+    if (own) {
       actions.push({
         text: w["keys.rename"],
         key: `key-rename-${String(k.id)}`,
         asks: true,
         label: w["keys.renameLabel"](name),
         run: (opener) => {
-          rename(k, nameNode, opener, own.rename);
+          rename(k, nameNode, opener);
         },
       });
     }
-    if (own !== undefined && has("key-rotate") && !expired) {
+    if (own && has("key-rotate") && !expired) {
       actions.push({
         text: w["keys.rotate"],
         key: `key-rotate-${String(k.id)}`,
         asks: true,
         label: w["keys.rotateLabel"](name),
         run: (opener) => {
-          void rotate(k, opener, own.rotate);
+          void rotate(k, opener);
         },
       });
     }
@@ -438,7 +384,7 @@ export function drawKeys(
         "clock",
         w["keys.expired"](instantDate(k.expires_at).toLocaleDateString(undefined, DAY)),
       );
-    } else if (typeof k.previous_until === "string") {
+    } else if (k.previous_until !== undefined) {
       const until = clockAt(k.previous_until);
       state = cellStack(
         stateMark("warning", "timer", w["keys.retiring"](until)),
@@ -486,15 +432,9 @@ export function drawKeys(
       cells.push(owner);
     }
     cells.push(key);
-    if (scoped) {
-      const chips = h("div", { class: "cp-cluster" });
-      for (const s of k.scopes) {
-        chips.append(h("span", { class: "cp-chip" }, scopeLabel.get(s) ?? s));
-      }
-      const scopes = cell(k.scopes.length === 0 ? w["keys.noScope"] : chips);
-      scopes.dataset["priority"] = "low";
-      cells.push(scopes);
-    }
+    const may = cell(rightChips(k.rights, rights, w));
+    may.dataset["priority"] = "low";
+    cells.push(may);
     const expires = cell(k.expires_at === undefined ? w["keys.never"] : time(k.expires_at, DAY));
     expires.dataset["priority"] = "low";
     const used = cell(k.last_used_at === undefined ? w["keys.notUsed"] : time(k.last_used_at, DAY));
@@ -531,6 +471,7 @@ export function drawKeys(
 
   /** The live invites under a key, never their secrets. */
   const inviteList = (invites: readonly TokenView[]): HTMLElement => {
+    const label = rightLabel(rights);
     const ul = h("ul", { class: "cp-stack" });
     // WebKit reads a list drawn with no markers as a group unless its role
     // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
@@ -544,7 +485,7 @@ export function drawKeys(
           w["keys.inviteLine"]({
             purpose: i.purpose,
             username: i.username,
-            role: i.role,
+            rights: (i.rights ?? []).map(label).join(", "),
             made: clockAt(i.created_at),
             until: clockAt(i.expires_at),
           }),
@@ -554,14 +495,14 @@ export function drawKeys(
     return ul;
   };
 
-  function createKey(opener: HTMLElement, create: SecurityClient["createKey"]): void {
+  function createKey(opener: HTMLElement): void {
     notices.clear();
     const d = formDialog({
+      words: w,
       title: w["keys.createTitle"],
       submit: w["keys.createSubmit"],
       busy: w["keys.createBusy"],
       done: false,
-      cancel: w["security.cancel"],
       opener,
       ...ctx.life,
     });
@@ -572,41 +513,51 @@ export function drawKeys(
       help: w["keys.labelHelp"],
       required: { label: w["form.requiredLabel"], help: w["form.requiredHelp"] },
     });
-    const picker = scopePicker();
-    const lifetime = lifetimeField();
-    d.stack.append(label.root, ...(picker === undefined ? [] : [picker.root]), lifetime.root);
+    const may = rightsField(ctx.viewer, rights, [], "key", w);
+    const [lifetimeField, lifetime] = selectField(
+      w["keys.expiresIn"],
+      "expires_in_days",
+      LIFETIMES.map((n) => [String(n), n === 0 ? w["keys.never"] : w["keys.days"](n)] as const),
+      String(LIFETIME),
+    );
+    d.stack.append(label.root, ...(may === undefined ? [] : [may.root]), lifetimeField);
     label.input.addEventListener("input", () => {
       clearError(label.input);
     });
     label.input.focus();
 
     d.form.addEventListener("submit", () => {
-      if (d.busy() || isHeld(d.submit)) {
+      if (d.held()) {
         return;
       }
       // Sent as typed; rename.ts's submit says why.
       const text = label.input.value;
       if (text === "") {
-        showError(label.input, w["keys.labelEmpty"]);
+        showError(label.input, w["invalid_body.label_empty"]);
         label.input.focus();
         return;
       }
-      const scopes = picker?.value() ?? [];
-      if (picker !== undefined && scopes.length === 0) {
-        picker.refuse(w[levelRequired ? "keys.levelNeeded" : "keys.scopeNeeded"]);
-        return;
-      }
-      if (levelRequired && !scopes.some((s) => levelValues.has(s))) {
-        picker?.refuse(w["keys.levelNeeded"]);
+      const chosen = may?.value() ?? [];
+      if (may !== undefined && chosen.length === 0) {
+        may.refuse(w["invalid_body.no_rights"]);
         return;
       }
       d.notices.clear();
-      const days = Number(lifetime.select.value);
-      const request = { label: text, scopes, ...(days > 0 ? { expires_in_days: days } : {}) };
+      const days = Number(lifetime.value);
+      const request = {
+        label: text,
+        rights: chosen,
+        ...(days > 0 ? { expires_in_days: days } : {}),
+      };
       void d
         .run(
           () =>
-            ctx.write("auth.api_key_create", w["keys.recent"], () => create(request), "key-create"),
+            ctx.write(
+              "auth.api_key_create",
+              w["keys.recent"],
+              () => client.createKey(request),
+              "key-create",
+            ),
           (a) => a.kind === "done" && a.result.ok,
         )
         .then(async (got) => {
@@ -614,40 +565,32 @@ export function drawKeys(
             return;
           }
           const made = await kept(d, got.answer, (r) => {
-            switch (codeOf(r)) {
-              case "auth_key_label_taken":
-                showError(label.input, w.auth_key_label_taken(text));
-                label.input.focus();
-                label.input.select();
-                return true;
-              case "auth_unknown_scope": {
-                const [only] = scopes;
-                picker?.refuse(
-                  w.auth_unknown_scope(
-                    scopes.length === 1 && only !== undefined
-                      ? (scopeLabel.get(only) ?? only)
-                      : undefined,
-                  ),
-                );
-                return picker !== undefined;
-              }
-              case "auth_bad_request": {
-                const said =
-                  reasonOf(r) === "label_empty" ? w["keys.labelEmpty"] : nameRefused(r, w);
-                if (said === undefined) {
-                  return false;
-                }
-                showError(label.input, said);
-                label.input.focus();
-                return true;
-              }
-              case "auth_unavailable":
-                // Pressing Create key again is the retry.
-                d.notices.show("danger", w["generic.unavailable"]);
-                return true;
-              default:
-                return waited(d, r);
+            const code = authCode(r);
+            const reason = authReason(r);
+            if (code === "auth_key_label_taken" || reason?.startsWith("label_") === true) {
+              showError(
+                label.input,
+                code === "auth_key_label_taken" ? w.auth_key_label_taken(text) : generic(r, w).text,
+              );
+              label.input.focus();
+              label.input.select();
+              return true;
             }
+            if (
+              may !== undefined &&
+              (code === "auth_unknown_right" ||
+                reason === "no_rights" ||
+                reason === "right_not_held")
+            ) {
+              may.refuse(generic(r, w).text);
+              return true;
+            }
+            if (code === "accounts_unavailable") {
+              // Pressing Create key again is the retry.
+              d.notices.show("danger", genericSignedIn(r, w).text);
+              return true;
+            }
+            return d.waits(r);
           });
           if (made !== undefined) {
             await showSecret(
@@ -673,9 +616,9 @@ export function drawKeys(
    */
   async function kept(
     d: FormDialog,
-    answer: StepUpAnswer<KeyCreated>,
-    stay: (r: Refusal) => boolean,
-  ): Promise<KeyCreated | undefined> {
+    answer: StepUpAnswer<KeyCreatedResponse>,
+    stay: (r: AuthErr) => boolean,
+  ): Promise<KeyCreatedResponse | undefined> {
     if (answer.kind === "cancelled") {
       return undefined;
     }
@@ -690,111 +633,7 @@ export function drawKeys(
     return undefined;
   }
 
-  /** Holds `d`'s primary for a rate limit's wait; false with no wait. */
-  function waited(d: FormDialog, r: Refusal): boolean {
-    const seconds = retryAfter(r);
-    if (codeOf(r) !== "auth_rate_limited" || seconds === undefined || seconds <= 0) {
-      return false;
-    }
-    holdFor(
-      seconds,
-      d.notices,
-      [d.submit],
-      { text: w.auth_rate_limited, again: w["stepUp.again"] },
-      ctx.signal,
-    );
-    return true;
-  }
-
-  /** The level's radios and the permissions' boxes, in one `.cp-field`
-   *  whose error names a missing or unknown scope. */
-  function scopePicker():
-    | {
-        readonly root: HTMLElement;
-        value(): string[];
-        refuse(text: string): void;
-      }
-    | undefined {
-    if (!picked) {
-      return undefined;
-    }
-    const root = h("div", { class: "cp-field" });
-    const inputs: HTMLInputElement[] = [];
-    const group = (
-      legend: string,
-      type: "radio" | "checkbox",
-      scopes: readonly (KeyScope | undefined)[],
-    ): HTMLFieldSetElement => {
-      const set = h("fieldset", { class: "cp-choices" });
-      set.append(h("legend", { class: "cp-label" }, legend));
-      const name = accountId("scope");
-      for (const s of scopes) {
-        const choice = h("label", { class: "cp-list-row" });
-        const input = h("input", { class: type === "radio" ? "cp-radio" : "cp-checkbox" });
-        input.type = type;
-        input.name = name;
-        input.value = s?.value ?? "";
-        input.checked = type === "radio" && s !== undefined && s.value === initial;
-        const words = h("span", { class: "cp-cell-stack" });
-        words.append(h("span", {}, s?.label ?? w["keys.noLevel"]));
-        if (s?.line !== undefined) {
-          words.append(h("small", {}, s.line));
-        }
-        choice.append(input, words);
-        set.append(choice);
-        inputs.push(input);
-      }
-      return set;
-    };
-    if (levels.length > 0) {
-      root.append(group(w["keys.level"], "radio", levelRequired ? levels : [undefined, ...levels]));
-    }
-    if (permissions.length > 0) {
-      root.append(group(w["keys.permissions"], "checkbox", permissions));
-    }
-    const [first] = inputs;
-    root.addEventListener("change", () => {
-      if (first !== undefined) {
-        clearError(first);
-      }
-    });
-    return {
-      root,
-      value: () => inputs.filter((i) => i.checked && i.value !== "").map((i) => i.value),
-      refuse: (text) => {
-        if (first !== undefined) {
-          showError(first, text);
-          first.focus();
-        }
-      },
-    };
-  }
-
-  function lifetimeField(): { readonly root: HTMLElement; readonly select: HTMLSelectElement } {
-    const root = h("div", { class: "cp-field" });
-    const select = h("select", { class: "cp-input" });
-    select.id = accountId("expires");
-    select.name = "expires_in_days";
-    for (const days of LIFETIMES) {
-      const o = h("option", {}, days === 0 ? w["keys.never"] : w["keys.days"](days));
-      o.value = String(days);
-      o.selected = days === LIFETIME;
-      select.append(o);
-    }
-    const label = h("label", { class: "cp-label" }, w["keys.expiresIn"]);
-    label.htmlFor = select.id;
-    const box = h("div", { class: "cp-select" });
-    box.append(select);
-    root.append(label, box);
-    return { root, select };
-  }
-
-  function rename(
-    k: KeyView,
-    node: HTMLElement,
-    opener: HTMLElement,
-    renameKey: SecurityClient["renameKey"],
-  ): void {
+  function rename(k: KeyView, node: HTMLElement, opener: HTMLElement): void {
     notices.clear();
     part.edit({
       name: node,
@@ -806,31 +645,15 @@ export function drawKeys(
         const a = await ctx.write(
           "auth.api_key_rename",
           w["security.recent"],
-          () => renameKey(k.id, { name }),
+          () => client.renameKey(k.id, { name }),
           `key-rename-${String(k.id)}`,
         );
-        if (a.kind === "cancelled" || a.kind === "redirecting") {
-          return false;
-        }
-        if (a.kind === "failed") {
-          return a.words;
-        }
-        if (a.result.ok) {
-          return undefined;
-        }
-        if (codeOf(a.result) === "auth_key_label_taken") {
+        if (a.kind === "done" && !a.result.ok && authCode(a.result) === "auth_key_label_taken") {
           return w.auth_key_label_taken(name);
         }
-        const said = nameRefused(a.result, w);
-        if (said !== undefined) {
-          return said;
-        }
-        if (codeOf(a.result) === "auth_not_found") {
-          edit.close();
-        }
-        settle(a, edit.retry);
-        edit.noted(notices);
-        return false;
+        return named(a, w, edit, notices, () => {
+          settle(a, edit.retry);
+        });
       },
       ended: (saved) => {
         if (saved) {
@@ -840,16 +663,12 @@ export function drawKeys(
     });
   }
 
-  async function rotate(
-    k: KeyView,
-    opener: HTMLElement,
-    rotateKey: SecurityClient["rotateKey"],
-  ): Promise<void> {
+  async function rotate(k: KeyView, opener: HTMLElement): Promise<void> {
     notices.clear();
     const name = labelOf(k);
     const sentence = [
       w["keys.rotateSentence"](overlap ?? w["keys.overlap"]),
-      ...(typeof k.previous_until === "string" || unsure.has(k.id) ? [w["keys.rotateAgain"]] : []),
+      ...(k.previous_until !== undefined || unsure.has(k.id) ? [w["keys.rotateAgain"]] : []),
       w["keys.rotateLeaked"],
     ].join(" ");
     const yes = await question(sentence, {
@@ -861,33 +680,28 @@ export function drawKeys(
       opener.focus();
       return;
     }
-    await send(k, rotateKey, opener);
+    await send(k, opener);
   }
 
-  async function send(
-    k: KeyView,
-    rotateKey: SecurityClient["rotateKey"],
-    opener: HTMLElement,
-  ): Promise<void> {
+  async function send(k: KeyView, opener: HTMLElement): Promise<void> {
     const name = labelOf(k);
     const a = await ctx.write(
       "auth.api_key_rotate",
       w["keys.rotateRecent"],
-      () => rotateKey(k.id),
+      () => client.rotateKey(k.id),
       `key-rotate-${String(k.id)}`,
     );
     if (a.kind === "done" && a.result.ok) {
       const made = a.result.data;
       const until = made.details.previous_until;
       const ends = readInstant(until);
-      const clock = until === undefined ? undefined : clockIf(until);
       if (ends !== undefined) {
         overlap = duration(Math.max(1, Math.round((ends - Date.now()) / MINUTE)) * 60, w);
       }
       await showSecret(
         {
           title: w["keys.rotatedTitle"](name),
-          ...(clock === undefined ? {} : { line: w["keys.rotatedLine"](clock) }),
+          ...(until === undefined ? {} : { line: w["keys.rotatedLine"](clockAt(until)) }),
           label: w["keys.secret"],
           secret: made.key,
           ...noted("rotate", made.details),
@@ -900,7 +714,7 @@ export function drawKeys(
     if (lost(a)) {
       unsure.add(k.id);
     }
-    settle(a, () => send(k, rotateKey, opener));
+    settle(a, () => send(k, opener));
     if (opener.isConnected) {
       opener.focus();
     }

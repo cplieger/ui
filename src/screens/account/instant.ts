@@ -8,21 +8,9 @@ import { parseInstant } from "@cplieger/httpwire";
 
 const MINUTE = 60_000;
 
-/** `parseInstant(text)`, or `undefined` for text it refuses and for a
- *  non-string, such as an untyped adapter's missing or null field. */
-export function readInstant(text: unknown): number | undefined {
-  if (typeof text !== "string") {
-    return undefined;
-  }
-  try {
-    return parseInstant(text);
-  } catch (e) {
-    if (e instanceof SyntaxError) {
-      return undefined;
-    }
-    throw e;
-  }
-}
+/** `parseInstant` of an instant that may be absent. */
+export const readInstant = (text: string | undefined): number | undefined =>
+  text === undefined ? undefined : parseInstant(text);
 
 // 0001-01-01T00:00:00Z in Unix ms.
 const YEAR_ONE = -62_135_596_800_000;

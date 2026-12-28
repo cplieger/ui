@@ -8,7 +8,7 @@
 import type { IconName } from "../../foundations/icons/icons.js";
 import { glyph, type Tone } from "../../foundations/icons/glyph.js";
 import { date } from "../../core/format/format.js";
-import { htmlInstant, instantDate, readInstant } from "./instant.js";
+import { htmlInstant, instantDate } from "./instant.js";
 import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h, uid } from "../../core/tree/tree.js";
@@ -273,11 +273,8 @@ const unbroken = (text: string): string => text.replace(/\s/g, "\u00a0");
 
 /** A `<time>` of the wire instant `iso`, worded by `format`, its
  *  `datetime` spelled by `htmlInstant`; plain text when HTML has no
- *  spelling for it, and `iso` itself when it is no wire instant. */
+ *  spelling for it. */
 export function time(iso: string, format: Intl.DateTimeFormatOptions): HTMLTimeElement | Text {
-  if (readInstant(iso) === undefined) {
-    return document.createTextNode(iso);
-  }
   const words = unbroken(instantDate(iso).toLocaleString(undefined, format));
   const spelled = htmlInstant(iso);
   if (spelled === undefined) {
@@ -288,12 +285,32 @@ export function time(iso: string, format: Intl.DateTimeFormatOptions): HTMLTimeE
   return t;
 }
 
-/** The wire instant `iso` as format's `date(at, "near")` writes it; `iso`
- *  itself when it is no wire instant. */
-export const clockAt = (iso: string): string =>
-  readInstant(iso) === undefined ? iso : date(instantDate(iso), "near");
+/** The wire instant `iso` as format's `date(at, "near")` writes it. */
+export const clockAt = (iso: string): string => date(instantDate(iso), "near");
 
-/** `clockAt(iso)`, or `undefined` when `iso` is no wire instant, for a
- *  sentence that must still show beside an issued secret. */
-export const clockIf = (iso: string): string | undefined =>
-  readInstant(iso) === undefined ? undefined : clockAt(iso);
+/** A `.cp-field` holding `select` in its `.cp-select`, labelled `text`. */
+export function selectBox(text: string, select: HTMLSelectElement): HTMLElement {
+  const root = h("div", { class: "cp-field" });
+  const label = h("label", { class: "cp-label" }, text);
+  label.htmlFor = select.id;
+  const wrap = h("div", { class: "cp-select" });
+  wrap.append(select);
+  root.append(label, wrap);
+  return root;
+}
+
+/** A `selectBox` choosing one of `choices`, each a value and its words. */
+export function selectField(
+  text: string,
+  name: string,
+  choices: readonly (readonly [string, string])[],
+  chosen: string,
+): [HTMLElement, HTMLSelectElement] {
+  const select = h("select", { class: "cp-input" });
+  select.id = accountId(name);
+  select.name = name;
+  for (const [value, words] of choices) {
+    select.append(new Option(words, value, false, value === chosen));
+  }
+  return [selectBox(text, select), select];
+}

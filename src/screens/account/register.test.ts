@@ -1,10 +1,10 @@
+import type { StateResponse } from "@cplieger/access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { StateResponse } from "./client.js";
 import { mountRegister, type RegisterOptions } from "./register.js";
 import { keepCode } from "./test-helpers/code.js";
-import { Fake, type FakeClient, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
+import { everyMethod, Fake, noSSO, ok, plainPage, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { dialogOf } from "./test-helpers/security.js";
 
@@ -33,6 +33,7 @@ afterEach(() => {
 });
 
 const OPEN: StateResponse = {
+  ...noSSO(everyMethod),
   setup_required: false,
   password_login: true,
   passkeys: true,
@@ -43,7 +44,7 @@ const OPEN: StateResponse = {
 const WAITING = "Your account is waiting for an administrator's approval.";
 const CLOSED = "This app is not taking new accounts. Ask an administrator for an invite.";
 
-type Options = Partial<Omit<RegisterOptions<FakeClient>, "client" | "access">>;
+type Options = Partial<Omit<RegisterOptions, "client" | "access">>;
 
 function mount(
   fake = new Fake().always("state", ok(OPEN)),
@@ -55,7 +56,6 @@ function mount(
   const joined: string[] = [];
   mountRegister(panel, {
     client: fake.client,
-    access: fake.access(),
     app: "Release tracker",
     onSignedIn: (s) => {
       joined.push(s.user.username);
@@ -146,18 +146,14 @@ describe("mountRegister: each registration mode", () => {
     expect(input(panel, "password")).not.toBeNull();
   });
 
-  it("draws no form and sends nothing while registration is off or unstated", async () => {
-    const { registration: _, ...unstated } = OPEN;
-    for (const state of [{ ...OPEN, registration: "off" as const }, unstated]) {
-      const fake = new Fake().always("state", ok(state));
-      const { panel } = mount(fake, { signInPath: "/login" });
-      await drawn(panel);
-      expect(emptyOf(panel)).toContain(CLOSED);
-      expect(panel.querySelector("form")).toBeNull();
-      expect(signInLink(panel)).toBe("/login");
-      expect(fake.named("registerPassword")).toEqual([]);
-      panel.remove();
-    }
+  it("draws no form and sends nothing while registration is off", async () => {
+    const fake = new Fake().always("state", ok({ ...OPEN, registration: "off" }));
+    const { panel } = mount(fake, { signInPath: "/login" });
+    await drawn(panel);
+    expect(emptyOf(panel)).toContain(CLOSED);
+    expect(panel.querySelector("form")).toBeNull();
+    expect(signInLink(panel)).toBe("/login");
+    expect(fake.named("registerPassword")).toEqual([]);
   });
 
   it("offers the passkey alone, as the primary way, when password sign-in is off", async () => {
@@ -177,17 +173,16 @@ describe("mountRegister: each registration mode", () => {
   });
 
   it.each([
-    ["a plain page", { secure: true }, plainLocalhost],
-    ["a state that says the request came over plain HTTP", { secure: false }, () => undefined],
-  ])("draws only the HTTPS refusal for %s", async (_, state, page) => {
-    page();
-    const fake = new Fake().always(
-      "state",
-      ok({ ...OPEN, ...state, https_origin: "https://tracker.example" }),
-    );
-    const { panel } = mount(fake);
+    ["a page access sends nothing from", plainPage, ""],
+    [
+      "a state that says the request came over plain HTTP",
+      ok({ ...OPEN, secure: false, https_origin: "https://tracker.example" }),
+      "Open Release tracker over HTTPS",
+    ],
+  ])("draws only the HTTPS refusal for %s", async (_, state, link) => {
+    const { panel } = mount(new Fake().always("state", state));
     await vi.waitFor(() => {
-      expect(panel.textContent).toContain("Open Release tracker over HTTPS");
+      expect(panel.textContent).toContain(`This app needs HTTPS.${link}`);
     });
     expect(panel.querySelector("form")).toBeNull();
   });
@@ -223,7 +218,7 @@ describe("mountRegister: each outcome", () => {
       .always("state", ok(OPEN))
       .answer(
         "registerPassword",
-        ok({ signed_in: { user: { username: "noor" }, recovery_code: "M9XRTB4HNW6P7KQ2" } }),
+        ok({ signed_in: { ...signedIn, recovery_code: "M9XRTB4HNW6P7KQ2" } }),
       );
     const release = fake.hold("registerPassword");
     const events: object[] = [];
@@ -247,7 +242,7 @@ describe("mountRegister: each outcome", () => {
       .always("state", ok(OPEN))
       .answer(
         "registerPassword",
-        ok({ signed_in: { user: { username: "noor" }, recovery_code: "M9XRTB4HNW6P7KQ2" } }),
+        ok({ signed_in: { ...signedIn, recovery_code: "M9XRTB4HNW6P7KQ2" } }),
       );
     const events: object[] = [];
     const { panel } = mount(fake, { onSignedIn: (s) => events.push(s) });
@@ -255,7 +250,7 @@ describe("mountRegister: each outcome", () => {
     await register(panel);
     await keepCode(await dialogOf("Your recovery code"));
     await vi.waitFor(() => {
-      expect(events).toEqual([{ user: { username: "noor" } }]);
+      expect(events).toEqual([signedIn]);
     });
   });
 
@@ -355,7 +350,7 @@ describe("mountRegister: each outcome", () => {
   });
 
   it("goes back to the form and says so when the waiting accounts filled up during the enrolment", async () => {
-    const { panel, joined } = await enrolRefused(refuse(403, "auth_registration_full"));
+    const { panel, joined } = await enrolRefused(refuse(403, "auth_registration_closed", "full"));
     await vi.waitFor(() => {
       expect(noticeOf(panel)).toBe(
         "Too many new accounts are waiting for approval. Try again later.",
@@ -462,7 +457,7 @@ describe("mountRegister: each refusal", () => {
 
   it.each([
     [
-      refuse(403, "auth_registration_full"),
+      refuse(403, "auth_registration_closed", "full"),
       "Too many new accounts are waiting for approval. Try again later.",
     ],
     [refuse(403, "auth_sso_only"), "Use your organisation's sign-in."],
@@ -481,7 +476,7 @@ describe("mountRegister: each refusal", () => {
   it("words a passkey registration the server refused", async () => {
     const fake = new Fake().always("state", ok(OPEN)).answer("signUpWithPasskey", {
       kind: "failed",
-      error: refuse(403, "auth_registration_full"),
+      error: refuse(403, "auth_registration_closed", "full"),
     });
     const { panel } = mount(fake);
     await drawn(panel);
@@ -512,7 +507,7 @@ describe("mountRegister: each refusal", () => {
         .always("state", ok(OPEN))
         .answer(
           "registerPassword",
-          refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" }),
+          refuse(429, "rate_limited", undefined, { "Retry-After": "30" }),
         );
       const { panel } = mount(fake);
       await drawn(panel);

@@ -4,88 +4,66 @@
  * would, and a card that shows one state drives the screen into it.
  */
 
+import type {
+  AuthClient,
+  AuthErr,
+  KeyView,
+  LogEntryView,
+  LoginRequest,
+  MeResponse,
+  MethodsView,
+  PasskeySignInOutcome,
+  PasskeyView,
+  Pending,
+  PendingLinkResponse,
+  Readiness,
+  RegisterOutcome,
+  RegistrationMode,
+  RegistrationOutcome,
+  Right,
+  RightView,
+  SecondFactorProof,
+  SecurityLogView,
+  SessionView,
+  Settled,
+  SetupPasswordRequest,
+  SignedInResponse,
+  SignInOutcome,
+  SSOMode,
+  StateResponse,
+  TokenView,
+  UserMethodsView,
+  UserView,
+} from "@cplieger/access";
 import {
   defaultAccountWords,
   mountAccessSettings,
-  mountSecurity,
-  mountSecurityLog,
-  type LogClient,
-  type LogEntryView,
-  type LogKinds,
-  type LogQuery,
-  type SecurityLogView,
-  type AccountPart,
-  type KeyScopes,
-  type KeyView,
-  type SecurityOptions,
-  type SessionView,
   mountInvite,
   mountRegister,
+  mountSecurity,
+  mountSecurityLog,
   mountSetup,
   mountSignIn,
   mountUsers,
   stepUp,
-  type AccessSettingsClient,
-  type AccountView,
+  type AccountPart,
   type AccountWords,
-  type InviteAccess,
-  type InviteClient,
   type InviteOptions,
-  type RegisterAccess,
-  type RegisterClient,
+  type LogKinds,
   type RegisterOptions,
-  type RegistrationMode,
-  type RegistrationOutcome,
-  type PendingLinkView,
-  type MeView,
-  type MethodsView,
-  type Refusal,
-  type RegisterOutcome,
-  type PasskeyView,
-  type Readiness,
-  type Result,
-  type SSOMode,
-  type SecondFactorProof,
-  type SecurityAccess,
-  type SecurityClient,
-  type SetupAccess,
-  type SetupClient,
+  type SecurityOptions,
   type SetupOptions,
-  type SignInAccess,
-  type SignInClient,
   type SignInOptions,
-  type PasskeySignInOutcome,
-  type PasswordAnswer,
-  type Pending,
-  type PendingClient,
-  type PendingPasskeyOutcome,
-  type SignInOutcome,
-  type SignedIn,
-  type StateResponse,
-  type StepUpAccess,
-  type StepUpCallbacks,
-  type StepUpChoice,
-  type StepUpClient,
-  type StepUpResult,
-  type StepUpReturnAccess,
-  type TokenView,
-  type UserView,
-  type UsersClient,
 } from "@cplieger/ui/account";
 import { clearError, showError } from "@cplieger/ui/form";
 import { qrCode } from "@cplieger/ui/qr";
 import { toast } from "@cplieger/ui/toast";
 
-// The gallery serves its fake screens from a loopback HTTP port, which the
-// screens refuse as plain HTTP; the demo reads its page as HTTPS instead.
-if (location.protocol === "http:" && ["127.0.0.1", "localhost"].includes(location.hostname)) {
-  Object.defineProperty(globalThis, "origin", {
-    value: location.origin.replace(/^http:/, "https:"),
-    configurable: true,
-  });
-}
+import { clientOf, ok, SIGNED_IN, wait } from "./access.js";
 
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const HOUR = 3_600_000;
+const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
+const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
 
 /** Every method on but single sign-on. */
 const LOCAL: StateResponse = {
@@ -93,9 +71,29 @@ const LOCAL: StateResponse = {
   password_login: true,
   passkeys: true,
   secure: true,
+  https_required: [],
+  password_length: { min: 15, max: 128 },
+  sso: "alongside",
+  totp: false,
+  registration: "off",
 };
 const EVERY: StateResponse = { ...LOCAL, oidc_provider: "Authelia" };
-const SIGNED_IN: SignedIn = { user: { username: "mika" } };
+
+/** What people and keys may do in the tracker, and all of it. */
+const RIGHTS: readonly Right[] = [
+  { name: "view", label: "View", allows: "See releases, checks and settings." },
+  { name: "settings", label: "Change settings", allows: "Start checks and change settings." },
+  {
+    name: "commands",
+    label: "Run commands",
+    allows: "Have programs run on the server after a release.",
+    warning: true,
+  },
+  { name: "users", label: "Manage users", allows: "Invite, change and remove people." },
+  { name: "api_keys", label: "Make API keys", allows: "Create API keys." },
+];
+const may = (...names: string[]): RightView[] => names.map((name) => ({ name, counts: true }));
+const ALL = may(...RIGHTS.map((r) => r.name));
 
 /** A name as the demo server stores it: space runs collapsed and trimmed. */
 function nickname(name: string): string {
@@ -112,78 +110,106 @@ const REFUSED_SAMPLE = "invalid";
 
 /** The demo server's refusal of a display name or label it cannot store;
  *  `field` is "label" or "display_name". */
-function badName(name: string, field: string): Refusal | undefined {
+function badName(name: string, field: string): Refused | undefined {
   return DISALLOWED.test(name) || name === REFUSED_SAMPLE
-    ? refusal(400, "auth_bad_request", `${field}_disallowed_character`)
+    ? refusal(400, "invalid_body", `${field}_disallowed_character`)
     : undefined;
 }
 
 /** The demo server's refusal of a username it cannot store. */
-function badUsername(username: string): Refusal | undefined {
+function badUsername(username: string): Refused | undefined {
   return DISALLOWED_USERNAME.test(username) || username === REFUSED_SAMPLE
     ? refusal(400, "auth_username_invalid", "disallowed_character")
     : undefined;
 }
 
 /** The demo server's refusal of a mapped name over 128 characters. */
-function tooLong(mapped: string, reason: string): Refusal | undefined {
-  return [...mapped].length > 128 ? refusal(400, "auth_bad_request", reason) : undefined;
+function tooLong(mapped: string, reason: string): Refused | undefined {
+  return [...mapped].length > 128 ? refusal(400, "invalid_body", reason) : undefined;
 }
 
-function refusal(status: number, code: string, reason?: string, retryAfter?: number): Refusal {
+/** A call that was refused, as the client answers one. */
+type Refused = AuthErr & Settled<never>;
+
+function refusal(status: number, code: string, reason?: string, retryAfter?: number): Refused {
   return {
     ok: false,
     status,
     error: code,
     code,
-    ...(reason === undefined ? {} : { body: { code, reason } }),
+    body: { code, ...(reason === undefined ? {} : { reason }) },
+    ...(reason === undefined ? {} : { reason }),
     ...(retryAfter === undefined
       ? {}
       : { headers: new Headers({ "Retry-After": String(retryAfter) }) }),
-  };
+  } as Refused;
 }
 
 interface Script {
   /** The state, or a refusal; undefined never answers. */
-  readonly state?: () => Result<StateResponse> | undefined;
-  readonly login?: (r: {
-    readonly username: string;
-    readonly password: string;
-  }) => Result<PasswordAnswer>;
+  readonly state?: () => Settled<StateResponse> | undefined;
+  readonly login?: (r: LoginRequest) => Settled<SignInOutcome>;
   readonly passkeys?: readonly PasskeySignInOutcome[];
   /** The code step's answer. Default: by the code typed. */
-  readonly code?: (code: string) => Result<SignInOutcome>;
+  readonly code?: (code: string) => Settled<SignInOutcome>;
   /** The recovery code step's answer. Default: set up a new authenticator. */
-  readonly recovery?: () => Result<SignInOutcome>;
+  readonly recovery?: () => Settled<SignInOutcome>;
   /** The identity a single sign-on return left unlinked. */
-  readonly pending?: () => Result<PendingLinkView>;
+  readonly pending?: () => Settled<PendingLinkResponse>;
   /** The link flow's start, after a sign-in on the pending screen. */
-  readonly startLink?: () => Result<{ readonly url: string }>;
+  readonly startLink?: () => Settled<{ readonly url: string }>;
   /** The confirm's start, when the identity's proof is not fresh. */
-  readonly confirm?: () => Result<{ readonly url: string }>;
-  readonly create?: (username: string) => Result<SignedIn>;
-  readonly admin?: (temporary: string) => Result<SignedIn>;
+  readonly confirm?: () => Settled<{ readonly url: string }>;
+  readonly create?: (username: string) => Settled<SignedInResponse>;
+  readonly admin?: (temporary: string) => Settled<SignedInResponse>;
   /** The account this browser is signed in to. Default: signed out. */
-  readonly me?: () => Result<MeView>;
+  readonly me?: () => Settled<MeResponse>;
   /** The link to the signed-in account. Default: linked. */
-  readonly linkSignedIn?: () => Result<MeView>;
+  readonly linkSignedIn?: () => Settled<MeResponse>;
 }
 
-/** The account a signed-in browser holds on the link screen. */
-const SAM: MeView = {
-  user: { username: "sam" },
-  methods: {
-    password: true,
-    passkey_count: 0,
-    oidc_linked: false,
-    oidc_available: true,
-    passkeys_available: true,
-    password_login: true,
-    locks: [],
+/** A person's ways in: every one but an authenticator app, less or more by `m`. */
+const holds = (m: Partial<MethodsView> = {}): MethodsView => ({
+  password: true,
+  passkey_count: 1,
+  oidc_linked: true,
+  oidc_available: true,
+  passkeys_available: true,
+  password_login: true,
+  recovery_code: false,
+  second_factor_held: false,
+  step_up: ["password", "passkey", "oidc"],
+  totp: { enrolled: false, usable: false, removable: false },
+  locks: [],
+  ...m,
+});
+const APP: MethodsView["totp"] = { enrolled: true, usable: true, removable: true };
+
+/** `me()` of mika's session, signed in an hour ago with a passkey. */
+const meOf = (methods: MethodsView, rest: Partial<MeResponse> = {}): MeResponse => ({
+  user: { ...SIGNED_IN.user, owner: rest.owner === true, rights: ALL },
+  methods,
+  can_link_oidc: false,
+  sso_only: false,
+  owner: false,
+  single_user: false,
+  session: {
+    id: "s1",
+    method: "passkey",
+    auth_time: ago(HOUR),
+    idle_deadline: later(HOUR),
+    trusted_device: false,
   },
+  ...rest,
+});
+
+/** The account a signed-in browser holds on the link screen. */
+const SAM: MeResponse = {
+  ...meOf(holds({ passkey_count: 0, oidc_linked: false })),
+  user: { ...SIGNED_IN.user, id: 3, username: "sam" },
 };
 
-const ALICE: PendingLinkView = {
+const ALICE: PendingLinkResponse = {
   attempt: "a1",
   issuer: "https://id.example",
   username_hint: "mika@example.com",
@@ -196,36 +222,33 @@ const step = (
   next: Pending["next"],
   methods: Pending["methods"],
   recovered = false,
-): Result<{ readonly pending: Pending }> => ({
-  ok: true,
-  data: { pending: { ticket: "t1", next, methods, ...(recovered ? { recovered } : {}) } },
-});
+): Settled<{ readonly pending: Pending }> =>
+  ok({ pending: { ticket: "t1", next, methods, ...(recovered ? { recovered } : {}) } });
 
 /** The code step's answers, by the code typed. */
-function byCode(code: string): Result<SignInOutcome> {
+function byCode(code: string): Settled<SignInOutcome> {
   switch (code) {
     case "000000":
       return refusal(401, "auth_code_invalid", "code_invalid");
     case "111111":
       return refusal(401, "auth_code_invalid", "code_reused");
     default:
-      return { ok: true, data: { signed_in: SIGNED_IN } };
+      return ok({ signed_in: SIGNED_IN });
   }
 }
 
 const PART4: StateResponse = { ...EVERY, totp: true };
 const PLAIN: StateResponse = {
-  setup_required: false,
-  password_login: true,
+  ...EVERY,
+  password_login: false,
   passkeys: false,
-  oidc_provider: "Authelia",
-  totp: true,
+  https_required: ["password", "passkeys", "oidc"],
   secure: false,
   https_origin: "https://tracker.example",
 };
 
 /** The answers of the page card, by what the person types. */
-function byWords(r: { readonly username: string; readonly password: string }): Result<SignedIn> {
+function byWords(r: LoginRequest): Settled<SignInOutcome> {
   const bad = badUsername(r.username);
   if (bad !== undefined) {
     return bad;
@@ -236,47 +259,36 @@ function byWords(r: { readonly username: string; readonly password: string }): R
     case "busy":
       return refusal(503, "auth_busy");
     case "limit":
-      return refusal(429, "auth_rate_limited", undefined, 42);
+      return refusal(429, "rate_limited", undefined, 42);
     default:
-      return { ok: true, data: SIGNED_IN };
+      return ok({ signed_in: SIGNED_IN });
   }
 }
 
 /** A pending sign-in's enrolment: 000000 is a wrong code, and the
  *  authenticator app's finish issues the recovery code. */
-const ENROL: Required<Pick<PendingClient, "pendingTOTPBegin" | "pendingTOTPFinish">> = {
+const ENROL: Pick<AuthClient, "pendingTOTPBegin" | "pendingTOTPFinish"> = {
   async pendingTOTPBegin() {
     await wait(400);
-    return {
-      ok: true,
-      data: {
-        uri: "otpauth://totp/Release%20tracker:mika?secret=JBSWY3DPEHPK3PXP&issuer=Release%20tracker",
-        text: "JBSWY3DPEHPK3PXP",
-      },
-    };
+    return ok({
+      uri: "otpauth://totp/Release%20tracker:mika?secret=JBSWY3DPEHPK3PXP&issuer=Release%20tracker",
+      text: "JBSWY3DPEHPK3PXP",
+    });
   },
   async pendingTOTPFinish(_ticket, code) {
     await wait(600);
     return code === "000000"
       ? refusal(401, "auth_code_invalid", "code_invalid")
-      : { ok: true, data: { signed_in: { ...SIGNED_IN, recovery_code: "WXYZ2345EFGH6789" } } };
+      : ok({ signed_in: { ...SIGNED_IN, recovery_code: "WXYZ2345EFGH6789" } });
   },
 };
 
-const ceremony = async (): Promise<PendingPasskeyOutcome> => {
-  await wait(900);
-  return { kind: "answered", result: { signed_in: SIGNED_IN } };
-};
-
-function fake(script: Script): {
-  readonly client: SignInClient;
-  readonly access: SignInAccess<SignInClient>;
-} {
+function fake(script: Script): AuthClient {
   let pressed = 0;
-  const client: SignInClient = {
+  const calls: Partial<AuthClient> = {
     async state() {
       await wait(300);
-      const answer = (script.state ?? (() => ({ ok: true, data: EVERY })))();
+      const answer = (script.state ?? (() => ok(EVERY)))();
       return answer ?? new Promise<never>(() => undefined);
     },
     async loginPassword(r) {
@@ -293,32 +305,36 @@ function fake(script: Script): {
     },
     async loginSetPassword() {
       await wait(600);
-      return { ok: true, data: { credential_set: {} } };
+      return ok({ credential_set: {} });
     },
     ...ENROL,
     async oidcPending() {
       await wait(300);
-      return (script.pending ?? (() => ({ ok: true, data: ALICE })))();
+      return (script.pending ?? (() => ok(ALICE)))();
+    },
+    async oidcStartSignIn() {
+      await wait(400);
+      return ok({ url: "#sign-in" });
     },
     async oidcStartLink() {
       await wait(400);
-      return (script.startLink ?? (() => ({ ok: true, data: { url: "#account-security" } })))();
+      return (script.startLink ?? (() => ok({ url: "#account-security" })))();
     },
     async oidcStartConfirm() {
       await wait(400);
-      return (script.confirm ?? (() => ({ ok: true, data: { url: "#link" } })))();
+      return (script.confirm ?? (() => ok({ url: "#link" })))();
     },
     async oidcStartRecover() {
       await wait(400);
-      return { ok: true, data: { url: "#link" } };
+      return ok({ url: "#link" });
     },
     async oidcCreatePending(r) {
       await wait(700);
-      return (script.create ?? (() => ({ ok: true, data: SIGNED_IN })))(r.username);
+      return (script.create ?? (() => ok(SIGNED_IN)))(r.username);
     },
     async oidcLinkByAdmin(r) {
       await wait(700);
-      return (script.admin ?? (() => ({ ok: true, data: SIGNED_IN })))(r.temporary_password);
+      return (script.admin ?? (() => ok(SIGNED_IN)))(r.temporary_password);
     },
     async me() {
       await wait(200);
@@ -326,52 +342,20 @@ function fake(script: Script): {
     },
     async oidcLinkPending() {
       await wait(700);
-      return (script.linkSignedIn ?? (() => ({ ok: true, data: SAM })))();
+      return (script.linkSignedIn ?? (() => ok(SAM)))();
     },
   };
-  const access: SignInAccess<SignInClient> = {
-    async signInWithPasskey(_c, o) {
-      if (o?.mediation === "conditional") {
-        return new Promise<never>(() => undefined);
-      }
-      await wait(900);
+  return clientOf(calls, {
+    signIn: () => {
       const list = script.passkeys ?? [{ kind: "signed-in", result: SIGNED_IN }];
       const outcome = list[pressed % list.length] ?? { kind: "cancelled" };
       pressed += 1;
       return outcome;
     },
-    passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
-    storePasswordCredential: () => Promise.resolve(),
-    readOIDCReturn: (search) => {
-      const q = new URLSearchParams(search);
-      const error = q.get("auth_error");
-      if (error !== null) {
-        return { kind: "error", code: error };
-      }
-      switch (q.get("oidc")) {
-        case "not_linked":
-          return { kind: "not_linked" };
-        case "confirmed":
-          return { kind: "confirmed" };
-        default:
-          return { kind: "none" };
-      }
-    },
-    async startOIDC() {
-      await wait(400);
-      return { ok: true, data: { url: "#sign-in" } };
-    },
-    loginSecondPasskey: ceremony,
-    async loginSetPasskey() {
-      await wait(900);
-      return { kind: "answered", result: { credential_set: {} } };
-    },
-    pendingPasskey: ceremony,
-  };
-  return { client, access };
+  });
 }
 
-type Card = Omit<SignInOptions<SignInClient>, "client" | "access"> & {
+type Card = Omit<SignInOptions, "client"> & {
   readonly script?: Script;
   /** Drives the screen into the card's state once it is drawn. */
   readonly then?: (panel: HTMLElement) => void;
@@ -435,7 +419,7 @@ const ownerHint = (): Node => {
 const CARDS: Readonly<Record<string, Card>> = {
   registration: {
     registerPath: "#register",
-    script: { state: () => ({ ok: true, data: { ...EVERY, registration: "open" } }) },
+    script: { state: () => ok({ ...EVERY, registration: "open" }) },
   },
   page: {
     arrived: "session-ended",
@@ -477,7 +461,7 @@ const CARDS: Readonly<Record<string, Card>> = {
     },
   },
   limit: {
-    script: { login: () => refusal(429, "auth_rate_limited", undefined, 600) },
+    script: { login: () => refusal(429, "rate_limited", undefined, 600) },
     then: (panel) => {
       fill(panel, "username", "mika");
       fill(panel, "password", "lantern harbour");
@@ -495,34 +479,31 @@ const CARDS: Readonly<Record<string, Card>> = {
   },
   sso: { search: "?auth_error=auth_oidc_failed" },
   "passkey-only": {
-    script: { state: () => ({ ok: true, data: { ...LOCAL, password_login: false } }) },
+    script: { state: () => ok({ ...LOCAL, password_login: false }) },
   },
   loading: { script: { state: () => undefined } },
   offline: {
     script: (() => {
       let reads = 0;
       return {
-        state: (): Result<StateResponse> => {
+        state: (): Settled<StateResponse> => {
           reads += 1;
           return reads === 1
-            ? { ok: false, status: 0, error: "network", code: "network" }
-            : { ok: true, data: EVERY };
+            ? ({ ok: false, status: 0, error: "network", code: "network" } as Refused)
+            : ok(EVERY);
         },
       };
     })(),
   },
   off: {
     script: {
-      state: () => ({
-        ok: true,
-        data: { ...LOCAL, password_login: false, passkeys: false },
-      }),
+      state: () => ok({ ...LOCAL, password_login: false, passkeys: false }),
     },
   },
-  plain: { app: "Release tracker", script: { state: () => ({ ok: true, data: PLAIN }) } },
+  plain: { app: "Release tracker", script: { state: () => ok(PLAIN) } },
   temporary: {
     script: {
-      state: () => ({ ok: true, data: PART4 }),
+      state: () => ok(PART4),
       login: () => step("set_credential", ["password", "passkey"]),
     },
     then: (panel) => {
@@ -530,10 +511,10 @@ const CARDS: Readonly<Record<string, Card>> = {
     },
   },
   "for-linked": {
-    script: { state: () => ({ ok: true, data: { ...PART4, sso: "for_linked" } }) },
+    script: { state: () => ok({ ...PART4, sso: "for_linked" }) },
   },
   "sso-only": {
-    script: { state: () => ({ ok: true, data: { ...PART4, sso: "only" } }) },
+    script: { state: () => ok({ ...PART4, sso: "only" }) },
   },
   code: {
     script: { login: () => step("second_factor", ["totp", "passkey", "recovery_code"]) },
@@ -587,14 +568,14 @@ const CARDS: Readonly<Record<string, Card>> = {
     return {
       search: "?oidc=not_linked",
       script: {
-        login: (r: { readonly password: string }): Result<PasswordAnswer> => {
+        login: (r: { readonly password: string }): Settled<SignInOutcome> => {
           password = r.password;
-          return { ok: true, data: SIGNED_IN };
+          return ok({ signed_in: SIGNED_IN });
         },
-        startLink: (): Result<{ readonly url: string }> =>
+        startLink: (): Settled<{ readonly url: string }> =>
           password === "off"
             ? refusal(503, "auth_oidc_unavailable")
-            : { ok: true, data: { url: "#account-security" } },
+            : ok({ url: "#account-security" }),
       },
     };
   })(),
@@ -603,21 +584,19 @@ const CARDS: Readonly<Record<string, Card>> = {
     return {
       search: "?oidc=not_linked",
       script: {
-        pending: (): Result<PendingLinkView> => ({
-          ok: true,
-          data: { ...ALICE, attempt, can_create: true, suggested_username: "mika" },
-        }),
-        create: (username: string): Result<SignedIn> => {
+        pending: (): Settled<PendingLinkResponse> =>
+          ok({ ...ALICE, attempt, can_create: true, suggested_username: "mika" }),
+        create: (username: string): Settled<SignedInResponse> => {
           switch (username) {
             case "taken":
               return refusal(409, "auth_username_taken");
             case "late":
-              return refusal(404, "auth_not_found");
+              return refusal(404, "not_found");
             case "newer":
               attempt = `${attempt}+`;
-              return refusal(404, "auth_not_found");
+              return refusal(404, "not_found");
             default:
-              return { ok: true, data: SIGNED_IN };
+              return ok(SIGNED_IN);
           }
         },
       },
@@ -626,11 +605,8 @@ const CARDS: Readonly<Record<string, Card>> = {
   "link-admin": {
     search: "?oidc=not_linked",
     script: {
-      state: () => ({ ok: true, data: { ...PART4, sso: "only" } }),
-      pending: () => ({
-        ok: true,
-        data: { ...ALICE, can_create: true, suggested_username: "mika" },
-      }),
+      state: () => ok({ ...PART4, sso: "only" }),
+      pending: () => ok({ ...ALICE, can_create: true, suggested_username: "mika" }),
       admin: (temporary) => {
         switch (temporary) {
           case "wrong":
@@ -638,33 +614,33 @@ const CARDS: Readonly<Record<string, Card>> = {
           case "confirm":
             return refusal(401, "auth_oidc_failed", "confirm_required");
           default:
-            return { ok: true, data: SIGNED_IN };
+            return ok(SIGNED_IN);
         }
       },
     },
   },
   "link-recovered": {
     search: "?oidc=not_linked",
-    script: { state: () => ({ ok: true, data: { ...PART4, sso: "only" } }) },
+    script: { state: () => ok({ ...PART4, sso: "only" }) },
   },
   "link-confirm": {
     search: "?oidc=not_linked",
     script: {
-      state: () => ({ ok: true, data: { ...PART4, sso: "only" } }),
-      pending: () => ({ ok: true, data: { ...ALICE, fresh: false } }),
+      state: () => ok({ ...PART4, sso: "only" }),
+      pending: () => ok({ ...ALICE, fresh: false }),
     },
   },
   "link-confirmed": {
     search: "?oidc=confirmed",
-    script: { state: () => ({ ok: true, data: { ...PART4, sso: "only" } }) },
+    script: { state: () => ok({ ...PART4, sso: "only" }) },
   },
   "link-signed-in": {
     search: "?oidc=not_linked",
-    script: { me: () => ({ ok: true, data: SAM }) },
+    script: { me: () => ok(SAM) },
   },
   "link-expired": {
     search: "?oidc=not_linked",
-    script: { pending: () => refusal(404, "auth_not_found") },
+    script: { pending: () => refusal(404, "not_found") },
   },
   "known-device": {
     script: {
@@ -724,7 +700,6 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-account-demo]"
     continue;
   }
   const { script = {}, then, ...options } = card;
-  const { client, access } = fake(script);
   mountSignIn(panel, {
     search: "",
     linkReturn: "/security",
@@ -732,26 +707,17 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-account-demo]"
       toast({ title: `Signed in: the app would open ${next}` });
     },
     ...options,
-    client,
-    access,
+    client: fake(script),
   });
   if (then !== undefined) {
     runOnPress(panel, then);
   }
 }
 
-const SETUP: StateResponse = {
-  ...LOCAL,
-  setup_required: true,
-  secure: true,
-};
+const SETUP: StateResponse = { ...LOCAL, setup_required: true };
 
 /** The setup answers, by what the person types. */
-function setupByWords(r: {
-  readonly token?: string;
-  readonly username: string;
-  readonly password: string;
-}): Result<PasswordAnswer> {
+function setupByWords(r: SetupPasswordRequest): Settled<SignInOutcome> {
   if (r.token === "wrong") {
     return refusal(401, "auth_token_invalid");
   }
@@ -767,47 +733,31 @@ function setupByWords(r: {
     case "short":
       return refusal(400, "auth_password_rejected", "too_short");
     case "limit":
-      return refusal(429, "auth_rate_limited", undefined, 42);
+      return refusal(429, "rate_limited", undefined, 42);
     default:
-      return { ok: true, data: SIGNED_IN };
+      return ok({ signed_in: SIGNED_IN });
   }
 }
 
 interface SetupScript {
   readonly state?: StateResponse;
   readonly setup?: typeof setupByWords;
-  readonly register?: RegisterOutcome;
 }
 
-function setupFake(script: SetupScript): {
-  readonly client: SetupClient;
-  readonly access: SetupAccess<SetupClient>;
-} {
-  const client: SetupClient = {
+const setupFake = (script: SetupScript): AuthClient =>
+  clientOf({
     async state() {
       await wait(300);
-      return { ok: true, data: script.state ?? SETUP };
+      return ok(script.state ?? SETUP);
     },
     async setupPassword(r) {
       await wait(700);
       return (script.setup ?? setupByWords)(r);
     },
     ...ENROL,
-  };
-  const access: SetupAccess<SetupClient> = {
-    async registerPasskey() {
-      await wait(900);
-      return script.register ?? { kind: "registered" };
-    },
-    passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
-    storePasswordCredential: () => Promise.resolve(),
-    takeFragmentToken: () => undefined,
-    pendingPasskey: ceremony,
-  };
-  return { client, access };
-}
+  });
 
-type SetupCard = Omit<SetupOptions<SetupClient>, "client" | "access" | "app"> & {
+type SetupCard = Omit<SetupOptions, "client" | "app"> & {
   readonly script?: SetupScript;
   readonly then?: (panel: HTMLElement) => void;
 };
@@ -850,7 +800,6 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-setup-demo]"))
     continue;
   }
   const { script = {}, then, ...options } = card;
-  const { client, access } = setupFake(script);
   mountSetup(panel, {
     app: "Release tracker",
     onDone: () => {
@@ -860,8 +809,7 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-setup-demo]"))
       toast({ title: "Setup was done: the app would open sign-in" });
     },
     ...options,
-    client,
-    access,
+    client: setupFake(script),
   });
   if (then !== undefined) {
     runOnPress(panel, then);
@@ -873,25 +821,22 @@ interface InviteScript {
 }
 
 /** The invite answers, by what the person types. */
-function inviteByWords(r: { readonly password: string }): Result<PasswordAnswer> {
+function inviteByWords(r: { readonly password: string }): Settled<SignInOutcome> {
   switch (r.password) {
     case "common":
       return refusal(400, "auth_password_rejected", "common");
     case "used":
       return refusal(401, "auth_token_invalid");
     default:
-      return { ok: true, data: SIGNED_IN };
+      return ok({ signed_in: SIGNED_IN });
   }
 }
 
-function inviteFake(
-  script: InviteScript,
-  accept = inviteByWords,
-): { readonly client: InviteClient; readonly access: InviteAccess<InviteClient> } {
-  const client: InviteClient = {
+const inviteFake = (script: InviteScript, accept = inviteByWords): AuthClient =>
+  clientOf({
     async state() {
       await wait(300);
-      return { ok: true, data: script.state ?? EVERY };
+      return ok(script.state ?? EVERY);
     },
     async inviteAcceptPassword(r) {
       await wait(700);
@@ -899,20 +844,12 @@ function inviteFake(
     },
     async inviteAcceptOIDC() {
       await wait(500);
-      return { ok: true, data: { url: "#invite" } };
+      return ok({ url: "#invite" });
     },
     ...ENROL,
-  };
-  const access: InviteAccess<InviteClient> = {
-    passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
-    storePasswordCredential: () => Promise.resolve(),
-    takeFragmentToken: () => undefined,
-    pendingPasskey: ceremony,
-  };
-  return { client, access };
-}
+  });
 
-type InviteCard = Omit<InviteOptions<InviteClient>, "client" | "access" | "app"> & {
+type InviteCard = Omit<InviteOptions, "client" | "app"> & {
   readonly script?: InviteScript;
   readonly accept?: typeof inviteByWords;
   readonly then?: (panel: HTMLElement) => void;
@@ -920,7 +857,7 @@ type InviteCard = Omit<InviteOptions<InviteClient>, "client" | "access" | "app">
 
 const INVITE_CARDS: Readonly<Record<string, InviteCard>> = {
   page: { token: "inv-1" },
-  role: { token: "inv-1", roleFromProvider: true },
+  rights: { token: "inv-1", rightsFromProvider: true },
   only: { token: "inv-1", script: { state: { ...EVERY, sso: "only" } } },
   rule: {
     token: "inv-1",
@@ -941,9 +878,7 @@ const INVITE_CARDS: Readonly<Record<string, InviteCard>> = {
   },
   plain: {
     token: "inv-1",
-    script: {
-      state: { ...EVERY, passkeys: false, secure: false, https_origin: "https://tracker.example" },
-    },
+    script: { state: PLAIN },
   },
 };
 
@@ -953,7 +888,6 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-invite-demo]")
     continue;
   }
   const { script = {}, accept, then, ...options } = card;
-  const { client, access } = inviteFake(script, accept);
   mountInvite(panel, {
     app: "Release tracker",
     navigate: () => {
@@ -963,8 +897,7 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-invite-demo]")
       toast({ title: "Joined: the app would open" });
     },
     ...options,
-    client,
-    access,
+    client: inviteFake(script, accept),
   });
   if (then !== undefined) {
     runOnPress(panel, then);
@@ -976,7 +909,7 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-invite-demo]")
  *  accounts; under approval every other account waits. */
 function registerByWords(
   mode: RegistrationMode,
-): (r: { readonly username: string; readonly password: string }) => Result<RegistrationOutcome> {
+): (r: { readonly username: string; readonly password: string }) => Settled<RegistrationOutcome> {
   return (r) => {
     if (r.username === "taken") {
       return refusal(409, "auth_username_taken");
@@ -985,16 +918,14 @@ function registerByWords(
       case "common":
         return refusal(400, "auth_password_rejected", "common");
       case "full":
-        return refusal(403, "auth_registration_full");
+        return refusal(403, "auth_registration_closed", "full");
       default:
-        return mode === "approval"
-          ? { ok: true, data: { waiting_approval: true } }
-          : { ok: true, data: { signed_in: SIGNED_IN } };
+        return mode === "approval" ? ok({ waiting_approval: true }) : ok({ signed_in: SIGNED_IN });
     }
   };
 }
 
-type RegisterCard = Omit<RegisterOptions<RegisterClient>, "client" | "access" | "app"> & {
+type RegisterCard = Omit<RegisterOptions, "client" | "app"> & {
   readonly mode: RegistrationMode;
   readonly register?: ReturnType<typeof registerByWords>;
   readonly then?: (panel: HTMLElement) => void;
@@ -1017,31 +948,28 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-register-demo]
     continue;
   }
   const { mode, register = registerByWords(mode), then, ...options } = card;
-  const client: RegisterClient = {
-    async state() {
-      await wait(300);
-      return { ok: true, data: { ...LOCAL, registration: mode } };
+  const client = clientOf(
+    {
+      async state() {
+        await wait(300);
+        return ok({ ...LOCAL, registration: mode });
+      },
+      async registerPassword(r) {
+        await wait(700);
+        return register(r);
+      },
+      ...ENROL,
     },
-    async registerPassword(r) {
-      await wait(700);
-      return register(r);
+    {
+      signUp: () => ({
+        kind: "answered",
+        result:
+          mode === "approval"
+            ? { waiting_approval: true, recovery_code: "M9XRTB4HNW6P7KQ2" }
+            : { signed_in: SIGNED_IN },
+      }),
     },
-    ...ENROL,
-  };
-  const access: RegisterAccess<RegisterClient> = {
-    passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
-    storePasswordCredential: () => Promise.resolve(),
-    pendingPasskey: ceremony,
-    signUpWithPasskey: async () => {
-      await wait(900);
-      return mode === "approval"
-        ? {
-            kind: "answered",
-            result: { waiting_approval: true, recovery_code: "M9XRTB4HNW6P7KQ2" },
-          }
-        : { kind: "answered", result: { signed_in: SIGNED_IN } };
-    },
-  };
+  );
   mountRegister(panel, {
     app: "Release tracker",
     signInPath: "#register",
@@ -1050,7 +978,6 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-register-demo]
     },
     ...options,
     client,
-    access,
   });
   if (then !== undefined) {
     runOnPress(panel, then);
@@ -1061,84 +988,55 @@ for (const box of document.querySelectorAll<HTMLElement>("[data-qr-demo]")) {
   box.replaceChildren(qrCode(box.dataset["qrDemo"] ?? ""));
 }
 
-const HOLDS: MethodsView = {
-  password: true,
-  passkey_count: 1,
-  oidc_linked: true,
-  oidc_available: true,
-  passkeys_available: true,
-  password_login: true,
-  locks: [],
-};
-
 interface StepUpScript {
   readonly methods: MethodsView;
   /** The refusal the action answers first. */
-  readonly first: Refusal;
-  /** The app's state the step-up reads. Default: EVERY. */
-  readonly state?: StateResponse;
+  readonly first: Refused;
 }
 
 const STEP_UP: Readonly<Record<string, StepUpScript & { readonly reason: string }>> = {
   password: {
-    methods: HOLDS,
+    methods: holds(),
     first: refusal(403, "auth_recent_auth_required"),
     reason: "Revoking a key needs a recent sign-in.",
   },
   code: {
-    methods: {
-      ...HOLDS,
-      password_step_up: false,
-      totp: { enrolled: true, usable: true, removable: true },
-    },
+    methods: holds({ second_factor_held: true, step_up: ["totp", "passkey", "oidc"], totp: APP }),
     first: refusal(403, "auth_recent_auth_required"),
     reason: "Rotating a key needs a recent sign-in.",
   },
   passkey: {
-    methods: { ...HOLDS, password: false, oidc_linked: false },
+    methods: holds({ password: false, oidc_linked: false, step_up: ["passkey"] }),
     first: refusal(403, "auth_recent_auth_required"),
     reason: "Removing your password needs a recent sign-in.",
   },
   full: {
-    methods: { ...HOLDS, totp: { enrolled: true, usable: true, removable: true } },
+    methods: holds({ step_up: ["totp", "passkey", "oidc"], totp: APP }),
     first: refusal(403, "auth_recent_auth_required", "full_sign_in"),
     reason: "Creating a key needs a recent sign-in.",
   },
 };
 
-/** A step-up's answers by what the person types, and `withStepUp` as
- *  `@cplieger/access` runs it, its passkey and provider steps faked. */
-function stepUpFake(script: StepUpScript): {
-  readonly client: StepUpClient;
-  readonly access: StepUpAccess<StepUpClient>;
-} {
-  let passkeys = 0;
-  const client: StepUpClient = {
-    async me(): Promise<Result<MeView>> {
-      await wait(200);
-      return { ok: true, data: { user: { username: "mika" }, methods: script.methods } };
-    },
-    async loginPassword(r) {
-      await wait(700);
-      return r.password === "wrong"
-        ? refusal(401, "auth_invalid_credentials")
-        : { ok: true, data: SIGNED_IN };
-    },
-  };
-  const password = async (value: string): Promise<Result<void>> => {
+/** A step-up's answers, by what the person types. */
+const stepUpCalls = (methods: MethodsView): Partial<AuthClient> => ({
+  async me() {
+    await wait(200);
+    return ok(meOf(methods));
+  },
+  async stepUpPassword(r) {
     await wait(700);
-    switch (value) {
+    switch (r.password) {
       case "wrong":
         return refusal(401, "auth_invalid_credentials");
       case "limit":
-        return refusal(429, "auth_rate_limited", undefined, 30);
+        return refusal(429, "rate_limited", undefined, 30);
       default:
-        return { ok: true, data: undefined };
+        return ok(undefined);
     }
-  };
-  const code = async (value: string): Promise<Result<void>> => {
+  },
+  async stepUpCode(code) {
     await wait(700);
-    switch (value) {
+    switch (code) {
       case "111111":
         return refusal(401, "auth_code_invalid", "code_invalid");
       case "222222":
@@ -1146,79 +1044,14 @@ function stepUpFake(script: StepUpScript): {
       case "333333":
         return refusal(401, "auth_code_invalid", "method_locked");
       default:
-        return { ok: true, data: undefined };
+        return ok(undefined);
     }
-  };
-  const access: StepUpAccess<StepUpClient> = {
-    passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
-    continuation: held,
-    async withStepUp<T>(
-      c: StepUpClient,
-      action: () => Promise<Result<T>>,
-      o: StepUpCallbacks,
-    ): Promise<StepUpResult<T>> {
-      const first = await action();
-      // As access does, only a refusal asking for a recent sign-in, with no
-      // reason or full_sign_in, steps up, and full_sign_in takes no code.
-      if (first.ok || first.code !== "auth_recent_auth_required") {
-        return { kind: "done", result: first };
-      }
-      const reason = (first.body as { readonly reason?: unknown } | undefined)?.reason;
-      if (reason !== undefined && reason !== "full_sign_in") {
-        return { kind: "done", result: first };
-      }
-      const retry = async (): Promise<StepUpResult<T>> => ({
-        kind: "done",
-        result: await action(),
-      });
-      const me = await c.me();
-      if (!me.ok) {
-        return { kind: "step-up-failed", error: me };
-      }
-      const { methods } = me.data;
-      const offered: Exclude<StepUpChoice, "cancel">[] = ["passkey", "oidc"];
-      if (methods.password_step_up !== false) {
-        offered.unshift("password");
-      }
-      if (methods.totp?.usable === true && reason === undefined) {
-        offered.push("totp");
-      }
-      const choice = await o.prompt(methods, offered);
-      if (choice !== "cancel" && !offered.includes(choice)) {
-        return { kind: "cancelled" };
-      }
-      switch (choice) {
-        case "cancel":
-          return { kind: "cancelled" };
-        case "password": {
-          const value = await o.password();
-          if (value === null) {
-            return { kind: "cancelled" };
-          }
-          const res = await password(value);
-          return res.ok ? retry() : { kind: "step-up-failed", error: res };
-        }
-        case "totp": {
-          const value = (await o.code?.()) ?? null;
-          if (value === null) {
-            return { kind: "cancelled" };
-          }
-          const res = await code(value);
-          return res.ok ? retry() : { kind: "step-up-failed", error: res };
-        }
-        case "passkey":
-          await wait(900);
-          passkeys += 1;
-          return passkeys === 1 ? { kind: "step-up-failed", error: { kind: "timeout" } } : retry();
-        case "oidc":
-          await wait(400);
-          toast({ title: "The page would leave for Authelia here" });
-          return { kind: "cancelled" };
-      }
-    },
-  };
-  return { client, access };
-}
+  },
+  async oidcStartStepUp() {
+    await wait(400);
+    return ok({ url: "#step-up" });
+  },
+});
 
 for (const opener of document.querySelectorAll<HTMLButtonElement>("[data-step-up-demo]")) {
   const script = STEP_UP[opener.dataset["stepUpDemo"] ?? ""];
@@ -1226,15 +1059,22 @@ for (const opener of document.querySelectorAll<HTMLButtonElement>("[data-step-up
     continue;
   }
   opener.addEventListener("click", () => {
-    const { client, access } = stepUpFake(script);
     let sent = 0;
     void stepUp(
-      async (): Promise<Result<string>> => {
+      async (): Promise<Settled<string>> => {
         sent += 1;
         await wait(300);
-        return sent === 1 ? script.first : { ok: true, data: "done" };
+        return sent === 1 ? script.first : ok("done");
       },
-      { client, access, reason: script.reason, state: script.state ?? EVERY, opener },
+      {
+        client: clientOf(stepUpCalls(script.methods)),
+        reason: script.reason,
+        state: EVERY,
+        opener,
+        navigate: () => {
+          toast({ title: "The page would leave for Authelia here" });
+        },
+      },
     ).then((answer) => {
       if (answer.kind === "done" && answer.result.ok) {
         toast({ title: "Confirmed: the action ran again" });
@@ -1245,11 +1085,8 @@ for (const opener of document.querySelectorAll<HTMLButtonElement>("[data-step-up
   });
 }
 
-/** A gallery card holds nothing across a provider it never leaves for. */
-const held = { put: () => "gallerygallerygallery0", take: () => undefined };
-
 interface Account {
-  me: AccountView;
+  me: MeResponse;
   passkeys: PasskeyView[];
   sessions: SessionView[];
   keys: KeyView[];
@@ -1258,11 +1095,7 @@ interface Account {
   readonly secure: boolean;
   /** The session's sign-in is old, so a key write asks to confirm it is you. */
   readonly stale: boolean;
-  /** What a single sign-on step-up's return holds, on a card that has come back. */
-  readonly resume?: { readonly screen: "security"; readonly action: string };
 }
-
-const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
 
 /** This device, a phone the person named, signed in through a provider
  *  that stated no sign-in time, and a session from another computer. */
@@ -1272,8 +1105,8 @@ function sessionsOf(): SessionView[] {
     created_at: ago(30 * 24 * HOUR),
     last_activity: ago(0),
     idle_deadline: later(0.5 * HOUR),
-    absolute_deadline: later(12 * HOUR),
     current: false,
+    trusted_device: false,
     ...s,
   });
   return [
@@ -1292,6 +1125,9 @@ function sessionsOf(): SessionView[] {
       last_ip: "198.51.100.23",
       method: "oidc",
       last_activity: ago(2 * HOUR),
+      idle_deadline: later(166 * HOUR),
+      absolute_deadline: later(12 * HOUR),
+      trusted_device: true,
     }),
     session({
       id: "lan",
@@ -1302,7 +1138,6 @@ function sessionsOf(): SessionView[] {
       auth_time: ago(30 * HOUR),
       last_activity: ago(26 * HOUR),
       idle_deadline: later(0.25 * HOUR),
-      absolute_deadline: later(4 * HOUR),
     }),
   ];
 }
@@ -1311,9 +1146,11 @@ function sessionsOf(): SessionView[] {
  *  key and one made before labels were required. */
 function keysOf(): KeyView[] {
   const key = (k: Partial<KeyView> & Pick<KeyView, "id" | "label">): KeyView => ({
+    user_id: 1,
     prefix: "rt_exa",
     suffix: "nce",
-    scopes: ["read"],
+    rights: may("view"),
+    lineage_ids: [k.id],
     created_at: ago(40 * 24 * HOUR),
     ...k,
   });
@@ -1329,7 +1166,7 @@ function keysOf(): KeyView[] {
       label: "ci",
       prefix: "rt_9fk",
       suffix: "q2Z",
-      scopes: ["write", "users"],
+      rights: [...may("view", "settings"), { name: "users", counts: false }],
       previous_until: later(0.7 * HOUR),
     }),
     key({
@@ -1338,6 +1175,7 @@ function keysOf(): KeyView[] {
       prefix: "rt_m3x",
       suffix: "7Lp",
       parent_key_id: 14,
+      lineage_ids: [14, 15],
       last_used_at: ago(HOUR),
     }),
     key({
@@ -1353,52 +1191,31 @@ function keysOf(): KeyView[] {
       label: "",
       prefix: "rt_a7c",
       suffix: "0nE",
-      scopes: [],
+      rights: [],
       last_used_at: ago(90 * 24 * HOUR),
     }),
   ];
 }
 
-/** A tracker's access levels, in order, and one extra permission. */
-const SCOPES: KeyScopes = {
-  levels: [
-    { value: "read", label: "Read", line: "See releases, checks and settings." },
-    { value: "write", label: "Read and change", line: "Also start checks and change settings." },
-    { value: "admin", label: "Administer", line: "Also manage people and the app's access." },
-  ],
-  permissions: [
-    { value: "users", label: "Manage users", line: "Create, invite and reset people's sign-in." },
-  ],
-};
-
-const HOUR = 3_600_000;
-const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
-
 /** A person with every method, on an HTTPS session. */
 function account(
   methods: Partial<MethodsView> = {},
-  rest: Partial<Omit<AccountView, "methods">> = {},
+  rest: Partial<Omit<MeResponse, "methods">> = {},
   more: Partial<Omit<Account, "me">> = {},
 ): Account {
   return {
     me: {
-      user: { id: 1, username: "mika", role: "admin", display_name: "Mika Laine" },
-      methods: {
-        ...HOLDS,
-        passkey_count: 2,
-        password_step_up: true,
-        recovery_code: true,
-        totp: { enrolled: true, since: "2026-11-03T10:00:00Z", usable: true, removable: true },
-        ...methods,
-      },
+      ...meOf(
+        holds({
+          passkey_count: 2,
+          recovery_code: true,
+          step_up: ["password", "passkey", "oidc"],
+          totp: { ...APP, since: "2026-11-03T10:00:00Z" },
+          ...methods,
+        }),
+      ),
+      user: { ...SIGNED_IN.user, rights: ALL, display_name: "Mika Laine" },
       can_link_oidc: true,
-      sso_only: false,
-      session: {
-        method: "passkey",
-        auth_time: new Date().toISOString(),
-        idle_deadline: later(0.5 * HOUR),
-        absolute_deadline: later(12 * HOUR),
-      },
       ...rest,
     },
     passkeys: [
@@ -1407,17 +1224,21 @@ function account(
         name: "Phone",
         created_at: "2026-09-14T10:00:00Z",
         last_used_at: new Date().toISOString(),
+        backup_eligible: true,
         backed_up: true,
         rp_id: location.hostname,
+        removable: true,
       },
       {
         id: 2,
         name: "Security key",
         created_at: "2026-03-02T10:00:00Z",
         last_used_at: "2026-10-30T18:00:00Z",
+        backup_eligible: false,
         backed_up: false,
         clone_warning: true,
         rp_id: location.hostname,
+        removable: true,
       },
     ].slice(0, methods.passkey_count ?? 2),
     sessions: more.sessions ?? sessionsOf(),
@@ -1437,33 +1258,26 @@ const ACCOUNTS: Readonly<Record<string, () => Account>> = {
   locked: () => account({ locks: [{ method: "password", untrusted: true, trusted: false }] }),
   "locked-everywhere": () =>
     account({ locks: [{ method: "password", untrusted: true, trusted: true }] }),
-  "stepped-up": () => account({}, {}, { resume: { screen: "security", action: "key-revoke-14" } }),
+  "stepped-up": () => account(),
   sso: () =>
     account(
       {},
       {
         sso_only: true,
         session: {
+          id: "s1",
           method: "oidc",
           idle_deadline: later(0.5 * HOUR),
           absolute_deadline: later(12 * HOUR),
+          trusted_device: false,
         },
       },
     ),
   sessions: () => account(),
   keys: () => account(),
   "keys-none": () => account({}, {}, { keys: [] }),
+  "keys-note": () => account({}, {}, { keys: keysOf().slice(0, 1) }),
   "keys-elsewhere": () => account({}, {}, { keys: keysOf().slice(0, 2) }),
-  "keys-required": () =>
-    account(
-      {},
-      {},
-      {
-        keys: keysOf()
-          .slice(0, 1)
-          .map((k) => ({ ...k, scopes: ["agent"] })),
-      },
-    ),
   "first-passkey": () =>
     account({
       passkey_count: 0,
@@ -1483,13 +1297,6 @@ const ACCOUNTS: Readonly<Record<string, () => Account>> = {
     ),
 };
 
-/** The people the admin's log names. */
-const PEOPLE = [
-  { id: 1, username: "mika", display_name: "Mika Laine" },
-  { id: 2, username: "alice" },
-  { id: 3, username: "sam", display_name: "Sam Ortiz" },
-];
-
 const FIREFOX = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
@@ -1499,7 +1306,7 @@ const IPHONE =
  *  kind, a single sign-on mode change, and an admin's work on alice. */
 function logOf(): LogEntryView[] {
   const plan: (Omit<LogEntryView, "seq" | "at" | "occurred_at"> & { readonly hours: number })[] = [
-    { hours: 700, class: "change", kind: "user_created", user_id: 1, role: "admin", actor: {} },
+    { hours: 700, class: "change", kind: "user_created", user_id: 1, actor: {} },
     {
       hours: 699,
       class: "session",
@@ -1513,7 +1320,7 @@ function logOf(): LogEntryView[] {
       hours: 650,
       class: "change",
       kind: "invite_issued",
-      role: "user",
+      added: ["view", "settings"],
       ip: "192.0.2.10",
       actor: { user_id: 1, user_agent: FIREFOX },
     },
@@ -1522,7 +1329,7 @@ function logOf(): LogEntryView[] {
       class: "change",
       kind: "user_created",
       user_id: 2,
-      role: "user",
+      added: ["view", "settings"],
       ip: "198.51.100.40",
       actor: {},
     },
@@ -1607,7 +1414,7 @@ function logOf(): LogEntryView[] {
       class: "change",
       kind: "user_created",
       user_id: 3,
-      role: "user",
+      added: ["view"],
       actor: { out_of_band: "admin socket" },
     },
     {
@@ -1670,9 +1477,9 @@ const LOG = logOf();
 /** `adminSecurityLog` as access answers it over `log`. */
 function logPage(
   log: readonly LogEntryView[],
-  q: LogQuery = {},
+  q: Parameters<AuthClient["adminSecurityLog"]>[0] = {},
   evicted = 0,
-): Result<SecurityLogView> {
+): Settled<SecurityLogView> {
   const match = log.filter(
     (e) =>
       (q.kinds === undefined || q.kinds.length === 0 || q.kinds.includes(e.kind)) &&
@@ -1682,16 +1489,13 @@ function logPage(
   );
   const ordered = q.oldestFirst === true ? match : [...match].reverse();
   const count = (c: string): number => log.filter((e) => e.class === c).length;
-  return {
-    ok: true,
-    data: {
-      entries: ordered.slice(0, q.limit ?? 50),
-      classes: [
-        { class: "change", count: count("change"), evicted },
-        { class: "session", count: count("session"), evicted: 0 },
-      ],
-    },
-  };
+  return ok({
+    entries: ordered.slice(0, q.limit ?? 50),
+    classes: [
+      { class: "change", count: count("change"), evicted },
+      { class: "session", count: count("session"), evicted: 0 },
+    ],
+  });
 }
 
 /** The app's words for its own kind. */
@@ -1700,10 +1504,14 @@ const APP_KINDS: LogKinds = {
 };
 
 /** A log client: each card's own entries, and a way to add one. */
-function logClient(log: LogEntryView[], evicted = 0): LogClient & { add(): void } {
-  return {
+function logClient(log: LogEntryView[], evicted = 0): { readonly client: AuthClient; add(): void } {
+  const client = clientOf({
     adminSecurityLog: (q) => after(logPage(log, q, evicted), 400),
-    adminUsers: () => after({ ok: true, data: PEOPLE }, 200),
+    adminUsers: () => after(ok(peopleOf()), 200),
+    rights: () => after(ok(RIGHTS), 200),
+  });
+  return {
+    client,
     add() {
       const seq = Math.max(0, ...log.map((e) => e.seq)) + 1;
       const now = new Date().toISOString();
@@ -1729,14 +1537,14 @@ const after = async <T>(value: T, ms = 600): Promise<T> => {
 
 for (const region of document.querySelectorAll<HTMLElement>("[data-log-demo]")) {
   const name = region.dataset["logDemo"] ?? "";
-  const client =
+  const demo =
     name === "empty"
       ? logClient([])
       : name === "evicted"
         ? logClient(logOf().slice(-6), 312)
         : logClient(logOf());
   const screen = mountSecurityLog(region, {
-    client,
+    client: demo.client,
     level: 3,
     state: EVERY,
     viewer: 1,
@@ -1750,30 +1558,25 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-log-demo]")) 
   });
   const more = region.parentElement?.querySelector<HTMLButtonElement>("[data-log-add]");
   more?.addEventListener("click", () => {
-    client.add();
+    demo.add();
     void screen.refresh();
   });
 }
 
-type SecurityDemo = SecurityClient;
-
 /** Account and security's answers on `a`, which each write changes, by
  *  what the person types: "wrong" for a wrong current password, 111111 for
  *  a wrong code, 222222 for a code already used. */
-function securityFake(a: Account): {
-  readonly client: SecurityDemo;
-  readonly access: SecurityAccess<SecurityDemo>;
-} {
-  const done = { ok: true as const, data: undefined };
+function securityFake(a: Account): AuthClient {
+  const done = ok(undefined);
   let removals = 0;
   // On a stale session the first key write asks for a recent sign-in.
   let recent = !a.stale;
-  const fresh = (): Refusal | undefined => {
+  const fresh = (): Refused | undefined => {
     if (recent) {
       return undefined;
     }
     recent = true;
-    return refusal(401, "auth_recent_auth_required");
+    return refusal(403, "auth_recent_auth_required");
   };
   const fold = (label: string): string => label.normalize("NFC").toLowerCase();
   const taken = (label: string, but?: number): boolean =>
@@ -1782,13 +1585,13 @@ function securityFake(a: Account): {
     `rt_${Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31] ?? "a").join("")}`;
   const minted = (id: number): number[] =>
     a.keys.filter((k) => k.parent_key_id === id).flatMap((k) => [k.id, ...minted(k.id)]);
-  const byCode = (code: string): Refusal | undefined =>
+  const byCode = (code: string): Refused | undefined =>
     code === "111111"
       ? refusal(401, "auth_code_invalid", "code_invalid")
       : code === "222222"
         ? refusal(401, "auth_code_invalid", "code_reused")
         : undefined;
-  const proofRefused = (proof?: SecondFactorProof): Refusal | undefined =>
+  const proofRefused = (proof?: SecondFactorProof): Refused | undefined =>
     proof !== undefined && "code" in proof ? byCode(proof.code) : undefined;
   const methods = (m: Partial<MethodsView>): void => {
     a.me = { ...a.me, methods: { ...a.me.methods, ...m } };
@@ -1798,24 +1601,18 @@ function securityFake(a: Account): {
   const endLock = (method: string): void => {
     methods({ locks: a.me.methods.locks.filter((l) => l.method !== method) });
   };
-  const client: SecurityDemo = {
+  const calls: Partial<AuthClient> = {
+    ...stepUpCalls(a.me.methods),
     state: () =>
-      after({
-        ok: true,
-        data: {
+      after(
+        ok({
           ...EVERY,
           totp: a.totp,
           secure: a.secure,
           ...(a.secure ? {} : { https_origin: "https://tracker.example" }),
-        },
-      }),
-    me: () => after({ ok: true, data: a.me }, 300),
-    async loginPassword(r) {
-      await wait(500);
-      return r.password === "wrong"
-        ? refusal(401, "auth_invalid_credentials")
-        : { ok: true, data: SIGNED_IN };
-    },
+        }),
+      ),
+    me: () => after(ok(a.me), 300),
     async updateProfile(r) {
       await wait(600);
       const name = nickname(r.display_name);
@@ -1825,7 +1622,7 @@ function securityFake(a: Account): {
       }
       const { display_name: _, ...user } = a.me.user;
       a.me = { ...a.me, user: name === "" ? user : { ...user, display_name: name } };
-      return { ok: true, data: a.me };
+      return ok(a.me);
     },
     async setPassword(r) {
       await wait(700);
@@ -1838,7 +1635,7 @@ function securityFake(a: Account): {
       const issues = a.me.methods.passkey_count > 0 && a.me.methods.recovery_code !== true;
       endLock("password");
       methods({ password: true, recovery_code: a.me.methods.recovery_code === true || issues });
-      return { ok: true, data: issues ? { recovery_code: "H4NW6PTB7KQ2M9XR" } : {} };
+      return ok(issues ? { recovery_code: "H4NW6PTB7KQ2M9XR" } : {});
     },
     async removePassword(r) {
       await wait(700);
@@ -1852,7 +1649,7 @@ function securityFake(a: Account): {
       methods({ password: false });
       return done;
     },
-    passkeys: () => after({ ok: true, data: a.passkeys }, 300),
+    passkeys: () => after(ok(a.passkeys), 300),
     async renamePasskey(id, r) {
       await wait(500);
       const name = nickname(r.name);
@@ -1875,7 +1672,7 @@ function securityFake(a: Account): {
     },
     async oidcStartLink() {
       await wait(400);
-      return { ok: true, data: { url: "#account-security" } };
+      return ok({ url: "#account-security" });
     },
     async oidcUnlink() {
       await wait(500);
@@ -1883,14 +1680,13 @@ function securityFake(a: Account): {
       return done;
     },
     beginTOTP: () =>
-      after({
-        ok: true,
-        data: {
+      after(
+        ok({
           uri: "otpauth://totp/Release%20tracker:mika?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Release%20tracker",
           text: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
           ticket: "t1",
-        },
-      }),
+        }),
+      ),
     async finishTOTP(r) {
       await wait(700);
       const no =
@@ -1909,7 +1705,7 @@ function securityFake(a: Account): {
         totp: { enrolled: true, since: new Date().toISOString(), usable: true, removable: true },
         recovery_code: true,
       });
-      return { ok: true, data: first ? { recovery_code: "7KQ2M9XRTB4HNW6P" } : {} };
+      return ok(first ? { recovery_code: "7KQ2M9XRTB4HNW6P" } : {});
     },
     async removeTOTP(proof) {
       await wait(600);
@@ -1929,9 +1725,9 @@ function securityFake(a: Account): {
         return no;
       }
       endLock("recovery_code");
-      return { ok: true, data: { recovery_code: "R3VD8KQ2PX7MTN4B" } };
+      return ok({ recovery_code: "R3VD8KQ2PX7MTN4B" });
     },
-    sessions: () => after({ ok: true, data: a.sessions }, 300),
+    sessions: () => after(ok(a.sessions), 300),
     async renameSession(id, r) {
       await wait(500);
       const label = nickname(r.name);
@@ -1952,9 +1748,10 @@ function securityFake(a: Account): {
       a.sessions = a.sessions.filter((s) => s.current);
       return done;
     },
-    keys: () => after({ ok: true, data: a.keys }, 300),
+    keys: () => after(ok(a.keys), 300),
     adminSecurityLog: (q) => after(logPage(LOG, q), 300),
-    adminUsers: () => after({ ok: true, data: PEOPLE }, 200),
+    adminUsers: () => after(ok(peopleOf()), 200),
+    rights: () => after(ok(RIGHTS), 200),
     async createKey(r) {
       await wait(700);
       const no = fresh();
@@ -1967,7 +1764,7 @@ function securityFake(a: Account): {
         return bad;
       }
       if (label === "") {
-        return refusal(400, "auth_bad_request", "label_empty");
+        return refusal(400, "invalid_body", "label_empty");
       }
       const long = tooLong(label, "label_too_long");
       if (long !== undefined) {
@@ -1979,17 +1776,19 @@ function securityFake(a: Account): {
       const key = secret();
       const details: KeyView = {
         id: Math.max(0, ...a.keys.map((k) => k.id)) + 1,
+        user_id: 1,
         label,
         prefix: key.slice(0, 6),
         suffix: key.slice(-3),
-        scopes: r.scopes,
+        rights: may(...r.rights),
+        lineage_ids: [Math.max(0, ...a.keys.map((k) => k.id)) + 1],
         created_at: new Date().toISOString(),
         ...(r.expires_in_days === undefined
           ? {}
           : { expires_at: later(r.expires_in_days * 24 * HOUR) }),
       };
       a.keys = [details, ...a.keys];
-      return { ok: true, data: { key, details } };
+      return ok({ key, details });
     },
     async renameKey(id, r) {
       await wait(500);
@@ -1997,7 +1796,7 @@ function securityFake(a: Account): {
       const no =
         badName(r.name, "label") ??
         (label === ""
-          ? refusal(400, "auth_bad_request", "label_empty")
+          ? refusal(400, "invalid_body", "label_empty")
           : tooLong(label, "label_too_long"));
       if (no !== undefined) {
         return no;
@@ -2008,9 +1807,7 @@ function securityFake(a: Account): {
       a.keys = a.keys.map((k) => (k.id === id ? { ...k, label } : k));
       return done;
     },
-    async rotateKey(
-      id: number,
-    ): Promise<Result<{ readonly key: string; readonly details: KeyView }>> {
+    async rotateKey(id) {
       await wait(700);
       const no = fresh();
       if (no !== undefined) {
@@ -2031,9 +1828,7 @@ function securityFake(a: Account): {
         };
         return details;
       });
-      return details === undefined
-        ? refusal(404, "auth_not_found")
-        : { ok: true, data: { key, details } };
+      return details === undefined ? refusal(404, "not_found") : ok({ key, details });
     },
     async revokeKey(id) {
       await wait(600);
@@ -2046,47 +1841,37 @@ function securityFake(a: Account): {
       return done;
     },
   };
-  const access: SecurityAccess<SecurityDemo> = {
-    ...stepUpFake({ methods: a.me.methods, first: refusal(403, "auth_recent_auth_required") })
-      .access,
-    ...(a.resume === undefined ? {} : { continuation: { ...held, take: () => a.resume } }),
-    async registerPasskey(_c, proof) {
-      await wait(900);
+  return clientOf(calls, {
+    register: (proof): RegisterOutcome => {
       const no = proofRefused(proof);
       if (no !== undefined) {
         return { kind: "failed", error: no };
       }
       const held = a.me.methods;
       const issues =
-        held.password &&
-        held.passkey_count === 0 &&
-        held.totp?.enrolled !== true &&
-        held.recovery_code !== true;
+        held.password && held.passkey_count === 0 && !held.totp.enrolled && !held.recovery_code;
       const id = Math.max(0, ...a.passkeys.map((k) => k.id)) + 1;
-      a.passkeys = [
-        ...a.passkeys,
-        {
-          id,
-          name: `Passkey ${String(id)}`,
-          created_at: new Date().toISOString(),
-          backed_up: true,
-          rp_id: location.hostname,
-        },
-      ];
+      const passkey: PasskeyView = {
+        id,
+        name: `Passkey ${String(id)}`,
+        created_at: new Date().toISOString(),
+        backup_eligible: true,
+        backed_up: true,
+        rp_id: location.hostname,
+        removable: true,
+      };
+      a.passkeys = [...a.passkeys, passkey];
       methods({
         passkey_count: a.passkeys.length,
-        recovery_code: held.recovery_code === true || issues,
+        recovery_code: held.recovery_code || issues,
       });
-      return issues
-        ? { kind: "registered", recovery_code: "M9XRTB4HNW6P7KQ2" }
-        : { kind: "registered" };
+      return {
+        kind: "registered",
+        passkey,
+        ...(issues ? { recovery_code: "M9XRTB4HNW6P7KQ2" } : {}),
+      };
     },
-    sendSignals: () => Promise.resolve(),
-    storePasswordCredential: () => Promise.resolve(),
-    readOIDCReturn: () => ({ kind: a.resume === undefined ? "none" : "stepped_up" }),
-    passkeyProof: () => after({ kind: "proof", proof: { ceremony: "c1", assertion: {} } }, 900),
-  };
-  return { client, access };
+  });
 }
 
 /** The parts each card mounts: the method cards leave out sessions and
@@ -2101,16 +1886,15 @@ const METHOD_PARTS: readonly AccountPart[] = [
 const KEY_PARTS: readonly AccountPart[] = ["keys", "key-rotate"];
 const SESSION_PARTS: readonly AccountPart[] = ["sessions", "session-rename"];
 
-const CARD_OPTIONS: Readonly<Record<string, Partial<SecurityOptions<SecurityDemo>>>> = {
+const CARD_OPTIONS: Readonly<Record<string, Partial<SecurityOptions>>> = {
   every: {
     parts: [...METHOD_PARTS, ...SESSION_PARTS, ...KEY_PARTS, "security-log"],
-    scopes: SCOPES,
     log: { kinds: APP_KINDS, limit: 5, onQuery: () => undefined },
   },
   sessions: { parts: SESSION_PARTS },
-  keys: { parts: KEY_PARTS, scopes: SCOPES },
-  "stepped-up": { parts: KEY_PARTS, scopes: SCOPES, search: "?oidc=stepped_up" },
-  "keys-none": { parts: KEY_PARTS, scopes: SCOPES },
+  keys: { parts: KEY_PARTS },
+  "stepped-up": { parts: KEY_PARTS, search: "?oidc=stepped_up" },
+  "keys-none": { parts: KEY_PARTS },
   "keys-elsewhere": {
     parts: KEY_PARTS,
     keysCreatedElsewhere: {
@@ -2118,24 +1902,8 @@ const CARD_OPTIONS: Readonly<Record<string, Partial<SecurityOptions<SecurityDemo
       href: "#account-keys",
     },
   },
-  "keys-required": {
+  "keys-note": {
     parts: KEY_PARTS,
-    scopes: {
-      levels: [
-        {
-          value: "agent",
-          label: "Agent",
-          line: "For a machine whose coding agents send and read mail.",
-        },
-        {
-          value: "owner",
-          label: "Owner",
-          line: "For a script that reads statistics and changes settings.",
-        },
-      ],
-      required: true,
-      initial: "agent",
-    },
     keyNote: () => {
       const line = document.createElement("p");
       line.className = "cp-help";
@@ -2155,12 +1923,10 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-security-demo
   if (make === undefined) {
     continue;
   }
-  const { client, access } = securityFake(make());
   const screen = mountSecurity(region, {
     parts: METHOD_PARTS,
     ...CARD_OPTIONS[name],
-    client,
-    access,
+    client: securityFake(make()),
     app: "Release tracker",
     level: 3,
     search: CARD_OPTIONS[name]?.search ?? "",
@@ -2182,78 +1948,55 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-security-demo
  *  registration waiting for approval. */
 function peopleOf(): UserView[] {
   const at = "2026-10-01T10:00:00Z";
+  const person = (
+    u: Partial<UserView> & Pick<UserView, "id" | "username">,
+    ways: Partial<UserMethodsView> = {},
+  ): UserView => ({
+    address_confirmed: false,
+    rights: may("view"),
+    enabled: true,
+    oidc_linked: false,
+    owner: false,
+    created_at: at,
+    updated_at: at,
+    ...u,
+    methods: waysOf(ways),
+  });
   return [
-    {
-      id: 1,
-      username: "mika",
-      display_name: "Mika Laine",
-      role: "admin",
-      enabled: true,
-      oidc_linked: false,
-      owner: true,
-      created_at: at,
-      methods: { password: true, passkey_count: 2, totp: true },
-    },
-    {
-      id: 2,
-      username: "alice",
-      role: "user",
-      enabled: true,
-      oidc_linked: false,
-      owner: false,
-      created_at: at,
-      methods: { password: true, passkey_count: 1, totp: true },
-    },
-    {
-      id: 3,
-      username: "sam",
-      display_name: "Sam Ortiz",
-      role: "admin",
-      enabled: true,
-      oidc_linked: true,
-      owner: false,
-      created_at: at,
-      methods: {
-        password: true,
-        passkey_count: 0,
-        role_from_provider: true,
-        local_methods_dormant: true,
+    person(
+      { id: 1, username: "mika", display_name: "Mika Laine", owner: true, self: true },
+      { passkey_count: 2, totp: true },
+    ),
+    person(
+      { id: 2, username: "alice", rights: may("view", "settings") },
+      { passkey_count: 1, totp: true },
+    ),
+    person(
+      {
+        id: 3,
+        username: "sam",
+        display_name: "Sam Ortiz",
+        rights: may("view", "settings", "users"),
+        oidc_linked: true,
       },
-    },
-    {
-      id: 4,
-      username: "robin",
-      role: "user",
-      enabled: false,
-      oidc_linked: false,
-      owner: false,
-      created_at: at,
-      methods: { password: true, passkey_count: 0, waiting_approval: true },
-    },
-    {
-      id: 5,
-      username: "nightly-bot",
-      role: "user",
-      enabled: true,
-      oidc_linked: false,
-      owner: false,
-      created_at: at,
-      key_lineage: [12, 14],
-      methods: { password: true, passkey_count: 0 },
-    },
-    {
-      id: 6,
-      username: "kai",
-      role: "user",
-      enabled: true,
-      oidc_linked: false,
-      owner: false,
-      created_at: at,
-      key_lineage: [12],
-      methods: { password: false, passkey_count: 0 },
-    },
+      { rights_from_provider: true, local_methods_dormant: true },
+    ),
+    person({ id: 4, username: "robin", enabled: false }, { waiting_approval: true }),
+    person({ id: 5, username: "nightly-bot", key_lineage: [12, 14] }),
+    person({ id: 6, username: "kai", key_lineage: [12] }, { password: false }),
   ];
 }
+
+/** A person's ways in on the users list: a password, less or more by `m`. */
+const waysOf = (m: Partial<UserMethodsView> = {}): UserMethodsView => ({
+  password: true,
+  passkey_count: 0,
+  totp: false,
+  local_methods_dormant: false,
+  rights_from_provider: false,
+  waiting_approval: false,
+  ...m,
+});
 
 /** Every account's keys: mika's provisioning key ci, the key it minted,
  *  alice's own, and the users each reached. */
@@ -2261,32 +2004,38 @@ function everyKeyOf(): KeyView[] {
   return [
     {
       id: 12,
+      user_id: 1,
+      lineage_ids: [12],
       username: "mika",
       label: "ci",
       prefix: "rt_ci3",
       suffix: "q2Z",
-      scopes: ["manage_users"],
+      rights: may("users"),
       created_at: ago(40 * 24 * HOUR),
       last_used_at: ago(2 * HOUR),
     },
     {
       id: 14,
+      user_id: 1,
+      lineage_ids: [12, 14],
       username: "mika",
       label: "nightly",
       prefix: "rt_n8k",
       suffix: "Lw4",
-      scopes: ["manage_users"],
+      rights: may("users"),
       created_at: ago(10 * 24 * HOUR),
       expires_at: later(80 * 24 * HOUR),
       parent_key_id: 12,
     },
     {
       id: 21,
+      user_id: 2,
+      lineage_ids: [21],
       username: "alice",
       label: "backup script",
       prefix: "rt_b7a",
       suffix: "m0P",
-      scopes: ["read"],
+      rights: may("view"),
       created_at: ago(5 * 24 * HOUR),
       expires_at: later(85 * 24 * HOUR),
       last_used_at: ago(26 * HOUR),
@@ -2298,16 +2047,18 @@ function everyKeyOf(): KeyView[] {
 function tokensOf(): TokenView[] {
   return [
     {
+      id: "i1",
       purpose: "invite",
       username: "noor",
-      role: "user",
+      rights: ["view", "settings"],
       created_at: ago(3 * HOUR),
       expires_at: later(6 * 24 * HOUR),
     },
     {
+      id: "i2",
       purpose: "invite",
       username: "build-bot",
-      role: "user",
+      rights: ["view"],
       created_at: ago(HOUR),
       expires_at: later(2 * 24 * HOUR),
       issued_by_key: 14,
@@ -2324,86 +2075,63 @@ function usersFake(o: {
   readonly plain?: boolean;
   readonly sso?: SSOMode;
   readonly passkeysOnly?: boolean;
-}): { readonly client: UsersClient; readonly access: StepUpReturnAccess<UsersClient> } {
+}): AuthClient {
   let people = peopleOf().map((u) =>
     o.passkeysOnly === true && u.id === 1
-      ? { ...u, methods: { password: false, passkey_count: 2 } }
+      ? { ...u, methods: waysOf({ password: false, passkey_count: 2 }) }
       : u,
   );
   let keys = everyKeyOf();
   let tokens = tokensOf();
   let next = 7;
-  const done = { ok: true as const, data: undefined };
-  const find = (id: number): UserView | Refusal =>
-    people.find((u) => u.id === id) ?? refusal(404, "auth_not_found");
-  const change = (id: number, to: Partial<UserView>): Result<UserView> => {
+  const done = ok(undefined);
+  const find = (id: number): UserView | undefined => people.find((u) => u.id === id);
+  const change = (id: number, to: Partial<UserView>): Settled<UserView> => {
     const u = find(id);
-    if ("ok" in u) {
-      return u;
+    if (u === undefined) {
+      return refusal(404, "not_found");
     }
     const next = { ...u, ...to };
     people = people.map((p) => (p.id === id ? next : p));
-    return { ok: true, data: next };
+    return ok(next);
   };
-  const client: UsersClient = {
+  return clientOf({
     async state() {
       await wait(150);
-      return {
-        ok: true,
-        data: { ...EVERY, sso: o.sso ?? "alongside", secure: o.plain !== true },
-      };
+      return ok({ ...EVERY, sso: o.sso ?? "alongside", secure: o.plain !== true });
     },
     async me() {
       await wait(150);
       if (o.plain === true) {
         return refusal(403, "auth_https_required");
       }
-      return {
-        ok: true,
-        data: {
-          user: { id: 1, username: "mika", role: "admin" },
-          methods: HOLDS,
-          can_link_oidc: false,
-          owner: o.owner,
-          session: {
-            id: "s1",
-            method: "passkey",
-            auth_time: ago(HOUR),
-            idle_deadline: later(HOUR),
-            absolute_deadline: later(8 * HOUR),
-          },
-        },
-      };
-    },
-    async loginPassword() {
-      await wait(500);
-      return { ok: true, data: SIGNED_IN };
+      return ok(meOf(holds(), { owner: o.owner }));
     },
     async adminUsers(q) {
       await wait(400);
       const key = q?.key;
-      return {
-        ok: true,
-        data: key === undefined ? people : people.filter((u) => u.key_lineage?.includes(key)),
-      };
+      return ok(key === undefined ? people : people.filter((u) => u.key_lineage?.includes(key)));
     },
     async adminCreateUser(r) {
       await wait(500);
       if (people.some((u) => u.username === r.username)) {
         return refusal(409, "auth_username_taken");
       }
+      const at = new Date().toISOString();
       const u: UserView = {
         id: next++,
         username: r.username,
-        role: r.role,
+        address_confirmed: false,
+        rights: may(...r.rights),
         enabled: true,
         oidc_linked: false,
         owner: false,
-        created_at: new Date().toISOString(),
-        methods: { password: false, passkey_count: 0 },
+        created_at: at,
+        updated_at: at,
+        methods: waysOf({ password: false }),
       };
       people = [...people, u];
-      return { ok: true, data: u };
+      return ok(u);
     },
     async adminInvite(r) {
       await wait(500);
@@ -2418,22 +2146,32 @@ function usersFake(o: {
       tokens = [
         ...tokens,
         {
+          id: `i${String(next++)}`,
           purpose: "invite",
           username: r.username,
-          role: r.role,
+          rights: r.rights,
           created_at: new Date().toISOString(),
           expires_at: expires,
         },
       ];
-      return { ok: true, data: { token: "inv_Q4mT9xVb2LcR7pWz", expires_at: expires } }; // gitleaks:allow
+      return ok({ token: "inv_Q4mT9xVb2LcR7pWz", expires_at: expires }); // gitleaks:allow
     },
     async adminTokens() {
       await wait(300);
-      return { ok: true, data: tokens };
+      return ok(tokens);
+    },
+    async adminRevokeInvite(id) {
+      await wait(500);
+      tokens = tokens.filter((t) => t.id !== id);
+      return done;
+    },
+    async rights() {
+      await wait(150);
+      return ok(RIGHTS);
     },
     async adminKeys() {
       await wait(300);
-      return { ok: true, data: keys };
+      return ok(keys);
     },
     async adminRevokeKey(id) {
       await wait(600);
@@ -2450,18 +2188,15 @@ function usersFake(o: {
     async adminUpdateUser(id, r) {
       await wait(600);
       const u = find(id);
-      if (!("ok" in u) && u.owner === true && r.role === "user") {
-        return refusal(403, "auth_forbidden", "owner_role");
-      }
       return change(id, {
-        ...(r.role === undefined ? {} : { role: r.role }),
+        ...(r.rights === undefined ? {} : { rights: may(...r.rights) }),
         ...(r.enabled === undefined
           ? {}
           : {
               enabled: r.enabled,
-              ...(!("ok" in u) && u.methods !== undefined
-                ? { methods: { ...u.methods, waiting_approval: false } }
-                : {}),
+              ...(u?.methods === undefined
+                ? {}
+                : { methods: { ...u.methods, waiting_approval: false } }),
             }),
       });
     },
@@ -2472,7 +2207,7 @@ function usersFake(o: {
     },
     async adminSetOwner(id, r) {
       await wait(600);
-      if (!r.owner && people.filter((u) => u.owner === true).length === 1) {
+      if (!r.owner && people.filter((u) => u.owner).length === 1) {
         return refusal(403, "auth_forbidden", "last_owner");
       }
       return change(id, { owner: r.owner });
@@ -2480,36 +2215,27 @@ function usersFake(o: {
     async adminUnlinkOIDC(id) {
       await wait(600);
       const u = find(id);
-      if ("ok" in u) {
-        return u;
+      if (u === undefined) {
+        return refusal(404, "not_found");
       }
       const m = u.methods;
       const temporary = m?.temporary_password !== undefined;
       const own = (m?.password ?? false) || (m?.passkey_count ?? 0) > 0;
-      if (!temporary && (!own || (o.sso === "only" && u.owner !== true))) {
+      if (!temporary && (!own || (o.sso === "only" && !u.owner))) {
         return refusal(409, "auth_last_method");
       }
       change(id, {
         oidc_linked: false,
-        methods: { password: false, passkey_count: 0, ...m, local_methods_dormant: false },
+        methods: waysOf({ ...m, local_methods_dormant: false }),
       });
       return done;
     },
-  };
-  const access: StepUpReturnAccess<UsersClient> = {
-    passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
-    continuation: held,
-    readOIDCReturn: () => ({ kind: "none" }),
-    async withStepUp(_c, action) {
-      return { kind: "done", result: await action() };
-    },
-  };
-  return { client, access };
+  });
 }
 
 for (const region of document.querySelectorAll<HTMLElement>("[data-users-demo]")) {
   const name = region.dataset["usersDemo"] ?? "";
-  const { client, access } = usersFake({
+  const client = usersFake({
     owner: name !== "admin",
     plain: name === "plain",
     ...(name === "sso-only" ? { sso: "only" as const } : {}),
@@ -2517,7 +2243,6 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-users-demo]")
   });
   mountUsers(region, {
     client,
-    access,
     app: "Release tracker",
     level: 3,
     // The gallery's address stays the page's: a filter shows in place.
@@ -2564,43 +2289,20 @@ function settingsFake(o: {
   readonly blocked: boolean;
   readonly multiFactorUnset: boolean;
   readonly owner: boolean;
-}): {
-  readonly client: AccessSettingsClient;
-  readonly access: StepUpReturnAccess<AccessSettingsClient>;
-} {
+}): AuthClient {
   let mode: SSOMode = "alongside";
-  const client: AccessSettingsClient = {
+  return clientOf({
     async state() {
       await wait(150);
       const off = o.blocked || o.multiFactorUnset;
-      return { ok: true, data: { ...(off ? LOCAL : o.plain ? PLAIN : EVERY), sso: mode } };
+      return ok({ ...(off ? LOCAL : o.plain ? PLAIN : EVERY), sso: mode });
     },
     async me() {
       await wait(150);
       if (o.plain) {
         return refusal(403, "auth_https_required");
       }
-      return {
-        ok: true,
-        data: {
-          user: { id: 1, username: "mika", role: "admin" },
-          methods: HOLDS,
-          can_link_oidc: false,
-          owner: o.owner,
-          single_user: false,
-          session: {
-            id: "s1",
-            method: "passkey",
-            auth_time: ago(HOUR),
-            idle_deadline: later(HOUR),
-            absolute_deadline: later(8 * HOUR),
-          },
-        },
-      };
-    },
-    async loginPassword() {
-      await wait(500);
-      return { ok: true, data: SIGNED_IN };
+      return ok(meOf(holds(), { owner: o.owner }));
     },
     async adminSSOReadiness(to) {
       await wait(500);
@@ -2609,28 +2311,19 @@ function settingsFake(o: {
       if (o.blocked) {
         return refusal(503, "auth_oidc_unavailable");
       }
-      return { ok: true, data: readinessOf(mode, to, o.multiFactorUnset) };
+      return ok(readinessOf(mode, to, o.multiFactorUnset));
     },
     async adminApplySSO(to) {
       await wait(700);
       mode = to;
-      return { ok: true, data: undefined };
+      return ok(undefined);
     },
-  };
-  const access: StepUpReturnAccess<AccessSettingsClient> = {
-    passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
-    continuation: held,
-    readOIDCReturn: () => ({ kind: "none" }),
-    async withStepUp(_c, action) {
-      return { kind: "done", result: await action() };
-    },
-  };
-  return { client, access };
+  });
 }
 
 for (const region of document.querySelectorAll<HTMLElement>("[data-access-settings-demo]")) {
   const name = region.dataset["accessSettingsDemo"] ?? "";
-  const { client, access } = settingsFake({
+  const client = settingsFake({
     plain: name === "plain",
     blocked: name === "blocked",
     multiFactorUnset: name === "multi-factor",
@@ -2638,7 +2331,6 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-access-settin
   });
   mountAccessSettings(region, {
     client,
-    access,
     app: "Release tracker",
     level: 3,
     onSignedOut: () => {

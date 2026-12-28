@@ -9,7 +9,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { _resetForTest } from "../passkey-page.js";
 import { mountSignIn, type SignInOptions } from "../sign-in.js";
-import { Fake, refuse, type FakeClient } from "./fake.js";
+import { Fake, refuse } from "./fake.js";
 import { loadFonts } from "./fonts.js";
 import { reduceMotion } from "./motion.js";
 
@@ -56,12 +56,11 @@ export function endBeforeMount(): void {
   life.abort();
 }
 
-export type Options = Omit<SignInOptions<FakeClient>, "client" | "access">;
+export type Options = Omit<SignInOptions, "client">;
 
 export function mount(
   fake = new Fake(),
   options: Options = {},
-  access = fake.access(),
 ): { panel: HTMLElement; fake: Fake } {
   const panel = document.createElement("section");
   panel.className = "cp-panel";
@@ -70,7 +69,6 @@ export function mount(
   fake.fallback("me", refuse(401, "auth_session_expired"));
   mountSignIn(panel, {
     client: fake.client,
-    access,
     navigate: () => undefined,
     search: "",
     signal: life.signal,

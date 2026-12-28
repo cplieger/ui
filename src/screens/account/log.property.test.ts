@@ -1,11 +1,13 @@
+import type { AuthClient, LogEntryView, SecurityLogView, Settled } from "@cplieger/access";
 import * as fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
 import { assertToLastRun } from "../../core/test-helpers/runs.js";
-import type { LogEntryView, LogQuery, Result, SecurityLogView } from "./client.js";
 import { mountSecurityLog } from "./log.js";
 import { Fake, ok, refuse } from "./test-helpers/fake.js";
 import { useScreen } from "./test-helpers/security.js";
+
+type LogQuery = NonNullable<Parameters<AuthClient["adminSecurityLog"]>[0]>;
 
 useScreen();
 
@@ -56,9 +58,9 @@ class Model {
   /** access's SecurityLog: `after` and `before` exclusive, newest first
    *  unless `oldestFirst`, at most `limit` entries, a bound past JSON's
    *  exact range refused. */
-  answer(q: LogQuery = {}): Result<SecurityLogView> {
+  answer(q: LogQuery = {}): Settled<SecurityLogView> {
     if ((q.after ?? 0) > Number.MAX_SAFE_INTEGER || (q.before ?? 0) > Number.MAX_SAFE_INTEGER) {
-      return refuse(400, "auth_bad_request", "log_range") as Result<SecurityLogView>;
+      return refuse(400, "bad_query", "log_range") as Settled<SecurityLogView>;
     }
     this.seen = [...this.seqs];
     const match = this.seqs.filter(

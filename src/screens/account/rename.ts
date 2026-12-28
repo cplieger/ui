@@ -5,17 +5,15 @@
  * @module
  */
 
+import { authCode, authReason } from "@cplieger/access";
+
 import { clearError, showError } from "../../forms/form/form.js";
 import { h, setAttr } from "../../core/tree/tree.js";
 import { isImeKey } from "../../core/ime/ime.js";
-import { codeOf, reasonOf } from "./answer.js";
-import type { Refusal } from "./client.js";
+import { generic } from "./answer.js";
 import type { Slot } from "./screen.js";
+import type { StepUpAnswer } from "./step-up.js";
 import type { AccountWords } from "./words.js";
-
-/** A display name, a passkey's name and a key's label: one line of at
- *  most this many characters (access `maxDisplayRunes`). */
-const NAME_MAX = 128;
 
 /** The edit a save runs in, which its refusal arms end or repeat. */
 interface OpenEdit {
@@ -108,7 +106,7 @@ function renameInPlace(spec: RenameSpec): HTMLInputElement {
       return;
     }
     if (value === "" && spec.clearable === undefined) {
-      showError(input, w["rename.empty"]);
+      showError(input, w["invalid_body.label_empty"]);
       return;
     }
     unnote();
@@ -203,20 +201,33 @@ export function renameHold(again: () => void): RenameHold {
   };
 }
 
-/** A refused name's words on its field, or undefined for any other
- *  refusal. */
-export function nameRefused(r: Refusal, w: AccountWords): string | undefined {
-  if (codeOf(r) !== "auth_bad_request") {
+/** What the write of a name answers its edit: undefined once saved, a
+ *  refused name's words on the field, else false, with the answer shown in
+ *  `into` by `settle`. An edit of something gone ends. */
+export function named(
+  a: StepUpAnswer<unknown>,
+  w: AccountWords,
+  edit: OpenEdit,
+  into: Slot,
+  settle: (a: StepUpAnswer<unknown>) => unknown,
+): string | false | undefined {
+  if (a.kind === "failed") {
+    return a.words;
+  }
+  if (a.kind !== "done") {
+    return false;
+  }
+  const r = a.result;
+  if (r.ok) {
     return undefined;
   }
-  switch (reasonOf(r)) {
-    case "label_empty":
-      return w["rename.empty"];
-    case "label_too_long":
-      return w["rename.tooLong"](NAME_MAX);
-    case "label_disallowed_character":
-      return w["auth_bad_request.label_disallowed_character"];
-    default:
-      return undefined;
+  if (authReason(r)?.startsWith("label_") === true) {
+    return generic(r, w).text;
   }
+  if (authCode(r) === "not_found") {
+    edit.close();
+  }
+  settle(a);
+  edit.noted(into);
+  return false;
 }

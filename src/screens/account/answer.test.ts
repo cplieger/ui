@@ -5,7 +5,7 @@ import { refuse } from "./test-helpers/fake.js";
 
 const NOW = Date.UTC(2026, 11, 16, 12, 0, 0);
 const waited = (value: string): Refusal =>
-  refuse(429, "auth_rate_limited", undefined, { "Retry-After": value });
+  refuse(429, "rate_limited", undefined, { "Retry-After": value });
 
 type Refusal = ReturnType<typeof refuse>;
 
@@ -46,6 +46,6 @@ describe("retryAfter", () => {
   });
 
   it("gives no wait without the header", () => {
-    expect(retryAfter(refuse(429, "auth_rate_limited"), NOW)).toBeUndefined();
+    expect(retryAfter(refuse(429, "rate_limited"), NOW)).toBeUndefined();
   });
 });

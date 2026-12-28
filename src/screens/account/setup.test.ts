@@ -1,20 +1,22 @@
+import type { RegisterOutcome, StateResponse } from "@cplieger/access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { Refusal, StateResponse } from "./client.js";
 import { _resetForTest } from "./passkey-page.js";
 import type { AccountAction } from "./run.js";
 import { mountSetup, type SetupOptions } from "./setup.js";
 import { keepCode } from "./test-helpers/code.js";
 import {
+  everyMethod,
   Fake,
-  type FakeClient,
   NO_STEP,
   noAnswer,
+  noSSO,
   ok,
-  httpsPage,
-  plainLocalhost,
+  PHONE,
+  plainPage,
   refuse,
+  type Refused,
   signedIn,
 } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
@@ -52,14 +54,9 @@ afterEach(() => {
 const REFUSED =
   "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.";
 
-const SETUP: StateResponse = {
-  setup_required: true,
-  password_login: true,
-  passkeys: true,
-  secure: true,
-};
+const SETUP: StateResponse = { ...noSSO(everyMethod), setup_required: true };
 
-type Options = Partial<Omit<SetupOptions<FakeClient>, "client" | "access">>;
+type Options = Partial<Omit<SetupOptions, "client">>;
 
 function mount(
   fake = new Fake().answer("state", ok(SETUP)),
@@ -71,7 +68,6 @@ function mount(
   const went: string[] = [];
   mountSetup(region, {
     client: fake.client,
-    access: fake.access(),
     app: "Release tracker",
     navigate: (url) => {
       went.push(url);
@@ -179,34 +175,21 @@ describe("mountSetup: the form", () => {
     expect(input(region, "token").value).toBe("tok-9f2");
   });
 
-  it("leaves the link's token on a plain page, links no token, and fills it at the HTTPS mount", async () => {
-    const fake = new Fake().always(
-      "state",
-      ok({ ...SETUP, secure: false, https_origin: "https://tracker.example" }),
-    );
-    fake.fragment = "tok-9f2";
-    plainLocalhost();
-    const first = mount(fake, withToken);
-    await drawn(first.region);
-    expect(fake.named("takeFragmentToken")).toHaveLength(0);
-    expect(first.region.querySelector(".cp-empty")?.textContent).toContain(
-      "Then open the link you were sent again, with https:// in place of http://.",
-    );
-    expect(first.region.querySelector<HTMLAnchorElement>(".cp-empty a")?.href).not.toContain(
-      "tok-9f2",
-    );
-    httpsPage();
-    fake.always("state", ok(SETUP));
-    const second = mount(fake, withToken);
-    await drawn(second.region);
-    expect(input(second.region, "token").value).toBe("tok-9f2");
-  });
-
-  it("asks for no token, and reads no fragment, when the app needs none", async () => {
-    const { region, fake } = mount();
+  it("asks for no token when the app needs none and no link brought one", async () => {
+    const { region } = mount();
     await drawn(region);
     expect(input(region, "token")).toBeNull();
-    expect(fake.named("takeFragmentToken")).toHaveLength(0);
+  });
+
+  it("fills a link's token on a page whose app names no command", async () => {
+    const fake = new Fake().answer("state", ok(SETUP));
+    fake.fragment = "tok-9f2";
+    const { region } = mount(fake);
+    await drawn(region);
+    expect(input(region, "token").value).toBe("tok-9f2");
+    expect(region.textContent).toContain(
+      "The app's setup-token command, run on its host, prints it.",
+    );
   });
 
   it("sits inside a host's step with no heading of its own", async () => {
@@ -268,36 +251,15 @@ describe("mountSetup: over plain HTTP", () => {
     expect(new URL(link.href).origin).toBe("https://tracker.example");
   });
 
-  it("says the sentence alone when the app named no HTTPS address", async () => {
-    const fake = new Fake().answer("state", ok({ ...SETUP, secure: false }));
+  it.each([
+    ["the app named no HTTPS address", ok({ ...SETUP, secure: false })],
+    ["access sends nothing from the page", plainPage],
+  ])("says the sentence alone, with no Retry, when %s", async (_, state) => {
+    const fake = new Fake().answer("state", state);
     const { region } = mount(fake);
     await drawn(region);
     expect(region.querySelector(".cp-empty")?.textContent).toBe("This app needs HTTPS.");
-    expect(region.querySelector(".cp-empty a")).toBeNull();
-  });
-});
-
-describe("mountSetup: a plain page whose state reads it as secure", () => {
-  it("draws only the refusal, with no Retry, when the state read answers auth_https_required", async () => {
-    const fake = new Fake().answer("state", refuse(403, "auth_https_required"));
-    const { region } = mount(fake);
-    await vi.waitFor(() => {
-      expect(region.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
-    });
-    expect(region.querySelector("form, input, button")).toBeNull();
-  });
-
-  it.each([
-    ["http://localhost", plainLocalhost],
-    ["a page that is not a secure context", () => vi.stubGlobal("isSecureContext", false)],
-  ])("draws no form on %s, and asks for HTTPS", async (_page, serve) => {
-    serve();
-    const fake = new Fake().answer("state", ok(SETUP));
-    const { region } = mount(fake);
-    await drawn(region);
-    expect(region.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
-    expect(region.querySelector("form, input")).toBeNull();
-    expect(fake.named("setupPassword")).toHaveLength(0);
+    expect(region.querySelector("a, form, input, button")).toBeNull();
   });
 });
 
@@ -348,7 +310,7 @@ describe("mountSetup: creating the account", () => {
     });
   });
 
-  const fieldCases: readonly [string, Refusal, string, string][] = [
+  const fieldCases: readonly [string, Refused, string, string][] = [
     [
       "a missing token",
       refuse(400, "auth_setup_token_required"),
@@ -359,7 +321,7 @@ describe("mountSetup: creating the account", () => {
       "a token that does not work",
       refuse(401, "auth_token_invalid"),
       "token",
-      "That setup token does not work. Make a new one with the command above.",
+      "That setup token does not work. Make a new one with the setup-token command.",
     ],
     [
       "a username with a character that cannot be used",
@@ -407,15 +369,31 @@ describe("mountSetup: creating the account", () => {
     });
   }
 
-  it("says a token answer in a notice when the app asks for no token field", async () => {
+  it("asks for the token once the server does, as for an app restored from a backup, keeping what was typed", async () => {
     const fake = new Fake()
       .answer("state", ok(SETUP))
-      .answer("setupPassword", refuse(400, "auth_setup_token_required"));
-    const { region } = mount(fake);
+      .answer("setupPassword", refuse(401, "auth_setup_token_required"));
+    const { region, went } = mount(fake);
     await drawn(region);
     await create(region);
     await vi.waitFor(() => {
-      expect(noticeOf(region)?.textContent).toBe("Enter the setup token.");
+      expect(errorOf(region, "token")).toBe("Enter the setup token.");
+    });
+    expect([...region.querySelectorAll("form input")].map((i) => i.getAttribute("name"))).toEqual([
+      "token",
+      "username",
+      "password",
+    ]);
+    await userEvent.fill(input(region, "token"), " tok-1 ");
+    expect(input(region, "token").hasAttribute("aria-invalid")).toBe(false);
+    await userEvent.click(button(region, "Create account"));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+    expect(fake.named("setupPassword")[1]?.args[0]).toEqual({
+      token: "tok-1",
+      username: "mika",
+      password: "lantern harbour quietly",
     });
   });
 
@@ -436,7 +414,7 @@ describe("mountSetup: creating the account", () => {
     });
   });
 
-  const noticeCases: readonly [string, Refusal, string, string][] = [
+  const noticeCases: readonly [string, Refused, string, string][] = [
     [
       "the breach check not answering",
       refuse(503, "auth_breach_check_unavailable"),
@@ -457,7 +435,7 @@ describe("mountSetup: creating the account", () => {
       await drawn(region);
       await create(region);
       await vi.waitFor(() => {
-        expect(noticeOf(region)?.textContent).toBe(words);
+        expect(noticeOf(region)?.querySelector("[data-part='body']")?.textContent).toBe(words);
       });
       expect(noticeOf(region)?.dataset["tone"]).toBe(tone);
     });
@@ -493,7 +471,7 @@ describe("mountSetup: creating the account", () => {
   it("words a body access could not read, sent as the field held it", async () => {
     const fake = new Fake()
       .answer("state", ok(SETUP))
-      .answer("setupPassword", refuse(400, "auth_bad_request", "malformed_json"));
+      .answer("setupPassword", refuse(400, "bad_body", "malformed_json"));
     const { region } = mount(fake);
     await drawn(region);
     await userEvent.fill(input(region, "username"), "mika");
@@ -512,10 +490,7 @@ describe("mountSetup: creating the account", () => {
   it("holds the buttons through a rate limit's wait", async () => {
     const fake = new Fake()
       .answer("state", ok(SETUP))
-      .answer(
-        "setupPassword",
-        refuse(429, "auth_rate_limited", undefined, { "Retry-After": "42" }),
-      );
+      .answer("setupPassword", refuse(429, "rate_limited", undefined, { "Retry-After": "42" }));
     const { region } = mount(fake);
     await drawn(region);
     const first = firstNotice(region);
@@ -661,7 +636,7 @@ describe("mountSetup: the passkey offer", () => {
     expect(names).toEqual(["auth.setup", "auth.passkey_add"]);
   });
 
-  const outcomes: readonly [string, unknown, string][] = [
+  const outcomes: readonly [string, RegisterOutcome, string][] = [
     [
       "a refused origin, keeping Skip",
       { kind: "failed", error: refuse(403, "auth_origin_refused") },
@@ -675,7 +650,7 @@ describe("mountSetup: the passkey offer", () => {
     ],
     [
       "a server failure",
-      { kind: "failed", error: refuse(503, "auth_unavailable") },
+      { kind: "failed", error: refuse(503, "accounts_unavailable") },
       "Sign-in is unavailable right now. Try again in a few seconds.",
     ],
   ];
@@ -709,9 +684,11 @@ async function savedCode(): Promise<string | null | undefined> {
 
 describe("mountSetup: the recovery code after the passkey offer", () => {
   it("shows the code the passkey issued once, then goes on", async () => {
-    const fake = new Fake()
-      .answer("state", ok(SETUP))
-      .answer("registerPasskey", { kind: "registered", recovery_code: "M9XRTB4HNW6P7KQ2" });
+    const fake = new Fake().answer("state", ok(SETUP)).answer("registerPasskey", {
+      kind: "registered",
+      passkey: PHONE,
+      recovery_code: "M9XRTB4HNW6P7KQ2",
+    });
     const { region, went } = mount(fake, { offerPasskey: () => true });
     await drawn(region);
     await create(region);
@@ -732,6 +709,7 @@ describe("mountSetup: the passkey offer, skipped", () => {
   it("goes on once when a passkey answers after Skip, still showing its recovery code", async () => {
     const fake = new Fake().answer("state", ok(SETUP)).answer("registerPasskey", {
       kind: "registered",
+      passkey: PHONE,
       recovery_code: "M9XRTB4HNW6P7KQ2",
     });
     const release = fake.hold("registerPasskey");
@@ -758,9 +736,10 @@ describe("mountSetup: the passkey offer, skipped", () => {
   });
 
   it("says nothing of a passkey that failed after Skip", async () => {
-    const fake = new Fake()
-      .answer("state", ok(SETUP))
-      .answer("registerPasskey", { kind: "verification-failed" });
+    const fake = new Fake().answer("state", ok(SETUP)).answer("registerPasskey", {
+      kind: "failed",
+      error: refuse(400, "auth_registration_failed"),
+    });
     const release = fake.hold("registerPasskey");
     let done = 0;
     const { region } = mount(fake, {
@@ -787,7 +766,9 @@ describe("mountSetup: the passkey offer, skipped", () => {
 });
 
 describe("mountSetup: a second factor first", () => {
-  const enrol = ok({ pending: { ticket: "t1", next: "enrol", methods: ["totp", "passkey"] } });
+  const enrol = ok({
+    pending: { ticket: "t1", next: "enrol", methods: ["totp", "passkey"] },
+  } as const);
 
   it("continues into the sign-in's own enrolment, and keeps the password once it finishes", async () => {
     const names: AccountAction[] = [];
@@ -932,7 +913,7 @@ describe("mountSetup: a second factor first", () => {
     const fake = new Fake()
       .always("state", ok(SETUP))
       .answer("setupPassword", enrol)
-      .answer("pendingTOTPBegin", refuse(503, "auth_unavailable"));
+      .answer("pendingTOTPBegin", refuse(503, "accounts_unavailable"));
     const release = fake.hold("pendingTOTPBegin");
     const { region } = mount(fake);
     await drawn(region);
@@ -1036,14 +1017,14 @@ describe("mountSetup: a second factor first", () => {
       expect(input(region, "token").value).toBe("tok-typed");
     });
 
-    it(`says the token is needed over the form when ${what} needs one and the app asks for no token field`, async () => {
+    it(`asks for the token when ${what} needs one and the app named no command`, async () => {
       const fake = answers(new Fake().always("state", ok(SETUP)).answer("setupPassword", enrol));
       const { region, went } = mount(fake);
       await drawn(region);
       await create(region);
       await finish(region);
       await vi.waitFor(() => {
-        expect(noticeOf(region)?.textContent).toBe("Enter the setup token.");
+        expect(errorOf(region, "token")).toBe("Enter the setup token.");
       });
       expect(input(region, "password")).not.toBeNull();
       expect(input(region, "code")).toBeNull();
@@ -1083,7 +1064,7 @@ describe("mountSetup: a second factor first", () => {
     await vi.waitFor(() => {
       expect(input(region, "code")).not.toBeNull();
     });
-    fake.answer("state", refuse(503, "auth_unavailable"));
+    fake.answer("state", refuse(503, "accounts_unavailable"));
     await userEvent.fill(input(region, "code"), "123456");
     await userEvent.click(button(region, "Turn on"));
     await vi.waitFor(() => {
@@ -1282,18 +1263,5 @@ describe("mountSetup: a page that cannot run a passkey", () => {
     expect(document.activeElement).toBe(button(region, "Skip"));
     await userEvent.click(button(region, "Skip"));
     expect(went).toEqual(["/"]);
-  });
-
-  it("offers no passkey after setup on plain HTTP localhost, whatever the state says", async () => {
-    _resetForTest("http://localhost:8080/");
-    const offer = vi.fn(() => true);
-    const { region, went } = mount(undefined, { offerPasskey: offer });
-    await drawn(region);
-    await create(region);
-    await vi.waitFor(() => {
-      expect(went).toEqual(["/"]);
-    });
-    expect(button(region, "Add a passkey")).toBeUndefined();
-    expect(offer).not.toHaveBeenCalled();
   });
 });

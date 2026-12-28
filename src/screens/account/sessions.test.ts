@@ -1,7 +1,7 @@
+import type { SessionView } from "@cplieger/access";
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { SessionView } from "./client.js";
 import { deviceName } from "./device.js";
 import { HERE, Fake, noAnswer, ok, refuse } from "./test-helpers/fake.js";
 import {
@@ -66,22 +66,6 @@ describe("mountSecurity: sessions", () => {
       expect(await sessionRows(region)).toHaveLength(1);
     });
     expect(noticeOf(sessionsSection(region))).toContain("The app is not answering.");
-  });
-
-  it("draws sessions whose times are no instant", async () => {
-    const odd: SessionView = {
-      ...LAN,
-      idle_deadline: "soon",
-      absolute_deadline: "2099-01-01T18:00:00Z",
-      last_activity: "2026-11-13 08:00",
-    };
-    const { region } = mount(new Fake().answer("sessions", ok([odd, HERE])), {
-      parts: ["sessions"],
-    });
-    const rows = await sessionRows(region);
-    expect(rows).toHaveLength(2);
-    expect(rows[1]?.cells[0]?.textContent).not.toContain("soon");
-    expect(rows[1]?.cells[3]?.textContent).toBe("2026-11-13 08:00");
   });
 
   it("lists this device first, then the others by their last activity", async () => {
@@ -200,7 +184,7 @@ describe("mountSecurity: sessions", () => {
   });
 
   it("puts a refused name on its field", async () => {
-    const fake = three().answer("renameSession", refuse(400, "auth_bad_request", "label_too_long"));
+    const fake = three().answer("renameSession", refuse(400, "invalid_body", "label_too_long"));
     const { region } = mount(fake, { parts: ["sessions", "session-rename"] });
     await press((await sessionRows(region))[1] as HTMLElement, "Rename…");
     await userEvent.keyboard("{Control>}a{/Control}Phone{Enter}");
@@ -213,7 +197,7 @@ describe("mountSecurity: sessions", () => {
   it("says a refused label may hold characters a name cannot use", async () => {
     const fake = three().answer(
       "renameSession",
-      refuse(400, "auth_bad_request", "label_disallowed_character"),
+      refuse(400, "invalid_body", "label_disallowed_character"),
     );
     const { region } = mount(fake, { parts: ["sessions", "session-rename"] });
     await press((await sessionRows(region))[1] as HTMLElement, "Rename…");
@@ -265,7 +249,7 @@ describe("mountSecurity: sessions", () => {
   it("reads the list again when the session is already gone", async () => {
     const fake = new Fake()
       .answer("sessions", ok([LAN, PHONE_SESSION, HERE]), ok([LAN, HERE]))
-      .answer("revokeSession", refuse(404, "auth_not_found"));
+      .answer("revokeSession", refuse(404, "not_found"));
     const { region } = mount(fake, { parts: ["sessions"] });
     await press((await sessionRows(region))[1] as HTMLElement, "Sign out Mika's phone");
     await vi.waitFor(async () => {
@@ -356,7 +340,7 @@ describe("mountSecurity: sessions", () => {
   it("holds Sign out everywhere else across its Retry, for the single sign-on return", async () => {
     const fake = three().answer(
       "revokeOtherSessions",
-      refuse(503, "auth_unavailable"),
+      refuse(503, "accounts_unavailable"),
       refuse(403, "auth_recent_auth_required"),
     );
     const { region, went } = mount(fake, {
@@ -403,7 +387,7 @@ describe("mountSecurity: sessions", () => {
   });
 
   it("offers Retry when the sessions cannot be read, which reads them again", async () => {
-    const fake = new Fake().answer("sessions", refuse(503, "auth_unavailable"));
+    const fake = new Fake().answer("sessions", refuse(503, "accounts_unavailable"));
     const { region } = mount(fake, { parts: ["sessions"] });
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe(defaultAccountWords["generic.unavailable"]);

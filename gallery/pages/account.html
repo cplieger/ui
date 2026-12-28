@@ -241,9 +241,9 @@
         <footer>The account takes the name the invite was made for. Type the password "common" for a refused password, or "used" for an invite already used or whose name an account took since.</footer>
       </div>
       <div class="card" data-new>
-        <h2>The role from the provider</h2>
-        <section class="cp-panel" data-invite-demo="role"></section>
-        <footer>An app that takes roles from its identity provider says the invite's role lasts until the first sign-in.</footer>
+        <h2>Permissions from the provider</h2>
+        <section class="cp-panel" data-invite-demo="rights"></section>
+        <footer>An app that takes permissions from its identity provider says the invite's own last until the first sign-in.</footer>
       </div>
       <div class="card" data-new>
         <h2>A second factor first</h2>
@@ -414,9 +414,9 @@
         <footer>A person who may not make keys here reads the app's line, linked to where keys are made, in place of Create key.</footer>
       </div>
       <div class="card" data-new>
-        <h2>One required scope</h2>
-        <div data-security-demo="keys-required"></div>
-        <footer>Every key holds exactly one of two scopes, so the picker has no "No level" and starts on Agent. The app's own line under a new or rotated secret says where it goes.</footer>
+        <h2>The app's line under a key</h2>
+        <div data-security-demo="keys-note"></div>
+        <footer>The app's own line under a new or rotated secret says where it goes.</footer>
       </div>
     </div>
   </section>
@@ -449,7 +449,7 @@
   </section>
   <section class="g-section" id="users">
     <h2>Users</h2>
-    <p><code>mountUsers(region, options)</code> is the admin's list of the app's people: each one's role, with "from the identity provider" when the role follows it, the Owner badge, whether they can sign in, their ways in, a live temporary password and dormant local sign-in among them, and the keys that reached them. Each row's actions sit in its menu, and the list is read again after every change, so what a row says is the server's. Add user and Invite sit above it, the waiting invites and every account's API keys below.</p>
+    <p><code>mountUsers(region, options)</code> is the admin's list of the app's people: what each one may do, with "from the identity provider" when that follows it, the Owner badge, whether they can sign in, their ways in, a live temporary password and dormant local sign-in among them, and the keys that reached them. Each row's actions sit in its menu, and the list is read again after every change, so what a row says is the server's. Add user and Invite sit above it, the waiting invites and every account's API keys below.</p>
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2>An owner's view</h2>

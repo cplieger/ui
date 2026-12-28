@@ -5,35 +5,29 @@
  * @module
  */
 
+import {
+  authCode,
+  authReason,
+  passkeyProof,
+  type AuthClient,
+  type AuthErr,
+  type MethodsView,
+  type SecondFactorProof,
+} from "@cplieger/access";
+
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { setAttr } from "../../core/tree/tree.js";
 import { clearError, showError } from "../../forms/form/form.js";
-import {
-  aboutRequest,
-  codeOf,
-  genericSignedIn,
-  passkeyMiss,
-  reasonOf,
-  retryAfter,
-} from "./answer.js";
-import type {
-  MethodsView,
-  PasskeyMiss,
-  Refusal,
-  SecondFactorProof,
-  SecurityAccess,
-} from "./client.js";
+import { generic, genericSignedIn, passkeyMiss, type PasskeyMiss } from "./answer.js";
 import { codeField, sixDigits } from "./code.js";
 import { formDialog } from "./dialogs.js";
 import { actionButton } from "./dom.js";
 import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
-import { holdFor, isHeld, type Hold } from "./screen.js";
 import type { StepUpAnswer } from "./step-up.js";
 import type { AccountWords } from "./words.js";
 
-interface ProofSpec<C> {
-  readonly client: C;
-  readonly access: SecurityAccess<C>;
+interface ProofSpec {
+  readonly client: AuthClient;
   readonly words: AccountWords;
   /** The sentence naming the action. */
   readonly reason: string;
@@ -45,22 +39,16 @@ interface ProofSpec<C> {
 }
 
 /** The ways `methods` can prove a second factor here. */
-export function proofWays<C>(
+export function proofWays(
   m: MethodsView,
-  access: SecurityAccess<C>,
   o: {
     readonly webauthn: boolean;
     readonly has: (p: "second-factor" | "passkeys") => boolean;
   },
 ): { readonly code: boolean; readonly passkey: boolean } {
   return {
-    code: m.totp?.usable === true && o.has("second-factor"),
-    passkey:
-      access.passkeyProof !== undefined &&
-      m.passkey_count > 0 &&
-      m.passkeys_available &&
-      o.webauthn &&
-      o.has("passkeys"),
+    code: m.totp.usable && o.has("second-factor"),
+    passkey: m.passkey_count > 0 && m.passkeys_available && o.webauthn && o.has("passkeys"),
   };
 }
 
@@ -69,19 +57,19 @@ export function proofWays<C>(
  * code the server refused; answers what `write` answered, or cancelled.
  * The caller checks that one of `spec.code` and `spec.passkey` holds.
  */
-export async function withProof<C, T>(
-  spec: ProofSpec<C>,
+export async function withProof<T>(
+  spec: ProofSpec,
   write: (proof: SecondFactorProof) => Promise<StepUpAnswer<T>>,
 ): Promise<StepUpAnswer<T>> {
   const w = spec.words;
   const life = spec.signal === undefined ? {} : { signal: spec.signal };
   const d = formDialog({
+    words: w,
     title: w["proof.title"],
     sentence: spec.reason,
     submit: w["stepUp.confirm"],
     busy: w["stepUp.busy"],
     done: false,
-    cancel: w["stepUp.cancel"],
     ...life,
   });
   const code = codeField({ label: w["stepUp.code"], help: w["stepUp.codeHelp"] });
@@ -92,7 +80,6 @@ export async function withProof<C, T>(
     ...life,
   });
   let codeOffered = spec.code;
-  let hold: Hold | undefined;
   const draw = (): void => {
     setAttr(code.root, "hidden", codeOffered ? null : "");
     setAttr(d.submit, "hidden", codeOffered ? null : "");
@@ -122,54 +109,33 @@ export async function withProof<C, T>(
 
   let result: StepUpAnswer<T> = { kind: "cancelled" };
   /** What a refused proof does: true keeps the dialog open. */
-  const kept = (r: Refusal): boolean => {
-    switch (codeOf(r)) {
-      case "auth_code_invalid": {
-        const reason = reasonOf(r);
-        if (reason === "method_locked") {
+  const kept = (r: AuthErr): boolean => {
+    switch (authCode(r)) {
+      case "auth_code_invalid":
+        if (authReason(r) === "method_locked") {
           codeOffered = false;
           draw();
           d.notices.show("danger", w["auth_code_invalid.method_locked"](passkey.isConnected));
           return passkey.isConnected;
         }
-        showError(
-          code.input,
-          reason === "code_reused"
-            ? w["auth_code_invalid.code_reused"]
-            : w["auth_code_invalid.code_invalid"],
-        );
+        showError(code.input, generic(r, w).text);
         code.input.focus();
         code.input.select();
         return true;
-      }
-      case "auth_bad_request":
-        if (!codeOffered || aboutRequest(r)) {
+      case "invalid_body":
+        if (!codeOffered) {
           return false;
         }
         showError(code.input, w["stepUp.codeFormat"]);
         code.input.focus();
         return true;
-      case "auth_rate_limited": {
-        const seconds = retryAfter(r);
-        if (seconds === undefined || seconds <= 0) {
-          return false;
-        }
-        hold = holdFor(
-          seconds,
-          d.notices,
-          [d.submit, passkey],
-          { text: w.auth_rate_limited, again: w["stepUp.again"] },
-          spec.signal,
-        );
-        return true;
-      }
       case "auth_totp_disabled":
         codeOffered = false;
         draw();
         d.notices.show("warning", w.auth_totp_disabled);
         return passkey.isConnected;
       default:
-        return false;
+        return d.waits(r, [passkey]);
     }
   };
   const missed = (miss: PasskeyMiss): void => {
@@ -188,13 +154,11 @@ export async function withProof<C, T>(
     result = answer;
     return true;
   };
-  const busyOrHeld = (): boolean => d.busy() || hold?.active() === true;
-
   code.input.addEventListener("input", () => {
     clearError(code.input);
   });
   d.form.addEventListener("submit", () => {
-    if (busyOrHeld() || isHeld(d.submit)) {
+    if (d.held()) {
       return;
     }
     const digits = sixDigits(code.input.value);
@@ -216,17 +180,14 @@ export async function withProof<C, T>(
       });
   });
   passkey.addEventListener("click", () => {
-    if (busyOrHeld()) {
+    if (d.held()) {
       return;
     }
     d.notices.clear();
     void d
       .run(
         async () => {
-          const got = await spec.access.passkeyProof?.(spec.client).then(noteRefusal);
-          if (got === undefined) {
-            return false;
-          }
+          const got = noteRefusal(await passkeyProof(spec.client, { signal: shut.signal }));
           if (got.kind !== "proof") {
             missed(got);
             return false;

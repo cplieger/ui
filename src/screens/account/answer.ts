@@ -1,22 +1,23 @@
 /**
- * answer.ts — reads a refusal: its code and reason, lifted only from a real
- * error answer as `@cplieger/access`'s `authCode` does, its wait, and the
- * words of the answers every screen shares.
+ * answer.ts — the words of the answers every screen shares, and a refusal's
+ * wait. A refusal's code and reason are read by `@cplieger/access`'s
+ * `authCode` and `authReason`.
  * @module
  */
 
+import {
+  authCode,
+  authReason,
+  type AuthCode,
+  type AuthErr,
+  type AuthResult,
+  type PasskeySignInOutcome,
+  type RegisterOutcome,
+  type Settled,
+} from "@cplieger/access";
 import { parseRetryAfter } from "@cplieger/reactive/fetch";
 
 import type { Tone } from "../../foundations/icons/glyph.js";
-import { showError } from "../../forms/form/form.js";
-import type {
-  PasskeyMiss,
-  PasswordLength,
-  Refusal,
-  RegisterMiss,
-  Result,
-  StateResponse,
-} from "./client.js";
 import type { AccountWords } from "./words.js";
 
 /** What a screen shows for an answer: a notice's tone and words. */
@@ -25,42 +26,31 @@ export interface Said {
   readonly text: string;
 }
 
-// A code from the fetch layer itself ("network", "decode") carries status 0
-// or a 2xx, and must never read as the server's.
-const fromServer = (r: Refusal): boolean => r.status >= 400 && r.status <= 599;
+/** A passkey ceremony that confirmed, signed in or bound no one. */
+export type PasskeyMiss =
+  | Exclude<PasskeySignInOutcome, { kind: "signed-in" }>
+  | Exclude<RegisterOutcome, { kind: "registered" }>;
+
+/** A failure of the page's own, for a call that never went out. */
+export const unsent = (code: string): Settled<never> =>
+  ({ ok: false, status: 0, sent: false, error: code, code }) as Settled<never>;
+
+/** Whether access refused `r` for want of HTTPS: its server, or its client
+ *  before it sent anything, whose own refusals `authCode` does not read. */
+export const needsSecure = (r: AuthErr): boolean => r.code === "auth_https_required";
 
 const UNREAD: readonly unknown[] = ["network", "timeout", "decode", "unexpected"];
 
 /** Whether a write got no answer of the app's own: none came, it could not be
  *  read, or a server in front of the app answered for it, as a 502 with no
  *  code. It may have been done all the same, so what it changes is read again. */
-export function lost(a: { readonly kind: string; readonly result?: Result<unknown> }): boolean {
+export function lost(a: { readonly kind: string; readonly result?: AuthResult<unknown> }): boolean {
   const r = a.result;
-  return (
-    r?.ok === false && (UNREAD.includes(r.code) || (r.status >= 500 && codeOf(r) === undefined))
-  );
-}
-
-export function codeOf(r: Refusal): string | undefined {
-  return fromServer(r) && typeof r.code === "string" && r.code !== "" ? r.code : undefined;
-}
-
-export function reasonOf(r: Refusal): string | undefined {
-  const body = r.body;
-  if (
-    !fromServer(r) ||
-    typeof body !== "object" ||
-    body === null ||
-    !Object.hasOwn(body, "reason")
-  ) {
-    return undefined;
-  }
-  const reason = (body as Record<string, unknown>)["reason"];
-  return typeof reason === "string" && reason !== "" ? reason : undefined;
+  return r?.ok === false && (UNREAD.includes(r.code) || (r.status >= 500 && r.code === undefined));
 }
 
 /** The refusal's `Retry-After` in whole seconds, rounded up; undefined when absent or invalid. */
-export function retryAfter(r: Refusal, now = Date.now()): number | undefined {
+export function retryAfter(r: AuthErr, now = Date.now()): number | undefined {
   const ms = parseRetryAfter(r.headers?.get("Retry-After") ?? null, { now });
   return ms === undefined ? undefined : Math.ceil(ms / 1000);
 }
@@ -70,103 +60,10 @@ export function clock(seconds: number): string {
   return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-/** The words for `auth_username_invalid`, by its reason. */
-export function usernameWords(r: Refusal, w: AccountWords): string {
-  switch (reasonOf(r)) {
-    case "empty":
-      return w["auth_username_invalid.empty"];
-    case "disallowed_character":
-      return w["auth_username_invalid.disallowed_character"];
-    default:
-      return w.auth_username_invalid;
-  }
-}
-
-/** The words for `auth_oidc_unavailable`, by its reason. */
-export function oidcOffWords(r: Refusal, w: AccountWords): string {
-  return reasonOf(r) === "oidc_multi_factor_unset"
-    ? w["auth_oidc_unavailable.oidc_multi_factor_unset"]
-    : w.auth_oidc_unavailable;
-}
-
-/** How many code points `text` holds, as access counts runes. */
-function runes(text: string): number {
-  let n = 0;
-  for (const _ of text) {
-    n += 1;
-  }
-  return n;
-}
-
-/** The bounds a new password must fit: `state()`'s, else access's fixed
- *  15 to 128, from a server that does not send them. */
-export function passwordLengthOf(s: StateResponse | undefined): PasswordLength {
-  return s?.password_length ?? { min: 15, max: 128 };
-}
-
-/** The words for a password outside `length`, or undefined when it fits
- *  or is empty. Counts code points of the NFC form, as access does. */
-export function passwordMisfit(
-  value: string,
-  length: PasswordLength,
-  w: AccountWords,
-): string | undefined {
-  if (value === "") {
-    return undefined;
-  }
-  const n = runes(value.normalize("NFC"));
-  if (n < length.min) {
-    return w["auth_password_rejected.too_short"](length.min, length.max);
-  }
-  return n > length.max ? w["auth_password_rejected.too_long"](length.min, length.max) : undefined;
-}
-
-/** Marks `input` with its misfit when the person leaves it, before any
- *  request. */
-export function checkLength(
-  input: HTMLInputElement,
-  length: PasswordLength,
-  w: AccountWords,
-  life: { readonly signal?: AbortSignal },
-): void {
-  input.addEventListener(
-    "change",
-    () => {
-      const misfit = passwordMisfit(input.value, length, w);
-      if (misfit !== undefined) {
-        showError(input, misfit);
-      }
-    },
-    life,
-  );
-}
-
-/** The words for `auth_password_rejected`, by its reason, with the bounds
- *  of the field it refused. */
-export function passwordWords(r: Refusal, w: AccountWords, length: PasswordLength): string {
-  const reason = reasonOf(r);
-  switch (reason) {
-    case "too_short":
-    case "too_long":
-      return w[`auth_password_rejected.${reason}`](length.min, length.max);
-    case "contains_username":
-    case "contains_forbidden_word":
-    case "common":
-    case "breached":
-    case "is_temporary_password":
-      return w[`auth_password_rejected.${reason}`];
-    default:
-      return w.auth_password_rejected;
-  }
-}
-
 /** The words for a passkey ceremony that confirmed or bound no one, the
  *  server's refusal for the caller to word, or undefined for a prompt the
  *  person closed. */
-export function passkeyMiss(
-  outcome: PasskeyMiss | RegisterMiss,
-  w: AccountWords,
-): Said | Refusal | undefined {
+export function passkeyMiss(outcome: PasskeyMiss, w: AccountWords): Said | AuthErr | undefined {
   switch (outcome.kind) {
     case "cancelled":
       return undefined;
@@ -190,21 +87,32 @@ export function passkeyMiss(
   }
 }
 
-/** The words for a refusal no screen words itself. */
-export function generic(r: Refusal, w: AccountWords): Said {
-  if (r.status === 0) {
+/** The refusals that pass by themselves, or by another way. */
+const WARNS: readonly (AuthCode | undefined)[] = [
+  "auth_breach_check_unavailable",
+  "auth_passkeys_unavailable",
+  "auth_registration_closed",
+  "auth_second_factor_unavailable",
+  "auth_totp_disabled",
+];
+
+/** `w`'s sentence under `key`, when it holds one that names nothing. */
+function sentence(w: AccountWords, key: string): string | undefined {
+  const words = Object.hasOwn(w, key) ? w[key as keyof AccountWords] : undefined;
+  return typeof words === "string" ? words : undefined;
+}
+
+/** The words for a refusal no screen words itself: those under its code and
+ *  reason, else under its code. */
+export function generic(r: AuthErr, w: AccountWords): Said {
+  if (r.status === 0 && r.code !== "auth_cross_origin" && r.code !== "not_run") {
     return {
       tone: "danger",
       text: w[r.code === "redirect" ? "generic.redirect" : "generic.network"],
     };
   }
-  switch (codeOf(r)) {
-    case "auth_busy":
-      return { tone: "danger", text: w.auth_busy };
-    case "auth_unavailable":
-      return { tone: "danger", text: w.auth_unavailable };
-    case "auth_rate_limited":
-      return { tone: "warning", text: w["auth_rate_limited.later"] };
+  const code = r.status === 0 ? (r.code as "auth_cross_origin" | undefined) : authCode(r);
+  switch (code) {
     case "auth_ceremony_invalid":
       return { tone: "warning", text: w["passkey.ceremony-expired"] };
     case "auth_unknown_credential":
@@ -212,41 +120,29 @@ export function generic(r: Refusal, w: AccountWords): Said {
     case "auth_assertion_failed":
     case "auth_registration_failed":
       return { tone: "danger", text: w["passkey.verification-failed"] };
-    case "auth_bad_request":
-      switch (reasonOf(r)) {
-        case "malformed_json":
-          return { tone: "danger", text: w["generic.malformed"] };
-        case "mixed_credentials":
-          return { tone: "danger", text: w["generic.mixedCredentials"] };
-        default:
-          return { tone: "danger", text: w["generic.server"] };
-      }
+    case "rate_limited":
+      return { tone: "warning", text: w["generic.later"] };
     default:
-      return { tone: "danger", text: w["generic.server"] };
+      return {
+        tone: WARNS.includes(code) ? "warning" : "danger",
+        text:
+          sentence(w, `${code ?? ""}.${authReason(r) ?? ""}`) ??
+          sentence(w, code ?? "") ??
+          w["generic.server"],
+      };
   }
-}
-
-/** Whether `r` is an `auth_bad_request` about the request as a whole,
- *  never a field it carries: a body access could not read, or an API key
- *  sent beside the session cookie. `generic` words both. */
-export function aboutRequest(r: Refusal): boolean {
-  const reason = reasonOf(r);
-  return (
-    codeOf(r) === "auth_bad_request" &&
-    (reason === "malformed_json" || reason === "mixed_credentials")
-  );
 }
 
 /** `generic`'s words for a refused re-read, after what the step that asked
  *  for it said, so the person still learns why the step went. */
-export function genericAfter(said: Said | undefined, r: Refusal, w: AccountWords): string {
+export function genericAfter(said: Said | undefined, r: AuthErr, w: AccountWords): string {
   const why = generic(r, w).text;
   return said === undefined ? why : `${said.text} ${why}`;
 }
 
 /** The words of a single sign-on step-up or link that came back with
  *  `auth_error=code`, for the codes every such return can carry. */
-export function failedReturn(code: string | undefined, w: AccountWords, provider: string): Said {
+export function failedReturn(code: AuthCode | undefined, w: AccountWords, provider: string): Said {
   switch (code) {
     case "auth_invalid_credentials":
       return { tone: "danger", text: w["oidc.otherAccount"](provider) };
@@ -254,10 +150,12 @@ export function failedReturn(code: string | undefined, w: AccountWords, provider
       return { tone: "danger", text: w["auth_forbidden.not_admitted"] };
     case "auth_oidc_unavailable":
       return { tone: "danger", text: w.auth_oidc_unavailable };
+    case "auth_oidc_state_lost":
+      return { tone: "warning", text: w.auth_oidc_state_lost(provider) };
     case "auth_second_factor_required":
       return { tone: "warning", text: w["oidc.noSecondFactor"](provider) };
-    case "auth_rate_limited":
-      return { tone: "warning", text: w["auth_rate_limited.later"] };
+    case "rate_limited":
+      return { tone: "warning", text: w["generic.later"] };
     case "person_required":
       return { tone: "warning", text: w["oidc.sessionRequired"] };
     default:
@@ -266,9 +164,16 @@ export function failedReturn(code: string | undefined, w: AccountWords, provider
 }
 
 /** `generic` for a screen the person reaches signed in, where
- *  `auth_unavailable` is the app's, not sign-in's. */
-export function genericSignedIn(r: Refusal, w: AccountWords): Said {
-  return r.status !== 0 && codeOf(r) === "auth_unavailable"
-    ? { tone: "danger", text: w["generic.unavailable"] }
-    : generic(r, w);
+ *  `accounts_unavailable` is the app's, not sign-in's, and a refused
+ *  credential is the session's. */
+export function genericSignedIn(r: AuthErr, w: AccountWords): Said {
+  switch (authCode(r)) {
+    case "accounts_unavailable":
+      return { tone: "danger", text: w["generic.unavailable"] };
+    case "auth_invalid_credentials":
+    case "auth_key_invalid":
+      return { tone: "danger", text: w["generic.signInAgain"] };
+    default:
+      return generic(r, w);
+  }
 }

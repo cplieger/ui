@@ -3,13 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formDialog } from "./dialogs.js";
 import { reduceMotion } from "./test-helpers/motion.js";
 import { submitsNatively } from "./test-helpers/native.js";
+import { defaultAccountWords } from "./words.js";
 
 const SPEC = {
   title: "Rename this key",
   submit: "Rename",
   busy: "Renaming…",
   done: "Renamed",
-  cancel: "Cancel",
+  words: defaultAccountWords,
 };
 
 beforeEach(reduceMotion);

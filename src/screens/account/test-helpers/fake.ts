@@ -1,93 +1,91 @@
 /**
- * fake.ts — a fake `@cplieger/access` client and module for the account
- * screens' tests: each call is recorded with its arguments, and answers the
- * next of the answers queued for it, else its default.
+ * fake.ts — a fake `@cplieger/access` for the account screens' tests: its
+ * client, and the functions of the package that reach the browser, which
+ * access-setup.ts puts before the package's own. Each call is recorded with
+ * its arguments, and answers the next of the answers queued for it, else its
+ * default. The tables are typed by the package, so a call it adds, drops or
+ * changes fails the type check here.
  */
 
-import { readOIDCReturn } from "@cplieger/access";
-import { beforeEach, vi } from "vitest";
-
-import { codeOf, reasonOf } from "../answer.js";
-import { _resetForTest } from "../passkey-page.js";
+import type * as access from "@cplieger/access";
 import type {
-  AccessSettingsClient,
-  AccountView,
-  EnrolmentOutcome,
-  InviteAccess,
-  InviteClient,
-  KeyCreated,
+  AuthClient,
+  AuthErr,
   KeyView,
+  MeResponse,
   MethodsView,
-  PasskeyMiss,
   PasskeyView,
-  PasswordAnswer,
-  Readiness,
-  PendingLinkView,
-  PendingPasskeyOutcome,
-  ProofOutcome,
-  Refusal,
-  RegisterAccess,
-  RegisterClient,
-  RegisterOutcome,
-  RegistrationOutcome,
-  Result,
-  SecondFactorProof,
-  SecurityAccess,
-  SecurityClient,
-  SecurityLogView,
+  Settled,
   SessionView,
-  SetupAccess,
-  SetupClient,
-  SignInAccess,
-  SignInClient,
-  SignInOutcome,
-  PasskeySignInOutcome,
-  SSOMode,
-  SignedIn,
+  SignedInResponse,
   StateResponse,
-  StepUpAccess,
-  StepUpChoice,
-  StepUpClient,
-  StepUpResult,
-  TokenResponse,
-  TokenView,
-  TotpBegin,
+  StepUpOutcome,
   UserView,
-  UsersClient,
-} from "../client.js";
+} from "@cplieger/access";
+import { afterEach, beforeEach } from "vitest";
 
-// The account tests run on an HTTP page; the screens see an HTTPS one.
-_resetForTest();
+type Access = typeof access;
 
 interface Call {
   readonly name: string;
   readonly args: readonly unknown[];
 }
 
-// vitest serves the page from http://localhost, a secure context the screens
-// read as plain HTTP; a test of plain HTTP stubs `origin` back.
-beforeEach(() => {
-  httpsPage();
-});
+/** A call that was refused, as the client answers one. */
+export type Refused = AuthErr & Settled<never>;
 
-/** Serves the test from an `https:` origin, as every test starts. */
-export function httpsPage(): void {
-  vi.stubGlobal("origin", location.origin.replace(/^http:/, "https:"));
+export function ok<T>(data: T): Settled<T> {
+  return { ok: true, status: 200, data, headers: new Headers() } as Settled<T>;
 }
 
-/** Serves the test from vitest's real `http://localhost` page: a secure
- *  context on plain HTTP. */
-export function plainLocalhost(): void {
-  vi.stubGlobal("origin", location.origin);
+/** A refusal with `code`, its `reason` as access reads it from the body, and
+ *  `headers`. */
+export function refuse(
+  status: number,
+  code?: string,
+  reason?: string,
+  headers?: Record<string, string>,
+): Refused {
+  const e: AuthErr = {
+    ok: false,
+    status,
+    error: code ?? "refused",
+    ...(code === undefined ? {} : { code, body: { code, ...(reason && { reason }) } }),
+    ...(reason === undefined ? {} : { reason }),
+    ...(headers === undefined ? {} : { headers: new Headers(headers) }),
+  };
+  return e as Refused;
 }
 
-/** `state()`'s default answer: every method on, single sign-on by Authelia. */
+export const noAnswer = {
+  ok: false,
+  status: 0,
+  error: "network",
+  code: "network",
+} as Refused;
+
+/** access's client refusing a page over plain HTTP: nothing was sent. */
+export const plainPage = {
+  ok: false,
+  status: 0,
+  sent: false,
+  code: "auth_https_required",
+  error: "This needs HTTPS.",
+} as Refused;
+
+/** `state()`'s default answer: every way in on, single sign-on by Authelia,
+ *  and no authenticator apps. */
 export const everyMethod: StateResponse = {
   setup_required: false,
   password_login: true,
   passkeys: true,
   oidc_provider: "Authelia",
   secure: true,
+  https_required: [],
+  password_length: { min: 15, max: 128 },
+  sso: "alongside",
+  totp: false,
+  registration: "off",
 };
 
 /** `s` with single sign-on off: no provider named. */
@@ -96,23 +94,68 @@ export function noSSO<S extends StateResponse>(s: S): Omit<S, "oidc_provider"> {
   return rest;
 }
 
-export const signedIn: SignedIn = { user: { username: "mika" } };
+/** What people and keys may do in the tests' app. */
+const RIGHTS = [
+  { name: "view", label: "View", allows: "See the releases." },
+  { name: "delete", label: "Delete releases", allows: "Delete a release for good." },
+  {
+    name: "commands",
+    label: "Run commands",
+    allows: "Have programs run on the machine.",
+    warning: true,
+  },
+  { name: "users", label: "Manage users", allows: "Invite, change and remove people." },
+  { name: "api_keys", label: "Make API keys", allows: "Create API keys." },
+] as const;
+
+/** `names` as rights that count. */
+export const counting = (...names: string[]): { readonly name: string; readonly counts: true }[] =>
+  names.map((name) => ({ name, counts: true }));
+
+const EVERY_RIGHT = counting(...RIGHTS.map((r) => r.name));
+
+/** The signed-in admin, who may do everything and is no owner. */
+export const MIKA: MeResponse["user"] = {
+  id: 1,
+  username: "mika",
+  address_confirmed: false,
+  rights: EVERY_RIGHT,
+  oidc_linked: true,
+  owner: false,
+  created_at: "2026-10-01T10:00:00Z",
+};
+
+export const signedIn: SignedInResponse = { user: MIKA, session_id: "s1" };
 
 /** A step that holds no method a screen runs: the screen starts again and
  *  reads its state once more. */
-export const NO_STEP = ok({ pending: { ticket: "t0", next: "second_factor", methods: [] } });
+export const NO_STEP = ok({
+  pending: { ticket: "t0", next: "second_factor", methods: [] },
+} as const);
 
 /** A person holding a password and a passkey, on an app with every method
  *  on, holding no second factor. */
-const holdsAll: MethodsView = {
+const holdsAll: Omit<MethodsView, "step_up"> = {
   password: true,
   passkey_count: 1,
   oidc_linked: true,
   oidc_available: true,
   passkeys_available: true,
   password_login: true,
+  recovery_code: false,
+  second_factor_held: false,
+  totp: { enrolled: false, usable: false, removable: false },
   locks: [],
 };
+
+/** What access lets `m`'s account step up with: a password only while no
+ *  second factor is held (its docs/migrating.md, "Read `step_up`"). */
+const stepUpOf = (m: Omit<MethodsView, "step_up">): string[] => [
+  ...(m.password && m.password_login && !m.second_factor_held ? ["password"] : []),
+  ...(m.passkey_count > 0 && m.passkeys_available ? ["passkey"] : []),
+  ...(m.oidc_linked && m.oidc_available ? ["oidc"] : []),
+  ...(m.totp.usable ? ["totp"] : []),
+];
 
 /** An HTTPS session signed in with a passkey, ending in hours. */
 const SESSION = {
@@ -120,18 +163,21 @@ const SESSION = {
   method: "passkey",
   auth_time: "2026-11-14T09:00:00Z",
   idle_deadline: "2099-01-01T12:00:00Z",
-  absolute_deadline: "2099-01-01T18:00:00Z",
+  trusted_device: false,
 } as const;
 
 export function meWith(
   methods: Partial<MethodsView> = {},
-  rest: Partial<Omit<AccountView, "methods">> = {},
-): AccountView {
+  rest: Partial<Omit<MeResponse, "methods">> = {},
+): MeResponse {
+  const held = { ...holdsAll, ...methods };
   return {
-    user: { id: 1, username: "mika", role: "admin" },
-    methods: { ...holdsAll, ...methods },
+    user: { ...MIKA, owner: rest.owner ?? false },
+    methods: { step_up: stepUpOf(held), ...held },
     can_link_oidc: false,
     sso_only: false,
+    owner: false,
+    single_user: false,
     session: SESSION,
     ...rest,
   };
@@ -147,17 +193,19 @@ export const HERE: SessionView = {
   last_activity: "2026-11-14T09:30:00Z",
   auth_time: "2026-11-14T09:00:00Z",
   idle_deadline: "2099-01-01T12:00:00Z",
-  absolute_deadline: "2099-01-01T18:00:00Z",
   current: true,
+  trusted_device: false,
 };
 
 /** An active API key with no expiry. */
 export const BACKUP: KeyView = {
   id: 12,
+  user_id: 1,
   label: "backup script",
   prefix: "rt_exa",
   suffix: "nce",
-  scopes: ["read"],
+  rights: counting("view"),
+  lineage_ids: [12],
   created_at: "2026-10-01T10:00:00Z",
   last_used_at: "2026-11-13T03:00:00Z",
 };
@@ -166,17 +214,19 @@ export const BACKUP: KeyView = {
 export const ALICE_USER: UserView = {
   id: 2,
   username: "alice",
-  role: "user",
+  address_confirmed: false,
+  rights: counting("view"),
   enabled: true,
   oidc_linked: false,
   owner: false,
   created_at: "2026-10-01T10:00:00Z",
+  updated_at: "2026-10-01T10:00:00Z",
   methods: {
     password: true,
     passkey_count: 0,
     totp: true,
     waiting_approval: false,
-    role_from_provider: false,
+    rights_from_provider: false,
     local_methods_dormant: false,
   },
 };
@@ -186,233 +236,243 @@ export const PHONE: PasskeyView = {
   name: "Phone",
   created_at: "2026-09-14T10:00:00Z",
   last_used_at: "2026-11-08T16:41:00Z",
+  backup_eligible: true,
   backed_up: true,
   rp_id: "localhost",
+  removable: true,
 };
 
-export function ok<T>(data: T): Result<T> {
-  return { ok: true, data };
-}
-
-/** A refusal with `code`, its `reason` in the body, and `headers`. */
-export function refuse(
-  status: number,
-  code?: string,
-  reason?: string,
-  headers?: Record<string, string>,
-): Refusal {
-  return {
-    ok: false,
-    status,
-    error: code ?? "refused",
-    ...(code === undefined ? {} : { code }),
-    ...(reason === undefined ? {} : { body: { code, reason } }),
-    ...(headers === undefined ? {} : { headers: new Headers(headers) }),
-  };
-}
-
-export const noAnswer: Refusal = { ok: false, status: 0, error: "network", code: "network" };
-
-type Answer = unknown;
-
-interface RequestCeremony {
-  readonly ceremony: string;
-  readonly public_key: PublicKeyCredentialRequestOptionsJSON;
-}
-
-/** `stepUpPasskeyBegin`'s default answer: the bare request dictionary its
- *  route answers. */
-export const STEP_UP_CEREMONY: RequestCeremony = {
+/** `stepUpPasskeyBegin`'s default answer. */
+const STEP_UP_CEREMONY = {
   ceremony: "cer-1",
   public_key: { challenge: "c3RlcC11cA", rpId: "localhost", userVerification: "required" },
+} as const;
+
+const TOTP = {
+  uri: "otpauth://totp/App:mika?secret=JBSWY3DPEHPK3PXP&issuer=App",
+  text: "JBSWY3DPEHPK3PXP",
+} as const;
+
+type Calls = Omit<AuthClient, "prefix" | "oidcPrefix" | "request">;
+
+/** The functions of the package that reach the browser, and the passkey a
+ *  browser hands `withStepUp`. */
+type Functions = Pick<
+  Access,
+  | "loginSecondPasskey"
+  | "loginSetPasskey"
+  | "passkeyProof"
+  | "passkeySupport"
+  | "pendingPasskey"
+  | "registerPasskey"
+  | "sendSignals"
+  | "signInWithPasskey"
+  | "signUpWithPasskey"
+  | "storePasswordCredential"
+> & {
+  passkeyAssertion(): Promise<{ readonly kind: "credential" } | StepUpOutcome>;
 };
 
-/** The step-up calls `withStepUp` makes on the client it is given. */
-interface StepUpCalls {
-  stepUpPassword(r: { readonly password: string }): Promise<Result<void>>;
-  stepUpCode(code: string): Promise<Result<void>>;
-  stepUpPasskeyBegin(): Promise<Result<RequestCeremony>>;
-  stepUpPasskeyFinish(ceremony: string, credential: unknown): Promise<Result<void>>;
-  oidcStartStepUp(r: { readonly redirect?: string }): Promise<Result<{ readonly url: string }>>;
-}
+type Given<F> = F extends (...args: infer A) => Promise<infer R>
+  ? R | ((...args: A) => R | Promise<unknown>)
+  : never;
+export type Answers = { readonly [K in keyof Calls]: Given<Calls[K]> } & {
+  readonly [K in keyof Functions]: Given<Functions[K]>;
+};
 
-/** The start `startOIDC` makes on the client it is given for a sign-in. */
-interface SignInStartCalls {
-  oidcStartSignIn(r: { readonly redirect?: string }): Promise<Result<{ readonly url: string }>>;
-}
+/** An answer for `K`, or a function of its call that makes one. */
+type AnswerTo<K extends string> = string extends K
+  ? unknown
+  : K extends keyof Answers
+    ? Answers[K]
+    : never;
 
-export type FakeClient = SignInClient &
-  SetupClient &
-  InviteClient &
-  RegisterClient &
-  StepUpClient &
-  SecurityClient &
-  UsersClient &
-  AccessSettingsClient &
-  StepUpCalls &
-  SignInStartCalls & { readonly prefix: string; readonly oidcPrefix: string };
+const done = ok(undefined);
+const to = (state: string): Settled<{ readonly url: string }> =>
+  ok({ url: `https://id.example/authorize?state=${state}` });
+const ceremony = (): Settled<never> => refuse(500, "internal_error");
+
+const CLIENT: { readonly [K in keyof Calls]: Given<Calls[K]> } = {
+  state: ok(everyMethod),
+  setupPassword: ok({ signed_in: signedIn }),
+  loginPassword: ok({ signed_in: signedIn }),
+  loginCode: ok({ signed_in: signedIn }),
+  loginSecondPasskeyBegin: ceremony(),
+  loginSecondPasskeyFinish: ceremony(),
+  loginRecoveryCode: ok({
+    pending: { ticket: "t2", next: "enrol", methods: ["totp"], recovered: true },
+  }),
+  loginSetPassword: ok({ credential_set: {} }),
+  loginSetPasskeyBegin: ceremony(),
+  loginSetPasskeyFinish: ceremony(),
+  pendingTOTPBegin: ok(TOTP),
+  pendingTOTPFinish: ok({ signed_in: signedIn }),
+  pendingPasskeyBegin: ceremony(),
+  pendingPasskeyFinish: ceremony(),
+  loginPasskeyBegin: ceremony(),
+  loginPasskeyFinish: ceremony(),
+  logout: done,
+  oidcStartSignIn: to("signin"),
+  oidcStartLink: to("link"),
+  oidcStartStepUp: to("s1"),
+  oidcStartConfirm: to("confirm"),
+  oidcStartRecover: to("recover"),
+  inviteAcceptOIDC: to("invite"),
+  oidcPending: ok({
+    attempt: "attempt-1",
+    issuer: "https://id.example",
+    username_hint: "mika@example.com",
+    can_create: false,
+    fresh: true,
+  }),
+  oidcCreatePending: ok(signedIn),
+  oidcLinkByAdmin: ok(signedIn),
+  oidcLinkPending: ok(meWith()),
+  oidcUnlink: done,
+  inviteAcceptPassword: ok({ signed_in: signedIn }),
+  registerPassword: ok({ signed_in: signedIn }),
+  registerPasskeyBegin: ceremony(),
+  registerPasskeyFinish: ceremony(),
+  me: ok(meWith()),
+  updateProfile: (r) => ok(meWith({}, { user: { ...MIKA, display_name: r.display_name } })),
+  stepUpPassword: done,
+  stepUpCode: done,
+  beginTOTP: ok({ ...TOTP, ticket: "t1" }),
+  finishTOTP: ok({ recovery_code: "ABCD2345EFGH6789" }),
+  removeTOTP: done,
+  regenerateRecoveryCode: ok({ recovery_code: "WXYZ2345EFGH6789" }),
+  stepUpPasskeyBegin: ok(STEP_UP_CEREMONY),
+  stepUpPasskeyFinish: done,
+  setPassword: ok({}),
+  removePassword: done,
+  passkeys: ok([PHONE]),
+  passkeyRegisterBegin: ceremony(),
+  passkeyRegisterFinish: ceremony(),
+  renamePasskey: done,
+  removePasskey: done,
+  webauthnSignals: ceremony(),
+  sessions: ok([HERE]),
+  renameSession: done,
+  revokeSession: done,
+  revokeOtherSessions: done,
+  keys: ok([]),
+  createKey: (r) =>
+    ok({
+      key: "rt_example_new_secret",
+      details: {
+        ...BACKUP,
+        id: 20,
+        label: r.label,
+        rights: counting(...r.rights),
+        prefix: "rt_new",
+      },
+    }),
+  renameKey: done,
+  rotateKey: (id) =>
+    ok({
+      key: "rt_example_rotated",
+      details: { ...BACKUP, id, previous_until: "2099-01-01T14:32:00Z" },
+    }),
+  revokeKey: done,
+  rights: ok(RIGHTS),
+  adminUsers: ok([]),
+  adminCreateUser: (r) => {
+    const { methods: _, ...user } = ALICE_USER;
+    return ok({ ...user, id: 9, username: r.username, rights: counting(...r.rights) });
+  },
+  adminUpdateUser: (id) => ok({ ...ALICE_USER, id }),
+  adminSetOwner: (id) => ok({ ...ALICE_USER, id }),
+  adminTemporaryPassword: ok({
+    temporary_password: "ABCD-2345-EFGH-6789", // gitleaks:allow
+    expires_at: "2099-01-01T18:00:00Z",
+  }),
+  adminSSOReadiness: ok({
+    locked_out: 0,
+    methods_made_dormant: 0,
+    methods_restored: 0,
+    temporary_passwords_withdrawn: 0,
+  }),
+  adminApplySSO: done,
+  adminDeleteUser: done,
+  adminUnlinkOIDC: done,
+  adminInvite: ok({ token: "inv-test-token", expires_at: "2099-01-08T18:00:00Z" }),
+  adminTokens: ok([]),
+  adminRevokeInvite: done,
+  adminKeys: ok([]),
+  adminRevokeKey: done,
+  adminSecurityLog: ok({ entries: [], classes: [] }),
+};
+
+const FUNCTIONS: { readonly [K in keyof Functions]: Given<Functions[K]> } = {
+  loginSecondPasskey: { kind: "answered", result: { signed_in: signedIn } },
+  loginSetPasskey: { kind: "answered", result: { credential_set: {} } },
+  passkeyAssertion: { kind: "credential" },
+  passkeyProof: {
+    kind: "proof",
+    proof: { ceremony: "cer-2", assertion: {} as never },
+  },
+  passkeySupport: { webauthn: true, conditional: false },
+  pendingPasskey: { kind: "answered", result: { signed_in: signedIn } },
+  registerPasskey: { kind: "registered", passkey: PHONE },
+  sendSignals: undefined,
+  signInWithPasskey: { kind: "signed-in", result: signedIn },
+  signUpWithPasskey: { kind: "answered", result: { signed_in: signedIn } },
+  storePasswordCredential: undefined,
+};
+
+const seam = globalThis as { cpAccessFake?: object };
+let running: Fake | undefined;
+const run = (f: Fake): void => {
+  running = f;
+};
+
+beforeEach(() => {
+  // The browser's step of `withStepUp`'s passkey, as `passkeyAssertion` answers it.
+  Object.defineProperty(navigator, "credentials", {
+    configurable: true,
+    value: { get: (o: CredentialRequestOptions) => running?.assertion(o.signal ?? undefined) },
+  });
+});
+
+afterEach(() => {
+  delete seam.cpAccessFake;
+  running = undefined;
+  Reflect.deleteProperty(navigator, "credentials");
+});
 
 export class Fake {
   readonly calls: Call[] = [];
-  readonly prefix = "/api/auth";
-  readonly oidcPrefix = "/api/auth/oidc";
   /** What `takeFragmentToken` answers. */
   fragment: string | undefined;
   /** What the next `continuation.take` answers, spent on that read. */
   continued: unknown;
   /** Makes `continuation.put` throw, as a tab whose storage is blocked. */
   noStorage = false;
-  readonly #queued = new Map<string, Answer[]>();
-  readonly #defaults = new Map<string, Answer>([
-    ["state", ok(everyMethod)],
-    ["loginPassword", ok(signedIn)],
-    ["setupPassword", ok(signedIn)],
-    ["registerPasskey", { kind: "registered" }],
-    ["signInWithPasskey", { kind: "signed-in", result: signedIn }],
-    ["passkeySupport", { webauthn: true, conditional: false }],
-    ["me", ok(meWith())],
-    ["stepUpPassword", ok(undefined)],
-    ["stepUpCode", ok(undefined)],
-    ["stepUpPasskeyBegin", ok(STEP_UP_CEREMONY)],
-    ["passkeyAssertion", { kind: "credential" }],
-    ["stepUpPasskeyFinish", ok(undefined)],
-    ["oidcStartStepUp", ok({ url: "https://id.example/authorize?state=s1" })],
-    ["oidcStartSignIn", ok({ url: "https://id.example/authorize?state=signin" })],
-    [
-      "updateProfile",
-      (r: { readonly display_name: string }) =>
-        ok(
-          meWith(
-            {},
-            { user: { id: 1, username: "mika", role: "admin", display_name: r.display_name } },
-          ),
-        ),
-    ],
-    ["setPassword", ok(undefined)],
-    ["removePassword", ok(undefined)],
-    ["passkeys", ok([PHONE])],
-    ["renamePasskey", ok(undefined)],
-    ["removePasskey", ok(undefined)],
-    ["oidcStartLink", ok({ url: "https://id.example/authorize?state=link" })],
-    ["oidcUnlink", ok(undefined)],
-    [
-      "beginTOTP",
-      ok({
-        uri: "otpauth://totp/App:mika?secret=JBSWY3DPEHPK3PXP&issuer=App",
-        text: "JBSWY3DPEHPK3PXP",
-        ticket: "t1",
-      }),
-    ],
-    ["finishTOTP", ok({ recovery_code: "ABCD2345EFGH6789" })],
-    ["removeTOTP", ok(undefined)],
-    ["regenerateRecoveryCode", ok({ recovery_code: "WXYZ2345EFGH6789" })],
-    ["sendSignals", undefined],
-    ["passkeyProof", { kind: "proof", proof: { ceremony: "cer-2", assertion: {} } }],
-    ["sessions", ok([HERE])],
-    ["renameSession", ok(undefined)],
-    ["revokeSession", ok(undefined)],
-    ["revokeOtherSessions", ok(undefined)],
-    ["keys", ok([])],
-    [
-      "createKey",
-      (r: { readonly label: string; readonly scopes: readonly string[] }) =>
-        ok({
-          key: "rt_example_new_secret",
-          details: { ...BACKUP, id: 20, label: r.label, scopes: r.scopes, prefix: "rt_new" },
-        }),
-    ],
-    ["renameKey", ok(undefined)],
-    [
-      "rotateKey",
-      (id: number) =>
-        ok({
-          key: "rt_example_rotated",
-          details: { ...BACKUP, id, previous_until: "2099-01-01T14:32:00Z" },
-        }),
-    ],
-    ["revokeKey", ok(undefined)],
-    ["adminSecurityLog", ok({ entries: [], classes: [] })],
-    ["loginCode", ok({ signed_in: signedIn })],
-    ["loginRecoveryCode", ok({ signed_in: signedIn })],
-    ["loginSetPassword", ok({ credential_set: {} })],
-    [
-      "pendingTOTPBegin",
-      ok({
-        uri: "otpauth://totp/App:mika?secret=JBSWY3DPEHPK3PXP&issuer=App",
-        text: "JBSWY3DPEHPK3PXP",
-      }),
-    ],
-    ["pendingTOTPFinish", ok({ signed_in: signedIn })],
-    ["loginSecondPasskey", { kind: "answered", result: { signed_in: signedIn } }],
-    ["loginSetPasskey", { kind: "answered", result: { credential_set: {} } }],
-    ["pendingPasskey", { kind: "answered", result: { signed_in: signedIn } }],
-    ["adminUsers", ok([])],
-    ["adminUpdateUser", (id: number) => ok({ ...ALICE_USER, id })],
-    ["adminDeleteUser", ok(undefined)],
-    ["adminSetOwner", (id: number) => ok({ ...ALICE_USER, id })],
-    ["adminUnlinkOIDC", ok(undefined)],
-    [
-      "adminCreateUser",
-      (r: { readonly username: string; readonly role: string }) =>
-        ok({ ...ALICE_USER, id: 9, username: r.username, role: r.role, methods: undefined }),
-    ],
-    ["adminInvite", ok({ token: "inv-test-token", expires_at: "2099-01-08T18:00:00Z" })],
-    ["adminTokens", ok([])],
-    ["adminKeys", ok([])],
-    ["adminRevokeKey", ok(undefined)],
-    [
-      "adminSSOReadiness",
-      ok({
-        locked_out: 0,
-        methods_made_dormant: 0,
-        methods_restored: 0,
-        temporary_passwords_withdrawn: 0,
-      }),
-    ],
-    ["adminApplySSO", ok(undefined)],
-    [
-      "oidcPending",
-      ok<PendingLinkView>({
-        attempt: "attempt-1",
-        issuer: "https://id.example",
-        username_hint: "mika@example.com",
-        can_create: false,
-        fresh: true,
-      }),
-    ],
-    ["oidcStartConfirm", ok({ url: "https://id.example/authorize?state=confirm" })],
-    ["oidcStartRecover", ok({ url: "https://id.example/authorize?state=recover" })],
-    ["oidcCreatePending", ok(signedIn)],
-    ["oidcLinkByAdmin", ok(signedIn)],
-    ["oidcLinkPending", ok(meWith())],
-    ["inviteAcceptPassword", ok(signedIn)],
-    ["inviteAcceptOIDC", ok({ url: "https://id.example/authorize?state=invite" })],
-    ["registerPassword", ok({ signed_in: signedIn })],
-    ["signUpWithPasskey", { kind: "answered", result: { signed_in: signedIn } }],
-  ]);
+  /** Functions of the package a test puts before all others. */
+  over: Partial<Access> = {};
+  readonly #queued = new Map<string, unknown[]>();
+  readonly #defaults = new Map<string, unknown>(Object.entries({ ...CLIENT, ...FUNCTIONS }));
   /** The calls whose default a test set with `always`. */
   readonly #chosen = new Set<string>();
-  /** Calls the client leaves out, as an app that does not wire them. */
-  readonly #without = new Set<string>();
   readonly #gates = new Map<string, Promise<void>>();
 
   /** Queues `answers` for `name`, one per call; each is a value, or a
    *  function of the call's arguments. */
-  answer(name: string, ...answers: Answer[]): this {
+  answer<K extends string>(name: K, ...answers: AnswerTo<K>[]): this {
     this.#queued.set(name, [...(this.#queued.get(name) ?? []), ...answers]);
     return this;
   }
 
   /** Makes `answer` the default of `name`, for every call no queued
    *  answer takes. */
-  always(name: string, answer: Answer): this {
+  always<K extends string>(name: K, answer: AnswerTo<K>): this {
     this.#chosen.add(name);
     this.#defaults.set(name, answer);
     return this;
   }
 
   /** Makes `answer` the default of `name` unless a test chose one. */
-  fallback(name: string, answer: Answer): this {
+  fallback<K extends string>(name: K, answer: AnswerTo<K>): this {
     if (!this.#chosen.has(name)) {
       this.#defaults.set(name, answer);
     }
@@ -420,7 +480,7 @@ export class Fake {
   }
 
   /** Every later call of `name` waits until the returned release runs. */
-  hold(name: string): () => void {
+  hold(name: keyof Answers): () => void {
     const { promise, resolve }: PromiseWithResolvers<void> = Promise.withResolvers();
     this.#gates.set(name, promise);
     return () => {
@@ -429,222 +489,80 @@ export class Fake {
     };
   }
 
-  /** Leaves `names` out of the client and the access module. */
-  without(...names: string[]): this {
-    for (const n of names) {
-      this.#without.add(n);
-    }
-    return this;
-  }
-
   named(name: string): Call[] {
     return this.calls.filter((c) => c.name === name);
   }
 
-  async call(name: string, args: readonly unknown[]): Promise<Answer> {
+  async call(name: string, given: readonly unknown[]): Promise<unknown> {
+    const args = given.slice(0, given.findLastIndex((a) => a !== undefined) + 1);
     this.calls.push({ name, args });
     await this.#gates.get(name);
     const queue = this.#queued.get(name);
     const next = queue !== undefined && queue.length > 0 ? queue.shift() : this.#defaults.get(name);
     return typeof next === "function"
-      ? (next as (...a: readonly unknown[]) => Answer)(...args)
+      ? (next as (...a: readonly unknown[]) => unknown)(...args)
       : next;
   }
 
-  /** `@cplieger/access`'s `withStepUp` as the pinned release runs it; the
-   *  passkey's browser step answers `passkeyAssertion`. */
-  async #withStepUp<T>(
-    c: FakeClient,
-    action: () => Promise<Result<T>>,
-    o: Parameters<StepUpAccess<FakeClient>["withStepUp"]>[2],
-  ): Promise<StepUpResult<T>> {
-    this.calls.push({ name: "withStepUp", args: [] });
-    const first = await action();
-    if (first.ok || codeOf(first) !== "auth_recent_auth_required") {
-      return { kind: "done", result: first };
-    }
-    const retry = async (): Promise<StepUpResult<T>> => ({ kind: "done", result: await action() });
-    const reason = reasonOf(first);
-    if (reason !== undefined && reason !== "full_sign_in") {
-      return { kind: "done", result: first };
-    }
-    const me = await c.me();
-    if (!me.ok) {
-      return { kind: "step-up-failed", error: me };
-    }
-    const { methods } = me.data;
-    const offered: Exclude<StepUpChoice, "cancel">[] = ["passkey", "oidc"];
-    if (methods.password_step_up !== false) {
-      offered.unshift("password");
-    }
-    if (methods.totp?.usable === true && reason === undefined) {
-      offered.push("totp");
-    }
-    const choice = await o.prompt(methods, offered);
-    if (choice !== "cancel" && !offered.includes(choice)) {
-      return { kind: "cancelled" };
-    }
-    switch (choice) {
-      case "cancel":
-        return { kind: "cancelled" };
-      case "password": {
-        const password = await o.password();
-        if (password === null) {
-          return { kind: "cancelled" };
-        }
-        const res = await c.stepUpPassword({ password });
-        return res.ok ? retry() : { kind: "step-up-failed", error: res };
-      }
-      case "totp": {
-        const code = await o.code();
-        if (code === null) {
-          return { kind: "cancelled" };
-        }
-        const res = await c.stepUpCode(code);
-        return res.ok ? retry() : { kind: "step-up-failed", error: res };
-      }
-      case "passkey": {
-        const begin = await c.stepUpPasskeyBegin();
-        if (!begin.ok) {
-          return { kind: "step-up-failed", error: { kind: "failed", error: begin } };
-        }
-        const got = (await this.call("passkeyAssertion", [])) as
-          { readonly kind: "credential" } | PasskeyMiss;
-        if (got.kind === "cancelled") {
-          return { kind: "cancelled" };
-        }
-        if (got.kind !== "credential") {
-          return { kind: "step-up-failed", error: got };
-        }
-        const res = await c.stepUpPasskeyFinish(begin.data.ceremony, {});
-        return res.ok ? retry() : { kind: "step-up-failed", error: { kind: "failed", error: res } };
-      }
-      case "oidc": {
-        const res = await c.oidcStartStepUp(
-          o.redirect === undefined ? {} : { redirect: o.redirect },
-        );
-        if (!res.ok) {
-          return { kind: "step-up-failed", error: res };
-        }
-        o.navigate?.(res.data.url);
-        return { kind: "redirecting" };
-      }
+  /** The passkey `navigator.credentials.get` hands over, or the exception it
+   *  throws, by `passkeyAssertion`'s answer. */
+  async assertion(signal: AbortSignal | undefined): Promise<unknown> {
+    const got = (await Promise.race([
+      this.call("passkeyAssertion", []),
+      new Promise((_, reject) => {
+        signal?.addEventListener("abort", () => {
+          reject(new DOMException("aborted", "AbortError"));
+        });
+      }),
+    ])) as Awaited<ReturnType<Functions["passkeyAssertion"]>>;
+    switch (got.kind) {
+      case "cancelled":
+        throw new DOMException("dismissed", "NotAllowedError");
+      case "timeout":
+        throw new DOMException("too late", "TimeoutError");
+      case "failed":
+        throw new DOMException("refused", typeof got.error === "string" ? got.error : "Error");
+      default:
+        return {
+          id: "cred-1",
+          rawId: new ArrayBuffer(4),
+          type: "public-key",
+          response: {
+            authenticatorData: new ArrayBuffer(4),
+            clientDataJSON: new ArrayBuffer(4),
+            signature: new ArrayBuffer(4),
+            userHandle: null,
+          },
+          getClientExtensionResults: () => ({}),
+        };
     }
   }
 
-  /** The client, as the screens type it. */
-  get client(): FakeClient {
-    const call = <T>(name: string, args: readonly unknown[]): Promise<T> =>
-      this.call(name, args) as Promise<T>;
-    const client: FakeClient = {
-      prefix: this.prefix,
-      oidcPrefix: this.oidcPrefix,
-      state: () => call<Result<StateResponse>>("state", []),
-      loginPassword: (r) => call<Result<PasswordAnswer>>("loginPassword", [r]),
-      loginCode: (ticket, code) => call<Result<SignInOutcome>>("loginCode", [ticket, code]),
-      loginRecoveryCode: (ticket, code) =>
-        call<Result<SignInOutcome>>("loginRecoveryCode", [ticket, code]),
-      loginSetPassword: (ticket, password) =>
-        call<Result<SignInOutcome>>("loginSetPassword", [ticket, password]),
-      pendingTOTPBegin: (r) =>
-        call<Result<{ readonly uri: string; readonly text: string }>>("pendingTOTPBegin", [r]),
-      pendingTOTPFinish: (ticket, code) =>
-        call<Result<EnrolmentOutcome>>("pendingTOTPFinish", [ticket, code]),
-      setupPassword: (r) => call<Result<PasswordAnswer>>("setupPassword", [r]),
-      me: () => call<Result<AccountView>>("me", []),
-      updateProfile: (r) => call<Result<AccountView>>("updateProfile", [r]),
-      setPassword: (r) => call<Result<void>>("setPassword", [r]),
-      removePassword: (r) => call<Result<void>>("removePassword", [r]),
-      passkeys: () => call<Result<readonly PasskeyView[]>>("passkeys", []),
-      renamePasskey: (id, r) => call<Result<void>>("renamePasskey", [id, r]),
-      removePasskey: (id, proof?: SecondFactorProof) =>
-        call<Result<void>>("removePasskey", proof === undefined ? [id] : [id, proof]),
-      oidcStartLink: (r) => call<Result<{ readonly url: string }>>("oidcStartLink", [r]),
-      oidcUnlink: () => call<Result<void>>("oidcUnlink", []),
-      beginTOTP: () => call<Result<TotpBegin>>("beginTOTP", []),
-      finishTOTP: (r) => call<Result<{ readonly recovery_code?: string }>>("finishTOTP", [r]),
-      removeTOTP: (proof?: SecondFactorProof) =>
-        call<Result<void>>("removeTOTP", proof === undefined ? [] : [proof]),
-      regenerateRecoveryCode: (proof) =>
-        call<Result<{ readonly recovery_code: string }>>("regenerateRecoveryCode", [proof]),
-      stepUpPassword: (r) => call<Result<void>>("stepUpPassword", [r]),
-      stepUpCode: (code) => call<Result<void>>("stepUpCode", [code]),
-      stepUpPasskeyBegin: () => call<Result<RequestCeremony>>("stepUpPasskeyBegin", []),
-      stepUpPasskeyFinish: (ceremony, credential) =>
-        call<Result<void>>("stepUpPasskeyFinish", [ceremony, credential]),
-      oidcStartStepUp: (r) => call<Result<{ readonly url: string }>>("oidcStartStepUp", [r]),
-      oidcStartSignIn: (r) => call<Result<{ readonly url: string }>>("oidcStartSignIn", [r]),
-      sessions: () => call<Result<readonly SessionView[]>>("sessions", []),
-      renameSession: (id, r) => call<Result<void>>("renameSession", [id, r]),
-      revokeSession: (id) => call<Result<void>>("revokeSession", [id]),
-      revokeOtherSessions: () => call<Result<void>>("revokeOtherSessions", []),
-      keys: () => call<Result<readonly KeyView[]>>("keys", []),
-      createKey: (r) => call<Result<KeyCreated>>("createKey", [r]),
-      renameKey: (id, r) => call<Result<void>>("renameKey", [id, r]),
-      rotateKey: (id) => call<Result<KeyCreated>>("rotateKey", [id]),
-      revokeKey: (id) => call<Result<void>>("revokeKey", [id]),
-      adminSecurityLog: (q) => call<Result<SecurityLogView>>("adminSecurityLog", [q]),
-      adminUsers: (o?: { readonly key?: number }) =>
-        call<Result<readonly UserView[]>>("adminUsers", o === undefined ? [] : [o]),
-      adminUpdateUser: (id, r) => call<Result<UserView>>("adminUpdateUser", [id, r]),
-      adminDeleteUser: (id) => call<Result<void>>("adminDeleteUser", [id]),
-      adminSetOwner: (id, r) => call<Result<UserView>>("adminSetOwner", [id, r]),
-      adminUnlinkOIDC: (id) => call<Result<void>>("adminUnlinkOIDC", [id]),
-      adminCreateUser: (r) => call<Result<UserView>>("adminCreateUser", [r]),
-      adminInvite: (r) => call<Result<TokenResponse>>("adminInvite", [r]),
-      adminTokens: () => call<Result<readonly TokenView[]>>("adminTokens", []),
-      adminKeys: () => call<Result<readonly KeyView[]>>("adminKeys", []),
-      adminRevokeKey: (id) => call<Result<void>>("adminRevokeKey", [id]),
-      adminSSOReadiness: (mode: SSOMode) => call<Result<Readiness>>("adminSSOReadiness", [mode]),
-      adminApplySSO: (mode: SSOMode) => call<Result<void>>("adminApplySSO", [mode]),
-      oidcPending: () => call<Result<PendingLinkView>>("oidcPending", []),
-      oidcStartConfirm: (r) => call<Result<{ readonly url: string }>>("oidcStartConfirm", [r]),
-      oidcStartRecover: () => call<Result<{ readonly url: string }>>("oidcStartRecover", []),
-      oidcCreatePending: (r) => call<Result<SignedIn>>("oidcCreatePending", [r]),
-      oidcLinkByAdmin: (r) => call<Result<SignedIn>>("oidcLinkByAdmin", [r]),
-      oidcLinkPending: (r) => call<Result<AccountView>>("oidcLinkPending", [r]),
-      inviteAcceptPassword: (r) => call<Result<PasswordAnswer>>("inviteAcceptPassword", [r]),
-      inviteAcceptOIDC: (r) => call<Result<{ readonly url: string }>>("inviteAcceptOIDC", [r]),
-      registerPassword: (r) => call<Result<RegistrationOutcome>>("registerPassword", [r]),
-    };
-    for (const n of this.#without) {
-      Reflect.deleteProperty(client, n);
-    }
-    return client;
+  /** The client. Reading it makes this fake's functions the package's. */
+  get client(): AuthClient {
+    this.#stand();
+    const calls = Object.keys(CLIENT).map((name) => [
+      name,
+      (...args: readonly unknown[]) => this.call(name, args),
+    ]);
+    return {
+      prefix: "/api/auth",
+      oidcPrefix: "/api/auth/oidc",
+      ...Object.fromEntries(calls),
+    } as AuthClient;
   }
 
-  /** The access module, as the screens type it. */
-  access(): SignInAccess<FakeClient> &
-    InviteAccess<FakeClient> &
-    RegisterAccess<FakeClient> &
-    SetupAccess<FakeClient> &
-    StepUpAccess<FakeClient> &
-    SecurityAccess<FakeClient> {
-    const call = <T>(name: string, args: readonly unknown[]): Promise<T> =>
-      this.call(name, args) as Promise<T>;
-    const module = {
-      signInWithPasskey: (c, o) => call<PasskeySignInOutcome>("signInWithPasskey", [c, o]),
-      passkeySupport: () =>
-        call<{ readonly webauthn: boolean; readonly conditional: boolean }>("passkeySupport", []),
-      storePasswordCredential: async (username, password) => {
-        await call("storePasswordCredential", [username, password]);
-      },
-      registerPasskey: (c, proof?: SecondFactorProof) =>
-        call<RegisterOutcome>("registerPasskey", proof === undefined ? [c] : [c, proof]),
-      sendSignals: async (c) => {
-        await call("sendSignals", [c]);
-      },
-      passkeyProof: (c) => call<ProofOutcome>("passkeyProof", [c]),
-      loginSecondPasskey: (c, ticket) =>
-        call<PendingPasskeyOutcome>("loginSecondPasskey", [c, ticket]),
-      loginSetPasskey: (c, ticket) => call<PendingPasskeyOutcome>("loginSetPasskey", [c, ticket]),
-      pendingPasskey: (c, ticket) => call<PendingPasskeyOutcome>("pendingPasskey", [c, ticket]),
-      signUpWithPasskey: (c, r) => call<PendingPasskeyOutcome>("signUpWithPasskey", [c, r]),
+  #stand(): void {
+    run(this);
+    const functions = Object.keys(FUNCTIONS).map((name) => [
+      name,
+      (...args: readonly unknown[]) => this.call(name, args),
+    ]);
+    const own: Pick<Access, "takeFragmentToken" | "continuation"> = {
       takeFragmentToken: (name) => {
         this.calls.push({ name: "takeFragmentToken", args: [name] });
         return this.fragment;
       },
-      readOIDCReturn,
       continuation: {
         put: (value, maxAgeMs) => {
           this.calls.push({ name: "continuation.put", args: [value, maxAgeMs] });
@@ -660,18 +578,7 @@ export class Fake {
           return held;
         },
       },
-      withStepUp: (c, action, o) => this.#withStepUp(c, action, o),
-      startOIDC: (c, _intent, redirect) =>
-        c.oidcStartSignIn(redirect === undefined ? {} : { redirect }),
-    } satisfies SignInAccess<FakeClient> &
-      InviteAccess<FakeClient> &
-      RegisterAccess<FakeClient> &
-      SetupAccess<FakeClient> &
-      StepUpAccess<FakeClient> &
-      SecurityAccess<FakeClient>;
-    for (const n of this.#without) {
-      Reflect.deleteProperty(module, n);
-    }
-    return module;
+    };
+    seam.cpAccessFake = { ...Object.fromEntries(functions), ...own, ...this.over };
   }
 }
