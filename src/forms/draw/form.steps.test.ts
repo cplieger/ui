@@ -690,12 +690,32 @@ describe("a form in steps", () => {
       });
     });
 
-    it("goes on by itself where nothing that was tested is another", async () => {
+    it("asks whether a typed secret goes over theirs, which nobody can see", async () => {
       await toSave();
+      await newer(stored.url);
+      expect(saves.made).toHaveLength(1);
+      expect(titles("current")).toEqual(["Sign-in"]);
+      expect(box("token")?.textContent).toContain("Somebody else has saved meanwhile.");
+      await press("Next");
+      expect(proof.made).toHaveLength(1);
+      await press("Save over it");
+      expect(saves.made[1]?.asked.values).toMatchObject({ token: "abc", name: "Mine" });
+    });
+
+    it("goes on by itself where nothing that was tested is another", async () => {
+      const [first] = STEPS();
+      const last = {
+        step: "last",
+        title: "Last",
+        fields: [{ name: "name", label: "Name", kind: "text" }],
+      };
+      make({ fields: [first, last] as Step[] }).show({ of: "1", data: stored, version: "1" });
+      await toProof();
+      type("name", "Mine");
       await press("Connect");
       const data = { ...stored, owner: "somebody" };
       await saves.made[0]?.answer({ newer: { of: "1", data, version: "2" } } as unknown as Tested);
-      expect(saves.made[1]?.asked.version).toBe("2");
+      expect(saves.made[1]?.asked).toMatchObject({ version: "2", answers: { site: SITE } });
     });
   });
 
