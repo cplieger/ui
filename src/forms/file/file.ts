@@ -33,6 +33,9 @@ export interface FilesOptions {
   /** A `.cp-list`, best `data-density="compact"`, that lists the files taken. */
   readonly list?: HTMLElement;
   readonly words?: FilesWords;
+  /** Is told at each choice why a file is not taken, or nothing where all
+   *  are, and shows it itself. Default: it stands on the field. */
+  readonly onRefuse?: (why: string | undefined) => void;
   /** After each choice or drop, with the files taken. */
   readonly onChange?: (files: readonly File[]) => void;
   /** Removes the listeners. */
@@ -97,7 +100,7 @@ function either(items: readonly string[]): string {
 
 /** `input` is an `<input type="file">`, with `multiple` to take several. */
 export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}): Files {
-  const { maxSize = Infinity, list, onChange, signal } = options;
+  const { maxSize = Infinity, list, onChange, onRefuse, signal } = options;
   const words = {
     tooBig: options.words?.tooBig ?? ((max: string) => `Files over ${max} cannot be added.`),
     wrongType: options.words?.wrongType ?? ((types: string) => `Only ${types} files can be added.`),
@@ -135,7 +138,9 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
       keep.items.add(f);
     }
     input.files = keep.files;
-    if (refusal !== "") {
+    if (onRefuse !== undefined) {
+      onRefuse(refusal === "" ? undefined : refusal);
+    } else if (refusal !== "") {
       showError(input, refusal, undefined, "file");
     } else if (kept.length > 0) {
       // A choice the field took whole answers a form's "choose a file" too.

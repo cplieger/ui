@@ -5,12 +5,15 @@
  * @module
  */
 
+import { isFile } from "../../core/realm/realm.js";
+
 export type Value =
   | string
   | number
   | boolean
   | null
   | undefined
+  | File
   | readonly Value[]
   | { readonly [name: string]: Value };
 export type Values = Readonly<Record<string, Value>>;
@@ -61,7 +64,7 @@ const stepsOf = (path: string): readonly Step[] =>
   );
 
 const isObject = (value: Value): value is Values =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+  typeof value === "object" && value !== null && !Array.isArray(value) && !isFile(value);
 export const listOf = (value: Value): readonly Value[] =>
   Array.isArray(value) ? (value as readonly Value[]) : [];
 

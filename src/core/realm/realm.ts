@@ -48,6 +48,10 @@ export const isDragEvent = (e: Event): e is DragEvent => "dataTransfer" in e;
 export const isCSSAnimation = (a: Animation): a is CSSAnimation => "animationName" in a;
 export const isVTTCue = (c: TextTrackCue | null): c is VTTCue => c !== null && "vertical" in c;
 
+/** A file that a person has chosen, whichever window's field it came from. */
+export const isFile = (x: unknown): x is File =>
+  Object.prototype.toString.call(x) === "[object File]";
+
 /** The window that shows `node`: its document's, else this module's for a
  *  document with none (a template's or a parsed one), which shows nothing. */
 export function windowOf(node: Node): Window & typeof globalThis {

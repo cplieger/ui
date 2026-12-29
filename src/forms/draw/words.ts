@@ -6,6 +6,7 @@
  */
 
 import { number } from "../../core/format/format.js";
+import type { FilesWords } from "../file/file.js";
 import type { LeavingWords } from "../form/leaving.js";
 
 interface Words {
@@ -94,6 +95,13 @@ interface Words {
   readonly clear: string;
   readonly keep: string;
   readonly show: (label: string) => string;
+  /** Where files are dropped, what is chosen otherwise, by the types and the
+   *  size it takes, and the name of the list of those that are chosen. */
+  readonly dropFile: (several: boolean) => string;
+  readonly chooseFile: (types: readonly string[], most: string | undefined) => string;
+  readonly chosenFiles: string;
+  /** Of a file that is not taken, and what is said of one that is. */
+  readonly files: FilesWords;
   /** Of the rows of a list: how many there are, and what is done to one. */
   readonly rows: (n: number) => string;
   readonly tooMany: (most: number) => string;
@@ -175,6 +183,16 @@ const WORDS: Words = {
   clear: "Remove",
   keep: "Keep it as it is",
   show: (label) => `Show ${label}`,
+  dropFile: (several) => (several ? "Drop files here" : "Drop a file here"),
+  chooseFile: (types, most) => {
+    const takes = [...types, ...(most === undefined ? [] : [`up to ${most}`])].join(", ");
+    return `or choose from this device${takes === "" ? "" : `: ${takes}`}`;
+  },
+  chosenFiles: "Chosen",
+  files: {
+    wrongType: (types, { name }) => `${name} was not added: only ${types} files can be.`,
+    tooBig: (max, { name }) => `${name} was not added: it is over ${max}.`,
+  },
   rows: (n) => (n === 0 ? "none" : number(n)),
   tooMany: (most) => `Remove some: at most ${number(most)}.`,
   up: (row) => `Move ${row} up`,
