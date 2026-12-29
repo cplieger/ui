@@ -376,11 +376,13 @@ async function outline(tab: Page): Promise<Outline[]> {
  *  page's `setInterval` leaves running. The account page draws some eighty
  *  screens, so a check there begins with it. */
 async function drawn(tab: Page): Promise<void> {
-  // Firefox can end the page's load before the gallery's script has run.
-  await tab.waitForFunction(
+  // A read shows nothing for its first 150 ms (skeletonTiming), so a region
+  // that has just begun one counts as busy only after them.
+  await tab.evaluate(
     () =>
-      document.querySelector('script[src="gallery.js"]') === null ||
-      document.querySelector("[data-build]") !== null,
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, 200);
+      }),
   );
   await tab.evaluate(
     () =>
