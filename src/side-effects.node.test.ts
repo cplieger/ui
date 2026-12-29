@@ -87,6 +87,7 @@ const PURE = [
   "/theme",
   "/thread",
   "/toast",
+  "/tools",
   "/toggle",
   "/tokens",
   "/tooltip",
