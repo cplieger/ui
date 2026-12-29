@@ -5,11 +5,12 @@
  * @module
  */
 
+import { authCode, sendSignals, type MeResponse } from "@cplieger/access";
+
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { h, setProp } from "../../core/tree/tree.js";
-import { codeOf, lost, reasonOf } from "./answer.js";
-import type { AccountView, SecurityClient } from "./client.js";
+import { generic, lost } from "./answer.js";
 import { accountForm, actionButton, field } from "./dom.js";
 import { cycle, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
@@ -18,11 +19,7 @@ import type { Ctx } from "./security.js";
  *  account read: the read's name becomes the field's default, and its
  *  value too unless the field holds an edit. A read that lands during a
  *  save waits for it: a saved name supersedes it, a refusal takes it. */
-export function drawProfile<C extends SecurityClient>(
-  ctx: Ctx<C>,
-  body: HTMLElement,
-  me: AccountView,
-): (me: AccountView) => void {
+export function drawProfile(ctx: Ctx, body: HTMLElement, me: MeResponse): (me: MeResponse) => void {
   const { w, client } = ctx;
   const notices = slot(h("div"));
   notices.root.dataset["part"] = "notice";
@@ -38,8 +35,8 @@ export function drawProfile<C extends SecurityClient>(
   name.input.dataset["cpAction"] = "profile-name";
   let saving = false;
   let edits = 0;
-  let missed: AccountView | undefined;
-  const take = (got: AccountView): void => {
+  let missed: MeResponse | undefined;
+  const take = (got: MeResponse): void => {
     const stored = got.user.display_name ?? "";
     if (name.input.value === name.input.defaultValue) {
       name.input.value = stored;
@@ -79,7 +76,7 @@ export function drawProfile<C extends SecurityClient>(
     ).then((got) => {
       // Undefined when a save already running kept this one from starting.
       // The done state's wait can outlast the screen.
-      if (got === undefined || ctx.signal?.aborted === true) {
+      if (got === undefined || ctx.signal.aborted) {
         return;
       }
       saving = false;
@@ -95,7 +92,7 @@ export function drawProfile<C extends SecurityClient>(
         }
         setProp(name.input, "defaultValue", saved);
         if (ctx.has("passkeys") && ctx.webauthn) {
-          void ctx.access.sendSignals(client);
+          void sendSignals(client);
         }
         // Supersedes a read begun before the save, whose name is older.
         void ctx.refresh();
@@ -105,14 +102,10 @@ export function drawProfile<C extends SecurityClient>(
         take(late);
       }
       ctx.settle(answer, notices, (r) => {
-        const reason = reasonOf(r);
-        if (
-          codeOf(r) === "auth_bad_request" &&
-          (reason === "display_name_disallowed_character" || reason === "display_name_too_long")
-        ) {
+        if (authCode(r) === "invalid_body") {
           // A refusal of an edit since replaced says nothing about the field.
           if (edit === edits) {
-            showError(name.input, w[`auth_bad_request.${reason}`]);
+            showError(name.input, generic(r, w).text);
             name.input.focus();
           }
           return null;

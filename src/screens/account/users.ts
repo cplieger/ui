@@ -1,100 +1,59 @@
 /**
- * users.ts — the admin's people: each person's role, owner badge, state,
- * ways in and the keys that reached them, with the row actions the
- * client has calls for; Add user… and Invite…; the waiting invites; and every
+ * users.ts — the admin's people: what each person may do, owner badge,
+ * state, ways in and the keys that reached them, with the row actions the
+ * viewer may take; Add user… and Invite…; the waiting invites; and every
  * account's API keys, as docs/guide/screens.md "Admin" lists them.
  * @module
  */
 
+import {
+  authCode,
+  authReason,
+  type AuthErr,
+  type AuthResult,
+  type KeyView,
+  type MeResponse,
+  type Right,
+  type Settled,
+  type StateResponse,
+  type TokenView,
+  type UserView,
+} from "@cplieger/access";
+
 import type { Confirm } from "../../buttons/confirm/confirm.js";
 import { gate } from "../../content/link/link.js";
-import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { clearError, showError } from "../../forms/form/form.js";
-import { installDialogs } from "../../overlays/dialog/dialog.js";
-import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h, setAttr } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
-import {
-  codeOf,
-  failedReturn,
-  genericSignedIn,
-  lost,
-  reasonOf,
-  usernameWords,
-  type Said,
-} from "./answer.js";
-import type {
-  AccountView,
-  KeyView,
-  Refusal,
-  Result,
-  SSOMode,
-  StateResponse,
-  StepUpReturnAccess,
-  TokenView,
-  UserView,
-  UsersClient,
-} from "./client.js";
-import { formDialog } from "./dialogs.js";
+import { failedReturn, generic, lost, noRight, rightGone } from "./answer.js";
+import { formDialog, type FormDialog } from "./dialogs.js";
 import { redrawKeepingFocus } from "./focus.js";
 import {
   cell,
   cellStack,
   clockAt,
-  clockIf,
-  field,
+  addressField,
   heading,
   plainButton,
+  selectField,
   stateMark,
   table,
   time,
   accountId,
+  type Field,
 } from "./dom.js";
 import { notice } from "../../feedback/notice/notice.js";
 import { drawKeys, type KeysSection } from "./keys.js";
-import { leftAlone, screenPart } from "./part.js";
-import { holding, reopen, resumed, returnPath } from "./resume.js";
-import { runDirect, type AccountAction } from "./run.js";
-import {
-  cleanAddress,
-  cycle,
-  endsSession,
-  httpsEnd,
-  httpsOriginOf,
-  latest,
-  leaver,
-  needsHttps,
-  partsOf,
-  question,
-  read,
-  retryButton,
-  slot,
-  type Policy,
-  type ScreenOptions,
-  type SignedOutOptions,
-  type Slot,
-  readState,
-} from "./screen.js";
-import { PLAIN, secureTransport } from "./send.js";
+import { leftAlone, screenPart, type Got } from "./part.js";
+import { reopen } from "./resume.js";
+import { givesAny, rightChips, rightLabel, rightsField, type RightsField } from "./rights.js";
+import type { AccountAction } from "./run.js";
+import { cycle, latest, question, read, slot, failedRead } from "./screen.js";
 import { showSecret } from "./shown.js";
-import { stepUpOn, type StepUpAnswer } from "./step-up.js";
-import { wordsOf } from "./words.js";
+import { signedInScreen, type SignedInOptions } from "./signed-in.js";
+import type { StepUpAnswer } from "./step-up.js";
 
-export interface UsersOptions<C extends UsersClient> extends ScreenOptions, SignedOutOptions {
-  /** The host's `@cplieger/access` client. */
-  readonly client: C;
-  /** The host's `@cplieger/access` module, `import * as access`. */
-  readonly access: StepUpReturnAccess<C>;
-  /** The app's name, for "Open Release tracker over HTTPS". */
-  readonly app: string;
-  /** The heading's level; the invites and keys sections take the next.
-   *  Default 2. */
-  readonly level?: number;
-  /** Where a single sign-on step-up comes back: a canonical path on this
-   *  origin of at most 480 bytes, with no query, fragment, control byte,
-   *  encoded separator or dot segment, else a `RangeError`. Default: this
-   *  page's path. */
-  readonly redirect?: string;
+export interface UsersOptions extends SignedInOptions {
   /** The app's invite page, which reads the link's `#token=`. Default
    *  "/invite"; a path that reads as no URL or as no page of this page's
    *  origin throws a `RangeError` at mount. */
@@ -118,34 +77,24 @@ export interface UsersScreen {
   show(search: string): void;
 }
 
-const NOT_RUN: Refusal = { ok: false, status: 0, error: "not run" };
-
 /** What one whole read of the Users screen draws. */
 interface People {
-  readonly viewer: AccountView;
+  readonly viewer: MeResponse;
   readonly list: readonly UserView[];
   readonly tokens: readonly TokenView[];
-  readonly mode: SSOMode;
-  readonly provider: string;
   readonly state: StateResponse;
+  readonly rights: readonly Right[];
   /** The key filter the people were read for. */
   readonly key: number | undefined;
 }
 const INVITE_LIFETIMES = [24, 72, 168, 336] as const;
 const INVITE_LIFETIME = 168;
-const ROLES = ["admin", "user"] as const;
 const WHEN: Intl.DateTimeFormatOptions = {
   day: "numeric",
   month: "short",
   hour: "2-digit",
   minute: "2-digit",
 };
-const OWN_REASONS = new Set([
-  "owner_target",
-  "owner_role",
-  "owner_needs_break_glass",
-  "last_owner",
-]);
 
 /** The key a query filters the people by, when it names one. */
 function keyOf(search: string): number | undefined {
@@ -199,41 +148,28 @@ const inPlace = (e: MouseEvent): boolean =>
   e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
 /** Fills `region` with the app's people, for an admin. */
-export function mountUsers<C extends UsersClient>(
-  region: HTMLElement,
-  options: UsersOptions<C>,
-): UsersScreen {
-  const { client, access } = options;
-  const plainEnd = httpsEnd(options.signal);
-  const signal = plainEnd.signal;
+export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScreen {
   const invitePath = options.invitePath ?? "/invite";
   inviteLink(invitePath);
-  const w = wordsOf(options.words);
-  const run = options.run ?? runDirect;
-  const has = partsOf(options.parts);
+  const x = signedInScreen(region, options, {
+    screen: "users",
+    viewer: () => people.drawn()?.viewer.user.id,
+    own: (r) => {
+      switch (authCode(r)) {
+        case "not_found":
+          void refresh();
+          return { tone: "neutral", text: w["users.gone"] };
+        case "auth_last_method":
+          return { tone: "danger", text: w["users.lastMethod"] };
+        default:
+          return undefined;
+      }
+    },
+  });
+  const { client, w, has, level, signal, life, back, again } = x;
   const breakGlass = new Set(options.breakGlass);
-  let provider = w.provider;
-  /** The last `state()` answer, which every password route reads as it
-   *  sends. Nothing sends before the first read draws. */
-  let policy: Policy = { kind: "invalid" };
-  const level = options.level ?? 2;
-  const life = { signal };
-  const navigate =
-    options.navigate ??
-    ((url: string) => {
-      location.assign(url);
-    });
   const search = options.search ?? location.search;
-  const redirect = returnPath(options.redirect);
-  const back = access.readOIDCReturn(search);
-  if (back.kind !== "none") {
-    cleanAddress();
-  }
-  const again = resumed(access.continuation, search, "users");
   const onQuery = options.onQuery ?? writeAddress;
-  const leave = leaver(options, navigate);
-  installAnnouncer(life);
-  installDialogs(life);
 
   const root = h("section", { class: "cp-stack" });
   const headline = heading(level, w["users.title"]);
@@ -252,10 +188,6 @@ export function mountUsers<C extends UsersClient>(
   if (back.kind === "stepped_up" && again === undefined) {
     notices.show("success", w["stepUp.returned"]);
   }
-  const plain = (): void => {
-    plainEnd.end();
-    region.replaceChildren(needsHttps({ httpsOrigin }, options.app, w));
-  };
   const invitesPart = part(w["invites.title"]);
   invitesPart.root.dataset["part"] = "invites";
   const keysPart = part(w["keys.everyTitle"]);
@@ -266,8 +198,8 @@ export function mountUsers<C extends UsersClient>(
   let keys: readonly KeyView[] = [];
   let tokens: readonly TokenView[] = [];
   let filter = keyOf(search);
-  let mode: SSOMode = "alongside";
-  let httpsOrigin: string | undefined;
+  let rights: readonly Right[] = [];
+  let state: StateResponse | undefined;
   let keysView: KeysSection | undefined;
   /** The key filter of the people drawn. */
   let shownKey: number | undefined;
@@ -292,142 +224,40 @@ export function mountUsers<C extends UsersClient>(
     return { root: section, heading: head, body };
   }
 
-  const attempt = async <T>(
-    name: AccountAction,
-    work: () => Promise<Result<T>>,
-  ): Promise<Result<T>> => {
-    try {
-      return await run(name, work);
-    } catch {
-      return NOT_RUN;
-    }
-  };
-
   const write = <T>(
     name: AccountAction,
-    work: () => Promise<Result<T>>,
+    work: () => Promise<Settled<T>>,
     action: string,
-    reason = w["users.recent"],
-    operation?: AbortController,
-  ): Promise<StepUpAnswer<T>> =>
-    stepUpOn(
-      () => attempt(name, work),
-      {
-        client,
-        access,
-        reason,
-        run,
-        resume: holding("users", action, people.drawn()?.viewer.user.id),
-        ...(options.words === undefined ? {} : { words: options.words }),
-        ...(options.parts === undefined ? {} : { parts: options.parts }),
-        signal,
-        ...(options.navigate === undefined ? {} : { navigate: options.navigate }),
-        redirect,
-      },
-      () => policy,
-      operation,
-    );
-
-  /** The users routes' own refusals, else the shared words; undefined when
-   *  the answer only re-reads the list. */
-  const wordsFor = (r: Refusal): Said | undefined => {
-    if (r === NOT_RUN) {
-      return { tone: "danger", text: w["generic.server"] };
-    }
-    const reason = reasonOf(r);
-    switch (codeOf(r)) {
-      case "auth_not_found":
-        void refresh();
-        return { tone: "neutral", text: w["users.gone"] };
-      case "auth_forbidden":
-        return {
-          tone: "danger",
-          text:
-            reason !== undefined && OWN_REASONS.has(reason)
-              ? w[`auth_forbidden.${reason}` as "auth_forbidden.owner_target"]
-              : w.auth_forbidden,
-        };
-      case "auth_last_method":
-        return { tone: "danger", text: w["users.lastMethod"] };
-      default:
-        return genericSignedIn(r, w);
-    }
-  };
-
-  /**
-   * Shows in `into` what a write answered; true when it succeeded. `own`
-   * words a refusal first: null when it showed it itself, undefined to
-   * leave it to the users words.
-   */
-  const settle = (
-    answer: StepUpAnswer<unknown>,
-    into: Slot = notices,
-    own?: (r: Refusal) => Said | null | undefined,
-  ): boolean => {
-    const refusal =
-      answer.kind === "done"
-        ? answer.result
-        : answer.kind === "failed"
-          ? answer.refusal
-          : undefined;
-    if (refusal?.ok === false && codeOf(refusal) === "auth_https_required") {
-      plain();
-      return false;
-    }
-    switch (answer.kind) {
-      case "cancelled":
-      case "redirecting":
-        return false;
-      case "failed":
-        if (answer.refusal === undefined || !endsSession(answer.refusal, leave)) {
-          into.show("danger", answer.words);
-        }
-        return false;
-      case "done":
-        break;
-    }
-    const r = answer.result;
-    if (r.ok) {
-      return true;
-    }
-    if (!endsSession(r, leave)) {
-      const mine = own?.(r);
-      const said = mine === null ? undefined : (mine ?? wordsFor(r));
-      if (said !== undefined) {
-        into.show(said.tone, said.text);
-      }
-    }
-    return false;
-  };
+  ): Promise<StepUpAnswer<T>> => x.write(name, w["users.recent"], work, action);
 
   /** `settle` for a write to the people or their invites. */
   const wrote = (answer: StepUpAnswer<unknown>): boolean => {
-    const did = settle(answer);
-    if (lost(answer)) {
+    const did = x.settle(answer, notices);
+    const gone = rightGone(answer);
+    if (gone !== undefined) {
+      people.failed(gone);
+    } else if (lost(answer)) {
       void refresh();
     }
     return did;
   };
 
-  const failed = (r: Refusal, again: () => void): void => {
-    if (endsSession(r, leave)) {
-      return;
-    }
-    if (codeOf(r) === "auth_forbidden") {
+  const failed = (r: AuthErr, retry: () => void): void => {
+    if (noRight(r)) {
+      redrawKeepingFocus(root, headline, () => {
+        bar.replaceChildren();
+        invitesPart.root.remove();
+        keysPart.root.remove();
+      });
       notices.show("danger", w["users.forbidden"]);
-      return;
+    } else {
+      x.unread(r, notices, retry);
     }
-    if (codeOf(r) === "auth_https_required") {
-      plain();
-      return;
-    }
-    const said = genericSignedIn(r, w);
-    notices.show(said.tone, said.text, retryButton(w["generic.retry"], again));
   };
 
   /** Takes a keys answer: a refusal keeps the last list, no longer known
    *  whole. True when what a key's label reads as changed. */
-  const takeKeys = (got: Result<readonly KeyView[]>): boolean => {
+  const takeKeys = (got: AuthResult<readonly KeyView[]>): boolean => {
     const before = keysKnown ? signature(keys) : undefined;
     if (got.ok) {
       keys = got.data;
@@ -439,38 +269,33 @@ export function mountUsers<C extends UsersClient>(
   /** Reads the viewer, the app's state, the people and, as mounted, the
    *  keys and invites that name them. A failed keys read keeps the last
    *  list, no longer known whole. */
-  const readAll = async (): Promise<Result<People>> => {
+  const readAll = async (): Promise<Got<People>> => {
     const key = filter;
-    if (!secureTransport()) {
-      const state = await readState(client);
-      httpsOrigin = state.ok ? httpsOriginOf(state.data.https_origin) : undefined;
-      return PLAIN;
-    }
-    const [state, me, users, tokenList] = await Promise.all([
-      readState(client),
+    const none = { ok: true as const, data: [] };
+    const [state, me, users, app, invites] = await Promise.all([
+      read(() => client.state()),
       read(() => client.me()),
       read(() => client.adminUsers(key === undefined ? undefined : { key })),
-      has("invites") || has("admin-keys") ? read(() => client.adminTokens()) : undefined,
+      read(() => client.rights()),
+      has("invites") || has("admin-keys") ? read(() => client.adminTokens()) : none,
       has("admin-keys") ? keyReads.run(() => read(() => client.adminKeys()), takeKeys) : undefined,
     ]);
     if (state.ok) {
-      httpsOrigin = httpsOriginOf(state.data.https_origin);
+      x.state = state.data;
     }
-    if (!me.ok || !users.ok || !state.ok || tokenList?.ok === false) {
-      return !me.ok ? me : !users.ok ? users : !state.ok ? state : (tokenList as Refusal);
-    }
-    return {
-      ok: true,
-      data: {
-        viewer: me.data,
-        list: users.data,
-        tokens: tokenList?.data ?? [],
-        mode: state.data.sso ?? "alongside",
-        provider: state.data.oidc_provider ?? w.provider,
-        state: state.data,
-        key,
-      },
-    };
+    return me.ok && users.ok && state.ok && app.ok && invites.ok
+      ? {
+          ok: true,
+          data: {
+            viewer: me.data,
+            list: users.data,
+            tokens: invites.data,
+            state: state.data,
+            rights: app.data,
+            key,
+          },
+        }
+      : failedRead(me, users, state, app, invites);
   };
 
   const people = screenPart<People>({
@@ -483,18 +308,14 @@ export function mountUsers<C extends UsersClient>(
     read: readAll,
     refused: failed,
     draw: (got) => {
-      list = got.list;
-      tokens = got.tokens;
-      mode = got.mode;
-      provider = got.provider;
-      policy = { kind: "valid", state: got.state };
+      ({ list, tokens, rights, state } = got);
       shownKey = got.key;
       drawPeople(got.viewer);
-      drawEveryKey();
+      drawEveryKey(got);
       if (unsaid) {
         unsaid = false;
         if (back.kind === "error") {
-          const said = failedReturn(back.code, w, provider);
+          const said = failedReturn(back.code, w, x.provider);
           notices.show(said.tone, said.text);
         } else if (typeof again === "object") {
           reopen(region, again, got.viewer.user.id, notices, w, life, () => client.me());
@@ -561,12 +382,12 @@ export function mountUsers<C extends UsersClient>(
 
   /** The heading, the bar, the people and the invites: everything a key's
    *  label is shown in, but the keys table. */
-  function drawPeople(me: AccountView): void {
+  function drawPeople(me: MeResponse): void {
     headline.textContent =
       shownKey === undefined ? w["users.title"] : w["users.reachedTitle"](keyLabel(shownKey));
     drawBar(me);
     const parts: Node[] = [];
-    if (me.owner === true && breakGlass.has(me.user.id)) {
+    if (me.owner && breakGlass.has(me.user.id)) {
       parts.push(notice("warning", w["users.breakGlassYou"]));
     }
     if (shownKey !== undefined) {
@@ -594,7 +415,7 @@ export function mountUsers<C extends UsersClient>(
         headline,
         [
           { text: w["users.person"] },
-          { text: w["users.role"], priority: "mid" },
+          { text: w["rights.title"], priority: "mid" },
           { text: w["users.signIn"], priority: "low" },
           ...(through ? [{ text: w["users.through"], priority: "low" as const }] : []),
           { text: w["users.state"] },
@@ -603,20 +424,21 @@ export function mountUsers<C extends UsersClient>(
         w["table.scroll"],
       );
       for (const u of list) {
-        t.body.append(row(u, me, actionsOf(u, me), through));
+        t.body.append(row(u, actionsOf(u, me), through));
       }
       parts.push(t.root);
-      if (me.single_user !== true) {
-        parts.push(h("p", { class: "cp-help" }, w["users.onServer"](me.owner === true)));
+      if (!me.single_user) {
+        parts.push(h("p", { class: "cp-help" }, w["users.onServer"](me.owner)));
       }
     }
     content.replaceChildren(...parts);
     drawInvites(me);
   }
 
-  function drawBar(me: AccountView): void {
+  function drawBar(me: MeResponse): void {
     bar.replaceChildren();
-    if (me.single_user === true) {
+    // A new person gets at least one permission from who adds them.
+    if (me.single_user || !givesAny(me, rights)) {
       setAttr(bar, "hidden", "");
       return;
     }
@@ -625,7 +447,7 @@ export function mountUsers<C extends UsersClient>(
     add.dataset["cpAction"] = "user-add";
     add.toggleAttribute("data-cp-asks", true);
     add.addEventListener("click", () => {
-      addUser(add);
+      addUser(add, me);
     });
     const buttons = [add];
     if (has("invites")) {
@@ -633,7 +455,7 @@ export function mountUsers<C extends UsersClient>(
       invite.dataset["cpAction"] = "user-invite";
       invite.toggleAttribute("data-cp-asks", true);
       invite.addEventListener("click", () => {
-        inviteSomeone(invite);
+        inviteSomeone(invite, me);
       });
       buttons.push(invite);
     }
@@ -641,8 +463,8 @@ export function mountUsers<C extends UsersClient>(
   }
 
   /** The live invites, the key filter's alone while it is set. */
-  function drawInvites(me: AccountView): void {
-    if (!has("invites") || me.single_user === true) {
+  function drawInvites(me: MeResponse): void {
+    if (!has("invites") || me.single_user) {
       invitesPart.root.remove();
       return;
     }
@@ -657,7 +479,7 @@ export function mountUsers<C extends UsersClient>(
         [
           { text: w["invites.kind"] },
           { text: w["invites.account"] },
-          { text: w["users.role"], priority: "mid" },
+          { text: w["rights.title"], priority: "mid" },
           { text: w["invites.made"], priority: "low" },
           { text: w["invites.until"] },
           { text: w["invites.by"], priority: "low" },
@@ -669,8 +491,8 @@ export function mountUsers<C extends UsersClient>(
         const tr = h("tr");
         const made = cell(time(i.created_at, WHEN));
         made.dataset["priority"] = "low";
-        const role = cell(i.role === undefined ? "" : w["users.roleOf"](i.role));
-        role.dataset["priority"] = "mid";
+        const given = cell((i.rights ?? []).map(rightLabel(rights)).join(", "));
+        given.dataset["priority"] = "mid";
         const who = cell(
           by === undefined ? w["invites.bySession"] : keyLink(by, w["invites.byKey"](keyLabel(by))),
         );
@@ -678,7 +500,7 @@ export function mountUsers<C extends UsersClient>(
         tr.append(
           rowHead(w["invites.purpose"](i.purpose)),
           cell(i.username ?? ""),
-          role,
+          given,
           made,
           cell(time(i.expires_at, WHEN)),
           who,
@@ -706,9 +528,12 @@ export function mountUsers<C extends UsersClient>(
   };
 
   /** Every account's keys, drawn once and read again after a change. */
-  function drawEveryKey(): void {
+  function drawEveryKey(got: People): void {
     if (!has("admin-keys")) {
       return;
+    }
+    if (!keysPart.root.isConnected) {
+      root.append(keysPart.root);
     }
     if (keysView !== undefined) {
       void keysView.refresh();
@@ -716,31 +541,27 @@ export function mountUsers<C extends UsersClient>(
     }
     keysView = drawKeys(
       {
-        w,
-        has,
-        signal,
-        life,
-        scopes: undefined,
+        ...x,
+        rights: got.rights,
+        viewer: got.viewer,
         keysElsewhere: undefined,
         keyNote: undefined,
-        write: (name, reason, work, action) => write(name, work, action, reason),
-        settle,
       },
       keysPart.body,
       keysPart.heading,
       {
         list: async () => {
-          let got: Result<readonly KeyView[]> | undefined;
+          let keys: AuthResult<readonly KeyView[]> | undefined;
           await keyReads.run(
             () => read(() => client.adminKeys()),
             (answer) => {
-              got = answer;
+              keys = answer;
               if (takeKeys(answer)) {
                 void relabel();
               }
             },
           );
-          return got;
+          return keys;
         },
         revoke: (id) => client.adminRevokeKey(id),
         admin: {
@@ -750,45 +571,44 @@ export function mountUsers<C extends UsersClient>(
           },
           invites: () => tokens,
           revoked: refresh,
+          refused: (r) => {
+            people.failed(r);
+          },
         },
       },
     );
-    root.append(keysPart.root);
   }
 
-  function row(
-    u: UserView,
-    me: AccountView,
-    actions: readonly Action[],
-    through: boolean,
-  ): HTMLTableRowElement {
+  function row(u: UserView, actions: readonly Action[], through: boolean): HTMLTableRowElement {
     const name = h("span", { class: "cp-cluster" });
     name.append(h("span", {}, u.username));
-    if (u.owner === true) {
+    if (u.owner) {
       name.append(h("span", { class: "cp-chip" }, w["users.owner"]));
     }
     const lines = [
       ...(u.display_name === undefined || u.display_name === "" ? [] : [u.display_name]),
-      ...(u.id === me.user.id ? [w["users.you"]] : []),
+      ...(u.self === true ? [w["users.you"]] : []),
     ];
-    const role = h("span", { class: "cp-chip" }, w["users.roleOf"](u.role));
-    const roleCell = cell(
-      u.methods?.role_from_provider === true ? cellStack(role, w["users.fromProvider"]) : role,
+    const chips = u.owner
+      ? h("span", { class: "cp-chip" }, w["rights.all"])
+      : rightChips(u.rights, rights, w);
+    const given = cell(
+      u.methods?.rights_from_provider === true ? cellStack(chips, w["users.fromProvider"]) : chips,
     );
-    roleCell.dataset["priority"] = "mid";
+    given.dataset["priority"] = "mid";
     const m = u.methods;
     const ways = w["users.ways"]({
       password: m?.password ?? false,
       passkeys: m?.passkey_count ?? 0,
       totp: m?.totp ?? false,
-      oidc: u.oidc_linked ? provider : undefined,
+      oidc: u.oidc_linked ? x.provider : undefined,
     });
     const facts = [
       ...(m?.temporary_password === undefined
         ? []
         : [w["users.temporaryUntil"](clockAt(m.temporary_password.expires_at))]),
       ...(m?.local_methods_dormant === true ? [w["users.dormant"]] : []),
-      ...(u.owner === true && breakGlass.has(u.id) ? [w["users.noBreakGlass"]] : []),
+      ...(u.owner && breakGlass.has(u.id) ? [w["users.noBreakGlass"]] : []),
     ];
     const signIn = cell(facts.length === 0 ? ways : cellStack(ways, ...facts));
     signIn.dataset["priority"] = "low";
@@ -801,7 +621,7 @@ export function mountUsers<C extends UsersClient>(
     const controls = rowActions({ w, life }, u.username, actions);
     const tr = h("tr");
     tr.dataset["cpUser"] = String(u.id);
-    tr.append(rowHead(lines.length === 0 ? name : cellStack(name, ...lines)), roleCell, signIn);
+    tr.append(rowHead(lines.length === 0 ? name : cellStack(name, ...lines)), given, signIn);
     if (through) {
       const path = u.key_lineage ?? [];
       const keyCell = cell();
@@ -818,16 +638,16 @@ export function mountUsers<C extends UsersClient>(
     return tr;
   }
 
-  /** What the viewer may do to `u`: an admin who is not an owner sees an
-   *  owner and cannot change them, and nobody acts on their own account
-   *  here but to stop being an owner. */
-  function actionsOf(u: UserView, me: AccountView): Action[] {
+  /** What the viewer may do to `u`: only an owner changes an owner or
+   *  somebody who manages people, and nobody acts on their own account here
+   *  but to stop being an owner. */
+  function actionsOf(u: UserView, me: MeResponse): Action[] {
     const name = u.username;
     const id = String(u.id);
-    const self = u.id === me.user.id;
-    const owner = u.owner === true;
-    const viewerOwner = me.owner === true && me.single_user !== true;
-    const touch = !self && (!owner || viewerOwner);
+    const self = u.self === true;
+    const viewerOwner = me.owner && !me.single_user;
+    const manages = u.owner || u.rights.some((r) => r.name === "users");
+    const touch = !self && (!manages || viewerOwner);
     const actions: Action[] = [];
     if (touch && u.methods?.waiting_approval === true) {
       actions.push({
@@ -847,12 +667,12 @@ export function mountUsers<C extends UsersClient>(
         asks: true,
         label: w["users.editTitle"](name),
         run: (opener) => {
-          edit(u, opener);
+          edit(u, opener, me);
         },
       });
     }
-    if (viewerOwner && client.adminSetOwner !== undefined) {
-      if (owner) {
+    if (viewerOwner) {
+      if (u.owner) {
         actions.push({
           text: w["users.removeOwner"],
           key: `user-owner-${id}`,
@@ -861,7 +681,7 @@ export function mountUsers<C extends UsersClient>(
             void setOwner(u, false, opener);
           },
         });
-      } else if (!self && u.role === "admin" && u.enabled) {
+      } else if (!self && u.enabled) {
         actions.push({
           text: w["users.makeOwner"],
           key: `user-owner-${id}`,
@@ -873,27 +693,24 @@ export function mountUsers<C extends UsersClient>(
       }
     }
     if (touch && has("single-sign-on") && u.oidc_linked) {
-      const unlink = client.adminUnlinkOIDC?.bind(client);
-      if (unlink !== undefined) {
-        actions.push({
-          text: w["users.unlink"],
-          key: `user-unlink-${id}`,
-          asks: true,
-          danger: true,
-          run: (opener) => {
-            void ask(opener, {
-              title: w["users.unlinkTitle"](name, provider),
-              sentence: w["users.unlinkNext"](name, nextOf(u)),
-              answer: w["users.unlinkAnswer"],
-              action: "auth.admin_unlink_oidc",
-              key: `user-unlink-${id}`,
-              work: () => unlink(u.id),
-              done: w["users.unlinked"](name, provider),
-              focus: `user-edit-${id}`,
-            });
-          },
-        });
-      }
+      actions.push({
+        text: w["users.unlink"],
+        key: `user-unlink-${id}`,
+        asks: true,
+        danger: true,
+        run: (opener) => {
+          void ask(opener, {
+            title: w["users.unlinkTitle"](name, x.provider),
+            sentence: w["users.unlinkNext"](name, nextOf(u)),
+            answer: w["users.unlinkAnswer"],
+            action: "auth.admin_unlink_oidc",
+            key: `user-unlink-${id}`,
+            work: () => client.adminUnlinkOIDC(u.id),
+            done: w["users.unlinked"](name, x.provider),
+            focus: `user-edit-${id}`,
+          });
+        },
+      });
     }
     if (touch) {
       actions.push({
@@ -924,7 +741,7 @@ export function mountUsers<C extends UsersClient>(
   function nextOf(u: UserView): "own" | "temporary" | "admin-link" | "none" {
     const m = u.methods;
     const temporary = m?.temporary_password !== undefined;
-    if (mode === "only" && u.owner !== true) {
+    if (state?.sso === "only" && !u.owner) {
       return temporary ? "admin-link" : "none";
     }
     if (m !== undefined && (m.password || m.passkey_count > 0)) {
@@ -966,7 +783,7 @@ export function mountUsers<C extends UsersClient>(
       readonly action: AccountAction;
       /** The asking control's `data-cp-action`. */
       readonly key: string;
-      readonly work: () => Promise<Result<unknown>>;
+      readonly work: () => Promise<Settled<unknown>>;
       readonly done: string;
       readonly focus?: string;
     },
@@ -991,10 +808,6 @@ export function mountUsers<C extends UsersClient>(
   }
 
   async function setOwner(u: UserView, owner: boolean, opener: HTMLElement): Promise<void> {
-    const set = client.adminSetOwner?.bind(client);
-    if (set === undefined) {
-      return;
-    }
     notices.clear();
     const yes = await question(
       owner ? w["users.makeOwnerSentence"] : w["users.removeOwnerSentence"],
@@ -1012,7 +825,11 @@ export function mountUsers<C extends UsersClient>(
     }
     if (
       wrote(
-        await write("auth.admin_owner", () => set(u.id, { owner }), `user-owner-${String(u.id)}`),
+        await write(
+          "auth.admin_owner",
+          () => client.adminSetOwner(u.id, { owner }),
+          `user-owner-${String(u.id)}`,
+        ),
       )
     ) {
       notices.show("success", w["users.ownerDone"](u.username, owner));
@@ -1022,317 +839,274 @@ export function mountUsers<C extends UsersClient>(
     }
   }
 
-  function edit(u: UserView, opener: HTMLElement): void {
+  function edit(u: UserView, opener: HTMLElement, me: MeResponse): void {
     notices.clear();
     const d = formDialog({
+      words: w,
       title: w["users.editTitle"](u.username),
       submit: w["users.editSubmit"],
       busy: w["users.editBusy"],
       done: false,
-      cancel: w["security.cancel"],
       opener,
       ...life,
     });
-    const [roleField, select] = roleSelect(u.role);
-    if (u.methods?.role_from_provider === true) {
-      const help = h("p", { class: "cp-help" }, w["users.roleSynced"]);
-      help.id = `${select.id}-help`;
-      toggleId(select, "aria-describedby", help.id, true);
-      roleField.append(help);
+    const held = u.rights.filter((r) => r.counts).map((r) => r.name);
+    // An owner has every right, which no change gives or takes.
+    const given = u.owner ? undefined : rightsField(me, rights, held, "person", w);
+    if (given !== undefined) {
+      d.stack.append(given.root);
+      if (u.methods?.rights_from_provider === true) {
+        given.root.append(h("p", { class: "cp-help" }, w["users.rightsSynced"]));
+      }
     }
-    const [enabled, box] = choice(w["users.canSignIn"], u.enabled);
+    const enabled = h("label", { class: "cp-list-row" });
+    const box = h("input", { class: "cp-checkbox" });
+    box.type = "checkbox";
+    box.checked = u.enabled;
     box.id = accountId("user-enabled");
+    enabled.append(box, h("span", {}, w["users.canSignIn"]));
     // Outside the label, whose flex row holds only the box and its words.
     const boxError = h("span", { class: "cp-field-error" });
     boxError.id = `${box.id}-error`;
     boxError.hidden = true;
-    d.stack.append(roleField, enabled, boxError);
-    select.focus();
-    select.addEventListener("change", () => {
-      clearError(select);
-    });
+    d.stack.append(enabled, boxError);
     box.addEventListener("change", () => {
       clearError(box);
     });
+    d.stack.querySelector<HTMLInputElement>("input:not([disabled])")?.focus();
 
     d.form.addEventListener("submit", () => {
-      if (d.busy()) {
+      if (d.held()) {
         return;
       }
+      const chosen = given?.value() ?? held;
+      const same = chosen.length === held.length && chosen.every((r) => held.includes(r));
       const change = {
-        ...(select.value === u.role ? {} : { role: select.value }),
+        ...(same ? {} : { rights: chosen }),
         ...(box.checked === u.enabled ? {} : { enabled: box.checked }),
       };
       if (Object.keys(change).length === 0) {
         void d.close();
         return;
       }
+      if (given !== undefined && !same && chosen.length === 0) {
+        given.refuse(w["invalid_body.no_rights"]);
+        return;
+      }
       d.notices.clear();
-      void d
-        .run(
-          () =>
-            write(
-              "auth.admin_user_update",
-              () => client.adminUpdateUser(u.id, change),
-              `user-edit-${String(u.id)}`,
-            ),
-          (a) => a.kind === "done" && a.result.ok,
-        )
-        .then(async (got) => {
-          if (got === undefined) {
-            return;
+      void sendForm(
+        d,
+        "auth.admin_user_update",
+        `user-edit-${String(u.id)}`,
+        () => client.adminUpdateUser(u.id, change),
+        given,
+        (r) => {
+          if (authReason(r) !== "owner_needs_break_glass") {
+            return false;
           }
-          const a = got.answer;
-          if (a.kind === "done" && !a.result.ok && reasonOf(a.result) === "owner_role") {
-            showError(select, w["auth_forbidden.owner_role"]);
-            select.focus();
-            return;
-          }
-          if (
-            a.kind === "done" &&
-            !a.result.ok &&
-            reasonOf(a.result) === "owner_needs_break_glass"
-          ) {
-            box.checked = false;
-            showError(box, w["auth_forbidden.owner_needs_break_glass"]);
-            box.focus();
-            return;
-          }
-          if (a.kind === "cancelled") {
-            return;
-          }
-          await d.close();
-          if (wrote(a)) {
-            notices.show("success", w["users.saved"](u.username));
-            await refresh(`user-edit-${String(u.id)}`);
-          }
-        });
+          box.checked = false;
+          showError(box, generic(r, w).text);
+          box.focus();
+          return true;
+        },
+      ).then(async (saved) => {
+        if (saved !== undefined) {
+          notices.show("success", w["users.saved"](u.username));
+          await refresh(`user-edit-${String(u.id)}`);
+        }
+      });
     });
   }
+
+  /** Runs `work`, a dialog's write, and closes the dialog on its answer: the
+   *  data, or undefined. A refusal that names a box, or that `own` shows on a
+   *  field, keeps the dialog open; any other shows in the screen's notices. */
+  async function sendForm<T>(
+    d: FormDialog,
+    name: AccountAction,
+    action: string,
+    work: () => Promise<Settled<T>>,
+    given: RightsField | undefined,
+    own: (r: AuthErr) => boolean,
+  ): Promise<T | undefined> {
+    const got = await d.run(
+      () => write(name, work, action),
+      (a) => a.kind === "done" && a.result.ok,
+    );
+    const a = got?.answer;
+    if (a === undefined || a.kind === "cancelled") {
+      return undefined;
+    }
+    if (a.kind === "done" && !a.result.ok) {
+      const r = a.result;
+      if (own(r)) {
+        return undefined;
+      }
+      const code = authCode(r);
+      const reason = authReason(r);
+      const names =
+        code === "auth_unknown_right" || reason === "no_rights" || reason === "right_not_held";
+      if (names && given !== undefined) {
+        given.refuse(generic(r, w).text);
+        return undefined;
+      }
+    }
+    await d.close();
+    if (a.kind === "done" && a.result.ok) {
+      return a.result.data;
+    }
+    wrote(a);
+    return undefined;
+  }
+
+  /** The dialog of a new account, with its name and what it may do; `send`
+   *  runs once both are given. */
+  function newAccount(
+    opener: HTMLElement,
+    me: MeResponse,
+    words: {
+      readonly title: string;
+      readonly sentence?: string;
+      readonly submit: string;
+      readonly busy: string;
+    },
+    more: readonly HTMLElement[],
+    send: (d: FormDialog, f: NewAccount) => void,
+  ): void {
+    notices.clear();
+    const d = formDialog({ words: w, ...words, done: false, opener, ...life });
+    const name = addressField(w, {
+      autocomplete: "off",
+      required: { label: w["form.requiredLabel"], help: w["form.requiredHelp"] },
+    });
+    const given = rightsField(me, rights, [], "person", w);
+    d.stack.append(name.root, ...(given === undefined ? [] : [given.root]), ...more);
+    name.input.addEventListener("input", () => {
+      clearError(name.input);
+    });
+    name.input.focus();
+    d.form.addEventListener("submit", () => {
+      if (d.held()) {
+        return;
+      }
+      const username = name.input.value.trim();
+      const chosen = given?.value() ?? [];
+      if (username === "") {
+        showError(name.input, w["address.empty"]);
+        name.input.focus();
+      } else if (given !== undefined && chosen.length === 0) {
+        given.refuse(w["invalid_body.no_rights"]);
+      } else {
+        d.notices.clear();
+        send(d, { username, chosen, given, refused: onName(name) });
+      }
+    });
+  }
+
+  /** Shows a refused name on `f`; true when the refusal was one. */
+  const onName =
+    (f: Field) =>
+    (r: AuthErr): boolean => {
+      const code = authCode(r);
+      if (code !== "auth_username_taken" && code !== "auth_username_invalid") {
+        return false;
+      }
+      showError(f.input, generic(r, w).text);
+      f.input.focus();
+      return true;
+    };
 
   /** Add user…: an account with no way in until the owner issues it a
    *  temporary password on the server. */
-  function addUser(opener: HTMLElement): void {
-    notices.clear();
-    const d = formDialog({
-      title: w["users.addTitle"],
-      ...(has("temporary-password") ? { sentence: w["users.addSentence"](has("invites")) } : {}),
-      submit: w["users.addSubmit"],
-      busy: w["users.addBusy"],
-      done: false,
-      cancel: w["security.cancel"],
+  function addUser(opener: HTMLElement, me: MeResponse): void {
+    newAccount(
       opener,
-      ...life,
-    });
-    const name = field({
-      label: w["users.username"],
-      name: "username",
-      autocomplete: "off",
-      required: { label: w["form.requiredLabel"], help: w["form.requiredHelp"] },
-    });
-    const [roleField, role] = roleSelect("user");
-    d.stack.append(name.root, roleField);
-    name.input.addEventListener("input", () => {
-      clearError(name.input);
-    });
-    name.input.focus();
-
-    d.form.addEventListener("submit", () => {
-      if (d.busy()) {
-        return;
-      }
-      const username = name.input.value.trim();
-      if (username === "") {
-        showError(name.input, w["setup.usernameEmpty"]);
-        name.input.focus();
-        return;
-      }
-      d.notices.clear();
-      void d
-        .run(
-          () =>
-            write(
-              "auth.admin_user_create",
-              () => client.adminCreateUser({ username, role: role.value }),
-              "user-add",
-            ),
-          (a) => a.kind === "done" && a.result.ok,
-        )
-        .then(async (got) => {
-          if (got === undefined || got.answer.kind === "cancelled") {
-            return;
+      me,
+      {
+        title: w["users.addTitle"],
+        ...(has("temporary-password") ? { sentence: w["users.addSentence"](has("invites")) } : {}),
+        submit: w["users.addSubmit"],
+        busy: w["users.addBusy"],
+      },
+      [],
+      (d, f) => {
+        const request = { username: f.username, rights: f.chosen };
+        void sendForm(
+          d,
+          "auth.admin_user_create",
+          "user-add",
+          () => client.adminCreateUser(request),
+          f.given,
+          f.refused,
+        ).then(async (u) => {
+          if (u !== undefined) {
+            notices.show("success", w["users.added"](u.username));
+            await refresh(`user-edit-${String(u.id)}`);
           }
-          const made = got.answer;
-          if (made.kind === "done" && !made.result.ok) {
-            const r = made.result;
-            const code = codeOf(r);
-            if (code === "auth_username_taken" || code === "auth_username_invalid") {
-              showError(
-                name.input,
-                code === "auth_username_taken" ? w.auth_username_taken : usernameWords(r, w),
-              );
-              name.input.focus();
-              return;
-            }
-          }
-          await d.close();
-          if (made.kind !== "done" || !made.result.ok) {
-            wrote(made);
-            return;
-          }
-          const u = made.result.data;
-          notices.show("success", w["users.added"](u.username));
-          await refresh(`user-edit-${String(u.id)}`);
         });
-    });
+      },
+    );
   }
 
-  /** Invite…: the account's name, a role and how long, then the link
-   *  shown once. */
-  function inviteSomeone(opener: HTMLElement): void {
-    notices.clear();
-    const d = formDialog({
-      title: w["users.inviteTitle"],
-      sentence: w["users.inviteSentence"],
-      submit: w["users.inviteSubmit"],
-      busy: w["users.inviteBusy"],
-      done: false,
-      cancel: w["security.cancel"],
+  /** Invite…: the account's name, what it may do and how long, then the
+   *  link shown once. */
+  function inviteSomeone(opener: HTMLElement, me: MeResponse): void {
+    const [lastsField, lasts] = selectField(
+      w["users.lasts"],
+      "hours",
+      INVITE_LIFETIMES.map((n) => [String(n), w["users.hours"](n)] as const),
+      String(INVITE_LIFETIME),
+    );
+    newAccount(
       opener,
-      ...life,
-    });
-    const name = field({
-      label: w["users.username"],
-      name: "username",
-      autocomplete: "off",
-      required: { label: w["form.requiredLabel"], help: w["form.requiredHelp"] },
-    });
-    const [roleField, role] = roleSelect("user");
-    const [lastsField, lasts] = hoursSelect("hours", INVITE_LIFETIMES, INVITE_LIFETIME);
-    d.stack.append(name.root, roleField, lastsField);
-    name.input.addEventListener("input", () => {
-      clearError(name.input);
-    });
-    name.input.focus();
-
-    d.form.addEventListener("submit", () => {
-      if (d.busy()) {
-        return;
-      }
-      const username = name.input.value.trim();
-      if (username === "") {
-        showError(name.input, w["setup.usernameEmpty"]);
-        name.input.focus();
-        return;
-      }
-      d.notices.clear();
-      const link = inviteLink(invitePath);
-      const request = { username, role: role.value, hours: Number(lasts.value) };
-      void d
-        .run(
-          () => write("auth.admin_invite", () => client.adminInvite(request), "user-invite"),
-          (a) => a.kind === "done" && a.result.ok,
-        )
-        .then(async (got) => {
-          if (got === undefined || got.answer.kind === "cancelled") {
+      me,
+      {
+        title: w["users.inviteTitle"],
+        sentence: w["users.inviteSentence"],
+        submit: w["users.inviteSubmit"],
+        busy: w["users.inviteBusy"],
+      },
+      [lastsField],
+      (d, f) => {
+        const link = inviteLink(invitePath);
+        const request = { username: f.username, rights: f.chosen, hours: Number(lasts.value) };
+        void sendForm(
+          d,
+          "auth.admin_invite",
+          "user-invite",
+          () => client.adminInvite(request),
+          f.given,
+          f.refused,
+        ).then(async (made) => {
+          if (made === undefined) {
             return;
           }
-          const a = got.answer;
-          if (a.kind === "done" && !a.result.ok) {
-            const code = codeOf(a.result);
-            if (code === "auth_username_taken" || code === "auth_username_invalid") {
-              showError(
-                name.input,
-                code === "auth_username_taken" ? w.auth_username_taken : usernameWords(a.result, w),
-              );
-              name.input.focus();
-              return;
-            }
-          }
-          await d.close();
-          if (a.kind !== "done" || !a.result.ok) {
-            wrote(a);
-            return;
-          }
-          link.hash = `token=${encodeURIComponent(a.result.data.token)}`;
-          const until = clockIf(a.result.data.expires_at);
+          link.hash = `token=${encodeURIComponent(made.token)}`;
           await showSecret(
             {
               title: w["users.inviteShown"],
-              line:
-                until === undefined ? w["users.inviteLineUntimed"] : w["users.inviteLine"](until),
+              line: w["users.inviteLine"](clockAt(made.expires_at)),
               label: w["users.inviteLabel"],
               secret: link.href,
             },
             w,
           );
-          notices.show("success", w["users.invited"](username));
+          notices.show("success", w["users.invited"](f.username));
           await refresh("user-invite");
         });
-    });
-  }
-
-  /** The role field, `current` chosen; a role outside the library's two is
-   *  kept as a choice. */
-  function roleSelect(current: string): [HTMLElement, HTMLSelectElement] {
-    const roles: readonly string[] = ROLES.includes(current as "admin")
-      ? ROLES
-      : [...ROLES, current];
-    return selectField(
-      w["users.role"],
-      "role",
-      roles.map((r) => [r, w["users.roleOf"](r)] as const),
-      current,
+      },
     );
-  }
-
-  /** A field choosing a number of hours from `choices`. */
-  function hoursSelect(
-    name: string,
-    choices: readonly number[],
-    chosen: number,
-  ): [HTMLElement, HTMLSelectElement] {
-    return selectField(
-      w["users.lasts"],
-      name,
-      choices.map((n) => [String(n), w["users.hours"](n)] as const),
-      String(chosen),
-    );
-  }
-
-  function selectField(
-    text: string,
-    name: string,
-    choices: readonly (readonly [string, string])[],
-    chosen: string,
-  ): [HTMLElement, HTMLSelectElement] {
-    const select = h("select", { class: "cp-input" });
-    select.id = accountId(`user-${name}`);
-    select.name = name;
-    for (const [value, words] of choices) {
-      select.append(new Option(words, value, false, value === chosen));
-    }
-    const root = h("div", { class: "cp-field" });
-    const label = h("label", { class: "cp-label" }, text);
-    label.htmlFor = select.id;
-    const wrap = h("div", { class: "cp-select" });
-    wrap.append(select);
-    root.append(label, wrap);
-    return [root, select];
-  }
-
-  /** A checkbox row worded `text`. */
-  function choice(text: string, checked: boolean): [HTMLLabelElement, HTMLInputElement] {
-    const label = h("label", { class: "cp-list-row" });
-    const input = h("input", { class: "cp-checkbox" });
-    input.type = "checkbox";
-    input.checked = checked;
-    const words = h("span", { class: "cp-cell-stack" });
-    words.append(h("span", {}, text));
-    label.append(input, words);
-    return [label, input];
   }
 
   void people.load();
   return { refresh: () => refresh(), show };
+}
+
+/** What the dialog of a new account hands on. */
+interface NewAccount {
+  readonly username: string;
+  readonly chosen: readonly string[];
+  readonly given: RightsField | undefined;
+  /** Shows a refused name on its field; true when the refusal was one. */
+  readonly refused: (r: AuthErr) => boolean;
 }

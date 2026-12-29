@@ -47,6 +47,7 @@
     "./notifications": "./src/feedback/notifications/notifications.ts",
     "./notifications-next-click": "./src/feedback/notifications-next-click/notifications-next-click.ts",
     "./outcome": "./src/feedback/outcome/outcome.ts",
+    "./output": "./src/content/output/output.ts",
     "./overflow": "./src/buttons/overflow/overflow.ts",
     "./pairs": "./src/forms/pairs/pairs.ts",
     "./palette": "./src/overlays/palette/palette.ts",
@@ -119,7 +120,7 @@
     "lint:fix": "eslint . --fix && prettier --write ."
   },
   "devDependencies": {
-    "@cplieger/access": "1.0.0-dev.31",
+    "@cplieger/access": "1.0.0-dev.69",
     "@cplieger/httpwire": "1.0.0-dev.112",
     "@cplieger/reactive": "3.0.0-dev.21",
     "@cplieger/sse": "3.0.0-dev.38",
@@ -153,11 +154,15 @@
     "vitest": "5.1.2"
   },
   "peerDependencies": {
+    "@cplieger/access": "^1.0.0-dev.69",
     "@cplieger/httpwire": "^1.0.0-dev.112",
     "@cplieger/reactive": "^3.0.0-dev.21",
     "eslint": ">=9"
   },
   "peerDependenciesMeta": {
+    "@cplieger/access": {
+      "optional": true
+    },
     "@cplieger/httpwire": {
       "optional": true
     },

@@ -6,6 +6,7 @@
  */
 
 import { draw, h, type Kid } from "../../core/draw/draw.js";
+import { output, type Output } from "../../content/output/output.js";
 import { instances } from "../../core/lifetime/lifetime.js";
 import { uid } from "../../core/tree/tree.js";
 import { installPress } from "../../core/press/press.js";
@@ -28,10 +29,13 @@ export interface ToolsPageOptions {
   readonly servers?: boolean;
   /** Opens the list of tools as a file, in an app that has an editor. */
   readonly openList?: () => void;
+  /** Whether an address keeps the page, so a link there asks nothing about
+   *  what is not saved. A section of the settings is given it. */
+  readonly within?: (to: URL) => boolean;
+  /** Told how many changes wait, each time that is another number. */
+  readonly onChange?: (waiting: number) => void;
 }
 
-/** How many of the last lines of a job's output are shown. */
-const LINES = 12;
 /** The most days the server takes. */
 const MOST_DAYS = 365;
 
@@ -257,6 +261,8 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
   const drawDays = (box: Element, until: AbortSignal): void => {
     days = form(box as HTMLElement, {
       name: "New versions",
+      ...(options.within !== undefined && { within: options.within }),
+      ...(options.onChange !== undefined && { onChange: options.onChange }),
       fields: [
         {
           name: "days",
@@ -445,6 +451,8 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
 
   // --- together ---
 
+  let lines: Output | undefined;
+
   const paint = (): void => {
     if (signal.aborted) {
       return;
@@ -482,11 +490,15 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
               button("stop", work.stop),
             ),
             work.lines.length > 0 &&
-              h(
-                "div",
-                { key: "output", class: "cp-code", "data-variant": "block" },
-                h("pre", null, work.lines.slice(-LINES).join("\n")),
-              ),
+              h("div", {
+                key: "output",
+                use: (el, until) => {
+                  lines = output(el as HTMLElement, {
+                    name: "Output of the job",
+                    signal: both(until),
+                  });
+                },
+              }),
           ),
         servers &&
           h(
@@ -516,6 +528,7 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
         addDialog(),
       ),
     );
+    lines?.show(work?.lines ?? []);
     rows?.show({
       ...(all !== undefined && { items: all.filter(mine) }),
       ...(failed !== undefined && { failed }),

@@ -47,6 +47,7 @@ feedback/outcome/outcome.css
 content/prose/prose.css
 content/table-scroll/table-scroll.css
 content/code-block/code-block.css
+content/output/output.css
 content/syntax/syntax.css
 data/active-filters/active-filters.css
 data/facts/facts.css

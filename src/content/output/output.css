@@ -1,0 +1,20 @@
+/* What a running job writes: as tall as a dozen lines, with a way back to
+ * its end over the last one. */
+.cp-output {
+  position: relative;
+}
+
+.cp-output > pre {
+  max-block-size: 18rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+
+  /* The script keeps the place itself when lines go at the start. */
+  overflow-anchor: none;
+}
+
+.cp-output > .cp-button {
+  position: absolute;
+  inset-block-end: var(--cp-space-2);
+  inset-inline-end: var(--cp-space-4);
+}

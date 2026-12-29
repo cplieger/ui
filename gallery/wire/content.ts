@@ -1,9 +1,10 @@
 /**
- * content.ts — the Content page's cards: markdown rendered by
+ * content.ts — the Content page's cards: a job's output, and markdown rendered by
  * `@cplieger/ui/markdown`, each card's text named by its host's `data-markdown`.
  */
 
 import { renderMarkdown, type RenderOptions } from "@cplieger/ui/markdown";
+import { output } from "@cplieger/ui/output";
 import { toast } from "@cplieger/ui/toast";
 
 const PROSE = `# Release notes
@@ -196,4 +197,30 @@ for (const area of document.querySelectorAll<HTMLTextAreaElement>("textarea[data
     frame ||= requestAnimationFrame(draw);
   });
   draw();
+}
+
+const running = document.getElementById("output-demo");
+if (running !== null) {
+  const out = output(running, { name: "Output of the install" });
+  let lines: string[] = [];
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const run = (): void => {
+    clearInterval(timer);
+    lines = ["Installing gopls 0.22.1"];
+    out.show(lines);
+    timer = setInterval(() => {
+      const n = lines.length;
+      lines.push(
+        n < 80
+          ? `go: downloading golang.org/x/tools/module-${String(n)} v0.${String(n)}.0`
+          : "Done",
+      );
+      out.show(lines);
+      if (n >= 80) {
+        clearInterval(timer);
+      }
+    }, 250);
+  };
+  document.querySelector('[data-output="run"]')?.addEventListener("click", run);
+  run();
 }

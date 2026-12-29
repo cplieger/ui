@@ -5,17 +5,17 @@
  * @module
  */
 
+import type { AuthErr, AuthResult } from "@cplieger/access";
+
 import type { Confirm } from "../../buttons/confirm/confirm.js";
-import { gate } from "../../content/link/link.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { ask } from "../../overlays/ask/ask.js";
 import { glyph, type Tone } from "../../foundations/icons/glyph.js";
 import { h, setAttr } from "../../core/tree/tree.js";
-import { clock, codeOf } from "./answer.js";
-import type { Refusal, Result, StateResponse } from "./client.js";
+import { clock } from "./answer.js";
 import { notice } from "../../feedback/notice/notice.js";
 import { redrawKeepingFocus, type Heading } from "./focus.js";
-import type { Runner } from "./run.js";
+import type { AccountAction, Runner } from "./run.js";
 import type { AccountWords } from "./words.js";
 
 /** A route group the host mounts. A part left out is absent from every
@@ -53,45 +53,15 @@ export interface ScreenOptions {
   readonly search?: string;
 }
 
+/** How the screen opens an address. */
+export const opens = (o: ScreenOptions): ((url: string) => void) =>
+  o.navigate ??
+  ((url) => {
+    location.assign(url);
+  });
+
 export function partsOf(parts: readonly AccountPart[] | undefined): (p: AccountPart) => boolean {
   return parts === undefined ? () => true : (p) => parts.includes(p);
-}
-
-/** Why a screen ended its session: it expired, or the person signed this
- *  device out. */
-export type SignedOutReason = "session-ended" | "signed-out";
-
-export interface SignedOutOptions {
-  /** Runs when the session is gone, or the person signed this one out.
-   *  Default: navigate to `signInPath` with `arrived` saying why. */
-  readonly onSignedOut?: (why: { readonly reason: SignedOutReason }) => void;
-  /** Default "/sign-in". */
-  readonly signInPath?: string;
-}
-
-/** Ends a screen for a reason, as `o.onSignedOut` says. */
-export function leaver(
-  o: SignedOutOptions,
-  navigate: (url: string) => void,
-): (reason: SignedOutReason) => void {
-  return (reason) => {
-    if (o.onSignedOut === undefined) {
-      navigate(`${o.signInPath ?? "/sign-in"}?arrived=${reason}`);
-    } else {
-      o.onSignedOut({ reason });
-    }
-  };
-}
-
-/** Ends the screen through `leave` when `r` says the session is gone;
- *  true when it did. */
-export function endsSession(r: Refusal, leave: (reason: SignedOutReason) => void): boolean {
-  const code = codeOf(r);
-  if (code !== "auth_session_expired" && code !== "auth_required") {
-    return false;
-  }
-  leave("session-ended");
-  return true;
 }
 
 /**
@@ -180,9 +150,6 @@ export function untilEnded<T>(
     running.then(settle, settle);
   });
 }
-
-/** What a read the screen did not send because it had ended answers. */
-export const NOT_SENT: Refusal = { ok: false, status: 0, error: "not sent: the screen ended" };
 
 /** Removes the single sign-on outcome and the arrival from the address
  *  bar. */
@@ -349,8 +316,17 @@ export async function cycle<T>(
   return got;
 }
 
+/** Whether `s` aborted, read again after a wait: the type check keeps an
+ *  earlier reading of the property. */
+export const isOver = (s: AbortSignal): boolean => s.aborted;
+
+/** The first refusal of reads made together, one of which was refused. */
+export function failedRead(...answers: readonly { readonly ok: boolean }[]): AuthErr {
+  return answers.find((a) => !a.ok) as AuthErr;
+}
+
 /** A read that answers a refusal instead of rejecting. */
-export async function read<T>(work: () => Promise<Result<T>>): Promise<Result<T>> {
+export async function read<T>(work: () => Promise<AuthResult<T>>): Promise<AuthResult<T>> {
   try {
     return await work();
   } catch {
@@ -358,106 +334,41 @@ export async function read<T>(work: () => Promise<Result<T>>): Promise<Result<T>
   }
 }
 
-/** Single sign-on is on. */
-export const ssoOffered = (s: StateResponse): boolean => s.oidc_provider !== undefined;
-
-const MODES: readonly unknown[] = ["alongside", "for_linked", "only"];
-const REGISTRATIONS: readonly unknown[] = ["off", "open", "approval"];
-const absentOr = (v: unknown, type: "string" | "boolean"): boolean =>
-  v === undefined || typeof v === type;
-const counts = (v: unknown, keys: readonly string[]): boolean =>
-  typeof v === "object" &&
-  v !== null &&
-  keys.every((k) => Number.isFinite((v as Record<string, unknown>)[k]));
-
-/** Whether `s` holds, with their types, every field a screen derives a
- *  draw or a transport decision from: a host's structural adapter may
- *  hand anything, and a state that does not hold them is never read. */
-export function policyHolds(s: unknown): s is StateResponse {
-  if (typeof s !== "object" || s === null) {
-    return false;
-  }
-  const r = s as Record<string, unknown>;
-  return (
-    typeof r["setup_required"] === "boolean" &&
-    typeof r["password_login"] === "boolean" &&
-    typeof r["passkeys"] === "boolean" &&
-    typeof r["secure"] === "boolean" &&
-    absentOr(r["totp"], "boolean") &&
-    absentOr(r["oidc_provider"], "string") &&
-    absentOr(r["https_origin"], "string") &&
-    (r["sso"] === undefined || MODES.includes(r["sso"])) &&
-    (r["registration"] === undefined || REGISTRATIONS.includes(r["registration"])) &&
-    (r["password_length"] === undefined || counts(r["password_length"], ["min", "max"]))
-  );
+/** Runs a screen's writes: the answer, or null when the write failed by
+ *  itself, or when `until` had aborted by the time `run` called it, which
+ *  sends nothing. */
+export function writer(
+  run: Runner,
+  until: AbortSignal,
+): <T>(name: AccountAction, work: () => Promise<T>) => Promise<T | null> {
+  return async (name, work) => {
+    try {
+      return await run(name, () =>
+        until.aborted ? Promise.reject(new Error("the screen ended")) : work(),
+      );
+    } catch {
+      return null;
+    }
+  };
 }
 
-/** A state a host passed or a server answered, read once: absent, not
- *  holding every field (`null` included), or whole. */
-export type Policy =
-  | { readonly kind: "omitted" }
-  | { readonly kind: "invalid" }
-  | { readonly kind: "valid"; readonly state: StateResponse };
-
-export function ingest(raw: unknown): Policy {
-  if (raw === undefined) {
-    return { kind: "omitted" };
-  }
-  return policyHolds(raw) ? { kind: "valid", state: raw } : { kind: "invalid" };
-}
-
-/** A `state()` answer that does not hold every field, as the refused read
- *  each screen already draws: the generic server words and Retry. */
-const UNREADABLE: Refusal = { ok: false, status: 502, error: "invalid state" };
-
-/** `state` as a read's answer: whole, or `UNREADABLE`. */
-export const stateOf = (state: unknown): Result<StateResponse> =>
-  policyHolds(state) ? { ok: true, data: state } : UNREADABLE;
-
-/** `client.state()`, with an answer that does not hold every field
- *  refused like a server error. */
-export async function readState(client: {
-  state(): Promise<Result<StateResponse>>;
-}): Promise<Result<StateResponse>> {
-  const got = await read(() => client.state());
-  return got.ok ? stateOf(got.data) : got;
-}
-
-/**
- * `raw` as an `https:` origin, or undefined for anything `gate` refuses or
- * anything more than an origin (another scheme, a path, a query or a
- * fragment), so a server's answer becomes a link only to an HTTPS address.
- */
-export function httpsOriginOf(raw: string | undefined): string | undefined {
-  const u = raw === undefined ? undefined : gate(raw)?.url;
-  const bare = u?.protocol === "https:" && u.pathname === "/" && u.search === "" && u.hash === "";
-  return bare ? u.origin : undefined;
-}
-
-/** "12 hours" or "30 minutes", rounded to the larger unit that is whole. */
+/** "7 days", "24 hours", "30 minutes" or "90 seconds": the largest unit that
+ *  says `seconds` exactly, and days from two on. */
 export function duration(seconds: number, w: AccountWords): string {
-  return seconds >= 3600 && seconds % 3600 === 0
-    ? w["plain.hours"](seconds / 3600)
-    : w["plain.minutes"](Math.max(1, Math.round(seconds / 60)));
+  const units = [
+    [86_400, w["plain.days"], 172_800],
+    [3600, w["plain.hours"], 3600],
+    [60, w["plain.minutes"], 60],
+  ] as const;
+  const [size, say] = units.find(([n, , from]) => seconds >= from && seconds % n === 0) ?? [
+    1,
+    w["plain.seconds"],
+  ];
+  return say(seconds / size);
 }
 
-/** A link to the app's HTTPS address, or undefined without one. */
-function httpsLink(
-  t: { readonly httpsOrigin?: string | undefined },
-  app: string,
-  w: AccountWords,
-): HTMLAnchorElement | undefined {
-  if (t.httpsOrigin === undefined) {
-    return undefined;
-  }
-  const a = h("a", {}, w["plain.open"](app));
-  a.href = t.httpsOrigin + location.pathname + location.search;
-  return a;
-}
-
-/** A screen's one end over plain HTTP: `signal` aborts when the host's does
- *  or when `end()` runs, ending the screen as the host's signal would, so
- *  only the HTTPS refusal the screen then draws stays. */
+/** A screen's one end for want of HTTPS: `signal` aborts when the host's does
+ *  or when `end()` runs, so only the refusal the screen then draws stays. */
 export function httpsEnd(host: AbortSignal | undefined): {
   readonly signal: AbortSignal;
   readonly end: () => void;
@@ -471,25 +382,22 @@ export function httpsEnd(host: AbortSignal | undefined): {
   };
 }
 
-/** "This app needs HTTPS", with the way there when the app named one:
- *  what a screen draws in place of its forms on a plain request, which
- *  every credential route refuses. `reopen` says to open the link the
- *  person was sent again, since its token is never carried over. */
+/** "This app needs HTTPS", with the way there when `state()` named one: what
+ *  a screen draws in place of its forms when access refuses it for want of
+ *  HTTPS. An app that wraps its pages in access's `SecurePages` never shows
+ *  it. */
 export function needsHttps(
-  t: { readonly httpsOrigin?: string | undefined; readonly reopen?: boolean },
+  httpsOrigin: string | undefined,
   app: string,
   w: AccountWords,
 ): HTMLElement {
   const box = h("div", { class: "cp-empty" });
   box.append(glyph("lock"), h("p", {}, w["plain.needed"]));
-  if (t.reopen === true) {
-    box.append(h("p", {}, w["plain.reopen"]));
-  }
-  const link = httpsLink(t, app, w);
-  if (link !== undefined) {
-    link.className = "cp-button";
-    link.dataset["variant"] = "primary";
-    box.append(link);
+  if (httpsOrigin !== undefined) {
+    const a = h("a", { class: "cp-button" }, w["plain.open"](app));
+    a.href = httpsOrigin + location.pathname + location.search;
+    a.dataset["variant"] = "primary";
+    box.append(a);
   }
   return box;
 }

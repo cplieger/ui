@@ -6,18 +6,20 @@
  * @module
  */
 
+import { authCode, type SessionView } from "@cplieger/access";
+import { parseInstant } from "@cplieger/httpwire";
+
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { enhanceRelativeTime } from "../../data/relative-time/relative-time.js";
 import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
-import { codeOf, lost } from "./answer.js";
-import type { Refusal, SecurityClient, SessionView } from "./client.js";
+import { lost } from "./answer.js";
 import { deviceName } from "./device.js";
 import { readInstant } from "./instant.js";
 import { actionButton, cell, cellStack, table, time } from "./dom.js";
 import { screenPart } from "./part.js";
-import { nameRefused } from "./rename.js";
-import { cycle, question, read, retryButton, slot } from "./screen.js";
+import { named } from "./rename.js";
+import { cycle, question, read, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
 import type { StepUpAnswer } from "./step-up.js";
 import { isTag } from "../../core/realm/realm.js";
@@ -28,8 +30,8 @@ export interface SessionsSection {
 }
 
 /** Fills `body` with the sessions, read from the client. */
-export function drawSessions<C extends SecurityClient>(
-  ctx: Ctx<C>,
+export function drawSessions(
+  ctx: Ctx,
   body: HTMLElement,
   heading: HTMLHeadingElement,
 ): SessionsSection {
@@ -40,6 +42,17 @@ export function drawSessions<C extends SecurityClient>(
   content.dataset["part"] = "sessions";
   body.replaceChildren(notices.root, content);
   let list: readonly SessionView[] = [];
+  /** The sessions being signed out, and those that are: a row stands until
+   *  the list is read again. */
+  const leaving = new Set<string>();
+  // A page Back brings back asks the server again, which says how it stands.
+  addEventListener(
+    "pageshow",
+    () => {
+      leaving.clear();
+    },
+    ctx.life,
+  );
   const part = screenPart<readonly SessionView[]>({
     content,
     heading,
@@ -47,7 +60,7 @@ export function drawSessions<C extends SecurityClient>(
     signal: ctx.signal,
     read: () => read(() => client.sessions()),
     refused: (r, again) => {
-      ctx.settle({ kind: "done", result: r }, notices, (x) => unavailable(x, again));
+      ctx.unread(r, notices, again);
     },
     draw: (got) => {
       list = order(got);
@@ -56,15 +69,6 @@ export function drawSessions<C extends SecurityClient>(
   });
   const refresh = async (focus?: string): Promise<void> => {
     await part.refresh(focus);
-  };
-
-  /** Offers Retry on `auth_unavailable`, the one answer worth repeating. */
-  const unavailable = (r: Refusal, again: () => unknown): null | undefined => {
-    if (codeOf(r) !== "auth_unavailable") {
-      return undefined;
-    }
-    notices.show("danger", w["generic.unavailable"], retryButton(w["generic.retry"], again));
-    return null;
   };
 
   const draw = (): void => {
@@ -86,6 +90,9 @@ export function drawSessions<C extends SecurityClient>(
       const lines: (string | Node)[] = [];
       if (s.current) {
         lines.push(w["sessions.this"]);
+      }
+      if (s.trusted_device) {
+        lines.push(w["sessions.trusted"]);
       }
       const actions: Action[] = [];
       if (has("session-rename")) {
@@ -178,25 +185,7 @@ export function drawSessions<C extends SecurityClient>(
           () => client.renameSession(s.id, { name }),
           `session-rename-${s.id}`,
         );
-        if (a.kind === "cancelled" || a.kind === "redirecting") {
-          return false;
-        }
-        if (a.kind === "failed") {
-          return a.words;
-        }
-        if (a.result.ok) {
-          return undefined;
-        }
-        const said = nameRefused(a.result, w);
-        if (said !== undefined) {
-          return said;
-        }
-        if (codeOf(a.result) === "auth_not_found") {
-          edit.close();
-        }
-        settle(a, edit.retry);
-        edit.noted(notices);
-        return false;
+        return named(a, w, edit, notices, () => settle(a, edit.retry));
       },
       ended: (saved) => {
         if (saved) {
@@ -206,17 +195,15 @@ export function drawSessions<C extends SecurityClient>(
     });
   }
 
-  /** A session another device already ended: the list is read again. */
-  function gone(r: Refusal): null | undefined {
-    if (codeOf(r) !== "auth_not_found") {
-      return undefined;
-    }
-    void refresh();
-    return null;
-  }
-
   function settle(a: StepUpAnswer<unknown>, again: () => unknown): boolean {
-    const did = ctx.settle(a, notices, (r) => (gone(r) === null ? null : unavailable(r, again)));
+    const did = ctx.settle(a, notices, (r) => {
+      if (authCode(r) !== "not_found") {
+        return ctx.retried(notices, again)(r);
+      }
+      // Another device already ended it.
+      void refresh();
+      return null;
+    });
     if (lost(a)) {
       void refresh();
     }
@@ -224,8 +211,12 @@ export function drawSessions<C extends SecurityClient>(
   }
 
   function revoke(s: SessionView, name: string, opener: HTMLElement): void {
-    notices.clear();
     const run = async (): Promise<void> => {
+      if (leaving.has(s.id)) {
+        return;
+      }
+      leaving.add(s.id);
+      notices.clear();
       const a = await ctx.write(
         "auth.session_revoke",
         w["security.recent"],
@@ -234,13 +225,14 @@ export function drawSessions<C extends SecurityClient>(
       );
       if (a.kind === "done" && a.result.ok) {
         if (s.current) {
-          ctx.signedOut("signed-out");
+          ctx.leave("signed-out");
           return;
         }
         notices.show("success", w["sessions.signedOut"](name));
         void refresh();
         return;
       }
+      leaving.delete(s.id);
       settle(a, run);
       if (opener.isConnected) {
         opener.focus();
@@ -294,7 +286,7 @@ const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "shor
 
 /** How long ago `iso` is, kept current; its date and time as plain text
  *  when HTML has no spelling for it. */
-function ago(iso: string, life: Ctx<SecurityClient>["life"]): Node {
+function ago(iso: string, life: Ctx["life"]): Node {
   const t = time(iso, WHEN);
   if (isTag(t, "time")) {
     enhanceRelativeTime(t, life);
@@ -320,12 +312,12 @@ function line(label: string, when: Node): HTMLSpanElement {
   return span;
 }
 
-/** When `s` was last active; before every instant when that is no wire
- *  instant. */
-const seen = (s: SessionView): number => readInstant(s.last_activity) ?? Number.MIN_SAFE_INTEGER;
-
 /** This device first, then the others by their last activity, newest
  *  first. */
 function order(sessions: readonly SessionView[]): SessionView[] {
-  return sessions.toSorted((a, b) => Number(b.current) - Number(a.current) || seen(b) - seen(a));
+  return sessions.toSorted(
+    (a, b) =>
+      Number(b.current) - Number(a.current) ||
+      parseInstant(b.last_activity) - parseInstant(a.last_activity),
+  );
 }

@@ -311,6 +311,15 @@ document.querySelector("[data-toast-close]")?.addEventListener("click", () => {
   void closeToasts("check");
 });
 
+// A browser asks for notifications on an HTTPS page alone, and the gallery is
+// served over HTTP from this machine, so its page reads as one.
+if (location.protocol === "http:" && ["127.0.0.1", "localhost"].includes(location.hostname)) {
+  Object.defineProperty(globalThis, "origin", {
+    value: location.origin.replace(/^http:/, "https:"),
+    configurable: true,
+  });
+}
+
 const NOTIFY_HINTS = {
   granted: "Toasts reach this browser while you are away from the page.",
   denied: "This browser blocks notifications from this page. Allow them in its site settings.",

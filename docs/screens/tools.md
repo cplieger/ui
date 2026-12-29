@@ -57,6 +57,7 @@ It returns what an app can use outside the page too:
 - `tools` are the tools it shows.
 - `servers: true` shows the language servers alone, with a button that shows all.
 - `openList()` opens the list of tools as a file, in an app that has an editor. Without it the button is not there.
+- `within` and `onChange` are for a page that is a section of the [settings](../layout/settings.md), which gives it `within` and `waits`.
 - `signal` ends the page.
 
 ## Behaviour

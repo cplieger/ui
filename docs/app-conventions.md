@@ -35,7 +35,7 @@ The shared categories come in this order, and an app leaves out any it has no se
 
 Every app uses this order. A category keeps its id, and so its address, when its label changes.
 
-- People manages the app's accounts and their roles.
+- People manages the app's accounts and what each may do.
 - Security holds the app's access policy, such as whether the app requires sign-in.
 - Data holds exports and the app's store.
 

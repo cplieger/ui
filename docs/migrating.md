@@ -4,6 +4,106 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The account screens run on the newest `@cplieger/access`
+
+`@cplieger/ui/account` needs `@cplieger/access` 1.0.0-dev.69 or later, on the server and in the page. Take both and this version of ui in one release: each side refuses the other's older answers. access's own [upgrade notes](https://github.com/cplieger/access/blob/dev/docs/migrating.md) say what your server and your store change.
+
+### The screens call access themselves, and its types are access's
+
+- **Before and now.** Each screen took the access module as `access`, and ui had a shape of its own for its client and for each answer, such as `SignInClient` and `UserView`. Now the screens import `@cplieger/access`, an optional peer of ui, take `client`, the app's `AuthClient`, and ui exports none of those types.
+- **Why.** ui's copies stood still while access changed its names, so a refusal such as "Too many attempts" showed as an unknown failure. A name that access changes is now a type error in ui.
+- **Search for.** `access,` or `access:` in the options of any account screen or `stepUp`, a type parameter such as `mountSignIn<`, `secureTransport`, and any type import from `@cplieger/ui/account`, in TypeScript and JavaScript.
+- **Write instead.** `npm install @cplieger/access@^1.0.0-dev.69`, and drop `access`. Import each answer's type from `@cplieger/access`: `MeResponse` for `MeView`, `SignedInResponse` for `SignedIn`, `PendingLinkResponse` for `PendingLinkView`, `SignInOutcome` for `PasswordAnswer`, `PasskeyEnrolmentOutcome` for `PendingPasskeyOutcome`, `PendingTOTPBeginResponse` for `TotpBegin`, `RightView` and `Right` for a key's scopes, `Settled` for `Result`, and the same name for the others. `AuthClient` takes the place of every `…Client` type. A test that faked the module mocks `@cplieger/access` in place of it.
+- **Left alone.** TypeScript refuses `access` and the missing types. JavaScript ignores `access`, and the build fails to resolve `@cplieger/access` until it is installed.
+- **Apps affected.** Every app that mounts an account screen.
+- **Check.** Three wrong passwords and then the server's rate limit say "Too many attempts. Try again in 0:42.", with the wait counting down.
+- **Page templates.** None.
+
+### "This is a trusted device" on the screens that sign a person in
+
+- **Before and now.** A sign-in lasted the same on every device. Now a person who checks "This is a trusted device" stays signed in for 7 days after the last use, and anybody else for 30 minutes and until the browser closes.
+- **Why.** access has one time for each. Until an app offers the box, everybody has the 30 minutes.
+- **Search for.** `createAuthClient(`, `mountSignIn(`, `mountSetup(`, `mountInvite(` and `mountRegister(`.
+- **Write instead.** Make one `const trusted = trustedDevice()` from `@cplieger/ui/account`, give `trustedDevice: trusted.is` to `createAuthClient` and `trusted` to each of the four screens. Pass your two times in seconds when they are not access's, as in `trustedDevice({ trusted: 1_209_600, other: 3_600 })`.
+- **Left alone.** No screen shows the box, and every sign-in ends after 30 minutes without use.
+- **Apps affected.** Every app that mounts one of the four screens.
+- **Check.** Signed in with the box checked, the person is still signed in after the browser was closed and opened again, and the Sessions list marks the device "Trusted device".
+- **Page templates.** None.
+
+### Permissions take the place of roles and scopes
+
+- **Before and now.** A person was a user or an admin, and an app passed the scopes its keys could have as `scopes`. Now the forms for a person, an invite and a key draw one checkbox for each permission the server's `rights()` names, with its sentence.
+- **Why.** The server's list is the one that counts, so an app writes it once, in access's `Config.Rights`.
+- **Search for.** `scopes`, `KeyScopes`, `roleFromProvider`, and words that start with `users.role`, `invite.role` or name a level, such as `keys.noLevel`.
+- **Write instead.** Delete `scopes`. `roleFromProvider` is `rightsFromProvider`. An app's own page that checked `role === "admin"` asks whether `me().user.rights` holds the permission it needs with `counts` true.
+- **Left alone.** TypeScript refuses `scopes` and `roleFromProvider`. JavaScript ignores both.
+- **Apps affected.** Every app with `mountSecurity`'s keys, `mountUsers` or an invite.
+- **Check.** "Create key…" lists the app's permissions, and a key made with one of them is refused by a route that asks for another.
+- **Page templates.** None.
+
+### The words of an answer are under access's newest codes, and a name is a mail address
+
+- **Before and now.** The keys of `AccountWords` had access's old codes. Now each is a code of access's list, alone or with a reason, and a test holds them to it. Every form that asks for the name a person signs in with has one label, "Email address". A name from before still signs in.
+- **Why.** An app's own sentence for an answer shows only while its key is the code the server sends.
+- **Search for.** The old keys in the `words` an app passes, and its own tests for "Username" or "username" on an account screen.
+- **Write instead.** Rename each key:
+
+| Old key | New key |
+| --- | --- |
+| `auth_rate_limited`, `auth_rate_limited.later` | `rate_limited`, `generic.later` |
+| `auth_unavailable`, `auth_body_too_large`, `auth_unknown_scope` | `accounts_unavailable`, `body_too_large`, `auth_unknown_right` |
+| `auth_registration_full` | `auth_registration_closed.full` |
+| `auth_bad_request.` and a reason, `rename.tooLong`, `rename.empty`, `keys.labelEmpty` | `invalid_body.` and the reason, `invalid_body.label_too_long`, `invalid_body.label_empty` |
+| `generic.malformed`, `generic.mixedCredentials` | `bad_body`, `auth_mixed_credentials` |
+| `auth_forbidden.owner_role` | `auth_forbidden.owner_rights` |
+| `auth_token_invalid`, `auth_token_invalid.invite` | `setup.tokenWrong`, `invite.gone` |
+| `auth_forbidden.not_admitted`, for a return from the provider | `oidc.refused`. The old key stays for the other refusals |
+| `auth_username_invalid` | `auth_username_invalid.` and the reason |
+| `keys.signInAgain` | `generic.signInAgain` |
+| `signIn.username`, `setup.username`, `users.username`, `link.username` | `address.label` |
+| `signIn.usernameEmpty`, `setup.usernameEmpty`, `link.usernameEmpty` | `address.empty` |
+| `setup.usernameHelp` | `address.help` |
+| `password.newHelp`, `password.newEmpty`, `pending.newPasswordEmpty` | `setup.passwordHelp`, `setup.passwordEmpty` |
+| `invite.role`, `users.role`, `users.roleOf`, `users.roleSynced` | `invite.rights`, `rights.title`, none, `users.rightsSynced` |
+
+- **Left alone.** TypeScript refuses an old key in an object literal typed as `Partial<AccountWords>`. JavaScript ignores it, and ui's own sentence shows. These keys are gone with nothing in their place: `keys.level`, `keys.levelNeeded`, `keys.noLevel`, `keys.noScope`, `keys.permissions`, `keys.scopeNeeded`, `keys.scopes`, `passkey.untrusted`, `plain.reopen`, `signIn.temporaryHere`, `stepUp.cancel`, `stepUp.done`, `stepUp.https`, `stepUp.wrongOrLocked` and `users.inviteLineUntimed`.
+- **Apps affected.** An app that passes `words` with one of these keys.
+- **Check.** The app's own sentence shows for each answer it words.
+- **Page templates.** None.
+
+### The setup screen asks for the setup token only when access does
+
+- **Before and now.** `mountSetup` drew the setup token's field whenever the app passed `token` or the link brought one. Now it draws the field when `state()` reads `setup_token_required`, which access answers for each visitor, and when a setup is refused for want of the token.
+- **Why.** Once your server passes access's rule for local clients, somebody who opens the new app at home sets it up without a token.
+- **Search for.** `mountSetup(`, and your own test that fills the field named `token`.
+- **Write instead.** Keep `token: { command }`, which words the field's help. Delete a check of your own that decides whether to pass it.
+- **Left alone.** The field shows to a visitor only when access asks for the token.
+- **Apps affected.** Every app that mounts the setup screen.
+- **Check.** With access's rule passed, a new app opened at `http://localhost` or by its home address in numbers shows no "Setup token", and one opened by a name shows it.
+- **Page templates.** None.
+
+### A sign-in, setup, invite or registration page begins anew when Back brings it back
+
+- **Before and now.** Only the sign-in screen handled a page that the back/forward cache brought back, by loading its address again. The other three ignored every press on it. Now each of the four reads the state again and draws an empty form, and an invite or setup link's token stays in memory for it. Each empties its fields for passwords, tokens and codes when the person leaves the page.
+- **Why.** A page the browser keeps holds the sign-in it handed on, and what was typed in it.
+- **Search for.** `pageshow` beside an account screen, and a `navigate` option that expects the page's own address.
+- **Write instead.** Nothing. If your page's script must run again on such a visit, listen to `pageshow` yourself and look at `persisted`.
+- **Left alone.** `navigate` is no longer called with `location.href`.
+- **Apps affected.** Every app that mounts one of the four screens.
+- **Check.** Choose "Continue with Authelia", then press Back: the form is empty and signs in.
+- **Page templates.** None.
+
+### A page over plain HTTP is the server's
+
+- **Before and now.** The screens drew "This app needs HTTPS." on every page that was not HTTPS, `http://localhost` included. Now the server's `SecurePages` answers a page opened over plain HTTP, and access's client refuses every call there. At `http://localhost` the screens work when the server takes that address as secure.
+- **Why.** The rule stands in one place, and a developer can use the screens without a certificate.
+- **Search for.** A page of your own for plain HTTP, `secureTransport` and `plain.reopen`.
+- **Write instead.** Wrap the handler of your pages in access's `Handler.SecurePages`, and delete your own page for that case.
+- **Left alone.** The screens still draw "This app needs HTTPS." when a call is refused for it, without the hint to open the link again.
+- **Apps affected.** An app that serves its pages over plain HTTP.
+- **Check.** `http://` and the app's address show one sentence and a link to the `https://` address.
+- **Page templates.** None.
+
 ## `@cplieger/ui/notifications` asks the permission from the press, and `ask-on-press` keeps the deferred ask to two apps
 
 - **Before and now.** ui asked for no permission, and each app that showed browser notifications wrote its own ask. Now `askNotifications(press)` from the new [`@cplieger/ui/notifications`](feedback/notifications.md) takes the press's `click` event. It asks only while that trusted click is being dispatched with the person's activation live. It never asks after a refusal. `askOnNextClick()` from the new [`@cplieger/ui/notifications-next-click`](feedback/notifications-next-click.md) asks once per device, on the next activated click after a browser-surface toast showed nowhere for want of the grant.

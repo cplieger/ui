@@ -5,76 +5,47 @@
  * @module
  */
 
+import {
+  authCode,
+  authReason,
+  registerPasskey,
+  storePasswordCredential,
+  type AuthErr,
+  type AuthResult,
+  type SetupPasswordRequest,
+  type StateResponse,
+} from "@cplieger/access";
+
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
-import { installAnnouncer } from "../../feedback/announce/announce.js";
-import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
-import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
-import {
-  checkLength,
-  codeOf,
-  generic,
-  genericAfter,
-  passwordLengthOf,
-  passwordMisfit,
-  passkeyMiss,
-  passwordWords,
-  reasonOf,
-  retryAfter,
-  usernameWords,
-  type Said,
-} from "./answer.js";
-import type {
-  PasswordAnswer,
-  RegisterOutcome,
-  Refusal,
-  Result,
-  SetupAccess,
-  SetupClient,
-  StateResponse,
-} from "./client.js";
-import { accountForm, actionButton, field, heading, line, passwordField } from "./dom.js";
-import { notice } from "../../feedback/notice/notice.js";
+import { generic, passkeyMiss } from "./answer.js";
+import { actionButton, addressField, line, passwordField } from "./dom.js";
 import { showRecoveryCode } from "./factor.js";
-import { headingOr } from "./focus.js";
-import { screenPart } from "./part.js";
-import { noteRefusal, passkeysWork } from "./passkey-page.js";
-import { continueSignIn, stepOf } from "./pending.js";
-import { runDirect, type AccountAction } from "./run.js";
 import {
-  cycle,
-  holdFor,
-  httpsEnd,
-  httpsOriginOf,
-  needsHttps,
-  partsOf,
-  retryButton,
-  slot,
-  untilEnded,
-  type Hold,
-  type ScreenOptions,
-  readState,
-} from "./screen.js";
-import { secureTransport, send, watched } from "./send.js";
-import { wordsOf } from "./words.js";
+  clearing,
+  emptyError,
+  everyLink,
+  gateForm,
+  gateScreen,
+  type GateForm,
+  type GateOptions,
+} from "./gate.js";
+import { newPassword, passwordWords, type NewPassword } from "./password.js";
+import { noteRefusal, passkeysWork } from "./passkey-page.js";
+import { continueSignIn } from "./pending.js";
+import { cycle, isOver, read, retryButton, untilEnded, writer } from "./screen.js";
 
-export interface SetupOptions<C extends SetupClient> extends ScreenOptions {
-  /** The host's `@cplieger/access` client. */
-  readonly client: C;
-  /** The host's `@cplieger/access` module, `import * as access`. */
-  readonly access: SetupAccess<C>;
+export interface SetupOptions extends GateOptions {
   /** The app's name, for "Set up Release tracker". */
   readonly app: string;
-  /** Asks for the setup token, its help showing `command` whole, the host
-   *  command that prints it, such as
-   *  `docker exec <container> <app> setup-token`. The field starts with
-   *  `value`, else the link's `#token=`. */
+  /** The host command that prints the setup token, such as
+   *  `docker exec <container> <app> setup-token`, shown whole under the
+   *  token's field, and what the field starts with, else the link's
+   *  `#token=`. The screen shows the field only to a visitor access asks for
+   *  the token. */
   readonly token?: { readonly command: string; readonly value?: string };
-  /** False leaves out the `<h1>`, for a host step that heads the region
-   *  itself. */
-  readonly heading?: boolean;
   /** Whether to offer a passkey once a password setup is done; the host's
    *  gate, such as its relying party's origin matching this page. Absent:
    *  no offer. */
@@ -88,348 +59,228 @@ export interface SetupOptions<C extends SetupClient> extends ScreenOptions {
   readonly signInPath?: string;
 }
 
-interface SetupForm {
-  readonly form: HTMLFormElement;
-  readonly summary: HTMLElement;
-  readonly token: HTMLInputElement | undefined;
+/** Whether `a` refused a setup for want of the setup token. */
+const wantsToken = (a: AuthResult<unknown> | null | undefined): boolean =>
+  a?.ok === false && authCode(a) === "auth_setup_token_required";
+
+interface SetupForm extends GateForm {
+  token: HTMLInputElement | undefined;
   readonly username: HTMLInputElement;
-  readonly password: HTMLInputElement;
+  readonly password: NewPassword;
   readonly confirm: Confirm;
 }
 
 /** Fills `region`, the gate page's panel or a host's step, with the setup
  *  screen. */
-export function mountSetup<C extends SetupClient>(
+export function mountSetup(region: HTMLElement, options: SetupOptions): void {
+  everyLink(options.signal, (signal, linked, spent) => {
+    setupScreen(region, { ...options, signal }, linked, spent);
+  });
+}
+
+function setupScreen(
   region: HTMLElement,
-  options: SetupOptions<C>,
+  options: SetupOptions,
+  linked: string | undefined,
+  spent: () => void,
 ): void {
-  const { client, access, app } = options;
-  const plainEnd = httpsEnd(options.signal);
-  const signal = plainEnd.signal;
-  if (signal.aborted) {
-    return;
-  }
-  const w = wordsOf(options.words);
-  const run = options.run ?? runDirect;
-  const has = partsOf(options.parts);
-  const navigate =
-    options.navigate ??
-    ((url: string) => {
-      location.assign(url);
-    });
-  const life = { signal };
-  // Before anything else runs, so the token leaves the address bar at once.
-  // A plain page leaves it there, for the person to open over HTTPS.
-  const linked =
-    options.token === undefined || !secureTransport()
-      ? undefined
-      : access.takeFragmentToken("token");
-  installAnnouncer(life);
-  installTooltips(life);
+  /** The form drawn last. */
+  let shown: SetupForm | undefined;
+  /** What the last setup sent, for the form a further step draws. */
+  let sent: { readonly token?: string; readonly username: string } | undefined;
 
-  const stack = h("div", { class: "cp-stack" });
-  const title = options.heading === false ? undefined : heading(1, w["setup.title"](app));
-  if (title !== undefined) {
-    title.tabIndex = -1;
-    region.setAttribute("aria-labelledby", title.id);
-    stack.append(title);
-  }
-  const body = h("div", { class: "cp-stack" });
-  const lead = headingOr(title, body);
-  const notices = slot(h("div"), lead);
-  notices.root.dataset["part"] = "notice";
-  stack.append(notices.root, body);
-  region.replaceChildren(stack);
-
-  let hold: Hold | undefined;
-  // `taken` aborts the moment an answer makes the account, before the
-  // password is kept or the passkey offer answers: from then no form sends,
-  // no read runs and no other answer draws. The host is handed on once.
-  const taken = new AbortController();
-  let handed = false;
-  const until = AbortSignal.any([signal, taken.signal]);
-  const isTaken = (): boolean => taken.signal.aborted;
-  const held = (): boolean => taken.signal.aborted || hold?.active() === true;
-  const ended = (): boolean => signal.aborted || handed;
-  let holdable: HTMLElement[] = [];
-  let passwordLength = passwordLengthOf(undefined);
-  /** The last `state()` answer, for a further step's password route. */
-  let stated: StateResponse | undefined;
-  let webauthn = false;
-
-  const done = (): void => {
-    taken.abort();
-    if (handed) {
-      return;
-    }
-    handed = true;
-    if (options.onDone === undefined) {
-      navigate("/");
-    } else {
-      options.onDone();
-    }
-  };
-  const alreadyDone = (): void => {
-    taken.abort();
-    if (handed) {
-      return;
-    }
-    handed = true;
-    if (options.onSetupComplete === undefined) {
-      navigate(`${options.signInPath ?? "/sign-in"}?arrived=setup-complete`);
-    } else {
-      options.onSetupComplete();
-    }
-  };
-
-  /** Runs one write, answering null when the write itself failed. */
-  const attempt = async <T>(name: AccountAction, work: () => Promise<T>): Promise<T | null> => {
-    try {
-      return await run(name, work);
-    } catch {
-      return null;
-    }
-  };
-
-  /** What a write's answer leaves for the next draw to say. */
-  let said: Said | undefined;
-  /** "This app needs HTTPS" in place of the forms: access refuses every
-   *  credential route over plain HTTP. */
-  const https = (): void => {
-    holdable = [];
-    plainEnd.end();
-    region.removeAttribute("aria-busy");
-    notices.clear();
-    body.replaceChildren(
-      needsHttps(
-        { httpsOrigin: httpsOriginOf(stated?.https_origin), reopen: options.token !== undefined },
-        app,
-        w,
-      ),
-    );
-  };
-  const part = screenPart<{ readonly state: StateResponse; readonly webauthn: boolean }>({
-    content: body,
-    scope: stack,
-    heading: lead,
-    busy: region,
-    notices,
-    signal,
-    read: async () => {
-      if (isTaken()) {
-        return undefined;
-      }
-      const [state, support] = await Promise.all([readState(client), access.passkeySupport()]);
-      if (isTaken()) {
-        return undefined;
-      }
-      return state.ok
-        ? { ok: true, data: { state: state.data, webauthn: support.webauthn } }
-        : state;
-    },
-    // `said` stays for the draw Retry brings.
-    refused: (r, again) => {
-      if (codeOf(r) === "auth_https_required") {
-        https();
-        return;
-      }
-      notices.show("danger", genericAfter(said, r, w), retryButton(w["generic.retry"], again));
-    },
-    draw: ({ state: s, webauthn: can }) => {
-      stated = s;
-      const words = said;
-      said = undefined;
-      notices.clear();
-      if (!s.setup_required) {
-        body.replaceChildren();
+  const screen = gateScreen(region, options, {
+    app: options.app,
+    title: (w) => w["setup.title"](options.app),
+    draw: ({ state, webauthn }, said) => {
+      if (!state.setup_required) {
+        x.body.replaceChildren();
         alreadyDone();
         return;
       }
-      if (!s.secure || !secureTransport()) {
-        https();
-        return;
-      }
-      passwordLength = passwordLengthOf(s);
-      webauthn = can;
       if (!has("password")) {
-        body.replaceChildren();
+        x.body.replaceChildren();
         notices.show("neutral", w["setup.noWay"]);
         return;
       }
-      draw();
-      if (words !== undefined) {
-        notices.show(words.tone, words.text);
+      x.holdable = [];
+      shown = setupForm(state, webauthn);
+      x.body.replaceChildren(shown.form);
+      if (said !== undefined) {
+        x.say(said);
       }
     },
   });
-  /** Reads `state()` and draws the screen from it, saying `next` over it. */
-  const load = (next?: Said): Promise<boolean> => {
-    said = next;
-    return part.load();
-  };
+  if (screen === undefined) {
+    return;
+  }
+  const x = screen;
+  const { client, w, has, notices, life } = x;
 
-  /** The form `draw` drew last. */
-  let shown: SetupForm | undefined;
-  /** The token the last setup sent, for the form a further step draws. */
-  let sent: string | undefined;
-  const draw = (): void => {
-    holdable = [];
-    const f = setupForm();
-    shown = f;
-    body.replaceChildren(f.form);
-  };
-
-  const setupForm = (): SetupForm => {
-    const form = accountForm("cp-stack");
-    const summary = notice("danger", "");
-    summary.hidden = true;
-    form.append(summary);
-    let token: HTMLInputElement | undefined;
-    if (options.token !== undefined) {
-      const value = sent ?? options.token.value ?? linked;
-      const t = passwordField(
-        {
-          label: w["setup.token"],
-          name: "token",
-          autocomplete: "off",
-          ...(value === undefined ? {} : { value }),
-        },
-        w["setup.tokenShow"],
-      );
-      enhanceReveal(t.reveal, t.input, life);
-      const help = line("cp-help", `${w["setup.tokenHelp"]} `);
-      help.append(h("code", { class: "cp-mono" }, options.token.command));
-      help.id = `${t.input.id}-help`;
-      toggleId(t.input, "aria-describedby", help.id, true);
-      t.input.classList.add("cp-mono");
-      t.root.append(help);
-      token = t.input;
-      form.append(t.root);
-    }
-    const username = field({
-      label: w["setup.username"],
-      name: "username",
-      autocomplete: "username",
-      help: w["setup.usernameHelp"],
+  const done = (): void => {
+    x.leave(() => {
+      if (options.onDone === undefined) {
+        x.navigate("/");
+      } else {
+        options.onDone();
+      }
     });
-    form.append(username.root);
-    const password = passwordField(
+  };
+  const alreadyDone = (): void => {
+    x.leave(() => {
+      if (options.onSetupComplete === undefined) {
+        x.navigate(`${options.signInPath ?? "/sign-in"}?arrived=setup-complete`);
+      } else {
+        options.onSetupComplete();
+      }
+    });
+  };
+
+  /** The setup token's field, its help the host command that prints it. */
+  const tokenField = () => {
+    const { token } = options;
+    const value = sent?.token ?? token?.value ?? linked;
+    const t = passwordField(
       {
-        label: w["setup.password"],
-        name: "password",
-        autocomplete: "new-password",
-        help: w["setup.passwordHelp"](passwordLength.min, passwordLength.max),
+        label: w["setup.token"],
+        name: "token",
+        autocomplete: "off",
+        ...(value === undefined ? {} : { value }),
       },
-      w["password.show"],
+      w["setup.tokenShow"],
     );
-    enhanceReveal(password.reveal, password.input, life);
-    checkLength(password.input, passwordLength, w, life);
+    enhanceReveal(t.reveal, t.input, life);
+    const help = line("cp-help", w["setup.tokenWhere"]);
+    if (token !== undefined) {
+      help.replaceChildren(
+        `${w["setup.tokenHelp"]} `,
+        h("code", { class: "cp-mono" }, token.command),
+      );
+    }
+    help.id = `${t.input.id}-help`;
+    toggleId(t.input, "aria-describedby", help.id, true);
+    t.input.classList.add("cp-mono");
+    t.root.append(help);
+    return t;
+  };
+
+  const setupForm = (state: StateResponse, webauthn: boolean): SetupForm => {
+    const token = state.setup_token_required ? tokenField() : undefined;
+    const username = addressField(w, {
+      help: w["address.help"],
+      ...(sent === undefined ? {} : { value: sent.username }),
+    });
+    const password = newPassword(w, state.password_length, life);
     const submit = actionButton(w["setup.submit"], { primary: true, type: "submit" });
-    form.append(password.root, submit);
-    holdable.push(submit);
-    const parts: SetupForm = {
-      form,
-      summary,
-      token,
+    x.holdable.push(submit);
+    const inputs = [username.input, password.input];
+    const f: SetupForm = {
+      ...gateForm(x, token === undefined ? inputs : [token.input, ...inputs], () =>
+        setUp(f, state, webauthn),
+      ),
+      token: token?.input,
       username: username.input,
-      password: password.input,
+      password,
       confirm: enhanceConfirm(submit, { busy: w["setup.busy"], done: w["setup.done"], ...life }),
     };
-    for (const input of [token, parts.username, parts.password]) {
-      input?.addEventListener(
-        "input",
-        () => {
-          if (input.value.trim() !== "") {
-            clearError(input);
-          }
-        },
-        life,
-      );
-    }
-    form.addEventListener(
-      "submit",
-      () => {
-        if (!held()) {
-          void setUp(parts);
-        }
-      },
-      life,
+    f.form.append(
+      ...(token === undefined ? [] : [token.root]),
+      username.root,
+      password.root,
+      ...x.trust(),
+      submit,
     );
-    return parts;
+    return f;
   };
 
-  /** Reports the empty fields and a misfit password; true when every
-   *  field is ready to send. */
-  const filled = (f: SetupForm): boolean => {
-    const empty: FieldError[] = [];
-    if (f.token?.value.trim() === "") {
-      empty.push({ field: f.token, message: w["setup.tokenEmpty"] });
+  /** Takes the token's field off `f`, with the rest as it stands. */
+  const dropToken = (f: SetupForm): void => {
+    const focused = document.activeElement === f.token;
+    f.token?.closest(".cp-field")?.remove();
+    f.token = undefined;
+    if (focused) {
+      f.username.focus();
     }
-    if (f.username.value.trim() === "") {
-      empty.push({ field: f.username, message: w["setup.usernameEmpty"] });
-    }
-    const misfit =
-      f.password.value === ""
-        ? w["setup.passwordEmpty"]
-        : passwordMisfit(f.password.value, passwordLength, w);
-    if (misfit !== undefined) {
-      empty.push({ field: f.password, message: misfit });
-    }
-    report(f, empty);
-    return empty.length === 0;
   };
 
-  const report = (f: SetupForm, errors: readonly FieldError[]): void => {
-    reportErrors(f.form, errors, { summary: f.summary, heading: w["form.summary"] });
-  };
+  /** Marks what `f` lacks; true when it lacks nothing. */
+  const whole = (f: SetupForm): boolean =>
+    f.report([
+      ...(f.token === undefined ? [] : emptyError(f.token, w["setup.tokenEmpty"])),
+      ...emptyError(f.username, w["address.empty"]),
+      ...f.password.errors(),
+    ]);
 
-  const tokenOf = (f: SetupForm): { readonly token?: string } => {
-    if (f.token === undefined) {
-      return {};
-    }
-    sent = f.token.value.trim();
-    return { token: sent };
-  };
-
-  const setUp = async (f: SetupForm): Promise<void> => {
-    if (!filled(f)) {
+  const setUp = async (f: SetupForm, state: StateResponse, webauthn: boolean): Promise<void> => {
+    // The server may have stopped asking for the token while the form stood.
+    const unsure = f.token?.value.trim() === "";
+    if (!unsure && !whole(f)) {
       return;
     }
     notices.clear();
-    const request = { ...tokenOf(f), username: f.username.value, password: f.password.value };
-    const kept = (): Promise<void> =>
-      access.storePasswordCredential(request.username, request.password);
-    const gate = watched({ signal: until });
+    let now: AuthResult<StateResponse> | undefined;
+    let request: SetupPasswordRequest | undefined;
+    const kept = async (): Promise<void> => {
+      if (request !== undefined) {
+        await storePasswordCredential(request.username, request.password);
+      }
+    };
+    /** The token was used, so nothing here holds it on. */
+    const used = (): void => {
+      sent = undefined;
+      spent();
+    };
+    const send = async () => {
+      if (unsure) {
+        now = await read(() => client.state());
+        if (!now.ok) {
+          return now;
+        }
+        if (!now.data.setup_token_required) {
+          dropToken(f);
+        }
+        if (x.until.aborted || !now.data.setup_required || !whole(f)) {
+          return undefined;
+        }
+      }
+      const token = f.token?.value.trim();
+      sent = { ...(token === undefined ? {} : { token }), username: f.username.value };
+      const body = { ...sent, password: f.password.input.value };
+      request = body;
+      return x.attempt("auth.setup", () => client.setupPassword(body));
+    };
+    const signsIn = (a: Awaited<ReturnType<typeof send>>): boolean =>
+      a?.ok === true && "signed_in" in a.data;
     const got = await cycle(
       f.confirm,
       async () => {
-        const answer: Result<PasswordAnswer> | null = await attempt(
-          "auth.setup",
-          send(gate, "setup", client, request),
-        );
-        if (answer?.ok === true && "signed_in" in stepOf(answer.data)) {
-          taken.abort();
-          await kept().catch(() => undefined);
+        const answer = await send();
+        if (signsIn(answer)) {
+          x.take();
+          used();
+          await kept();
+        } else if (f.token === undefined && wantsToken(answer)) {
+          // The state's answer moved under the form, perhaps with more of it.
+          now = await read(() => client.state());
         }
         return answer;
       },
-      (answer) => answer?.ok === true && "signed_in" in stepOf(answer.data),
+      signsIn,
     );
-    if (got === undefined || signal.aborted) {
+    if (got === undefined || life.signal.aborted) {
       return;
     }
     const answer = got.answer;
-    if (answer?.ok === true && "signed_in" in stepOf(answer.data)) {
-      // No offer once another way handed on while the password was kept.
+    if (signsIn(answer)) {
       // A host gate that throws is no offer: the account exists either way.
       const offer =
-        !handed &&
         has("passkeys") &&
+        state.passkeys &&
         webauthn &&
         passkeysWork("create") &&
-        (await untilEnded(async () => options.offerPasskey?.(), signal).catch(() => false)) ===
+        (await untilEnded(async () => options.offerPasskey?.(), life.signal).catch(() => false)) ===
           true;
-      if (ended()) {
+      if (isOver(life.signal)) {
         return;
       }
       if (offer) {
@@ -437,124 +288,86 @@ export function mountSetup<C extends SetupClient>(
       } else {
         done();
       }
+    } else if (x.taken.aborted) {
       return;
-    }
-    if (taken.signal.aborted) {
+    } else if (now?.ok === true && !now.data.setup_required) {
+      alreadyDone();
+    } else if (answer === undefined) {
       return;
-    }
-    if (gate.why() !== undefined) {
-      https();
-    } else if (answer === null) {
-      notices.show("danger", w["generic.server"], resubmit(f));
-    } else if (!answer.ok) {
-      setupRefused(answer, f);
-    } else {
+    } else if (answer?.ok === true) {
       // Under a second-factor rule the account exists only once the
       // enrolment finishes, so the password is kept with the browser then.
       continueSignIn(
+        x,
         {
-          client,
-          access,
-          words: w,
-          run,
-          body: part.lend(),
-          notices,
           webauthn,
-          username: request.username,
-          passwordLength,
-          https,
-          has,
+          ...(request === undefined ? {} : { username: request.username }),
+          passwordLength: state.password_length,
           finish: () => {
-            taken.abort();
-            if (!handed) {
-              void kept().then(done, done);
-            }
-          },
-          take: () => {
-            taken.abort();
-          },
-          restart: (said) => {
-            void load(said);
+            used();
+            void kept().then(done);
           },
           // The attempt is spent: setup starts again from the form.
           ended: (r) => {
-            void load().then((drew) => {
+            void x.load().then((drew) => {
               if (drew && shown?.form.isConnected === true) {
-                setupRefused(r, shown);
+                refused(r, shown, state);
               }
             });
           },
-          // After `lend`, whose loan it ends.
-          loan: part.life(),
-          handed: taken.signal,
-          ...life,
         },
-        stepOf(answer.data),
+        answer.data,
       );
+    } else {
+      refused(answer, f, state);
     }
+  };
+
+  /** Shows a setup's refusal; every typed value stays. */
+  const refused = (r: AuthErr | null, f: SetupForm, state: StateResponse): void => {
+    const code = r === null ? undefined : authCode(r);
+    if (r === null) {
+      x.refused(r, resubmit(f));
+      return;
+    }
+    switch (code) {
+      case "auth_setup_token_required":
+        if (f.token === undefined) {
+          const token = tokenField();
+          f.token = token.input;
+          clearing(token.input, life);
+          f.username.closest(".cp-field")?.before(token.root);
+        }
+        f.report([{ field: f.token, message: w.auth_setup_token_required }]);
+        return;
+      case "auth_token_invalid":
+        if (f.token === undefined) {
+          break;
+        }
+        f.report([{ field: f.token, message: w["setup.tokenWrong"] }]);
+        return;
+      case "auth_username_invalid":
+        f.report([{ field: f.username, message: generic(r, w).text }]);
+        return;
+      case "auth_password_rejected":
+        f.report([
+          { field: f.password.input, message: passwordWords(r, w, state.password_length) },
+        ]);
+        return;
+      case "auth_setup_complete":
+        alreadyDone();
+        return;
+      default:
+        break;
+    }
+    // A server that cannot do it now may on a second try; a rule will not.
+    x.refused(r, authReason(r) === undefined ? resubmit(f) : undefined);
   };
 
   const resubmit = (f: SetupForm): HTMLButtonElement =>
     retryButton(w["generic.retry"], () => {
       f.form.requestSubmit();
     });
-
-  /** Shows a setup's refusal; every typed value stays. */
-  const setupRefused = (r: Refusal, f: SetupForm): void => {
-    const code = codeOf(r);
-    switch (code) {
-      case "auth_setup_token_required":
-      case "auth_token_invalid": {
-        const words =
-          code === "auth_token_invalid" ? w.auth_token_invalid : w.auth_setup_token_required;
-        if (f.token === undefined) {
-          notices.show("danger", words);
-        } else {
-          report(f, [{ field: f.token, message: words }]);
-        }
-        return;
-      }
-      case "auth_username_invalid":
-        report(f, [{ field: f.username, message: usernameWords(r, w) }]);
-        return;
-      case "auth_password_rejected":
-        report(f, [{ field: f.password, message: passwordWords(r, w, passwordLength) }]);
-        return;
-      case "auth_breach_check_unavailable":
-        notices.show("warning", w.auth_breach_check_unavailable);
-        return;
-      case "auth_setup_complete":
-        alreadyDone();
-        return;
-      case "auth_https_required":
-        https();
-        return;
-      case "auth_forbidden":
-        if (reasonOf(r) === "no_usable_method") {
-          notices.show("danger", w["auth_forbidden.no_usable_method"]);
-          return;
-        }
-        break;
-      case "auth_rate_limited": {
-        const seconds = retryAfter(r);
-        if (seconds !== undefined && seconds > 0) {
-          hold = holdFor(
-            seconds,
-            notices,
-            holdable,
-            { text: w.auth_rate_limited, again: w["signIn.again"] },
-            until,
-          );
-          return;
-        }
-        break;
-      }
-      default:
-        break;
-    }
-    const said = generic(r, w);
-    notices.show(said.tone, said.text, resubmit(f));
-  };
 
   /** The step after a password setup: Add a passkey, or Skip. */
   const offerPasskey = (): void => {
@@ -565,15 +378,16 @@ export function mountSetup<C extends SetupClient>(
     skip.type = "button";
     // Skip ends the offer, so a passkey answering after it only shows the
     // recovery code it carries.
-    const offer = new AbortController();
+    let left = false;
     skip.addEventListener(
       "click",
       () => {
-        offer.abort();
+        left = true;
         done();
       },
       life,
     );
+    const over = (): boolean => left || life.signal.aborted;
     const confirm = enhanceConfirm(add, {
       busy: w["setup.offerBusy"],
       done: w["setup.offerDone"],
@@ -582,47 +396,47 @@ export function mountSetup<C extends SetupClient>(
     add.addEventListener(
       "click",
       () => {
-        if (ended()) {
+        if (over()) {
           return;
         }
         notices.clear();
         void cycle(
           confirm,
-          () => attempt("auth.passkey_add", () => access.registerPasskey(client).then(noteRefusal)),
+          () =>
+            writer(x.run, life.signal)("auth.passkey_add", () =>
+              registerPasskey(client).then(noteRefusal),
+            ),
           (outcome) => outcome?.kind === "registered",
-        ).then((got) => {
-          if (got === undefined) {
+        ).then(async (got) => {
+          const outcome = got?.answer;
+          if (outcome === undefined) {
             return;
           }
-          const outcome: RegisterOutcome | null = got.answer;
-          const left = (): boolean => ended() || offer.signal.aborted;
           if (outcome?.kind === "registered") {
-            if (outcome.recovery_code === undefined) {
-              if (!left()) {
-                done();
-              }
-            } else {
-              void showRecoveryCode(outcome.recovery_code, w).then(() => {
-                if (!left()) {
-                  done();
-                }
-              });
+            if (outcome.recovery_code !== undefined) {
+              await showRecoveryCode(outcome.recovery_code, w);
             }
-          } else if (left()) {
+            if (!over()) {
+              done();
+            }
             return;
-          } else if (outcome === null) {
-            notices.show("danger", w["generic.server"]);
-          } else {
-            const said = passkeyMiss(outcome, w);
-            if (said !== undefined && !("ok" in said)) {
-              notices.show(said.tone, said.text);
-            } else if (said !== undefined && codeOf(said) === "auth_origin_refused") {
-              notices.show("danger", w.auth_origin_refused);
-            } else if (said !== undefined) {
-              notices.show("danger", generic(said, w).text);
-            }
           }
-          if (!passkeysWork("create")) {
+          if (over()) {
+            return;
+          }
+          const said =
+            outcome === null
+              ? { tone: "danger" as const, text: w["generic.server"] }
+              : passkeyMiss(outcome, w);
+          // The offer stood open past the time a sign-in counts as recent.
+          const late =
+            said !== undefined && "ok" in said && authCode(said) === "auth_recent_auth_required";
+          if (late) {
+            x.say({ tone: "warning", text: w["setup.offerLate"] });
+          } else if (said !== undefined) {
+            x.say("ok" in said ? generic(said, w) : said);
+          }
+          if (late || !passkeysWork("create")) {
             invitation.remove();
             add.remove();
             skip.focus();
@@ -633,9 +447,9 @@ export function mountSetup<C extends SetupClient>(
     );
     const actions = h("div", { class: "cp-cluster" });
     actions.append(add, skip);
-    part.lend().replaceChildren(invitation, actions);
+    x.part.lend().replaceChildren(invitation, actions);
     add.focus();
   };
 
-  void load();
+  void x.load();
 }

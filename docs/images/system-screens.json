@@ -1,5 +1,5 @@
 {
-  "sources": "e224d1499caee28ca42e23161f53583b3904087bd75bfd98fef2214207adf005",
+  "sources": "7f07819b2bcf794b12d8df8df94989427c4ba71dfdd23793a01621313f5d0c2b",
   "images": {
     "system-library-dark": {
       "page": "library",
@@ -51,7 +51,8 @@
       "theme": "light",
       "pointer": "fine",
       "size": [1280, 800],
-      "sha256": "cea47983f3fcda9e17d887790e94333b6f28671b598c7ce989495b7ca192f371"
+      "full": true,
+      "sha256": "3ce6a0d6f4211ffbc7f2e954ead35e4772e5416e3635d95c233304bed4224ae9"
     },
     "system-sign-in-phone": {
       "page": "sign-in",
@@ -59,7 +60,8 @@
       "pointer": "coarse",
       "size": [390, 844],
       "scale": 2,
-      "sha256": "e4a344bca80bc168b16955505317e28b5a496b0017021661293253454760fb39"
+      "full": true,
+      "sha256": "c1f89a980a1633d36bcda9c29bab2cde2a8f638645da967ec9ea70cb2965965c"
     },
     "system-settings-light": {
       "page": "settings",
@@ -74,7 +76,7 @@
       "pointer": "fine",
       "size": [1440, 900],
       "full": true,
-      "sha256": "fd55ad8beee14a38a2020589db4c533269e6cc4abc2408123df535b089ddf030"
+      "sha256": "5ffee85963beeafc4e8e5904edb610405e8f511513afcee845e7a356f9c4271c"
     }
   }
 }
