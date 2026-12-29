@@ -1,3 +1,4 @@
+import { defineAction } from "@cplieger/reactive/actions";
 import { createAuthClient, type Settled, type StateResponse } from "@cplieger/access";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -1035,6 +1036,16 @@ describe("mountSignIn: writes as actions", () => {
     expect(defined.map((d) => [d.name, d.sensitive, d.error])).toEqual([
       ["auth.sign_in", true, false],
     ]);
+  });
+
+  it("runs a write as an action of reactive's own", async () => {
+    const fake = new Fake().answer("loginPassword", refuse(401, "auth_invalid_credentials"));
+    const { panel } = mount(fake, { run: accountRunner(defineAction) });
+    await drawn(panel);
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe("The email address or password is wrong.");
+    });
   });
 
   it("shows a write that ended in error as the server failing", async () => {

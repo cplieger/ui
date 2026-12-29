@@ -80,7 +80,7 @@ export type DefineAction = (definition: {
   dispatch(work: Work): {
     readonly outcome: Promise<
       | { readonly status: "success"; readonly value: unknown }
-      | { readonly status: "error" | "cancelled" }
+      | { readonly status: "error" | "cancelled" | "waiting" }
     >;
   };
 };
