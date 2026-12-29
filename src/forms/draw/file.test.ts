@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { useSystemSheet } from "../../system/test-helpers/css.js";
-import { form, type Form, type SaveAnswer, type Saving } from "./form.js";
+import { form, type SaveAnswer, type Saving } from "./form.js";
 import type { FieldOf } from "./fields.js";
 import type { Values } from "./model.js";
 
@@ -25,8 +25,8 @@ afterEach(() => {
   host.remove();
 });
 
-const make = (more: Partial<FieldOf<"file">> = {}, data: Values = {}): Form => {
-  const made = form(host, {
+const make = (more: Partial<FieldOf<"file">> = {}, data: Values = {}): void => {
+  form(host, {
     name: "Add a subtitle",
     fields: [
       { name: "file", label: "Subtitle", kind: "file", ...more },
@@ -37,9 +37,7 @@ const make = (more: Partial<FieldOf<"file">> = {}, data: Values = {}): Form => {
       return Promise.resolve(answer);
     },
     signal: life.signal,
-  });
-  made.show({ data });
-  return made;
+  }).show({ data });
 };
 const box = (): HTMLElement => host.querySelector('[data-field="file"]') as HTMLElement;
 const input = (): HTMLInputElement => box().querySelector("input") as HTMLInputElement;
