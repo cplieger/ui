@@ -256,24 +256,37 @@ describe("mountSetup: a page left and brought back", () => {
     const { region, went } = mount(fake, withToken);
     fake.fragment = undefined;
     await drawn(region);
-    await create(region);
-    await vi.waitFor(() => {
-      expect(went).toEqual(["/"]);
-    });
-    expect(input(region, "token").value).toBe("");
+    await fillIn(region);
     leaveAndReturn();
     await vi.waitFor(() => {
-      expect(input(region, "token").value).toBe("tok-9f2");
+      expect(fake.named("state")).toHaveLength(2);
+      expect(region.getAttribute("aria-busy")).toBeNull();
     });
+    expect(input(region, "token").value).toBe("tok-9f2");
     expect(input(region, "password").value).toBe("");
     expect(location.href).not.toContain("tok-9f2");
     await create(region);
     await vi.waitFor(() => {
-      expect(fake.named("setupPassword").map((c) => c.args[0])).toEqual([
-        expect.objectContaining({ token: "tok-9f2" }),
-        expect.objectContaining({ token: "tok-9f2" }),
-      ]);
+      expect(went).toEqual(["/"]);
     });
+    expect(fake.named("setupPassword")[0]?.args[0]).toMatchObject({ token: "tok-9f2" });
+  });
+
+  it("holds the link's token no longer than it is of use", async () => {
+    const fake = new Fake().always("state", ok(ASKS));
+    fake.fragment = "tok-9f2";
+    const { region, went } = mount(fake, withToken);
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+    leaveAndReturn();
+    await vi.waitFor(() => {
+      expect(fake.named("state")).toHaveLength(2);
+      expect(region.getAttribute("aria-busy")).toBeNull();
+    });
+    expect(input(region, "token").value).toBe("");
   });
 
   it("empties the token and the password as the page is left", async () => {
@@ -284,6 +297,40 @@ describe("mountSetup: a page left and brought back", () => {
     expect(input(region, "token").value).toBe("");
     expect(input(region, "password").value).toBe("");
     expect(input(region, "username").value).toBe("mika");
+  });
+
+  it("holds it until a second factor finished the setup, and no longer", async () => {
+    const fake = new Fake().always("state", ok(ASKS)).always(
+      "setupPassword",
+      ok({
+        pending: { ticket: "t1", next: "enrol", methods: ["passkey"] },
+      }),
+    );
+    fake.fragment = "tok-9f2";
+    const { region, went } = mount(fake, withToken);
+    await drawn(region);
+    await create(region);
+    const step = async (text: string): Promise<HTMLElement> =>
+      await vi.waitFor(() => {
+        expect(button(region, text)).toBeDefined();
+        return button(region, text);
+      });
+    await userEvent.click(await step("Start again"));
+    await vi.waitFor(() => {
+      expect(input(region, "token").value).toBe("tok-9f2");
+    });
+    await userEvent.fill(input(region, "password"), "lantern harbour quietly");
+    await userEvent.click(button(region, "Create account"));
+    await userEvent.click(await step("Register a passkey"));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+    leaveAndReturn();
+    await vi.waitFor(() => {
+      expect(fake.named("state")).toHaveLength(3);
+      expect(region.getAttribute("aria-busy")).toBeNull();
+    });
+    expect(input(region, "token").value).toBe("");
   });
 
   it("takes the token of a link followed on the open page", async () => {
@@ -349,13 +396,100 @@ describe("mountSetup: creating the account", () => {
   });
 
   it("names each empty field and sends nothing", async () => {
-    const { region, fake } = mount(undefined, withToken);
+    const { region, fake } = mount(new Fake().always("state", ok(ASKS)), withToken);
     await drawn(region);
     await userEvent.click(button(region, "Create account"));
-    expect(errorOf(region, "token")).toBe("Enter the setup token.");
+    await vi.waitFor(() => {
+      expect(errorOf(region, "token")).toBe("Enter the setup token.");
+    });
     expect(errorOf(region, "username")).toBe("Enter an email address.");
     expect(errorOf(region, "password")).toBe("Enter a password.");
     expect(fake.named("setupPassword")).toHaveLength(0);
+  });
+
+  it("asks for no token once the server stopped asking while the form stood, keeping what was typed", async () => {
+    const fake = new Fake().answer("state", ok(ASKS), ok(SETUP));
+    const { region, went } = mount(fake, withToken);
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+    expect(fake.named("setupPassword").map((c) => c.args[0])).toEqual([
+      { username: "mika", password: "lantern harbour quietly" },
+    ]);
+    expect(input(region, "token")).toBeNull();
+  });
+
+  it("hands the focus of the token's field on as the field goes", async () => {
+    const fake = new Fake().answer("state", ok(ASKS), ok(SETUP));
+    const release = fake.hold("setupPassword");
+    const { region } = mount(fake, withToken);
+    await drawn(region);
+    await fillIn(region);
+    input(region, "token").focus();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => {
+      expect(fake.named("setupPassword")).toHaveLength(1);
+    });
+    expect(document.activeElement).toBe(input(region, "username"));
+    release();
+  });
+
+  it("names only what is missing beside a token no longer asked for", async () => {
+    const fake = new Fake().answer("state", ok(ASKS), ok(SETUP));
+    const { region } = mount(fake, withToken);
+    await drawn(region);
+    await userEvent.fill(input(region, "username"), "mika");
+    input(region, "token").focus();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => {
+      expect(errorOf(region, "password")).toBe("Enter a password.");
+    });
+    expect(input(region, "token")).toBeNull();
+    expect(input(region, "username").value).toBe("mika");
+    expect(region.contains(document.activeElement)).toBe(true);
+    expect(fake.named("setupPassword")).toHaveLength(0);
+  });
+
+  it("says the app is not answering when it cannot ask whether the token is still needed, and tries again on Retry", async () => {
+    const fake = new Fake().answer("state", ok(ASKS), noAnswer, ok(SETUP));
+    const { region, went } = mount(fake, withToken);
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)?.textContent).toContain("The app is not answering.");
+    });
+    expect(fake.named("setupPassword")).toHaveLength(0);
+    await userEvent.click(button(region, "Retry"));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+  });
+
+  it("goes to sign-in when an empty token finds the app set up meanwhile", async () => {
+    const fake = new Fake().answer("state", ok(ASKS), ok(everyMethod));
+    const { region, went } = mount(fake, withToken);
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/sign-in?arrived=setup-complete"]);
+    });
+    expect(fake.named("setupPassword")).toHaveLength(0);
+  });
+
+  it("brings no token field for a refusal that asks for none", async () => {
+    const fake = new Fake()
+      .always("state", ok(SETUP))
+      .answer("setupPassword", refuse(401, "auth_token_invalid"));
+    const { region } = mount(fake);
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).not.toBeNull();
+    });
+    expect(input(region, "token")).toBeNull();
+    expect(input(region, "password").value).toBe("lantern harbour quietly");
   });
 
   it("runs each write under its action name", async () => {
@@ -637,6 +771,7 @@ describe("mountSetup: creating the account", () => {
           // and in a task: a submit made while the first one's event fires is dropped.
           setTimeout(() => {
             readsAtResend = fake.named("state").length;
+            input(region, "password").value = "lantern harbour quietly";
             (region.querySelector("form") as HTMLFormElement).requestSubmit();
           }, 0);
           return NO_STEP;

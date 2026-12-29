@@ -24,6 +24,7 @@ import type { Confirm } from "../../buttons/confirm/confirm.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
 import { generic, lost, passkeyMiss, type Said } from "./answer.js";
+import { using } from "./code.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 import { h } from "../../core/tree/tree.js";
@@ -806,7 +807,12 @@ export function drawMethods(
         replace,
         words: w,
         finish: (r) =>
-          ctx.write("auth.totp_set_up", w["totp.recentSetUp"], () => client.finishTOTP(r), totpKey),
+          ctx.write(
+            "auth.totp_set_up",
+            w["totp.recentSetUp"],
+            () => using(r.current_code, () => client.finishTOTP(r)),
+            totpKey,
+          ),
         ...ctx.life,
       });
       if (end.kind === "done") {

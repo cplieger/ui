@@ -306,7 +306,8 @@ export function drawLog(
   const content = h("div", { class: "cp-stack" });
   content.dataset["part"] = "log";
   const help = h("p", { class: "cp-help" }, w["log.help"]);
-  body.replaceChildren(filters, notices.root, counts, evicted, content, help);
+  const whole = [filters, notices.root, counts, evicted, content, help];
+  body.replaceChildren(...whole);
 
   let view = viewOf(ctx.search, fixed);
   const people = new Map<number, string>();
@@ -592,7 +593,7 @@ export function drawLog(
       case "auth_right_required":
         if (ctx.forbidden === undefined) {
           redrawKeepingFocus(body, title, () => {
-            filters.remove();
+            body.replaceChildren(notices.root);
           });
           notices.show("danger", w["log.forbidden"]);
         } else {
@@ -624,8 +625,8 @@ export function drawLog(
   // Drawing ----------------------------------------------------------------
 
   const draw = (p: Page): void => {
-    if (!filters.isConnected) {
-      body.prepend(filters);
+    if (!content.isConnected) {
+      body.replaceChildren(...whole);
     }
     const page = p.log;
     const fmt = new Intl.NumberFormat();

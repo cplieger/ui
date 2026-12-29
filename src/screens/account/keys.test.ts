@@ -82,6 +82,26 @@ async function openCreate(
 }
 
 describe("mountSecurity: API keys", () => {
+  it("takes the keys and Create key… away once the permission is gone, keeping why, though nothing answers after it", async () => {
+    const fake = new Fake()
+      .answer("keys", ok([BACKUP]))
+      .always("keys", noAnswer)
+      .answer("createKey", refuse(403, "auth_right_required"));
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    await keyRow(region, "backup script");
+    const d = await openCreate(region);
+    await userEvent.fill(field(d, "label"), "ci");
+    await userEvent.click(button(d, "Create key"));
+    await vi.waitFor(() => {
+      expect(noticeOf(keysSection(region))).toBe(
+        "You do not have the permission to do this. Ask an admin.",
+      );
+    });
+    expect(
+      region.querySelector("[data-part='keys'] table, [data-cp-action='key-create']"),
+    ).toBeNull();
+  });
+
   it("lists each key with its ends, what it may do, dates and state", async () => {
     const fake = new Fake().answer("keys", ok([BACKUP, CI, CHILD, OLD, UNNAMED]));
     const { region } = mount(fake, { parts: [...KEY_PARTS] });

@@ -1043,7 +1043,13 @@ describe("continueSignIn: what was typed", () => {
 
   it("warns of nobody else over a code this page sent itself", async () => {
     const reused = refuse(401, "auth_code_invalid", "code_reused");
-    const fake = new Fake().answer("loginCode", noAnswer, reused, reused);
+    const fake = new Fake().answer(
+      "loginCode",
+      refuse(503, "auth_second_factor_unavailable"),
+      reused,
+      noAnswer,
+      reused,
+    );
     const { panel } = await stepped(fake, pending({ next: "second_factor", methods: ["totp"] }));
     await vi.waitFor(() => {
       expect(input(panel, "code")).not.toBeNull();
@@ -1059,11 +1065,48 @@ describe("continueSignIn: what was typed", () => {
     };
     await send("771204");
     expect(await send("771204")).toBe("That code was already used. Wait for the next one.");
+    // No answer came for this one, so who used it is not known.
+    await send("660317");
     expect(await send("660317")).toContain("someone else may have");
   });
 });
 
-describe("continueSignIn: a step that ended, still drawn", () => {
+describe("continueSignIn: a step that is over, still drawn", () => {
+  it("holds no code while the state is read after Start again", async () => {
+    const fake = new Fake();
+    const { panel } = await stepped(fake, pending({ methods: ["totp"] }));
+    await userEvent.fill(input(panel, "code"), "118273");
+    const code = input(panel, "code");
+    const release = fake.hold("state");
+    button(panel, "Start again").click();
+    expect(code.value).toBe("");
+    release();
+  });
+
+  it("holds no authenticator key while the state is read after Start again", async () => {
+    const { panel, fake } = await enrolling();
+    const release = fake.hold("state");
+    button(panel, "Start again").click();
+    expect(panel.querySelector("svg.cp-qr, .cp-code")).toBeNull();
+    release();
+  });
+
+  it.each([
+    ["signed in", { signed_in: { ...signedIn, recovery_code: "WXYZ2345EFGH6789" } }],
+    ["left waiting", { waiting_approval: true as const, recovery_code: "WXYZ2345EFGH6789" }],
+  ])("holds neither key nor code behind the recovery code of who is %s", async (_, answer) => {
+    const fake = new Fake().answer("pendingTOTPFinish", ok(answer));
+    const { panel } = await stepped(fake, pending({ next: "enrol", methods: ["totp"] }));
+    await vi.waitFor(() => {
+      expect(input(panel, "code")).not.toBeNull();
+    });
+    await userEvent.fill(input(panel, "code"), "118274");
+    await userEvent.click(submit(panel));
+    await dialogOf("Your recovery code");
+    expect(panel.querySelector("svg.cp-qr, .cp-code")).toBeNull();
+    expect(input(panel, "code").value).toBe("");
+  });
+
   it("keeps its code in the page while the form is read again after Start again", async () => {
     const fake = new Fake().answer("loginPassword", pending({ methods: ["totp"] }));
     const { panel } = mount(fake);

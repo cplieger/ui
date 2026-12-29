@@ -30,7 +30,7 @@ import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h, setAttr } from "../../core/tree/tree.js";
 import { generic, passkeyMiss, retryAfter, unsent, type PasskeyMiss, type Said } from "./answer.js";
-import { codeField, codeWords, sending, sixDigits } from "./code.js";
+import { codeField, codeWords, sixDigits, using } from "./code.js";
 import { accountForm, actionButton, forgetting, heading, passwordField } from "./dom.js";
 import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 import { returnPath } from "./resume.js";
@@ -127,7 +127,8 @@ function stepUpCalls(
         : reads(() => client.oidcStartStepUp({ redirect }));
     },
     stepUpPassword: (r) => writes("auth.step_up", () => client.stepUpPassword(r)),
-    stepUpCode: (code) => writes("auth.step_up_code", () => client.stepUpCode(code)),
+    stepUpCode: (code) =>
+      writes("auth.step_up_code", () => using(code, () => client.stepUpCode(code))),
     stepUpPasskeyFinish: (ceremony, credential) =>
       writes("auth.step_up", () => client.stepUpPasskeyFinish(ceremony, credential)),
   };
@@ -439,7 +440,7 @@ async function confirmed<T>(
         password: () => Promise.resolve(blocked() ? null : (ui?.password() ?? null)),
         code: () => {
           const digits = blocked() || ui === undefined ? undefined : sixDigits(ui.code());
-          return Promise.resolve(digits === undefined ? null : sending(digits));
+          return Promise.resolve(digits ?? null);
         },
         signal: latch.signal,
         navigate: (url) => {

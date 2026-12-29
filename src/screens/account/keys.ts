@@ -23,7 +23,7 @@ import { glyph } from "../../foundations/icons/glyph.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
-import { generic, genericSignedIn, lost } from "./answer.js";
+import { generic, genericSignedIn, lost, rightGone } from "./answer.js";
 import { formDialog, type FormDialog } from "./dialogs.js";
 import {
   cell,
@@ -92,6 +92,8 @@ interface KeysAdmin {
   invites(): readonly TokenView[];
   /** Runs after a revoke, before the table is read again. */
   revoked(): Promise<void>;
+  /** Takes a refusal that says the viewer's permission is gone. */
+  refused(r: AuthErr): void;
 }
 
 export interface KeysSection {
@@ -216,7 +218,14 @@ export function drawKeys(
 
   const settle = (a: StepUpAnswer<unknown>, again: () => unknown): void => {
     ctx.settle(a, notices, (r) => refused(r, again));
-    if (lost(a)) {
+    const gone = rightGone(a);
+    if (gone !== undefined) {
+      if (admin === undefined) {
+        part.failed(gone);
+      } else {
+        admin.refused(gone);
+      }
+    } else if (lost(a)) {
       // An admin's lost revoke may have ended invites too, which the people
       // part reads; its draw reads the keys again.
       void (admin === undefined ? refresh() : admin.revoked());

@@ -65,8 +65,9 @@ export interface Part<T> {
   load(focus?: string | null): Promise<boolean>;
   /** Draws data the screen read itself, as the newest read's. */
   show(data: T, focus?: string | null): void;
-  /** Shows a refusal of a read the screen ran itself as the part's, so
-   *  the next draw drops it; what is drawn stays. */
+  /** Shows a refusal of a call the screen made itself as the part's, so the
+   *  next draw drops it. What is drawn stays, unless the refusal says the
+   *  permission is gone, which empties the part. */
   failed(r: AuthErr): void;
   /** Edits a name in place: while any edit is open no read draws, and
    *  focus goes back to the edit's own opener when it ends. On a name
@@ -170,9 +171,25 @@ export function screenPart<T>(spec: PartSpec<T>): Part<T> {
     );
   };
 
+  const empty = (): void => {
+    redrawKeepingFocus(scope, spec.heading, () => {
+      handOn();
+      spec.content.replaceChildren();
+    });
+  };
+
   // Retry asks again for the focus the refused read was to draw with, and
   // with nothing drawn it is the first read again.
   const fail = (r: AuthErr, asked: string | null | undefined): void => {
+    // Whoever lost the permission lost what was drawn with it, and a read on
+    // its way asked before.
+    if (noRight(r)) {
+      reads.start();
+      runs += 1;
+      wanted = undefined;
+      drawn = undefined;
+      empty();
+    }
     spec.refused(r, () => void (drawn === undefined ? load(asked) : refresh(asked)));
     failure = spec.notices.shown();
   };
@@ -220,13 +237,8 @@ export function screenPart<T>(spec: PartSpec<T>): Part<T> {
       const asked = wanted;
       wanted = undefined;
       if (!got.ok) {
-        // Whoever lost the permission lost what was drawn with it.
-        if (drawn === undefined || noRight(got)) {
-          drawn = undefined;
-          redrawKeepingFocus(scope, spec.heading, () => {
-            handOn();
-            spec.content.replaceChildren();
-          });
+        if (drawn === undefined) {
+          empty();
         }
         fail(got, asked);
         return;

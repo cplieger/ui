@@ -992,6 +992,42 @@ describe("mountSecurity: passkeys", () => {
     ]);
   });
 
+  it("suspects no one when a second action takes the code the first one used", async () => {
+    const fake = new Fake()
+      .always(
+        "me",
+        ok(
+          meWith({
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer(
+        "registerPasskey",
+        { kind: "registered", passkey: PHONE },
+        { kind: "failed", error: refuse(401, "auth_code_invalid", "code_reused") },
+      );
+    const { region } = mount(fake);
+    await ready(region);
+    const prove = async (): Promise<HTMLDialogElement> => {
+      await press(rowOf(region, "Passkeys"), "Add a passkey");
+      const d = await dialogOf("Confirm with your second factor");
+      await userEvent.fill(field(d, "code"), "141421");
+      await userEvent.click(button(d, "Confirm"));
+      return d;
+    };
+    await prove();
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Passkey added.");
+      expect(document.querySelector("dialog[open]")).toBeNull();
+    });
+    const d = await prove();
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "code"))).toBe("That code was already used. Wait for the next one.");
+    });
+  });
+
   it("asks for the passkey again after a sign-in confirmed in the middle, which ended the session its answer was for", async () => {
     const fake = new Fake()
       .always(
@@ -1010,6 +1046,8 @@ describe("mountSecurity: passkeys", () => {
     await press(passkeyRows(region)[0] as HTMLElement, "Remove…");
     await answerQuestion("Remove Phone?", "Remove passkey");
     const d = await dialogOf("Confirm with your second factor");
+    // Typed, then thought better of: what was sent is the passkey.
+    await userEvent.fill(field(d, "code"), "1618");
     await userEvent.click(button(d, "Use a passkey"));
     const up = await dialogOf("Confirm it is you");
     await userEvent.fill(field(up, "code"), "161803");
@@ -1523,6 +1561,30 @@ describe("mountSecurity: the authenticator app", () => {
     );
     expect(methods).not.toContain("Authenticator app");
     expect(passkeyOnly.region.textContent).not.toContain("Set up an authenticator app");
+  });
+
+  it("suspects no one when a replacement that failed late had used the old app's code", async () => {
+    const fake = offered({ totp: { enrolled: true, usable: true, removable: true } }).answer(
+      "finishTOTP",
+      refuse(503, "auth_busy"),
+      refuse(401, "auth_code_invalid", "code_reused"),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Replace authenticator app");
+    const d = await dialogOf("Replace authenticator app");
+    await userEvent.fill(field(d, "code"), "173205");
+    await userEvent.fill(field(d, "current_code"), "223606");
+    await userEvent.click(button(d, "Turn on"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe("The server is busy. Try again in a moment.");
+    });
+    await userEvent.click(button(d, "Turn on"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "current_code"))).toBe(
+        "That code was already used. Wait for the next one.",
+      );
+    });
   });
 
   it("removes it with a code from it while it is usable", async () => {

@@ -22,7 +22,7 @@ import { qrCode } from "../../media/qr/qr.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { h } from "../../core/tree/tree.js";
 import { genericSignedIn, needsSecure } from "./answer.js";
-import { codeField, codeWords, inFours, sending, sixDigits } from "./code.js";
+import { codeField, codeWords, inFours, sixDigits } from "./code.js";
 import { formDialog } from "./dialogs.js";
 import { accountId } from "./dom.js";
 import { showSecret } from "./shown.js";
@@ -166,7 +166,7 @@ export async function setUpFactor(spec: FactorSpec): Promise<FactorEnd> {
           const answer = await spec.finish({
             ticket: spec.begun.ticket,
             code: digits,
-            ...(current === undefined ? {} : { current_code: sending(current) }),
+            ...(current === undefined ? {} : { current_code: current }),
           });
           if (answer.kind === "cancelled") {
             return false;

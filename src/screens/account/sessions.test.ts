@@ -332,6 +332,27 @@ describe("mountSecurity: sessions", () => {
     });
   });
 
+  it("sends no second sign-out for another device while its row still stands", async () => {
+    const fake = new Fake().always("sessions", ok([PHONE_SESSION, HERE]));
+    const { region } = mount(fake, { parts: ["sessions"] });
+    const rows = await sessionRows(region);
+    const release = fake.hold("sessions");
+    const out = button(rows[1]!, "Sign out");
+    out.click();
+    await vi.waitFor(() => {
+      expect(noticeOf(sessionsSection(region))).toBe("Mika's phone is signed out.");
+    });
+    out.click();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("revokeSession")).toHaveLength(1);
+    expect(noticeOf(sessionsSection(region))).toBe("Mika's phone is signed out.");
+    fake.always("sessions", ok([HERE]));
+    release();
+    await vi.waitFor(async () => {
+      expect(await sessionRows(region)).toHaveLength(1);
+    });
+  });
+
   it("signs a device out on Retry after a sign-out the app could not do", async () => {
     const fake = new Fake()
       .always("sessions", ok([PHONE_SESSION, HERE]))

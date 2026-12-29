@@ -12,6 +12,7 @@ import {
   storePasswordCredential,
   type AuthErr,
   type AuthResult,
+  type SetupPasswordRequest,
   type StateResponse,
 } from "@cplieger/access";
 
@@ -59,7 +60,7 @@ export interface SetupOptions extends GateOptions {
 }
 
 /** Whether `a` refused a setup for want of the setup token. */
-const wantsToken = (a: AuthResult<unknown> | null): boolean =>
+const wantsToken = (a: AuthResult<unknown> | null | undefined): boolean =>
   a?.ok === false && authCode(a) === "auth_setup_token_required";
 
 interface SetupForm extends GateForm {
@@ -72,12 +73,17 @@ interface SetupForm extends GateForm {
 /** Fills `region`, the gate page's panel or a host's step, with the setup
  *  screen. */
 export function mountSetup(region: HTMLElement, options: SetupOptions): void {
-  everyLink(options.signal, (signal, linked) => {
-    setupScreen(region, { ...options, signal }, linked);
+  everyLink(options.signal, (signal, linked, spent) => {
+    setupScreen(region, { ...options, signal }, linked, spent);
   });
 }
 
-function setupScreen(region: HTMLElement, options: SetupOptions, linked: string | undefined): void {
+function setupScreen(
+  region: HTMLElement,
+  options: SetupOptions,
+  linked: string | undefined,
+  spent: () => void,
+): void {
   /** The form drawn last. */
   let shown: SetupForm | undefined;
   /** What the last setup sent, for the form a further step draws. */
@@ -187,22 +193,62 @@ function setupScreen(region: HTMLElement, options: SetupOptions, linked: string 
     return f;
   };
 
-  const setUp = async (f: SetupForm, state: StateResponse, webauthn: boolean): Promise<void> => {
-    const ready = f.report([
+  /** Takes the token's field off `f`, with the rest as it stands. */
+  const dropToken = (f: SetupForm): void => {
+    const focused = document.activeElement === f.token;
+    f.token?.closest(".cp-field")?.remove();
+    f.token = undefined;
+    if (focused) {
+      f.username.focus();
+    }
+  };
+
+  /** Marks what `f` lacks; true when it lacks nothing. */
+  const whole = (f: SetupForm): boolean =>
+    f.report([
       ...(f.token === undefined ? [] : emptyError(f.token, w["setup.tokenEmpty"])),
       ...emptyError(f.username, w["address.empty"]),
       ...f.password.errors(),
     ]);
-    if (!ready) {
+
+  const setUp = async (f: SetupForm, state: StateResponse, webauthn: boolean): Promise<void> => {
+    // The server may have stopped asking for the token while the form stood.
+    const unsure = f.token?.value.trim() === "";
+    if (!unsure && !whole(f)) {
       return;
     }
     notices.clear();
-    const token = f.token?.value.trim();
-    sent = { ...(token === undefined ? {} : { token }), username: f.username.value };
-    const request = { ...sent, password: f.password.input.value };
     let now: AuthResult<StateResponse> | undefined;
-    const kept = (): Promise<void> => storePasswordCredential(request.username, request.password);
-    const send = () => x.attempt("auth.setup", () => client.setupPassword(request));
+    let request: SetupPasswordRequest | undefined;
+    const kept = async (): Promise<void> => {
+      if (request !== undefined) {
+        await storePasswordCredential(request.username, request.password);
+      }
+    };
+    /** The token was used, so nothing here holds it on. */
+    const used = (): void => {
+      sent = undefined;
+      spent();
+    };
+    const send = async () => {
+      if (unsure) {
+        now = await read(() => client.state());
+        if (!now.ok) {
+          return now;
+        }
+        if (!now.data.setup_token_required) {
+          dropToken(f);
+        }
+        if (x.until.aborted || !now.data.setup_required || !whole(f)) {
+          return undefined;
+        }
+      }
+      const token = f.token?.value.trim();
+      sent = { ...(token === undefined ? {} : { token }), username: f.username.value };
+      const body = { ...sent, password: f.password.input.value };
+      request = body;
+      return x.attempt("auth.setup", () => client.setupPassword(body));
+    };
     const signsIn = (a: Awaited<ReturnType<typeof send>>): boolean =>
       a?.ok === true && "signed_in" in a.data;
     const got = await cycle(
@@ -211,6 +257,7 @@ function setupScreen(region: HTMLElement, options: SetupOptions, linked: string 
         const answer = await send();
         if (signsIn(answer)) {
           x.take();
+          used();
           await kept();
         } else if (f.token === undefined && wantsToken(answer)) {
           // The state's answer moved under the form, perhaps with more of it.
@@ -245,6 +292,8 @@ function setupScreen(region: HTMLElement, options: SetupOptions, linked: string 
       return;
     } else if (now?.ok === true && !now.data.setup_required) {
       alreadyDone();
+    } else if (answer === undefined) {
+      return;
     } else if (answer?.ok === true) {
       // Under a second-factor rule the account exists only once the
       // enrolment finishes, so the password is kept with the browser then.
@@ -252,9 +301,12 @@ function setupScreen(region: HTMLElement, options: SetupOptions, linked: string 
         x,
         {
           webauthn,
-          username: request.username,
+          ...(request === undefined ? {} : { username: request.username }),
           passwordLength: state.password_length,
-          finish: () => void kept().then(done),
+          finish: () => {
+            used();
+            void kept().then(done);
+          },
           // The attempt is spent: setup starts again from the form.
           ended: (r) => {
             void x.load().then((drew) => {
@@ -280,18 +332,20 @@ function setupScreen(region: HTMLElement, options: SetupOptions, linked: string 
     }
     switch (code) {
       case "auth_setup_token_required":
-      case "auth_token_invalid": {
-        const message =
-          code === "auth_token_invalid" ? w["setup.tokenWrong"] : w.auth_setup_token_required;
         if (f.token === undefined) {
           const token = tokenField();
           f.token = token.input;
           clearing(token.input, life);
           f.username.closest(".cp-field")?.before(token.root);
         }
-        f.report([{ field: f.token, message }]);
+        f.report([{ field: f.token, message: w.auth_setup_token_required }]);
         return;
-      }
+      case "auth_token_invalid":
+        if (f.token === undefined) {
+          break;
+        }
+        f.report([{ field: f.token, message: w["setup.tokenWrong"] }]);
+        return;
       case "auth_username_invalid":
         f.report([{ field: f.username, message: generic(r, w).text }]);
         return;
@@ -304,9 +358,10 @@ function setupScreen(region: HTMLElement, options: SetupOptions, linked: string 
         alreadyDone();
         return;
       default:
-        // A server that cannot do it now may on a second try; a rule will not.
-        x.refused(r, authReason(r) === undefined ? resubmit(f) : undefined);
+        break;
     }
+    // A server that cannot do it now may on a second try; a rule will not.
+    x.refused(r, authReason(r) === undefined ? resubmit(f) : undefined);
   };
 
   const resubmit = (f: SetupForm): HTMLButtonElement =>

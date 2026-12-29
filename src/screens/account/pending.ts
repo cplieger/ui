@@ -37,7 +37,7 @@ import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { h, setAttr } from "../../core/tree/tree.js";
 import { generic, passkeyMiss, type Said } from "./answer.js";
-import { codeField, codeWords, groupedField, recoveryCode, sending, sixDigits } from "./code.js";
+import { codeField, codeWords, groupedField, recoveryCode, sixDigits, using } from "./code.js";
 import { accountForm, actionButton, forget, heading, sketch, type Field } from "./dom.js";
 import { authenticatorKey, showRecoveryCode } from "./factor.js";
 import type { GateScreen } from "./gate.js";
@@ -131,6 +131,14 @@ export function continueSignIn(x: GateScreen, spec: PendingSpec, answer: StepAns
   const attempt = writer(x.run, stop);
   let current: Pending | undefined;
   const ended = (): boolean => stop.aborted;
+  let key: HTMLElement | undefined;
+  /** Takes what was typed and the authenticator key out of a step that is
+   *  over, which stays drawn while a dialog stands or the state is read. */
+  const clean = (): void => {
+    forget(body);
+    key?.remove();
+  };
+  stop.addEventListener("abort", clean, { once: true });
   const restart = (said?: Said): void => {
     over.abort();
     void x.load(said);
@@ -152,6 +160,9 @@ export function continueSignIn(x: GateScreen, spec: PendingSpec, answer: StepAns
    *  `credential_set` answer wrote. */
   const took = async (a: StepAnswer, set: SetBy = "password"): Promise<void> => {
     const code = issued(a);
+    if (!("pending" in a)) {
+      clean();
+    }
     if ("credential_set" in a) {
       if (code !== undefined) {
         await showRecoveryCode(code, w);
@@ -477,12 +488,17 @@ export function continueSignIn(x: GateScreen, spec: PendingSpec, answer: StepAns
           mark(f.input, w["stepUp.codeFormat"]);
           return;
         }
-        void send(confirm, "auth.sign_in_code", () => client.loginCode(ticket, sending(code)), {
-          method: "totp",
-          input: f.input,
-          format: w["stepUp.codeFormat"],
-          hold: [submit],
-        });
+        void send(
+          confirm,
+          "auth.sign_in_code",
+          () => using(code, () => client.loginCode(ticket, code)),
+          {
+            method: "totp",
+            input: f.input,
+            format: w["stepUp.codeFormat"],
+            hold: [submit],
+          },
+        );
       },
     );
     return form;
@@ -685,11 +701,8 @@ export function continueSignIn(x: GateScreen, spec: PendingSpec, answer: StepAns
           });
         },
       );
-      into.replaceChildren(
-        h("p", {}, w["totp.scan"]),
-        authenticatorKey(begun.data, w, signal),
-        form,
-      );
+      key = authenticatorKey(begun.data, w, signal);
+      into.replaceChildren(h("p", {}, w["totp.scan"]), key, form);
       // Only while the person has not moved on from the heading.
       if (document.activeElement === title) {
         f.input.focus();

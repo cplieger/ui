@@ -787,6 +787,66 @@ describe("mountUsers", () => {
     });
   });
 
+  it("takes every control away at a refused change though nothing answers after it", async () => {
+    const fake = people(ME, ALICE_USER);
+    const { region } = mount(fake);
+    const row = await rowOf(region, "alice");
+    fake.always("adminUpdateUser", refuse(403, "auth_right_required"));
+    fake.always("adminUsers", noAnswer);
+    await press(row, "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "Can sign in");
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(region.querySelector("table, button, input")).toBeNull();
+    });
+    expect(noticeOf(region)).toBe("You do not have the permission to see the users. Ask an admin.");
+  });
+
+  it("draws no list that was asked for before the permission went", async () => {
+    const fake = people(ME, ALICE_USER);
+    const { region, screen } = mount(fake);
+    const row = await rowOf(region, "alice");
+    fake.always("adminUpdateUser", refuse(403, "auth_right_required"));
+    await press(row, "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "Can sign in");
+    const release = fake.hold("adminUsers");
+    const asked = screen.refresh();
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(region.querySelector("table")).toBeNull();
+    });
+    release();
+    await asked;
+    expect(region.querySelector("table, button, input")).toBeNull();
+    expect(noticeOf(region)).toBe("You do not have the permission to see the users. Ask an admin.");
+  });
+
+  it("takes every control away once a key's revoke says the permission is gone", async () => {
+    const fake = people(ME, ALICE_USER)
+      .always("adminKeys", ok([BACKUP]))
+      .answer("adminRevokeKey", refuse(403, "auth_right_required"));
+    const { region } = mount(fake);
+    await vi.waitFor(() => {
+      expect(region.querySelectorAll("table")).toHaveLength(2);
+    });
+    fake.always("adminUsers", noAnswer);
+    const keys = [...region.querySelectorAll<HTMLTableRowElement>("tbody tr")].at(-1)!;
+    await userEvent.click(keys.querySelector<HTMLElement>("[data-col='actions'] button")!);
+    await userEvent.click(
+      await vi.waitFor(() => {
+        const yes = document.querySelector<HTMLElement>("dialog[open] button[data-tone='danger']");
+        expect(yes).not.toBeNull();
+        return yes!;
+      }),
+    );
+    await vi.waitFor(() => {
+      expect(region.querySelector("table, button, input")).toBeNull();
+    });
+    expect(noticeOf(region)).toBe("You do not have the permission to see the users. Ask an admin.");
+  });
+
   it("takes every control away once the permission is gone, keeping why, and gives them back with it", async () => {
     const fake = people(ME, ALICE_USER).always("adminKeys", ok([BACKUP]));
     const { region, screen } = mount(fake);

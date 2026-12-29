@@ -94,17 +94,19 @@ export function everyVisit(
 /** `everyVisit` for a page a link with `#token=` opens. The token leaves the
  *  address at once and is kept here alone, and such a link followed on the
  *  open page, which the browser does not load again, begins anew with its
- *  own. */
+ *  own. `mount` calls `spent` once the token was used, which drops it. */
 export function everyLink(
   host: AbortSignal | undefined,
-  mount: (signal: AbortSignal, token: string | undefined) => void,
+  mount: (signal: AbortSignal, token: string | undefined, spent: () => void) => void,
 ): void {
   if (host?.aborted === true) {
     return;
   }
   let token = takeFragmentToken("token");
   const again = everyVisit(host, (signal) => {
-    mount(signal, token);
+    mount(signal, token, () => {
+      token = undefined;
+    });
   });
   addEventListener(
     "hashchange",

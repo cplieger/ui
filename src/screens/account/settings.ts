@@ -148,16 +148,15 @@ export function mountAccessSettings(
       if (!root.isConnected) {
         region.replaceChildren(root);
       }
-      x.unread(r, notices, again);
+      if (noRight(r)) {
+        notices.show("danger", w.auth_right_required);
+      } else {
+        x.unread(r, notices, again);
+      }
     },
     draw: ({ state, me }) => {
       if (!shows(me)) {
-        // The words for a permission taken away meanwhile outlast its form.
-        const why = content.hasChildNodes() ? notices.shown() : undefined;
-        content.replaceChildren();
-        if (why === undefined) {
-          region.replaceChildren();
-        }
+        region.replaceChildren();
         return;
       }
       if (!root.isConnected) {
@@ -173,13 +172,6 @@ export function mountAccessSettings(
       }
     },
   });
-
-  /** Says why above the form and reads again what it draws from. */
-  const gone = (r: AuthErr): void => {
-    const words = wordsFor(r);
-    notices.show(words.tone, words.text);
-    void part.refresh();
-  };
 
   /** `off`: the state names no provider, which it does while single
    *  sign-on is off for a reason every mode's readiness then answers. */
@@ -284,7 +276,7 @@ export function mountAccessSettings(
       readiness.root.removeAttribute("aria-busy");
       if (!r.ok) {
         if (noRight(r)) {
-          gone(r);
+          part.failed(r);
         } else if (!x.over(r)) {
           const said = wordsFor(r);
           readiness.show(said.tone, said.text, passing(r) ? retry(mode) : undefined);
@@ -306,6 +298,10 @@ export function mountAccessSettings(
       // `standing`, shown while the current mode stays chosen.
       const r = await untilEnded(() => read(() => client.adminSSOReadiness(current)), signal);
       if (r === ENDED || !form.isConnected) {
+        return;
+      }
+      if (!r.ok && noRight(r)) {
+        part.failed(r);
         return;
       }
       if (!r.ok && x.over(r)) {
@@ -370,8 +366,14 @@ export function mountAccessSettings(
         if (x.over(r)) {
           return;
         }
+        if (noRight(r)) {
+          part.failed(r);
+          return;
+        }
         if (lost(a)) {
-          gone(r);
+          const words = wordsFor(r);
+          notices.show(words.tone, words.text);
+          void part.refresh();
           return;
         }
         // A change refused for the state it meets, the readiness read's own

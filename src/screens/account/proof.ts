@@ -21,7 +21,7 @@ import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { setAttr } from "../../core/tree/tree.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { genericSignedIn, passkeyMiss, unsent, type PasskeyMiss } from "./answer.js";
-import { codeField, codeWords, sending, sixDigits } from "./code.js";
+import { codeField, codeWords, sixDigits, using } from "./code.js";
 import { formDialog } from "./dialogs.js";
 import { actionButton } from "./dom.js";
 import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
@@ -117,13 +117,14 @@ export async function withProof<T>(
   (codeOffered ? code.input : passkey.isConnected ? passkey : d.cancel).focus();
 
   let result: StepUpAnswer<T> = { kind: "cancelled" };
+  /** What the last proof sent was, whatever stands in the code's field. */
+  let byCode = false;
   /** What a refused proof does: true keeps the dialog open. */
   const kept = (r: AuthErr): boolean => {
     if (r === SPENT) {
-      const byCode = code.input.value !== "";
       d.notices.show("neutral", w["proof.again"](byCode));
-      code.input.value = "";
       if (byCode) {
+        code.input.value = "";
         code.input.focus();
       }
       return true;
@@ -165,6 +166,8 @@ export async function withProof<T>(
   };
   /** Sends `proof`; true once the dialog may close. */
   const send = async (proof: SecondFactorProof): Promise<boolean> => {
+    const digits = "code" in proof ? proof.code : undefined;
+    byCode = digits !== undefined;
     let sent = false;
     return take(
       await write(() => {
@@ -172,7 +175,7 @@ export async function withProof<T>(
           return Promise.resolve(SPENT);
         }
         sent = true;
-        return call(proof);
+        return using(digits, () => call(proof));
       }),
     );
   };
@@ -199,7 +202,7 @@ export async function withProof<T>(
     d.notices.clear();
     void d
       .run(
-        () => send({ code: sending(digits) }),
+        () => send({ code: digits }),
         (closes) => closes,
       )
       .then((got) => {

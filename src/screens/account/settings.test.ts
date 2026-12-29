@@ -100,7 +100,12 @@ describe("mountAccessSettings: a permission taken away meanwhile", () => {
   const why = (region: HTMLElement): string =>
     region.querySelector("[data-part='notice'] .cp-notice [data-part='body']")?.textContent ?? "";
 
-  it.each(["a check", "a change"])("takes the choices away on %s, keeping why", async (what) => {
+  it.each([
+    ["a check", "and the account says so", NONE_LEFT],
+    ["a change", "and the account says so", NONE_LEFT],
+    ["a check", "though nothing answers after it", noAnswer],
+    ["a change", "though nothing answers after it", noAnswer],
+  ])("takes the choices away on %s, keeping why, %s", async (what, _, after) => {
     const fake = owned();
     const { region } = mount(fake);
     await radios(region);
@@ -109,7 +114,7 @@ describe("mountAccessSettings: a permission taken away meanwhile", () => {
     } else {
       fake.always("adminApplySSO", refuse(403, "auth_right_required"));
     }
-    fake.always("me", NONE_LEFT);
+    fake.always("me", after);
     await choose(region, "Single sign-on only");
     if (what === "a change") {
       await vi.waitFor(() => {
@@ -124,6 +129,15 @@ describe("mountAccessSettings: a permission taken away meanwhile", () => {
     expect(region.querySelector("input, button")).toBeNull();
     expect(document.activeElement).toBe(region.querySelector("h2"));
   });
+});
+
+it("takes the choices away when the check of a mode that is off says the permission is gone", async () => {
+  const fake = unnamed().always("adminSSOReadiness", refuse(403, "auth_right_required"));
+  const { region } = mount(fake);
+  await vi.waitFor(() => {
+    expect(region.querySelector("[data-part='notice'] .cp-notice")).not.toBeNull();
+  });
+  expect(region.querySelector("form, input, button")).toBeNull();
 });
 
 describe("mountAccessSettings", () => {

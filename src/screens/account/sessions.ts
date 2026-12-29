@@ -42,7 +42,8 @@ export function drawSessions(
   content.dataset["part"] = "sessions";
   body.replaceChildren(notices.root, content);
   let list: readonly SessionView[] = [];
-  /** The sessions being signed out, and this one once it is. */
+  /** The sessions being signed out, and those that are: a row stands until
+   *  the list is read again. */
   const leaving = new Set<string>();
   // A page Back brings back asks the server again, which says how it stands.
   addEventListener(
@@ -227,7 +228,6 @@ export function drawSessions(
           ctx.leave("signed-out");
           return;
         }
-        leaving.delete(s.id);
         notices.show("success", w["sessions.signedOut"](name));
         void refresh();
         return;

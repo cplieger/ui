@@ -518,6 +518,7 @@ describe("mountInvite: a second factor first", () => {
     const stalled = Promise.withResolvers<unknown>();
     fake.answer("state", () => {
       setTimeout(() => {
+        input(panel, "password").value = "lantern harbour quietly";
         panel.querySelector("form")?.requestSubmit();
       }, 0);
       return stalled.promise;

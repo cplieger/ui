@@ -424,6 +424,29 @@ describe("stepUp: a code from an authenticator app", () => {
     expect(fake.named("stepUpCode")).toHaveLength(0);
   });
 
+  it("suspects no one when a second action takes the code the first one was confirmed with", async () => {
+    const confirm = async (d: HTMLDialogElement): Promise<void> => {
+      await userEvent.click(button(d, "Use your authenticator app"));
+      await userEvent.fill(field(d, "code"), "264575");
+      await userEvent.click(button(d, "Confirm"));
+    };
+    const fake = new Fake()
+      .always("me", ok(withApp))
+      .answer("stepUpCode", ok(undefined), refuse(401, "auth_code_invalid", "code_reused"));
+    const first = start(fake);
+    await confirm(await dialogOf());
+    await first.answer;
+    await vi.waitFor(() => {
+      expect(document.querySelector("dialog")).toBeNull();
+    });
+    start(fake);
+    const d = await dialogOf();
+    await confirm(d);
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "code"))).toBe("That code was already used. Wait for the next one.");
+    });
+  });
+
   it.each([
     ["code_invalid", "482913", "That code is not right."],
     [

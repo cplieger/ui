@@ -694,11 +694,14 @@ describe("mountSecurityLog: its states", () => {
       "You do not have the permission to read the security log. Ask an admin.",
     );
     expect(region.querySelector("table, select, a, button")).toBeNull();
+    expect(region.querySelector("[data-part='counts'], [data-part='evicted']")).toBeNull();
+    expect(region.textContent).not.toContain("holds");
     expect(document.activeElement).toBe(region.querySelector("h2"));
     fake.always("adminSecurityLog", server([entry(1)]));
     await refresh();
     await rows(region);
     expect(region.querySelectorAll("select").length).toBeGreaterThan(0);
+    expect(region.querySelector("[data-part='counts']")?.textContent).toContain("holds");
   });
 
   it("words a read refused for a key sent with the cookie, not as a bad page", async () => {

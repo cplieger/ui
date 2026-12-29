@@ -4,9 +4,9 @@
  * @module
  */
 
-import { authReason, type AuthErr } from "@cplieger/access";
+import { authCode, authReason, type AuthErr, type AuthResult } from "@cplieger/access";
 
-import { generic } from "./answer.js";
+import { generic, unanswered } from "./answer.js";
 import { field, type Field } from "./dom.js";
 import type { AccountWords } from "./words.js";
 
@@ -36,19 +36,36 @@ export function sixDigits(value: string): string | undefined {
   return /^\d{6}$/.test(code) ? code : undefined;
 }
 
-/** How often this page sent each code. */
-const sent = new Map<string, number>();
+/** How long an authenticator app's code lives: its own 30 seconds, and the
+ *  ones before and after them that access takes too. */
+const CODE_MS = 90_000;
 
-/** Counts `code` as sent by this page, and answers it. */
-export function sending(code: string): string {
-  sent.set(code, (sent.get(code) ?? 0) + 1);
-  return code;
+/** The codes this page used and has an answer for, each until it is dead. */
+const used = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Runs `call`, which sends `code`, and remembers the code while it lives
+ *  once the server answered without refusing it. */
+export async function using<R extends AuthResult<unknown>>(
+  code: string | undefined,
+  call: () => Promise<R>,
+): Promise<R> {
+  const r = await call();
+  if (code !== undefined && !unanswered(r) && (r.ok || authCode(r) !== "auth_code_invalid")) {
+    clearTimeout(used.get(code));
+    used.set(
+      code,
+      setTimeout(() => {
+        used.delete(code);
+      }, CODE_MS),
+    );
+  }
+  return r;
 }
 
 /** The words of `r`, which refused `code`. access takes a code once, so one
- *  this page sent before was used up here and warns of nobody else. */
+ *  this page used itself warns of nobody else. */
 export function codeWords(r: AuthErr, code: string | undefined, w: AccountWords): string {
-  const own = authReason(r) === "code_reused" && (sent.get(code ?? "") ?? 0) > 1;
+  const own = authReason(r) === "code_reused" && used.has(code ?? "");
   return own ? w["stepUp.codeUsed"] : generic(r, w).text;
 }
 

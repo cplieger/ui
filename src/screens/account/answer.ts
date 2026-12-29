@@ -45,17 +45,26 @@ const UNREAD: readonly unknown[] = ["network", "timeout", "decode", "unexpected"
  *  its controls go. */
 export const noRight = (r: AuthErr): boolean => authCode(r) === "auth_right_required";
 
-/** Whether what a write changes is read again after it: it got no answer of
- *  the app's own, since none came, it could not be read, or a server in front
- *  of the app answered for it, as a 502 with no code, and may have been done
- *  all the same, or the permission for it is gone. */
-export function lost(a: { readonly kind: string; readonly result?: AuthResult<unknown> }): boolean {
-  const r = a.result;
-  return (
-    r?.ok === false &&
-    (UNREAD.includes(r.code) || (r.status >= 500 && r.code === undefined) || noRight(r))
-  );
+/** The refusal of a write whose permission was taken away meanwhile. */
+export function rightGone(a: {
+  readonly kind: string;
+  readonly result?: AuthResult<unknown>;
+}): AuthErr | undefined {
+  return a.result?.ok === false && noRight(a.result) ? a.result : undefined;
 }
+
+/** Whether `r` is no answer of the app's own: none came, it could not be
+ *  read, or a server in front of the app answered for it, as a 502 with no
+ *  code. */
+export const unanswered = (r: AuthResult<unknown>): boolean =>
+  !r.ok && (UNREAD.includes(r.code) || (r.status >= 500 && r.code === undefined));
+
+/** Whether a write got no answer of the app's own. It may have been done all
+ *  the same, so what it changes is read again. */
+export const lost = (a: {
+  readonly kind: string;
+  readonly result?: AuthResult<unknown>;
+}): boolean => a.result !== undefined && unanswered(a.result);
 
 /** The refusal's `Retry-After` in whole seconds, rounded up; undefined when absent or invalid. */
 export function retryAfter(r: AuthErr, now = Date.now()): number | undefined {

@@ -89,7 +89,7 @@ A password sign-in that needs more answers with a pending sign-in: a ticket, the
 | Answer | Words |
 | --- | --- |
 | `auth_code_invalid` `code_invalid` | on the field, "That code is not right." |
-| `auth_code_invalid` `code_reused` | on the field, "That code was already used. Wait for the next one. If you did not just sign in elsewhere, someone else may have, and you should change your password." A code this page sent before says only "That code was already used. Wait for the next one." |
+| `auth_code_invalid` `code_reused` | on the field, "That code was already used. Wait for the next one. If you did not just sign in elsewhere, someone else may have, and you should change your password." A code this page used itself in the last 90 seconds says only "That code was already used. Wait for the next one." |
 | `auth_code_invalid` `method_locked` | "Too many wrong codes. Sign in with a passkey, or ask the app's owner to reset your authenticator app.", the passkey part only when one is allowed, and the way is dropped |
 | `rate_limited` | the countdown, with the submit held, when `Retry-After` gives a wait, otherwise "Try again later" |
 | `auth_totp_disabled` | the code field goes, the ticket stays |
@@ -133,7 +133,7 @@ A certificate the browser does not trust shows only as a ceremony's refusal: no 
 
 While `GET /api/auth/state` says `setup_required`, every address opens the setup gate, "Set up Release tracker", with a form to create the first account:
 
-1. Setup token, only for a visitor access asks for one (`setup_token_required`), with help "Run this on the app's host to print it:" and the whole host command the app passes, such as `docker exec <container> <app> setup-token`, the same at every address. A setup link fills it. At home most people never see it, as access's [Local clients](https://github.com/cplieger/access/blob/dev/docs/configuration.md#local-clients) says. A form drawn without the field gains it when the server asks after all, with what the person typed kept.
+1. Setup token, only for a visitor access asks for one (`setup_token_required`), with help "Run this on the app's host to print it:" and the whole host command the app passes, such as `docker exec <container> <app> setup-token`, the same at every address. A setup link fills it. At home most people never see it, as access's [Local clients](https://github.com/cplieger/access/blob/dev/docs/configuration.md#local-clients) says. A form drawn without the field gains it when the server asks after all, and one with the field loses it once the server has stopped asking, with what the person typed kept.
 2. Email address, with help "You sign in with it. An address such as ada@home works too." A name that is no address is refused on the field: "Use a mail address, such as ada@home."
 3. Password, with `autocomplete="new-password"` and help naming the app's bounds, `state()`'s `password_length`: "15 to 128 characters. A few unrelated words make a strong one." The page sets no `minlength` or `maxlength`, since those count code units rather than characters. It counts characters of the composed (NFC) form, as access does: a password outside the bounds is marked when the person leaves the field and refused before sending. The server's refusal shows on the field.
 4. "This is a trusted device", in an app that offers it.

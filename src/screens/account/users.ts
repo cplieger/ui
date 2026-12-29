@@ -25,7 +25,7 @@ import { gate } from "../../content/link/link.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { h, setAttr } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
-import { failedReturn, generic, lost, noRight } from "./answer.js";
+import { failedReturn, generic, lost, noRight, rightGone } from "./answer.js";
 import { formDialog, type FormDialog } from "./dialogs.js";
 import { redrawKeepingFocus } from "./focus.js";
 import {
@@ -233,7 +233,10 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
   /** `settle` for a write to the people or their invites. */
   const wrote = (answer: StepUpAnswer<unknown>): boolean => {
     const did = x.settle(answer, notices);
-    if (lost(answer)) {
+    const gone = rightGone(answer);
+    if (gone !== undefined) {
+      people.failed(gone);
+    } else if (lost(answer)) {
       void refresh();
     }
     return did;
@@ -568,6 +571,9 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
           },
           invites: () => tokens,
           revoked: refresh,
+          refused: (r) => {
+            people.failed(r);
+          },
         },
       },
     );
