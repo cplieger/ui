@@ -40,6 +40,10 @@ interface Words {
   readonly changeStep: (title: string) => string;
   readonly stepDone: string;
   readonly stepToCome: string;
+  /** Before the title of the open one, for a screen reader. */
+  readonly stepOf: (i: number, count: number) => string;
+  /** Why an earlier step is open again. */
+  readonly retest: string;
   /** For a refusal that nobody has a sentence for. */
   readonly notAllowed: string;
   /** For a save that is certain not to have been done, for one nobody knows
@@ -131,6 +135,8 @@ const WORDS: Words = {
   changeStep: (title) => `Change ${title}`,
   stepDone: ", done",
   stepToCome: ", to come",
+  stepOf: (i, count) => `Step ${number(i)} of ${number(count)}: `,
+  retest: "Somebody else has changed something here, so it has to be tested again.",
   notAllowed: "This is not allowed.",
   unanswered: "The server did not answer. Nothing was saved.",
   unknown: "It is not known whether this was saved. Reload the page to see what is stored.",

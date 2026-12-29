@@ -250,10 +250,14 @@ function spotsAt(
     readonly beside?: Values;
   },
 ): readonly Spot[] {
-  const { path, base } = around;
-  const { shown, seen } = shownAmong(entries, now, around.form, around.beside);
+  const { path, base, beside = {} } = around;
+  // Where all are asked for, no `when` is: one may count on an answer that is
+  // not there yet.
+  const { shown, seen } = all
+    ? allAmong(entries, now, beside)
+    : shownAmong(entries, now, around.form, beside);
   const form = around.form ?? seen;
-  return (all ? laidOut(entries).items : shown).flatMap((item): readonly Spot[] => {
+  return shown.flatMap((item): readonly Spot[] => {
     const { field } = item;
     const entry = around.entry ?? item.entry;
     const here = { path: under(path, field.name), stand: under(base, field.name) };
@@ -348,6 +352,18 @@ export function verify(
   }
 }
 
+interface Among {
+  readonly shown: readonly Item[];
+  readonly seen: Values;
+}
+const allAmong = (entries: readonly Entry[], now: Values, beside: Values): Among => {
+  const { items, shapes } = laidOut(entries);
+  return {
+    shown: items,
+    seen: { ...only(shapes, now, ({ secret }) => secret !== true), ...beside },
+  };
+};
+
 /**
  * Which of the fields beside each other are shown, and their values. One that
  * hangs on a field that is not shown sees nothing there, so it is judged again
@@ -357,8 +373,8 @@ function shownAmong(
   entries: readonly Entry[],
   now: Values,
   form: Values | undefined,
-  beside: Values = {},
-): { readonly shown: readonly Item[]; readonly seen: Values } {
+  beside: Values,
+): Among {
   const { items, shapes } = laidOut(entries);
   let shown = items;
   const were = new Set<string>();

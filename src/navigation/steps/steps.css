@@ -142,11 +142,11 @@
   content: none;
 }
 
-.cp-steps[data-variant="down"] > li > :is(.cp-form, .cp-cluster) {
+.cp-steps[data-variant="down"] > li > :is(.cp-form, .cp-stack) {
   line-height: var(--cp-leading-ui);
 }
 
-.cp-steps[data-variant="down"] > li > .cp-cluster {
+.cp-steps[data-variant="down"] > li > .cp-stack > .cp-cluster {
   min-block-size: 1.75rem;
 }
 

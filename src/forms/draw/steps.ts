@@ -1,11 +1,11 @@
 /**
  * steps.ts — how far a form in steps has come: what each step's test has
- * answered, kept with the values it was asked about. It holds as long as they
- * stand there.
+ * answered, kept with exactly the values it was asked about. It holds as long
+ * as they stand there.
  * @module
  */
 
-import { fieldsOf, shapesOf, type Entry } from "./fields.js";
+import { fieldsOf, shapesOf, spotsIn, type Entry } from "./fields.js";
 import { only, same, type Value, type Values } from "./model.js";
 
 interface OneStep {
@@ -16,18 +16,24 @@ interface OneStep {
 /** What each step has come to, from the first on. */
 export type Answers = readonly { readonly of: Values; readonly is: Value }[];
 
+/** How many steps hold with some values, from the first on, and their answers
+ *  by their names. */
+interface Reach {
+  readonly passed: number;
+  readonly beside: Values;
+}
+
 interface Track {
+  /** The fields of each step and of all before it. */
+  readonly upTo: readonly (readonly Entry[])[];
   /** The place of the step a field or a group stands in; -1 without steps. */
   readonly placeOf: (entry: Entry) => number;
-  /** How many steps, from the first on, have an answer that holds. */
-  readonly passed: (answers: Answers, now: Values) => number;
+  readonly reach: (answers: Answers, values: Values) => Reach;
   /** `answers` with one for step `i`. Those behind it were given to another
    *  one. */
-  readonly take: (answers: Answers, i: number, now: Values, is: Value) => Answers;
-  /** The same answers, for what stands there now. */
-  readonly renew: (answers: Answers, now: Values) => Answers;
-  /** The first `n` answers by the names of their steps. */
-  readonly named: (answers: Answers, n: number) => Values;
+  readonly take: (answers: Answers, i: number, values: Values, is: Value) => Answers;
+  /** The same answers, for these values. */
+  readonly renew: (answers: Answers, values: Values) => Answers;
 }
 
 export function trackOf(form: string, steps: readonly OneStep[]): Track {
@@ -39,17 +45,31 @@ export function trackOf(form: string, steps: readonly OneStep[]): Track {
       throw new TypeError(`form: a step of "${form}" and something else have the name "${step}"`);
     }
   }
-  /** All an answer hangs on: its own step's values and those before it. */
-  const standing = (i: number, now: Values): Values => only(shapes[i] ?? [], now, () => true);
+  /** What the test of step `i` is asked about. */
+  const asked = (i: number, values: Values, beside: Values): Values => {
+    const paths = new Set(spotsIn(upTo[i] ?? [], values, false, beside).map(({ path }) => path));
+    return only(shapes[i] ?? [], values, (_, path) => paths.has(path));
+  };
+  const reach = (answers: Answers, values: Values): Reach => {
+    let beside: Values = {};
+    for (const [i, { of, is }] of answers.entries()) {
+      if (!same(of, asked(i, values, beside), true)) {
+        return { passed: i, beside };
+      }
+      beside = { ...beside, [steps[i]?.step ?? ""]: is };
+    }
+    return { passed: answers.length, beside };
+  };
+  const take = (answers: Answers, i: number, values: Values, is: Value): Answers => {
+    const before = answers.slice(0, i);
+    return [...before, { of: asked(i, values, reach(before, values).beside), is }];
+  };
   return {
+    upTo,
     placeOf: (entry) => steps.findIndex(({ fields }) => fields?.includes(entry)),
-    passed: (answers, now) => {
-      const over = answers.findIndex(({ of }, i) => !same(of, standing(i, now), true));
-      return over < 0 ? answers.length : over;
-    },
-    take: (answers, i, now, is) => [...answers.slice(0, i), { of: standing(i, now), is }],
-    renew: (answers, now) => answers.map(({ is }, i) => ({ of: standing(i, now), is })),
-    named: (answers, n) =>
-      Object.fromEntries(answers.slice(0, n).map(({ is }, i) => [steps[i]?.step ?? "", is])),
+    reach,
+    take,
+    renew: (answers, values) =>
+      answers.reduce((done: Answers, { is }, i) => take(done, i, values, is), []),
   };
 }

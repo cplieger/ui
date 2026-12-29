@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { useSystemSheet } from "../../system/test-helpers/css.js";
@@ -85,7 +86,8 @@ const STEPS = (): readonly Step[] => [
         name: "login",
         label: "Login",
         kind: "text",
-        when: (now) => member(now, "site", "kind") === "gitea",
+        // Nobody asks before there is an answer, so it can count on one.
+        when: (now) => (now["site"] as Values)["kind"] === "gitea",
       },
       { name: "token", label: "Token", kind: "secret", needed: true },
       { name: "scopes", label: "Scopes", kind: "tokens" },
@@ -145,23 +147,26 @@ const press = async (label: string): Promise<void> => {
   await turn();
 };
 const titles = (state: string): (string | undefined)[] =>
-  [...host.querySelectorAll(`.cp-steps > [data-state=${state}]`)].map(
-    (li) => (li.querySelector("strong, legend") ?? li).firstChild?.textContent ?? undefined,
-  );
+  [...host.querySelectorAll(`.cp-steps > [data-state=${state}]`)].map((li) => {
+    const title = li.querySelector("strong, legend") ?? li;
+    return [...title.childNodes].find((node) => node instanceof Text)?.textContent ?? undefined;
+  });
 const lineOf = (i: number): string | undefined =>
   host.querySelectorAll(".cp-steps > li")[i]?.querySelector("[data-part=line]")?.textContent;
 const summary = (): string | undefined => host.querySelector("[data-part=summary] ul")?.textContent;
 const errorOf = (name: string): string | undefined =>
   box(name)?.querySelector(".cp-field-error")?.textContent;
-const focus = (): string | undefined => document.activeElement?.textContent;
+const focus = (): string | undefined => document.activeElement?.lastChild?.textContent ?? undefined;
+const said = (): string =>
+  [...document.querySelectorAll("[data-cp-live-regions] > *")].map((r) => r.textContent).join("|");
 const SITE = { host: "git.example.org", kind: "github" };
-const toProof = async (kind = "github"): Promise<void> => {
-  type("url", "https://git.example.org");
+const toProof = async (kind = "github", url = "https://git.example.org"): Promise<void> => {
+  type("url", url);
   await press("Next");
   await site.made.at(-1)?.answer({ answer: { ...SITE, kind } });
 };
-const toFound = async (): Promise<void> => {
-  await toProof();
+const toFound = async (url?: string): Promise<void> => {
+  await toProof("github", url);
   type("token", "abc");
   await press("Next");
   await proof.made.at(-1)?.answer({ answer: { login: "octo", ticket: "t1" } });
@@ -188,16 +193,36 @@ describe("a form in steps", () => {
     expect(titles("done")).toEqual(["Address"]);
     expect(titles("current")).toEqual(["Sign-in"]);
     expect(focus()).toBe("Sign-in");
+    expect(document.activeElement?.textContent).toBe("Step 2 of 4: Sign-in");
     type("token", "abc");
     await press("Next");
     expect(proof.made[0]?.asked.values).toEqual({ url: "https://git.example.org", token: "abc" });
     expect(proof.made[0]?.asked.answers).toEqual({ site: SITE });
   });
 
+  it("has a button of its own in each step, and Save in the last where the page names none", async () => {
+    form(host, {
+      name: "Two",
+      fields: [
+        { step: "a", title: "A", test: site.test },
+        { step: "b", title: "B" },
+        { step: "c", title: "C" },
+      ],
+      save: () => Promise.resolve(undefined),
+      signal: life.signal,
+    }).show({ data: {} });
+    const first = button("Next");
+    await press("Next");
+    await site.made[0]?.answer({ answer: "" });
+    expect(button("Next")).not.toBe(first);
+    await press("Next");
+    expect(button("Save").type).toBe("submit");
+  });
+
   it("goes on with Enter", async () => {
     make();
     type("url", "https://git.example.org");
-    host.querySelector("form")?.requestSubmit();
+    await userEvent.keyboard("{Enter}");
     await turn();
     expect(site.made).toHaveLength(1);
   });
@@ -210,11 +235,22 @@ describe("a form in steps", () => {
     expect(document.activeElement).toBe(input("url"));
   });
 
-  it("says of a step that it is open nothing yet of what is missing in it", async () => {
-    make();
-    await toProof();
-    expect(errorOf("token")).toBeUndefined();
-    expect(summary()).toBeUndefined();
+  it("says nothing yet of what is missing in a step that has just opened", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      make({ check: () => Promise.resolve({ fields: { scopes: { text: "Choose some." } } }) });
+      type("url", "https://git.example.org");
+      button("Next").click();
+      await vi.advanceTimersByTimeAsync(1);
+      void site.made[0]?.answer({ answer: SITE });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(titles("current")).toEqual(["Sign-in"]);
+      expect(errorOf("token")).toBeUndefined();
+      expect(errorOf("scopes")).toBeUndefined();
+      expect(summary()).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows in one line what a step has come to, and never a secret", async () => {
@@ -321,6 +357,12 @@ describe("a form in steps", () => {
       await refused([]);
       expect(summary()).toBe("This could not be tested. Try again.");
     });
+
+    it("says no more of it once one goes back", async () => {
+      await refused([{ text: "The server is full." }]);
+      await press("Change Address");
+      expect(summary()).toBeUndefined();
+    });
   });
 
   it("says that a test did not work, and can be tried again", async () => {
@@ -366,7 +408,55 @@ describe("a form in steps", () => {
     expect(site.made[1]?.asked.values).toEqual({ url: "https://other.example.org" });
   });
 
+  it("goes on where a test never ends, once the value is another", async () => {
+    make({
+      fields: STEPS().map((step) => ({ ...step, ...(step.step === "site" && { test: deaf }) })),
+    });
+    let asked = 0;
+    const answers = [new Promise<Tested>(() => undefined), Promise.resolve({ answer: SITE })];
+    function deaf(): Promise<Tested> {
+      asked += 1;
+      return answers[asked - 1] ?? Promise.reject(new Error("asked too often"));
+    }
+    type("url", "https://git.example.org");
+    await press("Next");
+    type("url", "https://other.example.org");
+    await turn();
+    await press("Next");
+    expect(asked).toBe(2);
+    expect(titles("current")).toEqual(["Sign-in"]);
+  });
+
+  it("goes on with a test while news comes that changes nothing", async () => {
+    const connect = make();
+    type("url", "https://git.example.org");
+    await press("Next");
+    connect.show({ data: {}, version: "2" });
+    expect(site.made[0]?.signal.aborted).toBe(false);
+    await site.made[0]?.answer({ answer: SITE });
+    expect(titles("current")).toEqual(["Sign-in"]);
+  });
+
+  it("counts what was typed behind the open step", async () => {
+    const waiting: number[] = [];
+    make({ onChange: (n) => waiting.push(n) });
+    await toProof();
+    type("token", "abc");
+    await press("Change Address");
+    type("url", "");
+    expect(waiting.at(-1)).toBe(1);
+  });
+
   describe("going back", () => {
+    it("asks a test only about what stands up to its step", async () => {
+      make();
+      await toFound();
+      await press("Change Address");
+      type("url", "https://other.example.org");
+      await press("Next");
+      expect(site.made[1]?.asked.values).not.toHaveProperty("token");
+    });
+
     it("opens a step again with what was typed, and tests nothing twice", async () => {
       make();
       await toFound();
@@ -517,6 +607,96 @@ describe("a form in steps", () => {
       await press("Next");
       expect(input("name").value).toBe("Work");
     });
+
+    it("leaves what is stored", async () => {
+      make().show({ of: "1", data: { url: "https://git.example.org", name: "Stored" } });
+      await toFound();
+      await press("Next");
+      expect(input("name").value).toBe("Stored");
+    });
+
+    it("is filled in anew for another thing", async () => {
+      const connect = make();
+      await toFound();
+      await press("Next");
+      connect.show({ of: "other", data: { url: "https://git.example.org" } });
+      expect(titles("current")).toEqual(["Address"]);
+      await toFound();
+      expect(site.made).toHaveLength(2);
+      await press("Next");
+      expect(input("name").value).toBe("git.example.org");
+    });
+  });
+
+  describe("somebody else saves meanwhile", () => {
+    const stored = { url: "https://git.example.org", name: "Stored" };
+    const other = "https://other.example.org";
+    const toSave = async (first = stored.url): Promise<Form> => {
+      installAnnouncer({ signal: life.signal });
+      const connect = make();
+      connect.show({ of: "1", data: stored, version: "1" });
+      type("url", first);
+      await toFound(first);
+      await press("Next");
+      type("name", "Mine");
+      return connect;
+    };
+    const newer = async (url: string): Promise<void> => {
+      await press("Connect");
+      const answer = { newer: { of: "1", data: { ...stored, url }, version: "2" } };
+      await saves.made[0]?.answer(answer as unknown as Tested);
+    };
+    const WHY = "Somebody else has changed something here, so it has to be tested again.";
+
+    it("sends nothing that was not tested, and says why a step is open again", async () => {
+      await toSave();
+      await newer(other);
+      expect(saves.made).toHaveLength(1);
+      expect(titles("current")).toEqual(["Address"]);
+      expect(input("url").value).toBe(other);
+      expect(summary()).toBe(WHY);
+      expect(document.activeElement?.contains(host.querySelector("[data-part=summary] ul"))).toBe(
+        true,
+      );
+      await press("Next");
+      expect(site.made).toHaveLength(2);
+      expect(summary()).toBeUndefined();
+    });
+
+    it("opens the step in which both have changed the same field", async () => {
+      await toSave("https://mine.example.org");
+      await newer(other);
+      expect(saves.made).toHaveLength(1);
+      expect(titles("current")).toEqual(["Address"]);
+      expect(box("url")?.textContent).toContain(`Saved elsewhere as ${other}`);
+      expect(document.activeElement).toBe(input("url"));
+      await press("Next");
+      expect(site.made).toHaveLength(1);
+      expect(host.querySelector("[data-state=done]")?.textContent).toContain(
+        `Address: Saved elsewhere as ${other}`,
+      );
+      await press("Save over it");
+      expect(saves.made[1]?.asked.values).toMatchObject({ url: "https://mine.example.org" });
+      expect(saves.made[1]?.asked.answers).toHaveProperty("proof");
+    });
+
+    it("says why an earlier step opens while somebody types further on", async () => {
+      const connect = await toSave();
+      connect.show({ of: "1", data: { ...stored, url: other }, version: "2" });
+      expect(titles("current")).toEqual(["Address"]);
+      expect(summary()).toBe(WHY);
+      await vi.waitFor(() => {
+        expect(said()).toContain(WHY);
+      });
+    });
+
+    it("goes on by itself where nothing that was tested is another", async () => {
+      await toSave();
+      await press("Connect");
+      const data = { ...stored, owner: "somebody" };
+      await saves.made[0]?.answer({ newer: { of: "1", data, version: "2" } } as unknown as Tested);
+      expect(saves.made[1]?.asked.version).toBe("2");
+    });
   });
 
   describe("a save that says no", () => {
@@ -534,6 +714,12 @@ describe("a form in steps", () => {
       expect(summary()).toBe("The sign-in is too long ago.");
       await press("Next");
       expect(proof.made).toHaveLength(2);
+    });
+
+    it("says there too what is wrong in a step behind it", async () => {
+      await refused([{ step: "proof", field: "name", text: "Taken." }]);
+      expect(titles("current")).toEqual(["Sign-in"]);
+      expect(summary()).toBe("Name: Taken.");
     });
 
     it("opens the first step with a wrong field", async () => {
@@ -580,6 +766,12 @@ describe("a form in steps", () => {
     expect(() => make({ fields: steps("a", "a") })).toThrow(/"a"/u);
     expect(() => make({ fields: steps("a", "url") })).toThrow(/"url"/u);
   });
+
+  it("refuses to save a step by itself, and a test nobody would ask", () => {
+    expect(() => make({ each: true })).toThrow(TypeError);
+    expect(() => make({ test: () => Promise.resolve({ answer: "" }) })).toThrow(TypeError);
+    expect(() => make({ fields: STEPS().slice(0, 2) })).toThrow(TypeError);
+  });
 });
 
 describe("the test of a form without steps", () => {
@@ -605,7 +797,22 @@ describe("the test of a form without steps", () => {
     expect(asks.made[0]?.asked.values).toEqual({ url: "http://sonarr" });
     await asks.made[0]?.answer({ answer: ["Sonarr ", { code: "4.0.9" }] });
     expect(host.querySelector("[data-part=test]")?.textContent).toBe("TestSonarr  4.0.9");
+    await vi.waitFor(() => {
+      expect(said()).toContain("4.0.9");
+    });
     expect(saves.made).toHaveLength(0);
+  });
+
+  it("keeps the answer when the same is saved", async () => {
+    made();
+    type("url", "http://other");
+    await press("Replace");
+    type("key", "abc");
+    await press("Test");
+    await asks.made[0]?.answer({ answer: "It works" });
+    await press("Save");
+    await saves.made[0]?.answer(undefined as unknown as Tested);
+    expect(host.querySelector("[data-part=test]")?.textContent).toBe("TestIt works");
   });
 
   it("forgets the answer with the first change", async () => {
