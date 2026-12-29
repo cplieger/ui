@@ -35,7 +35,9 @@ This page lists the packages an app installs beside `@cplieger/ui`, for anyone w
 - [markdown](content/markdown.md)
 - [outcome](feedback/outcome.md)
 - [proposal](feedback/proposal.md)
+- [settings](layout/settings.md)
 - [thread](data/thread.md)
+- [tools](screens/tools.md)
 - [turn](buttons/turn.md)
 
 ## ESLint

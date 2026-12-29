@@ -53,6 +53,42 @@
   }
 }
 
+/* The page ./settings draws measures its own box, so it fits a panel as it
+ * does a window. Without room beside them the sections fold up under the name
+ * of the open one. */
+.cp-settings-page {
+  container: cp-settings-page / inline-size;
+}
+
+.cp-settings-page .cp-settings-nav {
+  display: grid;
+  gap: var(--cp-space-2);
+}
+
+.cp-settings-page .cp-settings-nav > [aria-expanded] {
+  display: none;
+  justify-content: space-between;
+}
+
+@container cp-settings-page (width < 48rem) {
+  .cp-settings-page > .cp-settings {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cp-space-5);
+  }
+
+  .cp-settings-page .cp-settings-nav > [aria-expanded] {
+    display: flex;
+  }
+
+  .cp-settings-page .cp-settings-nav:not([data-unfolded]) > :is(.cp-list, .cp-list-heading) {
+    display: none;
+  }
+
+  .cp-settings-page .cp-settings-nav > .cp-list {
+    display: grid;
+  }
+}
+
 /* One setting: its label and help at the start, its control at the end, and
  * a line between neighbours. A wide control wraps under the words. */
 .cp-setting {

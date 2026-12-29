@@ -56,11 +56,24 @@ function measureSeries(table: HTMLTableElement): void {
   probe.remove();
 }
 
+/** The theme and the accent, which live on <html>. The slots follow both. */
+const lookOf = (): string =>
+  [
+    root.dataset["theme"],
+    root.style.getPropertyValue("--cp-accent-h"),
+    root.style.getPropertyValue("--cp-accent-c"),
+  ].join();
 for (const table of document.querySelectorAll<HTMLTableElement>("table[data-series-contrast]")) {
   measureSeries(table);
-  // The theme and the accent's hue live on <html>; the slots follow both.
+  let measured = lookOf();
+  // A page writes other styles there too, such as at each scroll, and a
+  // measurement takes a quarter of a second.
   new MutationObserver(() => {
-    measureSeries(table);
+    const look = lookOf();
+    if (look !== measured) {
+      measured = look;
+      measureSeries(table);
+    }
   }).observe(root, { attributes: true, attributeFilter: ["data-theme", "style"] });
 }
 
