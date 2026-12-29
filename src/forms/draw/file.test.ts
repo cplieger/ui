@@ -88,6 +88,23 @@ describe("a file", () => {
     expect(((await save()) as File).name).toBe("a.srt");
   });
 
+  it("takes none while it is closed", () => {
+    make({ closed: () => "Not now." });
+    const zone = box().querySelector(".cp-drop") as HTMLElement;
+    for (const what of ["dragover", "drop"]) {
+      const event = new DragEvent(what, {
+        dataTransfer: transfer(file("a.srt")),
+        bubbles: true,
+        cancelable: true,
+      });
+      zone.dispatchEvent(event);
+      // Or the browser would leave the page for the file.
+      expect(event.defaultPrevented).toBe(true);
+      expect(zone.hasAttribute("data-cp-over")).toBe(false);
+    }
+    expect(names()).toEqual([]);
+  });
+
   it("says what it takes", () => {
     make({ accept: [".srt", ".ass"], most: 1024 * 1024 });
     expect(input().accept).toBe(".srt,.ass");
@@ -177,18 +194,29 @@ describe("several files", () => {
     make({ several: true });
     expect(input().multiple).toBe(true);
     const [a, b, c] = [file("a.srt"), file("b.srt"), file("c.srt")];
+    const again = new File([b], "b.srt", { lastModified: b.lastModified });
     choose(a, b);
-    choose(file("b.srt"), c);
+    choose(again, c);
     expect(names()).toEqual(["a.srt", "b.srt", "c.srt"]);
     button("Remove b.srt").click();
     expect(names()).toEqual(["a.srt", "c.srt"]);
     expect(await save()).toEqual([a, c]);
   });
 
-  it("are taken but for those that cannot be", () => {
+  it("are taken but for those that cannot be, each of which is named", () => {
     make({ several: true, accept: [".srt"] });
-    choose(file("a.srt"), file("b.txt"));
+    choose(file("a.srt"), file("b.txt"), file("c.md"));
     expect(names()).toEqual(["a.srt"]);
-    expect(error()).toBe("b.txt was not added: only .srt files can be.");
+    expect(error()).toBe(
+      "b.txt was not added: only .srt files can be. c.md was not added: only .srt files can be.",
+    );
+  });
+
+  it("can have one name, from two folders", async () => {
+    make({ several: true });
+    const [one, other] = [1, 2].map((at) => new File(["ab"], "a.srt", { lastModified: at }));
+    choose(one as File);
+    choose(other as File);
+    expect(await save()).toEqual([one, other]);
   });
 });

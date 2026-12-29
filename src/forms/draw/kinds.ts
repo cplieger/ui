@@ -187,8 +187,12 @@ const chooser = (
     },
     onChange: (files) => {
       inside = files;
-      const isNew = (file: File): boolean =>
-        !held.some((one) => one.name === file.name && one.size === file.size);
+      // The same one chosen again is another object, and two folders can hold
+      // the same name.
+      const isNew = ({ name, size, lastModified }: File): boolean =>
+        !held.some(
+          (one) => one.name === name && one.size === size && one.lastModified === lastModified,
+        );
       takes(
         input.multiple ? [...held, ...files.filter(isNew)] : files.length > 0 ? files : held,
         refused,

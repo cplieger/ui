@@ -120,18 +120,19 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
 
   const take = (chosen: readonly File[]): void => {
     const many = input.multiple ? chosen : chosen.slice(0, 1);
-    let refusal = "";
+    const refusals = new Set<string>();
     const kept = many.filter((f) => {
       if (!accepts(accept, f)) {
-        refusal ||= words.wrongType(either(accept), f);
+        refusals.add(words.wrongType(either(accept), f));
         return false;
       }
       if (f.size > maxSize) {
-        refusal ||= words.tooBig(sizeAt(maxSize, input), f);
+        refusals.add(words.tooBig(sizeAt(maxSize, input), f));
         return false;
       }
       return true;
     });
+    const refusal = [...refusals].join(" ");
     // The field holds only what it took, so a form sends no refused file.
     const keep = new DataTransfer();
     for (const f of kept) {
@@ -197,8 +198,13 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
       "dragover",
       (e) => {
         if (e.dataTransfer?.types.includes("Files") === true) {
+          // Without this the browser would open the file in place of the page.
           e.preventDefault();
-          zone.setAttribute(OVER, "");
+          if (input.matches(":disabled")) {
+            e.dataTransfer.dropEffect = "none";
+          } else {
+            zone.setAttribute(OVER, "");
+          }
         }
       },
       listen,
@@ -219,6 +225,9 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
       (e) => {
         e.preventDefault();
         zone.removeAttribute(OVER);
+        if (input.matches(":disabled")) {
+          return;
+        }
         take([...(e.dataTransfer?.files ?? [])]);
         dropped = true;
         input.dispatchEvent(new Event("input", { bubbles: true }));
