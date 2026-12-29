@@ -6,6 +6,10 @@
  */
 
 import { h, type Kid } from "../../core/draw/draw.js";
+import { announce } from "../../feedback/announce/announce.js";
+import { bytes } from "../../core/format/format.js";
+import { isFile } from "../../core/realm/realm.js";
+import { enhanceFiles } from "../file/file.js";
 import { pieceOf } from "../form/pieces.js";
 import { enhanceReveal } from "../secret/secret.js";
 import { enhanceTokens } from "../tokens/tokens.js";
@@ -158,6 +162,62 @@ const describedLost = ({ id, lost, props }: FieldEnv): string | undefined =>
 
 const noneThere = (choices: readonly Choice[], { lost, words }: FieldEnv): Kid =>
   choices.length + lost.length === 0 && h("span", { class: "cp-help" }, words.noneThere);
+
+const filesIn = (value: Value): readonly File[] => [value].flat().filter(isFile);
+/** Takes the files that are dropped on `zone` or chosen in it. Those of a
+ *  field for several come to the ones that are there. */
+const chooser = (
+  zone: Element,
+  { own, words }: FieldEnv,
+  options: { readonly maxSize?: number; readonly signal: AbortSignal },
+  takes: (files: readonly File[], refused?: string) => void,
+): void => {
+  const input = zone.querySelector("input");
+  if (input === null) {
+    return;
+  }
+  /** What the form holds, and what the browser's own field does. */
+  let held: readonly File[] = [];
+  let inside: readonly File[] = [];
+  let refused: string | undefined;
+  enhanceFiles(input, {
+    ...options,
+    words: words.files,
+    onRefuse: (why) => {
+      refused = why;
+    },
+    onChange: (files) => {
+      inside = files;
+      // The same one chosen again is another object, and two folders can hold
+      // the same name.
+      const isNew = ({ name, size, lastModified }: File): boolean =>
+        !held.some(
+          (one) => one.name === name && one.size === size && one.lastModified === lastModified,
+        );
+      takes(
+        input.multiple ? [...held, ...files.filter(isNew)] : files.length > 0 ? files : held,
+        refused,
+      );
+    },
+  });
+  const end = own({
+    update: (value) => {
+      held = filesIn(value);
+      if (held.length !== inside.length || held.some((file, i) => file !== inside[i])) {
+        inside = held;
+        const now = new DataTransfer();
+        for (const file of held) {
+          now.items.add(file);
+        }
+        input.files = now.files;
+      }
+    },
+    pending: () => false,
+    settle: () => undefined,
+    drop: () => undefined,
+  });
+  options.signal.addEventListener("abort", end, { once: true });
+};
 
 /** By its id, in whatever tree `el` stands. */
 const beside = (el: Element, id: string): HTMLElement | null =>
@@ -764,6 +824,90 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
     draw: ({ most }, env) => chips(env, { most, placeholder: env.words.add }),
     say: (_, value, words) =>
       isEmpty(value) ? words.nothing : (value as readonly string[]).join(", "),
+  },
+
+  file: {
+    draw: (field, env) => {
+      const { id, props, put, typed, words } = env;
+      const { accept = [], most, several = false } = field;
+      const chosen = filesIn(env.value);
+      const takes = (files: readonly File[], refused?: string): void => {
+        put(several ? files : files[0], refused);
+      };
+      const size = (n: number): string => bytes(n, "binary");
+      return [
+        h(
+          "label",
+          {
+            key: "drop",
+            class: "cp-drop",
+            use: (zone, signal) => {
+              chooser(zone, env, { ...(most !== undefined && { maxSize: most }), signal }, takes);
+            },
+          },
+          icon("cloud-upload"),
+          h("strong", null, words.dropFile(several)),
+          h("span", null, words.chooseFile(accept, most === undefined ? undefined : size(most))),
+          h("input", {
+            ...props,
+            id,
+            type: "file",
+            accept: accept.length === 0 ? undefined : accept.join(","),
+            multiple: several,
+            "aria-describedby": described(props, typed === undefined ? undefined : `${id}-refused`),
+          }),
+        ),
+        // It is none of the field's, so what was taken can be saved.
+        typed !== undefined &&
+          h("span", { key: "refused", class: "cp-field-error", id: `${id}-refused` }, typed),
+        chosen.length > 0 &&
+          h(
+            "ul",
+            {
+              key: "chosen",
+              class: "cp-list",
+              role: "list",
+              "data-density": "compact",
+              "aria-label": words.chosenFiles,
+            },
+            chosen.map((file) =>
+              h(
+                "li",
+                null,
+                h(
+                  "div",
+                  { class: "cp-list-row" },
+                  icon("file-text"),
+                  h("span", { class: "cp-cell-stack" }, file.name),
+                  h("span", { "data-part": "end" }, size(file.size)),
+                  h(
+                    "button",
+                    {
+                      class: "cp-button",
+                      type: "button",
+                      "data-variant": "quiet",
+                      "data-size": "sm",
+                      "aria-label": words.drop(file.name),
+                      disabled: props["disabled"],
+                      on: {
+                        click: () => {
+                          takes(chosen.filter((other) => other !== file));
+                          announce(words.dropped(file.name));
+                        },
+                      },
+                    },
+                    icon("trash-2"),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ];
+    },
+    say: (_, value) =>
+      filesIn(value)
+        .map(({ name }) => name)
+        .join(", "),
   },
 
   secret: {

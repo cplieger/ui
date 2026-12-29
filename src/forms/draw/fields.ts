@@ -100,6 +100,15 @@ export type Field = Base &
         /** Several lines, such as a key file. */
         readonly long?: boolean;
       }
+    | {
+        /** Its value is the `File`, or with `several` a list of them. */
+        readonly kind: "file";
+        /** What it takes: endings such as `.srt`, or types such as `image/*`. */
+        readonly accept?: readonly string[];
+        /** The largest one it takes, in bytes. */
+        readonly most?: number;
+        readonly several?: boolean;
+      }
     | { readonly kind: "shape"; readonly choices: readonly ShapeChoice[] }
     | {
         readonly kind: "rows";
