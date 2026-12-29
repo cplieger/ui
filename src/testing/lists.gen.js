@@ -177,7 +177,6 @@ export const SYSTEM_CLASSES = new Set([
 export const STYLE_PROPERTIES = new Map([
   ["--cp-batch-h", "ui"],
   ["--cp-icon-image", "ui"],
-  ["--cp-leading-normal", "app"],
   ["--cp-list-h", "app"],
   ["--cp-list-level", "ui"],
   ["--cp-load-line-at", "ui"],

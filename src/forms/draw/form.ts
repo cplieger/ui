@@ -917,7 +917,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     });
     try {
       const found = await Promise.race([ended, test(sending(asked, shownNow().list), signal)]);
-      if (found === undefined || signal.aborted) {
+      if (found === undefined) {
         return undefined;
       }
       if ("answer" in found) {

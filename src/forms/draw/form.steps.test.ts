@@ -745,6 +745,29 @@ describe("a form in steps", () => {
       expect(saves.made[1]?.asked.values).toMatchObject({ token: "abc", name: "Mine" });
     });
 
+    it("sends a field too that is shown only since they have saved", async () => {
+      const [first] = STEPS();
+      const fields = [
+        { name: "name", label: "Name", kind: "text" },
+        { name: "tls", label: "Encrypted", kind: "yes" },
+        { name: "ca", label: "Authority", kind: "text", when: (now: Values) => now["tls"] },
+      ];
+      make({ fields: [first, { step: "last", title: "Last", fields }] as Step[] }).show({
+        of: "1",
+        data: stored,
+        version: "1",
+      });
+      await toProof();
+      type("name", "Mine");
+      await press("Connect");
+      const data = { ...stored, tls: true, ca: "home" };
+      const again = saves.made[0]?.answer({
+        newer: { of: "1", data, version: "2" },
+      } as unknown as Tested);
+      await again;
+      expect(saves.made[1]?.asked.values).toMatchObject({ name: "Mine", tls: true, ca: "home" });
+    });
+
     it("goes on by itself where nothing that was tested is another", async () => {
       const [first] = STEPS();
       const last = {
