@@ -1044,7 +1044,7 @@ describe("mountSignIn: writes as actions", () => {
     await drawn(panel);
     await signIn(panel);
     await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("The username or password is wrong.");
+      expect(noticeOf(panel)?.textContent).toBe("The email address or password is wrong.");
     });
   });
 
