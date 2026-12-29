@@ -2,10 +2,18 @@
  * form.ts — the gallery's one form: the limits of a machine, with a made-up
  * server that checks while one types, refuses a name, and is changed by
  * somebody else; one with a list, whose rows are moved, added and removed; and
- * one whose choices are read; and a section of the settings with its three calls.
+ * one whose choices are read; a section of the settings with its three calls;
+ * one in steps, each with its test; and one with a test beside it.
  */
 
-import { form, section, type FormShown, type SectionView, type Values } from "@cplieger/ui/form";
+import {
+  form,
+  section,
+  type FormShown,
+  type SectionView,
+  type Tested,
+  type Values,
+} from "@cplieger/ui/form";
 
 const GiB = 1024 ** 3;
 const box = document.getElementById("one-form");
@@ -444,4 +452,106 @@ if (mail !== null) {
       isDown = false;
     });
   });
+}
+
+const after = <T>(value: T, signal: AbortSignal): Promise<T> =>
+  new Promise((done, no) => {
+    const timer = setTimeout(() => {
+      done(value);
+    }, 600);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      no(signal.reason as Error);
+    });
+  });
+const steps = document.getElementById("steps-form");
+if (steps !== null) {
+  let isOver = false;
+  const site = ({ url }: Values): Tested =>
+    url === "https://git.example.org"
+      ? { answer: { host: "git.example.org", product: "Gitea", version: "1.26" } }
+      : { refused: [{ field: "url", text: "No server that is known here answers there." }] };
+  const proof = ({ token }: Values): Tested =>
+    token === "wrong"
+      ? { refused: [{ field: "token", text: "The server does not know this token." }] }
+      : { answer: { login: "ada", owners: ["ada", "tools", "website"] } };
+  const connect = form(steps, {
+    name: "Connect a server",
+    fields: [
+      {
+        step: "site",
+        title: "Address",
+        fields: [
+          {
+            name: "url",
+            label: "Address",
+            kind: "text",
+            format: "url",
+            needed: true,
+            help: "As you open it in the browser.",
+          },
+        ],
+        test: ({ values }, signal) => after(site(values), signal),
+        line: (answers) => {
+          const { host, product, version } = answers["site"] as Record<string, string>;
+          return `${product ?? ""} ${version ?? ""} at ${host ?? ""}`;
+        },
+      },
+      {
+        step: "proof",
+        title: "Sign-in",
+        help: "The token only has to read.",
+        fields: [{ name: "token", label: "Token", kind: "secret", needed: true }],
+        test: ({ values }, signal) => after(proof(values), signal),
+        line: (answers) => `Signed in as ${String((answers["proof"] as Values)["login"])}`,
+      },
+      {
+        step: "naming",
+        title: "Name",
+        facts: (answers) => {
+          const { login, owners } = answers["proof"] as { login: string; owners: string[] };
+          return [
+            { label: "Account", value: login },
+            { label: "Owners", value: owners },
+          ];
+        },
+        fields: [{ name: "name", label: "Name", kind: "text", needed: true }],
+        start: (answers) => ({ name: (answers["site"] as Record<string, string>)["host"] }),
+      },
+    ],
+    submit: "Connect",
+    save: (_, signal) => {
+      const was = isOver;
+      isOver = false;
+      return after(
+        was
+          ? { refused: [{ step: "proof", text: "The sign-in is too long ago. Test it again." }] }
+          : undefined,
+        signal,
+      );
+    },
+  });
+  connect.show({ data: { url: "https://git.example.org" } });
+  document.querySelector('[data-steps-form="over"]')?.addEventListener("click", () => {
+    isOver = true;
+  });
+}
+const test = document.getElementById("test-form");
+if (test !== null) {
+  form(test, {
+    name: "Sonarr",
+    fields: [
+      { name: "host", label: "Host", kind: "text", needed: true },
+      { name: "port", label: "Port", kind: "number", min: 1, max: 65_535 },
+      { name: "key", label: "API key", kind: "secret" },
+    ],
+    test: ({ values }, signal) =>
+      after(
+        values["port"] === 1
+          ? { refused: [{ field: "port", text: "Nobody answers at this port." }] }
+          : { answer: { state: "Sonarr 4.0.9 answers", tone: "success" } },
+        signal,
+      ),
+    save: () => Promise.resolve(undefined),
+  }).show({ data: { host: "sonarr", port: 8989 }, secrets: { key: "usable" } });
 }

@@ -17,8 +17,8 @@ import { ensureId, setAttr } from "../../core/tree/tree.js";
 import { isTag } from "../../core/realm/realm.js";
 
 export type { Control } from "./field-error.js";
-export { answered } from "../draw/answered.js";
-export type { AnsweredOptions } from "../draw/answered.js";
+export { answered, tested } from "../draw/answered.js";
+export type { AnsweredOptions, TestedOptions } from "../draw/answered.js";
 export { form } from "../draw/form.js";
 export { section } from "../draw/section.js";
 export type {
@@ -30,6 +30,7 @@ export type {
   SectionView,
 } from "../draw/section.js";
 export type {
+  Fact,
   FieldRefusal,
   Findings,
   Form,
@@ -37,6 +38,8 @@ export type {
   FormShown,
   SaveAnswer,
   Saving,
+  Step,
+  Tested,
 } from "../draw/form.js";
 export type { Choice, Entry, Field, Group } from "../draw/fields.js";
 export type { ClosedValue } from "../draw/kinds.js";

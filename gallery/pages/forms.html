@@ -33,6 +33,17 @@
         <div class="cp-cluster g-gap-top"><button class="cp-button" data-size="sm" type="button" data-section-form="elsewhere">Somebody else changes the name</button><button class="cp-button" data-size="sm" type="button" data-section-form="lose">The next answer is lost</button><button class="cp-button" data-size="sm" type="button" data-section-form="down">It cannot be read</button></div>
         <footer>An app names the fields and hands over its three calls. The section reads itself, is checked while one types, and is saved whole. Change the port and let the answer of the save be lost: the form looks what is stored and is done, since it was saved. A backup had another server, and one press fills it in. The password came from a backup without its text, so it is to be typed again.</footer>
       </div>
+      <div class="card g-wide" data-new>
+        <h2>A form in steps</h2>
+        <div id="steps-form"></div>
+        <div class="cp-cluster g-gap-top"><button class="cp-button" data-size="sm" type="button" data-steps-form="over">The sign-in is over at the next save</button></div>
+        <footer>Each step is tried before the next one opens. Git.example.org answers, any other address does not, and the token "wrong" is refused at its field. Go back and change nothing: nothing is tried again. Change the address: the sign-in is asked for again and what was typed there is still there. The name begins with what the first step has found, until somebody types another. When the sign-in is over by the time it is saved, that step opens and says so.</footer>
+      </div>
+      <div class="card g-wide" data-new>
+        <h2>A test in a form</h2>
+        <div id="test-form"></div>
+        <footer>Test says whether the server answers with what stands in the fields, saved or not. It changes nothing, and its answer goes with the next change. The port 1 finds nobody.</footer>
+      </div>
     </div>
   </section>
 

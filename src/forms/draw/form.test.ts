@@ -186,6 +186,7 @@ describe("a form", () => {
         clear: [],
         whole: { ...DATA, limits: { memory: 1.5e9 }, all: true },
         version: "7",
+        answers: {},
       },
     ]);
     await answer();
@@ -335,6 +336,27 @@ describe("what is typed and no value yet", () => {
 });
 
 describe("a secret", () => {
+  it("is an open field where it is needed and there is none yet", async () => {
+    const { save, sent, answer } = later();
+    make({
+      save,
+      fields: [{ name: "token", label: "Token", kind: "secret", needed: true }],
+    }).show({ data: {} });
+    expect(document.activeElement).not.toBe(input("token"));
+    expect(button("Keep it as it is")).toBeUndefined();
+    type("token", "a");
+    expect(bar()).toBe("1 unsaved change");
+    type("token", "");
+    expect(bar()).toBeUndefined();
+    type("token", "test-key");
+    button("Save").click();
+    await turn();
+    expect(sent[0]?.values).toEqual({ token: "test-key" });
+    await answer();
+    expect(box("token").textContent).toContain("Saved");
+    expect(box("token").querySelector("input")).toBeNull();
+  });
+
   it("is never shown, and goes out only when it is to be another", async () => {
     const { save, sent, answer } = later();
     make({ save }).show({ data: DATA, secrets: { token: "usable" } });

@@ -91,6 +91,48 @@ const mail = section(host, {
 - A page of several sections, with a search over them, is [settings](../layout/settings.md).
 - `reload()` reads it again, as after somebody else has saved it. What is typed stays. `point(name)` goes to a field, and `onRead()` is told each time the section was read and is shown. `leave()` is the form's.
 
+## Steps
+
+A form can ask for one thing after the other, such as an address, then a sign-in there, then a name. Each step has fields and a `test` that has to answer before the next one opens:
+
+```ts
+form(host, {
+  name: "Connect a server",
+  fields: [
+    {
+      step: "site", title: "Address",
+      fields: [{ name: "url", label: "Address", kind: "text", format: "url", needed: true }],
+      test: ({ values }, signal) => tested(api.forges.detect({ body: values }, { signal })),
+    },
+    {
+      step: "proof", title: "Sign-in",
+      fields: [{ name: "token", label: "Token", kind: "secret", needed: true }],
+      test: ({ values }, signal) => tested(api.forges.check({ body: values }, { signal })),
+      line: ({ proof }) => `Signed in as ${(proof as Check).account.login}`,
+    },
+    {
+      step: "naming", title: "Name",
+      fields: [{ name: "name", label: "Name", kind: "text", needed: true }],
+      start: ({ site }) => ({ name: (site as Site).host }),
+    },
+  ],
+  submit: "Connect",
+  save: ({ values, answers }, signal) => connect(values, (answers.proof as Check).check_ticket, signal),
+  signal: page.signal,
+}).show({ data: {} });
+```
+
+- One step is open. Those before it are a line each, with what they have come to and "Change", and those to come are named. `line` says it in the words of the page. Without it the line holds the values, and never a secret.
+- **"Next"** looks at the fields, then asks `test` about everything typed so far. `{ answer }` opens the next step, and `{ refused }` says what is wrong at its field, as after a save. A field of an earlier step opens that one. When a test throws, the form says that it could not be tested. A step without a `test` goes on once its fields are filled in.
+- **An answer holds as long as the values it was asked about.** Whoever goes back and changes one has every test from there on asked again, and nothing typed behind it is lost. Whoever changes nothing, or types the old value again, goes on without a test. `signal` ends when a value changes meanwhile.
+- **What a test has answered** stands under the name of its step: in `answers`, for `line`, `facts`, `start`, `test` and `save`, and beside the values that `when`, `closed` and choices that are read are given, such as `when: ({ site }) => (site as Site).kind === "gitea"` or `by: ["proof"]`. The fields of a step are asked for only once every step before it has answered, and `when` sees the values of its own step and those before it.
+- `start` fills in the fields of a step that are empty. Another answer fills them in anew, unless a person has changed them. `facts` lists what was found, each as `{ label, value }`, above the fields of a step, which may have none.
+- **Nothing is saved that was not tested.** What a save has stored counts as tested. Where somebody else has changed what a test was asked about, that step opens again and says why. A change that both have made stands at the line of its step.
+- The last step has the button that saves, and no `test`. A refusal with `step` asks for the test of that step again, such as for a ticket that is over: `{ refused: [{ step: "proof", text: "Sign in again." }] }`. `answered` takes the codes that mean it: `steps: { connection_changed: "proof" }`.
+- `tested(call, options)` turns the result of a call into what a `test` resolves with. It takes `at`, `texts` and `words` as `answered` does, and `answer`, which picks what the form gets of the data.
+
+**A test in a form without steps.** `test` puts a button "Test" under the fields, for a server whose address and key stand in the settings. It changes nothing and stops no save. What it answers stands beside the button until a value changes: `test: ({ values }, signal) => tested(api.sonarr.test(…), { answer: ({ version }) => ["Sonarr ", { code: version }] })`. A `section` takes it too.
+
 ## Fields
 
 **Fields.** Each has a `name` (its path in the data, such as `limits.memory`), a `label` and a `kind`. `help` stands under it. `needed` refuses a save without it. `when(now, form)` shows it only then: a hidden field is not sent, and keeps what was typed for when it comes back. `now` holds the values beside it, those of its row for a field in a list, and `form` those of the whole form. Only a time that was half filled in comes back empty, since the browser does not say what stands there. `closed(now, form)` gives the reason why it cannot be changed. Fields under one heading are a group: `{ group: "Limits", fields: [...] }`, with `folded: true` closed until somebody opens it or an error stands in it.
@@ -105,7 +147,7 @@ const mail = section(host, {
 | `amount` | A size, a time or a share as people write it: "8 GB", "1 h 30 min", "1.5". The value is a whole number of the small unit | `of` (`bytes`, `ms`, `milli`), `unit`, `min`, `max` |
 | `time` | A time of day | |
 | `tokens` | Several texts | `ordered`, `most` |
-| `secret` | "Saved" or "Not set", with Replace and Remove. What is stored is never shown | `long` for several lines |
+| `secret` | "Saved" or "Not set", with Replace and Remove, and an open field where it is `needed` and there is none. What is stored is never shown | `long` for several lines |
 | `shape` | A choice that brings fields of its own, which are sent beside it | `choices`, each with its `fields` |
 | `rows` | A list of things, each with its fields | `fields`, `one`, `add`, `key`, `ordered`, `title`, `start`, `most` |
 

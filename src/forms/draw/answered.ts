@@ -8,15 +8,10 @@ import type { EnvelopeField, ErrorEnvelope } from "@cplieger/httpwire";
 import type { ClientResult } from "@cplieger/reactive/fetch";
 
 import { number } from "../../core/format/format.js";
-import type { FieldRefusal, FormShown, SaveAnswer } from "./form.js";
+import type { FieldRefusal, FormShown, SaveAnswer, Tested } from "./form.js";
 import { wordsOf, type AllWords, type FormWords } from "./words.js";
 
-export interface AnsweredOptions<T> {
-  /** What the form shows of what is stored. */
-  readonly stored: (data: T) => FormShown;
-  /** Reads what is stored now: where somebody else was faster, where nobody
-   *  knows whether the save was done, and where its answer holds nothing. */
-  readonly read: () => Promise<ClientResult<T, string>>;
+interface RefusedOptions {
   /** The members of the request that the form's fields stand in, such as
    *  `value`. They are taken off the paths the server names. */
   readonly at?: string | readonly string[];
@@ -26,6 +21,22 @@ export interface AnsweredOptions<T> {
   readonly words?: FormWords;
 }
 
+export interface AnsweredOptions<T> extends RefusedOptions {
+  /** What the form shows of what is stored. */
+  readonly stored: (data: T) => FormShown;
+  /** Reads what is stored now: where somebody else was faster, where nobody
+   *  knows whether the save was done, and where its answer holds nothing. */
+  readonly read: () => Promise<ClientResult<T, string>>;
+  /** For a code, the step whose test has to be done again, such as the one
+   *  that gave the ticket of the save. */
+  readonly steps?: Readonly<Record<string, string>>;
+}
+
+export interface TestedOptions<T, A> extends RefusedOptions {
+  /** What the form gets of the answer. Default: all of it. */
+  readonly answer?: (data: T) => A;
+}
+
 /** Codes of a save that was made from what is no longer stored. */
 const FASTER: ReadonlySet<string> = new Set(["stale_version", "precondition_failed"]);
 
@@ -33,7 +44,7 @@ export async function answered<T>(
   call: Promise<ClientResult<T | undefined, string>>,
   options: AnsweredOptions<T>,
 ): Promise<SaveAnswer> {
-  const { stored, read, texts = {} } = options;
+  const { stored, read, steps = {} } = options;
   const words = wordsOf(options.words);
   const refused = (text: string): SaveAnswer => ({ refused: [{ text }] });
 
@@ -58,16 +69,47 @@ export async function answered<T>(
   if (envelope === undefined) {
     return refused(words.unanswered);
   }
+  const step = steps[envelope.code];
+  return {
+    refused: refusalsIn(envelope, options, words).map((one) => ({
+      ...one,
+      ...(step !== undefined && { step }),
+    })),
+  };
+}
+
+/** What came of a call that tries something out, as a form's test takes it. */
+export async function tested<T, A = T>(
+  call: Promise<ClientResult<T, string>>,
+  options: TestedOptions<T, A> = {},
+): Promise<Tested<A>> {
+  const { answer } = options;
+  const words = wordsOf(options.words);
+  const result = await call;
+  if (result.ok) {
+    return { answer: answer === undefined ? (result.data as unknown as A) : answer(result.data) };
+  }
+  const envelope = "envelope" in result ? result.envelope : undefined;
+  return {
+    refused:
+      envelope === undefined ? [{ text: words.untested }] : refusalsIn(envelope, options, words),
+  };
+}
+
+/** What the server says is wrong, each at its field where it names some. */
+const refusalsIn = (
+  envelope: ErrorEnvelope,
+  { at = [], texts = {} }: RefusedOptions,
+  words: AllWords,
+): readonly FieldRefusal[] => {
   const { fields = [], code } = envelope;
   return fields.length === 0
-    ? refused(texts[code] ?? sentence(envelope))
-    : {
-        refused: fields.map((field): FieldRefusal => ({
-          ...nameOf(field.path, [options.at ?? []].flat()),
-          text: texts[field.code] ?? fieldText(field, words),
-        })),
-      };
-}
+    ? [{ text: texts[code] ?? sentence(envelope) }]
+    : fields.map((field) => ({
+        ...nameOf(field.path, [at].flat()),
+        text: texts[field.code] ?? fieldText(field, words),
+      }));
+};
 
 /** What happened, and what one can do about it. */
 const sentence = ({ message, remediation }: ErrorEnvelope): string =>

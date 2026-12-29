@@ -772,6 +772,8 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
       const { id, put, props, words } = env;
       const secret = (env.value as Secret | undefined) ?? { state: "not_set" };
       const { state, text, clear } = secret;
+      // What has to be typed anyway needs no press first.
+      const isOpen = state === "not_set" && field.needed === true;
       const disabled = props["disabled"];
       const button = (key: string, label: string, next: Secret): Kid =>
         h(
@@ -791,7 +793,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
           },
           label,
         );
-      if (text === undefined) {
+      if (text === undefined && !isOpen) {
         const [glyph, said]: readonly [string, string] =
           clear === true
             ? ["trash-2", words.cleared]
@@ -822,16 +824,19 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
         id,
         class: "cp-input",
         "aria-labelledby": `${id}-label`,
-        value: text,
+        value: text ?? "",
         spellcheck: "false",
         on: {
           input: (event: Event) => {
-            put({ state, text: inputOf(event).value });
+            const { value } = inputOf(event);
+            put({ state, ...(!(isOpen && value === "") && { text: value }) });
           },
         },
-        use: (el: Element) => {
-          (el as HTMLElement).focus();
-        },
+        ...(!isOpen && {
+          use: (el: Element) => {
+            (el as HTMLElement).focus();
+          },
+        }),
       };
       return h(
         "div",
@@ -860,7 +865,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
                 icon("eye-off", "on"),
               ),
             ),
-        h("div", null, button("keep", words.keep, { state })),
+        !isOpen && h("div", null, button("keep", words.keep, { state })),
       );
     },
     wrong: (_, value, words) =>

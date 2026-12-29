@@ -345,8 +345,8 @@ describe("what describes a control", () => {
   it("has the error of a secret that must be set", async () => {
     const save = one({ name: "a", label: "Key", kind: "secret", needed: true }, {});
     expect(await save()).toBeUndefined();
-    expect(document.activeElement).toBe(control("button"));
-    expect(words(control("button"))).toEqual(["Key (Required)", "Fill this in."]);
+    expect(document.activeElement).toBe(control());
+    expect(words(control())).toEqual(["Fill this in."]);
   });
 
   it("asks no single choice of a set to be filled in", () => {

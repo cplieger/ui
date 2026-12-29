@@ -3,7 +3,7 @@ import type { ClientResult } from "@cplieger/reactive/fetch";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
-import { answered, inside, type AnsweredOptions } from "./answered.js";
+import { answered, inside, tested, type AnsweredOptions } from "./answered.js";
 import { form, type SaveAnswer, type Saving } from "./form.js";
 
 useSystemSheet();
@@ -161,6 +161,43 @@ describe("what came of a call", () => {
   });
 });
 
+describe("a step whose test has to be done again", () => {
+  it("is named by the codes that mean it, with the reason", async () => {
+    const steps = { ticket_over: "proof" };
+    expect(await answer(refusal("ticket_over"), { steps })).toEqual({
+      refused: [{ step: "proof", text: "It was not saved. Read it again." }],
+    });
+    expect(await answer(refusal("full"), { steps })).toEqual({
+      refused: [{ text: "It was not saved. Read it again." }],
+    });
+  });
+});
+
+describe("what came of a test", () => {
+  const test = (result: Result, more = {}): Promise<unknown> =>
+    tested(Promise.resolve(result), more);
+
+  it("is all of the answer, or what the page picks of it", async () => {
+    expect(await test(ok(NOW))).toEqual({ answer: NOW });
+    expect(await test(ok(NOW), { answer: ({ port }: Mail) => port })).toEqual({ answer: 25 });
+  });
+
+  it("is what the server refuses, at the fields it names", async () => {
+    const fields = [{ path: "body.port", code: "closed", message: "It is closed." }];
+    expect(await test(refusal("invalid", { fields }), { at: "body" })).toEqual({
+      refused: [{ field: "port", text: "It is closed." }],
+    });
+    expect(await test(refusal("no_forge"), { texts: { no_forge: "No server." } })).toEqual({
+      refused: [{ text: "No server." }],
+    });
+  });
+
+  it("is that it could not be tested where nobody has answered", async () => {
+    const words = "This could not be tested. Try again.";
+    expect(await test(lost("timeout", true))).toEqual({ refused: [{ text: words }] });
+  });
+});
+
 describe("in a form", () => {
   let host: HTMLElement;
   let life: AbortController;
@@ -254,6 +291,7 @@ describe("in a form", () => {
       clear: [],
       whole: { port: 587, host: "new" },
       version: "2",
+      answers: {},
     });
   });
 

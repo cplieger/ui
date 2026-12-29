@@ -10,7 +10,7 @@ import { enhanceReorder } from "../../data/reorder/reorder.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
 import { instances } from "../../core/lifetime/lifetime.js";
-import { isShown as isSaid, shown as said } from "../../core/shown/shown.js";
+import { isShown as isSaid, shown as said, textOf, type Thing } from "../../core/shown/shown.js";
 import { uid } from "../../core/tree/tree.js";
 import { guardLeaving } from "../form/leaving.js";
 import { reads, type Known } from "./choices.js";
@@ -65,6 +65,7 @@ import {
   type Values,
   whole,
 } from "./model.js";
+import { trackOf, type Answers } from "./steps.js";
 import { wordsOf, type FormWords } from "./words.js";
 
 /** Why something is not taken: a field's, by the name the API gives it, such
@@ -72,6 +73,9 @@ import { wordsOf, type FormWords } from "./words.js";
 export interface FieldRefusal {
   readonly field?: string;
   readonly text: string;
+  /** The step whose test has to be done again, such as one that gave a ticket
+   *  which is over by now. */
+  readonly step?: string;
 }
 
 /** What a check found while one types. */
@@ -98,6 +102,8 @@ export interface Saving extends Sent {
    *  `values` laid over it. For a server that takes a thing whole: what was
    *  emptied is `null` in it, and no secret stands in it. */
   readonly whole: Values;
+  /** What the tests of the steps have answered, by the names of the steps. */
+  readonly answers: Values;
 }
 
 export type SaveAnswer =
@@ -108,10 +114,43 @@ export type SaveAnswer =
    *  `unsure` where that is not known, as after a lost answer. */
   | { readonly newer: FormShown; readonly unsure?: true };
 
+/** What came of a test. */
+export type Tested<A = unknown> =
+  { readonly answer: A } | { readonly refused: readonly FieldRefusal[] };
+/** Tries out what stands in the form and changes nothing. `signal` ends when
+ *  one of the values is another. */
+type Test<A = unknown> = (asked: Saving, signal: AbortSignal) => Promise<Tested<A>>;
+
+/** A part of a form that has to hold before the next one opens. */
+export interface Step {
+  /** Its name. What its test has answered stands under it, in what `when`,
+   *  `closed` and `read` of the fields behind it are given, and in `answers`. */
+  readonly step: string;
+  readonly title: string;
+  readonly help?: Thing;
+  /** What the steps before it have found, above its fields. */
+  readonly facts?: (answers: Values) => readonly Fact[];
+  readonly fields?: readonly Entry[];
+  /** What its fields begin with, once the step before it is done. What a
+   *  person has typed there stays. */
+  readonly start?: (answers: Values) => Values;
+  /** Has to answer before the next step opens. The last step has none: it is
+   *  saved. */
+  readonly test?: Test;
+  /** What it has come to, in one line. Default: its values, never a secret. */
+  readonly line?: (answers: Values) => Thing;
+}
+export interface Fact {
+  readonly label: string;
+  readonly value: Thing;
+}
+const isStep = (part: Entry | Step): part is Step => !("kind" in part || "group" in part);
+
 export interface FormOptions {
   /** The form's name, as a screen reader says it. */
   readonly name: string;
-  readonly fields: readonly Entry[];
+  /** In steps, one is open at a time, once those before it hold. */
+  readonly fields: readonly Entry[] | readonly Step[];
   /** Saves. With no answer, what was sent counts as what is stored. `again` is
    *  to be called when it is sent once more, so the form can say so. */
   readonly save: (
@@ -124,8 +163,12 @@ export interface FormOptions {
   /** A tick and a choice are saved as soon as they are made. If the server
    *  refuses one, it goes back and says why. */
   readonly each?: boolean;
+  /** A button "Test" under the fields, with what it answered. A form in steps
+   *  has a test in each. */
+  readonly test?: Test<Thing>;
   /** The button that always stands under the form, such as "Create". Without
-   *  it a bar with "Save" and "Discard" comes with the first change. */
+   *  it a bar with "Save" and "Discard" comes with the first change, and the
+   *  last step has "Save". */
   readonly submit?: string;
   /** Whether `to` keeps the form on the page, so a link there asks nothing. */
   readonly within?: (to: URL) => boolean;
@@ -202,9 +245,22 @@ const forms = instances();
  */
 export function form(host: HTMLElement, options: FormOptions): Form {
   const signal = forms.replace(host, options.signal) ?? options.signal;
-  const { fields: entries } = options;
+  const parts: readonly (Entry | Step)[] = options.fields;
+  const steps = parts.filter(isStep);
+  const entries = parts.flatMap((part) => (isStep(part) ? (part.fields ?? []) : [part]));
   const words = wordsOf(options.words);
-  verify(options.name, entries);
+  const track = trackOf(options.name, steps);
+  verify(
+    options.name,
+    entries,
+    true,
+    steps.map(({ step }) => step),
+  );
+  if (steps.length > 0 && (options.each ?? options.test ?? steps.at(-1)?.test) !== undefined) {
+    throw new TypeError(
+      `form: "${options.name}" is saved once, at its last step, and each step before that has a test of its own`,
+    );
+  }
   const shapes = shapesOf(fieldsOf(entries));
   const base = uid("form");
   const ids = new Map<string, string>();
@@ -251,29 +307,52 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   const opened = new Set<string>();
   /** What `show` brought while a save was on its way. */
   let news: FormShown | undefined;
+  /** What the steps have come to. */
+  let answers: Answers = [];
+  /** The step before that a person has gone back to. */
+  let reopened: number | undefined;
+  /** What the steps have filled in by themselves. */
+  let started: Values = {};
+  /** A test that is on its way, and what the form's own has answered, each
+   *  with the values it was asked about. */
+  let trying: { readonly of: Values; readonly ends: AbortController } | undefined;
+  let outcome: { readonly of: Values; readonly says: Thing } | undefined;
   const owners = new Map<string, OwnControl>();
 
   // The values are never changed in place, so what was found for them holds.
   const kept = <T>(find: (now: Values, before: Values | undefined) => T): (() => T) => {
-    let found: { now: Values; before: Values | undefined; is: T } | undefined;
+    let found: { now: Values; before: Values | undefined; answers: Answers; is: T } | undefined;
     return () => {
-      if (found?.now !== now || found.before !== before) {
-        found = { now, before, is: find(now, before) };
+      if (found?.now !== now || found.before !== before || found.answers !== answers) {
+        found = { now, before, answers, is: find(now, before) };
       }
       return found.is;
     };
   };
-  const shownNow = kept((now) => spotsOf(spotsIn(entries, now)));
+  const reachNow = kept((now) => track.reach(answers, now));
+  const passed = (): number => reachNow().passed;
+  /** The fields that `values` show. Nobody asks for those of a step that is
+   *  still to come, whose `when` waits for an answer. */
+  const spotsWith = (values: Values, all = false): readonly Spot[] =>
+    !all && steps.length > 0
+      ? track.reach(answers, values).spots
+      : spotsIn(entries, values, all, reachNow().beside);
+  const openStep = (): number => Math.min(reopened ?? Infinity, passed());
+  /** Whether it stands in the open step or one before it. */
+  const isReached = ({ entry }: Spot): boolean => track.placeOf(entry) <= openStep();
+  const isDrawn = ({ entry }: Spot): boolean =>
+    steps.length === 0 || track.placeOf(entry) === openStep();
+  const shownNow = kept((now) => spotsOf(spotsWith(now)));
   /** Every field that has a place, shown or not. */
   const allNow = kept((now): Spots => {
-    const all = spotsOf(spotsIn(entries, now, true));
+    const all = spotsOf(spotsWith(now, true));
     // Of two shapes' fields with one name, the one that is shown is meant.
     return { ...all, byStand: new Map([...all.byStand, ...shownNow().byStand]) };
   });
   /** The same of what is stored. */
-  const allBefore = kept((_, before) => spotsOf(spotsIn(entries, before ?? {}, true)));
+  const allBefore = kept((_, before) => spotsOf(spotsWith(before ?? {}, true)));
   const shownOf = (values: Values): Values => {
-    const { paths } = values === now ? shownNow() : spotsOf(spotsIn(entries, values));
+    const { paths } = values === now ? shownNow() : spotsOf(spotsWith(values));
     return only(shapes, values, (_, path) => paths.has(path));
   };
   const valueAt = (stand: string, spots = allNow(), values = now): Value => {
@@ -282,10 +361,13 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   };
   /** How many changes wait for a save. */
   const changed = (): number => {
-    const { paths } = shownNow();
-    return before === undefined
-      ? 0
-      : changes(shapes, before, now, (_, path) => paths.has(path) && !alone.has(path)).length;
+    if (before === undefined) {
+      return 0;
+    }
+    // What was typed behind the open step waits too.
+    const behind = allNow().list.filter(({ entry }) => track.placeOf(entry) > passed());
+    const paths = new Set([...shownNow().list, ...behind].map(({ path }) => path));
+    return changes(shapes, before, now, (_, path) => paths.has(path) && !alone.has(path)).length;
   };
   const storedAt = (stand: string): Value => valueAt(stand, allBefore(), before ?? {});
   /** Whether a person has changed it. In a new row that is what is filled in. */
@@ -402,8 +484,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     }
     const stored = before ?? {};
     const draft = set(stored, path, value);
-    const were = spotsOf(spotsIn(entries, stored)).byStand;
-    return spotsIn(entries, draft).every(
+    const were = spotsOf(spotsWith(stored)).byStand;
+    return spotsWith(draft).every(
       (one) =>
         were.has(one.stand) || wrongWith(one.field, at(draft, one.path), words) === undefined,
     );
@@ -468,9 +550,21 @@ export function form(host: HTMLElement, options: FormOptions): Form {
 
   // ---- the server's word while one types
 
+  const stopTest = (): void => {
+    trying?.ends.abort();
+    trying = undefined;
+    outcome = undefined;
+  };
   const moved = (): void => {
     turn += 1;
     asked?.abort();
+    // News that changes nothing here leaves a test and its answer alone.
+    if (trying !== undefined && !same(trying.of, shownOf(now), true)) {
+      stopTest();
+    }
+    if (outcome !== undefined && !same(outcome.of, shownOf(now), true)) {
+      outcome = undefined;
+    }
     clearTimeout(timer);
     if (options.check !== undefined) {
       timer = setTimeout(() => {
@@ -482,7 +576,12 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   const sending = (values: Values, spots: readonly Spot[]): Saving => {
     const paths = new Set(spots.map(({ path }) => path));
     const held = only(shapes, values, (_, path) => paths.has(path));
-    return { ...out(shapes, held), whole: whole(shapes, before ?? {}, held), version };
+    return {
+      ...out(shapes, held),
+      whole: whole(shapes, before ?? {}, held),
+      version,
+      answers: track.reach(answers, values).beside,
+    };
   };
   /** What a check is asked about: nothing that is no value yet. */
   const asking = (): Saving =>
@@ -529,8 +628,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     const { byStand } = shownNow();
     general = [];
     for (const refusal of refusals) {
-      const { stand, text } = refusal;
-      if (stand !== undefined && byStand.has(stand)) {
+      const { stand = "", text } = refusal;
+      if (byStand.has(stand)) {
         wrong.set(stand, { text });
       } else {
         general = [...general, inWords(refusal)];
@@ -539,10 +638,14 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   };
   /** The shown fields with an error, in the order they stand. */
   const faults = (): readonly Spot[] =>
-    shownNow().list.filter((spot) => wrongOf(spot) !== undefined);
+    shownNow().list.filter((spot) => isReached(spot) && wrongOf(spot) !== undefined);
   /** The list of errors is shown, though it may hold only one. */
   let listing = false;
   const toFault = (): void => {
+    const [worst] = faults();
+    if (worst !== undefined && !isDrawn(worst)) {
+      reopened = track.placeOf(worst.entry);
+    }
     const [first, second] = faults();
     listing = first === undefined || second !== undefined || general.length > 0;
     redraw();
@@ -583,7 +686,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         if (tries === TRIES) {
           return isUnsure ? [{ text: words.unknown }] : [];
         }
-        const sent = sending(kept, spotsIn(entries, kept));
+        const sent = sending(kept, spotsWith(kept));
         const answer = await options.save(sent, over, () => {
           if (mine === era && saving && !over.aborted) {
             resending = true;
@@ -640,18 +743,23 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     return turned;
   };
   let pressed = false;
-  /** Whether it was saved. */
-  const save = async (): Promise<boolean> => {
-    if (before === undefined) {
-      return false;
-    }
-    const mine = era;
+  /** Judges what stands in the form, up to the open step. What has to be put
+   *  right first is shown. */
+  const isRight = (): boolean => {
     settle();
     tried = true;
     general = [];
-    wrong.clear();
+    const { byStand } = allNow();
+    for (const stand of [...wrong.keys()]) {
+      const spot = byStand.get(stand);
+      if (spot === undefined || isReached(spot)) {
+        wrong.delete(stand);
+      }
+    }
     for (const spot of shownNow().list) {
-      judge(spot);
+      if (isReached(spot)) {
+        judge(spot);
+      }
     }
     // The server has said it of exactly what stands here now.
     if (checkedTurn !== turn) {
@@ -661,6 +769,14 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       toFault();
       return false;
     }
+    return true;
+  };
+  /** Whether it was saved. */
+  const save = async (): Promise<boolean> => {
+    if (before === undefined || !isRight()) {
+      return false;
+    }
+    const mine = era;
     // As it stands at the press, whatever comes until it is its turn. What
     // is saved by itself already goes there alone.
     const was = before;
@@ -671,7 +787,11 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     const seen = others;
     const make = (): Values | undefined => {
       const { values, elsewhere: both } = merge(shapes, was, before ?? was, typedNow);
-      const shown = spotsOf(spotsIn(entries, values));
+      // Somebody else has changed what a test was asked about.
+      if (track.reach(answers, values).passed < steps.length - 1) {
+        return undefined;
+      }
+      const shown = spotsOf(spotsWith(values));
       const isOver =
         [...both.keys()].some((path) => shown.paths.has(listAt(path))) ||
         // Nobody can tell whether theirs has another secret too.
@@ -683,7 +803,11 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     try {
       await inLine(async () => {
         const answer = await deliver(make);
-        if (mine !== era || over.aborted || answer === "stopped") {
+        if (mine !== era || over.aborted) {
+          return;
+        }
+        if (answer === "stopped") {
+          toElsewhere();
           return;
         }
         if (answer === undefined) {
@@ -692,6 +816,10 @@ export function form(host: HTMLElement, options: FormOptions): Form {
           done = true;
           announce(words.saved, "polite", { from: host });
         } else {
+          const over = steps.findIndex(({ step }) => answer.some((one) => one.step === step));
+          if (over >= 0) {
+            answers = answers.slice(0, over);
+          }
           refuse(answer.length > 0 ? answer : [{ text: words.failed }]);
           toFault();
         }
@@ -770,9 +898,125 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     moved();
     announce(`${field.label}: ${text}`, "assertive", { from: host });
   };
+
+  // ---- tests and steps
+
+  /** Asks `test` about all up to the open step. What it refuses is shown. */
+  const tryOut = async <A>(test: Test<A>): Promise<{ readonly answer: A } | undefined> => {
+    const one = { of: shownOf(now), ends: new AbortController() };
+    trying = one;
+    const asked = now;
+    // What the last one said is over.
+    redraw();
+    const signal = AbortSignal.any([over, one.ends.signal]);
+    // Whatever the test makes of its signal, nobody waits for it any more.
+    const ended = new Promise<undefined>((end) => {
+      signal.addEventListener("abort", () => {
+        end(undefined);
+      });
+    });
+    try {
+      const found = await Promise.race([ended, test(sending(asked, shownNow().list), signal)]);
+      if (found === undefined) {
+        return undefined;
+      }
+      if ("answer" in found) {
+        return found;
+      }
+      refuse(
+        found.refused.length === 0
+          ? [{ text: words.untested }]
+          : found.refused.map((refusal) => ({
+              ...refusal,
+              stand: refusal.field === undefined ? undefined : standOf(asked, refusal.field),
+            })),
+      );
+      toFault();
+      return undefined;
+    } catch (error) {
+      general = [words.untested];
+      toFault();
+      throw error;
+    } finally {
+      if (trying === one) {
+        trying = undefined;
+      }
+    }
+  };
+  /** Whether the form's own test has answered. */
+  const test = async (): Promise<boolean> => {
+    const found = options.test === undefined || !isRight() ? undefined : await tryOut(options.test);
+    if (found === undefined) {
+      return false;
+    }
+    outcome = { of: shownOf(now), says: found.answer };
+    listing = false;
+    announce(textOf(found.answer, " "), "polite", { from: host });
+    redraw();
+    return true;
+  };
+  const toStep = (i: number | undefined): void => {
+    reopened = i;
+    tried = false;
+    listing = false;
+    stopTest();
+    moved();
+    redraw();
+    host.querySelector<HTMLElement>("legend[data-part=title]")?.focus();
+  };
+  /** Shows what has stopped a save: why an earlier step is open again, or what
+   *  stands otherwise elsewhere, also in a step before. */
+  const toElsewhere = (): void => {
+    const other = shownNow().list.find(({ stand }) => elsewhere.has(stand));
+    if (general.length > 0) {
+      toFault();
+    } else if (other !== undefined && !isDrawn(other)) {
+      toStep(track.placeOf(other.entry));
+      focusField(other);
+    }
+  };
+  /** Goes on to the first step that does not hold yet. */
+  const next = async (): Promise<boolean> => {
+    if (before === undefined || !isRight()) {
+      return false;
+    }
+    const i = openStep();
+    if (i === passed()) {
+      const { test } = steps[i] ?? {};
+      const found = test === undefined ? { answer: undefined } : await tryOut(test);
+      if (found === undefined) {
+        return false;
+      }
+      answers = track.take(answers, i, now, found.answer as Value);
+      begin(steps[i + 1]?.start?.(reachNow().beside) ?? {});
+    }
+    toStep(undefined);
+    return true;
+  };
+  /** The fields that `values` fill in, and what puts one of them into others.
+   *  A secret comes from a person alone. */
+  const given = (values: Values) => {
+    const held = marked(shapes, values, undefined, now);
+    const filled = shapes.filter(({ name, secret }) => secret !== true && has(held, name));
+    return {
+      names: filled.map(({ name }) => name),
+      lay: (into: Values, name: string): Values => set(into, name, at(held, name)),
+    };
+  };
+  /** Fills in what a step begins with, where nothing stands but what it has
+   *  filled in before. */
+  const begin = (values: Values): void => {
+    const { names, lay } = given(values);
+    const free = names.filter((name) =>
+      has(started, name) ? same(at(now, name), at(started, name), true) : isEmpty(at(now, name)),
+    );
+    started = free.reduce(lay, started);
+    hold(free.reduce(lay, now), before ?? {});
+  };
+
   /** Whether all of `values`, what a save has sent, stands there. */
   const isStored = (values: Values): boolean => {
-    const { paths } = spotsOf(spotsIn(entries, values));
+    const { paths } = spotsOf(spotsWith(values));
     return changes(shapes, before ?? {}, values, (_, path) => paths.has(path)).length === 0;
   };
   /** Takes what is stored now after a save of `kept` that worked. */
@@ -786,7 +1030,14 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       theirs = marked(shapes, stored.data, stored.secrets, sent);
       ({ version, of = of } = stored);
     }
+    const held = answers.slice(0, passed());
     hold(merge(shapes, sent, theirs, now).values, theirs);
+    // A secret is stored now and no text any more. Nothing has to be tested
+    // again for it.
+    answers = track.renew(held, now);
+    if (outcome !== undefined) {
+      outcome = { ...outcome, of: shownOf(now) };
+    }
     for (const said of [wrong, elsewhere, left]) {
       for (const stand of [...said.keys()]) {
         // What was not sent and still waits keeps what is said of it.
@@ -852,12 +1103,16 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     general = [];
     tried = false;
     listing = false;
+    answers = [];
+    started = {};
+    stopTest();
   };
   const take = (shown: FormShown): void => {
     news = undefined;
     const last = shown.of === of ? before : undefined;
     const theirs = marked(shapes, shown.data, shown.secrets, last);
     const isOther = shown.version !== version;
+    const wasOpen = openStep();
     ({ version } = shown);
     if (last === undefined) {
       if (before === undefined) {
@@ -926,6 +1181,11 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       } else if (!isChangedAt(stand)) {
         wrong.set(stand, { text });
       }
+    }
+    if (last !== undefined && openStep() < wasOpen) {
+      listing = true;
+      general = [words.retest];
+      announce(words.retest, "polite", { from: host });
     }
   };
   const discard = (): void => {
@@ -1128,6 +1388,20 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     );
   };
 
+  /** Runs what a button does. It is busy meanwhile, and only what has worked
+   *  ends with the mark of it. */
+  const press = (button: HTMLButtonElement, work: () => Promise<boolean>): void => {
+    const rest = new AbortController();
+    const run = async (): Promise<void> => {
+      if (!(await work())) {
+        rest.abort();
+      }
+    };
+    withAsyncFeedback(button, run, {
+      signal: AbortSignal.any([over, rest.signal]),
+    }).catch(reportError);
+  };
+
   const iconButton = (label: string, glyph: string, props: Parameters<typeof h>[1]): Kid =>
     h(
       "button",
@@ -1247,12 +1521,154 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       : h("fieldset", { key, class: "cp-form" }, h("legend", null, group.group), help, inside);
   };
 
+  /** What a step has come to, in words. */
+  const lineOf = ({ line }: Step, i: number): Thing =>
+    line !== undefined
+      ? line(reachNow().beside)
+      : (shownNow().byBase.get("") ?? [])
+          .filter(({ entry, field, path }) => {
+            const value = at(now, path);
+            const says = field.kind === "yes" ? value === true : !isEmpty(value);
+            return says && field.kind !== "secret" && track.placeOf(entry) === i;
+          })
+          .map((spot) => {
+            const { field } = known(spot);
+            // Without its label a yes would say nothing.
+            return field.kind === "yes" ? field.label : sayValue(field, at(now, spot.path), words);
+          })
+          .join(", ");
+  /** All steps by their titles: those before with what they have come to, the
+   *  open one with `inside`. */
+  const theSteps = (inside: (entries: readonly Entry[]) => Kid): Kid => {
+    const open = openStep();
+    const hidden = (text: string): Kid => h("span", { class: "cp-visually-hidden" }, text);
+    const oneStep = (step: Step, i: number): Kid => {
+      const { title, help, facts, fields = [] } = step;
+      const key = step.step;
+      if (i > open) {
+        return h("li", { key, "data-state": "todo" }, title, hidden(words.stepToCome));
+      }
+      if (i < open) {
+        const others = shownNow().list.filter(
+          ({ entry, stand }) => track.placeOf(entry) === i && elsewhere.has(stand),
+        );
+        return h(
+          "li",
+          { key, "data-state": "done" },
+          h(
+            "div",
+            { class: "cp-stack", "data-gap": "tight" },
+            h(
+              "div",
+              { class: "cp-cluster" },
+              h("strong", null, title, hidden(words.stepDone)),
+              h("span", { "data-part": "line" }, said(lineOf(step, i))),
+              h(
+                "button",
+                {
+                  class: "cp-button",
+                  type: "button",
+                  "data-size": "sm",
+                  "aria-label": words.changeStep(title),
+                  disabled: pressed,
+                  on: {
+                    click: () => {
+                      toStep(i);
+                    },
+                  },
+                },
+                words.change,
+              ),
+            ),
+            others.map(({ called, stand }) =>
+              h("p", { class: "cp-help" }, `${called}: ${elsewhere.get(stand) ?? ""}`),
+            ),
+          ),
+        );
+      }
+      const found = facts?.(reachNow().beside) ?? [];
+      return h(
+        "li",
+        { key, "data-state": "current", "aria-current": "step" },
+        h(
+          "fieldset",
+          { class: "cp-form" },
+          h(
+            "legend",
+            { "data-part": "title", tabindex: "-1" },
+            hidden(words.stepOf(i + 1, steps.length)),
+            title,
+          ),
+          isSaid(help) && h("p", { class: "cp-help" }, said(help)),
+          found.length > 0 &&
+            h(
+              "dl",
+              { class: "cp-facts" },
+              found.map(({ label, value }) => [
+                h("dt", null, label),
+                h("dd", null, said(value, ", ")),
+              ]),
+            ),
+          inside(fields),
+        ),
+      );
+    };
+    return h(
+      "ol",
+      { key: "steps", class: "cp-steps", "data-variant": "down", role: "list" },
+      steps.map(oneStep),
+    );
+  };
+
   const frame = (): void => {
     const spots = shownNow().byBase.get("") ?? [];
     const wrongs = faults();
     const listed = listing && wrongs.length + general.length > 0;
     const waiting = unsaved();
     const warnings = findings.warnings ?? [];
+    const inside = (entries: readonly Entry[]): Kid => [
+      entries.map((entry) => {
+        const drawn = spots.filter((spot) => spot.entry === entry).map(oneField);
+        if (isGroup(entry) && wrongs.some((spot) => spot.entry === entry)) {
+          opened.add(entry.group);
+        }
+        return isGroup(entry)
+          ? drawn.length > 0 && oneGroup(entry, drawn, opened.has(entry.group))
+          : drawn;
+      }),
+      warnings.length > 0 &&
+        h(
+          "div",
+          { key: "warnings", class: "cp-notice", "data-tone": "warning" },
+          h("span", { class: "cp-icon", "data-cp-icon": "triangle-alert", "aria-hidden": "true" }),
+          h(
+            "div",
+            { "data-part": "body" },
+            warnings.map((warning) => h("p", null, inWords(warning))),
+          ),
+        ),
+      unchecked && h("p", { key: "unchecked", class: "cp-help" }, words.unchecked),
+      options.test !== undefined &&
+        h(
+          "div",
+          { key: "test", class: "cp-cluster", "data-part": "test" },
+          h(
+            "button",
+            {
+              class: "cp-button",
+              type: "button",
+              on: {
+                click: (event) => {
+                  press(event.currentTarget as HTMLButtonElement, test);
+                },
+              },
+            },
+            words.test,
+          ),
+          isSaid(outcome?.says) && h("span", null, said(outcome?.says, " ")),
+        ),
+      foot(waiting),
+    ];
     draw(
       host,
       h(
@@ -1268,17 +1684,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             submit: (event) => {
               event.preventDefault();
               const button = host.querySelector<HTMLButtonElement>("button[type=submit]");
+              const goesOn = openStep() < steps.length - 1;
               if (button !== null && !pressed) {
-                // Only what was saved ends with the mark of it.
-                const rest = new AbortController();
-                const press = async (): Promise<void> => {
-                  if (!(await save())) {
-                    rest.abort();
-                  }
-                };
-                withAsyncFeedback(button, press, {
-                  signal: AbortSignal.any([over, rest.signal]),
-                }).catch(reportError);
+                press(button, goesOn ? next : save);
               }
             },
           },
@@ -1326,33 +1734,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
               ),
             ),
           ),
-        before !== undefined &&
-          entries.map((entry) => {
-            const drawn = spots.filter((spot) => spot.entry === entry).map(oneField);
-            if (isGroup(entry) && wrongs.some((spot) => spot.entry === entry)) {
-              opened.add(entry.group);
-            }
-            return isGroup(entry)
-              ? drawn.length > 0 && oneGroup(entry, drawn, opened.has(entry.group))
-              : drawn;
-          }),
-        warnings.length > 0 &&
-          h(
-            "div",
-            { key: "warnings", class: "cp-notice", "data-tone": "warning" },
-            h("span", {
-              class: "cp-icon",
-              "data-cp-icon": "triangle-alert",
-              "aria-hidden": "true",
-            }),
-            h(
-              "div",
-              { "data-part": "body" },
-              warnings.map((warning) => h("p", null, inWords(warning))),
-            ),
-          ),
-        unchecked && h("p", { key: "unchecked", class: "cp-help" }, words.unchecked),
-        before !== undefined && foot(waiting),
+        before !== undefined && (steps.length > 0 ? theSteps(inside) : inside(entries)),
       ),
     );
     sources.only(new Set(shownNow().byStand.keys()));
@@ -1364,6 +1746,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   const foot = (waiting: number): Kid => {
     const { byStand, byBase } = shownNow();
     const isOver = [...elsewhere.keys()].some((stand) => byStand.has(stand) || byBase.has(stand));
+    const goesOn = openStep() < steps.length - 1;
     const submit = h(
       "button",
       {
@@ -1372,9 +1755,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         type: "submit",
         "data-variant": "primary",
       },
-      isOver ? words.over : (options.submit ?? words.save),
+      goesOn ? words.next : isOver ? words.over : (options.submit ?? words.save),
     );
-    if (options.submit !== undefined) {
+    if (options.submit !== undefined || steps.length > 0) {
       return h(
         "div",
         { key: "foot" },
@@ -1442,7 +1825,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     }
     // What goes out of view keeps what was typed into it.
     for (const [stand, control] of owners) {
-      if (!shownNow().byStand.has(stand)) {
+      const spot = shownNow().byStand.get(stand);
+      if (spot === undefined || !isDrawn(spot)) {
         control.settle();
       }
     }
@@ -1510,12 +1894,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       if (before === undefined || over.aborted) {
         return;
       }
-      const given = marked(shapes, values, undefined, now);
-      const names = shapes.filter(({ name, secret }) => secret !== true && has(given, name));
-      hold(
-        names.reduce((next, { name }) => set(next, name, at(given, name)), now),
-        before,
-      );
+      const { names, lay } = given(values);
+      hold(names.reduce(lay, now), before);
       moved();
       redraw();
     },
@@ -1523,6 +1903,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       const spot = shownNow().list.find(({ path }) => path === name);
       if (before === undefined || spot === undefined) {
         return false;
+      }
+      if (!isDrawn(spot)) {
+        toStep(track.placeOf(spot.entry));
       }
       focusField(spot);
       host
