@@ -373,8 +373,17 @@ async function outline(tab: Page): Promise<Outline[]> {
  *  `aria-busy` regions has held still for 1.5 s, or at once when none is
  *  busy. A demo that never answers stays busy, so the count, not zero, is
  *  the signal. It ticks on `setTimeout`, which a sweep that stops the
- *  page's `setInterval` leaves running. */
+ *  page's `setInterval` leaves running. The account page draws some eighty
+ *  screens, so a check there begins with it. */
 async function drawn(tab: Page): Promise<void> {
+  // A read shows nothing for its first 150 ms (skeletonTiming), so a region
+  // that has just begun one counts as busy only after them.
+  await tab.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, 200);
+      }),
+  );
   await tab.evaluate(
     () =>
       new Promise<void>((resolve) => {
@@ -1253,6 +1262,7 @@ export function galleryTests(name: string, half: 1 | 2): void {
     it("moves focus on the account page only by Tab, and a card's Run runs its demo with focus in the card", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/account.html`);
+      await drawn(tab);
       const card = (title: string) =>
         tab
           .locator(".card")
@@ -1625,6 +1635,7 @@ export function galleryTests(name: string, half: 1 | 2): void {
     it("gives every region on the account page its own name in a 320px window", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 320, height: 800 } });
       await tab.goto(`${origin}/account.html`);
+      await drawn(tab);
       const tables = tab.locator(".card .cp-panel[role='region']");
       await expect.poll(() => tables.count(), { timeout: 10_000 }).toBeGreaterThan(1);
       const names = await tab.evaluate(() =>
@@ -1647,6 +1658,7 @@ export function galleryTests(name: string, half: 1 | 2): void {
     it("keeps the stored display name when the account page's demo server refuses a lone U+FEFF", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/account.html`);
+      await drawn(tab);
       const card = (title: string) =>
         tab
           .locator(".card")
@@ -1684,6 +1696,7 @@ export function galleryTests(name: string, half: 1 | 2): void {
     it("keeps the stored key label when the account page's demo server refuses one of spaces", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/account.html`);
+      await drawn(tab);
       const keys = tab
         .locator(".card")
         .filter({ has: tab.locator("h2", { hasText: /^API keys$/ }) });
@@ -1734,6 +1747,7 @@ export function galleryTests(name: string, half: 1 | 2): void {
     it("refuses a joiner and the sample name on the account page's demo server", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/account.html`);
+      await drawn(tab);
       const whole = tab
         .locator(".card")
         .filter({ has: tab.locator("h2", { hasText: /^The whole screen$/ }) });
@@ -4604,6 +4618,7 @@ export function galleryTests(name: string, half: 1 | 2): void {
     it("names the provider on each access settings card whose state has one, and plain HTTP draws only its refusal", async () => {
       const tab = await (browser as Browser).newPage();
       await tab.goto(`${origin}/account.html`);
+      await drawn(tab);
       const legend = (card: string) =>
         tab.locator(`[data-access-settings-demo='${card}'] legend`).first().textContent();
       const said = {
