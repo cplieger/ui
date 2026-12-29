@@ -231,24 +231,18 @@ function submitProbe(): Plugin {
   };
 }
 
-const GALLERY = /\/gallery\/gallery\.\w+\.node\.test\.ts$/;
+const GALLERY = /\/gallery\/gallery\.\w+\.\d\.node\.test\.ts$/;
 
-/** Gives each engine's gallery file, the longest file of its engine, a CI
- *  shard of its own, and shards the other files as vitest does. */
+/** Deals the gallery's files, the longest of all, out to the CI shards one by
+ *  one, and shards the other files as vitest does. */
 class EngineSequencer extends BaseSequencer {
   override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
     const { index, count } = this.ctx.config.shard ?? { index: 1, count: 1 };
     const galleries = files
       .filter((file) => GALLERY.test(file.moduleId))
       .toSorted((a, b) => (a.moduleId < b.moduleId ? -1 : 1));
-    if (galleries.length > count) {
-      throw new Error(
-        `${String(galleries.length)} gallery files need cplieger.vitestShards of at least ${String(galleries.length)}, not ${String(count)}`,
-      );
-    }
-    const own = galleries[index - 1];
     const rest = await super.shard(files.filter((file) => !galleries.includes(file)));
-    return own === undefined ? rest : [own, ...rest];
+    return [...galleries.filter((_, i) => i % count === index - 1), ...rest];
   }
 }
 

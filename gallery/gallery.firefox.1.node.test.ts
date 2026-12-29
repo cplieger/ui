@@ -1,3 +1,3 @@
 import { galleryTests } from "./test-helpers/suite.js";
 
-galleryTests("chromium");
+galleryTests("firefox", 1);
