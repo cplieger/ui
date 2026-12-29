@@ -4,7 +4,8 @@
     <p>Text an agent wrote, rendered as the language's prose: headings, lists, tables and code blocks coloured and copyable, with every link and image checked before it can leave the page.</p>
   </header>
 
-  <nav class="g-index" aria-label="On this page"><a href="#prose">Prose</a><a href="#code">Code blocks</a><a href="#tables">Tables</a><a href="#live">Live</a><a href="#safety">Safety</a></nav>
+  <nav class="g-index" aria-label="On this page"><a href="#prose">Prose</a><a href="#code">Code blocks</a><a href="#tables">Tables</a><a href="#live">Live</a><a href="#safety">Safety</a><a href="#output">Output of a job</a>
+  </nav>
 
   <section class="g-section" id="prose">
     <h2>Prose</h2>
@@ -121,6 +122,18 @@
         <h2>An image the app loads</h2>
         <div class="cp-prose" data-markdown="image-load"></div>
         <footer>With <code>images: "load"</code> an image is fetched with no referrer and lazily, and fits the column with the prose's corner radius.</footer>
+      </div>
+    </div>
+  </section>
+
+  <section class="g-section" id="output">
+    <h2>The output of a job</h2>
+    <div class="g-grid">
+      <div class="card g-wide" data-new>
+        <h2>An install that runs</h2>
+        <div id="output-demo"></div>
+        <div class="cp-cluster g-gap-top"><button class="cp-button" data-size="sm" type="button" data-output="run">Run it again</button></div>
+        <footer>The box follows its end. Scroll up while it runs: it stays where you read, and a button leads back.</footer>
       </div>
     </div>
   </section>

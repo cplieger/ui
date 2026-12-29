@@ -119,8 +119,29 @@ describe("the tools", () => {
   });
 });
 
+describe("the page as a section of the settings", () => {
+  it("says how many changes wait, and lets a link inside go", async () => {
+    const onChange = vi.fn();
+    const within = vi.fn(() => true);
+    const host = open(bench(), { onChange, within });
+    const days = page.getByRole("textbox", { name: "A new version waits" });
+    await expect.element(days).toBeVisible();
+    await days.fill("9");
+    await expect.poll(() => onChange.mock.lastCall).toEqual([1]);
+    const link = document.createElement("a");
+    link.href = "/settings/mail";
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+    });
+    host.after(link);
+    link.click();
+    expect(within).toHaveBeenCalled();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+});
+
 describe("a job that runs", () => {
-  it("shows its last lines and is stopped", async () => {
+  it("shows its lines, the last ones in view, and is stopped", async () => {
     const b = bench();
     open(b);
     b.state.jobs = { active: job("1", "running"), waiting: [], recent: [] };
@@ -133,7 +154,9 @@ describe("a job that runs", () => {
     });
     await expect.element(page.getByText("Installing jq")).toBeVisible();
     await expect.element(page.getByText(/line 19\./)).toBeVisible();
-    expect(document.body.textContent).not.toContain("line 7.");
+    const box = document.querySelector("pre") as HTMLElement;
+    expect(box.textContent.split("\n")).toHaveLength(20);
+    expect(box.scrollHeight - box.scrollTop - box.clientHeight).toBeLessThan(2);
     await press("Stop");
     await expect.poll(() => change(b)).toBe("POST /jobs/1/cancel");
   });

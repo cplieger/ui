@@ -84,6 +84,7 @@ export const SYSTEM_CLASSES = new Set([
   "cp-nav-label",
   "cp-notice",
   "cp-outcome",
+  "cp-output",
   "cp-overflow",
   "cp-pager",
   "cp-pairs",
