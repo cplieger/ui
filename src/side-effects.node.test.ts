@@ -52,6 +52,7 @@ const PURE = [
   "/notifications-next-click",
   "/outcome",
   "/output",
+  "/parts",
   "/overflow",
   "/pairs",
   "/palette",

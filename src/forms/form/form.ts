@@ -30,7 +30,6 @@ export type {
   SectionView,
 } from "../draw/section.js";
 export type {
-  Fact,
   FieldRefusal,
   Findings,
   Form,
@@ -42,6 +41,7 @@ export type {
   Tested,
 } from "../draw/form.js";
 export type { Choice, Entry, Field, Group } from "../draw/fields.js";
+export type { Fact } from "../../data/facts/facts.js";
 export type { ClosedValue } from "../draw/kinds.js";
 export type { SecretState, Value, Values } from "../draw/model.js";
 export type { FormWords } from "../draw/words.js";

@@ -45,6 +45,7 @@ import "./wire/loaders.js";
 import "./wire/marks.js";
 import "./wire/nav-feedback.js";
 import "./wire/overlays.js";
+import "./wire/parts.js";
 import "./wire/settings.js";
 import "./wire/settings-page.js";
 import "./wire/templates.js";

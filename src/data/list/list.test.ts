@@ -437,6 +437,46 @@ describe("news while a person reads", () => {
     expect(offer()?.textContent).toBe("The list has changedShow");
   });
 
+  it("takes a row away at once that a person has done something with, and holds the rest", async () => {
+    const run = vi.fn(() => Promise.resolve());
+    const l = make({ acts: () => [{ name: "drop", label: "Drop", run }] });
+    const drop = (title: string): HTMLElement =>
+      host.querySelector(`[aria-label="Drop ${title}"]`) as HTMLElement;
+    l.show({ items: films("A", "B", "C") });
+    drop("B").focus();
+    await userEvent.keyboard("{Enter}");
+    expect(run).toHaveBeenCalledOnce();
+    l.show({ items: films("New", "A", "C") });
+    expect(texts().map((t) => t?.replace("Drop", "").trim())).toEqual(["A", "C"]);
+    expect(offer()?.textContent).toBe("1 new rowShow");
+    expect(document.activeElement).toBe(drop("C"));
+    // One that others take away waits as before.
+    l.show({ items: films("New", "A") });
+    expect(texts()).toHaveLength(2);
+  });
+
+  it("takes away at once all rows an act of several has run on, with the head of an empty group", async () => {
+    const l = make({
+      by: { of: (f) => f.state ?? "" },
+      many: [{ name: "drop", label: "Drop", run: () => Promise.resolve() }],
+    });
+    const items = films("A", "B", "C").map((f, i) => ({ ...f, state: i === 2 ? "late" : "new" }));
+    l.show({ items });
+    for (const box of [...host.querySelectorAll<HTMLInputElement>("li input")].slice(0, 2)) {
+      box.click();
+    }
+    const act = [...host.querySelectorAll("button")].find((b) => b.textContent.startsWith("Drop"));
+    act?.focus();
+    act?.click();
+    await vi.waitFor(() => {
+      expect(host.querySelector(".cp-batchbar")).toBeNull();
+    });
+    host.querySelector<HTMLElement>("li input")?.focus();
+    l.show({ items: items.slice(2) });
+    expect(rows()).toHaveLength(2);
+    expect(offer()).toBeNull();
+  });
+
   it("goes in at once while nobody is there", () => {
     const l = make();
     l.show({ items: films("A") });

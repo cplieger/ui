@@ -6,6 +6,7 @@
  */
 
 import { withAsyncFeedback } from "@cplieger/reactive/dom";
+import { factsOf, type Fact } from "../../data/facts/facts.js";
 import { enhanceReorder } from "../../data/reorder/reorder.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
@@ -139,10 +140,6 @@ export interface Step {
   readonly test?: Test;
   /** What it has come to, in one line. Default: its values, never a secret. */
   readonly line?: (answers: Values) => Thing;
-}
-export interface Fact {
-  readonly label: string;
-  readonly value: Thing;
 }
 const isStep = (part: Entry | Step): part is Step => !("kind" in part || "group" in part);
 
@@ -1586,7 +1583,6 @@ export function form(host: HTMLElement, options: FormOptions): Form {
           ),
         );
       }
-      const found = facts?.(reachNow().beside) ?? [];
       return h(
         "li",
         { key, "data-state": "current", "aria-current": "step" },
@@ -1600,15 +1596,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             title,
           ),
           isSaid(help) && h("p", { class: "cp-help" }, said(help)),
-          found.length > 0 &&
-            h(
-              "dl",
-              { class: "cp-facts" },
-              found.map(({ label, value }) => [
-                h("dt", null, label),
-                h("dd", null, said(value, ", ")),
-              ]),
-            ),
+          factsOf(facts?.(reachNow().beside) ?? []),
           inside(fields),
         ),
       );

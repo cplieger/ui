@@ -36,6 +36,7 @@ const REACTIVE_SUBPATHS = [
   "@cplieger/ui/markdown",
   "@cplieger/ui/outcome",
   "@cplieger/ui/output",
+  "@cplieger/ui/parts",
   "@cplieger/ui/proposal",
   "@cplieger/ui/settings",
   "@cplieger/ui/thread",

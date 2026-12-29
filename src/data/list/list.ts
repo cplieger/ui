@@ -8,8 +8,6 @@
  * @module
  */
 
-import { withAsyncFeedback } from "@cplieger/reactive/dom";
-
 import { begin, draw, h, release, type Described, type Use } from "../../core/draw/draw.js";
 import { instances, whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
@@ -23,7 +21,7 @@ import { enhanceKeyedList, type KeyedList } from "../keyed-list/keyed-list.js";
 import { installRowActions } from "../list-row/list-row.js";
 import { focusOn, landing } from "../list-row/row.js";
 import { enhanceLoadMore, type LoadMorePage } from "../load-more/load-more.js";
-import { menuOf, type Act, type Busy } from "./acts.js";
+import { busyOf, menuOf, type Act, type Busy } from "./acts.js";
 import { foot, notice, orderMenu, reach, termsOf } from "./around.js";
 import { editsOf } from "./edits.js";
 import {
@@ -164,8 +162,17 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       shell();
     }
   };
+  /** The rows a person has done something with. What that takes away goes at
+   *  once, also while they read. */
+  const acted = new Set<string>();
+  const runs = busyOf(signal);
   const busy: Busy = (button, work) => {
-    withAsyncFeedback(button, work, signal === undefined ? {} : { signal }).catch(reportError);
+    const row = button.closest("li, tr");
+    const id = row === null ? undefined : standsFor.get(row)?.id;
+    if (id !== undefined) {
+      acted.add(id);
+    }
+    runs(button, work);
   };
   const ticks =
     options.many === undefined
@@ -181,6 +188,11 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
           },
           unclear: words.unclear,
           busy,
+          acts: (ids) => {
+            for (const id of ids) {
+              acted.add(id);
+            }
+          },
         });
   const panes = options.unfold === undefined ? undefined : panesOf(options.unfold, words.broken);
   const edits =
@@ -826,6 +838,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     twice = got.twice !== undefined;
     going = going.filter((name) => next.terms?.some((term) => term.name === name));
     if (next.set !== last.set) {
+      acted.clear();
       turn += 1;
       ticks?.another();
     }
@@ -861,6 +874,22 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     if (page || body === undefined || twice) {
       body?.held.discard();
       place(coming);
+      return;
+    }
+    const there = new Set(coming.map((e) => e.id));
+    const done = new Set([...acted].filter((id) => byId.has(id) && !there.has(id)));
+    if (done.size > 0) {
+      const left = freshen(
+        entries.filter((e) => !done.has(e.id)),
+        coming,
+      );
+      for (const id of done) {
+        acted.delete(id);
+      }
+      carry(
+        left.filter((e) => !isHead(e) || e.items.length > 0),
+        coming,
+      );
       return;
     }
     // What stands shows its news at once, and what went wrong too; what would
