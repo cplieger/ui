@@ -22,7 +22,6 @@ top.show({ of: film.id, is: { title: film.title, line: [film.studio], acts: [gra
 | `facts(host, options)` | a list of `{ label, value }`. A fact that says nothing is left out |
 | `figures(host, { name, … })` | a list of `{ label, value, unit?, tone?, note?, href?, press?, on? }`. A number is written in the language of the page. `tone` colours it, so say in `note` what it means. `href` leads to what it counts, and `press` shows it on this page, with `on` for whether it does now. A number nobody knows is left out, and a zero stays |
 | `text(host, { markdown?, … })` | a text, with its lines and paragraphs, or with `markdown: true` drawn by [markdown](../content/markdown.md) |
-
 | `filters(host, { name, onChange, … })` | the filters of a list, as below |
 
 A state, a line, a note and a value are [things](../data/list.md#things): a text, a link, a moment, a state in its tone.
@@ -55,8 +54,7 @@ side.show({ is: [
 | `yes` | A box: only those, or all | `true` |
 | `order` | A menu, always at one of its choices | the value |
 
-- `onChange(name, value, isTyping)` is told what a person sets, with `undefined` for a filter that is off. `isTyping` is true for each letter of a search, so wait a moment before you read. Then show the filters with what is set: a tick that is not shown goes back.
-- What a person types stays while an older search comes back.
+- `onChange(name, value, isTyping)` is told what a person sets, with `undefined` for a filter that is off. Show the filters at once with what is set, before you read anything: what is not shown goes back. `isTyping` is true for each letter of a search, so wait a moment before you ask your server.
 - A value that is set and is no choice any more stays in view, so it can be taken away.
 - The list itself shows the terms that no part of the page shows, as `terms` of [list](../data/list.md).
 
@@ -65,7 +63,7 @@ side.show({ is: [
 `show` takes the same four members for each part:
 
 - `is` is what it shows. Without it, something is on its way: nothing for 200ms, then a skeleton for at least 400ms. What stood there stays while it is read again.
-- `of` names the thing, such as its id. With another name, what stood there goes.
+- `of` names the thing, such as its id. With another name, what stood there goes at once.
 - `failed` is why the last reading failed, as a sentence. It stands above what was there, with "Try again" where you give `retry`, and is said to a screen reader.
 - `asOf` is when it was true, once nobody can say that it still is. The part is muted and says "As of 14:05".
 

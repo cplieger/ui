@@ -455,6 +455,30 @@ describe("news while a person reads", () => {
     expect(texts()).toHaveLength(2);
   });
 
+  it("holds back a row that others take away after an act on it has failed, or was done and shown", async () => {
+    const report = reports();
+    let fails = true;
+    const run = (): Promise<void> => (fails ? Promise.reject(new Error("no")) : Promise.resolve());
+    const l = make({ acts: () => [{ name: "pin", label: "Pin", run }] });
+    const pin = (title: string): HTMLElement =>
+      host.querySelector(`[aria-label="Pin ${title}"]`) as HTMLElement;
+    l.show({ items: films("A", "B", "C") });
+    pin("A").focus();
+    pin("A").click();
+    await vi.waitFor(() => {
+      expect(report).toHaveBeenCalledOnce();
+    });
+    l.show({ items: films("B", "C") });
+    expect(rows()).toHaveLength(3);
+    l.show({ items: films("A", "B", "C") });
+    fails = false;
+    pin("B").click();
+    await frame();
+    l.show({ items: films("A", "B", "C") });
+    l.show({ items: films("A", "C") });
+    expect(rows()).toHaveLength(3);
+  });
+
   it("takes away at once all rows an act of several has run on, with the head of an empty group", async () => {
     const l = make({
       by: { of: (f) => f.state ?? "" },

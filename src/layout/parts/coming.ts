@@ -159,7 +159,17 @@ export function coming<T>(
       }
       const isSame = come.of === undefined || come.of === last.of;
       const is = come.is ?? (isSame ? last.is : undefined);
-      last = { of: last.of, ...come, is };
+      // What is only read again is as old as before.
+      const asOf = come.asOf ?? (come.is === undefined && isSame ? last.asOf : undefined);
+      const hadOther = !isSame && last.is !== undefined;
+      last = { of: last.of, ...come, is, asOf };
+      if (!isSame) {
+        heard = "";
+      }
+      if (hadOther && is === undefined) {
+        // Nobody acts on the last one while the next is on its way.
+        paint();
+      }
       if (is === undefined && come.failed === undefined) {
         wait();
       } else if (waiting === undefined) {

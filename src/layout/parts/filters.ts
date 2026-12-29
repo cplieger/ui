@@ -51,7 +51,7 @@ export interface FiltersOptions extends PartOptions {
   readonly name: string;
   /** Told what a person sets: a text, the values that are ticked, `true`, or
    *  `undefined` for a filter that is off. `isTyping` while they may go on.
-   *  Show the filters with it, or a tick goes back. */
+   *  Show the filters with it at once, or what they set goes back. */
   readonly onChange: (
     name: string,
     value: string | readonly string[] | true | undefined,
@@ -68,14 +68,9 @@ const inputOf = (event: Event): HTMLInputElement => event.currentTarget as HTMLI
 export function filters(host: HTMLElement, options: FiltersOptions): Part<readonly Filter[]> {
   const { onChange, any = "Any", clear = "Clear" } = options;
   const base = uid("filters");
-  /** What stands in a search while the page has not come to it yet. */
-  const typed = new Map<string, string>();
 
-  const search = ({ name, label, value = "" }: FilterOf<"search">): Kid => {
-    if (typed.get(name) === value) {
-      typed.delete(name);
-    }
-    return h(
+  const search = ({ name, label, value = "" }: FilterOf<"search">): Kid =>
+    h(
       "div",
       {
         key: name,
@@ -89,15 +84,11 @@ export function filters(host: HTMLElement, options: FiltersOptions): Part<readon
         type: "search",
         placeholder: label,
         "aria-label": label,
-        value: typed.get(name) ?? value,
+        value,
         on: {
           input: (event) => {
             const { value: text } = inputOf(event);
-            typed.set(name, text);
             onChange(name, text === "" ? undefined : text, true);
-          },
-          blur: () => {
-            typed.delete(name);
           },
         },
       }),
@@ -109,12 +100,11 @@ export function filters(host: HTMLElement, options: FiltersOptions): Part<readon
         "data-cp-tip": clear,
       }),
     );
-  };
 
   const row = (
     text: string,
     control: Readonly<Record<string, string | boolean>>,
-    set: (isOn: boolean) => void,
+    set: (input: HTMLInputElement) => void,
     count?: number,
   ): Kid =>
     h(
@@ -127,7 +117,7 @@ export function filters(host: HTMLElement, options: FiltersOptions): Part<readon
           ...control,
           on: {
             change: (event) => {
-              set(inputOf(event).checked);
+              set(inputOf(event));
             },
           },
         }),
@@ -153,7 +143,7 @@ export function filters(host: HTMLElement, options: FiltersOptions): Part<readon
       inside,
     );
   const set = ({ name, label }: Filter, inside: Kid): Kid => {
-    const id = `${base}-${name.replaceAll(/\W/gu, "_")}`;
+    const id = `${base}-${name}`;
     return h(
       "div",
       { key: name, role: "group", "aria-labelledby": id },
@@ -162,24 +152,33 @@ export function filters(host: HTMLElement, options: FiltersOptions): Part<readon
     );
   };
 
+  /** The choices, and what is set and is none of them any more: it stays in
+   *  view until a person takes it away. */
+  const withLost = (
+    choices: readonly FilterChoice[],
+    now: readonly string[],
+  ): readonly FilterChoice[] => [
+    ...choices,
+    ...now
+      .filter((one) => !choices.some(({ value }) => value === one))
+      .map((value) => ({ value, text: value })),
+  ];
   const several = (filter: FilterOf<"choices">): Kid => {
     const { name, choices, value: now = [] } = filter;
-    // One that is set and is none of them any more can still be taken away.
-    const lost = now.filter((one) => !choices.some(({ value }) => value === one));
     return set(
       filter,
       rows(
-        [...choices, ...lost.map((value): FilterChoice => ({ value, text: value }))].map(
-          ({ value, text, count }) =>
-            row(
-              text,
-              { class: "cp-checkbox", type: "checkbox", value, checked: now.includes(value) },
-              (isOn) => {
-                const next = [...now.filter((one) => one !== value), ...(isOn ? [value] : [])];
-                onChange(name, next.length === 0 ? undefined : next, false);
-              },
-              count,
-            ),
+        withLost(choices, now).map(({ value, text, count }) =>
+          row(
+            text,
+            { class: "cp-checkbox", type: "checkbox", value, checked: now.includes(value) },
+            (input) => {
+              const ticked = input.closest("ul")?.querySelectorAll<HTMLInputElement>(":checked");
+              const next = [...(ticked ?? [])].map((one) => one.value);
+              onChange(name, next.length === 0 ? undefined : next, false);
+            },
+            count,
+          ),
         ),
       ),
     );
@@ -205,7 +204,9 @@ export function filters(host: HTMLElement, options: FiltersOptions): Part<readon
       filter,
       rows(
         radio(any, undefined),
-        choices.map(({ value, text, count }) => radio(text, value, count)),
+        withLost(choices, now === undefined ? [] : [now]).map(({ value, text, count }) =>
+          radio(text, value, count),
+        ),
       ),
     );
   };
@@ -214,8 +215,8 @@ export function filters(host: HTMLElement, options: FiltersOptions): Part<readon
       "div",
       { key: name },
       rows(
-        row(label, { class: "cp-checkbox", type: "checkbox", checked: value }, (isOn) => {
-          onChange(name, isOn ? true : undefined, false);
+        row(label, { class: "cp-checkbox", type: "checkbox", checked: value }, (input) => {
+          onChange(name, input.checked ? true : undefined, false);
         }),
       ),
     );
@@ -238,7 +239,7 @@ export function filters(host: HTMLElement, options: FiltersOptions): Part<readon
               },
             },
           },
-          choices.map((choice) =>
+          withLost(choices, [value]).map((choice) =>
             h("option", { key: choice.value, value: choice.value }, choice.text),
           ),
         ),

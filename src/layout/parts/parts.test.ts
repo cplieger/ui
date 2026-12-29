@@ -75,12 +75,30 @@ describe("a part of a page", () => {
     const part = facts(host, { signal: life.signal });
     part.show({ of: "1", is: SIZE });
     part.show({ of: "2" });
+    // Nobody acts on the first one while the second is on its way.
+    expect(host.textContent).toBe("");
     await vi.advanceTimersByTimeAsync(300);
     expect(bones()).toBeGreaterThan(0);
     expect(host.textContent).toBe("");
     part.show({ failed: "It is gone." });
     expect(host.textContent).toContain("It is gone.");
     expect(host.textContent).not.toContain("61 GB");
+  });
+
+  it("says the same failure again of another thing", async () => {
+    installAnnouncer({ signal: life.signal });
+    const part = facts(host, { signal: life.signal });
+    part.show({ of: "1", failed: "No answer." });
+    await vi.waitFor(() => {
+      expect(said()).toContain("No answer.");
+    });
+    for (const region of document.querySelectorAll("[data-cp-live-regions] > *")) {
+      region.textContent = "";
+    }
+    part.show({ of: "2", failed: "No answer." });
+    await vi.waitFor(() => {
+      expect(said()).toContain("No answer.");
+    });
   });
 
   it("says why nothing came, and reads again by a press", async () => {
@@ -112,6 +130,8 @@ describe("a part of a page", () => {
     expect(host.querySelector(".cp-facts")?.hasAttribute("data-kept")).toBe(true);
     expect(host.querySelector(".cp-kept")?.textContent).toBe("As of 14:05");
     expect(button("Try again")).toBeUndefined();
+    part.show({});
+    expect(host.querySelector(".cp-kept")?.textContent).toBe("As of 14:05");
     part.show({ is: SIZE });
     expect(host.querySelector(".cp-kept")).toBeNull();
     expect(host.querySelector("[data-kept]")).toBeNull();
@@ -373,28 +393,43 @@ describe("the filters of a list", () => {
     expect(line().value).toBe("");
   });
 
-  it("leave what a person types while an older search comes back", async () => {
-    const q = (value: string): Filter => ({ name: "q", label: "Search", kind: "search", value });
-    const part = filters(host, { name: "F", onChange: () => undefined, signal: life.signal });
-    part.show({ is: [q("")] });
+  it("tick two before the page has shown the first", () => {
+    const onChange = vi.fn<FiltersOptions["onChange"]>();
+    filters(host, { name: "F", onChange, signal: life.signal }).show({
+      is: [{ name: "state", label: "State", kind: "choices", choices: STATES }],
+    });
+    input("Missing").click();
+    input("On the best").click();
+    expect(onChange).toHaveBeenLastCalledWith("state", ["missing", "best"], false);
+  });
+
+  it("show in a search what the page says, such as after Back", async () => {
+    const { show } = make({ name: "q", label: "Search", kind: "search" });
     line().focus();
     await userEvent.keyboard("abc");
-    part.show({ is: [q("ab")] });
     expect(line().value).toBe("abc");
-    part.show({ is: [q("abc")] });
-    // Back to an earlier address shows what stands there.
-    part.show({ is: [q("a")] });
+    show({ name: "q", label: "Search", kind: "search", value: "a" });
     expect(line().value).toBe("a");
   });
 
-  it("show what the address says once a person has left the search", async () => {
-    const q = (value: string): Filter => ({ name: "q", label: "Search", kind: "search", value });
-    const part = filters(host, { name: "F", onChange: () => undefined, signal: life.signal });
-    part.show({ is: [q("")] });
-    line().focus();
-    await userEvent.keyboard("abc");
-    line().blur();
-    part.show({ is: [q("x")] });
-    expect(line().value).toBe("x");
+  it("keep one that is set and is no choice any more, of one as of an order", () => {
+    make(
+      { name: "arr", label: "From", kind: "choice", choices: STATES, value: "gone" },
+      { name: "sort", label: "Order", kind: "order", choices: STATES, value: "lost" },
+    );
+    expect(input("gone").checked).toBe(true);
+    expect((host.querySelector("select") as HTMLSelectElement).value).toBe("lost");
+  });
+
+  it("name two groups apart whose names differ in a sign", () => {
+    make(
+      { name: "a-b", label: "First", kind: "choices", choices: STATES },
+      { name: "a_b", label: "Second", kind: "choices", choices: STATES },
+    );
+    expect(
+      [...host.querySelectorAll("[role=group]")].map(
+        (one) => document.getElementById(one.getAttribute("aria-labelledby") ?? "")?.textContent,
+      ),
+    ).toEqual(["First", "Second"]);
   });
 });
