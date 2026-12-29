@@ -14,7 +14,7 @@ import {
   type Frame,
   type Page,
 } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it as every } from "vitest";
 
 import { frameNames, pageNames, templateNames } from "../build.js";
 import { serveGallery, type Served } from "../serve.js";
@@ -1062,9 +1062,32 @@ async function installProbe(): Promise<void> {
 // page call it.
 declare const cpProbe: () => Probe;
 
-/** Registers the gallery's checks in engine `name`, one engine per test
- *  file: vitest runs a file's tests in series and files in parallel. */
-export function galleryTests(name: string): void {
+/** Registers one half of the gallery's checks in engine `name`, every second
+ *  one, a file each: vitest runs a file's tests in series and files in
+ *  parallel. A check opens what it needs, so it can stand in either half. */
+export function galleryTests(name: string, half: 1 | 2): void {
+  let count = 0;
+  const isMine = (): boolean => {
+    count += 1;
+    return count % 2 === half - 1;
+  };
+  const it = Object.assign(
+    (...args: Parameters<typeof every>) => {
+      if (isMine()) {
+        every(...args);
+      }
+    },
+    {
+      each: (rows: readonly unknown[]) => every.each(rows.filter(isMine)),
+      runIf:
+        (isWanted: boolean) =>
+        (...args: Parameters<typeof every>) => {
+          if (isMine()) {
+            every.runIf(isWanted)(...args);
+          }
+        },
+    },
+  ) as unknown as typeof every;
   let served: Served | undefined;
 
   beforeAll(async () => {
@@ -2127,9 +2150,15 @@ export function galleryTests(name: string): void {
       return wrong;
     };
 
-    it.each([...pageNames, ...frameNames, ...templateNames])(
-      "makes each row on %s of one action that action, whole, and leaves any other row to its controls",
-      async (page) => {
+    // Every second row in a test of its own: all rows of the data page take
+    // longer than the silence CI takes for a hang.
+    it.each(
+      [...pageNames, ...frameNames, ...templateNames].flatMap((page) =>
+        ([1, 2] as const).map((half) => [page, half] as const),
+      ),
+    )(
+      "makes each row on %s of one action that action, whole, and leaves any other row to its controls, half %i",
+      async (page, half) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
         // A live demo, such as a job that ends, changes a row's kind and
         // moves the rows under it mid-sweep, so the page's repeating timers
@@ -2191,8 +2220,10 @@ export function galleryTests(name: string): void {
             }
             return out;
           };
-          for (const [i] of kinds.entries()) {
-            wrong.push(...(await sweep(i)));
+          for (const i of kinds.keys()) {
+            if (i % 2 === half - 1) {
+              wrong.push(...(await sweep(i)));
+            }
           }
           if (layer !== null) {
             await tab.evaluate((l) => {
@@ -2201,8 +2232,15 @@ export function galleryTests(name: string): void {
           }
         }
         await tab.close();
-        wrong.push(...(await taps(page)));
         expect(wrong).toEqual([]);
+      },
+      300_000,
+    );
+
+    it.each([...pageNames, ...frameNames, ...templateNames])(
+      "makes each row on %s of one action that action under a finger too",
+      async (page) => {
+        expect(await taps(page)).toEqual([]);
       },
       300_000,
     );
