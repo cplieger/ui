@@ -5,7 +5,7 @@
  * @module
  */
 
-import { fieldsOf, shapesOf, spotsIn, type Entry } from "./fields.js";
+import { fieldsOf, shapesOf, spotsIn, type Entry, type Spot } from "./fields.js";
 import { only, same, type Value, type Values } from "./model.js";
 
 interface OneStep {
@@ -16,16 +16,19 @@ interface OneStep {
 /** What each step has come to, from the first on. */
 export type Answers = readonly { readonly of: Values; readonly is: Value }[];
 
-/** How many steps hold with some values, from the first on, and their answers
- *  by their names. */
+/** How far some values have come. */
 interface Reach {
+  /** How many steps hold, from the first on. */
   readonly passed: number;
+  /** Their answers, by their names. */
   readonly beside: Values;
+  /** The fields that are shown in them and in the one after them. Each sees
+   *  its own step and those before it, so a later one cannot take back what a
+   *  test was asked about. */
+  readonly spots: readonly Spot[];
 }
 
 interface Track {
-  /** The fields of each step and of all before it. */
-  readonly upTo: readonly (readonly Entry[])[];
   /** The place of the step a field or a group stands in; -1 without steps. */
   readonly placeOf: (entry: Entry) => number;
   readonly reach: (answers: Answers, values: Values) => Reach;
@@ -38,35 +41,39 @@ interface Track {
 
 export function trackOf(form: string, steps: readonly OneStep[]): Track {
   const upTo = steps.map((_, i) => steps.slice(0, i + 1).flatMap(({ fields = [] }) => fields));
-  const shapes = upTo.map((entries) => shapesOf(fieldsOf(entries)));
-  const taken = fieldsOf(upTo.at(-1) ?? []).map(({ name }) => name.split(".")[0]);
+  const shapes = shapesOf(fieldsOf(upTo.at(-1) ?? []));
+  const taken = shapes.map(({ name }) => name.split(".")[0]);
   for (const [i, { step }] of steps.entries()) {
     if (taken.includes(step) || steps.findIndex((other) => other.step === step) < i) {
       throw new TypeError(`form: a step of "${form}" and something else have the name "${step}"`);
     }
   }
-  /** What the test of step `i` is asked about. */
-  const asked = (i: number, values: Values, beside: Values): Values => {
-    const paths = new Set(spotsIn(upTo[i] ?? [], values, false, beside).map(({ path }) => path));
-    return only(shapes[i] ?? [], values, (_, path) => paths.has(path));
+  const placeOf = (entry: Entry): number =>
+    steps.findIndex(({ fields }) => fields?.includes(entry));
+  /** What a test of the last of `spots`' steps is asked about. */
+  const asked = (values: Values, spots: readonly Spot[]): Values => {
+    const paths = new Set(spots.map(({ path }) => path));
+    return only(shapes, values, (_, path) => paths.has(path));
   };
   const reach = (answers: Answers, values: Values): Reach => {
     let beside: Values = {};
-    for (const [i, { of, is }] of answers.entries()) {
-      if (!same(of, asked(i, values, beside), true)) {
-        return { passed: i, beside };
+    let spots: readonly Spot[] = [];
+    for (let i = 0; ; i += 1) {
+      const here = spotsIn(upTo[i] ?? [], values, false, beside);
+      spots = [...spots, ...here.filter(({ entry }) => placeOf(entry) === i)];
+      const answer = answers[i];
+      if (answer === undefined || !same(answer.of, asked(values, spots), true)) {
+        return { passed: i, beside, spots };
       }
-      beside = { ...beside, [steps[i]?.step ?? ""]: is };
+      beside = { ...beside, [steps[i]?.step ?? ""]: answer.is };
     }
-    return { passed: answers.length, beside };
   };
   const take = (answers: Answers, i: number, values: Values, is: Value): Answers => {
     const before = answers.slice(0, i);
-    return [...before, { of: asked(i, values, reach(before, values).beside), is }];
+    return [...before, { of: asked(values, reach(before, values).spots), is }];
   };
   return {
-    upTo,
-    placeOf: (entry) => steps.findIndex(({ fields }) => fields?.includes(entry)),
+    placeOf,
     reach,
     take,
     renew: (answers, values) =>

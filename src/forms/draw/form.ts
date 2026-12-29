@@ -331,12 +331,12 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   };
   const reachNow = kept((now) => track.reach(answers, now));
   const passed = (): number => reachNow().passed;
-  /** The fields of the steps that `values` have come to. Nobody asks for the
-   *  others, whose `when` waits for an answer. */
-  const spotsWith = (values: Values, all = false): readonly Spot[] => {
-    const { passed, beside } = values === now ? reachNow() : track.reach(answers, values);
-    return spotsIn(all ? entries : (track.upTo[passed] ?? entries), values, all, beside);
-  };
+  /** The fields that `values` show. Nobody asks for those of a step that is
+   *  still to come, whose `when` waits for an answer. */
+  const spotsWith = (values: Values, all = false): readonly Spot[] =>
+    !all && steps.length > 0
+      ? track.reach(answers, values).spots
+      : spotsIn(entries, values, all, reachNow().beside);
   const openStep = (): number => Math.min(reopened ?? Infinity, passed());
   /** Whether it stands in the open step or one before it. */
   const isReached = ({ entry }: Spot): boolean => track.placeOf(entry) <= openStep();
@@ -550,11 +550,6 @@ export function form(host: HTMLElement, options: FormOptions): Form {
 
   // ---- the server's word while one types
 
-  /** What stands in the fields up to the open step. */
-  const reached = (): Values => {
-    const paths = new Set(shownNow().list.flatMap((spot) => (isReached(spot) ? [spot.path] : [])));
-    return only(shapes, now, (_, path) => paths.has(path));
-  };
   const stopTest = (): void => {
     trying?.ends.abort();
     trying = undefined;
@@ -564,10 +559,10 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     turn += 1;
     asked?.abort();
     // News that changes nothing here leaves a test and its answer alone.
-    if (trying !== undefined && !same(trying.of, reached(), true)) {
+    if (trying !== undefined && !same(trying.of, shownOf(now), true)) {
       stopTest();
     }
-    if (outcome !== undefined && !same(outcome.of, reached(), true)) {
+    if (outcome !== undefined && !same(outcome.of, shownOf(now), true)) {
       outcome = undefined;
     }
     clearTimeout(timer);
@@ -592,7 +587,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   const asking = (): Saving =>
     sending(
       now,
-      shownNow().list.filter((spot) => isReached(spot) && isRead(spot.field, at(now, spot.path))),
+      shownNow().list.filter(({ field, path }) => isRead(field, at(now, path))),
     );
   const ask = async (): Promise<void> => {
     const mine = turn;
@@ -634,8 +629,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     general = [];
     for (const refusal of refusals) {
       const { stand = "", text } = refusal;
-      const spot = byStand.get(stand);
-      if (spot !== undefined && isReached(spot)) {
+      if (byStand.has(stand)) {
         wrong.set(stand, { text });
       } else {
         general = [...general, inWords(refusal)];
@@ -909,22 +903,23 @@ export function form(host: HTMLElement, options: FormOptions): Form {
 
   /** Asks `test` about all up to the open step. What it refuses is shown. */
   const tryOut = async <A>(test: Test<A>): Promise<{ readonly answer: A } | undefined> => {
-    const one = { of: reached(), ends: new AbortController() };
+    const one = { of: shownOf(now), ends: new AbortController() };
     trying = one;
     const asked = now;
     // What the last one said is over.
     redraw();
     const signal = AbortSignal.any([over, one.ends.signal]);
+    // Whatever the test makes of its signal, nobody waits for it any more.
+    const ended = new Promise<undefined>((end) => {
+      signal.addEventListener("abort", () => {
+        end(undefined);
+      });
+    });
     try {
-      const found = await Promise.race([
-        test(sending(asked, shownNow().list.filter(isReached)), signal),
-        // Whatever the test makes of its signal, nobody waits for it any more.
-        new Promise<never>((_, end) => {
-          signal.addEventListener("abort", () => {
-            end(signal.reason as Error);
-          });
-        }),
-      ]);
+      const found = await Promise.race([ended, test(sending(asked, shownNow().list), signal)]);
+      if (found === undefined || signal.aborted) {
+        return undefined;
+      }
       if ("answer" in found) {
         return found;
       }
@@ -939,9 +934,6 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       toFault();
       return undefined;
     } catch (error) {
-      if (signal.aborted) {
-        return undefined;
-      }
       general = [words.untested];
       toFault();
       throw error;
@@ -957,7 +949,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     if (found === undefined) {
       return false;
     }
-    outcome = { of: reached(), says: found.answer };
+    outcome = { of: shownOf(now), says: found.answer };
     listing = false;
     announce(textOf(found.answer, " "), "polite", { from: host });
     redraw();
@@ -967,7 +959,6 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     reopened = i;
     tried = false;
     listing = false;
-    general = [];
     stopTest();
     moved();
     redraw();
@@ -1045,7 +1036,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     // again for it.
     answers = track.renew(held, now);
     if (outcome !== undefined) {
-      outcome = { ...outcome, of: reached() };
+      outcome = { ...outcome, of: shownOf(now) };
     }
     for (const said of [wrong, elsewhere, left]) {
       for (const stand of [...said.keys()]) {
@@ -1759,8 +1750,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     const submit = h(
       "button",
       {
-        // Each step has a button of its own, so none ends with another's mark.
-        key: goesOn ? `next ${String(openStep())}` : "save",
+        key: "save",
         class: "cp-button",
         type: "submit",
         "data-variant": "primary",
@@ -1911,7 +1901,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     },
     point: (name) => {
       const spot = shownNow().list.find(({ path }) => path === name);
-      if (before === undefined || spot === undefined || track.placeOf(spot.entry) > passed()) {
+      if (before === undefined || spot === undefined) {
         return false;
       }
       if (!isDrawn(spot)) {

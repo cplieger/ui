@@ -404,6 +404,7 @@ describe("a form in steps", () => {
     expect(site.made[0]?.signal.aborted).toBe(true);
     await site.made[0]?.answer({ answer: SITE });
     expect(titles("current")).toEqual(["Address"]);
+    expect(summary()).toBeUndefined();
     await press("Next");
     expect(site.made[1]?.asked.values).toEqual({ url: "https://other.example.org" });
   });
@@ -468,6 +469,24 @@ describe("a form in steps", () => {
       await press("Next");
       expect(site.made).toHaveLength(1);
       expect(titles("current")).toEqual(["What was found"]);
+    });
+
+    it("tests nothing again for what is typed into a field that is hidden by then", async () => {
+      const [first, ...rest] = STEPS();
+      const note = { name: "note", label: "Note", kind: "text", when: (now: Values) => now["old"] };
+      const old = { name: "old", label: "An old server", kind: "yes" };
+      const fields = [first?.fields?.[0], old, note];
+      make({ fields: [{ ...first, fields }, ...rest] as Step[] }).show({
+        of: "1",
+        data: { old: false },
+      });
+      await toFound();
+      await press("Change Address");
+      input("old").click();
+      type("note", "Kept");
+      input("old").click();
+      await press("Next");
+      expect(site.made).toHaveLength(1);
     });
 
     it("asks every test behind a changed value anew, and keeps what was typed there", async () => {
@@ -626,6 +645,30 @@ describe("a form in steps", () => {
       await press("Next");
       expect(input("name").value).toBe("git.example.org");
     });
+  });
+
+  it("lets no later field take back what a test was asked about", async () => {
+    const [first] = STEPS();
+    const fields: readonly Step[] = [
+      {
+        ...(first as Step),
+        fields: [
+          {
+            name: "url",
+            label: "Address",
+            kind: "text",
+            when: (now) => now["local"] !== true,
+          },
+        ],
+      },
+      { step: "last", title: "Last", fields: [{ name: "local", label: "Local", kind: "yes" }] },
+    ];
+    make({ fields });
+    await toProof();
+    input("local").click();
+    await press("Connect");
+    expect(saves.made[0]?.asked.values).toEqual({ url: "https://git.example.org", local: true });
+    expect(saves.made[0]?.asked.answers).toEqual({ site: SITE });
   });
 
   describe("somebody else saves meanwhile", () => {
