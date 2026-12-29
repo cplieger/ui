@@ -118,6 +118,7 @@ export const SYSTEM_CLASSES = new Set([
   "cp-setting",
   "cp-settings",
   "cp-settings-nav",
+  "cp-settings-page",
   "cp-share",
   "cp-share-bar",
   "cp-side-main",

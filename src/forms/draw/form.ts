@@ -127,6 +127,10 @@ export interface FormOptions {
   /** The button that always stands under the form, such as "Create". Without
    *  it a bar with "Save" and "Discard" comes with the first change. */
   readonly submit?: string;
+  /** Whether `to` keeps the form on the page, so a link there asks nothing. */
+  readonly within?: (to: URL) => boolean;
+  /** Told how many changes wait, each time that is another number. */
+  readonly onChange?: (waiting: number) => void;
   readonly words?: FormWords;
   readonly signal?: AbortSignal;
 }
@@ -148,6 +152,9 @@ export interface Form {
   show(shown: FormShown): void;
   /** Fills in these values, as if a person had. */
   fill(values: Values): void;
+  /** Goes to a field by its name and lights it up for a moment. False where
+   *  it is not shown, as before the first `show`. */
+  point(name: string): boolean;
   /** Asks before what was typed is lost. True to go on. */
   leave(): Promise<boolean>;
 }
@@ -1019,7 +1026,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
                 judge(spot);
                 redraw();
               }
-              leaving.changed();
+              recount();
             },
             own: (one) => {
               owners.set(stand, one);
@@ -1352,7 +1359,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     for (const [stand, control] of owners) {
       control.update(valueAt(stand));
     }
-    leaving.changed();
+    recount();
   };
   const foot = (waiting: number): Kid => {
     const { byStand, byBase } = shownNow();
@@ -1414,6 +1421,16 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   const unsaved = (): number =>
     changed() +
     [...owners].filter(([stand, control]) => control.pending() && !isChangedAt(stand)).length;
+  let told = 0;
+  /** Another number of changes may wait now. */
+  const recount = (): void => {
+    leaving.changed();
+    const waiting = unsaved();
+    if (waiting !== told) {
+      told = waiting;
+      options.onChange?.(waiting);
+    }
+  };
   const redraw = (): void => {
     if (over.aborted) {
       return;
@@ -1459,6 +1476,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   const leaving = guardLeaving(host, {
     waiting: unsaved,
     drop: discard,
+    ...(options.within !== undefined && { within: options.within }),
     words: words.leaving,
     signal: over,
   });
@@ -1500,6 +1518,20 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       );
       moved();
       redraw();
+    },
+    point: (name) => {
+      const spot = shownNow().list.find(({ path }) => path === name);
+      if (before === undefined || spot === undefined) {
+        return false;
+      }
+      focusField(spot);
+      host
+        .querySelector(`[data-field="${CSS.escape(spot.stand)}"]`)
+        ?.animate([{ backgroundColor: "var(--cp-selected)" }, { backgroundColor: "transparent" }], {
+          duration: 2000,
+          easing: "ease-in",
+        });
+      return true;
     },
     leave: () => leaving.leave(),
   };
