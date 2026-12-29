@@ -192,6 +192,7 @@ const WORDS: Words = {
   files: {
     wrongType: (types, { name }) => `${name} was not added: only ${types} files can be.`,
     tooBig: (max, { name }) => `${name} was not added: it is over ${max}.`,
+    chosen: (n) => (n === 1 ? "1 file added" : `${number(n)} files added`),
   },
   rows: (n) => (n === 0 ? "none" : number(n)),
   tooMany: (most) => `Remove some: at most ${number(most)}.`,

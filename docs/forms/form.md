@@ -148,7 +148,7 @@ form(host, {
 | `time` | A time of day | |
 | `tokens` | Several texts | `ordered`, `most` |
 | `secret` | "Saved" or "Not set", with Replace and Remove, and an open field where it is `needed` and there is none. What is stored is never shown | `long` for several lines |
-| `file` | A place to drop a file or choose one. Its value is the `File` itself, or with `several` a list, for `save` to send. One it does not take is named with the reason, and the rest can be saved | `accept`, such as `[".srt", "image/*"]`, `most` bytes, `several` |
+| `file` | A place to drop a file or choose one. Its value is the `File` itself, or with `several` a list, for `save` to send. One it does not take is named with the reason, and the rest can be saved. Once it is saved the field is empty again | `accept`, such as `[".srt", "image/*"]`, `most` bytes, `several` |
 | `shape` | A choice that brings fields of its own, which are sent beside it | `choices`, each with its `fields` |
 | `rows` | A list of things, each with its fields | `fields`, `one`, `add`, `key`, `ordered`, `title`, `start`, `most` |
 

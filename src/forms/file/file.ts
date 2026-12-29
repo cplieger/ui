@@ -119,9 +119,8 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
   const listen = until(signal);
 
   const take = (chosen: readonly File[]): void => {
-    const many = input.multiple ? chosen : chosen.slice(0, 1);
     const refusals = new Set<string>();
-    const kept = many.filter((f) => {
+    const taken = chosen.filter((f) => {
       if (!accepts(accept, f)) {
         refusals.add(words.wrongType(either(accept), f));
         return false;
@@ -132,6 +131,7 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
       }
       return true;
     });
+    const kept = input.multiple ? taken : taken.slice(0, 1);
     const refusal = [...refusals].join(" ");
     // The field holds only what it took, so a form sends no refused file.
     const keep = new DataTransfer();
@@ -170,6 +170,26 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
     () => {
       // A drop's own change event: its files are taken already.
       if (!dropped) {
+        take(held());
+      }
+    },
+    listen,
+  );
+  // A file that was corrected and is chosen again has the same path, and
+  // Chromium and WebKit then put it into the field and say that the choice was
+  // cancelled. The old one can no longer be read.
+  let before: FileList | null = null;
+  input.addEventListener(
+    "click",
+    () => {
+      before = input.files;
+    },
+    listen,
+  );
+  input.addEventListener(
+    "cancel",
+    () => {
+      if (input.files !== before) {
         take(held());
       }
     },

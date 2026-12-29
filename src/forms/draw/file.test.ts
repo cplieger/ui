@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { form, type Form, type SaveAnswer, type Saving } from "./form.js";
 import type { FieldOf } from "./fields.js";
@@ -61,6 +62,8 @@ const button = (label: string): HTMLButtonElement =>
   [...host.querySelectorAll("button")].find(
     (one) => one.textContent.trim() === label || one.getAttribute("aria-label") === label,
   ) as HTMLButtonElement;
+const said = (): string =>
+  [...document.querySelectorAll("[data-cp-live-regions] > *")].map((r) => r.textContent).join("|");
 const save = async (): Promise<unknown> => {
   button("Save").click();
   await new Promise((done) => setTimeout(done));
@@ -77,6 +80,9 @@ describe("a file", () => {
     expect(host.querySelector(".cp-savebar")?.textContent).toContain("1 unsaved change");
     expect(await save()).toBe(one);
     expect(host.querySelector(".cp-savebar")).toBeNull();
+    // It has arrived, so the next save does not send it once more.
+    expect(names()).toEqual([]);
+    expect(input().files).toHaveLength(0);
   });
 
   it("can be dropped anywhere on its place", async () => {
@@ -164,6 +170,30 @@ describe("a file", () => {
     expect(error()).toBeUndefined();
   });
 
+  it("is the corrected one when the same is chosen again, which the browser calls cancelled", async () => {
+    make();
+    choose(file("a.srt", 10));
+    const corrected = file("a.srt", 12);
+    input().addEventListener("click", (event) => {
+      event.preventDefault();
+    });
+    input().click();
+    input().dispatchEvent(new Event("cancel", { bubbles: true }));
+    expect(box().querySelector("[data-part=end]")?.textContent).toContain("10");
+    input().click();
+    input().files = transfer(corrected).files;
+    input().dispatchEvent(new Event("cancel", { bubbles: true }));
+    expect(box().querySelector("[data-part=end]")?.textContent).toContain("12");
+    expect(((await save()) as File).size).toBe(12);
+  });
+
+  it("is the first that can be taken of those that are dropped together", () => {
+    make({ accept: [".srt"] });
+    choose(file("b.nfo"), file("a.srt"));
+    expect(names()).toEqual(["a.srt"]);
+    expect(error()).toContain("b.nfo");
+  });
+
   it("goes with everything else that is discarded", () => {
     make();
     choose(file("a.srt"));
@@ -191,6 +221,7 @@ describe("a file", () => {
 
 describe("several files", () => {
   it("come one after the other, each once, and go one by one", async () => {
+    installAnnouncer({ signal: life.signal });
     make({ several: true });
     expect(input().multiple).toBe(true);
     const [a, b, c] = [file("a.srt"), file("b.srt"), file("c.srt")];
@@ -200,6 +231,9 @@ describe("several files", () => {
     expect(names()).toEqual(["a.srt", "b.srt", "c.srt"]);
     button("Remove b.srt").click();
     expect(names()).toEqual(["a.srt", "c.srt"]);
+    await vi.waitFor(() => {
+      expect(said()).toContain("b.srt removed");
+    });
     expect(await save()).toEqual([a, c]);
   });
 

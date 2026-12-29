@@ -6,6 +6,7 @@
  */
 
 import { h, type Kid } from "../../core/draw/draw.js";
+import { announce } from "../../feedback/announce/announce.js";
 import { bytes } from "../../core/format/format.js";
 import { isFile } from "../../core/realm/realm.js";
 import { enhanceFiles } from "../file/file.js";
@@ -891,6 +892,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
                       on: {
                         click: () => {
                           takes(chosen.filter((other) => other !== file));
+                          announce(words.dropped(file.name));
                         },
                       },
                     },
