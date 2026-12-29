@@ -1246,14 +1246,14 @@ export function galleryTests(name: string, half: 1 | 2): void {
       await panel.locator("form").first().waitFor({ state: "attached" });
       expect(await tab.locator("h1").allInnerTexts()).toEqual(["Sign in"]);
       expect(await tab.locator("main [class*='g-']").count()).toBe(0);
-      await panel.getByLabel("Username").fill("mika");
+      await panel.getByLabel("Email address").fill("ada@home");
       await panel.getByLabel("Password", { exact: true }).fill("wrong");
       await panel.locator("button[type='submit']").first().click();
       await expect
         .poll(() => panel.locator(".cp-notice[data-tone='danger']:not([hidden])").innerText(), {
           timeout: 10_000,
         })
-        .toContain("username or password");
+        .toContain("email address or password");
       await tab.close();
     }, 60_000);
 

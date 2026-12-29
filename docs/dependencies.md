@@ -2,7 +2,11 @@
 
 This page lists the packages an app installs beside `@cplieger/ui`, for anyone who adds it to an app.
 
-`@cplieger/ui` has two runtime dependencies, both optional peers. An app installs one beside ui only when it imports a subpath that needs it.
+`@cplieger/ui` has three runtime dependencies, all optional peers. An app installs one beside ui only when it imports a subpath that needs it.
+
+## @cplieger/access
+
+[`@cplieger/access`](https://github.com/cplieger/access) 1.0.0-dev.69 or later is the client of the server that signs people in. Only `./account` needs it: [account](screens/account.md).
 
 ## @cplieger/httpwire
 

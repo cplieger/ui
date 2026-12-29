@@ -11,7 +11,7 @@ import { _resetForTest } from "../passkey-page.js";
 import { _resetForTest as forgetReturn } from "../resume.js";
 import type { AccountAction } from "../run.js";
 import { mountSecurity, type SecurityOptions, type SecurityScreen } from "../security.js";
-import { Fake, type FakeClient } from "./fake.js";
+import { Fake } from "./fake.js";
 import { loadFonts } from "./fonts.js";
 import { reduceMotion } from "./motion.js";
 
@@ -72,7 +72,7 @@ export function endScreen(): void {
   life = new AbortController();
 }
 
-type Options = Partial<Omit<SecurityOptions<FakeClient>, "client" | "access">>;
+type Options = Partial<Omit<SecurityOptions, "client">>;
 
 interface Mounted {
   readonly fake: Fake;
@@ -91,7 +91,6 @@ export function mount(fake = new Fake(), options: Options = {}): Mounted {
   const went: string[] = [];
   const screen = mountSecurity(region, {
     client: fake.client,
-    access: fake.access(),
     app: "Release tracker",
     search: "",
     run: (name, work) => {
@@ -194,6 +193,15 @@ export const dialogOf = (title: string): Promise<HTMLDialogElement> =>
 
 export const field = (root: ParentNode, name: string): HTMLInputElement =>
   root.querySelector<HTMLInputElement>(`input[name='${name}']`)!;
+
+/** Ticks, or unticks, the box labelled `label` in a form's choices. */
+export async function tick(root: ParentNode, label: string): Promise<void> {
+  const choice = [...root.querySelectorAll("label.cp-list-row")].find((c) =>
+    c.textContent.startsWith(label),
+  );
+  expect(choice, label).toBeDefined();
+  await userEvent.click(choice!.querySelector("input")!);
+}
 
 export const errorOf = (input: HTMLInputElement | HTMLSelectElement): string => {
   expect(input.getAttribute("aria-invalid")).toBe("true");

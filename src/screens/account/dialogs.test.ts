@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { formDialog } from "./dialogs.js";
+import { refuse } from "./test-helpers/fake.js";
 import { reduceMotion } from "./test-helpers/motion.js";
 import { submitsNatively } from "./test-helpers/native.js";
+import { defaultAccountWords } from "./words.js";
 
 const SPEC = {
   title: "Rename this key",
   submit: "Rename",
   busy: "Renaming…",
   done: "Renamed",
-  cancel: "Cancel",
+  words: defaultAccountWords,
 };
 
 beforeEach(reduceMotion);
@@ -62,5 +64,19 @@ describe("formDialog as it closes", () => {
     await d.closed;
     expect(work).not.toHaveBeenCalled();
     await Promise.all(kept);
+  });
+});
+
+describe("formDialog and a rate limit", () => {
+  it("holds its button through the wait an answer names, and leaves every other answer to its caller", async () => {
+    const d = formDialog(SPEC);
+    const submit = d.form.querySelector<HTMLButtonElement>("button[type='submit']")!;
+    expect(d.waits(refuse(429, "rate_limited"))).toBe(false);
+    expect(d.waits(refuse(503, "auth_busy", undefined, { "Retry-After": "30" }))).toBe(false);
+    expect(submit.hasAttribute("aria-disabled")).toBe(false);
+    expect(d.waits(refuse(429, "rate_limited", undefined, { "Retry-After": "30" }))).toBe(true);
+    expect(submit.getAttribute("aria-disabled")).toBe("true");
+    expect(d.form.textContent).toContain("Too many attempts. Try again in 0:30.");
+    await d.close();
   });
 });

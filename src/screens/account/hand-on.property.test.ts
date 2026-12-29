@@ -1,13 +1,13 @@
+import type { PendingLinkResponse, StateResponse } from "@cplieger/access";
 import { ASYNC_TIMING } from "@cplieger/reactive/dom";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { assertToLastRun } from "../../core/test-helpers/runs.js";
-import type { PendingLinkView, StateResponse } from "./client.js";
 import { mountInvite } from "./invite.js";
 import { mountSetup } from "./setup.js";
 import { mountSignIn } from "./sign-in.js";
-import { Fake, noSSO, ok, refuse, signedIn } from "./test-helpers/fake.js";
+import { everyMethod, Fake, noSSO, ok, PHONE, refuse, signedIn } from "./test-helpers/fake.js";
 import { useScreen } from "./test-helpers/security.js";
 
 useScreen();
@@ -27,10 +27,11 @@ const settle = async (): Promise<void> => {
 };
 
 const CODE = "M9XRTB4HNW6P7KQ2";
-const WAIT = refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" });
+const WAIT = refuse(429, "rate_limited", undefined, { "Retry-After": "30" });
 const ENROL = ok({ pending: { ticket: "t1", next: "enrol", methods: ["totp", "passkey"] } });
 const SECOND = ok({ pending: { ticket: "t1", next: "second_factor", methods: ["totp"] } });
 const SET = ok({ pending: { ticket: "t1", next: "set_credential", methods: ["password"] } });
+const SIGNED_IN = ok({ signed_in: signedIn });
 const SIGNED_IN_CODE = ok({ signed_in: { ...signedIn, recovery_code: CODE } });
 const PASSKEY_IN = { kind: "signed-in", result: signedIn };
 const STEP_IN = { kind: "answered", result: { signed_in: { ...signedIn, recovery_code: CODE } } };
@@ -46,7 +47,7 @@ const SET_CODE = { credential_set: { recovery_code: CODE } };
 /** The answers each held call can be given. */
 const ANSWERS: Readonly<Record<string, readonly Answer[]>> = {
   loginPassword: [
-    IN(ok(signedIn)),
+    IN(SIGNED_IN),
     NOT(SECOND),
     NOT(SET),
     NOT(refuse(401, "auth_invalid_credentials")),
@@ -56,20 +57,15 @@ const ANSWERS: Readonly<Record<string, readonly Answer[]>> = {
   loginSetPassword: [
     NOT(ok({ credential_set: {} })),
     NOT(ENROL),
-    NOT(refuse(400, "auth_bad_request", "password_too_short")),
+    NOT(refuse(400, "auth_password_rejected", "too_short")),
     NOT(WAIT),
   ],
   passkey: [IN(PASSKEY_IN), NOT({ kind: "verification-failed" }), NOT({ kind: "cancelled" })],
   autofill: [IN(PASSKEY_IN), NOT({ kind: "verification-failed" })],
-  loginCode: [
-    IN(SIGNED_IN_CODE, true),
-    IN(ok({ signed_in: signedIn })),
-    NOT(refuse(401, "auth_code_invalid", "code_invalid")),
-    NOT(WAIT),
-  ],
-  setupPassword: [IN(ok(signedIn)), NOT(ENROL), NOT(WAIT), NOT(refuse(409, "auth_setup_complete"))],
+  loginCode: [IN(SIGNED_IN), NOT(refuse(401, "auth_code_invalid", "code_invalid")), NOT(WAIT)],
+  setupPassword: [IN(SIGNED_IN), NOT(ENROL), NOT(WAIT), NOT(refuse(409, "auth_setup_complete"))],
   offerPasskey: [NOT(true), NOT(false)],
-  registerPasskey: [NOT({ kind: "registered" }), NOT({ kind: "duplicate" })],
+  registerPasskey: [NOT({ kind: "registered", passkey: PHONE }), NOT({ kind: "duplicate" })],
   pendingTOTPFinish: [
     IN(SIGNED_IN_CODE, true),
     NOT(refuse(401, "auth_code_invalid", "code_invalid")),
@@ -84,7 +80,7 @@ const ANSWERS: Readonly<Record<string, readonly Answer[]>> = {
     [{ kind: "answered", result: SET_CODE }, true, false],
   ],
   inviteAcceptPassword: [
-    IN(ok(signedIn)),
+    IN(SIGNED_IN),
     NOT(ENROL),
     NOT(WAIT),
     NOT(refuse(401, "auth_token_invalid")),
@@ -96,7 +92,7 @@ const ANSWERS: Readonly<Record<string, readonly Answer[]>> = {
   oidcLinkByAdmin: [IN(ok(signedIn)), NOT(refuse(401, "auth_invalid_credentials")), NOT(WAIT)],
   oidcCreatePending: [IN(ok(signedIn)), NOT(refuse(409, "auth_username_taken"))],
   storePasswordCredential: [NOT(undefined)],
-  state: [NOT("ok"), NOT(refuse(503, "auth_unavailable"))],
+  state: [NOT("ok"), NOT(refuse(503, "accounts_unavailable"))],
 };
 
 /** What the browser keeps or reads on the page itself, not the server. */
@@ -139,6 +135,7 @@ interface Screen {
 }
 
 const STATE: StateResponse = {
+  ...noSSO(everyMethod),
   setup_required: false,
   password_login: true,
   passkeys: true,
@@ -191,7 +188,6 @@ const screens: readonly Screen[] = [
     mount: (region, fake, handOn, _gate, signal) => {
       mountSignIn(region, {
         client: fake.client,
-        access: fake.access(),
         search: "",
         navigate: handOn,
         onSignedIn: handOn,
@@ -207,7 +203,7 @@ const screens: readonly Screen[] = [
     fake: () =>
       new Fake().always("me", refuse(401, "auth_session_expired")).always(
         "oidcPending",
-        ok<PendingLinkView>({
+        ok<PendingLinkResponse>({
           attempt: "attempt-1",
           issuer: "https://id.example",
           can_create: true,
@@ -218,7 +214,6 @@ const screens: readonly Screen[] = [
     mount: (region, fake, handOn, _gate, signal) => {
       mountSignIn(region, {
         client: fake.client,
-        access: fake.access(),
         search: "?oidc=not_linked",
         linkReturn: "/security",
         navigate: handOn,
@@ -249,7 +244,6 @@ const screens: readonly Screen[] = [
     mount: (region, fake, handOn, gate, signal) => {
       mountSetup(region, {
         client: fake.client,
-        access: fake.access(),
         app: "Release tracker",
         navigate: handOn,
         onDone: handOn,
@@ -280,7 +274,6 @@ const screens: readonly Screen[] = [
     mount: (region, fake, handOn, _gate, signal) => {
       mountInvite(region, {
         client: fake.client,
-        access: fake.access(),
         app: "Release tracker",
         token: "inv-1",
         navigate: handOn,

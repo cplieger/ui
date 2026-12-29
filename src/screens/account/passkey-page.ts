@@ -1,60 +1,35 @@
 /**
- * passkey-page.ts — whether this page can run a passkey ceremony, past
- * what `passkeySupport` already answers.
+ * passkey-page.ts — whether this page may run a passkey ceremony, past
+ * what the server offers and `passkeySupport` answers.
  * @module
  */
 
 /** The ceremony an operation runs: an assertion, or a registration. */
 export type PasskeyUse = "get" | "create";
 
-type Page = Pick<URL, "protocol" | "hostname">;
-
-export interface PolicyView {
+interface PolicyView {
   allowsFeature(feature: string): boolean;
   features(): string[];
 }
 
 let refused = false;
-let page: { readonly at: Page; readonly policy: PolicyView | undefined } | undefined;
 const retirers = new Set<() => void>();
 
-/** Whether `hostname`, as `location.hostname` gives it, is an IP address:
- *  the URL parser writes IPv4 as four decimal parts and IPv6 in
- *  brackets. */
-export function isIPHostname(hostname: string): boolean {
-  return hostname.startsWith("[") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname);
-}
-
-/** Whether access can take `hostname` as a relying party's host: no IP,
- *  empty label or trailing dot, and one label only for `localhost`
- *  (access docs/webauthn.md, "The origin a ceremony expects"). */
-function rpHost(hostname: string): boolean {
-  const labels = hostname.split(".");
-  return (
-    !isIPHostname(hostname) &&
-    !labels.includes("") &&
-    (labels.length > 1 || hostname === "localhost")
-  );
-}
-
-/** Whether this page can run a `use` ceremony once `passkeySupport`
- *  answers `webauthn`. The app needs HTTPS where WebAuthn itself admits
- *  `http://localhost`, and a policy that cannot be read is no refusal
- *  (https://www.w3.org/TR/webauthn-3/#sctn-permissions-policy). A browser's
- *  refusal is recorded by `noteRefusal`; Chromium's certificate refusal is
- *  a `NotAllowedError`, which access reads as a cancel. */
+/** Whether this page may run a `use` ceremony. Where one works at all is
+ *  the server's to say (`state()`, `methods`, `step_up`) and
+ *  `passkeySupport`'s; this adds a refusal `noteRefusal` recorded and the
+ *  page's own permissions policy, where a browser tells it
+ *  (https://www.w3.org/TR/webauthn-3/#sctn-permissions-policy). */
 export function passkeysWork(use: PasskeyUse): boolean {
-  const at = page?.at ?? globalThis.location;
-  if (refused || at.protocol !== "https:" || !rpHost(at.hostname)) {
-    return false;
-  }
-  const doc = globalThis.document as {
+  const doc = document as {
     readonly permissionsPolicy?: PolicyView;
     readonly featurePolicy?: PolicyView;
   };
-  const policy = page === undefined ? (doc.permissionsPolicy ?? doc.featurePolicy) : page.policy;
+  const policy = doc.permissionsPolicy ?? doc.featurePolicy;
   const feature = `publickey-credentials-${use}`;
-  return policy?.features().includes(feature) !== true || policy.allowsFeature(feature);
+  return (
+    !refused && (policy?.features().includes(feature) !== true || policy.allowsFeature(feature))
+  );
 }
 
 /** Answers `outcome`, first marking the page for its life when the
@@ -89,14 +64,9 @@ export function whenRefused(retire: () => void, signal?: AbortSignal): void {
   );
 }
 
-/** Test seam: clears the page's refusal mark and sets the address and
- *  policy it answers for, null for the test page's own. */
-// deadset:ignore DS1102 -- test seam: the account tests reset the page's refusal mark and address between cases
-export function _resetForTest(
-  url: string | null = "https://localhost/",
-  policy?: PolicyView,
-): void {
+/** Test seam: clears the page's refusal mark. */
+// deadset:ignore DS1102 -- test seam: the account tests reset the page's refusal mark between cases
+export function _resetForTest(): void {
   refused = false;
   retirers.clear();
-  page = url === null ? undefined : { at: new URL(url), policy };
 }

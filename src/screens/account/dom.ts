@@ -8,10 +8,11 @@
 import type { IconName } from "../../foundations/icons/icons.js";
 import { glyph, type Tone } from "../../foundations/icons/glyph.js";
 import { date } from "../../core/format/format.js";
-import { htmlInstant, instantDate, readInstant } from "./instant.js";
+import { htmlInstant, instantDate } from "./instant.js";
 import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h, uid } from "../../core/tree/tree.js";
+import type { AccountWords } from "./words.js";
 
 /** An id unique on the page. */
 export function accountId(part: string): string {
@@ -29,6 +30,8 @@ interface FieldSpec {
   readonly name: string;
   readonly autocomplete: string;
   readonly type?: "text" | "password";
+  /** Holds a one-time code. A password field is secret without it. */
+  readonly secret?: boolean;
   readonly help?: string;
   readonly value?: string;
   /** Marks a field the submit needs, as step 2 of the forms pattern asks:
@@ -42,6 +45,45 @@ export interface Field {
   readonly input: HTMLInputElement;
 }
 
+/** The fields that hold a password, a token or a one-time code. */
+const secrets = new WeakSet<HTMLInputElement>();
+
+const secretsIn = (root: ParentNode): HTMLInputElement[] =>
+  [...root.querySelectorAll("input")].filter((i) => secrets.has(i) && i.value !== "");
+
+/** Empties the secret fields in `root`. */
+export function forget(root: ParentNode): void {
+  for (const input of secretsIn(root)) {
+    input.value = "";
+  }
+}
+
+/** Empties the secret fields in `root` as `life` ends, and as the page is
+ *  left, since the back/forward cache keeps the page as it stands. */
+export function forgetting(root: ParentNode, life: AbortSignal): void {
+  addEventListener(
+    "pagehide",
+    () => {
+      for (const input of secretsIn(root)) {
+        // Out of the page while it is emptied: Chromium drops a page it is
+        // about to keep when a password field in it is emptied by script.
+        const place = document.createComment("");
+        input.replaceWith(place);
+        input.value = "";
+        place.replaceWith(input);
+      }
+    },
+    { signal: life },
+  );
+  life.addEventListener(
+    "abort",
+    () => {
+      forget(root);
+    },
+    { once: true },
+  );
+}
+
 /** A `.cp-field`: label, input, and help under them. A text field takes
  *  no capitals, correction or spell check, since it holds names and
  *  codes. */
@@ -52,6 +94,9 @@ export function field(spec: FieldSpec): Field {
   input.name = spec.name;
   input.type = spec.type ?? "text";
   input.setAttribute("autocomplete", spec.autocomplete);
+  if (spec.type === "password" || spec.secret === true) {
+    secrets.add(input);
+  }
   if (spec.type !== "password") {
     input.setAttribute("autocapitalize", "none");
     input.setAttribute("autocorrect", "off");
@@ -77,6 +122,20 @@ export function field(spec: FieldSpec): Field {
     root.append(help);
   }
   return { root, input };
+}
+
+/** The field for the name a person signs in with, their mail address. A
+ *  name from before signs in too, and access takes addresses that
+ *  `type="email"` refuses, so the browser checks no shape. */
+export function addressField(w: AccountWords, spec: Partial<FieldSpec> = {}): Field {
+  const f = field({
+    label: w["address.label"],
+    name: "username",
+    autocomplete: "username",
+    ...spec,
+  });
+  f.input.inputMode = "email";
+  return f;
 }
 
 interface PasswordField extends Field {
@@ -273,11 +332,8 @@ const unbroken = (text: string): string => text.replace(/\s/g, "\u00a0");
 
 /** A `<time>` of the wire instant `iso`, worded by `format`, its
  *  `datetime` spelled by `htmlInstant`; plain text when HTML has no
- *  spelling for it, and `iso` itself when it is no wire instant. */
+ *  spelling for it. */
 export function time(iso: string, format: Intl.DateTimeFormatOptions): HTMLTimeElement | Text {
-  if (readInstant(iso) === undefined) {
-    return document.createTextNode(iso);
-  }
   const words = unbroken(instantDate(iso).toLocaleString(undefined, format));
   const spelled = htmlInstant(iso);
   if (spelled === undefined) {
@@ -288,12 +344,32 @@ export function time(iso: string, format: Intl.DateTimeFormatOptions): HTMLTimeE
   return t;
 }
 
-/** The wire instant `iso` as format's `date(at, "near")` writes it; `iso`
- *  itself when it is no wire instant. */
-export const clockAt = (iso: string): string =>
-  readInstant(iso) === undefined ? iso : date(instantDate(iso), "near");
+/** The wire instant `iso` as format's `date(at, "near")` writes it. */
+export const clockAt = (iso: string): string => date(instantDate(iso), "near");
 
-/** `clockAt(iso)`, or `undefined` when `iso` is no wire instant, for a
- *  sentence that must still show beside an issued secret. */
-export const clockIf = (iso: string): string | undefined =>
-  readInstant(iso) === undefined ? undefined : clockAt(iso);
+/** A `.cp-field` holding `select` in its `.cp-select`, labelled `text`. */
+export function selectBox(text: string, select: HTMLSelectElement): HTMLElement {
+  const root = h("div", { class: "cp-field" });
+  const label = h("label", { class: "cp-label" }, text);
+  label.htmlFor = select.id;
+  const wrap = h("div", { class: "cp-select" });
+  wrap.append(select);
+  root.append(label, wrap);
+  return root;
+}
+
+/** A `selectBox` choosing one of `choices`, each a value and its words. */
+export function selectField(
+  text: string,
+  name: string,
+  choices: readonly (readonly [string, string])[],
+  chosen: string,
+): [HTMLElement, HTMLSelectElement] {
+  const select = h("select", { class: "cp-input" });
+  select.id = accountId(name);
+  select.name = name;
+  for (const [value, words] of choices) {
+    select.append(new Option(words, value, false, value === chosen));
+  }
+  return [selectBox(text, select), select];
+}

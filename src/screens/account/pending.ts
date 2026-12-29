@@ -7,97 +7,89 @@
  * @module
  */
 
+import {
+  authCode,
+  authReason,
+  loginSecondPasskey,
+  loginSetPasskey,
+  pendingPasskey,
+  storePasswordCredential,
+  type AuthCode,
+  type AuthErr,
+  type AuthResult,
+  type EnrolledResponse,
+  type EnrolmentOutcome,
+  type PasskeyEnrolmentOutcome,
+  type PasskeySignedInResponse,
+  type PasskeyStepOutcome,
+  type PasswordLengthView,
+  type Pending,
+  type PendingMethod,
+  type PendingTOTPBeginResponse,
+  type RegistrationOutcome,
+  type SecondPasskeyOutcome,
+  type SetPasskeyOutcome,
+  type SignInOutcome,
+  type WaitingApproval,
+} from "@cplieger/access";
+
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { clearError, showError } from "../../forms/form/form.js";
-import { enhanceReveal } from "../../forms/secret/secret.js";
 import { h, setAttr } from "../../core/tree/tree.js";
-import {
-  checkLength,
-  codeOf,
-  generic,
-  passkeyMiss,
-  passwordMisfit,
-  passwordWords,
-  reasonOf,
-  retryAfter,
-  type Said,
-} from "./answer.js";
-import type {
-  EnrolmentOutcome,
-  PasswordAnswer,
-  PasswordLength,
-  Pending,
-  PendingAccess,
-  PendingClient,
-  PendingMethod,
-  PendingPasskeyOutcome,
-  Refusal,
-  Result,
-  SignInOutcome,
-  SignedIn,
-  TotpBegin,
-} from "./client.js";
-import { codeField, groupedField, recoveryCode, sixDigits } from "./code.js";
-import { accountForm, actionButton, heading, passwordField, sketch, type Field } from "./dom.js";
+import { generic, passkeyMiss, type Said } from "./answer.js";
+import { codeField, codeWords, groupedField, recoveryCode, sixDigits, using } from "./code.js";
+import { accountForm, actionButton, forget, heading, sketch, type Field } from "./dom.js";
 import { authenticatorKey, showRecoveryCode } from "./factor.js";
-import { noteRefusal, passkeysWork, whenRefused, type PasskeyUse } from "./passkey-page.js";
-import type { AccountAction, Runner } from "./run.js";
-import { cycle, holdFor, read, type AccountPart, type Hold, type Slot } from "./screen.js";
-import { send as dispatch, sendable, watched } from "./send.js";
-import type { AccountWords } from "./words.js";
+import type { GateScreen } from "./gate.js";
+import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
+import { newPassword, passwordWords } from "./password.js";
+import type { AccountAction } from "./run.js";
+import { cycle, read, writer, type AccountPart } from "./screen.js";
 import { isTag } from "../../core/realm/realm.js";
 
-interface PendingContext<C extends PendingClient> {
-  readonly client: C;
-  readonly access: PendingAccess<C>;
-  readonly words: AccountWords;
-  readonly run: Runner;
-  /** Where the step draws, in place of the sign-in form. */
-  readonly body: HTMLElement;
-  readonly notices: Slot;
+/** A sign-in, with what the step that ended it may add: the recovery code of
+ *  an enrolment, or a passkey's warning. */
+export type SignedIn = EnrolledResponse & PasskeySignedInResponse;
+
+/** Any sign-in step's answer. */
+export type StepAnswer =
+  SignInOutcome | RegistrationOutcome | PasskeyStepOutcome | EnrolmentOutcome;
+
+interface PendingSpec {
   /** The browser can run a passkey ceremony. */
   readonly webauthn: boolean;
-  /** The username signing in, kept with a password the person chooses.
-   *  Absent where the screen does not know it, an invite's: the browser
-   *  then keeps no password a step chooses. */
+  /** The name signing in, kept with a password the person chooses. Absent
+   *  where the screen does not know it, an invite's: the browser then keeps
+   *  no password a step chooses. */
   readonly username?: string;
   /** The bounds of a password the person chooses. */
-  readonly passwordLength: PasswordLength;
-  /** Draws "This app needs HTTPS" in place of the step: access refused a
-   *  step for want of HTTPS, or the page is not HTTPS. */
-  readonly https: () => void;
-  /** Whether the host mounts a part: a method of a part left out is never
-   *  offered, whatever the ticket lists. */
-  readonly has: (p: AccountPart) => boolean;
+  readonly passwordLength: PasswordLengthView;
   readonly finish: (signedIn: SignedIn) => void;
-  /** Marks the screen's sign-in taken, the moment a step's answer signs
-   *  in: before the password is kept and before the recovery code shows. */
-  readonly take: () => void;
-  /** Back to the sign-in form, saying why. */
-  readonly restart: (said?: Said) => void;
-  /** Ends when the screen takes `body` back to draw in it. */
-  readonly loan?: AbortSignal;
   /** A creating screen's: an enrolment finish refused for the attempt
-   *  itself (`auth_setup_token_required`, `auth_setup_complete`,
-   *  `auth_username_taken`, `auth_registration_closed`,
-   *  `auth_registration_full`, each of which spends the ticket) ends the
-   *  step and hands its refusal here. Absent, it reads as any refusal. */
-  readonly ended?: (r: Refusal) => void;
+   *  itself, which spends the ticket, ends the step and hands its refusal
+   *  here. Absent, it reads as any refusal. */
+  readonly ended?: (r: AuthErr) => void;
   /** Registration's: an enrolment that left the account waiting for an
    *  administrator ends the step here. Absent, it restarts saying so. */
   readonly waiting?: () => void;
-  /** Aborts once the screen took a sign-in, by this step or another way:
-   *  the step then sends nothing and draws nothing. */
-  readonly handed: AbortSignal;
-  /** The screen's own life. */
-  readonly signal?: AbortSignal;
 }
-
-type Answer = SignInOutcome | EnrolmentOutcome;
 
 /** An answer that ends the step's cycle: a session, or an account left
  *  waiting. A replaced temporary password ends on the sign-in form. */
-const ends = (a: Answer): boolean => "signed_in" in a || "waiting_approval" in a;
+const ends = (a: StepAnswer): boolean => "signed_in" in a || "waiting_approval" in a;
+
+/** The recovery code `a` issued, whose one showing it is. */
+export function issued(a: StepAnswer): string | undefined {
+  if ("signed_in" in a) {
+    const signedIn: SignedIn = a.signed_in;
+    return signedIn.recovery_code;
+  }
+  if ("waiting_approval" in a) {
+    const waiting: WaitingApproval = a;
+    return waiting.recovery_code;
+  }
+  return "credential_set" in a ? a.credential_set.recovery_code : undefined;
+}
 
 /** Which credential replaced a temporary password. */
 type SetBy = "password" | "passkey";
@@ -105,6 +97,8 @@ type SetBy = "password" | "passkey";
 /** The part whose routes a pending method sends to. */
 const partOf = (m: PendingMethod): AccountPart =>
   m === "password" ? "password" : m === "passkey" ? "passkeys" : "second-factor";
+
+type PasskeyAnswer = SecondPasskeyOutcome | SetPasskeyOutcome | PasskeyEnrolmentOutcome;
 
 /** What a sent step is, so its refusal marks the right field. */
 interface Sent {
@@ -115,79 +109,46 @@ interface Sent {
   readonly hold?: readonly HTMLElement[];
 }
 
-/** A password answer as a step's: a bare session is signed in. */
-export function stepOf(d: PasswordAnswer): SignInOutcome {
-  return "pending" in d || "signed_in" in d || "credential_set" in d ? d : { signed_in: d };
-}
+/** The refusals of an enrolment's finish that end the attempt itself. */
+const ATTEMPT_OVER: readonly (AuthCode | undefined)[] = [
+  "auth_setup_token_required",
+  "auth_setup_complete",
+  "auth_username_taken",
+  "auth_registration_closed",
+];
 
-/** Takes the answer of a sign-in's first step; a `pending` one draws its
- *  step in `x.body`. */
-export function continueSignIn<C extends PendingClient>(
-  x: PendingContext<C>,
-  answer: Answer,
-): void {
-  const { client, access, words: w, notices } = x;
-  // A restart hands `x.body` back to the screen, so it ends the attempt:
+/** Takes the answer of a sign-in's first step on `x`, whose body it borrows;
+ *  a `pending` one draws its step there. */
+export function continueSignIn(x: GateScreen, spec: PendingSpec, answer: StepAnswer): void {
+  const { client, w, notices, held } = x;
+  const body = x.part.lend();
+  // A restart hands `body` back to the screen, so it ends the attempt:
   // every listener, timer and answer of it runs on `signal`.
   const over = new AbortController();
-  const signal = AbortSignal.any(
-    [over.signal, x.loan, x.signal].filter((s): s is AbortSignal => s !== undefined),
-  );
+  const signal = AbortSignal.any([over.signal, x.part.life()]);
   const life = { signal };
-  const { take, finish: hand, handed: handedOn } = x;
-  const stop = AbortSignal.any([signal, handedOn]);
+  const stop = AbortSignal.any([signal, x.taken]);
+  const attempt = writer(x.run, stop);
   let current: Pending | undefined;
-  let hold: Hold | undefined;
-  const held = (): boolean => handedOn.aborted || hold?.active() === true;
-  const gate = watched({ signal: stop });
   const ended = (): boolean => stop.aborted;
+  let key: HTMLElement | undefined;
+  /** Takes what was typed and the authenticator key out of a step that is
+   *  over, which stays drawn while a dialog stands or the state is read. */
+  const clean = (): void => {
+    forget(body);
+    key?.remove();
+  };
+  stop.addEventListener("abort", clean, { once: true });
   const restart = (said?: Said): void => {
     over.abort();
-    x.restart(said);
+    void x.load(said);
   };
 
-  const useOf = (p: Pending): PasskeyUse => (p.next === "second_factor" ? "get" : "create");
-  const passkeys = (p: Pending): boolean => x.webauthn && passkeysWork(useOf(p));
-  const can = (p: Pending, m: PendingMethod): boolean => {
-    if (!x.has(partOf(m))) {
-      return false;
-    }
-    switch (p.next) {
-      case "second_factor":
-        return m === "totp"
-          ? sendable(client, "pending-code")
-          : m === "recovery_code"
-            ? sendable(client, "recovery-code")
-            : m === "passkey" && passkeys(p) && access.loginSecondPasskey !== undefined;
-      case "set_credential":
-        return m === "password"
-          ? sendable(client, "set-credential")
-          : m === "passkey" && passkeys(p) && access.loginSetPasskey !== undefined;
-      case "enrol":
-        return m === "totp"
-          ? sendable(client, "pending-totp-begin") && sendable(client, "pending-totp-finish")
-          : m === "passkey" && passkeys(p) && access.pendingPasskey !== undefined;
-    }
-  };
+  const passkeys = (p: Pending): boolean =>
+    spec.webauthn && passkeysWork(p.next === "second_factor" ? "get" : "create");
   /** The step's methods this page can run, in the server's order. */
-  const runnable = (p: Pending): PendingMethod[] => p.methods.filter((m) => can(p, m));
-
-  const attempt = async <T>(name: AccountAction, work: () => Promise<T>): Promise<T | null> => {
-    try {
-      return await x.run(name, work);
-    } catch {
-      return null;
-    }
-  };
-
-  const recoveryOf = (a: Answer): string | undefined =>
-    "pending" in a
-      ? undefined
-      : "waiting_approval" in a
-        ? a.recovery_code
-        : "credential_set" in a
-          ? a.credential_set.recovery_code
-          : a.signed_in.recovery_code;
+  const runnable = (p: Pending): PendingMethod[] =>
+    p.methods.filter((m) => x.has(partOf(m)) && (m !== "passkey" || passkeys(p)));
 
   /** Takes a step's answer. A sign-in is taken however the attempt
    *  ended, since the server already made its session, and a replaced
@@ -197,24 +158,27 @@ export function continueSignIn<C extends PendingClient>(
    *  recovery code an answer carries is shown either way, as that answer
    *  is the code's one showing. `set` names the credential a
    *  `credential_set` answer wrote. */
-  const took = async (a: Answer, set: SetBy = "password"): Promise<void> => {
-    const code = recoveryOf(a);
+  const took = async (a: StepAnswer, set: SetBy = "password"): Promise<void> => {
+    const code = issued(a);
+    if (!("pending" in a)) {
+      clean();
+    }
     if ("credential_set" in a) {
       if (code !== undefined) {
         await showRecoveryCode(code, w);
       }
-      if (!handedOn.aborted && x.signal?.aborted !== true) {
+      if (!x.until.aborted) {
         restart({ tone: "success", text: w["pending.credentialSet"](set) });
       }
       return;
     }
     if ("signed_in" in a) {
-      take();
+      x.take();
       if (code !== undefined) {
         await showRecoveryCode(code, w);
       }
-      if (x.signal?.aborted !== true) {
-        hand(a.signed_in);
+      if (!x.life.signal.aborted) {
+        spec.finish(a.signed_in);
       }
       return;
     }
@@ -235,11 +199,11 @@ export function continueSignIn<C extends PendingClient>(
     if (ended()) {
       return;
     }
-    if (x.waiting === undefined) {
+    if (spec.waiting === undefined) {
       restart({ tone: "neutral", text: w["pending.waiting"] });
     } else {
       over.abort();
-      x.waiting();
+      spec.waiting();
     }
   };
 
@@ -255,7 +219,7 @@ export function continueSignIn<C extends PendingClient>(
       return;
     }
     show(p);
-    notices.show(said.tone, said.text);
+    x.say(said);
   };
 
   /** Takes a passkey `button` the page can no longer run off the step,
@@ -279,13 +243,13 @@ export function continueSignIn<C extends PendingClient>(
     }
     button.remove();
     if (focused) {
-      x.body.querySelector<HTMLElement>("input, button")?.focus();
+      body.querySelector<HTMLElement>("input, button")?.focus();
     }
   };
 
-  const mark = (input: HTMLInputElement | undefined, words: string, tone: Said["tone"]): void => {
+  const mark = (input: HTMLInputElement | undefined, words: string): void => {
     if (input === undefined) {
-      notices.show(tone, words);
+      notices.show("danger", words);
       return;
     }
     showError(input, words);
@@ -293,100 +257,70 @@ export function continueSignIn<C extends PendingClient>(
     input.select();
   };
 
-  const refused = (r: Refusal, at: Sent): void => {
-    const reason = reasonOf(r);
-    switch (codeOf(r)) {
+  const refused = (r: AuthErr, at: Sent): void => {
+    const code = authCode(r);
+    const reason = authReason(r);
+    switch (code) {
       case "auth_token_invalid":
         restart({ tone: "warning", text: w["pending.timedOut"] });
         return;
-      case "auth_bad_request":
-        mark(at.input, at.format ?? generic(r, w).text, "danger");
+      case "bad_body":
+      case "invalid_body":
+        mark(at.input, at.format ?? generic(r, w).text);
         return;
-      case "auth_code_invalid": {
+      case "auth_code_invalid":
         if (reason === "method_locked") {
           const passkey = current !== undefined && runnable(current).includes("passkey");
           drop(at.method, {
             tone: "danger",
-            text:
+            text: w[
               at.method === "recovery_code"
-                ? w["pending.recoveryLocked"](passkey)
-                : w["auth_code_invalid.method_locked"](passkey),
+                ? "pending.recoveryLocked"
+                : "auth_code_invalid.method_locked"
+            ](passkey),
           });
           return;
         }
-        mark(
-          at.input,
-          reason === "code_reused"
-            ? w["auth_code_invalid.code_reused"]
-            : w["auth_code_invalid.code_invalid"],
-          "danger",
-        );
+        mark(at.input, codeWords(r, sixDigits(at.input?.value ?? ""), w));
         return;
-      }
-      case "auth_rate_limited": {
-        const seconds = retryAfter(r);
-        if (seconds === undefined || seconds <= 0) {
-          notices.show("warning", w["auth_rate_limited.later"]);
-          return;
-        }
-        hold = holdFor(
-          seconds,
-          notices,
-          at.hold ?? [],
-          { text: w.auth_rate_limited, again: w["signIn.again"] },
-          stop,
-        );
-        return;
-      }
       case "auth_totp_disabled":
-        drop("totp", { tone: "warning", text: w.auth_totp_disabled });
+        drop("totp", generic(r, w));
+        return;
+      case "auth_passkeys_unavailable":
+        drop("passkey", generic(r, w));
         return;
       case "auth_second_factor_unavailable":
         notices.show("warning", w["pending.unavailable"]);
         return;
       case "auth_password_rejected":
-        mark(at.input, passwordWords(r, w, x.passwordLength), "danger");
+        mark(at.input, passwordWords(r, w, spec.passwordLength));
         return;
       case "auth_password_login_disabled":
         drop("password", { tone: "neutral", text: w["pending.passwordOff"] });
-        return;
-      case "auth_https_required":
-        over.abort();
-        x.https();
-        return;
-      case "auth_origin_refused":
-        notices.show("danger", w.auth_origin_refused);
         return;
       case "auth_forbidden":
         if (reason === "no_usable_method") {
           restart({ tone: "danger", text: w["signIn.noUsableMethod"] });
           return;
         }
-        notices.show("danger", generic(r, w).text);
-        return;
-      case "auth_setup_token_required":
-      case "auth_setup_complete":
-      case "auth_username_taken":
-      case "auth_registration_closed":
-      case "auth_registration_full":
-        if (x.ended !== undefined) {
-          over.abort();
-          x.ended(r);
-          return;
-        }
         break;
       default:
         break;
     }
-    const said = generic(r, w);
-    notices.show(said.tone, said.text);
+    if (spec.ended !== undefined && ATTEMPT_OVER.includes(code)) {
+      over.abort();
+      spec.ended(r);
+      return;
+    }
+    x.holdable = [...(at.hold ?? [])];
+    x.refused(r);
   };
 
   /** Sends one step on `confirm`'s cycle and takes its answer. */
   const send = async (
     confirm: Confirm,
     name: AccountAction,
-    call: () => Promise<Result<Answer>>,
+    call: () => Promise<AuthResult<StepAnswer>>,
     at: Sent,
     kept?: () => Promise<void>,
   ): Promise<void> => {
@@ -394,14 +328,13 @@ export function continueSignIn<C extends PendingClient>(
       return;
     }
     notices.clear();
-    gate.clear();
     const got = await cycle(
       confirm,
       () => attempt(name, call),
       (a) => a?.ok === true && ends(a.data),
       (a) => {
         if (a?.ok === true && "signed_in" in a.data) {
-          take();
+          x.take();
         }
       },
     );
@@ -416,11 +349,8 @@ export function continueSignIn<C extends PendingClient>(
       await took(a.data);
     } else if (ended()) {
       return;
-    } else if (gate.why() !== undefined) {
-      over.abort();
-      x.https();
     } else if (a === null) {
-      notices.show("danger", w["generic.server"]);
+      x.refused(a);
     } else {
       refused(a, at);
     }
@@ -431,7 +361,7 @@ export function continueSignIn<C extends PendingClient>(
     text: string,
     primary: boolean,
     name: AccountAction,
-    ceremony: () => Promise<PendingPasskeyOutcome>,
+    ceremony: () => Promise<PasskeyAnswer>,
     set?: SetBy,
   ): HTMLButtonElement => {
     const button = actionButton(text, { icon: "key-round", primary });
@@ -456,7 +386,7 @@ export function continueSignIn<C extends PendingClient>(
           (o) => o?.kind === "answered" && ends(o.result),
           (o) => {
             if (o?.kind === "answered" && "signed_in" in o.result) {
-              take();
+              x.take();
             }
           },
         ).then(async (got) => {
@@ -471,7 +401,7 @@ export function continueSignIn<C extends PendingClient>(
             return;
           }
           if (o === null) {
-            notices.show("danger", w["generic.server"]);
+            x.refused(o);
           } else if (o.kind === "answered") {
             await took(o.result, set);
           } else {
@@ -479,7 +409,7 @@ export function continueSignIn<C extends PendingClient>(
             if (said !== undefined && "ok" in said) {
               refused(said, { method: "passkey", hold: [button] });
             } else if (said !== undefined) {
-              notices.show(said.tone, said.text);
+              x.say(said);
             }
           }
         });
@@ -496,7 +426,7 @@ export function continueSignIn<C extends PendingClient>(
     b.addEventListener(
       "click",
       () => {
-        if (!handedOn.aborted) {
+        if (!x.taken.aborted) {
           then();
         }
       },
@@ -542,12 +472,12 @@ export function continueSignIn<C extends PendingClient>(
           onSubmit(submit, confirm);
         }
       },
-      x.signal === undefined ? {} : { signal: x.signal },
+      x.life,
     );
     return { form, submit };
   };
 
-  const codeForm = (run: (code: string) => () => Promise<Result<Answer>>): HTMLElement => {
+  const codeForm = (ticket: string): HTMLElement => {
     const f = codeField({ label: w["pending.code"], help: w["pending.codeHelp"] });
     const { form } = oneField(
       f,
@@ -555,15 +485,20 @@ export function continueSignIn<C extends PendingClient>(
       (submit, confirm) => {
         const code = sixDigits(f.input.value);
         if (code === undefined) {
-          mark(f.input, w["stepUp.codeFormat"], "danger");
+          mark(f.input, w["stepUp.codeFormat"]);
           return;
         }
-        void send(confirm, "auth.sign_in_code", run(code), {
-          method: "totp",
-          input: f.input,
-          format: w["stepUp.codeFormat"],
-          hold: [submit],
-        });
+        void send(
+          confirm,
+          "auth.sign_in_code",
+          () => using(code, () => client.loginCode(ticket, code)),
+          {
+            method: "totp",
+            input: f.input,
+            format: w["stepUp.codeFormat"],
+            hold: [submit],
+          },
+        );
       },
     );
     return form;
@@ -574,20 +509,19 @@ export function continueSignIn<C extends PendingClient>(
     methods: readonly PendingMethod[],
     use?: PendingMethod,
   ): void => {
-    const totp = sendable(client, "pending-code");
-    const recovery = sendable(client, "recovery-code");
-    const second = access.loginSecondPasskey;
+    const second = (primary: boolean): HTMLButtonElement =>
+      passkeyButton(w["pending.usePasskey"], primary, "auth.sign_in_second_passkey", () =>
+        loginSecondPasskey(client, p.ticket, life),
+      );
     const chosen =
       use ?? (["totp", "passkey", "recovery_code"] as const).find((m) => methods.includes(m));
     const nodes: Node[] = [];
     let focus: HTMLElement | undefined;
-    if (chosen === "totp" && totp) {
-      const form = codeForm((code) =>
-        dispatch(gate, "pending-code", client, { ticket: p.ticket, code }),
-      );
+    if (chosen === "totp") {
+      const form = codeForm(p.ticket);
       nodes.push(form);
       focus = form.querySelector("input") ?? undefined;
-    } else if (chosen === "recovery_code" && recovery) {
+    } else if (chosen === "recovery_code") {
       const f = groupedField(
         { label: w["pending.recovery"], help: w["pending.recoveryHelp"] },
         signal,
@@ -598,13 +532,13 @@ export function continueSignIn<C extends PendingClient>(
         (submit, confirm) => {
           const code = recoveryCode(f.input.value);
           if (code === undefined) {
-            mark(f.input, w["pending.recoveryFormat"], "danger");
+            mark(f.input, w["pending.recoveryFormat"]);
             return;
           }
           void send(
             confirm,
             "auth.sign_in_recovery_code",
-            dispatch(gate, "recovery-code", client, { ticket: p.ticket, code }),
+            () => client.loginRecoveryCode(p.ticket, code),
             {
               method: "recovery_code",
               input: f.input,
@@ -616,13 +550,8 @@ export function continueSignIn<C extends PendingClient>(
       );
       nodes.push(form);
       focus = f.input;
-    } else if (chosen === "passkey" && second !== undefined) {
-      const button = passkeyButton(
-        w["pending.usePasskey"],
-        true,
-        "auth.sign_in_second_passkey",
-        () => second(client, p.ticket),
-      );
+    } else if (chosen === "passkey") {
+      const button = second(true);
       nodes.push(h("p", {}, w["pending.passkeyLine"]), button);
       focus = button;
     }
@@ -631,10 +560,8 @@ export function continueSignIn<C extends PendingClient>(
       if (m === chosen) {
         continue;
       }
-      if (m === "passkey" && second !== undefined) {
-        const b = passkeyButton(w["pending.usePasskey"], false, "auth.sign_in_second_passkey", () =>
-          second(client, p.ticket),
-        );
+      if (m === "passkey") {
+        const b = second(false);
         b.dataset["variant"] = "quiet";
         others.append(b);
       } else if (m === "recovery_code") {
@@ -659,49 +586,38 @@ export function continueSignIn<C extends PendingClient>(
   };
 
   const setCredential = (p: Pending, methods: readonly PendingMethod[]): void => {
-    const setPasskey = access.loginSetPasskey;
-    const name = x.username;
+    const name = spec.username;
     const title = heading(2, w["pending.choose"]);
     const nodes: Node[] = [title, h("p", {}, w["pending.chooseLine"])];
     let focus: HTMLElement | undefined;
-    if (methods.includes("password") && sendable(client, "set-credential")) {
-      const f = passwordField(
-        {
-          label: w["pending.newPassword"],
-          name: "new_password",
-          autocomplete: "new-password",
-          help: w["setup.passwordHelp"](x.passwordLength.min, x.passwordLength.max),
-        },
-        w["password.show"],
-      );
-      enhanceReveal(f.reveal, f.input, life);
-      checkLength(f.input, x.passwordLength, w, life);
+    if (methods.includes("password")) {
+      const f = newPassword(w, spec.passwordLength, life, {
+        label: w["pending.newPassword"],
+        name: "new_password",
+      });
       const { form } = oneField(
         f,
         { text: w["pending.save"], busy: w["pending.saveBusy"] },
         (submit, confirm) => {
           const password = f.input.value;
-          const misfit =
-            password === ""
-              ? w["pending.newPasswordEmpty"]
-              : passwordMisfit(password, x.passwordLength, w);
+          const [misfit] = f.errors();
           if (misfit !== undefined) {
-            mark(f.input, misfit, "danger");
+            mark(f.input, misfit.message);
             return;
           }
           void send(
             confirm,
             "auth.sign_in_set_password",
-            dispatch(gate, "set-credential", client, { ticket: p.ticket, password }),
+            () => client.loginSetPassword(p.ticket, password),
             { method: "password", input: f.input, hold: [submit] },
-            name === undefined ? undefined : () => access.storePasswordCredential(name, password),
+            name === undefined ? undefined : () => storePasswordCredential(name, password),
           );
         },
       );
       nodes.push(form);
       focus = f.input;
     }
-    if (methods.includes("passkey") && setPasskey !== undefined) {
+    if (methods.includes("passkey")) {
       const alone = focus === undefined;
       if (!alone) {
         nodes.push(h("hr"));
@@ -710,7 +626,7 @@ export function continueSignIn<C extends PendingClient>(
         alone ? w["pending.registerPasskey"] : w["pending.registerInstead"],
         alone,
         "auth.sign_in_set_passkey",
-        () => setPasskey(client, p.ticket),
+        () => loginSetPasskey(client, p.ticket, life),
         "passkey",
       );
       nodes.push(button);
@@ -723,8 +639,6 @@ export function continueSignIn<C extends PendingClient>(
   };
 
   const enrol = (p: Pending, methods: readonly PendingMethod[]): void => {
-    const totp = sendable(client, "pending-totp-begin") && sendable(client, "pending-totp-finish");
-    const enrolPasskey = access.pendingPasskey;
     const title = heading(2, p.recovered === true ? w["pending.recovered"] : w["pending.enrol"]);
     title.tabIndex = -1;
     const nodes: Node[] = [title, h("p", {}, w["pending.enrolLine"])];
@@ -732,18 +646,18 @@ export function continueSignIn<C extends PendingClient>(
       nodes.push(h("p", {}, w["pending.recoveredLine"]));
     }
     let slotForKey: HTMLElement | undefined;
-    if (methods.includes("totp") && totp) {
+    if (methods.includes("totp")) {
       slotForKey = h("div", { class: "cp-stack" });
       nodes.push(slotForKey);
     }
     let passkey: HTMLButtonElement | undefined;
-    if (methods.includes("passkey") && enrolPasskey !== undefined) {
+    if (methods.includes("passkey")) {
       const alone = slotForKey === undefined;
       if (!alone) {
         nodes.push(h("hr"));
       }
       passkey = passkeyButton(w["pending.registerPasskey"], alone, "auth.enrol_passkey", () =>
-        enrolPasskey(client, p.ticket),
+        pendingPasskey(client, p.ticket, life),
       );
       nodes.push(passkey);
     }
@@ -757,11 +671,11 @@ export function continueSignIn<C extends PendingClient>(
     const into = slotForKey;
     // A method dropped meanwhile redraws this attempt without `into`.
     const gone = (): boolean => ended() || current !== p || !into.isConnected;
-    const showKey = (begun: Result<Pick<TotpBegin, "uri" | "text">> | null): void => {
+    const showKey = (begun: AuthResult<PendingTOTPBeginResponse> | null): void => {
       into.removeAttribute("aria-busy");
       if (begun === null) {
         into.remove();
-        notices.show("danger", w["generic.server"]);
+        x.refused(begun);
         return;
       }
       if (!begun.ok) {
@@ -776,83 +690,59 @@ export function continueSignIn<C extends PendingClient>(
         (submit, confirm) => {
           const code = sixDigits(f.input.value);
           if (code === undefined) {
-            mark(f.input, w["stepUp.codeFormat"], "danger");
+            mark(f.input, w["stepUp.codeFormat"]);
             return;
           }
-          void send(
-            confirm,
-            "auth.enrol_totp",
-            dispatch(gate, "pending-totp-finish", client, { ticket: p.ticket, code }),
-            {
-              method: "totp",
-              input: f.input,
-              format: w["stepUp.codeFormat"],
-              hold: [submit],
-            },
-          );
+          void send(confirm, "auth.enrol_totp", () => client.pendingTOTPFinish(p.ticket, code), {
+            method: "totp",
+            input: f.input,
+            format: w["stepUp.codeFormat"],
+            hold: [submit],
+          });
         },
       );
-      into.replaceChildren(
-        h("p", {}, w["totp.scan"]),
-        authenticatorKey(begun.data, w, signal),
-        form,
-      );
+      key = authenticatorKey(begun.data, w, signal);
+      into.replaceChildren(h("p", {}, w["totp.scan"]), key, form);
       // Only while the person has not moved on from the heading.
       if (document.activeElement === title) {
         f.input.focus();
       }
     };
-    // Counts begins and page hides: an answer draws only if neither came
-    // after its begin.
-    let drawing = 0;
-    const begin = (): void => {
-      const mine = (drawing += 1);
-      into.replaceChildren(sketch());
-      setAttr(into, "aria-busy", "true");
-      const sent = dispatch(gate, "pending-totp-begin", client, { ticket: p.ticket });
-      void attempt("auth.enrol_totp", () => read(sent)).then((begun) => {
-        if (!gone() && mine === drawing) {
-          showKey(begun);
-        }
-      });
-    };
+    into.replaceChildren(sketch());
+    setAttr(into, "aria-busy", "true");
     // The back/forward cache keeps the page as `pagehide` leaves it, so the
-    // key goes then; a restored page begins again, which replaces the seed.
+    // key goes then, and none is drawn after it.
+    let left = false;
     addEventListener(
       "pagehide",
       () => {
-        drawing += 1;
+        left = true;
         into.replaceChildren();
       },
       life,
     );
-    addEventListener(
-      "pageshow",
-      (e) => {
-        if (e.persisted && !gone()) {
-          begin();
-        }
-      },
-      life,
-    );
-    begin();
+    void attempt("auth.enrol_totp", () =>
+      read(() => client.pendingTOTPBegin({ ticket: p.ticket })),
+    ).then((begun) => {
+      if (!gone() && !left) {
+        showKey(begun);
+      }
+    });
   };
 
   const draw = (nodes: readonly Node[], focus: HTMLElement | undefined): void => {
-    x.body.replaceChildren(...nodes);
+    // What the step before asked for is out of the page, not only of sight.
+    forget(body);
+    body.replaceChildren(...nodes);
     focus?.focus();
   };
 
   const show = (p: Pending): void => {
     current = p;
-    hold = undefined;
     const methods = runnable(p);
     if (methods.length === 0) {
-      const hidden = p.methods.includes("passkey") && x.webauthn && x.has("passkeys");
-      restart({
-        tone: "danger",
-        text: w[hidden ? "passkey.untrusted" : "signIn.noUsableMethod"],
-      });
+      const hidden = p.methods.includes("passkey") && spec.webauthn && x.has("passkeys");
+      restart({ tone: "danger", text: w[hidden ? "passkey.refused" : "signIn.noUsableMethod"] });
       return;
     }
     switch (p.next) {

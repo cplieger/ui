@@ -1,15 +1,20 @@
+import type { Pending, Settled, SignInOutcome } from "@cplieger/access";
 import { describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import type { Pending } from "./client.js";
-import { _resetForTest } from "./passkey-page.js";
-import { continueSignIn } from "./pending.js";
-import { slot } from "./screen.js";
-import { wordsOf } from "./words.js";
+import { noteRefusal } from "./passkey-page.js";
 import type { AccountAction } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { keepCode } from "./test-helpers/code.js";
-import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
+import {
+  everyMethod,
+  Fake,
+  noAnswer,
+  ok,
+  plainPage,
+  refuse,
+  signedIn,
+} from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { firstNotice } from "./test-helpers/notices.js";
 import {
@@ -19,6 +24,7 @@ import {
   input,
   mount,
   noticeOf,
+  settled,
   signIn,
   submit,
   useSignIn,
@@ -27,7 +33,7 @@ import {
 
 useSignIn();
 
-const pending = (p: Partial<Pending> = {}): ReturnType<typeof ok> =>
+const pending = (p: Partial<Pending> = {}): Settled<{ readonly pending: Pending }> =>
   ok({
     pending: {
       ticket: "t1",
@@ -41,7 +47,7 @@ const pending = (p: Partial<Pending> = {}): ReturnType<typeof ok> =>
  *  the step it draws. */
 async function stepped(
   fake: Fake,
-  first: unknown = pending(),
+  first: Settled<SignInOutcome> = pending(),
   options: Options = {},
   wait = true,
 ): Promise<{ panel: HTMLElement; ran: AccountAction[]; went: string[] }> {
@@ -67,6 +73,20 @@ async function stepped(
     });
   }
   return { panel, ran, went };
+}
+
+/** A sign-in at the setup of an authenticator app, whose finish signs in and
+ *  answers a recovery code. */
+async function enrolling(): Promise<Awaited<ReturnType<typeof stepped>> & { fake: Fake }> {
+  const fake = new Fake().answer(
+    "pendingTOTPFinish",
+    ok({ signed_in: { ...signedIn, recovery_code: "WXYZ2345EFGH6789" } }),
+  );
+  const at = await stepped(fake, pending({ next: "enrol", methods: ["totp", "passkey"] }));
+  await vi.waitFor(() => {
+    expect(input(at.panel, "code")).not.toBeNull();
+  });
+  return { ...at, fake };
 }
 
 const errorOf = (field: HTMLInputElement): string | undefined =>
@@ -145,6 +165,46 @@ describe("mountSignIn: the second factor", () => {
     expect(fake.named("loginCode").map((c) => c.args[0])).toEqual(["t1", "t1"]);
   });
 
+  it("says the format on the field when the server could not read the code", async () => {
+    const fake = new Fake().answer("loginCode", refuse(400, "invalid_body"));
+    const { panel } = await stepped(fake);
+    await userEvent.fill(input(panel, "code"), "111111");
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(errorOf(input(panel, "code"))).toBe("Enter the 6 digits from your authenticator app.");
+    });
+  });
+
+  it("drops the passkey once the app turned passkeys off, keeping the code", async () => {
+    const fake = new Fake().answer("loginSecondPasskey", {
+      kind: "failed",
+      error: refuse(503, "auth_passkeys_unavailable"),
+    });
+    const { panel } = await stepped(fake);
+    await userEvent.click(button(panel, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "Passkeys are turned off in this app. Use another way.",
+      );
+    });
+    expect(button(panel, "Use a passkey")).toBeUndefined();
+    expect(input(panel, "code")).not.toBeNull();
+  });
+
+  it("goes back to the form when the account has no second factor this app takes", async () => {
+    const fake = new Fake().answer("loginCode", refuse(403, "auth_forbidden", "no_usable_method"));
+    const { panel } = await stepped(fake);
+    await userEvent.fill(input(panel, "code"), "111111");
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "This account cannot finish signing in to this app. Ask an admin.",
+      );
+    });
+    expect(input(panel, "code")).toBeNull();
+    expect(input(panel, "username").value).toBe("mika");
+  });
+
   it("continues with the newest ticket each answer carries", async () => {
     const fake = new Fake().answer(
       "loginCode",
@@ -210,7 +270,7 @@ describe("mountSignIn: the second factor", () => {
   it("leaves no step behind when the read after a timed-out ticket is refused, and Retry says why", async () => {
     const fake = new Fake().answer("loginCode", refuse(401, "auth_token_invalid"));
     const { panel } = await stepped(fake);
-    fake.answer("state", refuse(503, "auth_unavailable"));
+    fake.answer("state", refuse(503, "accounts_unavailable"));
     await userEvent.fill(input(panel, "code"), "111111");
     await userEvent.click(submit(panel));
     await vi.waitFor(() => {
@@ -232,7 +292,7 @@ describe("mountSignIn: the second factor", () => {
   it("holds Continue through a rate limit's wait", async () => {
     const fake = new Fake().answer(
       "loginCode",
-      refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" }),
+      refuse(429, "rate_limited", undefined, { "Retry-After": "30" }),
     );
     const { panel } = await stepped(fake);
     const first = firstNotice(panel);
@@ -304,7 +364,9 @@ describe("mountSignIn: the second factor", () => {
     const { panel } = await stepped(fake, pending({ methods: ["passkey", "recovery_code"] }));
     await userEvent.click(button(panel, "Use a passkey"));
     await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe(wordsOf().auth_origin_refused);
+      expect(noticeOf(panel)?.textContent).toBe(
+        "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
+      );
     });
   });
 
@@ -319,27 +381,6 @@ describe("mountSignIn: the second factor", () => {
     await vi.waitFor(() => {
       expect(onSignedIn).toHaveBeenCalledWith({ next: "/feed", cloneWarning: true });
     });
-  });
-
-  it("offers only the ways the client and the browser can run", async () => {
-    const fake = new Fake()
-      .without("loginRecoveryCode")
-      .answer("passkeySupport", { webauthn: false, conditional: false });
-    const { panel } = await stepped(fake);
-    expect(input(panel, "code")).not.toBeNull();
-    expect(button(panel, "Use a passkey")).toBeUndefined();
-    expect(button(panel, "Use your recovery code")).toBeUndefined();
-  });
-
-  it("goes back to the form when the step holds no way this page can run", async () => {
-    const fake = new Fake().without("loginCode");
-    const { panel } = await stepped(fake, pending({ methods: ["totp"] }), {}, false);
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe(
-        "This account cannot finish signing in to this app. Ask an admin.",
-      );
-    });
-    expect(input(panel, "username").value).toBe("mika");
   });
 
   it("goes back to the form on Start again", async () => {
@@ -422,7 +463,7 @@ describe("mountSignIn: a step's answer that lands after Start again", () => {
   it("shows no rate limit's wait over the form", async () => {
     const fake = new Fake().answer(
       "loginCode",
-      refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" }),
+      refuse(429, "rate_limited", undefined, { "Retry-After": "30" }),
     );
     const { panel } = await stepped(fake);
     const release = fake.hold("loginCode");
@@ -454,7 +495,7 @@ describe("mountSignIn: a step's answer that lands after Start again", () => {
   });
 
   it("shows no failure of the authenticator key's read over the form", async () => {
-    const fake = new Fake().answer("pendingTOTPBegin", refuse(503, "auth_unavailable"));
+    const fake = new Fake().answer("pendingTOTPBegin", refuse(503, "accounts_unavailable"));
     const release = fake.hold("pendingTOTPBegin");
     const { panel } = await stepped(fake, pending({ next: "enrol", methods: ["totp", "passkey"] }));
     const password = await startAgain(panel);
@@ -487,14 +528,9 @@ describe("mountSignIn: a step's answer that lands after Start again", () => {
   });
 
   it("still shows the recovery code a late answer carries, its only showing, then takes its sign-in", async () => {
-    const fake = new Fake().answer(
-      "loginRecoveryCode",
-      ok({ signed_in: { ...signedIn, recovery_code: "WXYZ2345EFGH6789" } }),
-    );
-    const { panel, went } = await stepped(fake);
-    const release = fake.hold("loginRecoveryCode");
-    await userEvent.click(button(panel, "Use your recovery code"));
-    await userEvent.fill(input(panel, "recovery_code"), "M9XRTB4HNW6P7KQ2");
+    const { fake, panel, went } = await enrolling();
+    const release = fake.hold("pendingTOTPFinish");
+    await userEvent.fill(input(panel, "code"), "111111");
     await userEvent.click(submit(panel));
     await startAgain(panel);
     release();
@@ -785,14 +821,7 @@ describe("mountSignIn: choosing a credential after a temporary password", () => 
   it("words the new password's bounds from the app's state, and refuses one outside them unsent", async () => {
     const fake = new Fake().answer(
       "state",
-      ok({
-        setup_required: false,
-        password_login: true,
-        passkeys: true,
-        oidc_provider: "Authelia",
-        password_length: { min: 12, max: 64 },
-        secure: true,
-      }),
+      ok({ ...everyMethod, password_length: { min: 12, max: 64 } }),
     );
     const { panel } = await stepped(fake, choose);
     const field = input(panel, "new_password");
@@ -825,10 +854,7 @@ describe("mountSignIn: choosing a credential after a temporary password", () => 
   });
 
   it("words a body access could not read on the new password, sent as the field held it", async () => {
-    const fake = new Fake().answer(
-      "loginSetPassword",
-      refuse(400, "auth_bad_request", "malformed_json"),
-    );
+    const fake = new Fake().answer("loginSetPassword", refuse(400, "bad_body", "malformed_json"));
     const { panel } = await stepped(fake, choose);
     const field = input(panel, "new_password");
     field.value = "copper lantern harbour\udc00";
@@ -950,11 +976,11 @@ describe("mountSignIn: the end of a pending sign-in", () => {
 });
 
 describe("continueSignIn: an authenticator key on a page the browser hides", () => {
-  const enrolling = pending({ next: "enrol", methods: ["totp", "passkey"] });
+  const setup = pending({ next: "enrol", methods: ["totp", "passkey"] });
 
-  it("goes with the page, and a page brought back begins a new key", async () => {
+  it("goes with the page, and a page brought back begins the sign-in anew", async () => {
     const fake = new Fake();
-    const { panel } = await stepped(fake, enrolling);
+    const { panel } = await stepped(fake, setup);
     await vi.waitFor(() => {
       expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
     });
@@ -965,23 +991,16 @@ describe("continueSignIn: an authenticator key on a page the browser hides", () 
     expect(button(panel, "Register a passkey")).toBeDefined();
     dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
     await vi.waitFor(() => {
-      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+      expect(input(panel, "password")).not.toBeNull();
     });
-    expect(fake.named("pendingTOTPBegin").map((c) => c.args)).toEqual([
-      [{ ticket: "t1" }],
-      [{ ticket: "t1" }],
-    ]);
-    await userEvent.fill(input(panel, "code"), "123456");
-    await userEvent.click(button(panel, "Turn on"));
-    await vi.waitFor(() => {
-      expect(fake.named("pendingTOTPFinish")[0]?.args).toEqual(["t1", "123456"]);
-    });
+    expect(button(panel, "Register a passkey")).toBeUndefined();
+    expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
   });
 
   it("draws no key that arrives after the page was hidden", async () => {
     const fake = new Fake();
     const release = fake.hold("pendingTOTPBegin");
-    const { panel } = await stepped(fake, enrolling);
+    const { panel } = await stepped(fake, setup);
     await vi.waitFor(() => {
       expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
     });
@@ -991,39 +1010,103 @@ describe("continueSignIn: an authenticator key on a page the browser hides", () 
     expect(panel.querySelector("svg.cp-qr")).toBeNull();
     expect(input(panel, "code")).toBeNull();
   });
+});
 
-  it("begins no key on a page brought back once the sign-in moved past the enrolment", async () => {
-    const fake = new Fake().answer("pendingPasskey", {
-      kind: "answered",
-      result: { pending: { ticket: "t2", next: "second_factor", methods: ["totp", "passkey"] } },
-    });
-    const { panel } = await stepped(fake, enrolling);
+describe("continueSignIn: what was typed", () => {
+  it("leaves no password in the form the step replaces", async () => {
+    const fake = new Fake().answer("loginPassword", pending({ methods: ["totp"] }));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    const password = input(panel, "password");
+    await signIn(panel);
     await vi.waitFor(() => {
-      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+      expect(input(panel, "code")).not.toBeNull();
     });
-    await userEvent.click(button(panel, "Register a passkey"));
-    await vi.waitFor(() => {
-      expect(button(panel, "Use a passkey")).toBeDefined();
-    });
-    dispatchEvent(new PageTransitionEvent("pagehide"));
-    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
+    expect(password.value).toBe("");
   });
 
-  it("begins no key on a page shown fresh rather than from the cache", async () => {
-    const fake = new Fake();
-    const { panel } = await stepped(fake, enrolling);
+  it.each([
+    ["code", "totp", "123456"],
+    ["recovery_code", "recovery_code", "ABCD-2345-EFGH-6789"],
+  ] as const)("empties the %s as the page is left", async (name, method, typed) => {
+    const { panel } = await stepped(
+      new Fake(),
+      pending({ next: "second_factor", methods: [method] }),
+    );
     await vi.waitFor(() => {
-      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+      expect(input(panel, name)).not.toBeNull();
     });
-    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
+    await userEvent.fill(input(panel, name), typed);
+    dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    expect(input(panel, name).value).toBe("");
+  });
+
+  it("warns of nobody else over a code this page sent itself", async () => {
+    const reused = refuse(401, "auth_code_invalid", "code_reused");
+    const fake = new Fake().answer(
+      "loginCode",
+      refuse(503, "auth_second_factor_unavailable"),
+      reused,
+      noAnswer,
+      reused,
+    );
+    const { panel } = await stepped(fake, pending({ next: "second_factor", methods: ["totp"] }));
+    await vi.waitFor(() => {
+      expect(input(panel, "code")).not.toBeNull();
+    });
+    const send = async (code: string): Promise<string> => {
+      await userEvent.fill(input(panel, "code"), code);
+      await userEvent.click(submit(panel));
+      await settled(() => submit(panel).getAttribute("aria-busy") === null);
+      return (
+        input(panel, "code").closest(".cp-field")?.querySelector(".cp-field-error")?.textContent ??
+        ""
+      );
+    };
+    await send("771204");
+    expect(await send("771204")).toBe("That code was already used. Wait for the next one.");
+    // No answer came for this one, so who used it is not known.
+    await send("660317");
+    expect(await send("660317")).toContain("someone else may have");
   });
 });
 
-describe("continueSignIn: a step that ended, still drawn", () => {
+describe("continueSignIn: a step that is over, still drawn", () => {
+  it("holds no code while the state is read after Start again", async () => {
+    const fake = new Fake();
+    const { panel } = await stepped(fake, pending({ methods: ["totp"] }));
+    await userEvent.fill(input(panel, "code"), "118273");
+    const code = input(panel, "code");
+    const release = fake.hold("state");
+    button(panel, "Start again").click();
+    expect(code.value).toBe("");
+    release();
+  });
+
+  it("holds no authenticator key while the state is read after Start again", async () => {
+    const { panel, fake } = await enrolling();
+    const release = fake.hold("state");
+    button(panel, "Start again").click();
+    expect(panel.querySelector("svg.cp-qr, .cp-code")).toBeNull();
+    release();
+  });
+
+  it.each([
+    ["signed in", { signed_in: { ...signedIn, recovery_code: "WXYZ2345EFGH6789" } }],
+    ["left waiting", { waiting_approval: true as const, recovery_code: "WXYZ2345EFGH6789" }],
+  ])("holds neither key nor code behind the recovery code of who is %s", async (_, answer) => {
+    const fake = new Fake().answer("pendingTOTPFinish", ok(answer));
+    const { panel } = await stepped(fake, pending({ next: "enrol", methods: ["totp"] }));
+    await vi.waitFor(() => {
+      expect(input(panel, "code")).not.toBeNull();
+    });
+    await userEvent.fill(input(panel, "code"), "118274");
+    await userEvent.click(submit(panel));
+    await dialogOf("Your recovery code");
+    expect(panel.querySelector("svg.cp-qr, .cp-code")).toBeNull();
+    expect(input(panel, "code").value).toBe("");
+  });
+
   it("keeps its code in the page while the form is read again after Start again", async () => {
     const fake = new Fake().answer("loginPassword", pending({ methods: ["totp"] }));
     const { panel } = mount(fake);
@@ -1060,35 +1143,13 @@ describe("continueSignIn: a step that ended, still drawn", () => {
 
 describe("continueSignIn: once the step signed in", () => {
   it("sends nothing from the step while its recovery code is shown", async () => {
-    const fake = new Fake().answer(
-      "loginCode",
-      ok({ signed_in: { ...signedIn, recovery_code: "WXYZ2345EFGH6789" } }),
-    );
-    const { panel, went } = await stepped(fake);
+    const { fake, panel, went } = await enrolling();
     await userEvent.fill(input(panel, "code"), "111111");
     await userEvent.click(submit(panel));
     const shown = await dialogOf("Your recovery code");
-    button(panel, "Use a passkey").click();
+    button(panel, "Register a passkey").click();
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(fake.named("loginSecondPasskey")).toHaveLength(0);
-    await keepCode(shown);
-    await vi.waitFor(() => {
-      expect(went).toEqual(["/feed"]);
-    });
-  });
-
-  it("sends no code while the recovery code a passkey's answer carried is shown", async () => {
-    const fake = new Fake().answer("loginSecondPasskey", {
-      kind: "answered",
-      result: { signed_in: { ...signedIn, recovery_code: "WXYZ2345EFGH6789" } },
-    });
-    const { panel, went } = await stepped(fake, pending({ methods: ["totp", "passkey"] }));
-    button(panel, "Use a passkey").click();
-    const shown = await dialogOf("Your recovery code");
-    input(panel, "code").value = "111111";
-    input(panel, "code").form?.requestSubmit();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(fake.named("loginCode")).toHaveLength(0);
+    expect(fake.named("pendingPasskey")).toHaveLength(0);
     await keepCode(shown);
     await vi.waitFor(() => {
       expect(went).toEqual(["/feed"]);
@@ -1172,14 +1233,12 @@ describe("continueSignIn: once the step signed in", () => {
   });
 
   it("sends no sign-in from the form Start again drew while the recovery code is shown", async () => {
-    const fake = new Fake();
-    const { panel, went } = await stepped(fake, pending({ methods: ["totp"] }));
-    const releaseCode = fake.hold("loginCode");
-    fake.answer("loginCode", ok({ signed_in: { ...signedIn, recovery_code: "WXYZ2345EFGH6789" } }));
+    const { fake, panel, went } = await enrolling();
+    const releaseCode = fake.hold("pendingTOTPFinish");
     await userEvent.fill(input(panel, "code"), "111111");
     input(panel, "code").form?.requestSubmit();
     await vi.waitFor(() => {
-      expect(fake.named("loginCode")).toHaveLength(1);
+      expect(fake.named("pendingTOTPFinish")).toHaveLength(1);
     });
     button(panel, "Start again").click();
     await vi.waitFor(() => {
@@ -1218,134 +1277,54 @@ describe("continueSignIn: once the step signed in", () => {
 });
 
 describe("continueSignIn: a page that is not HTTPS", () => {
-  it("sends no new password and hands the screen its HTTPS refusal", async () => {
-    vi.stubGlobal("isSecureContext", false);
-    const fake = new Fake();
-    const body = document.createElement("div");
-    const box = document.createElement("div");
-    document.body.append(body, box);
-    let https = 0;
-    continueSignIn(
-      {
-        client: fake.client,
-        access: fake.access(),
-        words: wordsOf(),
-        run: (_name, work) => work(),
-        body,
-        notices: slot(box),
-        webauthn: true,
-        username: "mika",
-        passwordLength: { min: 8, max: 64 },
-        https: () => {
-          https += 1;
-        },
-        has: () => true,
-        finish: () => undefined,
-        take: () => undefined,
-        restart: () => undefined,
-        handed: new AbortController().signal,
-      },
-      { pending: { ticket: "t1", next: "set_credential", methods: ["password"] } },
+  it("leaves only This app needs HTTPS", async () => {
+    const fake = new Fake().answer("loginSetPassword", plainPage);
+    const { panel } = await stepped(
+      fake,
+      pending({ next: "set_credential", methods: ["password"] }),
     );
-    const fresh = await vi.waitFor(() => {
-      const i = body.querySelector<HTMLInputElement>("input[name='new_password']");
-      expect(i).not.toBeNull();
-      return i as HTMLInputElement;
-    });
-    await userEvent.fill(fresh, "lantern harbour quietly");
-    fresh.form?.requestSubmit();
+    await userEvent.fill(input(panel, "new_password"), "lantern harbour quietly");
+    await userEvent.click(submit(panel));
     await vi.waitFor(() => {
-      expect(https).toBe(1);
+      expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
     });
-    expect(fake.named("loginSetPassword")).toHaveLength(0);
-    body.remove();
-    box.remove();
+    expect(panel.querySelector("form")).toBeNull();
   });
 });
 
 describe("continueSignIn: the mounted parts", () => {
-  /** Draws `ticket` with every client method present, under `parts`. */
-  const under = async (
-    parts: readonly string[],
-    ticket: Pending,
-  ): Promise<{ body: HTMLElement; fake: Fake; restarted: number }> => {
-    const fake = new Fake();
-    const body = document.createElement("div");
-    const box = document.createElement("div");
-    document.body.append(body, box);
-    let restarted = 0;
-    continueSignIn(
-      {
-        client: fake.client,
-        access: fake.access(),
-        words: wordsOf(),
-        run: (_name, work) => work(),
-        body,
-        notices: slot(box),
-        webauthn: true,
-        username: "mika",
-        passwordLength: { min: 8, max: 64 },
-        https: () => undefined,
-        has: (p) => parts.includes(p),
-        finish: () => undefined,
-        take: () => undefined,
-        restart: () => {
-          restarted += 1;
-        },
-        handed: new AbortController().signal,
-      },
-      { pending: ticket },
+  it("offers no credential of a part the host left out in place of a temporary password", async () => {
+    const { panel } = await stepped(
+      new Fake(),
+      pending({ next: "set_credential", methods: ["password", "passkey"] }),
+      { parts: ["password", "temporary-password"] },
     );
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    return { body, fake, restarted };
-  };
-
-  it("offers no credential of a part the host left out on a set_credential ticket", async () => {
-    const only = await under(["temporary-password"], {
-      ticket: "t1",
-      next: "set_credential",
-      methods: ["password", "passkey"],
-    });
-    expect(only.body.querySelector("input[name='new_password']")).toBeNull();
-    expect(only.body.textContent).not.toContain("passkey");
-    expect(only.restarted).toBe(1);
-    const password = await under(["password", "temporary-password"], {
-      ticket: "t1",
-      next: "set_credential",
-      methods: ["password", "passkey"],
-    });
-    expect(password.body.querySelector("input[name='new_password']")).not.toBeNull();
-    expect(password.body.textContent).not.toContain("passkey");
+    expect(input(panel, "new_password")).not.toBeNull();
+    expect(panel.textContent).not.toContain("passkey");
   });
 
   it("offers only the second factors of the mounted parts", async () => {
-    const { body } = await under(["password", "passkeys"], {
-      ticket: "t1",
-      next: "second_factor",
-      methods: ["totp", "passkey", "recovery_code"],
-    });
-    expect(body.querySelector("input[name='code']")).toBeNull();
-    expect(body.textContent).not.toContain("recovery code");
-    expect(body.textContent).toContain("passkey");
+    const { panel } = await stepped(new Fake(), pending(), { parts: ["password", "passkeys"] });
+    expect(input(panel, "code")).toBeNull();
+    expect(panel.textContent).not.toContain("recovery code");
+    expect(button(panel, "Use a passkey")).toBeDefined();
   });
 
-  it("enrols only through the mounted parts", async () => {
-    const { body, fake } = await under(["password", "second-factor"], {
-      ticket: "t1",
-      next: "enrol",
-      methods: ["totp", "passkey"],
-    });
+  it("enrols only through the mounted parts, and starts again with none", async () => {
+    const step = pending({ next: "enrol", methods: ["totp", "passkey"] });
+    const fake = new Fake();
+    const { panel } = await stepped(fake, step, { parts: ["password", "second-factor"] });
     await vi.waitFor(() => {
       expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
     });
-    expect(body.textContent).not.toContain("passkey");
-    const none = await under(["password", "temporary-password"], {
-      ticket: "t1",
-      next: "enrol",
-      methods: ["totp", "passkey"],
+    expect(panel.textContent).not.toContain("passkey");
+    const none = new Fake();
+    const again = await stepped(none, step, { parts: ["password"] }, false);
+    await vi.waitFor(() => {
+      expect(none.named("state")).toHaveLength(2);
+      expect(input(again.panel, "password")).not.toBeNull();
     });
-    expect(none.fake.named("pendingTOTPBegin")).toHaveLength(0);
-    expect(none.restarted).toBe(1);
+    expect(none.named("pendingTOTPBegin")).toHaveLength(0);
   });
 });
 
@@ -1391,63 +1370,14 @@ describe("continueSignIn: a page that cannot run a passkey", () => {
     });
   });
 
-  it("says where passkeys work when a passkey is the step's only way on this page", async () => {
-    _resetForTest("https://192.168.1.10/");
+  it("says why it starts again when the browser refused the step's only way", async () => {
+    noteRefusal({ kind: "failed", error: "SecurityError" });
     const { panel } = await stepped(new Fake(), pending({ methods: ["passkey"] }), {}, false);
     await vi.waitFor(() => {
       expect(noticeOf(panel)?.textContent).toBe(
-        "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.",
+        "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.",
       );
     });
     expect(input(panel, "username")).not.toBeNull();
-  });
-});
-
-describe("continueSignIn: a screen that does not know the name", () => {
-  it("sets the new password and keeps nothing with the browser", async () => {
-    const fake = new Fake();
-    const body = document.createElement("div");
-    const box = document.createElement("div");
-    document.body.append(body, box);
-    const finished: string[] = [];
-    const restarted: (string | undefined)[] = [];
-    continueSignIn(
-      {
-        client: fake.client,
-        access: fake.access(),
-        words: wordsOf(),
-        run: (_name, work) => work(),
-        body,
-        notices: slot(box),
-        webauthn: true,
-        passwordLength: { min: 8, max: 64 },
-        https: () => undefined,
-        has: () => true,
-        finish: (s) => {
-          finished.push(s.user.username);
-        },
-        take: () => undefined,
-        restart: (said) => {
-          restarted.push(said?.text);
-        },
-        handed: new AbortController().signal,
-      },
-      { pending: { ticket: "t1", next: "set_credential", methods: ["password"] } },
-    );
-    const fresh = await vi.waitFor(() => {
-      const i = body.querySelector<HTMLInputElement>("input[name='new_password']");
-      expect(i).not.toBeNull();
-      return i as HTMLInputElement;
-    });
-    await userEvent.fill(fresh, "lantern harbour quietly");
-    fresh.form?.requestSubmit();
-    await vi.waitFor(() => {
-      expect(restarted).toEqual(["Your new password is set. Sign in with it."]);
-    });
-    expect(finished).toEqual([]);
-    expect(fake.named("loginSetPassword")[0]?.args).toEqual(["t1", "lantern harbour quietly"]);
-    expect(fake.named("storePasswordCredential")).toHaveLength(0);
-    body.remove();
-    box.remove();
   });
 });

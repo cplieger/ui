@@ -1,0 +1,4 @@
+{
+  "target": { "kind": "library" },
+  "ts": { "entry_files": ["gallery/wire/access.ts"] }
+}

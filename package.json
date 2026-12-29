@@ -119,7 +119,7 @@
     "lint:fix": "eslint . --fix && prettier --write ."
   },
   "devDependencies": {
-    "@cplieger/access": "1.0.0-dev.31",
+    "@cplieger/access": "1.0.0-dev.69",
     "@cplieger/httpwire": "1.0.0-dev.112",
     "@cplieger/reactive": "3.0.0-dev.21",
     "@cplieger/sse": "3.0.0-dev.38",
@@ -153,11 +153,15 @@
     "vitest": "5.1.2"
   },
   "peerDependencies": {
+    "@cplieger/access": "^1.0.0-dev.69",
     "@cplieger/httpwire": "^1.0.0-dev.112",
     "@cplieger/reactive": "^3.0.0-dev.21",
     "eslint": ">=9"
   },
   "peerDependenciesMeta": {
+    "@cplieger/access": {
+      "optional": true
+    },
     "@cplieger/httpwire": {
       "optional": true
     },

@@ -17,7 +17,7 @@
           <section class="cp-panel" data-account-demo="page"></section>
           <p class="cp-meta"><a href="#sign-in">Help for this screen</a></p>
         </div>
-        <footer>Every method on, after a session ended. Type the password "wrong" for a refused sign-in, "busy" for a busy server, "limit" for a rate limit, or a username with a space. Each press of Sign in with a passkey answers the next outcome: ran out of time, not registered here, closed prompt, then signed in.</footer>
+        <footer>Every method on, after a session ended. Type the password "wrong" for a refused sign-in, "busy" for a busy server, "limit" for a rate limit, or an address with a space. The box stays as you set it through all of them. Each press of Sign in with a passkey answers the next outcome: ran out of time, not registered here, closed prompt, then signed in.</footer>
       </div>
       <div class="card" data-new>
         <h2>One owner's words</h2>
@@ -118,12 +118,12 @@
       <div class="card" data-new>
         <h2>This sign-in timed out</h2>
         <section class="cp-panel" data-account-demo="timed-out"></section>
-        <footer>An expired step goes back to the form, the username kept.</footer>
+        <footer>An expired step goes back to the form, the address kept.</footer>
       </div>
       <div class="card" data-new>
         <h2>Choose your password</h2>
         <section class="cp-panel" data-account-demo="choose"></section>
-        <footer>After a temporary password: the person's own password, or a passkey instead. Saving signs nobody in: the form comes back with the username kept and says to sign in with the new one.</footer>
+        <footer>After a temporary password: the person's own password, or a passkey instead. Saving signs nobody in: the form comes back with the address kept and says to sign in with the new one.</footer>
       </div>
       <div class="card" data-new>
         <h2>Set up a second factor</h2>
@@ -152,12 +152,12 @@
       <div class="card" data-new>
         <h2>Or create a new account</h2>
         <section class="cp-panel" data-account-demo="link-create"></section>
-        <footer>The username "taken" is refused on its field, "late" shows a pending sign-in that ended, and "newer" one a newer sign-in replaced.</footer>
+        <footer>The address "taken@home" is refused on its field, "late@home" shows a pending sign-in that ended, and "newer@home" one a newer sign-in replaced.</footer>
       </div>
       <div class="card" data-new>
         <h2>Single sign-on only</h2>
         <section class="cp-panel" data-account-demo="link-admin"></section>
-        <footer>The account's username and the temporary password the app's owner issued. The temporary password "wrong" is refused, and "confirm" asks Authelia to confirm the identity first.</footer>
+        <footer>The account's email address and the temporary password the app's owner issued. The temporary password "wrong" is refused, and "confirm" asks Authelia to confirm the identity first.</footer>
       </div>
       <div class="card" data-new>
         <h2>Back from a recovery</h2>
@@ -188,7 +188,7 @@
   </section>
   <section class="g-section" id="setup">
     <h2>Setup</h2>
-    <p><code>mountSetup(region, options)</code> creates the first account: the setup token when the app asks for one, a username and a password. It fills the gate page's panel, or a step of the app's own setup with no heading of its own. After a password setup the app may offer a passkey.</p>
+    <p><code>mountSetup(region, options)</code> creates the first account: the setup token from a visitor access asks for one, an email address and a password. It fills the gate page's panel, or a step of the app's own setup with no heading of its own. After a password setup the app may offer a passkey.</p>
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2>The setup page</h2>
@@ -196,7 +196,7 @@
           <div class="cp-wordmark"><span class="cp-mark" aria-hidden="true">R</span>Release tracker</div>
           <section class="cp-panel" data-setup-demo="page"></section>
         </div>
-        <footer>The token field, its help showing the whole command the app passes. Type the token "wrong" for a token that does not work, the password "common", "breached" or "short" for each refused password, "limit" for a rate limit, or a username with a space. A password setup that works offers a passkey next.</footer>
+        <footer>The token field, its help showing the whole command the app passes. Type the token "wrong" for a token that does not work, the password "common", "breached" or "short" for each refused password, "limit" for a rate limit, or a name that is no address. A password setup that works offers a passkey next.</footer>
       </div>
       <div class="card" data-new>
         <h2>Inside the app's own step</h2>
@@ -204,7 +204,12 @@
           <h3 id="setup-step-title">Step 2 of 3: your account</h3>
           <div data-setup-demo="step"></div>
         </section>
-        <footer>With <code>heading: false</code> the screen draws no heading: the app's step heads it. No token field, since this app asks for none.</footer>
+        <footer>With <code>heading: false</code> the screen draws no heading: the app's step heads it. No token field, since access asks no token of this visitor.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>A token asked for after all</h2>
+        <section class="cp-panel" data-setup-demo="asked"></section>
+        <footer>The form began with no token field, and access refused the setup for want of one. The field joins the form, and every value typed stays.</footer>
       </div>
       <div class="card" data-new>
         <h2>The passkey offer</h2>
@@ -241,9 +246,9 @@
         <footer>The account takes the name the invite was made for. Type the password "common" for a refused password, or "used" for an invite already used or whose name an account took since.</footer>
       </div>
       <div class="card" data-new>
-        <h2>The role from the provider</h2>
-        <section class="cp-panel" data-invite-demo="role"></section>
-        <footer>An app that takes roles from its identity provider says the invite's role lasts until the first sign-in.</footer>
+        <h2>Permissions from the provider</h2>
+        <section class="cp-panel" data-invite-demo="rights"></section>
+        <footer>An app that takes permissions from its identity provider says the invite's own last until the first sign-in.</footer>
       </div>
       <div class="card" data-new>
         <h2>A second factor first</h2>
@@ -256,9 +261,14 @@
         <footer>Under single sign-on only, the provider is the one way to accept.</footer>
       </div>
       <div class="card" data-new>
+        <h2>A page loaded again</h2>
+        <section class="cp-panel" data-invite-demo="reloaded"></section>
+        <footer>The token left the address at the first load, so a reload finds none.</footer>
+      </div>
+      <div class="card" data-new>
         <h2>A link that does not work</h2>
         <section class="cp-panel" data-invite-demo="broken"></section>
-        <footer>No token in the link, or one the server refuses.</footer>
+        <footer>An invite the server refuses: used, withdrawn or too old.</footer>
       </div>
       <div class="card" data-new>
         <h2>One owner</h2>
@@ -274,7 +284,7 @@
   </section>
   <section class="g-section" id="register">
     <h2>Registration</h2>
-    <p><code>mountRegister(panel, options)</code> lets a person create their own account while access's registration mode is open or approval: a username and a password, or a passkey. The sign-in screen links it as "Create an account" in either mode.</p>
+    <p><code>mountRegister(panel, options)</code> lets a person create their own account while access's registration mode is open or approval: an email address and a password, or a passkey. The sign-in screen links it as "Create an account" in either mode.</p>
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2>The registration page</h2>
@@ -282,7 +292,7 @@
           <div class="cp-wordmark"><span class="cp-mark" aria-hidden="true">R</span>Release tracker</div>
           <section class="cp-panel" data-register-demo="open"></section>
         </div>
-        <footer>Registration open. Type the username "taken" for a name in use, the password "common" for a refused password, or "full" for too many accounts waiting. Any other password, or a passkey, creates the account and signs it in.</footer>
+        <footer>Registration open. Type the address "taken@home" for a name in use, the password "common" for a refused password, or "full" for too many accounts waiting. Any other password, or a passkey, creates the account and signs it in.</footer>
       </div>
       <div class="card" data-new>
         <h2>An administrator approves</h2>
@@ -414,9 +424,9 @@
         <footer>A person who may not make keys here reads the app's line, linked to where keys are made, in place of Create key.</footer>
       </div>
       <div class="card" data-new>
-        <h2>One required scope</h2>
-        <div data-security-demo="keys-required"></div>
-        <footer>Every key holds exactly one of two scopes, so the picker has no "No level" and starts on Agent. The app's own line under a new or rotated secret says where it goes.</footer>
+        <h2>The app's line under a key</h2>
+        <div data-security-demo="keys-note"></div>
+        <footer>The app's own line under a new or rotated secret says where it goes.</footer>
       </div>
     </div>
   </section>
@@ -449,12 +459,12 @@
   </section>
   <section class="g-section" id="users">
     <h2>Users</h2>
-    <p><code>mountUsers(region, options)</code> is the admin's list of the app's people: each one's role, with "from the identity provider" when the role follows it, the Owner badge, whether they can sign in, their ways in, a live temporary password and dormant local sign-in among them, and the keys that reached them. Each row's actions sit in its menu, and the list is read again after every change, so what a row says is the server's. Add user and Invite sit above it, the waiting invites and every account's API keys below.</p>
+    <p><code>mountUsers(region, options)</code> is the admin's list of the app's people: what each one may do, with "from the identity provider" when that follows it, the Owner badge, whether they can sign in, their ways in, a live temporary password and dormant local sign-in among them, and the keys that reached them. Each row's actions sit in its menu, and the list is read again after every change, so what a row says is the server's. Add user and Invite sit above it, the waiting invites and every account's API keys below.</p>
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2>An owner's view</h2>
         <div data-users-demo="owner"></div>
-        <footer>Signed in as mika, an owner. Add user makes an account with no way in and says the owner issues its temporary password on the server; Invite asks for the account's name, refuses one an account holds ("sam") or cannot store ("invalid") on its field, and shows the link once. Under the table, one line says that a temporary password, a second factor's reset and a new single sign-on link are made on the app's admin socket. Make owner needs an enabled admin; removing the last owner is refused in words. Unlink single sign-on says what the person can do next. Approve enables robin's waiting registration. Through key shows the path of keys that last acted on a person, root first; each key opens the people it reached. Under it, the waiting invites with the account each one makes, then every account's API keys: who each belongs to, which key minted it or that a signed-in session made it, a link to the people it reached, and the live invites its keys issued behind the chevron. Revoke counts what goes with the key and links to the people it reached.</footer>
+        <footer>Signed in as mika, an owner. Add user makes an account with no way in and says the owner issues its temporary password on the server; Invite asks for the account's email address, refuses one an account holds ("sam@home") or cannot store ("invalid") on its field, and shows the link once. Under the table, one line says that a temporary password, a second factor's reset and a new single sign-on link are made on the app's admin socket. Make owner needs an enabled admin; removing the last owner is refused in words. Unlink single sign-on says what the person can do next. Approve enables robin's waiting registration. Through key shows the path of keys that last acted on a person, root first; each key opens the people it reached. Under it, the waiting invites with the account each one makes, then every account's API keys: who each belongs to, which key minted it or that a signed-in session made it, a link to the people it reached, and the live invites its keys issued behind the chevron. Revoke counts what goes with the key and links to the people it reached.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>Users reached through a key</h2>

@@ -1,14 +1,16 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
-
 import type {
   KeyView,
   LogEntryView,
+  SecurityLogView,
+  Settled,
   PasskeyView,
   SessionView,
   StateResponse,
   UserView,
-} from "./client.js";
+} from "@cplieger/access";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
+
 import { mountInvite } from "./invite.js";
 import { mountSecurityLog } from "./log.js";
 import { mountAccessSettings } from "./settings.js";
@@ -16,15 +18,18 @@ import { mountSetup } from "./setup.js";
 import { mountSignIn } from "./sign-in.js";
 import {
   ALICE_USER,
+  type Answers,
   BACKUP,
+  everyMethod,
   Fake,
   HERE,
   meWith,
+  MIKA,
+  NO_STEP,
   noSSO,
   ok,
   PHONE,
   refuse,
-  NO_STEP,
 } from "./test-helpers/fake.js";
 import {
   mount as mountAccount,
@@ -46,6 +51,7 @@ afterEach(() => {
 const tick = (ms = 0): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 const EVERY: StateResponse = {
+  ...noSSO(everyMethod),
   setup_required: false,
   password_login: true,
   passkeys: true,
@@ -58,7 +64,13 @@ const SETUP: StateResponse = { ...noSSO(EVERY), setup_required: true };
 
 const owner = meWith({}, { owner: true, single_user: false });
 const PHONE_SESSION: SessionView = { ...HERE, id: "s2", label: "Phone", current: false };
-const ME: UserView = { ...ALICE_USER, id: 1, username: "mika", role: "admin", owner: true };
+const ME: UserView = {
+  ...ALICE_USER,
+  id: 1,
+  username: "mika",
+  owner: true,
+  self: true,
+};
 
 const host = (tag = "div"): HTMLElement => {
   const region = document.createElement(tag);
@@ -113,7 +125,7 @@ const entry = (seq: number): LogEntryView => ({
   user_id: 2,
   actor: { user_id: 2 },
 });
-const page = (...seqs: number[]): unknown =>
+const page = (...seqs: number[]): Settled<SecurityLogView> =>
   ok({
     entries: seqs.map(entry),
     classes: [
@@ -145,8 +157,8 @@ const reversed: readonly Reversed[] = [
     call: "me",
     answers: [
       ok(meWith()),
-      ok(meWith({}, { user: { id: 1, username: "old", role: "admin" } })),
-      ok(meWith({}, { user: { id: 1, username: "new", role: "admin" } })),
+      ok(meWith({}, { user: { ...MIKA, id: 1, username: "old" } })),
+      ok(meWith({}, { user: { ...MIKA, id: 1, username: "new" } })),
     ],
     shown: ["mika", "old", "new"],
     mount: (fake) => {
@@ -204,7 +216,6 @@ const reversed: readonly Reversed[] = [
       const region = host();
       const screen = mountUsers(region, {
         client: fake.client,
-        access: fake.access(),
         app: "Release tracker",
         navigate: () => undefined,
         ...signal(),
@@ -226,7 +237,6 @@ const reversed: readonly Reversed[] = [
       const region = host();
       const screen = mountAccessSettings(region, {
         client: fake.client,
-        access: fake.access(),
         app: "Release tracker",
         navigate: () => undefined,
         ...signal(),
@@ -272,7 +282,6 @@ const reversed: readonly Reversed[] = [
       const region = host("section");
       mountSignIn(region, {
         client: fake.client,
-        access: fake.access(),
         navigate: () => undefined,
         search: "",
         ...signal(),
@@ -291,7 +300,6 @@ const reversed: readonly Reversed[] = [
       const region = host("section");
       mountSetup(region, {
         client: fake.client,
-        access: fake.access(),
         app: "Release tracker",
         navigate: () => undefined,
         ...signal(),
@@ -310,7 +318,6 @@ const reversed: readonly Reversed[] = [
       const region = host("section");
       mountInvite(region, {
         client: fake.client,
-        access: fake.access(),
         app: "Release tracker",
         token: "inv-1",
         navigate: () => undefined,
@@ -421,7 +428,6 @@ const kept: readonly Kept[] = [
       const region = host();
       const screen = mountUsers(region, {
         client: fake.client,
-        access: fake.access(),
         app: "Release tracker",
         navigate: () => undefined,
         ...signal(),
@@ -442,7 +448,6 @@ const kept: readonly Kept[] = [
       const region = host();
       const screen = mountAccessSettings(region, {
         client: fake.client,
-        access: fake.access(),
         app: "Release tracker",
         navigate: () => undefined,
         ...signal(),
@@ -493,7 +498,7 @@ describe("every account screen, a host's refresh while a control has focus", () 
     const log = [entry(1), entry(2), entry(3)];
     const fake = new Fake().always(
       "adminSecurityLog",
-      (q: { after?: number; limit?: number } = {}) =>
+      (q: { readonly after?: number; readonly limit?: number } = {}) =>
         page(
           ...log
             .map((e) => e.seq)
@@ -563,7 +568,6 @@ describe("every account screen, Retry", () => {
         const region = host();
         mountUsers(region, {
           client: fake.client,
-          access: fake.access(),
           app: "Release tracker",
           navigate: () => undefined,
           ...signal(),
@@ -579,7 +583,6 @@ describe("every account screen, Retry", () => {
         const region = host("section");
         mountSignIn(region, {
           client: fake.client,
-          access: fake.access(),
           navigate: () => undefined,
           search: "",
           ...signal(),
@@ -594,8 +597,8 @@ describe("every account screen, Retry", () => {
     async (c) => {
       const fake = (c.fake?.() ?? new Fake()).answer(
         c.call,
-        refuse(503, "auth_unavailable"),
-        refuse(503, "auth_unavailable"),
+        refuse(503, "accounts_unavailable"),
+        refuse(503, "accounts_unavailable"),
       );
       const region = c.mount(fake);
       const retry = (): HTMLElement | null =>
@@ -625,7 +628,6 @@ const usersOn = (fake: Fake): { region: HTMLElement; refresh: () => Promise<void
   const region = host();
   const screen = mountUsers(region, {
     client: fake.client,
-    access: fake.access(),
     app: "Release tracker",
     navigate: () => undefined,
     ...signal(),
@@ -637,7 +639,6 @@ const settingsOn = (fake: Fake): { region: HTMLElement; refresh: () => Promise<v
   const region = host();
   const screen = mountAccessSettings(region, {
     client: fake.client,
-    access: fake.access(),
     app: "Release tracker",
     navigate: () => undefined,
     ...signal(),
@@ -669,8 +670,8 @@ const refreshed: readonly Refreshed[] = [
   {
     name: "Account and security",
     call: "me",
-    older: ok(meWith({}, { user: { id: 1, username: "old", role: "admin" } })),
-    newer: ok(meWith({}, { user: { id: 1, username: "new", role: "admin" } })),
+    older: ok(meWith({}, { user: { ...MIKA, id: 1, username: "old" } })),
+    newer: ok(meWith({}, { user: { ...MIKA, id: 1, username: "new" } })),
     shown: "new",
     mount: (fake) => {
       const { region, screen } = mountAccount(fake, { parts: ["password"] });
@@ -752,7 +753,7 @@ describe("every account screen, a refresh during its first read", () => {
     "$name has drawn a read made after it when the refresh resolves",
     async (c) => {
       const fake = (c.fake?.() ?? new Fake()).answer(c.call, c.older).always(c.call, c.newer);
-      const release = fake.hold(c.call);
+      const release = fake.hold(c.call as keyof Answers);
       const { region, refresh } = c.mount(fake);
       await vi.waitFor(
         () => {
@@ -772,7 +773,7 @@ describe("every account screen, a refresh during its first read", () => {
 describe("every account screen, a first read refused and a refresh answered", () => {
   it.each(refreshed)("$name draws the refresh's answer and drops the notice", async (c) => {
     const fake = (c.fake?.() ?? new Fake())
-      .answer(c.call, refuse(503, "auth_unavailable"))
+      .answer(c.call, refuse(503, "accounts_unavailable"))
       .always(c.call, c.newer);
     const { region, refresh } = c.mount(fake);
     await vi.waitFor(() => {
@@ -1017,7 +1018,7 @@ describe("every account table, a rename the server refused", () => {
     c: Edited,
     fake: Fake,
   ): Promise<{ region: HTMLElement; refresh: () => Promise<void>; input: HTMLInputElement }> => {
-    fake.answer(c.rename, refuse(503, "auth_unavailable"));
+    fake.answer(c.rename, refuse(503, "accounts_unavailable"));
     const { region, refresh } = c.mount(fake);
     await press(await c.row(region), "Rename…");
     const input = region.querySelector<HTMLInputElement>("tbody input.cp-input")!;
@@ -1044,7 +1045,7 @@ describe("every account table, a rename the server refused", () => {
 
   it.each(edited)("$name keeps another row's open field held", async (c) => {
     const fake = new Fake().answer(c.call, c.newer).always(c.call, c.first);
-    fake.answer(c.rename, refuse(503, "auth_unavailable"));
+    fake.answer(c.rename, refuse(503, "accounts_unavailable"));
     const { region, refresh } = c.mount(fake);
     await press(await c.named(region, "Tablet"), "Rename…");
     const tablet = region.querySelector<HTMLInputElement>("tbody input.cp-input")!;
@@ -1147,7 +1148,7 @@ const partial: readonly PartlyRefused[] = [
 
 describe("every account screen, one of its first reads refused", () => {
   it.each(partial)("$name shows the notice, and Retry draws the screen", async (c) => {
-    const fake = (c.fake?.() ?? new Fake()).answer(c.call, refuse(503, "auth_unavailable"));
+    const fake = (c.fake?.() ?? new Fake()).answer(c.call, refuse(503, "accounts_unavailable"));
     const region = c.mount(fake);
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe(
@@ -1171,10 +1172,10 @@ describe("Account and security, a refresh with one of its reads refused", () => 
       expect(passkeyTable(region)).toBe("Phone");
     });
     const unavailable = "The app cannot do this right now. Try again in a few seconds.";
-    fake.answer("me", refuse(503, "auth_unavailable"));
+    fake.answer("me", refuse(503, "accounts_unavailable"));
     await screen.refresh();
     expect(noticeOf(region)).toBe(unavailable);
-    fake.answer("passkeys", refuse(503, "auth_unavailable"));
+    fake.answer("passkeys", refuse(503, "accounts_unavailable"));
     fake.always("passkeys", ok([PHONE, TABLET_PASSKEY]));
     await screen.refresh();
     expect(noticeOf(region)).toBe(unavailable);
@@ -1224,7 +1225,7 @@ describe("every account screen, a refresh refused once something is drawn", () =
       expect(c.shows(region)).not.toBe("");
     });
     const before = c.shows(region);
-    fake.answer(c.call, refuse(503, "auth_unavailable"));
+    fake.answer(c.call, refuse(503, "accounts_unavailable"));
     await refresh();
     expect(noticeOf(region)).toBe("The app cannot do this right now. Try again in a few seconds.");
     expect(c.shows(region)).toBe(before);

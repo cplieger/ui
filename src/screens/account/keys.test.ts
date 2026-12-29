@@ -1,9 +1,8 @@
+import type { KeyView } from "@cplieger/access";
 import { describe, expect, it, vi } from "vitest";
 import { server, userEvent } from "vitest/browser";
 
-import type { KeyView } from "./client.js";
-import type { KeyScopes } from "./keys.js";
-import { BACKUP, Fake, noAnswer, ok, refuse } from "./test-helpers/fake.js";
+import { BACKUP, counting, Fake, meWith, MIKA, noAnswer, ok, refuse } from "./test-helpers/fake.js";
 import {
   actions,
   answerQuestion,
@@ -15,18 +14,11 @@ import {
   mount,
   noticeOf,
   press,
+  tick,
   useScreen,
 } from "./test-helpers/security.js";
 
 useScreen();
-
-const SCOPES: KeyScopes = {
-  levels: [
-    { value: "read", label: "Read", line: "See releases." },
-    { value: "write", label: "Read and change" },
-  ],
-  permissions: [{ value: "users", label: "Manage users", line: "Invite and reset people." }],
-};
 
 const hour = (n: number): string => new Date(Date.now() + n * 3_600_000).toISOString();
 
@@ -36,12 +28,12 @@ const CI: KeyView = {
   label: "ci",
   prefix: "rt_9fk",
   suffix: "q2Z",
-  scopes: ["write", "users"],
+  rights: [...counting("view", "delete"), { name: "users", counts: false }],
   previous_until: hour(0.5),
 };
 const CHILD: KeyView = { ...BACKUP, id: 15, label: "deploy", parent_key_id: 14 };
 const OLD: KeyView = { ...BACKUP, id: 9, label: "old laptop", expires_at: "2026-11-03T10:00:00Z" };
-const UNNAMED: KeyView = { ...BACKUP, id: 3, label: "", scopes: [] };
+const UNNAMED: KeyView = { ...BACKUP, id: 3, label: "", rights: [] };
 
 const KEY_PARTS = ["keys", "key-rotate"] as const;
 
@@ -73,32 +65,51 @@ const moreOf = (row: HTMLTableRowElement): HTMLButtonElement =>
 /** Longer than a redraw waits to look again whether the table is left alone. */
 const waited = (): Promise<void> => new Promise((done) => setTimeout(done, 300));
 
-/** Opens Create key… and answers its dialog. */
-async function openCreate(region: HTMLElement): Promise<HTMLDialogElement> {
+/** Opens Create key…, ticks `right` in it and answers its dialog. */
+async function openCreate(
+  region: HTMLElement,
+  right: string | null = "View",
+): Promise<HTMLDialogElement> {
   await vi.waitFor(() => {
     expect(region.querySelector("[data-cp-action='key-create']")).not.toBeNull();
   });
   await userEvent.click(region.querySelector("[data-cp-action='key-create']") as HTMLElement);
-  return dialogOf("Create an API key");
+  const d = await dialogOf("Create an API key");
+  if (right !== null) {
+    await tick(d, right);
+  }
+  return d;
 }
 
-const choose = async (d: HTMLDialogElement, label: string): Promise<void> => {
-  const choice = [...d.querySelectorAll("label.cp-list-row")].find((c) =>
-    c.textContent.startsWith(label),
-  );
-  expect(choice, label).toBeDefined();
-  await userEvent.click(choice?.querySelector("input") as HTMLInputElement);
-};
-
 describe("mountSecurity: API keys", () => {
-  it("lists each key with its ends, scopes, dates and state", async () => {
+  it("takes the keys and Create key… away once the permission is gone, keeping why, though nothing answers after it", async () => {
+    const fake = new Fake()
+      .answer("keys", ok([BACKUP]))
+      .always("keys", noAnswer)
+      .answer("createKey", refuse(403, "auth_right_required"));
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    await keyRow(region, "backup script");
+    const d = await openCreate(region);
+    await userEvent.fill(field(d, "label"), "ci");
+    await userEvent.click(button(d, "Create key"));
+    await vi.waitFor(() => {
+      expect(noticeOf(keysSection(region))).toBe(
+        "You do not have the permission to do this. Ask an admin.",
+      );
+    });
+    expect(
+      region.querySelector("[data-part='keys'] table, [data-cp-action='key-create']"),
+    ).toBeNull();
+  });
+
+  it("lists each key with its ends, what it may do, dates and state", async () => {
     const fake = new Fake().answer("keys", ok([BACKUP, CI, CHILD, OLD, UNNAMED]));
-    const { region } = mount(fake, { parts: [...KEY_PARTS], scopes: SCOPES });
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
     const backup = await keyRow(region, "backup script");
     // Word joiners hold the two ends together; a reader sees only them.
     expect(backup.cells[1]?.textContent).toBe("rt_exa\u2060…\u2060nce");
     expect(backup.cells[1]?.querySelector(".cp-mono")).not.toBeNull();
-    expect(backup.cells[2]?.textContent).toBe("Read");
+    expect(backup.cells[2]?.textContent).toBe("View");
     expect(backup.cells[3]?.textContent).toBe("Never");
     expect(backup.cells[4]?.querySelector("time")?.dateTime).toBe("2026-11-13T03:00:00.000Z");
     expect(stateOf(backup)).toBe("Active");
@@ -107,7 +118,10 @@ describe("mountSecurity: API keys", () => {
     const ci = await keyRow(region, "ci");
     expect(
       [...(ci.cells[2]?.querySelectorAll(".cp-chip") ?? [])].map((c) => c.textContent),
-    ).toEqual(["Read and change", "Manage users"]);
+    ).toEqual(["View", "Delete releases", "Manage users"]);
+    expect([...(ci.cells[2]?.querySelectorAll("small") ?? [])].map((s) => s.textContent)).toEqual([
+      "Has no effect: the user does not have it.",
+    ]);
     expect(stateOf(ci)).toMatch(/^Retiring until /);
     expect(ci.querySelector(".cp-state")?.getAttribute("data-tone")).toBe("warning");
     expect(ci.textContent).toContain("The old key works until this machine first uses the new one");
@@ -123,7 +137,7 @@ describe("mountSecurity: API keys", () => {
 
   it("makes the table's panel a named region with a tab stop only while the table is wider", async () => {
     const fake = new Fake().always("keys", ok([BACKUP, CI, CHILD]));
-    const { region } = mount(fake, { parts: [...KEY_PARTS], scopes: SCOPES });
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
     region.style.inlineSize = "1200px";
     await keyRows(region);
     const panel = keysSection(region).querySelector<HTMLElement>(".cp-panel")!;
@@ -150,7 +164,7 @@ describe("mountSecurity: API keys", () => {
     // The frame's first focus reads the keys again and draws a new panel.
     await userEvent.click(document.body);
     const fake = new Fake().always("keys", ok([BACKUP, CI, CHILD]));
-    const { region } = mount(fake, { parts: [...KEY_PARTS], scopes: SCOPES });
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
     region.style.inlineSize = "200px";
     await keyRows(region);
     const panel = keysSection(region).querySelector<HTMLElement>(".cp-panel")!;
@@ -181,7 +195,7 @@ describe("mountSecurity: API keys", () => {
   it("keeps focus and the scroll on a focused panel the window's focus draws again", async () => {
     await userEvent.click(document.body);
     const fake = new Fake().always("keys", ok([BACKUP, CI, CHILD]));
-    const { region } = mount(fake, { parts: [...KEY_PARTS], scopes: SCOPES });
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
     region.style.inlineSize = "200px";
     await keyRows(region);
     const panel = keysSection(region).querySelector<HTMLElement>(".cp-panel")!;
@@ -244,29 +258,29 @@ describe("mountSecurity: API keys", () => {
 });
 
 describe("mountSecurity: Create key", () => {
-  it("refuses an empty label, and no scope, before sending", async () => {
+  it("refuses an empty label, and nothing ticked, before sending", async () => {
     const fake = new Fake();
-    const { region } = mount(fake, { parts: [...KEY_PARTS], scopes: SCOPES });
-    const d = await openCreate(region);
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const d = await openCreate(region, null);
     const label = field(d, "label");
     expect(document.activeElement).toBe(label);
     await userEvent.click(button(d, "Create key"));
-    expect(errorOf(label)).toBe("Give the key a name.");
+    expect(errorOf(label)).toBe("Give it a name.");
     await userEvent.fill(label, "backup script");
     await userEvent.click(button(d, "Create key"));
     const first = d.querySelector<HTMLInputElement>(".cp-choices input") as HTMLInputElement;
-    expect(errorOf(first)).toBe("Choose a level or a permission.");
-    await choose(d, "No level");
-    await userEvent.click(button(d, "Create key"));
-    expect(errorOf(first)).toBe("Choose a level or a permission.");
+    expect(errorOf(first)).toBe("Choose at least one.");
+    expect(document.activeElement).toBe(first);
+    await tick(d, "View");
+    expect(first.hasAttribute("aria-invalid")).toBe(false);
     expect(fake.named("createKey")).toHaveLength(0);
   });
 
   it.each([
-    ["a label of spaces", "   ", "label_empty", "Give the key a name."],
+    ["a label of spaces", "   ", "label_empty", "Give it a name."],
     ["an over-long label", "x".repeat(129), "label_too_long", "Use at most 128 characters."],
   ])("sends %s as typed and puts the refusal on the field", async (_, typed, reason, said) => {
-    const fake = new Fake().answer("createKey", refuse(400, "auth_bad_request", reason));
+    const fake = new Fake().answer("createKey", refuse(400, "invalid_body", reason));
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
     const d = await openCreate(region);
     const label = field(d, "label");
@@ -282,7 +296,7 @@ describe("mountSecurity: Create key", () => {
 
   it("marks the label (Required) with aria-required, so the empty field opens valid", async () => {
     const fake = new Fake();
-    const { region } = mount(fake, { parts: [...KEY_PARTS], scopes: SCOPES });
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
     const d = await openCreate(region);
     const label = field(d, "label");
     expect(label.required).toBe(false);
@@ -290,28 +304,34 @@ describe("mountSecurity: Create key", () => {
     expect(label.getAttribute("aria-required")).toBe("true");
     expect(label.labels?.[0]?.querySelector(".cp-required")?.textContent).toBe("(Required)");
     await userEvent.click(button(d, "Create key"));
-    expect(errorOf(label)).toBe("Give the key a name.");
+    expect(errorOf(label)).toBe("Give it a name.");
   });
 
-  it("sends the label as typed, the level and permissions and the lifetime, then shows the key once", async () => {
-    const stored = { ...BACKUP, id: 20, label: "ci", scopes: ["write", "users"] };
+  it("sends the label as typed, what is ticked and the lifetime, then shows the key once", async () => {
+    const stored = { ...BACKUP, id: 20, label: "ci", rights: counting("delete", "users") };
     const fake = new Fake()
       .answer("keys", ok([]), ok([stored]))
       .answer("createKey", ok({ key: "rt_example_new_secret", details: stored }));
-    const { region, ran } = mount(fake, { parts: [...KEY_PARTS], scopes: SCOPES });
-    const d = await openCreate(region);
-    expect(d.querySelector("legend")?.textContent).toBe("Access level");
-    expect(d.textContent).toContain("Invite and reset people.");
+    const { region, ran } = mount(fake, { parts: [...KEY_PARTS] });
+    const d = await openCreate(region, null);
+    expect(d.querySelector("legend")?.textContent).toBe("What this key may do");
+    expect([...d.querySelectorAll(".cp-choices small")].map((s) => s.textContent)).toEqual([
+      "See the releases.",
+      "Delete a release for good.",
+      "Have programs run on the machine.",
+      "Invite, change and remove people.",
+      "Create API keys.",
+    ]);
     await userEvent.fill(field(d, "label"), "  ci ");
-    await choose(d, "Read and change");
-    await choose(d, "Manage users");
+    await tick(d, "Manage users");
+    await tick(d, "Delete releases");
     await userEvent.click(button(d, "Create key"));
     const shown = await dialogOf("New key for ci");
     expect(shown.querySelector("code")?.textContent).toBe("rt_example_new_secret");
     // A secret that fits its box is no stop, from the first layout (enhanceCopy).
     await expect.poll(() => shown.querySelector("code")?.hasAttribute("tabindex")).toBe(false);
     expect(fake.named("createKey")[0]?.args).toEqual([
-      { label: "  ci ", scopes: ["write", "users"], expires_in_days: 90 },
+      { label: "  ci ", rights: ["delete", "users"], expires_in_days: 90 },
     ]);
     expect(ran).toEqual(["auth.api_key_create"]);
     await userEvent.click(button(shown, "Done"));
@@ -321,69 +341,71 @@ describe("mountSecurity: Create key", () => {
     });
   });
 
-  it("makes a key that never expires with no lifetime and, with no scopes, none", async () => {
+  it("makes a key that never expires with no lifetime", async () => {
     const fake = new Fake();
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
     const d = await openCreate(region);
-    expect(d.querySelector(".cp-choices")).toBeNull();
     await userEvent.fill(field(d, "label"), "agent");
     await userEvent.selectOptions(d.querySelector("select") as HTMLSelectElement, "Never");
     await userEvent.click(button(d, "Create key"));
     await vi.waitFor(() => {
-      expect(fake.named("createKey")[0]?.args).toEqual([{ label: "agent", scopes: [] }]);
+      expect(fake.named("createKey")[0]?.args).toEqual([{ label: "agent", rights: ["view"] }]);
     });
     await dialogOf("New key for agent");
   });
 
-  it("offers a required level with its first choice checked and no No level", async () => {
-    const fake = new Fake();
-    const { region } = mount(fake, {
-      parts: [...KEY_PARTS],
-      scopes: { ...SCOPES, required: true, initial: "write" },
-    });
-    const d = await openCreate(region);
-    const radios = [...d.querySelectorAll<HTMLInputElement>("input[type='radio']")];
-    expect(radios.map((r) => r.value)).toEqual(["read", "write"]);
-    expect(radios.map((r) => r.checked)).toEqual([false, true]);
-    expect(d.textContent).not.toContain("No level");
+  it("makes a key with no boxes in an app that names no permission", async () => {
+    const fake = new Fake().always("rights", ok([]));
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const d = await openCreate(region, null);
+    expect(d.querySelector(".cp-choices")).toBeNull();
     await userEvent.fill(field(d, "label"), "agent");
     await userEvent.click(button(d, "Create key"));
     await vi.waitFor(() => {
       expect(fake.named("createKey")[0]?.args).toEqual([
-        { label: "agent", scopes: ["write"], expires_in_days: 90 },
+        { label: "agent", rights: [], expires_in_days: 90 },
       ]);
     });
     await dialogOf("New key for agent");
   });
 
-  it("refuses permissions alone when a level is required", async () => {
-    const fake = new Fake();
-    const { region } = mount(fake, {
-      parts: [...KEY_PARTS],
-      scopes: { ...SCOPES, required: true },
-    });
-    const d = await openCreate(region);
-    expect(
-      [...d.querySelectorAll<HTMLInputElement>("input[type='radio']")].some((r) => r.checked),
-    ).toBe(false);
-    await userEvent.fill(field(d, "label"), "agent");
-    await userEvent.click(button(d, "Create key"));
-    const first = d.querySelector<HTMLInputElement>(".cp-choices input") as HTMLInputElement;
-    expect(errorOf(first)).toBe("Choose a level.");
-    await choose(d, "Manage users");
-    await userEvent.click(button(d, "Create key"));
-    expect(errorOf(first)).toBe("Choose a level.");
-    expect(fake.named("createKey")).toHaveLength(0);
+  it("warns under the permission that is as good as the whole machine", async () => {
+    const { region } = mount(new Fake(), { parts: [...KEY_PARTS] });
+    const d = await openCreate(region, null);
+    const warned = [...d.querySelectorAll("label.cp-list-row")].filter(
+      (c) => c.querySelector("[data-tone='warning']") !== null,
+    );
+    expect(warned.map((c) => c.querySelector("span span")?.textContent)).toEqual(["Run commands"]);
+    expect(warned[0]?.textContent).toContain(
+      "Whoever has this can in effect do everything this app can.",
+    );
   });
 
-  it("refuses scopes no picker can offer when it mounts", () => {
-    const fake = new Fake();
-    expect(() => mount(fake, { parts: [...KEY_PARTS], scopes: { required: true } })).toThrow(
-      RangeError,
+  it("gives a key only what its person may do, and says so under the rest", async () => {
+    const fake = new Fake().always(
+      "me",
+      ok(meWith({}, { user: { ...MIKA, rights: counting("view", "api_keys") } })),
     );
-    expect(() =>
-      mount(fake, { parts: [...KEY_PARTS], scopes: { ...SCOPES, initial: "constructor" } }),
-    ).toThrow(RangeError);
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const d = await openCreate(region, null);
+    const boxes = [...d.querySelectorAll<HTMLInputElement>(".cp-choices input")];
+    expect(boxes.filter((b) => !b.disabled).map((b) => b.value)).toEqual(["view", "api_keys"]);
+    expect(boxes[1]?.closest("label")?.textContent).toContain(
+      "You can give only permissions you have yourself.",
+    );
+  });
+
+  it("shows no API keys to a person who may not make any", async () => {
+    const fake = new Fake().always(
+      "me",
+      ok(meWith({}, { user: { ...MIKA, rights: counting("view") } })),
+    );
+    const { region } = mount(fake, { parts: [...KEY_PARTS, "sessions"] });
+    await vi.waitFor(() => {
+      expect(region.querySelector("[data-part='sessions'] table")).not.toBeNull();
+    });
+    expect(region.querySelector("[data-part='keys']")).toBeNull();
+    expect(fake.named("keys")).toHaveLength(0);
   });
 
   it("puts the app's line under a created and a rotated secret", async () => {
@@ -425,19 +447,18 @@ describe("mountSecurity: Create key", () => {
     ]);
   });
 
-  it("keeps the dialog on a taken label, an unknown scope and an empty label's answer", async () => {
+  it("keeps the dialog on a taken label, a permission the app no longer has and an empty label's answer", async () => {
     const fake = new Fake().answer(
       "createKey",
       refuse(409, "auth_key_label_taken"),
-      refuse(400, "auth_unknown_scope"),
-      refuse(400, "auth_bad_request", "label_empty"),
-      refuse(503, "auth_unavailable"),
+      refuse(400, "auth_unknown_right"),
+      refuse(400, "invalid_body", "label_empty"),
+      refuse(503, "accounts_unavailable"),
     );
-    const { region } = mount(fake, { parts: [...KEY_PARTS], scopes: SCOPES });
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
     const d = await openCreate(region);
     const label = field(d, "label");
     await userEvent.fill(label, "Agent");
-    await choose(d, "Manage users");
     await userEvent.click(button(d, "Create key"));
     await vi.waitFor(() => {
       expect(errorOf(label)).toBe("You already have a key named Agent.");
@@ -446,11 +467,13 @@ describe("mountSecurity: Create key", () => {
     await userEvent.click(button(d, "Create key"));
     const first = d.querySelector<HTMLInputElement>(".cp-choices input") as HTMLInputElement;
     await vi.waitFor(() => {
-      expect(errorOf(first)).toBe("This app has no scope named Manage users.");
+      expect(errorOf(first)).toBe(
+        "This app no longer has one of these. Reload the page, then choose again.",
+      );
     });
     await userEvent.click(button(d, "Create key"));
     await vi.waitFor(() => {
-      expect(errorOf(label)).toBe("Give the key a name.");
+      expect(errorOf(label)).toBe("Give it a name.");
     });
     await userEvent.click(button(d, "Create key"));
     await vi.waitFor(() => {
@@ -463,7 +486,7 @@ describe("mountSecurity: Create key", () => {
     const fake = new Fake().answer(
       "createKey",
       refuse(401, "auth_key_invalid"),
-      refuse(400, "auth_bad_request"),
+      refuse(400, "invalid_body"),
     );
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
     let d = await openCreate(region);
@@ -542,7 +565,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
   it("says a key is gone and reads the list again", async () => {
     const fake = new Fake()
       .answer("keys", ok([BACKUP]), ok([]))
-      .answer("renameKey", refuse(404, "auth_not_found"));
+      .answer("renameKey", refuse(404, "not_found"));
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
     await press(await keyRow(region, "backup script"), "Rename…");
     await userEvent.keyboard("{Control>}a{/Control}x{Enter}");
@@ -641,7 +664,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
       expect(fake.named("keys")).toHaveLength(2);
     });
     expect(await warned()).toBe(true);
-    pending.resolve(refuse(503, "auth_unavailable"));
+    pending.resolve(refuse(503, "accounts_unavailable"));
     await vi.waitFor(() => {
       expect(noticeOf(keysSection(region))).toContain("The app cannot do this right now.");
     });
@@ -653,48 +676,13 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     expect(await warned()).toBe(false);
   });
 
-  it("shows a rotated secret once when its previous_until is no instant", async () => {
-    const fake = new Fake()
-      .answer("keys", ok([BACKUP]))
-      .answer(
-        "rotateKey",
-        ok({ key: "rt_new_secret", details: { ...BACKUP, previous_until: "2099-01-01T18:00:00" } }),
-      );
-    const { region } = mount(fake, { parts: [...KEY_PARTS] });
-    await press(await keyRow(region, "backup script"), "Rotate…");
-    await userEvent.click(button(await dialogOf("Rotate backup script?"), "Rotate key"));
-    const shown = await dialogOf("New secret for backup script");
-    expect(shown.querySelector("code")?.textContent).toBe("rt_new_secret");
-    expect(shown.textContent).not.toContain("The old secret stops working");
-    expect(fake.named("rotateKey")).toHaveLength(1);
-    await userEvent.click(button(shown, "Done"));
-  });
-
-  it("shows a rotated secret once when its previous_until is null", async () => {
-    const fake = new Fake()
-      .answer("keys", ok([BACKUP]))
-      .answer(
-        "rotateKey",
-        ok({ key: "rt_new_secret", details: { ...BACKUP, previous_until: null } }),
-      );
-    const { region } = mount(fake, { parts: [...KEY_PARTS] });
-    await press(await keyRow(region, "backup script"), "Rotate…");
-    await userEvent.click(button(await dialogOf("Rotate backup script?"), "Rotate key"));
-    const shown = await dialogOf("New secret for backup script");
-    expect(shown.querySelector("code")?.textContent).toBe("rt_new_secret");
-    expect(shown.textContent).not.toContain("The old secret stops working");
-    expect(fake.named("rotateKey")).toHaveLength(1);
-    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
-    await userEvent.click(button(shown, "Done"));
-  });
-
   it("shows a rotated secret once when the step-up dialog is closed while the rotation is in flight", async () => {
     const fake = new Fake()
       .answer("keys", ok([BACKUP]))
       .answer(
         "rotateKey",
         refuse(401, "auth_recent_auth_required"),
-        ok({ key: "rt_new_secret", details: { ...BACKUP, previous_until: null } }),
+        ok({ key: "rt_new_secret", details: BACKUP }),
       );
     const { region } = mount(fake, { parts: [...KEY_PARTS, "password"] });
     await press(await keyRow(region, "backup script"), "Rotate…");
@@ -718,10 +706,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
   it("shows a rotated secret once when the screen ends while the rotation is in flight", async () => {
     const fake = new Fake()
       .answer("keys", ok([BACKUP]))
-      .answer(
-        "rotateKey",
-        ok({ key: "rt_late_secret", details: { ...BACKUP, previous_until: null } }),
-      );
+      .answer("rotateKey", ok({ key: "rt_late_secret", details: BACKUP }));
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
     await press(await keyRow(region, "backup script"), "Rotate…");
     const release = fake.hold("rotateKey");
@@ -739,10 +724,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
   it("shows a created and a rotated secret without the app's line when that line throws", async () => {
     const fake = new Fake()
       .always("keys", ok([BACKUP]))
-      .answer(
-        "rotateKey",
-        ok({ key: "rt_new_secret", details: { ...BACKUP, previous_until: null } }),
-      );
+      .answer("rotateKey", ok({ key: "rt_new_secret", details: BACKUP }));
     const { region } = mount(fake, {
       parts: [...KEY_PARTS],
       keyNote: (made, key) => {
@@ -770,56 +752,13 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     await userEvent.click(button(rotated, "Done"));
   });
 
-  it("redraws the list after Done when the rotation and the next read answer a zone-less previous_until", async () => {
-    const until = "2099-01-01T18:00:00";
-    const fake = new Fake()
-      .answer("keys", ok([BACKUP]), ok([{ ...BACKUP, previous_until: until }]))
-      .answer(
-        "rotateKey",
-        ok({ key: "rt_new_secret", details: { ...BACKUP, previous_until: until } }),
-      );
-    const { region } = mount(fake, { parts: [...KEY_PARTS] });
-    await press(await keyRow(region, "backup script"), "Rotate…");
-    await userEvent.click(button(await dialogOf("Rotate backup script?"), "Rotate key"));
-    const shown = await dialogOf("New secret for backup script");
-    await userEvent.click(button(shown, "Done"));
-    await vi.waitFor(async () => {
-      expect(fake.named("keys")).toHaveLength(2);
-      expect(stateOf(await keyRow(region, "backup script"))).toBe(
-        "Retiring until 2099-01-01T18:00:00",
-      );
-    });
-  });
-
-  it("draws a key whose expires_at is no instant as unexpired, its expiry as the server wrote it", async () => {
-    const fake = new Fake().answer("keys", ok([{ ...BACKUP, expires_at: "2099-01-01" }]));
-    const { region } = mount(fake, { parts: [...KEY_PARTS] });
-    const row = await keyRow(region, "backup script");
-    expect(stateOf(row)).toBe("Active");
-    expect(row.textContent).toContain("2099-01-01");
-    expect([...row.querySelectorAll("time")].some((t) => t.textContent.includes("2099"))).toBe(
-      false,
-    );
-  });
-
-  it("draws a key whose previous_until is null as a key never rotated", async () => {
-    const fake = new Fake().answer("keys", ok([{ ...BACKUP, previous_until: null }]));
-    const { region } = mount(fake, { parts: [...KEY_PARTS] });
-    const row = await keyRow(region, "backup script");
-    expect(stateOf(row)).toBe("Active");
-    await press(row, "Rotate…");
-    const q = await dialogOf("Rotate backup script?");
-    expect(q.textContent).not.toContain("The secret from the last rotation stops working");
-    await userEvent.click(button(q, "Cancel"));
-  });
-
   it("words each refusal of a rotation, with Retry only when the app is unavailable", async () => {
     const fake = new Fake()
       .answer("keys", ok([BACKUP]))
       .answer(
         "rotateKey",
         refuse(403, "auth_forbidden", "key_expired"),
-        refuse(503, "auth_unavailable"),
+        refuse(503, "accounts_unavailable"),
         refuse(403, "person_required"),
       );
     const { region } = mount(fake, { parts: [...KEY_PARTS] });

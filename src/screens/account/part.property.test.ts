@@ -1,15 +1,15 @@
+import type {
+  KeyView,
+  PasskeyView,
+  SessionView,
+  Settled,
+  StateResponse,
+  UserView,
+} from "@cplieger/access";
 import * as fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
 import { assertToLastRun } from "../../core/test-helpers/runs.js";
-import type {
-  KeyView,
-  PasskeyView,
-  Result,
-  SessionView,
-  StateResponse,
-  UserView,
-} from "./client.js";
 import { mountInvite } from "./invite.js";
 import { mountSecurityLog } from "./log.js";
 import { mountAccessSettings } from "./settings.js";
@@ -18,9 +18,11 @@ import { mountSignIn } from "./sign-in.js";
 import {
   ALICE_USER,
   BACKUP,
+  everyMethod,
   Fake,
   HERE,
   meWith,
+  MIKA,
   noAnswer,
   noSSO,
   ok,
@@ -85,7 +87,7 @@ interface Screen {
     signal: AbortSignal,
   ) => { readonly region: HTMLElement; readonly refresh: () => unknown };
   /** The answer read `n` gets, on the rows `server` holds now. */
-  readonly answer: (n: number, server: Server, args: readonly unknown[]) => Result<unknown>;
+  readonly answer: (n: number, server: Server, args: readonly unknown[]) => Settled<unknown>;
   /** What the screen draws of read `n`'s answer. */
   readonly marker: (n: number) => string;
   /** What the screen draws now, "" when nothing is. */
@@ -100,6 +102,7 @@ interface Screen {
 }
 
 const EVERY: StateResponse = {
+  ...noSSO(everyMethod),
   setup_required: false,
   password_login: true,
   passkeys: true,
@@ -107,7 +110,13 @@ const EVERY: StateResponse = {
   secure: true,
 };
 const owner = meWith({}, { owner: true, single_user: false });
-const ME: UserView = { ...ALICE_USER, id: 1, username: "mika", role: "admin", owner: true };
+const ME: UserView = {
+  ...ALICE_USER,
+  id: 1,
+  username: "mika",
+  owner: true,
+  self: true,
+};
 const MODES = ["alongside", "for_linked", "only"] as const;
 
 const textOf = (region: HTMLElement, selector: string): string =>
@@ -168,7 +177,7 @@ const passkey = (id: string, server: Server): PasskeyView => ({
 /** A held code's late answers: a step no other command enters, and a
  *  rate limit's wait. */
 const LATE_STEP = ok({ pending: { ticket: "t2", next: "set_credential", methods: ["password"] } });
-const LATE_WAIT = refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" });
+const LATE_WAIT = refuse(429, "rate_limited", undefined, { "Retry-After": "30" });
 
 const listed = <T>(server: Server, make: (id: string, server: Server) => T): T[] =>
   [...server.present].map((id) => make(id, server));
@@ -229,7 +238,7 @@ const screens: readonly Screen[] = [
       ok(
         meWith(
           { passkey_count: server.present.size },
-          { user: { id: 1, username: `u${String(n)}`, role: "admin" } },
+          { user: { ...MIKA, id: 1, username: `u${String(n)}` } },
         ),
       ),
     marker: String,
@@ -254,7 +263,6 @@ const screens: readonly Screen[] = [
       document.body.append(region);
       const screen = mountUsers(region, {
         client: fake.client,
-        access: fake.access(),
         app: "Release tracker",
         navigate: () => undefined,
         signal,
@@ -274,7 +282,6 @@ const screens: readonly Screen[] = [
       document.body.append(region);
       const screen = mountAccessSettings(region, {
         client: fake.client,
-        access: fake.access(),
         app: "Release tracker",
         navigate: () => undefined,
         signal,
@@ -333,7 +340,6 @@ const screens: readonly Screen[] = [
       document.body.append(region);
       mountSignIn(region, {
         client: fake.client,
-        access: fake.access(),
         navigate: () => undefined,
         search: "",
         signal,
@@ -363,7 +369,6 @@ const screens: readonly Screen[] = [
       document.body.append(region);
       mountSetup(region, {
         client: fake.client,
-        access: fake.access(),
         app: "Release tracker",
         navigate: () => undefined,
         signal,
@@ -385,7 +390,6 @@ const screens: readonly Screen[] = [
       document.body.append(region);
       mountInvite(region, {
         client: fake.client,
-        access: fake.access(),
         app: "Release tracker",
         token: "inv-1",
         navigate: () => undefined,
@@ -461,18 +465,18 @@ class Run {
     };
   }
 
-  #read(args: readonly unknown[]): Result<unknown> | Promise<Result<unknown>> {
+  #read(args: readonly unknown[]): Settled<unknown> | Promise<Settled<unknown>> {
     const n = this.reads.length + 1;
     const plan = this.plans.shift() ?? { outcome: "ok", slow: false };
     const answer =
       plan.outcome === "ok"
         ? this.s.answer(n, this.server, args)
         : plan.outcome === "refused"
-          ? refuse(503, "auth_unavailable")
+          ? refuse(503, "accounts_unavailable")
           : noAnswer;
     const read: Read = { outcome: plan.outcome };
     this.reads.push(read);
-    const done = (): Result<unknown> => {
+    const done = (): Settled<unknown> => {
       this.resolvedNow.push(n);
       this.resolved.add(n);
       return answer;
@@ -667,7 +671,7 @@ class Save implements Command {
     const e = r.editors[i]!;
     r.saves += 1;
     if (this.refused) {
-      r.fake.answer(r.s.rows!.rename, refuse(503, "auth_unavailable"));
+      r.fake.answer(r.s.rows!.rename, refuse(503, "accounts_unavailable"));
     }
     e.input.focus();
     e.input.value = `Name ${String(r.saves)}`;
@@ -764,7 +768,7 @@ class StartAgain implements Command {
     const code = await enter(r);
     const call = r.s.step!.call;
     // Bound to this call, so a later attempt's call never takes it.
-    const late = Promise.withResolvers<Result<unknown>>();
+    const late = Promise.withResolvers<Settled<unknown>>();
     r.fake.answer(call, () => late.promise);
     const release = (): void => {
       late.resolve(this.late === "step" ? LATE_STEP : LATE_WAIT);

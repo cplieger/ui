@@ -1,15 +1,19 @@
+import type { KeyView, StateResponse, TokenView, UserView } from "@cplieger/access";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { server, userEvent } from "vitest/browser";
 
-import type { KeyView, StateResponse, TokenView, UserView } from "./client.js";
 import {
   ALICE_USER,
   BACKUP,
+  counting,
+  everyMethod,
   Fake,
   meWith,
+  MIKA,
   noAnswer,
+  noSSO,
   ok,
-  plainLocalhost,
+  plainPage,
   refuse,
 } from "./test-helpers/fake.js";
 import {
@@ -22,12 +26,13 @@ import {
   errorOf,
   noticeOf,
   press,
+  tick,
   useScreen,
 } from "./test-helpers/security.js";
 import type { AccountAction } from "./run.js";
 import { mountAccessSettings } from "./settings.js";
 import { mountUsers, type UsersOptions, type UsersScreen } from "./users.js";
-import type { FakeClient } from "./test-helpers/fake.js";
+import { defaultAccountWords } from "./words.js";
 
 useScreen();
 
@@ -37,13 +42,14 @@ afterEach(() => {
   life = new AbortController();
 });
 
+const WAYS = ALICE_USER.methods!;
 const ME: UserView = {
   ...ALICE_USER,
   id: 1,
   username: "mika",
-  role: "admin",
   owner: true,
-  methods: { password: true, passkey_count: 1 },
+  self: true,
+  methods: { ...WAYS, passkey_count: 1, totp: false },
 };
 const SAM: UserView = {
   ...ALICE_USER,
@@ -52,10 +58,10 @@ const SAM: UserView = {
   display_name: "Sam Ortiz",
   oidc_linked: true,
   methods: {
+    ...WAYS,
     password: false,
-    passkey_count: 0,
     totp: false,
-    role_from_provider: true,
+    rights_from_provider: true,
     local_methods_dormant: true,
     temporary_password: { expires_at: "2099-01-01T18:00:00Z" },
   },
@@ -65,10 +71,11 @@ const ROBIN: UserView = {
   id: 4,
   username: "robin",
   enabled: false,
-  methods: { password: true, passkey_count: 2, waiting_approval: true },
+  methods: { ...WAYS, passkey_count: 2, totp: false, waiting_approval: true },
 };
 
 const STATE: StateResponse = {
+  ...noSSO(everyMethod),
   setup_required: false,
   password_login: true,
   passkeys: true,
@@ -81,7 +88,7 @@ const owner = meWith({}, { owner: true, single_user: false });
 
 function mount(
   fake: Fake,
-  options: Partial<Omit<UsersOptions<FakeClient>, "client" | "access">> = {},
+  options: Partial<Omit<UsersOptions, "client" | "access">> = {},
 ): {
   readonly region: HTMLElement;
   readonly ran: AccountAction[];
@@ -92,7 +99,6 @@ function mount(
   const ran: AccountAction[] = [];
   const screen = mountUsers(region, {
     client: fake.client,
-    access: fake.access(),
     app: "Release tracker",
     run: (name, work) => {
       ran.push(name);
@@ -132,16 +138,17 @@ describe("mountUsers", () => {
     expect(sam?.cells[2]?.textContent).toMatch(/^Okta/);
   });
 
-  it("lists each person's role, owner badge, state and ways in", async () => {
+  it("lists what each person may do, the owner badge, state and ways in", async () => {
     const { region } = mount(people(ME, ALICE_USER, SAM, ROBIN));
     const [mika, alice, sam, robin] = await rowsOf(region);
     expect(mika?.cells[0]?.querySelector(".cp-chip")?.textContent).toBe("Owner");
     expect(mika?.cells[0]?.textContent).toContain("You");
-    expect(alice?.cells[1]?.textContent).toBe("User");
+    expect(mika?.cells[1]?.textContent).toBe("Everything");
+    expect(alice?.cells[1]?.textContent).toBe("View");
     expect(alice?.cells[2]?.textContent).toBe("Password, Authenticator app");
     expect(alice?.cells[3]?.textContent).toBe("Enabled");
     expect(sam?.cells[0]?.textContent).toContain("Sam Ortiz");
-    expect(sam?.cells[1]?.textContent).toBe("Userfrom the identity provider");
+    expect(sam?.cells[1]?.textContent).toBe("Viewfrom the identity provider");
     const samWays = [...(sam?.cells[2]?.querySelectorAll("small") ?? [])].map((s) => s.textContent);
     expect(sam?.cells[2]?.textContent).toMatch(/^Authelia/);
     expect(samWays[0]).toMatch(/^Temporary password until /);
@@ -155,7 +162,7 @@ describe("mountUsers", () => {
     const fake = new Fake()
       .always("me", ok(owner))
       .answer("adminUsers", ok([ME, ROBIN]))
-      .always("adminUsers", ok([ME, { ...ROBIN, enabled: true, methods: ALICE_USER.methods }]))
+      .always("adminUsers", ok([ME, { ...ROBIN, enabled: true, methods: WAYS }]))
       .answer("adminUpdateUser", noAnswer);
     const { region } = mount(fake);
     await press(await rowOf(region, "robin"), "Approve");
@@ -201,7 +208,7 @@ describe("mountUsers", () => {
     const { region, screen } = mount(fake);
     await press(await rowOf(region, "alice"), "Edit…");
     const d = await dialogOf("Edit alice");
-    await userEvent.selectOptions(d.querySelector("select")!, "admin");
+    await tick(d, "Delete releases");
     fake.answer("adminUsers", () => late.promise);
     await userEvent.click(button(d, "Save"));
     await vi.waitFor(() => {
@@ -233,7 +240,7 @@ describe("mountUsers", () => {
   it("offers an owner every action, and nothing on their own row but Remove owner", async () => {
     const { region } = mount(people(ME, ALICE_USER));
     expect(actions(await rowOf(region, "mika"))).toEqual(["Remove owner"]);
-    expect(actions(await rowOf(region, "alice"))).toEqual(["Edit…", "Delete…"]);
+    expect(actions(await rowOf(region, "alice"))).toEqual(["Edit…", "Make owner", "Delete…"]);
   });
 
   it.each([
@@ -274,7 +281,6 @@ describe("mountUsers", () => {
     ...ALICE_USER,
     id: 5,
     username: "kai",
-    role: "admin",
     owner: true,
   };
 
@@ -325,9 +331,8 @@ describe("mountUsers", () => {
     expect(region.textContent).not.toContain("admin socket");
   });
 
-  it("lets an owner make an enabled admin an owner, after asking", async () => {
-    const admin = { ...ALICE_USER, role: "admin" };
-    const fake = people(ME, admin);
+  it("lets an owner make an enabled person an owner, after asking", async () => {
+    const fake = people(ME, ALICE_USER);
     const { region, ran } = mount(fake);
     await press(await rowOf(region, "alice"), "Make owner");
     await answerQuestion("Make alice an owner?", "Make owner");
@@ -345,7 +350,104 @@ describe("mountUsers", () => {
     const row = await rowOf(region, "mika");
     expect(row.cells[0]?.querySelector(".cp-chip")?.textContent).toBe("Owner");
     expect(actions(row)).toEqual([]);
-    expect(actions(await rowOf(region, "alice"))).not.toContain("Make owner");
+    expect(actions(await rowOf(region, "alice"))).toEqual(["Edit…", "Delete…"]);
+  });
+
+  it("lets only an owner change somebody who manages people", async () => {
+    const lead = { ...ALICE_USER, id: 8, username: "lee", rights: counting("view", "users") };
+    const seen = async (isOwner: boolean): Promise<string[]> => {
+      const { region } = mount(people(ME, lead).always("me", ok(meWith({}, { owner: isOwner }))));
+      const offered = actions(await rowOf(region, "lee"));
+      region.remove();
+      return offered;
+    };
+    expect(await seen(false)).toEqual([]);
+    expect(await seen(true)).toEqual(["Edit…", "Make owner", "Delete…"]);
+  });
+
+  it("lets somebody who is no owner give only what they have, and never Manage users", async () => {
+    const some = meWith({}, { user: { ...MIKA, rights: counting("view", "users") } });
+    const held = { ...ALICE_USER, rights: counting("view", "commands") };
+    const fake = people(ME, held).always("me", ok(some));
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Edit…");
+    const d = await dialogOf("Edit alice");
+    const boxes = [...d.querySelectorAll<HTMLInputElement>(".cp-choices input")];
+    expect(boxes.map((b) => [b.value, b.checked, b.disabled])).toEqual([
+      ["view", true, false],
+      ["delete", false, true],
+      ["commands", true, false],
+      ["users", false, true],
+      ["api_keys", false, true],
+    ]);
+    expect(boxes[1]?.closest("label")?.textContent).toContain(
+      "You can give only permissions you have yourself.",
+    );
+    expect(boxes[3]?.closest("label")?.textContent).toContain("Only an owner gives or takes this.");
+    await tick(d, "Run commands");
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(fake.named("adminUpdateUser")[0]?.args).toEqual([2, { rights: ["view"] }]);
+    });
+  });
+
+  it("takes Can sign in from a person who has no permission, sending that alone", async () => {
+    const none = { ...ALICE_USER, rights: [] };
+    const fake = people(ME, none);
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "Can sign in");
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(fake.named("adminUpdateUser")[0]?.args).toEqual([2, { enabled: false }]);
+    });
+  });
+
+  it("asks for a permission once every one was taken from a person who had some", async () => {
+    const fake = people(ME, ALICE_USER);
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "View");
+    await userEvent.click(button(d, "Save"));
+    expect(errorOf(d.querySelector<HTMLInputElement>(".cp-choices input")!)).toBe(
+      "Choose at least one.",
+    );
+    expect(fake.named("adminUpdateUser")).toHaveLength(0);
+  });
+
+  it("compares permissions as sets: one unticked and ticked again changes nothing, in whatever order they came", async () => {
+    const held = { ...ALICE_USER, rights: counting("commands", "view") };
+    const fake = people(ME, held);
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "View");
+    await tick(d, "View");
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(document.querySelector("dialog[open]")).toBeNull();
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("adminUpdateUser")).toHaveLength(0);
+  });
+
+  it("offers no Add user and no Invite to somebody who can give nothing", async () => {
+    const lone = meWith({}, { user: { ...MIKA, rights: counting("users") } });
+    const { region } = mount(people(ME, ALICE_USER).always("me", ok(lone)));
+    await rowOf(region, "alice");
+    const bar = region.querySelector<HTMLElement>("[data-part='users-bar']")!;
+    expect(bar.querySelectorAll("button")).toHaveLength(0);
+    expect(bar.hidden).toBe(true);
+  });
+
+  it("offers both in an app that has no permissions to give", async () => {
+    const plain = meWith({}, { user: { ...MIKA, rights: counting("users") } });
+    const { region } = mount(people(ME).always("me", ok(plain)).always("rights", ok([])));
+    await rowOf(region, "mika");
+    expect(button(region, "Add user…")).toBeDefined();
+    expect(button(region, "Invite…")).toBeDefined();
   });
 
   it("offers no owner actions in an app with one account", async () => {
@@ -375,13 +477,14 @@ describe("mountUsers", () => {
     const { region } = mount(fake);
     expect(actions(await rowOf(region, "sam"))).toEqual([
       "Edit…",
+      "Make owner",
       "Unlink single sign-on…",
       "Delete…",
     ]);
   });
 
-  const OWN_WAY: UserView = { ...SAM, methods: { password: true, passkey_count: 0 } };
-  const NO_WAY: UserView = { ...SAM, methods: { password: false, passkey_count: 0 } };
+  const OWN_WAY: UserView = { ...SAM, methods: WAYS };
+  const NO_WAY: UserView = { ...SAM, methods: { ...WAYS, password: false } };
   it.each([
     ["alongside", SAM, "then signs in with their temporary password."],
     ["alongside", OWN_WAY, "own password or passkey"],
@@ -433,21 +536,73 @@ describe("mountUsers", () => {
     expect(ran).toEqual(["auth.admin_user_update"]);
   });
 
-  it("edits a role, and keeps an owner's role refusal on its field", async () => {
+  it("changes what a person may do, and keeps a refusal of it on the boxes", async () => {
     const fake = people(ME, ALICE_USER).answer(
       "adminUpdateUser",
-      refuse(403, "auth_forbidden", "owner_role"),
+      refuse(403, "auth_forbidden", "right_not_held"),
     );
     const { region } = mount(fake);
     await press(await rowOf(region, "alice"), "Edit…");
     const d = await dialogOf("Edit alice");
-    const select = d.querySelector("select")!;
-    await userEvent.selectOptions(select, "admin");
+    const first = d.querySelector<HTMLInputElement>(".cp-choices input")!;
+    expect(d.querySelector("legend")?.textContent).toBe("What this person may do");
+    await tick(d, "Delete releases");
     await userEvent.click(button(d, "Save"));
     await vi.waitFor(() => {
-      expect(errorOf(select)).toBe("An owner is always an admin. Remove them as an owner first.");
+      expect(errorOf(first)).toBe("You can give only permissions you have yourself.");
     });
-    expect(fake.named("adminUpdateUser")[0]?.args).toEqual([2, { role: "admin" }]);
+    expect(fake.named("adminUpdateUser")[0]?.args).toEqual([2, { rights: ["view", "delete"] }]);
+    await tick(d, "Delete releases");
+    await tick(d, "View");
+    await userEvent.click(button(d, "Save"));
+    expect(errorOf(first)).toBe("Choose at least one.");
+    expect(fake.named("adminUpdateUser")).toHaveLength(1);
+  });
+
+  it("says so when the app dropped a permission since the form opened", async () => {
+    const fake = people(ME, ALICE_USER).answer(
+      "adminUpdateUser",
+      refuse(400, "auth_unknown_right"),
+    );
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "Delete releases");
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(errorOf(d.querySelector<HTMLInputElement>(".cp-choices input")!)).toBe(
+        "This app no longer has one of these. Reload the page, then choose again.",
+      );
+    });
+  });
+
+  it("says a person was deleted elsewhere, and reads the list again", async () => {
+    const fake = people(ME, ALICE_USER).answer("adminUpdateUser", refuse(404, "not_found"));
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Edit…");
+    const reads = fake.named("adminUsers").length;
+    const d = await dialogOf("Edit alice");
+    await tick(d, "Delete releases");
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(defaultAccountWords["users.gone"]);
+      expect(fake.named("adminUsers").length).toBeGreaterThan(reads);
+    });
+  });
+
+  it("says a permission the app no longer has counts for nothing, and lets a change drop it", async () => {
+    const old = { ...ALICE_USER, rights: [...counting("view"), { name: "export", counts: false }] };
+    const fake = people(ME, old);
+    const { region } = mount(fake);
+    const row = await rowOf(region, "alice");
+    expect(row.cells[1]?.textContent).toBe("ViewexportHas no effect: this app no longer has it.");
+    await press(row, "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "Delete releases");
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(fake.named("adminUpdateUser")[0]?.args).toEqual([2, { rights: ["view", "delete"] }]);
+    });
   });
 
   it("keeps an owner's sign-in off when enabling it is refused for the owner's missing path", async () => {
@@ -455,7 +610,6 @@ describe("mountUsers", () => {
       ...ALICE_USER,
       id: 7,
       username: "otto",
-      role: "admin",
       owner: true,
       enabled: false,
     };
@@ -466,6 +620,8 @@ describe("mountUsers", () => {
     const { region } = mount(fake);
     await press(await rowOf(region, "otto"), "Edit…");
     const d = await dialogOf("Edit otto");
+    // An owner may do everything, so the form offers nothing to give or take.
+    expect(d.querySelector(".cp-choices")).toBeNull();
     const box = d.querySelector<HTMLInputElement>("input[type='checkbox']")!;
     await userEvent.click(box);
     await userEvent.click(button(d, "Save"));
@@ -572,7 +728,6 @@ describe("mountUsers", () => {
         document.body.append(box);
         mountAccessSettings(box, {
           client: fake.client,
-          access: fake.access(),
           app: "Release tracker",
           navigate: () => undefined,
           signal: life.signal,
@@ -614,7 +769,7 @@ describe("mountUsers", () => {
   });
 
   it("draws only This app needs HTTPS when the list is refused with auth_https_required", async () => {
-    const fake = new Fake().always("adminUsers", refuse(403, "auth_https_required"));
+    const fake = new Fake().always("adminUsers", plainPage);
     const { region } = mount(fake);
     await vi.waitFor(() => {
       expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
@@ -622,32 +777,111 @@ describe("mountUsers", () => {
     expect(region.querySelector("table, button, [data-part='users-bar']")).toBeNull();
   });
 
-  it("reads no one on an http://localhost page, and draws only This app needs HTTPS", async () => {
-    plainLocalhost();
-    const fake = new Fake();
+  it("says only an admin can see the users when the list is refused", async () => {
+    const fake = new Fake().always("adminUsers", refuse(403, "auth_right_required"));
     const { region } = mount(fake);
     await vi.waitFor(() => {
-      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+      expect(noticeOf(region)).toBe(
+        "You do not have the permission to see the users. Ask an admin.",
+      );
     });
-    expect(region.querySelector("table, form, button")).toBeNull();
-    expect([fake.named("me"), fake.named("adminUsers"), fake.named("adminTokens")]).toEqual([
-      [],
-      [],
-      [],
-    ]);
   });
 
-  it("says only an admin can see the users when the list is refused", async () => {
-    const fake = new Fake().always("adminUsers", refuse(403, "auth_forbidden"));
+  it("takes every control away at a refused change though nothing answers after it", async () => {
+    const fake = people(ME, ALICE_USER);
+    const { region } = mount(fake);
+    const row = await rowOf(region, "alice");
+    fake.always("adminUpdateUser", refuse(403, "auth_right_required"));
+    fake.always("adminUsers", noAnswer);
+    await press(row, "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "Can sign in");
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(region.querySelector("table, button, input")).toBeNull();
+    });
+    expect(noticeOf(region)).toBe("You do not have the permission to see the users. Ask an admin.");
+  });
+
+  it("draws no list that was asked for before the permission went", async () => {
+    const fake = people(ME, ALICE_USER);
+    const { region, screen } = mount(fake);
+    const row = await rowOf(region, "alice");
+    fake.always("adminUpdateUser", refuse(403, "auth_right_required"));
+    await press(row, "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "Can sign in");
+    const release = fake.hold("adminUsers");
+    const asked = screen.refresh();
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(region.querySelector("table")).toBeNull();
+    });
+    release();
+    await asked;
+    expect(region.querySelector("table, button, input")).toBeNull();
+    expect(noticeOf(region)).toBe("You do not have the permission to see the users. Ask an admin.");
+  });
+
+  it("takes every control away once a key's revoke says the permission is gone", async () => {
+    const fake = people(ME, ALICE_USER)
+      .always("adminKeys", ok([BACKUP]))
+      .answer("adminRevokeKey", refuse(403, "auth_right_required"));
     const { region } = mount(fake);
     await vi.waitFor(() => {
-      expect(noticeOf(region)).toBe("Only an administrator can see the users.");
+      expect(region.querySelectorAll("table")).toHaveLength(2);
     });
+    fake.always("adminUsers", noAnswer);
+    const keys = [...region.querySelectorAll<HTMLTableRowElement>("tbody tr")].at(-1)!;
+    await userEvent.click(keys.querySelector<HTMLElement>("[data-col='actions'] button")!);
+    await userEvent.click(
+      await vi.waitFor(() => {
+        const yes = document.querySelector<HTMLElement>("dialog[open] button[data-tone='danger']");
+        expect(yes).not.toBeNull();
+        return yes!;
+      }),
+    );
+    await vi.waitFor(() => {
+      expect(region.querySelector("table, button, input")).toBeNull();
+    });
+    expect(noticeOf(region)).toBe("You do not have the permission to see the users. Ask an admin.");
+  });
+
+  it("takes every control away once the permission is gone, keeping why, and gives them back with it", async () => {
+    const fake = people(ME, ALICE_USER).always("adminKeys", ok([BACKUP]));
+    const { region, screen } = mount(fake);
+    const row = await rowOf(region, "alice");
+    await vi.waitFor(() => {
+      expect(region.querySelectorAll("table")).toHaveLength(2);
+    });
+    fake.always("adminUsers", refuse(403, "auth_right_required"));
+    fake.always("adminKeys", refuse(403, "auth_right_required"));
+    fake.always("adminUpdateUser", refuse(403, "auth_right_required"));
+    await press(row, "Edit…");
+    const d = await dialogOf("Edit alice");
+    await tick(d, "Can sign in");
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "You do not have the permission to see the users. Ask an admin.",
+      );
+    });
+    expect(region.querySelector("table, button, input")).toBeNull();
+    expect([...region.querySelectorAll("h2, h3")].map((n) => n.textContent)).toEqual(["Users"]);
+    expect(document.activeElement).toBe(region.querySelector("h2"));
+    fake.always("adminUsers", ok([ME, ALICE_USER])).always("adminKeys", ok([BACKUP]));
+    await screen.refresh();
+    await rowOf(region, "alice");
+    await vi.waitFor(() => {
+      expect(region.querySelectorAll("table")).toHaveLength(2);
+    });
+    expect(button(region, "Add user…")).toBeDefined();
+    expect(noticeOf(region)).toBe("");
   });
 
   it("offers Retry when the list cannot be read", async () => {
     const fake = new Fake()
-      .answer("adminUsers", refuse(503, "auth_unavailable"))
+      .answer("adminUsers", refuse(503, "accounts_unavailable"))
       .always("me", ok(owner));
     fake.always("adminUsers", ok([ME]));
     const { region } = mount(fake);
@@ -665,7 +899,7 @@ describe("mountUsers", () => {
       "The account has no way to sign in until the owner issues it a temporary password on the server.",
     ],
   ] as const)(
-    "adds a user by name and role alone, and issues nothing (parts %j)",
+    "adds a user by name and permissions alone, and issues nothing (parts %j)",
     async (parts, sentence) => {
       const fake = people(ME);
       const { region, ran } = mount(fake, { parts: [...parts] });
@@ -674,12 +908,18 @@ describe("mountUsers", () => {
       expect(d.textContent).toContain(sentence);
       expect(d.querySelector("select[name='ttl_hours']")).toBeNull();
       await userEvent.fill(d.querySelector<HTMLInputElement>("input[name='username']")!, "  noor ");
-      await userEvent.selectOptions(d.querySelector("select[name='role']")!, "admin");
+      await userEvent.click(button(d, "Add user"));
+      expect(errorOf(d.querySelector<HTMLInputElement>(".cp-choices input")!)).toBe(
+        "Choose at least one.",
+      );
+      await tick(d, "Delete releases");
       await userEvent.click(button(d, "Add user"));
       await vi.waitFor(() => {
         expect(noticeOf(region)).toBe("noor is added.");
       });
-      expect(fake.named("adminCreateUser")[0]?.args).toEqual([{ username: "noor", role: "admin" }]);
+      expect(fake.named("adminCreateUser")[0]?.args).toEqual([
+        { username: "noor", rights: ["delete"] },
+      ]);
       expect(ran).toEqual(["auth.admin_user_create"]);
       expect(document.querySelector("dialog[open] code")).toBeNull();
     },
@@ -689,12 +929,13 @@ describe("mountUsers", () => {
     const fake = people(ME).answer(
       "adminCreateUser",
       refuse(401, "auth_recent_auth_required"),
-      ok({ ...ME, id: 9, username: "noor", role: "user" }),
+      ok({ ...ME, id: 9, username: "noor" }),
     );
     const { region } = mount(fake);
     await userEvent.click(await vi.waitFor(() => button(region, "Add user…")));
     const d = await dialogOf("Add a user");
     await userEvent.fill(d.querySelector<HTMLInputElement>("input[name='username']")!, "noor");
+    await tick(d, "View");
     await userEvent.click(button(d, "Add user"));
     const up = await dialogOf("Confirm it is you");
     const release = fake.hold("adminCreateUser");
@@ -718,7 +959,7 @@ describe("mountUsers", () => {
   });
 
   it.each([
-    ["auth_username_taken", undefined, "That username is taken. Choose another."],
+    ["auth_username_taken", undefined, "That address is taken. Choose another."],
     ["auth_username_invalid", "disallowed_character", undefined],
   ] as const)("keeps %s on the username field", async (code, reason, said) => {
     const fake = people(ME).answer("adminCreateUser", refuse(400, code, reason));
@@ -727,6 +968,7 @@ describe("mountUsers", () => {
     const d = await dialogOf("Add a user");
     const name = d.querySelector<HTMLInputElement>("input[name='username']")!;
     await userEvent.fill(name, "noor");
+    await tick(d, "View");
     await userEvent.click(button(d, "Add user"));
     await vi.waitFor(() => {
       expect(errorOf(name)).not.toBe("");
@@ -760,7 +1002,7 @@ describe("mountUsers", () => {
       "Required.",
     );
     await userEvent.click(button(d, "Add user"));
-    expect(errorOf(name)).toBe("Enter a username.");
+    expect(errorOf(name)).toBe("Enter an email address.");
   });
 
   it("makes an invite link for a named account and shows it once, its token in the fragment", async () => {
@@ -769,12 +1011,13 @@ describe("mountUsers", () => {
     await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
     const d = await dialogOf("Invite someone");
     expect(d.textContent).toContain(
-      "The link lets one person make the account with this name and role. Send it only to them.",
+      "The link lets one person make the account with this name and these permissions. Send it only to them.",
     );
     const name = d.querySelector<HTMLInputElement>("input[name='username']")!;
     expect(document.activeElement).toBe(name);
     expect(name.getAttribute("aria-required")).toBe("true");
     await userEvent.fill(name, "  noor ");
+    await tick(d, "View");
     expect(d.querySelector<HTMLSelectElement>("select[name='hours']")?.value).toBe("168");
     await userEvent.selectOptions(d.querySelector("select[name='hours']")!, "24");
     await userEvent.click(button(d, "Make the link"));
@@ -783,7 +1026,7 @@ describe("mountUsers", () => {
       `${location.origin}/join#token=inv-test-token`,
     );
     expect(fake.named("adminInvite")[0]?.args).toEqual([
-      { username: "noor", role: "user", hours: 24 },
+      { username: "noor", rights: ["view"], hours: 24 },
     ]);
     expect(ran).toEqual(["auth.admin_invite"]);
     expect(fake.named("adminTokens").length).toBeGreaterThan(0);
@@ -800,18 +1043,18 @@ describe("mountUsers", () => {
     const d = await dialogOf("Invite someone");
     await userEvent.click(button(d, "Make the link"));
     expect(errorOf(d.querySelector<HTMLInputElement>("input[name='username']")!)).toBe(
-      "Enter a username.",
+      "Enter an email address.",
     );
     expect(fake.named("adminInvite")).toHaveLength(0);
     expect(d.open).toBe(true);
   });
 
   it.each([
-    ["auth_username_taken", undefined, "That username is taken. Choose another."],
+    ["auth_username_taken", undefined, "That address is taken. Choose another."],
     [
       "auth_username_invalid",
       "disallowed_character",
-      "This username contains a character that cannot be used.",
+      "This address contains a character that cannot be used.",
     ],
   ] as const)(
     "keeps %s on the invite's name field, with no link made",
@@ -822,6 +1065,7 @@ describe("mountUsers", () => {
       const d = await dialogOf("Invite someone");
       const name = d.querySelector<HTMLInputElement>("input[name='username']")!;
       await userEvent.fill(name, "sam");
+      await tick(d, "View");
       await userEvent.click(button(d, "Make the link"));
       await vi.waitFor(() => {
         expect(errorOf(name)).toBe(said);
@@ -843,6 +1087,7 @@ describe("mountUsers", () => {
     await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
     const d = await dialogOf("Invite someone");
     await userEvent.fill(d.querySelector<HTMLInputElement>("input[name='username']")!, "noor");
+    await tick(d, "View");
     const release = fake.hold("adminInvite");
     await userEvent.click(button(d, "Make the link"));
     await vi.waitFor(() => {
@@ -894,62 +1139,6 @@ describe("mountUsers", () => {
     expect(fake.named("adminInvite")).toHaveLength(0);
   });
 
-  /** Names the invite's account in the open dialog and makes its link. */
-  const makeLink = async (): Promise<void> => {
-    const d = await dialogOf("Invite someone");
-    await userEvent.fill(d.querySelector<HTMLInputElement>("input[name='username']")!, "noor");
-    await userEvent.click(button(d, "Make the link"));
-  };
-
-  it("shows an invite link once when its expires_at is no instant", async () => {
-    const fake = people(ME).answer(
-      "adminInvite",
-      ok({ token: "inv-test-token", expires_at: "2099-01-01T18:00:00" }),
-    );
-    const { region } = mount(fake);
-    await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
-    await makeLink();
-    const shown = await dialogOf("Invite link");
-    expect(shown.querySelector("code")?.textContent).toBe(
-      `${location.origin}/invite#token=inv-test-token`,
-    );
-    expect(shown.textContent).toContain("Send this link to the person you invite. It works once.");
-    expect(fake.named("adminInvite")).toHaveLength(1);
-  });
-
-  it("shows an invite link once when its answer has no expires_at", async () => {
-    const fake = people(ME).answer("adminInvite", ok({ token: "inv-test-token" }));
-    const { region } = mount(fake);
-    await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
-    await makeLink();
-    const shown = await dialogOf("Invite link");
-    expect(shown.querySelector("code")?.textContent).toBe(
-      `${location.origin}/invite#token=inv-test-token`,
-    );
-    expect(shown.textContent).toContain("Send this link to the person you invite. It works once.");
-    expect(fake.named("adminInvite")).toHaveLength(1);
-    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
-  });
-
-  it("keeps a dated invite override's string and words a link with no time by default", async () => {
-    const fake = people(ME).answer(
-      "adminInvite",
-      ok({ token: "inv-test-token", expires_at: "2099-01-01T18:00:00" }),
-    );
-    const { region } = mount(fake, {
-      words: { "users.inviteLine": (until: string) => `Until ${until.replace(" ", "\u00a0")}.` },
-    });
-    await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
-    await makeLink();
-    const shown = await dialogOf("Invite link");
-    expect(shown.querySelector("code")?.textContent).toBe(
-      `${location.origin}/invite#token=inv-test-token`,
-    );
-    expect(shown.textContent).toContain("Send this link to the person you invite. It works once.");
-    expect(fake.named("adminInvite")).toHaveLength(1);
-    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
-  });
-
   it("offers no Add user, Invite or invites in an app with one account", async () => {
     const fake = people(ME).always("me", ok(meWith({}, { owner: true, single_user: true })));
     const { region } = mount(fake);
@@ -959,7 +1148,7 @@ describe("mountUsers", () => {
   });
 });
 
-const CI: KeyView = { ...BACKUP, id: 12, label: "ci", username: "mika", scopes: ["manage_users"] };
+const CI: KeyView = { ...BACKUP, id: 12, label: "ci", username: "mika", rights: counting("users") };
 const NIGHTLY: KeyView = {
   ...BACKUP,
   id: 14,
@@ -970,16 +1159,18 @@ const NIGHTLY: KeyView = {
 const BOT: UserView = { ...ALICE_USER, id: 5, username: "bot", key_lineage: [12, 14] };
 const KAI: UserView = { ...ALICE_USER, id: 6, username: "kai", key_lineage: [9] };
 const FROM_ADMIN: TokenView = {
+  id: "i1",
   purpose: "invite",
   username: "noor",
-  role: "user",
+  rights: ["view"],
   created_at: "2026-11-14T09:00:00Z",
   expires_at: "2099-01-01T09:00:00Z",
 };
 const FROM_NIGHTLY: TokenView = {
   ...FROM_ADMIN,
+  id: "i2",
   username: "build-bot",
-  role: "admin",
+  rights: ["view", "users"],
   issued_by_key: 14,
   issuer_lineage: [12, 14],
 };
@@ -1026,7 +1217,7 @@ describe("mountUsers, who a key reached", () => {
   });
 
   it("names a key it could not read the list of, never calling it revoked", async () => {
-    const fake = reached().always("adminKeys", refuse(503, "auth_unavailable"));
+    const fake = reached().always("adminKeys", refuse(503, "accounts_unavailable"));
     const { region } = mount(fake);
     const bot = await rowOf(region, "bot");
     expect([...bot.querySelectorAll("nav.cp-crumbs a")].map((a) => a.textContent)).toEqual([
@@ -1105,7 +1296,7 @@ describe("mountUsers, who a key reached", () => {
     });
     fake
       .always("adminKeys", ok([{ ...CI, label: "deploy" }, NIGHTLY]))
-      .answer("adminUsers", refuse(503, "auth_unavailable"));
+      .answer("adminUsers", refuse(503, "accounts_unavailable"));
     await screen.refresh();
     late.resolve(ok([{ ...CI, label: "stale" }, NIGHTLY]));
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1176,7 +1367,7 @@ describe("mountUsers, who a key reached", () => {
     });
     const kai = await rowOf(region, "kai");
     expect(kai.querySelector("nav.cp-crumbs a")?.textContent).toBe("revoked key 9");
-    fake.answer("adminKeys", refuse(503, "auth_unavailable"));
+    fake.answer("adminKeys", refuse(503, "accounts_unavailable"));
     window.dispatchEvent(new FocusEvent("focus"));
     await vi.waitFor(async () => {
       const row = await rowOf(region, "kai");
@@ -1242,17 +1433,17 @@ describe("mountUsers, who a key reached", () => {
     expect([...invites.querySelectorAll("thead th")].map((h) => h.textContent)).toEqual([
       "Kind",
       "Account",
-      "Role",
+      "Permissions",
       "Made",
       "Works until",
       "Made by",
     ]);
     expect(rows[0]?.cells[0]?.textContent).toBe("Invite");
     expect(rows[0]?.cells[1]?.textContent).toBe("noor");
-    expect(rows[0]?.cells[2]?.textContent).toBe("User");
+    expect(rows[0]?.cells[2]?.textContent).toBe("View");
     expect(rows[0]?.cells[5]?.textContent).toBe("A signed-in admin");
     expect(rows[1]?.cells[1]?.textContent).toBe("build-bot");
-    expect(rows[1]?.cells[2]?.textContent).toBe("Admin");
+    expect(rows[1]?.cells[2]?.textContent).toBe("View, Manage users");
     expect(rows[1]?.cells[5]?.textContent).toBe("Key nightly");
   });
 
@@ -1303,7 +1494,7 @@ describe("mountUsers, who a key reached", () => {
     // Another day this year, then one outside it.
     const day = { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" } as const;
     expect(detail.textContent).toBe(
-      `Invite for build-bot as Admin, made ${englishAt("2026-11-14T09:00:00Z", day)}, works until ${englishAt("2099-01-01T09:00:00Z", { ...day, year: "numeric" })}`,
+      `Invite for build-bot, View, Manage users, made ${englishAt("2026-11-14T09:00:00Z", day)}, works until ${englishAt("2099-01-01T09:00:00Z", { ...day, year: "numeric" })}`,
     );
     // The invites draw no marker, so WebKit reads them as a list only by role.
     expect(detail.querySelector("ul")?.getAttribute("role")).toBe("list");
@@ -1359,36 +1550,5 @@ describe("mountUsers, who a key reached", () => {
       expect(keys.querySelector("tbody tr")).toBeNull();
     });
     expect(noticeOf(keys)).toContain("The app is not answering.");
-  });
-});
-
-describe("mountUsers: times that are no instant", () => {
-  it("draws a temporary password's and an invite's times as the server wrote them, through a refresh", async () => {
-    const odd: TokenView = {
-      ...FROM_ADMIN,
-      created_at: "yesterday",
-      expires_at: "2099-01-01T09:00:00",
-    };
-    const sam: UserView = {
-      ...SAM,
-      methods: { ...SAM.methods!, temporary_password: { expires_at: "2099-01-01T18:00:00" } },
-    };
-    const fake = people(ME, sam).always("adminTokens", ok([odd]));
-    const { region, screen } = mount(fake);
-    for (const pass of [1, 2]) {
-      if (pass === 2) {
-        await screen.refresh();
-      }
-      const row = await rowOf(region, "sam");
-      expect(row.cells[2]?.textContent).toContain("Temporary password until 2099-01-01T18:00:00");
-      const invites = await section(region, "invites");
-      const tr = await vi.waitFor(() => {
-        const r = invites.querySelector<HTMLTableRowElement>("tbody tr");
-        expect(r).not.toBeNull();
-        return r!;
-      });
-      expect(tr.cells[3]?.textContent).toBe("yesterday");
-      expect(tr.cells[4]?.textContent).toBe("2099-01-01T09:00:00");
-    }
   });
 });

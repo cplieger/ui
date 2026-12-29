@@ -1,23 +1,24 @@
+import type { StateResponse } from "@cplieger/access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { StateResponse } from "./client.js";
 import { mountInvite, type InviteOptions } from "./invite.js";
 import type { AccountAction, Runner } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
+import { leaveAndReturn } from "./test-helpers/cached.js";
 import {
+  everyMethod,
   Fake,
-  type FakeClient,
   NO_STEP,
   noSSO,
   ok,
-  httpsPage,
-  plainLocalhost,
+  plainPage,
   refuse,
   signedIn,
 } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { firstNotice } from "./test-helpers/notices.js";
+import { said } from "./test-helpers/sign-in.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -44,6 +45,7 @@ afterEach(() => {
 });
 
 const EVERY: StateResponse = {
+  ...noSSO(everyMethod),
   setup_required: false,
   password_login: true,
   passkeys: true,
@@ -51,7 +53,7 @@ const EVERY: StateResponse = {
   secure: true,
 };
 
-type Options = Partial<Omit<InviteOptions<FakeClient>, "client" | "access">>;
+type Options = Partial<Omit<InviteOptions, "client" | "access">>;
 
 function mount(
   fake = new Fake(),
@@ -66,7 +68,6 @@ function mount(
   const joined: string[] = [];
   mountInvite(panel, {
     client: fake.client,
-    access: fake.access(),
     app: "Release tracker",
     ...(token === null ? {} : { token }),
     navigate: (url) => {
@@ -135,10 +136,12 @@ describe("mountInvite: the panel", () => {
     expect(button(panel, "Accept with Authelia").dataset["variant"]).toBeUndefined();
   });
 
-  it("says the role lasts until the first sign-in where the provider sets it", async () => {
-    const { panel } = mount(new Fake(), { roleFromProvider: true });
+  it("says the permissions last until the first sign-in where the provider sets them", async () => {
+    const { panel } = mount(new Fake(), { rightsFromProvider: true });
     await drawn(panel);
-    expect(panel.textContent).toContain("Your role comes from Authelia after your first sign-in.");
+    expect(panel.textContent).toContain(
+      "What you may do comes from Authelia after your first sign-in.",
+    );
   });
 
   it("offers only the provider under single sign-on only, as the one primary", async () => {
@@ -150,6 +153,7 @@ describe("mountInvite: the panel", () => {
 
   it("names the provider from the state's oidc_provider", async () => {
     const offered = {
+      ...noSSO(everyMethod),
       setup_required: false,
       password_login: true,
       passkeys: true,
@@ -159,13 +163,6 @@ describe("mountInvite: the panel", () => {
     const named = mount(new Fake().answer("state", ok(offered)));
     await drawn(named.panel);
     expect(button(named.panel, "Accept with Okta")).toBeDefined();
-  });
-
-  it("leaves the provider out for a client without inviteAcceptOIDC", async () => {
-    const { panel } = mount(new Fake().without("inviteAcceptOIDC"));
-    await drawn(panel);
-    expect(button(panel, "Accept with Authelia")).toBeUndefined();
-    expect(panel.querySelector("hr")).toBeNull();
   });
 
   it("says the invite cannot be accepted when no way in is on", async () => {
@@ -191,59 +188,18 @@ describe("mountInvite: the panel", () => {
   });
 });
 
-describe("mountInvite: a plain page whose state reads it as secure", () => {
-  it("draws only the refusal, with no Retry, when the state read answers auth_https_required", async () => {
-    const fake = new Fake().answer("state", refuse(403, "auth_https_required"));
+describe("mountInvite: a page over plain HTTP", () => {
+  it("draws only the refusal, with no Retry, when access's client sends nothing from it", async () => {
+    const fake = new Fake().answer("state", plainPage);
     const { panel } = mount(fake);
     await vi.waitFor(() => {
       expect(panel.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
     });
     expect(panel.querySelector("form, input, button")).toBeNull();
   });
-
-  it.each([
-    ["http://localhost", plainLocalhost],
-    ["a page that is not a secure context", () => vi.stubGlobal("isSecureContext", false)],
-  ])("draws no form on %s and asks for HTTPS", async (_page, serve) => {
-    serve();
-    const fake = new Fake().answer("state", ok(EVERY));
-    const { panel } = mount(fake);
-    await drawn(panel);
-    expect(emptyOf(panel)).toContain("This app needs HTTPS");
-    expect(panel.querySelector("form, input")).toBeNull();
-    expect(fake.named("inviteAcceptPassword")).toHaveLength(0);
-  });
 });
 
 describe("mountInvite: the token", () => {
-  it("leaves the link's token on a plain page, links no token, and reads it at the HTTPS mount", async () => {
-    const fake = new Fake().always(
-      "state",
-      ok({ ...EVERY, secure: false, https_origin: "https://tracker.example" }),
-    );
-    fake.fragment = "inv-from-link";
-    plainLocalhost();
-    const first = mount(fake, {}, null);
-    await drawn(first.panel);
-    expect(fake.named("takeFragmentToken")).toHaveLength(0);
-    expect(emptyOf(first.panel)).toContain(
-      "Then open the link you were sent again, with https:// in place of http://.",
-    );
-    const link = first.panel.querySelector<HTMLAnchorElement>(".cp-empty a");
-    expect(link?.href.startsWith("https://tracker.example/")).toBe(true);
-    expect(link?.href).not.toContain("inv-from-link");
-    httpsPage();
-    fake.always("state", ok(EVERY));
-    const second = mount(fake, {}, null);
-    await drawn(second.panel);
-    await accept(second.panel);
-    await vi.waitFor(() => {
-      expect(fake.named("inviteAcceptPassword")[0]?.args[0]).toMatchObject({
-        token: "inv-from-link",
-      });
-    });
-  });
-
   it("takes the link's token off the address while the host passes its own, and sends the host's", async () => {
     const fake = new Fake();
     fake.fragment = "inv-from-link";
@@ -277,12 +233,64 @@ describe("mountInvite: the token", () => {
     ]);
   });
 
-  it("shows a link with no token as broken, reading nothing", async () => {
+  it("says to open the link again on a page with no token, as after a reload, reading nothing", async () => {
     const { panel, fake } = mount(new Fake(), {}, null);
-    expect(emptyOf(panel)).toBe(
-      "This invite link does not work. Ask whoever sent it for a new one.",
-    );
+    expect(emptyOf(panel)).toBe("Open the invite link again.");
     expect(fake.named("state")).toHaveLength(0);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("takes the token of a link opened again on that page, which the browser does not load anew", async () => {
+    const fake = new Fake();
+    const { panel, joined } = mount(fake, {}, null);
+    fake.fragment = "inv-again";
+    dispatchEvent(new HashChangeEvent("hashchange"));
+    await vi.waitFor(() => {
+      expect(input(panel, "password")).not.toBeNull();
+    });
+    await accept(panel);
+    await vi.waitFor(() => {
+      expect(joined).toEqual(["mika"]);
+    });
+    expect(fake.named("inviteAcceptPassword")[0]?.args[0]).toMatchObject({ token: "inv-again" });
+  });
+
+  it("keeps the form through a change of the address that brings no token", async () => {
+    const { panel, fake } = mount();
+    await drawn(panel);
+    const field = input(panel, "password");
+    dispatchEvent(new HashChangeEvent("hashchange"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(input(panel, "password")).toBe(field);
+    expect(fake.named("state")).toHaveLength(1);
+  });
+
+  it("works again on the page Back brings back from the provider, with the link's token", async () => {
+    const fake = new Fake().always("state", ok(EVERY));
+    fake.fragment = "inv-from-link";
+    const { panel, went, joined } = mount(fake, {}, null);
+    fake.fragment = undefined;
+    await drawn(panel);
+    await userEvent.fill(input(panel, "password"), "typed before leaving");
+    await userEvent.click(button(panel, "Accept with Authelia"));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["https://id.example/authorize?state=invite"]);
+    });
+    expect(input(panel, "password").value).toBe("");
+    leaveAndReturn();
+    await vi.waitFor(() => {
+      expect(fake.named("state")).toHaveLength(2);
+      expect(panel.getAttribute("aria-busy")).toBeNull();
+    });
+    expect(went).toHaveLength(1);
+    await accept(panel);
+    await vi.waitFor(() => {
+      expect(joined).toEqual(["mika"]);
+    });
+    expect(fake.named("inviteAcceptPassword")[0]?.args[0]).toEqual({
+      token: "inv-from-link",
+      password: "lantern harbour quietly",
+    });
   });
 
   it("replaces the form when the server says the invite does not work", async () => {
@@ -296,6 +304,22 @@ describe("mountInvite: the token", () => {
       );
     });
     expect(panel.querySelector("form")).toBeNull();
+    expect(document.activeElement).toBe(panel.querySelector("h1"));
+    await vi.waitFor(() => {
+      expect(said("assertive")).toBe(
+        "This invite link does not work. Ask whoever sent it for a new one.",
+      );
+    });
+  });
+
+  it("gives focus to the words themselves in a host's step with no heading", async () => {
+    const fake = new Fake().answer("inviteAcceptPassword", refuse(401, "auth_token_invalid"));
+    const { panel } = mount(fake, { heading: false });
+    await drawn(panel);
+    await accept(panel);
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(panel.querySelector(".cp-empty"));
+    });
   });
 
   it("says a single-user app takes no invites", async () => {
@@ -351,7 +375,7 @@ describe("mountInvite: the answers", () => {
       "The password check is not answering. Try again in a moment. Your password can stay as it is.",
     ],
     [
-      refuse(400, "auth_bad_request", "token_in_query"),
+      refuse(400, "bad_query", "token_in_query"),
       "The server could not do this. Try again in a moment.",
     ],
   ])("words a refusal with no field", async (answer, words) => {
@@ -378,7 +402,7 @@ describe("mountInvite: the answers", () => {
   it("holds both ways in through a rate limit's wait", async () => {
     const fake = new Fake().answer(
       "inviteAcceptPassword",
-      refuse(429, "auth_rate_limited", undefined, { "Retry-After": "42" }),
+      refuse(429, "rate_limited", undefined, { "Retry-After": "42" }),
     );
     const { panel } = mount(fake);
     await drawn(panel);
@@ -464,7 +488,9 @@ describe("mountInvite: single sign-on", () => {
   });
 
   it("finishes with the session the answer made", async () => {
-    const { panel, joined } = mount(new Fake().answer("inviteAcceptPassword", ok(signedIn)));
+    const { panel, joined } = mount(
+      new Fake().answer("inviteAcceptPassword", ok({ signed_in: signedIn })),
+    );
     await drawn(panel);
     await accept(panel);
     await vi.waitFor(() => {
@@ -492,6 +518,7 @@ describe("mountInvite: a second factor first", () => {
     const stalled = Promise.withResolvers<unknown>();
     fake.answer("state", () => {
       setTimeout(() => {
+        input(panel, "password").value = "lantern harbour quietly";
         panel.querySelector("form")?.requestSubmit();
       }, 0);
       return stalled.promise;
@@ -516,10 +543,7 @@ describe("mountInvite: a second factor first", () => {
         "inviteAcceptPassword",
         ok({ pending: { ticket: "t1", next: "enrol", methods: ["totp", "passkey"] } }),
       )
-      .answer(
-        "pendingTOTPBegin",
-        refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" }),
-      );
+      .answer("pendingTOTPBegin", refuse(429, "rate_limited", undefined, { "Retry-After": "30" }));
     const release = fake.hold("pendingTOTPBegin");
     const { panel } = mount(fake);
     await drawn(panel);
@@ -639,7 +663,7 @@ describe("mountInvite: a second factor first", () => {
     await vi.waitFor(() => {
       expect(input(panel, "code")).not.toBeNull();
     });
-    fake.answer("state", refuse(503, "auth_unavailable"));
+    fake.answer("state", refuse(503, "accounts_unavailable"));
     await userEvent.fill(input(panel, "code"), "123456");
     await userEvent.click(button(panel, "Turn on"));
     await vi.waitFor(() => {
@@ -727,7 +751,7 @@ describe("mountInvite: once one way signed the person in", () => {
   it("ends the rate-limit wait once the page left for the provider", async () => {
     const fake = new Fake().answer(
       "inviteAcceptPassword",
-      refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" }),
+      refuse(429, "rate_limited", undefined, { "Retry-After": "30" }),
     );
     const releaseProvider = fake.hold("inviteAcceptOIDC");
     const { panel, went } = mount(fake);
@@ -743,7 +767,7 @@ describe("mountInvite: once one way signed the person in", () => {
     expect(noticeOf(panel)).toBeNull();
   });
 
-  it("sends no password while the provider's busy state holds", async () => {
+  it("sends no password while the page leaves for the provider", async () => {
     const fake = new Fake();
     const release = fake.hold("inviteAcceptOIDC");
     const { panel, went } = mount(fake);
@@ -759,7 +783,10 @@ describe("mountInvite: once one way signed the person in", () => {
       },
     );
     await userEvent.click(provider);
-    expect(await during).toEqual({ state: "busy", seen: [] });
+    expect(await during).toEqual({
+      state: "busy",
+      seen: ["https://id.example/authorize?state=invite"],
+    });
     await vi.waitFor(() => {
       expect(went).toHaveLength(1);
     });
