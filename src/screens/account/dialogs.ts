@@ -5,23 +5,27 @@
  * @module
  */
 
+import { authCode, type AuthErr } from "@cplieger/access";
+
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { dialogOpening, type Opening } from "../../core/top-modal/top-modal.js";
 import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/dialog.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h, setAttr } from "../../core/tree/tree.js";
-import { accountForm, actionButton, heading } from "./dom.js";
-import { cycle, slot, type Slot } from "./screen.js";
+import { retryAfter } from "./answer.js";
+import { accountForm, actionButton, forgetting, heading } from "./dom.js";
+import { cycle, holdFor, slot, type Hold, type Slot } from "./screen.js";
+import type { AccountWords } from "./words.js";
 import { isHTML } from "../../core/realm/realm.js";
 
 interface FormDialogSpec {
+  readonly words: AccountWords;
   readonly title: string;
   readonly sentence?: string;
   /** The primary's words, busy words and done words. */
   readonly submit: string;
   readonly busy: string;
   readonly done: string | false;
-  readonly cancel: string;
   /** Takes focus as the dialog closes. Default: what had focus as it
    *  opened. */
   readonly opener?: HTMLElement;
@@ -50,6 +54,11 @@ export interface FormDialog {
   /** Whether a request is running or the dialog is closed or closing,
    *  however its close began. */
   busy(): boolean;
+  /** `busy`, or a rate limit holds the primary: no submit counts then. */
+  held(): boolean;
+  /** Holds the primary, and `more`, for the wait a rate limit names; false
+   *  for any other refusal, and for one that names no wait. */
+  waits(r: AuthErr, more?: readonly HTMLElement[]): boolean;
   /** Closes the dialog; settles once it has closed. */
   close(): Promise<void>;
   /** Settles once the dialog has closed, by any way. */
@@ -57,7 +66,7 @@ export interface FormDialog {
 }
 
 export function formDialog(spec: FormDialogSpec): FormDialog {
-  const { signal } = spec;
+  const { signal, words: w } = spec;
   const life = signal === undefined ? {} : { signal };
   installDialogs(life);
   const opener =
@@ -81,7 +90,7 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
   stack.append(notices.root);
   body.append(stack);
   const footer = h("footer");
-  const cancel = h("button", { class: "cp-button" }, spec.cancel);
+  const cancel = h("button", { class: "cp-button" }, w["security.cancel"]);
   cancel.type = "button";
   const submit = actionButton(spec.submit, { primary: true, type: "submit" });
   const main = enhanceConfirm(submit, { busy: spec.busy, done: spec.done, ...life });
@@ -93,6 +102,7 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
   // Its close, by Cancel, Escape or close(), ends it: a submit during the
   // exit the stylesheet plays would write.
   let opening: Opening | null = null;
+  let hold: Hold | undefined;
   const busy = (): boolean => running > 0 || opening?.live() !== true;
   holdDialog(dialog, () => running > 0, life);
   cancel.addEventListener("click", () => {
@@ -106,9 +116,12 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
   if (signal?.aborted === true) {
     hasClosed(undefined);
   } else {
+    const shut = new AbortController();
+    forgetting(dialog, shut.signal);
     dialog.addEventListener(
       "close",
       () => {
+        shut.abort();
         dialog.remove();
         if (opener?.isConnected === true) {
           opener.focus();
@@ -151,6 +164,21 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
       }
     },
     busy,
+    held: () => busy() || hold?.active() === true,
+    waits(r, more = []) {
+      const seconds = authCode(r) === "rate_limited" ? retryAfter(r) : undefined;
+      if (seconds === undefined || seconds <= 0) {
+        return false;
+      }
+      hold = holdFor(
+        seconds,
+        notices,
+        [submit, ...more],
+        { text: w.rate_limited, again: w["stepUp.again"] },
+        signal,
+      );
+      return true;
+    },
     close() {
       closeDialog(dialog, "done");
       return closed;

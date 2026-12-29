@@ -1,8 +1,9 @@
+import type { SessionView } from "@cplieger/access";
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { SessionView } from "./client.js";
 import { deviceName } from "./device.js";
+import { leaveAndReturn } from "./test-helpers/cached.js";
 import { HERE, Fake, noAnswer, ok, refuse } from "./test-helpers/fake.js";
 import {
   actions,
@@ -68,22 +69,6 @@ describe("mountSecurity: sessions", () => {
     expect(noticeOf(sessionsSection(region))).toContain("The app is not answering.");
   });
 
-  it("draws sessions whose times are no instant", async () => {
-    const odd: SessionView = {
-      ...LAN,
-      idle_deadline: "soon",
-      absolute_deadline: "2099-01-01T18:00:00Z",
-      last_activity: "2026-11-13 08:00",
-    };
-    const { region } = mount(new Fake().answer("sessions", ok([odd, HERE])), {
-      parts: ["sessions"],
-    });
-    const rows = await sessionRows(region);
-    expect(rows).toHaveLength(2);
-    expect(rows[1]?.cells[0]?.textContent).not.toContain("soon");
-    expect(rows[1]?.cells[3]?.textContent).toBe("2026-11-13 08:00");
-  });
-
   it("lists this device first, then the others by their last activity", async () => {
     const { region } = mount(three(), { parts: ["sessions", "session-rename"] });
     const rows = await sessionRows(region);
@@ -99,6 +84,19 @@ describe("mountSecurity: sessions", () => {
     expect(rows[2]?.cells[0]?.querySelector(".cp-state")).toBeNull();
     expect(actions(rows[1] as HTMLElement)).toEqual(["Rename…", "Sign out"]);
     expect(region.querySelectorAll("[style]")).toHaveLength(0);
+  });
+
+  it("marks a session signed in on a trusted device, beside This device where it is both", async () => {
+    const list = [
+      { ...HERE, trusted_device: true },
+      { ...PHONE_SESSION, trusted_device: true },
+      LAN,
+    ];
+    const { region } = mount(new Fake().answer("sessions", ok(list)), { parts: ["sessions"] });
+    const lines = (await sessionRows(region)).map((r) =>
+      [...(r.cells[0]?.querySelectorAll("small") ?? [])].map((s) => s.textContent),
+    );
+    expect(lines).toEqual([["This device", "Trusted device"], ["Trusted device"], []]);
   });
 
   it("keeps the offset of a last activity whose UTC year HTML cannot spell", async () => {
@@ -200,7 +198,7 @@ describe("mountSecurity: sessions", () => {
   });
 
   it("puts a refused name on its field", async () => {
-    const fake = three().answer("renameSession", refuse(400, "auth_bad_request", "label_too_long"));
+    const fake = three().answer("renameSession", refuse(400, "invalid_body", "label_too_long"));
     const { region } = mount(fake, { parts: ["sessions", "session-rename"] });
     await press((await sessionRows(region))[1] as HTMLElement, "Rename…");
     await userEvent.keyboard("{Control>}a{/Control}Phone{Enter}");
@@ -213,7 +211,7 @@ describe("mountSecurity: sessions", () => {
   it("says a refused label may hold characters a name cannot use", async () => {
     const fake = three().answer(
       "renameSession",
-      refuse(400, "auth_bad_request", "label_disallowed_character"),
+      refuse(400, "invalid_body", "label_disallowed_character"),
     );
     const { region } = mount(fake, { parts: ["sessions", "session-rename"] });
     await press((await sessionRows(region))[1] as HTMLElement, "Rename…");
@@ -265,7 +263,7 @@ describe("mountSecurity: sessions", () => {
   it("reads the list again when the session is already gone", async () => {
     const fake = new Fake()
       .answer("sessions", ok([LAN, PHONE_SESSION, HERE]), ok([LAN, HERE]))
-      .answer("revokeSession", refuse(404, "auth_not_found"));
+      .answer("revokeSession", refuse(404, "not_found"));
     const { region } = mount(fake, { parts: ["sessions"] });
     await press((await sessionRows(region))[1] as HTMLElement, "Sign out Mika's phone");
     await vi.waitFor(async () => {
@@ -302,6 +300,71 @@ describe("mountSecurity: sessions", () => {
     await vi.waitFor(() => {
       expect(region.textContent).not.toContain("Sign out everywhere else");
     });
+  });
+
+  it("sends one sign-out for this device however often it is pressed, and tells the host once", async () => {
+    const why: string[] = [];
+    const fake = new Fake().always("sessions", ok([HERE]));
+    const release = fake.hold("revokeSession");
+    const { region } = mount(fake, {
+      parts: ["sessions"],
+      onSignedOut: ({ reason }) => {
+        why.push(reason);
+      },
+    });
+    const [row] = await sessionRows(region);
+    const out = button(row!, "Sign out");
+    out.click();
+    out.click();
+    release();
+    await vi.waitFor(() => {
+      expect(why).toEqual(["signed-out"]);
+    });
+    fake.always("revokeSession", refuse(401, "auth_session_expired"));
+    out.click();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("revokeSession")).toHaveLength(1);
+    expect(why).toEqual(["signed-out"]);
+    leaveAndReturn();
+    out.click();
+    await vi.waitFor(() => {
+      expect(why).toEqual(["signed-out", "session-ended"]);
+    });
+  });
+
+  it("sends no second sign-out for another device while its row still stands", async () => {
+    const fake = new Fake().always("sessions", ok([PHONE_SESSION, HERE]));
+    const { region } = mount(fake, { parts: ["sessions"] });
+    const rows = await sessionRows(region);
+    const release = fake.hold("sessions");
+    const out = button(rows[1]!, "Sign out");
+    out.click();
+    await vi.waitFor(() => {
+      expect(noticeOf(sessionsSection(region))).toBe("Mika's phone is signed out.");
+    });
+    out.click();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("revokeSession")).toHaveLength(1);
+    expect(noticeOf(sessionsSection(region))).toBe("Mika's phone is signed out.");
+    fake.always("sessions", ok([HERE]));
+    release();
+    await vi.waitFor(async () => {
+      expect(await sessionRows(region)).toHaveLength(1);
+    });
+  });
+
+  it("signs a device out on Retry after a sign-out the app could not do", async () => {
+    const fake = new Fake()
+      .always("sessions", ok([PHONE_SESSION, HERE]))
+      .answer("revokeSession", refuse(503, "accounts_unavailable"));
+    const { region } = mount(fake, { parts: ["sessions"] });
+    const rows = await sessionRows(region);
+    await userEvent.click(button(rows[1]!, "Sign out"));
+    await userEvent.click(await vi.waitFor(() => button(sessionsSection(region), "Retry")));
+    await vi.waitFor(() => {
+      expect(noticeOf(sessionsSection(region))).toBe("Mika's phone is signed out.");
+    });
+    expect(fake.named("revokeSession")).toHaveLength(2);
   });
 
   it("reopens the held sign-out question on Continue after a step-up's return, and signs out nothing by itself", async () => {
@@ -356,7 +419,7 @@ describe("mountSecurity: sessions", () => {
   it("holds Sign out everywhere else across its Retry, for the single sign-on return", async () => {
     const fake = three().answer(
       "revokeOtherSessions",
-      refuse(503, "auth_unavailable"),
+      refuse(503, "accounts_unavailable"),
       refuse(403, "auth_recent_auth_required"),
     );
     const { region, went } = mount(fake, {
@@ -403,7 +466,7 @@ describe("mountSecurity: sessions", () => {
   });
 
   it("offers Retry when the sessions cannot be read, which reads them again", async () => {
-    const fake = new Fake().answer("sessions", refuse(503, "auth_unavailable"));
+    const fake = new Fake().answer("sessions", refuse(503, "accounts_unavailable"));
     const { region } = mount(fake, { parts: ["sessions"] });
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe(defaultAccountWords["generic.unavailable"]);

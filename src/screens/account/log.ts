@@ -7,6 +7,19 @@
  * @module
  */
 
+import {
+  authCode,
+  authReason,
+  EVENT_KINDS,
+  type AuthClient,
+  type AuthErr,
+  type AuthResult,
+  type EventKind,
+  type LogEntryView,
+  type Right,
+  type SecurityLogView,
+  type StateResponse,
+} from "@cplieger/access";
 import { parseInstant } from "@cplieger/httpwire";
 
 import { enhancePill } from "../../core/pill/pill.js";
@@ -14,38 +27,28 @@ import { announce, installAnnouncer } from "../../feedback/announce/announce.js"
 import { glyph } from "../../foundations/icons/glyph.js";
 import { h } from "../../core/tree/tree.js";
 import { rowHead } from "./actions.js";
-import { aboutRequest, codeOf, genericSignedIn, reasonOf } from "./answer.js";
-import type {
-  LogClient,
-  LogEntryView,
-  LogQuery,
-  Refusal,
-  Result,
-  SecurityLogView,
-  StateResponse,
-} from "./client.js";
+import { genericSignedIn, needsSecure, unsent } from "./answer.js";
 import { deviceName } from "./device.js";
-import { readInstant } from "./instant.js";
-import { cell, cellStack, heading, table, time, accountId } from "./dom.js";
+import { cell, cellStack, heading, selectBox, table, time, accountId } from "./dom.js";
 import { notice } from "../../feedback/notice/notice.js";
-import { screenPart, type Part } from "./part.js";
+import { redrawKeepingFocus } from "./focus.js";
+import { screenPart, type Got, type Part } from "./part.js";
+import { rightLabel } from "./rights.js";
 import {
-  endsSession,
-  ENDED,
-  leaver,
   needsHttps,
-  NOT_SENT,
-  policyHolds,
   read,
   retryButton,
   slot,
   untilEnded,
+  ENDED,
   type ScreenOptions,
-  type SignedOutOptions,
-  type SignedOutReason,
 } from "./screen.js";
-import { PLAIN, secureTransport } from "./send.js";
+import { endsSession, leaver, type SignedOutOptions } from "./signed-in.js";
 import { wordsOf, type AccountWords } from "./words.js";
+
+/** The calls the log makes. */
+type LogClient = Pick<AuthClient, "adminSecurityLog" | "adminUsers" | "rights">;
+type LogQuery = NonNullable<Parameters<AuthClient["adminSecurityLog"]>[0]>;
 
 /** The app's words for a kind, its own (`<app>.<name>`) or one of
  *  access's it words differently. */
@@ -68,10 +71,9 @@ export interface LogOptions {
   readonly onQuery?: (params: URLSearchParams, replace: boolean) => void;
 }
 
-export interface SecurityLogOptions<C extends LogClient>
-  extends ScreenOptions, SignedOutOptions, LogOptions {
-  /** The host's `@cplieger/access` client. */
-  readonly client: C;
+export interface SecurityLogOptions extends ScreenOptions, SignedOutOptions, LogOptions {
+  /** The app's `@cplieger/access` client. */
+  readonly client: LogClient;
   /** The heading's level. Default 2. */
   readonly level?: number;
   /** The app's `state()` answer, whose `oidc_provider` names "Signed in
@@ -104,7 +106,11 @@ export interface LogCtx {
   readonly user: number | undefined;
   readonly viewer: number | undefined;
   readonly life: { readonly signal?: AbortSignal };
-  readonly leave: (reason: SignedOutReason) => void;
+  /** What people and keys may do, for the entries that name it. Absent: the
+   *  log reads it. */
+  readonly rights?: readonly Right[];
+  /** Ends the screen when a refusal says it cannot go on; true when it did. */
+  readonly over: (r: AuthErr) => boolean;
   /** Runs instead of the refusal's notice when the viewer may not read
    *  the log. */
   readonly forbidden?: () => void;
@@ -134,53 +140,18 @@ interface View {
   readonly after?: number;
 }
 
-// access's own kinds, each in the class its entries take (its
-// account.eventKinds, and the second-factor, owner and link kinds).
-const SESSION_KINDS = [
+/** access's kinds in the session class (its docs/security-log.md); every
+ *  other is a change. */
+const SESSION_KINDS: readonly EventKind[] = [
   "signed_in",
   "stepped_up",
   "session_revoked",
   "second_factor_failed",
   "temporary_password_used",
   "oidc_not_admitted",
-] as const;
-const CHANGE_KINDS = [
-  "user_created",
-  "user_sessions_revoked",
-  "password_set",
-  "password_changed",
-  "password_removed",
-  "passkey_added",
-  "passkey_removed",
-  "oidc_linked",
-  "oidc_unlinked",
-  "setup_token_issued",
-  "key_minted",
-  "key_rotated",
-  "key_revoked",
-  "user_disabled",
-  "user_enabled",
-  "user_deleted",
-  "role_changed",
-  "invite_issued",
-  "method_locked",
-  "method_reenabled",
-  "totp_added",
-  "totp_replaced",
-  "totp_removed",
-  "second_factor_reset",
-  "recovery_code_issued",
-  "recovery_code_replaced",
-  "recovery_code_used",
-  "temporary_password_set",
-  "temporary_password_withdrawn",
-  "user_approved",
-  "registration_expired",
-  "owner_set",
-  "owner_removed",
-  "role_synced",
-  "sso_mode_changed",
-] as const;
+];
+/** access tells it to the app and keeps no entry of it. */
+const UNLOGGED: EventKind = "sessions_expired";
 
 // access's rule for a kind: a library kind, or an app's `<app>.<name>`.
 const KIND = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/;
@@ -264,19 +235,15 @@ const first = (v: View): View => ({
 });
 
 /** Fills `region` with the security log under its own heading. */
-export function mountSecurityLog<C extends LogClient>(
+export function mountSecurityLog(
   region: HTMLElement,
-  options: SecurityLogOptions<C>,
+  options: SecurityLogOptions,
 ): SecurityLogScreen {
   const w = wordsOf(options.words);
   // A signal of the screen's own: a host listener that stops the abort
   // event cannot keep the end from the screen's waits.
   const life = options.signal === undefined ? {} : { signal: AbortSignal.any([options.signal]) };
-  const navigate =
-    options.navigate ??
-    ((url: string) => {
-      location.assign(url);
-    });
+  const leave = leaver(options);
   installAnnouncer(life);
   const root = h("section", { class: "cp-stack" });
   const headline = heading(options.level ?? 2, w["log.title"]);
@@ -289,14 +256,19 @@ export function mountSecurityLog<C extends LogClient>(
     {
       client: options.client,
       w,
-      provider:
-        (policyHolds(options.state) ? options.state.oidc_provider : undefined) ?? w.provider,
+      provider: options.state?.oidc_provider ?? w.provider,
       options,
       search: options.search ?? location.search,
       user: options.user,
       viewer: options.viewer,
       life,
-      leave: leaver(options, navigate),
+      over: (r) => {
+        if (needsSecure(r)) {
+          region.replaceChildren(needsHttps(options.state?.https_origin, w["signIn.app"], w));
+          return true;
+        }
+        return endsSession(r, leave);
+      },
     },
     body,
     headline,
@@ -334,10 +306,12 @@ export function drawLog(
   const content = h("div", { class: "cp-stack" });
   content.dataset["part"] = "log";
   const help = h("p", { class: "cp-help" }, w["log.help"]);
-  body.replaceChildren(filters, notices.root, counts, evicted, content, help);
+  const whole = [filters, notices.root, counts, evicted, content, help];
+  body.replaceChildren(...whole);
 
   let view = viewOf(ctx.search, fixed);
   const people = new Map<number, string>();
+  let label = rightLabel(ctx.rights ?? []);
 
   const nameOf = (id: number): string =>
     id === ctx.viewer ? w["log.you"] : (people.get(id) ?? w["log.person"](id));
@@ -347,11 +321,11 @@ export function drawLog(
       const own = kinds[e.kind];
       return typeof own === "function" ? own(e) : own;
     }
-    return w["log.kind"](e, how);
+    return w["log.kind"](e, how, label);
   };
 
-  const label = (kind: string): string =>
-    kindWords({ seq: 0, at: "", occurred_at: "", class: "", kind, actor: {} }) ?? kind;
+  const kindLabel = (kind: string): string =>
+    kindWords({ seq: 0, at: "", occurred_at: "", class: "change", kind, actor: {} }) ?? kind;
 
   // The filters ------------------------------------------------------------
 
@@ -359,7 +333,10 @@ export function drawLog(
   kindSelect.id = accountId("log-kind");
   kindSelect.append(new Option(w["log.everyKind"], ""));
   const groups: [string, readonly string[]][] = [
-    [w["log.groupOf"]("change"), CHANGE_KINDS],
+    [
+      w["log.groupOf"]("change"),
+      EVENT_KINDS.map((k) => k.kind).filter((k) => k !== UNLOGGED && !SESSION_KINDS.includes(k)),
+    ],
     [w["log.groupOf"]("session"), SESSION_KINDS],
     [w["log.appKinds"], Object.keys(kinds).filter((k) => k.includes(".") && KIND.test(k))],
   ];
@@ -370,7 +347,7 @@ export function drawLog(
     const group = h("optgroup");
     group.label = name;
     for (const k of list) {
-      group.append(new Option(label(k), k));
+      group.append(new Option(kindLabel(k), k));
     }
     kindSelect.append(group);
   }
@@ -382,7 +359,7 @@ export function drawLog(
     },
     ctx.life,
   );
-  filters.append(fieldOf(w["log.filterKind"], kindSelect));
+  filters.append(selectBox(w["log.filterKind"], kindSelect));
 
   const personSelect = h("select", { class: "cp-input" });
   personSelect.id = accountId("log-person");
@@ -395,7 +372,7 @@ export function drawLog(
     },
     ctx.life,
   );
-  const personField = fieldOf(w["log.filterPerson"], personSelect);
+  const personField = selectBox(w["log.filterPerson"], personSelect);
 
   const order = h("div", { class: "cp-segmented" });
   order.setAttribute("role", "radiogroup");
@@ -436,13 +413,24 @@ export function drawLog(
     }
   };
 
-  const readPeople = async (): Promise<void> => {
-    const users = client.adminUsers?.bind(client);
-    if (fixed || users === undefined) {
+  /** Who the entries name, and what the rights they name are called. */
+  const readNames = async (): Promise<void> => {
+    const names = await untilEnded(
+      () =>
+        Promise.all([
+          fixed ? undefined : read(() => client.adminUsers()),
+          ctx.rights === undefined ? read(() => client.rights()) : undefined,
+        ]),
+      signal,
+    );
+    if (names === ENDED || ended()) {
       return;
     }
-    const got = await untilEnded(() => read(users), signal);
-    if (got === ENDED || !got.ok || ended()) {
+    const [got, rights] = names;
+    if (rights?.ok === true) {
+      label = rightLabel(rights.data);
+    }
+    if (got?.ok !== true) {
       return;
     }
     for (const p of got.data) {
@@ -463,7 +451,7 @@ export function drawLog(
 
   // Reading ----------------------------------------------------------------
 
-  const query = (v: View, extra: LogQuery = {}): Promise<Result<SecurityLogView>> =>
+  const query = (v: View, extra: LogQuery = {}): Promise<AuthResult<SecurityLogView>> =>
     read(() =>
       client.adminSecurityLog({
         limit: limit + 1,
@@ -487,7 +475,7 @@ export function drawLog(
    *  read past the end, or a newest-first page at the newest end, is
    *  answered by reading the first page, so its rows, `past` and `future`
    *  come from that read; the address is corrected while `v` is the view. */
-  const pageOf = async (v: View): Promise<Result<Page>> => {
+  const pageOf = async (v: View): Promise<Got<Page>> => {
     const ascending = v.after !== undefined || (v.before === undefined && v.order === "oldest");
     // Both probes go once access's log read answers its cursors (its List
     // shape). access reads a 0 bound as none, and a `before=1` page is
@@ -502,7 +490,7 @@ export function drawLog(
       v.before === undefined || v.before < 2
         ? undefined
         : query(v, { after: v.before - 1, limit: 1 }),
-      peopleRead,
+      namesRead,
     ]);
     if (!got.ok) {
       return got;
@@ -520,7 +508,7 @@ export function drawLog(
       ((v.after !== undefined && !more) || newer?.data.entries.length === 0);
     if (newestEnd || (page.length === 0 && (v.before !== undefined || v.after !== undefined))) {
       if (ended()) {
-        return NOT_SENT;
+        return unsent("not_run");
       }
       const at = first(v);
       if (view === v) {
@@ -529,7 +517,7 @@ export function drawLog(
         onQuery(paramsOf(at), true);
       }
       // The host's onQuery can end the screen.
-      return ended() ? NOT_SENT : pageOf(at);
+      return ended() ? unsent("not_run") : pageOf(at);
     }
     const shown = ordered(page, ascending ? "oldest" : "newest").slice(0, limit);
     return {
@@ -549,7 +537,7 @@ export function drawLog(
    *  counts the entries it draws that are newer than any `p` drew, only when
    *  `p` reached the newest end: on any other page the size limit's pruning
    *  shifts older entries in. */
-  const since = async (p: Page): Promise<Result<Page>> => {
+  const since = async (p: Page): Promise<Got<Page>> => {
     const got = await pageOf(p.view);
     if (!got.ok) {
       return got;
@@ -575,10 +563,7 @@ export function drawLog(
     follows: true,
     // `since` answers the page drawn when nothing it shows changed.
     unchanged: (p, drawn) => p === drawn,
-    read: (): Promise<Result<Page>> => {
-      if (!secureTransport()) {
-        return Promise.resolve(PLAIN);
-      }
+    read: (): Promise<Got<Page>> => {
       const p = part.drawn();
       return p?.view === view ? since(p) : pageOf(view);
     },
@@ -600,28 +585,24 @@ export function drawLog(
     await part.load(o.focus === true ? null : undefined);
   };
 
-  const refused = (r: Refusal, again: () => void): void => {
-    if (endsSession(r, ctx.leave)) {
+  const refused = (r: AuthErr, again: () => void): void => {
+    if (ctx.over(r)) {
       return;
     }
-    switch (codeOf(r)) {
-      case "auth_https_required":
-        body.replaceChildren(needsHttps({}, "", w));
-        return;
-      case "auth_forbidden":
-        if (ctx.forbidden !== undefined) {
+    switch (authCode(r)) {
+      case "auth_right_required":
+        if (ctx.forbidden === undefined) {
+          redrawKeepingFocus(body, title, () => {
+            body.replaceChildren(notices.root);
+          });
+          notices.show("danger", w["log.forbidden"]);
+        } else {
           ctx.forbidden();
-          return;
         }
-        notices.show("danger", w["log.forbidden"]);
         return;
-      case "auth_bad_request":
-        if (reasonOf(r) === "log_kind") {
+      case "bad_query":
+        if (authReason(r) === "log_kind") {
           notices.show("warning", w["log.unknownKind"], button(w["log.clear"], cleared));
-          return;
-        }
-        if (aboutRequest(r)) {
-          notices.show("danger", genericSignedIn(r, w).text);
           return;
         }
         notices.show(
@@ -644,6 +625,9 @@ export function drawLog(
   // Drawing ----------------------------------------------------------------
 
   const draw = (p: Page): void => {
+    if (!content.isConnected) {
+      body.replaceChildren(...whole);
+    }
     const page = p.log;
     const fmt = new Intl.NumberFormat();
     const count = (c: string): number => page.classes.find((x) => x.class === c)?.count ?? 0;
@@ -683,11 +667,7 @@ export function drawLog(
       const type = cell(h("span", { class: "cp-chip" }, w["log.classOf"](e.class)));
       type.dataset["priority"] = "low";
       tr.append(
-        rowHead(
-          readInstant(e.occurred_at) === undefined
-            ? e.occurred_at
-            : cellStack(time(e.occurred_at, DAY), time(e.occurred_at, CLOCK)),
-        ),
+        rowHead(cellStack(time(e.occurred_at, DAY), time(e.occurred_at, CLOCK))),
         cell(what ?? asSent(e)),
       );
       if (!fixed) {
@@ -715,8 +695,11 @@ export function drawLog(
           : cellStack(name, h("span", { class: "cp-mono" }, `…${a.key_suffix}`)),
       );
     }
-    if (a.user_id !== undefined) {
-      const name = nameOf(a.user_id);
+    // A sign-in's entries name the browser of the session it made, and no
+    // person: that is the account the entry is about.
+    const person = a.user_id ?? ((a.user_agent ?? "") === "" ? undefined : e.user_id);
+    if (person !== undefined) {
+      const name = nameOf(person);
       const named = (a.label ?? "") !== "" || (a.user_agent ?? "") !== "";
       return cell(named ? cellStack(name, deviceName(a, w)) : name);
     }
@@ -728,7 +711,6 @@ export function drawLog(
     nav.setAttribute("aria-label", w["log.pages"]);
     const times = entries
       .map((e) => e.occurred_at)
-      .filter((t) => readInstant(t) !== undefined)
       .toSorted((a, b) => parseInstant(a) - parseInstant(b));
     const from = times[0];
     const to = times[times.length - 1];
@@ -819,7 +801,7 @@ export function drawLog(
   }
 
   syncFilters();
-  const peopleRead = readPeople();
+  const namesRead = readNames();
   void part.load();
   return {
     refresh: async () => {
@@ -846,14 +828,4 @@ function same(a: Page, b: Page): boolean {
 function asSent(e: LogEntryView): HTMLElement {
   const code = h("span", { class: "cp-mono" }, e.kind);
   return e.detail === undefined || e.detail === "" ? code : cellStack(code, e.detail);
-}
-
-function fieldOf(text: string, select: HTMLSelectElement): HTMLElement {
-  const root = h("div", { class: "cp-field" });
-  const l = h("label", { class: "cp-label" }, text);
-  l.htmlFor = select.id;
-  const wrap = h("div", { class: "cp-select" });
-  wrap.append(select);
-  root.append(l, wrap);
-  return root;
 }

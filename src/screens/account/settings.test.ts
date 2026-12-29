@@ -1,8 +1,18 @@
+import type { Readiness, Settled, SSOMode, StateResponse } from "@cplieger/access";
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { Readiness, SSOMode } from "./client.js";
-import { Fake, meWith, noAnswer, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
+import {
+  counting,
+  everyMethod,
+  Fake,
+  meWith,
+  MIKA,
+  noAnswer,
+  noSSO,
+  ok,
+  refuse,
+} from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { button, dialogOf, noticeOf, useScreen } from "./test-helpers/security.js";
 import type { AccountAction, Runner } from "./run.js";
@@ -20,15 +30,7 @@ const NONE: Readiness = {
 };
 
 /** The state of an app under `sso`. */
-const stateUnder = (sso: SSOMode): ReturnType<typeof ok> =>
-  ok({
-    setup_required: false,
-    password_login: true,
-    passkeys: true,
-    oidc_provider: "Authelia",
-    sso,
-    secure: true,
-  });
+const stateUnder = (sso: SSOMode): Settled<StateResponse> => ok({ ...everyMethod, sso });
 
 /** An owner of a multi-user app, over HTTPS, under `sso`. */
 const owned = (sso: SSOMode = "alongside"): Fake =>
@@ -38,16 +40,7 @@ const owned = (sso: SSOMode = "alongside"): Fake =>
 
 /** `owned`, with a state that names no provider, under "for_linked". */
 const unnamed = (): Fake =>
-  owned().always(
-    "state",
-    ok({
-      setup_required: false,
-      password_login: true,
-      passkeys: true,
-      sso: "for_linked",
-      secure: true,
-    }),
-  );
+  owned().always("state", ok({ ...noSSO(everyMethod), sso: "for_linked" }));
 
 const MULTI_FACTOR_UNSET =
   "Single sign-on is off: the app requires a second factor, and its settings name no multi-factor claim from the identity provider. Set that claim, or turn off Require a second factor.";
@@ -66,7 +59,6 @@ function mount(
   const ran: AccountAction[] = [];
   const screen = mountAccessSettings(region, {
     client: fake.client,
-    access: fake.access(),
     app: "Release tracker",
     run:
       runner ??
@@ -101,6 +93,52 @@ const readinessOf = (region: HTMLElement): string =>
 
 const applyOf = (region: HTMLElement): HTMLButtonElement =>
   region.querySelector<HTMLButtonElement>("button[type='submit']")!;
+
+describe("mountAccessSettings: a permission taken away meanwhile", () => {
+  const NONE_LEFT = ok(meWith({}, { user: { ...MIKA, rights: [] } }));
+  const GONE = "You do not have the permission to do this. Ask an admin.";
+  const why = (region: HTMLElement): string =>
+    region.querySelector("[data-part='notice'] .cp-notice [data-part='body']")?.textContent ?? "";
+
+  it.each([
+    ["a check", "and the account says so", NONE_LEFT],
+    ["a change", "and the account says so", NONE_LEFT],
+    ["a check", "though nothing answers after it", noAnswer],
+    ["a change", "though nothing answers after it", noAnswer],
+  ])("takes the choices away on %s, keeping why, %s", async (what, _, after) => {
+    const fake = owned();
+    const { region } = mount(fake);
+    await radios(region);
+    if (what === "a check") {
+      fake.always("adminSSOReadiness", refuse(403, "auth_right_required"));
+    } else {
+      fake.always("adminApplySSO", refuse(403, "auth_right_required"));
+    }
+    fake.always("me", after);
+    await choose(region, "Single sign-on only");
+    if (what === "a change") {
+      await vi.waitFor(() => {
+        expect(applyOf(region).hidden).toBe(false);
+      });
+      await userEvent.click(applyOf(region));
+    }
+    await vi.waitFor(() => {
+      expect(region.querySelector("form")).toBeNull();
+    });
+    expect(why(region)).toBe(GONE);
+    expect(region.querySelector("input, button")).toBeNull();
+    expect(document.activeElement).toBe(region.querySelector("h2"));
+  });
+});
+
+it("takes the choices away when the check of a mode that is off says the permission is gone", async () => {
+  const fake = unnamed().always("adminSSOReadiness", refuse(403, "auth_right_required"));
+  const { region } = mount(fake);
+  await vi.waitFor(() => {
+    expect(region.querySelector("[data-part='notice'] .cp-notice")).not.toBeNull();
+  });
+  expect(region.querySelector("form, input, button")).toBeNull();
+});
 
 describe("mountAccessSettings", () => {
   it("offers the three modes, the stored one chosen, each with its line", async () => {
@@ -139,6 +177,7 @@ describe("mountAccessSettings", () => {
       .always(
         "state",
         ok({
+          ...noSSO(everyMethod),
           setup_required: false,
           password_login: true,
           passkeys: true,
@@ -156,7 +195,7 @@ describe("mountAccessSettings", () => {
   it.each([
     [
       "a person who is neither an owner nor an admin",
-      meWith({}, { owner: false, user: { id: 1, username: "mika", role: "user" } }),
+      meWith({}, { owner: false, user: { ...MIKA, rights: counting("view") } }),
     ],
     ["an owner of a single-user app", meWith({}, { owner: true, single_user: true })],
   ])("shows nothing to %s", async (_who, me) => {
@@ -164,15 +203,6 @@ describe("mountAccessSettings", () => {
     const { region } = mount(fake);
     await vi.waitFor(() => {
       expect(fake.named("me")).toHaveLength(1);
-      expect(region.getAttribute("aria-busy")).toBeNull();
-    });
-    expect(region.childElementCount).toBe(0);
-  });
-
-  it("shows nothing on a client without the SSO calls", async () => {
-    const fake = owned().without("adminSSOReadiness", "adminApplySSO");
-    const { region } = mount(fake);
-    await vi.waitFor(() => {
       expect(region.getAttribute("aria-busy")).toBeNull();
     });
     expect(region.childElementCount).toBe(0);
@@ -280,7 +310,7 @@ describe("mountAccessSettings", () => {
       "registration_enabled",
       "Turn off sign-ups first. Under single sign-on only, people join through the identity provider.",
     ],
-  ])("shows the refusal %s %s in place of the change", async (code, reason, said) => {
+  ] as const)("shows the refusal %s %s in place of the change", async (code, reason, said) => {
     const fake = owned().answer(
       "adminSSOReadiness",
       ok({
@@ -370,10 +400,7 @@ describe("mountAccessSettings", () => {
       refusal: { code: "auth_oidc_unavailable", reason: "oidc_multi_factor_unset" },
     });
     const fake = unnamed()
-      .answer(
-        "adminSSOReadiness",
-        held.then(() => off),
-      )
+      .answer("adminSSOReadiness", () => held.then(() => off))
       .always("adminSSOReadiness", off);
     const { region } = mount(fake);
     await radios(region);
@@ -540,15 +567,16 @@ describe("mountAccessSettings", () => {
     expect(fake.named("adminApplySSO")).toHaveLength(1);
   });
 
-  it("offers Retry when the server is unavailable for the readiness read", async () => {
-    const fake = owned().answer("adminSSOReadiness", refuse(503, "auth_unavailable"));
+  it.each([
+    ["accounts_unavailable", "The app cannot do this right now. Try again in a few seconds."],
+    ["auth_busy", "The server is busy. Try again in a moment."],
+  ])("offers Retry when the readiness read answers %s", async (code, said) => {
+    const fake = owned().answer("adminSSOReadiness", refuse(503, code));
     const { region } = mount(fake);
     await radios(region);
     await choose(region, "For linked accounts");
     await vi.waitFor(() => {
-      expect(readinessOf(region)).toBe(
-        "The app cannot do this right now. Try again in a few seconds.",
-      );
+      expect(readinessOf(region)).toBe(said);
     });
     await userEvent.click(button(region, "Retry"));
     await vi.waitFor(() => {
@@ -601,17 +629,6 @@ describe("mountAccessSettings", () => {
     expect(fake.named("adminSSOReadiness")).toHaveLength(0);
   });
 
-  it("reads no account on an http://localhost page, and draws only This app needs HTTPS", async () => {
-    plainLocalhost();
-    const fake = owned();
-    const { region } = mount(fake);
-    await vi.waitFor(() => {
-      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
-    });
-    expect(region.querySelector("fieldset")).toBeNull();
-    expect([fake.named("me"), fake.named("adminSSOReadiness")]).toEqual([[], []]);
-  });
-
   it("ends the screen when a readiness check answers auth_https_required", async () => {
     const fake = owned().answer("adminSSOReadiness", refuse(403, "auth_https_required"));
     const { region } = mount(fake);
@@ -624,23 +641,14 @@ describe("mountAccessSettings", () => {
   });
 
   it("draws the newer of two loads when the older answers last", async () => {
-    const stored = (sso: "alongside" | "only"): unknown =>
-      ok({
-        setup_required: false,
-        password_login: true,
-        passkeys: true,
-        oidc_provider: "Authelia",
-        sso,
-        secure: true,
-      });
     const late = Promise.withResolvers<unknown>();
-    const fake = owned().answer("state", () => late.promise, stored("only"));
+    const fake = owned().answer("state", () => late.promise, stateUnder("only"));
     const { region, refresh } = mount(fake);
     await vi.waitFor(() => {
       expect(fake.named("state")).toHaveLength(1);
     });
     await refresh();
-    late.resolve(stored("alongside"));
+    late.resolve(stateUnder("alongside"));
     // The older load settles on microtasks; a task tick lets it draw.
     await new Promise((resolve) => setTimeout(resolve, 0));
     const checked = (await radios(region)).find((r) => r.checked);
@@ -690,7 +698,6 @@ describe("mountAccessSettings", () => {
     document.body.append(region);
     mountAccessSettings(region, {
       client: fake.client,
-      access: fake.access(),
       app: "Release tracker",
       navigate: (url) => {
         went.push(url);

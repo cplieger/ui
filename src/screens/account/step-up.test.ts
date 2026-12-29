@@ -1,21 +1,12 @@
+import type * as access from "@cplieger/access";
+import type { AuthClient, Settled } from "@cplieger/access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { Result } from "./client.js";
-import { _resetForTest } from "./passkey-page.js";
+import { _resetForTest, noteRefusal } from "./passkey-page.js";
 import type { AccountAction } from "./run.js";
 import { stepUp, type StepUpAnswer, type StepUpOptions } from "./step-up.js";
-import {
-  everyMethod,
-  Fake,
-  httpsPage,
-  type FakeClient,
-  meWith,
-  noSSO,
-  ok,
-  plainLocalhost,
-  refuse,
-} from "./test-helpers/fake.js";
+import { everyMethod, Fake, meWith, noSSO, ok, plainPage, refuse } from "./test-helpers/fake.js";
 import { reduceMotion } from "./test-helpers/motion.js";
 import { firstNotice } from "./test-helpers/notices.js";
 import { defaultAccountWords } from "./words.js";
@@ -46,16 +37,18 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+const { withStepUp: real } = await vi.importActual<typeof access>("@cplieger/access");
+
 const REASON = "Revoking a key needs a recent sign-in.";
 const recent = refuse(403, "auth_recent_auth_required");
 
-type Options = Partial<Omit<StepUpOptions<FakeClient>, "client">>;
+type Options = Partial<Omit<StepUpOptions, "client">>;
 
 /** Starts a step-up from a focused "Revoke…" button, for an action that
  *  answers `answers` in turn, then "revoked". */
 function start(
   fake = new Fake(),
-  answers: readonly (Result<string> | Promise<Result<string>>)[] = [recent],
+  answers: readonly (Settled<string> | Promise<Settled<string>>)[] = [recent],
   options: Options = {},
 ): {
   fake: Fake;
@@ -77,7 +70,6 @@ function start(
     },
     {
       client: fake.client,
-      access: fake.access(),
       reason: REASON,
       state: everyMethod,
       navigate: (url) => {
@@ -134,14 +126,9 @@ describe("stepUp: no step-up needed", () => {
     expect(fake.named("me")).toHaveLength(0);
   });
 
-  it("runs no action and reads no account on an http://localhost page", async () => {
-    plainLocalhost();
-    const { fake, answer } = start(new Fake(), [ok("revoked")]);
-    const got = await answer;
-    expect(got.kind === "failed" ? [got.words, got.refusal?.code] : got).toEqual([
-      "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
-      "auth_https_required",
-    ]);
+  it("hands back access's own refusal of a page over plain HTTP, reading no account", async () => {
+    const { fake, answer } = start(new Fake(), [plainPage]);
+    expect(await answer).toEqual({ kind: "done", result: plainPage });
     expect([fake.named("me"), document.querySelector("dialog")]).toEqual([[], null]);
   });
 
@@ -171,6 +158,14 @@ describe("stepUp: the dialog", () => {
     expect(d.querySelectorAll("[style]")).toHaveLength(0);
   });
 
+  it("empties what was typed as the page is left, as for the provider", async () => {
+    start();
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    expect(field(d, "password").value).toBe("");
+  });
+
   it("leaves out each method the account lacks, the browser lacks or the host does not mount", async () => {
     const fake = new Fake()
       .answer("me", ok(meWith({ passkey_count: 0, oidc_linked: true })))
@@ -192,7 +187,7 @@ describe("stepUp: the dialog", () => {
   });
 
   it("offers no password while the server withholds it from step-up", async () => {
-    const fake = new Fake().answer("me", ok(meWith({ password_step_up: false })));
+    const fake = new Fake().answer("me", ok(meWith({ step_up: ["passkey", "oidc"] })));
     start(fake);
     const d = await dialogOf();
     expect(shown(field(d, "password"))).toBe(false);
@@ -213,7 +208,7 @@ describe("stepUp: the dialog", () => {
   });
 
   it("answers failed with the refusal when the methods cannot be read", async () => {
-    const down = refuse(503, "auth_unavailable");
+    const down = refuse(503, "accounts_unavailable");
     const { answer } = start(new Fake().answer("me", down));
     expect(await answer).toEqual({
       kind: "failed",
@@ -257,28 +252,8 @@ describe("stepUp: the password", () => {
     expect(sent()).toBe(2);
   });
 
-  it("words a refused password as wrong or locked while the password is locked", async () => {
-    const lock = [{ method: "password", untrusted: true, trusted: false }] as const;
-    const fake = new Fake()
-      .answer("me", ok(meWith({ locks: lock })))
-      .answer("stepUpPassword", refuse(401, "auth_invalid_credentials"));
-    start(fake);
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "lantern harbour");
-    await userEvent.click(button(d, "Confirm"));
-    await vi.waitFor(() => {
-      expect(errorOf(field(d, "password"))).toBe(
-        "The password is wrong, or it was turned off in this browser after many failed attempts.",
-      );
-    });
-    expect(d.open).toBe(true);
-  });
-
   it("words a body access could not read in a notice, sent as the field held it", async () => {
-    const fake = new Fake().answer(
-      "stepUpPassword",
-      refuse(400, "auth_bad_request", "malformed_json"),
-    );
+    const fake = new Fake().answer("stepUpPassword", refuse(400, "bad_body", "malformed_json"));
     const { sent } = start(fake);
     const d = await dialogOf();
     field(d, "password").value = "lantern harbour\ud800";
@@ -296,10 +271,7 @@ describe("stepUp: the password", () => {
   });
 
   it("says in a notice that a key went along with the cookie, marking no field", async () => {
-    const fake = new Fake().answer(
-      "stepUpPassword",
-      refuse(400, "auth_bad_request", "mixed_credentials"),
-    );
+    const fake = new Fake().answer("stepUpPassword", refuse(400, "auth_mixed_credentials"));
     const { sent } = start(fake);
     const d = await dialogOf();
     await userEvent.fill(field(d, "password"), "lantern harbour");
@@ -314,6 +286,22 @@ describe("stepUp: the password", () => {
     expect(sent()).toBe(1);
   });
 
+  it.each(["auth_required", "auth_session_expired"])(
+    "closes and hands the refusal back when the step-up answers %s",
+    async (code) => {
+      const gone = refuse(401, code);
+      const { sent, answer } = start(new Fake().answer("stepUpPassword", gone));
+      const d = await dialogOf();
+      await userEvent.fill(field(d, "password"), "lantern harbour");
+      await userEvent.click(button(d, "Confirm"));
+      expect(await answer).toMatchObject({ kind: "failed", refusal: gone });
+      expect(sent()).toBe(1);
+      await vi.waitFor(() => {
+        expect(d.isConnected).toBe(false);
+      });
+    },
+  );
+
   it("asks for the password before sending anything when the field is empty", async () => {
     const { fake } = start();
     const d = await dialogOf();
@@ -325,7 +313,7 @@ describe("stepUp: the password", () => {
   it("holds Confirm for a rate limit's wait, then lets the person try again", async () => {
     const fake = new Fake().answer(
       "stepUpPassword",
-      refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" }),
+      refuse(429, "rate_limited", undefined, { "Retry-After": "30" }),
     );
     start(fake);
     const d = await dialogOf();
@@ -366,9 +354,14 @@ describe("stepUp: the password", () => {
 });
 
 describe("stepUp: a code from an authenticator app", () => {
-  const withApp = meWith({
-    totp: { enrolled: true, usable: true, removable: true, since: "2026-11-03T10:00:00Z" },
-  });
+  const totp = {
+    enrolled: true,
+    usable: true,
+    removable: true,
+    since: "2026-11-03T10:00:00Z",
+  } as const;
+  const withApp = meWith({ totp });
+  const codeFirst = meWith({ totp, second_factor_held: true });
 
   it("offers the code beside the password, and takes six digits with numeric keys", async () => {
     const fake = new Fake().answer("me", ok(withApp));
@@ -392,10 +385,7 @@ describe("stepUp: a code from an authenticator app", () => {
   });
 
   it("starts on the code when the password is not offered, and confirms with it", async () => {
-    const fake = new Fake().answer(
-      "me",
-      ok({ ...withApp, methods: { ...withApp.methods, password_step_up: false } }),
-    );
+    const fake = new Fake().answer("me", ok(codeFirst));
     const names: AccountAction[] = [];
     const { answer } = start(fake, [recent], {
       run: (name, work) => {
@@ -413,10 +403,7 @@ describe("stepUp: a code from an authenticator app", () => {
   });
 
   it("sends the code it accepted when the host resets the form in the same task", async () => {
-    const fake = new Fake().answer(
-      "me",
-      ok({ ...withApp, methods: { ...withApp.methods, password_step_up: false } }),
-    );
+    const fake = new Fake().answer("me", ok(codeFirst));
     const { answer } = start(fake);
     const d = await dialogOf();
     await userEvent.fill(field(d, "code"), "123 456");
@@ -428,10 +415,7 @@ describe("stepUp: a code from an authenticator app", () => {
   });
 
   it("refuses anything but six digits before sending", async () => {
-    const fake = new Fake().answer(
-      "me",
-      ok({ ...withApp, methods: { ...withApp.methods, password_step_up: false } }),
-    );
+    const fake = new Fake().answer("me", ok(codeFirst));
     start(fake);
     const d = await dialogOf();
     await userEvent.fill(field(d, "code"), "12345");
@@ -440,20 +424,44 @@ describe("stepUp: a code from an authenticator app", () => {
     expect(fake.named("stepUpCode")).toHaveLength(0);
   });
 
+  it("suspects no one when a second action takes the code the first one was confirmed with", async () => {
+    const confirm = async (d: HTMLDialogElement): Promise<void> => {
+      await userEvent.click(button(d, "Use your authenticator app"));
+      await userEvent.fill(field(d, "code"), "264575");
+      await userEvent.click(button(d, "Confirm"));
+    };
+    const fake = new Fake()
+      .always("me", ok(withApp))
+      .answer("stepUpCode", ok(undefined), refuse(401, "auth_code_invalid", "code_reused"));
+    const first = start(fake);
+    await confirm(await dialogOf());
+    await first.answer;
+    await vi.waitFor(() => {
+      expect(document.querySelector("dialog")).toBeNull();
+    });
+    start(fake);
+    const d = await dialogOf();
+    await confirm(d);
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "code"))).toBe("That code was already used. Wait for the next one.");
+    });
+  });
+
   it.each([
-    ["code_invalid", "That code is not right."],
+    ["code_invalid", "482913", "That code is not right."],
     [
       "code_reused",
+      "593024",
       "That code was already used. Wait for the next one. If you did not just sign in elsewhere, someone else may have, and you should change your password.",
     ],
-  ])("words a %s refusal on the code's field and keeps the dialog", async (reason, words) => {
+  ])("words a %s refusal on the code's field and keeps the dialog", async (reason, code, words) => {
     const fake = new Fake()
       .answer("me", ok(withApp))
       .answer("stepUpCode", refuse(401, "auth_code_invalid", reason));
     start(fake);
     const d = await dialogOf();
     await userEvent.click(button(d, "Use your authenticator app"));
-    await userEvent.fill(field(d, "code"), "123456");
+    await userEvent.fill(field(d, "code"), code);
     await userEvent.click(button(d, "Confirm"));
     await vi.waitFor(() => {
       expect(errorOf(field(d, "code"))).toBe(words);
@@ -480,6 +488,16 @@ describe("stepUp: a code from an authenticator app", () => {
     expect(buttons(d)).toEqual(["Use a passkey", "Use Authelia", "Cancel", "Confirm"]);
   });
 
+  it("says the format on the field when the server could not read the code", async () => {
+    start(new Fake().answer("me", ok(codeFirst)).answer("stepUpCode", refuse(400, "invalid_body")));
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "code"), "123456");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "code"))).toBe("Enter the 6 digits from your authenticator app.");
+    });
+  });
+
   it("drops the code when the app turned authenticator apps off", async () => {
     const fake = new Fake()
       .answer("me", ok(withApp))
@@ -492,6 +510,7 @@ describe("stepUp: a code from an authenticator app", () => {
     await vi.waitFor(() => {
       expect(noticeOf(d)).toBe("Authenticator apps were just turned off in this app.");
     });
+    expect(shown(field(d, "code"))).toBe(false);
     expect(buttons(d)).not.toContain("Use your authenticator app");
   });
 
@@ -506,7 +525,6 @@ describe("stepUp: a code from an authenticator app", () => {
 describe("stepUp: a write that needs a full sign-in", () => {
   const full = refuse(403, "auth_recent_auth_required", "full_sign_in");
   const withApp = meWith({
-    password_step_up: false,
     second_factor_held: true,
     totp: { enrolled: true, usable: true, removable: true },
   });
@@ -591,10 +609,14 @@ describe("stepUp: a write that needs a full sign-in", () => {
   it("answers failed, opening nothing, when the code is the account's only way here", async () => {
     const fake = new Fake().always(
       "me",
-      ok({
-        ...withApp,
-        methods: { ...withApp.methods, passkey_count: 0, oidc_linked: false },
-      }),
+      ok(
+        meWith({
+          second_factor_held: true,
+          totp: { enrolled: true, usable: true, removable: true },
+          passkey_count: 0,
+          oidc_linked: false,
+        }),
+      ),
     );
     const { answer } = start(fake, [full]);
     expect(await answer).toEqual({
@@ -608,7 +630,6 @@ describe("stepUp: a write that needs a full sign-in", () => {
 
 describe("stepUp: a way the server turns away after the methods were read", () => {
   const held = meWith({
-    password_step_up: false,
     second_factor_held: true,
     totp: { enrolled: true, usable: true, removable: true },
   });
@@ -641,7 +662,7 @@ describe("stepUp: a way the server turns away after the methods were read", () =
   it("answers failed with its words when the fresh methods leave nothing to confirm with", async () => {
     const fake = new Fake()
       .answer("me", ok(meWith()))
-      .always("me", ok(meWith({ password_step_up: false, passkey_count: 0 })))
+      .always("me", ok(meWith({ second_factor_held: true, passkey_count: 0 })))
       .answer("stepUpPassword", refuse(403, "auth_second_factor_required", "second_factor_held"));
     const { answer } = start(fake);
     const d = await dialogOf();
@@ -721,29 +742,25 @@ describe("stepUp: a passkey and single sign-on", () => {
 
   it.each([
     [
-      { kind: "unknown-credential" },
+      "auth_unknown_credential",
       "That passkey is not registered here. Try another one, or sign in another way.",
     ],
-    [{ kind: "ceremony-expired" }, "The passkey request ran out of time. Try again."],
-  ])(
-    "words a passkey the server no longer knows or a request that expired, and keeps the dialog",
-    async (miss, said) => {
-      const fake = new Fake().answer("passkeyAssertion", miss);
-      start(fake);
-      const d = await dialogOf();
-      await userEvent.click(button(d, "Use a passkey"));
-      await vi.waitFor(() => {
-        expect(noticeOf(d)).toBe(said);
-      });
-      expect(d.open).toBe(true);
-      expect(button(d, "Use a passkey")).toBeDefined();
-    },
-  );
+    ["auth_ceremony_invalid", "The passkey request ran out of time. Try again."],
+  ])("words a passkey refused with %s, and keeps the dialog", async (code, said) => {
+    start(new Fake().answer("stepUpPasskeyFinish", refuse(401, code)));
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(said);
+    });
+    expect(d.open).toBe(true);
+    expect(button(d, "Use a passkey")).toBeDefined();
+  });
 
   it("says how long to wait when the server is too busy to start a passkey", async () => {
     const fake = new Fake().answer(
       "stepUpPasskeyBegin",
-      refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" }),
+      refuse(429, "rate_limited", undefined, { "Retry-After": "30" }),
     );
     start(fake);
     const d = await dialogOf();
@@ -775,7 +792,6 @@ describe("stepUp: a passkey and single sign-on", () => {
     expect(() =>
       stepUp(() => Promise.resolve(ok("x")), {
         client: new Fake().client,
-        access: new Fake().access(),
         reason: REASON,
         redirect: `/${"a".repeat(479)}`,
         signal: life.signal,
@@ -795,10 +811,7 @@ describe("stepUp: a passkey and single sign-on", () => {
     await vi.waitFor(() => {
       expect(noticeOf(d)).toBe(defaultAccountWords["stepUp.noStorage"]);
     });
-    expect([fake.named("oidcStartStepUp"), fake.named("withStepUp").length > 0]).toEqual([
-      [],
-      true,
-    ]);
+    expect(fake.named("oidcStartStepUp")).toEqual([]);
     await userEvent.click(button(d, "Cancel"));
     expect(await answer).toEqual({ kind: "cancelled" });
   });
@@ -811,6 +824,34 @@ describe("stepUp: a passkey and single sign-on", () => {
     await vi.waitFor(() => {
       expect(noticeOf(d)).toBe(defaultAccountWords.auth_oidc_unavailable);
     });
+  });
+
+  it("closes and hands the refusal back when the session ended before the passkey's start", async () => {
+    const over = refuse(401, "auth_session_expired");
+    const { answer } = start(new Fake().answer("stepUpPasskeyBegin", over));
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    expect(await answer).toMatchObject({ kind: "failed", refusal: over });
+  });
+
+  it("drops the passkey once the app turned passkeys off", async () => {
+    start(new Fake().answer("stepUpPasskeyBegin", refuse(503, "auth_passkeys_unavailable")));
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe("Passkeys are turned off in this app. Use another way.");
+    });
+    expect(buttons(d)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
+  });
+
+  it("drops single sign-on once the account's identity is no longer linked there", async () => {
+    start(new Fake().answer("oidcStartStepUp", refuse(404, "not_found")));
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(defaultAccountWords.auth_oidc_unavailable);
+    });
+    expect(buttons(d)).toEqual(["Use a passkey", "Cancel", "Confirm"]);
   });
 
   it("says single sign-on is held off when the start answers oidc_multi_factor_unset", async () => {
@@ -858,7 +899,6 @@ describe("stepUp: a passkey and single sign-on", () => {
         () =>
           stepUp(() => Promise.resolve(ok("x")), {
             client: new Fake().client,
-            access: new Fake().access(),
             reason: REASON,
             redirect,
           }),
@@ -955,7 +995,7 @@ describe("stepUp: cancelling", () => {
     expect(sent()).toBe(1);
   });
 
-  it.each(["me", "passkeySupport"])(
+  it.each(["me", "passkeySupport"] as const)(
     "answers cancelled at once when the host ends it while its %s read waits",
     async (held) => {
       const fake = new Fake();
@@ -1020,7 +1060,7 @@ describe("stepUp: cancelling", () => {
   });
 
   it("keeps the action's second answer when the host closes the dialog while it is in flight", async () => {
-    const second = Promise.withResolvers<Result<string>>();
+    const second = Promise.withResolvers<Settled<string>>();
     const { fake, sent, answer } = start(new Fake(), [recent, second.promise]);
     const d = await dialogOf();
     await userEvent.fill(field(d, "password"), "lantern harbour");
@@ -1036,7 +1076,7 @@ describe("stepUp: cancelling", () => {
   });
 
   it("answers cancelled when the host closes the dialog and the action's second answer is a refusal", async () => {
-    const second = Promise.withResolvers<Result<string>>();
+    const second = Promise.withResolvers<Settled<string>>();
     const { sent, answer } = start(new Fake(), [recent, second.promise]);
     const d = await dialogOf();
     await userEvent.fill(field(d, "password"), "lantern harbour");
@@ -1066,7 +1106,6 @@ describe("stepUp: cancelling", () => {
 
   it("takes no press while Cancel's exit plays", async () => {
     vi.unstubAllGlobals();
-    httpsPage();
     const { fake, sent, answer } = start();
     const d = await dialogOf();
     await userEvent.fill(field(d, "password"), "lantern harbour");
@@ -1105,14 +1144,15 @@ describe("stepUp: a dialog close and the write's own answer", () => {
 
   it("keeps an ok answer the action returned when the dialog closes before the helper hands it back", async () => {
     const fake = new Fake();
-    const base = fake.access();
     const after = Promise.withResolvers<undefined>();
-    const withStepUp: typeof base.withStepUp = async (c, act, o) => {
-      const r = await base.withStepUp(c, act, o);
-      await after.promise;
-      return r;
+    fake.over = {
+      withStepUp: async (c, act, o) => {
+        const r = await real(c, act, o);
+        await after.promise;
+        return r;
+      },
     };
-    const { answer, sent } = start(fake, [recent], { access: { ...base, withStepUp } });
+    const { answer, sent } = start(fake, [recent]);
     const d = await dialogOf();
     await userEvent.fill(field(d, "password"), "lantern harbour");
     await userEvent.click(confirmOf(d));
@@ -1127,18 +1167,17 @@ describe("stepUp: a dialog close and the write's own answer", () => {
 });
 
 describe("stepUp: no work outlives its dialog", () => {
-  /** An access module whose helper resumes after `barrier` once the
-   *  proxied `name` read answers, the way a slower helper would. */
-  const paused = (fake: Fake, name: "me") => {
-    const base = fake.access();
+  /** Makes access's helper resume after `barrier` once the read of the
+   *  account answers, the way a slower helper would. */
+  const paused = (fake: Fake) => {
     const barrier = Promise.withResolvers<undefined>();
     const reached = Promise.withResolvers<undefined>();
-    const withStepUp: typeof base.withStepUp = (c, act, o) =>
-      base.withStepUp(
+    const withStepUp: typeof real = (c, act, o) =>
+      real(
         new Proxy(c, {
           get(target, prop) {
             const value: unknown = Reflect.get(target, prop);
-            if (prop !== name || typeof value !== "function") {
+            if (prop !== "me" || typeof value !== "function") {
               return value;
             }
             return async (...args: unknown[]) => {
@@ -1155,14 +1194,15 @@ describe("stepUp: no work outlives its dialog", () => {
         act,
         o,
       );
-    return { access: { ...base, withStepUp }, barrier, reached };
+    fake.over = { withStepUp };
+    return { barrier, reached };
   };
   const drain = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, 100));
 
   it("checks no passkey support once it ends between the methods' answer and the helper's next step", async () => {
     const fake = new Fake();
-    const { access, barrier, reached } = paused(fake, "me");
-    const { answer } = start(fake, [recent], { access });
+    const { barrier, reached } = paused(fake);
+    const { answer } = start(fake);
     await reached.promise;
     life.abort();
     barrier.resolve(undefined);
@@ -1173,7 +1213,6 @@ describe("stepUp: no work outlives its dialog", () => {
 
   it("shows no error and moves no focus on an empty submit while Cancel's exit plays", async () => {
     vi.unstubAllGlobals();
-    httpsPage();
     const { answer } = start();
     const d = await dialogOf();
     const password = field(d, "password");
@@ -1190,7 +1229,7 @@ describe("stepUp: no work outlives its dialog", () => {
   it("says nothing of trying again once the dialog closed during a rate limit's wait", async () => {
     const fake = new Fake().answer(
       "stepUpPassword",
-      refuse(429, "auth_rate_limited", undefined, { "Retry-After": "1" }),
+      refuse(429, "rate_limited", undefined, { "Retry-After": "1" }),
     );
     const { answer } = start(fake);
     const d = await dialogOf();
@@ -1232,30 +1271,29 @@ describe("stepUp: the client the access helper gets", () => {
         return this.#client.me();
       }
     }
-    const base = fake.access();
     let read: unknown;
-    const withStepUp: typeof base.withStepUp = async (c, act, o) => {
-      read = await c.me();
-      return base.withStepUp(c, act, o);
+    fake.over = {
+      withStepUp: async (c, act, o) => {
+        read = await c.me();
+        return real(c, act, o);
+      },
     };
+    const { client } = fake;
     const answer = await stepUp(() => Promise.resolve(ok("revoked")), {
-      client: new Adapter() as unknown as FakeClient,
-      access: { ...base, withStepUp },
+      client: new Adapter() as unknown as AuthClient,
       reason: REASON,
       state: everyMethod,
       navigate: () => undefined,
       signal: life.signal,
     });
     expect(answer).toEqual({ kind: "done", result: ok("revoked") });
-    expect(read).toEqual(await fake.client.me());
+    expect(read).toEqual(await client.me());
   });
 });
 
 describe("stepUp: a page that cannot run a passkey", () => {
   const REFUSED =
     "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.";
-  const UNTRUSTED =
-    "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.";
 
   it("offers no passkey in a browser with no passkeys", async () => {
     start(new Fake().answer("passkeySupport", { webauthn: false, conditional: false }));
@@ -1287,11 +1325,11 @@ describe("stepUp: a page that cannot run a passkey", () => {
     expect(buttons(d)).toContain("Use a passkey");
   });
 
-  it("says where passkeys work, keeping the session, when a passkey is the only way here", async () => {
-    _resetForTest("https://192.168.1.10/");
+  it("says why, opening nothing, when the browser refused the only way here", async () => {
+    noteRefusal({ kind: "failed", error: "SecurityError" });
     const fake = new Fake().answer("me", ok(meWith({ password: false, oidc_linked: false })));
     const { answer } = start(fake);
-    expect(await answer).toEqual({ kind: "failed", words: UNTRUSTED });
+    expect(await answer).toEqual({ kind: "failed", words: REFUSED });
   });
 
   it("moves focus to Cancel once the browser refuses a passkey-only step-up", async () => {

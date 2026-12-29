@@ -5,7 +5,8 @@
  * @module
  */
 
-import type { Continuation, Result } from "./client.js";
+import { continuation, type AuthResult } from "@cplieger/access";
+
 import { plainButton } from "./dom.js";
 import { cleanAddress, ENDED, read, untilEnded, type Slot } from "./screen.js";
 import type { AccountWords } from "./words.js";
@@ -41,7 +42,7 @@ export function holding(
 }
 
 /** A fresh read of the signed-in account. */
-type Viewer = () => Promise<Result<{ readonly user: { readonly id: number } }>>;
+type Viewer = () => Promise<AuthResult<{ readonly user: { readonly id: number } }>>;
 
 /** How long a return may wait for its screen to mount. */
 const WAIT_MS = 10_000;
@@ -86,14 +87,10 @@ let last: { readonly from: string; readonly at: number; resume: Resume | undefin
  * Every screen a step-up returns to calls it, so whichever mounts first
  * takes the return and a screen mounting later still finds its action.
  */
-export function resumed(
-  c: Continuation,
-  search: string,
-  screen: ReturnScreen,
-): Held | "elsewhere" | undefined {
+export function resumed(search: string, screen: ReturnScreen): Held | "elsewhere" | undefined {
   const q = new URLSearchParams(search);
   if (last?.from !== search && !q.has("auth_error") && q.getAll("oidc").join() === "stepped_up") {
-    const v: unknown = c.take(search);
+    const v: unknown = continuation.take(search);
     cleanAddress();
     const r = typeof v === "object" && v !== null ? (v as Partial<Resume>) : {};
     last = {

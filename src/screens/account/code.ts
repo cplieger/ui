@@ -1,9 +1,14 @@
 /**
- * code.ts — the field for a six-digit code from an authenticator app.
+ * code.ts — the fields for a six-digit code from an authenticator app and
+ * for a recovery code, and the words of a code access refused.
  * @module
  */
 
+import { authCode, authReason, type AuthErr, type AuthResult } from "@cplieger/access";
+
+import { generic, unanswered } from "./answer.js";
 import { field, type Field } from "./dom.js";
+import type { AccountWords } from "./words.js";
 
 /** A `.cp-field` for a six-digit code: numeric keys on a phone, and the
  *  code a password manager or the phone's messages offer. */
@@ -16,6 +21,7 @@ export function codeField(spec: {
     label: spec.label,
     name: spec.name ?? "code",
     autocomplete: "one-time-code",
+    secret: true,
     ...(spec.help === undefined ? {} : { help: spec.help }),
   });
   f.input.inputMode = "numeric";
@@ -28,6 +34,39 @@ export function codeField(spec: {
 export function sixDigits(value: string): string | undefined {
   const code = value.replace(/\s/g, "");
   return /^\d{6}$/.test(code) ? code : undefined;
+}
+
+/** How long an authenticator app's code lives: its own 30 seconds, and the
+ *  ones before and after them that access takes too. */
+const CODE_MS = 90_000;
+
+/** The codes this page used and has an answer for, each until it is dead. */
+const used = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Runs `call`, which sends `code`, and remembers the code while it lives
+ *  once the server answered without refusing it. */
+export async function using<R extends AuthResult<unknown>>(
+  code: string | undefined,
+  call: () => Promise<R>,
+): Promise<R> {
+  const r = await call();
+  if (code !== undefined && !unanswered(r) && (r.ok || authCode(r) !== "auth_code_invalid")) {
+    clearTimeout(used.get(code));
+    used.set(
+      code,
+      setTimeout(() => {
+        used.delete(code);
+      }, CODE_MS),
+    );
+  }
+  return r;
+}
+
+/** The words of `r`, which refused `code`. access takes a code once, so one
+ *  this page used itself warns of nobody else. */
+export function codeWords(r: AuthErr, code: string | undefined, w: AccountWords): string {
+  const own = authReason(r) === "code_reused" && used.has(code ?? "");
+  return own ? w["stepUp.codeUsed"] : generic(r, w).text;
 }
 
 /** `text` with spaces and dashes dropped, in groups of four joined by
@@ -58,6 +97,7 @@ export function groupedField(
     label: spec.label,
     name: spec.name ?? "recovery_code",
     autocomplete: "off",
+    secret: true,
     ...(spec.help === undefined ? {} : { help: spec.help }),
   });
   const input = f.input;

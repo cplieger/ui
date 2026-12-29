@@ -1,14 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import * as thisPage from "./passkey-page.js";
-import {
-  _resetForTest,
-  isIPHostname,
-  noteRefusal,
-  passkeysWork,
-  whenRefused,
-  type PolicyView,
-} from "./passkey-page.js";
+import { _resetForTest, noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 
 const REFUSED = { kind: "failed", error: "SecurityError" } as const;
 
@@ -16,60 +9,31 @@ afterEach(() => {
   _resetForTest();
 });
 
-const policy = (denied: readonly string[]): PolicyView => ({
-  features: () => ["publickey-credentials-get", "publickey-credentials-create"],
-  allowsFeature: (f) => !denied.includes(f),
-});
+/** Gives the page a permissions policy that denies `denied`, as Chromium
+ *  tells it; one that knows neither ceremony unless `known`. */
+function policed(denied: readonly string[], known = true): void {
+  Object.defineProperty(document, "permissionsPolicy", {
+    configurable: true,
+    value: {
+      features: () => (known ? ["publickey-credentials-get", "publickey-credentials-create"] : []),
+      allowsFeature: (f: string) => !denied.includes(f),
+    },
+  });
+}
 
 describe("passkeysWork", () => {
-  it.each([
-    "https://localhost/",
-    "https://tracker.example/",
-    "https://10x.example:8443/",
-    "https://app.localhost/",
-    "https://xn--bcher-kva.example/",
-    "https://B%C3%BCcher.example/",
-  ])("holds at %s", (url) => {
-    _resetForTest(url);
-    expect(passkeysWork("get")).toBe(true);
-    expect(passkeysWork("create")).toBe(true);
+  afterEach(() => {
+    Reflect.deleteProperty(document, "permissionsPolicy");
   });
 
-  it.each([
-    "http://localhost/",
-    "http://localhost:8080/",
-    "http://tracker.example/",
-    "https://192.168.1.10:8443/",
-    "https://127.1/",
-    "https://3232235786/",
-    "https://192.168.1.10./",
-    "https://[::1]/",
-    "https://[::ffff:1.2.3.4]/",
-    "https://nas/",
-    "https://nas.example./",
-  ])("fails at %s", (url) => {
-    _resetForTest(url);
-    expect(passkeysWork("get")).toBe(false);
-    expect(passkeysWork("create")).toBe(false);
-  });
-
-  it("fails on the test page itself, served over plain HTTP", () => {
-    _resetForTest(null);
-    expect(globalThis.location.protocol).toBe("http:");
-    expect(passkeysWork("get")).toBe(false);
-  });
-
-  it("fails only the operation the page's policy denies", () => {
-    _resetForTest("https://tracker.example/", policy(["publickey-credentials-create"]));
+  it("fails only the ceremony the page's policy denies", () => {
+    policed(["publickey-credentials-create"]);
     expect(passkeysWork("get")).toBe(true);
     expect(passkeysWork("create")).toBe(false);
   });
 
   it("holds when the policy does not know the feature", () => {
-    _resetForTest("https://tracker.example/", {
-      features: () => [],
-      allowsFeature: () => false,
-    });
+    policed(["publickey-credentials-get"], false);
     expect(passkeysWork("get")).toBe(true);
   });
 
@@ -194,20 +158,4 @@ describe("the refusal mark", () => {
     expect(wasRefused(refusedPage)).toBe(true);
     expect(wasRefused(thisPage)).toBe(false);
   });
-});
-
-describe("isIPHostname", () => {
-  it.each(["https://192.168.1.10/", "https://0x7f.1/", "https://[fd00::5]/"])(
-    "is true for %s",
-    (url) => {
-      expect(isIPHostname(new URL(url).hostname)).toBe(true);
-    },
-  );
-
-  it.each(["https://10x.example/", "https://localhost/", "https://1.2.3.4.example/"])(
-    "is false for %s",
-    (url) => {
-      expect(isIPHostname(new URL(url).hostname)).toBe(false);
-    },
-  );
 });

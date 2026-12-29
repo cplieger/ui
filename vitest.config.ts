@@ -260,7 +260,11 @@ export default defineConfig({
           isolate: true,
           exclude: [...EXCLUDE, "src/**/*.node.test.ts", "src/**/*.touch.test.ts"],
           include: CATEGORIES.map((c) => `src/${c}/**/*.test.ts`),
-          setupFiles: ["./src/fc-strict-setup.ts", "./src/unstyled-setup.ts"],
+          setupFiles: [
+            "./src/fc-strict-setup.ts",
+            "./src/unstyled-setup.ts",
+            "./src/screens/account/test-helpers/access-setup.ts",
+          ],
           browser: engines(),
         },
       },

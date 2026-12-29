@@ -7,51 +7,44 @@
  * @module
  */
 
+import {
+  authCode,
+  authReason,
+  pendingLink,
+  readOIDCReturn,
+  signInWithPasskey,
+  startOIDC,
+  storePasswordCredential,
+  type AuthErr,
+  type AuthResult,
+  type MeResponse,
+  type PendingLinkResponse,
+  type StateResponse,
+} from "@cplieger/access";
+
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
-import { installAnnouncer } from "../../feedback/announce/announce.js";
-import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
-import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h, setAttr } from "../../core/tree/tree.js";
 import {
-  codeOf,
+  failedReturn,
   generic,
-  genericAfter,
-  oidcOffWords,
+  needsSecure,
   passkeyMiss,
-  passwordLengthOf,
-  reasonOf,
-  retryAfter,
-  usernameWords,
+  type PasskeyMiss,
   type Said,
 } from "./answer.js";
-import type {
-  MeView,
-  OIDCReturn,
-  PasskeyMiss,
-  PasswordAnswer,
-  PendingLinkView,
-  Refusal,
-  Result,
-  SignInAccess,
-  SignInClient,
-  SignedIn,
-  StateResponse,
-} from "./client.js";
-import { headingOr } from "./focus.js";
-import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
-import { screenPart } from "./part.js";
+import { actionButton, accountId, addressField, heading, line, passwordField } from "./dom.js";
 import {
-  accountForm,
-  actionButton,
-  field,
-  heading,
-  line,
-  passwordField,
-  accountId,
-} from "./dom.js";
-import { notice } from "../../feedback/notice/notice.js";
+  emptyError,
+  everyVisit,
+  gateForm,
+  gateScreen,
+  providerButton,
+  type GateForm,
+  type GateOptions,
+  type GateScreen,
+} from "./gate.js";
 import {
   adminLinkForm,
   confirmFirst,
@@ -61,30 +54,11 @@ import {
   signedOutBy,
   type LinkContext,
 } from "./link.js";
-import { continueSignIn, stepOf } from "./pending.js";
+import type { Got } from "./part.js";
+import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
+import { continueSignIn, type SignedIn } from "./pending.js";
 import { returnPath } from "./resume.js";
-import { runDirect, type AccountAction } from "./run.js";
-import {
-  cleanAddress,
-  cycle,
-  holdFor,
-  httpsEnd,
-  httpsOriginOf,
-  needsHttps,
-  partsOf,
-  nextPath,
-  read,
-  retryButton,
-  sleep,
-  slot,
-  ssoOffered,
-  type Hold,
-  type ScreenOptions,
-  readState,
-  stateOf,
-} from "./screen.js";
-import { secureTransport, send, sendable, watched } from "./send.js";
-import { wordsOf } from "./words.js";
+import { cleanAddress, cycle, nextPath, read, sleep, writer } from "./screen.js";
 
 /** The notice a sign-in opens with, after the step that sent the person
  *  here. */
@@ -99,29 +73,23 @@ export interface SignedInEvent {
   readonly cloneWarning: boolean;
 }
 
-export interface SignInOptions<C extends SignInClient> extends ScreenOptions {
-  /** The host's `@cplieger/access` client. */
-  readonly client: C;
-  /** The host's `@cplieger/access` module, `import * as access`. */
-  readonly access: SignInAccess<C>;
+export interface SignInOptions extends GateOptions {
   /** The app's name, for "Open Release tracker over HTTPS". */
   readonly app?: string;
   /** The line in the panel's foot that says how to get back in. False
    *  leaves it out. Default "Lost access? Ask the app's owner for a
    *  temporary password." */
   readonly recoveryHint?: string | Node | false;
-  /** Where the person links a single sign-on identity, named in the words
-   *  for one that no account uses. Default "Security". */
+  /** Where a signed-in person links a single sign-on identity, named in the
+   *  words for one that no account uses. Default "Security". */
   readonly place?: string;
   /** Default: the `arrived` query value, as setup's default sends it. */
   readonly arrived?: SignInArrival;
-  /** The username to fill in. */
+  /** The name to fill in. */
   readonly username?: string;
   /** Where to go once signed in, when it is a path on this origin, else "/".
    *  Default: the `next` query value. */
   readonly next?: string;
-  /** False leaves out the `<h1>`, for a host that heads the screen itself. */
-  readonly heading?: boolean;
   /** The state the host already read. Default: `client.state()`. */
   readonly state?: StateResponse;
   /** Runs once the person is signed in, unless the sign-in goes on to the
@@ -130,7 +98,8 @@ export interface SignInOptions<C extends SignInClient> extends ScreenOptions {
   /** Where linking a pending identity returns after its provider sign-in:
    *  the page that mounts Account and security, which says how the link
    *  ended. A path on this origin as `returnPath` takes it, else a
-   *  `RangeError`. Without it the screen offers no link. */
+   *  `RangeError`. Without it a sign-in here links nothing, and the screen
+   *  says to link the identity in `place` after it. */
   readonly linkReturn?: string;
   /** The registration screen's path, linked while `state()` reads a
    *  registration mode other than `"off"`. Default "/register". */
@@ -141,15 +110,12 @@ export interface SignInOptions<C extends SignInClient> extends ScreenOptions {
  *  field, as its only use, or not at all. */
 type Temporary = "switch" | "only" | "none";
 
-/** What the screen draws from. */
-interface Loaded {
-  readonly state: StateResponse;
-  readonly support: { readonly webauthn: boolean; readonly conditional: boolean };
-  /** The pending link's read, while the screen links an identity. */
-  readonly pending: Result<PendingLinkView> | undefined;
+/** What the screen reads while it links an identity. */
+interface Linking {
+  readonly pending: AuthResult<PendingLinkResponse>;
   /** The account this browser is signed in to, which the identity can
    *  link to directly. */
-  readonly account: MeView | undefined;
+  readonly account: MeResponse | undefined;
 }
 
 interface Methods {
@@ -158,14 +124,12 @@ interface Methods {
   readonly sso: boolean;
   readonly conditional: boolean;
   readonly temporary: Temporary;
-  readonly mode: NonNullable<StateResponse["sso"]>;
+  readonly mode: StateResponse["sso"];
   /** Links the registration screen. */
   readonly register: boolean;
 }
 
-interface PasswordForm {
-  readonly form: HTMLFormElement;
-  readonly summary: HTMLElement;
+interface PasswordForm extends GateForm {
   readonly username: HTMLInputElement;
   readonly password: HTMLInputElement;
   readonly confirm: Confirm;
@@ -174,311 +138,173 @@ interface PasswordForm {
 }
 
 /** Fills `panel`, the gate page's `.cp-panel`, with the sign-in screen. */
-export function mountSignIn<C extends SignInClient>(
+export function mountSignIn(panel: HTMLElement, options: SignInOptions): void {
+  const search = options.search ?? location.search;
+  const next = nextPath(options.next ?? new URLSearchParams(search).get("next"));
+  // A visit after the first has no arrival left to say and reads the state.
+  const { arrived: _arrived, state: _state, ...later } = options;
+  everyVisit(options.signal, (signal, again) => {
+    signInScreen(
+      panel,
+      again ? { ...later, next, search: "", signal } : { ...options, next, search, signal },
+    );
+  });
+}
+
+function signInScreen(
   panel: HTMLElement,
-  options: SignInOptions<C>,
+  options: SignInOptions & { readonly next: string; readonly search: string },
 ): void {
-  const { client, access } = options;
-  const plainEnd = httpsEnd(options.signal);
-  const signal = plainEnd.signal;
-  if (signal.aborted) {
+  const { next, search } = options;
+  const query = new URLSearchParams(search);
+  const place = options.place ?? "Security";
+  const arrived = options.arrived ?? ARRIVALS.find((a) => a === query.get("arrived"));
+  const linkReturn = options.linkReturn === undefined ? undefined : returnPath(options.linkReturn);
+  const back = readOIDCReturn(search);
+  let opened = false;
+  let typed = options.username;
+  let ssoNode: HTMLButtonElement | undefined;
+  let conditionalOn = false;
+  let waiting: AbortController | undefined;
+  let provider = "";
+  let state: StateResponse | undefined;
+  let webauthn = false;
+
+  const screen: GateScreen<Linking> | undefined = gateScreen(panel, options, {
+    app: options.app,
+    title: (w) => w["signIn.title"],
+    state: options.state,
+    returned: back.kind !== "none",
+    more: (): Promise<Got<Linking>> | undefined => (linking ? readLinking() : undefined),
+    draw: (got, after) => {
+      ({ state, webauthn } = got);
+      provider = state.oidc_provider ?? w.provider;
+      const pending = got.more?.pending;
+      if (pending?.ok === false) {
+        if (needsSecure(pending)) {
+          x.https();
+          return;
+        }
+        linking = false;
+      }
+      let said = after ?? opening();
+      opened = true;
+      // A failed sign-in may leave no identity: its own words stand then.
+      if (pending?.ok === false && back.kind !== "error") {
+        said = lapsed(pending, w, provider);
+      }
+      const can = methodsOf(state, got.conditional);
+      // Only this page keeps the passkey back, so signIn.off would be wrong.
+      const hidden = state.passkeys && has("passkeys") && webauthn && !can.passkey;
+      let drawn = pending?.ok === true && drawLink(pending.data, got.more?.account, can);
+      if (!drawn) {
+        // Also for an identity this page has no way to link: signing in the
+        // ordinary way is what is left, under the words for why.
+        linking = false;
+        if (pending?.ok === true) {
+          said ??= hidden ? { tone: "danger", text: w["passkey.refused"] } : returned();
+        }
+        drawn = draw(can);
+      }
+      if (x.title !== undefined) {
+        x.title.textContent = w[linking ? "link.title" : "signIn.title"];
+      }
+      if (!drawn) {
+        const why = w[hidden ? "passkey.refused" : "signIn.off"];
+        if (hidden && said !== undefined && said.text !== why) {
+          x.body.replaceChildren(...x.body.childNodes, line("", why));
+        } else {
+          said = { tone: hidden ? "danger" : "neutral", text: why };
+        }
+      }
+      if (said !== undefined) {
+        x.say(said);
+      }
+    },
+  });
+  if (screen === undefined) {
     return;
   }
-  const w = wordsOf(options.words);
-  const run = options.run ?? runDirect;
-  const has = partsOf(options.parts);
-  const app = options.app ?? w["signIn.app"];
-  let provider = w.provider;
-  const place = options.place ?? "Security";
-  const navigate =
-    options.navigate ??
-    ((url: string) => {
-      location.assign(url);
-    });
-  const search = options.search ?? location.search;
-  const query = new URLSearchParams(search);
-  const next = nextPath(options.next ?? query.get("next"));
-  const arrived = options.arrived ?? arrivalOf(query.get("arrived"));
-  const linkReturn = options.linkReturn === undefined ? undefined : returnPath(options.linkReturn);
-  const life = { signal };
-  installAnnouncer(life);
-  installTooltips(life);
-
-  const back = access.readOIDCReturn(search);
+  const x: GateScreen<Linking> = screen;
+  const { client, w, has, notices, life, held } = x;
   if (back.kind !== "none" || query.has("arrived")) {
     cleanAddress();
   }
-
-  const stack = h("div", { class: "cp-stack" });
-  const title = options.heading === false ? undefined : heading(1, w["signIn.title"]);
-  if (title !== undefined) {
-    title.tabIndex = -1;
-    panel.setAttribute("aria-labelledby", title.id);
-    stack.append(title);
-  }
-  const body = h("div", { class: "cp-stack" });
-  const lead = headingOr(title, body);
-  const notices = slot(h("div"), lead);
-  notices.root.dataset["part"] = "notice";
-  stack.append(notices.root, body);
-  panel.replaceChildren(stack);
-
-  let hold: Hold | undefined;
-  // The host is handed on once: a later way that also signs in makes its
-  // own session, and the browser keeps the cookie set last. Once `taken`
-  // aborts, no form sends, no read runs and no answer draws a step or a
-  // notice.
-  const taken = new AbortController();
-  let handed = false;
-  const isTaken = (): boolean => taken.signal.aborted;
-  const take = (): void => {
-    taken.abort();
-  };
-  const held = (): boolean => taken.signal.aborted || hold?.active() === true;
-  const until = AbortSignal.any([signal, taken.signal]);
-  // A page the back/forward cache restores keeps `taken` aborted, so a
-  // screen that handed on loads afresh, as the page would uncached.
-  addEventListener(
-    "pageshow",
-    (e) => {
-      if (e.persisted && isTaken()) {
-        if (options.navigate === undefined) {
-          location.reload();
-        } else {
-          options.navigate(location.href);
-        }
-      }
-    },
-    life,
-  );
-  let holdable: HTMLElement[] = [];
-  let conditionalOn = false;
-  let waiting: AbortController | undefined;
-  /** The app's HTTPS address, from the last `state()` answer. */
-  let httpsOrigin: string | undefined;
-  let webauthn = false;
-  /** A temporary password's replacement passkey can run on this page. */
-  let creatable = false;
-  let passwordLength = passwordLengthOf(undefined);
-  /** "This app needs HTTPS" in place of the forms: access refuses every
-   *  credential route over plain HTTP. */
-  const https = (): void => {
-    holdable = [];
-    conditionalOn = false;
-    plainEnd.end();
-    panel.removeAttribute("aria-busy");
-    notices.clear();
-    body.replaceChildren(needsHttps({ httpsOrigin }, app, w));
-  };
-  let opened = false;
-  let typed = options.username;
-  let ssoLinkNode: HTMLButtonElement | undefined;
-  const linkMounted =
-    has("pending-link") && client.oidcPending !== undefined && client.oidcStartLink !== undefined;
   /** The return left an identity to link, or came back from confirming
    *  one, and the host mounts the link; the pending read decides. */
-  let linking =
+  let linking: boolean =
+    has("pending-link") &&
     (back.kind === "not_linked" ||
       back.kind === "confirmed" ||
-      (back.kind === "error" && back.code === "auth_invalid_credentials")) &&
-    linkMounted;
-  /** A recovery's return draws the link, and under `sso: "only"` the
-   *  owner's temporary password is its one form. */
-  const recoverable =
-    linkMounted && client.oidcStartRecover !== undefined && sendable(client, "admin-link");
+      (back.kind === "error" && back.code === "auth_invalid_credentials"));
   /** The link reads the browser's session and offers its account. */
-  let direct = client.me !== undefined && client.oidcLinkPending !== undefined;
+  let direct = true;
 
-  const finish = (result: SignedIn): void => {
-    taken.abort();
-    if (handed) {
-      return;
-    }
-    handed = true;
-    if (linking) {
-      void startLink(result);
-      return;
-    }
-    leave(result);
+  const readLinking = async (): Promise<Got<Linking>> => {
+    const [pending, account] = await Promise.all([
+      read(() => pendingLink(client)),
+      direct ? read(() => client.me()) : undefined,
+    ]);
+    // Only a session access says is gone reads as signed out: a link from
+    // the sign-in form would end this browser's session.
+    return account?.ok === false && !signedOutBy(account)
+      ? account
+      : {
+          ok: true,
+          data: { pending, account: account?.ok === true ? account.data : undefined },
+        };
   };
 
-  /** Hands on to the provider: a sign-in answering after this, such as
-   *  the autofill's passkey, hands on nothing more. */
-  const toProvider = (url: string): void => {
-    take();
-    handed = true;
-    navigate(url);
-  };
-
-  const leave = (result: SignedIn): void => {
-    const event = { next, cloneWarning: result.clone_warning === true };
+  const enter = (result: SignedIn): void => {
     if (options.onSignedIn === undefined) {
-      navigate(next);
+      x.navigate(next);
     } else {
-      options.onSignedIn(event);
+      options.onSignedIn({ next, cloneWarning: result.clone_warning === true });
     }
   };
-
-  /** Runs one write, answering null when the write itself failed. */
-  const attempt = async <T>(name: AccountAction, work: () => Promise<T>): Promise<T | null> => {
-    try {
-      return await run(name, work);
-    } catch {
-      return null;
-    }
-  };
-
-  /** What a write's answer leaves for the next draw to say. */
-  let said: Said | undefined;
-  const part = screenPart<Loaded>({
-    content: body,
-    scope: stack,
-    heading: lead,
-    busy: panel,
-    notices,
-    signal,
-    read: async () => {
-      if (isTaken()) {
-        return undefined;
+  const finish = (result: SignedIn): void => {
+    x.leave(() => {
+      if (linking && linkReturn !== undefined) {
+        void startLink(result, linkReturn);
+      } else {
+        enter(result);
       }
-      const linkable = linking && secureTransport();
-      const [state, support, pending, account] = await Promise.all([
-        options.state === undefined || opened
-          ? readState(client)
-          : Promise.resolve(stateOf(options.state)),
-        access.passkeySupport(),
-        linkable ? read(readPending) : Promise.resolve(undefined),
-        linkable && direct ? read(readAccount) : Promise.resolve(undefined),
-      ]);
-      if (isTaken()) {
-        return undefined;
-      }
-      // Only a session access says is gone reads as signed out: a link
-      // from the sign-in form would end this browser's session.
-      if (account?.ok === false && !signedOutBy(account)) {
-        return account;
-      }
-      return state.ok
-        ? {
-            ok: true,
-            data: {
-              state: state.data,
-              support,
-              pending,
-              account: account?.ok ? account.data : undefined,
-            },
-          }
-        : state;
-    },
-    // `said` stays for the draw Retry brings.
-    refused: (r, again) => {
-      if (codeOf(r) === "auth_https_required") {
-        https();
-        return;
-      }
-      notices.show("danger", genericAfter(said, r, w), retryButton(w["generic.retry"], again));
-    },
-    draw: ({ state, support, pending, account }) => {
-      const after = said;
-      said = undefined;
-      drawState(state, support, pending, account, after);
-    },
-  });
-  /** Reads `state()` and draws the screen from it, saying `next` over it. */
-  const load = (next?: Said): Promise<boolean> => {
-    stopConditional();
-    said = next;
-    return part.load();
-  };
-
-  const drawState = (
-    s: StateResponse,
-    support: Loaded["support"],
-    pending: Result<PendingLinkView> | undefined,
-    account: MeView | undefined,
-    after: Said | undefined,
-  ): void => {
-    notices.clear();
-    webauthn = support.webauthn;
-    httpsOrigin = httpsOriginOf(s.https_origin);
-    const usable = webauthn && passkeysWork("get");
-    creatable = has("passkeys") && webauthn && passkeysWork("create");
-    // Only this page hid the passkey, so signIn.off would be wrong.
-    const hidden = s.passkeys && has("passkeys") && webauthn && !usable;
-    provider = s.oidc_provider ?? w.provider;
-    passwordLength = passwordLengthOf(s);
-    if (pending?.ok === false && codeOf(pending) === "auth_https_required") {
-      https();
-      return;
-    }
-    if (pending?.ok === false) {
-      linking = false;
-    }
-    let said = after ?? opening();
-    opened = true;
-    // A failed sign-in may leave no identity: its own words stand then.
-    if (pending?.ok === false && back.kind !== "error") {
-      said = lapsed(pending, w, provider);
-    }
-    if (title !== undefined) {
-      title.textContent = linking ? w["link.title"] : w["signIn.title"];
-    }
-    if (!s.secure || !secureTransport()) {
-      https();
-      if (said !== undefined) {
-        notices.show(said.tone, said.text);
-      }
-      return;
-    }
-    const temporary = temporaryOf(s);
-    if (pending?.ok === true && linking) {
-      drawLink(s, pending.data, account, usable, support.conditional, temporary, hidden);
-      if (said !== undefined) {
-        notices.show(said.tone, said.text);
-      }
-      return;
-    }
-    const drawn = draw({
-      password: (s.password_login && has("password")) || temporary === "only",
-      passkey: s.passkeys && has("passkeys") && usable,
-      sso: ssoOffered(s) && has("single-sign-on"),
-      conditional: support.conditional,
-      temporary,
-      mode: s.sso ?? "alongside",
-      register: (s.registration ?? "off") !== "off",
     });
-    if (!drawn && hidden) {
-      body.replaceChildren(line("", w["passkey.untrusted"]));
-    } else if (drawn && hidden && withheld(s)) {
-      body.append(line("cp-help", w["signIn.temporaryHere"]));
-    }
-    const shown = drawn || hidden ? said : { tone: "neutral" as const, text: w["signIn.off"] };
-    if (shown !== undefined) {
-      notices.show(shown.tone, shown.text);
-    }
   };
 
-  /** Whether only this page withheld a temporary password. */
-  const withheld = (s: StateResponse): boolean =>
-    has("temporary-password") && s.totp !== undefined && !s.password_login;
+  const load = (said?: Said): Promise<boolean> => {
+    stopConditional();
+    return x.load(said);
+  };
 
-  const temporaryOf = (s: StateResponse): Temporary => {
-    // A server with temporary passwords always sends `totp`.
-    if (!has("temporary-password") || s.totp === undefined) {
-      return "none";
-    }
-    if (!s.password_login) {
-      // Its only replacement is then a passkey.
-      return creatable ? "only" : "none";
-    }
-    return "switch";
+  /** What `s` and this page offer. */
+  const methodsOf = (s: StateResponse, conditional: boolean): Methods => {
+    const passkeys = s.passkeys && has("passkeys") && webauthn;
+    // With password sign-in off, a temporary password's one replacement is
+    // a passkey.
+    const temporary = !has("temporary-password")
+      ? "none"
+      : s.password_login
+        ? "switch"
+        : passkeys && passkeysWork("create")
+          ? "only"
+          : "none";
+    return {
+      password: (s.password_login && has("password")) || temporary === "only",
+      passkey: passkeys && passkeysWork("get"),
+      sso: s.oidc_provider !== undefined && has("single-sign-on"),
+      conditional,
+      temporary,
+      mode: s.sso,
+      register: s.registration !== "off",
+    };
   };
 
   /** Draws the methods that are on into `into`; false when none is. */
-  const draw = (methods: Methods, into: HTMLElement = body): boolean => {
-    holdable = [];
+  const draw = (methods: Methods, into: HTMLElement = x.body): boolean => {
+    x.holdable = [];
     conditionalOn = false;
-    ssoLinkNode = undefined;
+    ssoNode = undefined;
     const others = Number(methods.passkey) + Number(methods.sso);
     if (!methods.password && others === 0) {
       into.replaceChildren();
@@ -489,9 +315,17 @@ export function mountSignIn<C extends SignInClient>(
     // One primary on the page: the password form's, else the only method,
     // else under `sso: "only"` the provider's.
     const alone = !methods.password && others === 1;
-    const form = methods.password ? passwordForm(methods.temporary, !ssoOnly) : undefined;
+    // One box for every way in: in the form when it comes first, else on top.
+    const trust = x.trust();
+    const leads = methods.password && !ssoOnly;
+    const form = methods.password
+      ? passwordForm(methods.temporary, !ssoOnly, leads ? trust : [])
+      : undefined;
+    if (!leads) {
+      nodes.push(...trust);
+    }
     if (ssoOnly) {
-      nodes.push(ssoLink(true, w["sso.only"](provider)));
+      nodes.push(ssoButton(true, w["sso.only"](provider)));
       const local = h("div", { class: "cp-stack" });
       local.append(line("cp-help", w["sso.ownerLine"]));
       if (form !== undefined) {
@@ -521,20 +355,13 @@ export function mountSignIn<C extends SignInClient>(
           list.append(passkeyButton(alone));
         }
         if (methods.sso) {
-          list.append(ssoLink(alone, w["signIn.provider"](provider)));
+          list.append(ssoButton(alone, w["signIn.provider"](provider)));
           if (methods.mode === "for_linked") {
             list.append(line("cp-help", w["sso.forLinked"](provider)));
           }
         }
         nodes.push(list);
       }
-    }
-    const offered: ("passkeys" | "oidc")[] = [];
-    if (has("passkeys")) {
-      offered.push("passkeys");
-    }
-    if (has("single-sign-on")) {
-      offered.push("oidc");
     }
     if (methods.register) {
       const a = h("a", {}, w["signIn.register"]);
@@ -547,12 +374,12 @@ export function mountSignIn<C extends SignInClient>(
       foot.dataset["part"] = "hint";
       nodes.push(foot);
     }
-    if (ssoOnly && recoverable) {
+    if (ssoOnly && has("pending-link")) {
       nodes.push(recoverPart());
     }
     into.replaceChildren(...nodes);
-    conditionalOn = form !== undefined && methods.passkey && methods.conditional;
-    if (conditionalOn && form !== undefined) {
+    if (form !== undefined && methods.passkey && methods.conditional) {
+      conditionalOn = true;
       form.username.setAttribute("autocomplete", "username webauthn");
       startConditional();
     }
@@ -565,18 +392,17 @@ export function mountSignIn<C extends SignInClient>(
     if (opened) {
       return undefined;
     }
-    const said = returned(back);
-    if (said !== undefined || arrived === undefined) {
-      return said;
-    }
-    return {
-      tone: arrived === "password-set" ? "success" : "neutral",
-      text: w[`arrived.${arrived}`],
-    };
+    const said = returned();
+    return said !== undefined || arrived === undefined
+      ? said
+      : {
+          tone: arrived === "password-set" ? "success" : "neutral",
+          text: w[`arrived.${arrived}`],
+        };
   };
 
-  const returned = (r: OIDCReturn): Said | undefined => {
-    switch (r.kind) {
+  const returned = (): Said | undefined => {
+    switch (back.kind) {
       case "none":
       case "linked":
       case "stepped_up":
@@ -588,56 +414,24 @@ export function mountSignIn<C extends SignInClient>(
           ? undefined
           : { tone: "warning", text: w["oidc.not_linked"](provider, place) };
       case "error":
-        switch (r.code) {
-          case "auth_rate_limited":
-            return { tone: "warning", text: w["auth_rate_limited.later"] };
+        switch (back.code) {
           case "auth_busy":
-            return { tone: "danger", text: w.auth_busy };
-          case "auth_unavailable":
-            return { tone: "danger", text: w.auth_unavailable };
-          case "auth_oidc_unavailable":
-            return { tone: "danger", text: w.auth_oidc_unavailable };
-          case "auth_second_factor_required":
-            return { tone: "warning", text: w["oidc.noSecondFactor"](provider) };
-          case "auth_not_found":
+          case "accounts_unavailable":
+            return { tone: "danger", text: w[back.code] };
+          case "not_found":
             return { tone: "warning", text: w["link.expired"](provider) };
-          case "auth_forbidden":
-            return { tone: "danger", text: w["auth_forbidden.not_admitted"] };
           case "auth_token_invalid":
-            return { tone: "danger", text: w["auth_token_invalid.invite"] };
+            return { tone: "danger", text: w["invite.gone"] };
           case "auth_identity_taken":
             return { tone: "warning", text: w["oidc.identityTaken"](provider) };
           case "auth_invalid_credentials":
-            return linking
-              ? { tone: "danger", text: w["link.otherAccount"](provider) }
-              : { tone: "danger", text: w.auth_oidc_failed };
+            return {
+              tone: "danger",
+              text: linking ? w["link.otherAccount"](provider) : w.auth_oidc_failed,
+            };
           default:
-            return { tone: "danger", text: w.auth_oidc_failed };
+            return failedReturn(back.code, w, provider);
         }
-    }
-  };
-
-  /** Shows a refusal that names no field. */
-  const refused = (r: Refusal): void => {
-    const code = codeOf(r);
-    if (code === "auth_https_required") {
-      https();
-      return;
-    }
-    const seconds = code === "auth_rate_limited" ? retryAfter(r) : undefined;
-    if (seconds !== undefined && seconds > 0) {
-      hold = holdFor(
-        seconds,
-        notices,
-        holdable,
-        { text: w.auth_rate_limited, again: w["signIn.again"] },
-        until,
-      );
-    } else if (code === "auth_origin_refused") {
-      notices.show("danger", w.auth_origin_refused);
-    } else {
-      const said = generic(r, w);
-      notices.show(said.tone, said.text);
     }
   };
 
@@ -647,151 +441,69 @@ export function mountSignIn<C extends SignInClient>(
   const recoverPart = (): HTMLElement => {
     const root = h("div", { class: "cp-stack" });
     root.dataset["part"] = "recover";
-    const go = actionButton(w["signIn.recover"](provider), { icon: "log-in" });
-    holdable.push(go);
-    const confirm = enhanceConfirm(go, { busy: w["signIn.recoverBusy"], done: false, ...life });
-    go.addEventListener(
-      "click",
-      () => {
-        if (!held()) {
-          notices.clear();
-          void recover(confirm);
-        }
-      },
-      life,
+    root.append(
+      line("cp-help", w["signIn.recoverLine"](provider)),
+      providerButton(x, {
+        text: w["signIn.recover"](provider),
+        busy: w["signIn.recoverBusy"],
+        primary: false,
+        icon: "log-in",
+        name: "auth.oidc_recover",
+        start: () => client.oidcStartRecover(),
+      }),
     );
-    root.append(line("cp-help", w["signIn.recoverLine"](provider)), go);
     return root;
   };
-
-  const recover = async (confirm: Confirm): Promise<void> => {
-    const got = await cycle(
-      confirm,
-      () =>
-        attempt(
-          "auth.oidc_recover",
-          async () =>
-            (await client.oidcStartRecover?.()) ?? {
-              ok: false as const,
-              status: 0,
-              error: "no call",
-            },
-        ),
-      (a) => a?.ok === true && !isTaken() && !signal.aborted,
-      (a) => {
-        if (a?.ok === true) {
-          toProvider(a.data.url);
-        }
-      },
-    );
-    if (got === undefined || got.answer?.ok === true || isTaken() || signal.aborted) {
-      return;
-    }
-    const a = got.answer;
-    if (a === null) {
-      notices.show("danger", w["generic.server"]);
-    } else if (codeOf(a) === "auth_oidc_unavailable") {
-      notices.show("danger", oidcOffWords(a, w));
-    } else {
-      refused(a);
-    }
-  };
-
-  const readPending = async (): Promise<Result<PendingLinkView>> =>
-    (await client.oidcPending?.()) ?? { ok: false, status: 0, error: "no call" };
-
-  const readAccount = async (): Promise<Result<MeView>> =>
-    (await client.me?.()) ?? { ok: false, status: 0, error: "no call" };
 
   /** "Link this identity": the account this browser is signed in to, else
    *  the existing account to sign in to, or under `sso: "only"` an admin's
    *  temporary password, then "Create a new account" when the answer
-   *  offers it. */
+   *  offers it. False when it offers none. */
   const drawLink = (
-    s: StateResponse,
-    pending: PendingLinkView,
-    account: MeView | undefined,
-    passkeys: boolean,
-    conditional: boolean,
-    temporary: Temporary,
-    hidden: boolean,
-  ): void => {
-    const mode = s.sso ?? "alongside";
+    pending: PendingLinkResponse,
+    account: MeResponse | undefined,
+    can: Methods,
+  ): boolean => {
+    const c = linkContext(pending.attempt);
     const existing = h("section", { class: "cp-stack" });
     const existingTitle = heading(2, w["link.existing"]);
     existing.setAttribute("aria-labelledby", existingTitle.id);
     const methods = h("div", { class: "cp-stack" });
-    const fresh = pending.fresh || client.oidcStartConfirm === undefined;
-    let local: boolean;
-    let help = mode === "only" ? w["link.adminLine"] : w["link.existingLine"](provider);
+    x.holdable = [];
+    conditionalOn = false;
+    ssoNode = undefined;
+    let local = true;
+    let help = w["link.existingLine"](provider);
     if (account !== undefined) {
-      holdable = [];
-      conditionalOn = false;
-      ssoLinkNode = undefined;
-      local = true;
       help = w["link.signedIn"](account.user.username);
-      methods.append(
-        fresh
-          ? directLink(linkContext(pending.attempt), account.user.username)
-          : confirmFirst(linkContext(pending.attempt)),
-      );
-    } else if (mode === "only") {
-      holdable = [];
-      conditionalOn = false;
-      ssoLinkNode = undefined;
-      local = sendable(client, "admin-link");
-      if (local) {
-        methods.append(
-          fresh
-            ? adminLinkForm(linkContext(pending.attempt))
-            : confirmFirst(linkContext(pending.attempt)),
-        );
-      }
-    } else if (linkReturn === undefined) {
+      methods.append(pending.fresh ? directLink(c, account.user.username) : confirmFirst(c));
+    } else if (can.mode === "only") {
+      help = w["link.adminLine"];
+      methods.append(pending.fresh ? adminLinkForm(c) : confirmFirst(c));
+    } else {
       // A sign-in here links through the link flow, which needs the page
       // it returns to.
-      holdable = [];
-      conditionalOn = false;
-      ssoLinkNode = undefined;
-      local = false;
-    } else {
-      local = draw(
-        {
-          password: (s.password_login && has("password")) || temporary === "only",
-          passkey: s.passkeys && has("passkeys") && passkeys,
-          sso: false,
-          conditional,
-          temporary,
-          mode: "alongside",
-          register: false,
-        },
-        methods,
-      );
+      if (linkReturn === undefined) {
+        help = w["link.later"](place);
+      }
+      local = draw({ ...can, sso: false, mode: "alongside", register: false }, methods);
     }
-    const nodes: Node[] = [
-      line("", w["link.as"](provider, pending.username_hint ?? pending.email)),
-    ];
+    const nodes: Node[] = [line("", w["link.as"](provider, pending.username_hint))];
     if (local) {
       existing.append(existingTitle, line("cp-help", help), methods);
       nodes.push(existing);
     }
-    if (pending.can_create && client.oidcCreatePending !== undefined) {
-      nodes.push(createSection(linkContext(pending.attempt), pending));
+    if (pending.can_create) {
+      nodes.push(createSection(c, pending));
     }
-    if (nodes.length === 1) {
-      nodes.push(line("", w[hidden ? "passkey.untrusted" : "signIn.off"]));
-    }
-    body.replaceChildren(...nodes);
+    x.body.replaceChildren(...nodes);
+    return nodes.length > 1;
   };
 
-  const linkContext = (shown: string): LinkContext => ({
-    client,
-    words: w,
+  const linkContext = (attempt: string): LinkContext => ({
+    x,
     provider,
-    shown,
-    notices,
     attempt,
-    holdable,
     done: (result) => {
       linking = false;
       finish(result);
@@ -799,7 +511,7 @@ export function mountSignIn<C extends SignInClient>(
     reload: (said) => {
       linking = false;
       // The ended attempt's forms go before the read, which may fail.
-      part.lend().replaceChildren();
+      x.part.lend().replaceChildren();
       void load(said);
     },
     redraw: (said) => {
@@ -809,109 +521,82 @@ export function mountSignIn<C extends SignInClient>(
       direct = false;
       void load(said);
     },
-    refused,
-    held,
-    take,
-    until,
-    https,
-    navigate,
-    ...life,
+    renew: (said) => {
+      direct = false;
+      // The ordinary screen holds the owner's own sign-in, which this view
+      // leaves out under single sign-on only.
+      if (state?.sso === "only") {
+        linking = false;
+        void load({ ...said, text: `${said.text} ${w["link.later"](place)}` });
+      } else {
+        void load(said);
+      }
+    },
   });
 
   /** Starts the link flow for the account just signed in: the provider
    *  signs the person in again and links the identity there. Signed in
    *  either way: a refused start says why, with Continue into the app. */
-  const startLink = async (result: SignedIn): Promise<void> => {
+  const startLink = async (result: SignedIn, redirect: string): Promise<void> => {
     linking = false;
-    const answer = await attempt("auth.oidc_link", async () => {
-      const started =
-        linkReturn === undefined
-          ? undefined
-          : await client.oidcStartLink?.({ redirect: linkReturn });
-      return started ?? { ok: false as const, status: 0, error: "no call" };
-    });
-    if (signal.aborted) {
+    const answer = await writer(x.run, life.signal)("auth.oidc_link", () =>
+      startOIDC(client, "link", redirect),
+    );
+    if (life.signal.aborted) {
       return;
     }
     if (answer?.ok === true) {
-      navigate(answer.data.url);
+      x.navigate(answer.data.url);
       return;
     }
-    if (answer !== null && codeOf(answer) === "auth_https_required") {
-      https();
+    if (answer !== null && needsSecure(answer)) {
+      x.https();
       return;
     }
-    const said =
-      answer === null
-        ? { tone: "danger" as const, text: w["generic.server"] }
-        : lapsed(answer, w, provider);
     const go = h("button", { class: "cp-button" }, w["link.continue"]);
     go.type = "button";
     go.addEventListener(
       "click",
       () => {
-        leave(result);
+        enter(result);
       },
       { once: true },
     );
-    part.lend().replaceChildren();
-    notices.show(said.tone, said.text, go);
+    x.part.lend().replaceChildren();
+    x.say(
+      answer === null ? { tone: "danger", text: w["generic.server"] } : lapsed(answer, w, provider),
+      go,
+    );
     go.focus();
   };
 
-  const passwordForm = (temporary: Temporary, primary: boolean): PasswordForm => {
-    const form = accountForm("cp-stack");
-    const summary = notice("danger", "");
-    summary.hidden = true;
-    const username = field({
-      label: w["signIn.username"],
-      name: "username",
-      autocomplete: "username",
-      ...(typed === undefined ? {} : { value: typed }),
-    });
+  const passwordForm = (
+    temporary: Temporary,
+    primary: boolean,
+    trust: readonly HTMLElement[],
+  ): PasswordForm => {
+    const username = addressField(w, typed === undefined ? {} : { value: typed });
     const password = passwordField(
       { label: w["signIn.password"], name: "password", autocomplete: "current-password" },
       w["password.show"],
     );
     enhanceReveal(password.reveal, password.input, life);
     const submit = actionButton(w["signIn.submit"], { primary, type: "submit" });
-    form.append(summary, username.root, password.root);
+    x.holdable.push(submit);
     let isTemporary = temporary === "only";
-    if (temporary !== "none") {
-      temporaryParts(temporary, password.root, password.input, (on) => {
-        isTemporary = on;
-      });
-    }
-    form.append(submit);
-    holdable.push(submit);
     const parts: PasswordForm = {
-      form,
-      summary,
+      ...gateForm(x, [username.input, password.input], () => signIn(parts)),
       username: username.input,
       password: password.input,
       confirm: enhanceConfirm(submit, { busy: w["signIn.busy"], done: w["signIn.done"], ...life }),
       temporary: () => isTemporary,
     };
-    for (const input of [parts.username, parts.password]) {
-      input.addEventListener(
-        "input",
-        () => {
-          if (input.value.trim() !== "") {
-            clearError(input);
-          }
-        },
-        life,
-      );
+    if (temporary !== "none") {
+      temporaryParts(temporary, password.root, password.input, (on) => {
+        isTemporary = on;
+      });
     }
-    form.addEventListener(
-      "submit",
-      () => {
-        if (!held()) {
-          void signIn(parts);
-        }
-      },
-      life,
-    );
+    parts.form.append(username.root, password.root, ...trust, submit);
     return parts;
   };
 
@@ -971,191 +656,161 @@ export function mountSignIn<C extends SignInClient>(
     // One read: the autofill's abort listeners run host code that may
     // change the fields before the request is sent.
     const credentials = { username: f.username.value, password: f.password.value };
-    const empty: FieldError[] = [];
-    if (credentials.username.trim() === "") {
-      empty.push({ field: f.username, message: w["signIn.usernameEmpty"] });
-    }
-    if (credentials.password === "") {
-      empty.push({ field: f.password, message: w["signIn.passwordEmpty"] });
-    }
-    reportErrors(f.form, empty, { summary: f.summary, heading: w["form.summary"] });
-    if (empty.length > 0) {
+    const ready = f.report([
+      ...emptyError(f.username, w["address.empty"]),
+      ...(credentials.password === ""
+        ? [{ field: f.password, message: w["signIn.passwordEmpty"] }]
+        : []),
+    ]);
+    if (!ready) {
       return;
     }
     notices.clear();
     stopConditional();
     typed = credentials.username;
     const temporary = f.temporary();
-    const gate = watched({ signal: until });
-    const login = (): Promise<Result<PasswordAnswer> | null> =>
-      attempt(
-        "auth.sign_in",
-        send(gate, temporary ? "temporary-sign-in" : "sign-in", client, credentials),
-      );
+    const login = () => x.attempt("auth.sign_in", () => client.loginPassword(credentials));
+    const signsIn = (a: Awaited<ReturnType<typeof login>>): boolean =>
+      a?.ok === true && "signed_in" in a.data;
     const got = await cycle(
       f.confirm,
       async () => {
         let answer = await login();
-        if (answer?.ok === false && codeOf(answer) === "auth_busy") {
-          await sleep(1000, until);
-          if (!until.aborted) {
+        if (answer?.ok === false && authCode(answer) === "auth_busy") {
+          await sleep(1000, x.until);
+          if (!x.until.aborted) {
             answer = await login();
           }
         }
-        if (answer?.ok === true && "signed_in" in stepOf(answer.data)) {
-          taken.abort();
+        if (signsIn(answer)) {
+          x.take();
           if (!temporary) {
-            await access.storePasswordCredential(credentials.username, credentials.password);
+            await storePasswordCredential(credentials.username, credentials.password);
           }
         }
         return answer;
       },
-      (answer) => answer?.ok === true && "signed_in" in stepOf(answer.data),
+      signsIn,
     );
-    if (got === undefined || signal.aborted) {
+    // Once another way signed in, a pending answer made only a ticket.
+    if (got === undefined || life.signal.aborted || (x.taken.aborted && !signsIn(got.answer))) {
       return;
     }
     const answer = got.answer;
-    const signedInNow = answer?.ok === true && "signed_in" in stepOf(answer.data);
-    // Once another way signed in, a pending answer made only a ticket.
-    if (!signedInNow && taken.signal.aborted) {
-      return;
-    }
-    if (gate.why() !== undefined) {
-      https();
-      return;
-    } else if (answer === null) {
-      notices.show("danger", w["generic.server"]);
-    } else if (answer.ok) {
+    if (answer?.ok === true && state !== undefined) {
       continueSignIn(
+        x,
         {
-          client,
-          access,
-          words: w,
-          run,
-          body: part.lend(),
-          notices,
           webauthn,
           username: credentials.username,
-          passwordLength,
-          https,
-          has,
+          passwordLength: state.password_length,
           finish,
-          take,
-          restart: (said) => {
-            void load(said);
-          },
-          // After `lend`, whose loan it ends.
-          loan: part.life(),
-          handed: taken.signal,
-          ...life,
         },
-        stepOf(answer.data),
+        answer.data,
       );
       return;
-    } else {
+    }
+    if (answer?.ok === false) {
       passwordRefused(answer, f);
+    } else {
+      x.refused(null);
     }
     startConditional();
   };
 
-  const passwordRefused = (r: Refusal, f: PasswordForm): void => {
-    const reason = reasonOf(r);
-    switch (codeOf(r)) {
+  const passwordRefused = (r: AuthErr, f: PasswordForm): void => {
+    switch (authCode(r)) {
       case "auth_invalid_credentials":
         notices.show("danger", w.auth_invalid_credentials);
         f.password.focus();
         f.password.select();
         return;
       case "auth_username_invalid":
-        reportErrors(f.form, [{ field: f.username, message: usernameWords(r, w) }], {
-          summary: f.summary,
-          heading: w["form.summary"],
-        });
+        f.report([{ field: f.username, message: generic(r, w).text }]);
         return;
       case "auth_password_login_disabled":
         void load({ tone: "neutral", text: w["signIn.passwordOff"] });
         return;
       case "auth_second_factor_required":
-        if (reason === "enrol_needs_known_device") {
-          notices.show("danger", w["auth_second_factor_required.enrol_needs_known_device"]);
-        } else {
-          // access 1.0.0-dev.30 sends it reasonless only when the rule applied mid-sign-in.
+        // Reasonless only when the rule applied while the password was checked.
+        if (authReason(r) === undefined) {
           notices.show("warning", w["signIn.secondFactorApplied"]);
+          return;
         }
-        return;
-      case "auth_https_required":
-        https();
-        return;
+        break;
       case "auth_forbidden":
-        if (reason === "no_usable_method") {
+        if (authReason(r) === "no_usable_method") {
           notices.show("danger", w["signIn.noUsableMethod"]);
           return;
         }
-        refused(r);
-        return;
+        break;
       case "auth_sso_only":
-        notices.show("danger", w.auth_sso_only);
-        ssoLinkNode?.focus();
+        x.refused(r);
+        ssoNode?.focus();
         return;
       default:
-        refused(r);
+        break;
     }
+    x.refused(r);
   };
 
   const stopConditional = (): void => {
     waiting?.abort();
     waiting = undefined;
   };
-  signal.addEventListener("abort", stopConditional, { once: true });
   // A sign-in taken ends the autofill's request, so a miss of it after
   // that neither shows nor asks again; a pick it already made still counts.
-  taken.signal.addEventListener("abort", stopConditional, { once: true });
+  x.until.addEventListener("abort", stopConditional, { once: true });
 
-  /** The autofill request, which offers the person's passkeys in the
-   *  username field's suggestions. */
+  /** The autofill request, which offers the person's passkeys in the name
+   *  field's suggestions. */
   const startConditional = (): void => {
-    if (!conditionalOn || waiting !== undefined || signal.aborted) {
+    if (!conditionalOn || waiting !== undefined || life.signal.aborted) {
       return;
     }
     const mine = new AbortController();
     waiting = mine;
-    void attempt("auth.sign_in_passkey", () =>
-      access
-        .signInWithPasskey(client, { mediation: "conditional", signal: mine.signal })
-        .then(noteRefusal),
-    ).then((outcome) => {
-      if (signal.aborted) {
-        return;
-      }
-      if (mine.signal.aborted) {
-        // A pick made before the request ended still signed in on the server.
+    void x
+      .attempt("auth.sign_in_passkey", () =>
+        signInWithPasskey(client, { mediation: "conditional", signal: mine.signal }).then(
+          noteRefusal,
+        ),
+      )
+      .then((outcome) => {
+        if (life.signal.aborted) {
+          return;
+        }
         if (outcome?.kind === "signed-in") {
+          // Also a pick made before the request ended: it signed in on the server.
           finish(outcome.result);
+          return;
         }
-        return;
-      }
-      waiting = undefined;
-      if (outcome === null) {
-        // A write that threw fails again at once, as "failed" does.
-        notices.show("danger", w["generic.server"]);
-      } else if (outcome.kind === "signed-in") {
-        finish(outcome.result);
-      } else if (outcome.kind !== "cancelled" && outcome.kind !== "timeout") {
-        passkeyRefused(outcome);
-        // "failed" answers at once, before any prompt (a refused begin, no
-        // network, a relying party id that does not fit the host), so
-        // restarting on it would loop; the passkey button asks again.
-        if (outcome.kind !== "failed") {
-          startConditional();
+        if (mine.signal.aborted) {
+          return;
         }
-      }
-    });
+        waiting = undefined;
+        if (outcome === null) {
+          // A write that threw fails again at once, as "failed" does.
+          x.refused(null);
+        } else if (outcome.kind !== "cancelled" && outcome.kind !== "timeout") {
+          // Nobody pressed anything, so what the browser alone cannot do stays
+          // unsaid, and the notice in place stays: the passkey button says it.
+          if (outcome.kind !== "failed" || typeof outcome.error !== "string") {
+            passkeyRefused(outcome);
+          }
+          // "failed" answers at once, before any prompt (a refused begin, no
+          // network, a relying party id that does not fit the host), so
+          // restarting on it would loop; the passkey button asks again.
+          if (outcome.kind !== "failed") {
+            startConditional();
+          }
+        }
+      });
   };
 
   const passkeyButton = (primary: boolean): HTMLButtonElement => {
     const button = actionButton(w["signIn.passkey"], { icon: "key-round", primary });
-    holdable.push(button);
+    x.holdable.push(button);
     const confirm = enhanceConfirm(button, {
       busy: w["signIn.passkeyBusy"],
       done: w["signIn.done"],
@@ -1170,34 +825,29 @@ export function mountSignIn<C extends SignInClient>(
         notices.clear();
         // The browser runs one passkey request at a time.
         stopConditional();
-        if (!passkeysWork("get")) {
-          notices.show("danger", w["passkey.refused"]);
-          return;
-        }
-        const drawn = part.life();
+        const drawn = x.part.life();
         void cycle(
           confirm,
           () =>
-            attempt("auth.sign_in_passkey", () =>
-              access.signInWithPasskey(client).then(noteRefusal),
-            ),
+            x.attempt("auth.sign_in_passkey", () => signInWithPasskey(client).then(noteRefusal)),
           (outcome) => outcome?.kind === "signed-in",
-          take,
+          x.take,
         ).then((got) => {
-          if (got === undefined || signal.aborted) {
+          if (got === undefined || life.signal.aborted) {
             return;
           }
           const outcome = got.answer;
-          // A sign-in is taken whatever is drawn; a miss is said only over
-          // the form that asked, and only while no other way signed in.
-          if (outcome?.kind !== "signed-in" && (drawn.aborted || taken.signal.aborted)) {
+          if (outcome?.kind === "signed-in") {
+            finish(outcome.result);
+            return;
+          }
+          // A miss is said only over the form that asked, and only while no
+          // other way signed in.
+          if (drawn.aborted || x.taken.aborted) {
             return;
           }
           if (outcome === null) {
-            notices.show("danger", w["generic.server"]);
-          } else if (outcome.kind === "signed-in") {
-            finish(outcome.result);
-            return;
+            x.refused(null);
           } else {
             passkeyRefused(outcome);
           }
@@ -1211,74 +861,32 @@ export function mountSignIn<C extends SignInClient>(
 
   const passkeyRefused = (outcome: PasskeyMiss): void => {
     const said = passkeyMiss(outcome, w);
-    if (said === undefined) {
-      return;
-    }
-    if ("ok" in said) {
-      refused(said);
-    } else {
-      notices.show(said.tone, said.text);
+    if (said !== undefined && "ok" in said) {
+      x.refused(said);
+    } else if (said !== undefined) {
+      x.say(said);
     }
   };
 
   whenRefused(() => {
     stopConditional();
-    const shown = part.drawn();
-    if (shown !== undefined && !isTaken()) {
-      said = { tone: "danger", text: w["passkey.refused"] };
-      part.show(shown);
-    }
-  }, until);
+    x.redraw({ tone: "danger", text: w["passkey.refused"] });
+  }, x.until);
 
   /** "Continue with <provider>": the start answers the provider's
    *  address, and the page goes there. */
-  const ssoLink = (primary: boolean, text: string): HTMLButtonElement => {
-    const go = actionButton(text, { icon: "log-in", primary });
-    holdable.push(go);
-    const confirm = enhanceConfirm(go, { busy: w["signIn.providerBusy"], done: false, ...life });
-    go.addEventListener(
-      "click",
-      () => {
-        if (!held()) {
-          notices.clear();
-          void startSSO(confirm);
-        }
-      },
-      life,
-    );
-    ssoLinkNode = go;
-    return go;
-  };
-
-  const startSSO = async (confirm: Confirm): Promise<void> => {
-    const got = await cycle(
-      confirm,
-      () =>
-        attempt("auth.sign_in_oidc", () =>
-          // The start's redirect reaches the server and its logs; a
-          // fragment, which can hold a link's token, stays in the browser.
-          access.startOIDC(client, "signin", next.replace(/#.*/su, "")),
-        ),
-      (a) => a?.ok === true && !isTaken() && !signal.aborted,
-      (a) => {
-        if (a?.ok === true) {
-          toProvider(a.data.url);
-        }
-      },
-    );
-    if (got === undefined || got.answer?.ok === true || isTaken() || signal.aborted) {
-      return;
-    }
-    const a = got.answer;
-    if (a === null) {
-      notices.show("danger", w["generic.server"]);
-    } else if (codeOf(a) === "auth_oidc_unavailable") {
-      notices.show("danger", oidcOffWords(a, w));
-    } else if (codeOf(a) === "auth_bad_request" && reasonOf(a) === "redirect_too_long") {
-      notices.show("danger", w["auth_bad_request.redirect_too_long"]);
-    } else {
-      refused(a);
-    }
+  const ssoButton = (primary: boolean, text: string): HTMLButtonElement => {
+    ssoNode = providerButton(x, {
+      text,
+      busy: w["signIn.providerBusy"],
+      primary,
+      icon: "log-in",
+      name: "auth.sign_in_oidc",
+      // The start's redirect reaches the server and its logs; a fragment,
+      // which can hold a link's token, stays in the browser.
+      start: () => startOIDC(client, "signin", next.replace(/#.*/su, "")),
+    });
+    return ssoNode;
   };
 
   void load();
@@ -1290,7 +898,3 @@ const ARRIVALS: readonly SignInArrival[] = [
   "password-set",
   "signed-out",
 ];
-
-function arrivalOf(value: string | null): SignInArrival | undefined {
-  return ARRIVALS.find((a) => a === value);
-}

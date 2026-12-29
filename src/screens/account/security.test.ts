@@ -1,14 +1,24 @@
+import type { MeResponse, Settled } from "@cplieger/access";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { attributeWrites } from "../../core/test-helpers/writes.js";
 
-import type { AccountView, Result } from "./client.js";
-import { _resetForTest } from "./passkey-page.js";
 import { mountAccessSettings } from "./settings.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
-import { Fake, PHONE, meWith, noAnswer, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
+import {
+  everyMethod,
+  Fake,
+  meWith,
+  MIKA,
+  noAnswer,
+  noSSO,
+  ok,
+  PHONE,
+  plainPage,
+  refuse,
+} from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { nextTask } from "./test-helpers/task.js";
 import {
@@ -129,7 +139,7 @@ describe("mountSecurity: the screen", () => {
   });
 
   it("shows a refusal to read the account with Retry, which reads it again", async () => {
-    const fake = new Fake().answer("me", refuse(503, "auth_unavailable"));
+    const fake = new Fake().answer("me", refuse(503, "accounts_unavailable"));
     const { region } = mount(fake);
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe(
@@ -144,7 +154,7 @@ describe("mountSecurity: the screen", () => {
   it("draws the account its host's refresh read, when the refresh came during the first read", async () => {
     const fake = new Fake().answer(
       "me",
-      ok(meWith({}, { user: { id: 1, username: "old", role: "admin" } })),
+      ok(meWith({}, { user: { ...MIKA, id: 1, username: "old" } })),
       ok(meWith()),
     );
     const release = fake.hold("me");
@@ -157,7 +167,7 @@ describe("mountSecurity: the screen", () => {
   });
 
   it("retries a failed refresh by reading the account again, mounting nothing twice", async () => {
-    const fake = new Fake().answer("me", ok(meWith()), refuse(503, "auth_unavailable"));
+    const fake = new Fake().answer("me", ok(meWith()), refuse(503, "accounts_unavailable"));
     const { region, screen } = mount(fake);
     await ready(region);
     await vi.waitFor(() => {
@@ -200,6 +210,7 @@ describe("mountSecurity: the screen", () => {
 
 describe("mountSecurity: over plain HTTP", () => {
   const plainState = ok({
+    ...noSSO(everyMethod),
     setup_required: false,
     password_login: true,
     passkeys: false,
@@ -240,7 +251,7 @@ describe("mountSecurity: over plain HTTP", () => {
   });
 
   it("draws the same when a read is refused with auth_https_required", async () => {
-    const fake = new Fake().always("me", refuse(403, "auth_https_required"));
+    const fake = new Fake().always("me", plainPage);
     const { region } = mount(fake, { app: "Release tracker" });
     await vi.waitFor(() => {
       expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
@@ -248,27 +259,13 @@ describe("mountSecurity: over plain HTTP", () => {
     expect(region.querySelector("table")).toBeNull();
     expect(noticeOf(region)).toBe("");
   });
-
-  it.each([
-    ["http://localhost", plainLocalhost],
-    ["a page that is not a secure context", () => vi.stubGlobal("isSecureContext", false)],
-  ])("reads no account on %s, and draws only This app needs HTTPS", async (_page, serve) => {
-    serve();
-    const fake = new Fake();
-    const { region } = mount(fake, { app: "Release tracker" });
-    await vi.waitFor(() => {
-      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
-    });
-    expect(region.querySelector("table, form, input")).toBeNull();
-    expect([fake.named("me"), fake.named("passkeys")]).toEqual([[], []]);
-  });
 });
 
 describe("mountSecurity: the profile", () => {
-  const namedMe = (display_name?: string): AccountView =>
+  const namedMe = (display_name?: string): MeResponse =>
     display_name === undefined
       ? meWith()
-      : meWith({}, { user: { id: 1, username: "mika", role: "admin", display_name } });
+      : meWith({}, { user: { ...MIKA, id: 1, username: "mika", display_name } });
 
   /** A server whose me() answers the name stored: `first`, then `saved`
    *  once a save is taken. */
@@ -377,7 +374,7 @@ describe("mountSecurity: the profile", () => {
       });
     const { region, screen } = mount(fake);
     await ready(region);
-    const early = Promise.withResolvers<Result<AccountView>>();
+    const early = Promise.withResolvers<Settled<MeResponse>>();
     fake.answer("me", () => early.promise);
     const reading = screen.refresh();
     await vi.waitFor(() => {
@@ -472,7 +469,7 @@ describe("mountSecurity: the profile", () => {
   it("puts a refused display name on its field, saying some characters cannot be in a name", async () => {
     const fake = new Fake().answer(
       "updateProfile",
-      refuse(400, "auth_bad_request", "display_name_disallowed_character"),
+      refuse(400, "invalid_body", "display_name_disallowed_character"),
     );
     const { region } = mount(fake);
     await ready(region);
@@ -523,7 +520,7 @@ describe("mountSecurity: the profile", () => {
   ])("sends %s as typed and puts the refusal on the field", async (_, typed) => {
     const fake = new Fake().answer(
       "updateProfile",
-      refuse(400, "auth_bad_request", "display_name_disallowed_character"),
+      refuse(400, "invalid_body", "display_name_disallowed_character"),
     );
     const { region } = mount(fake);
     await ready(region);
@@ -552,7 +549,7 @@ describe("mountSecurity: the profile", () => {
   it("puts the server's too-long refusal on the field", async () => {
     const fake = new Fake().answer(
       "updateProfile",
-      refuse(400, "auth_bad_request", "display_name_too_long"),
+      refuse(400, "invalid_body", "display_name_too_long"),
     );
     const { region } = mount(fake);
     await ready(region);
@@ -575,7 +572,7 @@ describe("mountSecurity: the profile", () => {
   it("puts a refusal on no edit typed after the refused one, leaving focus where it is", async () => {
     const fake = new Fake().answer(
       "updateProfile",
-      refuse(400, "auth_bad_request", "display_name_disallowed_character"),
+      refuse(400, "invalid_body", "display_name_disallowed_character"),
     );
     const release = fake.hold("updateProfile");
     const { region } = mount(fake);
@@ -727,6 +724,41 @@ describe("mountSecurity: the password", () => {
     expect(fake.named("removePassword")).toHaveLength(2);
   });
 
+  it("keeps the dialog while the password check does not answer", async () => {
+    const fake = new Fake().answer("setPassword", refuse(503, "auth_breach_check_unavailable"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    await userEvent.fill(field(d, "current_password"), "old words here");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "The password check is not answering. Try again in a moment. Your password can stay as it is.",
+      );
+    });
+    expect(d.open).toBe(true);
+    expect(field(d, "password").value).toBe("lantern harbour quietly");
+  });
+
+  it("says so when a password was set elsewhere since the page was read", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith({ password: false })))
+      .answer("setPassword", refuse(400, "invalid_body", "current_password_required"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Password"), "Set a password…");
+    const d = await dialogOf("Set a password");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "This account has a password by now. Reload the page, then change it.",
+      );
+    });
+  });
+
   it("shows the recovery code a new password issued once, before saying it is saved", async () => {
     const fake = new Fake()
       .answer("me", ok(meWith({ password: false, recovery_code: false })))
@@ -750,6 +782,7 @@ describe("mountSecurity: the password", () => {
     const fake = new Fake().answer(
       "state",
       ok({
+        ...noSSO(everyMethod),
         setup_required: false,
         password_login: true,
         passkeys: true,
@@ -853,6 +886,7 @@ describe("mountSecurity: passkeys", () => {
   it("shows the recovery code a first second factor issued once, before saying it is added", async () => {
     const fake = new Fake().answer("registerPasskey", {
       kind: "registered",
+      passkey: PHONE,
       recovery_code: "M9XRTB4HNW6P7KQ2",
     });
     const { region } = mount(fake);
@@ -900,6 +934,134 @@ describe("mountSecurity: passkeys", () => {
     const calls = fake.named("registerPasskey");
     expect(calls[0]?.args[1]).toEqual({ code: "123456" });
     expect(calls[1]?.args[1]).toEqual({ code: "654321" });
+  });
+
+  it("sends a code once: a sign-in confirmed in the middle asks for the next one, and no one is suspected", async () => {
+    const recent = { kind: "failed", error: refuse(403, "auth_recent_auth_required") } as const;
+    const reused = {
+      kind: "failed",
+      error: refuse(401, "auth_code_invalid", "code_reused"),
+    } as const;
+    const fake = new Fake()
+      .always(
+        "me",
+        ok(
+          meWith({
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer("registerPasskey", recent, reused);
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.fill(field(d, "code"), "314159");
+    await userEvent.click(button(d, "Confirm"));
+    const up = await dialogOf("Confirm it is you");
+    await userEvent.fill(field(up, "code"), "314159");
+    await userEvent.click(button(up, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "You confirmed it is you. Now enter the next code your authenticator app shows.",
+      );
+    });
+    expect(fake.named("stepUpCode")).toHaveLength(1);
+    expect(fake.named("registerPasskey")).toHaveLength(1);
+    expect(d.open).toBe(true);
+    expect(field(d, "code").value).toBe("");
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(field(d, "code"));
+    });
+    // The same digits again, too early for the next code.
+    await userEvent.fill(field(d, "code"), "314159");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "code"))).toBe("That code was already used. Wait for the next one.");
+    });
+    await userEvent.fill(field(d, "code"), "271828");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Passkey added.");
+    });
+    expect(fake.named("registerPasskey").map((c) => c.args[1])).toEqual([
+      { code: "314159" },
+      { code: "314159" },
+      { code: "271828" },
+    ]);
+  });
+
+  it("suspects no one when a second action takes the code the first one used", async () => {
+    const fake = new Fake()
+      .always(
+        "me",
+        ok(
+          meWith({
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer(
+        "registerPasskey",
+        { kind: "registered", passkey: PHONE },
+        { kind: "failed", error: refuse(401, "auth_code_invalid", "code_reused") },
+      );
+    const { region } = mount(fake);
+    await ready(region);
+    const prove = async (): Promise<HTMLDialogElement> => {
+      await press(rowOf(region, "Passkeys"), "Add a passkey");
+      const d = await dialogOf("Confirm with your second factor");
+      await userEvent.fill(field(d, "code"), "141421");
+      await userEvent.click(button(d, "Confirm"));
+      return d;
+    };
+    await prove();
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Passkey added.");
+      expect(document.querySelector("dialog[open]")).toBeNull();
+    });
+    const d = await prove();
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "code"))).toBe("That code was already used. Wait for the next one.");
+    });
+  });
+
+  it("asks for the passkey again after a sign-in confirmed in the middle, which ended the session its answer was for", async () => {
+    const fake = new Fake()
+      .always(
+        "me",
+        ok(
+          meWith({
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .always("passkeys", ok([PHONE]))
+      .answer("removePasskey", refuse(403, "auth_recent_auth_required"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(passkeyRows(region)[0] as HTMLElement, "Remove…");
+    await answerQuestion("Remove Phone?", "Remove passkey");
+    const d = await dialogOf("Confirm with your second factor");
+    // Typed, then thought better of: what was sent is the passkey.
+    await userEvent.fill(field(d, "code"), "1618");
+    await userEvent.click(button(d, "Use a passkey"));
+    const up = await dialogOf("Confirm it is you");
+    await userEvent.fill(field(up, "code"), "161803");
+    await userEvent.click(button(up, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe("You confirmed it is you. Now use your passkey once more.");
+    });
+    expect(fake.named("removePasskey")).toHaveLength(1);
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Phone removed.");
+    });
+    expect(fake.named("passkeyProof")).toHaveLength(2);
+    expect(fake.named("removePasskey")).toHaveLength(2);
   });
 
   it("renames one in its cell: Enter saves, and Escape puts the name back", async () => {
@@ -952,7 +1114,7 @@ describe("mountSecurity: passkeys", () => {
   it("sends a lone byte order mark as typed, never as a cleared name", async () => {
     const fake = new Fake().answer(
       "renamePasskey",
-      refuse(400, "auth_bad_request", "label_disallowed_character"),
+      refuse(400, "invalid_body", "label_disallowed_character"),
     );
     const { region } = mount(fake);
     await ready(region);
@@ -1063,7 +1225,7 @@ describe("mountSecurity: passkeys", () => {
       )
       .answer("registerPasskey", {
         kind: "failed",
-        error: refuse(400, "auth_bad_request", "second_factor_proof_required"),
+        error: refuse(400, "invalid_body", "second_factor_proof_required"),
       });
     const { region } = mount(fake);
     await ready(region);
@@ -1106,6 +1268,7 @@ describe("mountSecurity: the authenticator app", () => {
       .answer(
         "state",
         ok({
+          ...noSSO(everyMethod),
           setup_required: false,
           password_login: true,
           passkeys: true,
@@ -1188,15 +1351,6 @@ describe("mountSecurity: the authenticator app", () => {
     });
   });
 
-  it("says when the app was set up as the server wrote it when that is no instant", async () => {
-    const fake = offered({
-      totp: { enrolled: true, since: "2026-11-03", usable: true, removable: true },
-    });
-    const { region } = mount(fake);
-    await ready(region);
-    expect(rowOf(region, "Authenticator app").cells[1]?.textContent).toBe("SetSet up 2026-11-03");
-  });
-
   it("marks the old app's code when the replacement's current code is wrong", async () => {
     const fake = offered({
       totp: { enrolled: true, since: "2026-11-03T10:00:00Z", usable: true, removable: true },
@@ -1227,7 +1381,7 @@ describe("mountSecurity: the authenticator app", () => {
   it("says in the dialog that a key went along with the cookie, marking no code", async () => {
     const fake = offered({
       totp: { enrolled: true, since: "2026-11-03T10:00:00Z", usable: true, removable: true },
-    }).answer("finishTOTP", refuse(400, "auth_bad_request", "mixed_credentials"));
+    }).answer("finishTOTP", refuse(400, "auth_mixed_credentials"));
     const { region } = mount(fake);
     await ready(region);
     await press(rowOf(region, "Authenticator app"), "Replace authenticator app");
@@ -1275,7 +1429,7 @@ describe("mountSecurity: the authenticator app", () => {
   it("says how long to wait when the server is too busy to start the setup", async () => {
     const fake = offered(unset).answer(
       "beginTOTP",
-      refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" }),
+      refuse(429, "rate_limited", undefined, { "Retry-After": "30" }),
     );
     const { region } = mount(fake);
     await ready(region);
@@ -1304,8 +1458,79 @@ describe("mountSecurity: the authenticator app", () => {
     expect(fake.named("finishTOTP")).toHaveLength(1);
   });
 
-  it("keeps the setup open with the generic failure on a refusal for another reason", async () => {
-    const fake = offered(unset).answer("finishTOTP", refuse(403, "auth_forbidden"));
+  it.each([
+    ["the new app's", "code", "code"],
+    ["the old app's", "current_code", "current_code"],
+  ])("marks %s code when the server could not read it", async (_, path, name) => {
+    const refusal = refuse(400, "invalid_body");
+    const fake = offered({
+      totp: { enrolled: true, since: "2026-11-03T10:00:00Z", usable: true, removable: true },
+    }).answer("finishTOTP", {
+      ...refusal,
+      body: { code: "invalid_body", fields: [{ path, code: "pattern", message: "6 digits" }] },
+    });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Replace authenticator app");
+    const d = await dialogOf("Replace authenticator app");
+    await userEvent.fill(field(d, "code"), "111111");
+    await userEvent.fill(field(d, "current_code"), "222222");
+    await userEvent.click(button(d, "Turn on"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, name))).toBe("Enter the 6 digits from your authenticator app.");
+    });
+    expect(d.querySelectorAll("[aria-invalid='true']")).toHaveLength(1);
+  });
+
+  it("closes the setup when authenticator apps were turned off meanwhile, says so and reads the account again", async () => {
+    const fake = offered(unset).answer("finishTOTP", refuse(403, "auth_totp_disabled"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Set up an authenticator app");
+    const d = await dialogOf("Set up an authenticator app");
+    const reads = fake.named("me").length;
+    await userEvent.fill(field(d, "code"), "123456");
+    await userEvent.click(button(d, "Turn on"));
+    await vi.waitFor(() => {
+      expect(d.isConnected).toBe(false);
+      expect(noticeOf(region)).toBe("Authenticator apps were just turned off in this app.");
+      expect(fake.named("me").length).toBeGreaterThan(reads);
+    });
+  });
+
+  it.each(["auth_required", "auth_session_expired"])(
+    "ends the screen when the setup's finish answers %s",
+    async (code) => {
+      const fake = offered(unset).answer("finishTOTP", refuse(401, code));
+      const { region, went } = mount(fake);
+      await ready(region);
+      await press(rowOf(region, "Authenticator app"), "Set up an authenticator app");
+      const d = await dialogOf("Set up an authenticator app");
+      await userEvent.fill(field(d, "code"), "123456");
+      await userEvent.click(button(d, "Turn on"));
+      await vi.waitFor(() => {
+        expect(went).toEqual(["/sign-in?arrived=session-ended"]);
+      });
+      expect(document.querySelector("dialog[open]")).toBeNull();
+    },
+  );
+
+  it("closes the setup once its time ran out, and says so", async () => {
+    const fake = offered(unset).answer("finishTOTP", refuse(401, "auth_token_invalid"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Set up an authenticator app");
+    const d = await dialogOf("Set up an authenticator app");
+    await userEvent.fill(field(d, "code"), "123456");
+    await userEvent.click(button(d, "Turn on"));
+    await vi.waitFor(() => {
+      expect(d.isConnected).toBe(false);
+      expect(noticeOf(region)).toBe("This setup timed out. Start again.");
+    });
+  });
+
+  it("keeps the setup open with the generic failure on a refusal it does not know", async () => {
+    const fake = offered(unset).answer("finishTOTP", refuse(500, "internal_error"));
     const { region } = mount(fake);
     await ready(region);
     await press(rowOf(region, "Authenticator app"), "Set up an authenticator app");
@@ -1336,6 +1561,30 @@ describe("mountSecurity: the authenticator app", () => {
     );
     expect(methods).not.toContain("Authenticator app");
     expect(passkeyOnly.region.textContent).not.toContain("Set up an authenticator app");
+  });
+
+  it("suspects no one when a replacement that failed late had used the old app's code", async () => {
+    const fake = offered({ totp: { enrolled: true, usable: true, removable: true } }).answer(
+      "finishTOTP",
+      refuse(503, "auth_busy"),
+      refuse(401, "auth_code_invalid", "code_reused"),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Replace authenticator app");
+    const d = await dialogOf("Replace authenticator app");
+    await userEvent.fill(field(d, "code"), "173205");
+    await userEvent.fill(field(d, "current_code"), "223606");
+    await userEvent.click(button(d, "Turn on"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe("The server is busy. Try again in a moment.");
+    });
+    await userEvent.click(button(d, "Turn on"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "current_code"))).toBe(
+        "That code was already used. Wait for the next one.",
+      );
+    });
   });
 
   it("removes it with a code from it while it is usable", async () => {
@@ -1382,7 +1631,7 @@ describe("mountSecurity: the authenticator app", () => {
   it("words a removal refused for a key sent with the cookie, not as the code's format", async () => {
     const fake = offered({ totp: { enrolled: true, usable: true, removable: true } }).answer(
       "removeTOTP",
-      refuse(400, "auth_bad_request", "mixed_credentials"),
+      refuse(400, "auth_mixed_credentials"),
     );
     const { region } = mount(fake);
     await ready(region);
@@ -1442,6 +1691,7 @@ describe("mountSecurity: the authenticator app", () => {
 
 describe("mountSecurity: locks and single sign-on", () => {
   const TOTP_ON = ok({
+    ...noSSO(everyMethod),
     setup_required: false,
     password_login: true,
     passkeys: true,
@@ -1449,7 +1699,7 @@ describe("mountSecurity: locks and single sign-on", () => {
     totp: true,
     secure: true,
   });
-  const lockedMe = (locks: AccountView["methods"]["locks"], more = {}, rest = {}): AccountView =>
+  const lockedMe = (locks: MeResponse["methods"]["locks"], more = {}, rest = {}): MeResponse =>
     meWith(
       {
         recovery_code: true,
@@ -1642,6 +1892,7 @@ describe("mountSecurity: locks and single sign-on", () => {
     const fake = new Fake().answer("me", ok(meWith({}, { sso_only: true }))).always(
       "state",
       ok({
+        ...noSSO(everyMethod),
         setup_required: false,
         password_login: true,
         passkeys: true,
@@ -1762,7 +2013,7 @@ describe("mountSecurity: locks and single sign-on", () => {
     const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
     await ready(region);
     const go = await vi.waitFor(() => button(region, "Continue: Add a passkey"));
-    fake.always("me", ok({ ...held, user: { id: 2, username: "sam", role: "admin" } }));
+    fake.always("me", ok({ ...held, user: { ...MIKA, id: 2, username: "sam" } }));
     await userEvent.click(go);
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe("Identity confirmed.");
@@ -1773,7 +2024,7 @@ describe("mountSecurity: locks and single sign-on", () => {
   });
 
   it("offers a held action once a first read of the account that failed is tried again", async () => {
-    const fake = new Fake().answer("me", refuse(503, "auth_unavailable"));
+    const fake = new Fake().answer("me", refuse(503, "accounts_unavailable"));
     fake.continued = { screen: "security", action: "passkey-add", user: 1 };
     const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
     await userEvent.click(await vi.waitFor(() => button(region, "Retry")));
@@ -1794,7 +2045,6 @@ describe("mountSecurity: locks and single sign-on", () => {
       document.body.append(box);
       mountAccessSettings(box, {
         client: fake.client,
-        access: fake.access(),
         app: "Release tracker",
         navigate: () => undefined,
         signal: settings.signal,
@@ -1870,11 +2120,14 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(region.textContent).not.toContain("Continue:");
   });
 
-  it("words a failed link that comes back", async () => {
-    const { region } = mount(new Fake(), { search: "?auth_error=auth_identity_taken" });
+  it.each([
+    ["auth_identity_taken", "That identity is linked to another account."],
+    ["auth_already_linked", "Your account already has a single sign-on identity. Unlink it first."],
+  ])("words a link that comes back failed with %s", async (code, said) => {
+    const { region } = mount(new Fake(), { search: `?auth_error=${code}` });
     await ready(region);
     await vi.waitFor(() => {
-      expect(noticeOf(region)).toBe("That identity is linked to another account.");
+      expect(noticeOf(region)).toBe(said);
     });
   });
 
@@ -1906,11 +2159,11 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(location.search).not.toContain("auth_error");
   });
 
-  it("says the app does not admit the account a link or step-up signed in", async () => {
+  it("says the app did not accept the account a link or step-up signed in", async () => {
     const { region } = mount(new Fake(), { search: "?auth_error=auth_forbidden" });
     await ready(region);
     await vi.waitFor(() => {
-      expect(noticeOf(region)).toBe("This app does not admit this account. Ask an administrator.");
+      expect(noticeOf(region)).toBe("This app did not accept this sign-in. Ask an administrator.");
     });
   });
 
@@ -1924,6 +2177,37 @@ describe("mountSecurity: locks and single sign-on", () => {
     });
   });
 
+  it.each([
+    ["under single sign-on only", { sso_only: true }, {}, "only", false],
+    ["an owner under single sign-on only", { owner: true }, {}, "only", true],
+    [
+      "with no password and no passkey",
+      {},
+      { password: false, passkey_count: 0 },
+      "alongside",
+      false,
+    ],
+    [
+      "with a password alone while password sign-in is off",
+      {},
+      { passkey_count: 0, password_login: false },
+      "alongside",
+      false,
+    ],
+    ["with a password alone", {}, { passkey_count: 0 }, "alongside", true],
+    ["with a passkey alone", {}, { password: false }, "alongside", true],
+    ["whose own ways sleep while linked", { sso_only: true }, {}, "for_linked", true],
+  ] as const)("offers Unlink where access takes it: %s", async (_, me, methods, sso, offered) => {
+    const fake = new Fake()
+      .always("state", ok({ ...everyMethod, sso }))
+      .always("me", ok(meWith(methods, me)));
+    const { region } = mount(fake);
+    await ready(region);
+    const row = rowOf(region, "Single sign-on");
+    expect(row.cells[1]?.textContent).toBe("Linked to Authelia");
+    expect(actions(row)).toEqual(offered ? ["Unlink Authelia…"] : []);
+  });
+
   it("unlinks after a danger question", async () => {
     const { fake, region } = mount();
     await ready(region);
@@ -1933,6 +2217,28 @@ describe("mountSecurity: locks and single sign-on", () => {
       expect(noticeOf(region)).toBe("Authelia is unlinked.");
     });
     expect(fake.named("oidcUnlink")).toHaveLength(1);
+  });
+});
+
+describe("mountSecurity: a page left with a form open", () => {
+  it("empties the typed passwords and codes, and the browser keeps a saved one all the same", async () => {
+    const { region, fake } = mount();
+    await ready(region);
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    await userEvent.fill(field(d, "current_password"), "lantern harbour");
+    await userEvent.fill(field(d, "password"), "a quiet copper kettle");
+    dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    expect([field(d, "current_password").value, field(d, "password").value]).toEqual(["", ""]);
+    await userEvent.fill(field(d, "current_password"), "lantern harbour");
+    await userEvent.fill(field(d, "password"), "a quiet copper kettle");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(fake.named("storePasswordCredential").map((c) => c.args)).toEqual([
+        ["mika", "a quiet copper kettle"],
+      ]);
+    });
+    expect([field(d, "current_password").value, field(d, "password").value]).toEqual(["", ""]);
   });
 });
 
@@ -2035,6 +2341,57 @@ describe("mountSecurity: a page that cannot run a passkey", () => {
     expect(fake.named("passkeyProof")).toHaveLength(1);
   });
 
+  it("marks a proof's code the server could not read, then drops the code once apps are turned off, keeping the passkey", async () => {
+    const fake = new Fake()
+      .always(
+        "me",
+        ok(
+          meWith({
+            recovery_code: true,
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer(
+        "regenerateRecoveryCode",
+        refuse(400, "invalid_body"),
+        refuse(403, "auth_totp_disabled"),
+      );
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Recovery code"), "Replace recovery code…");
+    await answerQuestion("Replace your recovery code?", "Replace code");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.fill(field(d, "code"), "246810");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "code"))).toBe("Enter the 6 digits from your authenticator app.");
+    });
+    await userEvent.fill(field(d, "code"), "246811");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe("Authenticator apps were just turned off in this app.");
+    });
+    expect(words(d)).toEqual(["Use a passkey", "Cancel"]);
+  });
+
+  it("ends the screen when the session ended before a proof's passkey", async () => {
+    const fake = new Fake()
+      .always("me", ok(meWith({ recovery_code: true, second_factor_held: true })))
+      .answer("passkeyProof", { kind: "failed", error: refuse(401, "auth_session_expired") });
+    const { region, went } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Recovery code"), "Replace recovery code…");
+    await answerQuestion("Replace your recovery code?", "Replace code");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/sign-in?arrived=session-ended"]);
+    });
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
   it("closes the proof on a locked code once the refused passkey is gone, recommending no passkey", async () => {
     const fake = new Fake()
       .always(
@@ -2066,17 +2423,6 @@ describe("mountSecurity: a page that cannot run a passkey", () => {
     expect(document.body.textContent).not.toContain("Sign in with a passkey");
   });
 
-  it("offers no Remove password on an IP address when its only other way is a passkey", async () => {
-    _resetForTest("https://192.168.1.10/");
-    const fake = new Fake().answer(
-      "me",
-      ok(meWith({ oidc_linked: false, totp: { enrolled: true, usable: true, removable: true } })),
-    );
-    const { region } = mount(fake);
-    await ready(region);
-    expect(actions(rowOf(region, "Password"))).toEqual(["Change password…"]);
-  });
-
   it("offers no Remove password when the only passkey belongs to another address", async () => {
     const fake = new Fake()
       .answer("me", ok(meWith({ oidc_linked: false })))
@@ -2092,21 +2438,13 @@ describe("mountSecurity: a page that cannot run a passkey", () => {
     await ready(region);
     expect(actions(rowOf(region, "Password"))).toContain("Remove password…");
   });
-
-  it("offers no Add a passkey where it cannot run", async () => {
-    _resetForTest("https://192.168.1.10/");
-    const fake = new Fake().answer("me", ok(meWith({ password: false, oidc_linked: false })));
-    const { region } = mount(fake);
-    await ready(region);
-    expect(actions(rowOf(region, "Passkeys"))).not.toContain("Add a passkey");
-  });
 });
 
 describe("mountSecurity: once it ends", () => {
   it.each([
     ["me", [1, 0]],
     ["passkeys", [1, 1]],
-  ])(
+  ] as const)(
     "reads nothing more when it ends while its first load waits for %s, and its refresh settles",
     async (held, calls) => {
       const fake = new Fake().always("me", ok(meWith()));
@@ -2157,7 +2495,7 @@ class Reentrant extends Fake {
 
 describe("mountSecurity: a refresh from inside its own read", () => {
   it("reads the passkeys once when its host refreshes inside Retry's account read", async () => {
-    const fake = new Reentrant().answer("me", refuse(503, "auth_unavailable"));
+    const fake = new Reentrant().answer("me", refuse(503, "accounts_unavailable"));
     const { region, screen } = mount(fake);
     let again: Promise<void> | undefined;
     fake.reenter = () => {
