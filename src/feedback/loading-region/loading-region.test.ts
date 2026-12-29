@@ -387,14 +387,17 @@ describe("enhanceLoadingRegion: a refresh", () => {
   });
 
   it("puts the pressed button at rest when a load from elsewhere replaces its load", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const region = panel("Old");
     const button = refreshButton();
     const { handle, loads } = wired(region, { render: (text) => region.replaceChildren(text) });
     const first = handle.load(button);
-    await expect.poll(() => button.getAttribute("aria-busy")).toBe("true");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(button.getAttribute("aria-busy")).toBe("true");
     const second = handle.load();
     expect(await first).toBe(false);
-    await expect.poll(() => button.hasAttribute("data-async-status")).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(button.hasAttribute("data-async-status")).toBe(false);
     expect(button.hasAttribute("aria-busy")).toBe(false);
     loads[1]?.resolve("New");
     expect(await second).toBe(true);
