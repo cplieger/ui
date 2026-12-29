@@ -120,6 +120,42 @@
   }
 }
 
+/* One below the other, each with what it holds beside its number: a form in
+ * steps. It is no track and stays in a narrow box. */
+.cp-steps[data-variant="down"] {
+  display: grid;
+  gap: var(--cp-space-4);
+  margin: 0;
+}
+
+.cp-steps[data-variant="down"] > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--cp-space-3);
+  font-weight: inherit;
+  font-size: inherit;
+  line-height: 1.75rem;
+}
+
+.cp-steps[data-variant="down"] > li::after {
+  content: none;
+}
+
+.cp-steps[data-variant="down"] > li > :is(.cp-form, .cp-cluster) {
+  line-height: var(--cp-leading-ui);
+}
+
+.cp-steps[data-variant="down"] > li > .cp-cluster {
+  min-block-size: 1.75rem;
+}
+
+/* The title of the open one stands beside its number. */
+.cp-steps[data-variant="down"] > li > .cp-form > legend {
+  margin-block-end: var(--cp-space-2);
+  line-height: 1.75rem;
+}
+
 @media (forced-colors: active) {
   .cp-steps > li::before {
     forced-color-adjust: none;

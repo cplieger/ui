@@ -11,7 +11,14 @@ import type { ClientOpts, ClientResult } from "@cplieger/reactive/fetch";
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
 import { answered, fieldText, inside } from "./answered.js";
 import { fieldsOf, type Entry } from "./fields.js";
-import { form, type Findings, type Form, type FormShown, type Saving } from "./form.js";
+import {
+  form,
+  type Findings,
+  type Form,
+  type FormOptions,
+  type FormShown,
+  type Saving,
+} from "./form.js";
 import { at, type SecretState, type Values } from "./model.js";
 import { wordsOf, type FormWords } from "./words.js";
 
@@ -74,6 +81,8 @@ export interface SectionOptions<V> {
   readonly fields: readonly Entry[];
   /** A sentence for each code of the app's own rules. */
   readonly texts?: Readonly<Record<string, string>>;
+  /** As a form's: a button "Test", with what it answered. */
+  readonly test?: NonNullable<FormOptions["test"]>;
   /** As a form's: a yes or no and a choice are saved as soon as they are made. */
   readonly each?: boolean;
   /** Whether `to` keeps the section on the page, so a link there asks nothing. */
@@ -250,6 +259,7 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
                 );
               },
               ...(calls.check !== undefined && { check }),
+              ...(options.test !== undefined && { test: options.test }),
               ...(options.each !== undefined && { each: options.each }),
               ...(options.within !== undefined && { within: options.within }),
               ...(options.onChange !== undefined && { onChange: options.onChange }),

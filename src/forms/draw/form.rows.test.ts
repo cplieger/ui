@@ -153,6 +153,7 @@ describe("the rows of a list", () => {
         ],
       },
       clear: ["sites[0].key"],
+      answers: {},
     });
   });
 
@@ -205,7 +206,7 @@ describe("the rows of a list", () => {
     const fields = SITES.fields.map((field) => ({ ...field, needed: true }));
     make({ fields: [{ ...SITES, fields }] }).show({ data: DATA });
     button("Add a site").click();
-    button("Set", row(3)).focus();
+    row(3).querySelector<HTMLInputElement>("input[type=password]")?.focus();
     input(row(3), "Limit").focus();
     expect(errors()).toEqual([]);
     type(row(3), "Limit", "x");
@@ -682,7 +683,7 @@ describe("a shape", () => {
 
     choose("Name and password");
     expect(legends()).toEqual(["Sign-in", "Name (Required)", "Password (Required)"]);
-    expect(host.textContent).toContain("Not set");
+    expect(host.querySelector<HTMLInputElement>("input[type=password]")?.value).toBe("");
     choose("Token");
     expect(host.textContent).toContain("Saved");
     expect(bar()).toBeUndefined();
@@ -694,7 +695,6 @@ describe("a shape", () => {
       "Password",
     ]);
     type(host, "Name (", "ada");
-    button("Set").click();
     typeSecret(host, "p");
     expect((await press()).values).toEqual({ login: "name", user: "ada", secret: "p" });
     expect(host.textContent).toContain("Saved");
@@ -713,7 +713,7 @@ describe("a shape", () => {
     choose("Name and password");
     await turn();
     expect(sent).toHaveLength(0);
-    expect(host.textContent).toContain("Not set");
+    expect(host.querySelector<HTMLInputElement>("input[type=password]")?.value).toBe("");
     expect(bar()).toBe("1 unsaved change");
   });
 
@@ -762,12 +762,10 @@ describe("a shape", () => {
     const it = make({ fields: [LOGIN] });
     it.show({ data: { login: "token" }, secrets: { secret: "usable" }, version: "1" });
     choose("Name and password");
-    button("Set").click();
     typeSecret(host, "mine");
     it.show({ data: { login: "token" }, secrets: { secret: "usable" }, version: "2" });
     expect(host.querySelector<HTMLInputElement>("input[type=password]")?.value).toBe("mine");
-    button("Keep it as it is").click();
-    expect(host.textContent).toContain("Not set");
+    expect(host.textContent).not.toContain("Saved");
   });
 
   it("refuses two fields of one name that could stand beside each other", () => {

@@ -30,6 +30,16 @@ interface Words {
   readonly unopened: (name: string) => string;
   readonly offered: string;
   readonly fill: string;
+  /** The button that tries things out, and a try nobody has answered. */
+  readonly test: string;
+  readonly untested: string;
+  /** Of a form in steps: the button that goes on, the one that goes back to a
+   *  step and its name, and what is said of the steps before and after. */
+  readonly next: string;
+  readonly change: string;
+  readonly changeStep: (title: string) => string;
+  readonly stepDone: string;
+  readonly stepToCome: string;
   /** For a refusal that nobody has a sentence for. */
   readonly notAllowed: string;
   /** For a save that is certain not to have been done, for one nobody knows
@@ -114,6 +124,13 @@ const WORDS: Words = {
   unopened: (name) => `${name} could not be read.`,
   offered: "A backup or a file had other values for this.",
   fill: "Fill them in",
+  test: "Test",
+  untested: "This could not be tested. Try again.",
+  next: "Next",
+  change: "Change",
+  changeStep: (title) => `Change ${title}`,
+  stepDone: ", done",
+  stepToCome: ", to come",
   notAllowed: "This is not allowed.",
   unanswered: "The server did not answer. Nothing was saved.",
   unknown: "It is not known whether this was saved. Reload the page to see what is stored.",

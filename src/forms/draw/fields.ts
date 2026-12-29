@@ -228,9 +228,14 @@ export interface Spot {
 }
 
 /** The fields that are shown, in the order they stand, those in rows too. With
- *  `all`, every field that has a place, shown or not. */
-export const spotsIn = (entries: readonly Entry[], now: Values, all = false): readonly Spot[] =>
-  spotsAt(entries, now, all, { path: "", base: "", called: "" });
+ *  `all`, every field that has a place, shown or not. `beside` is what `when`,
+ *  `closed` and choices are given besides the values. */
+export const spotsIn = (
+  entries: readonly Entry[],
+  now: Values,
+  all = false,
+  beside: Values = {},
+): readonly Spot[] => spotsAt(entries, now, all, { path: "", base: "", called: "", beside });
 
 function spotsAt(
   entries: readonly Entry[],
@@ -242,10 +247,11 @@ function spotsAt(
     readonly called: string;
     readonly entry?: Entry;
     readonly form?: Values;
+    readonly beside?: Values;
   },
 ): readonly Spot[] {
   const { path, base } = around;
-  const { shown, seen } = shownAmong(entries, now, around.form);
+  const { shown, seen } = shownAmong(entries, now, around.form, around.beside);
   const form = around.form ?? seen;
   return (all ? laidOut(entries).items : shown).flatMap((item): readonly Spot[] => {
     const { field } = item;
@@ -351,6 +357,7 @@ function shownAmong(
   entries: readonly Entry[],
   now: Values,
   form: Values | undefined,
+  beside: Values = {},
 ): { readonly shown: readonly Item[]; readonly seen: Values } {
   const { items, shapes } = laidOut(entries);
   let shown = items;
@@ -359,11 +366,14 @@ function shownAmong(
   for (;;) {
     const names = new Set(shown.map(({ field }) => field.name));
     // What stands in a row is the row's own affair, and a secret nobody's.
-    const seen = only(
-      shapes,
-      now,
-      ({ name, secret }, path) => secret !== true && (path !== name || names.has(name)),
-    );
+    const seen = {
+      ...only(
+        shapes,
+        now,
+        ({ name, secret }, path) => secret !== true && (path !== name || names.has(name)),
+      ),
+      ...beside,
+    };
     const next = items.filter((item) => {
       const { field, entry, of } = item;
       return (

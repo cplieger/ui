@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import type { Entry, Field } from "./fields.js";
+import type { Saving } from "./form.js";
 import {
   section,
   type Section,
@@ -137,6 +138,18 @@ describe("a section of the settings", () => {
     await made.reload();
     expect(host.textContent).toContain("Mail could not be read.");
     expect(input("host").value).toBe("other");
+  });
+
+  it("can be tested as it stands there", async () => {
+    const test = vi.fn((_: Saving) => Promise.resolve({ answer: "It works" }));
+    make({}, { test });
+    await drawn();
+    type("host", "new.example.org");
+    button("Test")?.click();
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain("It works");
+    });
+    expect(test.mock.lastCall?.[0].values).toMatchObject({ host: "new.example.org", port: 25 });
   });
 
   it("is saved whole under its tag, a secret by itself, and what is not shown as it was", async () => {
