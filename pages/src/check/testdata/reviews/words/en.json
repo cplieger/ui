@@ -1,0 +1,134 @@
+{
+  "pages": {
+    "needs": {
+      "title": "Waits on you",
+      "broken": "Broken",
+      "decide": "Your decision",
+      "stale": "Going stale",
+      "empty": "Nothing waits on you.",
+      "new": "New",
+      "number": "#{n}",
+      "run": "Run",
+      "why": {
+        "workflow_failing": "The workflow fails",
+        "alert_severe": "A serious alert: {fact}",
+        "pr_checks_failing": "Its checks fail: {fact}",
+        "pr_ready": "Ready to merge",
+        "from_someone_else": "Somebody waits for your answer",
+        "idle": "Nothing happens here",
+        "workflow_disabled_inactivity": "The host switched it off, since nobody used it"
+      },
+      "queue": {
+        "title": "Put “{title}” into the queue?",
+        "press": "Put it in"
+      },
+      "merge": {
+        "title": "Merge “{title}”?",
+        "press": "Merge"
+      },
+      "rerun": {
+        "title": "Run the failed checks again?",
+        "press": "Run again"
+      },
+      "close": {
+        "title": "Close “{title}”?",
+        "press": "Close it"
+      }
+    },
+    "pull": {
+      "checks": "{failing, plural, =0 {all {passing} green} one {# of its checks fails} other {# of its checks fail}}",
+      "checks_label": "Checks",
+      "labels": "Labels",
+      "no_text": "No description."
+    }
+  },
+  "values": {
+    "Band": {
+      "broken": "Broken",
+      "decide": "Your decision",
+      "stale": "Going stale"
+    },
+    "ItemKind": {
+      "pull_request": "Pull request",
+      "issue": "Issue",
+      "workflow": "Workflow",
+      "alert": "Code alert"
+    },
+    "WaitingFor": {
+      "merged": "Merging",
+      "queued": "In the queue",
+      "armed": "Merges when green",
+      "disarmed": "No longer merges by itself",
+      "rerun_running": "Running again"
+    },
+    "MergeMethod": {
+      "merge": "Merge commit",
+      "squash": "Squash",
+      "rebase": "Rebase"
+    },
+    "ReadState": {
+      "complete": "All of it was read",
+      "partial": "Not all of it was read",
+      "blind": "Could not be read",
+      "unread": "Not read yet",
+      "unsupported": "This host has none",
+      "excluded": "Left out in the settings"
+    },
+    "Merge": {
+      "clean": "Can be merged",
+      "conflicts": "Has conflicts",
+      "behind": "Behind its base",
+      "blocked": "Held by a rule",
+      "checks_running": "Checks are running",
+      "checks_failing": "Checks fail",
+      "draft": "A draft",
+      "unknown": "Not known yet"
+    }
+  },
+  "fields": {
+    "needs.list": {
+      "q": "Search titles",
+      "band": "Why",
+      "kind": "What",
+      "owner": "Owner"
+    },
+    "pulls.merge": {
+      "method": "How"
+    },
+    "PullDetail": {
+      "author": "From",
+      "base_ref": "Into",
+      "head_sha": "Commit",
+      "merge": "Merging"
+    }
+  },
+  "acts": {
+    "pulls.merge": {
+      "": "Merge",
+      "queue": "Queue"
+    },
+    "pulls.rerun_failed": "Run failed checks again",
+    "pulls.close": "Close",
+    "issues.close": "Close",
+    "runs.rerun_failed": "Run failed checks again"
+  },
+  "errors": {
+    "item_changed": "It has changed since you looked. Look again.",
+    "checks_failing": "Its checks fail.",
+    "conflicts": "It has conflicts.",
+    "token_forbidden": "Your token may not do this here.",
+    "connection_not_running": "The connection to the host is switched off.",
+    "host_unavailable": "The host does not answer.",
+    "host_unsupported": "This host cannot do that.",
+    "item_unknown": "It is not there any more.",
+    "repo_archived": "Its repository is archived.",
+    "repo_moved": "Its repository has moved.",
+    "base_changed": "It leads into another branch now. Look again.",
+    "checks_not_read": "Its checks could not be read.",
+    "head_moved": "There is a new commit. Look again.",
+    "merge_method_off": "The repository does not allow this way to merge.",
+    "merge_refused": "The host refused to merge it.",
+    "queue_required": "It has to go through the queue.",
+    "stack_changed": "What it builds on has changed. Look again."
+  }
+}

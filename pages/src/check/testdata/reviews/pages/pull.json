@@ -1,0 +1,68 @@
+{
+  "page": "pull",
+  "at": "/pull/:id",
+  "stands": {
+    "in": "needs",
+    "as": "row"
+  },
+  "title": {
+    "field": "/title",
+    "of": "pull"
+  },
+  "data": {
+    "pull": {
+      "call": "pulls.get",
+      "with": {
+        "id": {
+          "path": "id"
+        }
+      }
+    }
+  },
+  "pieces": {
+    "facts": {
+      "piece": "facts",
+      "data": "pull",
+      "items": [
+        "/author",
+        "/base_ref",
+        {
+          "field": "/head_sha",
+          "show": "short"
+        },
+        "/merge",
+        {
+          "words": "pull.checks",
+          "label": "pull.checks_label",
+          "with": {
+            "passing": "/check_counts/passing",
+            "failing": "/check_counts/failing"
+          }
+        },
+        {
+          "each": "/labels",
+          "most": 3,
+          "label": "pull.labels"
+        }
+      ]
+    },
+    "text": {
+      "piece": "text",
+      "data": "pull",
+      "text": {
+        "field": "/body",
+        "show": "markdown"
+      },
+      "lines": 4,
+      "empty": {
+        "words": "pull.no_text"
+      }
+    }
+  },
+  "zones": {
+    "zone": "aside",
+    "side": "facts",
+    "main": "text",
+    "at": "end"
+  }
+}

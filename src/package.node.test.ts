@@ -226,6 +226,10 @@ describe("the published package", () => {
     expect(packed.filter((p) => p.startsWith("docs/")).sort()).toEqual(await docPages());
   });
 
+  it("ships nothing of the package in pages/", () => {
+    expect(packed.filter((p) => p.startsWith("pages/"))).toEqual([]);
+  });
+
   it("ships every doc page on JSR", async () => {
     const jsr = JSON.parse(await readFile(join(ROOT, "jsr.json"), "utf8")) as {
       publish: { include: string[]; exclude: string[] };

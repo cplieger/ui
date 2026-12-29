@@ -1,0 +1,1282 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "films",
+    "version": "3.4"
+  },
+  "paths": {
+    "/api/v1/entries/{film_id}": {
+      "get": {
+        "operationId": "entries.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "film_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "read"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library": {
+      "get": {
+        "operationId": "library.get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LibrarySort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "alt",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Flag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "special",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Flag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ignored",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Only"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dismissed",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Only"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hidden",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Only"
+            }
+          },
+          {
+            "in": "query",
+            "name": "changes",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "need",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/NeedFilter"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "seen",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/SeenFilter"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/Source"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "verdict",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/Verdict"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/Action"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "read"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Library"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/counts": {
+      "get": {
+        "operationId": "library.counts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "alt",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Flag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "special",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Flag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ignored",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Only"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dismissed",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Only"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hidden",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Only"
+            }
+          },
+          {
+            "in": "query",
+            "name": "changes",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "need",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/NeedFilter"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "seen",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/SeenFilter"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/Source"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "verdict",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/Verdict"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/Action"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          }
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "read"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryCounts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/triage/dismissals": {
+      "post": {
+        "operationId": "dismissals.bulk_set",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissalBulkSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-access": {
+          "class": "scoped",
+          "scope": "operate"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DismissalBulkResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/triage/dismissals/{film_id}/{source}": {
+      "delete": {
+        "operationId": "dismissals.clear",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "film_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Source"
+            }
+          }
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "operate"
+        },
+        "responses": {}
+      },
+      "put": {
+        "operationId": "dismissals.set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "film_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Source"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissalSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-access": {
+          "class": "scoped",
+          "scope": "operate"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dismissal"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Action": {
+        "enum": [
+          "better_release",
+          "newer_revision",
+          "mixed_group_manual",
+          "unverifiable",
+          "incomplete",
+          "theoretical_best",
+          "none_at_best",
+          "none_filtered",
+          "none_unobtainable",
+          "none_not_judged"
+        ],
+        "type": "string"
+      },
+      "Source": {
+        "enum": ["series", "movies"],
+        "type": "string"
+      },
+      "SourceItem": {
+        "properties": {
+          "alt_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": ["array", "null"]
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": ["array", "null"]
+          },
+          "has_file": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tmdb_id": {
+            "type": "integer"
+          },
+          "tvdb_id": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          }
+        },
+        "required": ["source", "title", "alt_titles", "groups", "id", "has_file"],
+        "type": "object"
+      },
+      "Copy": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "action_reason": {
+            "type": "string"
+          },
+          "film_id": {
+            "type": "integer"
+          },
+          "alt_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": ["array", "null"]
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "baseline": {
+            "type": "boolean"
+          },
+          "filter": {
+            "type": "string"
+          },
+          "hidden_reason": {
+            "$ref": "#/components/schemas/HiddenReason"
+          },
+          "holds": {
+            "$ref": "#/components/schemas/Holds"
+          },
+          "id": {
+            "type": "string"
+          },
+          "item": {
+            "type": "integer"
+          },
+          "kept_from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kept_reason": {
+            "type": "string"
+          },
+          "last_change": {
+            "$ref": "#/components/schemas/LastChange"
+          },
+          "matched_by": {
+            "$ref": "#/components/schemas/MatchedBy"
+          },
+          "monitored": {
+            "type": "boolean"
+          },
+          "numbering": {
+            "$ref": "#/components/schemas/Numbering"
+          },
+          "offers": {
+            "$ref": "#/components/schemas/CopyOffers"
+          },
+          "order_name": {
+            "type": "string"
+          },
+          "place_cause": {
+            "$ref": "#/components/schemas/PlaceCause"
+          },
+          "release_key": {
+            "type": "string"
+          },
+          "releases": {
+            "items": {
+              "$ref": "#/components/schemas/CopyRelease"
+            },
+            "type": ["array", "null"]
+          },
+          "scope": {
+            "$ref": "#/components/schemas/CopyScope"
+          },
+          "index": {
+            "items": {
+              "$ref": "#/components/schemas/the indexRelease"
+            },
+            "type": ["array", "null"]
+          },
+          "shape": {
+            "$ref": "#/components/schemas/CopyShape"
+          },
+          "stale_inputs": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state_seq": {
+            "type": "integer"
+          },
+          "state_since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "withheld": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state_since",
+          "title",
+          "shape",
+          "last_change",
+          "id",
+          "source",
+          "holds",
+          "alt_titles",
+          "index",
+          "releases",
+          "scope",
+          "state_seq",
+          "film_id",
+          "version",
+          "item",
+          "offers",
+          "monitored",
+          "baseline"
+        ],
+        "type": "object"
+      },
+      "CopyDismissal": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "held_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": ["array", "null"]
+          },
+          "release_key": {
+            "type": "string"
+          }
+        },
+        "required": ["at", "release_key", "held_groups"],
+        "type": "object"
+      },
+      "CopyOffers": {
+        "properties": {
+          "search": {
+            "type": "boolean"
+          }
+        },
+        "required": ["search"],
+        "type": "object"
+      },
+      "CopyRelease": {
+        "properties": {
+          "category": {
+            "type": "integer"
+          },
+          "release_key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "withheld": {
+            "type": "string"
+          }
+        },
+        "required": ["release_key"],
+        "type": "object"
+      },
+      "CopyScope": {
+        "properties": {
+          "episodes": {
+            "items": {
+              "$ref": "#/components/schemas/EpisodeRef"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "of": {
+            "type": "integer"
+          },
+          "placed": {
+            "type": "integer"
+          },
+          "season": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CopyShape": {
+        "enum": ["judged", "hidden", "kept"],
+        "type": "string"
+      },
+      "Dismissal": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "film_id": {
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": ["array", "null"]
+          },
+          "id": {
+            "type": "string"
+          },
+          "release_key": {
+            "type": "string"
+          }
+        },
+        "required": ["at", "id", "source", "release_key", "groups", "film_id"],
+        "type": "object"
+      },
+      "DismissalBulkResult": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DismissalResult"
+            },
+            "type": ["array", "null"]
+          },
+          "skipped": {
+            "type": "integer"
+          }
+        },
+        "required": ["items", "skipped"],
+        "type": "object"
+      },
+      "DismissalBulkSet": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DismissalItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "type": "object"
+      },
+      "DismissalItem": {
+        "properties": {
+          "film_id": {
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "release_key": {
+            "type": "string"
+          }
+        },
+        "required": ["release_key", "source", "film_id"],
+        "type": "object"
+      },
+      "DismissalOutcome": {
+        "enum": ["dismissed", "restored", "changed", "nothing_to_dismiss", "not_found"],
+        "type": "string"
+      },
+      "DismissalResult": {
+        "properties": {
+          "film_id": {
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/DismissalOutcome"
+          }
+        },
+        "required": ["source", "outcome", "film_id"],
+        "type": "object"
+      },
+      "DismissalSet": {
+        "properties": {
+          "release_key": {
+            "type": "string"
+          }
+        },
+        "required": ["release_key"],
+        "type": "object"
+      },
+      "Entry": {
+        "properties": {
+          "film_id": {
+            "type": "integer"
+          },
+          "build": {
+            "type": "string"
+          },
+          "copies": {
+            "items": {
+              "$ref": "#/components/schemas/Copy"
+            },
+            "type": ["array", "null"]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SourceItem"
+            },
+            "type": ["array", "null"]
+          },
+          "rev": {
+            "type": "integer"
+          },
+          "index": {
+            "$ref": "#/components/schemas/the indexRecord"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "store_epoch": {
+            "type": "string"
+          },
+          "wire": {
+            "type": "integer"
+          }
+        },
+        "required": ["copies", "items", "store_epoch", "build", "rev", "seq", "wire", "film_id"],
+        "type": "object"
+      },
+      "EpisodeRef": {
+        "properties": {
+          "episode": {
+            "type": "integer"
+          },
+          "season": {
+            "type": "integer"
+          }
+        },
+        "required": ["season", "episode"],
+        "type": "object"
+      },
+      "Flag": {
+        "enum": ["1", "0"],
+        "type": "string"
+      },
+      "HiddenReason": {
+        "enum": ["specials_off", "not_placed_in_series", "other_copy_judged"],
+        "type": "string"
+      },
+      "Holds": {
+        "properties": {
+          "bytes": {
+            "type": "integer"
+          },
+          "episodes": {
+            "type": "integer"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": ["array", "null"]
+          },
+          "revision": {
+            "type": "string"
+          },
+          "specials": {
+            "type": "integer"
+          }
+        },
+        "required": ["groups"],
+        "type": "object"
+      },
+      "LastChange": {
+        "enum": ["added", "found", "resolved", "cleared", "verdict", "hidden", "kept"],
+        "type": "string"
+      },
+      "Library": {
+        "properties": {
+          "build": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryCopy"
+            },
+            "type": ["array", "null"]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "rev": {
+            "type": "integer"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "store_epoch": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "wire": {
+            "type": "integer"
+          }
+        },
+        "required": ["items", "offset", "total", "store_epoch", "build", "rev", "seq", "wire"],
+        "type": "object"
+      },
+      "LibraryCopy": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "action_reason": {
+            "type": "string"
+          },
+          "film_id": {
+            "type": "integer"
+          },
+          "alt_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": ["array", "null"]
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "baseline": {
+            "type": "boolean"
+          },
+          "dismissal": {
+            "$ref": "#/components/schemas/CopyDismissal"
+          },
+          "filter": {
+            "type": "string"
+          },
+          "hidden_reason": {
+            "$ref": "#/components/schemas/HiddenReason"
+          },
+          "holds": {
+            "$ref": "#/components/schemas/Holds"
+          },
+          "id": {
+            "type": "string"
+          },
+          "item": {
+            "type": "integer"
+          },
+          "kept_from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kept_reason": {
+            "type": "string"
+          },
+          "last_change": {
+            "$ref": "#/components/schemas/LastChange"
+          },
+          "matched_by": {
+            "$ref": "#/components/schemas/MatchedBy"
+          },
+          "monitored": {
+            "type": "boolean"
+          },
+          "new": {
+            "type": "boolean"
+          },
+          "numbering": {
+            "$ref": "#/components/schemas/Numbering"
+          },
+          "offers": {
+            "$ref": "#/components/schemas/CopyOffers"
+          },
+          "order_name": {
+            "type": "string"
+          },
+          "place_cause": {
+            "$ref": "#/components/schemas/PlaceCause"
+          },
+          "release_key": {
+            "type": "string"
+          },
+          "releases": {
+            "items": {
+              "$ref": "#/components/schemas/CopyRelease"
+            },
+            "type": ["array", "null"]
+          },
+          "scope": {
+            "$ref": "#/components/schemas/CopyScope"
+          },
+          "index": {
+            "items": {
+              "$ref": "#/components/schemas/the indexRelease"
+            },
+            "type": ["array", "null"]
+          },
+          "shape": {
+            "$ref": "#/components/schemas/CopyShape"
+          },
+          "stale_inputs": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state_seq": {
+            "type": "integer"
+          },
+          "state_since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "withheld": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state_since",
+          "title",
+          "shape",
+          "last_change",
+          "id",
+          "source",
+          "holds",
+          "alt_titles",
+          "index",
+          "releases",
+          "scope",
+          "state_seq",
+          "film_id",
+          "version",
+          "item",
+          "offers",
+          "monitored",
+          "baseline",
+          "new"
+        ],
+        "type": "object"
+      },
+      "LibraryCounts": {
+        "properties": {
+          "build": {
+            "type": "string"
+          },
+          "facets": {
+            "$ref": "#/components/schemas/LibraryFacets"
+          },
+          "matched": {
+            "type": "integer"
+          },
+          "rev": {
+            "type": "integer"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "store_epoch": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "wire": {
+            "type": "integer"
+          }
+        },
+        "required": ["facets", "store_epoch", "build", "rev", "seq", "wire", "total", "matched"],
+        "type": "object"
+      },
+      "LibraryFacets": {
+        "properties": {
+          "action": {
+            "type": ["object", "null"]
+          },
+          "source": {
+            "type": ["object", "null"]
+          },
+          "dismissed": {
+            "type": ["object", "null"]
+          },
+          "hidden": {
+            "type": ["object", "null"]
+          },
+          "ignored": {
+            "type": ["object", "null"]
+          },
+          "need": {
+            "type": ["object", "null"]
+          },
+          "seen": {
+            "type": ["object", "null"]
+          },
+          "special": {
+            "type": ["object", "null"]
+          },
+          "verdict": {
+            "type": ["object", "null"]
+          }
+        },
+        "required": [
+          "need",
+          "verdict",
+          "action",
+          "source",
+          "seen",
+          "special",
+          "ignored",
+          "dismissed",
+          "hidden"
+        ],
+        "type": "object"
+      },
+      "LibrarySort": {
+        "enum": [
+          "title",
+          "-title",
+          "source",
+          "-source",
+          "verdict",
+          "-verdict",
+          "action",
+          "-action",
+          "size",
+          "-size",
+          "change",
+          "-change",
+          "special",
+          "-special"
+        ],
+        "type": "string"
+      },
+      "MatchedBy": {
+        "enum": ["mapping", "title"],
+        "type": "string"
+      },
+      "NeedFilter": {
+        "enum": ["any", "upgrade", "manual", "maybe", "withheld"],
+        "type": "string"
+      },
+      "Numbering": {
+        "enum": ["same", "differs"],
+        "type": "string"
+      },
+      "Only": {
+        "enum": ["1"],
+        "type": "string"
+      },
+      "PlaceCause": {
+        "enum": ["not_placed", "order_no_mapping_id", "order_no_series_id", "order_not_in_order"],
+        "type": "string"
+      },
+      "Scope": {
+        "enum": ["season", "episodes"],
+        "type": "string"
+      },
+      "the indexRecord": {
+        "properties": {
+          "incomplete": {
+            "type": "boolean"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "theoretical_best": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": ["notes", "url", "incomplete"],
+        "type": "object"
+      },
+      "the indexRelease": {
+        "properties": {
+          "best": {
+            "type": "boolean"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "current_bytes": {
+            "type": "integer"
+          },
+          "group": {
+            "type": "string"
+          },
+          "tracker": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": ["group", "tracker", "best"],
+        "type": "object"
+      },
+      "SeenFilter": {
+        "enum": ["new", "changed", "resolved", "verdict", "cleared", "added", "hidden", "kept"],
+        "type": "string"
+      },
+      "Verdict": {
+        "enum": [
+          "have_best",
+          "have_alt",
+          "have_older_revision",
+          "have_unlisted",
+          "unverified",
+          "unattributed",
+          "withheld",
+          "no_file",
+          "not_in_index"
+        ],
+        "type": "string"
+      }
+    }
+  }
+}

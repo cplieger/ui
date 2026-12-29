@@ -1,0 +1,104 @@
+{
+  "page": "repositories",
+  "at": "/settings/repositories",
+  "title": {
+    "words": "repositories.title"
+  },
+  "data": {
+    "repositories": {
+      "call": "repositories.list",
+      "address": ["q", "visibility"],
+      "with": {
+        "limit": {
+          "is": 200
+        }
+      }
+    }
+  },
+  "pieces": {
+    "filters": {
+      "piece": "filters",
+      "data": "repositories"
+    },
+    "list": {
+      "piece": "list",
+      "as": "table",
+      "data": "repositories",
+      "key": "/id",
+      "by": {
+        "field": "/account/login",
+        "state": "/account/state",
+        "count": {
+          "field": "/served",
+          "words": "repositories.count"
+        }
+      },
+      "columns": [
+        {
+          "title": "/full_name",
+          "line": [
+            "/visibility",
+            {
+              "words": "repositories.jobs",
+              "with": {
+                "n": "/jobs_30_days"
+              }
+            }
+          ]
+        },
+        "/state",
+        "/served",
+        "/default_profile"
+      ],
+      "edit": {
+        "call": "settings.repositories.save",
+        "fields": [
+          {
+            "field": "/served",
+            "closed": {
+              "when": {
+                "field": "/visibility",
+                "is": "public"
+              },
+              "words": "repositories.public"
+            }
+          },
+          {
+            "field": "/default_profile",
+            "from": {
+              "call": "profiles.list",
+              "value": "/name"
+            }
+          }
+        ],
+        "with": {
+          "changes": {
+            "changed": {
+              "id": "/id"
+            }
+          },
+          "If-Match": {
+            "field": "/version",
+            "of": "repositories"
+          }
+        },
+        "then": {
+          "words": "repositories.saved",
+          "with": {
+            "n": {
+              "answer": "/draining"
+            }
+          }
+        }
+      },
+      "empty": {
+        "words": "repositories.empty"
+      }
+    }
+  },
+  "zones": {
+    "zone": "aside",
+    "side": "filters",
+    "main": "list"
+  }
+}

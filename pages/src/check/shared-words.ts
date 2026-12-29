@@ -1,0 +1,86 @@
+/**
+ * shared-words.ts — the words that come with ui: a sentence for each code that
+ * every app's API can answer, and the names of ui's ready pages. An app that
+ * has its own word under the same key keeps it.
+ * @module
+ */
+
+const ERRORS = {
+  account_mismatch: "Somebody else is signed in now. Reload the page.",
+  accounts_unavailable: "The accounts cannot be read right now. Try again.",
+  action_unresolved: "An earlier step on this is not over yet. Wait for it.",
+  auth_bad_request: "The sign-in did not work. Sign in again.",
+  auth_forbidden: "You may not do this.",
+  auth_https_required: "This works only over a secure connection (https).",
+  auth_invalid_credentials: "The name or the password is wrong.",
+  auth_key_invalid: "This key does not work any more.",
+  auth_key_required: "This works only with an API key.",
+  auth_recent_auth_required: "Confirm first that it is you.",
+  auth_required: "Sign in first.",
+  auth_scope_required: "You may not do this.",
+  auth_session_expired: "Your sign-in has ended. Sign in again.",
+  auth_session_required: "Sign in first. A key is not enough here.",
+  auth_unavailable: "Nobody can sign in right now. Try again.",
+  bad_body: "The server could not read this. Reload the page.",
+  bad_header: "The server could not read this. Reload the page.",
+  bad_query: "This search cannot be read. Change it and try again.",
+  bad_request: "The server could not read this. Reload the page.",
+  body_too_large: "This is too large.",
+  cross_origin_refused: "The server does not know this address. Check how it is set up.",
+  cursor_invalid: "The list has changed. It starts again from the top.",
+  forwarded_proto_required: "The proxy does not say whether the connection is secure.",
+  held_limit: "Too many windows are open. Close one.",
+  host_not_allowed: "The server does not know this address. Check how it is set up.",
+  http11_required: "The connection is too old for this. Check the proxy.",
+  idempotency_credential_changed: "Your sign-in changed on the way. Look whether it was done.",
+  idempotency_in_flight: "This is on its way already.",
+  idempotency_key_invalid: "The server could not read this. Reload the page.",
+  idempotency_key_required: "The server could not read this. Reload the page.",
+  idempotency_key_reused: "This was sent before with other values. Reload the page.",
+  idempotency_key_unsupported: "The server could not read this. Reload the page.",
+  idempotency_store_full: "Too much is on its way. Try again in a moment.",
+  identity_header_invalid: "The proxy does not say who you are. Check how it is set up.",
+  if_match_invalid: "The server could not read this. Reload the page.",
+  if_match_required: "The server could not read this. Reload the page.",
+  internal_error: "Something went wrong in the server. Its log says what.",
+  internal_not_run: "Something went wrong in the server. Nothing was done.",
+  invalid_body: "Something here is not right yet.",
+  invalid_path: "This address leads nowhere.",
+  loopback_only: "This works only on the server itself.",
+  method_not_allowed: "The server cannot do this. Reload the page.",
+  non_canonical_path: "This address leads nowhere.",
+  not_found: "This is not there any more.",
+  outcome_unknown: "Nobody knows whether this was done. Look before you try again.",
+  person_required: "Only a person can do this. A key is not enough.",
+  precondition_failed: "Somebody else was faster. Look at it again.",
+  rate_limited: "That was too much at once. Try again in a moment.",
+  sealing_key_unavailable: "The server cannot read its own key. Its log says why.",
+  stale_version: "Somebody else was faster. Look at it again.",
+  store_corrupt: "The stored data is damaged. Restore a backup.",
+  store_damaged: "The stored data is damaged. Restore a backup.",
+  store_full: "The disk is full. Nothing was saved.",
+  store_unavailable: "The stored data cannot be reached right now. Try again.",
+  timeout: "This took too long. Try again.",
+  too_many_auth_failures: "Too many tries. Wait a while and try again.",
+  ui_unbuilt: "This server has no pages. Install it again.",
+  unsupported_media_type: "The server cannot read a file of this kind.",
+  upgrade_required: "This page is older than the server. Reload it.",
+  upload_over_cap: "This file is too large.",
+  wire_mismatch: "This page is older than the server. Reload it.",
+};
+
+const TITLES = {
+  settings: "Settings",
+  jobs: "Jobs",
+  account: "Account",
+  notifications: "Notifications",
+  backup: "Backup",
+};
+
+export const SHARED_WORDS: ReadonlyMap<string, string> = new Map([
+  ...Object.entries(ERRORS).map(([code, words]) => [`errors.${code}`, words] as const),
+  ...Object.entries(TITLES).map(([page, words]) => [`pages.${page}.title`, words] as const),
+]);
+
+/** Codes that say that somebody else was faster. */
+export const FASTER: readonly string[] = ["stale_version", "precondition_failed"];

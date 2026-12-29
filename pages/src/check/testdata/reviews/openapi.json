@@ -1,0 +1,1425 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "reviews",
+    "version": "3.4"
+  },
+  "paths": {
+    "/api/issues/{id}/close": {
+      "post": {
+        "operationId": "issues.close",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "operate"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Action"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/needs": {
+      "get": {
+        "operationId": "needs.list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "new",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "band",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/Band"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/ItemKind"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "repo",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "muted",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "read"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NeedsList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/owners": {
+      "get": {
+        "operationId": "owners.list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "read"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pulls/{id}": {
+      "get": {
+        "operationId": "pulls.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "read"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pulls/{id}/close": {
+      "post": {
+        "operationId": "pulls.close",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "operate"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Action"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pulls/{id}/merge": {
+      "post": {
+        "operationId": "pulls.merge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-access": {
+          "class": "scoped",
+          "scope": "operate"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Action"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pulls/{id}/rerun-failed": {
+      "post": {
+        "operationId": "pulls.rerun_failed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-access": {
+          "class": "scoped",
+          "scope": "operate"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Action"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workflows/{id}": {
+      "get": {
+        "operationId": "workflows.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "read"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workflows/{id}/rerun-failed": {
+      "post": {
+        "operationId": "runs.rerun_failed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-access": {
+          "class": "scoped",
+          "scope": "operate"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Action"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ActedRow": {
+        "enum": [
+          "pulls.merge",
+          "pulls.arm",
+          "pulls.cancel_auto_merge",
+          "pulls.rerun_failed",
+          "runs.rerun_failed"
+        ],
+        "type": "string"
+      },
+      "Action": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ActionRow"
+          },
+          "blocking": {
+            "type": "boolean"
+          },
+          "bound_at": {
+            "format": "date-time",
+            "type": ["string", "null"]
+          },
+          "bound_passed": {
+            "type": "boolean"
+          },
+          "by": {
+            "type": "string"
+          },
+          "by_label": {
+            "type": "string"
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActionConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "next_check_at": {
+            "format": "date-time",
+            "type": ["string", "null"]
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "path_then": {
+            "type": ["string", "null"]
+          },
+          "sent_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "watch_ended": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WatchEnded"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "sent_at",
+          "bound_at",
+          "next_check_at",
+          "watch_ended",
+          "target",
+          "path_then",
+          "connection",
+          "id",
+          "by",
+          "by_label",
+          "action",
+          "outcome",
+          "bound_passed",
+          "blocking"
+        ],
+        "type": "object"
+      },
+      "ActionConnection": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name_then": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name_then"],
+        "type": "object"
+      },
+      "ActionRow": {
+        "enum": [
+          "pulls.merge",
+          "pulls.arm",
+          "pulls.cancel_auto_merge",
+          "pulls.close",
+          "pulls.reopen",
+          "pulls.rerun_failed",
+          "pulls.labels",
+          "issues.close",
+          "issues.reopen",
+          "issues.labels",
+          "runs.rerun_failed",
+          "connections.accept_account"
+        ],
+        "type": "string"
+      },
+      "Band": {
+        "enum": ["broken", "decide", "stale"],
+        "type": "string"
+      },
+      "BandCounts": {
+        "properties": {
+          "broken": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "decide": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "stale": {
+            "$ref": "#/components/schemas/Count"
+          }
+        },
+        "required": ["broken", "decide", "stale"],
+        "type": "object"
+      },
+      "Blocked": {
+        "type": "string",
+        "enum": ["checks_failing", "conflicts", "token_forbidden"]
+      },
+      "CheckCounts": {
+        "properties": {
+          "failing": {
+            "type": "integer"
+          },
+          "passing": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "running": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          }
+        },
+        "required": ["passing", "failing", "running", "pending", "skipped"],
+        "type": "object"
+      },
+      "Checks": {
+        "enum": ["passing", "failing", "running", "pending", "none", "not_read"],
+        "type": "string"
+      },
+      "Condition": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/Facts"
+          },
+          "id": {
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": ["code", "id", "level", "since"],
+        "type": "object"
+      },
+      "ConnectionRef": {
+        "properties": {
+          "host": {
+            "$ref": "#/components/schemas/Product"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name", "host"],
+        "type": "object"
+      },
+      "Count": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "type": ["string", "null"]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReadState"
+          },
+          "value": {
+            "type": ["number", "null"]
+          }
+        },
+        "required": ["value", "state", "as_of"],
+        "type": "object"
+      },
+      "Facets": {
+        "type": "object"
+      },
+      "Facts": {
+        "type": "object"
+      },
+      "From": {
+        "enum": ["you", "someone_else", "bot"],
+        "type": "string"
+      },
+      "HeadRequest": {
+        "properties": {
+          "head_sha": {
+            "type": "string"
+          }
+        },
+        "required": ["head_sha"],
+        "type": "object"
+      },
+      "ItemKind": {
+        "enum": ["pull_request", "issue", "workflow", "alert"],
+        "type": "string"
+      },
+      "ItemRef": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "number": {
+            "type": ["integer", "null"]
+          },
+          "owner": {
+            "$ref": "#/components/schemas/OwnerRef"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          }
+        },
+        "required": ["owner", "id", "repo", "title", "web_url", "number", "kind"],
+        "type": "object"
+      },
+      "Level": {
+        "enum": ["problem", "warning"],
+        "type": "string"
+      },
+      "Merge": {
+        "enum": [
+          "clean",
+          "conflicts",
+          "behind",
+          "blocked",
+          "checks_running",
+          "checks_failing",
+          "draft",
+          "unknown"
+        ],
+        "type": "string"
+      },
+      "MergeMethod": {
+        "enum": ["merge", "squash", "rebase"],
+        "type": "string"
+      },
+      "MergePath": {
+        "enum": ["queue", "train"],
+        "type": "string"
+      },
+      "MergeRequest": {
+        "properties": {
+          "base_ref": {
+            "type": "string"
+          },
+          "head_sha": {
+            "type": "string"
+          },
+          "method": {
+            "$ref": "#/components/schemas/MergeMethod"
+          },
+          "path": {
+            "$ref": "#/components/schemas/MergePath"
+          }
+        },
+        "required": ["head_sha", "base_ref"],
+        "type": "object"
+      },
+      "Need": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ItemRef"
+          },
+          "offers": {
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            },
+            "type": ["array", "null"]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/Reason"
+          },
+          "unresolved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Unresolved"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["unresolved", "item", "offers", "reason"],
+        "type": "object"
+      },
+      "NeedsList": {
+        "properties": {
+          "count_state": {
+            "$ref": "#/components/schemas/Read"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/BandCounts"
+          },
+          "facets": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Facets"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Need"
+            },
+            "type": ["array", "null"]
+          },
+          "new_count": {
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "primed": {
+            "type": "boolean"
+          },
+          "raised_head": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "seen_at": {
+            "format": "date-time",
+            "type": ["string", "null"]
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "raised_head",
+          "seen_at",
+          "counts",
+          "facets",
+          "count_state",
+          "items",
+          "offset",
+          "total",
+          "new_count",
+          "primed"
+        ],
+        "type": "object"
+      },
+      "Offer": {
+        "properties": {
+          "blocked": {
+            "$ref": "#/components/schemas/Blocked"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/MergeMethod"
+            },
+            "type": "array"
+          },
+          "queue": {
+            "type": "boolean"
+          },
+          "call": {
+            "$ref": "#/components/schemas/OfferCall"
+          }
+        },
+        "required": ["call"],
+        "type": "object"
+      },
+      "OfferCall": {
+        "type": "string",
+        "enum": [
+          "pulls.merge",
+          "pulls.arm",
+          "pulls.cancel_auto_merge",
+          "pulls.close",
+          "pulls.reopen",
+          "pulls.rerun_failed",
+          "pulls.labels",
+          "issues.close",
+          "issues.reopen",
+          "issues.labels",
+          "runs.rerun_failed"
+        ]
+      },
+      "Outcome": {
+        "enum": ["pending", "unknown", "ok", "observed", "refused"],
+        "type": "string"
+      },
+      "Owner": {
+        "properties": {
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "type": ["array", "null"]
+          },
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectionRef"
+            },
+            "type": ["array", "null"]
+          },
+          "excluded": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OwnerKind"
+          },
+          "login": {
+            "type": "string"
+          },
+          "open": {
+            "$ref": "#/components/schemas/OwnerItems"
+          },
+          "repositories": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "resolved": {
+            "type": "boolean"
+          },
+          "waiting": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "web_url": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": [
+          "id",
+          "login",
+          "kind",
+          "web_url",
+          "connections",
+          "repositories",
+          "open",
+          "excluded",
+          "waiting",
+          "conditions",
+          "resolved"
+        ],
+        "type": "object"
+      },
+      "OwnerItems": {
+        "properties": {
+          "alerts": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "issues": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "pull_requests": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "workflows": {
+            "$ref": "#/components/schemas/Count"
+          }
+        },
+        "required": ["pull_requests", "issues", "workflows", "alerts"],
+        "type": "object"
+      },
+      "OwnerKind": {
+        "enum": ["user", "org", "unknown"],
+        "type": "string"
+      },
+      "OwnerList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Owner"
+            },
+            "type": ["array", "null"]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": ["items", "offset", "total"],
+        "type": "object"
+      },
+      "OwnerRef": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OwnerKind"
+          },
+          "login": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "login", "kind"],
+        "type": "object"
+      },
+      "Product": {
+        "enum": ["github", "gitlab", "gitea", "hostjo"],
+        "type": "string"
+      },
+      "PullDetail": {
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "base_ref": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "check_counts": {
+            "$ref": "#/components/schemas/CheckCounts"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/Checks"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "from": {
+            "$ref": "#/components/schemas/From"
+          },
+          "head_sha": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": ["array", "null"]
+          },
+          "merge": {
+            "$ref": "#/components/schemas/Merge"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "offers": {
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            },
+            "type": ["array", "null"]
+          },
+          "owner": {
+            "$ref": "#/components/schemas/OwnerRef"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/Queue"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "type": ["array", "null"]
+          },
+          "repo": {
+            "type": "string"
+          },
+          "stack": {
+            "$ref": "#/components/schemas/Stack"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unresolved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Unresolved"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "body",
+          "unresolved",
+          "stack",
+          "head_sha",
+          "base_ref",
+          "checks",
+          "merge",
+          "queue",
+          "labels",
+          "created_at",
+          "updated_at",
+          "owner",
+          "id",
+          "repo",
+          "title",
+          "author",
+          "web_url",
+          "from",
+          "reasons",
+          "offers",
+          "number",
+          "draft",
+          "check_counts"
+        ],
+        "type": "object"
+      },
+      "Queue": {
+        "properties": {
+          "left_at": {
+            "format": "date-time",
+            "type": ["string", "null"]
+          },
+          "position": {
+            "type": ["integer", "null"]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/QueueState"
+          }
+        },
+        "required": ["left_at", "position", "state", "required"],
+        "type": "object"
+      },
+      "QueueState": {
+        "enum": ["none", "queued", "awaiting_checks", "unmergeable", "merging"],
+        "type": "string"
+      },
+      "Read": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "type": ["string", "null"]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReadState"
+          }
+        },
+        "required": ["state", "as_of"],
+        "type": "object"
+      },
+      "ReadState": {
+        "enum": ["complete", "partial", "blind", "unread", "unsupported", "excluded"],
+        "type": "string"
+      },
+      "Reason": {
+        "properties": {
+          "band": {
+            "$ref": "#/components/schemas/Band"
+          },
+          "baseline": {
+            "type": "boolean"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ReasonCode"
+          },
+          "fact": {
+            "type": "string"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/Facts"
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "muted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "muted_by": {
+            "type": "string"
+          },
+          "new": {
+            "type": "boolean"
+          },
+          "raised_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": ["since", "raised_at", "fact", "code", "band", "new", "baseline", "muted"],
+        "type": "object"
+      },
+      "ReasonCode": {
+        "enum": [
+          "workflow_failing",
+          "alert_severe",
+          "pr_checks_failing",
+          "pr_ready",
+          "from_someone_else",
+          "idle",
+          "workflow_disabled_inactivity"
+        ],
+        "type": "string"
+      },
+      "Run": {
+        "properties": {
+          "head_sha": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "run_id": {
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RunState"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/Trigger"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "started_at",
+          "updated_at",
+          "head_sha",
+          "web_url",
+          "trigger",
+          "state",
+          "run_id",
+          "number"
+        ],
+        "type": "object"
+      },
+      "RunRequest": {
+        "properties": {
+          "run_id": {
+            "type": "integer"
+          }
+        },
+        "required": ["run_id"],
+        "type": "object"
+      },
+      "RunState": {
+        "enum": ["success", "failure", "cancelled", "skipped", "running", "queued"],
+        "type": "string"
+      },
+      "Stack": {
+        "properties": {
+          "below": {
+            "type": ["integer", "null"]
+          },
+          "stacked": {
+            "$ref": "#/components/schemas/Stacked"
+          }
+        },
+        "required": ["below", "stacked"],
+        "type": "object"
+      },
+      "Stacked": {
+        "enum": ["yes", "no"],
+        "type": "string"
+      },
+      "Trigger": {
+        "enum": ["push", "pull_request", "schedule", "manual", "merge_queue", "other"],
+        "type": "string"
+      },
+      "Unresolved": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ActedRow"
+          },
+          "action_id": {
+            "type": "string"
+          },
+          "blocking": {
+            "type": "boolean"
+          },
+          "bound_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "next_check_at": {
+            "format": "date-time",
+            "type": ["string", "null"]
+          },
+          "sent_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "waiting_for": {
+            "$ref": "#/components/schemas/WaitingFor"
+          }
+        },
+        "required": [
+          "sent_at",
+          "next_check_at",
+          "bound_at",
+          "action_id",
+          "action",
+          "by",
+          "waiting_for",
+          "blocking"
+        ],
+        "type": "object"
+      },
+      "WaitingFor": {
+        "enum": ["merged", "queued", "armed", "disarmed", "rerun_running"],
+        "type": "string"
+      },
+      "WatchEndReason": {
+        "enum": ["head_moved", "state_left"],
+        "type": "string"
+      },
+      "WatchEnded": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/WatchEndReason"
+          }
+        },
+        "required": ["at", "reason"],
+        "type": "object"
+      },
+      "WorkflowDetail": {
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "failing_since": {
+            "format": "date-time",
+            "type": ["string", "null"]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "offers": {
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            },
+            "type": ["array", "null"]
+          },
+          "owner": {
+            "$ref": "#/components/schemas/OwnerRef"
+          },
+          "queue_runs": {
+            "items": {
+              "$ref": "#/components/schemas/Run"
+            },
+            "type": ["array", "null"]
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "type": ["array", "null"]
+          },
+          "repo": {
+            "type": "string"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/Run"
+            },
+            "type": ["array", "null"]
+          },
+          "state": {
+            "$ref": "#/components/schemas/WorkflowState"
+          },
+          "streak": {
+            "type": "integer"
+          },
+          "unresolved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Unresolved"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "web_url": {
+            "type": "string"
+          },
+          "last_run": {
+            "$ref": "#/components/schemas/Run"
+          }
+        },
+        "required": [
+          "queue_runs",
+          "failing_since",
+          "unresolved",
+          "owner",
+          "branch",
+          "repo",
+          "name",
+          "id",
+          "web_url",
+          "state",
+          "reasons",
+          "offers",
+          "runs",
+          "streak",
+          "last_run"
+        ],
+        "type": "object"
+      },
+      "WorkflowState": {
+        "enum": ["passing", "failing", "disabled"],
+        "type": "string"
+      }
+    }
+  }
+}
