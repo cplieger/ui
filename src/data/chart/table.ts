@@ -123,7 +123,7 @@ function sampleCells(
     num: true,
   }));
   if (m.kind === "area" && m.series.length > 1) {
-    const total = m.series.every(holds) ? sampleTotal(m, i) : null;
+    const total = sampleTotal(m, i);
     cells.push({
       parts: [total === null ? words.noData : model.amountText(total)],
       num: true,
