@@ -683,6 +683,33 @@ describe("ensure", () => {
     await expect(ended).resolves.toEqual({ ok: false, why: "no such file" });
   });
 
+  it("ends when the job ended while the list was read, and only that something moved was said", async () => {
+    const b = bench();
+    const kept = tools(b.options);
+    b.next("POST ", () => ({ status: 202, body: { job: job("1", "queued") } }));
+    b.state.jobs = { active: job("1", "running"), waiting: [], recent: [] };
+    const slow = late();
+    b.next("GET ", slow.answer);
+    const ended = kept.ensure("jq");
+    await arrive();
+    b.state.jobs = { waiting: [], recent: [job("1", "failed", { error: "no such file" })] };
+    b.news({ kind: "moved" });
+    slow.give({ status: 200, body: structuredClone(b.state.inventory) });
+    await expect(ended).resolves.toEqual({ ok: false, why: "no such file" });
+  });
+
+  it("ends with the reason when the tools are switched off while it waits", async () => {
+    const b = bench();
+    const kept = tools(b.options);
+    b.next("POST ", () => ({ status: 202, body: { job: job("1", "queued") } }));
+    b.state.jobs = { active: job("1", "running"), waiting: [], recent: [] };
+    b.next("GET ", () => refused(503, "tools_unavailable"));
+    await expect(kept.ensure("jq")).resolves.toMatchObject({
+      ok: false,
+      why: expect.stringContaining("Tools are off"),
+    });
+  });
+
   it("installs the entry that is there, and switches on the one that is off", async () => {
     const b = bench([tool("jq")]);
     const kept = tools(b.options);
