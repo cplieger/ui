@@ -45,9 +45,13 @@ const WHY = {
 /** The page before the app is there. No stylesheet may be there either, so it is
  *  made of what a browser draws by itself. */
 const firstOf = (name: string): readonly string[] => [
-  `<div id="app-loading" role="status" hidden>`,
-  `  <progress aria-hidden="true"></progress>`,
-  `  <span>Loading…</span>`,
+  // A screen reader hears what comes into a status that is there already.
+  `<div role="status">`,
+  `  <div id="app-loading" hidden>`,
+  `    <progress aria-hidden="true"></progress>`,
+  `    <span>Loading…</span>`,
+  `    <button type="button" hidden>Try again</button>`,
+  `  </div>`,
   `</div>`,
   `<dialog id="app-failed" role="alertdialog" closedby="none" aria-labelledby="app-failed-title" aria-describedby="app-failed-why">`,
   `  <h1 id="app-failed-title">${name} could not be loaded</h1>`,

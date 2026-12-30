@@ -1,6 +1,7 @@
 // The page before its app is there: the shell as the build writes it, in a frame, with
 // scripts and stylesheets that come, come late or never come.
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { shellOf } from "../vite/shell.ts";
 import { watchStart } from "./first.ts";
@@ -11,7 +12,7 @@ const fileOf = (body: string, type = "text/javascript"): string => {
   blobs.push(url);
   return url;
 };
-const COMES = `document.getElementById("app").append(document.createElement("main"));`;
+const COMES = `document.getElementById("app").innerHTML = "<main>Films</main>";`;
 const after = (ms: number, code: string): string => `setTimeout(() => { ${code} }, ${String(ms)});`;
 /** An address where nothing is any more. */
 const gone = (): string => {
@@ -80,6 +81,45 @@ describe("an app that comes", () => {
     expect(box(doc)?.open).toBe(false);
   });
 
+  test("after the page had given up on it takes the message away", async () => {
+    const doc = await open(after(1600, COMES));
+    frame.contentWindow?.dispatchEvent(new ErrorEvent("error", { message: "an extension" }));
+    await expect.poll(() => box(doc)?.open, { timeout: 3000 }).toBe(true);
+    await expect.poll(() => box(doc)?.open, { timeout: 3000 }).toBe(false);
+    expect(doc.querySelector("#app main")).not.toBeNull();
+  });
+
+  test("beside a script and a stylesheet of somebody else that are missing is left alone", async () => {
+    const doc = await open(after(200, COMES));
+    for (const [tag, set] of [
+      ["script", { type: "module", src: "https://extension.invalid/a.js" }],
+      ["link", { rel: "stylesheet", href: "https://extension.invalid/a.css" }],
+    ] as const) {
+      const other = Object.assign(doc.createElement(tag), set);
+      doc.head.append(other);
+      other.dispatchEvent(new Event("error"));
+    }
+    await expect.poll(() => doc.querySelector("#app main")).toBeTruthy();
+    expect(box(doc)?.open).toBe(false);
+  });
+
+  test("so late that somebody wants to try again has a button for it", async () => {
+    document.body.append(frame);
+    const doc = frame.contentDocument ?? document;
+    doc.body.innerHTML = `<div id="app"></div><div id="app-loading" hidden>Loading…<button hidden>Try again</button></div>`;
+    const win = frame.contentWindow as Window & typeof globalThis;
+    const waits: [number, () => void][] = [];
+    win.setTimeout = ((run: () => void, ms: number) => waits.push([ms, run])) as never;
+    const life = new AbortController();
+    watchStart(doc, life.signal);
+    expect(waits.map(([ms]) => ms)).toEqual([300, 10_000]);
+    waits[0]?.[1]();
+    expect(doc.querySelector("button")?.checkVisibility()).toBe(false);
+    waits[1]?.[1]();
+    expect(doc.querySelector("button")?.checkVisibility()).toBe(true);
+    life.abort();
+  });
+
   test("in spite of an error that is somebody else's is left alone", async () => {
     const doc = await open(after(300, COMES));
     frame.contentWindow?.dispatchEvent(new ErrorEvent("error", { message: "an extension" }));
@@ -110,11 +150,13 @@ describe("an app that does not come", () => {
     expect(bar(doc)).toBeNull();
     const again = box(doc)?.querySelector("button");
     expect(doc.activeElement).toBe(again);
-    const isLoadedAgain = new Promise((resolve) => {
-      frame.addEventListener("load", resolve, { once: true });
-    });
     again?.click();
-    await isLoadedAgain;
+    await expect
+      .poll(() => {
+        const now = frame.contentDocument;
+        return now !== null && now !== doc && box(now)?.open;
+      })
+      .toBe(true);
   });
 
   test("for want of its stylesheet says so, though its script is there", async () => {
@@ -129,6 +171,10 @@ describe("an app that does not come", () => {
     ["stops with an error", `throw new Error("wrong");`],
     ["fails at something it waits for", `await Promise.reject(new Error("wrong"));`],
     ["leaves a promise that fails", `void Promise.reject(new Error("wrong"));`],
+    [
+      "stops after its first empty box",
+      `document.getElementById("app").append(document.createElement("div")); throw new Error("wrong");`,
+    ],
   ])("because its script %s says so", async (_, code) => {
     // The frame's errors are the subject here, and not faults of this test.
     const doc = await open(`addEventListener("error", (e) => e.preventDefault());
@@ -140,6 +186,9 @@ describe("an app that does not come", () => {
   test("keeps saying so at Escape", async () => {
     const doc = await open(undefined);
     await expect.poll(() => box(doc)?.open).toBe(true);
-    expect(box(doc)?.getAttribute("closedby")).toBe("none");
+    doc.querySelector<HTMLElement>("#app-failed button")?.focus();
+    await userEvent.keyboard("{Escape}{Escape}");
+    await wait(50);
+    expect(box(doc)?.open).toBe(true);
   });
 });

@@ -94,8 +94,8 @@ The module exports `start(root, options)` and imports its stylesheet. `root` is 
 
 Every page shows something from the first moment, a home as well:
 
-- After 300 ms without the app, a bar and the word "Loading…" appear. They go as soon as the app is there.
-- When the script or the stylesheet does not come, or the script stops with an error before the page is there, a dialog says which and has a button to try again.
+- After 300 ms without the app, a bar and the word "Loading…" appear, and after 10 seconds a button to try again. They go as soon as the app is there, which is when it has put a text into its element.
+- When the script or the stylesheet does not come, or the script stops with an error before the page is there, a dialog says which and has a button to try again. It goes by itself when the app comes after all.
 - With JavaScript switched off, a sentence says that the app needs it.
 
 There is nothing to set for it. The words stand in the page itself, so they need neither the script nor the stylesheet that is missing.
