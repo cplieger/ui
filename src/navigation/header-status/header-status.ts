@@ -80,8 +80,8 @@ export interface StatusStart {
    *  message is the start's reason line. The started work shows once the
    *  app puts it in `work`. */
   readonly run: () => Promise<void>;
-  /** The `id` of the work it began. While that is in `work` with a `stop`,
-   *  the button is its Cancel, and the work's row has none. */
+  /** The `id` of the work it began. While that runs and has a `stop`, its
+   *  Cancel stands in the start's place, and the work's row has none. */
   readonly work?: string;
   /** Why it cannot start now, shown under it and as the button's tip; the
    *  button stays focusable and pressing it runs nothing. */
@@ -543,6 +543,9 @@ export function createHeaderStatus(
    *  earlier stop of an item that left and came back. */
   const stopping = new Map<string, object>();
   const refused = new Map<string, string>();
+  /** Each work that is there, until it leaves: an `id` can come back as another
+   *  run, which no earlier question was about. */
+  const there = new Map<string, object>();
   /** The same for starts, by start id, `busy` once the start has run past
    *  the busy delay. */
   const starting = new Map<string, { busy: boolean; readonly own: AbortController }>();
@@ -630,18 +633,46 @@ export function createHeaderStatus(
     return item(c.id, row(c.href, lead, body, end, c.href !== undefined && hidden(`, ${w.fix}`)));
   };
 
-  /** The work that `s` has begun and that can be stopped. */
-  const begunBy = (s: StatusStart): StatusWork | undefined =>
-    model.work.find((x) => x.id === s.work && x.stop !== undefined);
+  /** The start that `x` stands in for with its Cancel: the first to name it. */
+  const beganBy = (x: StatusWork): StatusStart | undefined =>
+    x.stop === undefined || x.queued === true
+      ? undefined
+      : model.starts?.find((s) => s.work === x.id);
+  /** An item of its own, so a press that began on the start never ends on it. */
+  const cancelItem = (x: StatusWork): HTMLLIElement => {
+    const busy = stopping.has(x.id);
+    const verb = busy ? w.stopping : w.cancel;
+    return h(
+      "li",
+      { "data-cp-key": `cancel ${x.id}` },
+      h(
+        "button",
+        {
+          class: "cp-button",
+          "data-size": "sm",
+          type: "button",
+          "data-cp-stop": x.id,
+          "aria-disabled": busy ? "true" : undefined,
+          "aria-label": w.stopName(verb, x),
+        },
+        icon("spinner-arc"),
+        verb,
+      ),
+      h(
+        "small",
+        { "data-cp-refused": "", hidden: refused.has(x.id) ? undefined : "" },
+        refused.get(x.id),
+      ),
+    );
+  };
   const startItem = (s: StatusStart, i: number): HTMLLIElement => {
-    const begun = begunBy(s);
-    const busy = begun === undefined && starting.get(s.id)?.busy === true;
-    const isStopping = begun !== undefined && stopping.has(begun.id);
-    const verb =
-      begun === undefined ? (busy ? w.starting : s.label) : isStopping ? w.stopping : w.cancel;
-    const unavailable = begun === undefined ? s.unavailable : undefined;
-    const reason =
-      begun === undefined ? (unavailable ?? startRefused.get(s.id)) : refused.get(begun.id);
+    const begun = model.work.find((x) => beganBy(x) === s);
+    if (begun !== undefined) {
+      return cancelItem(begun);
+    }
+    const busy = starting.get(s.id)?.busy === true;
+    const verb = busy ? w.starting : s.label;
+    const reason = s.unavailable ?? startRefused.get(s.id);
     const line = `${id}-start-${String(i)}`;
     const about = `${line}-tip`;
     // The tip's own copy describes the button, so a reader hears the tip
@@ -658,15 +689,14 @@ export function createHeaderStatus(
           class: "cp-button",
           "data-size": "sm",
           type: "button",
-          "data-cp-start": begun === undefined ? s.id : undefined,
-          "data-cp-stop": begun?.id,
-          "data-cp-tip": begun === undefined ? (unavailable ?? s.tip) : undefined,
-          "aria-disabled": unavailable !== undefined || isStopping ? "true" : undefined,
+          "data-cp-start": s.id,
+          "data-cp-tip": s.unavailable ?? s.tip,
+          "aria-disabled": s.unavailable !== undefined ? "true" : undefined,
           "aria-busy": busy ? "true" : undefined,
-          "aria-label": begun === undefined ? w.startName(verb, s) : w.stopName(verb, begun),
+          "aria-label": w.startName(verb, s),
           "aria-describedby": describedBy.filter((x) => x !== "").join(" ") || undefined,
         },
-        begun === undefined ? s.icon !== undefined && copyIcon(s.icon) : icon("spinner-arc"),
+        s.icon !== undefined && copyIcon(s.icon),
         verb,
       ),
       h("small", { id: line, hidden: reason === undefined ? "" : undefined }, reason),
@@ -680,7 +710,7 @@ export function createHeaderStatus(
 
   const workRow = (x: StatusWork): HTMLLIElement => {
     const busy = stopping.has(x.id);
-    const isAbove = model.starts?.some((s) => begunBy(s) === x) === true;
+    const isAbove = beganBy(x) !== undefined;
     const verb = busy ? w.stopping : x.queued === true ? w.cancel : w.stop;
     const action =
       x.stop !== undefined &&
@@ -939,6 +969,17 @@ export function createHeaderStatus(
     return isHTML(active) && active !== panel && panel.contains(active) ? active : null;
   };
 
+  /** Where the same work is started or stopped now, for a button that left. */
+  const twinOf = ({ dataset }: HTMLElement): HTMLElement | null => {
+    const starts = model.starts ?? [];
+    const work = dataset["cpStop"] ?? starts.find((s) => s.id === dataset["cpStart"])?.work;
+    const from = starts.find((s) => work !== undefined && s.work === work)?.id;
+    return work === undefined
+      ? null
+      : (panel.querySelector<HTMLElement>(`[data-cp-stop="${CSS.escape(work)}"]`) ??
+          panel.querySelector<HTMLElement>(`[data-cp-start="${CSS.escape(from ?? "")}"]`));
+  };
+
   /** Renders, keeping focus in the panel: a focused row that leaves hands
    *  it on as land() does. */
   const render = (): void => {
@@ -958,7 +999,12 @@ export function createHeaderStatus(
       active.focus({ preventScroll: true });
       return;
     }
-    land(spot);
+    const twin = twinOf(active);
+    if (twin === null) {
+      land(spot);
+    } else {
+      twin.focus({ preventScroll: true });
+    }
   };
 
   /** Says what got worse or the return to all good; true when it said one. */
@@ -998,6 +1044,7 @@ export function createHeaderStatus(
 
   const stop = async (key: string): Promise<void> => {
     const work = model.work.find((x) => x.id === key);
+    const here = there.get(key);
     if (gone || work?.stop === undefined || stopping.has(key)) {
       return;
     }
@@ -1018,7 +1065,7 @@ export function createHeaderStatus(
       if (focusIn() === null && panel.matches(":popover-open")) {
         land(spot);
       }
-      if (!yes) {
+      if (!yes || there.get(key) !== here) {
         return;
       }
     }
@@ -1149,9 +1196,9 @@ export function createHeaderStatus(
       announce(reason);
     }
     render();
-    const settled = model.starts?.find((x) => x.id === key);
-    if (reason === undefined && settled !== undefined) {
-      writeRegion(said, settled.label);
+    const settled = panel.querySelector(`[data-cp-start="${CSS.escape(key)}"]`);
+    if (reason === undefined && settled !== null) {
+      writeRegion(said, settled.textContent);
     }
   };
 
@@ -1194,6 +1241,16 @@ export function createHeaderStatus(
       checkDates(next);
       model = next;
       const present = new Set(model.work.map((x) => x.id));
+      for (const key of there.keys()) {
+        if (!present.has(key)) {
+          there.delete(key);
+        }
+      }
+      for (const key of present) {
+        if (!there.has(key)) {
+          there.set(key, {});
+        }
+      }
       for (const key of [...stopping.keys(), ...refused.keys()]) {
         if (!present.has(key)) {
           stopping.delete(key);

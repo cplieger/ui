@@ -434,6 +434,7 @@ const heading = (panel: HTMLElement) => panel.querySelector("h2")?.textContent;
 const stopButton = (panel: HTMLElement, id: string) =>
   panel.querySelector<HTMLButtonElement>(`[data-cp-stop="${id}"]`) as HTMLButtonElement;
 
+const accept = (): Promise<void> => Promise.resolve();
 const begin = (id: string, extra: Partial<StatusStart> = {}): StatusStart => ({
   id,
   label: id,
@@ -1159,6 +1160,19 @@ describe("the running section", () => {
     },
   );
 
+  it("stops only the run it asked about, never one that has taken its place", async () => {
+    const { panel, status, run, items } = await asking(["a"]);
+    await presses[0][1](stopButton(panel, "a"));
+    const d = await question();
+    status.update(model({}));
+    status.update(model({ work: items }));
+    (d.querySelector('button[value="confirm"]') as HTMLButtonElement).click();
+    await vi.waitFor(() => {
+      expect(document.querySelector("dialog")).toBeNull();
+    });
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("drops a refusal that comes back after its item left", async () => {
     const { panel, status } = mount();
     let refuse = (_: Error): void => undefined;
@@ -1264,57 +1278,93 @@ describe("the starts", () => {
     ]);
   });
 
-  it("is the Cancel of the work it began, and starts again once that has left", async () => {
+  const quick = (more: Partial<StatusStart> = {}): StatusStart =>
+    begin("q", { label: "Quick check", work: "w1", ...more });
+  const stopOf = (panel: HTMLElement): HTMLButtonElement =>
+    panel.querySelector<HTMLButtonElement>("[data-cp-stop]")!;
+
+  it("gives its place to the Cancel of the work it began, until that has left", async () => {
     const { panel, status } = mount();
     const run = vi.fn(() => Promise.resolve());
     const stop = vi.fn(() => Promise.resolve());
-    const quick = begin("q", { label: "Quick check", run, work: "w1" });
     const work = [job("w1", { title: "Checking Sonarr", stop: { run: stop } })];
-    status.update(model({ starts: [quick] }));
-    const q = startButton(panel, "q");
-    status.update(model({ starts: [quick], work }));
-    expect(q.isConnected).toBe(true);
-    expect([q.textContent, q.getAttribute("aria-label")]).toEqual([
-      "Cancel",
-      "Cancel Checking Sonarr",
-    ]);
-    expect(q.querySelector('[data-cp-icon="spinner-arc"]')).not.toBeNull();
-    // The one Cancel is above, so the row has none.
+    status.update(model({ starts: [quick({ run }), begin("f")], work }));
+    const cancel = stopOf(panel);
     expect(panel.querySelectorAll("[data-cp-stop]")).toHaveLength(1);
-    q.click();
+    expect(panel.querySelectorAll("[data-cp-start]")).toHaveLength(1);
+    expect(cancel.closest("section")?.dataset["cpStatus"]).toBe("starts");
+    expect(cancel.textContent).toBe("Cancel");
+    expect(cancel.getAttribute("aria-label")).toBe("Cancel Checking Sonarr");
+    expect(cancel.querySelector('[data-cp-icon="spinner-arc"]')).not.toBeNull();
+    cancel.click();
     await vi.advanceTimersByTimeAsync(0);
     expect([stop.mock.calls.length, run.mock.calls.length]).toEqual([1, 0]);
-    expect([q.textContent, q.getAttribute("aria-disabled")]).toEqual(["Stopping…", "true"]);
-    status.update(model({ starts: [quick] }));
-    expect([q.textContent, q.getAttribute("aria-disabled")]).toEqual(["Quick check", null]);
-    q.click();
+    expect([cancel.textContent, cancel.getAttribute("aria-disabled")]).toEqual([
+      "Stopping…",
+      "true",
+    ]);
+    status.update(model({ starts: [quick({ run }), begin("f")] }));
+    startButton(panel, "q").click();
     expect(run).toHaveBeenCalledOnce();
+  });
+
+  it("is another button than its Cancel, so no press goes from one to the other", () => {
+    const { panel, status } = mount();
+    status.update(model({ starts: [quick()] }));
+    const start = startButton(panel, "q");
+    status.update(model({ starts: [quick()], work: [job("w1", { stop: { run: accept } })] }));
+    expect(start.isConnected).toBe(false);
+    expect(stopOf(panel)).not.toBe(start);
+  });
+
+  it("hands the focus on with the work: to the Cancel, to its row, and back", async () => {
+    const { panel, status } = mount();
+    const opened = new Promise((resolve) => {
+      panel.addEventListener("toggle", resolve, { once: true });
+    });
+    panel.showPopover();
+    await opened;
+    const work = [job("w1", { stop: { run: accept } })];
+    status.update(model({ starts: [quick()] }));
+    startButton(panel, "q").focus();
+    status.update(model({ starts: [quick()], work }));
+    expect(document.activeElement).toBe(stopOf(panel));
+    status.update(model({ starts: [], work }));
+    expect(stopOf(panel).closest("section")?.dataset["cpStatus"]).toBe("work");
+    expect(document.activeElement).toBe(stopOf(panel));
+    status.update(model({ starts: [quick()], work }));
+    expect(document.activeElement).toBe(stopOf(panel));
+    status.update(model({ starts: [quick()] }));
+    expect(document.activeElement).toBe(startButton(panel, "q"));
   });
 
   it("says under it why its work was not cancelled", async () => {
     const { panel, status } = mount();
     const stop = () => Promise.reject(new Error("It is saving."));
-    status.update(
-      model({
-        starts: [begin("q", { work: "w1", unavailable: "One runs already." })],
-        work: [job("w1", { stop: { run: stop } })],
-      }),
-    );
-    const cancel = panel.querySelector<HTMLElement>("[data-cp-stop]")!;
-    const line = cancel.nextElementSibling as HTMLElement;
-    expect(line.hidden).toBe(true);
-    cancel.click();
+    status.update(model({ starts: [quick()], work: [job("w1", { stop: { run: stop } })] }));
+    stopOf(panel).click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(line.textContent).toContain("It is saving.");
-    expect(panel.querySelector("[data-cp-refused]")).toBeNull();
+    const lines = [...panel.querySelectorAll<HTMLElement>("[data-cp-refused]")];
+    expect(lines.map((line) => [line.hidden, line.textContent])).toEqual([
+      [false, expect.stringContaining("It is saving.")],
+    ]);
   });
 
-  it("stays a start while the work it began cannot be stopped", () => {
+  it.each([
+    ["cannot be stopped", {}],
+    ["still waits in the queue", { queued: true, stop: { run: () => Promise.resolve() } }],
+  ])("stays while the work it began %s", (_, more) => {
     const { panel, status } = mount();
-    status.update(
-      model({ starts: [begin("q", { label: "Quick check", work: "w1" })], work: [job("w1")] }),
-    );
+    status.update(model({ starts: [quick()], work: [job("w1", more)] }));
     expect(startButton(panel, "q").textContent).toBe("Quick check");
+  });
+
+  it("is one Cancel for two starts of the same work", () => {
+    const { panel, status } = mount();
+    const work = [job("w1", { stop: { run: accept } })];
+    status.update(model({ starts: [quick(), begin("f", { work: "w1" })], work }));
+    expect(panel.querySelectorAll("[data-cp-stop]")).toHaveLength(1);
+    expect(startButton(panel, "f")).not.toBeNull();
   });
 
   it("reads Starting… only once a start runs past the busy delay, so a fast one shows no busy state", async () => {
