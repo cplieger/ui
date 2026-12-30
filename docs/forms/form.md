@@ -32,7 +32,7 @@ machine.show({ of: id, data, secrets: { token: "usable" }, version });
   - `{ newer }`: somebody else was faster, and nothing was saved. With `unsure: true` it is not known, as after a lost answer. The form takes what they stored and sends the save again, laid over it. It stops where both changed the same field: the field says what stands elsewhere, and the button says "Save over it". A secret that is to be replaced stops it too, since nobody can tell whether theirs is another one.
 - `answered` makes this answer out of what a generated client's call resolves with, as [below](#a-calls-result) says.
 - The button is busy until the promise settles. When it rejects, the form says that it is not known whether it was saved, and the error goes to the page's `error` event.
-- Without `submit`, a bar with "Save" and "Discard" comes with the first change. `submit: "Create"` gives a button that always stands under the form instead.
+- Without `submit`, a bar with "Save" and "Discard" comes with the first change. `submit: "Create"` gives a button that always stands under the form instead. With `danger: true` it is red, for what cannot be taken back.
 - `each: true` saves a yes or no, which is a switch then, and a choice as soon as it is made: what is stored, with that field alone. A second one waits for the first. One that is refused goes back and says why, and so does one that somebody else has changed meanwhile. A choice that brings a field that must be filled in waits for "Save" together with it.
 - `fill(values)` puts values into the fields as if a person had typed them, such as those of a template.
 - `point(name)` goes to a field and lights it up for a moment. It returns false for one that is not shown.

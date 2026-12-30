@@ -622,7 +622,12 @@ describe("rows in rows", () => {
   it("are changed, added and refused at their own place", async () => {
     const { it, press, sent } = await saved({ fields }, () =>
       sent.length === 1
-        ? { refused: [{ field: "sites[1].wishes[1].language", text: "Unknown." }] }
+        ? {
+            refused: ["Unknown.", "Too short."].map((text) => ({
+              field: "sites[1].wishes[1].language",
+              text,
+            })),
+          }
         : { saved: { data: {} } },
     );
     it.show({
@@ -642,7 +647,7 @@ describe("rows in rows", () => {
       { id: 1, address: "one", wishes: [] },
       { id: 2, address: "two", wishes: [{ id: 5, language: "de" }, { language: "xx" }] },
     ]);
-    expect(errors(wish)).toEqual(["Unknown."]);
+    expect(errors(wish)).toEqual(["Unknown. Too short."]);
     expect(document.activeElement).toBe(input(wish as HTMLElement, "Language"));
   });
 });

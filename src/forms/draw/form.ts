@@ -167,6 +167,8 @@ export interface FormOptions {
    *  it a bar with "Save" and "Discard" comes with the first change, and the
    *  last step has "Save". */
   readonly submit?: string;
+  /** What that button does cannot be taken back, so it is drawn in red. */
+  readonly danger?: boolean;
   /** Whether `to` keeps the form on the page, so a link there asks nothing. */
   readonly within?: (to: URL) => boolean;
   /** Told how many changes wait, each time that is another number. */
@@ -624,10 +626,13 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   const refuse = (refusals: readonly Refused[]): void => {
     const { byStand } = shownNow();
     general = [];
+    const said = new Map<string, string>();
     for (const refusal of refusals) {
       const { stand = "", text } = refusal;
       if (byStand.has(stand)) {
-        wrong.set(stand, { text });
+        const all = [said.get(stand), text].filter(Boolean).join(" ");
+        said.set(stand, all);
+        wrong.set(stand, { text: all });
       } else {
         general = [...general, inWords(refusal)];
       }
@@ -1742,6 +1747,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         class: "cp-button",
         type: "submit",
         "data-variant": "primary",
+        "data-tone": options.danger === true ? "danger" : undefined,
       },
       goesOn ? words.next : isOver ? words.over : (options.submit ?? words.save),
     );

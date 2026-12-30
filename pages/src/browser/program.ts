@@ -20,9 +20,11 @@ import { runnerOf } from "./acts.ts";
 import { addressesOf } from "./address.ts";
 import type { Behind, Door } from "./door.ts";
 import type { Answer } from "./calls.ts";
+import { choicesBy } from "./choices.ts";
 import { frameOf } from "./frame.ts";
 import { still, type Live } from "./live.ts";
 import { pageOf, type Makers, type Page } from "./page.ts";
+import { fillIn, showOnce } from "./question.ts";
 import { readsOf, type Depths } from "./reads.ts";
 import { senderOf, type Endpoint, type Watch } from "./send.ts";
 import type { App } from "./shown.ts";
@@ -52,6 +54,8 @@ const WORDS = {
   reload: "Reload",
 };
 
+/** How often it is looked whether the app is shown again, in ms. */
+const HIDDEN_MS = 250;
 /** How long a message stays that something can be taken back by, in ms. */
 const UNDO_MS = 10_000;
 
@@ -174,9 +178,12 @@ function open(
   const router = startRouter({ routes, confirmLeave: leavePage, signal });
   const send = senderOf(plan.calls, program.endpoints, messages, watch, signal);
 
+  const choices = choicesBy(send);
+
   let shown: Shown | undefined;
   const run = runnerOf({
     app,
+    choices,
     again: plan.again,
     signal,
     send: async (call, args, account) => {
@@ -211,6 +218,16 @@ function open(
         ...(danger && { tone: "danger" }),
         signal,
       }),
+    fillIn: (asking) => fillIn(asking, signal),
+    showOnce: async (once) => {
+      // A sign-in that ends takes it away, and nobody could read it again.
+      do {
+        while (host.hidden && !signal.aborted) {
+          await new Promise((over) => setTimeout(over, HIDDEN_MS));
+        }
+        await showOnce(once, signal);
+      } while (host.hidden && !signal.aborted);
+    },
     say: ({ kind, title, undo }) => {
       const back = (): void => {
         undo?.().catch(reportError);
@@ -267,6 +284,7 @@ function open(
       app,
       makers,
       run,
+      choices,
       reads: (changed) => {
         const reads = readsOf(next, { app, live, send, changed, signal: own });
         fresh = async () => {

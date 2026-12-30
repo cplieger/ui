@@ -1,8 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
 
-import type { Act, From } from "../plan.ts";
-import { runnerOf, type Around, type Message, type Question } from "./acts.ts";
+import type { Act, Asked, From } from "../plan.ts";
+import { runnerOf, type Around, type Message } from "./acts.ts";
 import type { Answer, Failure } from "./calls.ts";
+import type { Asking, Once, Question } from "./question.ts";
 
 const field = (name: string): From => ({ from: "field", at: `/${name}` });
 const done = (data: unknown = {}, account = "ada"): Answer => ({
@@ -11,7 +12,11 @@ const done = (data: unknown = {}, account = "ada"): Answer => ({
   data,
   headers: new Headers({ "Account-Hint": `"${account}"` }),
 });
-const refused = (code: string, detail?: Readonly<Record<string, unknown>>): Failure => ({
+const refused = (
+  code: string,
+  detail?: Readonly<Record<string, unknown>>,
+  fields?: readonly { path: string; code: string; message: string }[],
+): Failure => ({
   ok: false,
   failure: "refused",
   status: 409,
@@ -22,6 +27,7 @@ const refused = (code: string, detail?: Readonly<Record<string, unknown>>): Fail
     remediation: "",
     request_id: "1",
     ...(detail !== undefined && { detail }),
+    ...(fields !== undefined && { fields: [...fields] }),
   },
   headers: new Headers(),
   mayHaveRun: false,
@@ -31,7 +37,16 @@ const lost: Failure = { ok: false, failure: "network", status: 0, sent: true, ma
 /** A page around an act, which writes down all that happens to it. */
 function page(
   answers: readonly (Answer | undefined)[] = [done()],
-  { says = true, reached = [] }: { says?: boolean; reached?: readonly boolean[] } = {},
+  {
+    says = true,
+    reached = [],
+    fills = [],
+  }: {
+    says?: boolean;
+    reached?: readonly boolean[];
+    /** What a person fills in, one try after another, before they give up. */
+    fills?: readonly Readonly<Record<string, string | number | boolean>>[];
+  } = {},
 ) {
   const reaches = [...reached];
   const life = new AbortController();
@@ -39,6 +54,8 @@ function page(
   const log: string[] = [];
   const messages: Message[] = [];
   const questions: Question[] = [];
+  const asked: Asking[] = [];
+  const once: Once[] = [];
   const left = [...answers];
   const around: Around = {
     app: {
@@ -52,6 +69,10 @@ function page(
         "pages.ask.title": "Hide {title}?",
         "pages.ask.press": "Hide",
         "pages.done": "{title} is hidden, {left} left",
+        "fields.Film.key": "Key",
+        "values.Way.merge": "Merge",
+        "values.Way.squash": "Squash",
+        "errors.taken": "Somebody has this one.",
       },
       looks: {},
       href: ({ page: name }) => (name === "nowhere" ? undefined : `/${name}`),
@@ -75,6 +96,23 @@ function page(
         log.push("waited");
       };
     },
+    choices: () => Promise.resolve([{ value: "a", text: "A" }]),
+    fillIn: async (asking) => {
+      asked.push(asking);
+      for (const filled of fills) {
+        const why = await asking.send(filled);
+        if (why === undefined) {
+          return true;
+        }
+        log.push(`refused ${JSON.stringify(why)}`);
+      }
+      return false;
+    },
+    showOnce: (shown) => {
+      log.push("once");
+      once.push(shown);
+      return Promise.resolve();
+    },
     ask: (question) => {
       log.push("ask");
       questions.push(question);
@@ -92,7 +130,8 @@ function page(
       return Promise.resolve();
     },
   };
-  return { log, messages, questions, run: runnerOf(around), leave: () => (isLeft = true) };
+  const run = runnerOf(around);
+  return { log, messages, questions, asked, once, run, leave: () => (isLeft = true) };
 }
 
 const here = { row: { id: 7, title: "Heat", size: 1 }, account: "ada" };
@@ -152,7 +191,7 @@ describe("an act", () => {
     const { log, messages, run } = page([done(), done()]);
     const show: Act = { ...hide, name: "films.show", does: { ...does, call: "films.show" } };
     const then = { words: "pages.done" };
-    await run({ ...hide, undo: "films.show", then }, here, [hide, show]);
+    await run({ ...hide, undo: "films.show", then }, here, { others: [hide, show] });
     await messages[0]?.undo?.();
     expect(log.at(-2)).toBe('films.show {"film_id":7} for ada');
   });
@@ -211,6 +250,182 @@ describe("a question", () => {
     const { log, run } = page([refused("locked", { app: "Films" })]);
     await run({ ...hide, ask, read }, here);
     expect(log.slice(1)).toEqual(["say Films is locked."]);
+  });
+});
+
+describe("a question that is filled in", () => {
+  const asks = (...fields: readonly Partial<Asked>[]): Act => ({
+    ...hide,
+    ask: {
+      title: "pages.ask.title",
+      press: "pages.ask.press",
+      facts: [],
+      fields: fields.map((one) => ({
+        name: "note",
+        to: ["body", "note"],
+        label: "fields.Film.note",
+        kind: "text",
+        needed: false,
+        ...one,
+      })),
+    },
+  });
+
+  test("sends what was filled in at its place, and nothing for what was left empty", async () => {
+    const size = { name: "size", to: ["body", "size"], kind: "number" } as const;
+    const { log, asked, run } = page([done(), done()], { fills: [{ note: "Old", size: 3 }] });
+    expect(await run(asks({}, size), here)).toBe(true);
+    expect(asked[0]?.fields).toEqual([
+      { name: "note", label: "Note", kind: "text", needed: false },
+      { name: "size", label: "Note", kind: "number", needed: false },
+    ]);
+    expect(log).toEqual([
+      'films.hide {"film_id":7,"body":{"note":"Old","size":3}} for ada',
+      "fresh",
+    ]);
+    const other = page([done()], { fills: [{ note: "" }] });
+    await other.run(asks({}), here);
+    expect(other.log[0]).toBe('films.hide {"film_id":7} for ada');
+  });
+
+  test("stays open with the reason at its field, and takes the next try", async () => {
+    const taken = [{ path: "note", code: "taken", message: "for a developer" }];
+    const { log, messages, run } = page([refused("invalid_body", undefined, taken), done()], {
+      fills: [{ note: "Old" }, { note: "New" }],
+    });
+    expect(await run(asks({}), here)).toBe(true);
+    expect(log.slice(1)).toEqual([
+      'refused [{"field":"note","text":"Somebody has this one."}]',
+      'films.hide {"film_id":7,"body":{"note":"New"}} for ada',
+      "fresh",
+    ]);
+    expect(messages).toEqual([]);
+  });
+
+  test("says in one sentence what no field of it can show", async () => {
+    const other = [{ path: "other", code: "required", message: "for a developer" }];
+    const { log, run } = page([refused("locked", { app: "Films" }, other)], {
+      fills: [{ note: "Old" }],
+    });
+    expect(await run(asks({}), here)).toBe(false);
+    expect(log.slice(1)).toEqual(['refused [{"text":"Films is locked."}]']);
+  });
+
+  test("shows what is wrong with its field, and with what it does not show", async () => {
+    const two = [
+      { path: "note", code: "taken", message: "for a developer" },
+      { path: "film_id", code: "required", message: "for a developer" },
+    ];
+    const { log, run } = page([refused("locked", { app: "Films" }, two)], {
+      fills: [{ note: "Old" }],
+    });
+    await run(asks({}), here);
+    expect(log[1]).toBe(
+      'refused [{"field":"note","text":"Somebody has this one."},{"text":"Films is locked."}]',
+    );
+  });
+
+  test("is over where somebody was faster, or nobody knows whether it was done", async () => {
+    for (const [answer, says] of [
+      [refused("stale"), "say Somebody was faster."],
+      [lost, 'say No answer came to "Hide". The page shows what the server has now.'],
+    ] as const) {
+      const { log, run } = page([answer], { fills: [{ note: "Old" }, { note: "Again" }] });
+      expect(await run(asks({}), here)).toBe(false);
+      expect(log.filter((line) => line.startsWith("films.hide"))).toHaveLength(1);
+      expect(log.at(-1)).toBe(says);
+    }
+  });
+
+  test("offers what the row says now, and has made a choice that leaves none", async () => {
+    const way: Partial<Asked> = {
+      name: "way",
+      to: ["body", "way"],
+      kind: "choice",
+      needed: true,
+      offer: "/ways",
+      choices: [
+        { value: "merge", words: "values.Way.merge" },
+        { value: "squash", words: "values.Way.squash" },
+      ],
+    };
+    const { asked, run } = page();
+    await run(asks(way, { name: "sure", kind: "yes" }), { ...here, offer: { ways: ["squash"] } });
+    expect(asked[0]?.fields[0]).toMatchObject({ choices: [{ value: "squash", text: "Squash" }] });
+    expect(asked[0]?.start).toEqual({ way: "squash", sure: false });
+    await run(asks(way), { ...here, offer: { ways: ["squash", "merge"] } });
+    expect(asked[1]?.start).toEqual({});
+    const none = page();
+    expect(await none.run(asks(way), { ...here, offer: { ways: [] } })).toBe(false);
+    expect(none.log).toEqual(["say What you have selected has no choice in common. Select fewer."]);
+  });
+});
+
+describe("an act on several rows", () => {
+  test("names every one of them in its question", async () => {
+    const { questions, run } = page();
+    const ask = { title: "pages.ask.press", press: "pages.ask.press", facts: [], fields: [] };
+    await run({ ...hide, ask }, here, { titles: ["Heat", "Alien"] });
+    expect(questions[0]?.facts).toEqual([{ label: "2 selected", value: "Heat, Alien" }]);
+  });
+
+  test("gives why it was refused to the one who shows it, and says nothing", async () => {
+    for (const [answer, why] of [
+      [refused("locked", { app: "Films" }), "Films is locked."],
+      [refused("stale"), "Somebody was faster."],
+      [lost, 'No answer came to "Hide". The page shows what the server has now.'],
+    ] as const) {
+      const { messages, run } = page([answer]);
+      const refuse = vi.fn();
+      expect(await run(hide, here, { own: { has: () => false, refuse } })).toBe(false);
+      expect(refuse.mock.calls).toEqual([[[{ text: why }]]]);
+      expect(messages).toEqual([]);
+    }
+  });
+});
+
+describe("what an act shows once", () => {
+  test("stands there with its secret, in place of a message, before the way on", async () => {
+    const { log, once, messages, run } = page([done({ key: "made-up", size: 2 })]);
+    const facts = [
+      { value: { from: "answer", at: "/key" }, show: "secret", label: "fields.Film.key" },
+      { value: { from: "answer", at: "/size" }, show: "bytes", label: "fields.Film.size" },
+    ] as const;
+    const then = { words: "pages.ask.press", facts, go: { page: "films", with: {} } };
+    await run({ ...hide, then }, here);
+    expect(once).toEqual([
+      {
+        title: "Hide",
+        facts: [
+          { label: "Key", value: "made-up", secret: true },
+          { label: "Size", value: "2\u00A0bytes", secret: false },
+        ],
+      },
+    ]);
+    expect(messages).toEqual([]);
+    expect(log.slice(1)).toEqual(["once", "fresh", "go /films"]);
+  });
+
+  test("does not wait for the page, and holds nothing that is not there", async () => {
+    vi.useFakeTimers();
+    try {
+      const { log, once, messages, run } = page([done({ key: "made-up" }), done({})], {
+        reached: [false],
+      });
+      const key = { value: { from: "answer", at: "/key" }, show: "secret" } as const;
+      const act = { ...hide, then: { words: "pages.ask.press", facts: [key] } };
+      const over = run(act, here);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(once[0]?.facts).toEqual([{ label: "", value: "made-up", secret: true }]);
+      expect(log.at(-1)).toBe("wait");
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await over).toBe(true);
+      await run(act, here);
+      expect(once).toHaveLength(1);
+      expect(messages.map(({ title }) => title)).toEqual(["Hide"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

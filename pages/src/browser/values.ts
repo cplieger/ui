@@ -8,6 +8,13 @@ import type { Arg, From, When } from "../plan.ts";
 
 type Values = Readonly<Record<string, unknown>>;
 
+/** One of several rows an act is for. */
+export interface Picked {
+  readonly row: unknown;
+  /** What a person has changed in it, by the names of the fields. */
+  readonly values?: Values;
+}
+
 /** What a value can be taken from at a place of a page. */
 export interface Here {
   /** The row or the answer that is shown. */
@@ -25,8 +32,8 @@ export interface Here {
    *  another one. */
   readonly account?: string | undefined;
   /** The chosen rows by the name of their list, and the changed ones. */
-  readonly chosen?: Readonly<Record<string, readonly unknown[]>>;
-  readonly changed?: readonly unknown[];
+  readonly chosen?: Readonly<Record<string, readonly Picked[]>>;
+  readonly changed?: readonly Picked[];
 }
 
 export const member = (value: unknown, name: string): unknown =>
@@ -60,15 +67,16 @@ export function valueOf(from: From, here: Here): unknown {
 }
 
 const eachSends = (
-  rows: readonly unknown[] = [],
+  rows: readonly Picked[] = [],
   each: Readonly<Record<string, From>>,
   here: Here,
 ): readonly Values[] =>
-  rows.map((row) =>
-    Object.fromEntries(
+  rows.map(({ row, values }) => ({
+    ...Object.fromEntries(
       Object.entries(each).map(([name, from]) => [name, valueOf(from, { ...here, row })]),
     ),
-  );
+    ...values,
+  }));
 
 /** `value` as a text. */
 export const plain = (value: unknown): string =>

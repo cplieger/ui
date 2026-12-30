@@ -217,7 +217,7 @@ describe("an act", () => {
             to: ["body", "method"],
             label: "fields.pulls.merge.method",
             kind: "choice",
-            needed: false,
+            needed: true,
             choices: [
               { value: "merge", words: "values.MergeMethod.merge" },
               { value: "squash", words: "values.MergeMethod.squash" },

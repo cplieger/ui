@@ -70,6 +70,9 @@ export interface Edits<T> {
   now(item: T): Readonly<Record<string, FieldValue>>;
   /** Takes what is true of the items now. */
   news(): void;
+  /** How many changes wait to be saved, and gives them up. */
+  waiting(): number;
+  discard(): void;
   /** The key of the item a person changed last. */
   last(): string | undefined;
 }
@@ -162,15 +165,18 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
       env.tell(words.dropped(dropped));
     }
   };
-  const save = async (): Promise<void> => {
+  /** Whether it was saved. */
+  const save = async (): Promise<boolean> => {
     const now = [...changes].map(([key, { item, seen, refused: again, values }]) => ({
       key,
       item: again === true ? seen : item,
       values: Object.fromEntries(values),
     }));
     sent = now;
+    let isSaved: boolean;
     try {
       refused = (await env.save(now)) ?? [];
+      isSaved = refused.length === 0;
       for (const { key, values } of refused.length === 0 ? now : []) {
         for (const [name, value] of Object.entries(values)) {
           // What was changed again meanwhile is not saved yet.
@@ -193,6 +199,7 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
       env.tell(refused.map(reason).join(" "));
     }
     env.changed();
+    return isSaved;
   };
   /** One call at a time: what is changed meanwhile goes with the next. */
   const sendEach = async (): Promise<void> => {
@@ -232,6 +239,11 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
     return row === undefined
       ? text
       : `${head === undefined ? row : words.field(head, row)}: ${text}`;
+  };
+  const discard = (): void => {
+    changes.clear();
+    refused = [];
+    env.changed();
   };
   const said = (): string => {
     const here = new Set([...env.items()].map(env.key));
@@ -331,13 +343,7 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
             key: "discard",
             class: "cp-button",
             type: "button",
-            on: {
-              click: () => {
-                changes.clear();
-                refused = [];
-                env.changed();
-              },
-            },
+            on: { click: discard },
           },
           words.discard,
         ),
@@ -373,6 +379,9 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
     news: () => {
       safely(news, () => undefined);
     },
+    waiting: () =>
+      env.each ? 0 : [...changes.values()].reduce((n, { values }) => n + values.size, 0),
+    discard,
     last: () => last,
   };
 }
