@@ -227,6 +227,16 @@ describe("bringing one back", () => {
     ]);
   });
 
+  it("names the time zone of the hour beside the way to it", async () => {
+    const b = bench();
+    b.app.state["time_zone"] = "Europe/Paris";
+    open(b, { settings: "/settings/backups" });
+    await until(() => expect(host.textContent).toContain("Time zone: Europe/Paris"));
+    expect(host.querySelector('a[href="/settings/backups"]')?.nextElementSibling?.textContent).toBe(
+      "Time zone: Europe/Paris",
+    );
+  });
+
   it("asks in the same question what the app wants to know beside a file", async () => {
     const b = bench();
     open(b, { accounts: "accounts" });

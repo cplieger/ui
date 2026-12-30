@@ -43,7 +43,7 @@ Bringing a backup back erases and replaces everything the app has stored. The pa
 - `may` = `{ make, restore }` is what this person may do. What they may not do is not on the page.
 - `words` are your names for what the backups count (`Config.Counts`) and for what no backup holds. A name without a word stands as it is.
 - `on(moved, signal)` is told what to call when something moved, as live lists tell it. Without it the page reads after its own acts, and every two seconds while a backup is made or one comes back.
-- `settings` is the address of the settings with the hour and how many are kept.
+- `settings` is the address of the settings with the hour and how many are kept. Beside it stands the time zone of the hour, when the server names it.
 - `accounts` is the name of the file of your store that holds the accounts of access's `accessdb`. The question before a restore then says what becomes of people, rights and passwords.
 - `again()` gives what a person has to type in after a restore, such as passwords for connections, as `{ label, href }` each. The page asks for it once, when a backup is back.
 - `ready()` runs once the app is back with other data, or when the sign-in has ended while one came back. Default: the page is loaded again.

@@ -625,6 +625,9 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
             ),
             settings !== undefined &&
               h("a", { key: "settings", href: settings }, "The hour, and how many are kept"),
+            settings !== undefined &&
+              state?.time_zone !== undefined &&
+              h("span", { key: "zone", class: "cp-meta" }, `Time zone: ${state.time_zone}`),
           ),
           h("div", { key: `runs ${String(moves)}`, use: drawRuns }),
           (shared ?? []).length > 0 &&
