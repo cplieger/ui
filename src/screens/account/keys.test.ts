@@ -95,7 +95,7 @@ async function openCreate(
 }
 
 describe("mountSecurity: API keys", () => {
-  it("takes the keys and Create key… away once the permission is gone, keeping why, though nothing answers after it", async () => {
+  it("takes what needs the permission away once it is gone, and keeps the keys and why", async () => {
     const fake = new Fake()
       .answer("keys", ok([BACKUP]))
       .always("keys", noAnswer)
@@ -110,9 +110,34 @@ describe("mountSecurity: API keys", () => {
         "You do not have the permission to do this. Ask an admin.",
       );
     });
-    expect(
-      region.querySelector("[data-part='keys'] table, [data-cp-action='key-create']"),
-    ).toBeNull();
+    expect(region.querySelector("[data-cp-action='key-create']")).toBeNull();
+    expect(actions(await keyRow(region, "backup script"))).toEqual(["Rename…", "Revoke…"]);
+  });
+
+  it("shows whoever may make none the keys they have, to pause and to revoke", async () => {
+    const without = { ...MIKA, rights: counting("view") };
+    const fake = new Fake()
+      .always("me", ok(meWith({}, { user: without })))
+      .always("keys", ok([BACKUP, { ...CI, paused: true }]));
+    const { region } = mount(fake);
+    expect(actions(await keyRow(region, "backup script"))).toEqual(["Rename…", "Pause", "Revoke…"]);
+    expect(actions(await keyRow(region, "ci"))).toEqual(["Rename…", "Revoke…"]);
+    expect(keysSection(region).checkVisibility()).toBe(true);
+    expect(region.querySelector("[data-cp-action='key-create']")).toBeNull();
+  });
+
+  it("shows nothing of keys to whoever may make none and has none", async () => {
+    const without = { ...MIKA, rights: counting("view") };
+    const fake = new Fake().always("me", ok(meWith({}, { user: without })));
+    const { region } = mount(fake);
+    await vi.waitFor(() => {
+      expect(fake.named("keys")).toHaveLength(1);
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    const heading = [...region.querySelectorAll("h2")].find(
+      (one) => one.textContent === "API keys",
+    );
+    expect(heading?.checkVisibility() ?? false).toBe(false);
   });
 
   it("lists each key with its ends, what it may do, dates and state", async () => {
@@ -525,19 +550,6 @@ describe("mountSecurity: Create key", () => {
     expect(boxes[1]?.closest("label")?.textContent).toContain(
       "You can give only permissions you have yourself.",
     );
-  });
-
-  it("shows no API keys to a person who may not make any", async () => {
-    const fake = new Fake().always(
-      "me",
-      ok(meWith({}, { user: { ...MIKA, rights: counting("view") } })),
-    );
-    const { region } = mount(fake, { parts: [...KEY_PARTS, "sessions"] });
-    await vi.waitFor(() => {
-      expect(region.querySelector("[data-part='sessions'] table")).not.toBeNull();
-    });
-    expect(region.querySelector("[data-part='keys']")).toBeNull();
-    expect(fake.named("keys")).toHaveLength(0);
   });
 
   it("puts the app's line under a created and a rotated secret", async () => {
