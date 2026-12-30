@@ -222,6 +222,8 @@ export const defaultAccountWords = {
   "form.requiredLabel": "(Required)",
   /** The help of a field the submit needs that has none of its own. */
   "form.requiredHelp": "Required.",
+  /** What the small "i" beside `label` is called. */
+  "form.about": (label: string): string => `About ${label}`,
   "password.show": "Show password",
   /** The single sign-on provider's name, when the host gives none. */
   provider: "single sign-on",
@@ -710,7 +712,7 @@ export const defaultAccountWords = {
   "rights.all": "Everything",
   /** The legend of the boxes in a person's or an invite's form. */
   "rights.person": "What this person may do",
-  "rights.key": "What this key may do",
+  "rights.key": "What this API key may do",
   /** Under a permission its holder can do everything the app can with. */
   "rights.warning": "Whoever has this can in effect do everything this app can.",
   /** Under a box the viewer may not change. */
@@ -722,34 +724,34 @@ export const defaultAccountWords = {
 
   "keys.title": "API keys",
   "keys.label": "Label",
-  "keys.key": "Key",
+  "keys.key": "API key",
   "keys.expires": "Expires",
   "keys.lastUsed": "Last used",
   "keys.state": "State",
   "keys.never": "Never",
   "keys.notUsed": "Not yet",
   /** A key made before labels were required. */
-  "keys.unnamed": "Unnamed key",
+  "keys.unnamed": "Unnamed API key",
   /** The key that minted this one, by its label. */
-  "keys.mintedBy": (label: string): string => `Minted by ${label}`,
+  "keys.mintedBy": (label: string): string => `Made with ${label}`,
   /** A minting key no longer in the list. */
-  "keys.revokedParent": (id: number): string => `revoked key ${String(id)}`,
+  "keys.revokedParent": (id: number): string => `revoked API key ${String(id)}`,
   "keys.active": "Active",
   "keys.retiring": (time: string): string => `Retiring until ${time}`,
   "keys.retiringLine": (time: string): string =>
-    `The old key works until this machine first uses the new one, or until ${time}.`,
+    `The old API key works until this machine first uses the new one, or until ${time}.`,
   "keys.expired": (date: string): string => `Expired ${date}`,
   "keys.empty": "No API keys yet.",
-  "keys.create": "Create key…",
+  "keys.create": "Create API key…",
   "keys.createTitle": "Create an API key",
   "keys.labelHelp": "Name what will use it, such as backup script.",
   "keys.expiresIn": "Expires",
   "keys.days": (n: number): string => `In ${String(n)} days`,
-  "keys.createSubmit": "Create key",
+  "keys.createSubmit": "Create API key",
   "keys.createBusy": "Creating…",
   "keys.created": (label: string): string => `${label} is ready to use.`,
-  "keys.recent": "Creating a key needs a recent sign-in.",
-  "keys.createdTitle": (label: string): string => `New key for ${label}`,
+  "keys.recent": "Creating an API key needs a recent sign-in.",
+  "keys.createdTitle": (label: string): string => `New API key for ${label}`,
   "keys.secret": "API key",
   "keys.rename": "Rename…",
   "keys.renameLabel": (label: string): string => `Rename ${label}`,
@@ -763,9 +765,9 @@ export const defaultAccountWords = {
   /** Rotating a Retiring key: its older secret goes. */
   "keys.rotateAgain": "The secret from the last rotation stops working at once.",
   "keys.rotateLeaked": "Lost or leaked? Revoke it instead.",
-  "keys.rotateAnswer": "Rotate key",
+  "keys.rotateAnswer": "Rotate API key",
   "keys.rotateBusy": "Rotating…",
-  "keys.rotateRecent": "Rotating a key needs a recent sign-in.",
+  "keys.rotateRecent": "Rotating an API key needs a recent sign-in.",
   "keys.rotatedTitle": (label: string): string => `New secret for ${label}`,
   "keys.rotatedLine": (time: string): string =>
     `The old secret stops working at ${time}, or as soon as the new one is used.`,
@@ -807,15 +809,15 @@ export const defaultAccountWords = {
   "keys.revokeQuestion": (label: string, minted: number): string =>
     minted === 0
       ? `Revoke ${label}?`
-      : `Revoke ${label} and the ${minted === 1 ? "key" : `${String(minted)} keys`} it minted?`,
+      : `Revoke ${label} and the ${minted === 1 ? "API key" : `${String(minted)} API keys`} made with it?`,
   "keys.revokeSentence":
     "Anything using it stops working at once, both its current and its previous secret.",
-  "keys.revokeAnswer": "Revoke key",
-  "keys.revokeRecent": "Revoking a key needs a recent sign-in.",
+  "keys.revokeAnswer": "Revoke API key",
+  "keys.revokeRecent": "Revoking an API key needs a recent sign-in.",
   "keys.revoked": (label: string): string => `${label} is revoked.`,
-  "keys.gone": "This key is gone.",
+  "keys.gone": "This API key is gone.",
   /** An expired key's Rotate, refused. */
-  "keys.expiredRefused": "This key has expired. Revoke it, or create a new one.",
+  "keys.expiredRefused": "This API key has expired. Revoke it, or create a new one.",
   "keys.everyTitle": "Every API key",
   "keys.noneAnywhere": "Nobody has an API key yet.",
   "keys.owner": "Belongs to",
@@ -828,7 +830,7 @@ export const defaultAccountWords = {
   "keys.reachedKey": (label: string): string => `, ${label}`,
   "keys.reachedBy": (label: string): string => `Show the people ${label} reached`,
   "keys.invitesOf": (label: string, count: number): string =>
-    `${count === 1 ? "1 live invite" : `${String(count)} live invites`} from ${label} and the keys it minted`,
+    `${count === 1 ? "1 live invite" : `${String(count)} live invites`} from ${label} and the API keys made with it`,
   "keys.inviteLine": (i: {
     readonly purpose: string;
     /** An invite's account. */
@@ -851,7 +853,7 @@ export const defaultAccountWords = {
         : [
             `${many ? "Their" : "Its"} ${invites === 1 ? "unused invite stops" : `${String(invites)} unused invites stop`} working too.`,
           ]),
-      `People ${many ? "they" : "it"} added or changed stay, with any password a key set: disable them in the users list, or have the owner issue a temporary password on the server.`,
+      `People ${many ? "they" : "it"} added or changed stay, with any password an API key set: disable them in the users list, or have the owner issue a temporary password on the server.`,
     ].join(" ");
   },
   "users.title": "Users",
@@ -977,12 +979,12 @@ export const defaultAccountWords = {
   "users.inviteLine": (until: string): string =>
     `Send this link to the person you invite. It works once, until ${until}.`,
   "users.invited": (username: string): string => `The invite link for ${username} is made.`,
-  "users.through": "Through key",
-  "users.keyPath": (name: string): string => `Keys that last acted on ${name}`,
-  "users.keyName": (id: number): string => `key ${String(id)}`,
+  "users.through": "Through API key",
+  "users.keyPath": (name: string): string => `API keys that last acted on ${name}`,
+  "users.keyName": (id: number): string => `API key ${String(id)}`,
   "users.reachedTitle": (label: string): string => `Users reached through ${label}`,
   "users.showAll": "Show all users",
-  "users.reachedNone": "No one was reached through this key.",
+  "users.reachedNone": "No one was reached through this API key.",
   "invites.title": "Waiting invites",
   "invites.kind": "Kind",
   /** The column naming the account an invite creates. */
@@ -1103,7 +1105,7 @@ export const defaultAccountWords = {
   "log.person": (id: number): string => `Person ${String(id)}`,
   /** A key that acted; `label` is absent on a key with none. */
   "log.key": (label: string | undefined): string =>
-    label === undefined || label === "" ? "A key" : `Key ${label}`,
+    label === undefined || label === "" ? "An API key" : `API key ${label}`,
   /** `channel` names the out-of-band call, such as the admin socket. */
   "log.outOfBand": (_channel: string): string => "The app's own command",
   /** An entry with no actor, such as a lock the app's sweep reported. */
@@ -1138,7 +1140,7 @@ export const defaultAccountWords = {
   "log.unknownKind": "This app does not record that kind of entry.",
   "log.badPage": "This address does not name a page of the log.",
   "log.newest": "Show the newest",
-  auth_key_label_taken: (label: string): string => `You already have a key named ${label}.`,
+  auth_key_label_taken: (label: string): string => `You already have an API key named ${label}.`,
   body_too_large: "That was too long to send. Shorten it and try again.",
   auth_forbidden: "This is not allowed.",
   auth_right_required: "You do not have the permission to do this. Ask an admin.",

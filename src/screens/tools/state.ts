@@ -559,7 +559,7 @@ export function tools(options: ToolsOptions): Tools {
 
   // --- above the rows ---
 
-  const stop = (id: string, label = "Stop"): Act => ({
+  const stop = (id: string, label = "Cancel"): Act => ({
     name: "stop",
     label,
     run: press(`stop ${id}`, async () => {
@@ -571,7 +571,7 @@ export function tools(options: ToolsOptions): Tools {
       if (got.kind !== "done" && stopping === id) {
         stopping = "";
       }
-      await settled("Stop", gone ? { kind: "done", value: undefined } : got);
+      await settled("Cancel", gone ? { kind: "done", value: undefined } : got);
     }),
   });
   const barAct = (name: string, kind: string, label: string, run: Act["run"]): BarAct => {
@@ -583,9 +583,12 @@ export function tools(options: ToolsOptions): Tools {
       ...(pressed.has(name) && { busy: true }),
       ...(running?.kind === kind &&
         (running.id === stopping
-          ? { closed: "It stops." }
+          ? { closed: "It is being cancelled." }
           : {
-              stop: stop(running.id, kind === "update" ? "Stop the update" : "Stop the refresh"),
+              stop: stop(
+                running.id,
+                kind === "update" ? "Cancel the update" : "Cancel the refresh",
+              ),
             })),
       ...(book.waits(kind) && { closed: "It waits for its turn." }),
     };
@@ -617,7 +620,7 @@ export function tools(options: ToolsOptions): Tools {
           id: shown.job.id,
           headline:
             stopping === shown.job.id && isLive(shown.job)
-              ? `${headline(shown.job)}: stops`
+              ? `${headline(shown.job)}: being cancelled`
               : headline(shown.job),
           lines: shown.lines,
           live: isLive(shown.job),

@@ -20,4 +20,5 @@ The interface may ship in one language and still show titles, names and file nam
 - Numbers are numerals with a non-breaking space before their unit, such as 31.4 GB and 3 of 8.
 - Errors name the problem and the way out. Empty states name what belongs there.
 - Help text is a last resort. A clear label and a sensible default come first.
+- No sentence on a page explains the page. A control explains itself by its tooltip, and a text, a figure or a heading by an [info glyph](../overlays/tooltip.md) beside it. What one has to know before pressing stays in sight, such as "This cannot be undone."
 - Never invent a number, a quote or a logo on a screen. An absent fact stays absent.

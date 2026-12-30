@@ -137,9 +137,8 @@ describe("a file", () => {
     choose(file("b.txt"));
     expect(names()).toEqual(["a.srt"]);
     expect(error()).toBe("b.txt was not added: only .srt files can be.");
-    expect(input().getAttribute("aria-describedby")).toBe(
-      box().querySelector(".cp-field-error")?.id,
-    );
+    const refusal = box().querySelector(".cp-field-error");
+    expect(input().getAttribute("aria-describedby")?.split(" ")[0]).toBe(refusal?.id);
     expect(input().files?.[0]?.name).toBe("a.srt");
     choose(file("c.srt", 101));
     expect(error()).toMatch(/^c\.srt was not added: it is over 100/u);

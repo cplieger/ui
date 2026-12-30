@@ -853,14 +853,23 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
           },
           icon("cloud-upload"),
           h("strong", null, words.dropFile(several)),
-          h("span", null, words.chooseFile(accept, most === undefined ? undefined : size(most))),
+          h(
+            "span",
+            { id: `${id}-takes` },
+            words.chooseFile(accept, most === undefined ? undefined : size(most)),
+          ),
           h("input", {
             ...props,
             id,
+            // What stands round it is no part of its name.
+            "aria-labelledby": `${id}-label`,
             type: "file",
             accept: accept.length === 0 ? undefined : accept.join(","),
             multiple: several,
-            "aria-describedby": described(props, typed === undefined ? undefined : `${id}-refused`),
+            "aria-describedby": described(
+              props,
+              typed === undefined ? `${id}-takes` : `${id}-refused ${id}-takes`,
+            ),
           }),
         ),
         // It is none of the field's, so what was taken can be saved.

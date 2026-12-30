@@ -157,7 +157,12 @@ describe("mountAccessSettings", () => {
     expect(labels[2]?.querySelector("small")?.textContent).toBe(
       "Everyone signs in with Authelia. A person not linked yet links once, with a temporary password from the owner.",
     );
-    expect(region.querySelector("legend")?.textContent).toBe("How people sign in with Authelia");
+    expect(region.querySelector("fieldset")?.getAttribute("aria-label")).toBe(
+      "How people sign in with Authelia",
+    );
+    expect(region.querySelector("legend")?.firstChild?.textContent).toBe(
+      "How people sign in with Authelia",
+    );
     expect(applyOf(region).hidden).toBe(true);
     expect(region.querySelectorAll("[style]")).toHaveLength(0);
   });
@@ -189,7 +194,9 @@ describe("mountAccessSettings", () => {
       .always("me", ok(meWith({}, { owner: true, single_user: false })));
     const { region } = mount(fake);
     await radios(region);
-    expect(region.querySelector("legend")?.textContent).toBe("How people sign in with Okta");
+    expect(region.querySelector("legend")?.firstChild?.textContent).toBe(
+      "How people sign in with Okta",
+    );
   });
 
   it.each([

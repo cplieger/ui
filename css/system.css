@@ -4509,6 +4509,12 @@ fieldset.cp-field > legend {
   margin-block-start: var(--cp-space-3);
 }
 
+/* The "i" stands at the end of a switch's words, not of its row. */
+.cp-field > [data-part="named"] {
+  display: flex;
+  align-items: center;
+}
+
 /* It takes the focus only when what held it is gone. */
 form.cp-form:focus {
   outline: none;

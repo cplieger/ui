@@ -337,7 +337,7 @@
       </div>
       <div class="card" data-new>
         <h2>A full sign-in</h2>
-        <div class="cp-cluster"><button class="cp-button" type="button" data-step-up-demo="full">Create key…</button></div>
+        <div class="cp-cluster"><button class="cp-button" type="button" data-step-up-demo="full">Create API key…</button></div>
         <footer>The server asks for more than a code from the authenticator app: the dialog says so and offers the password, a passkey and single sign-on, with no code.</footer>
       </div>
     </div>
@@ -411,17 +411,17 @@
       <div class="card g-wide" data-new>
         <h2>API keys</h2>
         <div data-security-demo="keys"></div>
-        <footer>An active key; "ci", rotated a moment ago, Retiring until its old secret stops; a key "ci" minted; an expired key, with no Rotate; and an unnamed key from before labels were required. Create key asks for a label, an access level and any extra permission, and refuses "backup script" in any case as a label already taken. The new secret shows once. Revoke counts the keys that go with it.</footer>
+        <footer>An active key; "ci", rotated a moment ago, Retiring until its old secret stops; a key "ci" minted; an expired key, with no Rotate; and an unnamed key from before labels were required. Create API key asks for a label, an access level and any extra permission, and refuses "backup script" in any case as a label already taken. The new secret shows once. Revoke counts the keys that go with it.</footer>
       </div>
       <div class="card" data-new>
         <h2>No keys yet</h2>
         <div data-security-demo="keys-none"></div>
-        <footer>The empty state holds Create key.</footer>
+        <footer>The empty state holds Create API key.</footer>
       </div>
       <div class="card" data-new>
         <h2>Keys made elsewhere</h2>
         <div data-security-demo="keys-elsewhere"></div>
-        <footer>A person who may not make keys here reads the app's line, linked to where keys are made, in place of Create key.</footer>
+        <footer>A person who may not make keys here reads the app's line, linked to where keys are made, in place of Create API key.</footer>
       </div>
       <div class="card" data-new>
         <h2>The app's line under a key</h2>
@@ -464,7 +464,7 @@
       <div class="card g-wide" data-new>
         <h2>An owner's view</h2>
         <div data-users-demo="owner"></div>
-        <footer>Signed in as mika, an owner. Add user makes an account with no way in and says the owner issues its temporary password on the server; Invite asks for the account's email address, refuses one an account holds ("sam@home") or cannot store ("invalid") on its field, and shows the link once. Under the table, one line says that a temporary password, a second factor's reset and a new single sign-on link are made on the app's admin socket. Make owner needs an enabled admin; removing the last owner is refused in words. Unlink single sign-on says what the person can do next. Approve enables robin's waiting registration. Through key shows the path of keys that last acted on a person, root first; each key opens the people it reached. Under it, the waiting invites with the account each one makes, then every account's API keys: who each belongs to, which key minted it or that a signed-in session made it, a link to the people it reached, and the live invites its keys issued behind the chevron. Revoke counts what goes with the key and links to the people it reached.</footer>
+        <footer>Signed in as mika, an owner. Add user makes an account with no way in and says the owner issues its temporary password on the server; Invite asks for the account's email address, refuses one an account holds ("sam@home") or cannot store ("invalid") on its field, and shows the link once. Under the table, one line says that a temporary password, a second factor's reset and a new single sign-on link are made on the app's admin socket. Make owner needs an enabled admin; removing the last owner is refused in words. Unlink single sign-on says what the person can do next. Approve enables robin's waiting registration. Through API key shows the path of keys that last acted on a person, root first; each key opens the people it reached. Under it, the waiting invites with the account each one makes, then every account's API keys: who each belongs to, which key minted it or that a signed-in session made it, a link to the people it reached, and the live invites its keys issued behind the chevron. Revoke counts what goes with the key and links to the people it reached.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>Users reached through a key</h2>

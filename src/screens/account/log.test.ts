@@ -185,7 +185,7 @@ describe("mountSecurityLog: the table", () => {
     ]);
     expect(r[3]!.cells[0]!.querySelector("time")?.dateTime).toBe("2026-11-10T10:00:00.000Z");
     expect(r[3]!.cells[4]!.querySelector(".cp-mono")).not.toBeNull();
-    expect(text(r[2]!).slice(1, 4)).toEqual(["API key revoked", "You", "Key ci…q2Z"]);
+    expect(text(r[2]!).slice(1, 4)).toEqual(["API key revoked", "You", "API key ci…q2Z"]);
     expect(text(r[1]!).slice(1, 4)).toEqual([
       "Account created with View, Delete releases",
       "Person 3",

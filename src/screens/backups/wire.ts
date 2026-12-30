@@ -40,6 +40,7 @@ const STATE = {
   running: "text?",
   conditions: "texts?",
   restart_note: "text?",
+  time_zone: "text?",
 } as const satisfies Shape;
 const PAST = {
   state: "text",

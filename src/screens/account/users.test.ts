@@ -1193,11 +1193,11 @@ describe("mountUsers, who a key reached", () => {
     const { region } = mount(reached());
     const bot = await rowOf(region, "bot");
     const crumbs = bot.querySelector("nav.cp-crumbs")!;
-    expect(crumbs.getAttribute("aria-label")).toBe("Keys that last acted on bot");
+    expect(crumbs.getAttribute("aria-label")).toBe("API keys that last acted on bot");
     expect([...crumbs.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["ci", "nightly"]);
     expect(crumbs.querySelector("a")?.getAttribute("href")).toMatch(/[?&]key=12$/);
     const kai = await rowOf(region, "kai");
-    expect(kai.querySelector("nav.cp-crumbs a")?.textContent).toBe("revoked key 9");
+    expect(kai.querySelector("nav.cp-crumbs a")?.textContent).toBe("revoked API key 9");
   });
 
   it("names each key's owner from the username the every-account list carries", async () => {
@@ -1222,11 +1222,11 @@ describe("mountUsers, who a key reached", () => {
     const { region } = mount(fake);
     const bot = await rowOf(region, "bot");
     expect([...bot.querySelectorAll("nav.cp-crumbs a")].map((a) => a.textContent)).toEqual([
-      "key 12",
-      "key 14",
+      "API key 12",
+      "API key 14",
     ]);
     expect((await rowOf(region, "kai")).querySelector("nav.cp-crumbs a")?.textContent).toBe(
-      "key 9",
+      "API key 9",
     );
   });
 
@@ -1367,12 +1367,12 @@ describe("mountUsers, who a key reached", () => {
       expect(keys.textContent).toContain("nightly");
     });
     const kai = await rowOf(region, "kai");
-    expect(kai.querySelector("nav.cp-crumbs a")?.textContent).toBe("revoked key 9");
+    expect(kai.querySelector("nav.cp-crumbs a")?.textContent).toBe("revoked API key 9");
     fake.answer("adminKeys", refuse(503, "accounts_unavailable"));
     window.dispatchEvent(new FocusEvent("focus"));
     await vi.waitFor(async () => {
       const row = await rowOf(region, "kai");
-      expect(row.querySelector("nav.cp-crumbs a")?.textContent).toBe("key 9");
+      expect(row.querySelector("nav.cp-crumbs a")?.textContent).toBe("API key 9");
     });
     expect(region.textContent).not.toContain("revoked key");
   });
@@ -1392,7 +1392,7 @@ describe("mountUsers, who a key reached", () => {
     expect(fake.named("adminUsers").at(-1)?.args).toEqual([{ key: 12 }]);
     const invites = await section(region, "invites");
     expect(invites.querySelectorAll("tbody tr")).toHaveLength(1);
-    expect(invites.querySelector("tbody tr")?.textContent).toContain("Key nightly");
+    expect(invites.querySelector("tbody tr")?.textContent).toContain("API key nightly");
     await userEvent.click(
       [...region.querySelectorAll("a")].find((a) => a.textContent === "Show all users")!,
     );
@@ -1407,7 +1407,7 @@ describe("mountUsers, who a key reached", () => {
     const fake = reached().always("adminUsers", ok([]));
     const { region } = mount(fake, { search: "?key=14", onQuery: () => undefined });
     await vi.waitFor(() => {
-      expect(region.textContent).toContain("No one was reached through this key.");
+      expect(region.textContent).toContain("No one was reached through this API key.");
     });
     expect(region.querySelector("h2")?.textContent).toBe("Users reached through nightly");
     expect(fake.named("adminUsers")[0]?.args).toEqual([{ key: 14 }]);
@@ -1445,7 +1445,7 @@ describe("mountUsers, who a key reached", () => {
     expect(rows[0]?.cells[5]?.textContent).toBe("A signed-in admin");
     expect(rows[1]?.cells[1]?.textContent).toBe("build-bot");
     expect(rows[1]?.cells[2]?.textContent).toBe("View, Manage users");
-    expect(rows[1]?.cells[5]?.textContent).toBe("Key nightly");
+    expect(rows[1]?.cells[5]?.textContent).toBe("API key nightly");
   });
 
   it("lists every account's keys with their owner, origin and the people they reached", async () => {
@@ -1459,7 +1459,7 @@ describe("mountUsers, who a key reached", () => {
     const [ci, nightly] = rows;
     expect(ci?.textContent).toContain("Made in a signed-in session");
     expect(ci?.textContent).toContain("mika");
-    expect(nightly?.querySelector("th a")?.textContent).toBe("Minted by ci");
+    expect(nightly?.querySelector("th a")?.textContent).toBe("Made with ci");
     const reachedLink = [...(ci?.querySelectorAll("a") ?? [])].find((a) =>
       a.textContent.startsWith("People it reached"),
     );
@@ -1480,7 +1480,9 @@ describe("mountUsers, who a key reached", () => {
       expect(b).not.toBeNull();
       return b!;
     });
-    expect(open.getAttribute("aria-label")).toBe("1 live invite from ci and the keys it minted");
+    expect(open.getAttribute("aria-label")).toBe(
+      "1 live invite from ci and the API keys made with it",
+    );
     expect(document.getElementById(open.getAttribute("aria-controls")!)?.hidden).toBe(true);
     await userEvent.click(open);
     // A later read of the keys may draw the table again, the row kept open,
@@ -1512,17 +1514,17 @@ describe("mountUsers, who a key reached", () => {
       return r!;
     });
     await press(ci, "Revoke ci…");
-    const d = await dialogOf("Revoke ci and the key it minted?");
+    const d = await dialogOf("Revoke ci and the API key made with it?");
     expect(d.textContent).toContain("Their unused invite stops working too.");
     expect(d.textContent).toContain(
-      "People they added or changed stay, with any password a key set: disable them in the users list, or have the owner issue a temporary password on the server.",
+      "People they added or changed stay, with any password an API key set: disable them in the users list, or have the owner issue a temporary password on the server.",
     );
     const link = [...d.querySelectorAll("a")].find(
       (a) => a.textContent === "Show the people ci reached",
     );
     expect(link?.getAttribute("href")).toMatch(/[?&]key=12$/);
     const before = fake.named("adminUsers").length;
-    await userEvent.click(button(d, "Revoke key"));
+    await userEvent.click(button(d, "Revoke API key"));
     await vi.waitFor(() => {
       expect(noticeOf(keys)).toBe("ci is revoked.");
     });
@@ -1545,7 +1547,7 @@ describe("mountUsers, who a key reached", () => {
       return row!;
     });
     await press(ci, "Revoke ci…");
-    await answerQuestion("Revoke ci and the key it minted?", "Revoke key");
+    await answerQuestion("Revoke ci and the API key made with it?", "Revoke API key");
     await vi.waitFor(async () => {
       expect((await section(region, "invites")).textContent).not.toContain("build-bot");
       expect(keys.querySelector("tbody tr")).toBeNull();

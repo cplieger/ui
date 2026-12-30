@@ -565,8 +565,12 @@ function listen(doc: Document, signal: AbortSignal, delay: number): void {
     (e) => {
       gone();
       spoil();
-      // Escape also cancels a tip still waiting on the mouse's rest.
+      // Escape also cancels a tip still waiting on the mouse's rest. The tip of
+      // a toggle takes the key for itself, so the dialog round it stays.
       if (e.key === "Escape") {
+        if (shownFor?.dataset["cpTipToggle"] !== undefined) {
+          e.preventDefault();
+        }
         hide();
       }
     },

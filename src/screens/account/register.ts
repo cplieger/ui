@@ -19,7 +19,7 @@ import {
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { h } from "../../core/tree/tree.js";
 import { generic, passkeyMiss } from "./answer.js";
-import { actionButton, addressField, line } from "./dom.js";
+import { about, actionButton, addressField, line } from "./dom.js";
 import { showRecoveryCode } from "./factor.js";
 import {
   emptyError,
@@ -142,7 +142,9 @@ function registerScreen(panel: HTMLElement, options: RegisterOptions): void {
     webauthn: boolean,
     withPassword: boolean,
   ): RegisterForm => {
-    const username = addressField(w, { help: w["address.help"] });
+    const username = addressField(w, {
+      info: about(w, w["address.label"], w["address.help"]),
+    });
     const password = withPassword ? newPassword(w, state.password_length, life) : undefined;
     let confirm: Confirm | undefined;
     const f: RegisterForm = {

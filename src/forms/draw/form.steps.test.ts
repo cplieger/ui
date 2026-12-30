@@ -177,7 +177,14 @@ describe("a form in steps", () => {
     make();
     expect(titles("current")).toEqual(["Address"]);
     expect(titles("todo")).toEqual(["Sign-in", "What was found", "Name"]);
-    expect(host.querySelector("[aria-current=step]")?.textContent).toContain("Of the server.");
+    const [info] = host.querySelectorAll<HTMLElement>("[aria-current=step] .cp-info");
+    expect([info?.textContent, info?.dataset["cpTip"]]).toEqual([
+      "About Address",
+      "Of the server.",
+    ]);
+    expect(host.querySelector("[aria-current=step] fieldset")?.getAttribute("aria-label")).toBe(
+      "Step 1 of 4: Address",
+    );
     expect(box("url")).not.toBeNull();
     expect(box("token")).toBeNull();
     expect(button("Next").type).toBe("submit");
@@ -465,7 +472,7 @@ describe("a form in steps", () => {
       expect(titles("current")).toEqual(["Address"]);
       expect(titles("done")).toEqual([]);
       expect(input("url").value).toBe("https://git.example.org");
-      expect(focus()).toBe("Address");
+      expect(document.activeElement?.matches("[aria-current=step] legend")).toBe(true);
       await press("Next");
       expect(site.made).toHaveLength(1);
       expect(titles("current")).toEqual(["What was found"]);
