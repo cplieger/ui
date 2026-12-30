@@ -129,7 +129,8 @@ describe("a built app", () => {
     expect(shell).toContain("<title>Reel &amp; Co</title>");
     expect(shell).toContain('<div id="app"></div>');
     const tags = shell.split("<").slice(1);
-    expect(tags.filter((one) => /^style|\s(?:style|on\w+)=/u.test(one))).toEqual([]);
+    expect(tags.filter((one) => one.startsWith("style"))).toEqual([]);
+    expect(tags.filter((one) => /\s(?:style|on\w+)=/u.test(one))).toEqual([]);
     const scripts = tags.filter((one) => one.startsWith("script"));
     expect(scripts.filter((one) => !/^script [^>]*src="[^"]+"[^>]*>$/u.test(one))).toEqual([]);
     const order = [
