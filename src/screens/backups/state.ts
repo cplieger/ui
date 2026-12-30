@@ -7,6 +7,7 @@
 
 import type { Send } from "../../core/call/call.js";
 import { calls, type Outcome, type Refusal, type Target } from "./calls.js";
+import { kept } from "./kept.js";
 import type { Attempt, Folders, Replaced, Runs, State } from "./wire.js";
 import { wishes, type Ending, type Wish } from "./wish.js";
 
@@ -14,6 +15,8 @@ import { wishes, type Ending, type Wish } from "./wish.js";
 const SOON_MS = 2000;
 /** After this long without an answer the page says where to look, in ms. */
 const LONG_MS = 120_000;
+/** The sign-in is over, as access says it. */
+const SIGNED_OUT = new Set(["auth_required", "auth_session_expired"]);
 
 export interface BackupsOptions {
   /** Sends one call. The path follows the prefix your server serves the
@@ -46,13 +49,15 @@ export interface Known {
   readonly folders?: Folders | undefined;
   /** The folder does not answer, and the runs are those of before. */
   readonly isGone: boolean;
-  /** Nothing has ever come, and the last try has failed. */
+  /** The last try to read the runs has failed, and those are of before. */
   readonly isFailed: boolean;
   /** This page waits for the backup it has asked for. */
   readonly making: boolean;
   readonly wish: Wish | undefined;
   /** The app has not answered for long. */
   readonly isSilent: boolean;
+  /** Why the app does not say how the backups stand. */
+  readonly closed: Refusal | undefined;
   readonly note: Note | undefined;
 }
 
@@ -92,6 +97,7 @@ export function backups(options: BackupsOptions): Backups {
   let note: Note | undefined;
   /** Since when the app gives no answer, while one is waited for. */
   let silent: number | undefined;
+  let closed: Refusal | undefined;
   /** The wish of somebody else that this page saw waiting. */
   let theirs: string | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -101,7 +107,8 @@ export function backups(options: BackupsOptions): Backups {
       one();
     }
   };
-  const mine = wishes(ask, sessionStorage, (ending) => {
+  const store = kept(() => sessionStorage, "cp-backups-wish");
+  const mine = wishes(ask, store, (ending) => {
     note = { of: "ending", ending };
     if (ending.how === "done") {
       ready();
@@ -115,34 +122,44 @@ export function backups(options: BackupsOptions): Backups {
     const { change } = came;
     const wasMine = mine.now()?.wish;
     mine.hear(came, reading);
-    if (change?.ended === undefined) {
-      theirs = change?.wish === wasMine && wasMine !== undefined ? undefined : change?.asked;
-    } else if (change.asked === theirs) {
-      theirs = undefined;
-      if (change.refused === undefined) {
-        ready();
-      }
+    const waited = theirs;
+    theirs =
+      change?.ended === undefined && (wasMine === undefined || change?.wish !== wasMine)
+        ? change?.asked
+        : undefined;
+    // Of one that another has followed meanwhile nobody says how it went.
+    if (
+      waited !== undefined &&
+      change?.ended !== undefined &&
+      (change.asked !== waited || change.refused === undefined)
+    ) {
+      ready();
     }
   };
   const readState = async (): Promise<void> => {
     const reading = mine.begin();
     const came = await ask.state();
+    const wasClosed = closed !== undefined;
+    closed = came.kind === "refused" ? came.refusal : undefined;
+    silent = came.kind === "unknown" ? (silent ?? Date.now()) : undefined;
     if (came.kind === "done") {
-      silent = undefined;
       hear(came.value, reading);
-    } else {
-      silent ??= Date.now();
+    } else if (
+      closed !== undefined &&
+      SIGNED_OUT.has(closed.code) &&
+      !wasClosed &&
+      state !== undefined &&
+      isWaiting()
+    ) {
+      // The accounts can be others now, and only a sign-in shows how it went.
+      ready();
     }
   };
   const readRuns = async (): Promise<void> => {
     const came = await ask.runs();
-    if (came.kind === "done") {
-      runs = came.value;
-      isGone = false;
-    } else if (came.kind === "refused" && came.refusal.code === "backup_folder_gone") {
-      isGone = true;
-    }
-    isFailed = runs === undefined && !isGone && came.kind !== "done";
+    isGone = came.kind === "refused" && came.refusal.code === "backup_folder_gone";
+    isFailed = came.kind !== "done" && !isGone;
+    runs = came.kind === "done" ? came.value : runs;
   };
   const readRest = async (): Promise<void> => {
     const [past, all] = await Promise.all([ask.replaced(), ask.folders()]);
@@ -151,15 +168,15 @@ export function backups(options: BackupsOptions): Backups {
   };
   const readAttempt = async (name: string): Promise<void> => {
     const came = await ask.attempt(name);
-    if (name !== attempt || came.kind === "unknown") {
+    if (name !== attempt) {
       return;
     }
-    if (came.kind === "refused") {
-      attempt = undefined;
-      note = { of: "attempt_gone" };
-    } else if (came.value.ended !== undefined) {
+    if (came.kind === "done" && came.value.ended !== undefined) {
       attempt = undefined;
       note = { of: "attempt", attempt: came.value };
+    } else if (came.kind === "refused" && came.refusal.code === "backup_unknown") {
+      attempt = undefined;
+      note = { of: "attempt_gone" };
     }
   };
 
@@ -225,6 +242,7 @@ export function backups(options: BackupsOptions): Backups {
       making: attempt !== undefined,
       wish: mine.now(),
       isSilent: isWaiting() && silent !== undefined && Date.now() - silent >= LONG_MS,
+      closed,
       note,
     }),
     watch: (one, until) => {
@@ -249,14 +267,21 @@ export function backups(options: BackupsOptions): Backups {
     },
     bring: async (target, agreed, title) => {
       note = undefined;
-      const asking = mine.ask(target, agreed, title);
+      const asking = mine.ask(target, agreed, title, state?.change?.asked);
       draw();
+      // Its answer can get lost while the state already has it.
+      void refresh();
       const refusal = await asking;
       void refresh();
       return refusal;
     },
     withdraw: async (asked) => {
-      await settle(await ask.withdraw(asked));
+      const came = await ask.withdraw(asked);
+      // Too late or no answer: how it went stands in the state.
+      if (came.kind === "refused" && came.refusal.code !== "backup_unknown") {
+        note = { of: "refused", refusal: came.refusal };
+      }
+      await refresh();
     },
     move: async (folder) => {
       note = undefined;

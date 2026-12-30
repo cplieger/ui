@@ -24,6 +24,8 @@ mountBackups(document.getElementById("backups"), {
   may: { make: rights.has("backup"), restore: rights.has("restore") },
   words: { notes: "notes", sessions: "sign-ins", "connections.token": "passwords of connections" },
   settings: "/settings/backups",
+  accounts: "accounts",
+  again: async () => toFillIn(await client.settings.sections()),
   signal: page.signal,
 });
 ```
@@ -34,16 +36,18 @@ Bringing a backup back erases and replaces everything the app has stored. The pa
 
 `mountBackups(host, options)` draws the page into `host`. A second call on the same host replaces the first.
 
-- `send` sends one call and resolves with the status and the parsed body, also when the server refuses. A body that is empty or no JSON is `undefined`. It rejects when no answer came. It must not repeat a call. When the server asks for a fresh sign-in, `send` gets one and sends the call once more, as [`stepUp`](account.md) does.
+- `send` sends one call and resolves with the status and the parsed body, also when the server refuses. A body that is empty or no JSON is `undefined`. It rejects when no answer came. It must not repeat a call. When the server asks for a fresh sign-in, `send` gets one and sends the call once more, as [`stepUp`](account.md) does. When the person cancels that, it resolves with the server's refusal.
 - `may` = `{ make, restore }` is what this person may do. What they may not do is not on the page.
 - `words` are your names for what the backups count (`Config.Counts`) and for what no backup holds. A name without a word stands as it is.
 - `on(moved, signal)` is told what to call when something moved, as live lists tell it. Without it the page reads after its own acts, and every two seconds while a backup is made or one comes back.
 - `settings` is the address of the settings with the hour and how many are kept.
-- `ready()` runs once the app is back with other data. Default: the page is loaded again.
+- `accounts` is the name of the file of your store that holds the accounts of access's `accessdb`. The question before a restore then says what becomes of people, rights and passwords.
+- `again()` gives what a person has to type in after a restore, such as passwords for connections, as `{ label, href }` each. The page asks for it once, when a backup is back.
+- `ready()` runs once the app is back with other data, or when the sign-in has ended while one came back. Default: the page is loaded again.
 - `signal` ends the page.
 
 ## While one comes back
 
 The app starts again, so for a time it answers nothing. The page says that it waits, asks every two seconds, and never calls that a failure. After two minutes without an answer it says where to look.
 
-It gives each restore a name of its own and keeps it for the tab, also over a reload. So a lost answer never brings the same backup back twice, and the page can tell its own from that of somebody else, whose restore it shows as well.
+The page sends a restore once and never again by itself, because it erases everything. It gives each one a name of its own and keeps it for the tab, also over a reload. When the answer is lost, the state of the backups says by that name whether the app has it. If it never arrived, the page says so after half a minute, and nothing has changed. By the name the page also tells its own restore from that of somebody else, which it shows as well.

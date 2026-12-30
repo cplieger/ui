@@ -65,6 +65,8 @@ const CODES: Readonly<Record<string, string>> = {
   backup_unknown: "It is not there any more.",
   backup_folder_gone: "The folder of the backups does not answer.",
   backup_folder_closed: "The app cannot write into this folder.",
+  auth_required: "Your sign-in is over. Load the page again to sign in.",
+  auth_session_expired: "Your sign-in is over. Load the page again to sign in.",
 };
 /** Why nothing was brought back. */
 const OUTCOMES: Readonly<Record<string, string>> = {
@@ -129,8 +131,12 @@ export function standing({ state, runs }: Known): readonly Line[] {
   if (state === undefined) {
     return [];
   }
-  const { last_good: good, last_failed: failed, conditions = [], readers } = state;
+  const { last_good: good, last_failed: failed, conditions = [] } = state;
   const isFine = conditions.length === 0;
+  const others = [
+    runs?.others_can_read === true && "read",
+    runs?.others_can_change === true && "change",
+  ].filter((one) => one !== false);
   const lines: (Line | false)[] = [
     {
       key: "good",
@@ -152,17 +158,9 @@ export function standing({ state, runs }: Known): readonly Line[] {
       key: "disk",
       text: "They lie on the same disk as the data, so one broken disk takes both.",
     },
-    readers === "others" && {
-      key: "readers",
-      text: "Others on this server can read the folder of the backups.",
-    },
-    readers === "unknown" && {
-      key: "readers",
-      text: "It cannot be told who else can read the folder of the backups.",
-    },
-    runs?.others_can_change === true && {
-      key: "changeable",
-      text: "Others on this server can change the backups.",
+    others.length > 0 && {
+      key: "others",
+      text: `Others on this server may be able to ${listed(others)} the backups.`,
     },
   ];
   return lines.filter((line): line is Line => line !== false);
@@ -189,11 +187,11 @@ function endingText(ending: Ending): Line {
         text: `${what} was not brought back. ${outcomeText(ending.why, ending.file)} ${NOTHING}`,
         tone: "danger",
       };
-    case "not_taken":
+    case "not_heard":
       return {
         key: "note",
-        text: `${what} was not brought back. ${refusalText(ending.refusal)} ${NOTHING}`,
-        tone: "danger",
+        text: `${what} was not brought back. The app never got the request. ${NOTHING}`,
+        tone: "warning",
       };
     case "unclear":
       return {
@@ -211,7 +209,7 @@ export function noteText(note: Note): Line {
     case "lost":
       return {
         key: "note",
-        text: "No answer came. What you see here is what the app has now.",
+        text: "The app did not say whether it did that. The list shows what it has.",
         tone: "warning",
       };
     case "attempt":
@@ -231,7 +229,7 @@ export function noteText(note: Note): Line {
 export function changeText(change: Change, runs: readonly Run[] = []): Line {
   const made = runs.find(({ run }) => run === change.run)?.made;
   const what =
-    change.run === undefined
+    change.state !== undefined
       ? "an earlier state"
       : made === undefined
         ? "a backup"

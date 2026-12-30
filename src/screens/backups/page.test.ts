@@ -54,7 +54,7 @@ describe("the backups", () => {
     expect(host.textContent).toContain("No backup holds: sign-ins.");
     expect(rows()[1]).toContain("Of a newer version");
     expect(rows()[1]).toContain("Missing: accounts");
-    expect(rows()[1]).toContain("Of another server");
+    expect(rows()[1]).toContain("Of other data");
   });
 
   it("say it of each where they differ in what they do not hold, and why one cannot come back", async () => {
@@ -82,6 +82,21 @@ describe("the backups", () => {
     );
     expect(rows()).toHaveLength(2);
     expect(host.textContent).toContain("What you see is from before.");
+  });
+
+  it("say that others may get at them, and what is old when they cannot be read", async () => {
+    const b = bench();
+    b.app.isOpen = true;
+    open(b);
+    await until(() =>
+      expect(host.textContent).toContain("may be able to read and change the backups."),
+    );
+    b.loses("GET /runs");
+    b.moved();
+    await until(() =>
+      expect(host.textContent).toContain("cannot be read right now. What you see is from before."),
+    );
+    expect(rows()).toHaveLength(2);
   });
 
   it("offer nothing that a person may not do", async () => {
@@ -134,7 +149,6 @@ describe("bringing one back", () => {
     const dialog = await ask();
     expect(dialog.textContent).toContain("It erases and replaces everything the app has stored.");
     expect(dialog.querySelector("tbody")?.textContent).toBe("notes230214");
-    expect(dialog.textContent).toContain("Stays as it is today: people and their rights");
     expect(dialog.textContent).toContain("Not in this backup, so it stays as it is: accounts.");
     expect(dialog.textContent).toContain("It ends two jobs.");
     await press("Cancel");
@@ -211,6 +225,56 @@ describe("bringing one back", () => {
     ]);
   });
 
+  it("asks in the same question what the app wants to know beside a file", async () => {
+    const b = bench();
+    open(b, { accounts: "accounts" });
+    await ask();
+    await press("Erase and bring back");
+    await until(() => expect(b.bodies).toHaveLength(1));
+    b.carriedOut("today_unreadable", "accounts");
+    await press("Give it up");
+    await until(() => expect(shown()).toContain("Nobody can sign in then"));
+    b.next("POST /restore", () => b.refuse("backup_not_agreed", { reason: "other_store" }));
+    await press("Erase and bring back");
+    await until(() => expect(document.querySelector("dialog input")).not.toBeNull());
+    await userEvent.click(document.querySelector("dialog input")!);
+    await press("Erase and bring back");
+    await until(() => expect(b.bodies).toHaveLength(3));
+    const wishes = b.bodies.map((body) => (body as { wish: string }).wish);
+    expect(new Set(wishes).size).toBe(3);
+    const { agreed } = b.bodies[2] as { agreed: string[] };
+    expect(agreed.sort()).toEqual(["other_store", "today_unreadable:accounts"]);
+  });
+
+  it("names once what has to be typed in again, with the way there", async () => {
+    const b = bench();
+    let times = 0;
+    b.app.change = { asked: "then", ended: "2026-12-29T10:00:00Z", by: "kim", run: "28" };
+    const again = async () => {
+      times += 1;
+      await Promise.resolve();
+      return [{ label: "Sonarr", href: "#sonarr" }];
+    };
+    open(b, { again });
+    const way = page.getByRole("link", { name: "Sonarr" });
+    await expect.element(way).toHaveAttribute("href", "#sonarr");
+    b.moved();
+    await press("Close");
+    await until(() => expect(way.elements()).toEqual([]));
+    expect(times).toBe(1);
+  });
+
+  it("leaves the folder to choose after one that was refused", async () => {
+    const b = bench();
+    b.app.folders.folders = [{ folder: "nas", same_disk: false }];
+    open(b);
+    await ask();
+    await press("Erase and bring back");
+    await until(() => expect(page.getByRole("radio").elements()).toEqual([]));
+    b.carriedOut("no_room");
+    await until(() => expect(page.getByRole("radio").elements()).toHaveLength(2));
+  });
+
   it("shows somebody else's, and lets it be taken back", async () => {
     const b = bench();
     b.app.change = { asked: "then", by: "kim", run: "28" };
@@ -249,6 +313,7 @@ describe("the rest of the page", () => {
     await until(() => expect(host.textContent).toContain("By an update"));
     await page.getByRole("button", { name: /^Go back/u }).click();
     await until(() => expect(shown()).toContain("Go back to the state of"));
+    expect(shown()).toContain("This goes back: accounts.");
     await press("Erase and bring back");
     await until(() => expect(b.sent()).toEqual(["POST /back"]));
     expect(b.bodies[0]).toMatchObject({ state: "s1" });
@@ -260,7 +325,7 @@ describe("the rest of the page", () => {
       chosen: "",
       gone: false,
       folders: [
-        { folder: "", same_disk: true },
+        { folder: ".", same_disk: false },
         { folder: "nas", same_disk: false },
       ],
     };
@@ -268,5 +333,10 @@ describe("the rest of the page", () => {
     await until(() => expect(host.textContent).toContain("The app's own folder"));
     await page.getByRole("radio", { name: "nas" }).click();
     await until(() => expect(b.bodies).toEqual([{ folder: "nas" }]));
+    b.app.folders = { ...b.app.folders, chosen: "nas", gone: true, folders: [] };
+    b.moved();
+    await until(() => expect(page.getByRole("radio").elements()).toHaveLength(2));
+    await page.getByRole("radio", { name: "The app's own folder" }).click();
+    await until(() => expect(b.bodies).toEqual([{ folder: "nas" }, { folder: "" }]));
   });
 });

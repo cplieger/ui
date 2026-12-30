@@ -17,7 +17,7 @@ export interface Call {
   readonly path: string;
   /** Sent as JSON. A call without one has no body. */
   readonly body?: unknown;
-  /** Ends the call, with the sign-in or after a minute. */
+  /** Ends the call, with the page or when no answer came in time. */
   readonly signal: AbortSignal;
 }
 
@@ -51,6 +51,8 @@ export type Caller<R extends Refused> = <T>(
   path: string,
   read: (body: unknown) => T,
   body?: unknown,
+  /** How long the answer is waited for, in ms. Default: a minute. */
+  waitMs?: number,
 ) => Promise<Outcome<T, R>>;
 
 /**
@@ -63,13 +65,13 @@ export function caller<R extends Refused>(
   more: (refused: Refused, body: unknown) => R,
 ): Caller<R> {
   const over = (): boolean => signal.aborted;
-  return async (method, path, read, body) => {
+  return async (method, path, read, body, waitMs = WAIT_MS) => {
     if (over()) {
       return { kind: "unknown" };
     }
     let answer: Answer;
     try {
-      const until = AbortSignal.any([signal, AbortSignal.timeout(WAIT_MS)]);
+      const until = AbortSignal.any([signal, AbortSignal.timeout(waitMs)]);
       const ended = new Promise<never>((_, reject) => {
         until.addEventListener("abort", () => {
           reject(new Error("no answer in time"));

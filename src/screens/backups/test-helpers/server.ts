@@ -16,6 +16,7 @@ export const run = (name: string, more: Partial<Run> = {}): Run => ({
   by: "",
   version: "1.4.0",
   counts: { notes: 214 },
+  files: ["app"],
   without: ["sessions"],
   missing: [],
   asks: [],
@@ -31,11 +32,11 @@ export function bench(options: Partial<BackupsOptions> = {}) {
   const planned = new Map<string, (() => Answer | Promise<Answer>)[]>();
   let hear: (() => void) | undefined;
   let readies = 0;
-  /** What the app has done with each wish, by its name. */
-  const done = new Map<string, string>();
   const app = {
     /** It answers nothing. */
     isAway: false,
+    /** It refuses everything with this code. */
+    refuses: undefined as string | undefined,
     runs: [run("28"), run("27")],
     state: { counts: { notes: 230 }, conditions: [] as string[] } as Record<string, unknown>,
     change: undefined as Loose<Change> | undefined,
@@ -44,6 +45,8 @@ export function bench(options: Partial<BackupsOptions> = {}) {
     attempts: {} as Record<string, object>,
     /** Whether the folder of the backups answers. */
     isGone: false,
+    /** Whether others on the server may read and change the backups. */
+    isOpen: false,
     clock: 0,
   };
   const refuse = (code: string, more: object = {}): Answer => ({
@@ -52,16 +55,15 @@ export function bench(options: Partial<BackupsOptions> = {}) {
   });
   const take = (body: unknown): Answer => {
     const { wish, run: name, state } = body as { wish: string; run?: string; state?: string };
-    const before = done.get(wish);
-    if (before !== undefined) {
-      return { status: 202, body: { asked: before } };
+    // The app knows only the last one.
+    if (app.change?.wish === wish) {
+      return { status: 202, body: { asked: app.change.asked } };
     }
     if (app.change !== undefined && app.change.ended === undefined) {
       return refuse("backup_running");
     }
     app.clock += 1;
     const time = `2026-12-30T10:00:0${String(app.clock)}.123456789Z`;
-    done.set(wish, time);
     app.change = {
       asked: time,
       by: "ada",
@@ -78,7 +80,18 @@ export function bench(options: Partial<BackupsOptions> = {}) {
       case "GET /runs":
         return app.isGone
           ? refuse("backup_folder_gone")
-          : { status: 200, body: { runs: app.runs, same_disk: false } };
+          : {
+              status: 200,
+              body: {
+                runs: app.runs.map((one) => ({
+                  ...one,
+                  files: one.files.map((file) => ({ file, name: `${file}.db`, bytes: 1 })),
+                })),
+                same_disk: false,
+                others_can_read: app.isOpen,
+                others_can_change: app.isOpen,
+              },
+            };
       case "GET /replaced":
         return { status: 200, body: { states: app.past, unread: false } };
       case "GET /folders":
@@ -145,11 +158,14 @@ export function bench(options: Partial<BackupsOptions> = {}) {
           throw new TypeError("no answer");
         }
         await Promise.resolve();
+        if (app.refuses !== undefined) {
+          return refuse(app.refuses);
+        }
         return structuredClone(standing(call));
       },
       ...options,
     } satisfies BackupsOptions,
-    /** The server does it, and its answer gets lost. */
+    /** The next call of this line never arrives. */
     loses: (line: string): void => {
       planned.set(line, [
         ...(planned.get(line) ?? []),

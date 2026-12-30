@@ -4,7 +4,13 @@
  * @internal
  */
 
-import { caller, type Outcome as Came, type Refused, type Send } from "../../core/call/call.js";
+import {
+  caller,
+  type Caller,
+  type Outcome as Came,
+  type Refused,
+  type Send,
+} from "../../core/call/call.js";
 import { textOf } from "../../core/call/shape.js";
 import {
   readAsked,
@@ -23,8 +29,13 @@ export interface Refusal extends Refused {
 }
 export type Outcome<T> = Came<T, Refusal>;
 
-/** What comes back: a backup, or what a change has replaced. */
-export type Target = { readonly run: string } | { readonly state: string };
+/** What comes back: a backup with the files a person was told of, or what a
+ *  change has replaced. */
+export type Target =
+  { readonly run: string; readonly files: readonly string[] } | { readonly state: string };
+
+/** A person may have to sign in once more before one of these is sent. */
+const SIGN_IN_MS = 600_000;
 
 /** Each call of storewire's `backupapi` that the page makes. */
 export interface Calls {
@@ -45,10 +56,18 @@ export interface Calls {
 
 /** The calls, each sent with `send` until `signal` ends. */
 export function calls(send: Send, signal: AbortSignal): Calls {
-  const call = caller(send, signal, (refused: Refused, body): Refusal => ({
+  const ask = caller(send, signal, (refused: Refused, body): Refusal => ({
     ...refused,
     reason: textOf(body, "reason"),
   }));
+  /** Every other code says that nothing was done. This one can come after a
+   *  file of several was deleted, or with the wish written down. */
+  const call: Caller<Refusal> = async (...what) => {
+    const came = await ask(...what);
+    return came.kind === "refused" && came.refusal.code === "internal_error"
+      ? { kind: "unknown" }
+      : came;
+  };
   const nothing = (): undefined => undefined;
   return {
     state: () => call("GET", "/state", readState),
@@ -57,14 +76,17 @@ export function calls(send: Send, signal: AbortSignal): Calls {
     folders: () => call("GET", "/folders", readFolders),
     make: () => call("POST", "/make", readBegun),
     attempt: (name) => call("GET", `/attempts/${encodeURIComponent(name)}`, readAttempt),
-    remove: (run) => call("DELETE", `/runs/${encodeURIComponent(run)}`, nothing),
+    remove: (run) =>
+      call("DELETE", `/runs/${encodeURIComponent(run)}`, nothing, undefined, SIGN_IN_MS),
     bring: (target, agreed, wish) =>
-      call("POST", "run" in target ? "/restore" : "/back", readAsked, {
-        ...target,
-        wish,
-        ...(agreed.length > 0 && { agreed }),
-      }),
-    withdraw: (asked) => call("POST", "/withdraw", nothing, { asked }),
-    move: (folder) => call("POST", "/move", nothing, { folder }),
+      call(
+        "POST",
+        "run" in target ? "/restore" : "/back",
+        readAsked,
+        { ...target, wish, ...(agreed.length > 0 && { agreed }) },
+        SIGN_IN_MS,
+      ),
+    withdraw: (asked) => call("POST", "/withdraw", nothing, { asked }, SIGN_IN_MS),
+    move: (folder) => call("POST", "/move", nothing, { folder }, SIGN_IN_MS),
   };
 }

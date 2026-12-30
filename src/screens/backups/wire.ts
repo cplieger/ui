@@ -19,7 +19,11 @@ const RUN = {
   missing: "texts?",
   asks: "texts?",
 } as const satisfies Shape;
-const RUNS = { same_disk: "yes", others_can_change: "yes?" } as const satisfies Shape;
+const RUNS = {
+  same_disk: "yes",
+  others_can_change: "yes?",
+  others_can_read: "yes?",
+} as const satisfies Shape;
 const CHANGE = {
   asked: "text",
   ended: "text?",
@@ -35,7 +39,6 @@ const STATE = {
   last_failed: "text?",
   running: "text?",
   conditions: "texts?",
-  readers: "text?",
   restart_note: "text?",
 } as const satisfies Shape;
 const PAST = {
@@ -52,7 +55,11 @@ const ATTEMPT = { ended: "text?", run: "text?", failed: "text?" } as const satis
 
 /** How many of each thing, by the app's own names. */
 export type Counts = Readonly<Record<string, number>>;
-export type Run = Of<typeof RUN> & { readonly counts: Counts };
+export type Run = Of<typeof RUN> & {
+  readonly counts: Counts;
+  /** The files of the app that are in it. */
+  readonly files: readonly string[];
+};
 export type Runs = Of<typeof RUNS> & { readonly runs: readonly Run[] };
 /** What a person wanted back last. */
 export type Change = Of<typeof CHANGE>;
@@ -76,7 +83,11 @@ const countsOf = (from: unknown): Counts =>
 
 export const readRuns = (from: unknown): Runs => ({
   ...read(RUNS, from),
-  runs: each(sent(from, "runs"), (one) => ({ ...read(RUN, one), counts: countsOf(one) })),
+  runs: each(sent(from, "runs"), (one) => ({
+    ...read(RUN, one),
+    counts: countsOf(one),
+    files: each(sent(one, "files"), (file) => read({ file: "text" } as const, file).file),
+  })),
 });
 
 export function readState(from: unknown): State {

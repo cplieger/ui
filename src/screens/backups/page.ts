@@ -15,7 +15,17 @@ import { form, type Form } from "../../forms/form/form.js";
 import { ask } from "../../overlays/ask/ask.js";
 import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/dialog.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
-import type { Target } from "./calls.js";
+import {
+  agreedTo,
+  askText,
+  mainLines,
+  OTHER,
+  questionTitle,
+  restLines,
+  type AppFacts,
+  type Question,
+} from "./question.js";
+import { kept as keptText } from "./kept.js";
 import { backups, type BackupsOptions } from "./state.js";
 import type { Past, Run } from "./wire.js";
 import {
@@ -40,31 +50,20 @@ export interface BackupsPageOptions extends Omit<BackupsOptions, "signal"> {
   readonly words?: Names;
   /** The address of the settings with the hour and how many are kept. */
   readonly settings?: string;
+  /** The file of the store that holds the accounts of access's `accessdb`, such
+   *  as `"accounts"`. The question then says what becomes of them. */
+  readonly accounts?: string;
+  /** What a person has to type in again after one came back, such as passwords
+   *  for connections, each with a way to it. It is asked for once then. */
+  readonly again?: () => Promise<readonly Again[]>;
   readonly signal?: AbortSignal;
 }
 
-/** What a person is asked before something comes back. */
-interface Question {
-  readonly target: Target;
-  /** What comes back, such as "27 December, 02:00". */
-  readonly title: string;
-  readonly counts?: Run["counts"];
-  readonly missing: readonly string[];
-  /** What was agreed to in a question before this one. */
-  readonly agreed: readonly string[];
-  /** Today's file that cannot be read. */
-  readonly file?: string;
-  /** What has to be agreed to here. */
-  readonly asks: readonly string[];
+/** One thing to type in again. */
+export interface Again {
+  readonly label: string;
+  readonly href: string;
 }
-
-const SEEN = "cp-backups-seen";
-const STAYS =
-  "Stays as it is today: people and their rights, passwords, passkeys, API keys, sign-ins, the security log, and the passwords for connections that are stored now.";
-const OTHER =
-  "This backup is of another server that uses the same folder, or of data that is gone.";
-const ASKS: Readonly<Record<string, string>> = { other_store: OTHER };
-
 const pages = instances();
 
 /**
@@ -77,6 +76,12 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
     return;
   }
   const { may, words = {}, settings } = options;
+  const facts = (): AppFacts => ({
+    words,
+    accounts: options.accounts,
+    hasSecrets: options.again !== undefined,
+    restartNote: kept.known().state?.restart_note ?? "",
+  });
   const kept = backups({ ...options, signal });
   const title = uid("backups-question");
   installPress({ signal });
@@ -96,14 +101,14 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
     refusal = undefined;
     paint();
     dialog?.showModal();
+    // What it says of now is as old as the last reading.
+    void kept.refresh();
   };
-  const askBack = async ({ target, agreed, file, asks, title: what }: Question): Promise<void> => {
+  const askBack = async (asked: Question): Promise<void> => {
+    const { target, asks, title: what } = asked;
     isAsking = true;
     paint();
-    const all = [
-      ...new Set([...agreed, ...asks, ...(file === undefined ? [] : [`today_unreadable:${file}`])]),
-    ];
-    const refused = await kept.bring(target, all, what);
+    const refused = await kept.bring(target, agreedTo(asked), what);
     isAsking = false;
     if (refused?.code === "backup_not_agreed" && question !== undefined) {
       // The list was older than what the app knows now.
@@ -154,27 +159,13 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
     );
   };
   const body = (asked: Question): Kid => {
-    const { file, counts, missing, asks } = asked;
-    const note = kept.known().state?.restart_note ?? "";
-    if (file !== undefined) {
-      return [
-        h("p", null, `Today's file "${file}" cannot be read. What only it holds is lost.`),
-        h("p", null, "Everything else stays as you were asked before."),
-      ];
-    }
+    const { counts, asks } = asked;
+    const [first, ...others] = mainLines(asked, facts());
     return [
-      h("p", null, h("strong", null, "It erases and replaces everything the app has stored.")),
-      h("p", null, "Everything made, changed or deleted since then is undone."),
+      h("p", null, h("strong", null, first)),
+      others.map((line) => h("p", { key: line }, line)),
       counts !== undefined && table(counts),
-      h("p", null, STAYS),
-      missing.length > 0 &&
-        h("p", null, `Not in this backup, so it stays as it is: ${named(words, missing)}.`),
-      note !== "" && h("p", null, note),
-      h(
-        "p",
-        null,
-        "The app starts again. What is there now is kept for a time, if it can be read, and you can go back to it.",
-      ),
+      restLines(asked, facts()).map((line) => h("p", { key: line }, line)),
       asks.map((one) =>
         h(
           "label",
@@ -192,7 +183,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
               },
             },
           }),
-          h("span", null, `${ASKS[one] ?? one} Bring it back all the same.`),
+          h("span", null, askText(one)),
         ),
       ),
     ];
@@ -200,12 +191,6 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
   const questionDialog = (): Kid => {
     const asked = question;
     const isHeld = asked?.asks.some((one) => !ticked.has(one)) === true;
-    const what =
-      asked === undefined
-        ? ""
-        : "run" in asked.target
-          ? `Bring back the backup of ${asked.title}?`
-          : `Go back to the state of ${asked.title}?`;
     return h(
       "dialog",
       {
@@ -226,7 +211,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
       h(
         "div",
         { "data-part": "frame" },
-        h("header", null, h("h2", { id: title }, what)),
+        h("header", null, h("h2", { id: title }, asked && questionTitle(asked))),
         h(
           "div",
           { class: "cp-dialog-body" },
@@ -300,8 +285,9 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
     }
   };
   /** What no backup in the list holds, where that is the same for all. */
-  const shared = (): readonly string[] | undefined => {
-    const [first, ...others] = (kept.known().runs?.runs ?? []).map(({ without = [] }) => without);
+  let shared: readonly string[] | undefined;
+  const sharedOf = (all: readonly Run[]): readonly string[] | undefined => {
+    const [first, ...others] = all.map(({ without = [] }) => without);
     return others.every((one) => one.join() === first?.join()) ? first : undefined;
   };
   let runs: List<Run> | undefined;
@@ -325,7 +311,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
           head: "In it",
           value: (run) => countsText(run.counts, words),
           line: (run) =>
-            shared() === undefined &&
+            shared === undefined &&
             (run.without ?? []).length > 0 &&
             `Without: ${named(words, run.without)}`,
         },
@@ -339,7 +325,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
               state: `Missing: ${named(words, run.missing)}`,
               tone: "warning",
             },
-            run.asks?.includes("other_store") === true && { state: "Of another server" },
+            run.asks?.includes("other_store") === true && { state: "Of other data" },
           ],
         },
       ],
@@ -353,7 +339,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
                 ...(run.refused !== undefined && { closed: refusedText(run.refused) }),
                 run: () => {
                   openQuestion({
-                    target: { run: run.run },
+                    target: { run: run.run, files: run.files },
                     title: moment(run.made),
                     counts: run.counts,
                     missing: run.missing ?? [],
@@ -365,7 +351,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
               },
               { name: "delete", label: "Delete", danger: true, run: () => erase(run) },
             ],
-      empty: "No backups yet. One is made every night.",
+      empty: "No backups yet.",
       retry: () => void kept.refresh(),
       signal: AbortSignal.any([signal, until]),
     });
@@ -394,6 +380,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
             openQuestion({
               target: { state: one.state },
               title: moment(one.at),
+              files: one.files ?? [],
               missing: [],
               agreed: [],
               asks: [],
@@ -411,12 +398,13 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
 
   /** A choice is never an empty text, and the app's own folder is one. */
   const valueOf = (folder: string): string => `/${folder}`;
-  const folderText = (folder: string): string =>
-    folder === "" ? "The app's own folder" : folder === "." ? "The shared folder itself" : folder;
   let folder: Form | undefined;
+  /** What lies in another folder is another list, and no news in this one. */
+  let moves = 0;
   let offered = "";
   const drawFolder = (box: Element, until: AbortSignal): void => {
-    const all = kept.known().folders?.folders ?? [];
+    const all = (kept.known().folders?.folders ?? []).filter((one) => one.folder !== "");
+    offered = "";
     folder = form(box as HTMLElement, {
       name: "Folder",
       each: true,
@@ -426,16 +414,21 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
           label: "Folder of the backups",
           kind: "choice",
           help: "It holds for the backups from now on. Those there are stay where they are.",
-          choices: all.map((one) => ({
-            value: valueOf(one.folder),
-            text: folderText(one.folder),
-            ...(one.same_disk && { help: "On the same disk as the data" }),
-          })),
+          choices: [
+            { value: valueOf(""), text: "The app's own folder" },
+            ...all.map((one) => ({
+              value: valueOf(one.folder),
+              text: one.folder === "." ? "The shared folder itself" : one.folder,
+              ...(one.same_disk && { help: "On the same disk as the data" }),
+            })),
+          ],
         },
       ],
       save: async ({ values }) => {
         const { folder: to } = values;
         await kept.move(typeof to === "string" ? to.slice(1) : "");
+        moves += 1;
+        paint();
         const { chosen } = kept.known().folders ?? {};
         return { saved: { data: chosen === undefined ? {} : { folder: valueOf(chosen) } } };
       },
@@ -445,8 +438,10 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
 
   // ---- together
 
+  /** The last change that a person has read about. */
+  const seenLast = keptText(() => localStorage, "cp-backups-seen");
   const seen = (asked: string): void => {
-    localStorage.setItem(SEEN, asked);
+    seenLast.set(asked);
     paint();
   };
   const lineOf = ({ key, text, tone }: Line, ...more: Kid[]): Kid =>
@@ -471,14 +466,36 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
       { key, class: "cp-button", type: "button", "data-size": "sm", on: { click: run } },
       label,
     );
+  let again: readonly Again[] = [];
+  /** The change whose things to type in again were asked for. */
+  let askedAgain: string | undefined;
+  const loadAgain = async (asked: string): Promise<void> => {
+    if (askedAgain !== asked) {
+      askedAgain = asked;
+      again = [];
+      again = (await options.again?.()) ?? [];
+      paint();
+    }
+  };
+  const againList = (): Kid =>
+    again.length > 0 && [
+      h("p", null, "Type these in again:"),
+      h(
+        "ul",
+        null,
+        again.map(({ label, href }) => h("li", { key: href }, h("a", { href }, label))),
+      ),
+    ];
   /** What went as it should not, or is over, with what one can do. */
   const said = (): Kid => {
     const { note, state, runs: all } = kept.known();
     const change = state?.change;
-    const isNew =
-      change?.ended !== undefined &&
-      note?.of !== "ending" &&
-      localStorage.getItem(SEEN) !== change.asked;
+    const isUnseen = change?.ended !== undefined && seenLast.get() !== change.asked;
+    const isNew = isUnseen && note?.of !== "ending";
+    const isBack = isUnseen && change.refused === undefined;
+    if (isBack) {
+      loadAgain(change.asked).catch(reportError);
+    }
     const ending = note?.of === "ending" ? note.ending : undefined;
     const file = ending?.how === "refused" ? ending.file : undefined;
     return [
@@ -491,9 +508,10 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
               const { target, title: what, agreed } = ending.wish;
               openQuestion({ target, title: what, agreed, file, missing: [], asks: [] });
             }),
+          isBack && againList(),
           plain("close", "Close", () => {
             if (change?.ended !== undefined) {
-              localStorage.setItem(SEEN, change.asked);
+              seenLast.set(change.asked);
             }
             kept.dismiss();
           }),
@@ -501,6 +519,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
       isNew &&
         lineOf(
           changeText(change, all?.runs),
+          isBack && againList(),
           plain("close", "Close", () => {
             seen(change.asked);
           }),
@@ -509,7 +528,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
   };
   /** In place of the page while a backup comes back. */
   const waiting = (): Kid => {
-    const { wish, state, isSilent } = kept.known();
+    const { wish, state, isSilent, closed } = kept.known();
     const change = state?.change?.ended === undefined ? state?.change : undefined;
     const isMine = wish !== undefined;
     if (!isMine && change === undefined) {
@@ -525,8 +544,10 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
         "p",
         { class: "cp-inline-load", role: "status" },
         h("span", { class: "cp-loader", "aria-hidden": "true" }, h("span")),
-        `${what} The app starts again.`,
+        // Until the server has it, a person may still be signing in for it.
+        wish !== undefined && wish.isKnown !== true ? what : `${what} The app starts again.`,
       ),
+      closed !== undefined && h("p", null, refusalText(closed)),
       isSilent &&
         h(
           "p",
@@ -549,6 +570,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
     const wait = waiting();
     const isMaking = making || state?.running !== undefined;
     const states = replaced?.states ?? [];
+    shared = sharedOf(known.runs?.runs ?? []);
     const choices = JSON.stringify(folders?.folders);
     draw(
       host,
@@ -592,12 +614,12 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
             settings !== undefined &&
               h("a", { key: "settings", href: settings }, "The hour, and how many are kept"),
           ),
-          h("div", { key: "runs", use: drawRuns }),
-          (shared() ?? []).length > 0 &&
+          h("div", { key: `runs ${String(moves)}`, use: drawRuns }),
+          (shared ?? []).length > 0 &&
             h(
               "p",
               { key: "without", class: "cp-meta" },
-              `No backup holds: ${named(words, shared())}.`,
+              `No backup holds: ${named(words, shared)}.`,
             ),
           (states.length > 0 || replaced?.unread === true) &&
             h(
@@ -609,6 +631,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
                 h("p", { class: "cp-meta" }, "There is one more that cannot be read."),
             ),
           folders !== undefined &&
+            (folders.gone || folders.folders.length > 0) &&
             // Other folders to choose from are another form.
             h("div", { key: `folder ${choices}`, use: drawFolder }),
         ],
@@ -620,7 +643,9 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
       ...(isGone && {
         failed: "The folder of the backups does not answer. What you see is from before.",
       }),
-      ...(known.isFailed && { failed: "The backups cannot be read right now." }),
+      ...(known.isFailed && {
+        failed: `The backups cannot be read right now.${known.runs === undefined ? "" : " What you see is from before."}`,
+      }),
     });
     past?.show({ items: states });
     const chosen = folders?.chosen;

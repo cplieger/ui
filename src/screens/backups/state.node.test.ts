@@ -31,7 +31,7 @@ async function open(b: ReturnType<typeof bench>): Promise<Backups> {
   return page;
 }
 const bring = (page: Backups, agreed: readonly string[] = []) =>
-  page.bring({ run: "27" }, agreed, "27 December");
+  page.bring({ run: "27", files: ["app"] }, agreed, "27 December");
 
 describe("bringing one back", () => {
   it("waits while the app starts again, and is over once the server says so", async () => {
@@ -39,7 +39,7 @@ describe("bringing one back", () => {
     const page = await open(b);
     expect(await bring(page, ["other_store"])).toBeUndefined();
     expect(b.bodies).toEqual([
-      { run: "27", wish: page.known().wish?.wish, agreed: ["other_store"] },
+      { run: "27", files: ["app"], wish: page.known().wish?.wish, agreed: ["other_store"] },
     ]);
     b.app.isAway = true;
     await pass(30_000);
@@ -72,30 +72,101 @@ describe("bringing one back", () => {
     expect(b.readies()).toBe(1);
   });
 
-  it("is sent once more, as the same one, when it never arrived", async () => {
+  it("never goes out a second time, however late the app is back", async () => {
     const b = bench();
     const page = await open(b);
     b.loses("POST /restore");
     await bring(page);
-    await pass(4000);
-    expect(b.sent()).toEqual(["POST /restore", "POST /restore"]);
-    expect(b.bodies[1]).toEqual(b.bodies[0]);
+    b.app.isAway = true;
+    await pass(9 * hour);
+    expect(page.known().wish).toBeDefined();
+    b.app.isAway = false;
+    await pass(2000);
+    expect(page.known().note).toMatchObject({ ending: { how: "not_heard" } });
+    expect(page.known().wish).toBeUndefined();
+    await pass(hour);
+    expect(b.sent()).toEqual(["POST /restore"]);
+    expect(b.readies()).toBe(0);
+  });
+
+  it("leaves the server half a minute to write down what it has answered to nobody", async () => {
+    const b = bench();
+    const page = await open(b);
+    b.loses("POST /restore");
+    await bring(page);
+    await pass(28_000);
+    expect(page.known().wish).toBeDefined();
+    b.take(b.bodies.at(-1));
+    await pass(2000);
+    expect(page.known().wish?.isKnown).toBe(true);
+    b.carriedOut();
+    await pass(2000);
+    expect(page.known().note).toMatchObject({ ending: { how: "done" } });
+  });
+
+  it.each([
+    ["has been brought back", { ended: "2026-12-30T10:00:09Z" }],
+    ["is waiting", {}],
+  ])("stands back when its answer got lost and another one %s since", async (_, more) => {
+    const b = bench();
+    b.app.change = { asked: "long ago", ended: "then", by: "ada", wish: "older" };
+    const page = await open(b);
+    b.next("POST /restore", () => {
+      b.take(b.bodies.at(-1));
+      b.app.change = { asked: "later", by: "kim", wish: "hers", run: "28", ...more };
+      throw new TypeError("no answer");
+    });
+    await bring(page);
+    await pass(2000);
+    expect(page.known().note).toMatchObject({ ending: { how: "unclear" } });
+    expect(page.known().wish).toBeUndefined();
+    await pass(hour);
+    expect(b.sent()).toEqual(["POST /restore"]);
+  });
+
+  it("is looked for in the state when the server fails after it wrote it down", async () => {
+    const b = bench();
+    const page = await open(b);
+    b.next("POST /restore", () => {
+      b.take(b.bodies.at(-1));
+      return { status: 500, body: { code: "internal_error", message: "internal error" } };
+    });
+    expect(await bring(page)).toBeUndefined();
+    b.carriedOut();
+    await pass(2000);
+    expect(page.known().note).toMatchObject({ ending: { how: "done" } });
+  });
+
+  it("is known from the state while its answer hangs", async () => {
+    const b = bench();
+    const page = await open(b);
+    b.next("POST /restore", () => {
+      b.take(b.bodies.at(-1));
+      return new Promise(() => undefined);
+    });
+    const asking = bring(page);
+    await pass();
+    expect(await asking).toBeUndefined();
     b.carriedOut();
     await pass(2000);
     expect(b.readies()).toBe(1);
   });
 
-  it("says when the server does not take it the second time either", async () => {
+  it("ends in a new beginning when the sign-in is over meanwhile, and only once", async () => {
     const b = bench();
     const page = await open(b);
-    b.loses("POST /restore");
-    b.next("POST /restore", () => b.refuse("backup_folder_gone"));
     await bring(page);
-    await pass(4000);
-    expect(page.known().note).toMatchObject({
-      ending: { how: "not_taken", refusal: { code: "backup_folder_gone" } },
+    b.app.refuses = "auth_session_expired";
+    await pass(hour);
+    expect(b.readies()).toBe(1);
+    expect(page.known()).toMatchObject({
+      isSilent: false,
+      closed: { code: "auth_session_expired" },
     });
-    expect(page.known().wish).toBeUndefined();
+    // The page drawn anew has nothing to begin again.
+    backups(b.options).watch(() => undefined, b.end.signal);
+    await pass(hour);
+    expect(b.readies()).toBe(1);
   });
 
   it("gives a refusal back to the question, and nothing is on its way", async () => {
@@ -155,6 +226,16 @@ describe("bringing one back", () => {
     expect(other.known().note).toMatchObject({ ending: { how: "done" } });
   });
 
+  it("works where the browser keeps nothing", async () => {
+    vi.stubGlobal("sessionStorage", undefined);
+    const b = bench();
+    const page = await open(b);
+    await bring(page);
+    b.carriedOut();
+    await pass(2000);
+    expect(page.known().note).toMatchObject({ ending: { how: "done" } });
+  });
+
   it("is not taken for over by a reading that began before its answer", async () => {
     const b = bench();
     const page = await open(b);
@@ -199,6 +280,17 @@ describe("the wish of somebody else", () => {
     expect(b.sent()).toEqual([]);
   });
 
+  it("begins the page anew also when a third one has followed it unseen", async () => {
+    const b = bench();
+    b.app.change = { asked: "now", by: "kim", run: "28" };
+    await open(b);
+    b.app.change = { asked: "later", ended: "then", by: "bob", run: "27", refused: "no_room" };
+    await pass(2000);
+    expect(b.readies()).toBe(1);
+    await pass(hour);
+    expect(b.readies()).toBe(1);
+  });
+
   it("that is over already says nothing new", async () => {
     const b = bench();
     b.app.change = { asked: "now", ended: "then", by: "kim", run: "28" };
@@ -217,6 +309,18 @@ describe("the wish of somebody else", () => {
     await page.withdraw(change!.asked);
     expect(b.bodies.at(-1)).toEqual({ asked: "2026-12-30T10:00:01.123456789Z" });
   });
+
+  it("is not called unchanged when it was too late to take it back", async () => {
+    const b = bench();
+    const page = await open(b);
+    await bring(page);
+    b.next("POST /withdraw", () => {
+      b.carriedOut();
+      return b.refuse("backup_unknown");
+    });
+    await page.withdraw("2026-12-30T10:00:01.123456789Z");
+    expect(page.known().note).toMatchObject({ of: "ending", ending: { how: "done" } });
+  });
 });
 
 describe("making one", () => {
@@ -234,6 +338,15 @@ describe("making one", () => {
     b.asked.length = 0;
     await pass(hour);
     expect(b.asked).toEqual([]);
+  });
+
+  it("is waited for over an answer that says nothing of it", async () => {
+    const b = bench();
+    const page = await open(b);
+    await page.make();
+    b.next("GET /attempts/a1", () => b.refuse("too_many_requests"));
+    await pass(2000);
+    expect(page.known()).toMatchObject({ making: true, note: undefined });
   });
 
   it("knows no more of it after the app has started again", async () => {
@@ -275,6 +388,21 @@ describe("the list", () => {
     b.moved();
     await pass();
     expect(page.known().isGone).toBe(false);
+    expect(page.known().runs?.runs).toHaveLength(1);
+  });
+
+  it("is from before when it cannot be read after a deletion whose answer got lost", async () => {
+    const b = bench();
+    const page = await open(b);
+    b.next("DELETE /runs/28", () => {
+      b.app.runs = b.app.runs.slice(1);
+      return { status: 500, body: { code: "internal_error", message: "internal error" } };
+    });
+    b.loses("GET /runs");
+    await page.remove("28");
+    expect(page.known()).toMatchObject({ isFailed: true, note: { of: "lost" } });
+    await page.refresh();
+    expect(page.known().isFailed).toBe(false);
     expect(page.known().runs?.runs).toHaveLength(1);
   });
 

@@ -15,6 +15,7 @@ if (box !== null) {
     by: "",
     version: "1.4.0",
     counts: { tasks: notes * 5, notes },
+    files: [{ file: "app" }, { file: "accounts" }],
     without: ["sessions", "connections.token"],
     missing: [],
     asks: [],
@@ -76,7 +77,6 @@ if (box !== null) {
           chosen: folder,
           gone: false,
           folders: [
-            { folder: "", same_disk: true },
             { folder: "nas", same_disk: false },
             { folder: "usb-disk", same_disk: false },
           ],
@@ -113,6 +113,8 @@ if (box !== null) {
     may: { make: true, restore: true },
     words: { sessions: "sign-ins", "connections.token": "passwords of connections" },
     settings: "settings-page.html",
+    accounts: "accounts",
+    again: () => Promise.resolve([{ label: "Sonarr", href: "settings-page.html" }]),
     ready: () => undefined,
     send: async ({ method, path, body }) => {
       await new Promise((resolve) => setTimeout(resolve, 150));
