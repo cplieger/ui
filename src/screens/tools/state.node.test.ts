@@ -375,6 +375,57 @@ describe("a stream that comes back", () => {
     expect(b.since()).toEqual(["GET /jobs?output=", "GET /catalog", "GET /settings", "GET "]);
   });
 
+  it("reads the jobs, the running one's output and the tools when something moved, and no more", async () => {
+    const b = bench();
+    b.state.jobs = {
+      active: job("1", "running", { output_tail: ["one"] }),
+      waiting: [],
+      recent: [],
+    };
+    const kept = await open(b);
+    b.since();
+    b.state.jobs = {
+      active: job("1", "running", { output_tail: ["one", "two"] }),
+      waiting: [],
+      recent: [],
+    };
+    b.news({ kind: "moved" });
+    await arrive();
+    expect(b.since()).toEqual(["GET /jobs?output=1", "GET "]);
+    expect(kept.bar().work?.lines).toEqual(["one", "two"]);
+    // A refresh of the public list changes that list too.
+    b.state.jobs = { waiting: [], recent: [job("1", "done", { kind: "catalog-refresh" })] };
+    b.news({ kind: "moved" });
+    await arrive();
+    expect(b.since()).toContain("GET /catalog");
+  });
+
+  it("shows what a job prints while something moves during every reading", async () => {
+    const b = bench();
+    b.state.jobs = { active: job("1", "running"), waiting: [], recent: [] };
+    const kept = await open(b);
+    const seen: (readonly string[])[] = [];
+    kept.watch(() => seen.push(kept.bar().work?.lines ?? []), b.end.signal);
+    for (let i = 1; i <= 5; i++) {
+      b.next("GET /jobs?output=1", () => {
+        b.news({ kind: "moved" });
+        return {
+          status: 200,
+          body: {
+            active: job("1", "running", { output_tail: [`line ${String(i)}`] }),
+            waiting: [],
+            recent: [],
+          },
+        };
+      });
+    }
+    b.news({ kind: "moved" });
+    for (let i = 0; i < 5; i++) {
+      await arrive();
+    }
+    expect([...new Set(seen.flat())]).toEqual(["line 1", "line 2", "line 3", "line 4", "line 5"]);
+  });
+
   it("leaves the output with the job that runs, whatever a late answer says", async () => {
     const b = bench();
     const kept = await open(b);
@@ -801,6 +852,29 @@ describe("the search", () => {
     slow.give({ status: 202, body: { job: null } });
     await first;
     expect(b.since().filter((line) => line === "POST ")).toHaveLength(1);
+  });
+
+  it("asks for what cannot be installed only when a person wants to see it", async () => {
+    const b = bench();
+    const box = tools(b.options).search(() => undefined, b.end.signal);
+    b.state.found.results = [
+      hit("jq", "aqua:jqlang/jq"),
+      { ...hit("brew", "aqua:brew"), unavailable: true, reason: "There is no build for ARM." },
+    ];
+    box.ask("r", true);
+    await arrive();
+    expect(b.since()).toEqual(["GET /search?q=r"]);
+    box.withUnavailable(true);
+    await arrive();
+    expect(b.since()).toEqual(["GET /search?q=r&unavailable=true"]);
+    expect(box.found().hits?.map(({ not }) => not)).toEqual([
+      undefined,
+      "There is no build for ARM.",
+    ]);
+    box.withUnavailable(false);
+    expect(box.found().hits?.map(({ name }) => name)).toEqual(["jq"]);
+    await arrive();
+    expect(b.since()).toEqual(["GET /search?q=r"]);
   });
 
   it("says why there is nothing", async () => {

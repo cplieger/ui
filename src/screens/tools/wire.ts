@@ -89,6 +89,8 @@ const HIT = {
   source: "text",
   version: "text?",
   lsp: "yes?",
+  unavailable: "yes?",
+  reason: "text?",
 } as const satisfies Shape;
 const FOUND = {
   apt_state: "text?",

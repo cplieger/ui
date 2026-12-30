@@ -35,6 +35,8 @@ const IDLE_MS = 30_000;
 export type News =
   | { readonly kind: "job"; readonly job: Job }
   | { readonly kind: "output"; readonly id: string; readonly lines: readonly string[] }
+  /** Something about the tools or the jobs is another, and nobody says what. */
+  | { readonly kind: "moved" }
   /** The stream is there again, so news may have been missed. */
   | { readonly kind: "connected" };
 
@@ -160,6 +162,8 @@ export function tools(options: ToolsOptions): Tools {
   let jobsOld = true;
   /** How often the stream opened. */
   let streams = 0;
+  /** The news say only that something moved, so the output is read each time. */
+  let isTold = false;
   let stopping = "";
   /** How often saving the days began or ended: a reading that overlaps one is not to be trusted. */
   let saves = 0;
@@ -187,7 +191,8 @@ export function tools(options: ToolsOptions): Tools {
     jobsOld = false;
     for (;;) {
       // With a stream the output is here already, unless a part of it was missed.
-      const output = options.on === undefined || book.gaps() ? (book.shown()?.job.id ?? "") : "";
+      const isRead = options.on === undefined || isTold || book.gaps();
+      const output = isRead ? (book.shown()?.job.id ?? "") : "";
       const began = book.begin();
       const stream = streams;
       const got = await call.jobs(output);
@@ -303,6 +308,10 @@ export function tools(options: ToolsOptions): Tools {
         book.add(news.id, news.lines);
         changed();
         return;
+      case "moved":
+        isTold = true;
+        jobsOld = true;
+        break;
       case "connected":
         streams++;
         book.lost();

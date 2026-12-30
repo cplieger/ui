@@ -296,6 +296,7 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
   let search: Search | undefined;
   let searching = new AbortController();
   let order = "fit";
+  let unavailable = false;
   const openSearch = (): void => {
     searching = new AbortController();
     search = tools.search(paint, AbortSignal.any([signal, searching.signal]));
@@ -307,6 +308,7 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
     searching.abort();
     search = undefined;
     order = "fit";
+    unavailable = false;
     if (input !== undefined) {
       input.value = "";
     }
@@ -314,29 +316,35 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
   };
   const drawHits = (box: Element, until: AbortSignal): void => {
     hits = list<Hit>(box as HTMLElement, {
-      name: "Tools that can be installed",
+      name: "Tools that were found",
       key: (hit) => hit.key,
       row: {
         title: (hit) => hit.name,
         line: (hit) => hit.about,
-        facts: (hit) => hit.badges.map(({ text }) => text),
+        facts: (hit) => [
+          ...hit.badges.map(({ text }) => text),
+          hit.not !== undefined && { state: hit.not, tone: "warning" },
+        ],
       },
-      acts: (hit) => [
-        {
-          name: "install",
-          label: hit.queued ? "Queued" : "Install",
-          first: true,
-          ...(hit.queued && { closed: "Its install waits or runs." }),
-          run: async () => {
-            const mine = searching;
-            const taken = await hit.install();
-            // The dialog may have been closed and opened for another search meanwhile.
-            if (taken && mine === searching && dialog?.open === true) {
-              closeDialog(dialog);
-            }
-          },
-        },
-      ],
+      acts: (hit) =>
+        hit.not !== undefined
+          ? []
+          : [
+              {
+                name: "install",
+                label: hit.queued ? "Queued" : "Install",
+                first: true,
+                ...(hit.queued && { closed: "Its install waits or runs." }),
+                run: async () => {
+                  const mine = searching;
+                  const taken = await hit.install();
+                  // The dialog may have been closed and opened for another search meanwhile.
+                  if (taken && mine === searching && dialog?.open === true) {
+                    closeDialog(dialog);
+                  }
+                },
+              },
+            ],
       empty: "",
       signal: both(until),
     });
@@ -421,6 +429,23 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
                 h("option", { value: "name" }, "By name"),
               ),
             ),
+          ),
+          h(
+            "label",
+            { class: "cp-cluster" },
+            h("input", {
+              class: "cp-switch",
+              type: "checkbox",
+              role: "switch",
+              checked: unavailable,
+              on: {
+                change: (event) => {
+                  unavailable = (event.currentTarget as HTMLInputElement).checked;
+                  search?.withUnavailable(unavailable);
+                },
+              },
+            }),
+            "Also show what cannot be installed",
           ),
           h("p", { role: "status" }, found?.line),
           h("div", { key: "hits", hidden: (found?.hits ?? []).length === 0, use: drawHits }),

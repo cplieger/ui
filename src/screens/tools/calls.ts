@@ -80,7 +80,8 @@ export interface Calls {
   catalog(): Promise<Outcome<ListInfo>>;
   days(): Promise<Outcome<number>>;
   saveDays(days: number): Promise<Outcome<number>>;
-  search(text: string): Promise<Outcome<SearchAnswer>>;
+  /** `unavailable` adds what cannot be installed on this server, with the reason. */
+  search(text: string, unavailable: boolean): Promise<Outcome<SearchAnswer>>;
   /** `source` is needed for what the catalog does not hold, such as a Debian package. */
   add(name: string, source?: string): Promise<Outcome<Job | undefined>>;
   install(name: string): Promise<Outcome<Job | undefined>>;
@@ -175,7 +176,12 @@ export function calls(send: Send, signal: AbortSignal): Calls {
     catalog: () => call("GET", "/catalog", readList),
     days: () => call("GET", "/settings", readDays),
     saveDays: (days) => call("PUT", "/settings", readDays, { min_release_age_days: days }),
-    search: (words) => call("GET", `/search?q=${encodeURIComponent(words)}`, readSearch),
+    search: (words, unavailable) =>
+      call(
+        "GET",
+        `/search?q=${encodeURIComponent(words)}${unavailable ? "&unavailable=true" : ""}`,
+        readSearch,
+      ),
     add: (name, source) =>
       call("POST", "", readStarted, { name, ...(source !== undefined && { source }) }),
     install: (name) => call("POST", `${one(name)}/install`, readStarted),
