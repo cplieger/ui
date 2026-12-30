@@ -8,6 +8,9 @@
 
 import type { Tone } from "@cplieger/ui/list";
 
+/** The addresses of what stands in front of an app with accounts. */
+export const PLACES = ["/sign-in", "/setup", "/invite", "/register"] as const;
+
 /** How something is shown. */
 export type Show =
   | "word"

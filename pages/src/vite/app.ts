@@ -41,6 +41,11 @@ export async function appOf(places: Places, note: (line: string) => void): Promi
   if (plan === undefined || addresses === undefined) {
     throw new Error(faults.map(lineOf).join("\n"));
   }
+  // Those that ui brings ready made come in a later step.
+  const missing = plan.menu.find(({ page }) => !plan.pages.some((one) => one.page === page));
+  if (missing !== undefined) {
+    throw new Error(`app.json /menu: "${missing.page}" is a page of ui and cannot be drawn yet`);
+  }
   for (const fault of faults) {
     note(lineOf(fault));
   }

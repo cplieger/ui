@@ -4,19 +4,20 @@
  * @module
  */
 
-import type { Plan } from "../plan.ts";
+import { PLACES, type Plan } from "../plan.ts";
 
 /** One pattern of a page, in the form of `httpserver.Page`. */
 export interface Address {
   /** The page's name. The server takes each once, so a further pattern of the
-   *  same page has a `$` behind it, which no page's name can hold. */
+   *  same page has a `$` behind it, and what is no page has one in front: no
+   *  page's name can hold one. */
   readonly name: string;
   readonly pattern: string;
   readonly shell: string;
 }
 
-/** The folders of the tree, which the server answers before any page. */
-const TREE = ["assets", "licenses"];
+/** What the server answers before any page. */
+const TREE = ["assets", "licenses", "index.html", "bundle.json", "favicon.ico"];
 /** The address `/` alone. */
 const START = "{$}";
 const NAME = /^[A-Za-z_]\w*$/u;
@@ -26,7 +27,7 @@ const PLAIN = /^(?!\.{1,2}$)[\w.~-]+$/u;
  *  browser opens there where no page has it. Tells `say` where the server would
  *  refuse one, or answers something else there: a file, or a call in `calls`. */
 export function addressesOf(
-  { pages, menu }: Pick<Plan, "pages" | "menu">,
+  { pages, menu, accounts }: Pick<Plan, "pages" | "menu" | "accounts">,
   calls: readonly string[],
   say: (page: string, why: string) => void,
 ): readonly Address[] {
@@ -37,13 +38,17 @@ export function addressesOf(
     if (taken.has(parts[0])) {
       return `the server answers /${parts[0] ?? ""} itself`;
     }
+    const place = accounts && PLACES.find((one) => one === `/${parts.join("/")}`);
+    if (place !== undefined) {
+      return `${place} is where people sign in`;
+    }
     const other = all.find((one) => one.page !== page && isClash(one.parts, parts));
     return other === undefined
       ? undefined
       : `"${other.page}" answers some of the same addresses, and neither is the narrower one`;
   };
   for (const { page, at } of pages) {
-    if (at === undefined) {
+    if (at?.startsWith("/") !== true) {
       continue;
     }
     if (!NAME.test(page)) {
@@ -63,11 +68,14 @@ export function addressesOf(
   if (first !== undefined && !all.some(({ parts }) => parts[0] === START)) {
     all.push({ page: first.page, parts: [START] });
   }
-  return all.map(({ page, parts }, i) => ({
-    name: page + "$".repeat(all.slice(0, i).filter((one) => one.page === page).length),
-    pattern: `/${parts.join("/")}`,
-    shell: "index.html",
-  }));
+  const places = accounts === undefined ? [] : PLACES;
+  return [
+    ...all.map(({ page, parts }, i) => ({
+      name: page + "$".repeat(all.slice(0, i).filter((one) => one.page === page).length),
+      pattern: `/${parts.join("/")}`,
+    })),
+    ...places.map((path) => ({ name: `$${path.slice(1).replace("-", "_")}`, pattern: path })),
+  ].map((one) => ({ ...one, shell: "index.html" }));
 }
 
 /** The parts of an address as patterns, two where its last part may be missing,

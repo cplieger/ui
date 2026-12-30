@@ -6,7 +6,7 @@
 
 import type { Brand } from "./brand.ts";
 
-export interface Shell {
+interface Shell {
   readonly title: string;
   readonly brand?: Brand;
   /** Scripts that run before the first paint. */

@@ -9,6 +9,7 @@ import { dirname, join, relative } from "node:path";
 import type { Made } from "./made.ts";
 import { packageOf, type Package } from "./packages.ts";
 
+const LICENCE = /^(?:LICEN[SC]E|COPYING)/iu;
 const NOTICE = /^(?:LICEN[SC]E|COPYING|NOTICE|THIRD_PARTY_NOTICES)/iu;
 /** A file with such an ending is code, also when it is called `license.js`. */
 const CODE = /\.(?:[cm]?[jt]sx?|css|json|map|go|svg|png|woff2?)$/iu;
@@ -30,7 +31,7 @@ export function writeNotices(files: readonly string[], web: string): Made {
   }
   for (const [folder, owner] of folders) {
     const names = noticesIn(folder);
-    if (owner?.root === folder && names.length === 0) {
+    if (owner?.root === folder && !names.some((name) => LICENCE.test(name))) {
       throw new Error(`the package "${owner.name}" has no licence file, so it cannot be shipped`);
     }
     const of = owner === undefined ? "" : `${owner.name} ${versionOf(owner)}: `;

@@ -583,7 +583,7 @@ describe("where a page stands", () => {
       (a) => (pull(a).stands = { in: "settings", as: "beside" }),
       "ready pages",
     ],
-    ["at the address of another", (a) => (pull(a).at = "/"), "has this address already"],
+    ["at the address of another", (a) => (pull(a).at = "/"), "answers some of the same addresses"],
     ["at an address without its slash", (a) => (pull(a).at = "pull/:id"), "begins with /"],
     [
       "in the file of another",

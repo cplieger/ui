@@ -236,6 +236,9 @@ describe("a built app", () => {
       '"paths": { "/api/auth/state": { "get": { "operationId": "auth.state" } },',
     );
     const own = await built(root);
+    expect(listIn(own).pages).toEqual(
+      expect.arrayContaining([{ name: "$invite", pattern: "/invite", shell: "index.html" }]),
+    );
     const script = read(own, pathOf(listIn(own), "module"));
     expect(script).toContain("cp-gate");
     expect(script).toContain("/api/auth");
@@ -355,9 +358,55 @@ describe("a build is stopped by", () => {
     ],
     [
       "seeds that fetch something",
-      /seeds\.css: holds an address/u,
+      /seeds\.css: only the colour seeds belong there/u,
       (root) => {
         change(root, "web/seeds.css", ":root", '@import "x.css";\n:root');
+      },
+    ],
+    [
+      "a look of the app's own beside the seeds",
+      /seeds\.css: only the colour seeds belong there/u,
+      (root) => {
+        change(root, "web/seeds.css", ":root", ".cp-button { color: red }\n:root");
+      },
+    ],
+    [
+      "a logo that nobody watches",
+      /\/logo: \.\.\/logo\.svg is outside of the web folder/u,
+      (root) => {
+        change(root, "web/app.json", '"logo.svg"', '"../logo.svg"');
+      },
+    ],
+    [
+      "a page in the menu that nothing draws yet",
+      /\/menu: "settings" .*cannot be drawn yet/u,
+      (root) => {
+        change(
+          root,
+          "web/app.json",
+          '"menu": [',
+          '"menu": [{ "page": "settings", "icon": "settings" }, ',
+        );
+      },
+    ],
+    [
+      "a package with a notice and no licence",
+      /"@cplieger\/bare" has no licence file/u,
+      (root) => {
+        packageIn(root, "@cplieger/bare", { NOTICE: "bare" });
+        change(
+          root,
+          "web/api/client.gen.ts",
+          'WIRE_VERSION = "1.0";',
+          'WIRE_VERSION = "1.0";\nimport { word } from "@cplieger/bare"; console.log(word);',
+        );
+      },
+    ],
+    [
+      "a folder with somebody's pictures in it",
+      /dist is emptied by each build, and it holds holiday/u,
+      (root) => {
+        write(root, "dist/holiday/sea.jpg", "");
       },
     ],
     [
@@ -377,9 +426,18 @@ describe("a build is stopped by", () => {
 
   it("a folder that holds the app", async () => {
     const root = reel();
-    await expect(built(root, { build: { outDir: "." } })).rejects.toThrow(/cannot hold the app/u);
+    await expect(built(root, { build: { outDir: "." } })).rejects.toThrow(/emptied by each build/u);
     expect(existsSync(join(root, "web", "app.json"))).toBe(true);
   });
+});
+
+it("writes to a folder that is named from the top, and touches no other", async () => {
+  const root = reel();
+  write(root, "dist/assets/mine.js", "mine");
+  const outDir = join(reel(), "out");
+  await built(root, { build: { outDir } });
+  expect(listIn(outDir).files["index.html"]).toBeDefined();
+  expect(read(root, "dist/assets/mine.js")).toBe("mine");
 });
 
 describe("while one works on it", () => {
@@ -390,6 +448,7 @@ describe("while one works on it", () => {
     root = reel();
     server = await createServer({
       ...configOf(root),
+      plugins: [pages({ web: "web/" })],
       server: { host: "127.0.0.1", port: 0, watch: { usePolling: true, interval: 20 } },
     });
     await server.listen();
@@ -411,6 +470,29 @@ describe("while one works on it", () => {
       expect([src, answer.status]).toEqual([src, 200]);
       expect(answer.headers.get("content-type")).toContain("javascript");
     }
+    const links = [...shell.matchAll(/<link [^>]*href="([^"]+)"/gu)].map(([, href = ""]) => href);
+    expect(links).toHaveLength(2);
+    for (const href of links) {
+      const answer = await get(href);
+      expect([href, answer.status]).toEqual([href, 200]);
+      expect(answer.headers.get("content-type")).toMatch(/svg|manifest/u);
+    }
+  });
+
+  it("shows the newest state, however long an older one took", async () => {
+    const send = vi.spyOn(server.environments.client.hot, "send");
+    const right = '"title": { "words": "films.title" }';
+    write(root, "web/seeds.css", ":root { --cp-accent-h: 30; }\n");
+    change(root, "web/pages/films.json", right, right.replace('title" }', 'titel" }'));
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+    }, 5000);
+    await new Promise((over) => setTimeout(over, 1000));
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ type: "error" }));
+    change(root, "web/pages/films.json", right.replace('title" }', 'titel" }'), right);
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenLastCalledWith({ type: "full-reload" });
+    }, 5000);
   });
 
   it("shows a fault, and loads the page anew once it is repaired", async () => {

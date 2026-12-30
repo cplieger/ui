@@ -27,6 +27,7 @@ import {
   type TrustedDevice,
 } from "@cplieger/ui/account";
 
+import { PLACES } from "../plan.ts";
 import type { Answer } from "./calls.ts";
 
 export interface Door {
@@ -51,9 +52,6 @@ export interface Behind {
   /** Another person is there: everything begins anew. */
   readonly reload?: () => void;
 }
-
-/** The addresses of what stands in front of an app. */
-const PLACES = ["/sign-in", "/setup", "/invite", "/register"];
 
 const WORDS = {
   unreachable: "The server cannot be reached.",
@@ -153,7 +151,7 @@ export function door(
           onSignedIn,
           ...(state.ok && { state: state.data }),
           ...(who !== undefined && { arrived: "session-ended" }),
-          ...(!PLACES.includes(place) && { next: place + location.search }),
+          ...(!isPlace(place) && { next: place + location.search }),
         });
       }
     });
@@ -229,9 +227,11 @@ export function door(
   };
 }
 
+const isPlace = (path: string): boolean => PLACES.some((place) => place === path);
+
 /** Goes from an address in front of the app to the one a person wanted. */
 function leavePlace(): void {
-  if (PLACES.includes(location.pathname)) {
+  if (isPlace(location.pathname)) {
     const next = new URLSearchParams(location.search).get("next") ?? "";
     history.replaceState(null, "", codec.localPath().parse(next) ?? "/");
   }

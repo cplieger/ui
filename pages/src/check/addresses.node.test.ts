@@ -59,8 +59,24 @@ describe("an address in Go", () => {
     ["/a/", '"" cannot stand'],
     ["/api/x", "the server answers /api itself"],
     ["/licenses", "the server answers /licenses itself"],
+    ["/index.html", "the server answers /index.html itself"],
+    ["/favicon.ico", "the server answers /favicon.ico itself"],
   ])("%s is refused", (at, why) => {
     expect(() => patterns(at)).toThrow(`p0: ${why}`);
+  });
+
+  it("is the sign-in's as well where the app has accounts, and no page's then", () => {
+    const own = { pages: [page("films", "/films")], menu: [], accounts: "/api/auth" };
+    expect(addressesOf(own, [], never).map(({ name, pattern }) => [name, pattern])).toEqual([
+      ["films", "/films"],
+      ["$sign_in", "/sign-in"],
+      ["$setup", "/setup"],
+      ["$invite", "/invite"],
+      ["$register", "/register"],
+    ]);
+    expect(() => addressesOf({ ...own, pages: [page("setup", "/setup")] }, [], never)).toThrow(
+      "setup: /setup is where people sign in",
+    );
   });
 
   it("is refused under a name that Go does not take", () => {

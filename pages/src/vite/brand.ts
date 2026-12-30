@@ -5,7 +5,9 @@
  */
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import { extname, resolve } from "node:path";
+
+import { normalizePath } from "vite";
 
 import type { AppFile, Places } from "./app.ts";
 import { coloursOf, type Colours } from "./colours.ts";
@@ -50,10 +52,19 @@ export async function brandOf(
   { root, web }: Places,
   note: (line: string) => void,
 ): Promise<{ readonly brand: Brand; readonly seeds?: string }> {
-  const seeds = file.colours === undefined ? undefined : join(web, file.colours);
+  const own = (key: "logo" | "colours"): string | undefined => {
+    const name = file[key];
+    const path = name === undefined ? undefined : normalizePath(resolve(web, name));
+    if (path?.startsWith(`${web}/`) === false) {
+      throw new Error(`app.json /${key}: ${name ?? ""} is outside of the web folder`);
+    }
+    return path;
+  };
+  const seeds = own("colours");
   const colours = await coloursOf(seeds, root);
-  const logo = file.logo === undefined ? undefined : logoOf(join(web, file.logo));
-  const icons = iconsIn(join(web, "icons"));
+  const mark = own("logo");
+  const logo = mark === undefined ? undefined : logoOf(mark);
+  const icons = iconsIn(`${web}/icons`);
   if (logo === undefined && icons.size === 0) {
     note("app.json /logo: (note) there is none, so a tab and a phone show no icon");
   }
@@ -65,7 +76,7 @@ export async function brandOf(
     ...(seeds !== undefined && { seeds }),
     brand: {
       colours,
-      files: [...files, { ...manifest, from: join(web, "app.json") }],
+      files: [...files, { ...manifest, from: `${web}/app.json` }],
       links: [
         ...(logo ? [{ rel: "icon", href: href(logo), type: "image/svg+xml" }] : []),
         ...(tab ? [{ rel: "icon", href: href(tab), sizes: "32x32", type: "image/png" }] : []),
@@ -95,7 +106,7 @@ function iconsIn(folder: string): ReadonlyMap<string, File> {
   }
   return new Map(
     ICONS.filter((name) => names.includes(`${name}.png`)).map((name) => {
-      const from = join(folder, `${name}.png`);
+      const from = `${folder}/${name}.png`;
       const body = readFileSync(from);
       const side = Number(name.split("-")[1]);
       if (!isSquare(body, side)) {

@@ -133,7 +133,6 @@ function pagesOf(
   sayIn: (file: string) => Say,
 ): ReadonlyMap<string, PageFile | undefined> {
   const pages = new Map<string, PageFile | undefined>();
-  const addresses = new Map<string, string>();
   for (const [name, file] of Object.entries(files)) {
     const say = sayIn(fileOf(name));
     const page = shapes.page(file, "", say) ? (file as PageFile) : undefined;
@@ -147,11 +146,6 @@ function pagesOf(
     if (page.at?.startsWith("/") === false) {
       say("/at", "an address begins with /");
     }
-    const other = page.at === undefined ? undefined : addresses.get(page.at);
-    if (other !== undefined) {
-      say("/at", `"${other}" has this address already`);
-    }
-    addresses.set(page.at ?? "", name);
   }
   return pages;
 }

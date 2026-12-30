@@ -20,12 +20,23 @@ export interface Colours {
   readonly dark: Theme;
 }
 
+const SEED = /^--cp-(?:brand|accent|neutral)-[hc]\s*:\s*[\w.%()-]+$/u;
+
+/** Whether `css` has nothing but seeds on `:root`. */
+function holdsSeeds(css: string): boolean {
+  const text = css.replaceAll(/\/\*[^]*?\*\//gu, " ");
+  const rest = text.replaceAll(/:root\s*\{([^{}]*)\}/gu, (_, body: string) =>
+    body.split(";").every((one) => one.trim() === "" || SEED.test(one.trim())) ? "" : "?",
+  );
+  return rest.trim() === "";
+}
+
 /** Asks ui's `cp-shell-colours` for the colours of the stylesheet `seeds`, or
  *  without one for those of ui itself. Throws with what it refuses. */
 export async function coloursOf(seeds: string | undefined, root: string): Promise<Colours> {
-  // The file goes into the bundle, where what it imports would be nobody's.
-  if (seeds !== undefined && /@import|url\(/iu.test(await readFile(seeds, "utf8"))) {
-    throw new Error(`${seeds}: holds an address, and only the colour seeds belong there`);
+  // The file goes into the bundle, and the look of all apps is ui's.
+  if (seeds !== undefined && !holdsSeeds(await readFile(seeds, "utf8"))) {
+    throw new Error(`${seeds}: only the colour seeds belong there`);
   }
   const sheet = createRequire(join(root, "app")).resolve("@cplieger/ui/css/system");
   const command = join(sheet, "..", "..", "bin", "cp-shell-colours.js");

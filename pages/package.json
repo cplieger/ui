@@ -19,6 +19,8 @@
     "cplieger-pages": "./src/check/cli.ts"
   },
   "peerDependencies": {
+    "@cplieger/access": "^1.0.0-dev.78",
+    "@cplieger/httpwire": "^1.0.0-dev.112",
     "@cplieger/reactive": "^3.0.0-dev.21",
     "@cplieger/ui": "*",
     "vite": "^8.4.6"

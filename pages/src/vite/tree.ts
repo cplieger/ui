@@ -5,27 +5,30 @@
  */
 
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, extname, join, relative } from "node:path";
+import { extname, join } from "node:path";
 
 import type { Rolldown } from "vite";
 
 import type { Address } from "../check/addresses.ts";
-import type { Places } from "./app.ts";
 import { sumOf } from "./made.ts";
 import type { Script } from "./scripts.ts";
 
 const LIST = "bundle.json";
 /** An app keeps it there so that Git has the folder. */
 const KEPT = ".gitignore";
+/** All that a build puts there. */
+const BUILT = [LIST, "index.html", "assets", "licenses"];
 
 /** The endings of `httpserver.ContentTypes` that a bundle can have. */
 const SERVED = new Set(
   ".html .js .css .webmanifest .svg .png .jpg .jpeg .gif .webp .avif .woff2 .woff .txt".split(" "),
 );
 
-/** Throws for a file the server would not know the type of. */
+/** Throws for a file the server would refuse, by its place or its type. */
 export function holdTypes(paths: readonly string[]): void {
-  const other = paths.find((path) => !SERVED.has(extname(path)));
+  const other = paths.find(
+    (path) => !SERVED.has(extname(path)) || !/^(?:index\.html$|(?:assets|licenses)\/)/u.test(path),
+  );
   if (other !== undefined) {
     throw new Error(`the server does not serve a file such as ${other}`);
   }
@@ -33,24 +36,14 @@ export function holdTypes(paths: readonly string[]): void {
 
 /** Empties `folder`, but for its `.gitignore`. Throws when it holds what no
  *  build has put there. */
-export function clear(folder: string, { root, web }: Places): void {
-  const isAround = (inner: string): boolean => !relative(folder, inner).startsWith("..");
-  if (isAround(root) || isAround(web) || !relative(web, folder).startsWith("..")) {
-    throw new Error(`${folder} is emptied by each build, so it cannot hold the app or its pages`);
+export function clear(folder: string): void {
+  const names = existsSync(folder) ? readdirSync(folder) : [];
+  const other = names.find((name) => name !== KEPT && !BUILT.includes(name));
+  if (other !== undefined) {
+    throw new Error(`${folder} is emptied by each build, and it holds ${other}`);
   }
-  if (!existsSync(folder)) {
-    return;
-  }
-  const own = readdirSync(folder, { recursive: true, encoding: "utf8" }).find(
-    (path) => basename(path) === ".git" || extname(path) === ".go",
-  );
-  if (own !== undefined) {
-    throw new Error(`${folder} is emptied by each build, and it holds ${own}`);
-  }
-  for (const name of readdirSync(folder)) {
-    if (name !== KEPT) {
-      rmSync(join(folder, name), { recursive: true });
-    }
+  for (const name of BUILT) {
+    rmSync(join(folder, name), { recursive: true, force: true });
   }
 }
 

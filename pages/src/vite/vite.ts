@@ -5,7 +5,7 @@
  * @module
  */
 
-import { join } from "node:path";
+import { extname, resolve } from "node:path";
 
 import { type HotUpdateOptions, normalizePath, type Plugin, type ResolvedConfig } from "vite";
 
@@ -30,6 +30,13 @@ export interface PagesOptions {
  *  webbundle's `Engines`. */
 const TARGET = ["chrome150", "firefox153", "safari27.3"];
 
+/** Of the files the plug-in makes, while one works on the app. */
+const TYPES: Readonly<Record<string, string>> = {
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".webmanifest": "application/manifest+json",
+};
+
 /** Builds the app in `web`. Paths are relative to Vite's root. */
 export function pages(options: PagesOptions = {}): Plugin {
   const { web = "web", api = "openapi.json", client = `${web}/api/client.gen.ts` } = options;
@@ -38,15 +45,20 @@ export function pages(options: PagesOptions = {}): Plugin {
   /** The app, or why there is none. */
   let app: App | Error = new Error("nothing was read yet");
   let scripts: readonly Script[] = [];
+  let looks = 0;
 
-  const look = async (): Promise<void> => {
-    try {
-      app = await appOf(places, (note) => {
-        config.logger.warn(note);
-      });
-    } catch (err) {
-      app = err instanceof Error ? err : new Error(String(err));
+  /** Reads the app anew. Whether no later look has begun meanwhile. */
+  const look = async (): Promise<boolean> => {
+    looks += 1;
+    const nth = looks;
+    const found = await appOf(places, (note) => {
+      config.logger.warn(note);
+    }).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));
+    if (nth !== looks) {
+      return false;
     }
+    app = found;
+    return true;
   };
   const right = (): App => {
     if (app instanceof Error) {
@@ -75,7 +87,6 @@ export function pages(options: PagesOptions = {}): Plugin {
         assetsDir: "assets",
         // The server's content policy lets no font come from a data address.
         assetsInlineLimit: 0,
-        copyPublicDir: false,
         // Vite would take the folder's .gitignore too. `clear` leaves it.
         emptyOutDir: false,
         manifest: false,
@@ -88,7 +99,7 @@ export function pages(options: PagesOptions = {}): Plugin {
 
     configResolved(resolved) {
       config = resolved;
-      const at = (path: string): string => normalizePath(join(config.root, path));
+      const at = (path: string): string => normalizePath(resolve(config.root, path));
       places = { root: config.root, web: at(web), api: at(api), client: at(client) };
     },
 
@@ -128,9 +139,10 @@ export function pages(options: PagesOptions = {}): Plugin {
         ownOnly([...this.getModuleIds(), ...shipped], bundle, wantedBy, config.root);
 
         const entry = Object.values(bundle).find((one) => one.type === "chunk" && one.isEntry);
-        const [style] = entry?.type === "chunk" ? (entry.viteMetadata?.importedCss ?? []) : [];
-        if (entry === undefined || style === undefined) {
-          throw new Error("the entry was built without its script or its stylesheet");
+        const [style, ...more] =
+          entry?.type === "chunk" ? (entry.viteMetadata?.importedCss ?? []) : [];
+        if (entry === undefined || style === undefined || more.length > 0) {
+          throw new Error("the entry was not built into one script and one stylesheet");
         }
         const files = [
           ...brand.files,
@@ -152,7 +164,7 @@ export function pages(options: PagesOptions = {}): Plugin {
         }
         holdTypes([...Object.keys(bundle), ...files.map(({ path }) => path)]);
         if (isWrite) {
-          clear(join(config.root, config.build.outDir), places);
+          clear(resolve(config.root, config.build.outDir));
         }
       },
     },
@@ -161,7 +173,7 @@ export function pages(options: PagesOptions = {}): Plugin {
       order: "post",
       handler(_options, bundle) {
         const { addresses } = right();
-        writeBundle(join(config.root, config.build.outDir), bundle, scripts, addresses);
+        writeBundle(resolve(config.root, config.build.outDir), bundle, scripts, addresses);
       },
     },
 
@@ -170,12 +182,14 @@ export function pages(options: PagesOptions = {}): Plugin {
       scripts = await classicScripts(config);
       server.watcher.add([places.api, places.client]);
       server.middlewares.use((req, res, next) => {
-        const script = scripts.find(({ path }) => req.url === `/${path}`);
-        if (script === undefined) {
+        const made = [...scripts, ...(app instanceof Error ? [] : app.brand.files)];
+        const file = made.find(({ path }) => req.url === `/${path}`);
+        if (file === undefined) {
           next();
           return;
         }
-        res.setHeader("Content-Type", "text/javascript").end(script.body);
+        res.setHeader("Content-Type", TYPES[extname(file.path)] ?? "text/javascript");
+        res.end(file.body);
       });
       // Behind Vite's own files and the app's proxy, every page is the shell.
       return () => {
@@ -200,7 +214,9 @@ export function pages(options: PagesOptions = {}): Plugin {
       if (this.environment.name !== "client" || !isRead(file)) {
         return undefined;
       }
-      await look();
+      if (!(await look())) {
+        return [];
+      }
       const { moduleGraph } = this.environment;
       for (const id of [ENTRY, ICONS]) {
         const module = moduleGraph.getModuleById(id);
