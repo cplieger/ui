@@ -1,0 +1,270 @@
+/**
+ * state.ts — what the page knows of the backups and what can be done with
+ * them, whatever order the answers and the news come in.
+ * @module
+ * @internal
+ */
+
+import type { Send } from "../../core/call/call.js";
+import { calls, type Outcome, type Refusal, type Target } from "./calls.js";
+import type { Attempt, Folders, Replaced, Runs, State } from "./wire.js";
+import { wishes, type Ending, type Wish } from "./wish.js";
+
+/** How often the server is asked while a backup is made or one comes back, in ms. */
+const SOON_MS = 2000;
+/** After this long without an answer the page says where to look, in ms. */
+const LONG_MS = 120_000;
+
+export interface BackupsOptions {
+  /** Sends one call. The path follows the prefix your server serves the
+   *  backups at. */
+  readonly send: Send;
+  /** What this person may do. The server checks it all the same. */
+  readonly may: { readonly make: boolean; readonly restore: boolean };
+  /** Told what to call when something moved, as live lists tell it. */
+  readonly on?: (moved: () => void, signal: AbortSignal) => void;
+  /** The app is back with other data, so it reads everything anew. Default: a
+   *  reload. */
+  readonly ready?: () => void;
+  readonly signal: AbortSignal;
+}
+
+/** Something that went as it should not, or that is over. */
+export type Note =
+  | { readonly of: "refused"; readonly refusal: Refusal }
+  /** No answer came, and what there is now stands in the list. */
+  | { readonly of: "lost" }
+  | { readonly of: "attempt"; readonly attempt: Attempt }
+  /** The app knows no more of the attempt. */
+  | { readonly of: "attempt_gone" }
+  | { readonly of: "ending"; readonly ending: Ending };
+
+export interface Known {
+  readonly state?: State | undefined;
+  readonly runs?: Runs | undefined;
+  readonly replaced?: Replaced | undefined;
+  readonly folders?: Folders | undefined;
+  /** The folder does not answer, and the runs are those of before. */
+  readonly isGone: boolean;
+  /** Nothing has ever come, and the last try has failed. */
+  readonly isFailed: boolean;
+  /** This page waits for the backup it has asked for. */
+  readonly making: boolean;
+  readonly wish: Wish | undefined;
+  /** The app has not answered for long. */
+  readonly isSilent: boolean;
+  readonly note: Note | undefined;
+}
+
+export interface Backups {
+  known(): Known;
+  /** Draws with `draw` whenever something is another, until `signal` ends. */
+  watch(draw: () => void, signal: AbortSignal): void;
+  refresh(): Promise<void>;
+  make(): Promise<void>;
+  remove(run: string): Promise<void>;
+  /** Asks for a backup or an earlier state. It gives why that was refused, for
+   *  the question it was asked in. */
+  bring(target: Target, agreed: readonly string[], title: string): Promise<Refusal | undefined>;
+  /** Takes back the wish that waits, by the time the server gave it. */
+  withdraw(asked: string): Promise<void>;
+  move(folder: string): Promise<void>;
+  /** The note was read. */
+  dismiss(): void;
+}
+
+export function backups(options: BackupsOptions): Backups {
+  const { may, signal, on } = options;
+  const ready =
+    options.ready ??
+    ((): void => {
+      location.reload();
+    });
+  const ask = calls(options.send, signal);
+  const drawers = new Set<() => void>();
+  let state: State | undefined;
+  let runs: Runs | undefined;
+  let replaced: Replaced | undefined;
+  let folders: Folders | undefined;
+  let isGone = false;
+  let isFailed = false;
+  let attempt: string | undefined;
+  let note: Note | undefined;
+  /** Since when the app gives no answer, while one is waited for. */
+  let silent: number | undefined;
+  /** The wish of somebody else that this page saw waiting. */
+  let theirs: string | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const draw = (): void => {
+    for (const one of drawers) {
+      one();
+    }
+  };
+  const mine = wishes(ask, sessionStorage, (ending) => {
+    note = { of: "ending", ending };
+    if (ending.how === "done") {
+      ready();
+    }
+    draw();
+  });
+
+  const isWaiting = (): boolean => mine.now() !== undefined || theirs !== undefined;
+  const hear = (came: State, reading: number): void => {
+    state = came;
+    const { change } = came;
+    const wasMine = mine.now()?.wish;
+    mine.hear(came, reading);
+    if (change?.ended === undefined) {
+      theirs = change?.wish === wasMine && wasMine !== undefined ? undefined : change?.asked;
+    } else if (change.asked === theirs) {
+      theirs = undefined;
+      if (change.refused === undefined) {
+        ready();
+      }
+    }
+  };
+  const readState = async (): Promise<void> => {
+    const reading = mine.begin();
+    const came = await ask.state();
+    if (came.kind === "done") {
+      silent = undefined;
+      hear(came.value, reading);
+    } else {
+      silent ??= Date.now();
+    }
+  };
+  const readRuns = async (): Promise<void> => {
+    const came = await ask.runs();
+    if (came.kind === "done") {
+      runs = came.value;
+      isGone = false;
+    } else if (came.kind === "refused" && came.refusal.code === "backup_folder_gone") {
+      isGone = true;
+    }
+    isFailed = runs === undefined && !isGone && came.kind !== "done";
+  };
+  const readRest = async (): Promise<void> => {
+    const [past, all] = await Promise.all([ask.replaced(), ask.folders()]);
+    replaced = past.kind === "done" ? past.value : replaced;
+    folders = all.kind === "done" ? all.value : folders;
+  };
+  const readAttempt = async (name: string): Promise<void> => {
+    const came = await ask.attempt(name);
+    if (name !== attempt || came.kind === "unknown") {
+      return;
+    }
+    if (came.kind === "refused") {
+      attempt = undefined;
+      note = { of: "attempt_gone" };
+    } else if (came.value.ended !== undefined) {
+      attempt = undefined;
+      note = { of: "attempt", attempt: came.value };
+    }
+  };
+
+  /** While the app starts again only its state is asked for. */
+  const readAll = async (): Promise<void> => {
+    await readState();
+    if (!isWaiting()) {
+      await Promise.all([
+        attempt === undefined ? undefined : readAttempt(attempt),
+        readRuns(),
+        may.restore ? readRest() : undefined,
+      ]);
+    }
+  };
+  let reading: Promise<void> | undefined;
+  /** Counts what has asked for a reading. */
+  let wants = 0;
+  /** One reading at a time. What moves meanwhile is read once more. */
+  const refresh = (): Promise<void> => {
+    if (reading !== undefined) {
+      wants += 1;
+      return reading;
+    }
+    clearTimeout(timer);
+    reading = (async () => {
+      let had: number;
+      do {
+        had = wants;
+        await readAll();
+      } while (had !== wants && !signal.aborted);
+      reading = undefined;
+      if (signal.aborted) {
+        return;
+      }
+      if (isWaiting() || attempt !== undefined || state?.running !== undefined) {
+        timer = setTimeout(() => void refresh(), SOON_MS);
+      }
+      draw();
+    })();
+    return reading;
+  };
+  /** Notes what came of an act, and shows what is there now. */
+  const settle = async (came: Outcome<unknown>): Promise<void> => {
+    if (came.kind !== "done") {
+      note = came.kind === "refused" ? { of: "refused", refusal: came.refusal } : { of: "lost" };
+    }
+    await refresh();
+  };
+
+  on?.(() => void refresh(), signal);
+  signal.addEventListener("abort", () => {
+    clearTimeout(timer);
+  });
+
+  return {
+    known: () => ({
+      state,
+      runs,
+      replaced,
+      folders,
+      isGone,
+      isFailed,
+      making: attempt !== undefined,
+      wish: mine.now(),
+      isSilent: isWaiting() && silent !== undefined && Date.now() - silent >= LONG_MS,
+      note,
+    }),
+    watch: (one, until) => {
+      drawers.add(one);
+      until.addEventListener("abort", () => {
+        drawers.delete(one);
+      });
+      void refresh();
+    },
+    refresh,
+    make: async () => {
+      note = undefined;
+      const came = await ask.make();
+      if (came.kind === "done") {
+        attempt = came.value;
+      }
+      await settle(came);
+    },
+    remove: async (run) => {
+      note = undefined;
+      await settle(await ask.remove(run));
+    },
+    bring: async (target, agreed, title) => {
+      note = undefined;
+      const asking = mine.ask(target, agreed, title);
+      draw();
+      const refusal = await asking;
+      void refresh();
+      return refusal;
+    },
+    withdraw: async (asked) => {
+      await settle(await ask.withdraw(asked));
+    },
+    move: async (folder) => {
+      note = undefined;
+      await settle(await ask.move(folder));
+    },
+    dismiss: () => {
+      note = undefined;
+      draw();
+    },
+  };
+}
