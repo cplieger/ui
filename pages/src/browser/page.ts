@@ -227,7 +227,7 @@ function zoneOf(zone: Zone, roots: Roots): HTMLElement {
           : [sheet.beside, el("div", { className: "cp-stack" }, sheet.above, main)];
       return el(
         "div",
-        { className: "cp-side-main" },
+        { className: "cp-side-main", ...(zone.at === "end" && { "data-side": "end" }) },
         ...(zone.at === "end" ? both.reverse() : both),
       );
     }

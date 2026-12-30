@@ -266,6 +266,16 @@ describe("a field", () => {
   ]);
   named("films", "pages/library.json", [
     [
+      "for several rows with the field of one",
+      (a) => (table(a).many[0].with.items = "/title"),
+      "/title is a field of one row",
+    ],
+    [
+      "for several rows whose question shows the field of one",
+      (a) => (table(a).many[0].ask = { words: "library.kept", facts: ["/title"] }),
+      "/title is a field of one row",
+    ],
+    [
       "of a chosen row that is not there",
       (a) => (table(a).many[0].with.items.each.release_key = "/titel"),
       'there is no "titel"',
@@ -673,12 +683,15 @@ describe("a value of the page", () => {
     pull(a).pieces.text.into = "draft";
     pull(a).pieces.facts.items.push({ value: "draft", label: "pull.labels" });
   };
-  it("passes when a piece changes it and another takes it", () => {
-    const page = checked("reviews", draft).plan?.pages.find((one) => one.page === "pull");
-    expect(page?.values).toEqual({
-      draft: { start: { from: "field", at: "/title", of: "pull" }, unsaved: true },
-    });
-    expect(page?.pieces["text"]?.into).toBe("draft");
+  it("fits when a piece changes it and another takes it, and is only not drawn yet", () => {
+    const { faults } = checked("reviews", draft);
+    expect(faults.filter(({ note }) => note !== true)).toEqual(
+      ["/pieces/text/into", "/values"].map((at) => ({
+        file: "pages/pull.json",
+        at,
+        why: "this cannot be drawn yet",
+      })),
+    );
   });
   named("reviews", "pages/pull.json", [
     [
@@ -867,6 +880,7 @@ describe("several faults", () => {
     });
     expect(faults.map((one) => `${one.file} ${one.at}`)).toEqual([
       "app.json /color",
+      "app.json /looks/words",
       "app.json /menu/0",
       "pages/needs.json /pieces/list",
       "pages/needs.json /pieces/list/colour",

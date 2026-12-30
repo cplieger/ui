@@ -68,7 +68,7 @@ A sentence with a number has a form for each case:
 
 This is a part of ICU's MessageFormat. It has no other forms, such as `select`.
 
-The number under `with` is a field or another value. Its `else` does not reach the form, so use a field that is always there.
+The number under `with` is a field or another value. Where its `else` stands in for it, the form follows that number.
 
 ## Error codes
 

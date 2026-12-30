@@ -410,7 +410,7 @@ describe("a build is stopped by", () => {
     ],
     [
       "a page in the menu that nothing draws yet",
-      /\/menu: "settings" .*cannot be drawn yet/u,
+      /\/menu\/0: "settings" .*cannot be drawn yet/u,
       (root) => {
         change(
           root,

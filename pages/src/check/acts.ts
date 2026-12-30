@@ -46,7 +46,8 @@ export function actOf(file: ActFile, here: Here, at: string, scope: Scope): Act 
   return trim<Act>({
     name,
     label: app.words.need(`acts.${name}`, at, say),
-    when: file.when && whenOf(file.when, now, `${at}/when`, scope),
+    // It is looked at for each row by itself.
+    when: file.when && whenOf(file.when, { ...now, several: false }, `${at}/when`, scope),
     offer: isOffered(file.call) ? file.call : undefined,
     first: file.first === true ? true : undefined,
     danger: file.ask?.danger === true ? true : undefined,
@@ -88,6 +89,13 @@ function doneBy(
   at: string,
   scope: Scope,
 ): Done {
+  if (file.call === undefined) {
+    for (const key of ["with", "read", "ask", "then"] as const) {
+      if (file[key] !== undefined) {
+        scope.say(`${at}/${key}`, `only an act that makes a call has "${key}"`);
+      }
+    }
+  }
   if (file.go !== undefined) {
     return { does: { go: goOf(file.go, here, `${at}/go`, scope) } };
   }

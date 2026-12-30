@@ -1,7 +1,8 @@
 /* A side column beside the rest, such as a poster beside its facts or a
  * form's help beside the form. It stacks above the rest once the rest would
  * be narrower than half the box, with no media or container query: the
- * element sizes to whatever holds it. The side's width is --cp-side-width.
+ * element sizes to whatever holds it. The side's width is --cp-side-width. It
+ * is the first child, or with data-side="end" the last, and then stacks below.
  * Each column keeps its own height, so a card beside a longer column ends
  * where its content does. */
 .cp-side-main {
@@ -13,12 +14,14 @@
   gap: var(--cp-space-4);
 }
 
-.cp-side-main > :first-child {
+.cp-side-main:not([data-side="end"]) > :first-child,
+.cp-side-main[data-side="end"] > :last-child {
   flex-grow: 1;
   flex-basis: var(--cp-side-width);
 }
 
-.cp-side-main > :last-child {
+.cp-side-main:not([data-side="end"]) > :last-child,
+.cp-side-main[data-side="end"] > :first-child {
   flex-grow: 999;
   flex-basis: 0;
   min-inline-size: 50%;

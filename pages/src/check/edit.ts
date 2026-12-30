@@ -28,7 +28,7 @@ export function editOf(
     return editedOf(field, columns, here, `${at}/fields/${String(i)}`, scope);
   });
   const edited = fields.map((field) => field.name);
-  return { save: actOf(act, { ...here, edited }, at, scope), fields };
+  return { save: actOf(act, { ...here, edited, several: true }, at, scope), fields };
 }
 
 function editedOf(

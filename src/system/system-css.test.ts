@@ -5144,6 +5144,14 @@ describe("css/system.css buttons and arrangements", () => {
     (side as HTMLElement).style.inlineSize = "400px";
     const [s2, m2] = [...(side as HTMLElement).children].map((c) => c.getBoundingClientRect());
     expect(m2?.top).toBeGreaterThan(s2?.top ?? 0);
+    // With the side at the end the last child is the narrow one, below in turn.
+    (side as HTMLElement).dataset["side"] = "end";
+    const [m3, s3] = [...(side as HTMLElement).children].map((c) => c.getBoundingClientRect());
+    expect(s3?.top).toBeGreaterThan(m3?.top ?? 0);
+    (side as HTMLElement).style.inlineSize = "900px";
+    const [m4, s4] = [...(side as HTMLElement).children].map((c) => c.getBoundingClientRect());
+    expect([s4?.top, s4?.width]).toEqual([m4?.top, s1?.width]);
+    expect(m4?.width).toBe(m1?.width);
     // 14rem columns and 12px gaps: four fit in 1000px (932px), three in 900px.
     (grid as HTMLElement).style.inlineSize = "1000px";
     expect(getComputedStyle(grid as Element).gridTemplateColumns.split(" ")).toHaveLength(4);

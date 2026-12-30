@@ -105,9 +105,9 @@ describe("a note", () => {
         when: { field: "/title", has: true },
       };
     });
-    expect(faults).toEqual([
+    expect(faults).toContainEqual(
       expect.objectContaining({ at: "/pieces/head/line/0/when", note: true }),
-    ]);
+    );
     expect(plan).toBeDefined();
   });
 });
@@ -361,21 +361,14 @@ describe("a bar", () => {
     (app: Sample): void => {
       app.pages["pull"].pieces.facts.items.push({ ...meter, label: "pull.checks_label" });
     };
-  it("has the parts of a whole", () => {
-    const { pieces } = pageOf(
+  it("fits with numbers and a whole, and is only not drawn yet", () => {
+    const { faults } = checked(
       "reviews",
-      "pull",
       bar({ meter: { good: "/check_counts/passing" }, of: "/check_counts/failing" }),
     );
-    expect(pieces["facts"]).toMatchObject({
-      items: expect.arrayContaining([
-        {
-          meter: { good: "/check_counts/passing" },
-          total: "/check_counts/failing",
-          label: "pages.pull.checks_label",
-        },
-      ]),
-    });
+    expect(faults.filter((one) => one.note !== true).map((one) => one.why)).toEqual([
+      "this cannot be drawn yet",
+    ]);
   });
 
   it("has numbers for its parts, and a whole", () => {
@@ -383,6 +376,7 @@ describe("a bar", () => {
     expect(faults.filter((one) => one.note !== true).map((one) => one.why)).toEqual([
       'a bar needs "of", the field with the whole',
       "/title is no number",
+      "this cannot be drawn yet",
     ]);
   });
 });
@@ -424,12 +418,5 @@ describe("the whole plan", () => {
         count: { call: "needs.list", args: [], at: "/new_count" },
       },
     ]);
-  });
-
-  it("leads into a ready page of ui, by ui's own word", () => {
-    const { menu, words } = planOf("reviews", (app) => {
-      app.app.menu.push({ page: "settings", icon: "settings" });
-    });
-    expect(words[menu[1]?.label ?? ""]).toBe("Settings");
   });
 });

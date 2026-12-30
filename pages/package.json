@@ -45,7 +45,7 @@
     "!src/**/test-helpers/"
   ],
   "scripts": {
-    "prepack": "tsc -p tsconfig.build.json"
+    "prepack": "test -x ../node_modules/.bin/tsc || npm --prefix .. ci --ignore-scripts --dry-run=false --json=false >&2 && ../node_modules/.bin/tsc -p tsconfig.build.json >&2"
   },
   "peerDependencies": {
     "@cplieger/access": "^1.0.0-dev.78",

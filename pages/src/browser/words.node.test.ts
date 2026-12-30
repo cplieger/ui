@@ -12,10 +12,7 @@ describe("say", () => {
 
   test("keeps a thing that is more than text whole", () => {
     expect(say("Read {when}, by {who}", { when: { at: 5 }, who: "Ada" })).toEqual([
-      "Read ",
-      { at: 5 },
-      ", by ",
-      "Ada",
+      ["Read ", { at: 5 }, ", by ", "Ada"],
     ]);
   });
 
@@ -42,6 +39,6 @@ describe("say", () => {
   });
 
   test("shows nothing at a name nobody fills", () => {
-    expect(say("By {nobody}.")).toEqual(["By ", undefined, "."]);
+    expect(say("By {nobody}.")).toEqual([["By ", undefined, "."]]);
   });
 });

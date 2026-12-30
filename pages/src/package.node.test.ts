@@ -35,10 +35,11 @@ beforeAll(async () => {
   ] as const) {
     const to = join(root, `${name}-packed`);
     mkdirSync(to);
-    await run("npm", ["pack", "--pack-destination", to], {
+    // What the release reads from it has to be JSON and nothing else.
+    const { stdout } = await run("npm", ["pack", "--json", "--pack-destination", to], {
       cwd: folder,
-      env: { ...process.env, PATH: `${join(MODULES, ".bin")}:${process.env["PATH"] ?? ""}` },
     });
+    expect(JSON.parse(stdout)).toHaveLength(1);
     const [tarball = ""] = readdirSync(to);
     await run("tar", ["-xzf", join(to, tarball), "-C", to]);
     symlinkSync(join(to, "package"), join(ours, name));

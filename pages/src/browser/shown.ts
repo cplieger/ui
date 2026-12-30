@@ -8,7 +8,7 @@ import { textOf, type Thing } from "@cplieger/ui/list";
 
 import type { Go, Plan, Show, Shown } from "../plan.ts";
 import { at, holds, isMissing, plain, valueOf, type Here } from "./values.ts";
-import { say } from "./words.ts";
+import { joined, say } from "./words.ts";
 
 /** What something shown needs of the app. */
 export interface App {
@@ -22,15 +22,26 @@ type Value = Extract<Shown, { show: unknown }>;
 type Sentence = Extract<Shown, { by?: unknown; words: string }>;
 type Each = Extract<Shown, { each: unknown }>;
 
-/** `part` with what is `here`, or `undefined` where nothing is to be shown. */
-export function thingOf(part: Shown | undefined, here: Here, app: App): Thing {
+/** `part`, or what stands there instead, with how it is shown. */
+function chosen(
+  part: Shown | undefined,
+  here: Here,
+  app: App,
+): { readonly part: Shown; readonly thing: Thing } | undefined {
   if (part === undefined) {
     return undefined;
   }
   const thing = holds(part.when, here) ? made(part, here, app) : undefined;
-  if (thing === undefined) {
-    return thingOf(part.else, here, app);
+  return thing === undefined ? chosen(part.else, here, app) : { part, thing };
+}
+
+/** `shown` with what is `here`, or `undefined` where nothing is to be shown. */
+export function thingOf(shown: Shown | undefined, here: Here, app: App): Thing {
+  const is = chosen(shown, here, app);
+  if (is === undefined) {
+    return undefined;
   }
+  const { part, thing } = is;
   const href = part.go && app.href(part.go, here);
   if (href !== undefined) {
     return { text: textOf(thing), href };
@@ -68,10 +79,10 @@ function eachOf({ each, of, most = Infinity }: Each, here: Here, app: App): Thin
     return undefined;
   }
   const more = things.length - most;
-  return [
+  return joined([
     ...things.slice(0, most).flatMap((one, i) => (i === 0 ? [one] : [", ", one])),
     ...(more > 0 ? [` +${number(more)}`] : []),
-  ];
+  ]);
 }
 
 function sentenceOf({ words, by, fill = {} }: Sentence, here: Here, app: App): Thing {
@@ -84,8 +95,9 @@ function sentenceOf({ words, by, fill = {} }: Sentence, here: Here, app: App): T
   const numbers: Record<string, number> = {};
   for (const [name, part] of Object.entries(fill)) {
     things[name] = thingOf(part, here, app);
-    if ("value" in part) {
-      numbers[name] = Number(valueOf(part.value, here));
+    const is = chosen(part, here, app)?.part;
+    if (is !== undefined && "value" in is) {
+      numbers[name] = Number(valueOf(is.value, here));
     }
   }
   return sentence && say(sentence, things, numbers);

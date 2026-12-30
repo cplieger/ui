@@ -30,9 +30,14 @@ const run = (...more: string[]) =>
     { encoding: "utf8" },
   );
 
-it("ends with 0 and writes the plan of an app without a fault", () => {
+it("ends with 0 and writes the plan of an app with nothing but notes", () => {
   const file = join(dir, "plan.json");
-  expect(run("--plan", file)).toMatchObject({ status: 0, stdout: "0 faults\n", stderr: "" });
+  const { status, stdout, stderr } = run("--plan", file);
+  expect([status, stderr]).toEqual([0, ""]);
+  expect(stdout.split("\n").filter((line) => !line.includes(": (note) "))).toEqual([
+    "0 faults",
+    "",
+  ]);
   expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(checked("films").plan);
 });
 
@@ -43,7 +48,7 @@ it("prints each fault with its place, then their number, and ends with 1", () =>
   writeFileSync(app, readFileSync(app, "utf8").replace('"format": 1', '"format": 2'));
   const { status, stdout } = run();
   expect(status).toBe(1);
-  expect(stdout.split("\n")).toEqual([
+  expect(stdout.split("\n").filter((line) => !line.includes(": (note) "))).toEqual([
     "app.json /format: the pages are written in format 2, and this is 1",
     expect.stringMatching(
       /^pages\/entry\.json \/pieces\/copies\/row\/title: \/titel: there is no "titel"/,

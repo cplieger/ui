@@ -14,8 +14,9 @@ import type { AppFile, PageFile } from "./format.ts";
 import { pageOf } from "./page.ts";
 import type { AppFiles } from "./read-app.ts";
 import type { App } from "./scope.ts";
-import { isObject, type Say } from "./shape.ts";
+import { fileOf, isObject, type Say } from "./shape.ts";
 import * as shapes from "./shapes.ts";
+import { sayUndrawn } from "./undrawn.ts";
 import { readWords } from "./words.ts";
 
 export type { AppFiles } from "./read-app.ts";
@@ -106,11 +107,10 @@ export function check(files: AppFiles): {
   const addresses = addressesOf(plan, Object.keys(document.paths), (page, why) => {
     sayIn(fileOf(page))("/at", why);
   });
+  sayUndrawn(plan, sayIn);
   const faults = all();
   return faults.every((fault) => fault.note) ? { faults, plan, addresses } : { faults };
 }
-
-const fileOf = (page: string): string => `pages/${page}.json`;
 
 function documentOf(file: unknown, say: Say): ApiDocument | undefined {
   const right =

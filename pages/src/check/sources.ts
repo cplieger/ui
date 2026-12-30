@@ -124,6 +124,9 @@ function fieldAt(
   if (field === undefined) {
     return NOTHING;
   }
+  if (place === "field" && of === undefined && here.several === true) {
+    scope.say(at, `${field.at} is a field of one row, and this is about several at once`);
+  }
   const from: From =
     place === "field"
       ? trim<Extract<From, { from: "field" }>>({ from: "field", at: field.at, of })

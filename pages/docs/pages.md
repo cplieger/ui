@@ -110,6 +110,7 @@ A row, a figure, a value or an act leads to another page with `go`:
 | --- | --- | --- |
 | `page` | the name of the page | required |
 | `with` | its arguments and search terms, each from [a source](values.md#where-a-value-comes-from) | nothing |
+| `terms` | a field of the row with an object in it, such as a saved search. Each of its fields is a search term of the other page | none |
 
 `with` takes the parts of the other page's address and every search term that stands in it. This one opens the films with a filter set:
 
@@ -139,7 +140,7 @@ Each entry of `of`, `side` and `main` can be a zone again.
 
 ## Not drawn yet
 
-The checker takes everything in this section, so `cplieger-pages check` passes. The build and the dev server stop at the following, with `this cannot be drawn yet`:
+The checker knows everything in this section and names each of the following as a fault, with `this cannot be drawn yet`:
 
 | What | Where |
 | --- | --- |
@@ -147,14 +148,14 @@ The checker takes everything in this section, so `cplieger-pages check` passes. 
 | `values`, `acts` | the page |
 | `"on": "press"` | a read |
 | `tools`, `into` | every piece |
-| `"as": "board"`, `"as": "tree"`, a list of looks in `as`, `parent`, `"choose": "one"` | the piece `list` |
+| `"as": "board"`, `"as": "tree"`, more than one look in `as`, rows beside `columns`, `parent`, `"choose": "one"` | the piece `list` |
 | the zone `tabs` | `zones` |
 | `meter`, `"show": "picture"` | something shown |
 | `"show": "markdown"` | everywhere but in `text` of the piece `text` |
 | `"show": "secret"`, and a field that the API marks as a secret | everywhere but in `facts` of [what comes after an act](acts.md#show-something-once) |
 | a search term for a number or a time | the piece `filters` |
 | a call that answers with a file | an act |
-| `settings`, `jobs`, `account`, `notifications` and `backup`, the ready pages of ui | the menu |
+| `settings`, `jobs`, `account`, `notifications` and `backup`, the ready pages of ui | the menu, and every way that a page names |
 
 The three fields of a page in this list are written like this:
 
@@ -164,10 +165,12 @@ The three fields of a page in this list are written like this:
 | `values` | each value by its name, with an optional `start`, which is [a source](values.md#where-a-value-comes-from) and `unsaved`, which is `true` or `false` |
 | `acts` | [acts](acts.md) with `"on": "open"` or `"on": "leave"` |
 
-For these the build goes on and says in a note what it leaves out:
+For these the checker has a note, and the build goes on without them:
 
 | What | What happens |
 | --- | --- |
 | `stands` | the page opens as a whole page |
 | `slow` | its words are not shown |
 | `lines` of the piece `text` | the whole text is shown |
+| the look of a word, under `looks.words` in `app.json` | the word stands alone |
+| `go` of an error, under `errors` in `app.json` | the sentence stands without a way to that page |

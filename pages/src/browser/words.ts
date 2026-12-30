@@ -15,9 +15,10 @@ const rules = (): Intl.PluralRules => {
   return new Intl.PluralRules(lang === "" ? undefined : lang);
 };
 
-/** `things` as one text where they are nothing else. */
-const joined = (things: readonly Thing[]): Thing =>
-  things.every((one) => typeof one === "string") ? things.join("") : things;
+/** `things` as one thing: a text where they are nothing else. ui's parts put
+ *  commas between the things of a list, and none within one of them. */
+export const joined = (things: readonly Thing[]): Thing =>
+  things.every((one) => typeof one === "string") ? things.join("") : [things];
 
 /** `sentence` with what is shown at each name in `fill`, and the number that
  *  chooses the form in `numbers`. */

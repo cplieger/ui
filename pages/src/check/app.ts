@@ -68,6 +68,9 @@ function countOf(
 export function looksOf(app: App, say: Say): Plan["looks"] {
   for (const [list, looks] of Object.entries(app.looks)) {
     const values = app.api.lists.get(list)?.map(String);
+    if (list === "words") {
+      say("/looks/words", "the look of a word of the pages is not drawn yet", true);
+    }
     if (list !== "words" && values === undefined) {
       say(`/looks/${list}`, `the API has no list "${list}"`);
       continue;
@@ -98,6 +101,7 @@ export function againOf(
     }
     if (go !== undefined) {
       sayNoPage(app, go, at, say);
+      say(`${at}/go`, "the way to that page is not shown yet", true);
     }
   }
   const own = Object.keys(errors).filter((code) => errors[code]?.again === true);

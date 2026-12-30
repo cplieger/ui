@@ -45,6 +45,8 @@ export interface Here {
   /** The acts that stand together: of a row, a head or a whole piece. The
    *  page's own have none. */
   readonly acts?: readonly ActFile[];
+  /** Whether this is about several rows at once, so that none is the row. */
+  readonly several?: boolean;
   /** The names of the fields that are edited in the rows. */
   readonly edited?: readonly string[];
 }
