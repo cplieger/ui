@@ -326,6 +326,48 @@ describe("another window", () => {
     await expect.element(page.getByRole("textbox", { name: "Address" })).toHaveValue("half");
   });
 
+  it("that has taken away what was there keeps the app shut", async () => {
+    const b = start();
+    await at("Sonarr");
+    await type("http://sonarr:8989");
+    await press("Save and go on");
+    await at("Radarr");
+    await press("Skip for now");
+    await at("seadex-scout is ready");
+    b.saved.length = 0;
+    await press("Open seadex-scout");
+    await at("Sonarr");
+    expect(b.app.entered).toBe(0);
+    await press("Skip for now");
+    await at("Radarr");
+    expect(steps()[0]).toBe("todo Sonarr, skipped");
+  });
+
+  it("counts by its newest answer, whatever order they come in", async () => {
+    const b = start();
+    await at("Sonarr");
+    await press("Skip for now");
+    await at("Radarr");
+    const held: (() => void)[] = [];
+    b.app.held = held;
+    b.app.isStale = true;
+    dispatchEvent(new Event("focus"));
+    b.saved.push("sonarr");
+    dispatchEvent(new Event("focus"));
+    await until(() => {
+      expect(held).toHaveLength(2);
+    });
+    held[1]?.();
+    await until(() => {
+      expect(has("Skip for now")).toBe(true);
+    });
+    held[0]?.();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(has("Skip for now")).toBe(true);
+  });
+
   it("that has taken away what was there ends the end", async () => {
     const b = start();
     await at("Sonarr");

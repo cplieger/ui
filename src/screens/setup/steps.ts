@@ -73,8 +73,8 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
   const skipped = new Set<string>();
   /** What has failed, with what to do again. */
   let failed: { readonly text: string; readonly run?: () => void } | undefined;
-  /** The open step could not be loaded. */
-  let isUnopened = false;
+  /** Whether a step of the app's own is there, once it has loaded. */
+  let opened: "waits" | "yes" | "failed" = "waits";
   let isSaving = false;
   let isReading = false;
   let isSlow = false;
@@ -141,7 +141,7 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
     asked += 1;
     isReading = false;
     isSlow = false;
-    isUnopened = false;
+    opened = "waits";
     failed = undefined;
     made = undefined;
     render();
@@ -184,7 +184,9 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
       });
     });
   const skip = (): void => {
-    skipped.add(names[at] ?? "");
+    const name = names[at] ?? "";
+    done.delete(name);
+    skipped.add(name);
     if (at + 1 < names.length) {
       open(at + 1);
     } else {
@@ -197,10 +199,11 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
   };
   /** Another window or an older page may show what is no longer so. */
   const look = async (): Promise<void> => {
-    const mine = asked;
     if (standing === undefined || isHeld()) {
       return;
     }
+    asked += 1;
+    const mine = asked;
     const came = await answer();
     if (came?.ok === true && mine === asked && !isHeld() && !signal.aborted) {
       standing = came.data;
@@ -316,11 +319,15 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
           },
           within: () => false,
         });
+        if (!life.aborted) {
+          opened = "yes";
+          render();
+        }
       };
       start().catch((error: unknown) => {
         if (!life.aborted) {
           made = undefined;
-          isUnopened = true;
+          opened = "failed";
           failed = {
             text: words.unopened(one.label),
             run: () => {
@@ -338,10 +345,10 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
     return [
       isMissing(name, now) && why[name] !== undefined && h("p", { key: "why" }, why[name]),
       one !== undefined &&
-        !isUnopened &&
+        opened !== "failed" &&
         h("div", { key: `${name} ${String(turn)}`, use: fill(one) }),
       isOwn &&
-        !isUnopened &&
+        opened === "yes" &&
         h(
           "div",
           { key: "go" },
@@ -374,7 +381,7 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
             words.back,
           ),
         // "Go on" of a step of the app's own asks nothing of it.
-        (!isOwn || isUnopened) &&
+        (!isOwn || opened !== "yes") &&
           canSkip(name, later(), now) &&
           h(
             "button",
@@ -401,24 +408,46 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
               now.missing.map((group) => group.map(labelOf)),
             ),
           ),
+          // With a notice above, its own button does the same.
+          failed === undefined &&
+            h(
+              "div",
+              null,
+              button(
+                "again",
+                words.again,
+                () => {
+                  if (!isHeld()) {
+                    read(finish).catch(reportError);
+                  }
+                },
+                { "aria-busy": isReading ? "true" : undefined },
+              ),
+            ),
+        ]
+      : [
+          h("p", null, typeof end.text === "string" ? end.text : end.text(now)),
           h(
             "div",
             null,
             button(
-              "again",
-              words.again,
+              "open",
+              words.open(app),
               () => {
+                // Another window may have taken away what was there.
                 if (!isHeld()) {
-                  read(finish).catch(reportError);
+                  read((then) => {
+                    if (then.missing.length > 0) {
+                      finish(then);
+                    } else {
+                      end.run();
+                    }
+                  }).catch(reportError);
                 }
               },
-              { "aria-busy": isReading ? "true" : undefined },
+              { "data-variant": "primary", "aria-busy": isReading ? "true" : undefined },
             ),
           ),
-        ]
-      : [
-          h("p", null, typeof end.text === "string" ? end.text : end.text(now)),
-          h("div", null, button("open", words.open(app), end.run, { "data-variant": "primary" })),
         ];
   const heading = (): Kid => {
     const name = names[at];

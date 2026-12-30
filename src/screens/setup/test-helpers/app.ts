@@ -43,6 +43,8 @@ export function bench(options: Partial<FirstStartOptions> = {}) {
     isAway: false,
     /** Those that are answered only once a test says so. */
     held: undefined as (() => void)[] | undefined,
+    /** A held answer is that of the moment it was asked for. */
+    isStale: false,
     /** How often it was read. */
     reads: 0,
     /** The saves that are done and not answered yet. */
@@ -141,6 +143,7 @@ export function bench(options: Partial<FirstStartOptions> = {}) {
       why: { sonarr: "Without Sonarr or Radarr there is nothing to look through." },
       read: async () => {
         app.reads += 1;
+        const then = standing();
         if (app.held !== undefined) {
           const { held } = app;
           await new Promise<void>((resolve) => {
@@ -150,7 +153,7 @@ export function bench(options: Partial<FirstStartOptions> = {}) {
         if (app.readRefused !== undefined) {
           return refused(app.readRefused);
         }
-        return app.isAway ? away : good(standing());
+        return app.isAway ? away : good(app.isStale ? then : standing());
       },
       end: {
         text: "The first check runs. It takes about ten minutes.",
