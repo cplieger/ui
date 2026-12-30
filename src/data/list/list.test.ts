@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { commands, userEvent } from "vitest/browser";
 
 import { announce } from "../../feedback/announce/announce.js";
+import { leavePage } from "../../forms/form/form.js";
 import { enhanceRelativeTime } from "../relative-time/relative-time.js";
 import {
   list,
@@ -1288,6 +1289,37 @@ describe("fields in the rows", () => {
     expect(tick(0).checked).toBe(true);
     expect(rows()[0]?.textContent).toContain("private");
     expect(rows()[0]?.textContent).not.toContain("yes");
+  });
+
+  it("ask before a person leaves for another page with changes, and not for another search", async () => {
+    const l = setup(() => Promise.resolve(undefined));
+    l.show({ items: [repo("a")] });
+    expect(await leavePage("/another")).toBe(true);
+    tick(0).click();
+    expect(await leavePage(`${location.pathname}?q=x`)).toBe(true);
+    expect(tick(0).checked).toBe(true);
+    const go = leavePage("/another");
+    await vi.waitFor(() => {
+      expect(document.querySelector("dialog[open]")?.textContent).toContain("Discard 1 change");
+    });
+    document.querySelector<HTMLElement>("dialog[open] button[value=confirm]")?.click();
+    expect(await go).toBe(true);
+    expect(tick(0).checked).toBe(false);
+  });
+
+  it("praise nobody for a save that was refused", async () => {
+    const l = setup(() => Promise.resolve([{ text: "Not now." }]));
+    l.show({ items: [repo("a")] });
+    tick(0).click();
+    const button = [...host.querySelectorAll("button")].find((b) => b.textContent === "Save");
+    button?.click();
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain("Not now.");
+    });
+    await vi.waitFor(() => {
+      expect(button?.dataset["asyncStatus"]).toBeUndefined();
+    });
+    expect(tick(0).checked).toBe(true);
   });
 
   it("keep a change through news and another set, and count those out of view", () => {

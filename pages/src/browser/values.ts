@@ -11,8 +11,6 @@ type Values = Readonly<Record<string, unknown>>;
 /** One of several rows an act is for. */
 export interface Picked {
   readonly row: unknown;
-  /** The row's offer for the act. */
-  readonly offer?: unknown;
   /** What a person has changed in it, by the names of the fields. */
   readonly values?: Values;
 }
@@ -73,9 +71,9 @@ const eachSends = (
   each: Readonly<Record<string, From>>,
   here: Here,
 ): readonly Values[] =>
-  rows.map(({ row, offer, values }) => ({
+  rows.map(({ row, values }) => ({
     ...Object.fromEntries(
-      Object.entries(each).map(([name, from]) => [name, valueOf(from, { ...here, row, offer })]),
+      Object.entries(each).map(([name, from]) => [name, valueOf(from, { ...here, row })]),
     ),
     ...values,
   }));

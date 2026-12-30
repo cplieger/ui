@@ -6,21 +6,25 @@
 
 import type { PagePlan, Plan } from "../plan.ts";
 
+type Owner = Readonly<Record<string, unknown>>;
+
 /** By the name of a member in the plan: whether its value waits for a later
- *  version. */
-const WAITS: Readonly<Record<string, (value: unknown, at: string) => boolean>> = {
-  tools: () => true,
-  into: () => true,
-  parent: () => true,
-  meter: () => true,
-  file: () => true,
+ *  version. An app gives names of its own in the plan too, so the value and
+ *  what it belongs to are looked at. */
+const WAITS: Readonly<Record<string, (value: unknown, of: Owner, at: string) => boolean>> = {
+  tools: (_, { piece }) => piece !== undefined,
+  into: (_, { piece }) => piece !== undefined,
+  parent: (_, { piece }) => piece === "list",
+  choose: (value, { piece }) => piece === "list" && value === "one",
+  as: (value, { piece }) => piece === "list" && !["rows", "table"].includes(String(value)),
+  meter: (_, { total }) => typeof total === "string",
+  file: (value) => value === true,
   zone: (value) => value === "tabs",
-  choose: (value) => value === "one",
-  as: (value) => Array.isArray(value) && value.join() !== "rows" && value.join() !== "table",
-  show: (value, at) =>
-    value === "picture" ||
-    (value === "secret" && !/\/then\/facts\/\d+\/show$/u.test(at)) ||
-    (value === "markdown" && !/^\/pieces\/\w+\/text\/show$/u.test(at)),
+  show: (value, { value: from }, at) =>
+    typeof from === "object" &&
+    (value === "picture" ||
+      (value === "secret" && !/\/then\/facts\/\d+\/show$/u.test(at)) ||
+      (value === "markdown" && !/^\/pieces\/\w+\/text\/show$/u.test(at))),
 };
 
 /** A line for each, with its page and its place in the plan. */
@@ -35,6 +39,11 @@ export function undrawn({ menu, pages }: Plan): readonly string[] {
     for (const name of ["values", "acts"] as const) {
       if (page[name] !== undefined) {
         say(`/${name}`);
+      }
+    }
+    for (const [name, { on }] of Object.entries(page.data)) {
+      if (on === "press") {
+        say(`/data/${name}/on`);
       }
     }
     // One with an address opens as a whole page until then.
@@ -71,10 +80,24 @@ function* waiting(value: unknown, at: string): Generator<string> {
   }
   for (const [name, one] of Object.entries(value) as [string, unknown][]) {
     const here = `${at}/${name}`;
-    if (Object.hasOwn(WAITS, name) && WAITS[name]?.(one, here) === true) {
+    if (Object.hasOwn(WAITS, name) && WAITS[name]?.(one, value as Owner, here) === true) {
       yield here;
     } else {
       yield* waiting(one, here);
     }
   }
 }
+
+/** What a page says and the browser leaves out without harm, a line each. */
+export const leftOut = ({ pages }: Plan): readonly string[] =>
+  pages.flatMap(({ page, stands, data, pieces }) =>
+    [
+      ...(stands === undefined ? [] : ["/stands: it opens as a whole page for now"]),
+      ...Object.entries(data)
+        .filter(([, { slow }]) => slow !== undefined)
+        .map(([name]) => `/data/${name}/slow: its words are not shown yet`),
+      ...Object.entries(pieces)
+        .filter(([, piece]) => piece.piece === "text" && piece.lines !== undefined)
+        .map(([name]) => `/pieces/${name}/lines: the whole text is shown for now`),
+    ].map((line) => `pages/${page}.json ${line}`),
+  );

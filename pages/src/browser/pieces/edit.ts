@@ -18,7 +18,7 @@ type Save = NonNullable<ListOptions<unknown>["save"]>;
 
 const UNSAVED = "Nothing was saved.";
 
-export interface Edits {
+interface Edits {
   /** The field that stands in the place of `shown`, where that is edited. */
   readonly field: (shown: Shown | undefined) => RowField<unknown> | undefined;
   readonly save: Save;
@@ -26,8 +26,8 @@ export interface Edits {
 
 interface Around {
   readonly here: (row: unknown) => Here;
-  /** What stood round a row when it came. */
-  readonly came: (row: unknown) => Here;
+  /** What stood round the oldest of these rows when it came. */
+  readonly came: (rows: readonly unknown[]) => Here;
   /** Draws the list anew. */
   readonly changed: () => void;
   readonly site: Pick<Site, "app" | "run" | "choices" | "signal">;
@@ -39,28 +39,33 @@ export function editsOf(
 ): Edits {
   /** The choices that were read, by what they were asked with. */
   const known = new Map<string, readonly Choice[]>();
-  const choicesFor = ({ choices: fixed, read }: Edited, row: unknown): readonly Choice[] => {
+  /** Those a field had last, which stand until the new ones have come. */
+  const last = new Map<Edited, readonly Choice[]>();
+  const reading = new Set<string>();
+  const choicesFor = (edited: Edited, row: unknown): readonly Choice[] => {
+    const { choices: fixed, read } = edited;
     if (read === undefined) {
       return (fixed ?? []).map(({ value, words }) => ({ value, text: app.words[words] ?? value }));
     }
     const asks = JSON.stringify([read.call, argsOf(read.args, here(row))]);
     const have = known.get(asks);
-    if (have === undefined) {
-      known.set(asks, []);
+    if (have === undefined && !reading.has(asks)) {
+      reading.add(asks);
       choices(read, here(row), signal)
         .then((all) => {
           known.set(asks, all);
+          last.set(edited, all);
           changed();
         })
         .catch((error: unknown) => {
           // The next drawing asks once more.
-          known.delete(asks);
+          reading.delete(asks);
           if (!signal.aborted) {
             reportError(error);
           }
         });
     }
-    return have ?? [];
+    return have ?? last.get(edited) ?? [];
   };
 
   const fieldOf = (edited: Edited): RowField<unknown> => {
@@ -108,8 +113,9 @@ export function editsOf(
       const isDone = await run(
         act,
         {
-          // The oldest change says what the others were made beside.
-          ...came(changes[0]?.item),
+          // A version that is newer than one of the changes would write over
+          // what somebody else has saved since.
+          ...came(changes.map(({ item }) => item)),
           row: undefined,
           changed: changes.map(({ item, values }) => ({ row: item, values })),
         },

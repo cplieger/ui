@@ -311,6 +311,20 @@ describe("a question that is filled in", () => {
     expect(log.slice(1)).toEqual(['refused [{"text":"Films is locked."}]']);
   });
 
+  test("shows what is wrong with its field, and with what it does not show", async () => {
+    const two = [
+      { path: "note", code: "taken", message: "for a developer" },
+      { path: "film_id", code: "required", message: "for a developer" },
+    ];
+    const { log, run } = page([refused("locked", { app: "Films" }, two)], {
+      fills: [{ note: "Old" }],
+    });
+    await run(asks({}), here);
+    expect(log[1]).toBe(
+      'refused [{"field":"note","text":"Somebody has this one."},{"text":"Films is locked."}]',
+    );
+  });
+
   test("is over where somebody was faster, or nobody knows whether it was done", async () => {
     for (const [answer, says] of [
       [refused("stale"), "say Somebody was faster."],
@@ -341,6 +355,9 @@ describe("a question that is filled in", () => {
     expect(asked[0]?.start).toEqual({ way: "squash", sure: false });
     await run(asks(way), { ...here, offer: { ways: ["squash", "merge"] } });
     expect(asked[1]?.start).toEqual({});
+    const none = page();
+    expect(await none.run(asks(way), { ...here, offer: { ways: [] } })).toBe(false);
+    expect(none.log).toEqual(["say What you have selected has no choice in common. Select fewer."]);
   });
 });
 
@@ -386,7 +403,29 @@ describe("what an act shows once", () => {
       },
     ]);
     expect(messages).toEqual([]);
-    expect(log.slice(1)).toEqual(["fresh", "once", "go /films"]);
+    expect(log.slice(1)).toEqual(["once", "fresh", "go /films"]);
+  });
+
+  test("does not wait for the page, and holds nothing that is not there", async () => {
+    vi.useFakeTimers();
+    try {
+      const { log, once, messages, run } = page([done({ key: "made-up" }), done({})], {
+        reached: [false],
+      });
+      const key = { value: { from: "answer", at: "/key" }, show: "secret" } as const;
+      const act = { ...hide, then: { words: "pages.ask.press", facts: [key] } };
+      const over = run(act, here);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(once[0]?.facts).toEqual([{ label: "", value: "made-up", secret: true }]);
+      expect(log.at(-1)).toBe("wait");
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await over).toBe(true);
+      await run(act, here);
+      expect(once).toHaveLength(1);
+      expect(messages.map(({ title }) => title)).toEqual(["Hide"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

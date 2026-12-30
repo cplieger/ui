@@ -14,7 +14,7 @@ import { refusalsOf, whyOf, type Answer, type Failure } from "./calls.ts";
 import type { ReadChoices } from "./choices.ts";
 import type { Asking, Once, Question } from "./question.ts";
 import { thingOf, type App } from "./shown.ts";
-import { argsOf, at, plain, valueOf, type Here } from "./values.ts";
+import { argsOf, at, holds, plain, valueOf, type Here } from "./values.ts";
 
 export interface Message {
   readonly kind: "info" | "success" | "warning" | "danger";
@@ -80,6 +80,7 @@ const WORDS = {
   shownNow: (label: string): string =>
     `No answer came to "${label}". The page shows what the server has now.`,
   chosen: (n: number): string => `${number(n)} selected`,
+  apart: "What you have selected has no choice in common. Select fewer.",
 };
 
 export function runnerOf(around: Around): Run {
@@ -131,23 +132,21 @@ export function runnerOf(around: Around): Run {
     }
   };
 
+  /** Shows what came of it, and waits until the page does too. */
   const after = async (act: Act, here: Here, others: readonly Act[], page: Open): Promise<void> => {
-    const { words, fill = {}, facts, go } = act.then ?? {};
+    const { words, fill = {}, go } = act.then ?? {};
     const undo = others.find(({ name }) => name === act.undo);
     const title = words && textOf(thingOf({ words, fill }, here, app));
-    if (facts !== undefined) {
-      await around.showOnce({
-        title: title ?? app.words[act.label] ?? "",
-        facts: facts.map((fact) => {
-          const secret = "show" in fact && fact.show === "secret";
-          return {
-            label: app.words[fact.label ?? ""] ?? "",
-            value: secret ? plain(valueOf(fact.value, here)) : textOf(thingOf(fact, here, app)),
-            secret,
-          };
-        }),
-      });
-    } else if (title !== undefined) {
+    const facts = factsOf(act, here, app);
+    // The page may wait for long, and nobody else has a new key.
+    await Promise.all([
+      facts.length > 0 && around.showOnce({ title: title ?? app.words[act.label] ?? "", facts }),
+      untilShown(false),
+    ]);
+    if (signal.aborted) {
+      return;
+    }
+    if (facts.length === 0 && title !== undefined) {
       around.say({
         kind: "success",
         title,
@@ -177,6 +176,10 @@ export function runnerOf(around: Around): Run {
       return (await around.ask(question))
         ? around.send(call, argsOf(args, here), here.account)
         : undefined;
+    }
+    if (ask.fields.some((asked) => isLeftWithout(asked, here, app))) {
+      around.say({ kind: "info", title: WORDS.apart });
+      return undefined;
     }
     let answer: Answer | undefined;
     const names = ask.fields.map(({ name }) => name);
@@ -233,10 +236,7 @@ export function runnerOf(around: Around): Run {
       await failed(act, answer, own);
       return false;
     }
-    await untilShown(false);
-    if (!signal.aborted) {
-      await after(act, { ...now, answer: answer.data }, others, page);
-    }
+    await after(act, { ...now, answer: answer.data }, others, page);
     return true;
   };
 
@@ -311,6 +311,24 @@ const choicesIn = ({ choices, offer }: Asked, here: Here, { words }: App) => {
     return all?.find((choice) => choice.value === value) ?? { value, text: value };
   });
 };
+
+/** Whether it needs a choice, and the offer has none. */
+const isLeftWithout = (asked: Asked, here: Here, app: App): boolean =>
+  asked.needed && asked.offer !== undefined && choicesIn(asked, here, app).length === 0;
+
+/** What `act` shows once of its answer. */
+const factsOf = ({ then }: Act, here: Here, app: App): Once["facts"] =>
+  (then?.facts ?? [])
+    .map((fact) => {
+      const secret = "show" in fact && fact.show === "secret";
+      const value = !secret
+        ? textOf(thingOf(fact, here, app))
+        : holds(fact.when, here)
+          ? (valueOf(fact.value, here) ?? "")
+          : "";
+      return { label: app.words[fact.label ?? ""] ?? "", value: plain(value), secret };
+    })
+    .filter(({ value }) => value !== "");
 
 function fieldOf(
   asked: Asked,

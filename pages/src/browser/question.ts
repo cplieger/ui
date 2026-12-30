@@ -8,6 +8,7 @@ import { el } from "@cplieger/reactive/dom";
 import { enhanceCopy } from "@cplieger/ui/copy";
 import { closeDialog, holdDialog } from "@cplieger/ui/dialog";
 import { form, type Field, type FieldRefusal, type FormShown } from "@cplieger/ui/form";
+import { shownOnce } from "@cplieger/ui/secret";
 
 export interface Question {
   readonly title: string;
@@ -45,14 +46,18 @@ const WORDS = {
   copy: "Copy",
 };
 
-/** A dialog that `fill` puts something into, with one plain button. Ends once
- *  it is closed. */
-function opened(
-  title: string,
-  close: string,
-  fill: (stack: HTMLElement, dialog: HTMLDialogElement, life: AbortSignal) => void,
-  signal: AbortSignal,
-): Promise<void> {
+interface Opened {
+  readonly title: string;
+  /** The words of the plain button that closes it. */
+  readonly close: string;
+  /** Whether it stays open now, whatever a person presses. */
+  readonly isHeld?: () => boolean;
+  /** Puts what it holds into `stack`. `life` ends with the dialog. */
+  readonly fill: (stack: HTMLElement, dialog: HTMLDialogElement, life: AbortSignal) => void;
+}
+
+/** Opens a dialog. Ends once it is closed. */
+function opened({ title, close, isHeld, fill }: Opened, signal: AbortSignal): Promise<void> {
   if (signal.aborted) {
     return Promise.resolve();
   }
@@ -73,7 +78,14 @@ function opened(
   const shut = (): void => {
     closeDialog(dialog);
   };
-  button.addEventListener("click", shut);
+  button.addEventListener("click", () => {
+    if (isHeld?.() !== true) {
+      shut();
+    }
+  });
+  if (isHeld !== undefined) {
+    holdDialog(dialog, isHeld, { signal: life.signal });
+  }
   signal.addEventListener("abort", shut, { signal: life.signal });
   document.body.append(dialog);
   dialog.showModal();
@@ -101,92 +113,97 @@ const factsOf = (facts: Question["facts"]): readonly HTMLElement[] =>
 /** Asks until what was filled in is taken, or a person gives up. Whether it was
  *  taken. */
 export async function fillIn(
-  { title, text, press, facts, fields, start, send }: Asking,
+  { title, text, press, danger, facts, fields, start, send }: Asking,
   signal: AbortSignal,
 ): Promise<boolean> {
   let isTaken = false;
   let isSending = false;
-  await opened(
-    title,
-    WORDS.cancel,
-    (stack, dialog, life) => {
-      const host = el("div");
-      stack.append(...(text === undefined ? [] : [el("p", {}, text)]), ...factsOf(facts), host);
-      holdDialog(dialog, () => isSending, { signal: life });
-      form(host, {
-        name: title,
-        fields,
-        submit: press,
-        signal: life,
-        save: async ({ whole }) => {
-          isSending = true;
-          try {
-            const refused = await send(whole);
-            if (refused !== undefined) {
-              return { refused };
-            }
-          } finally {
-            isSending = false;
+  /** Ends with the answer that is on its way. The page can close the dialog
+   *  before that, and what was done has to be known all the same. */
+  let sending: Promise<unknown> = Promise.resolve();
+  const fill: Opened["fill"] = (stack, dialog, life) => {
+    const host = el("div");
+    stack.append(...(text === undefined ? [] : [el("p", {}, text)]), ...factsOf(facts), host);
+    form(host, {
+      name: title,
+      fields,
+      submit: press,
+      danger,
+      signal: life,
+      save: async ({ whole }) => {
+        isSending = true;
+        const sent = send(whole);
+        sending = sent.catch(() => undefined);
+        try {
+          const refused = await sent;
+          if (refused !== undefined) {
+            return { refused };
           }
           isTaken = true;
-          closeDialog(dialog);
-          return undefined;
-        },
-      }).show({ data: start });
-      host.querySelector<HTMLElement>("input, select, textarea")?.focus();
-    },
-    signal,
-  );
+        } finally {
+          isSending = false;
+        }
+        closeDialog(dialog);
+        return undefined;
+      },
+    }).show({ data: start });
+    host.querySelector<HTMLElement>("input, select, textarea")?.focus();
+  };
+  await opened({ title, close: WORDS.cancel, isHeld: () => isSending, fill }, signal);
+  await sending;
   return isTaken;
 }
 
 /** Shows `facts` until a person closes them. A secret is not closed by chance
- *  before it was copied. */
+ *  before it was copied, and goes with the page. */
 export function showOnce({ title, facts }: Once, signal: AbortSignal): Promise<void> {
-  return opened(
-    title,
-    WORDS.done,
-    (stack, dialog, life) => {
-      const left = new Set(facts.filter(({ secret }) => secret));
-      holdDialog(dialog, () => left.size > 0, { say: WORDS.once, signal: life });
-      stack.append(
-        ...(left.size === 0 ? [] : [el("p", {}, WORDS.once)]),
-        ...factsOf(facts.filter(({ secret }) => !secret)),
-        ...[...left].map((fact) => {
-          const source = el("code", {}, fact.value);
-          const copy = el(
-            "button",
-            { className: "cp-button cp-copy", type: "button" },
-            el("span", { className: "cp-icon", "data-cp-icon": "copy", "aria-hidden": "true" }),
-            el("span", {
-              className: "cp-icon",
-              "data-cp-icon": "check",
-              "data-part": "done",
-              "aria-hidden": "true",
-            }),
-            WORDS.copy,
-          ) as HTMLButtonElement;
-          enhanceCopy(copy, {
-            source,
-            signal: life,
-            onCopy: () => {
-              left.delete(fact);
-            },
-          });
-          return el(
-            "div",
-            { className: "cp-field" },
-            el("span", { className: "cp-label" }, fact.label),
-            el(
-              "div",
-              { className: "cp-code", role: "group", "aria-label": fact.label },
-              source,
-              copy,
-            ),
-          );
+  const fill: Opened["fill"] = (stack, dialog, life) => {
+    const left = new Set(facts.filter(({ secret }) => secret));
+    stack.append(...factsOf(facts.filter(({ secret }) => !secret)));
+    if (left.size === 0) {
+      return;
+    }
+    const box = el("div", { className: "cp-stack" });
+    const once = shownOnce(box, { dialog, signal: life });
+    for (const fact of left) {
+      const source = el("code", {}, fact.value);
+      const copy = el(
+        "button",
+        { className: "cp-button cp-copy", type: "button" },
+        el("span", { className: "cp-icon", "data-cp-icon": "copy", "aria-hidden": "true" }),
+        el("span", {
+          className: "cp-icon",
+          "data-cp-icon": "check",
+          "data-part": "done",
+          "aria-hidden": "true",
         }),
+        WORDS.copy,
+      ) as HTMLButtonElement;
+      enhanceCopy(copy, {
+        source,
+        signal: life,
+        onCopy: () => {
+          left.delete(fact);
+          if (left.size === 0) {
+            once.copied();
+          }
+        },
+      });
+      box.append(
+        el(
+          "div",
+          { className: "cp-field" },
+          el("span", { className: "cp-label" }, fact.label),
+          el(
+            "div",
+            { className: "cp-code", role: "group", "aria-label": fact.label },
+            source,
+            copy,
+          ),
+        ),
       );
-    },
-    signal,
-  );
+    }
+    stack.append(el("p", {}, WORDS.once), box);
+  };
+  return opened({ title, close: WORDS.done, fill }, signal);
 }

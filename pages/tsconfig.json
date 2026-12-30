@@ -16,6 +16,7 @@
       "@cplieger/ui/format": ["../src/core/format/format.ts"],
       "@cplieger/ui/list": ["../src/data/list/list.ts"],
       "@cplieger/ui/parts": ["../src/layout/parts/parts.ts"],
+      "@cplieger/ui/secret": ["../src/forms/secret/secret.ts"],
       "@cplieger/ui/toast": ["../src/feedback/toast/toast.ts"],
       "@cplieger/ui/tooltip": ["../src/overlays/tooltip/tooltip.ts"]
     }

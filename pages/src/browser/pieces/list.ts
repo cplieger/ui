@@ -23,9 +23,14 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
   /** Further rows are on their way, and the list itself takes them. */
   let isAdding = false;
   const here = (row: unknown): Here => ({ ...view.here, row });
-  /** What stood round a row when it came. A person may still be changing one
-   *  that has come anew since. */
-  const came = new WeakMap<object, Here>();
+  /** What stood round each row when it came, in the order of coming. A person
+   *  may still be changing one that has come anew since. */
+  const came = new WeakMap<object, { readonly nth: number; readonly here: Here }>();
+  let nth = 0;
+  const oldest = (rows: readonly unknown[]): Here =>
+    rows
+      .flatMap((one) => came.get(one as object) ?? [])
+      .reduce((a, b) => (b.nth < a.nth ? b : a), { nth: Infinity, here: view.here }).here;
   const one =
     (part: Shown | undefined) =>
     (row: unknown): Thing =>
@@ -58,9 +63,9 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
     edit &&
     editsOf(edit, {
       here,
-      came: (item) => came.get(item as object) ?? view.here,
+      came: oldest,
       changed: () => {
-        made.show(drawn());
+        made?.show(drawn());
       },
       site,
     });
@@ -76,7 +81,11 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
       acts: (item) => buttonsOf(acts(item), here(item), site),
     }),
     ...(many && {
-      many: manyOf(many, { here, acts, title: (item) => textOf(titleOf(item)) }, site),
+      many: manyOf(
+        many,
+        { here, came: oldest, acts, title: (item) => textOf(titleOf(item)) },
+        site,
+      ),
     }),
     ...(edits && { save: edits.save }),
     ...(by && { by: groupsOf(by, edit, here, app) }),
@@ -140,9 +149,10 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
 
   const drawn = (): Drawn => {
     const items = at(view.here.row, plan.rows);
+    nth += 1;
     for (const item of Array.isArray(items) ? (items as readonly object[]) : []) {
       if (!came.has(item)) {
-        came.set(item, view.here);
+        came.set(item, { nth, here: view.here });
       }
     }
     const total = at(view.here.row, "/total");
@@ -168,10 +178,19 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
     };
   };
 
-  const made = draw(host, options);
+  let made: ReturnType<typeof draw<unknown>> | undefined;
+  let about: string | undefined;
   return {
     show: (next) => {
       view = next;
+      const now = JSON.stringify(next.here.path);
+      if (made === undefined || now !== about) {
+        // The page is about another thing: nothing that was chosen or changed
+        // goes along.
+        made = draw(host, options);
+        about = now;
+        isAdding = false;
+      }
       if (!isAdding) {
         made.show(drawn());
       }

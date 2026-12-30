@@ -9,7 +9,7 @@ import { check, lineOf } from "../check/check.ts";
 import { readApp } from "../check/read-app.ts";
 import type { Plan } from "../plan.ts";
 import { brandOf, type Brand } from "./brand.ts";
-import { undrawn } from "./undrawn.ts";
+import { leftOut, undrawn } from "./undrawn.ts";
 
 /** Where an app's files are, all absolute and with `/`. */
 export interface Places {
@@ -46,10 +46,8 @@ export async function appOf(places: Places, note: (line: string) => void): Promi
   if (missing.length > 0) {
     throw new Error(missing.join("\n"));
   }
-  for (const { page, stands } of plan.pages) {
-    if (stands !== undefined) {
-      note(`pages/${page}.json /stands: (note) it opens as a whole page for now`);
-    }
+  for (const line of leftOut(plan)) {
+    note(line);
   }
   for (const fault of faults) {
     note(lineOf(fault));

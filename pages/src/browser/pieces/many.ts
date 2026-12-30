@@ -6,14 +6,16 @@
 import type { ListOptions } from "@cplieger/ui/list";
 
 import type { Act } from "../../plan.ts";
-import { argsOf, member, plain, type Here, type Picked } from "../values.ts";
+import { member, plain, valueOf, type Here } from "../values.ts";
 import { standOf, type Site } from "./piece.ts";
 
 type Many = NonNullable<ListOptions<unknown>["many"]>;
 
 /** What the list knows of its rows. */
-export interface Rows {
+interface Rows {
   readonly here: (row: unknown) => Here;
+  /** What stood round the oldest of these rows when it came. */
+  readonly came: (rows: readonly unknown[]) => Here;
   /** What can be done with a single one. */
   readonly acts: (row: unknown) => readonly Act[];
   readonly title: (row: unknown) => string;
@@ -21,7 +23,7 @@ export interface Rows {
 
 export const manyOf = (
   acts: readonly Act[],
-  { here, acts: singles, title }: Rows,
+  { here, came, acts: singles, title }: Rows,
   { piece, app, run }: Pick<Site, "piece" | "app" | "run">,
 ): Many =>
   acts.map((act) => {
@@ -34,14 +36,11 @@ export const manyOf = (
       const one = singles(row).find(({ name }) => name === act.one);
       return [...own, one && standOf(one, here(row), app)];
     };
-    const picked = (row: unknown): Picked => ({
-      row,
-      offer: stands(row).find((stand) => stand?.now.offer !== undefined)?.now.offer,
+    const offerOf = (row: unknown): unknown =>
+      stands(row).find((stand) => stand?.now.offer !== undefined)?.now.offer;
+    const chosen = (rows: readonly unknown[]): NonNullable<Here["chosen"]> => ({
+      [piece]: rows.map((row) => ({ row })),
     });
-    const chosen = (rows: readonly unknown[]): Pick<Here, "chosen" | "offer"> => {
-      const picks = rows.map(picked);
-      return { chosen: { [piece]: picks }, offer: shared(picks.map(({ offer }) => offer)) };
-    };
     return {
       name: act.name,
       label: app.words[act.label] ?? "",
@@ -52,35 +51,45 @@ export const manyOf = (
           ? ""
           : all.find((stand) => stand?.closed !== undefined)?.closed;
       },
+      // What it sends of the row itself. A new version of the page alone does
+      // not take the choice away.
       sends: (row) =>
-        "args" in act.does
-          ? JSON.stringify(argsOf(act.does.args, { ...here(row), ...chosen([row]) }))
-          : "",
+        JSON.stringify(
+          ("args" in act.does ? act.does.args : [])
+            .filter(({ value }) => value.from === "chosen")
+            .map(({ value }) => valueOf(value, { ...here(row), chosen: chosen([row]) })),
+        ),
       run: (rows) =>
         run(
           act,
-          { ...here(undefined), ...chosen(rows) },
+          {
+            // One that is out of view was not looked at again since it came.
+            ...came(rows),
+            row: undefined,
+            chosen: chosen(rows),
+            offer: shared(rows.map(offerOf)),
+          },
           { others: acts, titles: rows.map(title) },
         ),
     };
   });
 
-/** What every one of `offers` has: of a list in them, what stands in all. */
+/** What every one of `offers` says alike: of a list in them, what stands in
+ *  all. */
 function shared([first, ...others]: readonly unknown[]): unknown {
   if (typeof first !== "object" || first === null) {
     return first;
   }
   return Object.fromEntries(
-    Object.entries(first).map(([name, is]: [string, unknown]) => [
-      name,
-      Array.isArray(is)
-        ? is.filter((one: unknown) =>
-            others.every((offer) => {
-              const theirs = member(offer, name);
-              return Array.isArray(theirs) && theirs.map(plain).includes(plain(one));
-            }),
-          )
-        : is,
-    ]),
+    Object.entries(first).flatMap(([name, is]: [string, unknown]) => {
+      const theirs = others.map((offer) => member(offer, name));
+      if (!Array.isArray(is)) {
+        return theirs.every((one) => plain(one) === plain(is)) ? [[name, is]] : [];
+      }
+      const inAll = is.filter((one: unknown) =>
+        theirs.every((all) => Array.isArray(all) && all.map(plain).includes(plain(one))),
+      );
+      return [[name, inAll]];
+    }),
   );
 }

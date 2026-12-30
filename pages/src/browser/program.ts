@@ -54,6 +54,8 @@ const WORDS = {
   reload: "Reload",
 };
 
+/** How often it is looked whether the app is shown again, in ms. */
+const HIDDEN_MS = 250;
 /** How long a message stays that something can be taken back by, in ms. */
 const UNDO_MS = 10_000;
 
@@ -217,7 +219,13 @@ function open(
         signal,
       }),
     fillIn: (asking) => fillIn(asking, signal),
-    showOnce: (once) => showOnce(once, signal),
+    showOnce: async (once) => {
+      // Nothing of it is shown before somebody is let in again.
+      while (host.hidden && !signal.aborted) {
+        await new Promise((over) => setTimeout(over, HIDDEN_MS));
+      }
+      await showOnce(once, signal);
+    },
     say: ({ kind, title, undo }) => {
       const back = (): void => {
         undo?.().catch(reportError);

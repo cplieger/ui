@@ -16,6 +16,7 @@ import reviewsApp from "../../check/testdata/reviews/app.json";
 import needs from "../../check/testdata/reviews/pages/needs.json";
 import pull from "../../check/testdata/reviews/pages/pull.json";
 import reviewsWords from "../../check/testdata/reviews/words/en.json";
+import type { ListPlan, Plan } from "../../plan.ts";
 import type { Answer } from "../calls.ts";
 import { done, opened, planOf, refused, type Args, type Sample } from "../test-helpers/sample.ts";
 import { list } from "./list.ts";
@@ -280,6 +281,80 @@ describe("fields that are changed in the rows", () => {
       },
     });
     await until(() => expect(host.querySelector(".cp-savebar")).toBeNull());
+  });
+
+  test("are saved with the oldest version among them, also after a refusal", async () => {
+    const answers = [refused("stale_version")];
+    const { calls, go, newer } = open(() => answers.shift() ?? done({ draining: 0 }));
+    await ready();
+    const again = async (search: string): Promise<void> => {
+      const n = calls.filter(({ call }) => call === "repositories.list").length;
+      newer();
+      go(`/settings/repositories?q=${search}`);
+      await until(() =>
+        expect(calls.filter(({ call }) => call === "repositories.list").length).toBeGreaterThan(n),
+      );
+      await new Promise((later) => setTimeout(later, 50));
+    };
+    const saves = () =>
+      calls
+        .filter(({ call }) => call === "settings.repositories.save")
+        .map(({ args }) => args["ifMatch"]);
+    await userEvent.selectOptions(profile("a"), "large");
+    await again("k");
+    named("Save").click();
+    await until(() => expect(saves()).toEqual(["v1"]));
+    await until(() => expect(host.textContent).toContain("Somebody else was faster."));
+    await until(() => expect(named("Save").dataset["asyncStatus"]).toBeUndefined());
+    // The person has seen version 2 now. What comes after is not for them to write over.
+    await userEvent.selectOptions(profile("b"), "large");
+    await again("ki");
+    named("Save").click();
+    await until(() => expect(saves()).toEqual(["v1", "v2"]));
+  });
+
+  test("keep a choice while the choices are read again", async () => {
+    let give: () => void = () => undefined;
+    const reads: Answer[] = [
+      done({ items: [{ name: "small" }, { name: "large" }] }),
+      done({ items: [{ name: "small" }, { name: "large" }] }),
+    ];
+    const byRow = structuredClone(plan) as Plan;
+    const { edit } = byRow.pages.find(({ page }) => page === "repositories")!.pieces[
+      "list"
+    ] as ListPlan;
+    Object.assign(edit!.fields[1]!.read!, {
+      args: [{ to: ["state"], value: { from: "field", at: "/state" } }],
+    });
+    let state = "serving";
+    const page = opened(host, {
+      plan: byRow,
+      page: "repositories",
+      makers: { list, filters },
+      signal: life.signal,
+      answer: async (call) => {
+        if (call === "profiles.list") {
+          const answer = reads.shift()!;
+          if (reads.length === 0) {
+            await new Promise<void>((ok) => (give = ok));
+          }
+          return answer;
+        }
+        return done({ items: [repository("a", { state })], total: 1, version: "v1" });
+      },
+    });
+    page.go("/settings/repositories");
+    await ready();
+    await userEvent.selectOptions(profile("a"), "large");
+    state = "draining";
+    page.go("/settings/repositories?q=k");
+    await until(() => expect(reads).toHaveLength(0));
+    await new Promise((later) => setTimeout(later, 50));
+    expect(profile("a").value).toBe("large");
+    give();
+    await new Promise((later) => setTimeout(later, 50));
+    expect(profile("a").value).toBe("large");
+    expect(host.querySelector(".cp-savebar")?.textContent).toContain("1");
   });
 
   test("keep what was changed when it is refused, with the reason at its field", async () => {

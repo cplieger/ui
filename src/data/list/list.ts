@@ -21,6 +21,7 @@ import { enhanceKeyedList, type KeyedList } from "../keyed-list/keyed-list.js";
 import { installRowActions } from "../list-row/list-row.js";
 import { focusOn, landing } from "../list-row/row.js";
 import { enhanceLoadMore, type LoadMorePage } from "../load-more/load-more.js";
+import { guardLeaving } from "../../forms/form/leaving.js";
 import { busyOf, menuOf, type Act, type Busy } from "./acts.js";
 import { foot, notice, orderMenu, reach, termsOf } from "./around.js";
 import { editsOf } from "./edits.js";
@@ -220,7 +221,10 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
           key,
           name: (item) => textOf(asRows.title(item)),
           items: () => standing().values(),
-          changed: redraw,
+          changed: () => {
+            redraw();
+            leaving?.changed();
+          },
           tell: (text) => {
             if (!over()) {
               announce(text);
@@ -230,6 +234,18 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
           busy,
           id: menu,
         });
+  // Another order or another search keeps the changes, so only another page
+  // would lose them.
+  const leaving =
+    edits &&
+    guardLeaving(host, {
+      waiting: () => edits.waiting(),
+      drop: () => {
+        edits.discard();
+      },
+      within: (to) => to.origin === location.origin && to.pathname === location.pathname,
+      ...(signal !== undefined && { signal }),
+    });
   const fieldOf: FieldOf<T> | undefined =
     edits && (({ field, head }, item) => field && edits.field(field, head, item));
   const isMenuOpen = (): boolean =>

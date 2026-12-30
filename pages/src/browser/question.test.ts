@@ -47,18 +47,44 @@ describe("a question that is filled in", () => {
     expect(document.querySelector("dialog")).toBeNull();
   });
 
-  test("is not closed by Escape while it is being sent", async () => {
+  test("shows in red what cannot be taken back", () => {
+    void fillIn(
+      asking(() => Promise.resolve(undefined)),
+      life.signal,
+    );
+    expect(button("Drop").dataset["tone"]).toBe("danger");
+  });
+
+  test("is not closed by Escape or Cancel while it is being sent", async () => {
     let answer: (why: readonly FieldRefusal[] | undefined) => void = () => undefined;
     const send = () => new Promise<readonly FieldRefusal[] | undefined>((ok) => (answer = ok));
     const over = fillIn(asking(send), life.signal);
     button("Drop").click();
     await until(() => expect(button("Drop").getAttribute("aria-busy")).toBe("true"));
     await userEvent.keyboard("{Escape}");
+    button("Cancel").click();
     expect(dialog()).not.toBeNull();
     answer([{ field: "note", text: "Say why." }]);
     await until(() => expect(dialog().textContent).toContain("Say why."));
     await userEvent.keyboard("{Escape}");
     expect(await over).toBe(false);
+  });
+
+  test("that the page closes while it is being sent waits for what came of it", async () => {
+    let answer: (why: undefined) => void = () => undefined;
+    const over = fillIn(
+      asking(() => new Promise((ok) => (answer = ok))),
+      life.signal,
+    );
+    button("Drop").click();
+    await until(() => expect(button("Drop").getAttribute("aria-busy")).toBe("true"));
+    closeDialog(dialog());
+    let isOver = false;
+    void over.then(() => (isOver = true));
+    await new Promise((later) => setTimeout(later, 50));
+    expect(isOver).toBe(false);
+    answer(undefined);
+    expect(await over).toBe(true);
   });
 
   test("ends unanswered with the page, and is not asked after it", async () => {
@@ -95,6 +121,14 @@ describe("what is shown once", () => {
     await userEvent.keyboard("{Escape}");
     await over;
     expect(document.body.textContent).not.toContain("made-up");
+  });
+
+  test("leaves no secret on a page that the browser keeps", async () => {
+    const over = showOnce(once, life.signal);
+    dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    expect(dialog().textContent).not.toContain("made-up");
+    button("Done").click();
+    await over;
   });
 
   test("goes when a person says that they are done, or the page is hidden", async () => {
