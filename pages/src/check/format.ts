@@ -235,6 +235,8 @@ export interface HomeFile {
   readonly module: string;
   /** The fonts of its stylesheet that its page asks for ahead, by their names. */
   readonly ahead?: readonly string[];
+  /** The one theme it is drawn in. Without it, the device chooses. */
+  readonly theme?: "light" | "dark";
   /** The options of `start`, beside the name of the app. */
   readonly with?: Readonly<Record<string, unknown>>;
 }

@@ -68,6 +68,7 @@ An app whose first page is no list and no form, such as a terminal over the whol
 "home": {
   "module": "@cplieger/web-terminal-ui/page",
   "ahead": ["MonaspaceNeonNF-Regular.woff2"],
+  "theme": "dark",
   "with": { "agents": true }
 }
 ```
@@ -76,6 +77,7 @@ An app whose first page is no list and no form, such as a terminal over the whol
 | --- | --- | --- |
 | `module` | a module of a `@cplieger/*` package that the app installs | required |
 | `ahead` | the names of fonts from its stylesheet that the browser fetches before it has read that stylesheet | none |
+| `theme` | `light` or `dark`, for a program that is drawn in one of them only | the device's |
 | `with` | the options of the program | none |
 
 `"home": "@cplieger/web-terminal-ui/page"` is short for a home with a module alone.
@@ -87,6 +89,16 @@ The module exports `start(root, options)` and imports its stylesheet. `root` is 
 - An app where people sign in cannot have a home in this version, since nothing asks for the sign-in at `/` yet.
 - Going from one to the other loads the page anew. The app's name before the menu leads to the home.
 - The checker refuses a page with the address `/` beside a home. The build stops when the module is not installed, has no `start` or no stylesheet, and when the build has no font with a name under `ahead`, or two.
+
+## The start of a page
+
+Every page shows something from the first moment, a home as well:
+
+- After 300 ms without the app, a bar and the word "Loading…" appear. They go as soon as the app is there.
+- When the script or the stylesheet does not come, or the script stops with an error before the page is there, a dialog says which and has a button to try again.
+- With JavaScript switched off, a sentence says that the app needs it.
+
+There is nothing to set for it. The words stand in the page itself, so they need neither the script nor the stylesheet that is missing.
 
 ## Looks
 

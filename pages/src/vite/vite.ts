@@ -67,6 +67,11 @@ export function pages(options: PagesOptions = {}): Plugin {
     }
     return app;
   };
+  /** The addresses of those that a shell loads. */
+  const inHead = (isHome: boolean): readonly string[] =>
+    scripts.flatMap(({ inHead: at, path }) =>
+      at === "all" || (at === "pages" && !isHome) ? [`/${path}`] : [],
+    );
   /** Those the app needs. */
   const own = (): readonly Script[] =>
     scripts.filter(({ name }) => name !== WORKER || right().plan.lists !== undefined);
@@ -163,7 +168,7 @@ export function pages(options: PagesOptions = {}): Plugin {
             body: shellOf({
               ...named,
               ...pages,
-              scripts: scripts.filter(({ inHead }) => inHead).map(({ path }) => `/${path}`),
+              scripts: inHead(false),
             }),
           },
           ...(home === undefined || start === undefined
@@ -174,8 +179,11 @@ export function pages(options: PagesOptions = {}): Plugin {
                   body: shellOf({
                     ...named,
                     ...start,
-                    scripts: [],
-                    home: { fonts: home.ahead.map((name) => fontOf(name, start, bundle)) },
+                    scripts: inHead(true),
+                    home: {
+                      ...(home.theme !== undefined && { theme: home.theme }),
+                      fonts: home.ahead.map((name) => fontOf(name, start, bundle)),
+                    },
                   }),
                 },
               ]),
@@ -219,19 +227,16 @@ export function pages(options: PagesOptions = {}): Plugin {
             next();
             return;
           }
-          const isHome =
-            !(app instanceof Error) &&
-            app.home !== undefined &&
-            req.originalUrl?.split("?")[0] === "/";
+          const home = app instanceof Error ? undefined : app.home;
+          const isHome = home !== undefined && req.originalUrl?.split("?")[0] === "/";
           const shell = shellOf({
             ...(app instanceof Error ? { title: web } : { title: app.plan.name, brand: app.brand }),
+            scripts: inHead(isHome),
+            entry: `/@id/${isHome ? HOME : ENTRY}`,
             imports: [],
-            ...(isHome
-              ? { scripts: [], entry: `/@id/${HOME}`, home: { fonts: [] } }
-              : {
-                  scripts: scripts.filter(({ inHead }) => inHead).map(({ path }) => `/${path}`),
-                  entry: `/@id/${ENTRY}`,
-                }),
+            ...(isHome && {
+              home: { ...(home.theme !== undefined && { theme: home.theme }), fonts: [] },
+            }),
           });
           server.transformIndexHtml(req.originalUrl ?? "/", shell).then((html) => {
             res.setHeader("Content-Type", "text/html").end(html);
