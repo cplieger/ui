@@ -31,8 +31,8 @@ export interface NeedList {
   readonly at: string;
   readonly total: number;
   readonly next?: string;
-  /** How many of all are new, where it was asked for. */
-  readonly fresh: number;
+  /** How many of all are new, where it was asked for and the app counts. */
+  readonly fresh?: number;
 }
 
 const readList = (from: unknown): NeedList => {
@@ -43,12 +43,13 @@ const readList = (from: unknown): NeedList => {
   } = read({ at: "text", total: "number", next_cursor: "text?" } as const, from);
   const counts = part(from, "counts");
   const isNew = counts === undefined ? undefined : part(counts, "new");
-  const fresh = isNew === undefined ? undefined : part(isNew, "true");
+  // Without any that is new, their number is left out.
+  const fresh = isNew === undefined ? (counts === undefined ? undefined : 0) : part(isNew, "true");
   return {
     at,
     total,
     ...(next !== undefined && { next }),
-    fresh: typeof fresh === "number" ? fresh : 0,
+    ...(counts !== undefined && { fresh: typeof fresh === "number" ? fresh : 0 }),
     items: each(sent(from, "items"), (one) => ({ ...(one as object), ...read(NEED, one) })),
   };
 };

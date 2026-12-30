@@ -8,8 +8,9 @@ import { draw, h, type Kid } from "../../core/draw/draw.js";
 import { instances } from "../../core/lifetime/lifetime.js";
 import { enhancePill } from "../../core/pill/pill.js";
 import { uid } from "../../core/tree/tree.js";
-import { list, type List, type Thing } from "../../data/list/list.js";
-import type { NeedRow } from "./calls.js";
+import { list, type List, type Shown, type Thing } from "../../data/list/list.js";
+import { toast } from "../../feedback/toast/toast.js";
+import type { NeedList, NeedRow } from "./calls.js";
 import { coreOf, type Needs } from "./state.js";
 
 /** What is shown of an entry. */
@@ -31,36 +32,43 @@ export interface NeedsPageOptions {
   readonly signal?: AbortSignal;
 }
 
-const LOOKS: Readonly<Record<string, Thing>> = {
+const LOOKS = {
   broken: { icon: "circle-x", tone: "danger" },
   decide: { icon: "circle-help", tone: "accent" },
   stale: { icon: "triangle-alert", tone: "warning" },
-};
+} as const;
+type Rows = Shown<NeedRow>;
 const keyOf = ({ code, id }: NeedRow): string => JSON.stringify([code, id]);
 
 const pages = instances();
 
-/** Fills `host` with what waits. A second call on the same host replaces it. */
+/** Fills `host` with what waits. A second call on the same host replaces it,
+ *  and the end of the sign-in empties it. */
 export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
-  const signal = pages.replace(host, options.signal);
+  const { needs, may, entries } = options;
+  const { words, signal: signedIn, list: ask } = coreOf(needs);
+  const own = options.signal === undefined ? [] : [options.signal];
+  const signal = pages.replace(host, AbortSignal.any([signedIn, ...own]));
   if (signal === null) {
     return;
   }
-  const { needs, may, entries } = options;
-  const core = coreOf(needs);
-  const { words } = core;
   const name = uid("needs-view");
   let isMuted = false;
-  let said: string | undefined;
+  /** How many pages of the list are open. */
+  let open = 1;
   /** The entries that were new in this opening, by their marks. */
   const fresh = new Set<string>();
-  let isSeen = false;
-  let turn = 0;
+  /** The time of the first answer, until the server knows that it was seen. */
+  let toSee: string | undefined;
+  let isOpened = false;
   const unknown = new Set<string>();
 
   const markOf = (row: NeedRow): string => JSON.stringify([row.code, row.id, row.mark]);
-  /** What somebody has muted is no news. */
-  const isFresh = (row: NeedRow): boolean => !isMuted && fresh.has(markOf(row));
+  const note = (rows: readonly NeedRow[]): void => {
+    for (const row of rows.filter((one) => one.new)) {
+      fresh.add(markOf(row));
+    }
+  };
   const shownOf = (row: NeedRow): NeedShown => {
     const own = Object.hasOwn(entries, row.code) ? entries[row.code] : undefined;
     if (own === undefined && !unknown.has(row.code)) {
@@ -69,77 +77,121 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
     }
     return own?.(row) ?? { text: row.code };
   };
-  let rows: List<NeedRow> | undefined;
-  let items: readonly NeedRow[] = [];
-  let next: string | undefined;
-  const read = async (cursor?: string, before: readonly NeedRow[] = []) => {
-    turn += 1;
-    const mine = turn;
-    const came = await core.list(isMuted, cursor);
-    if (signal.aborted || mine !== turn) {
-      return undefined;
+
+  /** Tells the server what the person has seen, once for each opening. */
+  const see = async (): Promise<void> => {
+    const seen = toSee;
+    toSee = undefined;
+    if (seen !== undefined && !(await needs.seen(seen))) {
+      toSee = seen;
     }
-    if (came === undefined) {
-      return { failed: words.unread };
-    }
-    for (const row of came.items) {
-      if (row.new) {
-        fresh.add(markOf(row));
+  };
+  /** Reads all pages that are open, from the start: the place of a page counts
+   *  rows, and those before it may have gone. */
+  const readOpen = async (): Promise<Rows> => {
+    const all = new Map<string, NeedRow>();
+    let first: NeedList | undefined;
+    let last: NeedList | undefined;
+    for (let page = 0; page < open && (page === 0 || last?.next !== undefined); page += 1) {
+      last = await ask({ muted: isMuted }, last?.next);
+      if (last === undefined) {
+        return { failed: words.unread };
+      }
+      first ??= last;
+      note(last.items);
+      for (const row of last.items) {
+        all.set(keyOf(row), row);
       }
     }
-    if (!isMuted && !isSeen) {
-      isSeen = true;
-      void needs.seen(came.at);
+    if (!isMuted && !isOpened && first !== undefined) {
+      isOpened = true;
+      if (first.next !== undefined) {
+        // What came up on the pages behind it is marked before the person has
+        // seen the list, since nothing is new after that.
+        note((await ask({ fresh: true }))?.items ?? []);
+      }
+      toSee = first.at;
     }
-    next = came.next;
+    if (!isMuted) {
+      void see();
+    }
     return {
-      items: [...before, ...came.items],
+      items: [...all.values()],
       set: String(isMuted),
-      more: came.next !== undefined,
-      total: came.total,
+      more: last?.next !== undefined,
+      ...(last !== undefined && { total: last.total }),
     };
   };
+  let rows: List<NeedRow> | undefined;
+  let reading: Promise<Rows> | undefined;
+  /** Something moved since the list was asked for. */
+  let isOld = false;
+  /** One reading at a time. What moves meanwhile is read once more. */
+  const read = (): Promise<Rows> => {
+    isOld = true;
+    reading ??= (async () => {
+      let came: Rows = {};
+      while (isOld && !signal.aborted) {
+        isOld = false;
+        came = await readOpen();
+      }
+      reading = undefined;
+      return came;
+    })();
+    return reading;
+  };
+  /** Further rows are on their way, and the list itself takes all that comes. */
+  let isPaging = false;
   const refresh = async (): Promise<void> => {
-    const shown = await read();
-    if (shown !== undefined) {
-      items = shown.items ?? items;
-      rows?.show(shown);
+    const came = await read();
+    if (!signal.aborted && !isPaging) {
+      rows?.show(came);
     }
   };
+
   const drawRows = (box: Element, until: AbortSignal): void => {
     const { acts, many } = needs.mutes<NeedRow>({
       may: may.mute,
       muted: isMuted,
-      tell: (text) => {
-        said = text;
-        paint();
+      tell: (title) => {
+        toast({ title, kind: "warning" });
       },
     });
+    /** What somebody has muted is no news. */
+    const isFresh = (row: NeedRow): boolean => !isMuted && fresh.has(markOf(row));
+    const levelOf = ({ level }: NeedRow): Thing =>
+      isLevel(level) && { state: words.levels[level], ...LOOKS[level] };
     rows = list<NeedRow>(box as HTMLElement, {
       name: words.name,
       key: keyOf,
       row: {
-        lead: ({ level }) => LOOKS[level],
         title: (row) => {
           const { text, href } = shownOf(row);
           return href === undefined ? text : { text, href };
         },
         line: (row) => [shownOf(row).line, needs.mutedLine(row)].flat(),
         facts: ({ since }) => since !== undefined && { at: Date.parse(since) },
-        state: (row) => isFresh(row) && { state: words.fresh, tone: "accent" },
+        state: (row) => [levelOf(row), isFresh(row) && { state: words.fresh, tone: "accent" }],
       },
       fresh: isFresh,
       acts,
       many,
       empty: isMuted ? words.nothingMuted : words.nothing,
       more: async () => {
-        const shown = await read(next, items);
-        items = shown?.items ?? items;
-        return shown ?? { failed: words.unread };
+        open += 1;
+        isPaging = true;
+        const came = await read();
+        isPaging = false;
+        if (came.failed !== undefined) {
+          open -= 1;
+        }
+        return came;
       },
       retry: () => void refresh(),
       signal: AbortSignal.any([signal, until]),
     });
+    // It says that it reads, until the first answer is there.
+    rows.show({ set: String(isMuted) });
   };
   const view = (value: boolean, label: string): Kid =>
     h(
@@ -152,10 +204,8 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
         on: {
           change: () => {
             isMuted = value;
-            said = undefined;
-            items = [];
+            open = 1;
             paint();
-            rows?.show({ set: String(isMuted) });
             void refresh();
           },
         },
@@ -163,9 +213,6 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
       label,
     );
   const paint = (): void => {
-    if (signal.aborted) {
-      return;
-    }
     draw(
       host,
       h(
@@ -173,21 +220,16 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
         { key: name, class: "cp-stack" },
         h(
           "div",
-          { class: "cp-cluster" },
-          h(
-            "div",
-            {
-              class: "cp-segmented",
-              role: "radiogroup",
-              "aria-label": words.name,
-              use: (el, until) => {
-                enhancePill(el as HTMLElement, { signal: until });
-              },
+          {
+            class: "cp-segmented",
+            role: "radiogroup",
+            "aria-label": words.name,
+            use: (el, until) => {
+              enhancePill(el as HTMLElement, { signal: until });
             },
-            view(false, words.waiting),
-            view(true, words.muted),
-          ),
-          h("p", { key: "said", role: "status", class: "cp-help" }, said),
+          },
+          view(false, words.waiting),
+          view(true, words.muted),
         ),
         // Its words for an empty list are those of the view.
         h("div", { key: `rows ${String(isMuted)}`, use: drawRows }),
@@ -195,6 +237,15 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
     );
   };
   paint();
-  core.moved(() => void refresh(), signal);
+  needs.moved(refresh, signal);
+  signedIn.addEventListener(
+    "abort",
+    () => {
+      host.replaceChildren();
+    },
+    { signal: AbortSignal.any(own) },
+  );
   void refresh();
 }
+
+const isLevel = (level: string): level is keyof typeof LOOKS => Object.hasOwn(LOOKS, level);

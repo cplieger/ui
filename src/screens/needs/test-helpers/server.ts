@@ -33,13 +33,20 @@ export function bench(...first: readonly NeedRow[]) {
     changed: [] as string[],
     /** The rows of one page. */
     page: 200,
+    /** It counts nothing. */
+    isBare: false,
+    /** What a call waits for before it is answered. */
+    before: (_call: Call): Promise<void> => Promise.resolve(),
   };
   let hear: (() => void) | undefined;
   const answer = ({ method, path, body }: Call): Answer => {
     if (method === "GET") {
       const query = new URLSearchParams(path);
       const isMuted = query.get("muted") === "true";
-      const all = app.needs.filter((one) => (one.muted_at !== undefined) === isMuted);
+      const all = app.needs.filter(
+        (one) =>
+          (one.muted_at !== undefined) === isMuted && (one.new || query.get("new") !== "true"),
+      );
       const from = Number(query.get("cursor") ?? 0);
       const to = from + Math.min(app.page, Number(query.get("limit")));
       return {
@@ -50,9 +57,10 @@ export function bench(...first: readonly NeedRow[]) {
           total: all.length,
           offset: from,
           ...(to < all.length && { next_cursor: String(to) }),
-          ...(query.get("counts") === "true" && {
-            counts: { level: {}, new: { true: all.filter((one) => one.new).length } },
-          }),
+          ...(query.get("counts") === "true" &&
+            !app.isBare && {
+              counts: { level: {}, new: { true: all.filter((one) => one.new).length } },
+            }),
         },
       };
     }
@@ -103,7 +111,7 @@ export function bench(...first: readonly NeedRow[]) {
         if (call.body !== undefined) {
           bodies.push(call.body as Record<string, unknown>);
         }
-        await Promise.resolve();
+        await app.before(call);
         if (app.isAway) {
           throw new TypeError("no answer");
         }

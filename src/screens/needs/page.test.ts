@@ -87,6 +87,101 @@ describe("what waits", () => {
     expect(rows()[0]).not.toContain("New");
   });
 
+  it("says how pressing each is", async () => {
+    const levels = ["broken", "decide", "stale", "new_level"];
+    open(bench(...levels.map((level, i) => need("disk_low", String(i), { level }))));
+    await until(() => expect(rows()).toHaveLength(4));
+    const states = [...host.querySelectorAll("li")].map(
+      (row) => row.querySelector(".cp-state")?.textContent,
+    );
+    expect(states).toEqual(["Broken", "To decide", "Warning", undefined]);
+  });
+
+  it("shows that it reads until the first answer has come", async () => {
+    const b = bench(need("disk_low"));
+    let answer: () => void = () => undefined;
+    b.app.before = () => new Promise((over) => (answer = over));
+    open(b);
+    await until(() => expect(host.querySelector(".cp-skeleton")).not.toBeNull());
+    b.app.before = () => Promise.resolve();
+    answer();
+    await until(() => expect(rows()[0]).toContain("nearly full"));
+  });
+
+  it("marks what is new behind its first page before the server hears that it was seen", async () => {
+    const b = bench(need("key_refused", "a"), need("key_refused", "b", { new: true }));
+    b.app.page = 1;
+    open(b);
+    await until(() => expect(rows()).toHaveLength(1));
+    await until(() => expect(b.asked).toContain("POST /seen"));
+    await page.getByRole("button", { name: /more/iu }).last().click();
+    await until(() => expect(rows()).toHaveLength(2));
+    expect(rows()[1]).toContain("New");
+  });
+
+  it("says it again, by the same time, when the server did not hear that it was seen", async () => {
+    const b = bench(need("disk_low"));
+    b.app.before = ({ path }) =>
+      path === "/seen" && b.bodies.length === 1
+        ? Promise.reject(new TypeError("no answer"))
+        : Promise.resolve();
+    open(b);
+    await until(() => expect(b.bodies).toHaveLength(1));
+    b.app.at = "2026-12-30T11:00:00Z";
+    b.moved();
+    await until(() => expect(b.bodies).toHaveLength(2));
+    expect(b.bodies[1]).toEqual({ at: "2026-12-30T10:00:00Z" });
+    b.moved();
+    await until(() => expect(b.asked.filter((one) => one.startsWith("GET"))).toHaveLength(3));
+    expect(b.bodies).toHaveLength(2);
+  });
+
+  it("is gone with the person who was signed in", async () => {
+    const b = bench(need("disk_low"));
+    open(b, { signal: new AbortController().signal });
+    await until(() => expect(rows()).toHaveLength(1));
+    b.end.abort();
+    expect(host.childElementCount).toBe(0);
+  });
+
+  it("keeps all pages that are open, each row once, whatever moves", async () => {
+    const ids = ["a", "b", "c", "d", "e", "f"];
+    const b = bench(...ids.map((id) => need("key_refused", id)));
+    b.app.page = 2;
+    open(b);
+    await until(() => expect(rows()).toHaveLength(2));
+    // One came in front, and nobody has told the page.
+    b.app.needs.unshift(need("disk_low"));
+    await page.getByRole("button", { name: /more/iu }).last().click();
+    await until(() => expect(rows()).toHaveLength(4));
+    b.app.needs.splice(1, 1);
+    b.moved();
+    // What is new to a list that somebody reads waits for a press.
+    await page.getByRole("button", { name: "Show", exact: true }).click();
+    await until(() => expect(rows().join(" ")).toContain("d refuses"));
+    // The one that is gone may still fade.
+    await until(() => expect(rows()).toHaveLength(4));
+    expect(rows().join(" ")).not.toContain("a refuses");
+    expect(host.textContent).not.toContain("same key");
+  });
+
+  it("shows no muted row again when further rows are asked for right after", async () => {
+    const b = bench(...["a", "b", "c", "d"].map((id) => need("key_refused", id)));
+    b.app.page = 2;
+    open(b);
+    await until(() => expect(rows()).toHaveLength(2));
+    let answer: () => void = () => undefined;
+    b.app.before = ({ method }) =>
+      method === "GET" ? new Promise((over) => (answer = over)) : Promise.resolve();
+    await press("a refuses the API key.", "Mute for a day");
+    await page.getByRole("button", { name: /more/iu }).last().click();
+    b.app.before = () => Promise.resolve();
+    answer();
+    await until(() => expect(rows()).toHaveLength(3));
+    expect(rows().join(" ")).not.toContain("a refuses");
+    expect(host.textContent).not.toContain("cannot be read");
+  });
+
   it("reads further rows after the first page", async () => {
     const b = bench(need("key_refused", "a"), need("key_refused", "b"), need("key_refused", "c"));
     b.app.page = 2;
@@ -145,7 +240,9 @@ describe("muting", () => {
     open(b);
     await until(() => expect(rows()).toHaveLength(1));
     await press("The disk is nearly full.", "Mute until something new happens");
-    await until(() => expect(host.textContent).toContain("so it stays."));
+    await until(() =>
+      expect(document.body.textContent).toContain("It has changed meanwhile, so it was not muted."),
+    );
     expect(rows()).toHaveLength(1);
   });
 

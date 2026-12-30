@@ -51,7 +51,8 @@ It returns:
 - `count(hear, signal)` tells `{ waiting, fresh }`, how many wait and how many of them came up after the person's last look, now and each time that is another number. What is muted is not counted.
 - `mutes({ may, muted, tell })` gives what a list of the app's own offers for muting, as below.
 - `mutedLine(need)` says who has muted something and until when, or `undefined` for what is not muted.
-- `seen(at)` says that the person has opened the whole list. The page calls it by itself.
+- `seen(at)` says that the person has opened the whole list, and resolves with whether the server knows it now. The page calls it by itself.
+- `moved(hear, signal)` calls `hear` when something moved, and after each mute. When `hear` returns a promise, the mute ends with it, so its button is busy until the list shows what came of it.
 
 ## The list
 
@@ -60,11 +61,11 @@ It returns:
 - `entries` has a function for each code of your app. It gets the row as the server sent it, with your own fields, and gives `text`, a sentence, `href`, where it is put right, and `line`, more about it, as a [thing](../data/list.md#things). An entry whose code has none shows the code, and the page reports it to the console once.
 - `may.mute` is whether this person may mute. The server checks it all the same.
 
-The order is the server's: what is broken first, then what somebody has to decide, then what has stood still for long. What is new to the person is marked until the page is closed, also after the server knows that they have seen it.
+The order is the server's: what is broken first, then what somebody has to decide, then the warnings, the oldest first in each. Each row says which of the three it is. What is new to the person is marked until the page is closed, also after the server knows that they have seen it.
 
 ## Muting
 
-"Mute until something new happens", "Mute for a day" and "Mute for a week" stand in the menu of a row and in the bar for several rows, and "Unmute" for what is muted. A mute holds for everybody and changes no alert. A day is counted by the server's clock. When something new has happened to an entry meanwhile, the server leaves it in the list, and the page says so.
+"Mute until something new happens", "Mute for a day" and "Mute for a week" stand in the menu of a row and in the bar for several rows, and "Unmute" for what is muted. A mute holds for everybody and changes no alert. A day is counted by the server's clock. An entry that has ended meanwhile, or where something new has happened, is not muted, and a [toast](../feedback/toast.md) says so.
 
 ## A list of your own
 
@@ -81,4 +82,8 @@ list(host, {
 });
 ```
 
-A list that shows what is muted takes `muted: true`, and then several rows can be unmuted at once. Its rows need the fields of `needsapi.Need`, and its answer `at`, `total` and `counts` by `new`, for the number in the menu. Call `needs.seen(at)` with the `at` of the first answer, once each time somebody opens the whole list, and never for a filter or a second page. Keep the marks of that answer until the page is closed, since every later one says that nothing is new.
+- **Its rows** need the fields of `needsapi.Need`, and its answer `at`, `total` and `counts` by `new`. The number in the menu asks your list for `limit=1&counts=true`.
+- **Read it anew** in `needs.moved(refresh, signal)`, where `refresh` returns a promise that ends once the list shows what came. Without that a muted row stays, and one that has changed is refused at each try.
+- **Seen:** call `needs.seen(at)` with the `at` of the first answer, once each time somebody opens the whole list, and never for a filter or a second page. When it resolves with `false`, call it again with the same `at` after the next reading.
+- **What is new** has `new: true` in its row. After `seen` the later answers have that only for what came up since, so keep the marks yourself until the page is closed, by `code`, `id` and `mark` together. Do not mark a row that is muted.
+- **A list of what is muted** takes `muted: true`, and then several rows can be unmuted at once.

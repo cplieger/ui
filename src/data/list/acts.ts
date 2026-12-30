@@ -130,20 +130,21 @@ export function menuOf(
     role: "menu",
     "aria-label": name,
     use: (menu, signal) => {
+      let shown: readonly Act[] = [];
       enhanceMenu(menu as HTMLElement, {
         signal,
         onOpen: (opener) => {
-          const shown = actsOf(opener);
+          shown = actsOf(opener);
           const first = firstOf(shown);
           draw(menu, ...shown.filter((act) => act !== first).map(item));
         },
         onSelect: (chosen, opener) => {
-          // The row may have changed while its menu was open.
-          const act =
-            opener === null
-              ? undefined
-              : actsOf(opener).find(({ name }) => name === chosen.dataset["act"]);
-          if (act !== undefined && act.closed === undefined && opener !== null) {
+          // The row may have changed while its menu was open. What is done is
+          // what a person saw, as long as the row offers it.
+          const open = (acts: readonly Act[]): Act | undefined =>
+            acts.find(({ name, closed }) => name === chosen.dataset["act"] && closed === undefined);
+          const act = open(shown);
+          if (act !== undefined && opener !== null && open(actsOf(opener)) !== undefined) {
             run(act, opener as HTMLButtonElement, busy);
           }
         },

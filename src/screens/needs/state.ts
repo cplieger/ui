@@ -52,8 +52,11 @@ export interface Needs {
   /** Who has muted it and until when, or `undefined` for what is not. */
   mutedLine(need: Need): string | undefined;
   /** The whole list was opened and its first answer, of the time `at`, is
-   *  shown. Once for each opening. */
-  seen(at: string): Promise<void>;
+   *  shown. Once for each opening. Whether the server knows it now. */
+  seen(at: string): Promise<boolean>;
+  /** Told when something moved or was muted, so that a list is read anew. An
+   *  act ends once that is done. */
+  moved(hear: () => void | Promise<void>, signal: AbortSignal): void;
 }
 export interface MuteActs<T> {
   readonly acts: (need: T) => readonly Act[];
@@ -61,11 +64,14 @@ export interface MuteActs<T> {
 }
 
 /** What the page has beside it. */
-export interface NeedsCore extends Needs {
+interface NeedsCore {
   readonly words: NeedsWords;
-  list(isMuted: boolean, cursor?: string): Promise<NeedList | undefined>;
-  /** Told when something moved. */
-  moved(hear: () => void, signal: AbortSignal): void;
+  /** Ends with the sign-in. */
+  readonly signal: AbortSignal;
+  readonly list: (
+    query: { readonly muted?: boolean; readonly fresh?: boolean },
+    cursor?: string,
+  ) => Promise<NeedList | undefined>;
 }
 const cores = new WeakMap<Needs, NeedsCore>();
 /** What `needs` keeps to itself. */
@@ -82,12 +88,15 @@ export function whatWaits(options: NeedsOptions): Needs {
   const { send, on, signal } = options;
   const words = { ...WORDS, ...options.words };
   const ask = calls(send, signal);
-  const hearers = new Set<() => void>();
+  const hearers = new Set<() => void | Promise<void>>();
   const counters = new Set<(now: NeedsCount) => void>();
   let now: NeedsCount | undefined;
   /** The server's clock against this page's own, which never jumps. */
   let clock: number | undefined;
-  let turn = 0;
+  let counting: Promise<void> | undefined;
+  /** Something moved since the number was asked for. */
+  let isOld = false;
+  let isBare = false;
 
   const noteTime = (at: string): void => {
     const time = Date.parse(at);
@@ -95,14 +104,16 @@ export function whatWaits(options: NeedsOptions): Needs {
       clock = time - performance.now();
     }
   };
-  const count = async (): Promise<void> => {
-    turn += 1;
-    const mine = turn;
+  const readCount = async (): Promise<void> => {
     const came = await ask.list({ limit: "1", counts: "true" });
-    if (came.kind !== "done" || mine !== turn) {
+    if (came.kind !== "done") {
       return;
     }
-    const { at, total: waiting, fresh } = came.value;
+    const { at, total: waiting, fresh = 0 } = came.value;
+    if (came.value.fresh === undefined && !isBare) {
+      isBare = true;
+      reportError(new Error("needs: the list has no `counts`, so nobody knows how many are new"));
+    }
     noteTime(at);
     if (now?.waiting !== waiting || now.fresh !== fresh) {
       now = { waiting, fresh };
@@ -111,13 +122,20 @@ export function whatWaits(options: NeedsOptions): Needs {
       }
     }
   };
-  const moved = (): void => {
-    if (counters.size > 0) {
-      void count();
-    }
-    for (const hear of hearers) {
-      hear();
-    }
+  /** One reading at a time. What moves meanwhile is read once more. */
+  const count = (): Promise<void> => {
+    isOld = true;
+    counting ??= (async () => {
+      while (isOld && !signal.aborted) {
+        isOld = false;
+        await readCount();
+      }
+      counting = undefined;
+    })();
+    return counting;
+  };
+  const moved = async (): Promise<void> => {
+    await Promise.all([counters.size > 0 && count(), ...[...hearers].map((hear) => hear())]);
   };
   const add = <T>(to: Set<T>, one: T, until: AbortSignal): void => {
     if (until.aborted) {
@@ -132,7 +150,7 @@ export function whatWaits(options: NeedsOptions): Needs {
   if (on === undefined) {
     const look = (): void => {
       if (document.visibilityState === "visible") {
-        moved();
+        void moved();
       }
     };
     const timer = setInterval(look, LOOK_MS);
@@ -141,31 +159,33 @@ export function whatWaits(options: NeedsOptions): Needs {
       clearInterval(timer);
     });
   } else {
-    on(moved, signal);
+    on(() => void moved(), signal);
   }
 
-  /** Whether all of it was done. Whatever was not is told. */
+  /** Whether all of it was done, once the lists show it. Whatever was not is
+   *  told. */
   const done = async (
     needs: readonly Asked[],
     work: (some: readonly Asked[]) => Promise<Outcome<readonly Which[] | undefined>>,
     tell: (text: string) => void,
   ): Promise<boolean> => {
-    const refused: Which[] = [];
-    let isDone = true;
-    for (let from = 0; from < needs.length && isDone; from += MOST) {
+    let refused = 0;
+    let wrong: string | undefined;
+    for (let from = 0; from < needs.length && wrong === undefined; from += MOST) {
       const came = await work(needs.slice(from, from + MOST));
-      isDone = came.kind === "done";
       if (came.kind === "done") {
-        refused.push(...(came.value ?? []));
+        refused += came.value?.length ?? 0;
       } else {
-        tell(came.kind === "refused" ? words.undone(came.refusal.message) : words.unsure);
+        const isNothing = came.kind === "refused" && from === 0;
+        wrong = isNothing ? words.undone(came.refusal.message) : words.unsure;
       }
     }
-    if (refused.length > 0) {
-      tell(words.refused(refused.length));
+    await moved();
+    const why = wrong ?? (refused > 0 ? words.refused(refused) : undefined);
+    if (why !== undefined) {
+      tell(why);
     }
-    moved();
-    return isDone && refused.length < needs.length;
+    return wrong === undefined && refused < needs.length;
   };
 
   const needs: Needs = {
@@ -221,16 +241,25 @@ export function whatWaits(options: NeedsOptions): Needs {
         ? undefined
         : words.mutedBy(who, until === undefined ? undefined : date(Date.parse(until), "near")),
     seen: async (at) => {
-      await ask.seen(at);
+      noteTime(at);
+      const came = await ask.seen(at);
+      if (counters.size > 0) {
+        void count();
+      }
+      return came.kind === "done";
+    },
+    moved: (hear, until) => {
+      add(hearers, hear, until);
     },
   };
   cores.set(needs, {
-    ...needs,
     words,
-    list: async (isMuted, cursor) => {
+    signal,
+    list: async ({ muted, fresh }, cursor) => {
       const came = await ask.list({
         limit: PAGE,
-        ...(isMuted && { muted: "true" }),
+        ...(muted === true && { muted: "true" }),
+        ...(fresh === true && { new: "true" }),
         ...(cursor !== undefined && { cursor }),
       });
       if (came.kind === "done") {
@@ -238,9 +267,6 @@ export function whatWaits(options: NeedsOptions): Needs {
         return came.value;
       }
       return undefined;
-    },
-    moved: (hear, until) => {
-      add(hearers, hear, until);
     },
   });
   return needs;

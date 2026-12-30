@@ -2159,6 +2159,23 @@ describe("what can be done with a row", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it("runs what the menu showed, and not what the row has become since", async () => {
+    const ran: string[] = [];
+    let mark = "old";
+    const l = make({
+      acts: () => {
+        const now = mark;
+        return ["a", "b"].map((name) => ({ name, label: name, run: () => void ran.push(now) }));
+      },
+    });
+    l.show({ items: films("A") });
+    await userEvent.click(rows()[0]?.querySelector("[aria-label='More for A']") as HTMLElement);
+    mark = "new";
+    l.show({ items: films("A") });
+    host.querySelector<HTMLElement>("[data-act=b]")?.click();
+    expect(ran).toEqual(["old"]);
+  });
+
   it("gives the focus back to its row when the list changes under an open menu", async () => {
     host.style.width = "900px";
     const run = vi.fn();
