@@ -126,14 +126,46 @@ describe("mountSecurity: API keys", () => {
     expect(region.querySelector("[data-cp-action='key-create']")).toBeNull();
   });
 
+  it("says when nobody knows whether a person who may make none has some", async () => {
+    const without = { ...MIKA, rights: counting("view") };
+    const fake = new Fake()
+      .always("me", ok(meWith({}, { user: without })))
+      .answer("keys", noAnswer)
+      .always("keys", ok([BACKUP]));
+    const { region } = mount(fake);
+    await vi.waitFor(() => {
+      expect(button(keysSection(region), "Retry").checkVisibility()).toBe(true);
+    });
+    await userEvent.click(button(keysSection(region), "Retry"));
+    await keyRow(region, "backup script");
+  });
+
+  it("follows the permission when it goes and comes back while the page is open", async () => {
+    const without = ok(meWith({}, { user: { ...MIKA, rights: counting("view") } }));
+    const fake = new Fake().always("keys", ok([BACKUP]));
+    const { region, screen } = mount(fake, { parts: [...KEY_PARTS] });
+    await keyRow(region, "backup script");
+    fake.always("me", without);
+    await screen.refresh();
+    expect(region.querySelector("[data-cp-action='key-create']")).toBeNull();
+    expect(actions(await keyRow(region, "backup script"))).toEqual(["Rename…", "Revoke…"]);
+    fake.always("me", ok(meWith()));
+    await screen.refresh();
+    expect(region.querySelector("[data-cp-action='key-create']")).not.toBeNull();
+    expect(actions(await keyRow(region, "backup script"))).toEqual([
+      "Rename…",
+      "Rotate…",
+      "Revoke…",
+    ]);
+  });
+
   it("shows nothing of keys to whoever may make none and has none", async () => {
     const without = { ...MIKA, rights: counting("view") };
     const fake = new Fake().always("me", ok(meWith({}, { user: without })));
     const { region } = mount(fake);
     await vi.waitFor(() => {
-      expect(fake.named("keys")).toHaveLength(1);
+      expect(region.querySelector("[data-part='keys'] .cp-empty")).not.toBeNull();
     });
-    await new Promise((done) => setTimeout(done, 50));
     const heading = [...region.querySelectorAll("h2")].find(
       (one) => one.textContent === "API keys",
     );

@@ -23,7 +23,7 @@ import { glyph } from "../../foundations/icons/glyph.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
-import { generic, genericSignedIn, lost, rightGone } from "./answer.js";
+import { generic, genericSignedIn, lost, noRight, rightGone } from "./answer.js";
 import { formDialog, type FormDialog } from "./dialogs.js";
 import {
   cell,
@@ -102,6 +102,8 @@ interface KeysAdmin {
 export interface KeysSection {
   /** Reads the keys again and redraws them. */
   refresh(focus?: string): Promise<void>;
+  /** Says anew whether the person may make keys. */
+  allow(mayMake: boolean): void;
 }
 
 const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
@@ -161,6 +163,9 @@ export function drawKeys(
     signal: ctx.signal,
     read: () => calls.list(),
     refused: (r, again) => {
+      if (!noRight(r)) {
+        calls.shown?.(true);
+      }
       ctx.unread(r, notices, again);
     },
     draw: (got) => {
@@ -227,8 +232,7 @@ export function drawKeys(
     const gone = rightGone(a);
     if (gone !== undefined) {
       if (admin === undefined) {
-        mayMake = false;
-        part.redraw();
+        allow(false);
       } else {
         admin.refused(gone);
       }
@@ -911,6 +915,13 @@ export function drawKeys(
   const mintedBy = (k: KeyView): number =>
     list.filter((c) => c.id !== k.id && c.lineage_ids.includes(k.id)).length;
 
+  const allow = (now: boolean): void => {
+    if (mayMake !== now) {
+      mayMake = now;
+      part.redraw();
+    }
+  };
+
   void refresh();
-  return { refresh };
+  return { refresh, allow };
 }
