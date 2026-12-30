@@ -420,8 +420,10 @@ describe("a stream that comes back", () => {
       });
     }
     b.news({ kind: "moved" });
-    await arrive();
-    expect(new Set(seen.flat()).size).toBe(5);
+    for (let i = 0; i < 5; i++) {
+      await arrive();
+    }
+    expect([...new Set(seen.flat())]).toEqual(["line 1", "line 2", "line 3", "line 4", "line 5"]);
   });
 
   it("leaves the output with the job that runs, whatever a late answer says", async () => {
