@@ -201,6 +201,7 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
       x.state = got.state;
       drawSession(got.me);
       profileRead?.(got.me);
+      keysView?.allow(may(got.me, "api_keys"));
     },
     draw: (got) => {
       if (ctx !== undefined && anyMethod) {
@@ -323,10 +324,14 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
       sessionsView = drawSessions(c, sessionsPart.body, sessionsPart.heading);
       top.append(sessionsPart.root);
     }
-    if (has("keys") && may(me, "api_keys")) {
+    if (has("keys")) {
+      keysPart.root.hidden = !may(me, "api_keys");
       keysView = drawKeys(c, keysPart.body, keysPart.heading, {
         list: () => read(() => client.keys()),
         revoke: (id) => client.revokeKey(id),
+        shown: (isShown) => {
+          keysPart.root.hidden = !isShown;
+        },
       });
       top.append(keysPart.root);
     }
