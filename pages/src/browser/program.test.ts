@@ -1,7 +1,7 @@
 // The whole program over an API that answers from memory: only the network is
 // made up.
 import { resetActionFramework } from "@cplieger/reactive/actions/testing";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { ListPlan, PagePlan, Plan } from "../plan.ts";
@@ -256,11 +256,14 @@ beforeEach(() => {
     );
   };
 });
+// WebKit takes 100 changes of the address in ten seconds.
+afterAll(() => {
+  history.replaceState(null, "", BEFORE);
+});
 afterEach(() => {
   life.abort();
   host.remove();
   resetActionFramework();
-  history.replaceState(null, "", BEFORE);
   for (const one of document.querySelectorAll(".cp-toasts, .cp-toast")) {
     one.remove();
   }

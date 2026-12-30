@@ -68,7 +68,10 @@ beforeEach(() => {
 afterEach(() => {
   life.abort();
   host.remove();
-  history.replaceState(null, "", location.pathname + location.search);
+  // WebKit takes 100 of these in ten seconds, those of the files before too.
+  if (location.hash !== "") {
+    history.replaceState(null, "", location.pathname + location.search);
+  }
 });
 
 const own = (more: Partial<OwnSection> = {}): OwnSection => ({
