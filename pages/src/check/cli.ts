@@ -9,7 +9,8 @@ import { writeFileSync } from "node:fs";
 import process from "node:process";
 import { parseArgs } from "node:util";
 
-import { check, type Fault, readApp } from "./check.ts";
+import { check, type Fault } from "./check.ts";
+import { readApp } from "./read-app.ts";
 
 const USAGE =
   "usage: cplieger-pages check <web folder> --api <openapi.json> --client <client.gen.ts> [--plan <file>]";

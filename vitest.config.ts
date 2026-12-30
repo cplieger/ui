@@ -252,14 +252,16 @@ export default defineConfig({
     projects: [
       {
         plugins: [fl6Server(), submitProbe()],
+        // pages/ names ui by the doors of its package.
+        resolve: { tsconfigPaths: true },
         // openTabs registers its service worker on the whole origin.
         server: { headers: { "Service-Worker-Allowed": "/" } },
         test: {
           ...strict,
           name: "elements",
           isolate: true,
-          exclude: [...EXCLUDE, "src/**/*.node.test.ts", "src/**/*.touch.test.ts"],
-          include: CATEGORIES.map((c) => `src/${c}/**/*.test.ts`),
+          exclude: [...EXCLUDE, "**/*.node.test.ts", "src/**/*.touch.test.ts"],
+          include: [...CATEGORIES.map((c) => `src/${c}/**/*.test.ts`), "pages/src/**/*.test.ts"],
           setupFiles: [
             "./src/fc-strict-setup.ts",
             "./src/unstyled-setup.ts",
@@ -305,6 +307,7 @@ export default defineConfig({
         },
       },
       {
+        resolve: { tsconfigPaths: true },
         test: {
           ...strict,
           name: "node",

@@ -1,0 +1,253 @@
+// The page of a sample app, drawn from the plan the checker makes of it.
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
+
+import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
+import { check } from "../check/check.ts";
+import client from "../check/testdata/films/client.gen.ts?raw";
+import api from "../check/testdata/films/openapi.json";
+import appFile from "../check/testdata/films/app.json";
+import entry from "../check/testdata/films/pages/entry.json";
+import library from "../check/testdata/films/pages/library.json";
+import words from "../check/testdata/films/words/en.json";
+import { runnerOf, type Message } from "./acts.ts";
+import { addressesOf } from "./address.ts";
+import type { Answer } from "./calls.ts";
+import { still } from "./live.ts";
+import { pageOf } from "./page.ts";
+import { list } from "./pieces/list.ts";
+import { filters } from "./pieces/parts.ts";
+import { readsOf } from "./reads.ts";
+import type { App } from "./shown.ts";
+
+useSystemSheet();
+
+/** The plan without what the browser does not draw yet: several rows at once. */
+const plan = (() => {
+  const { many: _many, choose: _choose, ...table } = library.pieces.table;
+  const pages = { entry, library: { ...library, pieces: { ...library.pieces, table } } };
+  const own = structuredClone(words) as Record<"acts" | "errors", Record<string, string>>;
+  delete own.acts["dismissals.bulk_set"];
+  delete own.errors["duplicate_item"];
+  const { faults, plan: made } = check({ app: appFile, pages, words: own, api, client });
+  if (made === undefined) {
+    throw new Error(faults.map(({ file, at, why }) => `${file} ${at}: ${why}`).join("\n"));
+  }
+  return made;
+})();
+
+interface Film {
+  readonly id: string;
+  readonly film_id: number;
+  readonly title: string;
+  readonly dismissal?: object;
+}
+const film = (id: number, title: string): Film => ({
+  id: String(id),
+  film_id: id,
+  title,
+});
+/** What a row of the library has beside its film. */
+const rest = {
+  source: "movies",
+  shape: "judged",
+  verdict: "no_file",
+  action: "better_release",
+  holds: { bytes: 0 },
+  state_since: "2026-12-29T10:00:00Z",
+  last_change: "added",
+  release_key: "key",
+  new: false,
+  year: 1995,
+};
+const done = (data: unknown): Answer => ({
+  ok: true,
+  status: 200,
+  data,
+  headers: new Headers({ "Account-Hint": '"ada"' }),
+});
+
+let host: HTMLElement;
+let life: AbortController;
+beforeEach(() => {
+  host = document.createElement("div");
+  host.style.width = "1100px";
+  document.body.append(host);
+  life = new AbortController();
+});
+afterEach(() => {
+  life.abort();
+  host.remove();
+});
+
+/** The page over a server with `films`, two a page. */
+function open(films: Film[]) {
+  const calls: string[] = [];
+  const messages: Message[] = [];
+  const steps: string[] = [];
+  let failure: Answer | undefined;
+  const answer = (call: string, args: Readonly<Record<string, unknown>>): Answer => {
+    const at = films.findIndex((one) => one.film_id === args["film_id"]);
+    switch (call) {
+      case "library.get": {
+        const q = String(args["q"] ?? "").toLowerCase();
+        const all = films.filter((one) => one.title.toLowerCase().includes(q));
+        const from = Number(args["cursor"] ?? 0);
+        return done({
+          items: all.slice(from, from + 2).map((one) => ({ ...rest, ...one })),
+          total: all.length,
+          ...(from + 2 < all.length && { next_cursor: String(from + 2) }),
+        });
+      }
+      case "library.counts":
+        return done({ facets: { source: { movies: films.length } } });
+      case "dismissals.set":
+        films[at] = { ...films[at]!, dismissal: {} };
+        return done({});
+      default: {
+        const { dismissal: _dismissal, ...shown } = films[at]!;
+        films[at] = shown;
+        return done(undefined);
+      }
+    }
+  };
+  const send = (call: string, args: Readonly<Record<string, unknown>>): Promise<Answer> => {
+    calls.push(call);
+    return Promise.resolve(failure ?? answer(call, args));
+  };
+  const { routes, routeOf, placeOf, href } = addressesOf(plan.pages);
+  const app: App = { words: plan.words, looks: plan.looks, href };
+  const page = plan.pages.find((one) => one.page === "library")!;
+  let fresh: () => Promise<void> = () => Promise.resolve();
+  const run = runnerOf({
+    app,
+    again: plan.again,
+    send,
+    fresh: () => fresh(),
+    ask: () => Promise.resolve(true),
+    say: (message) => messages.push(message),
+    go: () => undefined,
+    copy: () => Promise.resolve(),
+  });
+  const shown = pageOf(host, page, {
+    app,
+    makers: { list, filters },
+    run,
+    reads: (changed) => {
+      const reads = readsOf(page, { app, live: still, send, changed, signal: life.signal });
+      fresh = () => reads.now();
+      return reads;
+    },
+    address: (terms, isNewStep) => {
+      go(routes.href(routeOf({ page: "library", path: {}, terms })), isNewStep);
+    },
+    signal: life.signal,
+  });
+  const go = (address: string, isNewStep = true): void => {
+    steps.push(`${isNewStep ? "to" : "as"} ${address}`);
+    const [path = "", search = ""] = address.split("?");
+    shown.go({}, placeOf(routes.parse(path, search).route)?.terms ?? {});
+  };
+  return {
+    calls,
+    messages,
+    steps,
+    go,
+    fails: (with_: Answer | undefined) => (failure = with_),
+  };
+}
+
+const titles = (): string[] => [...host.querySelectorAll("tbody a")].map((one) => one.textContent);
+const button = (words_: string): HTMLButtonElement =>
+  [...host.querySelectorAll("button")].find(
+    (one) => (one.getAttribute("aria-label") ?? one.textContent) === words_,
+  )!;
+const until = (check_: () => void): Promise<void> => vi.waitFor(check_, { timeout: 3000 });
+
+describe("a page", () => {
+  test("shows what its calls answer, in the app's words and with ways to the other pages", async () => {
+    const { calls, go } = open([film(1, "Heat"), film(2, "Alien"), film(3, "Ran")]);
+    go("/library");
+    await until(() => expect(titles()).toEqual(["Heat", "Alien"]));
+    expect(calls.toSorted()).toEqual(["library.counts", "library.get"]);
+    expect(host.querySelector("tbody a")?.getAttribute("href")).toBe("/entry/1");
+    const row = host.querySelector("tbody tr");
+    expect(row?.textContent).toContain("No file");
+    expect(row?.textContent).toContain("Better release");
+    expect(row?.querySelector("[data-tone=danger]")).not.toBeNull();
+    expect(row?.querySelector("time")).not.toBeNull();
+    expect(host.querySelector(".cp-badge")?.textContent).toBe("3");
+  });
+
+  test("adds further rows behind those there are", async () => {
+    const { go } = open([film(1, "Heat"), film(2, "Alien"), film(3, "Ran")]);
+    go("/library");
+    await until(() => expect(titles()).toHaveLength(2));
+    button("Show more").click();
+    await until(() => expect(titles()).toEqual(["Heat", "Alien", "Ran"]));
+  });
+
+  test("searches while one types, with the address behind it and no step for Back", async () => {
+    const { calls, steps, go } = open([film(1, "Heat"), film(2, "Alien")]);
+    go("/library");
+    await until(() => expect(titles()).toHaveLength(2));
+    calls.length = 0;
+    host.querySelector<HTMLInputElement>("input[type=search]")?.focus();
+    await userEvent.keyboard("ali");
+    await until(() => expect(titles()).toEqual(["Alien"]));
+    expect(steps.slice(1)).toEqual(["as /library?q=ali"]);
+    expect(calls.toSorted()).toEqual(["library.counts", "library.get"]);
+    expect(host.querySelector<HTMLInputElement>("input[type=search]")?.value).toBe("ali");
+  });
+
+  test("makes a step for Back of a choice, and of the order from a column's head", async () => {
+    const { steps, go } = open([film(1, "Heat")]);
+    go("/library");
+    await until(() => expect(titles()).toHaveLength(1));
+    const box = [...host.querySelectorAll("label")].find((one) =>
+      one.textContent.startsWith("Movies"),
+    )?.control as HTMLInputElement;
+    box.click();
+    expect(steps.at(-1)).toBe("to /library?source=movies");
+    button("Title").click();
+    expect(steps.at(-1)).toMatch(/^to \/library\?.*sort=-?title/u);
+    expect(steps.at(-1)).toContain("source=movies");
+  });
+
+  test("names a term that no filter shows, and lets it be taken away", async () => {
+    const { steps, go } = open([film(1, "Heat")]);
+    go("/library?changes=5");
+    await until(() => expect(titles()).toHaveLength(1));
+    expect(host.textContent).toContain("Changes: 5");
+    button("Remove Changes: 5").click();
+    expect(steps.at(-1)).toBe("to /library");
+  });
+
+  test("does an act on a row, shows it, and takes it back by a press", async () => {
+    const { calls, messages, go } = open([film(1, "Heat"), film(2, "Alien")]);
+    go("/library");
+    await until(() => expect(titles()).toHaveLength(2));
+    calls.length = 0;
+    button("Dismiss Heat").click();
+    await until(() => expect(messages.map(({ title }) => title)).toEqual(["Dismissed: Heat"]));
+    expect(calls[0]).toBe("dismissals.set");
+    expect(button("Show again Heat")).toBeDefined();
+    expect(button("Dismiss Heat")).toBeUndefined();
+    await messages[0]?.undo?.();
+    expect(calls).toContain("dismissals.clear");
+    expect(button("Dismiss Heat")).toBeDefined();
+  });
+
+  test("keeps the rows when it cannot read them again, and says why", async () => {
+    const { go, fails } = open([film(1, "Heat")]);
+    go("/library");
+    await until(() => expect(titles()).toHaveLength(1));
+    fails({ ok: false, failure: "network", status: 0, sent: true, mayHaveRun: false });
+    go("/library?source=movies");
+    await until(() => expect(host.textContent).toContain("The server cannot be reached."));
+    expect(titles()).toEqual(["Heat"]);
+    fails(undefined);
+    button("Try again").click();
+    await until(() => expect(host.textContent).not.toContain("The server cannot be reached."));
+  });
+});

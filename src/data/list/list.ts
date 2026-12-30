@@ -61,6 +61,7 @@ export type { Unfold } from "./panes.js";
 export type { ManyAct } from "./ticks.js";
 export type { Column, RowParts, Show } from "./rows.js";
 export type { ListWords, TickWords } from "./words.js";
+export { textOf } from "../../core/shown/shown.js";
 export type {
   CodeThing,
   IconThing,
