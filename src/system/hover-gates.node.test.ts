@@ -49,7 +49,7 @@ const FILLS = [
   '.cp-tab:not([aria-selected="true"]):hover, .cp-tabs > a:not([aria-current="page"]):hover, .cp-segmented > label:hover',
   ".cp-segmented > label:has(:disabled):hover",
   ":is(button, a).cp-figure:hover",
-  ".cp-steps > li > a:hover",
+  ".cp-steps > li > :is(a, button):hover",
   '.cp-split > .cp-button:hover:not(:disabled, [aria-disabled="true"], [data-async-status])',
   ":where(.cp-toggle):hover:enabled > .cp-icon",
   ":where(a).cp-filter-chip:hover",

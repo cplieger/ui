@@ -93,7 +93,7 @@ Pages: [format](../core/format.md), [relative-time](../data/relative-time.md), [
 
 When to use each: [Screens](screens.md).
 
-Pages: [account](../screens/account.md), [tools](../screens/tools.md) and [backups](../screens/backups.md).
+Pages: [setup](../screens/setup.md), [account](../screens/account.md), [tools](../screens/tools.md) and [backups](../screens/backups.md).
 
 | Class | What it is |
 | --- | --- |

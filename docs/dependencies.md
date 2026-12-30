@@ -38,6 +38,7 @@ This page lists the packages an app installs beside `@cplieger/ui`, for anyone w
 - [parts](layout/parts.md)
 - [proposal](feedback/proposal.md)
 - [settings](layout/settings.md)
+- [setup](screens/setup.md)
 - [thread](data/thread.md)
 - [tools](screens/tools.md)
 - [backups](screens/backups.md)
