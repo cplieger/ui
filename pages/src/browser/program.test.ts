@@ -1,6 +1,5 @@
 // The whole program over an API that answers from memory: only the network is
 // made up.
-import { configureClient } from "@cplieger/reactive/fetch";
 import { resetActionFramework } from "@cplieger/reactive/actions/testing";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -131,6 +130,7 @@ const BEFORE = location.href;
 let host: HTMLElement;
 let life: AbortController;
 let requests: Request[];
+let fetchFn: typeof fetch;
 beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
@@ -140,32 +140,30 @@ beforeEach(() => {
     { id: 1, title: "Heat" },
     { id: 2, title: "Alien" },
   ];
-  configureClient({
-    fetchFn: async (input, init) => {
-      const request = new Request(input, init);
-      requests.push(request.clone());
-      const [, , , nth, act] = new URL(request.url).pathname.split("/");
-      if (act === "hide") {
-        films = films.filter((one) => String(one.id) !== nth);
-      }
-      if (act === "show") {
-        films = [{ id: 1, title: "Heat" }, ...films];
-      }
-      const data =
-        nth === undefined || act !== undefined
-          ? { items: films, total: films.length }
-          : films.find((one) => String(one.id) === nth);
-      return Promise.resolve(
-        new Response(JSON.stringify(data), {
-          headers: {
-            "Content-Type": "application/json",
-            "Wire-Version": WIRE,
-            "Account-Hint": '"ada"',
-          },
-        }),
-      );
-    },
-  });
+  fetchFn = async (input, init) => {
+    const request = new Request(input, init);
+    requests.push(request.clone());
+    const [, , , nth, act] = new URL(request.url).pathname.split("/");
+    if (act === "hide") {
+      films = films.filter((one) => String(one.id) !== nth);
+    }
+    if (act === "show") {
+      films = [{ id: 1, title: "Heat" }, ...films];
+    }
+    const data =
+      nth === undefined || act !== undefined
+        ? { items: films, total: films.length }
+        : films.find((one) => String(one.id) === nth);
+    return Promise.resolve(
+      new Response(JSON.stringify(data), {
+        headers: {
+          "Content-Type": "application/json",
+          "Wire-Version": WIRE,
+          "Account-Hint": '"ada"',
+        },
+      }),
+    );
+  };
 });
 afterEach(() => {
   life.abort();
@@ -178,7 +176,7 @@ afterEach(() => {
 });
 const open = (address: string): void => {
   history.replaceState(null, "", address);
-  start(host, program, life.signal);
+  start(host, { ...program, fetchFn }, life.signal);
 };
 const until = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 3000 });
 const main = (): HTMLElement => host.querySelector("main")!;

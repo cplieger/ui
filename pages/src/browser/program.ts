@@ -6,6 +6,7 @@
 
 import { effect } from "@cplieger/reactive";
 import { el } from "@cplieger/reactive/dom";
+import { configureClient } from "@cplieger/reactive/fetch";
 import { startRouter } from "@cplieger/reactive/router";
 import { installAnnouncer } from "@cplieger/ui/announce";
 import { ask } from "@cplieger/ui/ask";
@@ -17,6 +18,8 @@ import { installTooltips } from "@cplieger/ui/tooltip";
 import type { Plan } from "../plan.ts";
 import { runnerOf, type Around } from "./acts.ts";
 import { addressesOf } from "./address.ts";
+import type { Behind, Door } from "./door.ts";
+import type { Answer } from "./calls.ts";
 import { frameOf } from "./frame.ts";
 import { still, type Live } from "./live.ts";
 import { pageOf, type Makers, type Page } from "./page.ts";
@@ -32,19 +35,74 @@ export interface Program {
   /** What keeps the lists right. Without it a page reads at the start, after
    *  its own acts and when it is asked. */
   readonly live?: Live;
+  /** Who may come in. Without it the app is open to whoever reaches it. */
+  readonly door?: (behind: Behind) => Door;
+  /** Another `fetch`, for tests. */
+  readonly fetchFn?: typeof fetch;
 }
 
 const WORDS = {
   cancel: "Cancel",
   undo: "Undo",
   nowhere: "There is no such page",
+  newer: "There is a new version of this page.",
+  reload: "Reload",
 };
 
 /** How long a message stays that something can be taken back by, in ms. */
 const UNDO_MS = 10_000;
 
-/** Fills `host` with the app, until `signal` ends. */
+/** Fills `host` with the app, until `signal` ends, once somebody is there. */
 export function start(host: HTMLElement, program: Program, signal: AbortSignal): void {
+  const shell = el("div");
+  host.replaceChildren(shell);
+  /** Reads what the page shows once more. */
+  let again: () => void = () => undefined;
+  const door = program.door?.({
+    name: program.plan.name,
+    host,
+    hide: (isHidden) => {
+      shell.hidden = isHidden;
+      if (!isHidden) {
+        again();
+      }
+    },
+    signal,
+  });
+  configureClient({
+    ...(program.fetchFn && { fetchFn: program.fetchFn }),
+    ...(door && {
+      authLostCodes: door.lost,
+      onAuthLost: () => {
+        door.ask();
+      },
+    }),
+    onWireChanged: () => {
+      const run = (): void => {
+        location.reload();
+      };
+      toast({ kind: "info", title: WORDS.newer, actions: [{ label: WORDS.reload, run }] });
+    },
+  });
+  if (door === undefined) {
+    open(shell, program, undefined, signal);
+    return;
+  }
+  door
+    .admit()
+    .then(() => {
+      again = open(shell, program, door, signal);
+    })
+    .catch(reportError);
+}
+
+/** Opens the app in `host`. Answers what reads its page once more. */
+function open(
+  host: HTMLElement,
+  program: Program,
+  door: Door | undefined,
+  signal: AbortSignal,
+): () => void {
   const { plan, makers, live = still } = program;
   const { routes, placeOf, routeOf, href } = addressesOf(plan.pages);
   const app: App = { words: plan.words, looks: plan.looks, href };
@@ -60,7 +118,19 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
   const run = runnerOf({
     app,
     again: plan.again,
-    send: (call, args, account) => send(call, args, { ...(account !== undefined && { account }) }),
+    send: async (call, args, account) => {
+      const once = (own: AbortSignal): Promise<Answer> =>
+        send(call, args, { signal: own, ...(account !== undefined && { account }) });
+      if (door === undefined || plan.calls[call]?.reads === true) {
+        return once(signal);
+      }
+      const answer = await door.confirm(once);
+      if (typeof answer === "string") {
+        toast({ kind: "danger", title: answer });
+        return undefined;
+      }
+      return answer;
+    },
     fresh: () => fresh(),
     ask: ({ title, text, press, danger, facts }) =>
       ask(text ?? title, {
@@ -98,7 +168,7 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
 
   host.replaceChildren(frameOf(plan, app, home, main, { live, send, signal }));
 
-  let open:
+  let shown:
     { readonly name: string; readonly page: Page; readonly life: AbortController } | undefined;
   /** Whether the page that is open was shown to the router. */
   let isShown = false;
@@ -107,8 +177,8 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     const place = placeOf(route);
     const next = plan.pages.find(({ page }) => page === place?.page);
     if (place === undefined || next === undefined) {
-      open?.life.abort();
-      open = undefined;
+      shown?.life.abort();
+      shown = undefined;
       if (home !== undefined && "path" in route && route.path === "/") {
         router
           .go(routeOf({ page: home, path: {}, terms: {} }), { replace: true })
@@ -120,8 +190,8 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
       router.shown({ root, title: `${WORDS.nowhere} · ${plan.name}` });
       return;
     }
-    if (open?.name !== next.page) {
-      open?.life.abort();
+    if (shown?.name !== next.page) {
+      shown?.life.abort();
       const life = new AbortController();
       const own = AbortSignal.any([signal, life.signal]);
       const root = el("div");
@@ -159,14 +229,17 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
         },
         signal: own,
       });
-      open = { name: next.page, page, life };
+      shown = { name: next.page, page, life };
       page.go(place.path, place.terms);
     } else {
-      open.page.go(place.path, place.terms);
+      shown.page.go(place.path, place.terms);
       router.shown({ root: main, title: document.title, inPlace: true });
     }
   });
   signal.addEventListener("abort", end);
+  return () => {
+    fresh().catch(reportError);
+  };
 }
 
 /** The first page of the menu, which `/` opens where no page has it. */

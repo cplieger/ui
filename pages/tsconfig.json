@@ -7,6 +7,7 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "paths": {
+      "@cplieger/ui/account": ["../src/screens/account/account.ts"],
       "@cplieger/ui/announce": ["../src/feedback/announce/announce.ts"],
       "@cplieger/ui/ask": ["../src/overlays/ask/ask.ts"],
       "@cplieger/ui/dialog": ["../src/overlays/dialog/dialog.ts"],
