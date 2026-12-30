@@ -17,17 +17,17 @@ export interface Address {
 }
 
 /** What the server answers before any page. */
-const TREE = ["assets", "licenses", "index.html", "bundle.json", "favicon.ico"];
+const TREE = ["assets", "licenses", "index.html", "home.html", "bundle.json", "favicon.ico"];
 /** The address `/` alone. */
 const START = "{$}";
 const NAME = /^[A-Za-z_]\w*$/u;
 const PLAIN = /^(?!\.{1,2}$)[\w.~-]+$/u;
 
-/** The patterns of the pages, and `/` for the first one of the menu, which the
- *  browser opens there where no page has it. Tells `say` where the server would
+/** The patterns of the pages, and `/` for the home, or else for the first one of
+ *  the menu, which the browser opens there where no page has it. Tells `say` where the server would
  *  refuse one, or answers something else there: a file, or a call in `calls`. */
 export function addressesOf(
-  { pages, menu, accounts }: Pick<Plan, "pages" | "menu" | "accounts">,
+  { pages, menu, accounts, home }: Pick<Plan, "pages" | "menu" | "accounts" | "home">,
   calls: readonly string[],
   say: (page: string, why: string) => void,
 ): readonly Address[] {
@@ -35,6 +35,9 @@ export function addressesOf(
   const all: { readonly page: string; readonly parts: readonly string[] }[] = [];
   /** What is wrong with it, or `undefined`. */
   const faultOf = (page: string, parts: readonly string[]): string | undefined => {
+    if (home === true && parts[0] === START) {
+      return "/ is the home that app.json names";
+    }
     if (taken.has(parts[0])) {
       return `the server answers /${parts[0] ?? ""} itself`;
     }
@@ -65,7 +68,7 @@ export function addressesOf(
     }
   }
   const [first] = menu;
-  if (first !== undefined && !all.some(({ parts }) => parts[0] === START)) {
+  if (home !== true && first !== undefined && !all.some(({ parts }) => parts[0] === START)) {
     all.push({ page: first.page, parts: [START] });
   }
   const places = accounts === undefined ? [] : PLACES;
@@ -75,7 +78,9 @@ export function addressesOf(
       pattern: `/${parts.join("/")}`,
     })),
     ...places.map((path) => ({ name: `$${path.slice(1).replace("-", "_")}`, pattern: path })),
-  ].map((one) => ({ ...one, shell: "index.html" }));
+  ]
+    .map((one) => ({ ...one, shell: "index.html" }))
+    .concat(home === true ? [{ name: "$home", pattern: `/${START}`, shell: "home.html" }] : []);
 }
 
 /** The parts of an address as patterns, two where its last part may be missing,

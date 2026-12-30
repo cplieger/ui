@@ -72,7 +72,8 @@ An address begins with `/`. A part that begins with `:` is an argument, which th
 
 The checker refuses an address that the server could not give to one page alone:
 
-- one that begins like a path of your API, such as `/api`, or with `assets`, `licenses`, `index.html`, `bundle.json` or `favicon.ico`
+- one that begins like a path of your API, such as `/api`, or with `assets`, `licenses`, `index.html`, `home.html`, `bundle.json` or `favicon.ico`
+- `/` in an app with [a home that is a program](app.md#a-home-that-is-a-program)
 - in an app with accounts, `/sign-in`, `/setup`, `/invite` and `/register`
 - one that shares some addresses with that of another page, where neither is the narrower one. `/films/new` beside `/films/:id` is fine
 

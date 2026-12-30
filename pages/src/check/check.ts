@@ -11,6 +11,7 @@ import { type ApiDocument, readApi } from "./api.ts";
 import { againOf, looksOf, menuOf } from "./app.ts";
 import { readClient } from "./client.ts";
 import type { AppFile, PageFile } from "./format.ts";
+import { type Home, homeOf } from "./home.ts";
 import { pageOf } from "./page.ts";
 import type { AppFiles } from "./read-app.ts";
 import type { App } from "./scope.ts";
@@ -47,6 +48,7 @@ export function check(files: AppFiles): {
   readonly plan?: Plan;
   /** The addresses of the pages, for the server. */
   readonly addresses?: readonly Address[];
+  readonly home?: Home;
 } {
   const { sayIn, all } = collector();
   const sayApp = sayIn("app.json");
@@ -89,8 +91,10 @@ export function check(files: AppFiles): {
   // access and httpwire name their calls alike in every app.
   const accounts = pathOf("auth.state")?.replace(/\/state$/u, "");
   const [live, now] = [pathOf("lists.live"), pathOf("lists.now")];
+  const home = homeOf(file.home, sayApp);
   const plan: Plan = {
     name: file.name,
+    ...(home !== undefined && { home: true }),
     ...(accounts !== undefined && { accounts }),
     ...(live !== undefined && now !== undefined && { lists: { live, now } }),
     menu: menuOf(file.menu, app, sayApp),
@@ -109,7 +113,9 @@ export function check(files: AppFiles): {
   });
   sayUndrawn(plan, sayIn);
   const faults = all();
-  return faults.every((fault) => fault.note) ? { faults, plan, addresses } : { faults };
+  return faults.every((fault) => fault.note)
+    ? { faults, plan, addresses, ...(home !== undefined && { home }) }
+    : { faults };
 }
 
 function documentOf(file: unknown, say: Say): ApiDocument | undefined {

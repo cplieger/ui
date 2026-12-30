@@ -330,6 +330,8 @@ export interface Look {
 }
 export interface Plan {
   readonly name: string;
+  /** Another program stands at `/`. */
+  readonly home?: true;
   /** The path access's calls lie below, such as `/api/auth`, in an app that has
    *  accounts. */
   readonly accounts?: string;

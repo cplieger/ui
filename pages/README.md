@@ -283,7 +283,7 @@ A few things a page may say are not drawn by this version. The command accepts t
 
 `npx vite build` checks the app, then writes it to `dist/`, or to the folder in Vite's `build.outDir`. Each build empties that folder. If it holds a file that no build has put there, other than a `.gitignore`, the build stops and deletes nothing.
 
-The folder holds `index.html`, `assets/`, `licenses/` and `bundle.json`, which lists every file with its checksum and the address of every page. In a Go app, [`httpserver.SPA`](https://pkg.go.dev/github.com/cplieger/go/httpserver) serves such a folder. Another server has to answer the address of each page with `index.html`.
+The folder holds `index.html`, `assets/`, `licenses/` and `bundle.json`, which lists every file with its checksum and the address of every page. In a Go app, [`httpserver.SPA`](https://pkg.go.dev/github.com/cplieger/go/httpserver) serves such a folder. Another server has to answer the address of each page with `index.html`. An app with [a home that is a program](docs/app.md#a-home-that-is-a-program) has `home.html` too, which is the answer for `/`.
 
 `npx vite` starts the dev server. A change in the web folder, the API document or the client reloads the page. A fault stands over the page and in the terminal until it is repaired. Vite's `server.proxy` sends the calls to your own server, as in the example.
 
@@ -301,7 +301,7 @@ The bundle holds only files of your app and of `@cplieger/*` packages. A client 
 
 | Page | What it covers |
 | --- | --- |
-| [The app file](docs/app.md) | the name, menu, logo, icons, colours and looks of an app |
+| [The app file](docs/app.md) | the name, menu, logo, icons, colours and looks of an app, and a home that is a program |
 | [Pages](docs/pages.md) | a page, its address, what it reads and where its pieces stand |
 | [Pieces](docs/pieces.md) | `list`, `facts`, `figures`, `filters`, `head` and `text` with all their fields |
 | [Values](docs/values.md) | how a value is shown, where it comes from, and conditions |
