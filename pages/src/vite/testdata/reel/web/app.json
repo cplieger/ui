@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "name": "Reel & Co",
+  "logo": "logo.svg",
+  "colours": "seeds.css",
+  "menu": [{ "page": "films", "icon": "film" }]
+}

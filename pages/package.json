@@ -1,14 +1,29 @@
 {
   "name": "@cplieger/pages",
+  "version": "0.0.0",
   "private": true,
   "description": "Checks the pages an app describes in JSON and draws them with @cplieger/ui",
   "license": "Apache-2.0",
   "type": "module",
+  "sideEffects": false,
   "exports": {
+    ".": "./src/browser/program.ts",
     "./check": "./src/check/check.ts",
-    "./read-app": "./src/check/read-app.ts"
+    "./door": "./src/browser/door.ts",
+    "./lists": "./src/browser/lists.ts",
+    "./pieces/list": "./src/browser/pieces/list.ts",
+    "./pieces/parts": "./src/browser/pieces/parts.ts",
+    "./read-app": "./src/check/read-app.ts",
+    "./vite": "./src/vite/vite.ts"
   },
   "bin": {
     "cplieger-pages": "./src/check/cli.ts"
+  },
+  "peerDependencies": {
+    "@cplieger/access": "^1.0.0-dev.78",
+    "@cplieger/httpwire": "^1.0.0-dev.121",
+    "@cplieger/reactive": "^3.0.0-dev.21",
+    "@cplieger/ui": "*",
+    "vite": "^8.4.6"
   }
 }

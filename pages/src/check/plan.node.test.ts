@@ -39,6 +39,31 @@ describe("the samples", () => {
   });
 });
 
+describe("the accounts of an app", () => {
+  it("are where access's calls lie, and none where it has none", () => {
+    expect(planOf("reviews").accounts).toBeUndefined();
+    const plan = planOf("reviews", (app) => {
+      app.api.paths["/api/auth/state"] = { get: { operationId: "auth.state" } };
+    });
+    expect(plan.accounts).toBe("/api/auth");
+  });
+});
+
+describe("the live lists of an app", () => {
+  it("are where its document says, for the reads that name one", () => {
+    expect(planOf("films").lists).toBeUndefined();
+    const { lists, calls } = planOf("films", ({ api }) => {
+      api.paths["/api/lists/live"] = { get: { operationId: "lists.live" } };
+      api.paths["/api/lists/now"] = { get: { operationId: "lists.now" } };
+      const reads = Object.values<any>(api.paths).map((path) => path.get);
+      reads.find((one) => one?.operationId === "library.get")["x-changes"] = ["library"];
+    });
+    expect(lists).toEqual({ live: "/api/lists/live", now: "/api/lists/now" });
+    expect(calls["library.get"]?.live).toBe(true);
+    expect(calls["library.counts"]?.live).toBeUndefined();
+  });
+});
+
 describe("a number that sets a filter", () => {
   it("sets it as the address holds it", () => {
     const { items } = pageOf("reviews", "needs").pieces["counts"] as FiguresPlan;

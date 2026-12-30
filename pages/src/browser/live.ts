@@ -15,6 +15,8 @@ export interface Reading {
  *  something has changed. `@cplieger/httpwire/lists` is one, `still` another. */
 export interface Live {
   show(options: {
+    /** The name of the call that `read` sends. */
+    readonly call: string;
     readonly read: (reading: Reading) => Promise<Answer>;
     readonly draw: (data: unknown) => void;
     readonly clear: () => void;

@@ -113,6 +113,11 @@ describe("a call", () => {
 describe("an option", () => {
   named("reviews", "pages/needs.json", [
     ["with a number for a text", (a) => (needs(a).at = 5), "has to be a text"],
+    [
+      "at an address the server answers itself",
+      (a) => (needs(a).at = "/api/needs"),
+      "the server answers /api itself",
+    ],
     ["with a text for an object", (a) => (items(a).mark = "new"), "has to be a mark"],
     ["that needs another", (a) => delete items(a).data, 'the piece "list" needs "data"'],
     [
@@ -578,7 +583,7 @@ describe("where a page stands", () => {
       (a) => (pull(a).stands = { in: "settings", as: "beside" }),
       "ready pages",
     ],
-    ["at the address of another", (a) => (pull(a).at = "/"), "has this address already"],
+    ["at the address of another", (a) => (pull(a).at = "/"), "answers some of the same addresses"],
     ["at an address without its slash", (a) => (pull(a).at = "pull/:id"), "begins with /"],
     [
       "in the file of another",
