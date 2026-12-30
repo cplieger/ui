@@ -1,0 +1,213 @@
+import { resetActionFramework } from "@cplieger/reactive/actions/testing";
+import { onAccountChanged } from "@cplieger/reactive/fetch";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
+
+import { trustedDevice } from "../../../src/screens/account/account.js";
+import {
+  everyMethod,
+  Fake,
+  meWith,
+  MIKA,
+  noAnswer,
+  ok,
+  refuse,
+} from "../../../src/screens/account/test-helpers/fake.js";
+import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
+import type { Answer } from "./calls.ts";
+import { door, type Door } from "./door.ts";
+
+useSystemSheet();
+
+const BEFORE = location.href;
+const nobody = refuse(401, "auth_required");
+const mika = ok(meWith());
+let host: HTMLElement;
+let life: AbortController;
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+  life = new AbortController();
+});
+afterEach(() => {
+  life.abort();
+  host.remove();
+  resetActionFramework();
+  history.replaceState(null, "", BEFORE);
+});
+
+/** The door of an app at `address`. */
+function at(address: string, fake: Fake) {
+  history.replaceState(null, "", address);
+  const hide = vi.fn<(isHidden: boolean) => void>();
+  const reload = vi.fn();
+  const own: Door = door(fake.client, trustedDevice(), {
+    name: "Reel",
+    host,
+    hide,
+    reload,
+    signal: life.signal,
+  });
+  const admitted = vi.fn();
+  own.admit().then(admitted).catch(reportError);
+  return { own, hide, reload, admitted };
+}
+const until = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 3000 });
+const title = (): string | undefined => host.querySelector("h1")?.textContent;
+const field = (name: string): HTMLInputElement =>
+  host.querySelector<HTMLInputElement>(`input[autocomplete~="${name}"]`)!;
+const signIn = async (): Promise<void> => {
+  await until(() => expect(title()).toBe("Sign in"));
+  await userEvent.fill(field("username"), "mika@films.example");
+  await userEvent.fill(field("current-password"), "a long enough password");
+  await userEvent.keyboard("{Enter}");
+};
+
+describe("the door of an app", () => {
+  test("lets in whoever is signed in, and shows nothing of itself", async () => {
+    const { admitted } = at("/films?q=heat", new Fake().always("me", mika));
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+    expect(host.childElementCount).toBe(0);
+    expect(location.pathname + location.search).toBe("/films?q=heat");
+  });
+
+  test("asks for the sign-in where nobody is, and leads on to the same address", async () => {
+    const fake = new Fake().answer("me", nobody).always("me", mika);
+    const { admitted, hide } = at("/films?q=heat", fake);
+    await until(() => expect(title()).toBe("Sign in"));
+    expect(hide).toHaveBeenLastCalledWith(true);
+    expect(admitted).not.toHaveBeenCalled();
+    const told = vi.fn();
+    life.signal.addEventListener("abort", onAccountChanged(told));
+    await signIn();
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+    // The other tabs hear that somebody else may be there now.
+    expect(told).toHaveBeenCalledOnce();
+    expect(host.childElementCount).toBe(0);
+    expect(hide).toHaveBeenLastCalledWith(false);
+    expect(location.pathname + location.search).toBe("/films?q=heat");
+  });
+
+  test.each([
+    ["/sign-in?next=%2Ffilms%2F7", "/films/7"],
+    ["/sign-in?next=https%3A%2F%2Felsewhere.example", "/"],
+    ["/invite", "/"],
+  ])("leaves %s for %s once somebody is in", async (address, next) => {
+    const { admitted } = at(address, new Fake().always("me", mika));
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+    expect(location.pathname).toBe(next);
+  });
+
+  test("opens the first setup, an invite and a registration", async () => {
+    const setup = { ...everyMethod, setup_required: true };
+    at("/films", new Fake().always("me", nobody).always("state", ok(setup)));
+    await until(() => expect(title()).toBe("Set up Reel"));
+    life.abort();
+    life = new AbortController();
+    at("/invite", new Fake().always("me", nobody));
+    await until(() => expect(title()).toBe("Join Reel"));
+    life.abort();
+    life = new AbortController();
+    const free = { ...everyMethod, registration: "open" } as const;
+    at("/register", new Fake().always("me", nobody).always("state", ok(free)));
+    await until(() => expect(title()).toContain("Create your Reel account"));
+  });
+
+  test("says that the server cannot be reached, and asks again by a press", async () => {
+    const fake = new Fake().answer("me", noAnswer as never).always("me", mika);
+    const { admitted } = at("/films", fake);
+    await until(() => expect(host.textContent).toContain("The server cannot be reached."));
+    host.querySelector("button")?.click();
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+  });
+
+  test("stands over the page when a sign-in ends, and goes for the same person", async () => {
+    const fake = new Fake().answer("me", mika).always("me", nobody);
+    const { own, hide, reload, admitted } = at("/films", fake);
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+    hide.mockClear();
+    own.ask();
+    // Nobody waits for the server's answer before the page goes.
+    expect(hide).toHaveBeenLastCalledWith(true);
+    own.ask();
+    await until(() => expect(title()).toBe("Sign in"));
+    expect(host.querySelectorAll(".cp-gate")).toHaveLength(1);
+    expect(host.textContent).toContain("ended");
+    await userEvent.fill(field("username"), "mika@films.example");
+    // A read that is refused meanwhile takes nothing away that was typed.
+    own.ask();
+    await until(() => expect(fake.named("me")).toHaveLength(4));
+    expect(field("username").value).toBe("mika@films.example");
+    fake.always("me", mika);
+    await signIn();
+    await until(() => expect(hide).toHaveBeenLastCalledWith(false));
+    expect(host.childElementCount).toBe(0);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  test("begins everything anew when another person is there", async () => {
+    const other = ok(meWith({}, { user: { ...MIKA, id: 2 } }));
+    const { own, reload, hide, admitted } = at(
+      "/films",
+      new Fake().answer("me", mika).always("me", other),
+    );
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+    hide.mockClear();
+    own.ask();
+    await until(() => expect(reload).toHaveBeenCalledOnce());
+    // The last person's page is never seen again.
+    expect(hide.mock.calls).toEqual([[true]]);
+  });
+
+  test("shows no page while nobody can say who is there, and gives it back then", async () => {
+    const fake = new Fake().answer("me", mika, noAnswer as never).always("me", mika);
+    const { own, hide, admitted } = at("/films", fake);
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+    own.ask();
+    await until(() => expect(host.textContent).toContain("The server cannot be reached."));
+    expect(hide).toHaveBeenLastCalledWith(true);
+    host.querySelector("button")?.click();
+    await until(() => expect(hide).toHaveBeenLastCalledWith(false));
+    expect(host.childElementCount).toBe(0);
+  });
+});
+
+describe("a call that wants a fresh sign-in", () => {
+  const done: Answer = { ok: true, status: 200, data: "done", headers: new Headers() };
+  const recent: Answer = {
+    ok: false,
+    failure: "http",
+    status: 403,
+    code: "auth_recent_auth_required",
+    noEffect: true,
+    preLookup: true,
+    envelope: {
+      code: "auth_recent_auth_required",
+      message: "",
+      remediation: "",
+      request_id: "1",
+    },
+    headers: new Headers(),
+    mayHaveRun: false,
+  };
+
+  test("is sent once where nothing is wanted, and its answer comes back as it is", async () => {
+    const { own } = at("/films", new Fake().always("me", mika));
+    const send = vi.fn(() => Promise.resolve(done));
+    expect(await own.confirm(send)).toBe(done);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  test("asks who it is and sends it once more, or not where the person stops", async () => {
+    const { own } = at("/films", new Fake().always("me", mika));
+    const send = vi
+      .fn<() => Promise<Answer>>()
+      .mockResolvedValue(done)
+      .mockResolvedValueOnce(recent);
+    const first = own.confirm(send);
+    await until(() => expect(document.querySelector("dialog[open]")).not.toBeNull());
+    await userEvent.keyboard("{Escape}");
+    expect(await first).toBeUndefined();
+    expect(send).toHaveBeenCalledOnce();
+  });
+});

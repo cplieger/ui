@@ -91,9 +91,12 @@ export function runs(code: string, lang: string): Runs | null {
 /** Collects tokens as consecutive slices of one source. */
 class Out {
   readonly tokens: Token[] = [];
+  private readonly code: string;
   private at = 0;
 
-  constructor(private readonly code: string) {}
+  constructor(code: string) {
+    this.code = code;
+  }
 
   /** Ends the current token at `end`, uncoloured text merging into an uncoloured predecessor. */
   emit(kind: TokenKind | null, end: number): void {

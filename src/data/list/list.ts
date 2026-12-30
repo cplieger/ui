@@ -61,6 +61,7 @@ export type { Unfold } from "./panes.js";
 export type { ManyAct } from "./ticks.js";
 export type { Column, RowParts, Show } from "./rows.js";
 export type { ListWords, TickWords } from "./words.js";
+export { textOf } from "../../core/shown/shown.js";
 export type {
   CodeThing,
   IconThing,
@@ -165,6 +166,8 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   /** The rows a person does something with, until it is done and the list was
    *  shown again. What it takes away goes at once, also while they read. */
   const acted = new Map<string, { isDone: boolean }>();
+  /** The rows that went by that. One that a person takes back comes at once. */
+  const took = new Set<string>();
   /** Runs `work` on the rows of these ids. */
   const acting = async (ids: readonly string[], work: () => Promise<void>): Promise<void> => {
     const mine = { isDone: false };
@@ -847,6 +850,9 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
         acted.delete(id);
       }
     }
+    for (const id of gone) {
+      took.add(id);
+    }
     return gone;
   };
 
@@ -876,6 +882,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     going = going.filter((name) => next.terms?.some((term) => term.name === name));
     if (next.set !== last.set) {
       acted.clear();
+      took.clear();
       turn += 1;
       ticks?.another();
     }
@@ -924,6 +931,14 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       } else {
         carry(left, coming);
       }
+      return;
+    }
+    const back = coming.filter(({ id }) => took.has(id) && !byId.has(id));
+    if (back.length > 0) {
+      for (const { id } of back) {
+        took.delete(id);
+      }
+      carry(coming, undefined);
       return;
     }
     // What stands shows its news at once, and what went wrong too; what would

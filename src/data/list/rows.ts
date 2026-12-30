@@ -40,8 +40,8 @@ export interface Column<T> {
 
 export interface RowOptions<T> {
   readonly acts?: (item: T) => readonly Act[];
-  /** The address of the item's own page. Its title leads there. */
-  readonly go?: (item: T) => string;
+  /** The address of the item's own page, or none. Its title leads there. */
+  readonly go?: (item: T) => string | undefined;
   /** Is what is open now: beside the list, or `"page"` where the title leads
    *  to the page itself. */
   readonly current?: (item: T) => boolean | "page";
