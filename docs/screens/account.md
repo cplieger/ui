@@ -40,7 +40,7 @@ The screens call `@cplieger/access`'s own functions on the client the app passes
 | `mountSetup(region, options)` | the first account's setup, with the setup token, then the passkey offer | nothing |
 | `mountInvite(panel, options)` | accepting an invite, by password or single sign-on | nothing |
 | `mountRegister(panel, options)` | a person creating their own account, by password or passkey, while `state()` reads a registration mode other than `"off"` | nothing |
-| `mountSecurity(region, options)` | Account and security: who is signed in, the profile, the sign-in methods, the sessions, the API keys for a person who may make them, and the security log for one who may manage people | `{ refresh(), refreshLog() }` |
+| `mountSecurity(region, options)` | Account and security: who is signed in, the profile, the sign-in methods, the sessions, the API keys for a person who may make them or has some, and the security log for one who may manage people | `{ refresh(), refreshLog() }` |
 | `mountSecurityLog(region, options)` | the security log on its own, such as an admin's log page | `{ refresh(), show(search) }` |
 | `mountUsers(region, options)` | the admin's users, waiting invites and every API key | `{ refresh(), show(search) }` |
 | `mountAccessSettings(region, options)` | the single sign-on mode, checked by whoever may manage people, set by an owner | `{ refresh() }` |

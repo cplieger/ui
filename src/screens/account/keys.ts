@@ -23,7 +23,7 @@ import { glyph } from "../../foundations/icons/glyph.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
-import { generic, genericSignedIn, lost, rightGone } from "./answer.js";
+import { generic, genericSignedIn, lost, noRight, rightGone } from "./answer.js";
 import { formDialog, type FormDialog } from "./dialogs.js";
 import {
   cell,
@@ -43,7 +43,7 @@ import { rightChips, rightLabel, rightsField, type RightsField } from "./rights.
 import { duration, question, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
 import { showSecret } from "./shown.js";
-import type { OwnWords } from "./signed-in.js";
+import { may as holds, type OwnWords } from "./signed-in.js";
 import type { StepUpAnswer } from "./step-up.js";
 
 /**
@@ -77,6 +77,9 @@ export interface KeyCalls {
    *  which the table takes as no change; never rejects. */
   list(): Promise<AuthResult<readonly KeyView[]> | undefined>;
   revoke(id: number): Promise<Settled<void>>;
+  /** Told at each draw whether there is anything to see: a person who may
+   *  make no keys sees the part only for those they have. */
+  readonly shown?: (isShown: boolean) => void;
   /** The admin's every-account table. Absent: the person's own keys, with
    *  Create key… and what changes one. */
   readonly admin?: KeysAdmin;
@@ -99,6 +102,8 @@ interface KeysAdmin {
 export interface KeysSection {
   /** Reads the keys again and redraws them. */
   refresh(focus?: string): Promise<void>;
+  /** Says anew whether the person may make keys. */
+  allow(mayMake: boolean): void;
 }
 
 const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
@@ -117,6 +122,9 @@ export function drawKeys(
   const { client, w, has, rights } = ctx;
   const { admin } = calls;
   const own = admin === undefined;
+  /** Without the right, a person's keys go on working, and they can still
+   *  rename, pause and revoke them. */
+  let mayMake = own && holds(ctx.viewer, "api_keys");
   const notices = slot(h("div"), heading);
   notices.root.dataset["part"] = "notice";
   const content = h("div", { class: "cp-stack" });
@@ -155,6 +163,9 @@ export function drawKeys(
     signal: ctx.signal,
     read: () => calls.list(),
     refused: (r, again) => {
+      if (!noRight(r)) {
+        calls.shown?.(true);
+      }
       ctx.unread(r, notices, again);
     },
     draw: (got) => {
@@ -221,7 +232,7 @@ export function drawKeys(
     const gone = rightGone(a);
     if (gone !== undefined) {
       if (admin === undefined) {
-        part.failed(gone);
+        allow(false);
       } else {
         admin.refused(gone);
       }
@@ -237,6 +248,7 @@ export function drawKeys(
     const now = Date.now();
     const parts: Node[] = [];
     const create = createControl();
+    calls.shown?.(mayMake || list.length > 0);
     if (list.length === 0) {
       const empty = h("div", { class: "cp-empty" });
       empty.append(
@@ -302,7 +314,7 @@ export function drawKeys(
 
   /** Create key…, or the host's line where keys are made elsewhere. */
   const createControl = (): Node[] => {
-    if (!own) {
+    if (!mayMake) {
       return [];
     }
     if (ctx.keysElsewhere !== undefined) {
@@ -363,7 +375,7 @@ export function drawKeys(
         },
       });
     }
-    if (own && has("key-rights") && !expired && rights.length > 0) {
+    if (mayMake && has("key-rights") && !expired && rights.length > 0) {
       actions.push({
         text: w["keys.rights"],
         key: `key-rights-${String(k.id)}`,
@@ -374,7 +386,7 @@ export function drawKeys(
         },
       });
     }
-    if (own && has("key-pause") && !expired) {
+    if (own && has("key-pause") && !expired && (mayMake || !k.paused)) {
       const does = k.paused ? "resume" : "pause";
       actions.push({
         text: w[`keys.${does}`],
@@ -385,7 +397,7 @@ export function drawKeys(
         },
       });
     }
-    if (own && has("key-rotate") && !expired) {
+    if (mayMake && has("key-rotate") && !expired) {
       actions.push({
         text: w["keys.rotate"],
         key: `key-rotate-${String(k.id)}`,
@@ -903,6 +915,13 @@ export function drawKeys(
   const mintedBy = (k: KeyView): number =>
     list.filter((c) => c.id !== k.id && c.lineage_ids.includes(k.id)).length;
 
+  const allow = (now: boolean): void => {
+    if (mayMake !== now) {
+      mayMake = now;
+      part.redraw();
+    }
+  };
+
   void refresh();
-  return { refresh };
+  return { refresh, allow };
 }
