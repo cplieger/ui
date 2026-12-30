@@ -699,7 +699,12 @@ export function tools(options: ToolsOptions): Tools {
       };
       waits.add(look);
       look();
-      plan();
+      if (jobsOld) {
+        // Something moved while nobody was waiting yet, and perhaps nothing does any more.
+        void read();
+      } else {
+        plan();
+      }
     });
   const ensure: Tools["ensure"] = async (name, lines) => {
     const got = await begin(name);
