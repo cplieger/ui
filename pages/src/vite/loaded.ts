@@ -7,7 +7,7 @@ import { basename } from "node:path";
 
 import type { Rolldown } from "vite";
 
-export interface Loaded {
+interface Loaded {
   readonly entry: string;
   /** The scripts it imports, down to the last. */
   readonly imports: readonly string[];
