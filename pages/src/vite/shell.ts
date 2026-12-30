@@ -49,6 +49,8 @@ const WHY = {
 /** The page before the app is there. Neither a script nor a stylesheet may be
  *  there, so it is made of what a browser draws and does by itself. */
 const firstOf = (name: string): readonly string[] => [
+  // First, since the words below it say then what is not so.
+  `<noscript><p>${name} needs JavaScript.</p></noscript>`,
   // A screen reader hears what comes into a status that is there already.
   `<div role="status">`,
   `  <div id="${LOADING}">`,
@@ -64,7 +66,6 @@ const firstOf = (name: string): readonly string[] => [
   `  </div>`,
   `  <a href="">Try again</a>`,
   `</dialog>`,
-  `<noscript><p>${name} needs JavaScript.</p></noscript>`,
 ];
 
 export function shellOf({ title, brand, scripts, style, entry, imports, home }: Shell): string {

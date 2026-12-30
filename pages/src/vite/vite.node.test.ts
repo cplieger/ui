@@ -156,7 +156,9 @@ describe("a built app", () => {
       "style",
       "error",
     ]);
-    expect(shell).toContain("<noscript><p>Reel &amp; Co needs JavaScript.</p></noscript>");
+    const without = shell.indexOf("<noscript><p>Reel &amp; Co needs JavaScript.</p></noscript>");
+    expect(without).toBeGreaterThan(shell.indexOf('id="app"'));
+    expect(without).toBeLessThan(shell.indexOf("Loading…"));
     const script = read(folder, named(list, "first"));
     expect(script).toContain("app-failed");
     expect(script).not.toMatch(/\b(?:import|export)\b/u);
