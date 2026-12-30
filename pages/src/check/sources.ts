@@ -54,6 +54,13 @@ export const fitsKind = (given: Kind, wanted: Kind): boolean =>
   given === wanted ||
   (given === "integer" && wanted === "number");
 
+/** Says it where a secret would come to stand in the open. */
+export const holdOpen = (field: Field | undefined, at: string, say: Scope["say"]): void => {
+  if (field?.secret === true) {
+    say(at, `${field.at} is a secret, and it is shown only once, in the "facts" of "then"`);
+  }
+};
+
 /** Whether `value` is one of those `type` allows. */
 export const allows = (type: Type, value: Fixed): boolean =>
   type.values === undefined ? fitsKind(kindOfFixed(value), type.kind) : type.values.includes(value);
@@ -152,6 +159,8 @@ function chosenRows(name: string, each: Sources, here: Here, at: string, scope: 
     scope.say(at, `no piece "${name}"`);
   } else if (piece.choose === undefined) {
     scope.say(at, `nothing can be chosen in "${name}": say "choose" there`);
+  } else if (piece !== here.several?.list) {
+    scope.say(at, `what is chosen in "${name}" is known only to an act in its own "many"`);
   }
   return rowsFrom({ from: "chosen", piece: name }, each, here, at, scope);
 }
@@ -167,7 +176,7 @@ function rowsFrom(
   const rows = Object.fromEntries(
     Object.entries(each).map(([name, source]) => [
       name,
-      sourceOf(source, { row: here.row }, `${at}/${name}`, scope),
+      sourceOf(source, { row: here.several?.row }, `${at}/${name}`, scope),
     ]),
   );
   const sent = Object.fromEntries(Object.entries(rows).map(([name, { from }]) => [name, from]));

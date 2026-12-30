@@ -45,6 +45,14 @@ export const member = (value: unknown, name: string): unknown =>
 export const at = (value: unknown, pointer: string): unknown =>
   pointer.split("/").slice(1).reduce(member, value);
 
+/** `value` with `is` at `pointer`. */
+export function withAt(value: unknown, pointer: string, is: unknown): unknown {
+  const [, name, ...rest] = pointer.split("/");
+  return name === undefined
+    ? is
+    : { ...(value as Values), [name]: withAt(member(value, name), ["", ...rest].join("/"), is) };
+}
+
 export function valueOf(from: From, here: Here): unknown {
   switch (from.from) {
     case "is":
@@ -105,7 +113,9 @@ export const holds = (when: When = [], here: Here): boolean =>
 /** What the generated function of a call takes. A value nobody has is left
  *  out. */
 export function argsOf(args: readonly Arg[], here: Here): Values {
-  const all: Record<string, unknown> = {};
+  // Without a prototype, a name such as "__proto__" is a name like any other.
+  const bare = (): Record<string, unknown> => Object.create(null) as Record<string, unknown>;
+  const all = bare();
   for (const { to, value: from } of args) {
     const value = valueOf(from, here);
     const [last, ...before] = to.toReversed();
@@ -114,7 +124,7 @@ export function argsOf(args: readonly Arg[], here: Here): Values {
     }
     let into = all;
     for (const name of before.toReversed()) {
-      into = (into[name] ??= {}) as Record<string, unknown>;
+      into = (into[name] ??= bare()) as Record<string, unknown>;
     }
     into[last] = value;
   }

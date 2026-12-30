@@ -95,6 +95,15 @@ describe("a sentence", () => {
     expect(shows({ words: "pages.film.runs", fill })).toBe("1,200 runs");
   });
 
+  test("takes its form from the number that stands there instead", () => {
+    const fewer = { value: { from: "is", value: 1 }, show: "count" } as const;
+    const none = { value: field("none"), show: "count", else: fewer } as const;
+    expect(shows({ words: "pages.film.runs", fill: { n: none } })).toBe("1 run");
+    const when = [{ value: field("state"), is: "shut" }];
+    const shut = { value: field("runs"), show: "count", when, else: fewer } as const;
+    expect(shows({ words: "pages.film.runs", fill: { n: shut } })).toBe("1 run");
+  });
+
   test("is chosen by a value, and is none where that is missing", () => {
     const why = { words: "pages.film.why", fill: { title: plain("title") } };
     expect(shows({ ...why, by: field("why") })).toBe("Too old, Heat");
@@ -105,12 +114,25 @@ describe("a sentence", () => {
 describe("a list in a row", () => {
   test("stands with commas, and what is left out is counted", () => {
     const tags = { each: "/tags", of: "self" } as const;
-    expect(shows(tags)).toEqual(["crime", ", ", "city", ", ", "night"]);
-    expect(shows({ ...tags, most: 1 })).toEqual(["crime", " +2"]);
+    expect(shows(tags)).toBe("crime, city, night");
+    expect(shows({ ...tags, most: 1 })).toBe("crime +2");
+  });
+
+  test("of nothing but gaps is nothing", () => {
+    const gaps = { each: "/tags", of: "self", else: plain("title") } as const;
+    expect(thingOf(gaps, { row: { title: "Heat", tags: [null, ""] } }, app)).toBe("Heat");
+    expect(thingOf(gaps, { row: { title: "Heat", tags: [null, "city"] } }, app)).toBe("city");
+  });
+
+  test("is one thing among others, so nobody puts a second comma in", () => {
+    const go = { page: "film", with: {} };
+    expect(shows({ each: "/parts", of: { ...plain("name"), go } })).toEqual([
+      [{ text: "One", href: "/film" }, ", ", { text: "Two", href: "/film" }],
+    ]);
   });
 
   test("leaves out what shows nothing, and is nothing without the rest", () => {
-    expect(shows({ each: "/parts", of: plain("name") })).toEqual(["One", ", ", "Two"]);
+    expect(shows({ each: "/parts", of: plain("name") })).toBe("One, Two");
     expect(shows({ each: "/parts", of: plain("none"), else: plain("title") })).toBe("Heat");
   });
 });

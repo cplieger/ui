@@ -81,8 +81,18 @@ export function addressesOf(pages: readonly PagePlan[]): Addresses {
     routeOf: ({ page, path, terms }) =>
       ({ name: page, params: path, query: terms }) as unknown as Route,
     href: ({ page, with: given, terms }, here) => {
-      const whole = terms === undefined ? "" : at(here.row, terms);
-      const search = new URLSearchParams(isMissing(whole) ? "" : plain(whole));
+      const search = new URLSearchParams();
+      const add = (name: string, value: unknown): void => {
+        for (const one of Array.isArray(value) ? value : [value]) {
+          if (!isMissing(one)) {
+            search.append(name, plain(one));
+          }
+        }
+      };
+      const whole = terms === undefined ? undefined : at(here.row, terms);
+      for (const [name, value] of Object.entries(whole ?? {})) {
+        add(name, value);
+      }
       const parts = new Map<string, string>();
       const path = paths.get(page) ?? "";
       const inPath = new Set([...path.matchAll(PART)].map(([, name]) => name));
@@ -97,9 +107,7 @@ export function addressesOf(pages: readonly PagePlan[]): Addresses {
         if (inPath.has(name)) {
           parts.set(name, encodeURIComponent(plain(value)));
         } else {
-          for (const one of Array.isArray(value) ? value : [value]) {
-            search.append(name, plain(one));
-          }
+          add(name, value);
         }
       }
       const { route } = routes.parse(

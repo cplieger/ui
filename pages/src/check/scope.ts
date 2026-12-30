@@ -7,7 +7,7 @@
 import type { CallPlan, Look } from "../plan.ts";
 import type { Api, ApiCall, Schema } from "./api.ts";
 import { type Client, functionOf } from "./client.ts";
-import type { ActFile, PageFile } from "./format.ts";
+import type { ActFile, PageFile, PieceFile } from "./format.ts";
 import type { Say } from "./shape.ts";
 import type { Words } from "./words.ts";
 
@@ -45,6 +45,13 @@ export interface Here {
   /** The acts that stand together: of a row, a head or a whole piece. The
    *  page's own have none. */
   readonly acts?: readonly ActFile[];
+  /** Set where an act is for several rows at once. There is no `row` then. */
+  readonly several?: {
+    /** What each of them holds. */
+    readonly row: Schema | undefined;
+    /** The list they are chosen in, and what else can be done with them. */
+    readonly list?: PieceFile;
+  };
   /** The names of the fields that are edited in the rows. */
   readonly edited?: readonly string[];
 }

@@ -8,6 +8,9 @@
 /** Names one thing that does not fit, by the place in its file. */
 export type Say = (at: string, why: string, note?: true) => void;
 
+/** The file of a page, as a fault names it. */
+export const fileOf = (page: string): string => `pages/${page}.json`;
+
 /** Whether `value` has the right kind, down to its last part. A key nobody
  *  knows is named and does not count: the rest can be read all the same. */
 export type Shape = (value: unknown, at: string, say: Say) => boolean;

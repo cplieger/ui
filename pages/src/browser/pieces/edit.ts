@@ -108,6 +108,16 @@ export function editsOf(
     return before === list && name !== undefined ? { n: Number(n), name } : undefined;
   };
 
+  const numbers = new Set(fields.filter((one) => one.number).map(({ name }) => name));
+  /** A choice is held as a text, also where the call takes a number. */
+  const sent = (values: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> =>
+    Object.fromEntries(
+      Object.entries(values).map(([name, value]) => [
+        name,
+        numbers.has(name) && value !== "" ? Number(value) : value,
+      ]),
+    );
+
   return {
     field: (shown) =>
       shown !== undefined && "value" in shown && shown.value.from === "field"
@@ -122,7 +132,7 @@ export function editsOf(
           // what somebody else has saved since.
           ...came(changes.map(({ item }) => item)),
           row: undefined,
-          changed: changes.map(({ item, values }) => ({ row: item, values })),
+          changed: changes.map(({ item, values }) => ({ row: item, values: sent(values) })),
         },
         {
           own: {

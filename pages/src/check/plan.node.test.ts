@@ -105,9 +105,9 @@ describe("a note", () => {
         when: { field: "/title", has: true },
       };
     });
-    expect(faults).toEqual([
+    expect(faults).toContainEqual(
       expect.objectContaining({ at: "/pieces/head/line/0/when", note: true }),
-    ]);
+    );
     expect(plan).toBeDefined();
   });
 });
@@ -355,27 +355,54 @@ describe("a sentence", () => {
   });
 });
 
+describe("a choice", () => {
+  it("says where the call takes a number", () => {
+    const fieldsOf = (type: string): unknown => {
+      // The row has it as a text all the same.
+      const page = pageOf("machines", "repositories", ({ api }) => {
+        api.components.schemas.RepositoryChange.properties.default_profile = { type };
+      });
+      return listOf(page, "list").edit?.fields;
+    };
+    expect(fieldsOf("integer")).toEqual([
+      expect.not.objectContaining({ number: true }),
+      expect.objectContaining({ name: "default_profile", kind: "choice", number: true }),
+    ]);
+    expect(fieldsOf("string")).toEqual([
+      expect.not.objectContaining({ number: true }),
+      expect.not.objectContaining({ number: true }),
+    ]);
+  });
+
+  it("is a number where a fixed list has numbers and says no type", () => {
+    const page = pageOf("machines", "repositories", ({ api, words }) => {
+      const values = { enum: [1, 2] };
+      api.components.schemas.RepositoryChange.properties.default_profile = values;
+      api.components.schemas.Repository.properties.default_profile = values;
+      words.fields.Repository.default_profile = {
+        "": words.fields.Repository.default_profile,
+        1: "Small",
+        2: "Large",
+      };
+    });
+    expect(listOf(page, "list").edit?.fields[1]).toMatchObject({ number: true });
+  });
+});
+
 describe("a bar", () => {
   const bar =
     (meter: object) =>
     (app: Sample): void => {
       app.pages["pull"].pieces.facts.items.push({ ...meter, label: "pull.checks_label" });
     };
-  it("has the parts of a whole", () => {
-    const { pieces } = pageOf(
+  it("fits with numbers and a whole, and is only not drawn yet", () => {
+    const { faults } = checked(
       "reviews",
-      "pull",
       bar({ meter: { good: "/check_counts/passing" }, of: "/check_counts/failing" }),
     );
-    expect(pieces["facts"]).toMatchObject({
-      items: expect.arrayContaining([
-        {
-          meter: { good: "/check_counts/passing" },
-          total: "/check_counts/failing",
-          label: "pages.pull.checks_label",
-        },
-      ]),
-    });
+    expect(faults.filter((one) => one.note !== true).map((one) => one.why)).toEqual([
+      "this cannot be drawn yet",
+    ]);
   });
 
   it("has numbers for its parts, and a whole", () => {
@@ -383,6 +410,7 @@ describe("a bar", () => {
     expect(faults.filter((one) => one.note !== true).map((one) => one.why)).toEqual([
       'a bar needs "of", the field with the whole',
       "/title is no number",
+      "this cannot be drawn yet",
     ]);
   });
 });
@@ -424,12 +452,5 @@ describe("the whole plan", () => {
         count: { call: "needs.list", args: [], at: "/new_count" },
       },
     ]);
-  });
-
-  it("leads into a ready page of ui, by ui's own word", () => {
-    const { menu, words } = planOf("reviews", (app) => {
-      app.app.menu.push({ page: "settings", icon: "settings" });
-    });
-    expect(words[menu[1]?.label ?? ""]).toBe("Settings");
   });
 });

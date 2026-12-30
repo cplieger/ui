@@ -66,7 +66,12 @@ export function listOf(
     kinds: file.kinds && kindsOf(file.kinds, file.row, here, `${at}/kinds`, scope),
     go: file.go && goOf(file.go, here, `${at}/go`, scope),
     acts: actsOf(file.acts, here, `${at}/acts`, scope),
-    many: actsOf(file.many, here, `${at}/many`, scope),
+    many: actsOf(
+      file.many,
+      { ...here, row: undefined, several: { row: here.row, list: file } },
+      `${at}/many`,
+      scope,
+    ),
     choose: file.choose,
     edit: edit && editOf(edit, file.columns ?? [], here, `${at}/edit`, scope),
     mark:
