@@ -117,15 +117,23 @@ describe("the door of an app", () => {
   });
 
   test("stands over the page when a sign-in ends, and goes for the same person", async () => {
-    const fake = new Fake().answer("me", mika, nobody).always("me", mika);
+    const fake = new Fake().answer("me", mika).always("me", nobody);
     const { own, hide, reload, admitted } = at("/films", fake);
     await until(() => expect(admitted).toHaveBeenCalledOnce());
+    hide.mockClear();
     own.ask();
+    // Nobody waits for the server's answer before the page goes.
+    expect(hide).toHaveBeenLastCalledWith(true);
     own.ask();
     await until(() => expect(title()).toBe("Sign in"));
     expect(host.querySelectorAll(".cp-gate")).toHaveLength(1);
     expect(host.textContent).toContain("ended");
-    expect(hide).toHaveBeenLastCalledWith(true);
+    await userEvent.fill(field("username"), "mika@films.example");
+    // A read that is refused meanwhile takes nothing away that was typed.
+    own.ask();
+    await until(() => expect(fake.named("me")).toHaveLength(4));
+    expect(field("username").value).toBe("mika@films.example");
+    fake.always("me", mika);
     await signIn();
     await until(() => expect(hide).toHaveBeenLastCalledWith(false));
     expect(host.childElementCount).toBe(0);
@@ -142,15 +150,19 @@ describe("the door of an app", () => {
     hide.mockClear();
     own.ask();
     await until(() => expect(reload).toHaveBeenCalledOnce());
-    expect(hide).not.toHaveBeenCalled();
+    // The last person's page is never seen again.
+    expect(hide.mock.calls).toEqual([[true]]);
   });
 
-  test("keeps the page of somebody who is in while the server cannot be reached", async () => {
-    const fake = new Fake().answer("me", mika).always("me", noAnswer as never);
-    const { own, admitted } = at("/films", fake);
+  test("shows no page while nobody can say who is there, and gives it back then", async () => {
+    const fake = new Fake().answer("me", mika, noAnswer as never).always("me", mika);
+    const { own, hide, admitted } = at("/films", fake);
     await until(() => expect(admitted).toHaveBeenCalledOnce());
     own.ask();
-    await until(() => expect(fake.named("me")).toHaveLength(2));
+    await until(() => expect(host.textContent).toContain("The server cannot be reached."));
+    expect(hide).toHaveBeenLastCalledWith(true);
+    host.querySelector("button")?.click();
+    await until(() => expect(hide).toHaveBeenLastCalledWith(false));
     expect(host.childElementCount).toBe(0);
   });
 });

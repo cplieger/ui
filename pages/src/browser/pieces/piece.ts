@@ -34,6 +34,9 @@ export interface View {
   /** The title of the page. */
   readonly title: string;
   readonly terms: Terms;
+  /** What the rows were asked for with. While others are on their way, those
+   *  that stand there are still the last ones. */
+  readonly set?: string | undefined;
   /** Why the last reading failed. What stood there stays. */
   readonly failed?: string | undefined;
   /** When it was true, once nobody can say that it still is. */

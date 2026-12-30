@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import type { Act, From } from "../plan.ts";
 import { runnerOf, type Around, type Message, type Question } from "./acts.ts";
@@ -29,7 +29,13 @@ const refused = (code: string, detail?: Readonly<Record<string, unknown>>): Fail
 const lost: Failure = { ok: false, failure: "network", status: 0, sent: true, mayHaveRun: true };
 
 /** A page around an act, which writes down all that happens to it. */
-function page(answers: readonly (Answer | undefined)[] = [done()], says = true) {
+function page(
+  answers: readonly (Answer | undefined)[] = [done()],
+  { says = true, reached = [] }: { says?: boolean; reached?: readonly boolean[] } = {},
+) {
+  const reaches = [...reached];
+  const life = new AbortController();
+  let isLeft = false;
   const log: string[] = [];
   const messages: Message[] = [];
   const questions: Question[] = [];
@@ -40,6 +46,7 @@ function page(answers: readonly (Answer | undefined)[] = [done()], says = true) 
         "acts.hide": "Hide",
         "errors.stale": "Somebody was faster.",
         "errors.locked": "{app} is locked.",
+        "errors.account_mismatch": "Somebody else is signed in.",
         "fields.Film.size": "Size",
         "fields.Film.note": "Note",
         "pages.ask.title": "Hide {title}?",
@@ -54,9 +61,19 @@ function page(answers: readonly (Answer | undefined)[] = [done()], says = true) 
       log.push(`${call} ${JSON.stringify(args)} for ${String(account)}`);
       return Promise.resolve(left.shift());
     },
-    fresh: () => {
-      log.push("fresh");
-      return Promise.resolve();
+    signal: life.signal,
+    page: () => ({
+      fresh: () => {
+        log.push("fresh");
+        return Promise.resolve(reaches.shift() ?? true);
+      },
+      isLeft: () => isLeft,
+    }),
+    wait: () => {
+      log.push("wait");
+      return () => {
+        log.push("waited");
+      };
     },
     ask: (question) => {
       log.push("ask");
@@ -75,7 +92,7 @@ function page(answers: readonly (Answer | undefined)[] = [done()], says = true) 
       return Promise.resolve();
     },
   };
-  return { log, messages, questions, run: runnerOf(around) };
+  return { log, messages, questions, run: runnerOf(around), leave: () => (isLeft = true) };
 }
 
 const here = { row: { id: 7, title: "Heat", size: 1 }, account: "ada" };
@@ -113,6 +130,24 @@ describe("an act", () => {
     expect(log.at(-2)).toBe('films.hide {"film_id":7} for ada');
   });
 
+  test("is at work until the page shows what came of it", async () => {
+    const { log, run } = page([done(), done()]);
+    const first = run(hide, here);
+    // It is sent and answered, and the page is only being read again.
+    await Promise.resolve();
+    await run(hide, here);
+    await first;
+    expect(log.filter((line) => line.startsWith("films.hide"))).toHaveLength(1);
+  });
+
+  test("leads nobody away who has left the page meanwhile", async () => {
+    const { log, run, leave } = page();
+    const over = run({ ...hide, then: { go: { page: "films", with: {} } } }, here);
+    leave();
+    await over;
+    expect(log).not.toContain("go /films");
+  });
+
   test("offers to take it back, on the same thing and without a question of its own", async () => {
     const { log, messages, run } = page([done(), done()]);
     const show: Act = { ...hide, name: "films.show", does: { ...does, call: "films.show" } };
@@ -140,8 +175,8 @@ describe("a question", () => {
     args: [...does.args, { to: ["body", "size"], value: { from: "read", at: "/size" } as const }],
   };
 
-  test("shows what was read again, and that is sent for the account it was read for", async () => {
-    const { log, questions, run } = page([done({ size: 2 }, "bob"), done()]);
+  test("shows what was read again, and that is sent for the account that saw the row", async () => {
+    const { log, questions, run } = page([done({ size: 2 }), done()]);
     await run({ ...hide, danger: true, ask, read, does: sends }, here);
     expect(questions).toEqual([
       {
@@ -154,13 +189,20 @@ describe("a question", () => {
     expect(log).toEqual([
       'films.get {"film_id":7} for ada',
       "ask",
-      'films.hide {"film_id":7,"body":{"size":2}} for bob',
+      'films.hide {"film_id":7,"body":{"size":2}} for ada',
       "fresh",
     ]);
   });
 
+  test("is not asked of another person than the one who saw the row", async () => {
+    const { log, questions, run } = page([done({ size: 2 }, "bob")]);
+    await run({ ...hide, ask, read }, here);
+    expect(questions).toEqual([]);
+    expect(log.slice(1)).toEqual(["say Somebody else is signed in."]);
+  });
+
   test("that is answered with no sends nothing", async () => {
-    const { log, run } = page([], false);
+    const { log, run } = page([], { says: false });
     await run({ ...hide, ask }, here);
     expect(log).toEqual(["ask"]);
   });
@@ -187,14 +229,26 @@ describe("an act that failed", () => {
     expect(messages[0]?.kind).toBe("warning");
   });
 
-  test("and may have run all the same reads what is there and says that nobody knows", async () => {
-    for (const failure of [lost, { ...refused("locked"), mayHaveRun: true }]) {
-      const { log, run } = page([failure]);
-      await run(hide, here);
-      expect(log.slice(1)).toEqual([
-        "fresh",
-        "say It is not certain whether this was done. Look before you try again.",
-      ]);
+  test("and may have run all the same waits until the page shows what the server has", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const failure of [lost, { ...refused("locked"), mayHaveRun: true }]) {
+        const { log, messages, run } = page([failure], { reached: [false, false] });
+        const over = run(hide, here);
+        await vi.advanceTimersByTimeAsync(10_000);
+        await over;
+        expect(log.slice(1)).toEqual([
+          "wait",
+          "fresh",
+          "fresh",
+          "fresh",
+          "waited",
+          'say No answer came to "Hide". The page shows what the server has now.',
+        ]);
+        expect(messages[0]?.kind).toBe("info");
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 

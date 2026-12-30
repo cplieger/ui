@@ -106,7 +106,9 @@ const endpoint = (name: string, method: string, path: string): Program["endpoint
     wire: WIRE,
     operation: name,
     route: `${method} ${path}`,
-    path: path.replace("{id}", String(args["id"])),
+    path:
+      path.replace("{id}", String(args["id"])) +
+      (args["cursor"] === undefined ? "" : `?cursor=${String(args["cursor"])}`),
     answers: { 200: { body: "json" } },
     codes: [],
     noEffect: [],
@@ -131,17 +133,25 @@ let host: HTMLElement;
 let life: AbortController;
 let requests: Request[];
 let fetchFn: typeof fetch;
+/** How many films there are in place of the two, 40 a page. */
+let many: number | undefined;
 beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   life = new AbortController();
   requests = [];
+  many = undefined;
   let films = [
     { id: 1, title: "Heat" },
     { id: 2, title: "Alien" },
   ];
   fetchFn = async (input, init) => {
     const request = new Request(input, init);
+    const all = Array.from({ length: many ?? 0 }, (_, i) => ({
+      id: i + 1,
+      title: `Film ${String(i + 1)}`,
+    }));
+    const from = Number(new URL(request.url).searchParams.get("cursor") ?? 0);
     requests.push(request.clone());
     const [, , , nth, act] = new URL(request.url).pathname.split("/");
     if (act === "hide") {
@@ -152,8 +162,14 @@ beforeEach(() => {
     }
     const data =
       nth === undefined || act !== undefined
-        ? { items: films, total: films.length }
-        : films.find((one) => String(one.id) === nth);
+        ? many === undefined
+          ? { items: films, total: films.length }
+          : {
+              items: all.slice(from, from + 40),
+              total: many,
+              ...(from + 40 < many && { next_cursor: String(from + 40) }),
+            }
+        : (many === undefined ? films : all).find((one) => String(one.id) === nth);
     return Promise.resolve(
       new Response(JSON.stringify(data), {
         headers: {
@@ -174,9 +190,9 @@ afterEach(() => {
     one.remove();
   }
 });
-const open = (address: string): void => {
+const open = (address: string, more: Partial<Program> = {}): void => {
   history.replaceState(null, "", address);
-  start(host, { ...program, fetchFn }, life.signal);
+  start(host, { ...program, fetchFn, ...more }, life.signal);
 };
 const until = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 3000 });
 const main = (): HTMLElement => host.querySelector("main")!;
@@ -239,6 +255,69 @@ describe("an app", () => {
     expect(await sent?.json()).toEqual({});
     press("Undo");
     await until(() => expect(main().textContent).toContain("Heat"));
+  });
+
+  test("gives whoever comes back the same rows, and the place where they were", async () => {
+    many = 90;
+    open("/films");
+    await until(() => expect(main().textContent).toContain("40 of 90"));
+    press("Show more");
+    await until(() => expect(main().textContent).toContain("80 of 90"));
+    scrollTo(0, 1500);
+    await new Promise((over) => setTimeout(over, 400));
+    const row = [...main().querySelectorAll("li a")].find(
+      (one) => one.getBoundingClientRect().top > 100,
+    ) as HTMLAnchorElement;
+    const name = row.textContent;
+    row.click();
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe(name));
+    expect(scrollY).toBe(0);
+    history.back();
+    await until(() => expect(main().textContent).toContain("80 of 90"));
+    await until(() => expect(scrollY).toBe(1500));
+  });
+
+  test("moves the focus to the heading of another thing on the same page", async () => {
+    open("/films/1");
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe("Heat"));
+    const link = document.createElement("a");
+    link.href = "/films/2";
+    link.textContent = "The other";
+    main().append(link);
+    link.click();
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe("Alien"));
+    await until(() => expect(document.activeElement).toBe(main().querySelector("h1")));
+  });
+
+  test("hides the page and takes its messages away as soon as a sign-in has ended", async () => {
+    const asked = vi.fn();
+    let hide: ((isHidden: boolean) => void) | undefined;
+    open("/films", {
+      door: (behind) => {
+        hide = behind.hide;
+        return {
+          lost: ["auth_required"],
+          admit: () => Promise.resolve(),
+          ask: asked,
+          confirm: (send) => send(life.signal),
+        };
+      },
+    });
+    await until(() => expect(main().textContent).toContain("Heat"));
+    main().querySelector<HTMLElement>("li button[aria-label^='More']")?.click();
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
+      .find((one) => one.textContent === "Hide")!
+      .click();
+    const messages = (): string =>
+      [...document.querySelectorAll(".cp-toast")].map((one) => one.textContent).join();
+    await until(() => expect(messages()).toContain("Hidden: Heat"));
+    hide?.(true);
+    expect(main().checkVisibility()).toBe(false);
+    await until(() => expect(messages()).toBe(""));
+    requests.length = 0;
+    hide?.(false);
+    expect(main().checkVisibility()).toBe(true);
+    await until(() => expect(requests.length).toBeGreaterThan(0));
   });
 
   test("stops with its signal: nothing is read and no address is followed any more", async () => {

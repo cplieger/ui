@@ -77,7 +77,7 @@ describe("what a page reads", () => {
     await settled();
     reads.go({}, { q: "abc" });
     await settled();
-    expect(reads.state("films").is).toBe("a");
+    expect(reads.state("films")).toMatchObject({ is: "a", set: '{"q":"a"}', isWaiting: true });
     waiting.get("abc")?.(done("abc"));
     waiting.get("ab")?.(done("ab"));
     await settled();
@@ -124,7 +124,9 @@ describe("what a page reads", () => {
     expect(reads.state("films").asOf).toBeTypeOf("number");
     answer = done("second");
     await reads.now();
-    expect(reads.state("films")).toEqual({ is: "second", more: false });
+    expect(reads.state("films")).toMatchObject({ is: "second", more: false });
+    expect(reads.state("films").failed).toBeUndefined();
+    expect(reads.state("films").asOf).toBeUndefined();
   });
 
   test("draws nothing more once the page has ended", async () => {
@@ -223,6 +225,18 @@ describe("further rows", () => {
     expect(shown(reads)).toEqual([0, 1, 2, 3]);
   });
 
+  test("come back as far as somebody had read them", async () => {
+    const { reads } = open({ films: read("films.list") }, rows(), { list });
+    reads.go({}, {});
+    await settled();
+    await reads.more("films");
+    expect(reads.depths()).toEqual({ films: 2 });
+    const again = open({ films: read("films.list") }, rows(), { list });
+    again.reads.go({}, {}, { films: 2 });
+    await settled();
+    expect(shown(again.reads)).toEqual([0, 1, 2, 3]);
+  });
+
   test("begin once more from the start where their place is gone, and only once", async () => {
     let lost = 1;
     const five = rows();
@@ -243,7 +257,10 @@ describe("further rows", () => {
     expect(shown(reads)).toEqual([0, 1, 2, 3]);
     lost = Infinity;
     sent.length = 0;
-    await expect(reads.more("films")).rejects.toThrow();
+    await reads.more("films");
     expect(sent).toHaveLength(4);
+    // Those of one page belong together, and the rest can be asked for again.
+    expect(shown(reads)).toEqual([0, 1]);
+    expect(reads.state("films").more).toBe(true);
   });
 });

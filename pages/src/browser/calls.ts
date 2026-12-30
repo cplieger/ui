@@ -12,8 +12,7 @@ import { say } from "./words.ts";
 export type Answer = ClientResult<unknown, string>;
 export type Failure = Extract<Answer, { readonly ok: false }>;
 
-const WORDS = {
-  unsure: "It is not certain whether this was done. Look before you try again.",
+export const WORDS = {
   unreachable: "The server cannot be reached. Try again.",
   unread: "The server gave an answer that this page cannot read. Reload the page.",
 };
@@ -27,10 +26,6 @@ const fillOf = (detail: Readonly<Record<string, unknown>> = {}): Readonly<Record
 /** The sentence for an answer that failed, or `undefined` where a person has
  *  stopped it themselves. */
 export function whyOf(failure: Failure, { words }: Pick<App, "words">): string | undefined {
-  // A refusal says nothing of an earlier sending that may have run.
-  if (failure.mayHaveRun) {
-    return WORDS.unsure;
-  }
   switch (failure.failure) {
     case "cancelled":
       return undefined;

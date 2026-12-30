@@ -8,7 +8,7 @@ import { accountHintOf } from "@cplieger/reactive/fetch";
 
 import type { PagePlan, Read } from "../plan.ts";
 import { sentBy } from "./address.ts";
-import { whyOf, type Answer } from "./calls.ts";
+import { whyOf, WORDS, type Answer } from "./calls.ts";
 import type { Live, Reading } from "./live.ts";
 import type { App } from "./shown.ts";
 import { at, isMissing, type Here } from "./values.ts";
@@ -21,20 +21,29 @@ export interface State {
   readonly asOf?: number | undefined;
   /** Whether further rows are there. */
   readonly more: boolean;
+  /** What `is` was asked for with, as a text. */
+  readonly set?: string;
+  /** Other values were asked for, and have not come yet. */
+  readonly isWaiting?: boolean;
 }
 
 export interface Reads {
   /** Takes what the address names now. A read whose values are the same goes
    *  on, one that lacks something waits for it. */
-  go(path: Here["path"], terms: Readonly<Record<string, unknown>>): void;
+  go(path: Here["path"], terms: Readonly<Record<string, unknown>>, depths?: Depths): void;
+  /** How many pages of rows each read shows. */
+  depths(): Depths;
   state(name: string): State;
   /** The answers there are, by the names of their reads. */
   data(): Readonly<Record<string, unknown>>;
-  /** Reads `names` once more, or all, and ends when they are drawn. */
-  now(names?: readonly string[]): Promise<void>;
+  /** Reads `names` once more, or all, and ends when they are drawn. Whether
+   *  all of them came. */
+  now(names?: readonly string[]): Promise<boolean>;
   /** Reads one more page of rows. It rejects when that failed. */
   more(name: string): Promise<void>;
 }
+
+export type Depths = Readonly<Record<string, number>>;
 
 const NONE: State = { more: false };
 type Good = Extract<Answer, { readonly ok: true }>;
@@ -73,10 +82,11 @@ export function readsOf(
   const going = new Map<string, Going>();
   /** The path of the thing the page is about. */
   let about = "";
-  let last: { readonly path: Here["path"]; readonly terms: Readonly<Record<string, unknown>> } = {
-    path: {},
-    terms: {},
-  };
+  let last: {
+    readonly path: Here["path"];
+    readonly terms: Readonly<Record<string, unknown>>;
+    readonly depths: Depths;
+  } = { path: {}, terms: {}, depths: {} };
 
   const data = (): Readonly<Record<string, unknown>> =>
     Object.fromEntries(
@@ -101,13 +111,20 @@ export function readsOf(
     let first: Good | undefined;
     let cursor: unknown;
     let hasBegunAnew = false;
+    /** The pages that belong together so far. */
+    let before: Good | undefined;
     for (let page = 1; ; page += 1) {
       const answer = await send(call, { ...args, ...(page > 1 && { cursor }) }, reading);
       if (page === 1 && answer.ok) {
         first = answer;
       }
-      // The rows have moved between two pages: once more from the start.
-      if (!hasBegunAnew && isOfAnother(first, answer)) {
+      if (isOfAnother(first, answer)) {
+        if (hasBegunAnew && before !== undefined) {
+          // They go on moving: those that belong together, and the rest behind
+          // "Show more".
+          return before;
+        }
+        // The rows have moved between two pages: once more from the start.
         [hasBegunAnew, page, all] = [true, 0, []];
         continue;
       }
@@ -117,11 +134,12 @@ export function readsOf(
       const own = at(answer.data, `/${rows}`);
       cursor = at(answer.data, "/next_cursor");
       all = [...all, ...(Array.isArray(own) ? (own as readonly unknown[]) : [])];
-      if (isMissing(cursor) || page >= (going.get(name)?.pages ?? 1)) {
-        // It counts as of its first page: what came between is read again.
-        return page === 1
+      before =
+        page === 1
           ? answer
           : { ...(first ?? answer), data: { ...(answer.data as object), [rows]: all } };
+      if (isMissing(cursor) || page >= (going.get(name)?.pages ?? last.depths[name] ?? 1)) {
+        return before;
       }
     }
   };
@@ -130,12 +148,19 @@ export function readsOf(
     going.get(name)?.shown.stop();
     const accounts = new WeakMap<object, string | undefined>();
     let failed: string | undefined;
+    const sends = JSON.stringify(args);
+    states.set(name, { ...(states.get(name) ?? NONE), isWaiting: true });
     const shown = live.show({
       read: async (reading) => {
         const answer = await whole(name, read, args, reading);
         failed = answer.ok ? undefined : whyOf(answer, app);
-        if (failed !== undefined && states.get(name)?.is === undefined && !reading.signal.aborted) {
-          put(name, { failed });
+        const { is, isWaiting } = states.get(name) ?? NONE;
+        if (
+          failed !== undefined &&
+          (is === undefined || isWaiting === true) &&
+          !reading.signal.aborted
+        ) {
+          put(name, { failed, isWaiting: false });
         }
         if (answer.ok && typeof answer.data === "object" && answer.data !== null) {
           accounts.set(answer.data, accountHintOf(answer.headers));
@@ -147,6 +172,8 @@ export function readsOf(
           is,
           account: accounts.get(is as object),
           more: !isMissing(at(is, "/next_cursor")),
+          set: sends,
+          isWaiting: false,
           failed: undefined,
           asOf: undefined,
         });
@@ -157,12 +184,12 @@ export function readsOf(
       },
       onState: ({ is, since }) => {
         put(name, {
-          failed: is === "current" ? undefined : failed,
+          failed: is === "current" ? undefined : (failed ?? WORDS.unreachable),
           asOf: is === "current" ? undefined : since,
         });
       },
     });
-    return { sends: JSON.stringify(args), shown, pages: 1 };
+    return { sends, shown, pages: last.depths[name] ?? 1 };
   };
 
   function begin(): void {
@@ -185,19 +212,21 @@ export function readsOf(
     going.clear();
   };
   signal.addEventListener("abort", stop);
-  const now = async (names: readonly string[] = [...going.keys()]): Promise<void> => {
-    await Promise.all(names.flatMap((name) => going.get(name)?.shown.now() ?? []));
+  const now = async (names: readonly string[] = [...going.keys()]): Promise<boolean> => {
+    const all = await Promise.all(names.flatMap((name) => going.get(name)?.shown.now() ?? []));
+    return all.every(({ ok }) => ok);
   };
   return {
-    go: (path, terms) => {
+    go: (path, terms, depths = {}) => {
       if (JSON.stringify(path) !== about) {
         about = JSON.stringify(path);
         stop();
         states.clear();
       }
-      last = { path, terms };
+      last = { path, terms, depths };
       begin();
     },
+    depths: () => Object.fromEntries([...going].map(([name, { pages }]) => [name, pages])),
     state: (name) => states.get(name) ?? NONE,
     data,
     now,

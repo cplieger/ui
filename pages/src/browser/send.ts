@@ -4,11 +4,11 @@
  */
 
 import { clientRequest, type EndpointSpec } from "@cplieger/reactive/fetch";
-import { toast } from "@cplieger/ui/toast";
 
 import type { CallPlan, Plan } from "../plan.ts";
 import type { Answer } from "./calls.ts";
 import type { Reading } from "./live.ts";
+import type { Teller } from "./tell.ts";
 
 /** What the generated client has of a call. */
 export interface Endpoint {
@@ -29,6 +29,7 @@ export type Send = (
 export function senderOf(
   calls: Plan["calls"],
   endpoints: Readonly<Record<string, Endpoint>>,
+  messages: Teller,
   signal: AbortSignal,
 ): Send {
   return async (call, args, { account, passive, signal: own = signal }) => {
@@ -37,7 +38,7 @@ export function senderOf(
     if (endpoint === undefined) {
       throw new TypeError(`pages: the client has no "${call}"`);
     }
-    let waiting: ReturnType<typeof toast> | undefined;
+    let waiting: ReturnType<Teller["tell"]> | undefined;
     const answer = await clientRequest(
       endpoint.request(body === true ? { body: {}, ...args } : args),
       endpoint.decode,
@@ -47,7 +48,7 @@ export function senderOf(
         ...(passive === true && { passive }),
         ...(reads !== true && {
           onAgain: () => {
-            waiting ??= toast({ title: AGAIN, busy: true });
+            waiting ??= messages.tell({ title: AGAIN, busy: true });
           },
         }),
       },

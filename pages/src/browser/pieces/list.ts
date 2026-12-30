@@ -3,6 +3,7 @@
  * @module
  */
 
+import { date } from "@cplieger/ui/format";
 import { list as draw, type Column, type ListOptions, type Thing } from "@cplieger/ui/list";
 
 import type { ListPlan, Shown, Term } from "../../plan.ts";
@@ -91,10 +92,15 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
     const total = at(view.here.row, "/total");
     const sorted = order && (view.terms[order.name] ?? order.choices?.[0]?.value);
     return {
-      set: JSON.stringify(view.terms),
+      set: view.set ?? "",
       ...(Array.isArray(items) && { items: items as readonly unknown[] }),
       ...(typeof total === "number" && { total }),
-      ...(view.failed !== undefined && { failed: view.failed }),
+      ...(view.failed !== undefined && {
+        failed:
+          view.asOf === undefined
+            ? view.failed
+            : `${view.failed} ${asOfWords(date(view.asOf, "near"))}`,
+      }),
       ...(typeof sorted === "string" && {
         order: { by: sorted.replace(/^-/u, ""), down: sorted.startsWith("-") },
       }),
@@ -116,6 +122,8 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
     },
   };
 };
+
+const asOfWords = (time: string): string => `What you see is as of ${time}.`;
 
 /** Numbers stand at the end of a column. */
 const isNumber = (shown: Shown | undefined): boolean =>

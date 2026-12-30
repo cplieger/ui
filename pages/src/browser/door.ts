@@ -91,12 +91,17 @@ export function door(
   let who: number | undefined;
   /** What stands in front of the app now. */
   let gate: { readonly root: HTMLElement; readonly life: AbortController } | undefined;
+  /** A screen to sign in on stands there, with what was typed into it. */
+  let isAsked = false;
+  /** Only the newest question of who is there counts. */
+  let looks = 0;
   let admitted: () => void = () => undefined;
 
   const close = (): void => {
     gate?.life.abort();
     gate?.root.remove();
     gate = undefined;
+    isAsked = false;
   };
   /** Puts what `fill` makes in front of the app, in place of the last. */
   const stand = (fill: (panel: HTMLElement, life: AbortSignal) => void): void => {
@@ -120,17 +125,20 @@ export function door(
     fill(panel, AbortSignal.any([signal, life.signal]));
   };
 
-  const screen = async (): Promise<void> => {
+  const screen = async (nth: number): Promise<void> => {
     const state = await client.state();
-    if (signal.aborted) {
+    if (signal.aborted || nth !== looks) {
       return;
     }
     const place = location.pathname;
+    const onSignedIn = (): void => {
+      look(true).catch(reportError);
+    };
     stand((panel, life) => {
+      isAsked = true;
       const every = { client, trusted, app: name, run, signal: life };
-      const onSignedIn = ask;
       if (state.ok && state.data.setup_required) {
-        mountSetup(panel, { ...every, onDone: ask, onSetupComplete: ask });
+        mountSetup(panel, { ...every, onDone: onSignedIn, onSetupComplete: onSignedIn });
       } else if (place === "/invite") {
         mountInvite(panel, { ...every, onSignedIn });
       } else if (place === "/register") {
@@ -147,9 +155,12 @@ export function door(
     });
   };
 
-  const look = async (): Promise<void> => {
+  /** Finds out who is there. `isAnew`: what stands in front has done its part. */
+  const look = async (isAnew: boolean): Promise<void> => {
+    looks += 1;
+    const nth = looks;
     const me = await client.me();
-    if (signal.aborted) {
+    if (signal.aborted || nth !== looks) {
       return;
     }
     if (me.ok) {
@@ -164,10 +175,10 @@ export function door(
       hide(false);
       admitted();
     } else if (AUTH_LOST_CODES.some((code) => code === authCode(me))) {
-      if (gate === undefined || who === undefined) {
-        await screen();
+      if (isAnew || !isAsked) {
+        await screen(nth);
       }
-    } else if (who === undefined) {
+    } else if (isAnew || !isAsked) {
       stand((panel) => {
         panel.append(
           el("p", { role: "alert" }, WORDS.unreachable),
@@ -177,7 +188,11 @@ export function door(
     }
   };
   function ask(): void {
-    look().catch(reportError);
+    if (who !== undefined) {
+      // Until it is known who is there, nobody sees what the last one did.
+      hide(true);
+    }
+    look(false).catch(reportError);
   }
 
   const off = onAccountChanged(ask);
@@ -202,7 +217,10 @@ export function door(
         },
         { client, reason: WORDS.recent, run, signal },
       );
-      return answer.kind === "done" ? last : answer.kind === "failed" ? answer.words : undefined;
+      if (answer.kind === "done" || (last?.ok === false && last.mayHaveRun)) {
+        return last;
+      }
+      return answer.kind === "failed" ? answer.words : undefined;
     },
   };
 }
