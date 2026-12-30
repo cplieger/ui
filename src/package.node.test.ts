@@ -39,6 +39,7 @@ const REACTIVE_SUBPATHS = [
   "@cplieger/ui/parts",
   "@cplieger/ui/proposal",
   "@cplieger/ui/settings",
+  "@cplieger/ui/setup",
   "@cplieger/ui/thread",
   "@cplieger/ui/tools",
   "@cplieger/ui/turn",
@@ -371,7 +372,7 @@ describe("the published package", () => {
       const reach = modules.filter((_, i) =>
         Object.keys(outs[i]?.metafile.inputs ?? {}).some((p) => p.includes("@cplieger/httpwire")),
       );
-      expect(reach.sort()).toEqual(["account", "chart", "frame", "outcome"]);
+      expect(reach.sort()).toEqual(["account", "chart", "frame", "outcome", "setup"]);
     },
     CHECK_MS,
   );

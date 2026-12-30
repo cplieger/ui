@@ -85,6 +85,12 @@ export interface SectionOptions<V> {
   readonly test?: NonNullable<FormOptions["test"]>;
   /** As a form's: a yes or no and a choice are saved as soon as they are made. */
   readonly each?: boolean;
+  /** As a form's: the button that always stands under it, in place of the bar
+   *  that comes with the first change. */
+  readonly submit?: string;
+  readonly beside?: () => Kid;
+  /** Told once it is saved. The form is busy until that has settled. */
+  readonly onSaved?: () => Promise<void>;
   /** Whether `to` keeps the section on the page, so a link there asks nothing. */
   readonly within?: (to: URL) => boolean;
   /** Told how many changes wait, each time that is another number. */
@@ -241,9 +247,9 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
             made = form(box as HTMLElement, {
               name,
               fields: options.fields,
-              save: (saving, ends, again) => {
+              save: async (saving, ends, again) => {
                 const mine = turn;
-                return answered(
+                const answer = await answered(
                   calls.save(
                     { ifMatch: saving.version ?? "", body: bodyOf(saving) },
                     { signal: ends, onAgain: again },
@@ -257,10 +263,16 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
                     words,
                   },
                 );
+                if ("saved" in answer) {
+                  await options.onSaved?.();
+                }
+                return answer;
               },
               ...(calls.check !== undefined && { check }),
               ...(options.test !== undefined && { test: options.test }),
               ...(options.each !== undefined && { each: options.each }),
+              ...(options.submit !== undefined && { submit: options.submit }),
+              ...(options.beside !== undefined && { beside: options.beside }),
               ...(options.within !== undefined && { within: options.within }),
               ...(options.onChange !== undefined && { onChange: options.onChange }),
               words,

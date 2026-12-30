@@ -35,7 +35,10 @@ interface Named {
 export interface FormSection
   extends
     Named,
-    Omit<SectionOptions<object>, "name" | "signal" | "within" | "onChange" | "onRead"> {}
+    Omit<
+      SectionOptions<object>,
+      "name" | "signal" | "within" | "onChange" | "onRead" | "submit" | "beside" | "onSaved"
+    > {}
 
 /** What an open section answers to, where it does. */
 export interface Part {
