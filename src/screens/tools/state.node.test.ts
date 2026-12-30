@@ -230,7 +230,10 @@ describe("a job", () => {
     b.state.jobs = { active: job("1", "running"), waiting: [], recent: [] };
     await kept.bar().work?.stop?.run();
     expect(b.since()[0]).toBe("POST /jobs/1/cancel");
-    expect(kept.bar().work).toMatchObject({ headline: "Installing jq: stops", live: true });
+    expect(kept.bar().work).toMatchObject({
+      headline: "Installing jq: being cancelled",
+      live: true,
+    });
     expect(kept.bar().work?.stop).toBeUndefined();
   });
 

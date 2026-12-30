@@ -778,7 +778,7 @@ type SetupCard = Omit<SetupOptions, "client" | "app"> & {
   readonly then?: (panel: HTMLElement) => void;
 };
 
-const TOKEN_COMMAND = "docker exec release-tracker release-tracker setup-token";
+const TOKEN_COMMAND = "docker exec release-tracker release-tracker admin setup-token";
 
 const createAccount = (panel: HTMLElement): void => {
   fill(panel, "username", "mika@home");
@@ -1038,12 +1038,12 @@ const STEP_UP: Readonly<Record<string, StepUpScript & { readonly reason: string 
   password: {
     methods: holds(),
     first: refusal(403, "auth_recent_auth_required"),
-    reason: "Revoking a key needs a recent sign-in.",
+    reason: "Revoking an API key needs a recent sign-in.",
   },
   code: {
     methods: holds({ second_factor_held: true, step_up: ["totp", "passkey", "oidc"], totp: APP }),
     first: refusal(403, "auth_recent_auth_required"),
-    reason: "Rotating a key needs a recent sign-in.",
+    reason: "Rotating an API key needs a recent sign-in.",
   },
   passkey: {
     methods: holds({ password: false, oidc_linked: false, step_up: ["passkey"] }),
@@ -1053,7 +1053,7 @@ const STEP_UP: Readonly<Record<string, StepUpScript & { readonly reason: string 
   full: {
     methods: holds({ step_up: ["totp", "passkey", "oidc"], totp: APP }),
     first: refusal(403, "auth_recent_auth_required", "full_sign_in"),
-    reason: "Creating a key needs a recent sign-in.",
+    reason: "Creating an API key needs a recent sign-in.",
   },
 };
 

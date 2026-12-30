@@ -78,7 +78,7 @@ const moreOf = (row: HTMLTableRowElement): HTMLButtonElement =>
 /** Longer than a redraw waits to look again whether the table is left alone. */
 const waited = (): Promise<void> => new Promise((done) => setTimeout(done, 300));
 
-/** Opens Create key…, ticks `right` in it and answers its dialog. */
+/** Opens Create API key…, ticks `right` in it and answers its dialog. */
 async function openCreate(
   region: HTMLElement,
   right: string | null = "View",
@@ -104,7 +104,7 @@ describe("mountSecurity: API keys", () => {
     await keyRow(region, "backup script");
     const d = await openCreate(region);
     await userEvent.fill(field(d, "label"), "ci");
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     await vi.waitFor(() => {
       expect(noticeOf(keysSection(region))).toBe(
         "You do not have the permission to do this. Ask an admin.",
@@ -194,13 +194,15 @@ describe("mountSecurity: API keys", () => {
     ]);
     expect(stateOf(ci)).toMatch(/^Retiring until /);
     expect(ci.querySelector(".cp-state")?.getAttribute("data-tone")).toBe("warning");
-    expect(ci.textContent).toContain("The old key works until this machine first uses the new one");
+    expect(ci.textContent).toContain(
+      "The old API key works until this machine first uses the new one",
+    );
 
-    expect((await keyRow(region, "deploy")).cells[0]?.textContent).toContain("Minted by ci");
+    expect((await keyRow(region, "deploy")).cells[0]?.textContent).toContain("Made with ci");
     const old = await keyRow(region, "old laptop");
     expect(stateOf(old)).toMatch(/^Expired /);
     expect(actions(old)).toEqual(["Rename…", "Revoke…"]);
-    const unnamed = await keyRow(region, "Unnamed key");
+    const unnamed = await keyRow(region, "Unnamed API key");
     expect(unnamed.cells[2]?.textContent).toBe("None");
     expect(region.querySelectorAll("[style]")).toHaveLength(0);
   });
@@ -297,7 +299,7 @@ describe("mountSecurity: API keys", () => {
     const fake = new Fake().answer("keys", ok([CHILD]));
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
     expect((await keyRow(region, "deploy")).cells[0]?.textContent).toContain(
-      "Minted by revoked key 14",
+      "Made with revoked API key 14",
     );
   });
 
@@ -307,7 +309,7 @@ describe("mountSecurity: API keys", () => {
     expect(actions(await keyRow(region, "backup script"))).toEqual(["Rename…", "Revoke…"]);
   });
 
-  it("holds the empty state's Create key, and the host's line in its place", async () => {
+  it("holds the empty state's Create API key, and the host's line in its place", async () => {
     const empty = mount(new Fake(), { parts: [...KEY_PARTS] });
     await vi.waitFor(() => {
       const box = empty.region.querySelector("[data-part='keys'] .cp-empty");
@@ -446,17 +448,17 @@ describe("mountSecurity: a key's permissions, and a pause", () => {
   });
 });
 
-describe("mountSecurity: Create key", () => {
+describe("mountSecurity: Create API key", () => {
   it("refuses an empty label, and nothing ticked, before sending", async () => {
     const fake = new Fake();
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
     const d = await openCreate(region, null);
     const label = field(d, "label");
     expect(document.activeElement).toBe(label);
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     expect(errorOf(label)).toBe("Give it a name.");
     await userEvent.fill(label, "backup script");
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     const first = d.querySelector<HTMLInputElement>(".cp-choices input") as HTMLInputElement;
     expect(errorOf(first)).toBe("Choose at least one.");
     expect(document.activeElement).toBe(first);
@@ -474,7 +476,7 @@ describe("mountSecurity: Create key", () => {
     const d = await openCreate(region);
     const label = field(d, "label");
     await userEvent.fill(label, typed);
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     await vi.waitFor(() => {
       expect(errorOf(label)).toBe(said);
     });
@@ -492,7 +494,7 @@ describe("mountSecurity: Create key", () => {
     expect(label.matches(":invalid")).toBe(false);
     expect(label.getAttribute("aria-required")).toBe("true");
     expect(label.labels?.[0]?.querySelector(".cp-required")?.textContent).toBe("(Required)");
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     expect(errorOf(label)).toBe("Give it a name.");
   });
 
@@ -503,7 +505,7 @@ describe("mountSecurity: Create key", () => {
       .answer("createKey", ok({ key: "rt_example_new_secret", details: stored }));
     const { region, ran } = mount(fake, { parts: [...KEY_PARTS] });
     const d = await openCreate(region, null);
-    expect(d.querySelector("legend")?.textContent).toBe("What this key may do");
+    expect(d.querySelector("legend")?.textContent).toBe("What this API key may do");
     expect([...d.querySelectorAll(".cp-choices small")].map((s) => s.textContent)).toEqual([
       "See the releases.",
       "Delete a release for good.",
@@ -514,8 +516,8 @@ describe("mountSecurity: Create key", () => {
     await userEvent.fill(field(d, "label"), "  ci ");
     await tick(d, "Manage users");
     await tick(d, "Delete releases");
-    await userEvent.click(button(d, "Create key"));
-    const shown = await dialogOf("New key for ci");
+    await userEvent.click(button(d, "Create API key"));
+    const shown = await dialogOf("New API key for ci");
     expect(shown.querySelector("code")?.textContent).toBe("rt_example_new_secret");
     // A secret that fits its box is no stop, from the first layout (enhanceCopy).
     await expect.poll(() => shown.querySelector("code")?.hasAttribute("tabindex")).toBe(false);
@@ -536,11 +538,11 @@ describe("mountSecurity: Create key", () => {
     const d = await openCreate(region);
     await userEvent.fill(field(d, "label"), "agent");
     await userEvent.selectOptions(d.querySelector("select") as HTMLSelectElement, "Never");
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     await vi.waitFor(() => {
       expect(fake.named("createKey")[0]?.args).toEqual([{ label: "agent", rights: ["view"] }]);
     });
-    await dialogOf("New key for agent");
+    await dialogOf("New API key for agent");
   });
 
   it("makes a key with no boxes in an app that names no permission", async () => {
@@ -549,13 +551,13 @@ describe("mountSecurity: Create key", () => {
     const d = await openCreate(region, null);
     expect(d.querySelector(".cp-choices")).toBeNull();
     await userEvent.fill(field(d, "label"), "agent");
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     await vi.waitFor(() => {
       expect(fake.named("createKey")[0]?.args).toEqual([
         { label: "agent", rights: [], expires_in_days: 90 },
       ]);
     });
-    await dialogOf("New key for agent");
+    await dialogOf("New API key for agent");
   });
 
   it("warns under the permission that is as good as the whole machine", async () => {
@@ -606,15 +608,15 @@ describe("mountSecurity: Create key", () => {
       },
     });
     await userEvent.fill(field(await openCreate(region), "label"), "agent");
-    await userEvent.click(button(await dialogOf("Create an API key"), "Create key"));
-    const created = await dialogOf("New key for agent");
+    await userEvent.click(button(await dialogOf("Create an API key"), "Create API key"));
+    const created = await dialogOf("New API key for agent");
     expect([...created.querySelectorAll("p.cp-help")].map((p) => p.textContent)).toContain(
       "Put it in the client config as token.",
     );
     await userEvent.click(button(created, "Done"));
     await expect.poll(() => created.isConnected).toBe(false);
     await press(await keyRow(region, "backup script"), "Rotate…");
-    await answerQuestion("Rotate backup script?", "Rotate key");
+    await answerQuestion("Rotate backup script?", "Rotate API key");
     const rotated = await dialogOf("New secret for backup script");
     expect(rotated.contains(line)).toBe(true);
     expect(notes).toEqual([
@@ -635,23 +637,23 @@ describe("mountSecurity: Create key", () => {
     const d = await openCreate(region);
     const label = field(d, "label");
     await userEvent.fill(label, "Agent");
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     await vi.waitFor(() => {
-      expect(errorOf(label)).toBe("You already have a key named Agent.");
+      expect(errorOf(label)).toBe("You already have an API key named Agent.");
     });
     await userEvent.fill(label, "Agent 2");
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     const first = d.querySelector<HTMLInputElement>(".cp-choices input") as HTMLInputElement;
     await vi.waitFor(() => {
       expect(errorOf(first)).toBe(
         "This app no longer has one of these. Reload the page, then choose again.",
       );
     });
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     await vi.waitFor(() => {
       expect(errorOf(label)).toBe("Give it a name.");
     });
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     await vi.waitFor(() => {
       expect(noticeOf(d)).toBe("The app cannot do this right now. Try again in a few seconds.");
     });
@@ -667,7 +669,7 @@ describe("mountSecurity: Create key", () => {
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
     let d = await openCreate(region);
     await userEvent.fill(field(d, "label"), "agent");
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     await vi.waitFor(() => {
       expect(noticeOf(keysSection(region))).toBe(
         "Your sign-in did not check out. Sign in again, then try once more.",
@@ -675,7 +677,7 @@ describe("mountSecurity: Create key", () => {
     });
     d = await openCreate(region);
     await userEvent.fill(field(d, "label"), "agent");
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     await vi.waitFor(() => {
       expect(noticeOf(keysSection(region))).toBe(
         "The server could not do this. Try again in a moment.",
@@ -689,14 +691,14 @@ describe("mountSecurity: Create key", () => {
     const { region } = mount(fake, { parts: [...KEY_PARTS, "password"] });
     const d = await openCreate(region);
     await userEvent.fill(field(d, "label"), "agent");
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     const up = await dialogOf("Confirm it is you");
     expect(document.getElementById(up.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
-      "Creating a key needs a recent sign-in.",
+      "Creating an API key needs a recent sign-in.",
     );
     await userEvent.fill(field(up, "password"), "old words here");
     await userEvent.click(button(up, "Confirm"));
-    await dialogOf("New key for agent");
+    await dialogOf("New API key for agent");
     expect(fake.named("createKey")).toHaveLength(2);
   });
 });
@@ -712,7 +714,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     expect(input?.getAttribute("aria-label")).toBe("Rename backup script");
     await userEvent.keyboard("{Control>}a{/Control}ci{Enter}");
     await vi.waitFor(() => {
-      expect(errorOf(input as HTMLInputElement)).toBe("You already have a key named ci.");
+      expect(errorOf(input as HTMLInputElement)).toBe("You already have an API key named ci.");
     });
     await userEvent.keyboard("{Control>}a{/Control}nightly backup{Enter}");
     await vi.waitFor(async () => {
@@ -746,7 +748,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     await press(await keyRow(region, "backup script"), "Rename…");
     await userEvent.keyboard("{Control>}a{/Control}x{Enter}");
     await vi.waitFor(() => {
-      expect(noticeOf(keysSection(region))).toBe("This key is gone.");
+      expect(noticeOf(keysSection(region))).toBe("This API key is gone.");
       expect(region.querySelector("[data-part='keys'] .cp-empty")).not.toBeNull();
     });
   });
@@ -764,7 +766,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     const q = await dialogOf("Rotate backup script?");
     expect(q.textContent).toContain("or for 1 hour.");
     expect(q.textContent).toContain("Lost or leaked? Revoke it instead.");
-    await userEvent.click(button(q, "Rotate key"));
+    await userEvent.click(button(q, "Rotate API key"));
     const shown = await dialogOf("New secret for backup script");
     expect(shown.querySelector("code")?.textContent).toBe("rt_new_secret");
     expect(shown.textContent).toContain("or as soon as the new one is used.");
@@ -797,7 +799,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
     const d = await openCreate(region);
     await userEvent.fill(field(d, "label"), "backup script");
-    await userEvent.click(button(d, "Create key"));
+    await userEvent.click(button(d, "Create API key"));
     await keyRow(region, "backup script");
     expect(noticeOf(keysSection(region))).toContain(said);
   });
@@ -808,7 +810,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
       .answer("rotateKey", noAnswer);
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
     await press(await keyRow(region, "backup script"), "Rotate…");
-    await answerQuestion("Rotate backup script?", "Rotate key");
+    await answerQuestion("Rotate backup script?", "Rotate API key");
     const row = await vi.waitFor(async () => {
       const r = await keyRow(region, "backup script");
       expect(stateOf(r)).toMatch(/^Retiring until /);
@@ -835,7 +837,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
       return says;
     };
     await press(await keyRow(region, "backup script"), "Rotate…");
-    await answerQuestion("Rotate backup script?", "Rotate key");
+    await answerQuestion("Rotate backup script?", "Rotate API key");
     await vi.waitFor(() => {
       expect(fake.named("keys")).toHaveLength(2);
     });
@@ -862,7 +864,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
       );
     const { region } = mount(fake, { parts: [...KEY_PARTS, "password"] });
     await press(await keyRow(region, "backup script"), "Rotate…");
-    await userEvent.click(button(await dialogOf("Rotate backup script?"), "Rotate key"));
+    await userEvent.click(button(await dialogOf("Rotate backup script?"), "Rotate API key"));
     const up = await dialogOf("Confirm it is you");
     const release = fake.hold("rotateKey");
     await userEvent.fill(field(up, "password"), "old words here");
@@ -886,7 +888,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
     await press(await keyRow(region, "backup script"), "Rotate…");
     const release = fake.hold("rotateKey");
-    await userEvent.click(button(await dialogOf("Rotate backup script?"), "Rotate key"));
+    await userEvent.click(button(await dialogOf("Rotate backup script?"), "Rotate API key"));
     await vi.waitFor(() => {
       expect(fake.named("rotateKey")).toHaveLength(1);
     });
@@ -913,13 +915,13 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
       },
     });
     await userEvent.fill(field(await openCreate(region), "label"), "agent");
-    await userEvent.click(button(await dialogOf("Create an API key"), "Create key"));
-    const created = await dialogOf("New key for agent");
+    await userEvent.click(button(await dialogOf("Create an API key"), "Create API key"));
+    const created = await dialogOf("New API key for agent");
     expect(created.querySelector("code")?.textContent).not.toBe("");
     expect(created.querySelector("p.cp-help")).toBeNull();
     await userEvent.click(button(created, "Done"));
     await press(await keyRow(region, "backup script"), "Rotate…");
-    await answerQuestion("Rotate backup script?", "Rotate key");
+    await answerQuestion("Rotate backup script?", "Rotate API key");
     const rotated = await dialogOf("New secret for backup script");
     expect(rotated.querySelector("code")?.textContent).toBe("rt_new_secret");
     expect(rotated.querySelector("p.cp-help")).toBeNull();
@@ -940,12 +942,12 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
     const rotate = async (): Promise<void> => {
       await press(await keyRow(region, "backup script"), "Rotate…");
-      await answerQuestion("Rotate backup script?", "Rotate key");
+      await answerQuestion("Rotate backup script?", "Rotate API key");
     };
     await rotate();
     await vi.waitFor(() => {
       expect(noticeOf(keysSection(region))).toBe(
-        "This key has expired. Revoke it, or create a new one.",
+        "This API key has expired. Revoke it, or create a new one.",
       );
     });
     expect(keysSection(region).querySelector(".cp-notice button")).toBeNull();
@@ -968,9 +970,9 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     const fake = new Fake().answer("keys", ok([CI, CHILD, BACKUP]), ok([BACKUP]));
     const { region, ran } = mount(fake, { parts: [...KEY_PARTS] });
     await press(await keyRow(region, "ci"), "Revoke…");
-    const q = await dialogOf("Revoke ci and the key it minted?");
+    const q = await dialogOf("Revoke ci and the API key made with it?");
     expect(q.textContent).toContain("both its current and its previous secret");
-    await userEvent.click(button(q, "Revoke key"));
+    await userEvent.click(button(q, "Revoke API key"));
     await vi.waitFor(() => {
       expect(noticeOf(keysSection(region))).toBe("ci is revoked.");
     });
@@ -988,7 +990,9 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
       redirect: "/settings/account",
     });
     await press(await keyRow(region, "ci"), "Revoke…");
-    await userEvent.click(button(await dialogOf("Revoke ci and the key it minted?"), "Revoke key"));
+    await userEvent.click(
+      button(await dialogOf("Revoke ci and the API key made with it?"), "Revoke API key"),
+    );
     await userEvent.click(button(await dialogOf("Confirm it is you"), "Use Authelia"));
     await vi.waitFor(() => {
       expect(went).toHaveLength(1);
@@ -1016,17 +1020,17 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
     expect(fake.named("revokeKey")).toHaveLength(0);
     await userEvent.click(button(region, "Continue: Revoke"));
-    const q = await dialogOf("Revoke ci and the key it minted?");
+    const q = await dialogOf("Revoke ci and the API key made with it?");
     expect(noticeOf(region)).toBe("");
     expect(fake.named("revokeKey")).toHaveLength(0);
-    await userEvent.click(button(q, "Revoke key"));
+    await userEvent.click(button(q, "Revoke API key"));
     await vi.waitFor(() => {
       expect(noticeOf(keysSection(region))).toBe("ci is revoked.");
     });
     expect(fake.named("revokeKey")).toHaveLength(1);
   });
 
-  it("keeps a revoked key gone when a read sent before the revoke answers after it", async () => {
+  it("keeps a revoked API key gone when a read sent before the revoke answers after it", async () => {
     const late = Promise.withResolvers<unknown>();
     const fresh: KeyView = { ...BACKUP, id: 20, label: "ci" };
     const fake = new Fake().answer("keys", ok([fresh, BACKUP]), () => late.promise, ok([BACKUP]));
@@ -1037,7 +1041,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
       expect(fake.named("keys")).toHaveLength(2);
     });
     await press(row, "Revoke…");
-    await answerQuestion("Revoke ci?", "Revoke key");
+    await answerQuestion("Revoke ci?", "Revoke API key");
     await vi.waitFor(async () => {
       expect(await keyRows(region)).toHaveLength(1);
     });

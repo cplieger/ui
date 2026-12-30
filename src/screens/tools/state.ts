@@ -583,7 +583,7 @@ export function tools(options: ToolsOptions): Tools {
       ...(pressed.has(name) && { busy: true }),
       ...(running?.kind === kind &&
         (running.id === stopping
-          ? { closed: "It stops." }
+          ? { closed: "It is being cancelled." }
           : {
               stop: stop(
                 running.id,
@@ -620,7 +620,7 @@ export function tools(options: ToolsOptions): Tools {
           id: shown.job.id,
           headline:
             stopping === shown.job.id && isLive(shown.job)
-              ? `${headline(shown.job)}: stops`
+              ? `${headline(shown.job)}: being cancelled`
               : headline(shown.job),
           lines: shown.lines,
           live: isLive(shown.job),

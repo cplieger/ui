@@ -53,7 +53,7 @@ import { isHTML } from "../../core/realm/realm.js";
 export interface StepUpOptions extends Omit<ScreenOptions, "search"> {
   /** The app's `@cplieger/access` client. */
   readonly client: StepUpClient;
-  /** The sentence naming the action, such as "Revoking a key needs a
+  /** The sentence naming the action, such as "Revoking an API key needs a
    *  recent sign-in." */
   readonly reason: string;
   /** The app's `state()` answer, whose `oidc_provider` names "Use

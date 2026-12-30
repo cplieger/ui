@@ -53,7 +53,7 @@ page.show({ section: "mail", item: "port" }); // what the address says
 
 ## Search
 
-The line above the sections finds a section by its label, its group and its `terms`, and a field by its label, its help, its choices and the fields in its rows. What begins with the words comes first, then what holds them. Enter takes the first, and Escape gives the sections back. Nothing is asked of the server.
+The line above the sections finds a section by its label, its group and its `terms`, and a field by its label, its `help` and `note`, its choices and the fields in its rows. What begins with the words comes first, then what holds them. Enter takes the first, and Escape gives the sections back. Nothing is asked of the server.
 
 ## A small box
 

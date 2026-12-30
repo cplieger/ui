@@ -192,7 +192,7 @@ describe("enhanceJobs", () => {
     expect(row.querySelector(".cp-cell-stack > small")?.textContent).toBe(
       "Cancelled by you at 12 of 40",
     );
-    await until(() => said("polite") === "Finding subtitles stopped");
+    await until(() => said("polite") === "Finding subtitles cancelled");
     expect(rows(ul)[1]?.hasAttribute("data-ended")).toBe(false);
   });
 
@@ -236,7 +236,7 @@ describe("enhanceJobs", () => {
     expect(row.querySelector(".cp-cell-stack > small")?.textContent).toBe(
       "Cancelled by you at 12 of 40",
     );
-    await until(() => said("polite") === "Finding subtitles stopped");
+    await until(() => said("polite") === "Finding subtitles cancelled");
     expect(errors).toHaveLength(2);
   });
 
@@ -272,7 +272,7 @@ describe("enhanceJobs", () => {
     calls[0]?.reject(new TypeError("Failed to fetch"));
     const failed = () => row.querySelector(':scope > .cp-state[data-cp-state="failed"]');
     await until(() => failed() !== null);
-    expect(failed()?.textContent).toBe("The job could not be stopped.");
+    expect(failed()?.textContent).toBe("The job could not be cancelled.");
     expect(errors).toHaveLength(1);
   });
 
@@ -332,7 +332,7 @@ describe("enhanceJobs", () => {
     stop.click();
     const failed = () => row.querySelector(':scope > .cp-state[data-cp-state="failed"]');
     await until(() => failed() !== null);
-    expect(failed()?.textContent).toBe("The job could not be stopped.");
+    expect(failed()?.textContent).toBe("The job could not be cancelled.");
     expect(stop.hasAttribute("aria-busy")).toBe(false);
     expect(row.hasAttribute("data-ended")).toBe(false);
     stop.click();

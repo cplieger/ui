@@ -7,6 +7,7 @@
 
 import { isImeKey } from "../../core/ime/ime.js";
 import { draw, h, release, type Described, type Kid } from "../../core/draw/draw.js";
+import { textOf } from "../../core/shown/shown.js";
 import { uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { matches, rankBy } from "../../forms/combobox/match.js";
@@ -135,7 +136,7 @@ interface Found {
 /** What the search knows of a field besides its label. */
 const wordsIn = (entries: readonly Entry[]): readonly string[] =>
   fieldsOf(entries).flatMap((field) => [
-    ...(typeof field.help === "string" ? [field.help] : []),
+    ...[field.help ?? "", textOf(field.note)].filter((one) => one !== ""),
     ...("choices" in field && !("read" in field.choices)
       ? field.choices.map(({ text }) => text)
       : []),

@@ -6,13 +6,13 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 ## What explains a field stands behind an "i", and work is cancelled
 
-- **Before and now.** The `help` of a field, a group and a step that [form](forms/form.md) draws was a line in sight and could hold a link. Now it is plain text behind a small "i" beside the label, and a new `note` of a field is the line in sight. In [header-status](navigation/header-status.md), running work had "Stop" and waiting work "Cancel". Now both have "Cancel", which reads "Cancelling…", and `StatusWords` loses `stop`. [jobs](feedback/jobs.md) says "Cancelled" and "Cancelled by you at 12 of 40" by default. The shared address of an app's jobs is `/activity`, and `/activity/:id` for one of them.
+- **Before and now.** The `help` of a field, a group and a step that [form](forms/form.md) draws was a line in sight and could hold a link. Now it is plain text behind a small "i" beside the label, and a new `note` of a field is the line in sight. In [header-status](navigation/header-status.md), running work had "Stop" and waiting work "Cancel". Now both have "Cancel", which reads "Cancelling…", and `StatusWords` loses `stop`. [jobs](feedback/jobs.md) says "Cancelled" and "Cancelled by you at 12 of 40" by default. The shared address of an app's jobs is `/activity`, and `/activity/:id` for one of them. The [account pages](screens/account.md) have the "i" beside "Email address", beside the label of an API key and beside the way people sign in, and they say "API key" where they said "key", as in "Create API key" and "Revoke API key".
 - **Why.** Every app says the same thing in the same words, and no sentence on a page explains the page.
-- **Search for.** `help:` in the fields of a `form`, a `section` or the settings, in TypeScript and JavaScript. `stop:` in the `words` of `createHeaderStatus`. "Stop" and "Stopping…" in end-to-end tests. The addresses `/jobs` and `/jobs/:id` of your pages.
-- **Write instead.** `note` for what a person has to know before they save, `help` for the rest. `cancel` for the word of both. `/activity` and `/activity/:id`.
+- **Search for.** `help:` in the fields of a `form`, a `section` or the settings, in TypeScript and JavaScript. `stop:` in the `words` of `createHeaderStatus`. "Stop" in the button of your job rows (`data-part="stop"`), and "Stop" and "Stopping…" in end-to-end tests. A question before it whose `confirmLabel` is "Stop". "Create key", "Rotate key", "Revoke key", "Minted by" and "Through key" in end-to-end tests. The addresses `/jobs` and `/jobs/:id` of your pages.
+- **Write instead.** `note` for what a person has to know before they save, `help` for the rest. `cancel` for the word of both, and "Cancel" in the rows' buttons. What declines the question reads "Keep it running" by itself. "Create API key", "Rotate API key", "Revoke API key", "Made with" and "Through API key". `/activity` and `/activity/:id`.
 - **Left alone.** TypeScript refuses a `help` that is no text and the word `stop`. JavaScript ignores the word, and a `help` with a link shows as `[object Object]`.
 - **Apps affected.** seadex-scout, subflux and forge-scout show running work in the header.
-- **Check.** An "i" stands beside each label with a `help`, and a mouse, a finger and the keys open it. The page calls `installTooltips`.
+- **Check.** An "i" stands beside each label with a `help`, and a mouse, a finger and the keys open it. A folded group keeps its `help` above its fields.
 - **Page templates.** None.
 
 ## The area chart in steps is gone

@@ -43,7 +43,7 @@ export interface JobWords {
   /** Said once a job stops, given its kind. Default "{kind} stopped". */
   readonly said?: (kind: string) => string;
   /** The sentence for a stop that failed, or built from what `stop`
-   *  rejected with. Default "The job could not be stopped." */
+   *  rejected with. Default "The job could not be cancelled." */
   readonly stopFailed?: string | ((reason: unknown) => string);
 }
 
@@ -187,7 +187,7 @@ export function enhanceJobs(list: HTMLElement, options: JobsOptions = {}): Jobs 
 
   const stopping = new WeakSet<Element>();
   const fail = (row: Element, reason: unknown): void => {
-    const fallback = "The job could not be stopped.";
+    const fallback = "The job could not be cancelled.";
     const sentence = words.stopFailed;
     const text =
       typeof sentence === "function"
@@ -241,7 +241,7 @@ export function enhanceJobs(list: HTMLElement, options: JobsOptions = {}): Jobs 
             const defaultCause = (): string =>
               at === null ? "Cancelled by you" : `Cancelled by you at ${countWords(at)}`;
             const { stoppedCause } = words;
-            const said = (): string => `${kind} stopped`;
+            const said = (): string => `${kind} cancelled`;
             end(row, {
               words: words.stopped ?? "Cancelled",
               tone: "neutral",

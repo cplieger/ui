@@ -163,6 +163,9 @@ export interface StatusWords {
   readonly stopName: (verb: string, work: StatusWork) => string;
   /** Default "Cancel", "Cancelling…" and "Queued". */
   readonly cancel: string;
+  /** What declines the question before it, where the app gives it no
+   *  `cancelLabel`. Default "Keep it running". */
+  readonly keep: string;
   readonly stopping: string;
   readonly queued: string;
   /** The reason line where that was refused. Default the error's message,
@@ -271,6 +274,7 @@ function wordsFor(options: HeaderStatusOptions): StatusWords {
     amount: (v, m) => `${n.format(v)} of ${n.format(m)}`,
     stopName: (v, x) => `${v} ${x.title}`,
     cancel: "Cancel",
+    keep: "Keep it running",
     stopping: "Cancelling…",
     queued: "Queued",
     refused: (e) => (e instanceof Error && e.message !== "" ? e.message : "Could not cancel"),
@@ -1065,7 +1069,7 @@ export function createHeaderStatus(
       const stopper = panel.querySelector<HTMLElement>(`[data-cp-stop="${CSS.escape(key)}"]`);
       stopper?.focus({ preventScroll: true });
       const spot = spotOf(stopper ?? title);
-      const yes = await ask(message, { ...rest, signal: life.signal });
+      const yes = await ask(message, { cancelLabel: w.keep, ...rest, signal: life.signal });
       if (ended()) {
         return;
       }

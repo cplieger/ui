@@ -21,7 +21,7 @@ import { enhanceReveal } from "../../forms/secret/secret.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
 import { generic, passkeyMiss } from "./answer.js";
-import { actionButton, addressField, line, passwordField } from "./dom.js";
+import { about, actionButton, addressField, line, passwordField } from "./dom.js";
 import { showRecoveryCode } from "./factor.js";
 import {
   clearing,
@@ -41,7 +41,7 @@ export interface SetupOptions extends GateOptions {
   /** The app's name, for "Set up Release tracker". */
   readonly app: string;
   /** The host command that prints the setup token, such as
-   *  `docker exec <container> <app> setup-token`, shown whole under the
+   *  `docker exec <container> <app> admin setup-token`, shown whole under the
    *  token's field, and what the field starts with, else the link's
    *  `#token=`. The screen shows the field only to a visitor access asks for
    *  the token. */
@@ -167,7 +167,7 @@ function setupScreen(
   const setupForm = (state: StateResponse, webauthn: boolean): SetupForm => {
     const token = state.setup_token_required ? tokenField() : undefined;
     const username = addressField(w, {
-      help: w["address.help"],
+      info: about(w, w["address.label"], w["address.help"]),
       ...(sent === undefined ? {} : { value: sent.username }),
     });
     const password = newPassword(w, state.password_length, life);

@@ -63,8 +63,8 @@ Ended, a job reads:
     - `count(done, total)` is how far the job is, by default "{done} of {total}".
     - `stopped` is the outcome of a job stopped from its button, by default "Cancelled".
     - `stoppedCause(done?, total?)` is its cause, given how far the bar was at the press, or nothing for a row with no bar, by default "Cancelled by you at {count}", such as "Cancelled by you at 12 of 40", or "Cancelled by you".
-    - `said(kind)` is said once a job stops, by default "{kind} stopped".
-    - `stopFailed` is the sentence for a stop that failed, or a function given what `stop` rejected with, by default "The job could not be stopped.".
+    - `said(kind)` is said once a job stops, by default "{kind} cancelled".
+    - `stopFailed` is the sentence for a stop that failed, or a function given what `stop` rejected with, by default "The job could not be cancelled.".
   - `signal` ends the wiring and any stop under way, which then writes nothing.
 - `Jobs` = `{ progress, phase, end }`, each taking a job's `.cp-list-row` or its `li`.
   - `progress(row, done, total?)` sets the bar to `done` of `total`, by default its `max`, and writes the count from the bar's own value, so a `done` past `total` reads as the bar does. A `done`, or a given `total`, that is not a finite number throws a `RangeError` before anything is written.

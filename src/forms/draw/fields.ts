@@ -140,8 +140,9 @@ export type FieldOf<K extends Kind> = Extract<Field, { readonly kind: K }>;
 /** Fields under one heading. */
 export interface Group {
   readonly group: string;
-  /** Explains them, behind the small "i" beside the heading. In a group that is
-   *  `folded` it stands above the fields. */
+  /** Explains them, behind the small "i" beside the heading. The heading of a
+   *  `folded` group is a button and can hold none, so there it stands above the
+   *  fields. */
   readonly help?: string;
   /** Closed until somebody opens it or an error stands in it. */
   readonly folded?: boolean;

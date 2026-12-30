@@ -1,6 +1,6 @@
 /**
  * keys.ts — the one API keys table: Account and security's own keys, with
- * Create key…, Rename… in place, Permissions…, Pause and Rotate…; and the admin's every-account
+ * Create API key…, Rename… in place, Permissions…, Pause and Rotate…; and the admin's every-account
  * table, with each key's owner, origin, the people it reached and its live
  * invites. Both revoke.
  * @module
@@ -26,6 +26,7 @@ import { rowActions, rowHead, type Action } from "./actions.js";
 import { generic, genericSignedIn, lost, noRight, rightGone } from "./answer.js";
 import { formDialog, type FormDialog } from "./dialogs.js";
 import {
+  about,
   cell,
   cellStack,
   clockAt,
@@ -81,7 +82,7 @@ export interface KeyCalls {
    *  make no keys sees the part only for those they have. */
   readonly shown?: (isShown: boolean) => void;
   /** The admin's every-account table. Absent: the person's own keys, with
-   *  Create key… and what changes one. */
+   *  Create API key… and what changes one. */
   readonly admin?: KeysAdmin;
 }
 
@@ -312,7 +313,7 @@ export function drawKeys(
     return a;
   };
 
-  /** Create key…, or the host's line where keys are made elsewhere. */
+  /** Create API key…, or the host's line where keys are made elsewhere. */
   const createControl = (): Node[] => {
     if (!mayMake) {
       return [];
@@ -501,7 +502,7 @@ export function drawKeys(
 
   const rowIdOf = (id: number): string => `${heading.id}-key-${String(id)}`;
 
-  /** "Minted by ci", taking focus to ci's row. */
+  /** "Made with ci", taking focus to ci's row. */
   const parentLink = (parent: KeyView, text: string): HTMLAnchorElement => {
     const a = h("a", {}, text);
     a.href = `#${rowIdOf(parent.id)}`;
@@ -560,7 +561,7 @@ export function drawKeys(
       label: w["keys.label"],
       name: "label",
       autocomplete: "off",
-      help: w["keys.labelHelp"],
+      info: about(w, w["keys.label"], w["keys.labelHelp"]),
       required: { label: w["form.requiredLabel"], help: w["form.requiredHelp"] },
     });
     const may = rightsField(ctx.viewer, rights, [], "key", w);

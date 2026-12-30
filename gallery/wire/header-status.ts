@@ -28,8 +28,8 @@ if (button !== null && panel !== null) {
     stop: {
       ask: {
         message: "The series read so far are kept.",
-        title: "Stop the scan?",
-        confirmLabel: "Stop the scan",
+        title: "Cancel the scan?",
+        confirmLabel: "Cancel the scan",
         cancelLabel: "Keep scanning",
         tone: "danger",
       },

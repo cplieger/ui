@@ -354,7 +354,7 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
     );
   }
 
-  /** A key's label, or "revoked key 12" once it is gone. */
+  /** A key's label, or "revoked API key 12" once it is gone. */
   const keyLabel = (id: number): string => {
     const k = keys.find((x) => x.id === id);
     if (k === undefined) {
