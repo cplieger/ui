@@ -54,7 +54,7 @@ side.show({ is: [
 | `yes` | A box: only those, or all | `true` |
 | `order` | A menu, always at one of its choices | the value |
 
-- `onChange(name, value, isTyping)` is told what a person sets, with `undefined` for a filter that is off. Show the filters at once with what is set, before you read anything: what is not shown goes back. `isTyping` is true for each letter of a search, so wait a moment before you ask your server.
+- `onChange(name, value, isTyping)` is told what a person sets, with `undefined` for a filter that is off. Show the filters at once with what is set, before you read anything: a tick or a choice that is not shown goes back. `isTyping` is true for each letter of a search, so wait a moment before you ask your server.
 - A value that is set and is no choice any more stays in view, so it can be taken away.
 - The list itself shows the terms that no part of the page shows, as `terms` of [list](../data/list.md).
 
@@ -65,6 +65,6 @@ side.show({ is: [
 - `is` is what it shows. Without it, something is on its way: nothing for 200ms, then a skeleton for at least 400ms. What stood there stays while it is read again.
 - `of` names the thing, such as its id. With another name, what stood there goes at once.
 - `failed` is why the last reading failed, as a sentence. It stands above what was there, with "Try again" where you give `retry`, and is said to a screen reader.
-- `asOf` is when it was true, once nobody can say that it still is. The part is muted and says "As of 14:05".
+- `asOf` is when it was true, once nobody can say that it still is. Facts and figures are muted then, and every part says "As of 14:05".
 
 `words` replaces "Try again" and "As of", `menu` the name of the button for the other acts, and `any` and `clear` the words of the filters. `signal` ends the part, and a second part on the same host takes its place.

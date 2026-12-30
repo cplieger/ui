@@ -79,7 +79,6 @@ const figure =
     h(
       href !== undefined ? "a" : press !== undefined ? "button" : "div",
       {
-        key: label,
         class: "cp-figure",
         href,
         type: href === undefined && press !== undefined ? "button" : undefined,
@@ -145,7 +144,7 @@ export interface Head {
 }
 
 export interface HeadOptions extends PartOptions {
-  /** The words of the menu's button and of an act, with the title. */
+  /** The name of the menu's button. */
   readonly menu?: string;
 }
 

@@ -43,8 +43,13 @@ const hosts = instances();
 /** `options` with a signal that ends when another part takes the host. */
 export const alone = <O extends PartOptions>(host: HTMLElement, options: O): O => ({
   ...options,
-  signal: hosts.replace(host, options.signal),
+  // A part for a page that is already left never begins.
+  signal: hosts.replace(host, options.signal) ?? options.signal,
 });
+
+const controlsOf = (host: HTMLElement): readonly HTMLElement[] => [
+  ...host.querySelectorAll<HTMLElement>("a[href], button, input, select"),
+];
 
 const icon = (name: string): Kid =>
   h("span", { class: "cp-icon", "data-cp-icon": name, "aria-hidden": "true" });
@@ -65,23 +70,41 @@ export function coming<T>(
   bones: Kid,
   parts: (is: T, kept: boolean) => Kid,
 ): Part<T> {
+  const isOver = (): boolean => signal?.aborted === true;
+  if (isOver()) {
+    // What stands in the host is the next page's.
+    return { show: () => undefined };
+  }
   const words = { ...WORDS, ...options.words };
   let last: Come<T> = {};
   let waiting: ReturnType<typeof skeletonTiming> | undefined;
   let isBare = false;
   let hasBegun = false;
   let heard = "";
-  const isOver = (): boolean => signal?.aborted === true;
 
   const paint = (): void => {
     const { is, failed, asOf } = last;
     const kept = is !== undefined && asOf !== undefined;
-    const held = host.contains(document.activeElement);
+    const { activeElement: held } = document;
+    const hadFocus = host.contains(held);
+    const controls = hadFocus ? controlsOf(host) : [];
+    const place = Math.max(
+      controls.findIndex((one) => one === held),
+      0,
+    );
     draw(
       host,
       h(
         "div",
-        { class: "cp-stack", "data-gap": "tight", tabindex: "-1", "aria-busy": isBare && "true" },
+        {
+          // Another thing has elements of its own, so nothing of the last one
+          // is pressed for it.
+          key: `of ${last.of ?? ""}`,
+          class: "cp-stack",
+          "data-gap": "tight",
+          tabindex: "-1",
+          "aria-busy": isBare && "true",
+        },
         failed !== undefined &&
           h(
             "div",
@@ -115,13 +138,16 @@ export function coming<T>(
           h("small", { key: "kept", class: "cp-kept" }, words.asOf(clock(asOf, localeOf(host)))),
       ),
     );
-    if (held && !host.contains(document.activeElement)) {
-      (host.firstElementChild as HTMLElement).focus({ preventScroll: true });
+    if (hadFocus && !host.contains(document.activeElement)) {
+      // The nearest one that is left, else the part itself.
+      const near = [...controls.slice(place), ...controls.slice(0, place).reverse()];
+      const next = near.find((one) => one.isConnected) ?? (host.firstElementChild as HTMLElement);
+      next.focus({ preventScroll: true });
     }
     if (failed !== undefined && failed !== heard) {
       announce(failed, "polite", { from: host });
     }
-    heard = failed ?? "";
+    heard = failed ?? heard;
   };
   const wait = (): void => {
     waiting ??= skeletonTiming(
@@ -161,12 +187,11 @@ export function coming<T>(
       const is = come.is ?? (isSame ? last.is : undefined);
       // What is only read again is as old as before.
       const asOf = come.asOf ?? (come.is === undefined && isSame ? last.asOf : undefined);
-      const hadOther = !isSame && last.is !== undefined;
       last = { of: last.of, ...come, is, asOf };
-      if (!isSame) {
+      if (!isSame || come.is !== undefined) {
         heard = "";
       }
-      if (hadOther && is === undefined) {
+      if (!isSame && is === undefined) {
         // Nobody acts on the last one while the next is on its way.
         paint();
       }

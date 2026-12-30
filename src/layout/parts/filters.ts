@@ -142,15 +142,13 @@ export function filters(host: HTMLElement, options: FiltersOptions): Part<readon
       },
       inside,
     );
-  const set = ({ name, label }: Filter, inside: Kid): Kid => {
-    const id = `${base}-${name}`;
-    return h(
+  const set = ({ name, label }: Filter, inside: Kid): Kid =>
+    h(
       "div",
-      { key: name, role: "group", "aria-labelledby": id },
-      h("div", { class: "cp-list-heading", id }, label),
+      { key: name, role: "group", "aria-label": label },
+      h("div", { class: "cp-list-heading" }, label),
       inside,
     );
-  };
 
   /** The choices, and what is set and is none of them any more: it stays in
    *  view until a person takes it away. */
@@ -159,7 +157,7 @@ export function filters(host: HTMLElement, options: FiltersOptions): Part<readon
     now: readonly string[],
   ): readonly FilterChoice[] => [
     ...choices,
-    ...now
+    ...[...new Set(now)]
       .filter((one) => !choices.some(({ value }) => value === one))
       .map((value) => ({ value, text: value })),
   ];
@@ -184,7 +182,9 @@ export function filters(host: HTMLElement, options: FiltersOptions): Part<readon
     );
   };
   const one = (filter: FilterOf<"choice">): Kid => {
-    const { name, choices, value: now } = filter;
+    const { name, choices } = filter;
+    // An empty value says no more than none.
+    const now = filter.value === "" ? undefined : filter.value;
     const radio = (text: string, value: string | undefined, count?: number): Kid =>
       row(
         text,

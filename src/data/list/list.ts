@@ -825,6 +825,31 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     }
   };
 
+  /** The rows that stand and come no more since a person has done something
+   *  with them, each with those under it in a tree. What is done and was read
+   *  since then is forgotten. */
+  const takenAway = (): ReadonlySet<string> => {
+    const there = new Set(coming.map((e) => e.id));
+    const gone = new Set<string>();
+    let under = Infinity;
+    for (const entry of entries) {
+      const level = isHead(entry) ? 1 : (entry.branch?.level ?? 1);
+      const isUnder = level > under;
+      if (!there.has(entry.id) && (isUnder || acted.has(entry.id))) {
+        gone.add(entry.id);
+      }
+      if (!isUnder) {
+        under = gone.has(entry.id) ? level : Infinity;
+      }
+    }
+    for (const [id, { isDone }] of acted) {
+      if (isDone || gone.has(id)) {
+        acted.delete(id);
+      }
+    }
+    return gone;
+  };
+
   let began = false;
   /** Shows `given`. A `page` a person has asked for waits for nobody. */
   const take = (given: Shown<T>, page: boolean): void => {
@@ -847,6 +872,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     shown = next;
     coming = got.entries;
     twice = got.twice !== undefined;
+    const gone = page || given.items === undefined ? new Set<string>() : takenAway();
     going = going.filter((name) => next.terms?.some((term) => term.name === name));
     if (next.set !== last.set) {
       acted.clear();
@@ -887,25 +913,17 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       place(coming);
       return;
     }
-    const there = new Set(coming.map((e) => e.id));
-    const done = new Set([...acted.keys()].filter((id) => byId.has(id) && !there.has(id)));
-    for (const [id, { isDone }] of acted) {
-      if (isDone) {
-        acted.delete(id);
-      }
-    }
-    if (done.size > 0) {
+    if (gone.size > 0) {
       const left = freshen(
-        entries.filter((e) => !done.has(e.id)),
+        entries.filter((e) => !gone.has(e.id)),
         coming,
-      );
-      for (const id of done) {
-        acted.delete(id);
+      ).filter((e) => !isHead(e) || e.items.length > 0);
+      // Without a row nobody reads the list, and nothing has to wait.
+      if (left.length === 0) {
+        carry(coming, undefined);
+      } else {
+        carry(left, coming);
       }
-      carry(
-        left.filter((e) => !isHead(e) || e.items.length > 0),
-        coming,
-      );
       return;
     }
     // What stands shows its news at once, and what went wrong too; what would

@@ -501,6 +501,60 @@ describe("news while a person reads", () => {
     expect(offer()).toBeNull();
   });
 
+  const dropOf = (title: string): HTMLElement =>
+    host.querySelector(`[aria-label="Drop ${title}"]`) as HTMLElement;
+  const drops = [{ name: "drop", label: "Drop", run: () => Promise.resolve() }];
+
+  it("shows what is new when a person has taken the only row away", async () => {
+    const l = make({ acts: () => drops });
+    l.show({ items: films("A") });
+    dropOf("A").focus();
+    dropOf("A").click();
+    await frame();
+    l.show({ items: films("New") });
+    expect(texts().join()).toContain("New");
+  });
+
+  it("takes a row away at once also when a reading has failed in between", async () => {
+    const l = make({ acts: () => drops });
+    l.show({ items: films("A", "B") });
+    dropOf("A").focus();
+    dropOf("A").click();
+    await frame();
+    l.show({ failed: "Offline." });
+    l.show({ items: films("B") });
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("holds a row back that others take away after the list was read anew", async () => {
+    const l = make({ acts: () => drops });
+    l.show({ items: films("A", "B") });
+    dropOf("A").click();
+    await frame();
+    l.show({});
+    l.show({ items: films("A", "B") });
+    dropOf("B").focus();
+    l.show({ items: films("B") });
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("takes what is under a row of a tree away with it", async () => {
+    const up = new Map([["Child", "a"]]);
+    const l = make({
+      acts: () => drops,
+      parent: (f) => up.get(f.title),
+      open: new Set(["a"]),
+    });
+    const items = films("A", "Child", "B");
+    l.show({ items });
+    expect(rows()).toHaveLength(3);
+    dropOf("A").focus();
+    dropOf("A").click();
+    await frame();
+    l.show({ items: items.slice(2) });
+    expect(rows()).toHaveLength(1);
+  });
+
   it("goes in at once while nobody is there", () => {
     const l = make();
     l.show({ items: films("A") });

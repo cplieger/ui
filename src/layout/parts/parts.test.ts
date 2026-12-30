@@ -85,6 +85,49 @@ describe("a part of a page", () => {
     expect(host.textContent).not.toContain("61 GB");
   });
 
+  it("draws nothing for a page that is already left", () => {
+    const next = facts(host, { signal: life.signal });
+    next.show({ is: SIZE });
+    const late = head(host, { signal: AbortSignal.abort() });
+    late.show({ is: { title: "The last page" } });
+    next.show({ is: [{ label: "Size", value: "62 GB" }] });
+    expect(host.textContent).toBe("Size62 GB");
+  });
+
+  it("gives another thing elements of its own, so no button of the last one acts on it", () => {
+    const part = head(host, { signal: life.signal });
+    const act = { name: "forget", label: "Forget", run: () => undefined };
+    part.show({ of: "1", is: { title: "One", acts: [act] } });
+    const first = button("Forget");
+    part.show({ of: "2", is: { title: "Two", acts: [act] } });
+    expect(button("Forget")).not.toBe(first);
+    expect(first.isConnected).toBe(false);
+  });
+
+  it("takes the failure of the last thing away at once", () => {
+    const part = facts(host, { signal: life.signal });
+    part.show({ of: "1", failed: "No answer." });
+    part.show({ of: "2" });
+    expect(host.textContent).toBe("");
+  });
+
+  it("says a failure once, however often it is tried again by itself", async () => {
+    installAnnouncer({ signal: life.signal });
+    const part = facts(host, { signal: life.signal });
+    part.show({ is: SIZE });
+    part.show({ failed: "No answer." });
+    await vi.waitFor(() => {
+      expect(said()).toContain("No answer.");
+    });
+    for (const region of document.querySelectorAll("[data-cp-live-regions] > *")) {
+      region.textContent = "";
+    }
+    part.show({});
+    part.show({ failed: "No answer." });
+    await new Promise((done) => setTimeout(done, 300));
+    expect(said()).not.toContain("No answer.");
+  });
+
   it("says the same failure again of another thing", async () => {
     installAnnouncer({ signal: life.signal });
     const part = facts(host, { signal: life.signal });
@@ -193,6 +236,10 @@ describe("figures", () => {
   it("leave out a number nobody knows, and keep a zero", () => {
     expect(make({ label: "A", value: undefined }, { label: "B", value: 0 })).toHaveLength(1);
     expect(host.textContent).toContain("0");
+  });
+
+  it("may have the same label twice", () => {
+    expect(make({ label: "Missing", value: 1 }, { label: "Missing", value: 2 })).toHaveLength(2);
   });
 
   it("lead to a list, or show it here, and say whether they do now", () => {
@@ -315,10 +362,7 @@ describe("the filters of a list", () => {
   it("tick several, each with how many there would be, and none is all of them", () => {
     const { told } = make({ name: "state", label: "State", kind: "choices", choices: STATES });
     expect(host.querySelector("[role=search]")?.getAttribute("aria-label")).toBe("Filters");
-    const group = host.querySelector("[role=group]");
-    expect(document.getElementById(group?.getAttribute("aria-labelledby") ?? "")?.textContent).toBe(
-      "State",
-    );
+    expect(host.querySelector("[role=group]")?.getAttribute("aria-label")).toBe("State");
     expect(host.querySelector(".cp-badge")?.textContent).toMatch(/^1.234$/u);
     input("Missing").click();
     input("On the best").click();
@@ -421,15 +465,20 @@ describe("the filters of a list", () => {
     expect((host.querySelector("select") as HTMLSelectElement).value).toBe("lost");
   });
 
-  it("name two groups apart whose names differ in a sign", () => {
+  it("take an empty value for none, and one that stands twice in an address once", () => {
     make(
-      { name: "a-b", label: "First", kind: "choices", choices: STATES },
-      { name: "a_b", label: "Second", kind: "choices", choices: STATES },
+      { name: "arr", label: "From", kind: "choice", choices: STATES, value: "" },
+      { name: "state", label: "State", kind: "choices", choices: STATES, value: ["x", "x"] },
     );
-    expect(
-      [...host.querySelectorAll("[role=group]")].map(
-        (one) => document.getElementById(one.getAttribute("aria-labelledby") ?? "")?.textContent,
-      ),
-    ).toEqual(["First", "Second"]);
+    expect(input("Any").checked).toBe(true);
+    expect(host.querySelectorAll("input[value=x]")).toHaveLength(1);
+  });
+
+  it("keep the focus near a value that goes when it is taken away", async () => {
+    make({ name: "state", label: "State", kind: "choices", choices: STATES, value: ["gone"] });
+    input("gone").focus();
+    await userEvent.keyboard(" ");
+    expect(input("gone")).toBeUndefined();
+    expect(document.activeElement).toBe(input("On the best"));
   });
 });
