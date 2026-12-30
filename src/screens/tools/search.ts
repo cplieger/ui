@@ -191,7 +191,7 @@ export function search(
       if (got === undefined) {
         return { failed: true, line: "The search failed. Try again.", note: "" };
       }
-      const hits = got.results.map(hitOf);
+      const hits = got.results.filter((hit) => unavailable || hit.unavailable !== true).map(hitOf);
       if (by === "name") {
         hits.sort((a, b) => a.name.localeCompare(b.name));
       }

@@ -400,6 +400,30 @@ describe("a stream that comes back", () => {
     expect(b.since()).toContain("GET /catalog");
   });
 
+  it("shows what a job prints while something moves during every reading", async () => {
+    const b = bench();
+    b.state.jobs = { active: job("1", "running"), waiting: [], recent: [] };
+    const kept = await open(b);
+    const seen: (readonly string[])[] = [];
+    kept.watch(() => seen.push(kept.bar().work?.lines ?? []), b.end.signal);
+    for (let i = 1; i <= 5; i++) {
+      b.next("GET /jobs?output=1", () => {
+        b.news({ kind: "moved" });
+        return {
+          status: 200,
+          body: {
+            active: job("1", "running", { output_tail: [`line ${String(i)}`] }),
+            waiting: [],
+            recent: [],
+          },
+        };
+      });
+    }
+    b.news({ kind: "moved" });
+    await arrive();
+    expect(new Set(seen.flat()).size).toBe(5);
+  });
+
   it("leaves the output with the job that runs, whatever a late answer says", async () => {
     const b = bench();
     const kept = await open(b);
@@ -846,6 +870,7 @@ describe("the search", () => {
       "There is no build for ARM.",
     ]);
     box.withUnavailable(false);
+    expect(box.found().hits?.map(({ name }) => name)).toEqual(["jq"]);
     await arrive();
     expect(b.since()).toEqual(["GET /search?q=r"]);
   });

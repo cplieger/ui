@@ -316,7 +316,7 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
   };
   const drawHits = (box: Element, until: AbortSignal): void => {
     hits = list<Hit>(box as HTMLElement, {
-      name: "Tools that can be installed",
+      name: "Tools that were found",
       key: (hit) => hit.key,
       row: {
         title: (hit) => hit.name,
