@@ -24,6 +24,7 @@ import { failedReturn, type Said } from "./answer.js";
 import { clockAt, heading, sketch } from "./dom.js";
 import { redrawKeepingFocus } from "./focus.js";
 import { drawKeys, type KeyNote, type KeysSection } from "./keys.js";
+import { askLink } from "./link-ask.js";
 import { drawLog, type LogOptions, type SecurityLogScreen } from "./log.js";
 import { drawMethods } from "./methods.js";
 import { drawProfile } from "./profile.js";
@@ -355,22 +356,26 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
     if (keys?.ok === false) {
       account.failed(keys);
     }
+    const note = methods.body.querySelector<HTMLElement>("[data-part='notice']");
+    const into = note === null ? notices : slot(note);
     const said = returned();
     if (said !== undefined) {
-      const into = methods.body.querySelector<HTMLElement>("[data-part='notice']");
-      (into === null ? notices : slot(into)).show(said.tone, said.text);
+      into.show(said.tone, said.text);
+    }
+    if (back.kind === "link") {
+      void askLink(x, me.user.username, into, () => {
+        void refresh();
+      });
     }
     if (typeof again === "object") {
       reopen(region, again, me.user.id, notices, w, life, () => client.me());
     }
   };
 
-  /** The notice a single sign-on link or step-up brings back; `reopen`
-   *  says a held action's. */
+  /** The notice a failed link or a step-up brings back; `reopen` says a
+   *  held action's. */
   const returned = (): Said | undefined => {
     switch (back.kind) {
-      case "linked":
-        return { tone: "success", text: w["oidc.linked"](x.provider) };
       case "stepped_up":
         return again === undefined ? { tone: "success", text: w["stepUp.returned"] } : undefined;
       case "error":

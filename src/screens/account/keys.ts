@@ -1,6 +1,6 @@
 /**
  * keys.ts — the one API keys table: Account and security's own keys, with
- * Create key…, Rename… in place and Rotate…; and the admin's every-account
+ * Create key…, Rename… in place, Permissions…, Pause and Rotate…; and the admin's every-account
  * table, with each key's owner, origin, the people it reached and its live
  * invites. Both revoke.
  * @module
@@ -11,7 +11,6 @@ import {
   authReason,
   type AuthErr,
   type AuthResult,
-  type KeyCreatedResponse,
   type KeyView,
   type Settled,
   type TokenView,
@@ -39,7 +38,7 @@ import {
 import { instantDate, readInstant } from "./instant.js";
 import { leftAlone, screenPart } from "./part.js";
 import { named } from "./rename.js";
-import { rightChips, rightLabel, rightsField } from "./rights.js";
+import { rightChips, rightLabel, rightsField, type RightsField } from "./rights.js";
 import { duration, question, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
 import { showSecret } from "./shown.js";
@@ -78,7 +77,7 @@ export interface KeyCalls {
   list(): Promise<AuthResult<readonly KeyView[]> | undefined>;
   revoke(id: number): Promise<Settled<void>>;
   /** The admin's every-account table. Absent: the person's own keys, with
-   *  Create key…, Rename… and Rotate…. */
+   *  Create key… and what changes one. */
   readonly admin?: KeysAdmin;
 }
 
@@ -363,6 +362,28 @@ export function drawKeys(
         },
       });
     }
+    if (own && has("key-rights") && !expired && rights.length > 0) {
+      actions.push({
+        text: w["keys.rights"],
+        key: `key-rights-${String(k.id)}`,
+        asks: true,
+        label: w["keys.rightsLabel"](name),
+        run: (opener) => {
+          permissions(k, opener);
+        },
+      });
+    }
+    if (own && has("key-pause") && !expired) {
+      const does = k.paused ? "resume" : "pause";
+      actions.push({
+        text: w[`keys.${does}`],
+        key: `key-pause-${String(k.id)}`,
+        label: w[`keys.${does}Label`](name),
+        run: (opener) => {
+          void pause(k, opener);
+        },
+      });
+    }
     if (own && has("key-rotate") && !expired) {
       actions.push({
         text: w["keys.rotate"],
@@ -392,6 +413,13 @@ export function drawKeys(
         "neutral",
         "clock",
         w["keys.expired"](instantDate(k.expires_at).toLocaleDateString(undefined, DAY)),
+      );
+    } else if (k.paused || k.paused_above) {
+      const by = k.paused ? undefined : pausedAbove(k);
+      state = stateMark(
+        "neutral",
+        "pause",
+        by === undefined ? w["keys.paused"] : w["keys.pausedWith"](labelOf(by)),
       );
     } else if (k.previous_until !== undefined) {
       const until = clockAt(k.previous_until);
@@ -585,49 +613,54 @@ export function drawKeys(
               label.input.select();
               return true;
             }
-            if (
-              may !== undefined &&
-              (code === "auth_unknown_right" ||
-                reason === "no_rights" ||
-                reason === "right_not_held")
-            ) {
-              may.refuse(generic(r, w).text);
-              return true;
-            }
-            if (code === "accounts_unavailable") {
-              // Pressing Create key again is the retry.
-              d.notices.show("danger", genericSignedIn(r, w).text);
-              return true;
-            }
-            return d.waits(r);
+            return stays(d, may, r);
           });
           if (made !== undefined) {
             await showSecret(
               {
-                title: w["keys.createdTitle"](made.details.label),
+                title: w["keys.createdTitle"](made.data.details.label),
                 label: w["keys.secret"],
-                secret: made.key,
-                ...noted("create", made.details),
+                secret: made.data.key,
+                ...noted("create", made.data.details),
               },
               w,
             );
-            notices.show("success", w["keys.created"](made.details.label));
-            await refresh(`key-rename-${String(made.details.id)}`);
+            notices.show("success", w["keys.created"](made.data.details.label));
+            await refresh(`key-rename-${String(made.data.details.id)}`);
           }
         });
     });
   }
 
+  /** Shows in `d` a refusal it can stay open for: one of the boxes `may`,
+   *  or a wait, after which its own button is the retry. */
+  function stays(d: FormDialog, may: RightsField | undefined, r: AuthErr): boolean {
+    const code = authCode(r);
+    const reason = authReason(r);
+    if (
+      may !== undefined &&
+      (code === "auth_unknown_right" || reason === "no_rights" || reason === "right_not_held")
+    ) {
+      may.refuse(generic(r, w).text);
+      return true;
+    }
+    if (code === "accounts_unavailable") {
+      d.notices.show("danger", genericSignedIn(r, w).text);
+      return true;
+    }
+    return d.waits(r);
+  }
+
   /**
-   * What a dialog's write answered: the new key, or undefined. A refusal
-   * `stay` shows on a field keeps the dialog open; any other closes it and
-   * shows in the section's notices.
+   * What a dialog's write answered: its data, or undefined for a refusal. One
+   * that `stay` shows keeps the dialog open; any other closes it and shows in
+   * the section's notices.
    */
-  async function kept(
+  async function kept<T>(
     d: FormDialog,
-    answer: StepUpAnswer<KeyCreatedResponse>,
+    answer: StepUpAnswer<T>,
     stay: (r: AuthErr) => boolean,
-  ): Promise<KeyCreatedResponse | undefined> {
+  ): Promise<{ readonly data: T } | undefined> {
     if (answer.kind === "cancelled") {
       return undefined;
     }
@@ -636,10 +669,98 @@ export function drawKeys(
     }
     await d.close();
     if (answer.kind === "done" && answer.result.ok) {
-      return answer.result.data;
+      return { data: answer.result.data };
     }
     settle(answer, () => undefined);
     return undefined;
+  }
+
+  function permissions(k: KeyView, opener: HTMLElement): void {
+    notices.clear();
+    const name = labelOf(k);
+    const maker = list.find((p) => p.id === k.parent_key_id);
+    const may = rightsField(
+      ctx.viewer,
+      rights,
+      k.rights.filter((r) => r.counts).map((r) => r.name),
+      "key",
+      w,
+      maker?.rights.map((r) => r.name),
+    );
+    if (may === undefined) {
+      return;
+    }
+    const d = formDialog({
+      words: w,
+      title: w["keys.rightsTitle"](name),
+      sentence: w["keys.rightsSentence"](mintedBy(k)),
+      submit: w["keys.rightsSubmit"],
+      busy: w["keys.rightsBusy"],
+      done: false,
+      opener,
+      ...ctx.life,
+    });
+    d.stack.append(may.root);
+    d.form.addEventListener("submit", () => {
+      if (d.held()) {
+        return;
+      }
+      const chosen = may.value();
+      if (chosen.length === 0) {
+        may.refuse(w["invalid_body.no_rights"]);
+        return;
+      }
+      d.notices.clear();
+      const action = `key-rights-${String(k.id)}`;
+      void d
+        .run(
+          () =>
+            ctx.write(
+              "auth.api_key_rights",
+              w["keys.rightsRecent"],
+              () => client.setKeyRights(k.id, { rights: chosen }),
+              action,
+            ),
+          (a) => a.kind === "done" && a.result.ok,
+        )
+        .then(async (got) => {
+          const done =
+            got === undefined ? undefined : await kept(d, got.answer, (r) => stays(d, may, r));
+          if (done !== undefined) {
+            notices.show("success", w["keys.rightsSaved"](name));
+            await refresh(action);
+          }
+        });
+    });
+  }
+
+  /** Switches `k` off, or on again. */
+  async function pause(k: KeyView, opener: HTMLElement): Promise<void> {
+    notices.clear();
+    const action = `key-pause-${String(k.id)}`;
+    const a = await (k.paused
+      ? ctx.write(
+          "auth.api_key_resume",
+          w["keys.resumeRecent"],
+          () => client.resumeKey(k.id),
+          action,
+        )
+      : ctx.write("auth.api_key_pause", w["security.recent"], () => client.pauseKey(k.id), action));
+    if (a.kind === "done" && a.result.ok) {
+      const by = pausedAbove(k);
+      notices.show(
+        "success",
+        k.paused
+          ? w["keys.resumeDone"](labelOf(k), by === undefined ? undefined : labelOf(by))
+          : w["keys.pauseDone"](labelOf(k), mintedBy(k)),
+      );
+      await refresh(action);
+      return;
+    }
+    settle(a, () => pause(k, opener));
+    if (opener.isConnected) {
+      opener.focus();
+    }
   }
 
   function rename(k: KeyView, node: HTMLElement, opener: HTMLElement): void {
@@ -732,7 +853,7 @@ export function drawKeys(
   async function revoke(k: KeyView, opener: HTMLElement): Promise<void> {
     notices.clear();
     const name = labelOf(k);
-    const minted = list.filter((c) => descends(c, k.id)).length;
+    const minted = mintedBy(k);
     const yes = await question(
       admin === undefined
         ? w["keys.revokeSentence"]
@@ -773,19 +894,24 @@ export function drawKeys(
     await run();
   }
 
-  /** Whether `c` was minted, at any depth, by the key `id` in the list. */
-  function descends(c: KeyView, id: number): boolean {
-    const seen = new Set<number>();
-    let parent = c.parent_key_id;
-    while (parent !== undefined && !seen.has(parent)) {
-      if (parent === id) {
-        return true;
-      }
-      seen.add(parent);
-      parent = list.find((p) => p.id === parent)?.parent_key_id;
+  /** The keys above `k`, first the one that made it. */
+  function above(k: KeyView): readonly KeyView[] {
+    const all = new Set<KeyView>();
+    let next = list.find((p) => p.id === k.parent_key_id);
+    while (next !== undefined && !all.has(next)) {
+      all.add(next);
+      const { parent_key_id: id } = next;
+      next = list.find((p) => p.id === id);
     }
-    return false;
+    return [...all];
   }
+
+  /** The nearest key above `k` that is switched off by itself. */
+  const pausedAbove = (k: KeyView): KeyView | undefined => above(k).find((p) => p.paused);
+
+  /** How many keys were made with `k`, at any depth. */
+  const mintedBy = (k: KeyView): number =>
+    list.filter((c) => above(c).some((p) => p.id === k.id)).length;
 
   void refresh();
   return { refresh };

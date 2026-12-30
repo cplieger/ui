@@ -160,7 +160,7 @@ describe("mountSignIn: the panel", () => {
     expect(off.panel.querySelectorAll("hr")).toHaveLength(1);
     off.panel.remove();
     const passwordOnly = mount(new Fake(), {
-      state: { ...passkeyOnly, passkeys: false },
+      state: { ...passkeyOnly, passkeys: false, passkey_login: false },
     });
     await drawn(passwordOnly.panel);
     expect(passwordOnly.panel.querySelector("hr")).toBeNull();
@@ -172,6 +172,7 @@ describe("mountSignIn: the panel", () => {
       setup_required: false,
       password_login: true,
       passkeys: false,
+      passkey_login: false,
       secure: true,
       oidc_provider: "Authelia",
     } as const;
@@ -245,6 +246,7 @@ describe("mountSignIn: the panel", () => {
         setup_required: false,
         password_login: false,
         passkeys: false,
+        passkey_login: false,
         secure: true,
       }),
     );
@@ -274,6 +276,7 @@ describe("mountSignIn: the panel", () => {
         setup_required: false,
         password_login: true,
         passkeys: false,
+        passkey_login: false,
         secure: true,
       },
     });
@@ -319,6 +322,26 @@ describe("mountSignIn: the panel", () => {
     release();
     await drawn(panel);
     expect(panel.querySelector(".cp-skeleton")).toBeNull();
+  });
+
+  it("warns when the session ended because it was used from two places", async () => {
+    const { panel } = mount(new Fake(), { search: "?arrived=old-cookie" });
+    await drawn(panel);
+    expect(noticeOf(panel)?.dataset["tone"]).toBe("warning");
+    expect(noticeOf(panel)?.textContent).toBe(
+      "Your sign-in was used from two places, so it has ended. That happens once when you add this app to the Dock of a Mac. If you did not, sign in and change your password.",
+    );
+  });
+
+  it("offers no passkey while nobody in the app has one", async () => {
+    const fake = new Fake()
+      .answer("passkeySupport", { webauthn: true, conditional: true })
+      .always("state", ok({ ...everyMethod, passkey_login: false }));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    expect(panel.textContent).not.toContain("passkey");
+    expect(input(panel, "username").getAttribute("autocomplete")).toBe("username");
+    expect(fake.named("signInWithPasskey")).toHaveLength(0);
   });
 
   it("opens with the notice of the step that sent the person here", async () => {
@@ -1249,6 +1272,7 @@ const plain: StateResponse = {
   ...everyMethod,
   password_login: false,
   passkeys: false,
+  passkey_login: false,
   secure: false,
   https_required: ["password", "passkeys", "oidc"],
   https_origin: "https://tracker.example",
@@ -1483,8 +1507,16 @@ async function firstSetup(fake: Fake, went: string[]): Promise<void> {
 describe("mountSignIn: from first setup", () => {
   it("sets up the first account, takes a temporary password to a new one, then signs in with it", async () => {
     const fake = new Fake()
-      .answer("state", ok({ ...noSSO(temporaryState), passkeys: false, setup_required: true }))
-      .always("state", ok({ ...noSSO(temporaryState), passkeys: false }))
+      .answer(
+        "state",
+        ok({
+          ...noSSO(temporaryState),
+          passkeys: false,
+          passkey_login: false,
+          setup_required: true,
+        }),
+      )
+      .always("state", ok({ ...noSSO(temporaryState), passkeys: false, passkey_login: false }))
       .answer(
         "loginPassword",
         ok({ pending: { ticket: "t1", next: "set_credential", methods: ["password"] } }),

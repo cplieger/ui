@@ -57,6 +57,7 @@ const SAM: UserView = {
   username: "sam",
   display_name: "Sam Ortiz",
   oidc_linked: true,
+  oidc_name: "sam@example.org",
   methods: {
     ...WAYS,
     password: false,
@@ -150,7 +151,7 @@ describe("mountUsers", () => {
     expect(sam?.cells[0]?.textContent).toContain("Sam Ortiz");
     expect(sam?.cells[1]?.textContent).toBe("Viewfrom the identity provider");
     const samWays = [...(sam?.cells[2]?.querySelectorAll("small") ?? [])].map((s) => s.textContent);
-    expect(sam?.cells[2]?.textContent).toMatch(/^Authelia/);
+    expect(sam?.cells[2]?.textContent).toMatch(/^Authelia as sam@example\.org/);
     expect(samWays[0]).toMatch(/^Temporary password until /);
     expect(samWays[1]).toBe("Local sign-in dormant");
     expect(robin?.cells[2]?.textContent).toBe("Password, 2 passkeys");

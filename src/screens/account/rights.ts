@@ -65,7 +65,8 @@ export interface RightsField {
  * The boxes of a form for what a person or a key may do, one for each of the
  * app's `rights`; undefined for an app that has none. `me` gives only what
  * they have themselves, and only an owner gives or takes `users` of a
- * person: any other box says why it does not change.
+ * person: any other box says why it does not change. A key has at most
+ * `within`, what the key that made it has.
  */
 export function rightsField(
   me: MeResponse,
@@ -73,6 +74,7 @@ export function rightsField(
   held: readonly string[],
   who: "person" | "key",
   w: AccountWords,
+  within?: readonly string[],
 ): RightsField | undefined {
   const root = h("div", { class: "cp-field" });
   const set = h("fieldset", { class: "cp-choices" });
@@ -94,7 +96,9 @@ export function rightsField(
         ? w["rights.ownerOnly"]
         : !box.checked && !may(me, r.name)
           ? w["auth_forbidden.right_not_held"]
-          : undefined;
+          : !box.checked && within?.includes(r.name) === false
+            ? w["rights.notAbove"]
+            : undefined;
     if (why !== undefined) {
       box.disabled = true;
       words.append(h("small", {}, why));

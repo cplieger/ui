@@ -80,6 +80,7 @@ export const everyMethod: StateResponse = {
   setup_token_required: false,
   password_login: true,
   passkeys: true,
+  passkey_login: true,
   oidc_provider: "Authelia",
   secure: true,
   https_required: [],
@@ -209,6 +210,8 @@ export const BACKUP: KeyView = {
   lineage_ids: [12],
   created_at: "2026-10-01T10:00:00Z",
   last_used_at: "2026-11-13T03:00:00Z",
+  paused: false,
+  paused_above: false,
 };
 
 /** An enabled user with a password and an authenticator app. */
@@ -355,6 +358,7 @@ const CLIENT: { readonly [K in keyof Calls]: Given<Calls[K]> } = {
   sessions: ok([HERE]),
   renameSession: done,
   revokeSession: done,
+  renewSession: ok({ renewed: false, next_ms: 3_600_000 }),
   revokeOtherSessions: done,
   keys: ok([]),
   createKey: (r) =>
@@ -369,6 +373,9 @@ const CLIENT: { readonly [K in keyof Calls]: Given<Calls[K]> } = {
       },
     }),
   renameKey: done,
+  setKeyRights: done,
+  pauseKey: done,
+  resumeKey: done,
   rotateKey: (id) =>
     ok({
       key: "rt_example_rotated",

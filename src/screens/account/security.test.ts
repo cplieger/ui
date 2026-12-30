@@ -199,6 +199,14 @@ describe("mountSecurity: the screen", () => {
     });
   });
 
+  it("says at the sign-in that a session ended because it was used from two places", async () => {
+    const fake = new Fake().answer("me", refuse(401, "auth_session_expired", "old_cookie"));
+    const { went } = mount(fake);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/sign-in?arrived=old-cookie"]);
+    });
+  });
+
   it("goes to sign-in with arrived=session-ended by default", async () => {
     const fake = new Fake().answer("me", refuse(401, "auth_required"));
     const { went } = mount(fake, { signInPath: "/login" });
@@ -1933,7 +1941,7 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(went).toEqual([]);
   });
 
-  it("links the provider by opening its address, and says so on the way back", async () => {
+  it("links the provider by opening its address, and asks on the way back before it does", async () => {
     const fake = new Fake().answer(
       "me",
       ok(meWith({ oidc_linked: false }, { can_link_oidc: true })),
@@ -1946,11 +1954,104 @@ describe("mountSecurity: locks and single sign-on", () => {
     });
     expect(fake.named("oidcStartLink")[0]?.args).toEqual([{ redirect: "/settings/account" }]);
     document.body.replaceChildren();
-    const back = mount(new Fake(), { search: "?oidc=linked" });
+    const returned = new Fake();
+    const back = mount(returned, { search: "?oidc=link" });
     await ready(back.region);
+    const asked = await dialogOf("Link Authelia to your account?");
+    expect(asked.textContent).toContain(
+      "You signed in to Authelia as mika@example.com. Once linked, that account can sign in here as mika.",
+    );
+    expect(returned.named("oidcLinkPending")).toHaveLength(0);
+    const reads = returned.named("me").length;
+    await userEvent.click(button(asked, "Link"));
     await vi.waitFor(() => {
       expect(noticeOf(back.region)).toBe("Authelia is linked. You can sign in with it.");
     });
+    expect(returned.named("oidcLinkPending").map(({ args }) => args)).toEqual([
+      [{ attempt: "attempt-1" }],
+    ]);
+    await vi.waitFor(() => {
+      expect(returned.named("me").length).toBeGreaterThan(reads);
+    });
+  });
+
+  it("says so when the provider gave no name for the account to link", async () => {
+    const fake = new Fake().answer(
+      "oidcPending",
+      ok({ attempt: "attempt-1", issuer: "https://id.example", can_create: false, fresh: true }),
+    );
+    const { region } = mount(fake, { search: "?oidc=link" });
+    await ready(region);
+    const asked = await dialogOf("Link Authelia to your account?");
+    expect(asked.textContent).toContain(
+      "Authelia gave no name for the account you signed in to there. Once linked, that account can sign in here as mika.",
+    );
+  });
+
+  it("links nothing on Not now", async () => {
+    const fake = new Fake();
+    const { region } = mount(fake, { search: "?oidc=link" });
+    await ready(region);
+    await userEvent.click(button(await dialogOf("Link Authelia to your account?"), "Not now"));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("oidcLinkPending")).toHaveLength(0);
+    expect(noticeOf(region)).toBe("");
+  });
+
+  // No answer asks for the password here: a confirmation renews the session, which ends the link.
+  it.each([
+    [
+      refuse(403, "auth_recent_auth_required"),
+      "Linking Authelia needs a recent sign-in. Choose Link Authelia again to confirm it is you.",
+    ],
+    [
+      refuse(400, "auth_oidc_failed", "confirm_required"),
+      "Your sign-in with Authelia ended before it was linked. Choose Link Authelia again.",
+    ],
+    [
+      refuse(404, "not_found"),
+      "Your sign-in with Authelia ended before it was linked. Choose Link Authelia again.",
+    ],
+    [refuse(409, "auth_identity_taken"), "That identity is linked to another account."],
+  ])("says why a link was refused, and asks for no password: %o", async (answer, said) => {
+    const fake = new Fake().answer("oidcLinkPending", answer);
+    const { region } = mount(fake, { search: "?oidc=link" });
+    await ready(region);
+    await userEvent.click(button(await dialogOf("Link Authelia to your account?"), "Link"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(said);
+    });
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(fake.named("oidcLinkPending")).toHaveLength(1);
+  });
+
+  it("asks nothing once the sign-in at the provider has ended", async () => {
+    const fake = new Fake().answer("oidcPending", refuse(404, "not_found"));
+    const { region } = mount(fake, { search: "?oidc=link" });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "Your sign-in with Authelia ended before it was linked. Choose Link Authelia again.",
+      );
+    });
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
+  it("reads the waiting link again after no answer, and asks then", async () => {
+    const fake = new Fake().answer("oidcPending", noAnswer);
+    const { region } = mount(fake, { search: "?oidc=link" });
+    await ready(region);
+    await userEvent.click(button(region, "Retry"));
+    await dialogOf("Link Authelia to your account?");
+    expect(noticeOf(region)).toBe("");
+  });
+
+  it("names the account that is linked at the provider", async () => {
+    const me = meWith({ oidc_linked: true });
+    const named = { ...me, user: { ...me.user, oidc_name: "kim@example.org" } };
+    const { region } = mount(new Fake().answer("me", ok(named)));
+    await ready(region);
+    expect(stateOf(region, "Single sign-on")).toBe("Linked to Authelia as kim@example.org");
   });
 
   it("holds a pressed action that writes at once in the continuation for a single sign-on step-up", async () => {

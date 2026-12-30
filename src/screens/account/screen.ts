@@ -32,6 +32,8 @@ export type AccountPart =
   | "session-rename"
   | "keys"
   | "key-rotate"
+  | "key-rights"
+  | "key-pause"
   | "security-log"
   | "invites"
   | "admin-keys";

@@ -601,7 +601,9 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
       password: m?.password ?? false,
       passkeys: m?.passkey_count ?? 0,
       totp: m?.totp ?? false,
-      oidc: u.oidc_linked ? x.provider : undefined,
+      oidc: u.oidc_linked
+        ? w["users.provider"](x.provider, u.oidc_name === u.username ? undefined : u.oidc_name)
+        : undefined,
     });
     const facts = [
       ...(m?.temporary_password === undefined
