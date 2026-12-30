@@ -1,27 +1,10 @@
 /**
- * wire.ts — what the tools page reads of the answers of toolbelt's `httpapi`,
- * field by field. A field that is not named here may change on the server
- * without the page. A body that does not read as said is no answer.
+ * wire.ts — what the tools page reads of the answers of toolbelt's `httpapi`.
  * @module
  * @internal
  */
 
-interface Kinds {
-  readonly text: string;
-  readonly number: number;
-  readonly yes: boolean;
-  readonly texts: readonly string[];
-}
-type Kind = keyof Kinds;
-/** The fields of an object. With `?` a field may be missing. */
-type Shape = Readonly<Record<string, Kind | `${Kind}?`>>;
-type Of<S extends Shape> = {
-  readonly [N in keyof S as S[N] extends Kind ? N : never]: Kinds[S[N] & Kind];
-} & {
-  readonly [N in keyof S as S[N] extends Kind ? never : N]?: S[N] extends `${infer K extends Kind}?`
-    ? Kinds[K]
-    : never;
-};
+import { each, part, read, sent, type Of, type Shape } from "../../core/call/shape.js";
 
 const TOOL = {
   name: "text",
@@ -126,56 +109,6 @@ export type ListInfo = Of<typeof LIST> & { readonly refs: Readonly<Record<string
 export type SearchHit = Of<typeof HIT>;
 export type SearchAnswer = Of<typeof FOUND> & { readonly results: readonly SearchHit[] };
 
-const IS: { readonly [K in Kind]: (value: unknown) => value is Kinds[K] } = {
-  text: (value) => typeof value === "string",
-  number: (value): value is number => Number.isFinite(value),
-  yes: (value) => typeof value === "boolean",
-  texts: (value): value is string[] =>
-    Array.isArray(value) && value.every((one) => typeof one === "string"),
-};
-
-/** A member of `from`, `undefined` when it is missing or `null`. */
-function part(from: unknown, name: string): unknown {
-  if (typeof from !== "object" || from === null) {
-    throw new TypeError("tools: no object");
-  }
-  return Object.hasOwn(from, name)
-    ? ((from as Readonly<Record<string, unknown>>)[name] ?? undefined)
-    : undefined;
-}
-
-function read<S extends Shape>(shape: S, from: unknown): Of<S> {
-  const out: Record<string, unknown> = {};
-  for (const [name, said] of Object.entries(shape)) {
-    const value = part(from, name);
-    const kind = said.replace("?", "") as Kind;
-    if (value === undefined ? kind === said : !IS[kind](value)) {
-      throw new TypeError(`tools: ${name} is no ${kind}`);
-    }
-    if (value !== undefined) {
-      out[name] = value;
-    }
-  }
-  return out as Of<S>;
-}
-
-/** A member that is always sent, `undefined` when it is `null`. */
-function sent(from: unknown, name: string): unknown {
-  const value = part(from, name);
-  if (value === undefined && !Object.hasOwn(from as object, name)) {
-    throw new TypeError(`tools: no ${name}`);
-  }
-  return value;
-}
-
-/** The things of a list. Go writes an empty one as `null` too. */
-function each<T>(from: unknown, one: (from: unknown) => T): readonly T[] {
-  if (from !== undefined && !Array.isArray(from)) {
-    throw new TypeError("tools: no list");
-  }
-  return (from ?? []).filter((value: unknown) => value !== null).map(one);
-}
-
 export function readLimit(from: unknown): Limit {
   return read(LIMIT, from);
 }
@@ -222,20 +155,4 @@ export function readDays(from: unknown): number {
 
 export function readSearch(from: unknown): SearchAnswer {
   return { ...read(FOUND, from), results: each(sent(from, "results"), (one) => read(HIT, one)) };
-}
-
-/** A text of a refusal's body, or empty. */
-export function textOf(from: unknown, name: string): string {
-  try {
-    const value = part(from, name);
-    return typeof value === "string" ? value : "";
-  } catch {
-    return "";
-  }
-}
-
-/** The names of a refusal's body, or `undefined`. */
-export function namesOf(from: unknown, name: string): readonly string[] | undefined {
-  const value = part(from, name);
-  return IS.texts(value) ? value : undefined;
 }

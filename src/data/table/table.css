@@ -166,7 +166,9 @@ th[aria-sort="descending"] > .cp-sort::after {
  * answers across the cell, cover included, down to its gap's middle, and
  * over lines that hold no control across the whole cell and over their
  * marks, so it meets 44px. The first line's box ends where the next
- * line's text starts. The cell says which, as a list row does. */
+ * line's text starts. The cell says which, as a list row does. In a row that
+ * is one action a cut title answers on its own words alone: the rest of the
+ * cell is the action's. */
 @container style(--cp-targets: coarse) {
   .cp-table tbody :is(td, th):has(> .cp-title-cell) {
     position: relative;
@@ -174,14 +176,18 @@ th[aria-sort="descending"] > .cp-sort::after {
 
   /* stylelint-disable selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- a title cell's first shown line that is a control, and a cell whose later lines hold one */
   :where(.cp-title-cell) > .cp-cell-stack > a:not([data-cp-stretch]):nth-child(1 of :not([hidden])),
-  :where(.cp-title-cell) > .cp-cell-stack > button:nth-child(1 of :not([hidden])) {
+  :where(.cp-title-cell)
+    > .cp-cell-stack
+    > button:nth-child(1 of :not([hidden])):where(:not([data-cp-row-action] *)) {
     position: static;
   }
 
   :where(.cp-title-cell)
     > .cp-cell-stack
     > a:not([data-cp-stretch]):nth-child(1 of :not([hidden]))::after,
-  :where(.cp-title-cell) > .cp-cell-stack > button:nth-child(1 of :not([hidden]))::after {
+  :where(.cp-title-cell)
+    > .cp-cell-stack
+    > button:nth-child(1 of :not([hidden])):where(:not([data-cp-row-action] *))::after {
     content: "";
     position: absolute;
     position-anchor: auto;
@@ -203,15 +209,17 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 @container style(--cp-targets: coarse) and (not style(--cp-stack-controls: many)) {
-  /* stylelint-disable selector-max-pseudo-class -- the same box over lines that hold no control */
+  /* stylelint-disable selector-max-pseudo-class, selector-max-combinators, selector-max-compound-selectors -- the same box over lines that hold no control */
   :where(.cp-title-cell)
     > .cp-cell-stack
     > a:not([data-cp-stretch]):nth-child(1 of :not([hidden]))::after,
-  :where(.cp-title-cell) > .cp-cell-stack > button:nth-child(1 of :not([hidden]))::after {
+  :where(.cp-title-cell)
+    > .cp-cell-stack
+    > button:nth-child(1 of :not([hidden])):where(:not([data-cp-row-action] *))::after {
     inset-block-end: 0;
     z-index: 1;
   }
-  /* stylelint-enable selector-max-pseudo-class */
+  /* stylelint-enable selector-max-pseudo-class, selector-max-combinators, selector-max-compound-selectors */
 }
 
 /* The row a keyboard is in takes the wash a pointer gives it, so a person
