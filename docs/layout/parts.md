@@ -21,7 +21,7 @@ top.show({ of: film.id, is: { title: film.title, line: [film.studio], acts: [gra
 | `head(host, options)` | `{ title, state?, line?, back?, acts? }`: the page's `h1`, its state and facts in one line under it, the page above it as `{ text, href }`, and what can be done. The act marked `first` is a button and the others stand in a menu, each as [list](../data/list.md)'s `acts` describes |
 | `facts(host, options)` | a list of `{ label, value }`. A fact that says nothing is left out |
 | `figures(host, { name, … })` | a list of `{ label, value, unit?, tone?, note?, href?, press?, on? }`. A number is written in the language of the page. `tone` colours it, so say in `note` what it means. `href` leads to what it counts, and `press` shows it on this page, with `on` for whether it does now. A number nobody knows is left out, and a zero stays |
-| `text(host, { markdown?, … })` | a text, with its lines and paragraphs, or with `markdown: true` drawn by [markdown](../content/markdown.md) |
+| `text(host, options)` | a text, with its lines and paragraphs, or `{ markdown }`, drawn by [markdown](../content/markdown.md) |
 | `filters(host, { name, onChange, … })` | the filters of a list, as below |
 
 A state, a line, a note and a value are [things](../data/list.md#things): a text, a link, a moment, a state in its tone.

@@ -354,6 +354,43 @@ describe("fields that are changed in the rows", () => {
     );
   });
 
+  test("send a number that was chosen as a number", async () => {
+    const byNumber = structuredClone(plan) as Plan;
+    const { edit } = byNumber.pages.find(({ page }) => page === "repositories")!.pieces[
+      "list"
+    ] as ListPlan;
+    Object.assign(edit!.fields[1]!, { number: true });
+    const { calls, go } = opened(host, {
+      plan: byNumber,
+      page: "repositories",
+      makers: { list, filters },
+      signal: life.signal,
+      answer: (call) => {
+        switch (call) {
+          case "profiles.list":
+            return done({ items: [{ name: 1 }, { name: 2 }] });
+          case "repositories.list":
+            return done({
+              items: [repository("a", { default_profile: 1 })],
+              total: 1,
+              version: "v1",
+            });
+          default:
+            return done({ draining: 0 });
+        }
+      },
+    });
+    go("/settings/repositories");
+    await until(() => expect(profile("a").options).toHaveLength(2));
+    await userEvent.selectOptions(profile("a"), "2");
+    named("Save").click();
+    await until(() =>
+      expect(
+        calls.find(({ call }) => call === "settings.repositories.save")?.args["body"],
+      ).toMatchObject({ changes: [{ default_profile: 2 }] }),
+    );
+  });
+
   test("keep a choice while the choices are read again", async () => {
     let give: () => void = () => undefined;
     const reads: Answer[] = [

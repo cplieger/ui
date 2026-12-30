@@ -10,7 +10,7 @@ import { argsOf } from "./args.ts";
 import type { ChoicesFile } from "./format.ts";
 import type { Here, Scope } from "./scope.ts";
 import { useRead } from "./scope.ts";
-import { sourceOf } from "./sources.ts";
+import { holdOpen, sourceOf } from "./sources.ts";
 
 type Choice = NonNullable<Asked["choices"]>[number];
 
@@ -53,7 +53,7 @@ export function choicesFrom(
   const { value, label: text = value } = file;
   const item = app.api.itemsOf(app.api.fieldsOf(call.answer).get("items"));
   for (const pointer of new Set([value, text])) {
-    app.api.follow(item, pointer, at, say);
+    holdOpen(app.api.follow(item, pointer, at, say), at, say);
   }
   const args = argsOf(call, { with: file.with }, here, at, scope);
   return { read: { call: call.name, args, value, text } };

@@ -1,5 +1,15 @@
 import { ASYNC_TIMING } from "@cplieger/reactive/dom";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { relative } from "../../core/format/format.js";
@@ -434,6 +444,7 @@ const heading = (panel: HTMLElement) => panel.querySelector("h2")?.textContent;
 const stopButton = (panel: HTMLElement, id: string) =>
   panel.querySelector<HTMLButtonElement>(`[data-cp-stop="${id}"]`) as HTMLButtonElement;
 
+const accept = (): Promise<void> => Promise.resolve();
 const begin = (id: string, extra: Partial<StatusStart> = {}): StatusStart => ({
   id,
   label: id,
@@ -1159,6 +1170,33 @@ describe("the running section", () => {
     },
   );
 
+  it("gives focus to the start that is back in the asking Cancel's place, not to the next one", async () => {
+    const { panel, status, items } = await asking(["a"]);
+    const starts = [begin("q", { work: "a" }), begin("f")];
+    status.update(model({ starts, work: items }));
+    await presses[0][1](stopButton(panel, "a"));
+    const d = await question();
+    status.update(model({ starts }));
+    (d.querySelector("footer > button:not([value])") as HTMLButtonElement).click();
+    await vi.waitFor(() => {
+      expect(document.querySelector("dialog")).toBeNull();
+    });
+    expect(document.activeElement).toBe(startButton(panel, "q"));
+  });
+
+  it("stops only the run it asked about, never one that has taken its place", async () => {
+    const { panel, status, run, items } = await asking(["a"]);
+    await presses[0][1](stopButton(panel, "a"));
+    const d = await question();
+    status.update(model({}));
+    status.update(model({ work: items }));
+    (d.querySelector('button[value="confirm"]') as HTMLButtonElement).click();
+    await vi.waitFor(() => {
+      expect(document.querySelector("dialog")).toBeNull();
+    });
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("drops a refusal that comes back after its item left", async () => {
     const { panel, status } = mount();
     let refuse = (_: Error): void => undefined;
@@ -1262,6 +1300,202 @@ describe("the starts", () => {
       "Full check",
       "Quick check",
     ]);
+  });
+
+  const quick = (more: Partial<StatusStart> = {}): StatusStart =>
+    begin("q", { label: "Quick check", work: "w1", ...more });
+  const stopOf = (panel: HTMLElement): HTMLButtonElement =>
+    panel.querySelector<HTMLButtonElement>("[data-cp-stop]")!;
+
+  it("gives its place to the Cancel of the work it began, until that has left", async () => {
+    const { panel, status } = mount();
+    const run = vi.fn(() => Promise.resolve());
+    const stop = vi.fn(() => Promise.resolve());
+    const work = [job("w1", { title: "Checking Sonarr", stop: { run: stop } })];
+    status.update(model({ starts: [quick({ run }), begin("f")], work }));
+    const cancel = stopOf(panel);
+    expect(panel.querySelectorAll("[data-cp-stop]")).toHaveLength(1);
+    expect(panel.querySelectorAll("[data-cp-start]")).toHaveLength(1);
+    expect(cancel.closest("section")?.dataset["cpStatus"]).toBe("starts");
+    expect(cancel.textContent).toBe("Cancel");
+    expect(cancel.getAttribute("aria-label")).toBe("Cancel Checking Sonarr");
+    expect(cancel.querySelector('[data-cp-icon="spinner-arc"]')).not.toBeNull();
+    cancel.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([stop.mock.calls.length, run.mock.calls.length]).toEqual([1, 0]);
+    expect([cancel.textContent, cancel.getAttribute("aria-disabled")]).toEqual([
+      "Stopping…",
+      "true",
+    ]);
+    status.update(model({ starts: [quick({ run }), begin("f")] }));
+    expect(panel.querySelector("[data-cp-stop]")).toBeNull();
+    expect(startButton(panel, "q").textContent).toBe("Quick check");
+  });
+
+  describe("when a start and its Cancel change places under a press", () => {
+    const swap = () => {
+      let now = 10_000;
+      const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+      onTestFinished(() => {
+        clock.mockRestore();
+      });
+      const { panel, status } = mount();
+      const run = vi.fn(accept);
+      const other = vi.fn(accept);
+      const stop = vi.fn(accept);
+      const starts = [quick({ run }), begin("f", { run: other })];
+      const work = [job("w1", { stop: { run: stop } })];
+      return {
+        panel,
+        run,
+        other,
+        stop,
+        idle: () => {
+          status.update(model({ starts }));
+        },
+        working: () => {
+          status.update(model({ starts, work }));
+        },
+        pass: (ms: number) => {
+          now += ms;
+        },
+      };
+    };
+    const press = (button: HTMLElement): void => {
+      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    };
+
+    it("the second click of a double click does not cancel what the first began", () => {
+      const { panel, run, stop, idle, working, pass } = swap();
+      idle();
+      press(startButton(panel, "q"));
+      working();
+      pass(150);
+      press(stopOf(panel));
+      expect([run.mock.calls.length, stop.mock.calls.length]).toEqual([1, 0]);
+      pass(500);
+      press(stopOf(panel));
+      expect(stop).toHaveBeenCalledOnce();
+    });
+
+    it("a press on the Cancel starts nothing once the work has just ended", () => {
+      const { panel, run, idle, working, pass } = swap();
+      working();
+      idle();
+      press(startButton(panel, "q"));
+      expect(run).not.toHaveBeenCalled();
+      pass(500);
+      press(startButton(panel, "q"));
+      expect(run).toHaveBeenCalledOnce();
+    });
+
+    it("a start beside them, which has moved, waits as they do", () => {
+      const { panel, other, idle, working, pass } = swap();
+      idle();
+      working();
+      press(startButton(panel, "f"));
+      expect(other).not.toHaveBeenCalled();
+      pass(500);
+      press(startButton(panel, "f"));
+      expect(other).toHaveBeenCalledOnce();
+    });
+
+    it("a finger that came down on the start and lifts late does not cancel", () => {
+      const { panel, stop, idle, working, pass } = swap();
+      idle();
+      startButton(panel, "q").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      working();
+      pass(900);
+      stopOf(panel).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      expect(stop).not.toHaveBeenCalled();
+    });
+
+    it("a key held down does not cancel however long it is held", () => {
+      const { panel, stop, idle, working, pass } = swap();
+      idle();
+      startButton(panel, "q").click();
+      working();
+      for (let held = 0; held < 2000; held += 50) {
+        pass(50);
+        stopOf(panel).click();
+      }
+      expect(stop).not.toHaveBeenCalled();
+      pass(500);
+      stopOf(panel).click();
+      expect(stop).toHaveBeenCalledOnce();
+    });
+
+    it("an update that swaps nothing holds no press up", () => {
+      const { panel, stop, working } = swap();
+      working();
+      working();
+      press(stopOf(panel));
+      expect(stop).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("says a start's words when its Cancel has come before the app's answer", async () => {
+    const { panel, status } = mount();
+    const { box, run } = pending();
+    status.update(model({ starts: [quick({ run })] }));
+    startButton(panel, "q").click();
+    status.update(
+      model({ starts: [quick({ run })], work: [job("w1", { stop: { run: accept } })] }),
+    );
+    box.finish();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(panel.querySelector('[aria-live="polite"]')?.textContent).toBe("Quick check");
+  });
+
+  it("hands the focus on with the work: to the Cancel, to its row, and back", async () => {
+    const { panel, status } = mount();
+    const opened = new Promise((resolve) => {
+      panel.addEventListener("toggle", resolve, { once: true });
+    });
+    panel.showPopover();
+    await opened;
+    const work = [job("w1", { stop: { run: accept } })];
+    status.update(model({ starts: [quick()] }));
+    startButton(panel, "q").focus();
+    status.update(model({ starts: [quick()], work }));
+    expect(document.activeElement).toBe(stopOf(panel));
+    status.update(model({ starts: [], work }));
+    expect(stopOf(panel).closest("section")?.dataset["cpStatus"]).toBe("work");
+    expect(document.activeElement).toBe(stopOf(panel));
+    status.update(model({ starts: [quick()], work }));
+    expect(document.activeElement).toBe(stopOf(panel));
+    status.update(model({ starts: [quick()] }));
+    expect(document.activeElement).toBe(startButton(panel, "q"));
+  });
+
+  it("says under it why its work was not cancelled", async () => {
+    const { panel, status } = mount();
+    const stop = () => Promise.reject(new Error("It is saving."));
+    status.update(model({ starts: [quick()], work: [job("w1", { stop: { run: stop } })] }));
+    stopOf(panel).click();
+    await vi.advanceTimersByTimeAsync(0);
+    const lines = [...panel.querySelectorAll<HTMLElement>("[data-cp-refused]")];
+    expect(lines.map((line) => [line.hidden, line.textContent])).toEqual([
+      [false, expect.stringContaining("It is saving.")],
+    ]);
+  });
+
+  it.each([
+    ["cannot be stopped", {}],
+    ["still waits in the queue", { queued: true, stop: { run: () => Promise.resolve() } }],
+  ])("stays while the work it began %s", (_, more) => {
+    const { panel, status } = mount();
+    status.update(model({ starts: [quick()], work: [job("w1", more)] }));
+    expect(startButton(panel, "q").textContent).toBe("Quick check");
+  });
+
+  it("is one Cancel for two starts of the same work", () => {
+    const { panel, status } = mount();
+    const work = [job("w1", { stop: { run: accept } })];
+    status.update(model({ starts: [quick(), begin("f", { work: "w1" })], work }));
+    expect(panel.querySelectorAll("[data-cp-stop]")).toHaveLength(1);
+    expect(startButton(panel, "f")).not.toBeNull();
   });
 
   it("reads Starting… only once a start runs past the busy delay, so a fast one shows no busy state", async () => {

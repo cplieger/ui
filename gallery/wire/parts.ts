@@ -33,7 +33,7 @@ if (host !== null) {
   const top = head(box(), { retry });
   const counts = figures(box(), { name: "Subtitles", retry });
   const about = facts(box(), { retry });
-  const story = text(box(), { markdown: true });
+  const story = text(box());
   const wait = (): Promise<void> =>
     new Promise((done) => {
       setTimeout(done, 900);

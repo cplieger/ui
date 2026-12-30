@@ -45,6 +45,14 @@ export const member = (value: unknown, name: string): unknown =>
 export const at = (value: unknown, pointer: string): unknown =>
   pointer.split("/").slice(1).reduce(member, value);
 
+/** `value` with `is` at `pointer`. */
+export function withAt(value: unknown, pointer: string, is: unknown): unknown {
+  const [, name, ...rest] = pointer.split("/");
+  return name === undefined
+    ? is
+    : { ...(value as Values), [name]: withAt(member(value, name), ["", ...rest].join("/"), is) };
+}
+
 export function valueOf(from: From, here: Here): unknown {
   switch (from.from) {
     case "is":

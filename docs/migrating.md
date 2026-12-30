@@ -4,6 +4,27 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A text says by itself that it is Markdown
+
+- **Before and now.** `text(host, { markdown: true })` of `@cplieger/ui/parts` drew every text it was shown as Markdown. Now what it shows says so: `show({ is: { markdown: words } })` is drawn as Markdown, and `show({ is: words })` as it stands. The option is gone.
+- **Why.** A page shows Markdown from its server and, where there is none, a sentence of its own. The sentence was read as Markdown too.
+- **Search for.** `markdown: true` in a call of `text` from `@cplieger/ui/parts`, in TypeScript and JavaScript.
+- **Write instead.** `{ markdown: words }` as `is`.
+- **Left alone.** TypeScript refuses the option. JavaScript ignores it, and the text stands with its signs.
+- **Apps affected.** None that we know of.
+- **Check.** A text with `**bold**` in it is drawn in bold.
+
+## The area chart in steps is gone
+
+- **Before and now.** An `area` took `curve`, and with `"step"` it held each value until the next sample. Now an area is always drawn straight from sample to sample, and a spec with that field is refused, `curve: "linear"` too. A `line` keeps its `curve`.
+- **Why.** It said the same as a histogram and was harder to read.
+- **Search for.** `curve` or `"curve"` beside `mark: "area"`, in TypeScript, JavaScript, JSON and Go.
+- **Write instead.** For counts per bucket take a `rect`. For a level that holds between changes take a `line` with `curve: "step"`. For an amount whose parts add up, and wherever it said `"linear"`, leave the field out.
+- **Left alone.** TypeScript refuses the field. JavaScript throws when the chart is drawn, naming `mark.curve`.
+- **Apps affected.** None that we know of.
+- **Check.** Each area chart is drawn.
+- **Page templates.** None.
+
 ## The account screens follow `@cplieger/access` 1.0.0-dev.78
 
 `@cplieger/ui/account` needs `@cplieger/access` 1.0.0-dev.78 or later, on the server and in the page. Take both and this version of ui in one release: with an older server the sign-in screen fails to read its state. access's own [upgrade notes](https://github.com/cplieger/access/blob/dev/docs/migrating.md) say what your server changes, such as the route that gives a session another cookie.

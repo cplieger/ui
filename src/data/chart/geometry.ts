@@ -17,6 +17,7 @@ import {
   barLengths,
   barTotal,
   drawnTotal,
+  isStep,
   drawnValue,
   sampleValue,
   subRows,
@@ -241,7 +242,7 @@ function placed(m: SampleModel, f: Projection) {
   // at its first sample inside the domain, and a step line holds that
   // sample's value from just left of the plot, where u is -1.
   const unplaced = (i: number) => f.x.type === "log" && (m.x[i] ?? 0) <= 0;
-  const before = m.from > 0 && (m.step || !unplaced(m.from - 1));
+  const before = m.from > 0 && (isStep(m) || !unplaced(m.from - 1));
   const from = before ? m.from - 1 : m.from;
   const to = Math.min(m.to + 1, m.x.length);
   const flip = f.x.reverse;
@@ -401,8 +402,8 @@ export function areaShapes(m: AreaModel, f: Projection): Point[][][] {
     const lower = reduce(us, bottomPx, from, to, w, f.width, broken);
     const shapes: Point[][] = [];
     upper.forEach((run, r) => {
-      const a = piece(run, m.step, f.width);
-      const b = piece(lower[r] ?? [], m.step, f.width);
+      const a = cut(run, f.width);
+      const b = cut(lower[r] ?? [], f.width);
       // A lone sample has no width to fill.
       if (a.length > 1 && b.length > 1) {
         shapes.push([...a, ...b.reverse()].map(at));

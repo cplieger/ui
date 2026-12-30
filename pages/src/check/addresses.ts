@@ -23,9 +23,10 @@ const START = "{$}";
 const NAME = /^[A-Za-z_]\w*$/u;
 const PLAIN = /^(?!\.{1,2}$)[\w.~-]+$/u;
 
-/** The patterns of the pages, and `/` for the home, or else for the first one of
- *  the menu, which the browser opens there where no page has it. Tells `say` where the server would
- *  refuse one, or answers something else there: a file, or a call in `calls`. */
+/** The patterns of the pages, and `/` for the home, or else for the first page
+ *  of the menu, which the browser opens there where no page has it. Tells `say`
+ *  where the server would refuse one, or answers something else there: a file, or
+ *  a call in `calls`. */
 export function addressesOf(
   { pages, menu, accounts, home }: Pick<Plan, "pages" | "menu" | "accounts" | "home">,
   calls: readonly string[],

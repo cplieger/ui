@@ -23,7 +23,7 @@ type Sentence = Extract<Shown, { by?: unknown; words: string }>;
 type Each = Extract<Shown, { each: unknown }>;
 
 /** `part`, or what stands there instead, with how it is shown. */
-function chosen(
+export function chosen(
   part: Shown | undefined,
   here: Here,
   app: App,
@@ -38,10 +38,11 @@ function chosen(
 /** `shown` with what is `here`, or `undefined` where nothing is to be shown. */
 export function thingOf(shown: Shown | undefined, here: Here, app: App): Thing {
   const is = chosen(shown, here, app);
-  if (is === undefined) {
-    return undefined;
-  }
-  const { part, thing } = is;
+  return is && leading(is.part, is.thing, here, app);
+}
+
+/** `thing` with the address `part` leads to, where there is one. */
+function leading(part: Shown, thing: Thing, here: Here, app: App): Thing {
   const href = part.go && app.href(part.go, here);
   if (href !== undefined) {
     return { text: textOf(thing), href };
@@ -73,7 +74,12 @@ function eachOf({ each, of, most = Infinity }: Each, here: Here, app: App): Thin
     return undefined;
   }
   const things = all
-    .map((one: unknown) => (of === "self" ? plain(one) : thingOf(of, { ...here, row: one }, app)))
+    .map((one: unknown) => {
+      if (of !== "self") {
+        return thingOf(of, { ...here, row: one }, app);
+      }
+      return isMissing(one) ? undefined : plain(one);
+    })
     .filter((one) => !isMissing(one));
   if (things.length === 0) {
     return undefined;
@@ -94,10 +100,13 @@ function sentenceOf({ words, by, fill = {} }: Sentence, here: Here, app: App): T
   const things: Record<string, Thing> = {};
   const numbers: Record<string, number> = {};
   for (const [name, part] of Object.entries(fill)) {
-    things[name] = thingOf(part, here, app);
-    const is = chosen(part, here, app)?.part;
-    if (is !== undefined && "value" in is) {
-      numbers[name] = Number(valueOf(is.value, here));
+    const is = chosen(part, here, app);
+    if (is === undefined) {
+      continue;
+    }
+    things[name] = leading(is.part, is.thing, here, app);
+    if ("value" in is.part) {
+      numbers[name] = Number(valueOf(is.part.value, here));
     }
   }
   return sentence && say(sentence, things, numbers);
@@ -142,8 +151,8 @@ function written(show: Show, value: unknown): Thing {
     case "plain":
     case "word":
     case "icon":
+    case "markdown": // the piece "text" draws it
       return text;
-    case "markdown":
     case "picture":
     case "secret":
       throw new TypeError(`pages: "${show}" cannot be drawn yet`);

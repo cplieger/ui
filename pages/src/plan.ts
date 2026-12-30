@@ -121,6 +121,8 @@ export interface Asked {
   readonly label: string;
   readonly kind: "text" | "number" | "yes" | "choice";
   readonly needed: boolean;
+  /** The call takes a number, and a choice is held as a text. */
+  readonly number?: true;
   /** The choices of a fixed list, with the keys of their words. */
   readonly choices?: readonly { readonly value: string; readonly words: string }[];
   /** Choices from another call, by the pointers into each of its items. */
@@ -229,6 +231,7 @@ export interface ListPlan extends Every {
       readonly at: string;
       readonly name: string;
       readonly kind: "yes" | "choice";
+      readonly number?: true;
       readonly choices?: Asked["choices"];
       readonly read?: Asked["read"];
       readonly closed?: { readonly when: When; readonly words: string };

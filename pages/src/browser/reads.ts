@@ -11,7 +11,7 @@ import { sentBy } from "./address.ts";
 import { whyOf, WORDS, type Answer } from "./calls.ts";
 import type { Live, Reading } from "./live.ts";
 import type { App } from "./shown.ts";
-import { at, isMissing, type Here } from "./values.ts";
+import { at, isMissing, type Here, withAt } from "./values.ts";
 
 /** How a read stands. */
 interface State {
@@ -136,13 +136,10 @@ export function readsOf(
       if (!answer.ok) {
         return answer;
       }
-      const own = at(answer.data, `/${rows}`);
+      const own = at(answer.data, rows);
       cursor = at(answer.data, "/next_cursor");
       all = [...all, ...(Array.isArray(own) ? (own as readonly unknown[]) : [])];
-      before =
-        page === 1
-          ? answer
-          : { ...(first ?? answer), data: { ...(answer.data as object), [rows]: all } };
+      before = page === 1 ? answer : { ...(first ?? answer), data: withAt(answer.data, rows, all) };
       if (isMissing(cursor) || page >= (going.get(name)?.pages ?? last.depths[name] ?? 1)) {
         return before;
       }
@@ -288,5 +285,5 @@ const needs = ({ args }: Read): readonly string[] =>
 /** The field that holds the rows of the read `name`. */
 const rowsOf = ({ pieces }: Pick<PagePlan, "pieces">, name: string): string => {
   const list = Object.values(pieces).find((piece) => piece.piece === "list" && piece.data === name);
-  return list?.piece === "list" ? list.rows.slice(1) : "items";
+  return list?.piece === "list" ? list.rows : "/items";
 };

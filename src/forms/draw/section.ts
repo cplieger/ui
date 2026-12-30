@@ -85,6 +85,11 @@ export interface SectionOptions<V> {
   readonly test?: NonNullable<FormOptions["test"]>;
   /** As a form's: a yes or no and a choice are saved as soon as they are made. */
   readonly each?: boolean;
+  /** As a form's: the button that always stands under it, in place of the bar
+   *  that comes with the first change. */
+  readonly submit?: string;
+  /** As a form's: told once a press of that button has saved. */
+  readonly onSaved?: () => Promise<void>;
   /** Whether `to` keeps the section on the page, so a link there asks nothing. */
   readonly within?: (to: URL) => boolean;
   /** Told how many changes wait, each time that is another number. */
@@ -261,6 +266,8 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
               ...(calls.check !== undefined && { check }),
               ...(options.test !== undefined && { test: options.test }),
               ...(options.each !== undefined && { each: options.each }),
+              ...(options.submit !== undefined && { submit: options.submit }),
+              ...(options.onSaved !== undefined && { onSaved: options.onSaved }),
               ...(options.within !== undefined && { within: options.within }),
               ...(options.onChange !== undefined && { onChange: options.onChange }),
               words,

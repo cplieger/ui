@@ -97,24 +97,22 @@ const figure =
       isShown(note) && h("span", { class: "cp-cluster cp-meta" }, shown(note, " ")),
     );
 
-export interface TextOptions extends PartOptions {
-  /** The text is Markdown. Else it is shown as it is, with its line breaks. */
-  readonly markdown?: boolean;
-}
+/** A text as it is, with its line breaks, or in Markdown. */
+export type Words = string | { readonly markdown: string };
 
-export const text = (host: HTMLElement, options: TextOptions = {}): Part<string> =>
+export const text = (host: HTMLElement, options: PartOptions = {}): Part<Words> =>
   coming(
     host,
     alone(host, options),
     h("div", { key: "bones", class: "cp-stack" }, bone(), bone(), bone("last")),
     (words) =>
-      options.markdown === true
+      typeof words === "object"
         ? h("div", {
             // Another text is another element, which draws itself.
-            key: `text ${words}`,
+            key: `text ${words.markdown}`,
             class: "cp-prose",
             use: (el) => {
-              renderMarkdown(el, words);
+              renderMarkdown(el, words.markdown);
             },
           })
         : h(

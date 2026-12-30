@@ -268,12 +268,26 @@ describe("a field", () => {
     [
       "for several rows with the field of one",
       (a) => (table(a).many[0].with.items = "/title"),
-      "/title is a field of one row",
+      "/title: there is no single thing here",
     ],
     [
       "for several rows whose question shows the field of one",
       (a) => (table(a).many[0].ask = { words: "library.kept", facts: ["/title"] }),
-      "/title is a field of one row",
+      "/title: there is no single thing here",
+    ],
+    [
+      "for several rows that chooses a sentence by the field of one",
+      (a) =>
+        (table(a).many[0].ask = {
+          words: "library.kept",
+          facts: [{ words: "library.kept", by: "/shape", label: "library.kept" }],
+        }),
+      "/shape: there is no single thing here",
+    ],
+    [
+      "for several rows that copies the field of one",
+      (a) => table(a).many.push({ copy: "/title" }),
+      "/title: there is no single thing here",
     ],
     [
       "of a chosen row that is not there",
@@ -315,7 +329,7 @@ describe("a field", () => {
     [
       "of an answer the title does not name",
       (a) => (pull(a).title = "/title"),
-      "nothing here to take a field from",
+      "no single thing here to take a field from",
     ],
     [
       "without a label, as a fact",
@@ -349,6 +363,25 @@ describe("a list", () => {
       "with an act that takes back none",
       (a) => (table(a).acts[0].undo = "dismissals.undo"),
       '"undo" names',
+    ],
+    [
+      "for several rows, taken back by one for a single row",
+      (a) => (table(a).many[0].undo = "dismissals.clear"),
+      "no act beside this one has that name",
+    ],
+    [
+      "taken back in a message, with facts in a dialog",
+      (a) => (table(a).acts[0].then.facts = { answer: "/outcome" }),
+      '"facts" are shown in a dialog',
+    ],
+    [
+      "for one row that sends what is chosen in the list",
+      (a) =>
+        table(a).acts.push({
+          call: "dismissals.bulk_set",
+          with: { items: { chosen: "table", each: { film_id: "/film_id" } } },
+        }),
+      'known only to an act in its own "many"',
     ],
     [
       "with an act that can be taken back and says nothing",
@@ -887,6 +920,100 @@ describe("the files of the API", () => {
   ]);
   named("reviews", "openapi.json", [
     ["are no API document", (a) => (a.api = { items: [] }), "is no API document"],
+  ]);
+});
+
+describe("what is shown", () => {
+  named("reviews", "pages/pull.json", [
+    [
+      "is a secret of the API, and the page says how",
+      (a) => {
+        schemas(a).PullDetail.properties.author = { type: "string", format: "password" };
+        pull(a).pieces.facts.items[0] = { field: "/author", show: "plain" };
+      },
+      "/author is a secret",
+    ],
+    [
+      "is a secret that leads somewhere",
+      (a) => {
+        schemas(a).PullDetail.properties.web_url = { type: "string", writeOnly: true };
+        pull(a).pieces.facts.items[0] = { field: "/author", link: "/web_url" };
+      },
+      "/web_url is a secret",
+    ],
+    [
+      "is a part of a list with no room for one",
+      (a) => (pull(a).pieces.facts.items[5].most = 0),
+      "at least one has to be shown",
+    ],
+    ["is none of its facts", (a) => delete pull(a).pieces.facts.items, 'needs "items"'],
+  ]);
+
+  const counts = (n: unknown) => (a: Sample) => {
+    a.words.pages.pull.checks = "{n, plural, one {# check} other {# checks}}";
+    pull(a).pieces.facts.items[4].with = { n };
+  };
+  it("is a number where a sentence has forms for one", () => {
+    const { faults } = checked("reviews", counts("/check_counts/passing"));
+    expect(faults.filter(({ note }) => note !== true)).toEqual([]);
+  });
+  named("reviews", "pages/pull.json", [
+    ["is counted and no number", counts("/title"), "a form for each number"],
+    [
+      "is counted, with a sentence in its place",
+      counts({ field: "/check_counts/passing", else: { words: "pull.no_text" } }),
+      "a form for each number",
+    ],
+    [
+      "is counted, with a part of the address in its place",
+      counts({
+        field: "/check_counts/passing",
+        else: { field: "/check_counts/failing", else: { path: "id" } },
+      }),
+      "a form for each number",
+    ],
+  ]);
+});
+
+describe("a secret of the API", () => {
+  named("films", "pages/library.json", [
+    [
+      "that a button copies",
+      (a) => {
+        schemas(a).LibraryCopy.properties.release_key.format = "password";
+        table(a).acts.push({ copy: "/release_key" });
+      },
+      "/release_key is a secret",
+    ],
+  ]);
+  named("machines", "pages/repositories.json", [
+    [
+      "that stands among the choices",
+      (a) => (schemas(a).Profile.properties.name.format = "password"),
+      "/name is a secret",
+    ],
+  ]);
+});
+
+describe("a filter by free texts", () => {
+  named("reviews", "pages/needs.json", [
+    [
+      "that no answer counts",
+      (a) => delete schemas(a).NeedsList.properties.facets,
+      '"owner" takes any text',
+    ],
+    [
+      "that is not among what is counted",
+      (a) => (schemas(a).Facets = { type: "object", properties: { band: { type: "object" } } }),
+      '"owner" takes any text',
+    ],
+  ]);
+});
+
+describe("the name of the app", () => {
+  named("films", "app.json", [
+    ["that an install dialog cuts", (a) => (a.app.name = "F".repeat(46)), "has 1 to 45"],
+    ["with a space at its end", (a) => (a.app.name = "Films "), "has 1 to 45"],
   ]);
 });
 

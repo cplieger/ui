@@ -1,4 +1,3 @@
-import { textOf, type Thing } from "@cplieger/ui/list";
 import { describe, expect, test } from "vitest";
 
 import type { From, Show, Shown } from "../plan.ts";
@@ -119,11 +118,17 @@ describe("a list in a row", () => {
     expect(shows({ ...tags, most: 1 })).toBe("crime +2");
   });
 
+  test("of nothing but gaps is nothing", () => {
+    const gaps = { each: "/tags", of: "self", else: plain("title") } as const;
+    expect(thingOf(gaps, { row: { title: "Heat", tags: [null, ""] } }, app)).toBe("Heat");
+    expect(thingOf(gaps, { row: { title: "Heat", tags: [null, "city"] } }, app)).toBe("city");
+  });
+
   test("is one thing among others, so nobody puts a second comma in", () => {
     const go = { page: "film", with: {} };
-    const links = shows({ each: "/parts", of: { ...plain("name"), go } });
-    expect(textOf(links as Thing, ", ")).toBe("One, Two");
-    expect(links).toEqual([[{ text: "One", href: "/film" }, ", ", { text: "Two", href: "/film" }]]);
+    expect(shows({ each: "/parts", of: { ...plain("name"), go } })).toEqual([
+      [{ text: "One", href: "/film" }, ", ", { text: "Two", href: "/film" }],
+    ]);
   });
 
   test("leaves out what shows nothing, and is nothing without the rest", () => {

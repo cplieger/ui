@@ -80,6 +80,9 @@ export interface StatusStart {
    *  message is the start's reason line. The started work shows once the
    *  app puts it in `work`. */
   readonly run: () => Promise<void>;
+  /** The `id` of the work it began. While that runs and has a `stop`, its
+   *  Cancel stands in the start's place, and the work's row has none. */
+  readonly work?: string;
   /** Why it cannot start now, shown under it and as the button's tip; the
    *  button stays focusable and pressing it runs nothing. */
   readonly unavailable?: string;
@@ -225,6 +228,10 @@ interface Pill {
   readonly words: string;
   readonly detail?: string | undefined;
 }
+
+/** How long after a start and its Cancel changed places a press among the
+ *  starts does nothing: it was meant for what stood there before, in ms. */
+const SWAP_PAUSE = 500;
 
 const RANK = { problem: 0, warning: 2 } as const;
 
@@ -540,6 +547,9 @@ export function createHeaderStatus(
    *  earlier stop of an item that left and came back. */
   const stopping = new Map<string, object>();
   const refused = new Map<string, string>();
+  /** Each work that is there, until it leaves: an `id` can come back as another
+   *  run, which no earlier question was about. */
+  const there = new Map<string, object>();
   /** The same for starts, by start id, `busy` once the start has run past
    *  the busy delay. */
   const starting = new Map<string, { busy: boolean; readonly own: AbortController }>();
@@ -627,7 +637,43 @@ export function createHeaderStatus(
     return item(c.id, row(c.href, lead, body, end, c.href !== undefined && hidden(`, ${w.fix}`)));
   };
 
+  /** The start that `x` stands in for with its Cancel: the first to name it. */
+  const beganBy = (x: StatusWork): StatusStart | undefined =>
+    x.stop === undefined || x.queued === true
+      ? undefined
+      : model.starts?.find((s) => s.work === x.id);
+  /** An item of its own, so the start's button is never re-made into it. */
+  const cancelItem = (x: StatusWork): HTMLLIElement => {
+    const busy = stopping.has(x.id);
+    const verb = busy ? w.stopping : w.cancel;
+    return h(
+      "li",
+      { "data-cp-key": `cancel ${x.id}` },
+      h(
+        "button",
+        {
+          class: "cp-button",
+          "data-size": "sm",
+          type: "button",
+          "data-cp-stop": x.id,
+          "aria-disabled": busy ? "true" : undefined,
+          "aria-label": w.stopName(verb, x),
+        },
+        icon("spinner-arc"),
+        verb,
+      ),
+      h(
+        "small",
+        { "data-cp-refused": "", hidden: refused.has(x.id) ? undefined : "" },
+        refused.get(x.id),
+      ),
+    );
+  };
   const startItem = (s: StatusStart, i: number): HTMLLIElement => {
+    const begun = model.work.find((x) => beganBy(x) === s);
+    if (begun !== undefined) {
+      return cancelItem(begun);
+    }
     const busy = starting.get(s.id)?.busy === true;
     const verb = busy ? w.starting : s.label;
     const reason = s.unavailable ?? startRefused.get(s.id);
@@ -668,9 +714,11 @@ export function createHeaderStatus(
 
   const workRow = (x: StatusWork): HTMLLIElement => {
     const busy = stopping.has(x.id);
+    const isAbove = beganBy(x) !== undefined;
     const verb = busy ? w.stopping : x.queued === true ? w.cancel : w.stop;
     const action =
       x.stop !== undefined &&
+      !isAbove &&
       h(
         "button",
         {
@@ -684,7 +732,7 @@ export function createHeaderStatus(
         verb,
       );
     const whole = x.href !== undefined && action === false;
-    const reason = refused.get(x.id);
+    const reason = isAbove ? undefined : refused.get(x.id);
     const body = h(
       "span",
       { class: "cp-cell-stack" },
@@ -925,8 +973,29 @@ export function createHeaderStatus(
     return isHTML(active) && active !== panel && panel.contains(active) ? active : null;
   };
 
-  /** Renders, keeping focus in the panel: a focused row that leaves hands
-   *  it on as land() does. */
+  /** Where the same work is started or stopped now, for a button that left. */
+  const twinOf = ({ dataset }: HTMLElement): HTMLElement | null => {
+    const starts = model.starts ?? [];
+    const work = dataset["cpStop"] ?? starts.find((s) => s.id === dataset["cpStart"])?.work;
+    const from = starts.find((s) => work !== undefined && s.work === work)?.id;
+    return work === undefined
+      ? null
+      : (panel.querySelector<HTMLElement>(`[data-cp-stop="${CSS.escape(work)}"]`) ??
+          panel.querySelector<HTMLElement>(`[data-cp-start="${CSS.escape(from ?? "")}"]`));
+  };
+
+  /** Hands the focus of a button that left to its work's other button, else
+   *  on as land() does. */
+  const handOn = (from: HTMLElement, spot: Spot): void => {
+    const twin = twinOf(from);
+    if (twin === null) {
+      land(spot);
+    } else {
+      twin.focus({ preventScroll: true });
+    }
+  };
+
+  /** Renders, keeping focus in the panel. */
   const render = (): void => {
     const pill: Pill =
       link === "offline" ? { state: "offline", words: w.offline } : pillOf(model, w);
@@ -944,7 +1013,7 @@ export function createHeaderStatus(
       active.focus({ preventScroll: true });
       return;
     }
-    land(spot);
+    handOn(active, spot);
   };
 
   /** Says what got worse or the return to all good; true when it said one. */
@@ -984,6 +1053,7 @@ export function createHeaderStatus(
 
   const stop = async (key: string): Promise<void> => {
     const work = model.work.find((x) => x.id === key);
+    const here = there.get(key);
     if (gone || work?.stop === undefined || stopping.has(key)) {
       return;
     }
@@ -1002,9 +1072,9 @@ export function createHeaderStatus(
         return;
       }
       if (focusIn() === null && panel.matches(":popover-open")) {
-        land(spot);
+        handOn(stopper ?? title, spot);
       }
-      if (!yes) {
+      if (!yes || there.get(key) !== here) {
         return;
       }
     }
@@ -1135,11 +1205,36 @@ export function createHeaderStatus(
       announce(reason);
     }
     render();
-    const settled = panel.querySelector(`[data-cp-start="${CSS.escape(key)}"]`);
-    if (reason === undefined && settled !== null) {
-      writeRegion(said, settled.textContent);
+    const settled = model.starts?.find((x) => x.id === key);
+    if (reason === undefined && settled !== undefined) {
+      writeRegion(said, settled.label);
     }
   };
+
+  /** The work whose Cancel stands in each start's place, by the start. */
+  let places = new Map<string, string | undefined>();
+  let swapped = -SWAP_PAUSE;
+  let pressed: number | undefined;
+  /** Whether a press among the starts was meant for what stood there before. */
+  const isLate = (e: MouseEvent): boolean => {
+    // A finger's click goes to what is under it when it lifts.
+    const byKey = e.detail === 0;
+    const at = (byKey ? undefined : pressed) ?? performance.now();
+    pressed = undefined;
+    const late = at - swapped < SWAP_PAUSE;
+    if (late && byKey) {
+      // A held key presses on for as long as it is down.
+      swapped = at;
+    }
+    return late;
+  };
+  panel.addEventListener(
+    "pointerdown",
+    () => {
+      pressed = performance.now();
+    },
+    { passive: true, signal: life.signal },
+  );
 
   panel.addEventListener(
     "click",
@@ -1147,6 +1242,9 @@ export function createHeaderStatus(
       const target = isElement(e.target) ? e.target : null;
       const stopper = target?.closest<HTMLElement>("[data-cp-stop]");
       const starter = target?.closest<HTMLElement>("[data-cp-start]");
+      if (target !== null && sections.get("starts")?.contains(target) === true && isLate(e)) {
+        return;
+      }
       if (stopper !== null && stopper !== undefined) {
         void stop(stopper.dataset["cpStop"] ?? "");
       } else if (starter !== null && starter !== undefined) {
@@ -1179,7 +1277,24 @@ export function createHeaderStatus(
       }
       checkDates(next);
       model = next;
+      const before = places;
+      places = new Map(
+        next.starts?.map((s) => [s.id, next.work.find((x) => beganBy(x) === s)?.id]),
+      );
+      if ([...places].some(([key, by]) => before.has(key) && before.get(key) !== by)) {
+        swapped = performance.now();
+      }
       const present = new Set(model.work.map((x) => x.id));
+      for (const key of there.keys()) {
+        if (!present.has(key)) {
+          there.delete(key);
+        }
+      }
+      for (const key of present) {
+        if (!there.has(key)) {
+          there.set(key, {});
+        }
+      }
       for (const key of [...stopping.keys(), ...refused.keys()]) {
         if (!present.has(key)) {
           stopping.delete(key);
