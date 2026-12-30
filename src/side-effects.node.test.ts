@@ -74,6 +74,7 @@ const PURE = [
   "/secret",
   "/select-panel",
   "/settings",
+  "/setup",
   "/share-bar",
   "/shortcuts",
   "/skeleton",
