@@ -24,13 +24,13 @@ type Route = RouteOf<Readonly<Record<string, RouteDef>>>;
 export type Terms = Readonly<Record<string, string | readonly string[] | boolean | null>>;
 
 /** What an address names. */
-export interface Place {
+interface Place {
   readonly page: string;
   readonly path: Readonly<Record<string, string>>;
   readonly terms: Terms;
 }
 
-export interface Addresses {
+interface Addresses {
   readonly routes: Routes<Route>;
   /** What `route` names, or `undefined` where no page has the address. */
   readonly placeOf: (route: Route) => Place | undefined;
