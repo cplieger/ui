@@ -12,6 +12,7 @@
     "./announce": "./src/feedback/announce/announce.ts",
     "./ask": "./src/overlays/ask/ask.ts",
     "./attention": "./src/feedback/attention/attention.ts",
+    "./backups": "./src/screens/backups/backups.ts",
     "./batch-report": "./src/feedback/batch-report/batch-report.ts",
     "./chart": "./src/data/chart/chart.ts",
     "./checkbox": "./src/forms/checkbox/checkbox.ts",

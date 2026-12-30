@@ -8,7 +8,8 @@
 import { safely } from "../../core/safely/safely.js";
 import { ask } from "../../overlays/ask/ask.js";
 import { calls } from "./calls.js";
-import type { Change, Outcome, Refusal, Send } from "./calls.js";
+import type { Send } from "../../core/call/call.js";
+import type { Change, Outcome, Refusal } from "./calls.js";
 import { isLive, jobBook } from "./jobs.js";
 import { kindOf, rowsOf } from "./rows.js";
 import type { Act, Group, Row } from "./rows.js";

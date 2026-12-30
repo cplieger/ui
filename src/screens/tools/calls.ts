@@ -1,12 +1,12 @@
 /**
- * calls.ts — the calls the tools page makes, each sent with the app's own `send`,
- * and what came of it: done, refused, or nobody can say.
+ * calls.ts — the calls the tools page makes.
  * @module
  * @internal
  */
 
+import { caller, type Refused, type Outcome as Came, type Send } from "../../core/call/call.js";
+import { namesOf, part, textOf } from "../../core/call/shape.js";
 import {
-  namesOf,
   readDays,
   readInventory,
   readJobs,
@@ -14,41 +14,11 @@ import {
   readList,
   readSearch,
   readStarted,
-  textOf,
 } from "./wire.js";
 import type { Inventory, Job, Jobs, Limit, ListInfo, SearchAnswer } from "./wire.js";
 
-/** How long an answer is waited for. A call that never ends would keep every later one waiting. */
-const WAIT_MS = 60_000;
-
-/** One call to the server. */
-export interface Call {
-  readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  /** What follows the prefix your server serves the tools at, such as `/jobs?output=`. */
-  readonly path: string;
-  /** Sent as JSON. A call without one has no body. */
-  readonly body?: unknown;
-  /** Ends the call, with the sign-in or after a minute. */
-  readonly signal: AbortSignal;
-}
-
-/** What the server answered, a refusal too. */
-export interface Answer {
-  readonly status: number;
-  /** The parsed JSON body, `undefined` when it was none. */
-  readonly body: unknown;
-}
-
-/**
- * Sends one call and never repeats it. It rejects when no answer came, so that nobody can say
- * whether the server did what was asked.
- */
-export type Send = (call: Call) => Promise<Answer>;
-
 /** Why the server did not do what was asked. */
-export interface Refusal {
-  readonly code: string;
-  readonly message: string;
+export interface Refusal extends Refused {
   /** With `tool_has_dependents`: every tool that needs this one. */
   readonly dependents?: readonly string[];
   /** With `tool_essential`: the tool the app needs, when it is one that would go along. */
@@ -57,11 +27,7 @@ export interface Refusal {
   readonly limit?: Limit;
 }
 
-/** What came of a call. `unknown` means that the server may or may not have done it. */
-export type Outcome<T> =
-  | { readonly kind: "done"; readonly value: T }
-  | { readonly kind: "refused"; readonly refusal: Refusal }
-  | { readonly kind: "unknown" };
+export type Outcome<T> = Came<T, Refusal>;
 
 /** The fields a tool is changed by. `force` names the tools that may be switched off with it. */
 export interface Change {
@@ -103,72 +69,25 @@ function detail<T>(read: () => T): T | undefined {
   }
 }
 
-/** Only the engine's own refusals have a code. A proxy's 502 says nothing about what was done. */
-function refusal(body: unknown): Refusal | undefined {
-  const code = textOf(body, "code");
-  if (code === "") {
-    return undefined;
-  }
+/** What toolbelt's refusal says beside its code. */
+function refusal(refused: Refused, body: unknown): Refusal {
+  const { code } = refused;
   const dependents =
     code === "tool_has_dependents" ? detail(() => namesOf(body, "dependents")) : undefined;
   const essential = code === "tool_essential" ? textOf(body, "dependent") : "";
   const limit =
-    code === "forge_rate_limited"
-      ? detail(() => readLimit((body as { readonly rate_limit?: unknown }).rate_limit))
-      : undefined;
+    code === "forge_rate_limited" ? detail(() => readLimit(part(body, "rate_limit"))) : undefined;
   return {
-    code,
-    message: textOf(body, "message"),
+    ...refused,
     ...(dependents !== undefined && { dependents }),
     ...(essential !== "" && { essential }),
     ...(limit !== undefined && { limit }),
   };
 }
 
-/**
- * The calls, each sent with `send`. Once `signal` has ended nothing is sent any more, and what
- * still comes is `unknown`.
- */
+/** The calls, each sent with `send` until `signal` ends. */
 export function calls(send: Send, signal: AbortSignal): Calls {
-  const call = async <T>(
-    method: Call["method"],
-    path: string,
-    read: (body: unknown) => T,
-    body?: unknown,
-  ): Promise<Outcome<T>> => {
-    const over = (): boolean => signal.aborted;
-    if (over()) {
-      return { kind: "unknown" };
-    }
-    let answer: Answer;
-    try {
-      const until = AbortSignal.any([signal, AbortSignal.timeout(WAIT_MS)]);
-      const ended = new Promise<never>((_, reject) => {
-        until.addEventListener("abort", () => {
-          reject(new Error("no answer in time"));
-        });
-      });
-      // A `send` that does not end with its signal keeps nobody waiting either.
-      answer = await Promise.race([
-        send({ method, path, signal: until, ...(body !== undefined && { body }) }),
-        ended,
-      ]);
-    } catch {
-      return { kind: "unknown" };
-    }
-    if (over()) {
-      return { kind: "unknown" };
-    }
-    if (answer.status >= 200 && answer.status < 300) {
-      try {
-        return { kind: "done", value: read(answer.body) };
-      } catch {
-        return { kind: "unknown" };
-      }
-    }
-    const no = refusal(answer.body);
-    return no === undefined ? { kind: "unknown" } : { kind: "refused", refusal: no };
-  };
+  const call = caller(send, signal, refusal);
   const one = (name: string): string => `/${encodeURIComponent(name)}`;
   return {
     inventory: () => call("GET", "", readInventory),

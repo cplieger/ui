@@ -48,6 +48,7 @@ const PAGES: readonly (readonly [
   ["not-found", "Not found", "telescope", "Screen: not found", "layouts"],
   ["account", "Account", "user", "Screens: account", "layouts"],
   ["tools", "Tools", "terminal", "Screen: tools", "layouts"],
+  ["backups", "Backups", "archive", "Screen: backups", "layouts"],
   ["scope", "Scope", "list-checks", "Scope against other libraries"],
 ];
 
