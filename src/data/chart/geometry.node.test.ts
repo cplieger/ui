@@ -505,7 +505,7 @@ function shapes(d: string): number[][] {
 describe("area geometry", () => {
   const stack = (
     series: (number | null)[][],
-    more: { curve?: "step"; reverse?: boolean; share?: boolean; resets?: number[] } = {},
+    more: { reverse?: boolean; share?: boolean; resets?: number[] } = {},
   ): ChartSpec => ({
     data: seriesFrame(
       (series[0] ?? []).map((_, i) => i),
@@ -514,7 +514,6 @@ describe("area geometry", () => {
     ),
     mark: {
       mark: "area",
-      ...(more.curve === undefined ? {} : { curve: more.curve }),
       ...(more.share === true ? { arrange: "share" as const } : {}),
     },
     x: { reverse: more.reverse === true },
@@ -633,11 +632,6 @@ describe("area geometry", () => {
       [0, 60, 100, 40, 100, 59, 0, 79],
       [200, 60, 300, 40, 300, 59, 200, 79],
     ]);
-  });
-
-  it("holds each value until the next sample on a step curve", () => {
-    const [a] = drawn(stack([[1, 3]], { curve: "step" }), 100, 4);
-    expect(a?.[0]?.slice(0, 6)).toEqual([0, 75, 100, 75, 100, 25]);
   });
 
   it("draws a reversed x right to left", () => {

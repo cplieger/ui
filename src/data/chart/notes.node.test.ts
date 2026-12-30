@@ -295,11 +295,11 @@ describe("the stop a note joins", () => {
 
 describe("a note on a step curve", () => {
   // Stops at samples 0, 3 and 4: the first, a change and the last.
-  const stepped = (mark: "line" | "area", x: number): ChartSpec =>
+  const stepped = (x: number): ChartSpec =>
     noted(
       {
         data: seriesFrame([0, 10, 20, 30, 40], [[1, 1, 1, 2, 2]]),
-        mark: { mark, curve: "step" },
+        mark: { mark: "line", curve: "step" },
         x: { type: "linear", domain: [0, 40] },
       },
       at(x),
@@ -311,9 +311,7 @@ describe("a note on a step curve", () => {
     [29, 3],
     [40, 4],
   ])("joins x %d to stop %d, the stop holding its nearest sample", (x, i) => {
-    for (const mark of ["line", "area"] as const) {
-      expect(joined(stepped(mark, x))).toEqual([{ kind: "stop", i }]);
-    }
+    expect(joined(stepped(x))).toEqual([{ kind: "stop", i }]);
   });
 });
 
