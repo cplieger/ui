@@ -18,6 +18,8 @@ interface Words {
   readonly unsaved: string;
   readonly changes: (n: number) => string;
   readonly needed: string;
+  /** What the small "i" beside `label` is called. */
+  readonly about: (label: string) => string;
   /** Above the form, when several fields have an error. */
   readonly wrong: (n: number) => string;
   /** Said to a screen reader when the bar goes. */
@@ -128,6 +130,7 @@ const WORDS: Words = {
   unsaved: "Unsaved changes",
   changes: (n) => (n === 1 ? "1 unsaved change" : `${number(n)} unsaved changes`),
   needed: "(Required)",
+  about: (label) => `About ${label}`,
   wrong: (n) => (n === 1 ? "1 thing needs a fix" : `${number(n)} things need a fix`),
   saved: "Saved",
   discarded: "Changes discarded",

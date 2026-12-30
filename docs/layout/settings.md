@@ -57,7 +57,7 @@ The line above the sections finds a section by its label, its group and its `ter
 
 ## A small box
 
-The page measures the box it stands in. Under 48rem the sections fold up under the name of the open one.
+The page measures the box it stands in. Under 48rem the sections fold up under the name of the open one. With one section there is nothing to choose, so the page shows it alone, without the sections and the search.
 
 `words` replaces any word the page says by itself, and `signal` ends the page with everything in it.
 

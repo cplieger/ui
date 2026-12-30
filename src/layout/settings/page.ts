@@ -451,6 +451,8 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
       return;
     }
     const now = sections.find(({ name }) => name === open);
+    // One section leaves nothing to choose or to search.
+    const isAlone = sections.length === 1;
     draw(
       host,
       h(
@@ -458,40 +460,41 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
         { class: "cp-settings-page" },
         h(
           "div",
-          { class: "cp-settings" },
-          h(
-            "nav",
-            {
-              class: "cp-settings-nav",
-              "aria-label": words.nav,
-              "data-unfolded": isUnfolded || query !== "",
-            },
-            search(),
-            now !== undefined &&
-              query === "" &&
-              h(
-                "button",
-                {
-                  key: "unfold",
-                  class: "cp-button",
-                  type: "button",
-                  "aria-expanded": isUnfolded ? "true" : "false",
-                  on: {
-                    click: () => {
-                      isUnfolded = !isUnfolded;
-                      render();
+          { class: isAlone ? undefined : "cp-settings" },
+          !isAlone &&
+            h(
+              "nav",
+              {
+                class: "cp-settings-nav",
+                "aria-label": words.nav,
+                "data-unfolded": isUnfolded || query !== "",
+              },
+              search(),
+              now !== undefined &&
+                query === "" &&
+                h(
+                  "button",
+                  {
+                    key: "unfold",
+                    class: "cp-button",
+                    type: "button",
+                    "aria-expanded": isUnfolded ? "true" : "false",
+                    on: {
+                      click: () => {
+                        isUnfolded = !isUnfolded;
+                        render();
+                      },
                     },
                   },
-                },
-                now.label,
-                h("span", {
-                  class: "cp-icon",
-                  "data-cp-icon": "chevron-down",
-                  "aria-hidden": "true",
-                }),
-              ),
-            query === "" ? groups() : results(),
-          ),
+                  now.label,
+                  h("span", {
+                    class: "cp-icon",
+                    "data-cp-icon": "chevron-down",
+                    "aria-hidden": "true",
+                  }),
+                ),
+              query === "" ? groups() : results(),
+            ),
           h(
             "div",
             null,

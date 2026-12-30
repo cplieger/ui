@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## What explains a field stands behind an "i", and work is cancelled
+
+- **Before and now.** The `help` of a field, a group and a step that [form](forms/form.md) draws was a line in sight and could hold a link. Now it is plain text behind a small "i" beside the label, and a new `note` of a field is the line in sight. In [header-status](navigation/header-status.md), running work had "Stop" and waiting work "Cancel". Now both have "Cancel", which reads "Cancelling…", and `StatusWords` loses `stop`. [jobs](feedback/jobs.md) says "Cancelled" and "Cancelled by you at 12 of 40" by default. The shared address of an app's jobs is `/activity`, and `/activity/:id` for one of them.
+- **Why.** Every app says the same thing in the same words, and no sentence on a page explains the page.
+- **Search for.** `help:` in the fields of a `form`, a `section` or the settings, in TypeScript and JavaScript. `stop:` in the `words` of `createHeaderStatus`. "Stop" and "Stopping…" in end-to-end tests. The addresses `/jobs` and `/jobs/:id` of your pages.
+- **Write instead.** `note` for what a person has to know before they save, `help` for the rest. `cancel` for the word of both. `/activity` and `/activity/:id`.
+- **Left alone.** TypeScript refuses a `help` that is no text and the word `stop`. JavaScript ignores the word, and a `help` with a link shows as `[object Object]`.
+- **Apps affected.** seadex-scout, subflux and forge-scout show running work in the header.
+- **Check.** An "i" stands beside each label with a `help`, and a mouse, a finger and the keys open it. The page calls `installTooltips`.
+- **Page templates.** None.
+
 ## The area chart in steps is gone
 
 - **Before and now.** An `area` took `curve`, and with `"step"` it held each value until the next sample. Now an area is always drawn straight from sample to sample, and a spec with that field is refused, `curve: "linear"` too. A `line` keeps its `curve`.

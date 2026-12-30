@@ -453,12 +453,12 @@ Level A. Adopted, partly met, owed by `navigation/tabs` and `data/keyed-list`. M
 
 Focus follows the DOM. A modal dialog returns focus to its opener. A route change focuses the new screen's `h1`.
 
-A repaint that hides the focused control, such as a save bar's Discard once nothing waits, moves focus to the first field that held a change, never to the page. An item whose Retry leaves takes focus itself, so focus never falls to the page. A toast that leaves while it holds focus hands focus to the next toast's button, else back to the control focused before. The header status panel stays open over Stop's question, and focus comes back to Stop at either answer, or to the next row's control when its row left meanwhile.
+A repaint that hides the focused control, such as a save bar's Discard once nothing waits, moves focus to the first field that held a change, never to the page. An item whose Retry leaves takes focus itself, so focus never falls to the page. A toast that leaves while it holds focus hands focus to the next toast's button, else back to the control focused before. The header status panel stays open over Cancel's question, and focus comes back to Cancel at either answer, or to the next row's control when its row left meanwhile.
 
 A tab panel that holds no control is not a Tab stop, so Tab from its tab passes its words. In a long list that draws only the rows in view, a Tab from a row scrolled out of view skips the rows between it and the view. [Where ui falls short](#where-ui-falls-short) has both.
 
 - axe: `tabindex`.
-- Unit: Stop's question over the open panel and focus back on Stop at either answer, src/navigation/header-status/header-status.test.ts.
+- Unit: Cancel's question over the open panel and focus back on Cancel at either answer, src/navigation/header-status/header-status.test.ts.
 - Manual: keyboard order and focus after a route change.
 
 ### 2.4.4 Link purpose (in context)

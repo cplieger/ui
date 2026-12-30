@@ -413,7 +413,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
           name: "folder",
           label: "Folder of the backups",
           kind: "choice",
-          help: "It holds for the backups from now on. Those there are stay where they are.",
+          note: "It holds for the backups from now on. Those there are stay where they are.",
           choices: [
             { value: valueOf(""), text: "The app's own folder" },
             ...all.map((one) => ({

@@ -13,10 +13,11 @@ The shared screens sit at these addresses:
 | Settings, one category per address | `/settings/<category>` |
 | The person's account | `/account` |
 | First run | `/setup` |
-| The jobs list | `/jobs` |
-| One job | `/jobs/:id` |
+| What the app does and has done | `/activity` |
+| One job | `/activity/:id` |
+| The app's numbers over time | `/statistics` |
 
-Each fixed segment of an address is kebab-case, such as `/settings/media-servers`. Where an app's router names its routes, a route's name is its first segment. So the jobs screen is one route named `jobs`, such as `/jobs/:id?`, whose optional id opens one job in place of the list. Opening `/settings` opens the first category the app has, as [Settings](guide/layouts.md#the-page) describes. Each category link points at the category's address, never at a fragment such as `#connections`.
+Each fixed segment of an address is kebab-case, such as `/settings/media-servers`. Where an app's router names its routes, a route's name is its first segment. So the activity screen is one route named `activity`, such as `/activity/:id?`, whose optional id opens one job in place of the list. Opening `/settings` opens the first category the app has, as [Settings](guide/layouts.md#the-page) describes. Each category link points at the category's address, never at a fragment such as `#connections`.
 
 ## Settings categories
 
@@ -35,9 +36,11 @@ The shared categories come in this order, and an app leaves out any it has no se
 
 Every app uses this order. A category keeps its id, and so its address, when its label changes.
 
+- General begins with the app's time zone. What a person sees, such as the theme, stands here too.
+- Notifications and Data are categories of the settings, never screens of the menu.
 - People manages the app's accounts and what each may do.
 - Security holds the app's access policy, such as whether the app requires sign-in.
-- Data holds exports and the app's store.
+- Data holds the app's backups and the files with its settings.
 
 A person's own display name, passkeys and sessions are on `/account`, never in Settings. People and Security each link there.
 
@@ -68,10 +71,10 @@ An app changes the words of ui's controls only through the inputs ui documents f
 | The busy words of [connection-test](forms/connection-test.md) | `busyMessage` |
 | What [copy](forms/copy.md) says | `copied` and `selected` |
 | The resting label of load-more | The button's markup, then a loaded page's `label` |
-| A job's Stop button | The row's markup |
+| A job's Cancel button | The row's markup |
 
 A few words are fixed. A [dialog](overlays/dialog.md) marked `data-keep-typed` says why it stays open, and a secret [shown once](forms/secret.md#shown-once) says it waits to be copied. The [toast](feedback/toast.md) region is named "Notifications", and each toast has a Dismiss button. In [markdown](content/markdown.md), a table's scroll region is named "Table", a task box is named "Task item", and a cut-off text ends with a line saying where it stops.
 
 ## Jobs
 
-An app has one jobs screen at `/jobs`, with one job at `/jobs/:id`. The screen draws its rows with the jobs element, [`@cplieger/ui/jobs`](feedback/jobs.md), from the job rows the app's server sends. Each row carries its job's id and links to `/jobs/<id>`.
+An app has one screen for its jobs at `/activity`, with one job at `/activity/:id`. The screen draws its rows with the jobs element, [`@cplieger/ui/jobs`](feedback/jobs.md), from the job rows the app's server sends. Each row carries its job's id and links to `/activity/<id>`.

@@ -63,7 +63,7 @@ const said = (politeness: "polite" | "assertive"): string =>
   document.querySelector(`[aria-live="${politeness}"]`)?.textContent ?? "";
 
 const JOB = (kind: string, scope: string, done: number, total: number, phase: string): string =>
-  `<li><div class="cp-list-row"><span class="cp-cell-stack"><strong data-part="kind">${kind}</strong><a href="#job">${scope}</a></span><button class="cp-button" data-size="sm" type="button" data-part="stop">Stop</button><progress max="${String(total)}" value="${String(done)}" aria-label="${kind}, ${scope}"></progress><small><span data-part="count">${String(done)} of ${String(total)}</span> · <span data-part="phase">${phase}</span></small></div></li>`;
+  `<li><div class="cp-list-row"><span class="cp-cell-stack"><strong data-part="kind">${kind}</strong><a href="#job">${scope}</a></span><button class="cp-button" data-size="sm" type="button" data-part="stop">Cancel</button><progress max="${String(total)}" value="${String(done)}" aria-label="${kind}, ${scope}"></progress><small><span data-part="count">${String(done)} of ${String(total)}</span> · <span data-part="phase">${phase}</span></small></div></li>`;
 
 function list(doc: Document = document): HTMLUListElement {
   const ul = doc.createElement("ul");
@@ -185,12 +185,12 @@ describe("enhanceJobs", () => {
     calls[0]?.resolve();
     await until(() => row.hasAttribute("data-ended"));
     expect(document.activeElement).toBe(row.querySelector("a"));
-    expect(row.querySelector('[data-part="end"] .cp-state')?.textContent).toBe("Stopped");
+    expect(row.querySelector('[data-part="end"] .cp-state')?.textContent).toBe("Cancelled");
     expect(row.querySelector('[data-part="end"] .cp-icon')?.getAttribute("data-cp-icon")).toBe(
       "info",
     );
     expect(row.querySelector(".cp-cell-stack > small")?.textContent).toBe(
-      "Stopped by you at 12 of 40",
+      "Cancelled by you at 12 of 40",
     );
     await until(() => said("polite") === "Finding subtitles stopped");
     expect(rows(ul)[1]?.hasAttribute("data-ended")).toBe(false);
@@ -234,7 +234,7 @@ describe("enhanceJobs", () => {
     calls[0]?.resolve();
     await until(() => row.hasAttribute("data-ended"));
     expect(row.querySelector(".cp-cell-stack > small")?.textContent).toBe(
-      "Stopped by you at 12 of 40",
+      "Cancelled by you at 12 of 40",
     );
     await until(() => said("polite") === "Finding subtitles stopped");
     expect(errors).toHaveLength(2);
@@ -256,7 +256,7 @@ describe("enhanceJobs", () => {
     calls[0]?.resolve();
     await until(() => row.hasAttribute("data-ended"));
     expect(row.querySelector(".cp-cell-stack > small")?.textContent).toBe(
-      "Stopped by you at 12/40",
+      "Cancelled by you at 12/40",
     );
     expect(errors).toHaveLength(1);
   });
@@ -276,7 +276,7 @@ describe("enhanceJobs", () => {
     expect(errors).toHaveLength(1);
   });
 
-  it("keeps a job whose stop failed, says why and keeps focus on Stop to try again", async () => {
+  it("keeps a job whose stop failed, says why and keeps focus on Cancel to try again", async () => {
     const ul = list();
     const { calls } = wire(ul, {
       words: { stopFailed: (reason) => `Not stopped: ${(reason as Error).message}` },
@@ -301,7 +301,7 @@ describe("enhanceJobs", () => {
     expect(failed()).toBeNull();
   });
 
-  it("keeps the end the app wrote while Stop was pending", async () => {
+  it("keeps the end the app wrote while Cancel was pending", async () => {
     const ul = list();
     const { calls, jobs } = wire(ul);
     const row = first(ul);
@@ -364,7 +364,7 @@ describe("enhanceJobs", () => {
     calls[0]?.resolve();
     await until(() => added.hasAttribute("data-ended"));
     expect(added.querySelector(".cp-cell-stack > small")?.textContent).toBe(
-      "Stopped by you at 0 of 12",
+      "Cancelled by you at 0 of 12",
     );
   });
 
@@ -379,7 +379,7 @@ describe("enhanceJobs", () => {
     expect(row.querySelector(".cp-cell-stack > small")).toBeNull();
   });
 
-  it("leaves Stop to the host without a stop, and writes nothing after its signal", async () => {
+  it("leaves Cancel to the host without a stop, and writes nothing after its signal", async () => {
     const ul = list();
     enhanceJobs(ul, { signal: life.signal });
     stopOf(first(ul)).click();

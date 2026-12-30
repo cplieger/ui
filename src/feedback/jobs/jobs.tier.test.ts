@@ -30,11 +30,11 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-it(`keeps a small Stop at the ${TIER} pointer's control height`, () => {
+it(`keeps a small Cancel at the ${TIER} pointer's control height`, () => {
   const ul = document.createElement("ul");
   ul.className = "cp-list";
   ul.innerHTML =
-    '<li><div class="cp-list-row"><span class="cp-cell-stack"><strong data-part="kind">Finding subtitles</strong><a href="#job">Frieren, Season 1</a></span><button class="cp-button" data-size="sm" type="button" data-part="stop">Stop</button><progress max="40" value="12" aria-label="Finding subtitles, Frieren, Season 1"></progress><small><span data-part="count">12 of 40</span> · <span data-part="phase">Searching providers</span></small></div></li>';
+    '<li><div class="cp-list-row"><span class="cp-cell-stack"><strong data-part="kind">Finding subtitles</strong><a href="#job">Frieren, Season 1</a></span><button class="cp-button" data-size="sm" type="button" data-part="stop">Cancel</button><progress max="40" value="12" aria-label="Finding subtitles, Frieren, Season 1"></progress><small><span data-part="count">12 of 40</span> · <span data-part="phase">Searching providers</span></small></div></li>';
   document.body.append(ul);
   enhanceJobs(ul, { stop: () => Promise.resolve(), signal: life.signal });
   const row = ul.querySelector(".cp-list-row") as HTMLElement;

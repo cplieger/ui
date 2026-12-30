@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { page } from "vitest/browser";
+
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import {
@@ -132,6 +134,47 @@ describe("a form", () => {
     expect(box("mode").querySelector<HTMLInputElement>("input:checked")?.value).toBe("safe");
     expect(box("token").textContent).toContain("Saved");
     expect(bar()).toBeUndefined();
+  });
+
+  it("puts what explains a field behind a glyph beside its name, and what is to be known in sight", async () => {
+    const explained = (name: string, more: object) => ({
+      name,
+      label: name,
+      kind: "text",
+      help: `About it: ${name}.`,
+      ...more,
+    });
+    const choices = [{ value: "a", text: "A" }];
+    make({
+      fields: [
+        explained("address", { note: "It holds from now on." }),
+        explained("on", { kind: "yes" }),
+        explained("way", { kind: "choice", choices }),
+        { group: "Limits", help: "What a job may take.", fields: [{ ...explained("time", {}) }] },
+      ] as FormOptions["fields"],
+    }).show({ of: "1", data: {} });
+    const glyphs = [...host.querySelectorAll<HTMLElement>("button.cp-info")];
+    expect(glyphs.map((one) => [one.textContent, one.dataset["cpTip"]])).toEqual([
+      ["About address", "About it: address."],
+      ["About on", "About it: on."],
+      ["About way", "About it: way."],
+      ["About Limits", "What a job may take."],
+      ["About time", "About it: time."],
+    ]);
+    // None stands in a label, whose press would go to it.
+    expect(host.querySelectorAll("label .cp-info")).toHaveLength(0);
+    const help = [...host.querySelectorAll(".cp-help")].map((one) => one.textContent);
+    expect(help).toEqual(["It holds from now on."]);
+    await expect
+      .element(page.getByRole("textbox", { name: "address", exact: true }))
+      .toHaveAccessibleDescription("About it: address. It holds from now on.");
+    await expect
+      .element(page.getByRole("checkbox", { name: "on", exact: true }))
+      .toHaveAccessibleDescription("About it: on.");
+    await expect.element(page.getByRole("group", { name: "way", exact: true })).toBeInTheDocument();
+    await expect
+      .element(page.getByRole("group", { name: "Limits", exact: true }))
+      .toBeInTheDocument();
   });
 
   it("ties each field to its name, its help and its error", async () => {
