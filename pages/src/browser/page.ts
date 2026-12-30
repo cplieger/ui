@@ -11,7 +11,7 @@ import type { PagePlan, PiecePlan, Zone } from "../plan.ts";
 import type { Run } from "./acts.ts";
 import type { Terms } from "./address.ts";
 import type { Piece, PieceMaker, Site, View } from "./pieces/piece.ts";
-import type { Reads } from "./reads.ts";
+import type { Depths, Reads } from "./reads.ts";
 import { sheetOf, type Sheet } from "./sheet.ts";
 import { thingOf, type App } from "./shown.ts";
 import { holds, isMissing, type Here } from "./values.ts";
@@ -29,14 +29,17 @@ export interface PageOptions {
   /** Puts the terms into the address, in place of the last ones or as a new
    *  step for Back. */
   readonly address: (terms: Terms, isNewStep: boolean) => void;
-  /** Told the page's title, first and whenever what is read changes it. */
-  readonly titled: (title: string) => void;
+  /** Told the page's title, and whether all that was asked for has come:
+   *  first, and whenever one of them changes. */
+  readonly titled: (title: string, isReady: boolean) => void;
   readonly signal: AbortSignal;
 }
 
 export interface Page {
-  /** Shows what the address names. */
-  go(path: Here["path"], terms: Terms): void;
+  /** Shows what the address names, with as many pages of rows as `depths`
+   *  says. */
+  go(path: Here["path"], terms: Terms, depths?: Depths): void;
+  depths(): Depths;
 }
 
 /** How long a person has to stop typing before the address changes, in ms. */
@@ -99,14 +102,19 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
       : (plan.data[piece.data]?.terms ?? [])
           .filter(({ name, kind }) => kind !== "order" && piece.terms.includes(name))
           .flatMap(({ name }) => (isMissing(terms[name]) ? [] : [name]));
-  const sheets = new Map(
-    [...pieces].flatMap(([name, { piece, root }]) => {
-      const clear = (): void => {
-        set(Object.fromEntries(setIn(piece).map((term) => [term, null])), false);
-      };
-      return piece.piece === "filters" ? [[name, sheetOf(root, clear, signal)] as const] : [];
-    }),
-  );
+  const sheets = new Map<string, Sheet>();
+  const sheetFor = (name: string): Sheet | undefined => {
+    const own = pieces.get(name);
+    if (own?.piece.piece !== "filters") {
+      return undefined;
+    }
+    const clear = (): void => {
+      set(Object.fromEntries(setIn(own.piece).map((term) => [term, null])), false);
+    };
+    const sheet = sheetOf(own.root, clear, signal);
+    sheets.set(name, sheet);
+    return sheet;
+  };
   // Without a head of its own, a page has its title as its heading.
   const top = Object.values(plan.pieces).some(({ piece }) => piece === "head")
     ? undefined
@@ -118,23 +126,18 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
       ...(top === undefined ? [] : [top]),
       zoneOf(plan.zones, {
         rootOf: (name) => pieces.get(name)?.root,
-        sheetOf: (name) => sheets.get(name),
+        sheetOf: sheetFor,
       }),
     ),
   );
 
-  let last: string | undefined;
+  let last = "";
   const draw = (): void => {
     const around = here();
     const name = title();
-    if (name !== last) {
-      last = name;
-      top?.replaceChildren(name);
-      titled(name);
-    }
     for (const [id, { piece, root, heading, made }] of pieces) {
       sheets.get(id)?.count(setIn(piece).length);
-      const { is, account, failed, asOf, more } = reads.state(piece.data);
+      const { is, account, failed, asOf, more, set: own } = reads.state(piece.data);
       const now: Here = { ...around, row: is, account };
       root.hidden = !holds(piece.when, now);
       if (heading !== undefined) {
@@ -144,22 +147,35 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
         here: now,
         title: name,
         terms,
+        set: own,
         failed,
         asOf,
         more: more ? () => reads.more(piece.data) : undefined,
       };
       made.show(view);
     }
+    const isReady = Object.keys(plan.data).every((data) => {
+      const { is, failed, isWaiting } = reads.state(data);
+      return isWaiting !== true && (is !== undefined || failed !== undefined);
+    });
+    const now = `${String(isReady)} ${name}`;
+    if (now !== last) {
+      last = now;
+      top?.replaceChildren(name);
+      titled(name, isReady);
+    }
   };
 
   return {
-    go: (nextPath, nextTerms) => {
+    go: (nextPath, nextTerms, depths) => {
       clearTimeout(typing);
       path = nextPath;
       terms = nextTerms;
-      reads.go(path, terms);
+      last = "";
+      reads.go(path, terms, depths);
       draw();
     },
+    depths: () => reads.depths(),
   };
 }
 

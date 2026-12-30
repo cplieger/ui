@@ -6,23 +6,27 @@
 
 import { effect } from "@cplieger/reactive";
 import { el } from "@cplieger/reactive/dom";
+import { configureClient } from "@cplieger/reactive/fetch";
 import { startRouter } from "@cplieger/reactive/router";
 import { installAnnouncer } from "@cplieger/ui/announce";
 import { ask } from "@cplieger/ui/ask";
-import { installDialogs } from "@cplieger/ui/dialog";
+import { closeDialog, installDialogs } from "@cplieger/ui/dialog";
 import { leavePage } from "@cplieger/ui/form";
 import { toast } from "@cplieger/ui/toast";
 import { installTooltips } from "@cplieger/ui/tooltip";
 
-import type { Plan } from "../plan.ts";
-import { runnerOf, type Around } from "./acts.ts";
+import type { PagePlan, Plan } from "../plan.ts";
+import { runnerOf } from "./acts.ts";
 import { addressesOf } from "./address.ts";
+import type { Behind, Door } from "./door.ts";
+import type { Answer } from "./calls.ts";
 import { frameOf } from "./frame.ts";
 import { still, type Live } from "./live.ts";
 import { pageOf, type Makers, type Page } from "./page.ts";
-import { readsOf } from "./reads.ts";
-import { senderOf, type Endpoint } from "./send.ts";
+import { readsOf, type Depths } from "./reads.ts";
+import { senderOf, type Endpoint, type Watch } from "./send.ts";
 import type { App } from "./shown.ts";
+import { teller, type Teller } from "./tell.ts";
 
 export interface Program {
   readonly plan: Plan;
@@ -32,19 +36,125 @@ export interface Program {
   /** What keeps the lists right. Without it a page reads at the start, after
    *  its own acts and when it is asked. */
   readonly live?: Live;
+  /** Who may come in. Without it the app is open to whoever reaches it. */
+  readonly door?: (behind: Behind) => Door;
+  /** Another `fetch`, for tests. */
+  readonly fetchFn?: typeof fetch;
 }
 
 const WORDS = {
   cancel: "Cancel",
   undo: "Undo",
+  waiting: "Waiting for the server",
   nowhere: "There is no such page",
+  newer: "There is a new version of this page.",
+  reload: "Reload",
 };
 
 /** How long a message stays that something can be taken back by, in ms. */
 const UNDO_MS = 10_000;
 
-/** Fills `host` with the app, until `signal` ends. */
+/** Fills `host` with the app, until `signal` ends, once somebody is there. */
 export function start(host: HTMLElement, program: Program, signal: AbortSignal): void {
+  const shell = el("div");
+  host.replaceChildren(shell);
+  const messages = teller();
+  /** Reads what the page shows once more. */
+  let again: () => void = () => undefined;
+  /** Closes what stands over the page, and takes the messages away. */
+  const quiet = (): void => {
+    messages.clear();
+    for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) {
+      closeDialog(dialog);
+    }
+  };
+  const { name } = program.plan;
+  /** The title of the page. While it is hidden, nobody reads what it is of. */
+  let title = name;
+  const titled = (text: string): void => {
+    title = text;
+    document.title = shell.hidden ? name : text;
+  };
+  const watch: Watch = {
+    changed: () => {
+      door?.ask();
+    },
+  };
+  const door = program.door?.({
+    name,
+    host,
+    hide: (isHidden) => {
+      shell.hidden = isHidden;
+      titled(title);
+      if (isHidden) {
+        quiet();
+      } else {
+        watch.who = undefined;
+        again();
+      }
+    },
+    signal,
+  });
+  configureClient({
+    ...(program.fetchFn && { fetchFn: program.fetchFn }),
+    ...(door && {
+      authLostCodes: door.lost,
+      onAuthLost: () => {
+        door.ask();
+      },
+    }),
+    onWireChanged: () => {
+      const run = (): void => {
+        location.reload();
+      };
+      toast({ kind: "info", title: WORDS.newer, actions: [{ label: WORDS.reload, run }] });
+    },
+  });
+  signal.addEventListener("abort", () => {
+    quiet();
+    shell.remove();
+  });
+  if (door === undefined) {
+    open(shell, program, { messages, titled, signal });
+    return;
+  }
+  door
+    .admit()
+    .then(() => {
+      again = open(shell, program, { messages, titled, door, watch, signal });
+    })
+    .catch(reportError);
+}
+
+/** The page that is open, with what the program keeps of it. */
+interface Shown {
+  readonly plan: PagePlan;
+  readonly page: Page;
+  readonly life: AbortController;
+  readonly fresh: () => Promise<boolean>;
+  /** The path of the thing it is about, as a text. */
+  about: string;
+  address: string;
+}
+
+/** Opens the app in `host`. Answers what reads its page once more. */
+function open(
+  host: HTMLElement,
+  program: Program,
+  {
+    messages,
+    titled,
+    door,
+    watch,
+    signal,
+  }: {
+    readonly messages: Teller;
+    readonly titled: (title: string) => void;
+    readonly door?: Door;
+    readonly watch?: Watch;
+    readonly signal: AbortSignal;
+  },
+): () => void {
   const { plan, makers, live = still } = program;
   const { routes, placeOf, routeOf, href } = addressesOf(plan.pages);
   const app: App = { words: plan.words, looks: plan.looks, href };
@@ -54,14 +164,34 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
   const main = el("main", { className: "cp-main", id: "main", tabIndex: -1 });
   const home = homeOf(plan);
   const router = startRouter({ routes, confirmLeave: leavePage, signal });
-  const send = senderOf(plan.calls, program.endpoints, signal);
+  const send = senderOf(plan.calls, program.endpoints, messages, watch, signal);
 
-  let fresh: Around["fresh"] = () => Promise.resolve();
+  let shown: Shown | undefined;
   const run = runnerOf({
     app,
     again: plan.again,
-    send: (call, args, account) => send(call, args, { ...(account !== undefined && { account }) }),
-    fresh: () => fresh(),
+    signal,
+    send: async (call, args, account) => {
+      const once = (own: AbortSignal): Promise<Answer> =>
+        send(call, args, { signal: own, ...(account !== undefined && { account }) });
+      if (door === undefined || plan.calls[call]?.reads === true) {
+        return once(signal);
+      }
+      const answer = await door.confirm(once);
+      if (typeof answer === "string") {
+        messages.tell({ kind: "danger", title: answer });
+        return undefined;
+      }
+      return answer;
+    },
+    page: () => {
+      const now = shown;
+      const about = now?.about;
+      return {
+        fresh: () => now?.fresh() ?? Promise.resolve(true),
+        isLeft: () => now !== shown || about !== shown?.about,
+      };
+    },
     ask: ({ title, text, press, danger, facts }) =>
       ask(text ?? title, {
         ...(text !== undefined && { title }),
@@ -72,22 +202,24 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
         signal,
       }),
     say: ({ kind, title, undo }) => {
-      toast({
+      const back = (): void => {
+        undo?.().catch(reportError);
+      };
+      messages.tell({
         kind,
         title,
         ...(undo && {
           sticky: false,
           life: UNDO_MS,
-          actions: [
-            {
-              label: WORDS.undo,
-              run: () => {
-                undo().catch(reportError);
-              },
-            },
-          ],
+          actions: [{ label: WORDS.undo, run: back }],
         }),
       });
+    },
+    wait: () => {
+      const waiting = messages.tell({ title: WORDS.waiting, busy: true });
+      return () => {
+        waiting.dismiss();
+      };
     },
     go: (address) => {
       const [path = "", search = ""] = address.split("?");
@@ -96,19 +228,69 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     copy: (text) => navigator.clipboard.writeText(text),
   });
 
-  host.replaceChildren(frameOf(plan, app, home, main, { live, send, signal }));
+  const frame = frameOf(plan, app, home, main, { live, send, signal });
+  host.replaceChildren(frame.root);
 
-  let open:
-    { readonly name: string; readonly page: Page; readonly life: AbortController } | undefined;
-  /** Whether the page that is open was shown to the router. */
-  let isShown = false;
+  /** How far each address was read, for whoever comes back to it. */
+  const depths = new Map<string, Depths>();
+  /** How the router hears that the page stands there, once. */
+  let hear: ((title: string, isReady: boolean) => void) | undefined;
+
+  /** A heading that came with what was read takes the focus from the page, if a
+   *  person has not moved it meanwhile. */
+  const focusHeading = (_: string, isReady: boolean): void => {
+    if (isReady) {
+      hear = undefined;
+      if (document.activeElement === main || document.activeElement === document.body) {
+        main.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+      }
+    }
+  };
+
+  const make = (next: PagePlan): Shown => {
+    const life = new AbortController();
+    const own = AbortSignal.any([signal, life.signal]);
+    const root = el("div");
+    main.replaceChildren(root);
+    let fresh: Shown["fresh"] = () => Promise.resolve(true);
+    const page = pageOf(root, next, {
+      app,
+      makers,
+      run,
+      reads: (changed) => {
+        const reads = readsOf(next, { app, live, send, changed, signal: own });
+        fresh = async () => {
+          const [hasCome] = await Promise.all([reads.now(), frame.now()]);
+          return hasCome;
+        };
+        return reads;
+      },
+      address: (terms, isNewStep) => {
+        const here = placeOf(router.current.value.route);
+        if (here !== undefined) {
+          router.go(routeOf({ ...here, terms }), { replace: !isNewStep }).catch(reportError);
+        }
+      },
+      titled: (text, isReady) => {
+        const title = `${text} · ${plan.name}`;
+        titled(title);
+        hear?.(title, isReady);
+      },
+      signal: own,
+    });
+    return { plan: next, page, life, fresh, about: "", address: "" };
+  };
+
   const end = effect(() => {
-    const { route } = router.current.value;
+    const { route, cause } = router.current.value;
     const place = placeOf(route);
     const next = plan.pages.find(({ page }) => page === place?.page);
+    if (shown !== undefined) {
+      depths.set(shown.address, shown.page.depths());
+    }
     if (place === undefined || next === undefined) {
-      open?.life.abort();
-      open = undefined;
+      shown?.life.abort();
+      shown = undefined;
       if (home !== undefined && "path" in route && route.path === "/") {
         router
           .go(routeOf({ page: home, path: {}, terms: {} }), { replace: true })
@@ -117,56 +299,41 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
       }
       const root = el("div", { className: "cp-stack" }, el("h1", { tabIndex: -1 }, WORDS.nowhere));
       main.replaceChildren(root);
-      router.shown({ root, title: `${WORDS.nowhere} · ${plan.name}` });
+      const title = `${WORDS.nowhere} · ${plan.name}`;
+      router.shown({ root, title });
+      titled(title);
       return;
     }
-    if (open?.name !== next.page) {
-      open?.life.abort();
-      const life = new AbortController();
-      const own = AbortSignal.any([signal, life.signal]);
-      const root = el("div");
-      main.replaceChildren(root);
-      isShown = false;
-      const page = pageOf(root, next, {
-        app,
-        makers,
-        run,
-        reads: (changed) => {
-          const reads = readsOf(next, {
-            app,
-            live,
-            send: (call, args, reading) => send(call, args, reading),
-            changed,
-            signal: own,
-          });
-          fresh = () => reads.now();
-          return reads;
-        },
-        address: (terms, isNewStep) => {
-          const here = placeOf(router.current.value.route);
-          if (here !== undefined) {
-            router.go(routeOf({ ...here, terms }), { replace: !isNewStep }).catch(reportError);
-          }
-        },
-        titled: (title) => {
-          const whole = `${title} · ${plan.name}`;
-          if (isShown) {
-            document.title = whole;
-          } else {
-            isShown = true;
-            router.shown({ root, title: whole });
-          }
-        },
-        signal: own,
-      });
-      open = { name: next.page, page, life };
-      page.go(place.path, place.terms);
-    } else {
-      open.page.go(place.path, place.terms);
-      router.shown({ root: main, title: document.title, inPlace: true });
+    if (shown?.plan !== next) {
+      shown?.life.abort();
+      shown = make(next);
     }
+    const about = JSON.stringify(place.path);
+    const inPlace = shown.about === about;
+    // Whoever comes back finds the same rows and the same place, so the place
+    // is given back once the rows are there.
+    const isBack = cause === "pop" || cause === "load";
+    const before = document.activeElement;
+    hear = (title, isReady) => {
+      if (isReady || !isBack) {
+        hear = isReady ? undefined : focusHeading;
+        const { activeElement: now } = document;
+        router.shown({ root: main, title, inPlace });
+        titled(title);
+        // It stays where a person has put it while the page was on its way.
+        if (now instanceof HTMLElement && ![before, main, document.body].includes(now)) {
+          now.focus({ preventScroll: true });
+        }
+      }
+    };
+    shown.about = about;
+    shown.address = routes.href(route);
+    shown.page.go(place.path, place.terms, isBack ? depths.get(shown.address) : undefined);
   });
   signal.addEventListener("abort", end);
+  return () => {
+    (shown?.fresh ?? frame.now)().catch(reportError);
+  };
 }
 
 /** The first page of the menu, which `/` opens where no page has it. */

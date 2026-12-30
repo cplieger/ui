@@ -253,7 +253,8 @@ export interface FiguresPlan extends Every {
     readonly label: string;
     readonly value: Shown;
     readonly reading?: Shown;
-    readonly sets?: Readonly<Record<string, string>>;
+    /** The terms a press sets, as the address holds them. */
+    readonly sets?: Readonly<Record<string, string | readonly string[] | boolean>>;
     readonly go?: Go;
   }[];
   readonly above_zero?: true;

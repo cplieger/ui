@@ -7,6 +7,8 @@ import type { Answer } from "./calls.ts";
 
 export interface Reading {
   readonly signal: AbortSignal;
+  /** Nobody asked for it, so it does not keep a sign-in alive. */
+  readonly passive?: true;
 }
 
 /** What keeps a list right: it reads, draws what came, and reads again when
@@ -21,8 +23,9 @@ export interface Live {
       readonly since: number;
     }) => void;
   }): {
-    /** Reads now, and ends when that is drawn or has failed. */
-    now(): Promise<unknown>;
+    /** Reads now, and ends when that is drawn, or says that it was not. It
+     *  never rejects. */
+    now(): Promise<{ readonly ok: boolean }>;
     stop(): void;
   };
 }
@@ -30,16 +33,14 @@ export interface Live {
 /** For an app that says no news: it reads at the start and when it is asked. */
 export const still: Live = {
   show({ read, draw, onState }) {
-    let life = new AbortController();
+    const life = new AbortController();
+    const { signal } = life;
     let since = Date.now();
-    const now = async (): Promise<void> => {
-      life.abort();
-      life = new AbortController();
-      const { signal } = life;
+    const once = async (): Promise<{ ok: boolean }> => {
       const begun = Date.now();
       const answer = await read({ signal });
       if (signal.aborted) {
-        return;
+        return { ok: false };
       }
       if (answer.ok) {
         since = begun;
@@ -47,12 +48,23 @@ export const still: Live = {
       } else {
         onState({ is: "behind", since });
       }
+      return { ok: answer.ok };
     };
-    now().catch((error: unknown) => {
+    let last: Promise<unknown> = once().catch((error: unknown) => {
       reportError(error);
     });
+    /** The reading that begins when the last one is over, for all who ask. */
+    let next: Promise<{ ok: boolean }> | undefined;
     return {
-      now,
+      now: () => {
+        next ??= last.then(() => {
+          next = undefined;
+          const own = once();
+          last = own.catch(() => undefined);
+          return own;
+        });
+        return next;
+      },
       stop: () => {
         life.abort();
       },

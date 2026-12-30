@@ -118,12 +118,14 @@ function open(films: Film[]) {
   const { routes, routeOf, placeOf, href } = addressesOf(plan.pages);
   const app: App = { words: plan.words, looks: plan.looks, href };
   const page = plan.pages.find((one) => one.page === "library")!;
-  let fresh: () => Promise<void> = () => Promise.resolve();
+  let fresh: () => Promise<boolean> = () => Promise.resolve(true);
   const run = runnerOf({
     app,
     again: plan.again,
     send,
-    fresh: () => fresh(),
+    page: () => ({ fresh: () => fresh(), isLeft: () => false }),
+    wait: () => () => undefined,
+    signal: life.signal,
     ask: () => Promise.resolve(true),
     say: (message) => messages.push(message),
     go: () => undefined,
@@ -198,8 +200,9 @@ describe("a page", () => {
     host.querySelector<HTMLInputElement>("input[type=search]")?.focus();
     await userEvent.keyboard("ali");
     await until(() => expect(titles()).toEqual(["Alien"]));
-    expect(steps.slice(1)).toEqual(["as /library?q=ali"]);
-    expect(calls.toSorted()).toEqual(["library.counts", "library.get"]);
+    expect(steps.at(-1)).toBe("as /library?q=ali");
+    expect(steps.slice(1).filter((step) => step.startsWith("to"))).toEqual([]);
+    expect(new Set(calls)).toEqual(new Set(["library.counts", "library.get"]));
     expect(host.querySelector<HTMLInputElement>("input[type=search]")?.value).toBe("ali");
   });
 
@@ -270,6 +273,7 @@ describe("a page", () => {
     fails({ ok: false, failure: "network", status: 0, sent: true, mayHaveRun: false });
     go("/library?source=movies");
     await until(() => expect(host.textContent).toContain("The server cannot be reached."));
+    expect(host.textContent).toContain("What you see is as of");
     expect(titles()).toEqual(["Heat"]);
     fails(undefined);
     button("Try again").click();

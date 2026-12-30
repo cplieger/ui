@@ -91,6 +91,9 @@ export function addressesOf(pages: readonly PagePlan[]): Addresses {
         if (isMissing(value)) {
           continue;
         }
+        if (!plain(value).isWellFormed()) {
+          return undefined;
+        }
         if (inPath.has(name)) {
           parts.set(name, encodeURIComponent(plain(value)));
         } else {

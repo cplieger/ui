@@ -113,8 +113,8 @@ export const figures: PieceMaker<FiguresPlan> = (host, plan, site) => {
 
 const isAboveZero = (shown: FiguresPlan["items"][number]["value"], { here }: View): boolean =>
   !("value" in shown) || Number(valueOf(shown.value, here)) > 0;
-const isSet = (term: Terms[string] | undefined, is: string): boolean =>
-  Array.isArray(term) ? term.length === 1 && term[0] === is : String(term) === is;
+const isSet = (term: Terms[string] | undefined, is: Terms[string]): boolean =>
+  JSON.stringify(term) === JSON.stringify(is);
 
 export const filters: PieceMaker<FiltersPlan> = (host, plan, site) => {
   const { app, name, read, set, retry, signal } = site;

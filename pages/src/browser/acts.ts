@@ -7,7 +7,7 @@
 import { accountHintOf } from "@cplieger/reactive/fetch";
 import { textOf } from "@cplieger/ui/list";
 
-import type { Act, Call, Plan } from "../plan.ts";
+import type { Act, Plan } from "../plan.ts";
 import { whyOf, type Answer, type Failure } from "./calls.ts";
 import { thingOf, type App } from "./shown.ts";
 import { argsOf, at, plain, type Here } from "./values.ts";
@@ -21,12 +21,20 @@ export interface Question {
   readonly facts: readonly { readonly label: string; readonly value: string }[];
 }
 export interface Message {
-  readonly kind: "success" | "warning" | "danger";
+  readonly kind: "info" | "success" | "warning" | "danger";
   readonly title: string;
   readonly undo?: () => Promise<void>;
 }
 
-/** What an act needs of the page around it. */
+/** The page that is open. */
+interface Open {
+  /** Reads what it shows once more. Whether the server has answered to all of
+   *  it, and that stands there. */
+  readonly fresh: () => Promise<boolean>;
+  readonly isLeft: () => boolean;
+}
+
+/** What an act needs of the app around it. */
 export interface Around {
   readonly app: App;
   readonly again: Plan["again"];
@@ -38,59 +46,64 @@ export interface Around {
     args: Readonly<Record<string, unknown>>,
     account: string | undefined,
   ) => Promise<Answer | undefined>;
-  /** Reads what the page shows once more, and ends when it stands there. */
-  readonly fresh: () => Promise<void>;
+  readonly page: () => Open;
   readonly ask: (question: Question) => Promise<boolean>;
   readonly say: (message: Message) => void;
+  /** Says that the server is waited for, until what it answers is called. */
+  readonly wait: () => () => void;
   readonly go: (href: string) => void;
   readonly copy: (text: string) => Promise<void>;
+  readonly signal: AbortSignal;
 }
 
 /** Runs `act` on what is `here`. `others` are the acts beside it, among them
  *  the one that takes it back. */
 export type Run = (act: Act, here: Here, others?: readonly Act[]) => Promise<void>;
+type Sends = Extract<Act["does"], { readonly call: string }>;
+
+/** How long it waits for the server before it asks again, in ms. */
+const PAUSE_MS = 3000;
+const shownNow = (label: string): string =>
+  `No answer came to "${label}". The page shows what the server has now.`;
 
 export function runnerOf(around: Around): Run {
-  const { app } = around;
-  /** What is on its way. The same act on the same thing is not sent twice,
-   *  wherever its buttons stand. */
+  const { app, signal } = around;
+  /** What is at work, from its question until the page shows what came of it.
+   *  The same act on the same thing is not begun twice, wherever its buttons
+   *  stand. */
   const running = new Set<string>();
 
-  const failed = async (failure: Failure): Promise<void> => {
-    const isLate = "code" in failure && around.again.includes(failure.code);
-    const why = whyOf(failure, app);
-    if (failure.mayHaveRun || isLate) {
-      await around.fresh();
+  /** Reads until the page shows what the server has, and says that it waits
+   *  from the start where `isLost`, else once a reading has failed. */
+  const untilShown = async (isLost: boolean): Promise<void> => {
+    let end = isLost ? around.wait() : undefined;
+    while (!signal.aborted && !(await around.page().fresh())) {
+      end ??= around.wait();
+      await new Promise((over) => setTimeout(over, PAUSE_MS));
     }
-    if (why !== undefined) {
-      around.say({ kind: failure.mayHaveRun || isLate ? "warning" : "danger", title: why });
-    }
+    end?.();
   };
 
-  /** The data of an answer in `ok`, or nothing once it is said why not. */
-  const answered = async (
-    { call, args }: Call,
-    here: Here,
-  ): Promise<Extract<Answer, { readonly ok: true }> | undefined> => {
-    const sent = argsOf(args, here);
-    const id = `${call} ${JSON.stringify(sent)}`;
-    if (running.has(id)) {
-      return undefined;
-    }
-    running.add(id);
-    try {
-      const answer = await around.send(call, sent, here.account);
-      if (answer?.ok === false) {
-        await failed(answer);
-        return undefined;
+  const failed = async (act: Act, failure: Failure): Promise<void> => {
+    if (failure.mayHaveRun) {
+      // Nobody knows whether it was done, until the page shows what is so.
+      await untilShown(true);
+      if (!signal.aborted) {
+        around.say({ kind: "info", title: shownNow(app.words[act.label] ?? "") });
       }
-      return answer;
-    } finally {
-      running.delete(id);
+      return;
+    }
+    const isLate = "code" in failure && around.again.includes(failure.code);
+    if (isLate) {
+      await around.page().fresh();
+    }
+    const title = whyOf(failure, app);
+    if (title !== undefined) {
+      around.say({ kind: isLate ? "warning" : "danger", title });
     }
   };
 
-  const after = (act: Act, here: Here, others: readonly Act[]): void => {
+  const after = (act: Act, here: Here, others: readonly Act[], page: Open): void => {
     const { words, fill = {}, go } = act.then ?? {};
     const undo = others.find(({ name }) => name === act.undo);
     if (words !== undefined) {
@@ -101,8 +114,49 @@ export function runnerOf(around: Around): Run {
       });
     }
     const href = go && app.href(go, here);
-    if (href !== undefined) {
+    if (href !== undefined && !page.isLeft()) {
       around.go(href);
+    }
+  };
+
+  const perform = async (
+    act: Act,
+    { call, args }: Sends,
+    here: Here,
+    others: readonly Act[],
+  ): Promise<void> => {
+    const page = around.page();
+    let now = here;
+    if (act.read !== undefined) {
+      const { account } = here;
+      const read = await around.send(act.read.call, argsOf(act.read.args, here), account);
+      if (read === undefined) {
+        return;
+      }
+      if (!read.ok) {
+        await failed(act, read);
+        return;
+      }
+      if (accountHintOf(read.headers) !== account) {
+        around.say({ kind: "danger", title: app.words["errors.account_mismatch"] ?? "" });
+        return;
+      }
+      now = { ...here, read: read.data };
+    }
+    if (act.ask !== undefined && !(await around.ask(questionOf(act, act.ask, now, app)))) {
+      return;
+    }
+    const answer = await around.send(call, argsOf(args, now), now.account);
+    if (answer === undefined) {
+      return;
+    }
+    if (!answer.ok) {
+      await failed(act, answer);
+      return;
+    }
+    await untilShown(false);
+    if (!signal.aborted) {
+      after(act, { ...now, answer: answer.data }, others, page);
     }
   };
 
@@ -119,23 +173,16 @@ export function runnerOf(around: Around): Run {
       }
       return;
     }
-    let now = here;
-    if (act.read !== undefined) {
-      const read = await answered(act.read, here);
-      if (read === undefined) {
-        return;
-      }
-      now = { ...here, read: read.data, account: accountHintOf(read.headers) };
-    }
-    if (act.ask !== undefined && !(await around.ask(questionOf(act, act.ask, now, app)))) {
+    const id = `${act.name} ${JSON.stringify(argsOf(does.args, here))}`;
+    if (running.has(id)) {
       return;
     }
-    const answer = await answered(does, now);
-    if (answer === undefined) {
-      return;
+    running.add(id);
+    try {
+      await perform(act, does, here, others);
+    } finally {
+      running.delete(id);
     }
-    await around.fresh();
-    after(act, { ...now, answer: answer.data }, others);
   };
   return run;
 }

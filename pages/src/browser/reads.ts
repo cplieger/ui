@@ -8,7 +8,7 @@ import { accountHintOf } from "@cplieger/reactive/fetch";
 
 import type { PagePlan, Read } from "../plan.ts";
 import { sentBy } from "./address.ts";
-import { whyOf, type Answer } from "./calls.ts";
+import { whyOf, WORDS, type Answer } from "./calls.ts";
 import type { Live, Reading } from "./live.ts";
 import type { App } from "./shown.ts";
 import { at, isMissing, type Here } from "./values.ts";
@@ -21,22 +21,33 @@ export interface State {
   readonly asOf?: number | undefined;
   /** Whether further rows are there. */
   readonly more: boolean;
+  /** What `is` was asked for with, as a text. */
+  readonly set?: string;
+  readonly cameAt?: number;
+  /** Other values were asked for, and have not come yet. */
+  readonly isWaiting?: boolean;
 }
 
 export interface Reads {
   /** Takes what the address names now. A read whose values are the same goes
    *  on, one that lacks something waits for it. */
-  go(path: Here["path"], terms: Readonly<Record<string, unknown>>): void;
+  go(path: Here["path"], terms: Readonly<Record<string, unknown>>, depths?: Depths): void;
+  /** How many pages of rows each read shows. */
+  depths(): Depths;
   state(name: string): State;
   /** The answers there are, by the names of their reads. */
   data(): Readonly<Record<string, unknown>>;
-  /** Reads `names` once more, or all, and ends when they are drawn. */
-  now(names?: readonly string[]): Promise<void>;
+  /** Reads `names` once more, or all, and ends when they are drawn. Whether
+   *  the server has answered to all of them, be it with a refusal. */
+  now(names?: readonly string[]): Promise<boolean>;
   /** Reads one more page of rows. It rejects when that failed. */
   more(name: string): Promise<void>;
 }
 
+export type Depths = Readonly<Record<string, number>>;
+
 const NONE: State = { more: false };
+type Good = Extract<Answer, { readonly ok: true }>;
 
 /** A read that is kept right. */
 interface Going {
@@ -69,13 +80,16 @@ export function readsOf(
   },
 ): Reads {
   const states = new Map<string, State>();
+  /** The reads the server has answered to since they were last begun. */
+  const answered = new Set<string>();
   const going = new Map<string, Going>();
   /** The path of the thing the page is about. */
   let about = "";
-  let last: { readonly path: Here["path"]; readonly terms: Readonly<Record<string, unknown>> } = {
-    path: {},
-    terms: {},
-  };
+  let last: {
+    readonly path: Here["path"];
+    readonly terms: Readonly<Record<string, unknown>>;
+    readonly depths: Depths;
+  } = { path: {}, terms: {}, depths: {} };
 
   const data = (): Readonly<Record<string, unknown>> =>
     Object.fromEntries(
@@ -97,25 +111,38 @@ export function readsOf(
   ): Promise<Answer> => {
     const rows = rowsOf(plan, name);
     let all: readonly unknown[] = [];
+    let first: Good | undefined;
     let cursor: unknown;
     let hasBegunAnew = false;
+    /** The pages that belong together so far. */
+    let before: Good | undefined;
     for (let page = 1; ; page += 1) {
       const answer = await send(call, { ...args, ...(page > 1 && { cursor }) }, reading);
-      if (!answer.ok) {
-        if (hasBegunAnew || !("code" in answer) || answer.code !== "cursor_invalid") {
-          return answer;
+      if (page === 1 && answer.ok) {
+        first = answer;
+      }
+      if (isOfAnother(first, answer)) {
+        if (hasBegunAnew && before !== undefined) {
+          // They go on moving: those that belong together, and the rest behind
+          // "Show more".
+          return before;
         }
-        // The rows behind the cursor have moved: once more from the start.
+        // The rows have moved between two pages: once more from the start.
         [hasBegunAnew, page, all] = [true, 0, []];
         continue;
+      }
+      if (!answer.ok) {
+        return answer;
       }
       const own = at(answer.data, `/${rows}`);
       cursor = at(answer.data, "/next_cursor");
       all = [...all, ...(Array.isArray(own) ? (own as readonly unknown[]) : [])];
-      if (isMissing(cursor) || page >= (going.get(name)?.pages ?? 1)) {
-        return page === 1
+      before =
+        page === 1
           ? answer
-          : { ...answer, data: { ...(answer.data as object), [rows]: all } };
+          : { ...(first ?? answer), data: { ...(answer.data as object), [rows]: all } };
+      if (isMissing(cursor) || page >= (going.get(name)?.pages ?? last.depths[name] ?? 1)) {
+        return before;
       }
     }
   };
@@ -124,20 +151,39 @@ export function readsOf(
     going.get(name)?.shown.stop();
     const accounts = new WeakMap<object, string | undefined>();
     let failed: string | undefined;
+    let hasDrawn = false;
+    const sends = JSON.stringify(args);
+    states.set(name, { ...(states.get(name) ?? NONE), isWaiting: true });
     const shown = live.show({
       read: async (reading) => {
+        answered.delete(name);
         const answer = await whole(name, read, args, reading);
+        if (!reading.signal.aborted && hasCome(answer)) {
+          answered.add(name);
+        }
         failed = answer.ok ? undefined : whyOf(answer, app);
+        const { is, isWaiting } = states.get(name) ?? NONE;
+        if (
+          failed !== undefined &&
+          (is === undefined || isWaiting === true) &&
+          !reading.signal.aborted
+        ) {
+          put(name, { failed, isWaiting: false });
+        }
         if (answer.ok && typeof answer.data === "object" && answer.data !== null) {
           accounts.set(answer.data, accountHintOf(answer.headers));
         }
         return answer;
       },
       draw: (is) => {
+        hasDrawn = true;
         put(name, {
           is,
           account: accounts.get(is as object),
           more: !isMissing(at(is, "/next_cursor")),
+          set: sends,
+          cameAt: Date.now(),
+          isWaiting: false,
           failed: undefined,
           asOf: undefined,
         });
@@ -147,13 +193,15 @@ export function readsOf(
         changed();
       },
       onState: ({ is, since }) => {
+        const { cameAt } = states.get(name) ?? NONE;
         put(name, {
-          failed: is === "current" ? undefined : failed,
-          asOf: is === "current" ? undefined : since,
+          failed: is === "current" ? undefined : (failed ?? WORDS.unreachable),
+          // What stands there can be of another search, and `since` is of this one.
+          asOf: is === "current" ? undefined : hasDrawn ? since : cameAt,
         });
       },
     });
-    return { sends: JSON.stringify(args), shown, pages: 1 };
+    return { sends, shown, pages: last.depths[name] ?? 1 };
   };
 
   function begin(): void {
@@ -176,19 +224,22 @@ export function readsOf(
     going.clear();
   };
   signal.addEventListener("abort", stop);
-  const now = async (names: readonly string[] = [...going.keys()]): Promise<void> => {
-    await Promise.all(names.flatMap((name) => going.get(name)?.shown.now() ?? []));
+  const now = async (names: readonly string[] = [...going.keys()]): Promise<boolean> => {
+    const own = names.filter((name) => going.has(name));
+    await Promise.all(own.flatMap((name) => going.get(name)?.shown.now() ?? []));
+    return own.every((name) => answered.has(name));
   };
   return {
-    go: (path, terms) => {
+    go: (path, terms, depths = {}) => {
       if (JSON.stringify(path) !== about) {
         about = JSON.stringify(path);
         stop();
         states.clear();
       }
-      last = { path, terms };
+      last = { path, terms, depths };
       begin();
     },
+    depths: () => Object.fromEntries([...going].map(([name, { pages }]) => [name, pages])),
     state: (name) => states.get(name) ?? NONE,
     data,
     now,
@@ -198,17 +249,31 @@ export function readsOf(
         return;
       }
       one.pages += 1;
-      await one.shown.now();
-      const { failed } = states.get(name) ?? NONE;
-      if (failed !== undefined) {
+      const { failed, asOf } = states.get(name) ?? NONE;
+      const { ok } = await one.shown.now();
+      if (!ok && going.get(name) === one) {
         one.pages -= 1;
+        const { failed: why = "" } = states.get(name) ?? NONE;
         // The rows that stand there are as right as before.
-        put(name, { failed: undefined, asOf: undefined });
-        throw new Error(failed);
+        put(name, { failed, asOf });
+        throw new Error(why);
       }
     },
   };
 }
+
+/** Whether a page of rows does not go on where `first` ended: its place is
+ *  gone, or it is of another version of the list. */
+const isOfAnother = (first: Good | undefined, next: Answer): boolean =>
+  next.ok
+    ? first !== undefined && versionOf(first) !== versionOf(next)
+    : "code" in next && next.code === "cursor_invalid";
+const versionOf = ({ headers }: Good): string | null => headers.get("List-Version");
+
+/** Whether the server has said what is so, and be it that there is nothing any
+ *  more. That it cannot say it just now is no such answer. */
+const hasCome = ({ ok, status }: Answer): boolean =>
+  ok || (status >= 400 && status < 500 && status !== 429);
 
 /** The reads whose answers `read` takes something from. */
 const needs = ({ args }: Read): readonly string[] =>

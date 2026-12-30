@@ -1,12 +1,11 @@
 // The whole program over an API that answers from memory: only the network is
 // made up.
-import { configureClient } from "@cplieger/reactive/fetch";
 import { resetActionFramework } from "@cplieger/reactive/actions/testing";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { ListPlan, PagePlan, Plan } from "../plan.ts";
-import { facts, head } from "./pieces/parts.ts";
+import { facts, figures, filters, head } from "./pieces/parts.ts";
 import { list } from "./pieces/list.ts";
 import { start, type Program } from "./program.ts";
 
@@ -21,6 +20,9 @@ const words = {
   "pages.films.hidden": "Hidden: {title}",
   "acts.films.show": "Show",
   "fields.Film.title": "Title",
+  "pages.films.band": "Band",
+  "pages.films.broken": "Broken",
+  "pages.films.fine": "Fine",
 };
 const field = (name: string, of?: string) =>
   ({
@@ -78,6 +80,38 @@ const pages: readonly PagePlan[] = [
     },
     zones: { zone: "stack", of: ["head", "facts"] },
   },
+  {
+    page: "bands",
+    at: "/bands",
+    title: { words: "pages.films.title" },
+    data: {
+      films: {
+        call: "films.list",
+        args: [],
+        terms: [
+          {
+            name: "band",
+            label: "pages.films.band",
+            kind: "choices",
+            choices: [
+              { value: "broken", words: "pages.films.broken" },
+              { value: "fine", words: "pages.films.fine" },
+            ],
+          },
+        ],
+      },
+    },
+    pieces: {
+      counts: {
+        piece: "figures",
+        data: "films",
+        items: [{ label: "pages.films.broken", value: field("total"), sets: { band: ["broken"] } }],
+      },
+      filters: { piece: "filters", data: "films", terms: ["band"] },
+      table,
+    },
+    zones: { zone: "stack", of: ["counts", "filters", "table"] },
+  },
 ];
 const plan: Plan = {
   name: "Reel",
@@ -107,7 +141,12 @@ const endpoint = (name: string, method: string, path: string): Program["endpoint
     wire: WIRE,
     operation: name,
     route: `${method} ${path}`,
-    path: path.replace("{id}", String(args["id"])),
+    path:
+      path.replace("{id}", String(args["id"])) +
+      ["cursor", "band"]
+        .flatMap((term) => (args[term] === undefined ? [] : [`${term}=${String(args[term])}`]))
+        .map((one, i) => (i === 0 ? "?" : "&") + one)
+        .join(""),
     answers: { 200: { body: "json" } },
     codes: [],
     noEffect: [],
@@ -116,6 +155,36 @@ const endpoint = (name: string, method: string, path: string): Program["endpoint
   }),
   decode: (value) => value,
 });
+/** The same app, where the page of a film can hide it and leads on. */
+const leading: Plan = {
+  ...plan,
+  pages: pages.map((page) =>
+    page.page !== "film"
+      ? page
+      : {
+          ...page,
+          pieces: {
+            ...page.pieces,
+            head: {
+              piece: "head",
+              data: "film",
+              acts: [
+                {
+                  name: "films.hide",
+                  label: "acts.films.hide",
+                  then: {
+                    words: "pages.films.hidden",
+                    fill: { title: field("title") },
+                    go: { page: "films", with: {} },
+                  },
+                  does: { call: "films.hide", args: [id] },
+                },
+              ],
+            },
+          },
+        },
+  ),
+};
 const program: Program = {
   plan,
   endpoints: {
@@ -124,48 +193,67 @@ const program: Program = {
     "films.hide": endpoint("films.hide", "POST", "/api/films/{id}/hide"),
     "films.show": endpoint("films.show", "POST", "/api/films/{id}/show"),
   },
-  makers: { list, head, facts },
+  makers: { list, head, facts, figures, filters },
 };
 
 const BEFORE = location.href;
 let host: HTMLElement;
 let life: AbortController;
 let requests: Request[];
+let fetchFn: typeof fetch;
+/** Another network from now on. */
+let slow: typeof fetch | undefined;
+/** How many films there are in place of the two, 40 a page. */
+let many: number | undefined;
+/** Whom the server takes the browser for. */
+let who: string;
 beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   life = new AbortController();
   requests = [];
+  many = undefined;
+  who = "ada";
+  slow = undefined;
   let films = [
     { id: 1, title: "Heat" },
     { id: 2, title: "Alien" },
   ];
-  configureClient({
-    fetchFn: async (input, init) => {
-      const request = new Request(input, init);
-      requests.push(request.clone());
-      const [, , , nth, act] = new URL(request.url).pathname.split("/");
-      if (act === "hide") {
-        films = films.filter((one) => String(one.id) !== nth);
-      }
-      if (act === "show") {
-        films = [{ id: 1, title: "Heat" }, ...films];
-      }
-      const data =
-        nth === undefined || act !== undefined
+  fetchFn = async (input, init) => {
+    const request = new Request(input, init);
+    const all = Array.from({ length: many ?? 0 }, (_, i) => ({
+      id: i + 1,
+      title: `Film ${String(i + 1)}`,
+    }));
+    const from = Number(new URL(request.url).searchParams.get("cursor") ?? 0);
+    requests.push(request.clone());
+    const [, , , nth, act] = new URL(request.url).pathname.split("/");
+    if (act === "hide") {
+      films = films.filter((one) => String(one.id) !== nth);
+    }
+    if (act === "show") {
+      films = [{ id: 1, title: "Heat" }, ...films];
+    }
+    const data =
+      nth === undefined || act !== undefined
+        ? many === undefined
           ? { items: films, total: films.length }
-          : films.find((one) => String(one.id) === nth);
-      return Promise.resolve(
-        new Response(JSON.stringify(data), {
-          headers: {
-            "Content-Type": "application/json",
-            "Wire-Version": WIRE,
-            "Account-Hint": '"ada"',
-          },
-        }),
-      );
-    },
-  });
+          : {
+              items: all.slice(from, from + 40),
+              total: many,
+              ...(from + 40 < many && { next_cursor: String(from + 40) }),
+            }
+        : (many === undefined ? films : all).find((one) => String(one.id) === nth);
+    return Promise.resolve(
+      new Response(JSON.stringify(data), {
+        headers: {
+          "Content-Type": "application/json",
+          "Wire-Version": WIRE,
+          "Account-Hint": `"${who}"`,
+        },
+      }),
+    );
+  };
 });
 afterEach(() => {
   life.abort();
@@ -176,9 +264,10 @@ afterEach(() => {
     one.remove();
   }
 });
-const open = (address: string): void => {
+const open = (address: string, more: Partial<Program> = {}): void => {
   history.replaceState(null, "", address);
-  start(host, program, life.signal);
+  const own: typeof fetch = (...args) => (slow ?? fetchFn)(...args);
+  start(host, { ...program, fetchFn: own, ...more }, life.signal);
 };
 const until = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 3000 });
 const main = (): HTMLElement => host.querySelector("main")!;
@@ -241,6 +330,171 @@ describe("an app", () => {
     expect(await sent?.json()).toEqual({});
     press("Undo");
     await until(() => expect(main().textContent).toContain("Heat"));
+  });
+
+  test("gives whoever comes back the same rows, and the place where they were", async () => {
+    many = 90;
+    open("/films");
+    await until(() => expect(main().textContent).toContain("40 of 90"));
+    press("Show more");
+    await until(() => expect(main().textContent).toContain("80 of 90"));
+    scrollTo(0, 1500);
+    await new Promise((over) => setTimeout(over, 400));
+    const row = [...main().querySelectorAll("li a")].find(
+      (one) => one.getBoundingClientRect().top > 100,
+    ) as HTMLAnchorElement;
+    const name = row.textContent;
+    row.click();
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe(name));
+    expect(scrollY).toBe(0);
+    history.back();
+    await until(() => expect(main().textContent).toContain("80 of 90"));
+    await until(() => expect(scrollY).toBe(1500));
+  });
+
+  test("leaves the focus where a person has put it while the page they came back to was loading", async () => {
+    open("/films");
+    await until(() => expect(main().textContent).toContain("Heat"));
+    press("Heat");
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe("Heat"));
+    let give: () => void = () => undefined;
+    const wait = new Promise<void>((over) => (give = over));
+    slow = async (...args) => {
+      await wait;
+      return fetchFn(...args);
+    };
+    history.back();
+    await until(() => expect(location.pathname).toBe("/films"));
+    const own = document.createElement("input");
+    main().append(own);
+    own.focus();
+    give();
+    await until(() => expect(main().textContent).toContain("Alien"));
+    await new Promise((over) => setTimeout(over, 100));
+    expect(document.activeElement).toBe(own);
+  });
+
+  test("sets a filter by a press on a number, which others can follow", async () => {
+    open("/bands");
+    await until(() => expect(main().textContent).toContain("Heat"));
+    const box = (name: string): HTMLInputElement =>
+      [...main().querySelectorAll("label")].find((one) => one.textContent.startsWith(name))!
+        .control as HTMLInputElement;
+    [...main().querySelectorAll<HTMLElement>("button")]
+      .find((one) => one.textContent.includes("Broken"))!
+      .click();
+    await until(() => expect(location.search).toBe("?band=broken"));
+    expect(box("Broken").checked).toBe(true);
+    await until(() => expect(requests.at(-1)?.url).toContain("band=broken"));
+    box("Fine").click();
+    await until(() => expect(location.search).toBe("?band=broken&band=fine"));
+  });
+
+  test("counts its menu again after an act", async () => {
+    open("/films");
+    await until(() => expect(host.querySelector(".cp-badge")?.textContent).toBe("2"));
+    await until(() => expect(main().textContent).toContain("Heat"));
+    main().querySelector<HTMLElement>("li button[aria-label^='More']")?.click();
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
+      .find((one) => one.textContent === "Hide")!
+      .click();
+    await until(() => expect(host.querySelector(".cp-badge")?.textContent).toBe("1"));
+  });
+
+  test("asks who is there as soon as an answer is for somebody else, and does not show it", async () => {
+    const asked = vi.fn();
+    let hide: ((isHidden: boolean) => void) | undefined;
+    open("/films", {
+      door: (behind) => {
+        hide = behind.hide;
+        return {
+          lost: ["auth_required"],
+          admit: () => Promise.resolve(),
+          ask: asked,
+          confirm: (send) => send(life.signal),
+        };
+      },
+    });
+    await until(() => expect(main().textContent).toContain("Heat"));
+    who = "bob";
+    press("Heat");
+    await until(() => expect(asked).toHaveBeenCalled());
+    // Nor the next one, until it is known who is there.
+    host.querySelector<HTMLElement>(".cp-nav-item")?.click();
+    await until(() => expect(asked.mock.calls.length).toBeGreaterThan(1));
+    expect(main().textContent).not.toContain("Heat");
+    hide?.(true);
+    hide?.(false);
+    await until(() => expect(main().textContent).toContain("Heat"));
+  });
+
+  test("leads nobody away who has gone on to another thing on the same page", async () => {
+    open("/films/1", { plan: leading });
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe("Heat"));
+    let give: () => void = () => undefined;
+    const wait = new Promise<void>((over) => (give = over));
+    slow = async (input, init) => {
+      if (new Request(input, init).method === "POST") {
+        await wait;
+      }
+      return fetchFn(input, init);
+    };
+    press("Hide");
+    const link = document.createElement("a");
+    link.href = "/films/2";
+    link.textContent = "The other";
+    main().append(link);
+    link.click();
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe("Alien"));
+    give();
+    await until(() => expect(document.body.textContent).toContain("Hidden: Heat"));
+    await new Promise((over) => setTimeout(over, 100));
+    expect(location.pathname).toBe("/films/2");
+  });
+
+  test("moves the focus to the heading of another thing on the same page", async () => {
+    open("/films/1");
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe("Heat"));
+    const link = document.createElement("a");
+    link.href = "/films/2";
+    link.textContent = "The other";
+    main().append(link);
+    link.click();
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe("Alien"));
+    await until(() => expect(document.activeElement).toBe(main().querySelector("h1")));
+  });
+
+  test("hides the page and takes its messages away as soon as a sign-in has ended", async () => {
+    const asked = vi.fn();
+    let hide: ((isHidden: boolean) => void) | undefined;
+    open("/films", {
+      door: (behind) => {
+        hide = behind.hide;
+        return {
+          lost: ["auth_required"],
+          admit: () => Promise.resolve(),
+          ask: asked,
+          confirm: (send) => send(life.signal),
+        };
+      },
+    });
+    await until(() => expect(main().textContent).toContain("Heat"));
+    main().querySelector<HTMLElement>("li button[aria-label^='More']")?.click();
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
+      .find((one) => one.textContent === "Hide")!
+      .click();
+    const messages = (): string =>
+      [...document.querySelectorAll(".cp-toast")].map((one) => one.textContent).join();
+    await until(() => expect(messages()).toContain("Hidden: Heat"));
+    hide?.(true);
+    expect(main().checkVisibility()).toBe(false);
+    expect(document.title).toBe("Reel");
+    await until(() => expect(messages()).toBe(""));
+    requests.length = 0;
+    hide?.(false);
+    expect(main().checkVisibility()).toBe(true);
+    expect(document.title).toBe("Films · Reel");
+    await until(() => expect(requests.length).toBeGreaterThan(0));
   });
 
   test("stops with its signal: nothing is read and no address is followed any more", async () => {

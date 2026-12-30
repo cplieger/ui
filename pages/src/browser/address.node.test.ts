@@ -70,6 +70,12 @@ describe("href", () => {
     expect(at({ page: "film", with: { id: field("none") } })).toBeUndefined();
   });
 
+  test("is none where a part of the path is no text an address can hold", () => {
+    expect(
+      href({ page: "film", with: { id: field("id") } }, { row: { id: "\uD800" } }),
+    ).toBeUndefined();
+  });
+
   test("is none for a page without an address, or where another page would open", () => {
     expect(at({ page: "why", with: {} })).toBeUndefined();
     expect(at({ page: "film", with: { id: field("new") } })).toBeUndefined();
