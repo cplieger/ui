@@ -30,10 +30,23 @@ const CI: KeyView = {
   suffix: "q2Z",
   rights: [...counting("view", "delete"), { name: "users", counts: false }],
   previous_until: hour(0.5),
+  lineage_ids: [14],
 };
-const CHILD: KeyView = { ...BACKUP, id: 15, label: "deploy", parent_key_id: 14 };
-const OLD: KeyView = { ...BACKUP, id: 9, label: "old laptop", expires_at: "2026-11-03T10:00:00Z" };
-const UNNAMED: KeyView = { ...BACKUP, id: 3, label: "", rights: [] };
+const CHILD: KeyView = {
+  ...BACKUP,
+  id: 15,
+  label: "deploy",
+  parent_key_id: 14,
+  lineage_ids: [14, 15],
+};
+const OLD: KeyView = {
+  ...BACKUP,
+  id: 9,
+  label: "old laptop",
+  expires_at: "2026-11-03T10:00:00Z",
+  lineage_ids: [9],
+};
+const UNNAMED: KeyView = { ...BACKUP, id: 3, label: "", rights: [], lineage_ids: [3] };
 
 const KEY_PARTS = ["keys", "key-rotate"] as const;
 
@@ -254,6 +267,125 @@ describe("mountSecurity: API keys", () => {
     expect(link?.textContent).toBe("An admin makes keys for you.");
     expect(link?.getAttribute("href")).toBe("/admin/keys");
     expect(elsewhere.region.querySelector("[data-cp-action='key-create']")).toBeNull();
+  });
+});
+
+describe("mountSecurity: a key's permissions, and a pause", () => {
+  const parts = [...KEY_PARTS, "key-rights", "key-pause"] as const;
+  const PAUSED = { ...CI, paused: true };
+
+  it("changes what a key may do, starting from what counts now", async () => {
+    const without = { ...MIKA, rights: counting("view", "delete", "api_keys") };
+    const fake = new Fake()
+      .always("me", ok(meWith({}, { user: without })))
+      .answer("keys", ok([CI]))
+      .always("keys", ok([{ ...CI, rights: counting("view") }]));
+    const { region } = mount(fake, { parts });
+    await press(await keyRow(region, "ci"), "Permissions…");
+    const d = await dialogOf("Permissions of ci");
+    const boxes = [...d.querySelectorAll<HTMLInputElement>(".cp-choices input")];
+    expect(boxes.filter((b) => b.checked).map((b) => b.value)).toEqual(["view", "delete"]);
+    // What it has without effect cannot be sent, so it goes, and the box says so.
+    const users = boxes.find((b) => b.value === "users");
+    expect(users?.disabled).toBe(true);
+    expect(users?.closest("label")?.textContent).toContain(
+      "The API key has this without effect. Saving removes it.",
+    );
+    await tick(d, "Delete releases");
+    await userEvent.click(button(d, "Save permissions"));
+    await vi.waitFor(() => {
+      expect(noticeOf(keysSection(region))).toBe("The permissions of ci are saved.");
+    });
+    expect(fake.named("setKeyRights").map(({ args }) => args)).toEqual([
+      [14, { rights: ["view"] }],
+    ]);
+    const row = await keyRow(region, "ci");
+    expect(row.querySelectorAll(".cp-chip")).toHaveLength(1);
+    expect(document.activeElement).toBe(moreOf(row));
+  });
+
+  it("offers a key only what the key that made it has", async () => {
+    const child = { ...CHILD, rights: counting("view") };
+    const { region } = mount(new Fake().answer("keys", ok([CI, child])), { parts });
+    await press(await keyRow(region, "deploy"), "Permissions…");
+    const d = await dialogOf("Permissions of deploy");
+    const row = (value: string): HTMLElement =>
+      d.querySelector(`input[value="${value}"]`)?.closest("label") as HTMLElement;
+    expect(row("delete").querySelector("input")?.disabled).toBe(false);
+    expect(row("commands").querySelector("input")?.disabled).toBe(true);
+    expect(row("commands").textContent).toContain(
+      "The API key that made this one does not have it.",
+    );
+  });
+
+  it("keeps the permissions open with what is wrong with them", async () => {
+    const fake = new Fake()
+      .answer("keys", ok([CI]))
+      .answer("setKeyRights", refuse(403, "auth_forbidden", "right_not_held"));
+    const { region } = mount(fake, { parts });
+    await press(await keyRow(region, "ci"), "Permissions…");
+    const d = await dialogOf("Permissions of ci");
+    await tick(d, "View");
+    await tick(d, "Delete releases");
+    await userEvent.click(button(d, "Save permissions"));
+    const first = d.querySelector<HTMLInputElement>(".cp-choices input") as HTMLInputElement;
+    expect(errorOf(first)).toBe("Choose at least one.");
+    expect(fake.named("setKeyRights")).toHaveLength(0);
+    await tick(d, "View");
+    await userEvent.click(button(d, "Save permissions"));
+    await vi.waitFor(() => {
+      expect(errorOf(first)).toBe("You can give only permissions you have yourself.");
+    });
+    expect(d.open).toBe(true);
+  });
+
+  it("pauses a key with the keys made by it, and asks nothing", async () => {
+    const fake = new Fake()
+      .answer("keys", ok([CI, CHILD]))
+      .always("keys", ok([PAUSED, { ...CHILD, paused_above: true }]));
+    const { region } = mount(fake, { parts });
+    await press(await keyRow(region, "ci"), "Pause");
+    await vi.waitFor(() => {
+      expect(noticeOf(keysSection(region))).toBe(
+        "ci is paused, and so is the API key made with it. Requests with them are refused until you resume ci.",
+      );
+    });
+    expect(fake.named("pauseKey").map(({ args }) => args)).toEqual([[14]]);
+    const row = await keyRow(region, "ci");
+    expect(stateOf(row)).toBe("Paused");
+    expect(actions(row)).toEqual(["Rename…", "Permissions…", "Resume", "Rotate…", "Revoke…"]);
+    const child = await keyRow(region, "deploy");
+    expect(stateOf(child)).toBe("Paused with ci");
+    expect(actions(child)).toEqual(["Rename…", "Permissions…", "Pause", "Rotate…", "Revoke…"]);
+  });
+
+  it("resumes a key", async () => {
+    const fake = new Fake().answer("keys", ok([PAUSED])).always("keys", ok([CI]));
+    const { region } = mount(fake, { parts });
+    await press(await keyRow(region, "ci"), "Resume");
+    await vi.waitFor(() => {
+      expect(noticeOf(keysSection(region))).toBe("ci works again.");
+    });
+    expect(fake.named("resumeKey").map(({ args }) => args)).toEqual([[14]]);
+    expect(stateOf(await keyRow(region, "ci"))).toMatch(/^Retiring until /);
+  });
+
+  it("says that a key resumed under a paused one still waits for it", async () => {
+    const both = { ...CHILD, paused: true, paused_above: true };
+    const fake = new Fake()
+      .answer("keys", ok([PAUSED, both]))
+      .always("keys", ok([PAUSED, { ...both, paused: false }]));
+    const { region } = mount(fake, { parts });
+    expect(stateOf(await keyRow(region, "deploy"))).toBe("Paused");
+    await press(await keyRow(region, "deploy"), "Resume");
+    await vi.waitFor(() => {
+      expect(noticeOf(keysSection(region))).toBe("deploy works again once you resume ci.");
+    });
+  });
+
+  it("offers neither for an expired key", async () => {
+    const { region } = mount(new Fake().answer("keys", ok([OLD])), { parts });
+    expect(actions(await keyRow(region, "old laptop"))).toEqual(["Rename…", "Revoke…"]);
   });
 });
 

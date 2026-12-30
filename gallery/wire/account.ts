@@ -72,6 +72,7 @@ const LOCAL: StateResponse = {
   setup_token_required: false,
   password_login: true,
   passkeys: true,
+  passkey_login: true,
   secure: true,
   https_required: [],
   password_length: { min: 15, max: 128 },
@@ -252,6 +253,7 @@ const PLAIN: StateResponse = {
   ...EVERY,
   password_login: false,
   passkeys: false,
+  passkey_login: false,
   https_required: ["password", "passkeys", "oidc"],
   secure: false,
   https_origin: "https://tracker.example",
@@ -507,7 +509,7 @@ const CARDS: Readonly<Record<string, Card>> = {
   },
   off: {
     script: {
-      state: () => ok({ ...LOCAL, password_login: false, passkeys: false }),
+      state: () => ok({ ...LOCAL, password_login: false, passkeys: false, passkey_login: false }),
     },
   },
   plain: { app: "Release tracker", script: { state: () => ok(PLAIN) } },
@@ -1189,6 +1191,8 @@ function keysOf(): KeyView[] {
     rights: may("view"),
     lineage_ids: [k.id],
     created_at: ago(40 * 24 * HOUR),
+    paused: false,
+    paused_above: false,
     ...k,
   });
   return [
@@ -1820,6 +1824,8 @@ function securityFake(a: Account): AuthClient {
         rights: may(...r.rights),
         lineage_ids: [Math.max(0, ...a.keys.map((k) => k.id)) + 1],
         created_at: new Date().toISOString(),
+        paused: false,
+        paused_above: false,
         ...(r.expires_in_days === undefined
           ? {}
           : { expires_at: later(r.expires_in_days * 24 * HOUR) }),
@@ -1866,6 +1872,44 @@ function securityFake(a: Account): AuthClient {
         return details;
       });
       return details === undefined ? refusal(404, "not_found") : ok({ key, details });
+    },
+    async setKeyRights(id, r) {
+      await wait(500);
+      const no = fresh();
+      if (no !== undefined) {
+        return no;
+      }
+      const below = new Set(minted(id));
+      a.keys = a.keys.map((k) => {
+        if (k.id === id) {
+          return { ...k, rights: may(...r.rights) };
+        }
+        return below.has(k.id)
+          ? { ...k, rights: k.rights.filter(({ name }) => r.rights.includes(name)) }
+          : k;
+      });
+      return done;
+    },
+    async pauseKey(id) {
+      await wait(300);
+      const below = new Set(minted(id));
+      a.keys = a.keys.map((k) => ({
+        ...k,
+        paused: k.paused || k.id === id,
+        paused_above: k.paused_above || below.has(k.id),
+      }));
+      return done;
+    },
+    async resumeKey(id) {
+      await wait(300);
+      const no = fresh();
+      if (no !== undefined) {
+        return no;
+      }
+      a.keys = a.keys.map((k) => (k.id === id ? { ...k, paused: false } : k));
+      const off = new Set(a.keys.filter((k) => k.paused).flatMap((k) => [...minted(k.id)]));
+      a.keys = a.keys.map((k) => ({ ...k, paused_above: off.has(k.id) }));
+      return done;
     },
     async revokeKey(id) {
       await wait(600);
@@ -1920,7 +1964,7 @@ const METHOD_PARTS: readonly AccountPart[] = [
   "second-factor",
   "single-sign-on",
 ];
-const KEY_PARTS: readonly AccountPart[] = ["keys", "key-rotate"];
+const KEY_PARTS: readonly AccountPart[] = ["keys", "key-rotate", "key-rights", "key-pause"];
 const SESSION_PARTS: readonly AccountPart[] = ["sessions", "session-rename"];
 
 const CARD_OPTIONS: Readonly<Record<string, Partial<SecurityOptions>>> = {
@@ -2050,6 +2094,8 @@ function everyKeyOf(): KeyView[] {
       rights: may("users"),
       created_at: ago(40 * 24 * HOUR),
       last_used_at: ago(2 * HOUR),
+      paused: false,
+      paused_above: false,
     },
     {
       id: 14,
@@ -2063,6 +2109,8 @@ function everyKeyOf(): KeyView[] {
       created_at: ago(10 * 24 * HOUR),
       expires_at: later(80 * 24 * HOUR),
       parent_key_id: 12,
+      paused: false,
+      paused_above: false,
     },
     {
       id: 21,
@@ -2076,6 +2124,8 @@ function everyKeyOf(): KeyView[] {
       created_at: ago(5 * 24 * HOUR),
       expires_at: later(85 * 24 * HOUR),
       last_used_at: ago(26 * HOUR),
+      paused: false,
+      paused_above: false,
     },
   ];
 }

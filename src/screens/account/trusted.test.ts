@@ -139,7 +139,7 @@ describe("This is a trusted device", () => {
   it("stands above the first button where no form leads", async () => {
     for (const state of [
       { ...everyMethod, sso: "only" as const },
-      { ...everyMethod, password_login: false, passkeys: false },
+      { ...everyMethod, password_login: false, passkeys: false, passkey_login: false },
     ]) {
       const panel = await drawFake("sign-in", trustedDevice(), state);
       expect(boxes(panel)).toHaveLength(1);

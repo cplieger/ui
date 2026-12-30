@@ -67,6 +67,7 @@ const ERRORS = {
   upgrade_required: "This page is older than the server. Reload it.",
   upload_over_cap: "This file is too large.",
   wire_mismatch: "This page is older than the server. Reload it.",
+  websocket_required: "This address is for the live connection of the app alone.",
 };
 
 const TITLES = {

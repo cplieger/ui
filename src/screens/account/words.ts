@@ -84,6 +84,9 @@ function logKind(
       if (e.detail === "signed_in_again") {
         return "Signed out by a fresh sign-in";
       }
+      if (e.detail === "old_cookie") {
+        return "Signed out, because the sign-in was used from two places";
+      }
       return n > 1 ? `Signed out ${String(n)} sessions` : "Signed out";
     }
     case "user_sessions_revoked":
@@ -108,6 +111,12 @@ function logKind(
       return "API key created";
     case "key_rotated":
       return "API key rotated";
+    case "key_rights_changed":
+      return `API key's permissions changed${changed === "" ? "" : `: ${changed}`}`;
+    case "key_paused":
+      return "API key paused";
+    case "key_resumed":
+      return "API key resumed";
     case "key_revoked":
       return "API key revoked";
     case "user_created":
@@ -611,7 +620,9 @@ export const defaultAccountWords = {
   "shown.done": "Done",
 
   "oidc.title": "Single sign-on",
-  "oidc.linkedTo": (provider: string): string => `Linked to ${provider}`,
+  /** `name` is what the provider calls the account, when it says. */
+  "oidc.linkedTo": (provider: string, name?: string): string =>
+    `Linked to ${provider}${name === undefined ? "" : ` as ${name}`}`,
   "oidc.notLinked": "Not linked",
   "oidc.link": (provider: string): string => `Link ${provider}`,
   "oidc.linkBusy": "Opening…",
@@ -623,7 +634,18 @@ export const defaultAccountWords = {
   "oidc.unlinkAnswer": "Unlink",
   "oidc.unlinked": (provider: string): string => `${provider} is unlinked.`,
   "oidc.linked": (provider: string): string => `${provider} is linked. You can sign in with it.`,
-  /** A link whose session signed in too long ago by its callback. */
+  "oidc.askQuestion": (provider: string): string => `Link ${provider} to your account?`,
+  "oidc.askSentence": (provider: string): string =>
+    `Once linked, this account at ${provider} can sign in here as you.`,
+  "oidc.askThere": (provider: string): string => `Account at ${provider}`,
+  "oidc.askNoName": (provider: string): string => `${provider} gave no name`,
+  "oidc.askHere": "Account here",
+  "oidc.askAnswer": "Link",
+  "oidc.askCancel": "Not now",
+  /** The sign-in at the provider that a link needs is over or too old. */
+  "oidc.linkAgain": (provider: string): string =>
+    `Your sign-in with ${provider} ended before it was linked. Choose Link ${provider} again.`,
+  /** A link whose session signed in too long ago. */
   "oidc.linkRecent": (provider: string): string =>
     `Linking ${provider} needs a recent sign-in. Choose Link ${provider} again to confirm it is you.`,
   /** A link or step-up whose callback came back under another session, or none. */
@@ -644,6 +666,8 @@ export const defaultAccountWords = {
   auth_already_linked: "Your account already has a single sign-on identity. Unlink it first.",
 
   "arrived.session-ended": "Your session ended. Sign in to continue.",
+  "arrived.old-cookie":
+    "Your sign-in was used from two places, so it has ended. That happens once when you add this app to the Dock of a Mac. It can also happen after the browser crashed. If it was neither, sign in and change your password, if you have one.",
   "arrived.setup-complete": "Setup is already done. Sign in.",
   "arrived.password-set": "Password set. Sign in with it.",
   "arrived.signed-out": "You signed out.",
@@ -746,6 +770,37 @@ export const defaultAccountWords = {
   "keys.rotatedLine": (time: string): string =>
     `The old secret stops working at ${time}, or as soon as the new one is used.`,
   "keys.overlap": "1 hour",
+  "keys.rights": "Permissions…",
+  "keys.rightsLabel": (label: string): string => `Permissions of ${label}…`,
+  "keys.rightsTitle": (label: string): string => `Permissions of ${label}`,
+  /** `minted` is how many keys were made with it. */
+  "keys.rightsSentence": (minted: number): string =>
+    `The API key keeps its secret.${
+      minted === 0 ? "" : " Whatever it loses, the API keys made with it lose too."
+    }`,
+  "keys.rightsSubmit": "Save permissions",
+  "keys.rightsBusy": "Saving…",
+  "keys.rightsRecent": "Changing what an API key may do needs a recent sign-in.",
+  "keys.rightsSaved": (label: string): string => `The permissions of ${label} are saved.`,
+  "keys.pause": "Pause",
+  "keys.pauseLabel": (label: string): string => `Pause ${label}`,
+  "keys.pauseDone": (label: string, minted: number): string =>
+    minted === 0
+      ? `${label} is paused. Requests with it are refused until you resume it.`
+      : `${label} is paused, and so ${
+          minted === 1 ? "is the API key" : `are the ${String(minted)} API keys`
+        } made with it. Requests with them are refused until you resume ${label}.`,
+  "keys.resume": "Resume",
+  "keys.resumeLabel": (label: string): string => `Resume ${label}`,
+  "keys.resumeRecent": "Resuming an API key needs a recent sign-in.",
+  /** `above` is the key it was made with, or one further up, while that one
+   *  is paused. */
+  "keys.resumeDone": (label: string, above?: string): string =>
+    above === undefined
+      ? `${label} works again.`
+      : `${label} works again once you resume ${above}.`,
+  "keys.paused": "Paused",
+  "keys.pausedWith": (above: string): string => `Paused with ${above}`,
   "keys.revoke": "Revoke…",
   "keys.revokeLabel": (label: string): string => `Revoke ${label}…`,
   /** `minted` is how many keys it minted, which go with it. */
@@ -809,6 +864,10 @@ export const defaultAccountWords = {
   "users.enabled": "Enabled",
   "users.disabled": "Disabled",
   "users.waiting": "Waiting for approval",
+  /** Single sign-on among a person's ways in; `name` is what the provider
+   *  calls them, when it says another. */
+  "users.provider": (provider: string, name?: string): string =>
+    name === undefined ? provider : `${provider} as ${name}`,
   /** A person's ways in, as one list. */
   "users.ways": ({
     password,
@@ -939,6 +998,11 @@ export const defaultAccountWords = {
   "auth_forbidden.owner_target": "Only an owner can change an owner.",
   "auth_forbidden.owner_rights": "An owner has every permission. Remove them as an owner first.",
   "auth_forbidden.admin_target": "Only an owner can change somebody who manages people.",
+  /** A box of a key's form that the key which made it does not have. */
+  "rights.notAbove": "The API key that made this one does not have it.",
+  /** Such a box, or one the person cannot give, when the key has it all the
+   *  same. */
+  "rights.idle": "The API key has this without effect. Saving removes it.",
   "auth_forbidden.right_not_held": "You can give only permissions you have yourself.",
   /** Permissions chosen from a list the app has changed since. */
   auth_unknown_right: "This app no longer has one of these. Reload the page, then choose again.",

@@ -4,6 +4,19 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The account screens follow `@cplieger/access` 1.0.0-dev.78
+
+`@cplieger/ui/account` needs `@cplieger/access` 1.0.0-dev.78 or later, on the server and in the page. Take both and this version of ui in one release: with an older server the sign-in screen fails to read its state. access's own [upgrade notes](https://github.com/cplieger/access/blob/dev/docs/migrating.md) say what your server changes, such as the route that gives a session another cookie.
+
+- **Before and now.** Linking single sign-on was done once the provider sent the person back. Now Account and security asks first, and names the account. The passkey button showed wherever a passkey could be used. Now it shows once somebody in the app has one. A session that ended because its cookie came from two places now says so on the sign-in screen, with a new reason, `"old-cookie"`, in `onSignedOut` and as `arrived`. An API key can be paused, resumed and given other permissions, under the new parts `"key-pause"` and `"key-rights"`.
+- **Why.** A browser can hold another person's sign-in at the provider, and a link to it would let that person in. A button that no passkey can answer only confuses.
+- **Search for.** `onSignedOut`, `arrived=session-ended`, a test's `state()` answer, and `oidc.linkedTo` in your own words.
+- **Write instead.** Where your app sends a person to the sign-in after a 401, send `arrived=old-cookie` when its reason is `old_cookie`. Add `passkey_login` to a faked `state()`, and `paused` and `paused_above` to a faked key. `oidc.linkedTo` gets the account's name as a second argument, which may be missing. An app that lists its `parts` adds the two new ones, and one whose server skips those routes lists its parts without them.
+- **Left alone.** An app that ignores the new reason shows "Your session ended. Sign in to continue." after its own 401.
+- **Apps affected.** Every app that mounts an account screen.
+- **Check.** "Link" and the provider's name in Account and security comes back with a question that names the account, and nothing is linked before "Link".
+- **Page templates.** None.
+
 ## The account screens run on the newest `@cplieger/access`
 
 `@cplieger/ui/account` needs `@cplieger/access` 1.0.0-dev.69 or later, on the server and in the page. Take both and this version of ui in one release: each side refuses the other's older answers. access's own [upgrade notes](https://github.com/cplieger/access/blob/dev/docs/migrating.md) say what your server and your store change.
