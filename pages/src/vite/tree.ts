@@ -9,7 +9,7 @@ import { basename, extname, join, relative } from "node:path";
 
 import type { Rolldown } from "vite";
 
-import type { Address } from "./addresses.ts";
+import type { Address } from "../check/addresses.ts";
 import type { Places } from "./app.ts";
 import { sumOf } from "./made.ts";
 import type { Script } from "./scripts.ts";

@@ -25,6 +25,7 @@ const PACKAGES = {
   pages: "pages",
   reactive: "node_modules/@cplieger/reactive",
   httpwire: "node_modules/@cplieger/httpwire",
+  access: "node_modules/@cplieger/access",
 };
 
 const made: string[] = [];
@@ -223,6 +224,21 @@ describe("a built app", () => {
     ]) {
       expect(notices).toContain(`${title}\n=====`);
     }
+  });
+
+  it("has the sign-in in front of it only where the app has accounts", async () => {
+    expect(read(folder, pathOf(list, "module"))).not.toContain("cp-gate");
+    const root = reel();
+    change(
+      root,
+      "openapi.json",
+      '"paths": {',
+      '"paths": { "/api/auth/state": { "get": { "operationId": "auth.state" } },',
+    );
+    const own = await built(root);
+    const script = read(own, pathOf(listIn(own), "module"));
+    expect(script).toContain("cp-gate");
+    expect(script).toContain("/api/auth");
   });
 
   it("is the same from the same files in another folder", async () => {

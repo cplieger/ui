@@ -6,7 +6,8 @@
       "pages/src/browser/door.ts",
       "pages/src/browser/pieces/list.ts",
       "pages/src/browser/pieces/parts.ts",
-      "pages/src/browser/program.ts"
+      "pages/src/browser/program.ts",
+      "pages/src/vite/vite.ts"
     ]
   }
 }

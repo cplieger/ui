@@ -4,10 +4,10 @@
  * @module
  */
 
+import type { Address } from "../check/addresses.ts";
 import { check, lineOf } from "../check/check.ts";
 import { readApp } from "../check/read-app.ts";
 import type { Plan } from "../plan.ts";
-import { addressesOf, type Address } from "./addresses.ts";
 import { brandOf, type Brand } from "./brand.ts";
 
 /** Where an app's files are, all absolute and with `/`. */
@@ -37,18 +37,17 @@ export interface App {
  *  a line each. */
 export async function appOf(places: Places, note: (line: string) => void): Promise<App> {
   const files = readApp(places.web, places.api, places.client);
-  const { faults, plan } = check(files);
-  if (plan === undefined) {
+  const { faults, plan, addresses } = check(files);
+  if (plan === undefined || addresses === undefined) {
     throw new Error(faults.map(lineOf).join("\n"));
   }
   for (const fault of faults) {
     note(lineOf(fault));
   }
   const file = files.app as AppFile;
-  const { paths } = files.api as { readonly paths: Readonly<Record<string, unknown>> };
   return {
     plan,
-    addresses: addressesOf(plan, Object.keys(paths)),
+    addresses,
     ...(await brandOf(file, places, note)),
   };
 }

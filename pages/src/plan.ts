@@ -324,6 +324,9 @@ export interface Look {
 }
 export interface Plan {
   readonly name: string;
+  /** The path access's calls lie below, such as `/api/auth`, in an app that has
+   *  accounts. */
+  readonly accounts?: string;
   readonly menu: readonly {
     readonly page: string;
     readonly icon: string;

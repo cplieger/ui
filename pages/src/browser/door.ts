@@ -61,11 +61,13 @@ const WORDS = {
   recent: "This needs a recent sign-in.",
 };
 
-/** The door of an app whose accounts stand under these paths. */
-export function doorOf(paths: { readonly prefix: string; readonly oidcPrefix: string }) {
+/** The door of an app where access's calls lie below `path`, such as
+ *  `/api/auth`. */
+export function doorOf(path: string) {
   const trusted = trustedDevice();
   const client = createAuthClient({
-    ...paths,
+    prefix: path,
+    oidcPrefix: `${path}/oidc`,
     fetch: createFetch({ redirect: "error" }),
     trustedDevice: trusted.is,
   });

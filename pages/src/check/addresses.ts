@@ -23,33 +23,40 @@ const NAME = /^[A-Za-z_]\w*$/u;
 const PLAIN = /^(?!\.{1,2}$)[\w.~-]+$/u;
 
 /** The patterns of the pages, and `/` for the first one of the menu, which the
- *  browser opens there where no page has it. Throws where the server would
+ *  browser opens there where no page has it. Tells `say` where the server would
  *  refuse one, or answers something else there: a file, or a call in `calls`. */
 export function addressesOf(
   { pages, menu }: Pick<Plan, "pages" | "menu">,
   calls: readonly string[],
+  say: (page: string, why: string) => void,
 ): readonly Address[] {
   const taken = new Set([...TREE, ...calls.map((path) => path.split("/")[1])]);
   const all: { readonly page: string; readonly parts: readonly string[] }[] = [];
+  /** What is wrong with it, or `undefined`. */
+  const faultOf = (page: string, parts: readonly string[]): string | undefined => {
+    if (taken.has(parts[0])) {
+      return `the server answers /${parts[0] ?? ""} itself`;
+    }
+    const other = all.find((one) => one.page !== page && isClash(one.parts, parts));
+    return other === undefined
+      ? undefined
+      : `"${other.page}" answers some of the same addresses, and neither is the narrower one`;
+  };
   for (const { page, at } of pages) {
     if (at === undefined) {
       continue;
     }
-    const say = (why: string): never => {
-      throw new Error(`pages/${page}.json /at: ${why}`);
-    };
     if (!NAME.test(page)) {
-      say(`the server takes a page's name only with letters, digits and _, not "${page}"`);
+      say(page, `the server takes a page's name only with letters, digits and _, not "${page}"`);
+      continue;
     }
-    for (const parts of partsOf(at, say)) {
-      if (taken.has(parts[0])) {
-        say(`the server answers /${parts[0] ?? ""} itself`);
-      }
-      const other = all.find((one) => isClash(one.parts, parts));
-      if (other !== undefined) {
-        say(`"${other.page}" answers some of the same addresses, and neither is the narrower one`);
-      }
-      all.push({ page, parts });
+    const found = partsOf(at);
+    const why =
+      typeof found === "string" ? found : found.flatMap((parts) => faultOf(page, parts) ?? [])[0];
+    if (why !== undefined) {
+      say(page, why);
+    } else if (typeof found !== "string") {
+      all.push(...found.map((parts) => ({ page, parts })));
     }
   }
   const [first] = menu;
@@ -63,27 +70,32 @@ export function addressesOf(
   }));
 }
 
-function partsOf(at: string, say: (why: string) => never): readonly (readonly string[])[] {
+/** The parts of an address as patterns, two where its last part may be missing,
+ *  or what is wrong with it. */
+function partsOf(at: string): readonly (readonly string[])[] | string {
   if (at === "/") {
     return [[START]];
   }
+  const parts: string[] = [];
+  const names = new Set<string>();
   const all = at.slice(1).split("/");
-  const parts = all.map((part, i) => {
+  for (const [i, part] of all.entries()) {
     const [, name = "", more = ""] = /^:(.*?)([?*]?)$/u.exec(part) ?? [];
-    if (name === "") {
-      return PLAIN.test(part) ? part : say(`"${part}" cannot stand in an address`);
-    }
-    if (!NAME.test(name)) {
-      say(`"${name}" is no name for a part of an address`);
+    if (name === "" ? !PLAIN.test(part) : !NAME.test(name)) {
+      return name === ""
+        ? `"${part}" cannot stand in an address`
+        : `"${name}" is no name for a part of an address`;
     }
     if (more !== "" && i < all.length - 1) {
-      say(`only the last part can be ":${name}${more}"`);
+      return `only the last part can be ":${name}${more}"`;
     }
-    return more === "*" ? `{${name}...}` : `{${name}}`;
-  });
-  const open = parts.filter(isAny);
-  if (new Set(open.map((part) => part.replace("...", ""))).size < open.length) {
-    say("two parts of an address have the same name");
+    if (names.has(name)) {
+      return "two parts of an address have the same name";
+    }
+    if (name !== "") {
+      names.add(name);
+    }
+    parts.push(name === "" ? part : more === "*" ? `{${name}...}` : `{${name}}`);
   }
   if (!at.endsWith("?")) {
     return [parts];

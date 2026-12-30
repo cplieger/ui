@@ -113,6 +113,11 @@ describe("a call", () => {
 describe("an option", () => {
   named("reviews", "pages/needs.json", [
     ["with a number for a text", (a) => (needs(a).at = 5), "has to be a text"],
+    [
+      "at an address the server answers itself",
+      (a) => (needs(a).at = "/api/needs"),
+      "the server answers /api itself",
+    ],
     ["with a text for an object", (a) => (items(a).mark = "new"), "has to be a mark"],
     ["that needs another", (a) => delete items(a).data, 'the piece "list" needs "data"'],
     [

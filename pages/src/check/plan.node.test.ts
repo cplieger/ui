@@ -39,6 +39,16 @@ describe("the samples", () => {
   });
 });
 
+describe("the accounts of an app", () => {
+  it("are where access's calls lie, and none where it has none", () => {
+    expect(planOf("reviews").accounts).toBeUndefined();
+    const plan = planOf("reviews", (app) => {
+      app.api.paths["/api/auth/state"] = { get: { operationId: "auth.state" } };
+    });
+    expect(plan.accounts).toBe("/api/auth");
+  });
+});
+
 describe("a number that sets a filter", () => {
   it("sets it as the address holds it", () => {
     const { items } = pageOf("reviews", "needs").pieces["counts"] as FiguresPlan;

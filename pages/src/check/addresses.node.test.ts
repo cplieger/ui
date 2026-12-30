@@ -11,10 +11,15 @@ const page = (name: string, at?: string): PagePlan => ({
   pieces: {},
   zones: "",
 });
+const never = (name: string, why: string): never => {
+  throw new Error(`${name}: ${why}`);
+};
 const patterns = (...ats: string[]): string[] =>
-  addressesOf({ pages: ats.map((at, i) => page(`p${String(i)}`, at)), menu: [] }, [
-    "/api/films",
-  ]).map(({ pattern }) => pattern);
+  addressesOf(
+    { pages: ats.map((at, i) => page(`p${String(i)}`, at)), menu: [] },
+    ["/api/films"],
+    never,
+  ).map(({ pattern }) => pattern);
 
 describe("an address in Go", () => {
   it.each([
@@ -35,14 +40,14 @@ describe("an address in Go", () => {
     ["/:id?", ["/{id}", "/{$}"]],
   ])("is / as well for the first of the menu, beside %s", (at, all) => {
     const menu = [{ page: "films", icon: "", label: "" }];
-    const found = addressesOf({ pages: [page("films", at)], menu }, []);
+    const found = addressesOf({ pages: [page("films", at)], menu }, [], never);
     expect(found.map(({ name, pattern }) => [name, pattern])).toEqual(
       all.map((pattern, i) => [["films", "films$", "films$$"][i], pattern]),
     );
   });
 
   it("is left out for a page that only opens from another", () => {
-    expect(addressesOf({ pages: [page("part")], menu: [] }, [])).toEqual([]);
+    expect(addressesOf({ pages: [page("part")], menu: [] }, [], never)).toEqual([]);
   });
 
   it.each([
@@ -55,11 +60,11 @@ describe("an address in Go", () => {
     ["/api/x", "the server answers /api itself"],
     ["/licenses", "the server answers /licenses itself"],
   ])("%s is refused", (at, why) => {
-    expect(() => patterns(at)).toThrow(`pages/p0.json /at: ${why}`);
+    expect(() => patterns(at)).toThrow(`p0: ${why}`);
   });
 
   it("is refused under a name that Go does not take", () => {
-    expect(() => addressesOf({ pages: [page("two-words", "/x")], menu: [] }, [])).toThrow(
+    expect(() => addressesOf({ pages: [page("two-words", "/x")], menu: [] }, [], never)).toThrow(
       "only with letters",
     );
   });

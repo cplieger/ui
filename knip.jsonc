@@ -13,7 +13,7 @@
     // The command and the doors of the package in pages/.
     "pages/src/check/cli.ts",
     "pages/src/check/check.ts",
-    "pages/src/browser/program.ts",
+    "pages/src/browser/{door,program}.ts",
     "pages/src/browser/pieces/{list,parts}.ts",
     "pages/src/vite/vite.ts",
   ],

@@ -37,7 +37,7 @@ export interface Program {
    *  its own acts and when it is asked. */
   readonly live?: Live;
   /** Who may come in. Without it the app is open to whoever reaches it. */
-  readonly door?: (behind: Behind) => Door;
+  readonly door?: ((behind: Behind) => Door) | undefined;
   /** Another `fetch`, for tests. */
   readonly fetchFn?: typeof fetch;
 }

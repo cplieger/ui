@@ -6,6 +6,7 @@
  */
 
 import type { Fault, PagePlan, Plan } from "../plan.ts";
+import { type Address, addressesOf } from "./addresses.ts";
 import { type ApiDocument, readApi } from "./api.ts";
 import { againOf, looksOf, menuOf } from "./app.ts";
 import { readClient } from "./client.ts";
@@ -43,6 +44,8 @@ export const lineOf = ({ file, at, why, note }: Fault): string =>
 export function check(files: AppFiles): {
   readonly faults: readonly Fault[];
   readonly plan?: Plan;
+  /** The addresses of the pages, for the server. */
+  readonly addresses?: readonly Address[];
 } {
   const { sayIn, all } = collector();
   const sayApp = sayIn("app.json");
@@ -80,8 +83,10 @@ export function check(files: AppFiles): {
       pages.push(pageOf(page, app, sayIn(fileOf(name))));
     }
   }
+  const accounts = accountsOf(document);
   const plan: Plan = {
     name: file.name,
+    ...(accounts !== undefined && { accounts }),
     menu: menuOf(file.menu, app, sayApp),
     pages,
     calls: Object.fromEntries(app.calls),
@@ -93,11 +98,21 @@ export function check(files: AppFiles): {
   if (pages.length === app.pages.size) {
     app.words.sayLeftOver(sayIn(WORDS));
   }
+  const addresses = addressesOf(plan, Object.keys(document.paths), (page, why) => {
+    sayIn(fileOf(page))("/at", why);
+  });
   const faults = all();
-  return faults.every((fault) => fault.note) ? { faults, plan } : { faults };
+  return faults.every((fault) => fault.note) ? { faults, plan, addresses } : { faults };
 }
 
 const fileOf = (page: string): string => `pages/${page}.json`;
+
+/** The path below which access's calls lie, which are named alike in every
+ *  app. */
+const accountsOf = ({ paths }: ApiDocument): string | undefined =>
+  Object.entries(paths)
+    .find(([, calls]) => calls["get"]?.operationId === "auth.state")?.[0]
+    .replace(/\/state$/u, "");
 
 function documentOf(file: unknown, say: Say): ApiDocument | undefined {
   const right =

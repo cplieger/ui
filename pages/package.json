@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/browser/program.ts",
     "./check": "./src/check/check.ts",
+    "./door": "./src/browser/door.ts",
     "./pieces/list": "./src/browser/pieces/list.ts",
     "./pieces/parts": "./src/browser/pieces/parts.ts",
     "./read-app": "./src/check/read-app.ts",
