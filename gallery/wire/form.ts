@@ -3,7 +3,8 @@
  * server that checks while one types, refuses a name, and is changed by
  * somebody else; one with a list, whose rows are moved, added and removed; and
  * one whose choices are read; a section of the settings with its three calls;
- * one in steps, each with its test; and one with a test beside it.
+ * one in steps, each with its test; one with a file; and one with a test
+ * beside it.
  */
 
 import {
@@ -554,4 +555,33 @@ if (test !== null) {
       ),
     save: () => Promise.resolve(undefined),
   }).show({ data: { host: "sonarr", port: 8989 }, secrets: { key: "usable" } });
+}
+
+const file = document.getElementById("file-form");
+if (file !== null) {
+  form(file, {
+    name: "Add subtitles",
+    fields: [
+      {
+        name: "files",
+        label: "Subtitles",
+        kind: "file",
+        needed: true,
+        several: true,
+        accept: [".srt", ".ass"],
+        most: 10 * 1024 ** 2,
+      },
+      {
+        name: "language",
+        label: "Language",
+        kind: "choice",
+        choices: [
+          { value: "en", text: "English" },
+          { value: "fr", text: "French" },
+        ],
+      },
+    ],
+    submit: "Add",
+    save: () => Promise.resolve(undefined),
+  }).show({ data: { language: "en" } });
 }

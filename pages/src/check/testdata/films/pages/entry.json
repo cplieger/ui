@@ -1,0 +1,84 @@
+{
+  "page": "entry",
+  "at": "/entry/:film_id",
+  "stands": {
+    "in": "library",
+    "as": "window"
+  },
+  "title": {
+    "words": "entry.title"
+  },
+  "data": {
+    "entry": {
+      "call": "entries.get",
+      "with": {
+        "film_id": {
+          "path": "film_id"
+        }
+      },
+      "slow": {
+        "words": "entry.slow"
+      }
+    }
+  },
+  "pieces": {
+    "copies": {
+      "piece": "list",
+      "data": "entry",
+      "rows": "/copies",
+      "key": "/id",
+      "row": {
+        "title": "/title",
+        "line": [
+          "/source",
+          "/holds/bytes",
+          {
+            "words": "entry.yours",
+            "with": {
+              "groups": {
+                "each": "/holds/groups",
+                "else": {
+                  "words": "entry.nothing"
+                }
+              }
+            }
+          }
+        ],
+        "facts": {
+          "words": "entry.theirs",
+          "with": {
+            "groups": {
+              "each": "/index",
+              "field": "/group",
+              "link": "/url",
+              "most": 3,
+              "else": {
+                "words": "entry.nothing"
+              }
+            }
+          }
+        },
+        "state": ["/verdict", "/action"]
+      },
+      "empty": {
+        "words": "entry.none"
+      }
+    },
+    "note": {
+      "piece": "text",
+      "data": "entry",
+      "title": {
+        "words": "entry.note"
+      },
+      "text": "/index/notes",
+      "lines": 6,
+      "empty": {
+        "words": "entry.no_note"
+      }
+    }
+  },
+  "zones": {
+    "zone": "stack",
+    "of": ["copies", "note"]
+  }
+}

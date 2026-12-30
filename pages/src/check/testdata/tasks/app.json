@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "name": "Tasks",
+  "menu": [
+    {
+      "page": "tasks",
+      "icon": "list-checks"
+    }
+  ],
+  "looks": {
+    "Column": {
+      "drafts": {
+        "tone": "neutral"
+      },
+      "closed": {
+        "tone": "neutral"
+      },
+      "waiting": {
+        "tone": "warning"
+      },
+      "in_progress": {
+        "tone": "accent"
+      },
+      "queued": {
+        "tone": "accent"
+      },
+      "available": {
+        "tone": "success"
+      }
+    },
+    "FreedReason": {
+      "released": {
+        "tone": "warning"
+      },
+      "expired": {
+        "tone": "warning"
+      },
+      "lease_ended": {
+        "tone": "warning"
+      },
+      "session_ended": {
+        "tone": "warning"
+      },
+      "delegate_revoked": {
+        "tone": "warning"
+      },
+      "parent_transferred": {
+        "tone": "warning"
+      }
+    },
+    "words": {
+      "pages.task.waits_only_for_this": {
+        "tone": "warning"
+      }
+    }
+  }
+}

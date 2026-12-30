@@ -100,7 +100,7 @@ describe("enhanceFiles", () => {
     const error = input.parentElement?.parentElement?.querySelector(".cp-field-error");
     expect([input.getAttribute("aria-invalid"), error?.textContent]).toEqual([
       "true",
-      "Only .ass or .srt files can be added.",
+      "Only .ass or .srt files can be added. Files over 4.0\u00a0KiB cannot be added.",
     ]);
     expect(input.getAttribute("aria-describedby")).toBe(error?.id);
     choose(input, [file("c.srt", 9000)]);

@@ -33,6 +33,9 @@ export interface FilesOptions {
   /** A `.cp-list`, best `data-density="compact"`, that lists the files taken. */
   readonly list?: HTMLElement;
   readonly words?: FilesWords;
+  /** Is told at each choice why a file is not taken, or nothing where all
+   *  are, and shows it itself. Default: it stands on the field. */
+  readonly onRefuse?: (why: string | undefined) => void;
   /** After each choice or drop, with the files taken. */
   readonly onChange?: (files: readonly File[]) => void;
   /** Removes the listeners. */
@@ -97,7 +100,7 @@ function either(items: readonly string[]): string {
 
 /** `input` is an `<input type="file">`, with `multiple` to take several. */
 export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}): Files {
-  const { maxSize = Infinity, list, onChange, signal } = options;
+  const { maxSize = Infinity, list, onChange, onRefuse, signal } = options;
   const words = {
     tooBig: options.words?.tooBig ?? ((max: string) => `Files over ${max} cannot be added.`),
     wrongType: options.words?.wrongType ?? ((types: string) => `Only ${types} files can be added.`),
@@ -116,26 +119,29 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
   const listen = until(signal);
 
   const take = (chosen: readonly File[]): void => {
-    const many = input.multiple ? chosen : chosen.slice(0, 1);
-    let refusal = "";
-    const kept = many.filter((f) => {
+    const refusals = new Set<string>();
+    const taken = chosen.filter((f) => {
       if (!accepts(accept, f)) {
-        refusal ||= words.wrongType(either(accept), f);
+        refusals.add(words.wrongType(either(accept), f));
         return false;
       }
       if (f.size > maxSize) {
-        refusal ||= words.tooBig(sizeAt(maxSize, input), f);
+        refusals.add(words.tooBig(sizeAt(maxSize, input), f));
         return false;
       }
       return true;
     });
+    const kept = input.multiple ? taken : taken.slice(0, 1);
+    const refusal = [...refusals].join(" ");
     // The field holds only what it took, so a form sends no refused file.
     const keep = new DataTransfer();
     for (const f of kept) {
       keep.items.add(f);
     }
     input.files = keep.files;
-    if (refusal !== "") {
+    if (onRefuse !== undefined) {
+      onRefuse(refusal === "" ? undefined : refusal);
+    } else if (refusal !== "") {
       showError(input, refusal, undefined, "file");
     } else if (kept.length > 0) {
       // A choice the field took whole answers a form's "choose a file" too.
@@ -169,6 +175,26 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
     },
     listen,
   );
+  // A file that was corrected and is chosen again has the same path, and
+  // Chromium and WebKit then put it into the field and say that the choice was
+  // cancelled. The old one can no longer be read.
+  let before: FileList | null = null;
+  input.addEventListener(
+    "click",
+    () => {
+      before = input.files;
+    },
+    listen,
+  );
+  input.addEventListener(
+    "cancel",
+    () => {
+      if (input.files !== before) {
+        take(held());
+      }
+    },
+    listen,
+  );
   // A form's reset empties the field but fires no change, so the list and
   // the refusal follow once the reset has run, unless a listener cancelled it.
   // The check waits a task, not a microtask: a reset button's event runs a
@@ -192,8 +218,13 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
       "dragover",
       (e) => {
         if (e.dataTransfer?.types.includes("Files") === true) {
+          // Without this the browser would open the file in place of the page.
           e.preventDefault();
-          zone.setAttribute(OVER, "");
+          if (input.matches(":disabled")) {
+            e.dataTransfer.dropEffect = "none";
+          } else {
+            zone.setAttribute(OVER, "");
+          }
         }
       },
       listen,
@@ -214,6 +245,9 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
       (e) => {
         e.preventDefault();
         zone.removeAttribute(OVER);
+        if (input.matches(":disabled")) {
+          return;
+        }
         take([...(e.dataTransfer?.files ?? [])]);
         dropped = true;
         input.dispatchEvent(new Event("input", { bubbles: true }));

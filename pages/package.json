@@ -1,0 +1,13 @@
+{
+  "name": "@cplieger/pages",
+  "private": true,
+  "description": "Checks the pages an app describes in JSON and draws them with @cplieger/ui",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./check": "./src/check/check.ts"
+  },
+  "bin": {
+    "cplieger-pages": "./src/check/cli.ts"
+  }
+}

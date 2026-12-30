@@ -1,0 +1,75 @@
+{
+  "pages": {
+    "runs": {
+      "title": "Runs",
+      "empty": "No run matches these filters.",
+      "nameless": "The host said nothing about this job",
+      "running": "Running",
+      "no_name": "A run without a name"
+    },
+    "repositories": {
+      "title": "Repositories",
+      "count": "{n} of {all} served",
+      "jobs": "{n, plural, =0 {no job} one {# job} other {# jobs}} in 30 days",
+      "public": "A public repository cannot run on your machines",
+      "saved": "{n, plural, =0 {Saved.} one {Saved. # job ends first.} other {Saved. # jobs end first.}}",
+      "empty": "No repository matches."
+    }
+  },
+  "values": {
+    "RunResult": {
+      "success": "Green",
+      "failure": "Failed",
+      "cancelled": "Cancelled",
+      "lost": "Lost"
+    },
+    "Visibility": {
+      "private": "Private",
+      "public": "Public"
+    },
+    "RepositoryState": {
+      "serving": "Serving",
+      "draining": "Ending its jobs",
+      "unreachable": "Not reachable",
+      "not_served": "Not served"
+    },
+    "AccountState": {
+      "connected": "Connected",
+      "refused": "The host refuses the key"
+    }
+  },
+  "fields": {
+    "runs.list": {
+      "account": "Account",
+      "repository": "Repository",
+      "host": "Host",
+      "result": "Result"
+    },
+    "Run": {
+      "job": "Job",
+      "result": "Result",
+      "host": "Host",
+      "started_at": "Started",
+      "took_ms": "Took"
+    },
+    "RunSums": {
+      "count": "Runs",
+      "failed": "Failed",
+      "waited_ms": "Waited, middle",
+      "took_ms": "Took, middle"
+    },
+    "repositories.list": {
+      "q": "Search names",
+      "visibility": "Visible"
+    },
+    "Repository": {
+      "full_name": "Repository",
+      "state": "State",
+      "served": "Served",
+      "default_profile": "Profile"
+    }
+  },
+  "acts": {
+    "settings.repositories.save": "Save changes"
+  }
+}

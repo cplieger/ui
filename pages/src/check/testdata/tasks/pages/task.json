@@ -1,0 +1,199 @@
+{
+  "page": "task",
+  "at": "/tasks/:id",
+  "title": {
+    "field": "/title",
+    "of": "task"
+  },
+  "data": {
+    "task": {
+      "call": "tasks.get",
+      "with": {
+        "id": {
+          "path": "id"
+        }
+      }
+    }
+  },
+  "pieces": {
+    "head": {
+      "piece": "head",
+      "data": "task",
+      "back": {
+        "page": "tasks"
+      },
+      "line": "/path",
+      "state": ["/column", "/unowned_reason"],
+      "acts": [
+        {
+          "call": "tasks.take",
+          "with": {
+            "id": "/id"
+          },
+          "first": true
+        },
+        {
+          "call": "tasks.release",
+          "with": {
+            "id": "/id"
+          },
+          "ask": {
+            "words": "task.release",
+            "with": {
+              "title": "/title"
+            }
+          }
+        },
+        {
+          "call": "tasks.done",
+          "with": {
+            "id": "/id"
+          }
+        },
+        {
+          "call": "tasks.drop",
+          "with": {
+            "id": "/id"
+          },
+          "ask": {
+            "words": "task.drop",
+            "with": {
+              "title": "/title"
+            },
+            "fields": ["note"],
+            "danger": true
+          }
+        }
+      ]
+    },
+    "body": {
+      "piece": "text",
+      "data": "task",
+      "text": {
+        "field": "/body",
+        "show": "markdown"
+      },
+      "empty": {
+        "words": "task.no_body"
+      }
+    },
+    "facts": {
+      "piece": "facts",
+      "data": "task",
+      "items": [
+        {
+          "field": "/owner/name",
+          "label": "task.owner",
+          "else": {
+            "words": "task.nobody"
+          }
+        },
+        {
+          "field": "/last_owner/name",
+          "label": "task.last_owner",
+          "when": {
+            "field": "/owner",
+            "has": false
+          }
+        },
+        "/created",
+        {
+          "field": "/revisit",
+          "show": "day"
+        },
+        {
+          "words": "task.frees",
+          "label": "task.frees_label",
+          "with": {
+            "n": {
+              "field": "/unblocks_count",
+              "else": {
+                "is": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "needs": {
+      "piece": "list",
+      "data": "task",
+      "title": {
+        "words": "task.needs"
+      },
+      "rows": "/needs",
+      "key": "/id",
+      "go": {
+        "page": "task",
+        "with": {
+          "id": "/id"
+        }
+      },
+      "row": {
+        "title": "/title",
+        "line": {
+          "field": "/owner/name",
+          "else": {
+            "words": "task.nobody"
+          }
+        },
+        "state": "/column"
+      },
+      "empty": {
+        "words": "task.needs_nothing"
+      }
+    },
+    "dependants": {
+      "piece": "list",
+      "data": "task",
+      "title": {
+        "words": "task.dependants"
+      },
+      "rows": "/dependants",
+      "key": "/id",
+      "go": {
+        "page": "task",
+        "with": {
+          "id": "/id"
+        }
+      },
+      "row": {
+        "title": "/title",
+        "line": {
+          "field": "/owner/name",
+          "else": {
+            "words": "task.nobody"
+          }
+        },
+        "state": [
+          "/column",
+          {
+            "words": "task.waits_only_for_this",
+            "when": {
+              "field": "/unblocks",
+              "is": true
+            }
+          }
+        ]
+      },
+      "empty": {
+        "words": "task.nobody_waits"
+      }
+    }
+  },
+  "zones": {
+    "zone": "stack",
+    "of": [
+      "head",
+      {
+        "zone": "aside",
+        "side": "facts",
+        "at": "end",
+        "main": {
+          "zone": "stack",
+          "of": ["body", "needs", "dependants"]
+        }
+      }
+    ]
+  }
+}

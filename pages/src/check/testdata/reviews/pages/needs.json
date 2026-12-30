@@ -1,0 +1,316 @@
+{
+  "page": "needs",
+  "at": "/",
+  "title": {
+    "words": "needs.title"
+  },
+  "data": {
+    "needs": {
+      "call": "needs.list",
+      "address": ["band", "kind", "owner", "q"],
+      "with": {
+        "limit": {
+          "is": 50
+        }
+      }
+    }
+  },
+  "pieces": {
+    "counts": {
+      "piece": "figures",
+      "data": "needs",
+      "items": [
+        {
+          "label": "needs.broken",
+          "value": "/counts/broken/value",
+          "reading": "/counts/broken/state",
+          "sets": {
+            "band": "broken"
+          }
+        },
+        {
+          "label": "needs.decide",
+          "value": "/counts/decide/value",
+          "reading": "/counts/decide/state",
+          "sets": {
+            "band": "decide"
+          }
+        },
+        {
+          "label": "needs.stale",
+          "value": "/counts/stale/value",
+          "reading": "/counts/stale/state",
+          "sets": {
+            "band": "stale"
+          }
+        }
+      ]
+    },
+    "filters": {
+      "piece": "filters",
+      "data": "needs",
+      "terms": ["q", "band", "kind", "owner"]
+    },
+    "list": {
+      "piece": "list",
+      "data": "needs",
+      "key": ["/item/id", "/reason/code"],
+      "by": "/reason/band",
+      "row": {
+        "lead": {
+          "field": "/item/kind",
+          "show": "icon"
+        },
+        "title": {
+          "field": "/item/title",
+          "link": "/item/web_url"
+        },
+        "line": {
+          "words": "needs.why",
+          "by": "/reason/code",
+          "with": {
+            "fact": "/reason/fact"
+          }
+        },
+        "facts": [
+          "/item/repo",
+          {
+            "words": "needs.number",
+            "with": {
+              "n": {
+                "field": "/item/number",
+                "show": "plain"
+              }
+            },
+            "when": {
+              "field": "/item/number",
+              "has": true
+            }
+          },
+          "/reason/since"
+        ],
+        "state": [
+          {
+            "words": "needs.new",
+            "when": {
+              "field": "/reason/new",
+              "is": true
+            }
+          },
+          "/unresolved/waiting_for"
+        ]
+      },
+      "kinds": {
+        "by": "/item/kind",
+        "pull_request": {
+          "go": {
+            "page": "pull",
+            "with": {
+              "id": "/item/id"
+            }
+          },
+          "acts": [
+            {
+              "call": "pulls.merge",
+              "as": "queue",
+              "first": true,
+              "when": {
+                "field": {
+                  "offer": "/queue"
+                },
+                "is": true
+              },
+              "read": {
+                "call": "pulls.get",
+                "with": {
+                  "id": "/item/id"
+                }
+              },
+              "with": {
+                "id": "/item/id",
+                "path": {
+                  "is": "queue"
+                },
+                "method": {
+                  "is": "merge"
+                },
+                "head_sha": {
+                  "read": "/head_sha"
+                },
+                "base_ref": {
+                  "read": "/base_ref"
+                }
+              },
+              "ask": {
+                "words": "needs.queue",
+                "with": {
+                  "title": "/item/title"
+                },
+                "facts": [
+                  {
+                    "read": "/base_ref"
+                  },
+                  {
+                    "read": "/head_sha",
+                    "show": "short"
+                  }
+                ]
+              }
+            },
+            {
+              "call": "pulls.merge",
+              "first": true,
+              "when": {
+                "field": {
+                  "offer": "/queue"
+                },
+                "is": false
+              },
+              "read": {
+                "call": "pulls.get",
+                "with": {
+                  "id": "/item/id"
+                }
+              },
+              "with": {
+                "id": "/item/id",
+                "head_sha": {
+                  "read": "/head_sha"
+                },
+                "base_ref": {
+                  "read": "/base_ref"
+                }
+              },
+              "ask": {
+                "words": "needs.merge",
+                "with": {
+                  "title": "/item/title"
+                },
+                "facts": [
+                  {
+                    "read": "/base_ref"
+                  },
+                  {
+                    "read": "/head_sha",
+                    "show": "short"
+                  }
+                ],
+                "fields": [
+                  {
+                    "name": "method",
+                    "from": {
+                      "offer": "/methods"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "call": "pulls.rerun_failed",
+              "read": {
+                "call": "pulls.get",
+                "with": {
+                  "id": "/item/id"
+                }
+              },
+              "with": {
+                "id": "/item/id",
+                "head_sha": {
+                  "read": "/head_sha"
+                }
+              },
+              "ask": {
+                "words": "needs.rerun",
+                "facts": [
+                  {
+                    "read": "/head_sha",
+                    "show": "short"
+                  }
+                ]
+              }
+            },
+            {
+              "call": "pulls.close",
+              "with": {
+                "id": "/item/id"
+              },
+              "ask": {
+                "words": "needs.close",
+                "with": {
+                  "title": "/item/title"
+                },
+                "danger": true
+              }
+            }
+          ]
+        },
+        "issue": {
+          "acts": [
+            {
+              "call": "issues.close",
+              "with": {
+                "id": "/item/id"
+              },
+              "ask": {
+                "words": "needs.close",
+                "with": {
+                  "title": "/item/title"
+                },
+                "danger": true
+              }
+            }
+          ]
+        },
+        "workflow": {
+          "acts": [
+            {
+              "call": "runs.rerun_failed",
+              "read": {
+                "call": "workflows.get",
+                "with": {
+                  "id": "/item/id"
+                }
+              },
+              "with": {
+                "id": "/item/id",
+                "run_id": {
+                  "read": "/last_run/run_id"
+                }
+              },
+              "ask": {
+                "words": "needs.rerun",
+                "facts": [
+                  {
+                    "read": "/last_run/run_id",
+                    "show": "plain",
+                    "label": "needs.run"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "mark": {
+        "new": {
+          "field": "/reason/new",
+          "is": true
+        }
+      },
+      "empty": {
+        "words": "needs.empty"
+      }
+    }
+  },
+  "zones": {
+    "zone": "stack",
+    "of": [
+      "counts",
+      {
+        "zone": "aside",
+        "side": "filters",
+        "main": "list"
+      }
+    ]
+  }
+}
