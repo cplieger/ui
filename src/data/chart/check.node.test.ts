@@ -46,6 +46,12 @@ describe("the door's shape", () => {
     );
   });
 
+  it("takes steps from a line alone", () => {
+    const data = seriesFrame([0, 1], [[1, 2]]);
+    expect(() => check({ data, mark: { mark: "line", curve: "step" } })).not.toThrow();
+    expect(() => check({ data, mark: { mark: "area", curve: "step" } })).toThrow(/mark\.curve/);
+  });
+
   it("refuses data beside facets", () => {
     const data = seriesFrame([0], [[1]]);
     expect(() =>

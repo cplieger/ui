@@ -357,8 +357,8 @@ describe("the summary of a stacked area", () => {
     );
   });
 
-  it("names a stacked area whatever its curve, and an area of one series", () => {
-    expect(shortDescription(model(spec({ curve: "step" })), words)).toBe(
+  it("names a stacked area, and an area of one series", () => {
+    expect(shortDescription(model(spec()), words)).toBe(
       `Stacked area chart, 3 series, ${span(START, START + 6 * MIN)}`,
     );
     const one = model(spec({}, named(["Gas", per(7, () => 1)])));

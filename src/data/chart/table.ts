@@ -18,6 +18,7 @@ import type {
   CalendarModel,
   CellModel,
   FacetsModel,
+  LineModel,
   Model,
   PieModel,
   TreeModel,
@@ -34,10 +35,10 @@ import {
   bucketTotal,
   bucketUnknown,
   cellCount,
-  drawnTotal,
   pointLink,
   sampleTotal,
   slopeChange,
+  isStep,
   stepStops,
 } from "./model.js";
 import {
@@ -132,7 +133,7 @@ function sampleCells(
 }
 
 function lineRows(model: Model, m: SampleModel, words: Words): Row[] {
-  const indices = m.step
+  const indices = isStep(m)
     ? stepStops(m)
     : Array.from({ length: m.to - m.from }, (_, k) => m.from + k);
   return indices.map((i) => ({
@@ -142,12 +143,12 @@ function lineRows(model: Model, m: SampleModel, words: Words): Row[] {
   }));
 }
 
-/** The cells a step line or stepped area draws at `x`, none of its rows:
+/** The cells a step line draws at `x`, none of its rows:
  *  the level of its last sample at or before `x`, the one beyond the
  *  domain's start included, as the plot holds it until the next sample;
  *  undefined before that, and No data where a gap or its end stops the
  *  drawn step. */
-function heldCells(model: Model, m: SampleModel, x: number, words: Words): Cell[] | undefined {
+function heldCells(model: Model, m: LineModel, x: number, words: Words): Cell[] | undefined {
   const i = upperBound(m.x, x) - 1;
   if (i < 0 || i < m.from - 1) {
     return undefined;
@@ -156,16 +157,7 @@ function heldCells(model: Model, m: SampleModel, x: number, words: Words): Cell[
   if (m.x[i] === x) {
     return sampleCells(model, m, i, words);
   }
-  // An area draws a held step only between two drawn samples: a gap in any
-  // series, or a share's zero total, at either end breaks every layer.
-  const whole = m.kind !== "area" || (drawnTotal(m, i) !== null && drawnTotal(m, next) !== null);
-  return sampleCells(
-    model,
-    m,
-    i,
-    words,
-    (s) => next < m.x.length && whole && (s.y[next] ?? null) !== null,
-  );
+  return sampleCells(model, m, i, words, (s) => next < m.x.length && (s.y[next] ?? null) !== null);
 }
 
 // A row per category, a column per series, and from two stacked series up
@@ -531,7 +523,7 @@ function facetTable(model: Model, facets: FacetsModel, words: Words): TableModel
   const held = (k: number, key: string): Cell[] | undefined => {
     const p = facets.panels[k]?.model;
     const s = p?.primary;
-    return p !== undefined && (s?.kind === "line" || s?.kind === "area") && s.step
+    return p !== undefined && s?.kind === "line" && s.step
       ? heldCells(p, s, Number(key), words)
       : undefined;
   };

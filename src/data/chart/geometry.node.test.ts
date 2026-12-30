@@ -635,11 +635,6 @@ describe("area geometry", () => {
     ]);
   });
 
-  it("holds each value until the next sample on a step curve", () => {
-    const [a] = drawn(stack([[1, 3]], { curve: "step" }), 100, 4);
-    expect(a?.[0]?.slice(0, 6)).toEqual([0, 75, 100, 75, 100, 25]);
-  });
-
   it("draws a reversed x right to left", () => {
     const [a] = drawn(stack([[0, 1]], { reverse: true }), 100, 1);
     expect(a).toEqual([[100, 100, 0, 0, 0, 100, 100, 100]]);

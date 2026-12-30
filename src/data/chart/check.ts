@@ -829,7 +829,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: bool
     case "line":
     case "area": {
       const s = frame as SeriesFrame;
-      oneOf(m["curve"], ["linear", "step"], "mark.curve");
+      oneOf(m["curve"], kind === "line" ? ["linear", "step"] : ["linear"], "mark.curve");
       if (kind === "area") {
         oneOf(m["arrange"], ["stack", "share"], "mark.arrange");
         shareOfTwo(m, s.series.length);

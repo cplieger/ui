@@ -9,6 +9,7 @@ import { lowerBound } from "../scale/reduce.js";
 
 import {
   dayOf,
+  isStep,
   stepStopAt,
   type Model,
   type RectModel,
@@ -253,7 +254,7 @@ export function noteJoin(model: Model, t: TextModel): Join | undefined {
       if (i === undefined) {
         return undefined;
       }
-      return { kind: "stop", i: m.step ? stepStopAt(m, i) : i };
+      return { kind: "stop", i: isStep(m) ? stepStopAt(m, i) : i };
     }
     case "calendar": {
       const i = dayOf(model, m, x);
