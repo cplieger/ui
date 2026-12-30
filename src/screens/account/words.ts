@@ -994,7 +994,7 @@ export const defaultAccountWords = {
   "invites.by": "Made by",
   "invites.purpose": (purpose: string): string =>
     purpose === "invite" ? "Invite" : purpose === "setup" ? "Setup link" : purpose,
-  "invites.byKey": (label: string): string => `Key ${label}`,
+  "invites.byKey": (label: string): string => `API key ${label}`,
   "invites.bySession": "A signed-in admin",
   "invites.empty": "No invite is waiting.",
   "auth_forbidden.owner_target": "Only an owner can change an owner.",
