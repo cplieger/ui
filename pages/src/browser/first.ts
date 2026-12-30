@@ -43,13 +43,33 @@ export function watchStart(doc: Document, signal?: AbortSignal): void {
     doc.getElementById("app-loading")?.remove();
     // No stylesheet may be there, so the page has only the browser's own.
     themed(doc.documentElement);
-    box.style.fontFamily = FONT;
+    Object.assign(box.style, {
+      maxInlineSize: "min(34rem, 100vw - 2rem)",
+      boxSizing: "border-box",
+      padding: "1.5rem",
+      border: "1px solid GrayText",
+      borderRadius: "0.75rem",
+      fontFamily: FONT,
+      lineHeight: "1.5",
+    });
     for (const line of box.querySelectorAll<HTMLElement>("[data-why]")) {
       line.hidden = line.dataset["why"] !== why;
     }
-    box.querySelector("button")?.addEventListener("click", () => {
-      win.location.reload();
-    });
+    const title = box.querySelector("h1");
+    if (title !== null) {
+      Object.assign(title.style, { margin: "0", fontSize: "1.25rem" });
+    }
+    const again = box.querySelector("button");
+    if (again !== null) {
+      Object.assign(again.style, {
+        minBlockSize: "2.75rem",
+        paddingInline: "1rem",
+        font: "inherit",
+      });
+      again.addEventListener("click", () => {
+        win.location.reload();
+      });
+    }
     box.showModal();
   };
   const fail = (reason: Reason): void => {
