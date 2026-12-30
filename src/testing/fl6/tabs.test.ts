@@ -19,11 +19,12 @@ const CONTROL = "/fl6/control/";
 const ITEMS = { method: "GET", path: "/fl6/api/items" };
 
 /** The fl6 page's fault switches, its feed's first listening frame, and the
- *  revisions its feed delivered and its rows show. */
+ *  revisions its feed delivered and its rows show, and what its stream did. */
 type Fl6Window = Window & {
   deaf?: string;
   behind?: boolean;
   listening?: Promise<void>;
+  lifecycle?: string[];
   deliveredRev?: number;
   drawnRev?: number;
 };
@@ -124,7 +125,25 @@ beforeEach(async () => {
   await control("reset");
 });
 
-afterEach(async () => {
+/** What each open tab's stream did and asked for, for a test that waited in vain. */
+const report = async (open: readonly Tab[]): Promise<string> =>
+  [
+    ...open.map((tab) =>
+      [
+        `tab ${String(tab.index)}`,
+        ...((tab.window as Fl6Window).lifecycle ?? ["no feed"]),
+        ...tab
+          .requests()
+          .map((each) => `${each.path} ${String(each.status)}${each.inFlight ? " in flight" : ""}`),
+      ].join("\n  "),
+    ),
+    `server ${JSON.stringify(await connections())}`,
+  ].join("\n");
+
+afterEach(async ({ task }) => {
+  if (task.result?.state === "fail" && tabs?.some((tab) => !tab.window.closed) === true) {
+    console.error(await report(tabs));
+  }
   await tabs?.close();
   tabs = null;
   document.cookie = "fl6=; path=/; max-age=0";
