@@ -95,7 +95,7 @@ const SPECS: readonly Record<string, unknown>[] = [
         { key: "b", values: [3, 2, 1] },
       ],
     },
-    mark: { mark: "area", curve: "linear", arrange: "share", keys: [{ key: "b", slot: 2 }] },
+    mark: { mark: "area", arrange: "share", keys: [{ key: "b", slot: 2 }] },
   },
   {
     x: { type: "time", label: "Time" },
