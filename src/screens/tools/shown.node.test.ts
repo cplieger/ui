@@ -123,6 +123,8 @@ const HIT: Census<SearchHit> = {
   source: { to: "npm:x" },
   version: { to: "other" },
   lsp: { to: true },
+  unavailable: { to: true },
+  reason: "shown with what cannot be installed: state.node.test.ts, the search",
 };
 const FOUND: Census<SearchAnswer> = {
   apt_state: { to: "unavailable" },
