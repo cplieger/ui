@@ -6,7 +6,8 @@
  * @module
  */
 
-import type { Tone } from "@cplieger/ui/list";
+/** Those of ui's lists. The part that Node.js runs is compiled without ui. */
+type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
 
 /** The addresses of what stands in front of an app with accounts. */
 export const PLACES = ["/sign-in", "/setup", "/invite", "/register"] as const;

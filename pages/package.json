@@ -4,20 +4,48 @@
   "private": true,
   "description": "Checks the pages an app describes in JSON and draws them with @cplieger/ui",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cplieger/ui.git",
+    "directory": "pages"
+  },
   "type": "module",
   "sideEffects": false,
   "exports": {
     ".": "./src/browser/program.ts",
-    "./check": "./src/check/check.ts",
+    "./check": {
+      "types": "./dist/check/check.d.ts",
+      "default": "./dist/check/check.js"
+    },
     "./door": "./src/browser/door.ts",
     "./lists": "./src/browser/lists.ts",
     "./pieces/list": "./src/browser/pieces/list.ts",
     "./pieces/parts": "./src/browser/pieces/parts.ts",
-    "./read-app": "./src/check/read-app.ts",
-    "./vite": "./src/vite/vite.ts"
+    "./read-app": {
+      "types": "./dist/check/read-app.d.ts",
+      "default": "./dist/check/read-app.js"
+    },
+    "./vite": {
+      "types": "./dist/vite/vite.d.ts",
+      "default": "./dist/vite/vite.js"
+    }
   },
   "bin": {
-    "cplieger-pages": "./src/check/cli.ts"
+    "cplieger-pages": "./dist/check/cli.js"
+  },
+  "files": [
+    "dist/",
+    "docs/",
+    "src/browser/",
+    "src/plan.ts",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "!src/**/*.test.ts",
+    "!src/**/test-helpers/"
+  ],
+  "scripts": {
+    "prepack": "tsc -p tsconfig.build.json"
   },
   "peerDependencies": {
     "@cplieger/access": "^1.0.0-dev.78",

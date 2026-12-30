@@ -105,7 +105,9 @@ export const holds = (when: When = [], here: Here): boolean =>
 /** What the generated function of a call takes. A value nobody has is left
  *  out. */
 export function argsOf(args: readonly Arg[], here: Here): Values {
-  const all: Record<string, unknown> = {};
+  // Without a prototype, a name such as "__proto__" is a name like any other.
+  const bare = (): Record<string, unknown> => Object.create(null) as Record<string, unknown>;
+  const all = bare();
   for (const { to, value: from } of args) {
     const value = valueOf(from, here);
     const [last, ...before] = to.toReversed();
@@ -114,7 +116,7 @@ export function argsOf(args: readonly Arg[], here: Here): Values {
     }
     let into = all;
     for (const name of before.toReversed()) {
-      into = (into[name] ??= {}) as Record<string, unknown>;
+      into = (into[name] ??= bare()) as Record<string, unknown>;
     }
     into[last] = value;
   }

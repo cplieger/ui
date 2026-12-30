@@ -538,6 +538,8 @@ describe("while one works on it", () => {
       });
     }, 5000);
     expect((await get("/@id/virtual:cplieger-pages")).status).toBe(500);
+    // Vite's watcher drops a second change of a file within 50 ms.
+    await new Promise((over) => setTimeout(over, 100));
     change(root, "web/pages/films.json", wrong, right);
     await vi.waitFor(() => {
       expect(send).toHaveBeenLastCalledWith({ type: "full-reload" });
