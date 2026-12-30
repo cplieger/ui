@@ -142,7 +142,7 @@ const report = async (open: readonly Tab[]): Promise<string> =>
 
 afterEach(async ({ task }) => {
   if (task.result?.state === "fail" && tabs?.some((tab) => !tab.window.closed) === true) {
-    console.error(await report(tabs));
+    await report(tabs).then(console.error, console.error);
   }
   await tabs?.close();
   tabs = null;

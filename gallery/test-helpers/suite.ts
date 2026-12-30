@@ -6053,16 +6053,25 @@ export function galleryTests(name: string, half: 1 | 2): void {
 
     it("answers a demo page's motion in a stylesheet that arrives after its script", async () => {
       const tab = await (browser as Browser).newPage({ reducedMotion: "reduce" });
-      await tab.route("**/css/system.css", async (route) => {
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        await route.continue();
-      });
-      await tab.goto(`${origin}/frame-bottom-nav.html?motion=full`);
-      const press = await tab.evaluate(() =>
-        getComputedStyle(document.documentElement).getPropertyValue("--cp-press-scale").trim(),
+      await tab.route("**/late.css", (route) =>
+        route.fulfill({
+          contentType: "text/css",
+          body: ":root { --late: full } @media (prefers-reduced-motion: reduce) { :root { --late: less } }",
+        }),
       );
+      await tab.goto(`${origin}/frame-bottom-nav.html?motion=full`);
+      const late = await tab.evaluate(async () => {
+        const sheet = document.createElement("link");
+        sheet.rel = "stylesheet";
+        sheet.href = "late.css";
+        await new Promise((resolve) => {
+          sheet.addEventListener("load", resolve);
+          document.head.append(sheet);
+        });
+        return getComputedStyle(document.documentElement).getPropertyValue("--late").trim();
+      });
       await tab.close();
-      expect(press).toBe("0.97");
+      expect(late).toBe("full");
     }, 60_000);
 
     it("keeps the library's theme cross-fade under reduced motion, where the theme toggle reveals no circle", async () => {
