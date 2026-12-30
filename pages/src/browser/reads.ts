@@ -80,8 +80,10 @@ export function readsOf(
   },
 ): Reads {
   const states = new Map<string, State>();
-  /** The reads the server has answered to since they were last begun. */
-  const answered = new Set<string>();
+  /** How often each was read, and which of these times the server answered to
+   *  last. */
+  const begun = new Map<string, number>();
+  const answered = new Map<string, number>();
   const going = new Map<string, Going>();
   /** The path of the thing the page is about. */
   let about = "";
@@ -157,10 +159,11 @@ export function readsOf(
     const shown = live.show({
       call: read.call,
       read: async (reading) => {
-        answered.delete(name);
+        const nth = (begun.get(name) ?? 0) + 1;
+        begun.set(name, nth);
         const answer = await whole(name, read, args, reading);
         if (!reading.signal.aborted && hasCome(answer)) {
-          answered.add(name);
+          answered.set(name, nth);
         }
         failed = answer.ok ? undefined : whyOf(answer, app);
         const { is, isWaiting } = states.get(name) ?? NONE;
@@ -227,8 +230,10 @@ export function readsOf(
   signal.addEventListener("abort", stop);
   const now = async (names: readonly string[] = [...going.keys()]): Promise<boolean> => {
     const own = names.filter((name) => going.has(name));
+    const before = new Map(begun);
     await Promise.all(own.flatMap((name) => going.get(name)?.shown.now() ?? []));
-    return own.every((name) => answered.has(name));
+    // One that was under way already says what was so before.
+    return own.every((name) => (answered.get(name) ?? 0) > (before.get(name) ?? 0));
   };
   return {
     go: (path, terms, depths = {}) => {
@@ -254,7 +259,7 @@ export function readsOf(
       const { ok } = await one.shown.now();
       if (!ok && going.get(name) === one) {
         one.pages -= 1;
-        const { failed: why = "" } = states.get(name) ?? NONE;
+        const { failed: why = WORDS.unreachable } = states.get(name) ?? NONE;
         // The rows that stand there are as right as before.
         put(name, { failed, asOf });
         throw new Error(why);

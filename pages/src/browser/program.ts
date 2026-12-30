@@ -196,7 +196,9 @@ function open(
       const now = shown;
       const about = now?.about;
       return {
-        fresh: () => now?.fresh() ?? Promise.resolve(true),
+        // Until somebody is let in, nothing is read for whoever that may be.
+        fresh: () =>
+          host.hidden ? Promise.resolve(false) : (now?.fresh() ?? Promise.resolve(true)),
         isLeft: () => now !== shown || about !== shown?.about,
       };
     },

@@ -498,6 +498,43 @@ describe("an app", () => {
     await until(() => expect(requests.length).toBeGreaterThan(0));
   });
 
+  test("reads nothing for an act that waits while nobody is signed in", async () => {
+    let hide: ((isHidden: boolean) => void) | undefined;
+    open("/films", {
+      door: (behind) => {
+        hide = behind.hide;
+        return {
+          lost: ["auth_required"],
+          admit: () => Promise.resolve(),
+          ask: () => undefined,
+          confirm: (send) => send(life.signal),
+        };
+      },
+    });
+    await until(() => expect(main().textContent).toContain("Heat"));
+    let give: () => void = () => undefined;
+    const wait = new Promise<void>((over) => (give = over));
+    slow = async (input, init) => {
+      const answer = await fetchFn(input, init);
+      if (new Request(input, init).method === "POST") {
+        await wait;
+      }
+      return answer;
+    };
+    main().querySelector<HTMLElement>("li button[aria-label^='More']")?.click();
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
+      .find((one) => one.textContent === "Hide")!
+      .click();
+    await until(() => expect(requests.at(-1)?.method).toBe("POST"));
+    hide?.(true);
+    requests.length = 0;
+    give();
+    await new Promise((over) => setTimeout(over, 200));
+    expect(requests).toEqual([]);
+    hide?.(false);
+    await until(() => expect(requests.length).toBeGreaterThan(0));
+  });
+
   test("follows the lists that the server speaks of, and no other call", async () => {
     const calls: Plan["calls"] = {
       ...plan.calls,

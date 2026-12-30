@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import type { PagePlan, Read } from "../plan.ts";
 import type { Answer, Failure } from "./calls.ts";
-import { still } from "./live.ts";
+import { still, type Live } from "./live.ts";
 import { readsOf } from "./reads.ts";
 
 const read = (call: string, more: Partial<Read> = {}): Read => ({
@@ -28,7 +28,12 @@ const refused = (code: string): Failure => ({
 });
 
 type Send = (call: string, args: Readonly<Record<string, unknown>>) => Answer | Promise<Answer>;
-function open(data: PagePlan["data"], send: Send, pieces: PagePlan["pieces"] = {}) {
+function open(
+  data: PagePlan["data"],
+  send: Send,
+  pieces: PagePlan["pieces"] = {},
+  live: Live = still,
+) {
   const life = new AbortController();
   const sent: string[] = [];
   const changed = vi.fn();
@@ -36,7 +41,7 @@ function open(data: PagePlan["data"], send: Send, pieces: PagePlan["pieces"] = {
     { data, pieces },
     {
       app: { words: { "errors.locked": "It is locked." }, looks: {}, href: () => undefined },
-      live: still,
+      live,
       send: async (call, args) => {
         sent.push(`${call} ${JSON.stringify(args)}`);
         return send(call, args);
@@ -148,6 +153,33 @@ describe("what a page reads", () => {
     // It says something, and not yet what is so.
     answer = { ...refused("locked"), status: 503 } as Answer;
     expect(await reads.now()).toBe(false);
+  });
+
+  test("has not arrived with what was read before it was asked for", async () => {
+    let end: () => void = () => undefined;
+    let give: (answer: Answer) => void = () => undefined;
+    // Lists that a sign-in's end stops while somebody waits for the next reading.
+    const ending: Live = {
+      show: (options) => {
+        const first = options.read({ signal: new AbortController().signal });
+        return {
+          now: async () => {
+            await first;
+            await new Promise<void>((over) => (end = over));
+            return { ok: false };
+          },
+          stop: () => undefined,
+        };
+      },
+    };
+    const { reads } = open({ films }, () => new Promise((over) => (give = over)), {}, ending);
+    reads.go({}, {});
+    const asked = reads.now();
+    await settled();
+    give(done("before"));
+    await settled();
+    end();
+    expect(await asked).toBe(false);
   });
 
   test("says of rows that stand under another search how old they are themselves", async () => {
