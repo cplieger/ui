@@ -80,11 +80,13 @@ An app whose first page is no list and no form, such as a terminal over the whol
 
 `"home": "@cplieger/web-terminal-ui/page"` is short for a home with a module alone.
 
-The module exports `start(root, options)` and imports its stylesheet. `root` is an empty element that fills the page's body, and `options` are those under `with`, with the app's `name` beside them.
+The module exports `start(root, options)` and imports its stylesheet. `root` is an empty element in the page's body, and `options` are those under `with`, with the app's `name` beside them.
 
 - The home has a shell of its own, `home.html`, with its own script and stylesheet. So it gets neither the stylesheet nor the theme of the described pages, and they load nothing of it.
+- It imports one stylesheet. That one takes what it needs of ui with `@import`, since a stylesheet that the pages import too would become a second file.
+- An app where people sign in cannot have a home in this version, since nothing asks for the sign-in at `/` yet.
 - Going from one to the other loads the page anew. The app's name before the menu leads to the home.
-- The checker refuses a page with the address `/` beside a home. The build stops when the module is not installed, has no `start`, or when the build has no font with a name under `ahead`, or two.
+- The checker refuses a page with the address `/` beside a home. The build stops when the module is not installed, has no `start` or no stylesheet, and when the build has no font with a name under `ahead`, or two.
 
 ## Looks
 

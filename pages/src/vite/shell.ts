@@ -12,8 +12,7 @@ interface Shell {
   readonly brand?: Brand;
   /** Scripts that run before the first paint. */
   readonly scripts: readonly string[];
-  /** The stylesheets, in the order they count. */
-  readonly styles: readonly string[];
+  readonly style?: string;
   readonly entry: string;
   /** The scripts that `entry` imports. */
   readonly imports: readonly string[];
@@ -32,7 +31,7 @@ const tag = (name: string, attributes: Attributes): string =>
     .join("")}>`;
 const script = (attributes: Attributes): string => `${tag("script", attributes)}</script>`;
 
-export function shellOf({ title, brand, scripts, styles, entry, imports, home }: Shell): string {
+export function shellOf({ title, brand, scripts, style, entry, imports, home }: Shell): string {
   const colour = (theme: "light" | "dark", content: string): string =>
     tag("meta", { name: "theme-color", media: `(prefers-color-scheme: ${theme})`, content });
   const head = [
@@ -57,7 +56,7 @@ export function shellOf({ title, brand, scripts, styles, entry, imports, home }:
       // Without `crossorigin` the browser fetches it a second time for the stylesheet.
       tag("link", { rel: "preload", href, as: "font", type: "font/woff2", crossorigin: "" }),
     ),
-    ...styles.map((href) => tag("link", { rel: "stylesheet", href })),
+    ...(style === undefined ? [] : [tag("link", { rel: "stylesheet", href: style })]),
     ...imports.map((href) => tag("link", { rel: "modulepreload", href })),
     script({ type: "module", src: entry }),
   ];

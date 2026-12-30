@@ -37,7 +37,14 @@ const waitsFor = (isUis: (page: string) => boolean): Waits => ({
 
 /** Says it at each place of the plan, and notes what is left out without
  *  harm. */
-export function sayUndrawn({ menu, pages }: Plan, sayIn: (file: string) => Say): void {
+export function sayUndrawn(
+  { menu, pages, home, accounts }: Plan,
+  sayIn: (file: string) => Say,
+): void {
+  if (home === true && accounts !== undefined) {
+    // Nobody would be asked to sign in at `/`, where a sign-in leads to.
+    sayIn("app.json")("/home", "a home in an app with accounts cannot be drawn yet");
+  }
   const isUis = (name: string): boolean =>
     isReady(name) && !pages.some(({ page }) => page === name);
   const waits = waitsFor(isUis);

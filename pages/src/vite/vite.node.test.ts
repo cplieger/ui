@@ -553,15 +553,41 @@ describe("a build is stopped by", () => {
       },
     ],
     [
+      "a home that shares a stylesheet with the pages",
+      /\/home: @cplieger\/moon\/page\.js needs one stylesheet of its own, and has 2/u,
+      (root) => {
+        withHome(root, `"@cplieger/moon/page.js"`, {
+          "page.js": `import "@cplieger/ui/css/system"; import "./page.css"; export const start = () => {};`,
+        });
+      },
+    ],
+    [
+      "a home without a stylesheet",
+      /\/home: @cplieger\/moon\/page\.js needs one stylesheet of its own, and has 0/u,
+      (root) => {
+        withHome(root, `"@cplieger/moon/page.js"`, { "page.js": "export const start = () => {};" });
+      },
+    ],
+    [
       "a home whose font is not there",
-      /\/home\/ahead: the build has no file with the name Sun\.woff2/u,
+      /\/home\/ahead: the home has no file with the name Sun\.woff2/u,
       (root) => {
         withHome(root, `{ "module": "@cplieger/moon/page.js", "ahead": ["Sun.woff2"] }`);
       },
     ],
     [
+      "a home that asks for a font of the pages",
+      /\/home\/ahead: the home has no file with the name atkinson-hyperlegible-next-latin\.woff2/u,
+      (root) => {
+        withHome(
+          root,
+          `{ "module": "@cplieger/moon/page.js", "ahead": ["atkinson-hyperlegible-next-latin.woff2"] }`,
+        );
+      },
+    ],
+    [
       "a home with two fonts of one name",
-      /\/home\/ahead: the build has 2 files with the name Moon-Regular\.woff2/u,
+      /\/home\/ahead: the home has 2 files with the name Moon-Regular\.woff2/u,
       (root) => {
         withHome(root, `{ "module": "@cplieger/moon/page.js", "ahead": ["Moon-Regular.woff2"] }`, {
           "old/Moon-Regular.woff2": "old moon",
@@ -647,9 +673,11 @@ describe("while one works on it", () => {
     expect(await (await get("/films", "text/html")).text()).toContain(
       'src="/@id/virtual:cplieger-pages"',
     );
+    // Vite's watcher drops a second change of a file within 50 ms.
+    await new Promise((over) => setTimeout(over, 100));
     write(root, "web/app.json", before);
-    await vi.waitFor(() => {
-      expect(send).toHaveBeenCalledTimes(2);
+    await vi.waitFor(async () => {
+      expect(await (await get("/", "text/html")).text()).toContain('class="cp"');
     }, 5000);
   });
 

@@ -151,10 +151,8 @@ export function pages(options: PagesOptions = {}): Plugin {
         const wantedBy = (id: string): string | undefined => this.getModuleInfo(id)?.importers[0];
         ownOnly([...this.getModuleIds(), ...shipped], bundle, wantedBy, config.root);
 
-        const pages = loadedBy(ENTRY, bundle);
-        if (home === undefined && (pages.styles.length !== 1 || pages.imports.length > 0)) {
-          throw new Error("the entry was not built into one script and one stylesheet");
-        }
+        const start = home && loadedBy(HOME, `app.json /home: ${home.module}`, bundle);
+        const pages = loadedBy(ENTRY, "the described pages", bundle);
         const named = { title: plan.name, brand };
         const files = [
           ...brand.files,
@@ -168,16 +166,16 @@ export function pages(options: PagesOptions = {}): Plugin {
               scripts: scripts.filter(({ inHead }) => inHead).map(({ path }) => `/${path}`),
             }),
           },
-          ...(home === undefined
+          ...(home === undefined || start === undefined
             ? []
             : [
                 {
                   path: "home.html",
                   body: shellOf({
                     ...named,
-                    ...loadedBy(HOME, bundle),
+                    ...start,
                     scripts: [],
-                    home: { fonts: home.ahead.map((name) => fontOf(name, bundle)) },
+                    home: { fonts: home.ahead.map((name) => fontOf(name, start, bundle)) },
                   }),
                 },
               ]),
@@ -227,7 +225,6 @@ export function pages(options: PagesOptions = {}): Plugin {
             req.originalUrl?.split("?")[0] === "/";
           const shell = shellOf({
             ...(app instanceof Error ? { title: web } : { title: app.plan.name, brand: app.brand }),
-            styles: [],
             imports: [],
             ...(isHome
               ? { scripts: [], entry: `/@id/${HOME}`, home: { fonts: [] } }

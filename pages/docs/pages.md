@@ -156,6 +156,7 @@ The checker knows everything in this section and names each of the following as 
 | `"show": "secret"`, and a field that the API marks as a secret | everywhere but in `facts` of [what comes after an act](acts.md#show-something-once) |
 | a search term for a number or a time | the piece `filters` |
 | a call that answers with a file | an act |
+| a [home that is a program](app.md#a-home-that-is-a-program) in an app where people sign in | the app file |
 | `settings`, `jobs`, `account`, `notifications` and `backup`, the ready pages of ui | the menu, and every way that a page names |
 
 The three fields of a page in this list are written like this:
