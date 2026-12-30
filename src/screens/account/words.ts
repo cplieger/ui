@@ -1312,6 +1312,9 @@ export const defaultAccountWords = {
     "That passkey is not registered here. Try another one, or sign in another way.",
   "passkey.verification-failed": "That passkey could not be checked. Try again.",
   "passkey.failed": "The passkey request did not finish. Try again, or sign in another way.",
+  /** A page opened by an IP address, where no passkey works. */
+  "passkey.byAddress":
+    "Passkeys work only when you open the app by its name, not by an IP address.",
   /** A ceremony the browser refused for this page, which then offers no
    *  passkey: a certificate it does not trust, or a public URL that does
    *  not fit the address. */

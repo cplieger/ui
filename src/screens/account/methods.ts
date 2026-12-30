@@ -33,7 +33,7 @@ import { formDialog, type FormDialog } from "./dialogs.js";
 import { cell, cellStack, heading, line, passwordField, stateMark, table, time } from "./dom.js";
 import { setUpFactor, showRecoveryCode } from "./factor.js";
 import { instantDate } from "./instant.js";
-import { noteRefusal, passkeysWork } from "./passkey-page.js";
+import { noteRefusal, passkeysNeedName, passkeysWork } from "./passkey-page.js";
 import { newPassword, passwordWords } from "./password.js";
 import { proofWays, withProof } from "./proof.js";
 import type { Part } from "./part.js";
@@ -345,6 +345,8 @@ export function drawMethods(
   content.append(t.root);
   if (dormant) {
     content.append(line("cp-help", w["methods.ssoOnly"](provider)));
+  } else if (passkeysNeedName(ctx)) {
+    content.append(line("cp-meta", w["passkey.byAddress"]));
   }
   if (has("passkeys") && passkeys.length > 0) {
     content.append(...passkeyTable());

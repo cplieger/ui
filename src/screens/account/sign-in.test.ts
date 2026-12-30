@@ -4,7 +4,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { accountRunner, type DefineAction, type Runner } from "./run.js";
-import { noteRefusal } from "./passkey-page.js";
+import { _resetForTest, noteRefusal } from "./passkey-page.js";
 import { mountSetup } from "./setup.js";
 import { leaveAndReturn } from "./test-helpers/cached.js";
 import { inState, whileBusy } from "./test-helpers/busy.js";
@@ -2567,5 +2567,66 @@ describe("mountSignIn: single sign-on", () => {
     await nextTask();
     expect(navigated).toEqual([]);
     expect(noticeOf(panel)).toBeNull();
+  });
+});
+
+describe("mountSignIn: opened by an IP address", () => {
+  const BY_ADDRESS = "Passkeys work only when you open the app by its name, not by an IP address.";
+  /** What the server answers at an address its passkeys do not belong to. */
+  const noPasskeys: StateResponse = { ...everyMethod, passkeys: false, passkey_login: false };
+  const passkeyOnly: StateResponse = { ...noSSO(noPasskeys), password_login: false };
+
+  it.each(["192.168.1.20", "[fd00::20]"])(
+    "says before the hint why it offers no passkey at %s",
+    async (hostname) => {
+      _resetForTest(hostname);
+      const { panel } = mount(new Fake(), { state: noPasskeys });
+      await drawn(panel);
+      const why = panel.querySelector("p.cp-meta[data-part='passkeys']");
+      expect(why?.textContent).toBe(BY_ADDRESS);
+      expect(why?.nextElementSibling?.getAttribute("data-part")).toBe("hint");
+      expect(button(panel, "passkey")).toBeUndefined();
+      expect(noticeOf(panel)).toBeNull();
+    },
+  );
+
+  it("says it in place of Sign-in is turned off when no other way in is left", async () => {
+    _resetForTest("192.168.1.20");
+    const { panel } = mount(new Fake(), { state: passkeyOnly });
+    await drawn(panel);
+    expect(noticeOf(panel)?.textContent).toBe(BY_ADDRESS);
+    expect(panel.textContent).not.toContain("turned off");
+    expect(panel.querySelector("form, button")).toBeNull();
+  });
+
+  it.each(["localhost", "1password.example.com", "tracker.example.com"])(
+    "says nothing of passkeys at %s in an app with passkeys off",
+    async (hostname) => {
+      _resetForTest(hostname);
+      const { panel } = mount(new Fake(), { state: noPasskeys });
+      await drawn(panel);
+      expect(panel.textContent).not.toMatch(/passkey/iu);
+      const only = mount(new Fake(), { state: passkeyOnly });
+      await drawn(only.panel);
+      expect(noticeOf(only.panel)?.textContent).toBe("Sign-in is turned off. Ask the app's admin.");
+    },
+  );
+
+  it("says nothing of passkeys in an app that does not mount them", async () => {
+    _resetForTest("192.168.1.20");
+    const { panel } = mount(new Fake(), {
+      state: noPasskeys,
+      parts: ["password", "single-sign-on"],
+    });
+    await drawn(panel);
+    expect(panel.textContent).not.toMatch(/passkey/iu);
+  });
+
+  it("says nothing of passkeys in a browser that runs none", async () => {
+    _resetForTest("192.168.1.20");
+    const fake = new Fake().answer("passkeySupport", { webauthn: false, conditional: false });
+    const { panel } = mount(fake, { state: noPasskeys });
+    await drawn(panel);
+    expect(panel.textContent).not.toMatch(/passkey/iu);
   });
 });

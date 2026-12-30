@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 
 import { attributeWrites } from "../../core/test-helpers/writes.js";
 
+import { _resetForTest } from "./passkey-page.js";
 import { mountAccessSettings } from "./settings.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
@@ -830,6 +831,26 @@ describe("mountSecurity: the password", () => {
 });
 
 describe("mountSecurity: passkeys", () => {
+  it("says why it offers no passkey when the page was opened by an IP address, and nothing at a name", async () => {
+    const why = "Passkeys work only when you open the app by its name, not by an IP address.";
+    for (const [hostname, said] of [
+      ["192.168.1.20", true],
+      ["tracker.example.com", false],
+    ] as const) {
+      _resetForTest(hostname);
+      const fake = new Fake()
+        .answer("state", ok({ ...everyMethod, passkeys: false, passkey_login: false }))
+        .answer("me", ok(meWith({ passkey_count: 0, passkeys_available: false })))
+        .answer("passkeys", ok([]));
+      const { region } = mount(fake);
+      await ready(region);
+      const line = region.querySelector("[data-part='methods'] > p.cp-meta");
+      expect(line?.textContent, hostname).toBe(said ? why : undefined);
+      expect(region.textContent.includes("Add a passkey"), hostname).toBe(false);
+      region.remove();
+    }
+  });
+
   it("lists each passkey with its dates and where it lives", async () => {
     const fake = new Fake().answer(
       "passkeys",

@@ -508,6 +508,7 @@ const CARDS: Readonly<Record<string, Card>> = {
     })(),
   },
   off: {
+    parts: ["password", "single-sign-on"],
     script: {
       state: () => ok({ ...LOCAL, password_login: false, passkeys: false, passkey_login: false }),
     },
