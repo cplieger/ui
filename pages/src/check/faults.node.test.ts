@@ -910,7 +910,15 @@ describe("what is shown", () => {
         schemas(a).PullDetail.properties.author = { type: "string", format: "password" };
         pull(a).pieces.facts.items[0] = { field: "/author", show: "plain" };
       },
-      '/author is a secret, so nothing shows it as "plain"',
+      "/author is a secret",
+    ],
+    [
+      "is a secret that leads somewhere",
+      (a) => {
+        schemas(a).PullDetail.properties.web_url = { type: "string", writeOnly: true };
+        pull(a).pieces.facts.items[0] = { field: "/author", link: "/web_url" };
+      },
+      "/web_url is a secret",
     ],
     [
       "is a part of a list with no room for one",
@@ -934,6 +942,49 @@ describe("what is shown", () => {
       "is counted, with a sentence in its place",
       counts({ field: "/check_counts/passing", else: { words: "pull.no_text" } }),
       "a form for each number",
+    ],
+    [
+      "is counted, with a part of the address in its place",
+      counts({
+        field: "/check_counts/passing",
+        else: { field: "/check_counts/failing", else: { path: "id" } },
+      }),
+      "a form for each number",
+    ],
+  ]);
+});
+
+describe("a secret of the API", () => {
+  named("films", "pages/library.json", [
+    [
+      "that a button copies",
+      (a) => {
+        schemas(a).LibraryCopy.properties.release_key.format = "password";
+        table(a).acts.push({ copy: "/release_key" });
+      },
+      "/release_key is a secret",
+    ],
+  ]);
+  named("machines", "pages/repositories.json", [
+    [
+      "that stands among the choices",
+      (a) => (schemas(a).Profile.properties.name.format = "password"),
+      "/name is a secret",
+    ],
+  ]);
+});
+
+describe("a filter by free texts", () => {
+  named("reviews", "pages/needs.json", [
+    [
+      "that no answer counts",
+      (a) => delete schemas(a).NeedsList.properties.facets,
+      '"owner" takes any text',
+    ],
+    [
+      "that is not among what is counted",
+      (a) => (schemas(a).Facets = { type: "object", properties: { band: { type: "object" } } }),
+      '"owner" takes any text',
     ],
   ]);
 });

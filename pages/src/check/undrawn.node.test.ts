@@ -101,13 +101,6 @@ describe("what is not drawn yet", () => {
     expect(waits).toEqual([]);
   });
 
-  it("names a filter by texts that no answer counts", () => {
-    const { waits } = said("reviews", (app) => {
-      delete app.api.components.schemas.NeedsList.properties.facets;
-    });
-    expect(waits).toEqual(["pages/needs.json /pieces/filters/terms/owner"]);
-  });
-
   it("names a way to a page of ui, from the menu, a head and a page", () => {
     const { waits } = said("tasks", (app) => {
       app.pages["task"].pieces.needs.go = { page: "settings" };

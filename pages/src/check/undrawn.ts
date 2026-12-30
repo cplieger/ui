@@ -30,7 +30,7 @@ const waitsFor = (isUis: (page: string) => boolean): Waits => ({
     typeof from === "object" &&
     (value === "picture" ||
       (value === "secret" && !/\/then\/facts\/\d+\/show$/u.test(at)) ||
-      (value === "markdown" && !/^\/pieces\/[^/]+\/text\/show$/u.test(at))),
+      (value === "markdown" && !/^\/pieces\/[^/]+\/(?:text|empty)(?:\/else)*\/show$/u.test(at))),
 });
 
 const isWayTo =
@@ -71,17 +71,15 @@ export function sayUndrawn({ menu, pages }: Plan, sayIn: (file: string) => Say):
   }
 }
 
-/** The filters by a number or a time, and by texts that no answer counts. */
+/** The filters by a number or a time. */
 const filtersOf = ({ data, pieces }: PagePlan): readonly string[] =>
   Object.entries(pieces).flatMap(([name, piece]) =>
     piece.piece !== "filters"
       ? []
       : (data[piece.data]?.terms ?? [])
           .filter(
-            ({ name: term, kind, choices }) =>
-              piece.terms.includes(term) &&
-              (["number", "time"].includes(kind) ||
-                (kind === "choices" && choices === undefined && piece.counts === undefined)),
+            ({ name: term, kind }) =>
+              piece.terms.includes(term) && ["number", "time"].includes(kind),
           )
           .map((term) => `/pieces/${name}/terms/${term.name}`),
   );

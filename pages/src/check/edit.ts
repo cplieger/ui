@@ -5,13 +5,14 @@
  */
 
 import type { ListPlan } from "../plan.ts";
+import type { Schema } from "./api.ts";
 import { actOf } from "./acts.ts";
 import { choicesFrom, fixedChoices } from "./choices.ts";
 import type { ColumnFile, EditedFile, EditFile } from "./format.ts";
 import { isColumn, list } from "./format.ts";
 import type { Here, Scope } from "./scope.ts";
 import { trim } from "./scope.ts";
-import { fitsKind, whenOf } from "./sources.ts";
+import { whenOf } from "./sources.ts";
 
 type Edit = NonNullable<ListPlan["edit"]>;
 type Edited = Edit["fields"][number];
@@ -23,9 +24,16 @@ export function editOf(
   at: string,
   scope: Scope,
 ): Edit {
+  const { api } = scope.app;
+  const [to = ""] =
+    Object.entries(act.with ?? {}).find(
+      ([, source]) => typeof source === "object" && "changed" in source,
+    ) ?? [];
+  /** What the call takes of each changed row. */
+  const takes = api.fieldsOf(api.itemsOf(api.calls.get(act.call)?.takes.get(to)?.schema));
   const fields = list(files).flatMap((file, i) => {
     const field = typeof file === "string" ? { field: file } : file;
-    return editedOf(field, columns, here, `${at}/fields/${String(i)}`, scope);
+    return editedOf(field, columns, takes, here, `${at}/fields/${String(i)}`, scope);
   });
   const edited = fields.map((field) => field.name);
   return {
@@ -37,6 +45,7 @@ export function editOf(
 function editedOf(
   file: EditedFile,
   columns: readonly ColumnFile[],
+  takes: ReadonlyMap<string, Schema>,
   here: Here,
   at: string,
   scope: Scope,
@@ -55,12 +64,14 @@ function editedOf(
     say(at, `${field.at} is ${what}: say with "from" what can be chosen`);
   }
   const own = `fields.${field.owner ?? ""}.${field.name}`;
+  const taken = takes.get(field.name);
+  const { kind } = taken === undefined ? field : app.api.typeOf(taken);
   return [
     trim<Edited>({
       at: field.at,
       name: field.name,
       kind: isSwitch ? "yes" : "choice",
-      number: fitsKind(field.kind, "number") && field.kind !== "any" ? true : undefined,
+      number: kind === "integer" || kind === "number" ? true : undefined,
       choices: fixedChoices(field, own, at, scope),
       read: file.from && choicesFrom(file.from, here, at, scope).read,
       closed: file.closed && {

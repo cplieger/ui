@@ -31,9 +31,10 @@ export const choicesBy =
       }
       const items = at(answer.data, "/items");
       for (const item of Array.isArray(items) ? (items as readonly unknown[]) : []) {
-        const is = plain(at(item, value));
-        const words = at(item, text);
-        all.push({ value: is, text: isMissing(words) ? is : plain(words) });
+        const [is, words] = [at(item, value), at(item, text)];
+        if (!isMissing(is)) {
+          all.push({ value: plain(is), text: plain(isMissing(words) ? is : words) });
+        }
       }
       cursor = at(answer.data, "/next_cursor");
     } while (!isMissing(cursor));

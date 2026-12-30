@@ -66,14 +66,14 @@ test("a text in Markdown gives way to what stands there instead", async () => {
     when: [{ value: { from: "field", at: "/draft" }, is: false }],
     else: { value: { from: "field", at: "/title" }, show: "plain" },
   });
-  const answer = { id: "1", title: "Fix the door", body: "**now**", offers: [] };
+  const answer = { id: "1", title: "**Fix** the door", body: "**now**", offers: [] };
   const page = open("pull", "/pull/1", { ...answer, draft: true }, other);
-  await until(() => expect(host.textContent).toContain("Fix the door"));
-  expect(host.querySelector("strong")).toBeNull();
+  const prose = () => host.querySelector(".cp-prose");
+  await until(() => expect(prose()?.textContent).toBe("**Fix** the door"));
   life.abort();
   host.replaceChildren();
   life = new AbortController();
   open("pull", "/pull/1", { ...answer, draft: false }, other);
-  await until(() => expect(host.querySelector("strong")?.textContent).toBe("now"));
+  await until(() => expect(prose()?.querySelector("strong")?.textContent).toBe("now"));
   expect(page.messages).toEqual([]);
 });

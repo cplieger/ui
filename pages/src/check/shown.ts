@@ -12,7 +12,15 @@ import { goOf } from "./go.ts";
 import { SHOWS } from "./pieces.ts";
 import type { Here, Scope } from "./scope.ts";
 import { trim } from "./scope.ts";
-import { fitsKind, isSource, sourceOf, surelyThere, whenOf } from "./sources.ts";
+import {
+  type Found,
+  fitsKind,
+  holdOpen,
+  isSource,
+  sourceOf,
+  surelyThere,
+  whenOf,
+} from "./sources.ts";
 
 type Around = Pick<Shown, "when" | "else" | "go" | "link">;
 type Value = Extract<Shown, { value: unknown }>;
@@ -108,8 +116,10 @@ export function fillOf(
 function holdNumber(file: ShownFile, here: Here, at: string, scope: Scope): void {
   const part = objectOf(file);
   const isValue = part.words === undefined && part.each === undefined && part.meter === undefined;
-  const kind = isValue ? sourceOf(part, here, at, scope).kind : "string";
-  if (kind !== undefined && !fitsKind(kind, "number")) {
+  // What a page or its address holds can be any text.
+  const { from, kind = from.from === "is" ? "any" : "string" }: Pick<Found, "from" | "kind"> =
+    isValue ? sourceOf(part, here, at, scope) : { from: { from: "path", name: "" } };
+  if (!fitsKind(kind, "number")) {
     scope.say(at, "the sentence has a form for each number, and this is none");
   }
   if (part.else !== undefined) {
@@ -143,6 +153,7 @@ export const labelled = (file: ShownFile, here: Here, at: string, scope: Scope):
 
 function linkOf(pointer: string, here: Here, at: string, scope: Scope): string {
   const field = scope.app.api.follow(here.row, pointer, at, scope.say);
+  holdOpen(field, at, scope.say);
   if (field !== undefined && field.kind !== "string") {
     scope.say(at, `an address is a text, and ${pointer} is ${field.kind}`);
   }
@@ -264,8 +275,8 @@ function valueOf(part: ShownObject, here: Here, at: string, scope: Scope, must: 
       `"${part.show}" does not fit ${field.at}, which is ${field.format ?? field.kind}`,
     );
   }
-  if (field.secret && part.show !== undefined && part.show !== "secret") {
-    scope.say(at, `${field.at} is a secret, so nothing shows it as "${part.show}"`);
+  if (part.show !== undefined && part.show !== "secret") {
+    holdOpen(field, at, scope.say);
   }
   const show = part.show ?? showOf(field);
   return {

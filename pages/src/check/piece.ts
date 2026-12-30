@@ -138,6 +138,17 @@ function filtersOf(file: PieceFile, reads: Reads, at: string, scope: Scope): Own
   }
   const itself = app.api.fieldsOf(answers.get(data)).has("facets") ? data : undefined;
   const of = counts ?? itself;
+  const counted = app.api.fieldsOf(app.api.fieldsOf(answers.get(of ?? "")).get("facets"));
+  for (const { name, kind, choices } of reads[data]?.terms ?? []) {
+    // A map says nothing of its keys.
+    const isCounted = of !== undefined && (counted.size === 0 || counted.has(name));
+    if (terms.includes(name) && kind === "choices" && choices === undefined && !isCounted) {
+      say(
+        at,
+        `"${name}" takes any text, and no "facets" count it, so there is nothing to choose from`,
+      );
+    }
+  }
   return trim<Own<FiltersPlan>>({
     piece: "filters",
     terms,

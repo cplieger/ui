@@ -54,6 +54,13 @@ export const fitsKind = (given: Kind, wanted: Kind): boolean =>
   given === wanted ||
   (given === "integer" && wanted === "number");
 
+/** Says it where a secret would come to stand in the open. */
+export const holdOpen = (field: Field | undefined, at: string, say: Scope["say"]): void => {
+  if (field?.secret === true) {
+    say(at, `${field.at} is a secret, and it is shown only once, in the "facts" of "then"`);
+  }
+};
+
 /** Whether `value` is one of those `type` allows. */
 export const allows = (type: Type, value: Fixed): boolean =>
   type.values === undefined ? fitsKind(kindOfFixed(value), type.kind) : type.values.includes(value);

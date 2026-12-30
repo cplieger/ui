@@ -265,13 +265,16 @@ describe("a text", () => {
   });
 
   it("can be Markdown, and is drawn anew when it is another", () => {
-    const part = text(host, { markdown: true, signal: life.signal });
-    part.show({ is: "**Fat** and <script>x</script>" });
+    const part = text(host, { signal: life.signal });
+    part.show({ is: { markdown: "**Fat** and <script>x</script>" } });
     expect(host.querySelector("strong")?.textContent).toBe("Fat");
     expect(host.querySelector("script")).toBeNull();
-    part.show({ is: "*Thin*" });
+    part.show({ is: { markdown: "*Thin*" } });
     expect(host.querySelector("strong")).toBeNull();
     expect(host.querySelector("em")?.textContent).toBe("Thin");
+    part.show({ is: "*Thin*" });
+    expect(host.querySelector("em")).toBeNull();
+    expect(host.textContent).toBe("*Thin*");
   });
 });
 

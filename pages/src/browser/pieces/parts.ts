@@ -9,8 +9,8 @@ import * as ui from "@cplieger/ui/parts";
 
 import type { FactsPlan, FiguresPlan, FiltersPlan, HeadPlan, Term, TextPlan } from "../../plan.ts";
 import type { Terms } from "../address.ts";
-import { thingOf } from "../shown.ts";
-import { at, holds, isMissing, member, plain, valueOf } from "../values.ts";
+import { chosen, thingOf } from "../shown.ts";
+import { at, member, valueOf } from "../values.ts";
 import { buttonsOf, thingsOf, type PieceMaker, type View } from "./piece.ts";
 
 /** How the reading stands, in the words of ui's parts. Another set of terms is
@@ -62,18 +62,16 @@ export const facts: PieceMaker<FactsPlan> = (host, { items }, { app, retry, sign
 
 export const text: PieceMaker<TextPlan> = (host, plan, { app, retry, signal }) => {
   const { text: shown, empty } = plan;
-  const markdown = "show" in shown && shown.show === "markdown";
-  const part = ui.text(host, { retry, signal, markdown });
+  const part = ui.text(host, { retry, signal });
   return {
     show: (view) => {
       part.show(
         come(view, () => {
-          // Markdown is drawn by the part itself, with links that are looked at.
-          const own =
-            markdown && holds(shown.when, view.here) ? valueOf(shown.value, view.here) : undefined;
-          const other = markdown ? shown.else : shown;
-          const value = isMissing(own) ? textOf(thingOf(other, view.here, app)) : plain(own);
-          return value === "" ? textOf(thingOf(empty, view.here, app)) : value;
+          const is = chosen(shown, view.here, app) ?? chosen(empty, view.here, app);
+          const words = textOf(is?.thing);
+          return is !== undefined && "show" in is.part && is.part.show === "markdown"
+            ? { markdown: words }
+            : words;
         }),
       );
     },

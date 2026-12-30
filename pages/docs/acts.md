@@ -194,9 +194,9 @@ With `"choose": "many"`, each row of a list has a box, and `many` says what can 
 ```
 
 - `chosen` is the name of the piece whose rows are chosen. `each` says what every row sends, by the names the API gives one item. The call gets them as one list.
-- `one` names the act for a single row, in `acts` of the same list. A row where that act is not shown, or cannot be done now, is left out, and the page says how many are.
+- `one` names the act for a single row, in `acts` of the same list or of a kind of its rows. A row where that act is not shown, or cannot be done now, is left out, and the page says how many are.
 - A question before it names the chosen rows by their titles by itself.
-- The act has no row of its own. Its question and its message can name fields with `of`, `read` or `answer`, and never a field of a row.
+- The act has no row of its own. Its question can name fields with `of` or `read`, and its message also with `answer`, and never a field of a row.
 
 ## Fields changed in rows
 

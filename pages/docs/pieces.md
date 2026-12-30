@@ -204,7 +204,7 @@ The type of the parameter decides what a term looks like:
 | --- | --- |
 | a text | a line to type in |
 | a list of values from a fixed list | boxes to tick |
-| a list of free texts, such as names | boxes to tick, one for each text that `facets` counts |
+| a list of free texts, such as names | boxes to tick, one for each text that [`facets`](api.md#lists) counts. Without them there is nothing to choose from |
 | one value of a fixed list | one choice, or any |
 | the same, with the name `sort` | the order, always at one choice |
 | `true` or `false` | one box |

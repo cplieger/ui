@@ -131,6 +131,13 @@ const shared = <T>(items: readonly T[]): T | undefined =>
 const typesIn = (schema: Schema): readonly string[] =>
   schema.type === undefined ? [] : [schema.type].flat();
 
+const kindOfFixed = (value: Fixed): Kind =>
+  typeof value === "number" ? "number" : typeof value === "string" ? "string" : "boolean";
+
+const valuesOf = (schema: Schema): readonly Fixed[] | undefined =>
+  (schema.enum ?? schema["x-extensible-enum"])?.filter((one) => one !== null) ??
+  (schema.const === undefined ? undefined : [schema.const]);
+
 function kindOf(schema: Schema): Kind {
   const named = typesIn(schema).filter((one) => KINDS.has(one));
   const kind = shared(named);
@@ -140,12 +147,8 @@ function kindOf(schema: Schema): Kind {
   if (schema.properties !== undefined) {
     return "object";
   }
-  return typeof schema.const === "string" ? "string" : "any";
+  return shared((valuesOf(schema) ?? []).map(kindOfFixed)) ?? "any";
 }
-
-const valuesOf = (schema: Schema): readonly Fixed[] | undefined =>
-  (schema.enum ?? schema["x-extensible-enum"])?.filter((one) => one !== null) ??
-  (schema.const === undefined ? undefined : [schema.const]);
 
 export function readApi(document: ApiDocument): Api {
   const opened = <T extends Referable>(value: T): { readonly value: T; readonly name?: string } => {

@@ -13,7 +13,7 @@ import { questionOf } from "./question.ts";
 import type { Here, Scope } from "./scope.ts";
 import { trim, useCall, useRead } from "./scope.ts";
 import { fillOf, labelled } from "./shown.ts";
-import { sourceOf, surelyThere, whenOf } from "./sources.ts";
+import { holdOpen, sourceOf, surelyThere, whenOf } from "./sources.ts";
 
 /** The name of an act: `pulls.merge.queue`, `go.library`, `copy`. */
 const nameOf = ({ call, go, as }: ActFile): string => {
@@ -107,7 +107,11 @@ function doneBy(
     return { does: { go: goOf(file.go, here, `${at}/go`, scope) } };
   }
   if (file.copy !== undefined) {
-    scope.app.api.follow(here.row, file.copy, `${at}/copy`, scope.say);
+    holdOpen(
+      scope.app.api.follow(here.row, file.copy, `${at}/copy`, scope.say),
+      `${at}/copy`,
+      scope.say,
+    );
     return { does: { copy: file.copy } };
   }
   const name = file.call ?? "";

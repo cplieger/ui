@@ -23,7 +23,7 @@ type Sentence = Extract<Shown, { by?: unknown; words: string }>;
 type Each = Extract<Shown, { each: unknown }>;
 
 /** `part`, or what stands there instead, with how it is shown. */
-function chosen(
+export function chosen(
   part: Shown | undefined,
   here: Here,
   app: App,
@@ -151,8 +151,8 @@ function written(show: Show, value: unknown): Thing {
     case "plain":
     case "word":
     case "icon":
+    case "markdown": // the piece "text" draws it
       return text;
-    case "markdown":
     case "picture":
     case "secret":
       throw new TypeError(`pages: "${show}" cannot be drawn yet`);

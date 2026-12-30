@@ -358,11 +358,9 @@ describe("a sentence", () => {
 describe("a choice", () => {
   it("says where the call takes a number", () => {
     const fieldsOf = (type: string): unknown => {
+      // The row has it as a text all the same.
       const page = pageOf("machines", "repositories", ({ api }) => {
-        for (const name of ["Repository", "RepositoryChange"]) {
-          api.components.schemas[name].properties.default_profile = { type };
-        }
-        api.components.schemas.Profile.properties.name = { type };
+        api.components.schemas.RepositoryChange.properties.default_profile = { type };
       });
       return listOf(page, "list").edit?.fields;
     };
@@ -374,6 +372,20 @@ describe("a choice", () => {
       expect.not.objectContaining({ number: true }),
       expect.not.objectContaining({ number: true }),
     ]);
+  });
+
+  it("is a number where a fixed list has numbers and says no type", () => {
+    const page = pageOf("machines", "repositories", ({ api, words }) => {
+      const values = { enum: [1, 2] };
+      api.components.schemas.RepositoryChange.properties.default_profile = values;
+      api.components.schemas.Repository.properties.default_profile = values;
+      words.fields.Repository.default_profile = {
+        "": words.fields.Repository.default_profile,
+        1: "Small",
+        2: "Large",
+      };
+    });
+    expect(listOf(page, "list").edit?.fields[1]).toMatchObject({ number: true });
   });
 });
 
