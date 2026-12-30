@@ -36,6 +36,7 @@ This page covers `web/app.json`, which holds what is true for all pages of an ap
 | `format` | the number of the format the pages are written in, which is `1` | required |
 | `name` | the app's name, 1 to 45 characters with no space at either end | required |
 | `menu` | the entries of the menu, in their order | required |
+| `home` | [a program of its own at `/`](#a-home-that-is-a-program), in place of a page | none |
 | `logo` | an SVG file in the web folder, shown as the icon of the browser tab and of the installed app | none |
 | `colours` | a CSS file in the web folder with the app's colour seeds | the colours of `@cplieger/ui` |
 | `looks` | the tone and the icon of each value of a fixed list of the API | none |
@@ -53,11 +54,39 @@ The name stands before the menu, behind the title of each page in the browser ta
 | `count` | a number beside the label | none |
 
 - A page in the menu needs an address that opens without further parts. `/films` fits, and `/films/:id` does not.
-- When no page has the address `/`, the first page of the menu opens there.
+- When neither a page nor a [home](#a-home-that-is-a-program) has the address `/`, the first page of the menu opens there.
 - An icon is named like its file in [`icons/svg`](https://github.com/cplieger/ui/tree/HEAD/icons/svg), without the ending. For a name that does not exist, the checker lists all that do.
 - Every person sees the whole menu. No entry can be hidden from some of them.
 
 `count` takes the `call` to read and the `field` of its answer that holds the number. With `with`, it gives the call [values](values.md#where-a-value-comes-from), and only fixed ones, since the menu is on no page. The number is shown while it is above 0. It is read at the start, after each act, and when the server [says that it has changed](api.md#changes-that-show-by-themselves).
+
+## A home that is a program
+
+An app whose first page is no list and no form, such as a terminal over the whole window, names a module for it. The described pages stand at their own addresses beside it.
+
+```json
+"home": {
+  "module": "@cplieger/web-terminal-ui/page",
+  "ahead": ["MonaspaceNeonNF-Regular.woff2"],
+  "with": { "agents": true }
+}
+```
+
+| Field | What it is | Default |
+| --- | --- | --- |
+| `module` | a module of a `@cplieger/*` package that the app installs | required |
+| `ahead` | the names of fonts from its stylesheet that the browser fetches before it has read that stylesheet | none |
+| `with` | the options of the program | none |
+
+`"home": "@cplieger/web-terminal-ui/page"` is short for a home with a module alone.
+
+The module exports `start(root, options)` and imports its stylesheet. `root` is an empty element in the page's body, and `options` are those under `with`, with the app's `name` beside them.
+
+- The home has a shell of its own, `home.html`, with its own script and stylesheet. So it gets neither the stylesheet nor the theme of the described pages, and they load nothing of it.
+- It imports one stylesheet. That one takes what it needs of ui with `@import`, since a stylesheet that the pages import too would become a second file.
+- An app where people sign in cannot have a home in this version, since nothing asks for the sign-in at `/` yet.
+- Going from one to the other loads the page anew. The app's name before the menu leads to the home.
+- The checker refuses a page with the address `/` beside a home. The build stops when the module is not installed, has no `start` or no stylesheet, and when the build has no font with a name under `ahead`, or two.
 
 ## Looks
 

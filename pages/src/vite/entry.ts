@@ -7,8 +7,9 @@
 import type { PiecePlan, Plan } from "../plan.ts";
 import type { App, Places } from "./app.ts";
 
-/** The two modules nobody writes. */
+/** The modules nobody writes. */
 export const ENTRY = "virtual:cplieger-pages";
+export const HOME = "virtual:cplieger-pages-home";
 export const ICONS = "virtual:cplieger-pages-icons.css";
 
 /** The door each piece is behind. */
@@ -22,6 +23,15 @@ const DOORS: Readonly<Record<PiecePlan["piece"], string>> = {
 };
 
 const text = (value: unknown): string => JSON.stringify(value);
+
+/** Starts the program at `/`. */
+export function homeEntryOf({ plan, home }: App): string {
+  // As text, for the reason that `entryOf` has.
+  const options = text(JSON.stringify({ ...home?.with, name: plan.name }));
+  return `import { start } from ${text(home?.module)};
+start(document.getElementById("app"), JSON.parse(${options}));
+`;
+}
 
 /** `worker` is the address of the script the live lists share. */
 export function entryOf({ plan, seeds }: App, { client }: Places, worker: string): string {

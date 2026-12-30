@@ -72,7 +72,8 @@ An address begins with `/`. A part that begins with `:` is an argument, which th
 
 The checker refuses an address that the server could not give to one page alone:
 
-- one that begins like a path of your API, such as `/api`, or with `assets`, `licenses`, `index.html`, `bundle.json` or `favicon.ico`
+- one that begins like a path of your API, such as `/api`, or with `assets`, `licenses`, `index.html`, `home.html`, `bundle.json` or `favicon.ico`
+- `/` in an app with [a home that is a program](app.md#a-home-that-is-a-program)
 - in an app with accounts, `/sign-in`, `/setup`, `/invite` and `/register`
 - one that shares some addresses with that of another page, where neither is the narrower one. `/films/new` beside `/films/:id` is fine
 
@@ -155,6 +156,7 @@ The checker knows everything in this section and names each of the following as 
 | `"show": "secret"`, and a field that the API marks as a secret | everywhere but in `facts` of [what comes after an act](acts.md#show-something-once) |
 | a search term for a number or a time | the piece `filters` |
 | a call that answers with a file | an act |
+| a [home that is a program](app.md#a-home-that-is-a-program) in an app where people sign in | the app file |
 | `settings`, `jobs`, `account`, `notifications` and `backup`, the ready pages of ui | the menu, and every way that a page names |
 
 The three fields of a page in this list are written like this:

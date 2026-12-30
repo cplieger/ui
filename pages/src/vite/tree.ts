@@ -17,7 +17,7 @@ const LIST = "bundle.json";
 /** An app keeps it there so that Git has the folder. */
 const KEPT = ".gitignore";
 /** All that a build puts there. */
-const BUILT = [LIST, "index.html", "assets", "licenses"];
+const BUILT = [LIST, "index.html", "home.html", "assets", "licenses"];
 
 /** The endings of `httpserver.ContentTypes` that a bundle can have. */
 const SERVED = new Set(
@@ -27,7 +27,8 @@ const SERVED = new Set(
 /** Throws for a file the server would refuse, by its place or its type. */
 export function holdTypes(paths: readonly string[]): void {
   const other = paths.find(
-    (path) => !SERVED.has(extname(path)) || !/^(?:index\.html$|(?:assets|licenses)\/)/u.test(path),
+    (path) =>
+      !SERVED.has(extname(path)) || !/^(?:(?:index|home)\.html$|(?:assets|licenses)\/)/u.test(path),
   );
   if (other !== undefined) {
     throw new Error(`the server does not serve a file such as ${other}`);

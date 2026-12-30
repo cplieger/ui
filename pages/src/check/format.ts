@@ -229,12 +229,22 @@ export interface MenuFile {
   readonly words?: string;
   readonly count?: CallFile & { readonly field: string };
 }
+/** A program of its own at `/`, in place of a described page. */
+export interface HomeFile {
+  /** A module of a package that is installed. It exports `start(root, options)`. */
+  readonly module: string;
+  /** The fonts of its stylesheet that its page asks for ahead, by their names. */
+  readonly ahead?: readonly string[];
+  /** The options of `start`, beside the name of the app. */
+  readonly with?: Readonly<Record<string, unknown>>;
+}
 export interface AppFile {
   /** The number of the format the pages are written in. */
   readonly format: number;
   readonly name: string;
   readonly logo?: string;
   readonly colours?: string;
+  readonly home?: string | HomeFile;
   readonly menu: readonly MenuFile[];
   /** By the list and the value. `words` has those of a page's own words, by
    *  their key. */

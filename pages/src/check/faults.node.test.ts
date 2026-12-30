@@ -774,6 +774,27 @@ describe("a value of the page", () => {
 
 describe("app.json", () => {
   named("reviews", "app.json", [
+    [
+      "whose home is of somebody else",
+      (a) => (a.app.home = "left/page"),
+      '"left/page" is no module of a package @cplieger/*',
+    ],
+    [
+      "whose home is a file",
+      (a) => (a.app.home = { module: "@cplieger/../x" }),
+      "is no module of a package @cplieger/*",
+    ],
+    [
+      "whose home asks for a picture ahead",
+      (a) => (a.app.home = { module: "@cplieger/moon/page", ahead: ["fonts/moon.woff2"] }),
+      '"fonts/moon.woff2" is no font',
+    ],
+    [
+      "whose home gets another name than the app",
+      (a) => (a.app.home = { module: "@cplieger/moon/page", with: { name: "Moon" } }),
+      "the name of the app is given to the home by itself",
+    ],
+    ["whose home names no module", (a) => (a.app.home = {}), 'a home needs "module"'],
     ["has a tone ui does not have", (a) => (a.app.looks.Band.broken.tone = "purple"), "no tone"],
     ["has an icon ui does not have", (a) => (a.app.looks.ItemKind.issue.icon = "bug-3"), "no icon"],
     ["gives a look to a list that is none", (a) => (a.app.looks.Bnd = {}), 'no list "Bnd"'],
