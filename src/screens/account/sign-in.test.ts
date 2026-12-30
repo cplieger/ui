@@ -329,7 +329,7 @@ describe("mountSignIn: the panel", () => {
     await drawn(panel);
     expect(noticeOf(panel)?.dataset["tone"]).toBe("warning");
     expect(noticeOf(panel)?.textContent).toBe(
-      "Your sign-in was used from two places, so it has ended. That happens once when you add this app to the Dock of a Mac. If you did not, sign in and change your password.",
+      "Your sign-in was used from two places, so it has ended. That happens once when you add this app to the Dock of a Mac. It can also happen after the browser crashed. If it was neither, sign in and change your password, if you have one.",
     );
   });
 

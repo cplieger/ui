@@ -12,6 +12,7 @@ import {
   type AuthErr,
   type AuthResult,
   type KeyView,
+  type RightView,
   type Settled,
   type TokenView,
 } from "@cplieger/access";
@@ -679,14 +680,11 @@ export function drawKeys(
     notices.clear();
     const name = labelOf(k);
     const maker = list.find((p) => p.id === k.parent_key_id);
-    const may = rightsField(
-      ctx.viewer,
-      rights,
-      k.rights.filter((r) => r.counts).map((r) => r.name),
-      "key",
-      w,
-      maker?.rights.map((r) => r.name),
-    );
+    const named = (some: readonly RightView[]): string[] => some.map((r) => r.name);
+    const may = rightsField(ctx.viewer, rights, named(k.rights.filter((r) => r.counts)), "key", w, {
+      idle: named(k.rights.filter((r) => !r.counts)),
+      ...(maker !== undefined && { within: named(maker.rights) }),
+    });
     if (may === undefined) {
       return;
     }
@@ -894,24 +892,16 @@ export function drawKeys(
     await run();
   }
 
-  /** The keys above `k`, first the one that made it. */
-  function above(k: KeyView): readonly KeyView[] {
-    const all = new Set<KeyView>();
-    let next = list.find((p) => p.id === k.parent_key_id);
-    while (next !== undefined && !all.has(next)) {
-      all.add(next);
-      const { parent_key_id: id } = next;
-      next = list.find((p) => p.id === id);
-    }
-    return [...all];
-  }
-
   /** The nearest key above `k` that is switched off by itself. */
-  const pausedAbove = (k: KeyView): KeyView | undefined => above(k).find((p) => p.paused);
+  const pausedAbove = (k: KeyView): KeyView | undefined =>
+    k.lineage_ids
+      .slice(0, -1)
+      .toReversed()
+      .flatMap((id) => list.find((p) => p.id === id && p.paused) ?? [])[0];
 
   /** How many keys were made with `k`, at any depth. */
   const mintedBy = (k: KeyView): number =>
-    list.filter((c) => above(c).some((p) => p.id === k.id)).length;
+    list.filter((c) => c.id !== k.id && c.lineage_ids.includes(k.id)).length;
 
   void refresh();
   return { refresh };

@@ -363,7 +363,7 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
       into.show(said.tone, said.text);
     }
     if (back.kind === "link") {
-      void askLink(x, me.user.username, into, () => {
+      void askLink(x, into, () => {
         void refresh();
       });
     }

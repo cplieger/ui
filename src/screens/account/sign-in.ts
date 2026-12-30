@@ -117,6 +117,8 @@ interface Linking {
   /** The account this browser is signed in to, which the identity can
    *  link to directly. */
   readonly account: MeResponse | undefined;
+  /** Its session has ended, since its cookie came from two places. */
+  readonly wasCopied: boolean;
 }
 
 interface Methods {
@@ -194,6 +196,9 @@ function signInScreen(
       if (pending?.ok === false && back.kind !== "error") {
         said = lapsed(pending, w, provider);
       }
+      if (got.more?.wasCopied === true) {
+        said = { tone: ARRIVED["old-cookie"], text: w["arrived.old-cookie"] };
+      }
       const can = methodsOf(state, got.conditional);
       // Only this page keeps the passkey back, so signIn.off would be wrong.
       const hidden = state.passkey_login && has("passkeys") && webauthn && !can.passkey;
@@ -252,7 +257,11 @@ function signInScreen(
       ? account
       : {
           ok: true,
-          data: { pending, account: account?.ok === true ? account.data : undefined },
+          data: {
+            pending,
+            account: account?.ok === true ? account.data : undefined,
+            wasCopied: account?.ok === false && authReason(account) === "old_cookie",
+          },
         };
   };
 

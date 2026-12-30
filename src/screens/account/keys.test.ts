@@ -30,10 +30,23 @@ const CI: KeyView = {
   suffix: "q2Z",
   rights: [...counting("view", "delete"), { name: "users", counts: false }],
   previous_until: hour(0.5),
+  lineage_ids: [14],
 };
-const CHILD: KeyView = { ...BACKUP, id: 15, label: "deploy", parent_key_id: 14 };
-const OLD: KeyView = { ...BACKUP, id: 9, label: "old laptop", expires_at: "2026-11-03T10:00:00Z" };
-const UNNAMED: KeyView = { ...BACKUP, id: 3, label: "", rights: [] };
+const CHILD: KeyView = {
+  ...BACKUP,
+  id: 15,
+  label: "deploy",
+  parent_key_id: 14,
+  lineage_ids: [14, 15],
+};
+const OLD: KeyView = {
+  ...BACKUP,
+  id: 9,
+  label: "old laptop",
+  expires_at: "2026-11-03T10:00:00Z",
+  lineage_ids: [9],
+};
+const UNNAMED: KeyView = { ...BACKUP, id: 3, label: "", rights: [], lineage_ids: [3] };
 
 const KEY_PARTS = ["keys", "key-rotate"] as const;
 
@@ -262,7 +275,9 @@ describe("mountSecurity: a key's permissions, and a pause", () => {
   const PAUSED = { ...CI, paused: true };
 
   it("changes what a key may do, starting from what counts now", async () => {
+    const without = { ...MIKA, rights: counting("view", "delete", "api_keys") };
     const fake = new Fake()
+      .always("me", ok(meWith({}, { user: without })))
       .answer("keys", ok([CI]))
       .always("keys", ok([{ ...CI, rights: counting("view") }]));
     const { region } = mount(fake, { parts });
@@ -270,6 +285,12 @@ describe("mountSecurity: a key's permissions, and a pause", () => {
     const d = await dialogOf("Permissions of ci");
     const boxes = [...d.querySelectorAll<HTMLInputElement>(".cp-choices input")];
     expect(boxes.filter((b) => b.checked).map((b) => b.value)).toEqual(["view", "delete"]);
+    // What it has without effect cannot be sent, so it goes, and the box says so.
+    const users = boxes.find((b) => b.value === "users");
+    expect(users?.disabled).toBe(true);
+    expect(users?.closest("label")?.textContent).toContain(
+      "The API key has this without effect. Saving removes it.",
+    );
     await tick(d, "Delete releases");
     await userEvent.click(button(d, "Save permissions"));
     await vi.waitFor(() => {

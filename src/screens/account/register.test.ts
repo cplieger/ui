@@ -167,7 +167,10 @@ describe("mountRegister: each registration mode", () => {
 
   it("says this page cannot create an account when it has no way to offer", async () => {
     const { panel } = mount(
-      new Fake().always("state", ok({ ...OPEN, password_login: false, passkeys: false })),
+      new Fake().always(
+        "state",
+        ok({ ...OPEN, password_login: false, passkeys: false, passkey_login: false }),
+      ),
     );
     await drawn(panel);
     expect(emptyOf(panel)).toContain("This page cannot create an account. Ask an administrator.");

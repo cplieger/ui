@@ -52,6 +52,13 @@ beforeEach(() => {
 const TODAY = { timeStyle: "short" } as const;
 const SIGNED_IN = `Signed in as mika with a passkey at ${englishAt("2026-11-14T09:00:00Z", TODAY)}.`;
 
+/** The labels and values a question shows. */
+const factsOf = (d: HTMLElement): (string | null)[][] =>
+  [...d.querySelectorAll("dt")].map((dt) => [
+    dt.textContent,
+    dt.nextElementSibling?.textContent ?? null,
+  ]);
+
 describe("mountSecurity: the screen", () => {
   it("says the sign-in time is unknown when the provider stated none", async () => {
     const { auth_time: _, ...session } = meWith().session;
@@ -1959,8 +1966,12 @@ describe("mountSecurity: locks and single sign-on", () => {
     await ready(back.region);
     const asked = await dialogOf("Link Authelia to your account?");
     expect(asked.textContent).toContain(
-      "You signed in to Authelia as mika@example.com. Once linked, that account can sign in here as mika.",
+      "Once linked, this account at Authelia can sign in here as you.",
     );
+    expect(factsOf(asked)).toEqual([
+      ["Account at Authelia", "mika@example.com"],
+      ["Account here", "mika"],
+    ]);
     expect(returned.named("oidcLinkPending")).toHaveLength(0);
     const reads = returned.named("me").length;
     await userEvent.click(button(asked, "Link"));
@@ -1975,6 +1986,43 @@ describe("mountSecurity: locks and single sign-on", () => {
     });
   });
 
+  it("names who is signed in when it asks, also when that changed since the page was drawn", async () => {
+    const other = meWith({}, { user: { ...MIKA, id: 2, username: "kim" } });
+    const fake = new Fake().answer("oidcPending", noAnswer);
+    const { region } = mount(fake, { search: "?oidc=link" });
+    await ready(region);
+    fake.always("me", ok(other));
+    await userEvent.click(button(region, "Retry"));
+    const asked = await dialogOf("Link Authelia to your account?");
+    expect(factsOf(asked)[1]).toEqual(["Account here", "kim"]);
+  });
+
+  it.each([
+    [
+      "without an answer",
+      noAnswer,
+      "The app is not answering. Check your connection, then try again.",
+    ],
+    [
+      "for one that is linked already",
+      refuse(409, "auth_already_linked"),
+      "Your account already has a single sign-on identity. Unlink it first.",
+    ],
+  ])("reads the account again after a link %s", async (_, answer, said) => {
+    const fake = new Fake().answer("oidcLinkPending", answer);
+    const { region } = mount(fake, { search: "?oidc=link" });
+    await ready(region);
+    const asked = await dialogOf("Link Authelia to your account?");
+    const reads = fake.named("me").length;
+    await userEvent.click(button(asked, "Link"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(said);
+    });
+    await vi.waitFor(() => {
+      expect(fake.named("me").length).toBeGreaterThan(reads);
+    });
+  });
+
   it("says so when the provider gave no name for the account to link", async () => {
     const fake = new Fake().answer(
       "oidcPending",
@@ -1983,17 +2031,18 @@ describe("mountSecurity: locks and single sign-on", () => {
     const { region } = mount(fake, { search: "?oidc=link" });
     await ready(region);
     const asked = await dialogOf("Link Authelia to your account?");
-    expect(asked.textContent).toContain(
-      "Authelia gave no name for the account you signed in to there. Once linked, that account can sign in here as mika.",
-    );
+    expect(factsOf(asked)[0]).toEqual(["Account at Authelia", "Authelia gave no name"]);
   });
 
   it("links nothing on Not now", async () => {
     const fake = new Fake();
     const { region } = mount(fake, { search: "?oidc=link" });
     await ready(region);
-    await userEvent.click(button(await dialogOf("Link Authelia to your account?"), "Not now"));
-    await new Promise((done) => setTimeout(done, 50));
+    const asked = await dialogOf("Link Authelia to your account?");
+    await userEvent.click(button(asked, "Not now"));
+    await vi.waitFor(() => {
+      expect(asked.isConnected).toBe(false);
+    });
     expect(fake.named("oidcLinkPending")).toHaveLength(0);
     expect(noticeOf(region)).toBe("");
   });

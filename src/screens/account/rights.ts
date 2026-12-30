@@ -65,8 +65,9 @@ export interface RightsField {
  * The boxes of a form for what a person or a key may do, one for each of the
  * app's `rights`; undefined for an app that has none. `me` gives only what
  * they have themselves, and only an owner gives or takes `users` of a
- * person: any other box says why it does not change. A key has at most
- * `within`, what the key that made it has.
+ * person: any other box says why it does not change. A key has at most what
+ * is `within` the one that made it, and loses what it has `idle`, without
+ * effect.
  */
 export function rightsField(
   me: MeResponse,
@@ -74,7 +75,10 @@ export function rightsField(
   held: readonly string[],
   who: "person" | "key",
   w: AccountWords,
-  within?: readonly string[],
+  {
+    within,
+    idle = [],
+  }: { readonly within?: readonly string[]; readonly idle?: readonly string[] } = {},
 ): RightsField | undefined {
   const root = h("div", { class: "cp-field" });
   const set = h("fieldset", { class: "cp-choices" });
@@ -91,7 +95,7 @@ export function rightsField(
     if (r.warning === true) {
       words.append(stateMark("warning", "triangle-alert", w["rights.warning"]));
     }
-    const why =
+    const lacks =
       who === "person" && r.name === "users" && !me.owner
         ? w["rights.ownerOnly"]
         : !box.checked && !may(me, r.name)
@@ -99,6 +103,7 @@ export function rightsField(
           : !box.checked && within?.includes(r.name) === false
             ? w["rights.notAbove"]
             : undefined;
+    const why = lacks !== undefined && idle.includes(r.name) ? w["rights.idle"] : lacks;
     if (why !== undefined) {
       box.disabled = true;
       words.append(h("small", {}, why));

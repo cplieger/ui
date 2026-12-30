@@ -253,6 +253,7 @@ const PLAIN: StateResponse = {
   ...EVERY,
   password_login: false,
   passkeys: false,
+  passkey_login: false,
   https_required: ["password", "passkeys", "oidc"],
   secure: false,
   https_origin: "https://tracker.example",
@@ -508,7 +509,7 @@ const CARDS: Readonly<Record<string, Card>> = {
   },
   off: {
     script: {
-      state: () => ok({ ...LOCAL, password_login: false, passkeys: false }),
+      state: () => ok({ ...LOCAL, password_login: false, passkeys: false, passkey_login: false }),
     },
   },
   plain: { app: "Release tracker", script: { state: () => ok(PLAIN) } },
