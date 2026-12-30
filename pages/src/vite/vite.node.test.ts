@@ -128,7 +128,10 @@ describe("a built app", () => {
     expect(shell).toContain("viewport-fit=cover");
     expect(shell).toContain("<title>Reel &amp; Co</title>");
     expect(shell).toContain('<div id="app"></div>');
-    expect(shell).not.toMatch(/<style|\sstyle=|\son\w+=|<script(?![^>]* src=)|<\/?script>[^<\n]/u);
+    const tags = shell.split("<").slice(1);
+    expect(tags.filter((one) => /^style|\s(?:style|on\w+)=/u.test(one))).toEqual([]);
+    const scripts = tags.filter((one) => one.startsWith("script"));
+    expect(scripts.filter((one) => !/^script [^>]*src="[^"]+"[^>]*>$/u.test(one))).toEqual([]);
     const order = [
       "<meta charset",
       'media="(prefers-color-scheme: light)"',
