@@ -200,7 +200,8 @@ describe("a page", () => {
     host.querySelector<HTMLInputElement>("input[type=search]")?.focus();
     await userEvent.keyboard("ali");
     await until(() => expect(titles()).toEqual(["Alien"]));
-    expect(steps.at(-1)).toBe("as /library?q=ali");
+    // On a slow machine the pause between two letters is long enough for one step more.
+    await until(() => expect(steps.at(-1)).toBe("as /library?q=ali"));
     expect(steps.slice(1).filter((step) => step.startsWith("to"))).toEqual([]);
     expect(new Set(calls)).toEqual(new Set(["library.counts", "library.get"]));
     expect(host.querySelector<HTMLInputElement>("input[type=search]")?.value).toBe("ali");

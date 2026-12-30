@@ -1,0 +1,4 @@
+{
+  "pages": { "films": { "title": "Films", "empty": "No films." } },
+  "fields": { "Film": { "title": "Title" } }
+}

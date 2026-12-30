@@ -1,6 +1,6 @@
 import { resetActionFramework } from "@cplieger/reactive/actions/testing";
 import { onAccountChanged } from "@cplieger/reactive/fetch";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { trustedDevice } from "../../../src/screens/account/account.js";
@@ -29,11 +29,14 @@ beforeEach(() => {
   document.body.append(host);
   life = new AbortController();
 });
+// WebKit takes 100 changes of the address in ten seconds.
+afterAll(() => {
+  history.replaceState(null, "", BEFORE);
+});
 afterEach(() => {
   life.abort();
   host.remove();
   resetActionFramework();
-  history.replaceState(null, "", BEFORE);
 });
 
 /** The door of an app at `address`. */

@@ -1,0 +1,17 @@
+{
+  "page": "films",
+  "at": "/films",
+  "title": { "words": "films.title" },
+  "data": { "films": { "call": "films.list" } },
+  "pieces": {
+    "table": {
+      "piece": "list",
+      "data": "films",
+      "key": "/id",
+      "row": { "title": "/title" },
+      "go": { "page": "film", "with": { "id": "/id" } },
+      "empty": { "words": "films.empty" }
+    }
+  },
+  "zones": "table"
+}

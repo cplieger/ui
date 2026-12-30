@@ -15,6 +15,7 @@ test("two who ask at once do not stop each other, and both get what was read aft
   const waiting: ((answer: Answer) => void)[] = [];
   const draw = vi.fn();
   const shown = still.show({
+    call: "films.list",
     read: () => new Promise((give) => waiting.push(give)),
     draw,
     clear: () => undefined,
