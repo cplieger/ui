@@ -21,7 +21,7 @@ export type Makers = {
   readonly [K in PiecePlan["piece"]]?: PieceMaker<Extract<PiecePlan, { readonly piece: K }>>;
 };
 
-export interface PageOptions {
+interface PageOptions {
   readonly app: App;
   readonly makers: Makers;
   readonly run: Run;

@@ -16,7 +16,7 @@ import { argsOf, at } from "./values.ts";
 const SKIP = "Skip to content";
 const MENU = "Main";
 
-export interface Frame {
+interface Frame {
   readonly root: HTMLElement;
   /** Reads the numbers of the menu once more. */
   readonly now: () => Promise<unknown>;

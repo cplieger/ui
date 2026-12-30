@@ -14,7 +14,7 @@ import type { App } from "./shown.ts";
 import { at, isMissing, type Here } from "./values.ts";
 
 /** How a read stands. */
-export interface State {
+interface State {
   readonly is?: unknown;
   readonly account?: string | undefined;
   readonly failed?: string | undefined;
