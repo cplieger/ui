@@ -15,13 +15,16 @@ if (box !== null) {
     });
   const calls = (name: string, value: object): SectionCalls<object> => {
     let stored: SectionView<object> = { value, tag: "1", secrets: { key: "not_set" } };
-    const answer = async () => {
-      await wait();
-      return { ok: true as const, status: 200, data: stored, headers: new Headers() };
-    };
+    const answer = () => ({
+      ok: true as const,
+      status: 200,
+      data: stored,
+      headers: new Headers(),
+    });
     return {
-      get: answer,
-      save: ({ body }) => {
+      get: () => Promise.resolve(answer()),
+      save: async ({ body }) => {
+        await wait();
         saved.add(name);
         stored = {
           value: body.value,
