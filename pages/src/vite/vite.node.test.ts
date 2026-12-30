@@ -1,0 +1,418 @@
+import { createHash } from "node:crypto";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+import { build, createServer, type InlineConfig, type ViteDevServer } from "vite";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { pages } from "./vite.ts";
+
+const REPOSITORY = join(import.meta.dirname, "..", "..", "..");
+const SAMPLE = join(import.meta.dirname, "testdata", "reel");
+const PACKAGES = {
+  ui: ".",
+  pages: "pages",
+  reactive: "node_modules/@cplieger/reactive",
+  httpwire: "node_modules/@cplieger/httpwire",
+};
+
+const made: string[] = [];
+afterAll(() => {
+  for (const folder of made) {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+/** The sample in a folder of its own, with the packages an app installs. */
+function reel(): string {
+  const root = mkdtempSync(join(tmpdir(), "pages-vite-"));
+  made.push(root);
+  cpSync(SAMPLE, root, { recursive: true });
+  mkdirSync(join(root, "node_modules", "@cplieger"), { recursive: true });
+  for (const [name, folder] of Object.entries(PACKAGES)) {
+    symlinkSync(join(REPOSITORY, folder), join(root, "node_modules", "@cplieger", name));
+  }
+  return root;
+}
+
+const write = (root: string, path: string, body: string | Uint8Array): void => {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), body);
+};
+const read = (root: string, path: string): string => readFileSync(join(root, path), "utf8");
+/** Puts `to` where `from` stands in a file of the app. */
+const change = (root: string, path: string, from: string, to: string): void => {
+  const text = read(root, path);
+  if (!text.includes(from)) {
+    throw new Error(`${path} has no ${from}`);
+  }
+  write(root, path, text.replace(from, to));
+};
+const packageIn = (root: string, name: string, files: Record<string, string>): void => {
+  const all = {
+    "package.json": JSON.stringify({ name, version: "2.1.0", main: "index.js" }),
+    "index.js": `export const word = "from ${name}";`,
+    ...files,
+  };
+  for (const [path, body] of Object.entries(all)) {
+    write(root, `node_modules/${name}/${path}`, body);
+  }
+};
+
+const configOf = (root: string): InlineConfig => ({
+  root,
+  configFile: false,
+  logLevel: "silent",
+  // The packages are links here, and stand where an app has them.
+  resolve: { preserveSymlinks: true },
+  plugins: [pages()],
+});
+const built = async (root: string, more: InlineConfig = {}): Promise<string> => {
+  await build({ ...configOf(root), ...more });
+  return join(root, "dist");
+};
+const filesIn = (folder: string): string[] =>
+  readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((one) => one.isFile())
+    .map((one) => join(one.parentPath, one.name).slice(folder.length + 1))
+    .sort();
+
+interface List {
+  readonly files: Readonly<Record<string, string>>;
+  readonly entries: readonly {
+    readonly name: string;
+    readonly kind: string;
+    readonly path: string;
+  }[];
+  readonly pages: unknown;
+}
+const listIn = (folder: string): List => JSON.parse(read(folder, "bundle.json")) as List;
+const pathOf = ({ entries }: List, kind: string): string =>
+  entries.find((entry) => entry.kind === kind)?.path ?? "";
+
+/** The start of a PNG of `side` by `side`. */
+function png(side: number): Buffer {
+  const head = Buffer.alloc(33);
+  head.write("\x89PNG\r\n\x1a\n\0\0\0\rIHDR", "latin1");
+  head.writeUInt32BE(side, 16);
+  head.writeUInt32BE(side, 20);
+  return head;
+}
+
+describe("a built app", () => {
+  let folder: string;
+  let list: List;
+  beforeAll(async () => {
+    const root = reel();
+    write(root, "dist/.gitignore", "*\n");
+    write(root, "dist/assets/old.js", "old");
+    folder = await built(root);
+    list = listIn(folder);
+  });
+
+  it("has a shell with nothing inline, and the theme's script behind the colours", () => {
+    const shell = read(folder, "index.html");
+    expect(shell).toContain('<html lang="en" class="cp">');
+    expect(shell).toContain("viewport-fit=cover");
+    expect(shell).toContain("<title>Reel &amp; Co</title>");
+    expect(shell).toContain('<div id="app"></div>');
+    expect(shell).not.toMatch(/<style|\sstyle=|\son\w+=|<script(?![^>]* src=)|<\/?script>[^<\n]/u);
+    const order = [
+      "<meta charset",
+      'media="(prefers-color-scheme: light)"',
+      'media="(prefers-color-scheme: dark)"',
+      `<script src="/${pathOf(list, "classic")}"></script>`,
+      `<link rel="stylesheet" href="/${pathOf(list, "style")}">`,
+      `<script type="module" src="/${pathOf(list, "module")}"></script>`,
+    ].map((part) => shell.indexOf(part));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+  });
+
+  it("takes the colours of the bars from the app's seeds", () => {
+    const shell = read(folder, "index.html");
+    // What `cp-shell-colours` gives for ui's own seeds.
+    expect(shell).toMatch(/content="#[\da-f]{6}"/u);
+    expect(shell).not.toContain("#3672bb");
+    expect(read(folder, pathOf(list, "style"))).toMatch(/--cp-accent-h:\s*29/u);
+  });
+
+  it("lists every file with its sum, and leaves nothing of the last build", () => {
+    const files = filesIn(folder).filter((path) => path !== "bundle.json" && path !== ".gitignore");
+    expect(Object.keys(list.files)).toEqual(files);
+    expect(files).not.toContain("assets/old.js");
+    expect(read(folder, ".gitignore")).toBe("*\n");
+    for (const path of files) {
+      const sum = createHash("sha256").update(readFileSync(join(folder, path)));
+      expect(list.files[path]).toBe(sum.digest("hex"));
+      expect(path).toMatch(/^(?:assets\/.+-[\w-]{8,}\.\w+|index\.html|licenses\/.+)$/u);
+    }
+  });
+
+  it("names its entries and the addresses of its pages", () => {
+    expect(list.entries.map(({ name, kind }) => [name, kind])).toEqual([
+      ["prepaint", "classic"],
+      ["app", "module"],
+      ["app", "style"],
+    ]);
+    expect(list.pages).toEqual([
+      { name: "film", pattern: "/films/{id}", shell: "index.html" },
+      { name: "films", pattern: "/films", shell: "index.html" },
+      { name: "films$", pattern: "/{$}", shell: "index.html" },
+    ]);
+  });
+
+  it("holds only the calls and pieces its pages name", () => {
+    const script = read(folder, pathOf(list, "module"));
+    expect(script).toContain("films.list");
+    expect(script).not.toContain("films.hide");
+    // The classes of the facts, which a page has, and of the figures, which none has.
+    expect(script).toContain("cp-facts");
+    expect(script).not.toMatch(/\bcp-figure\b/u);
+  });
+
+  it("has ui's stylesheet whole, with its files beside it", () => {
+    const style = read(folder, pathOf(list, "style"));
+    expect(style).toContain("-webkit-text-size-adjust");
+    expect(style).not.toContain("url(data:");
+  });
+
+  it("has the drawing of each icon its menu names", () => {
+    const style = read(folder, pathOf(list, "style"));
+    const [, file] =
+      /data-cp-icon="?film"?\]\)\s*\{\s*--cp-icon-image:\s*url\("?\/([^")]+)/u.exec(style) ?? [];
+    expect(Object.keys(list.files)).toContain(file);
+  });
+
+  it("applies the theme in a script that stands alone", () => {
+    const script = read(folder, pathOf(list, "classic"));
+    expect(script).toContain("cp-theme");
+    expect(script).not.toMatch(/\b(?:import|export)\b/u);
+  });
+
+  it("has a manifest with the logo, as long as there are no icons", () => {
+    const path = Object.keys(list.files).find((one) => one.endsWith(".webmanifest")) ?? "";
+    expect(JSON.parse(read(folder, path))).toMatchObject({
+      id: "/",
+      name: "Reel & Co",
+      start_url: "/",
+      display: "standalone",
+      icons: [{ src: expect.stringMatching(/^\/assets\/logo-/u), sizes: "any" }],
+    });
+    expect(read(folder, "index.html")).toContain(`<link rel="manifest" href="/${path}">`);
+  });
+
+  it("has the notices of its packages, and those that stand beside a font or an icon", () => {
+    const notices = read(folder, "licenses/THIRD_PARTY_NOTICES.txt");
+    for (const title of [
+      "@cplieger/pages 0.0.0: LICENSE",
+      "@cplieger/ui 0.0.0: fonts/LICENSE-atkinson-hyperlegible-next",
+      "@cplieger/ui 0.0.0: icons/LICENSE-lucide",
+      "@cplieger/reactive 3.0.0-dev.21: NOTICE",
+    ]) {
+      expect(notices).toContain(`${title}\n=====`);
+    }
+  });
+
+  it("is the same from the same files in another folder", async () => {
+    expect(listIn(await built(reel()))).toEqual(list);
+  });
+});
+
+describe("icons", () => {
+  it("are taken from web/icons and named where each is used", async () => {
+    const root = reel();
+    for (const [name, side] of [
+      ["any-32", 32],
+      ["any-180", 180],
+      ["any-192", 192],
+      ["maskable-512", 512],
+    ] as const) {
+      write(root, `web/icons/${name}.png`, png(side));
+    }
+    const folder = await built(root);
+    const shell = read(folder, "index.html");
+    expect(shell).toMatch(/<link rel="icon" href="\/assets\/icon-any-32-\w+\.png" sizes="32x32"/u);
+    expect(shell).toMatch(/<link rel="apple-touch-icon" href="\/assets\/icon-any-180-\w+\.png"/u);
+    const manifest = Object.keys(listIn(folder).files).find((path) => path.endsWith("manifest"));
+    const { icons } = JSON.parse(read(folder, manifest ?? "")) as { icons: unknown };
+    expect(icons).toEqual([
+      { src: expect.stringContaining("any-192"), sizes: "192x192", type: "image/png" },
+      {
+        src: expect.stringContaining("maskable-512"),
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
+      },
+    ]);
+  });
+});
+
+describe("a build is stopped by", () => {
+  it.each<[what: string, says: RegExp, wrong: (root: string) => void]>([
+    [
+      "a fault of the pages, and all of them are named",
+      /pages\/film\.json .*\/titel[^]*pages\/films\.json .*films\.nothing/u,
+      (root) => {
+        change(root, "web/pages/film.json", '"items": ["/title"]', '"items": ["/titel"]');
+        change(root, "web/pages/films.json", "films.empty", "films.nothing");
+      },
+    ],
+    [
+      "a package of somebody else",
+      /client\.gen\.ts imports the package "left"/u,
+      (root) => {
+        packageIn(root, "left", { LICENSE: "free" });
+        change(
+          root,
+          "web/api/client.gen.ts",
+          'WIRE_VERSION = "1.0";',
+          'WIRE_VERSION = "1.0";\nimport { word } from "left"; console.log(word);',
+        );
+      },
+    ],
+    [
+      "an address outside",
+      /imports "https:\/\/example\.com\/a\.js"/u,
+      (root) => {
+        change(root, "web/api/client.gen.ts", "// A", 'import "https://example.com/a.js";\n// A');
+      },
+    ],
+    [
+      "a package of ours without a licence",
+      /"@cplieger\/bare" has no licence file/u,
+      (root) => {
+        packageIn(root, "@cplieger/bare", { "license.js": "" });
+        change(
+          root,
+          "web/api/client.gen.ts",
+          'WIRE_VERSION = "1.0";',
+          'WIRE_VERSION = "1.0";\nimport { word } from "@cplieger/bare"; console.log(word);',
+        );
+      },
+    ],
+    [
+      "a call the client does not have",
+      /filmsGetEndpoint/u,
+      (root) => {
+        change(root, "web/api/client.gen.ts", "filmsGetEndpoint", "filmsGotEndpoint");
+      },
+    ],
+    [
+      "an address the server answers itself",
+      /pages\/films\.json \/at: the server answers \/api itself/u,
+      (root) => {
+        change(root, "web/pages/films.json", '"/films"', '"/api/films"');
+      },
+    ],
+    [
+      "a logo that is no picture",
+      /\/logo: .*logo\.svg is no SVG/u,
+      (root) => {
+        write(root, "web/logo.svg", "none");
+      },
+    ],
+    [
+      "an icon of another size",
+      /any-192\.png: is no PNG of 192/u,
+      (root) => {
+        write(root, "web/icons/any-192.png", png(32));
+      },
+    ],
+    [
+      "seeds that ui refuses",
+      /seeds\.css:2: --cp-accent-h: red/u,
+      (root) => {
+        change(root, "web/seeds.css", "29", "red");
+      },
+    ],
+    [
+      "seeds that fetch something",
+      /seeds\.css: holds an address/u,
+      (root) => {
+        change(root, "web/seeds.css", ":root", '@import "x.css";\n:root');
+      },
+    ],
+    [
+      "a folder with somebody's program in it",
+      /dist is emptied by each build, and it holds web\.go/u,
+      (root) => {
+        write(root, "dist/web.go", "package dist");
+      },
+    ],
+  ])("%s", async (_what, says, wrong) => {
+    const root = reel();
+    write(root, "dist/bundle.json", "the last build");
+    wrong(root);
+    await expect(built(root)).rejects.toThrow(says);
+    expect(read(root, "dist/bundle.json")).toBe("the last build");
+  });
+
+  it("a folder that holds the app", async () => {
+    const root = reel();
+    await expect(built(root, { build: { outDir: "." } })).rejects.toThrow(/cannot hold the app/u);
+    expect(existsSync(join(root, "web", "app.json"))).toBe(true);
+  });
+});
+
+describe("while one works on it", () => {
+  let server: ViteDevServer;
+  let root: string;
+  let origin: string;
+  beforeAll(async () => {
+    root = reel();
+    server = await createServer({
+      ...configOf(root),
+      server: { host: "127.0.0.1", port: 0, watch: { usePolling: true, interval: 20 } },
+    });
+    await server.listen();
+    origin = server.resolvedUrls?.local[0]?.replace(/\/$/u, "") ?? "";
+  });
+  afterAll(async () => {
+    await server.close();
+  });
+  const get = (path: string, accept = "*/*"): Promise<Response> =>
+    fetch(`${origin}${path}`, { headers: { accept } });
+
+  it("answers every page with the shell, and what the shell names", async () => {
+    const shell = await (await get("/films/7", "text/html")).text();
+    expect(shell).toContain('<div id="app">');
+    const sources = [...shell.matchAll(/src="([^"]+)"/gu)].map(([, src = ""]) => src);
+    expect(sources).toHaveLength(3);
+    for (const src of sources) {
+      const answer = await get(src);
+      expect([src, answer.status]).toEqual([src, 200]);
+      expect(answer.headers.get("content-type")).toContain("javascript");
+    }
+  });
+
+  it("shows a fault, and loads the page anew once it is repaired", async () => {
+    const send = vi.spyOn(server.environments.client.hot, "send");
+    const wrong = '"title": { "words": "films.titel" }';
+    const right = '"title": { "words": "films.title" }';
+    change(root, "web/pages/films.json", right, wrong);
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledWith({
+        type: "error",
+        err: { message: expect.stringContaining("pages/films.json /title"), stack: "" },
+      });
+    }, 5000);
+    expect((await get("/@id/virtual:cplieger-pages")).status).toBe(500);
+    change(root, "web/pages/films.json", wrong, right);
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenLastCalledWith({ type: "full-reload" });
+    }, 5000);
+    expect((await get("/@id/virtual:cplieger-pages")).status).toBe(200);
+  });
+});

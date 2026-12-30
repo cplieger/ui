@@ -35,6 +35,10 @@ function collector(): { sayIn: (file: string) => Say; all: () => readonly Fault[
   };
 }
 
+/** A fault as a line. */
+export const lineOf = ({ file, at, why, note }: Fault): string =>
+  `${file} ${at || "/"}: ${note === true ? "(note) " : ""}${why}`;
+
 /** Every fault of an app. With none but notes there is the plan as well. */
 export function check(files: AppFiles): {
   readonly faults: readonly Fault[];

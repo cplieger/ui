@@ -1,0 +1,10 @@
+{
+  "page": "film",
+  "at": "/films/:id",
+  "title": { "field": "/title", "of": "film", "else": { "words": "films.title" } },
+  "data": { "film": { "call": "films.get", "with": { "id": { "path": "id" } } } },
+  "pieces": {
+    "facts": { "piece": "facts", "data": "film", "items": ["/title"] }
+  },
+  "zones": "facts"
+}

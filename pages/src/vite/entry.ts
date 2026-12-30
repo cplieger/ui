@@ -1,0 +1,59 @@
+/**
+ * entry.ts — writes the module an app starts with: its plan, and only the
+ * calls, pieces and icons the plan names.
+ * @module
+ */
+
+import type { PiecePlan, Plan } from "../plan.ts";
+import type { App, Places } from "./app.ts";
+
+/** The two modules nobody writes. */
+export const ENTRY = "virtual:cplieger-pages";
+export const ICONS = "virtual:cplieger-pages-icons.css";
+
+/** The door each piece is behind. */
+const DOORS: Readonly<Record<PiecePlan["piece"], string>> = {
+  facts: "parts",
+  figures: "parts",
+  filters: "parts",
+  head: "parts",
+  list: "list",
+  text: "parts",
+};
+
+const text = (value: unknown): string => JSON.stringify(value);
+
+export function entryOf({ plan, seeds }: App, { client }: Places): string {
+  const calls = Object.entries(plan.calls);
+  const endpoints = [...new Set(calls.map(([, { run }]) => `${run}Endpoint`))].sort();
+  const pieces = [
+    ...new Set(plan.pages.flatMap((page) => Object.values(page.pieces).map(({ piece }) => piece))),
+  ].sort();
+  // As text, since a key "__proto__" in an object written out sets its prototype.
+  const lines = [
+    `import "@cplieger/ui/css/system";`,
+    ...(seeds === undefined ? [] : [`import ${text(seeds)};`]),
+    `import ${text(ICONS)};`,
+    `import { start } from "@cplieger/pages";`,
+    ...pieces.map((piece) => `import { ${piece} } from "@cplieger/pages/pieces/${DOORS[piece]}";`),
+    ...(endpoints.length === 0 ? [] : [`import { ${endpoints.join(", ")} } from ${text(client)};`]),
+    `const plan = JSON.parse(${text(JSON.stringify(plan))});`,
+    `const endpoints = {${calls.map(([call, { run }]) => `${text(call)}: ${run}Endpoint`).join(", ")}};`,
+    `const makers = { ${pieces.join(", ")} };`,
+    `start(document.getElementById("app"), { plan, endpoints, makers }, new AbortController().signal);`,
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+/** The drawings of the menu and of the looks. ui's own stylesheet has only
+ *  those its parts use. */
+export function iconsOf({ menu, looks }: Plan): string {
+  const named = [...menu, ...Object.values(looks).flatMap((list) => Object.values(list))];
+  const icons = [...new Set(named.flatMap(({ icon }) => icon ?? []))].sort();
+  return icons
+    .map(
+      (icon) =>
+        `:where(.cp) .cp-icon:where([data-cp-icon="${icon}"]) { --cp-icon-image: url("@cplieger/ui/icons/svg/${icon}.svg"); }\n`,
+    )
+    .join("");
+}

@@ -10,12 +10,15 @@
     "gallery/frame.ts",
     "gallery/wire/access.ts",
     "src/testing/test-helpers/fl6-page.ts",
-    // The command and the door of the package in pages/.
+    // The command and the doors of the package in pages/.
     "pages/src/check/cli.ts",
     "pages/src/check/check.ts",
+    "pages/src/browser/program.ts",
+    "pages/src/browser/pieces/{list,parts}.ts",
+    "pages/src/vite/vite.ts",
   ],
-  // Generated clients the checker of pages/ reads as text.
-  "ignoreFiles": ["pages/src/check/testdata/**"],
+  // Generated clients of samples: read as text, or built from a copy.
+  "ignoreFiles": ["pages/src/{check,vite}/testdata/**"],
   // stryker.config.json names vitest.stryker.config.ts, which knip's Stryker plugin does not follow.
   "vitest": { "config": ["vitest.config.ts", "vitest.stryker.config.ts"] },
   // cycles is knip's one warn-level issue type: without this it prints and exits 0.

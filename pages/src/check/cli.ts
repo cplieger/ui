@@ -9,14 +9,11 @@ import { writeFileSync } from "node:fs";
 import process from "node:process";
 import { parseArgs } from "node:util";
 
-import { check, type Fault } from "./check.ts";
+import { check, lineOf } from "./check.ts";
 import { readApp } from "./read-app.ts";
 
 const USAGE =
   "usage: cplieger-pages check <web folder> --api <openapi.json> --client <client.gen.ts> [--plan <file>]";
-
-const lineOf = ({ file, at, why, note }: Fault): string =>
-  `${file} ${at || "/"}: ${note === true ? "(note) " : ""}${why}`;
 
 function run(): number {
   const { values, positionals } = parseArgs({
