@@ -4,12 +4,15 @@
  */
 
 import { date } from "@cplieger/ui/format";
-import { list as draw, type Column, type ListOptions, type Thing } from "@cplieger/ui/list";
+import { list as draw, textOf, type Column, type ListOptions, type Thing } from "@cplieger/ui/list";
 
-import type { ListPlan, Shown, Term } from "../../plan.ts";
+import type { Act, ListPlan, Row, Shown, Term } from "../../plan.ts";
 import type { Terms } from "../address.ts";
 import { thingOf } from "../shown.ts";
-import { at, holds, isMissing, type Here } from "../values.ts";
+import { at, holds, isMissing, plain, type Here } from "../values.ts";
+import { editsOf } from "./edit.ts";
+import { groupsOf } from "./groups.ts";
+import { manyOf } from "./many.ts";
 import { buttonsOf, thingsOf, type PieceMaker, type Site, type View } from "./piece.ts";
 
 type Drawn = Parameters<ReturnType<typeof draw<unknown>>["show"]>[0];
@@ -20,6 +23,18 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
   /** Further rows are on their way, and the list itself takes them. */
   let isAdding = false;
   const here = (row: unknown): Here => ({ ...view.here, row });
+  /** What stood round each row when it came, in the order of coming. A person
+   *  may still be changing one that has come anew since. */
+  const came = new WeakMap<object, { readonly nth: number; readonly here: Here }>();
+  let nth = 0;
+  const oldest = (rows: readonly unknown[]): Here => {
+    const { here } = rows
+      .flatMap((one) => came.get(one as object) ?? [])
+      .reduce((a, b) => (b.nth < a.nth ? b : a), { nth: Infinity, here: view.here });
+    // What had not come by then is taken as it is now.
+    const then = Object.entries(here.data ?? {}).filter(([, one]) => one !== undefined);
+    return { ...here, data: { ...view.here.data, ...Object.fromEntries(then) } };
+  };
   const one =
     (part: Shown | undefined) =>
     (row: unknown): Thing =>
@@ -28,37 +43,89 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
     (parts: readonly Shown[] | undefined) =>
     (row: unknown): Thing =>
       thingsOf(parts, here(row), app);
-  const { row, columns, go, mark, acts } = plan;
+  const { row, columns, go, mark, kinds, by, many, edit } = plan;
+  /** What is different for rows of its kind. */
+  const kindOf = (item: unknown) => {
+    const kind = kinds && at(item, kinds.at);
+    return isMissing(kind) || !Object.hasOwn(kinds?.of ?? {}, plain(kind))
+      ? undefined
+      : kinds?.of[plain(kind)];
+  };
+  const part =
+    <K extends keyof Row>(name: K) =>
+    (item: unknown): Row[K] | undefined =>
+      (kindOf(item)?.row ?? row)?.[name];
+  const parts = (name: "line" | "facts" | "state" | "end") => (item: unknown) =>
+    some(part(name)(item))(item);
+  const acts = (item: unknown): readonly Act[] => [
+    ...(plan.acts ?? []),
+    ...(kindOf(item)?.acts ?? []),
+  ];
+  const titleOf = (item: unknown): Thing =>
+    one(columns?.find(({ title }) => title !== undefined)?.title ?? part("title")(item))(item);
+  const key = (item: unknown): string =>
+    JSON.stringify(plan.key.map((pointer) => at(item, pointer) ?? null));
+  const edits =
+    edit &&
+    editsOf(edit, {
+      here,
+      key,
+      came: oldest,
+      changed: () => {
+        made?.show(drawn());
+      },
+      site,
+    });
   const order = read.terms.find(({ kind }) => kind === "order");
 
   const options: ListOptions<unknown> = {
     name,
     signal,
     retry,
-    key: (item) => JSON.stringify(plan.key.map((pointer) => at(item, pointer) ?? null)),
+    key,
     empty: thingOf(plan.empty, {}, app),
-    acts: (item) => buttonsOf(acts, here(item), site),
+    ...((plan.acts ?? kinds) && {
+      acts: (item) => buttonsOf(acts(item), here(item), site),
+    }),
+    ...(many && {
+      many: manyOf(
+        many,
+        { here, came: oldest, acts, title: (item) => textOf(titleOf(item)) },
+        site,
+      ),
+    }),
+    ...(edits && { save: edits.save }),
+    ...(by && { by: groupsOf(by, edit, here, app) }),
     ...(row && {
       row: {
-        title: one(row.title),
-        lead: one(row.lead),
-        line: some(row.line),
-        facts: some(row.facts),
-        state: some(row.state),
-        end: some(row.end),
+        title: (item) => one(part("title")(item))(item),
+        lead: (item) => one(part("lead")(item))(item),
+        line: parts("line"),
+        facts: parts("facts"),
+        state: parts("state"),
+        end: parts("end"),
       },
     }),
     ...(columns && {
-      columns: columns.map(({ label, title, value, line, sort }): Column<unknown> => ({
-        head: app.words[label] ?? "",
-        value: one(title ?? value),
-        ...(line && { line: some(line) }),
-        ...(title !== undefined && { kind: "title" }),
-        ...(isNumber(value) && { kind: "number" }),
-        ...(sort !== undefined && { sort }),
-      })),
+      columns: columns.map(({ label, title, value, line, sort }): Column<unknown> => {
+        const field = edits?.field(value);
+        return {
+          head: app.words[label] ?? "",
+          value: one(title ?? value),
+          ...(line && { line: some(line) }),
+          ...(title !== undefined && { kind: "title" }),
+          ...(isNumber(value) && { kind: "number" }),
+          ...(sort !== undefined && { sort }),
+          ...(field && { field }),
+        };
+      }),
     }),
-    ...(go && { go: (item) => app.href(go, here(item)) }),
+    ...((go ?? kinds) && {
+      go: (item) => {
+        const to = kindOf(item)?.go ?? go;
+        return to && app.href(to, here(item));
+      },
+    }),
     ...(mark?.new && { fresh: (item) => holds(mark.new, here(item)) }),
     ...(mark?.old && { old: (item) => holds(mark.old, here(item)) }),
     ...(order && {
@@ -89,6 +156,12 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
 
   const drawn = (): Drawn => {
     const items = at(view.here.row, plan.rows);
+    nth += 1;
+    for (const item of Array.isArray(items) ? (items as readonly object[]) : []) {
+      if (!came.has(item)) {
+        came.set(item, { nth, here: view.here });
+      }
+    }
     const total = at(view.here.row, "/total");
     const sorted = order && (view.terms[order.name] ?? order.choices?.[0]?.value);
     return {
@@ -112,10 +185,19 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
     };
   };
 
-  const made = draw(host, options);
+  let made: ReturnType<typeof draw<unknown>> | undefined;
+  let about: string | undefined;
   return {
     show: (next) => {
       view = next;
+      const now = JSON.stringify(next.here.path);
+      if (made === undefined || now !== about) {
+        // The page is about another thing: nothing that was chosen or changed
+        // goes along.
+        made = draw(host, options);
+        about = now;
+        isAdding = false;
+      }
       if (!isAdding) {
         made.show(drawn());
       }

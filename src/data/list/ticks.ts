@@ -16,10 +16,12 @@ import type { TickWords } from "./words.js";
 export interface ManyAct<T> {
   readonly name: string;
   readonly label: string;
-  /** Does it for `items`, or for every item of the set when `every` is on. */
-  readonly run: (items: readonly T[], every: boolean) => Promise<void> | undefined;
+  /** Does it for `items`, or for every item of the set when `every` is on.
+   *  With `false` nothing was done, and they stay chosen. */
+  readonly run: (items: readonly T[], every: boolean) => Promise<unknown> | undefined;
   readonly danger?: boolean;
-  /** Why it cannot be done with an item. The bar says so and leaves it out. */
+  /** Why it cannot be done with an item. The bar says so and leaves it out.
+   *  Empty where there is no more to say. */
   readonly closed?: (item: T) => string | undefined;
   /** What would be sent for an item, as a text. When it changes, the item is
    *  no longer chosen. Default: nothing that could change. */
@@ -40,8 +42,8 @@ export interface TicksEnv<T> {
   /** Why an act cannot be done with an item the app has no answer for. */
   readonly unclear: string;
   readonly busy: Busy;
-  /** Runs an act on the rows of these ids. */
-  readonly acting: (ids: readonly string[], work: () => Promise<void>) => Promise<void>;
+  /** Runs an act on the rows of these ids. Whether it was done. */
+  readonly acting: (ids: readonly string[], work: () => Promise<unknown>) => Promise<boolean>;
 }
 
 export interface Ticks<T> {
@@ -163,16 +165,18 @@ export function ticksOf<T>(
             running.add(act.name);
             env.changed();
             env.busy(event.currentTarget as HTMLButtonElement, async () => {
+              let isDone: boolean;
               try {
-                await env.acting(
+                isDone = await env.acting(
                   sent.map(([id]) => id),
-                  async () => {
-                    await act.run(open, every !== undefined);
-                  },
+                  async () => act.run(open, every !== undefined),
                 );
               } finally {
                 running.delete(act.name);
                 env.changed();
+              }
+              if (!isDone) {
+                return false;
               }
               // What was chosen meanwhile stays.
               for (const [id, one] of sent) {
@@ -184,6 +188,7 @@ export function ticksOf<T>(
                 every = undefined;
               }
               tell();
+              return true;
             });
           },
         },
@@ -250,7 +255,11 @@ export function ticksOf<T>(
         h("span", { class: "cp-batch-count" }, words.count(count(), outOfView())),
         !every &&
           cannot.length > 0 &&
-          h("small", null, words.cannot(cannot.length, [...new Set(cannot.flat())])),
+          h(
+            "small",
+            null,
+            words.cannot(cannot.length, [...new Set(cannot.flat())].filter(Boolean)),
+          ),
         whole &&
           acts.some((act) => act.every === true) &&
           h(

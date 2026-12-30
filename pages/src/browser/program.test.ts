@@ -2,6 +2,7 @@
 // made up.
 import { resetActionFramework } from "@cplieger/reactive/actions/testing";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { ListPlan, PagePlan, Plan } from "../plan.ts";
@@ -24,6 +25,7 @@ const words = {
   "pages.films.band": "Band",
   "pages.films.broken": "Broken",
   "pages.films.fine": "Fine",
+  "pages.films.why": "Hide {title}?",
 };
 const field = (name: string, of?: string) =>
   ({
@@ -499,6 +501,111 @@ describe("an app", () => {
     expect(main().checkVisibility()).toBe(true);
     expect(document.title).toBe("Films · Reel");
     await until(() => expect(requests.length).toBeGreaterThan(0));
+  });
+
+  test("asks before an act what it needs to know, and takes the question away with the page", async () => {
+    let hide: ((isHidden: boolean) => void) | undefined;
+    const [hiding, showing] = table.acts!;
+    const why: ListPlan = {
+      ...table,
+      acts: [
+        {
+          ...hiding!,
+          ask: {
+            title: "pages.films.why",
+            press: "acts.films.hide",
+            fill: { title: field("title") },
+            facts: [],
+            fields: [
+              {
+                name: "why",
+                to: ["body", "why"],
+                label: "fields.Film.title",
+                kind: "text",
+                needed: true,
+              },
+            ],
+          },
+        },
+        showing!,
+      ],
+    };
+    const [films, ...others] = pages;
+    open("/films", {
+      plan: { ...plan, pages: [{ ...films!, pieces: { table: why } }, ...others] },
+      door: (behind) => {
+        hide = behind.hide;
+        return {
+          lost: ["auth_required"],
+          admit: () => Promise.resolve(),
+          ask: () => undefined,
+          confirm: (send) => send(life.signal),
+        };
+      },
+    });
+    const ask = async (): Promise<HTMLDialogElement> => {
+      await until(() => expect(main().textContent).toContain("Heat"));
+      main().querySelector<HTMLElement>("li button[aria-label^='More']")?.click();
+      [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
+        .find((one) => one.textContent === "Hide")!
+        .click();
+      await until(() => expect(document.querySelector("dialog[open]")).not.toBeNull());
+      return document.querySelector<HTMLDialogElement>("dialog[open]")!;
+    };
+    const first = await ask();
+    expect(first.querySelector("h2")?.textContent).toBe("Hide Heat?");
+    hide?.(true);
+    await until(() => expect(first.isConnected).toBe(false));
+    hide?.(false);
+    requests.length = 0;
+    await ask();
+    await userEvent.keyboard("Seen it{Enter}");
+    await until(() => expect(document.body.textContent).toContain("Hidden: Heat"));
+    expect(await requests.find((one) => one.method === "POST")?.json()).toEqual({
+      why: "Seen it",
+    });
+  });
+
+  test("shows a new key again to whoever has signed in anew before they could copy it", async () => {
+    let hide: ((isHidden: boolean) => void) | undefined;
+    const [hiding, showing] = table.acts!;
+    const key = { value: { from: "answer", at: "/total" }, show: "secret" } as const;
+    const making: ListPlan = {
+      ...table,
+      acts: [{ ...hiding!, then: { facts: [key] } }, showing!],
+    };
+    const [films, ...others] = pages;
+    many = 1234;
+    open("/films", {
+      plan: { ...plan, pages: [{ ...films!, pieces: { table: making } }, ...others] },
+      door: (behind) => {
+        hide = behind.hide;
+        return {
+          lost: ["auth_required"],
+          admit: () => Promise.resolve(),
+          ask: () => undefined,
+          confirm: (send) => send(life.signal),
+        };
+      },
+    });
+    await until(() => expect(main().textContent).toContain("Film 1"));
+    main().querySelector<HTMLElement>("li button[aria-label^='More']")?.click();
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
+      .find((one) => one.textContent === "Hide")!
+      .click();
+    const shown = (): string | undefined =>
+      document.querySelector("dialog[open] code")?.textContent;
+    await until(() => expect(shown()).toBe("1234"));
+    hide?.(true);
+    await until(() => expect(shown()).toBeUndefined());
+    await new Promise((over) => setTimeout(over, 400));
+    expect(shown()).toBeUndefined();
+    hide?.(false);
+    await until(() => expect(shown()).toBe("1234"));
+    press("Done");
+    await until(() => expect(shown()).toBeUndefined());
+    await new Promise((over) => setTimeout(over, 400));
+    expect(shown()).toBeUndefined();
   });
 
   test("reads nothing for an act that waits while nobody is signed in", async () => {

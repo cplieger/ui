@@ -1707,23 +1707,9 @@ export function galleryTests(name: string, half: 1 | 2): void {
       const more = actions.locator("[popovertarget]");
       const field = keys.getByRole("textbox", { name: "Rename backup script" });
       await expect.poll(() => more.count(), { timeout: 10_000 }).toBe(1);
-      // A keys read the page starts itself, as on the tab's first focus, redraws
-      // the table and closes an open menu; open it again until Rename… lands.
-      await expect
-        .poll(
-          async () => {
-            if ((await field.count()) === 0) {
-              await more.click();
-              await actions
-                .locator("[role='menuitem']", { hasText: "Rename…" })
-                .click({ timeout: 2000 })
-                .catch(() => undefined);
-            }
-            return field.count();
-          },
-          { timeout: 20_000 },
-        )
-        .toBe(1);
+      // A keys read the page starts itself waits while the menu is open.
+      await more.click();
+      await actions.locator("[role='menuitem']", { hasText: "Rename…" }).click();
       await field.fill("   ");
       await field.press("Enter");
       await expect
@@ -1731,7 +1717,6 @@ export function galleryTests(name: string, half: 1 | 2): void {
         .toBe(1);
       await field.press("Escape");
       const row = keys.getByRole("row").filter({ hasText: "backup script" });
-      await expect.poll(() => row.count()).toBe(1);
       // A window focus reads the keys again; the row drawn from it is new.
       await row.evaluate((r) => {
         r.setAttribute("data-read", "before");
@@ -6064,6 +6049,29 @@ export function galleryTests(name: string, half: 1 | 2): void {
         own: { theme: "light", hue: "", script: false, press: "0.97" },
         full: { theme: "light", hue: "", script: false, press: "0.97" },
       });
+    }, 60_000);
+
+    it("answers a demo page's motion in a stylesheet that arrives after its script", async () => {
+      const tab = await (browser as Browser).newPage({ reducedMotion: "reduce" });
+      await tab.route("**/late.css", (route) =>
+        route.fulfill({
+          contentType: "text/css",
+          body: ":root { --late: full } @media (prefers-reduced-motion: reduce) { :root { --late: less } }",
+        }),
+      );
+      await tab.goto(`${origin}/frame-bottom-nav.html?motion=full`);
+      const late = await tab.evaluate(async () => {
+        const sheet = document.createElement("link");
+        sheet.rel = "stylesheet";
+        sheet.href = "late.css";
+        await new Promise((resolve) => {
+          sheet.addEventListener("load", resolve);
+          document.head.append(sheet);
+        });
+        return getComputedStyle(document.documentElement).getPropertyValue("--late").trim();
+      });
+      await tab.close();
+      expect(late).toBe("full");
     }, 60_000);
 
     it("keeps the library's theme cross-fade under reduced motion, where the theme toggle reveals no circle", async () => {

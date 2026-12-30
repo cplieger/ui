@@ -230,6 +230,15 @@ const screens: readonly Screen[] = [
         ["act", 0],
         ["release", "setupPassword", 1],
       ],
+      [
+        ["release", "state", 0],
+        ["act", 0],
+        ["release", "setupPassword", 0],
+        ["release", "storePasswordCredential", 0],
+        ["release", "offerPasskey", 0],
+        ["act", 0],
+        ["release", "registerPasskey", 0],
+      ],
     ],
     held: [
       "setupPassword",

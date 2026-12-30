@@ -28,8 +28,8 @@ describe("valueOf", () => {
     read: { id: 6 },
     offer: { id: 7 },
     answer: { id: 8 },
-    chosen: { films: [{ id: 9, tag: "a" }, { id: 10 }] },
-    changed: [{ id: 11 }],
+    chosen: { films: [{ row: { id: 9, tag: "a" } }, { row: { id: 10 } }] },
+    changed: [{ row: { id: 11 }, values: { tag: "new" } }],
   };
   const each: Readonly<Record<string, From>> = {
     film_id: { from: "field", at: "/id" },
@@ -56,7 +56,7 @@ describe("valueOf", () => {
       ],
     ],
     [{ from: "chosen", piece: "others", each }, []],
-    [{ from: "changed", each }, [{ film_id: 11, tag: undefined, page: "3" }]],
+    [{ from: "changed", each }, [{ film_id: 11, tag: "new", page: "3" }]],
   ])("takes %j", (from, value) => {
     expect(valueOf(from, here)).toEqual(value);
   });

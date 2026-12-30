@@ -2,6 +2,7 @@ import type { StateResponse } from "@cplieger/access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { _resetForTest } from "./passkey-page.js";
 import { mountRegister, type RegisterOptions } from "./register.js";
 import { leaveAndReturn } from "./test-helpers/cached.js";
 import { keepCode } from "./test-helpers/code.js";
@@ -29,6 +30,7 @@ beforeEach(async () => {
 afterEach(() => {
   life.abort();
   life = new AbortController();
+  _resetForTest();
   sheet.remove();
   document.documentElement.classList.remove("cp");
   document.body.replaceChildren();
@@ -174,6 +176,22 @@ describe("mountRegister: each registration mode", () => {
     );
     await drawn(panel);
     expect(emptyOf(panel)).toContain("This page cannot create an account. Ask an administrator.");
+    expect(signInLink(panel)).toBe("/sign-in");
+  });
+
+  it("says that a passkey needs the app's name when it was the one way and the page is at an IP address", async () => {
+    _resetForTest("192.168.1.20");
+    const { panel } = mount(
+      new Fake().always(
+        "state",
+        ok({ ...OPEN, password_login: false, passkeys: false, passkey_login: false }),
+      ),
+    );
+    await drawn(panel);
+    expect(emptyOf(panel)).toContain(
+      "Passkeys work only when you open the app by its name, not by an IP address.",
+    );
+    expect(emptyOf(panel)).not.toContain("cannot create an account");
     expect(signInLink(panel)).toBe("/sign-in");
   });
 

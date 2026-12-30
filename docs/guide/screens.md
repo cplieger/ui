@@ -116,6 +116,14 @@ No screen offers a passkey where it cannot run: no passkey button, autofill, sec
 - the page's permissions policy denies `publickey-credentials-get` or `publickey-credentials-create`, which hides the operation it denies. A browser that cannot report its policy counts as allowing both.
 - a ceremony on it failed with `SecurityError`, the browser refusing passkeys for this page's origin or certificate.
 
+At an IP address nothing on the page would tell a person where their passkeys went. So where the app mounts passkeys and the browser has WebAuthn, but `state()` says `passkeys: false`, these screens say "Passkeys work only when you open the app by its name, not by an IP address.":
+
+- Sign-in, as one muted line above the recovery hint. With no other way in left, it stands in place of "Sign-in is turned off. Ask the app's admin."
+- Account and security, as one muted line under the methods, unless the identity provider manages the person's sign-in.
+- Registration, in place of "This page cannot create an account. Ask an administrator."
+
+The words are the same whether or not the app has passkeys, since `state()` does not tell the two apart. At a name the screens say nothing.
+
 On a refusal every passkey control already drawn leaves the page at once, whichever screen or dialog started the ceremony, even one closed since, and a control pressed after that starts no ceremony. The screen says "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate." The page offers no passkey until it reloads. A reload or another tab starts afresh.
 
 The screens also hold back what only a passkey could finish here:

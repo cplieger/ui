@@ -551,6 +551,28 @@ describe("the search of the settings", () => {
     expect(document.activeElement).toBe(field("host"));
   });
 
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    "leaves Enter and Escape to an input method that takes them: %o",
+    async (mark) => {
+      make().show();
+      await isRead();
+      search("serv");
+      const before = rows();
+      for (const key of ["Enter", "Escape"]) {
+        const event = new KeyboardEvent("keydown", {
+          key,
+          ...mark,
+          bubbles: true,
+          cancelable: true,
+        });
+        nav().querySelector("input")?.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+      }
+      expect(nav().querySelector("input")?.value).toBe("serv");
+      expect(rows()).toEqual(before);
+    },
+  );
+
   it("shows sections in a small box under the open one's name", async () => {
     host.style.inlineSize = "24rem";
     make().show();

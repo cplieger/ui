@@ -4,6 +4,10 @@
  * @module
  */
 
+import type { StateResponse } from "@cplieger/access";
+
+import type { AccountPart } from "./screen.js";
+
 /** The ceremony an operation runs: an assertion, or a registration. */
 export type PasskeyUse = "get" | "create";
 
@@ -13,6 +17,7 @@ interface PolicyView {
 }
 
 let refused = false;
+let hostname: string | undefined;
 const retirers = new Set<() => void>();
 
 /** Whether this page may run a `use` ceremony. Where one works at all is
@@ -29,6 +34,23 @@ export function passkeysWork(use: PasskeyUse): boolean {
   const feature = `publickey-credentials-${use}`;
   return (
     !refused && (policy?.features().includes(feature) !== true || policy.allowsFeature(feature))
+  );
+}
+
+/** Whether the page's own address is why it offers no passkey: they belong
+ *  to a name, never to an IP address. The URL parser writes IPv4 as four
+ *  decimal parts and IPv6 in brackets. True at an IP address in an app
+ *  without passkeys too, so the words for it tell nobody which it is. */
+export function passkeysNeedName(page: {
+  readonly state: Pick<StateResponse, "passkeys">;
+  readonly has: (part: AccountPart) => boolean;
+  readonly webauthn: boolean;
+}): boolean {
+  return (
+    !page.state.passkeys &&
+    page.has("passkeys") &&
+    page.webauthn &&
+    /^(?:\[|\d+(?:\.\d+){3}$)/u.test(hostname ?? location.hostname)
   );
 }
 
@@ -64,9 +86,11 @@ export function whenRefused(retire: () => void, signal?: AbortSignal): void {
   );
 }
 
-/** Test seam: clears the page's refusal mark. */
-// deadset:ignore DS1102 -- test seam: the account tests reset the page's refusal mark between cases
-export function _resetForTest(): void {
+/** Test seam: clears the page's refusal mark and sets the host name it
+ *  answers for, by default the test page's own. */
+// deadset:ignore DS1102 -- test seam: the account tests reset the page's refusal mark and host name between cases
+export function _resetForTest(name?: string): void {
   refused = false;
+  hostname = name;
   retirers.clear();
 }

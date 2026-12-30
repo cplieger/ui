@@ -5,6 +5,7 @@
  * @module
  */
 
+import { isImeKey } from "../../core/ime/ime.js";
 import { h, type Kid } from "../../core/draw/draw.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { bytes } from "../../core/format/format.js";
@@ -331,7 +332,12 @@ const search = (field: FieldOf<"choice" | "shape">, env: FieldEnv): Kid => {
           (event) => {
             // The first Escape closed the list. This one takes back what is
             // typed, and the next is for the dialog around it.
-            if (event.key === "Escape" && !event.defaultPrevented && isTyped()) {
+            if (
+              event.key === "Escape" &&
+              !event.defaultPrevented &&
+              !isImeKey(event) &&
+              isTyped()
+            ) {
               event.preventDefault();
               write(is);
               typing();

@@ -16,6 +16,7 @@ const page = window as Window & {
   deaf?: string;
   behind?: boolean;
   listening?: Promise<void>;
+  lifecycle?: string[];
   deliveredRev?: number;
   drawnRev?: number;
 };
@@ -49,6 +50,7 @@ const items = {
     list.replaceChildren();
   },
 } satisfies FeedSink<Row>;
+const lifecycle: string[] = (page.lifecycle = []);
 const feed = createFeed<{ items: Row }>({
   feedVersion: FEED_VERSION,
   kinds: { items: "items" },
@@ -62,6 +64,9 @@ const feed = createFeed<{ items: Row }>({
         ? "/fl6/restart-worker.js"
         : "/fl6/worker.js",
     type: "module",
+    onLifecycle: (event) => {
+      lifecycle.push(`${String(Math.round(performance.now()))} ms ${JSON.stringify(event)}`);
+    },
   },
 });
 page.streamMode = feed.attachment?.mode() === "worker" ? "shared" : "tab";
