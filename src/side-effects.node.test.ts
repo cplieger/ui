@@ -91,6 +91,7 @@ const PURE = [
   "/thread",
   "/toast",
   "/tools",
+  "/backups",
   "/toggle",
   "/tokens",
   "/tooltip",

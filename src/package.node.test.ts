@@ -23,6 +23,7 @@ const HEAVY = ["@cplieger/ui/src/data/chart/", "@cplieger/ui/src/screens/"];
 // only for these, as the README and each one's doc say.
 const REACTIVE_SUBPATHS = [
   "@cplieger/ui/account",
+  "@cplieger/ui/backups",
   "@cplieger/ui/batch-report",
   "@cplieger/ui/confirm",
   "@cplieger/ui/copy",

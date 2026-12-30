@@ -49,6 +49,7 @@ const PAGES: readonly (readonly [
   ["account", "Account", "user", "Screens: account", "layouts"],
   ["first-start", "First start", "flag", "Screens: first start", "layouts"],
   ["tools", "Tools", "terminal", "Screen: tools", "layouts"],
+  ["backups", "Backups", "archive", "Screen: backups", "layouts"],
   ["scope", "Scope", "list-checks", "Scope against other libraries"],
 ];
 
