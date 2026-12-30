@@ -23,6 +23,7 @@ export interface State {
   readonly more: boolean;
   /** What `is` was asked for with, as a text. */
   readonly set?: string;
+  readonly cameAt?: number;
   /** Other values were asked for, and have not come yet. */
   readonly isWaiting?: boolean;
 }
@@ -37,7 +38,7 @@ export interface Reads {
   /** The answers there are, by the names of their reads. */
   data(): Readonly<Record<string, unknown>>;
   /** Reads `names` once more, or all, and ends when they are drawn. Whether
-   *  all of them came. */
+   *  the server has answered to all of them, be it with a refusal. */
   now(names?: readonly string[]): Promise<boolean>;
   /** Reads one more page of rows. It rejects when that failed. */
   more(name: string): Promise<void>;
@@ -79,6 +80,8 @@ export function readsOf(
   },
 ): Reads {
   const states = new Map<string, State>();
+  /** The reads the server has answered to since they were last begun. */
+  const answered = new Set<string>();
   const going = new Map<string, Going>();
   /** The path of the thing the page is about. */
   let about = "";
@@ -152,7 +155,11 @@ export function readsOf(
     states.set(name, { ...(states.get(name) ?? NONE), isWaiting: true });
     const shown = live.show({
       read: async (reading) => {
+        answered.delete(name);
         const answer = await whole(name, read, args, reading);
+        if (!reading.signal.aborted && hasCome(answer)) {
+          answered.add(name);
+        }
         failed = answer.ok ? undefined : whyOf(answer, app);
         const { is, isWaiting } = states.get(name) ?? NONE;
         if (
@@ -173,6 +180,7 @@ export function readsOf(
           account: accounts.get(is as object),
           more: !isMissing(at(is, "/next_cursor")),
           set: sends,
+          cameAt: Date.now(),
           isWaiting: false,
           failed: undefined,
           asOf: undefined,
@@ -183,9 +191,11 @@ export function readsOf(
         changed();
       },
       onState: ({ is, since }) => {
+        const { set, cameAt } = states.get(name) ?? NONE;
         put(name, {
           failed: is === "current" ? undefined : (failed ?? WORDS.unreachable),
-          asOf: is === "current" ? undefined : since,
+          // What stands there can be of another search, and `since` is of this one.
+          asOf: is === "current" ? undefined : set === sends ? since : cameAt,
         });
       },
     });
@@ -213,8 +223,9 @@ export function readsOf(
   };
   signal.addEventListener("abort", stop);
   const now = async (names: readonly string[] = [...going.keys()]): Promise<boolean> => {
-    const all = await Promise.all(names.flatMap((name) => going.get(name)?.shown.now() ?? []));
-    return all.every(({ ok }) => ok);
+    const own = names.filter((name) => going.has(name));
+    await Promise.all(own.flatMap((name) => going.get(name)?.shown.now() ?? []));
+    return own.every((name) => answered.has(name));
   };
   return {
     go: (path, terms, depths = {}) => {
@@ -236,13 +247,14 @@ export function readsOf(
         return;
       }
       one.pages += 1;
+      const { failed, asOf } = states.get(name) ?? NONE;
       const { ok } = await one.shown.now();
       if (!ok) {
         one.pages -= 1;
-        const { failed = "" } = states.get(name) ?? NONE;
+        const { failed: why = "" } = states.get(name) ?? NONE;
         // The rows that stand there are as right as before.
-        put(name, { failed: undefined, asOf: undefined });
-        throw new Error(failed);
+        put(name, { failed, asOf });
+        throw new Error(why);
       }
     },
   };
@@ -255,6 +267,10 @@ const isOfAnother = (first: Good | undefined, next: Answer): boolean =>
     ? first !== undefined && versionOf(first) !== versionOf(next)
     : "code" in next && next.code === "cursor_invalid";
 const versionOf = ({ headers }: Good): string | null => headers.get("List-Version");
+
+/** Whether the server has said something, and be it a refusal. */
+const hasCome = (answer: Answer): boolean =>
+  answer.ok || !["cancelled", "network", "timeout"].includes(answer.failure);
 
 /** The reads whose answers `read` takes something from. */
 const needs = ({ args }: Read): readonly string[] =>

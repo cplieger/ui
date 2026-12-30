@@ -16,6 +16,12 @@ import { argsOf, at } from "./values.ts";
 const SKIP = "Skip to content";
 const MENU = "Main";
 
+export interface Frame {
+  readonly root: HTMLElement;
+  /** Reads the numbers of the menu once more. */
+  readonly now: () => Promise<unknown>;
+}
+
 /** The frame of the app round `main`: its name and the menu. */
 export function frameOf(
   plan: Plan,
@@ -27,10 +33,11 @@ export function frameOf(
     send,
     signal,
   }: { readonly live: Live; readonly send: Send; readonly signal: AbortSignal },
-): HTMLElement {
+): Frame {
+  const counts: ReturnType<Live["show"]>[] = [];
   const words = (key: string): string => app.words[key] ?? "";
   const first = home === undefined ? "/" : (app.href({ page: home, with: {} }, {}) ?? "/");
-  return el(
+  const root = el(
     "div",
     { className: "cp-app" },
     el("a", { className: "cp-skip", href: "#main" }, SKIP),
@@ -56,7 +63,7 @@ export function frameOf(
           );
           if (count !== undefined) {
             const shown = live.show({
-              read: ({ signal: own }) => send(count.call, argsOf(count.args, {}), { signal: own }),
+              read: (reading) => send(count.call, argsOf(count.args, {}), reading),
               draw: (data) => {
                 const n = Number(at(data, count.at));
                 badge.textContent = number(n);
@@ -71,6 +78,7 @@ export function frameOf(
               },
               onState: () => undefined,
             });
+            counts.push(shown);
             signal.addEventListener("abort", () => {
               shown.stop();
             });
@@ -81,4 +89,5 @@ export function frameOf(
     ),
     main,
   );
+  return { root, now: () => Promise.all(counts.map((one) => one.now())) };
 }

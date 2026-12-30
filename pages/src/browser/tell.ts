@@ -3,7 +3,7 @@
  * @module
  */
 
-import { toast, type ToastHandle, type ToastOptions } from "@cplieger/ui/toast";
+import { closeToasts, toast, type ToastHandle, type ToastOptions } from "@cplieger/ui/toast";
 
 export interface Teller {
   tell(options: ToastOptions): ToastHandle;
@@ -11,19 +11,17 @@ export interface Teller {
   clear(): void;
 }
 
+const OURS = "pages:";
+
 export function teller(): Teller {
-  const told = new Set<ToastHandle>();
+  let nth = 0;
   return {
     tell: (options) => {
-      const handle = toast(options);
-      told.add(handle);
-      return handle;
+      nth += 1;
+      return toast({ subject: `${OURS}${String(nth)}`, ...options });
     },
     clear: () => {
-      for (const handle of told) {
-        handle.dismiss();
-      }
-      told.clear();
+      closeToasts((subject) => subject.startsWith(OURS)).catch(reportError);
     },
   };
 }

@@ -28,7 +28,8 @@ export interface Message {
 
 /** The page that is open. */
 export interface Open {
-  /** Reads what it shows once more. Whether all of it came and stands there. */
+  /** Reads what it shows once more. Whether the server has answered to all of
+   *  it, and that stands there. */
   readonly fresh: () => Promise<boolean>;
   readonly isLeft: () => boolean;
 }
@@ -72,22 +73,24 @@ export function runnerOf(around: Around): Run {
    *  stand. */
   const running = new Set<string>();
 
-  /** Nobody knows whether it was done, so it goes on waiting until the server
-   *  answers, and then the page shows what is so. */
-  const settle = async (label: string): Promise<void> => {
-    const end = around.wait();
+  /** Reads until the page shows what the server has, and says that it waits
+   *  from the start where `isLost`, else once a reading has failed. */
+  const untilShown = async (isLost: boolean): Promise<void> => {
+    let end = isLost ? around.wait() : undefined;
     while (!signal.aborted && !(await around.page().fresh())) {
+      end ??= around.wait();
       await new Promise((over) => setTimeout(over, PAUSE_MS));
     }
-    end();
-    if (!signal.aborted) {
-      around.say({ kind: "info", title: shownNow(label) });
-    }
+    end?.();
   };
 
   const failed = async (act: Act, failure: Failure): Promise<void> => {
     if (failure.mayHaveRun) {
-      await settle(app.words[act.label] ?? "");
+      // Nobody knows whether it was done, until the page shows what is so.
+      await untilShown(true);
+      if (!signal.aborted) {
+        around.say({ kind: "info", title: shownNow(app.words[act.label] ?? "") });
+      }
       return;
     }
     const isLate = "code" in failure && around.again.includes(failure.code);
@@ -151,8 +154,10 @@ export function runnerOf(around: Around): Run {
       await failed(act, answer);
       return;
     }
-    await around.page().fresh();
-    after(act, { ...now, answer: answer.data }, others, page);
+    await untilShown(false);
+    if (!signal.aborted) {
+      after(act, { ...now, answer: answer.data }, others, page);
+    }
   };
 
   const run: Run = async (act, here, others = []) => {

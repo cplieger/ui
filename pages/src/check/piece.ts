@@ -174,7 +174,6 @@ function figureOf(
   at: string,
   scope: Scope,
 ): Figure {
-  holdSets(file.sets ?? {}, read, `${at}/sets`, scope);
   return trim<Figure>({
     label:
       file.label === undefined
@@ -182,27 +181,37 @@ function figureOf(
         : scope.app.words.need(`pages.${file.label}`, at, scope.say),
     value: shownOf(file.value, here, `${at}/value`, scope),
     reading: maybeShown(file.reading, here, `${at}/reading`, scope),
-    sets: file.sets,
+    sets: file.sets && setsOf(file.sets, read, `${at}/sets`, scope),
     go: file.go && goOf(file.go, here, `${at}/go`, scope),
   });
 }
 
-/** Holds the search terms a press on a figure sets. */
-function holdSets(
+/** The search terms a press on a figure sets, as the address holds them. */
+function setsOf(
   sets: Readonly<Record<string, string>>,
   read: Read | undefined,
   at: string,
   { say }: Scope,
-): void {
-  for (const [name, value] of Object.entries(sets)) {
-    const term = read?.terms.find((one) => one.name === name);
-    const values = term?.choices?.map((one) => one.value);
-    if (term === undefined) {
-      say(at, `"${name}" does not stand in the address`);
-    } else if (values?.includes(value) === false) {
-      say(at, `"${value}" is no value of "${name}": ${values.join(", ")}`);
-    }
-  }
+): NonNullable<Figure["sets"]> {
+  return Object.fromEntries(
+    Object.entries(sets).map(([name, value]): [string, string | readonly string[] | true] => {
+      const term = read?.terms.find((one) => one.name === name);
+      const values = term?.kind === "yes" ? ["true"] : term?.choices?.map((one) => one.value);
+      if (term === undefined) {
+        say(at, `"${name}" does not stand in the address`);
+      } else if (values?.includes(value) === false) {
+        say(at, `"${value}" is no value of "${name}": ${values.join(", ")}`);
+      }
+      switch (term?.kind) {
+        case "choices":
+          return [name, [value]];
+        case "yes":
+          return [name, true];
+        default:
+          return [name, value];
+      }
+    }),
+  );
 }
 
 /** What a row offers: the shape of one offer, and the calls it can be for. */

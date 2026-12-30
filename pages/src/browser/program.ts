@@ -68,11 +68,19 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
       closeDialog(dialog);
     }
   };
+  const { name } = program.plan;
+  /** The title of the page. While it is hidden, nobody reads what it is of. */
+  let title = name;
+  const titled = (text: string): void => {
+    title = text;
+    document.title = shell.hidden ? name : text;
+  };
   const door = program.door?.({
-    name: program.plan.name,
+    name,
     host,
     hide: (isHidden) => {
       shell.hidden = isHidden;
+      titled(title);
       if (isHidden) {
         quiet();
       } else {
@@ -101,13 +109,13 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     shell.remove();
   });
   if (door === undefined) {
-    open(shell, program, messages, undefined, signal);
+    open(shell, program, { messages, titled, signal });
     return;
   }
   door
     .admit()
     .then(() => {
-      again = open(shell, program, messages, door, signal);
+      again = open(shell, program, { messages, titled, door, signal });
     })
     .catch(reportError);
 }
@@ -127,9 +135,17 @@ interface Shown {
 function open(
   host: HTMLElement,
   program: Program,
-  messages: Teller,
-  door: Door | undefined,
-  signal: AbortSignal,
+  {
+    messages,
+    titled,
+    door,
+    signal,
+  }: {
+    readonly messages: Teller;
+    readonly titled: (title: string) => void;
+    readonly door?: Door;
+    readonly signal: AbortSignal;
+  },
 ): () => void {
   const { plan, makers, live = still } = program;
   const { routes, placeOf, routeOf, href } = addressesOf(plan.pages);
@@ -140,7 +156,15 @@ function open(
   const main = el("main", { className: "cp-main", id: "main", tabIndex: -1 });
   const home = homeOf(plan);
   const router = startRouter({ routes, confirmLeave: leavePage, signal });
-  const send = senderOf(plan.calls, program.endpoints, messages, signal);
+  const send = senderOf(
+    plan.calls,
+    program.endpoints,
+    messages,
+    () => {
+      door?.ask();
+    },
+    signal,
+  );
 
   let shown: Shown | undefined;
   const run = runnerOf({
@@ -203,7 +227,8 @@ function open(
     copy: (text) => navigator.clipboard.writeText(text),
   });
 
-  host.replaceChildren(frameOf(plan, app, home, main, { live, send, signal }));
+  const frame = frameOf(plan, app, home, main, { live, send, signal });
+  host.replaceChildren(frame.root);
 
   /** How far each address was read, for whoever comes back to it. */
   const depths = new Map<string, Depths>();
@@ -233,7 +258,10 @@ function open(
       run,
       reads: (changed) => {
         const reads = readsOf(next, { app, live, send, changed, signal: own });
-        fresh = () => reads.now();
+        fresh = async () => {
+          const [hasCome] = await Promise.all([reads.now(), frame.now()]);
+          return hasCome;
+        };
         return reads;
       },
       address: (terms, isNewStep) => {
@@ -242,9 +270,10 @@ function open(
           router.go(routeOf({ ...here, terms }), { replace: !isNewStep }).catch(reportError);
         }
       },
-      titled: (title, isReady) => {
-        document.title = `${title} · ${plan.name}`;
-        hear?.(document.title, isReady);
+      titled: (text, isReady) => {
+        const title = `${text} · ${plan.name}`;
+        titled(title);
+        hear?.(title, isReady);
       },
       signal: own,
     });
@@ -269,7 +298,9 @@ function open(
       }
       const root = el("div", { className: "cp-stack" }, el("h1", { tabIndex: -1 }, WORDS.nowhere));
       main.replaceChildren(root);
-      router.shown({ root, title: `${WORDS.nowhere} · ${plan.name}` });
+      const title = `${WORDS.nowhere} · ${plan.name}`;
+      router.shown({ root, title });
+      titled(title);
       return;
     }
     if (shown?.plan !== next) {
@@ -281,10 +312,17 @@ function open(
     // Whoever comes back finds the same rows and the same place, so the place
     // is given back once the rows are there.
     const isBack = cause === "pop" || cause === "load";
+    const before = document.activeElement;
     hear = (title, isReady) => {
       if (isReady || !isBack) {
         hear = isReady ? undefined : focusHeading;
+        const { activeElement: now } = document;
         router.shown({ root: main, title, inPlace });
+        titled(title);
+        // It stays where a person has put it while the page was on its way.
+        if (now instanceof HTMLElement && ![before, main, document.body].includes(now)) {
+          now.focus({ preventScroll: true });
+        }
       }
     };
     shown.about = about;

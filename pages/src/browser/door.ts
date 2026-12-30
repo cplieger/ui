@@ -14,7 +14,7 @@ import {
 } from "@cplieger/access";
 import { defineAction } from "@cplieger/reactive/actions";
 import { el } from "@cplieger/reactive/dom";
-import { createFetch, onAccountChanged } from "@cplieger/reactive/fetch";
+import { accountChanged, createFetch, onAccountChanged } from "@cplieger/reactive/fetch";
 import { codec } from "@cplieger/reactive/router";
 import {
   accountRunner,
@@ -132,7 +132,9 @@ export function door(
     }
     const place = location.pathname;
     const onSignedIn = (): void => {
-      look(true).catch(reportError);
+      isAsked = false;
+      // Every tab finds out who is there, this one first.
+      accountChanged();
     };
     stand((panel, life) => {
       isAsked = true;
@@ -155,8 +157,8 @@ export function door(
     });
   };
 
-  /** Finds out who is there. `isAnew`: what stands in front has done its part. */
-  const look = async (isAnew: boolean): Promise<void> => {
+  /** Finds out who is there. */
+  const look = async (): Promise<void> => {
     looks += 1;
     const nth = looks;
     const me = await client.me();
@@ -175,10 +177,10 @@ export function door(
       hide(false);
       admitted();
     } else if (AUTH_LOST_CODES.some((code) => code === authCode(me))) {
-      if (isAnew || !isAsked) {
+      if (!isAsked) {
         await screen(nth);
       }
-    } else if (isAnew || !isAsked) {
+    } else if (!isAsked) {
       stand((panel) => {
         panel.append(
           el("p", { role: "alert" }, WORDS.unreachable),
@@ -192,7 +194,7 @@ export function door(
       // Until it is known who is there, nobody sees what the last one did.
       hide(true);
     }
-    look(false).catch(reportError);
+    look().catch(reportError);
   }
 
   const off = onAccountChanged(ask);

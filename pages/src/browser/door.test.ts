@@ -1,4 +1,5 @@
 import { resetActionFramework } from "@cplieger/reactive/actions/testing";
+import { onAccountChanged } from "@cplieger/reactive/fetch";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
@@ -76,8 +77,12 @@ describe("the door of an app", () => {
     await until(() => expect(title()).toBe("Sign in"));
     expect(hide).toHaveBeenLastCalledWith(true);
     expect(admitted).not.toHaveBeenCalled();
+    const told = vi.fn();
+    life.signal.addEventListener("abort", onAccountChanged(told));
     await signIn();
     await until(() => expect(admitted).toHaveBeenCalledOnce());
+    // The other tabs hear that somebody else may be there now.
+    expect(told).toHaveBeenCalledOnce();
     expect(host.childElementCount).toBe(0);
     expect(hide).toHaveBeenLastCalledWith(false);
     expect(location.pathname + location.search).toBe("/films?q=heat");

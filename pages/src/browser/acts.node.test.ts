@@ -252,6 +252,23 @@ describe("an act that failed", () => {
     }
   });
 
+  test("is said to be done only once the page shows it, and is at work until then", async () => {
+    vi.useFakeTimers();
+    try {
+      const { log, run } = page([done(), done()], { reached: [false, false] });
+      const over = run({ ...hide, then: { words: "pages.done" } }, here);
+      await vi.advanceTimersByTimeAsync(100);
+      await run(hide, here);
+      expect(log.slice(1)).toEqual(["fresh", "wait"]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await over;
+      expect(log.slice(3, -1)).toEqual(["fresh", "fresh", "waited"]);
+      expect(log.at(-1)).toMatch(/^say /u);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("says nothing where the person stopped it", async () => {
     const stopped: Failure = { ...lost, failure: "cancelled", sent: false, mayHaveRun: false };
     for (const answer of [stopped, undefined]) {

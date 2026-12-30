@@ -129,6 +129,40 @@ describe("what a page reads", () => {
     expect(reads.state("films").asOf).toBeUndefined();
   });
 
+  test("has arrived when the server answers with a refusal, and not without an answer", async () => {
+    const lost: Failure = {
+      ok: false,
+      failure: "network",
+      status: 0,
+      sent: true,
+      mayHaveRun: false,
+    };
+    let answer: Answer = done("first");
+    const { reads } = open({ films }, () => answer);
+    reads.go({}, {});
+    await settled();
+    answer = refused("locked");
+    expect(await reads.now()).toBe(true);
+    answer = lost;
+    expect(await reads.now()).toBe(false);
+  });
+
+  test("says of rows that stand under another search how old they are themselves", async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    try {
+      let answer: Answer = done("first");
+      const { reads } = open({ films }, () => answer);
+      reads.go({}, { q: "a" });
+      await vi.advanceTimersByTimeAsync(60_000);
+      answer = refused("locked");
+      reads.go({}, { q: "b" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reads.state("films")).toMatchObject({ is: "first", asOf: 1_000_000 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("draws nothing more once the page has ended", async () => {
     let give: (answer: Answer) => void = () => undefined;
     const { reads, changed, end } = open({ films }, () => new Promise((over) => (give = over)));
@@ -182,11 +216,12 @@ describe("further rows", () => {
 
   test("that did not come leave the others as they were, and can be asked for again", async () => {
     let fails = false;
+    let isDown = false;
     const five = rows();
     const { reads } = open(
       { films: read("films.list") },
       (call, args) =>
-        fails && args["cursor"] !== undefined ? refused("locked") : five(call, args),
+        isDown || (fails && args["cursor"] !== undefined) ? refused("locked") : five(call, args),
       { list },
     );
     reads.go({}, {});
@@ -195,6 +230,14 @@ describe("further rows", () => {
     await expect(reads.more("films")).rejects.toThrow("It is locked.");
     expect(shown(reads)).toEqual([0, 1]);
     expect(reads.state("films")).not.toHaveProperty("failed", "It is locked.");
+    isDown = true;
+    await reads.now();
+    const { asOf } = reads.state("films");
+    expect(asOf).toBeTypeOf("number");
+    await expect(reads.more("films")).rejects.toThrow("It is locked.");
+    // What was old before is not new for a press.
+    expect(reads.state("films")).toMatchObject({ failed: "It is locked.", asOf });
+    isDown = false;
     fails = false;
     await reads.more("films");
     expect(shown(reads)).toEqual([0, 1, 2, 3]);
