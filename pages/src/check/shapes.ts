@@ -303,9 +303,16 @@ export const app = object<F.AppFile>(
     logo: text,
     colours: text,
     home: orText(
-      object<F.HomeFile>("a home", { module: text, ahead: listOf(text), with: mapOf(() => true) }, [
-        "module",
-      ]),
+      object<F.HomeFile>(
+        "a home",
+        {
+          module: text,
+          ahead: listOf(text),
+          theme: oneOf(["light", "dark"], "there is no theme"),
+          with: mapOf(() => true),
+        },
+        ["module"],
+      ),
     ),
     menu: listOf(
       object<F.MenuFile>(

@@ -6,6 +6,7 @@
 
 import type { PiecePlan, Plan } from "../plan.ts";
 import type { App, Places } from "./app.ts";
+import { LOADING } from "./shell.ts";
 
 /** The modules nobody writes. */
 export const ENTRY = "virtual:cplieger-pages";
@@ -23,6 +24,18 @@ const DOORS: Readonly<Record<PiecePlan["piece"], string>> = {
 };
 
 const text = (value: unknown): string => JSON.stringify(value);
+// `first.ts` marks what it takes away itself, once there is something to see.
+const ARRIVED = `document.querySelector("#${LOADING}:not([data-watched])")?.remove();`;
+
+/** Starts the program at `/`. */
+export function homeEntryOf({ plan, home }: App): string {
+  // As text, for the reason that `entryOf` has.
+  const options = text(JSON.stringify({ ...home?.with, name: plan.name }));
+  return `import { start } from ${text(home?.module)};
+start(document.getElementById("app"), JSON.parse(${options}));
+${ARRIVED}
+`;
+}
 
 /** Starts the program at `/`. */
 export function homeEntryOf({ plan, home }: App): string {
@@ -56,6 +69,7 @@ export function entryOf({ plan, seeds }: App, { client }: Places, worker: string
     `const door = ${plan.accounts === undefined ? "undefined" : `doorOf(${text(plan.accounts)})`};`,
     `const live = ${plan.lists === undefined ? "undefined" : `listsOf(${text({ ...plan.lists, worker })})`};`,
     `start(document.getElementById("app"), { plan, endpoints, makers, door, live }, new AbortController().signal);`,
+    ARRIVED,
   ];
   return `${lines.join("\n")}\n`;
 }
