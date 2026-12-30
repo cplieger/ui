@@ -98,3 +98,8 @@
   align-items: center;
   min-block-size: var(--cp-hit-min);
 }
+
+/* The work a start has begun goes on behind its Cancel. */
+.cp-status-panel [data-cp-stop] > .cp-icon {
+  animation: var(--cp-spin);
+}

@@ -80,6 +80,9 @@ export interface StatusStart {
    *  message is the start's reason line. The started work shows once the
    *  app puts it in `work`. */
   readonly run: () => Promise<void>;
+  /** The `id` of the work it began. While that is in `work` with a `stop`,
+   *  the button is its Cancel, and the work's row has none. */
+  readonly work?: string;
   /** Why it cannot start now, shown under it and as the button's tip; the
    *  button stays focusable and pressing it runs nothing. */
   readonly unavailable?: string;
@@ -627,10 +630,18 @@ export function createHeaderStatus(
     return item(c.id, row(c.href, lead, body, end, c.href !== undefined && hidden(`, ${w.fix}`)));
   };
 
+  /** The work that `s` has begun and that can be stopped. */
+  const begunBy = (s: StatusStart): StatusWork | undefined =>
+    model.work.find((x) => x.id === s.work && x.stop !== undefined);
   const startItem = (s: StatusStart, i: number): HTMLLIElement => {
-    const busy = starting.get(s.id)?.busy === true;
-    const verb = busy ? w.starting : s.label;
-    const reason = s.unavailable ?? startRefused.get(s.id);
+    const begun = begunBy(s);
+    const busy = begun === undefined && starting.get(s.id)?.busy === true;
+    const isStopping = begun !== undefined && stopping.has(begun.id);
+    const verb =
+      begun === undefined ? (busy ? w.starting : s.label) : isStopping ? w.stopping : w.cancel;
+    const unavailable = begun === undefined ? s.unavailable : undefined;
+    const reason =
+      begun === undefined ? (unavailable ?? startRefused.get(s.id)) : refused.get(begun.id);
     const line = `${id}-start-${String(i)}`;
     const about = `${line}-tip`;
     // The tip's own copy describes the button, so a reader hears the tip
@@ -647,14 +658,15 @@ export function createHeaderStatus(
           class: "cp-button",
           "data-size": "sm",
           type: "button",
-          "data-cp-start": s.id,
-          "data-cp-tip": s.unavailable ?? s.tip,
-          "aria-disabled": s.unavailable !== undefined ? "true" : undefined,
+          "data-cp-start": begun === undefined ? s.id : undefined,
+          "data-cp-stop": begun?.id,
+          "data-cp-tip": begun === undefined ? (unavailable ?? s.tip) : undefined,
+          "aria-disabled": unavailable !== undefined || isStopping ? "true" : undefined,
           "aria-busy": busy ? "true" : undefined,
-          "aria-label": w.startName(verb, s),
+          "aria-label": begun === undefined ? w.startName(verb, s) : w.stopName(verb, begun),
           "aria-describedby": describedBy.filter((x) => x !== "").join(" ") || undefined,
         },
-        s.icon !== undefined && copyIcon(s.icon),
+        begun === undefined ? s.icon !== undefined && copyIcon(s.icon) : icon("spinner-arc"),
         verb,
       ),
       h("small", { id: line, hidden: reason === undefined ? "" : undefined }, reason),
@@ -668,9 +680,11 @@ export function createHeaderStatus(
 
   const workRow = (x: StatusWork): HTMLLIElement => {
     const busy = stopping.has(x.id);
+    const isAbove = model.starts?.some((s) => begunBy(s) === x) === true;
     const verb = busy ? w.stopping : x.queued === true ? w.cancel : w.stop;
     const action =
       x.stop !== undefined &&
+      !isAbove &&
       h(
         "button",
         {
@@ -684,7 +698,7 @@ export function createHeaderStatus(
         verb,
       );
     const whole = x.href !== undefined && action === false;
-    const reason = refused.get(x.id);
+    const reason = isAbove ? undefined : refused.get(x.id);
     const body = h(
       "span",
       { class: "cp-cell-stack" },
@@ -1135,9 +1149,9 @@ export function createHeaderStatus(
       announce(reason);
     }
     render();
-    const settled = panel.querySelector(`[data-cp-start="${CSS.escape(key)}"]`);
-    if (reason === undefined && settled !== null) {
-      writeRegion(said, settled.textContent);
+    const settled = model.starts?.find((x) => x.id === key);
+    if (reason === undefined && settled !== undefined) {
+      writeRegion(said, settled.label);
     }
   };
 
