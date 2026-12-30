@@ -81,20 +81,41 @@ export const partsOf = (
     ? undefined
     : list(files).map((one, i) => shownOf(one, here, `${at}/${String(i)}`, scope));
 
-/** What fills a sentence. Nothing there would leave a hole in it. */
-export const fillOf = (
+/** What fills the sentences `keys`. Nothing there would leave a hole in one. */
+export function fillOf(
   files: Readonly<Record<string, ShownFile>> | undefined,
+  keys: readonly string[],
   here: Here,
   at: string,
   scope: Scope,
-): Readonly<Record<string, Shown>> | undefined =>
-  files &&
-  Object.fromEntries(
-    Object.entries(files).map(([name, one]) => [
-      name,
-      shownOf(one, here, `${at}/${name}`, scope, true),
-    ]),
+): Readonly<Record<string, Shown>> | undefined {
+  const counted = new Set(keys.flatMap(scope.app.words.counted));
+  return (
+    files &&
+    Object.fromEntries(
+      Object.entries(files).map(([name, one]) => {
+        const place = `${at}/${name}`;
+        if (counted.has(name)) {
+          holdNumber(one, here, place, scope);
+        }
+        return [name, shownOf(one, here, place, scope, true)];
+      }),
+    )
   );
+}
+
+/** Holds that `file` is a number, and all that can stand there instead. */
+function holdNumber(file: ShownFile, here: Here, at: string, scope: Scope): void {
+  const part = objectOf(file);
+  const isValue = part.words === undefined && part.each === undefined && part.meter === undefined;
+  const kind = isValue ? sourceOf(part, here, at, scope).kind : "string";
+  if (kind !== undefined && !fitsKind(kind, "number")) {
+    scope.say(at, "the sentence has a form for each number, and this is none");
+  }
+  if (part.else !== undefined) {
+    holdNumber(part.else, here, `${at}/else`, scope);
+  }
+}
 
 /** The key of the label something shown has where it needs one: its own word,
  *  else that of its field. */
@@ -145,6 +166,9 @@ function eachOf(
   if (must) {
     holdThere(field, part, here, at, scope);
   }
+  if (most !== undefined && !(Number.isInteger(most) && most > 0)) {
+    scope.say(`${at}/most`, "at least one has to be shown");
+  }
   const item = api.itemsOf(field?.schema);
   const itself = Object.keys(inner).length === 0;
   if (itself && item !== undefined && ["object", "array"].includes(api.typeOf(item).kind)) {
@@ -182,18 +206,19 @@ function sentenceOf(
   const key = `pages.${name}`;
   const filled = Object.keys(part.with ?? {});
   const there = new Set([...(here.there ?? []), ...surelyThere(part.when)]);
-  const fill = fillOf(part.with, { ...here, there }, `${at}/with`, scope);
+  const fillFor = (keys: readonly string[]): Sentence["fill"] =>
+    fillOf(part.with, keys, { ...here, there }, `${at}/with`, scope);
   if (part.by === undefined) {
-    return trim<Sentence>({ words: words.need(key, at, scope.say, filled), fill });
+    return trim<Sentence>({ words: words.need(key, at, scope.say, filled), fill: fillFor([key]) });
   }
   const field = api.follow(here.row, part.by, `${at}/by`, scope.say);
   if (field !== undefined && field.values === undefined) {
     scope.say(at, `${part.by} has no fixed values, so no sentences can stand for them`);
   }
-  for (const value of field?.values ?? []) {
-    words.need(`${key}.${String(value)}`, at, scope.say, filled);
-  }
-  return trim<Sentence>({ words: key, by: { from: "field", at: part.by }, fill });
+  const keys = (field?.values ?? []).map((value) =>
+    words.need(`${key}.${String(value)}`, at, scope.say, filled),
+  );
+  return trim<Sentence>({ words: key, by: { from: "field", at: part.by }, fill: fillFor(keys) });
 }
 
 function meterOf(
@@ -238,6 +263,9 @@ function valueOf(part: ShownObject, here: Here, at: string, scope: Scope, must: 
       at,
       `"${part.show}" does not fit ${field.at}, which is ${field.format ?? field.kind}`,
     );
+  }
+  if (field.secret && part.show !== undefined && part.show !== "secret") {
+    scope.say(at, `${field.at} is a secret, so nothing shows it as "${part.show}"`);
   }
   const show = part.show ?? showOf(field);
   return {

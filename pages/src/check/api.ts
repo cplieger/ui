@@ -216,7 +216,7 @@ export function readApi(document: ApiDocument): Api {
       return undefined;
     }
     if (root === undefined) {
-      say(at, `${pointer}: there is nothing here to take a field from`);
+      say(at, `${pointer}: there is no single thing here to take a field from`);
       return undefined;
     }
     let schema = root;

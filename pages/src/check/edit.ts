@@ -11,7 +11,7 @@ import type { ColumnFile, EditedFile, EditFile } from "./format.ts";
 import { isColumn, list } from "./format.ts";
 import type { Here, Scope } from "./scope.ts";
 import { trim } from "./scope.ts";
-import { whenOf } from "./sources.ts";
+import { fitsKind, whenOf } from "./sources.ts";
 
 type Edit = NonNullable<ListPlan["edit"]>;
 type Edited = Edit["fields"][number];
@@ -28,7 +28,10 @@ export function editOf(
     return editedOf(field, columns, here, `${at}/fields/${String(i)}`, scope);
   });
   const edited = fields.map((field) => field.name);
-  return { save: actOf(act, { ...here, edited, several: true }, at, scope), fields };
+  return {
+    save: actOf(act, { ...here, edited, row: undefined, several: { row: here.row } }, at, scope),
+    fields,
+  };
 }
 
 function editedOf(
@@ -57,6 +60,7 @@ function editedOf(
       at: field.at,
       name: field.name,
       kind: isSwitch ? "yes" : "choice",
+      number: fitsKind(field.kind, "number") && field.kind !== "any" ? true : undefined,
       choices: fixedChoices(field, own, at, scope),
       read: file.from && choicesFrom(file.from, here, at, scope).read,
       closed: file.closed && {

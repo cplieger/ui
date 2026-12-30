@@ -10,7 +10,7 @@ import * as ui from "@cplieger/ui/parts";
 import type { FactsPlan, FiguresPlan, FiltersPlan, HeadPlan, Term, TextPlan } from "../../plan.ts";
 import type { Terms } from "../address.ts";
 import { thingOf } from "../shown.ts";
-import { at, isMissing, member, plain, valueOf } from "../values.ts";
+import { at, holds, isMissing, member, plain, valueOf } from "../values.ts";
 import { buttonsOf, thingsOf, type PieceMaker, type View } from "./piece.ts";
 
 /** How the reading stands, in the words of ui's parts. Another set of terms is
@@ -69,10 +69,11 @@ export const text: PieceMaker<TextPlan> = (host, plan, { app, retry, signal }) =
       part.show(
         come(view, () => {
           // Markdown is drawn by the part itself, with links that are looked at.
-          const value = markdown
-            ? valueOf(shown.value, view.here)
-            : textOf(thingOf(shown, view.here, app));
-          return isMissing(value) ? textOf(thingOf(empty, view.here, app)) : plain(value);
+          const own =
+            markdown && holds(shown.when, view.here) ? valueOf(shown.value, view.here) : undefined;
+          const other = markdown ? shown.else : shown;
+          const value = isMissing(own) ? textOf(thingOf(other, view.here, app)) : plain(own);
+          return value === "" ? textOf(thingOf(empty, view.here, app)) : value;
         }),
       );
     },
@@ -138,20 +139,20 @@ export const filters: PieceMaker<FiltersPlan> = (host, plan, site) => {
 };
 
 function filterOf(
-  { name, label, kind, choices = [] }: Term,
+  { name, label, kind, choices }: Term,
   value: Terms[string] | undefined,
   counts: unknown,
   words: Readonly<Record<string, string>>,
 ): ui.Filter {
   const numbers = member(counts, name);
   const own = { name, label: words[label] ?? "" };
-  const all = choices.map((choice) => {
-    const count = member(numbers, choice.value);
-    return {
-      value: choice.value,
-      text: words[choice.words] ?? choice.value,
-      ...(typeof count === "number" && { count }),
-    };
+  // Free texts, such as the names of people, are known from the answer alone.
+  const known = choices?.map((one) => [one.value, words[one.words] ?? one.value] as const);
+  const set = Array.isArray(value) ? (value as readonly string[]) : [];
+  const found = [...new Set([...Object.keys(numbers ?? {}), ...set])];
+  const all = (known ?? found.map((one) => [one, one] as const)).map(([is, text]) => {
+    const count = member(numbers, is);
+    return { value: is, text, ...(typeof count === "number" && { count }) };
   });
   const text = typeof value === "string" ? value : undefined;
   switch (kind) {

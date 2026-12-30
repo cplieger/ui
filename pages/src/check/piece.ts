@@ -87,9 +87,20 @@ function headOf(file: PieceFile, here: Here, at: string, scope: Scope): Own<Head
   });
 }
 
+const itemsOf = (
+  { piece, items }: PieceFile,
+  at: string,
+  { say }: Scope,
+): NonNullable<PieceFile["items"]> => {
+  if (items === undefined) {
+    say(at, `the piece "${piece}" needs "items"`);
+  }
+  return items ?? [];
+};
+
 function factsOf(file: PieceFile, here: Here, at: string, scope: Scope): Own<FactsPlan> {
-  // The shape of the file has seen to it that `facts` has these.
-  const items = (file.items ?? []) as readonly ShownFile[];
+  // The shape of the file has seen to it that they are of this kind.
+  const items = itemsOf(file, at, scope) as readonly ShownFile[];
   return {
     piece: "facts",
     items: items.map((one, i) => labelled(one, here, `${at}/items/${String(i)}`, scope)),
@@ -158,7 +169,7 @@ function figuresOf(
   at: string,
   scope: Scope,
 ): Own<FiguresPlan> {
-  const items = (file.items ?? []) as readonly FigureFile[];
+  const items = itemsOf(file, at, scope) as readonly FigureFile[];
   const read = reads[leaderOf(reads, file.data)];
   return trim<Own<FiguresPlan>>({
     piece: "figures",

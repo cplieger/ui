@@ -355,6 +355,28 @@ describe("a sentence", () => {
   });
 });
 
+describe("a choice", () => {
+  it("says where the call takes a number", () => {
+    const fieldsOf = (type: string): unknown => {
+      const page = pageOf("machines", "repositories", ({ api }) => {
+        for (const name of ["Repository", "RepositoryChange"]) {
+          api.components.schemas[name].properties.default_profile = { type };
+        }
+        api.components.schemas.Profile.properties.name = { type };
+      });
+      return listOf(page, "list").edit?.fields;
+    };
+    expect(fieldsOf("integer")).toEqual([
+      expect.not.objectContaining({ number: true }),
+      expect.objectContaining({ name: "default_profile", kind: "choice", number: true }),
+    ]);
+    expect(fieldsOf("string")).toEqual([
+      expect.not.objectContaining({ number: true }),
+      expect.not.objectContaining({ number: true }),
+    ]);
+  });
+});
+
 describe("a bar", () => {
   const bar =
     (meter: object) =>

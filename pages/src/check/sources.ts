@@ -124,9 +124,6 @@ function fieldAt(
   if (field === undefined) {
     return NOTHING;
   }
-  if (place === "field" && of === undefined && here.several === true) {
-    scope.say(at, `${field.at} is a field of one row, and this is about several at once`);
-  }
   const from: From =
     place === "field"
       ? trim<Extract<From, { from: "field" }>>({ from: "field", at: field.at, of })
@@ -155,6 +152,8 @@ function chosenRows(name: string, each: Sources, here: Here, at: string, scope: 
     scope.say(at, `no piece "${name}"`);
   } else if (piece.choose === undefined) {
     scope.say(at, `nothing can be chosen in "${name}": say "choose" there`);
+  } else if (piece !== here.several?.list) {
+    scope.say(at, `what is chosen in "${name}" is known only to an act in its own "many"`);
   }
   return rowsFrom({ from: "chosen", piece: name }, each, here, at, scope);
 }
@@ -170,7 +169,7 @@ function rowsFrom(
   const rows = Object.fromEntries(
     Object.entries(each).map(([name, source]) => [
       name,
-      sourceOf(source, { row: here.row }, `${at}/${name}`, scope),
+      sourceOf(source, { row: here.several?.row }, `${at}/${name}`, scope),
     ]),
   );
   const sent = Object.fromEntries(Object.entries(rows).map(([name, { from }]) => [name, from]));

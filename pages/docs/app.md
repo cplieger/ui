@@ -54,7 +54,7 @@ The name stands before the menu, behind the title of each page in the browser ta
 
 - A page in the menu needs an address that opens without further parts. `/films` fits, and `/films/:id` does not.
 - When no page has the address `/`, the first page of the menu opens there.
-- An icon is named like its file in [`icons/svg`](../../icons/svg), without the ending. For a name that does not exist, the checker lists all that do.
+- An icon is named like its file in [`icons/svg`](https://github.com/cplieger/ui/tree/HEAD/icons/svg), without the ending. For a name that does not exist, the checker lists all that do.
 - Every person sees the whole menu. No entry can be hidden from some of them.
 
 `count` takes the `call` to read and the `field` of its answer that holds the number. With `with`, it gives the call [values](values.md#where-a-value-comes-from), and only fixed ones, since the menu is on no page. The number is shown while it is above 0. It is read at the start, after each act, and when the server [says that it has changed](api.md#changes-that-show-by-themselves).
@@ -94,7 +94,7 @@ The file under `colours` holds seeds on `:root` and nothing else. ui works out e
 }
 ```
 
-The seeds are `--cp-accent-h`, `--cp-neutral-h` and `--cp-brand-h` for the hue in degrees, and the same three with `-c` for the chroma. [Colour](../../docs/design-colour.md#seeds) says what each paints, its default and its limits. Any other rule in the file, an `@import` or a seed out of its limits stops the build.
+The seeds are `--cp-accent-h`, `--cp-neutral-h` and `--cp-brand-h` for the hue in degrees, and the same three with `-c` for the chroma. [Colour](https://github.com/cplieger/ui/blob/HEAD/docs/design-colour.md#seeds) says what each paints, its default and its limits. Any other rule in the file, an `@import` or a seed out of its limits stops the build.
 
 ## Icons
 

@@ -21,19 +21,24 @@ const waitsFor = (isUis: (page: string) => boolean): Waits => ({
   choose: (value, { piece }) => piece === "list" && value === "one",
   as: (value, { piece, columns }) =>
     piece === "list" && String(value) !== (columns === undefined ? "rows" : "table"),
-  go: (value) => {
-    const { page } = value as Partial<Go>;
-    return typeof page === "string" && isUis(page);
-  },
+  go: isWayTo(isUis),
+  back: isWayTo(isUis),
   meter: (_, { total }) => typeof total === "string",
-  file: (value) => value === true,
+  file: (value, { call }) => value === true && typeof call === "string",
   zone: (value) => value === "tabs",
   show: (value, { value: from }, at) =>
     typeof from === "object" &&
     (value === "picture" ||
       (value === "secret" && !/\/then\/facts\/\d+\/show$/u.test(at)) ||
-      (value === "markdown" && !/^\/pieces\/\w+\/text\/show$/u.test(at))),
+      (value === "markdown" && !/^\/pieces\/[^/]+\/text\/show$/u.test(at))),
 });
+
+const isWayTo =
+  (isUis: (page: string) => boolean): Waits[string] =>
+  (value) => {
+    const { page } = value as Partial<Go>;
+    return typeof page === "string" && isUis(page);
+  };
 
 /** Says it at each place of the plan, and notes what is left out without
  *  harm. */
@@ -56,6 +61,7 @@ export function sayUndrawn({ menu, pages }: Plan, sayIn: (file: string) => Say):
       // One with an address opens as a whole page until then.
       ...(page.at === undefined ? ["/stands"] : []),
       ...filtersOf(page),
+      ...waiting({ title: page.title }, "", waits),
       ...waiting(page.pieces, "/pieces", waits),
       ...waiting(page.zones, "/zones", waits),
     ]) {
@@ -65,15 +71,17 @@ export function sayUndrawn({ menu, pages }: Plan, sayIn: (file: string) => Say):
   }
 }
 
-/** The filters by a number or a time. */
+/** The filters by a number or a time, and by texts that no answer counts. */
 const filtersOf = ({ data, pieces }: PagePlan): readonly string[] =>
   Object.entries(pieces).flatMap(([name, piece]) =>
     piece.piece !== "filters"
       ? []
       : (data[piece.data]?.terms ?? [])
           .filter(
-            ({ name: term, kind }) =>
-              piece.terms.includes(term) && ["number", "time"].includes(kind),
+            ({ name: term, kind, choices }) =>
+              piece.terms.includes(term) &&
+              (["number", "time"].includes(kind) ||
+                (kind === "choices" && choices === undefined && piece.counts === undefined)),
           )
           .map((term) => `/pieces/${name}/terms/${term.name}`),
   );

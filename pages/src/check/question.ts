@@ -26,11 +26,13 @@ export function questionOf(
   const filled = Object.keys(file.with ?? {});
   const word = (part: string): string =>
     app.words.need(`pages.${file.words}.${part}`, at, say, filled);
+  const [title, press] = [word("title"), word("press")];
+  const text = app.words.has(`pages.${file.words}.text`) ? word("text") : undefined;
   return trim<Question>({
-    title: word("title"),
-    text: app.words.has(`pages.${file.words}.text`) ? word("text") : undefined,
-    press: word("press"),
-    fill: fillOf(file.with, here, `${at}/with`, scope),
+    title,
+    text,
+    press,
+    fill: fillOf(file.with, [title, press, ...list(text)], here, `${at}/with`, scope),
     facts: list(file.facts).map((fact, i) =>
       labelled(fact, here, `${at}/facts/${String(i)}`, scope),
     ),
@@ -62,12 +64,14 @@ function askedOf(
   }
   const choices = fixedChoices(type, own, at, scope);
   const from = file.from && choicesFrom(file.from, here, at, scope);
+  const isChoice = choices !== undefined || from !== undefined;
   return [
     trim<Asked>({
       name: file.name,
       to: take.to,
       label: app.words.need(own, at, say),
-      kind: choices === undefined && from === undefined ? (kind ?? "text") : "choice",
+      kind: isChoice ? "choice" : (kind ?? "text"),
+      number: isChoice && kind === "number" ? true : undefined,
       // The server takes only what the row offers, and nobody knows what it
       // does without.
       needed: take.needed || from?.offer !== undefined,

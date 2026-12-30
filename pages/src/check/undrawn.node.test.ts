@@ -84,13 +84,39 @@ describe("what is not drawn yet", () => {
     expect(waits).toEqual(["pages/library.json /pieces/table/as"]);
   });
 
-  it("names a way to a page of ui, from the menu and from a page", () => {
+  it.each(["picture", "markdown"])("names a title that is a %s", (show) => {
+    const { waits } = said("reviews", (app) => {
+      app.pages["pull"].title.show = show;
+    });
+    expect(waits).toEqual(["pages/pull.json /title/show"]);
+  });
+
+  it("takes Markdown in a text of any name", () => {
+    const { waits } = said("reviews", (app) => {
+      const page = app.pages["pull"];
+      page.pieces["film-note"] = page.pieces.text;
+      delete page.pieces.text;
+      page.zones.main = "film-note";
+    });
+    expect(waits).toEqual([]);
+  });
+
+  it("names a filter by texts that no answer counts", () => {
+    const { waits } = said("reviews", (app) => {
+      delete app.api.components.schemas.NeedsList.properties.facets;
+    });
+    expect(waits).toEqual(["pages/needs.json /pieces/filters/terms/owner"]);
+  });
+
+  it("names a way to a page of ui, from the menu, a head and a page", () => {
     const { waits } = said("tasks", (app) => {
       app.pages["task"].pieces.needs.go = { page: "settings" };
+      app.pages["task"].pieces.head.back = { page: "settings" };
       app.app.menu.push({ page: "settings", icon: "settings" });
     });
     expect(waits).toEqual([
       expect.stringMatching(/^app\.json \/menu\/\d: "settings" is a page of ui/),
+      "pages/task.json /pieces/head/back",
       "pages/task.json /pieces/needs/go",
     ]);
   });
