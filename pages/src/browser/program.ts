@@ -220,11 +220,13 @@ function open(
       }),
     fillIn: (asking) => fillIn(asking, signal),
     showOnce: async (once) => {
-      // Nothing of it is shown before somebody is let in again.
-      while (host.hidden && !signal.aborted) {
-        await new Promise((over) => setTimeout(over, HIDDEN_MS));
-      }
-      await showOnce(once, signal);
+      // A sign-in that ends takes it away, and nobody could read it again.
+      do {
+        while (host.hidden && !signal.aborted) {
+          await new Promise((over) => setTimeout(over, HIDDEN_MS));
+        }
+        await showOnce(once, signal);
+      } while (host.hidden && !signal.aborted);
     },
     say: ({ kind, title, undo }) => {
       const back = (): void => {

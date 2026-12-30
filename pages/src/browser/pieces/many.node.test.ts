@@ -98,12 +98,13 @@ describe("an act on several rows", () => {
 
   test("has of their offers what all say alike", async () => {
     const { made, run } = many(merge);
-    const offer = { queue: true, to: "dev", methods: ["merge", "squash"] };
-    await made.run([row(1, offer), row(2, { ...offer, to: "main", methods: ["squash"] })], false);
+    const offer = { queue: true, to: "dev", how: { methods: ["merge", "squash"] } };
+    const other = { ...offer, to: "main", how: { methods: ["squash"] } };
+    await made.run([row(1, offer), row(2, other)], false);
     expect(run.mock.calls[0]?.[1].offer).toEqual({
       call: "merge",
       queue: true,
-      methods: ["squash"],
+      how: { methods: ["squash"] },
     });
   });
 });

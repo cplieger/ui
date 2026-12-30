@@ -26,6 +26,7 @@ interface Edits {
 
 interface Around {
   readonly here: (row: unknown) => Here;
+  readonly key: (row: unknown) => string;
   /** What stood round the oldest of these rows when it came. */
   readonly came: (rows: readonly unknown[]) => Here;
   /** Draws the list anew. */
@@ -35,12 +36,13 @@ interface Around {
 
 export function editsOf(
   { save: act, fields }: Edit,
-  { here, came, changed, site: { app, run, choices, signal } }: Around,
+  { here, key, came, changed, site: { app, run, choices, signal } }: Around,
 ): Edits {
   /** The choices that were read, by what they were asked with. */
   const known = new Map<string, readonly Choice[]>();
-  /** Those a field had last, which stand until the new ones have come. */
-  const last = new Map<Edited, readonly Choice[]>();
+  /** Those the field of a row had last, which stand until the new ones have
+   *  come. */
+  const last = new Map<string, readonly Choice[]>();
   const reading = new Set<string>();
   const choicesFor = (edited: Edited, row: unknown): readonly Choice[] => {
     const { choices: fixed, read } = edited;
@@ -54,7 +56,6 @@ export function editsOf(
       choices(read, here(row), signal)
         .then((all) => {
           known.set(asks, all);
-          last.set(edited, all);
           changed();
         })
         .catch((error: unknown) => {
@@ -65,7 +66,11 @@ export function editsOf(
           }
         });
     }
-    return have ?? last.get(edited) ?? [];
+    const field = JSON.stringify([edited.name, key(row)]);
+    if (have !== undefined) {
+      last.set(field, have);
+    }
+    return have ?? last.get(field) ?? [];
   };
 
   const fieldOf = (edited: Edited): RowField<unknown> => {

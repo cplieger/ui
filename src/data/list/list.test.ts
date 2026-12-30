@@ -1322,6 +1322,21 @@ describe("fields in the rows", () => {
     expect(tick(0).checked).toBe(true);
   });
 
+  it("praise nobody either when the news has done a part of a refused save", async () => {
+    const l = setup(() => {
+      l.show({ items: [repo("a", { served: true }), repo("b")] });
+      return Promise.resolve([{ key: "a", field: "served", text: "Not now." }]);
+    });
+    l.show({ items: [repo("a"), repo("b")] });
+    tick(0).click();
+    tick(1).click();
+    const button = [...host.querySelectorAll("button")].find((b) => b.textContent === "Save");
+    button?.click();
+    await frame();
+    expect(button?.dataset["asyncStatus"]).not.toBe("success");
+    expect(tick(1).checked).toBe(true);
+  });
+
   it("keep a change through news and another set, and count those out of view", () => {
     const l = setup(() => Promise.resolve(undefined));
     l.show({ items: [repo("a"), repo("b")], set: "" });

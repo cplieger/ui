@@ -27,10 +27,14 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
    *  may still be changing one that has come anew since. */
   const came = new WeakMap<object, { readonly nth: number; readonly here: Here }>();
   let nth = 0;
-  const oldest = (rows: readonly unknown[]): Here =>
-    rows
+  const oldest = (rows: readonly unknown[]): Here => {
+    const { here } = rows
       .flatMap((one) => came.get(one as object) ?? [])
-      .reduce((a, b) => (b.nth < a.nth ? b : a), { nth: Infinity, here: view.here }).here;
+      .reduce((a, b) => (b.nth < a.nth ? b : a), { nth: Infinity, here: view.here });
+    // What had not come by then is taken as it is now.
+    const then = Object.entries(here.data ?? {}).filter(([, one]) => one !== undefined);
+    return { ...here, data: { ...view.here.data, ...Object.fromEntries(then) } };
+  };
   const one =
     (part: Shown | undefined) =>
     (row: unknown): Thing =>
@@ -59,10 +63,13 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
   ];
   const titleOf = (item: unknown): Thing =>
     one(columns?.find(({ title }) => title !== undefined)?.title ?? part("title")(item))(item);
+  const key = (item: unknown): string =>
+    JSON.stringify(plan.key.map((pointer) => at(item, pointer) ?? null));
   const edits =
     edit &&
     editsOf(edit, {
       here,
+      key,
       came: oldest,
       changed: () => {
         made?.show(drawn());
@@ -75,7 +82,7 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
     name,
     signal,
     retry,
-    key: (item) => JSON.stringify(plan.key.map((pointer) => at(item, pointer) ?? null)),
+    key,
     empty: thingOf(plan.empty, {}, app),
     ...((plan.acts ?? kinds) && {
       acts: (item) => buttonsOf(acts(item), here(item), site),

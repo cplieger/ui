@@ -87,6 +87,19 @@ describe("a question that is filled in", () => {
     expect(await over).toBe(true);
   });
 
+  test("that the page closed before a refusal came is over, for a message to say why", async () => {
+    let answer: (why: readonly FieldRefusal[]) => void = () => undefined;
+    const over = fillIn(
+      asking(() => new Promise((ok) => (answer = ok))),
+      life.signal,
+    );
+    button("Drop").click();
+    await until(() => expect(button("Drop").getAttribute("aria-busy")).toBe("true"));
+    closeDialog(dialog());
+    answer([{ field: "note", text: "Say why." }]);
+    expect(await over).toBe(true);
+  });
+
   test("ends unanswered with the page, and is not asked after it", async () => {
     const send = vi.fn();
     const over = fillIn(asking(send), life.signal);

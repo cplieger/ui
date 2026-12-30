@@ -173,8 +173,10 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
       values: Object.fromEntries(values),
     }));
     sent = now;
+    let isSaved: boolean;
     try {
       refused = (await env.save(now)) ?? [];
+      isSaved = refused.length === 0;
       for (const { key, values } of refused.length === 0 ? now : []) {
         for (const [name, value] of Object.entries(values)) {
           // What was changed again meanwhile is not saved yet.
@@ -197,7 +199,7 @@ export function editsOf<T>(env: EditsEnv<T>): Edits<T> {
       env.tell(refused.map(reason).join(" "));
     }
     env.changed();
-    return refused.length === 0;
+    return isSaved;
   };
   /** One call at a time: what is changed meanwhile goes with the next. */
   const sendEach = async (): Promise<void> => {

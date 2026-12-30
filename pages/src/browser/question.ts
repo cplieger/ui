@@ -136,10 +136,11 @@ export async function fillIn(
         sending = sent.catch(() => undefined);
         try {
           const refused = await sent;
-          if (refused !== undefined) {
-            return { refused };
+          // Once the page has closed it, nobody would read a refusal here.
+          isTaken = refused === undefined || !dialog.open;
+          if (!isTaken) {
+            return { refused: refused ?? [] };
           }
-          isTaken = true;
         } finally {
           isSending = false;
         }

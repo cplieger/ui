@@ -27,8 +27,10 @@ describe("what is not drawn yet", () => {
     const found = lines("tasks", (app) => {
       const page = app.pages["task"];
       page.pieces.tools = page.pieces.needs;
+      page.pieces.piece = page.pieces.dependants;
       delete page.pieces.needs;
-      page.zones.of[1].main.of[1] = "tools";
+      delete page.pieces.dependants;
+      page.zones.of[1].main.of = ["body", "tools", "piece"];
     });
     expect(found).toEqual([]);
   });

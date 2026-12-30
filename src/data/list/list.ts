@@ -472,6 +472,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     byId = new Map(next.map((e) => [e.id, e]));
     ticks?.news();
     edits?.news();
+    leaving?.changed();
     // Only rows that came can say that one is gone.
     if (shown.items !== undefined) {
       panes?.news(standing());

@@ -626,10 +626,13 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   const refuse = (refusals: readonly Refused[]): void => {
     const { byStand } = shownNow();
     general = [];
+    const said = new Map<string, string>();
     for (const refusal of refusals) {
       const { stand = "", text } = refusal;
       if (byStand.has(stand)) {
-        wrong.set(stand, { text });
+        const all = [said.get(stand), text].filter(Boolean).join(" ");
+        said.set(stand, all);
+        wrong.set(stand, { text: all });
       } else {
         general = [...general, inWords(refusal)];
       }

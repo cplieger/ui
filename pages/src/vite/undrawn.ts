@@ -12,8 +12,8 @@ type Owner = Readonly<Record<string, unknown>>;
  *  version. An app gives names of its own in the plan too, so the value and
  *  what it belongs to are looked at. */
 const WAITS: Readonly<Record<string, (value: unknown, of: Owner, at: string) => boolean>> = {
-  tools: (_, { piece }) => piece !== undefined,
-  into: (_, { piece }) => piece !== undefined,
+  tools: (_, { piece }) => typeof piece === "string",
+  into: (_, { piece }) => typeof piece === "string",
   parent: (_, { piece }) => piece === "list",
   choose: (value, { piece }) => piece === "list" && value === "one",
   as: (value, { piece }) => piece === "list" && !["rows", "table"].includes(String(value)),

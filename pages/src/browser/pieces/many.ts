@@ -77,19 +77,20 @@ export const manyOf = (
 /** What every one of `offers` says alike: of a list in them, what stands in
  *  all. */
 function shared([first, ...others]: readonly unknown[]): unknown {
+  if (Array.isArray(first)) {
+    return first.filter((one: unknown) =>
+      others.every((all) => Array.isArray(all) && all.map(plain).includes(plain(one))),
+    );
+  }
   if (typeof first !== "object" || first === null) {
-    return first;
+    return others.every((one) => plain(one) === plain(first)) ? first : undefined;
   }
   return Object.fromEntries(
-    Object.entries(first).flatMap(([name, is]: [string, unknown]) => {
-      const theirs = others.map((offer) => member(offer, name));
-      if (!Array.isArray(is)) {
-        return theirs.every((one) => plain(one) === plain(is)) ? [[name, is]] : [];
-      }
-      const inAll = is.filter((one: unknown) =>
-        theirs.every((all) => Array.isArray(all) && all.map(plain).includes(plain(one))),
-      );
-      return [[name, inAll]];
-    }),
+    Object.entries(first)
+      .map(([name, is]: [string, unknown]) => [
+        name,
+        shared([is, ...others.map((offer) => member(offer, name))]),
+      ])
+      .filter(([, is]) => is !== undefined),
   );
 }

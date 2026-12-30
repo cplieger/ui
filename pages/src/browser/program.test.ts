@@ -566,6 +566,48 @@ describe("an app", () => {
     });
   });
 
+  test("shows a new key again to whoever has signed in anew before they could copy it", async () => {
+    let hide: ((isHidden: boolean) => void) | undefined;
+    const [hiding, showing] = table.acts!;
+    const key = { value: { from: "answer", at: "/total" }, show: "secret" } as const;
+    const making: ListPlan = {
+      ...table,
+      acts: [{ ...hiding!, then: { facts: [key] } }, showing!],
+    };
+    const [films, ...others] = pages;
+    many = 1234;
+    open("/films", {
+      plan: { ...plan, pages: [{ ...films!, pieces: { table: making } }, ...others] },
+      door: (behind) => {
+        hide = behind.hide;
+        return {
+          lost: ["auth_required"],
+          admit: () => Promise.resolve(),
+          ask: () => undefined,
+          confirm: (send) => send(life.signal),
+        };
+      },
+    });
+    await until(() => expect(main().textContent).toContain("Film 1"));
+    main().querySelector<HTMLElement>("li button[aria-label^='More']")?.click();
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
+      .find((one) => one.textContent === "Hide")!
+      .click();
+    const shown = (): string | undefined =>
+      document.querySelector("dialog[open] code")?.textContent;
+    await until(() => expect(shown()).toBe("1234"));
+    hide?.(true);
+    await until(() => expect(shown()).toBeUndefined());
+    await new Promise((over) => setTimeout(over, 400));
+    expect(shown()).toBeUndefined();
+    hide?.(false);
+    await until(() => expect(shown()).toBe("1234"));
+    press("Done");
+    await until(() => expect(shown()).toBeUndefined());
+    await new Promise((over) => setTimeout(over, 400));
+    expect(shown()).toBeUndefined();
+  });
+
   test("reads nothing for an act that waits while nobody is signed in", async () => {
     let hide: ((isHidden: boolean) => void) | undefined;
     open("/films", {

@@ -313,6 +313,47 @@ describe("fields that are changed in the rows", () => {
     await until(() => expect(saves()).toEqual(["v1", "v2"]));
   });
 
+  test("take what had not come yet when they began", async () => {
+    const byOther = structuredClone(plan) as Plan;
+    const page = byOther.pages.find(({ page: name }) => name === "repositories")!;
+    const { edit } = page.pieces["list"] as ListPlan;
+    Object.assign(page.data, { sizes: { call: "profiles.list", args: [], terms: [] } });
+    Object.assign(edit!.save.does, {
+      args: [
+        ...("args" in edit!.save.does ? edit!.save.does.args : []),
+        { to: ["body", "sizes"], value: { from: "field", at: "/n", of: "sizes" } },
+      ],
+    });
+    let give: () => void = () => undefined;
+    const wait = new Promise<void>((ok) => (give = ok));
+    const sample = opened(host, {
+      plan: byOther,
+      page: "repositories",
+      makers: { list, filters },
+      signal: life.signal,
+      answer: async (call) => {
+        if (call === "profiles.list") {
+          await wait;
+          return done({ n: 3, items: [{ name: "small" }, { name: "large" }] });
+        }
+        return call === "repositories.list"
+          ? done({ items: [repository("a")], total: 1, version: "v1" })
+          : done({ draining: 0 });
+      },
+    });
+    sample.go("/settings/repositories");
+    await until(() => expect(served("a")).not.toBeNull());
+    served("a").click();
+    give();
+    await ready();
+    named("Save").click();
+    await until(() =>
+      expect(
+        sample.calls.find(({ call }) => call === "settings.repositories.save")?.args,
+      ).toMatchObject({ ifMatch: "v1", body: { sizes: 3 } }),
+    );
+  });
+
   test("keep a choice while the choices are read again", async () => {
     let give: () => void = () => undefined;
     const reads: Answer[] = [
