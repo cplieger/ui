@@ -76,18 +76,23 @@
   border-color: var(--cp-accent);
 }
 
-/* A done step is a link back to it. Its hit area is the tier's minimum
+/* A done step is a link back to it, or a button where steps have no address.
+ * Its hit area is the tier's minimum
  * tall and takes in the step's number before it. */
-.cp-steps > li > a {
+.cp-steps > li > :is(a, button) {
   position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
   color: inherit;
+  font: inherit;
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
 
 /* Sized, not inset from the link's height, which would snap to layout
  * units and fall a fraction under the minimum. */
-.cp-steps > li > a::after {
+.cp-steps > li > :is(a, button)::after {
   content: "";
   position: absolute;
   inset-block-start: 50%;
@@ -98,7 +103,7 @@
 
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
-    .cp-steps > li > a:hover {
+    .cp-steps > li > :is(a, button):hover {
       color: var(--cp-ink);
     }
   }

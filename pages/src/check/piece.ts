@@ -87,9 +87,20 @@ function headOf(file: PieceFile, here: Here, at: string, scope: Scope): Own<Head
   });
 }
 
+const itemsOf = (
+  { piece, items }: PieceFile,
+  at: string,
+  { say }: Scope,
+): NonNullable<PieceFile["items"]> => {
+  if (items === undefined) {
+    say(at, `the piece "${piece}" needs "items"`);
+  }
+  return items ?? [];
+};
+
 function factsOf(file: PieceFile, here: Here, at: string, scope: Scope): Own<FactsPlan> {
-  // The shape of the file has seen to it that `facts` has these.
-  const items = (file.items ?? []) as readonly ShownFile[];
+  // The shape of the file has seen to it that they are of this kind.
+  const items = itemsOf(file, at, scope) as readonly ShownFile[];
   return {
     piece: "facts",
     items: items.map((one, i) => labelled(one, here, `${at}/items/${String(i)}`, scope)),
@@ -127,6 +138,17 @@ function filtersOf(file: PieceFile, reads: Reads, at: string, scope: Scope): Own
   }
   const itself = app.api.fieldsOf(answers.get(data)).has("facets") ? data : undefined;
   const of = counts ?? itself;
+  const counted = app.api.fieldsOf(app.api.fieldsOf(answers.get(of ?? "")).get("facets"));
+  for (const { name, kind, choices } of reads[data]?.terms ?? []) {
+    // A map says nothing of its keys.
+    const isCounted = of !== undefined && (counted.size === 0 || counted.has(name));
+    if (terms.includes(name) && kind === "choices" && choices === undefined && !isCounted) {
+      say(
+        at,
+        `"${name}" takes any text, and no "facets" count it, so there is nothing to choose from`,
+      );
+    }
+  }
   return trim<Own<FiltersPlan>>({
     piece: "filters",
     terms,
@@ -158,7 +180,7 @@ function figuresOf(
   at: string,
   scope: Scope,
 ): Own<FiguresPlan> {
-  const items = (file.items ?? []) as readonly FigureFile[];
+  const items = itemsOf(file, at, scope) as readonly FigureFile[];
   const read = reads[leaderOf(reads, file.data)];
   return trim<Own<FiguresPlan>>({
     piece: "figures",

@@ -26,6 +26,9 @@ const SLOW_MS = 180_000;
 let root: string;
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "pages-package-"));
+  // What an older build has left there.
+  mkdirSync(join(REPOSITORY, "pages", "dist"), { recursive: true });
+  writeFileSync(join(REPOSITORY, "pages", "dist", "gone.js"), "");
   cpSync(join(import.meta.dirname, "vite", "testdata", "reel"), root, { recursive: true });
   const ours = join(root, "node_modules", "@cplieger");
   mkdirSync(ours, { recursive: true });
@@ -62,7 +65,7 @@ describe("the published package", () => {
       readFileSync(join(REPOSITORY, "LICENSE"), "utf8"),
     );
     const all = readdirSync(packed("."), { recursive: true }).map(String);
-    expect(all.filter((name) => /\.test\.|test-helpers|testdata/u.test(name))).toEqual([]);
+    expect(all.filter((name) => /\.test\.|test-helpers|testdata|gone/u.test(name))).toEqual([]);
   });
 
   it("checks an app from the command line", async () => {

@@ -57,7 +57,6 @@ export interface AreaInput extends Breaks {
   readonly mark: "area";
   readonly x: readonly number[];
   readonly open?: boolean;
-  readonly curve?: "linear" | "step";
   readonly arrange?: "stack" | "share";
   /** Under "share", the format of the frame's values, which the share axis
    *  does not write: the amounts and refs beside it take it. */

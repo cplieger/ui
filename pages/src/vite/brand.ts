@@ -42,9 +42,6 @@ const ICONS = [
 const TAB = "any-32";
 const TOUCH = "any-180";
 
-/** An install dialog cuts a longer one. */
-const NAME_MAX = 45;
-
 /** Reads what `file` names in the web folder. Throws where it is missing or is
  *  not what it says. */
 export async function brandOf(
@@ -131,12 +128,6 @@ function manifestOf(
   logo: File | undefined,
   icons: ReadonlyMap<string, File>,
 ): Made {
-  const length = Array.from(name).length;
-  if (length === 0 || length > NAME_MAX || name.trim() !== name || /\p{Cc}/u.test(name)) {
-    throw new Error(
-      `app.json /name: has 1 to ${String(NAME_MAX)} characters, with no space at its ends`,
-    );
-  }
   const drawn = [...icons].flatMap(([icon, { path }]): readonly Icon[] => {
     const [purpose = "", side = ""] = icon.split("-");
     return icon === TAB || icon === TOUCH

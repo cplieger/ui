@@ -74,7 +74,7 @@ export function standOf(
   here: Here,
   app: App,
 ): { readonly now: Here; readonly closed?: string } | undefined {
-  const offer = act.offer === undefined ? undefined : offerOf(here.row, act.offer);
+  const offer = act.offer === undefined ? here.offer : offerOf(here.row, act.offer);
   const now = { ...here, offer };
   if ((act.offer !== undefined && offer === undefined) || !holds(act.when, now)) {
     return undefined;

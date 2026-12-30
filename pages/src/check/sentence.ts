@@ -9,9 +9,10 @@ const NAME = /\{(\w+)(\}|,\s*plural\s*,)/uy;
 const CASE = /\s*(=\d+|zero|one|two|few|many|other)\s*\{/uy;
 const END = /\s*\}/uy;
 
-/** The names that have to be filled in, or what is wrong with the sentence. */
-export function namesIn(sentence: string): ReadonlySet<string> | string {
-  const names = new Set<string>();
+/** The names that have to be filled in, each with whether it is counted, or
+ *  what is wrong with the sentence. */
+export function namesIn(sentence: string): ReadonlyMap<string, boolean> | string {
+  const names = new Map<string, boolean>();
   let at = 0;
   const next = (pattern: RegExp): RegExpExecArray | null => {
     pattern.lastIndex = at;
@@ -43,7 +44,7 @@ export function namesIn(sentence: string): ReadonlySet<string> | string {
       const open = !sentence.slice(at).includes("}");
       return open ? "a bracket is left open" : "only {name} and {n, plural, …} can be filled in";
     }
-    names.add(name);
+    names.set(name, names.get(name) === true || then !== "}");
     return then === "}" ? undefined : cases();
   };
   const cases = (): string | undefined => {

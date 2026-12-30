@@ -2,7 +2,7 @@
 
 This page covers what a person can do on a page. That is a button or a menu entry with its question and its message, for one row or several, and fields changed in the rows of a table.
 
-An act stands in `acts` of a [`head`](pieces.md#head), of a [`list`](pieces.md#list) or of a [kind of row](pieces.md#kinds-of-rows), or in `many` of a list. It does one of three things:
+An act stands in `acts` of a [`head`](pieces.md#head), of a [`list`](pieces.md#list) or of a [kind of row](pieces.md#kinds-of-rows), or in `many` of a list. An act in `acts` of a list stands in every row. One that is for no row, such as "Add a film", stands in a `head` over the list, with the same `data`. An act does one of three things:
 
 | Field | What it does |
 | --- | --- |
@@ -157,7 +157,7 @@ An act with `undo` asks nothing before. It says what it did, with "Undo" beside 
 ]
 ```
 
-The other act stands beside it, in the same list. An act with `undo` needs `words` in `then` and has no `ask`.
+The other act stands beside it, in the same list, and for an act in `many` in `many` too. An act with `undo` needs `words` in `then`. It has no `ask`, and no `facts` in `then`.
 
 ### Show something once
 
@@ -181,6 +181,7 @@ With `"choose": "many"`, each row of a list has a box, and `many` says what can 
 ```json
 {
   "choose": "many",
+  "acts": [{ "call": "films.hide", "with": { "id": "/id" }, "when": { "field": "/hidden", "is": false } }],
   "many": [
     {
       "call": "films.hide_many",
@@ -193,9 +194,9 @@ With `"choose": "many"`, each row of a list has a box, and `many` says what can 
 ```
 
 - `chosen` is the name of the piece whose rows are chosen. `each` says what every row sends, by the names the API gives one item. The call gets them as one list.
-- `one` names the act for a single row. A row where that act is not shown, or cannot be done now, is left out, and the page says how many are.
+- `one` names the act for a single row, in `acts` of the same list or of a kind of its rows. A row where that act is not shown, or cannot be done now, is left out, and the page says how many are.
 - A question before it names the chosen rows by their titles by itself.
-- The act has no row of its own. Its question and its message can name fields with `of`, `read` or `answer`, and never a field of a row.
+- The act has no row of its own. Its question can name fields with `of` or `read`, and its message also with `answer`, and never a field of a row.
 
 ## Fields changed in rows
 

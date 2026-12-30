@@ -1,6 +1,6 @@
 # pages
 
-`@cplieger/pages` builds the web interface of an app from JSON files that describe its pages. A checker holds these files against the app's OpenAPI document and its generated TypeScript client, and names everything that does not fit. A Vite plug-in then builds the app, drawn with [`@cplieger/ui`](../README.md), so a normal page needs no HTML, CSS or browser script of yours.
+`@cplieger/pages` builds the web interface of an app from JSON files that describe its pages. A checker holds these files against the app's OpenAPI document and its generated TypeScript client, and names everything that does not fit. A Vite plug-in then builds the app, drawn with [`@cplieger/ui`](https://github.com/cplieger/ui), so a normal page needs no HTML, CSS or browser script of yours.
 
 ## Install
 
@@ -8,7 +8,7 @@
 npm i -D @cplieger/pages@dev @cplieger/ui@dev @cplieger/access@dev @cplieger/httpwire@dev @cplieger/reactive@dev vite@8
 ```
 
-All but the first are its peers, so name them yourself.
+All but the first are its peers, so name them yourself. This package and `@cplieger/ui` come out together under one version: take the same one of both.
 
 ## One small app from nothing
 
@@ -277,11 +277,13 @@ pages/books.json /pieces/list/columns/0/line/0: /autor: there is no "autor"; the
 
 A line with `(note)` stops nothing and is not counted.
 
-A few things a page may say are not drawn by this version. The command accepts them, and the build stops with `this cannot be drawn yet`. [Not drawn yet](docs/pages.md#not-drawn-yet) lists them.
+The build and the dev server run the same check. They alone look at the logo, the icons and the colours, since these need Vite.
+
+A few things a page may say are not drawn by this version. The command names each as a fault, with `this cannot be drawn yet`. [Not drawn yet](docs/pages.md#not-drawn-yet) lists them.
 
 ## Build and develop
 
-`npx vite build` checks the app, then writes it to `dist/`, or to the folder in Vite's `build.outDir`. Each build empties that folder. If it holds a file that no build has put there, other than a `.gitignore`, the build stops and deletes nothing.
+`npx vite build` checks the app, then writes it to `dist/`, or to the folder in Vite's `build.outDir`. Each build first deletes `index.html`, `bundle.json`, `assets/` and `licenses/` in that folder. If anything else is there, other than a `.gitignore`, the build stops and deletes nothing.
 
 The folder holds `index.html`, `assets/`, `licenses/` and `bundle.json`, which lists every file with its checksum and the address of every page. In a Go app, [`httpserver.SPA`](https://pkg.go.dev/github.com/cplieger/go/httpserver) serves such a folder. Another server has to answer the address of each page with `index.html`. An app with [a home that is a program](docs/app.md#a-home-that-is-a-program) has `home.html` too, which is the answer for `/`.
 

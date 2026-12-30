@@ -829,6 +829,9 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room, alone: bool
     case "line":
     case "area": {
       const s = frame as SeriesFrame;
+      if (kind === "area" && m["curve"] !== undefined) {
+        fail("mark.curve has no place on an area, which is drawn straight");
+      }
       oneOf(m["curve"], ["linear", "step"], "mark.curve");
       if (kind === "area") {
         oneOf(m["arrange"], ["stack", "share"], "mark.arrange");

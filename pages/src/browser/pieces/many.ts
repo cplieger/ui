@@ -29,12 +29,12 @@ export const manyOf = (
   acts.map((act) => {
     /** How a row stands to it, and to the act of a single row it is for. */
     const stands = (row: unknown): readonly (ReturnType<typeof standOf> | undefined)[] => {
-      const own = [standOf(act, here(row), app)];
       if (act.one === undefined) {
-        return own;
+        return [standOf(act, here(row), app)];
       }
       const one = singles(row).find(({ name }) => name === act.one);
-      return [...own, one && standOf(one, here(row), app)];
+      const single = one && standOf(one, here(row), app);
+      return [standOf(act, { ...here(row), offer: single?.now.offer }, app), single];
     };
     const offerOf = (row: unknown): unknown =>
       stands(row).find((stand) => stand?.now.offer !== undefined)?.now.offer;

@@ -21,19 +21,24 @@ const waitsFor = (isUis: (page: string) => boolean): Waits => ({
   choose: (value, { piece }) => piece === "list" && value === "one",
   as: (value, { piece, columns }) =>
     piece === "list" && String(value) !== (columns === undefined ? "rows" : "table"),
-  go: (value) => {
-    const { page } = value as Partial<Go>;
-    return typeof page === "string" && isUis(page);
-  },
+  go: isWayTo(isUis),
+  back: isWayTo(isUis),
   meter: (_, { total }) => typeof total === "string",
-  file: (value) => value === true,
+  file: (value, { call }) => value === true && typeof call === "string",
   zone: (value) => value === "tabs",
   show: (value, { value: from }, at) =>
     typeof from === "object" &&
     (value === "picture" ||
       (value === "secret" && !/\/then\/facts\/\d+\/show$/u.test(at)) ||
-      (value === "markdown" && !/^\/pieces\/\w+\/text\/show$/u.test(at))),
+      (value === "markdown" && !/^\/pieces\/[^/]+\/(?:text|empty)(?:\/else)*\/show$/u.test(at))),
 });
+
+const isWayTo =
+  (isUis: (page: string) => boolean): Waits[string] =>
+  (value) => {
+    const { page } = value as Partial<Go>;
+    return typeof page === "string" && isUis(page);
+  };
 
 /** Says it at each place of the plan, and notes what is left out without
  *  harm. */
@@ -63,6 +68,7 @@ export function sayUndrawn(
       // One with an address opens as a whole page until then.
       ...(page.at === undefined ? ["/stands"] : []),
       ...filtersOf(page),
+      ...waiting({ title: page.title }, "", waits),
       ...waiting(page.pieces, "/pieces", waits),
       ...waiting(page.zones, "/zones", waits),
     ]) {

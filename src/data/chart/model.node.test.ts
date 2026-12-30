@@ -823,7 +823,6 @@ describe("the chart's kind", () => {
     ["rects on a log x", { ...rect([[1]], logBins), x: { type: "log" } }, "histogram"],
     ["one area series", area([[1]]), "area"],
     ["two area series", area([[1], [2]]), "stackedArea"],
-    ["two stepped area series", area([[1], [2]], {}, { curve: "step" }), "stackedArea"],
     ["two area series stacked to 100%", area([[1], [2]], {}, { arrange: "share" }), "shareArea"],
     ["a line with no curve", line([[1]]), "line"],
     ["a step line", line([[1]], {}, { curve: "step" }), "step"],

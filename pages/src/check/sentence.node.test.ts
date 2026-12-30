@@ -4,14 +4,17 @@ import { namesIn } from "./sentence.ts";
 
 describe("namesIn", () => {
   it.each([
-    ["Nothing waits on you.", []],
-    ["{n} of {all} served", ["n", "all"]],
-    ["{n, plural, one {# job ends} other {# jobs end}} first", ["n"]],
-    ["{n, plural, =0 {all {passing} green} other {# of {all} fail}}", ["n", "passing", "all"]],
-    ["{n, plural, =0 {nobody} other {many}}", ["n"]],
-    ["{a}{b}", ["a", "b"]],
-  ])("finds what has to be filled in %s", (sentence, names) => {
-    expect([...namesIn(sentence)]).toEqual(names);
+    ["Nothing waits on you.", {}],
+    ["{n} of {all} served", { n: false, all: false }],
+    ["{n, plural, one {# job ends} other {# jobs end}} first", { n: true }],
+    [
+      "{n, plural, =0 {all {passing} green} other {# of {all} fail}}",
+      { n: true, passing: false, all: false },
+    ],
+    ["{n}: {n, plural, =0 {nobody} other {many}}, {n}", { n: true }],
+    ["{a}{b}", { a: false, b: false }],
+  ])("finds what has to be filled in %s, and what is counted", (sentence, names) => {
+    expect(Object.fromEntries(namesIn(sentence) as ReadonlyMap<string, boolean>)).toEqual(names);
   });
 
   it.each([

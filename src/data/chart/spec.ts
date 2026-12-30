@@ -100,8 +100,6 @@ interface LineMark {
 /** A series frame's series stacked as areas, broken at its resets. */
 interface AreaMark {
   readonly mark: "area";
-  /** Default "linear"; "step" holds each value until the next sample. */
-  readonly curve?: "linear" | "step";
   /** Stacked in series order from the baseline (the default), or to 100 %
    *  of each sample's total. A sample where any series is a gap, or under
    *  "share" whose total is 0, breaks every layer there. "share" needs two

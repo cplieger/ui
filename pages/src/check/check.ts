@@ -26,6 +26,8 @@ export type { Fault, Plan } from "../plan.ts";
 /** The number of the format this checker reads. */
 const FORMAT = 1;
 const WORDS = "words/en.json";
+/** An install dialog cuts a longer name of an app. */
+const NAME_MAX = 45;
 
 /** The faults so far, each said once. */
 function collector(): { sayIn: (file: string) => Say; all: () => readonly Fault[] } {
@@ -72,6 +74,15 @@ export function check(files: AppFiles): {
       "/format",
       `the pages are written in format ${String(file.format)}, and this is ${String(FORMAT)}`,
     );
+  }
+  const length = Array.from(file.name).length;
+  if (
+    length === 0 ||
+    length > NAME_MAX ||
+    file.name.trim() !== file.name ||
+    /\p{Cc}/u.test(file.name)
+  ) {
+    sayApp("/name", `has 1 to ${String(NAME_MAX)} characters, with no space at its ends`);
   }
   if (app.client.version !== app.api.version) {
     sayIn("client.gen.ts")(

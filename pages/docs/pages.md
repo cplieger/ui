@@ -95,7 +95,7 @@ Each entry in `data` is one read. A piece names the read it shows.
 - A read can take a field of another read's answer, with `{ "field": "/film_id", "of": "entry" }`. It then waits for that answer.
 - A read that no piece shows and no other read uses gives a note.
 
-A search term under `address` can be set by the [filters](pieces.md#filters), by a [figure](pieces.md#figures), by the head of a column, or by a [link](#ways-to-other-pages) from another page. A person can then share the address, and Back takes the last choice away. A term that stands in the address and in no filter is shown above the list with a button to remove it.
+A search term under `address` can be set by the [filters](pieces.md#filters), by a [figure](pieces.md#figures), by the head of a column, or by a [way from another page](#ways-to-other-pages). A person can then share the address, and Back takes the last choice away. Letters typed into a search field are no step for Back. A term that stands in the address and in no filter is shown above the list with a button to remove it, but for `sort`.
 
 The page reads again after each act. It also reads again when the server [says that something has changed](api.md#changes-that-show-by-themselves). What stood there stays until the new answer has come.
 
