@@ -5,7 +5,7 @@
  * @module
  */
 
-export type { Answer, Call, Send } from "./calls.js";
+export type { Answer, Call, Send } from "../../core/call/call.js";
 export { mountTools } from "./page.js";
 export type { ToolsPageOptions } from "./page.js";
 export type { Act, Badge, Group, Row } from "./rows.js";

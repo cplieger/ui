@@ -3,7 +3,7 @@
  * @module
  */
 
-import type { Answer, Call, Send } from "../calls.js";
+import type { Answer, Call, Send } from "../../../core/call/call.js";
 import type { News, Note, Question, ToolsOptions } from "../state.js";
 import type { Inventory, Job, Jobs, ListInfo, SearchAnswer, ToolInfo } from "../wire.js";
 
