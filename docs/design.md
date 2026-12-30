@@ -96,7 +96,6 @@ Five gaps have no fill and are recorded so nobody adds one blind:
 - Safari focuses no button on a click ([MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus)), the platform's convention rather than a bug, so [menu](overlays/menu.md), [popconfirm](overlays/popconfirm.md), the select panel and [overflow](buttons/overflow.md) give focus back to their opener themselves, and iOS Safari applies `:active` to a tap only under a `touchstart` listener, so [press](core/press.md) draws the press. Both stay.
 - WebKit 27.2 posts a live region's change when a [relative time](data/relative-time.md) inside it is rewritten, though the time is `aria-live="off"`, since its text-change walk passes over an `off` element to the region above ([AXObjectCache.cpp](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/accessibility/AXObjectCache.cpp)). No test can see what a reader speaks, so this flow is on the [screen reader pass list](accessibility.md#screen-reader-checks), checked by ear with VoiceOver and Safari when the floor moves.
 - WebKit 27.2 drops a height's transition from `auto` when `content-visibility` turns `hidden` in the same change, so a [disclosure](navigation/disclosure.md) glides open there and shuts at once, as in Firefox. The snap stays, since a script glide for one engine would bring back the code the CSS glide removed. `disclosure.test.ts` expects it, and fails once WebKit glides a section shut.
-- Chromium can miss an attached mouse in `(pointer: coarse)` ([crbug 398065927](https://issues.chromium.org/issues/398065927)), so an app that lets the person choose states the tier, as [Touch and mouse](#touch-and-mouse) says.
 - Safari ignores `tag` on a constructed notification too ([WebKit bug 258922](https://bugs.webkit.org/show_bug.cgi?id=258922)), so a repeat on a [toast's](feedback/toast.md) subject through the constructor stacks a second banner there. It stays, since Chromium keys a notification by its tag: closing the replaced one after posting would close the repeat, and closing it before posting would show the repeat as a new banner rather than a quiet replacement.
 
 ## Colour
@@ -134,7 +133,7 @@ Inside a region, an element follows its own box. A heading row's toolbar takes a
 
 ## Touch and mouse
 
-Width and input are separate, since a tablet can have a trackpad and a laptop a touchscreen. The stylesheet sizes controls for a pointer tier, with no script. Unless the app states the tier, it is the device's primary pointer, the [`pointer`](https://drafts.csswg.org/mediaqueries-4/#pointer) media feature:
+Width and input are separate, since a tablet can have a trackpad and a laptop a touchscreen. The stylesheet sizes controls for a pointer tier. Unless the app states the tier, it is a mouse's while [press](core/press.md#a-mouse-on-a-tablet) sees one in use, as on an iPad with a trackpad, and else the device's primary pointer, the [`pointer`](https://drafts.csswg.org/mediaqueries-4/#pointer) media feature:
 
 | Tier | Controls | Table rows | Hit area |
 | --- | --- | --- | --- |
@@ -143,7 +142,7 @@ Width and input are separate, since a tablet can have a trackpad and a laptop a 
 
 The hit area binds every control, the header's account button and wordmark among them. A link inside a line of text, such as an author's name at the head of an entry, a value in a facts list or a chip's words, is an inline target: it keeps its line's height, which the inline exception of [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) allows.
 
-The media feature reports only the primary pointer, as [Media Queries 4](https://drafts.csswg.org/mediaqueries-4/#pointer) defines it, and the browser updates it when that changes, so the layout follows with nothing to install. A touchscreen laptop whose primary pointer is its trackpad keeps the mouse sizes when tapped, and Chromium can miss an attached mouse altogether ([crbug 398065927](https://issues.chromium.org/issues/398065927)).
+The media feature reports only the primary pointer, as [Media Queries 4](https://drafts.csswg.org/mediaqueries-4/#pointer) defines it. An iPad with a trackpad still reports a finger, and Chromium can miss an attached mouse altogether ([crbug 398065927](https://issues.chromium.org/issues/398065927)), so press sets `data-cp-mouse` on `<html>` once a mouse moves there and takes it away after a tap. A touchscreen laptop whose primary pointer is its trackpad keeps the mouse sizes when tapped.
 
 An app that lets the person choose, such as a touch mode setting, states the tier on `<html>`: `data-pointer="coarse"` gives the finger's sizes and `data-pointer="fine"` the mouse's, whatever the primary pointer, and taking the attribute away returns to the media feature. The app owns the attribute: it writes it, in its pre-paint script when the choice is stored. ui never writes or stores it, and reads it in one place, the script helper that sizes a [sparkle](core/sparkle.md) for the tier. Any other value states nothing.
 

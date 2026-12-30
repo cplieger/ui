@@ -594,7 +594,7 @@ On the coarse tier targets are 44px at least, an icon segment included. A link i
 
 Level AAA. Adopted. Met by ui. [Understanding 2.5.6](https://www.w3.org/WAI/WCAG22/Understanding/concurrent-input-mechanisms.html)
 
-The tier follows the primary pointer or the tier the app states, and no input is locked out: every control answers a mouse, a finger, a pen and the keyboard on either tier. `touch-action: manipulation` only removes the double-tap zoom. An info glyph, a compact step track and a share legend's plain chip, while the bar's total is above zero, are buttons, and so is a list row's cut line: a tap, a mouse click, Enter or Space shows its tip, as a tap does a control's with `aria-disabled="true"`. The tip stays as the finger lifts and through a tap on the tip, and a second tap or click on its control, a press elsewhere or Escape hides it.
+The tier follows the primary pointer, a mouse in use beside a finger, or the tier the app states, and no input is locked out: every control answers a mouse, a finger, a pen and the keyboard on either tier. `touch-action: manipulation` only removes the double-tap zoom. An info glyph, a compact step track and a share legend's plain chip, while the bar's total is above zero, are buttons, and so is a list row's cut line: a tap, a mouse click, Enter or Space shows its tip, as a tap does a control's with `aria-disabled="true"`. The tip stays as the finger lifts and through a tap on the tip, and a second tap or click on its control, a press elsewhere or Escape hides it.
 
 - Unit: src/overlays/tooltip tests, the touch project's included, of a tip toggle's tap, click and keys.
 - Manual: the foundation cards, the anchored overlay cards (a toggletip tapped in a touch context).
@@ -1280,7 +1280,7 @@ No ui element takes speech input.
 
 A supplemental requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#input-method-flexible)
 
-The person can switch between mouse, touch, pen and keyboard at any moment: the pointer tier follows the device's primary pointer, or the tier the app states from the person's choice, and no element works with one input only.
+The person can switch between mouse, touch, pen and keyboard at any moment: the pointer tier follows the device's primary pointer, a mouse in use beside a finger, or the tier the app states from the person's choice, and no element works with one input only.
 
 - Manual: each gallery card with a pointer action, operated by pointer, then keyboard, then touch in one session.
 
