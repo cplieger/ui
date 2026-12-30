@@ -37,15 +37,6 @@ ${ARRIVED}
 `;
 }
 
-/** Starts the program at `/`. */
-export function homeEntryOf({ plan, home }: App): string {
-  // As text, for the reason that `entryOf` has.
-  const options = text(JSON.stringify({ ...home?.with, name: plan.name }));
-  return `import { start } from ${text(home?.module)};
-start(document.getElementById("app"), JSON.parse(${options}));
-`;
-}
-
 /** `worker` is the address of the script the live lists share. */
 export function entryOf({ plan, seeds }: App, { client }: Places, worker: string): string {
   const calls = Object.entries(plan.calls);
