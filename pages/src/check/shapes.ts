@@ -235,8 +235,8 @@ const piece: Shape = (value, at, say) => {
 
 const zone: Shape = orText((value, at, say) => {
   const name = isObject(value) ? value["zone"] : undefined;
-  if (typeof name !== "string" || !Object.hasOwn(ZONES, name)) {
-    say(at, `ui has no zone ${JSON.stringify(name)}; it has ${Object.keys(ZONES).join(", ")}`);
+  if (!(ZONES as readonly unknown[]).includes(name)) {
+    say(at, `ui has no zone ${JSON.stringify(name)}; it has ${ZONES.join(", ")}`);
     return false;
   }
   if (name === "aside") {
@@ -252,7 +252,7 @@ const zone: Shape = orText((value, at, say) => {
     )(value, at, say);
   }
   return object<{ zone: string; of: unknown }>(
-    `the zone "${name}"`,
+    `the zone "${String(name)}"`,
     { zone: text, of: listOf(zone) },
     ["of"],
   )(value, at, say);

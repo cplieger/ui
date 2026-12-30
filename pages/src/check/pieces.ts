@@ -37,13 +37,7 @@ export type PieceName = keyof typeof PIECES;
 
 export const LOOKS_OF_A_LIST = ["rows", "table", "board", "tree"] as const;
 
-/** Each zone with the keys that hold what stands in it. */
-export const ZONES = {
-  stack: ["of"],
-  aside: ["side", "main"],
-  tabs: ["of"],
-  grid: ["of"],
-} as const;
+export const ZONES = ["stack", "aside", "tabs", "grid"] as const;
 
 /** Pages ui draws by itself, words included. */
 export const READY = ["settings", "jobs", "account", "notifications", "backup"] as const;

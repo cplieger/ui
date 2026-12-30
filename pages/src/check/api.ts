@@ -86,6 +86,8 @@ export interface ApiCall {
   readonly reads: boolean;
   readonly takes: ReadonlyMap<string, Take>;
   readonly answer?: Schema;
+  /** Whether it has to be sent a body. */
+  readonly body: boolean;
   /** Whether it answers with a file. */
   readonly file: boolean;
   readonly access?: { readonly class: string; readonly right?: string };
@@ -298,6 +300,9 @@ export function readApi(document: ApiDocument): Api {
         name,
         reads: method === "get",
         takes: takesOf(operation),
+        body:
+          operation.requestBody !== undefined &&
+          opened(operation.requestBody).value.required === true,
         ...(answer !== undefined && { answer }),
         file: content !== undefined && content["application/json"] === undefined,
         ...(access !== undefined && {

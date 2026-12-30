@@ -180,6 +180,8 @@ interface Every {
   readonly title?: Shown;
   readonly when?: When;
   readonly tools?: readonly Act[];
+  /** The value of the page that it changes. */
+  readonly into?: string;
 }
 export interface HeadPlan extends Every {
   readonly piece: "head";
@@ -310,6 +312,8 @@ export interface CallPlan {
   readonly run: string;
   /** Whether it only reads. */
   readonly reads: boolean;
+  /** It takes a body also when nothing stands in it. */
+  readonly body?: true;
   /** Who may call it, as the API's document says it, and the right it asks. */
   readonly access?: { readonly class: string; readonly right?: string };
 }

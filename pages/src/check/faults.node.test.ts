@@ -178,6 +178,13 @@ describe("a tab", () => {
 });
 
 describe("a field", () => {
+  named("tasks", "pages/task.json", [
+    [
+      "as a title, of what is not read without a part of the address",
+      (a) => (task(a).at = "/tasks/:id?"),
+      '"task" may not be read',
+    ],
+  ]);
   named("reviews", "pages/needs.json", [
     ["of data that is not there", (a) => (items(a).data = "needed"), 'no data "needed"'],
     [
@@ -424,6 +431,11 @@ describe("a question", () => {
       "the question does not show it",
     ],
     [
+      "that hides it until somebody presses",
+      (a) => (pullActs(a)[0].ask.facts = { read: "/head_sha", show: "secret" }),
+      "the question does not show it",
+    ],
+    [
       "that shows it only sometimes",
       (a) => (pullActs(a)[0].ask.facts[1].when = { field: "/reason/new", is: true }),
       "or only sometimes",
@@ -657,11 +669,11 @@ describe("a value of the page", () => {
     pull(a).pieces.facts.items.push({ value: "draft", label: "pull.labels" });
   };
   it("passes when a piece changes it and another takes it", () => {
-    expect(
-      checked("reviews", draft).plan?.pages.find((one) => one.page === "pull")?.values,
-    ).toEqual({
+    const page = checked("reviews", draft).plan?.pages.find((one) => one.page === "pull");
+    expect(page?.values).toEqual({
       draft: { start: { from: "field", at: "/title", of: "pull" }, unsaved: true },
     });
+    expect(page?.pieces["text"]?.into).toBe("draft");
   });
   named("reviews", "pages/pull.json", [
     [

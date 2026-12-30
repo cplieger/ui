@@ -74,6 +74,14 @@ describe("a note", () => {
   });
 });
 
+describe("a call", () => {
+  it("says that it takes a body also when nothing stands in it", () => {
+    const { calls } = planOf("tasks");
+    expect(calls["tasks.drop"]?.body).toBe(true);
+    expect(calls["tasks.get"]).not.toHaveProperty("body");
+  });
+});
+
 describe("a fixed value", () => {
   it("is a list of one where the call takes a list", () => {
     const { args } = pageOf("films", "library", (app) => {

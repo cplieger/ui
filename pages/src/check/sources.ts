@@ -202,7 +202,7 @@ function testOf(file: TestFile, here: Here, at: string, scope: Scope): Test {
       say(at, `${field.at} is no number, so nothing is over ${String(over)}`);
     }
     if (has !== undefined && !field.maybe) {
-      say(at, `${field.at} is always there, so this changes nothing`, true);
+      say(at, `${field.at} is always there, so this holds ${has ? "always" : "never"}`, true);
     }
   }
   return trim<Test>({ value: from, is, in: file.in, has, over });

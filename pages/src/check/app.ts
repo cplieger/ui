@@ -57,6 +57,7 @@ function countOf(
     app,
     page: { page: "", at: "/", title: "", pieces: {}, zones: "" },
     answers: new Map(),
+    unsure: new Set(),
     say,
   };
   const args = argsOf(call, { with: file.with }, {}, at, nowhere);

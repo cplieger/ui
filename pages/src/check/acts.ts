@@ -137,7 +137,9 @@ function readBefore(
  *  nobody agrees to what they did not see. */
 function holdSeen(file: ActFile, at: string, { say }: Scope): void {
   const seen = list(file.ask?.facts).flatMap((fact) =>
-    typeof fact === "string" || fact.when !== undefined ? [] : [fact.read],
+    typeof fact === "string" || fact.when !== undefined || fact.show === "secret"
+      ? []
+      : [fact.read],
   );
   for (const [name, source] of Object.entries(file.with ?? {})) {
     const read = typeof source === "string" ? undefined : source.read;

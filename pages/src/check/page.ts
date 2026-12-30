@@ -26,7 +26,7 @@ export function pageOf(page: PageFile, app: App, say: Say): PagePlan {
     ]),
   );
   const answers = new Map([...calls].map(([name, call]) => [name, call?.answer]));
-  const scope: Scope = { app, page, answers, say };
+  const scope: Scope = { app, page, answers, unsure: unsureOf(page, calls), say };
 
   const data = readsOf(page, calls, scope);
   const stands = page.stands && standsOf(page, page.stands, scope);
@@ -50,6 +50,32 @@ export function pageOf(page: PageFile, app: App, say: Say): PagePlan {
     zones: page.zones,
     acts: page.acts && ownActs(page.acts, scope),
   });
+}
+
+/** The reads that may never be made: a part of the address they need can be
+ *  missing, they wait for a press, or for the answer of one of these. */
+function unsureOf(
+  { at = "", data = {} }: PageFile,
+  calls: ReadonlyMap<string, ApiCall | undefined>,
+): ReadonlySet<string> {
+  const optional = partsOf(at).flatMap(({ name, needed }) => (needed ? [] : [name]));
+  const unsure = new Set<string>();
+  const waits = (name: string): boolean =>
+    data[name]?.on === "press" ||
+    Object.entries(data[name]?.with ?? {}).some(
+      ([arg, source]) =>
+        calls.get(name)?.takes.get(arg)?.needed === true &&
+        ([...namesUnder(source, "path")].some((part) => optional.includes(part)) ||
+          [...namesUnder(source, "of")].some((other) => unsure.has(other))),
+    );
+  // One that waits for another is found in the round after it.
+  for (let found = -1; found !== unsure.size;) {
+    found = unsure.size;
+    for (const name of Object.keys(data).filter(waits)) {
+      unsure.add(name);
+    }
+  }
+  return unsure;
 }
 
 function standsOf(

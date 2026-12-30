@@ -16,7 +16,7 @@ import { trim } from "./scope.ts";
 import { labelOf, maybeShown, partsOf, shownOf } from "./shown.ts";
 import { allows, whenOf } from "./sources.ts";
 
-type Plan = Omit<ListPlan, "data" | "title" | "when" | "tools">;
+type Plan = Omit<ListPlan, "data" | "title" | "when" | "tools" | "into">;
 type Groups = NonNullable<ListPlan["by"]>;
 type Kinds = NonNullable<ListPlan["kinds"]>;
 

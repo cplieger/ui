@@ -224,7 +224,14 @@ function valueOf(part: ShownObject, here: Here, at: string, scope: Scope, must: 
     scope.say(at, `${field.at} is a whole ${field.kind}: name one of its fields`);
   }
   if (must) {
-    holdThere(field, part, from.from === "field" && from.of === undefined ? here : {}, at, scope);
+    const of = from.from === "field" ? from.of : undefined;
+    holdThere(field, part, from.from === "field" && of === undefined ? here : {}, at, scope);
+    if (of !== undefined && scope.unsure.has(of) && part.else === undefined) {
+      scope.say(
+        at,
+        `"${of}" may not be read, and here something has to stand: say what with "else"`,
+      );
+    }
   }
   if (part.show !== undefined && !fitsShow(part.show, field)) {
     scope.say(

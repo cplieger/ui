@@ -23,7 +23,7 @@ import { codesOf, trim } from "./scope.ts";
 import { labelled, labelOf, maybeShown, partsOf, shownOf } from "./shown.ts";
 import { whenOf } from "./sources.ts";
 
-type Every = Pick<PiecePlan, "data" | "title" | "when" | "tools">;
+type Every = Pick<PiecePlan, "data" | "title" | "when" | "tools" | "into">;
 type Own<T> = T extends PiecePlan ? Omit<T, keyof Every> : never;
 type Figure = FiguresPlan["items"][number];
 
@@ -44,6 +44,7 @@ export function pieceOf(file: PieceFile, reads: Reads, at: string, scope: Scope)
       title: maybeShown(file.title, whole, `${at}/title`, scope, true),
       when: file.when && whenOf(file.when, whole, `${at}/when`, scope),
       tools: actsOf(file.tools, whole, `${at}/tools`, scope),
+      into: file.into,
     }),
     ...ownOf(file, reads, here, at, scope),
   };

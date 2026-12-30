@@ -27,6 +27,8 @@ export interface Scope {
   readonly page: PageFile;
   /** What each `data` of the page answers. */
   readonly answers: ReadonlyMap<string, Schema | undefined>;
+  /** The names of the `data` that may never be read. */
+  readonly unsure: ReadonlySet<string>;
   readonly say: Say;
 }
 
@@ -83,8 +85,8 @@ export function useCall(app: App, name: string, at: string, say: Say): ApiCall |
       app.words.need(`errors.${code}`, at, say);
     }
   }
-  const { reads, access } = call;
-  app.calls.set(name, trim<CallPlan>({ run, reads, access }));
+  const { reads, body, access } = call;
+  app.calls.set(name, trim<CallPlan>({ run, reads, body: body ? true : undefined, access }));
   return call;
 }
 
