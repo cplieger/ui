@@ -467,9 +467,10 @@ describe("one of many", () => {
   it("takes back with Escape what was typed, and leaves the next one to the dialog", () => {
     const asked = vi.fn(() => Promise.resolve(undefined));
     make([FIELD], { each: true, save: asked }).show({ data: { repo: "v12" } });
-    const escape = (): boolean => {
+    const escape = (more: KeyboardEventInit = {}): boolean => {
       const event = new KeyboardEvent("keydown", {
         key: "Escape",
+        ...more,
         bubbles: true,
         cancelable: true,
       });
@@ -478,6 +479,8 @@ describe("one of many", () => {
     };
     type("repo", "zz");
     expect([escape(), input("repo").value]).toEqual([true, "zz"]);
+    // An input method's own Escape drops its candidate.
+    expect([escape({ isComposing: true }), input("repo").value]).toEqual([false, "zz"]);
     expect([escape(), input("repo").value]).toEqual([true, "Repo 12"]);
     expect([escape(), input("repo").value]).toEqual([false, "Repo 12"]);
     type("repo", "zz");

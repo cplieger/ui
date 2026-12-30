@@ -5,6 +5,7 @@
  * @internal
  */
 
+import { isImeKey } from "../../core/ime/ime.js";
 import { draw, h, type Kid } from "../../core/draw/draw.js";
 import { output, type Output } from "../../content/output/output.js";
 import { instances } from "../../core/lifetime/lifetime.js";
@@ -391,7 +392,8 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
                     search?.ask(input?.value ?? "");
                   },
                   keydown: (event) => {
-                    if ((event as KeyboardEvent).key === "Enter") {
+                    const { key } = event as KeyboardEvent;
+                    if (key === "Enter" && !isImeKey(event as KeyboardEvent)) {
                       event.preventDefault();
                       search?.ask(input?.value ?? "", true);
                     }
