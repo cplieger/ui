@@ -12,12 +12,14 @@ import type { Job, SearchAnswer, SearchHit } from "./wire.js";
 /** How long after the last key a search is sent. */
 const PAUSE_MS = 200;
 
-/** A tool that can be installed. The same name can stand there twice, from two sources. */
+/** A tool that was found. The same name can stand there twice, from two sources. */
 export interface Hit {
   readonly key: string;
   readonly name: string;
   readonly about?: string;
   readonly badges: readonly Badge[];
+  /** Why it cannot be installed on this server. */
+  readonly not?: string;
   /** Its install was asked for: the button waits. */
   readonly queued: boolean;
   /** Asks for its install and settles with whether the server took it. It never rejects. */
@@ -39,6 +41,8 @@ export interface Found {
 export interface Search {
   /** Searches a moment later, or at once with `now`. With no text it shows what is recommended. */
   ask(text: string, now?: boolean): void;
+  /** Whether what cannot be installed here is found too. It searches again. */
+  withUnavailable(on: boolean): void;
   /** `fit` is the server's order. */
   order(by: "fit" | "name"): void;
   found(): Found;
@@ -97,6 +101,7 @@ export function search(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let asked = 0;
   let text = "";
+  let unavailable = false;
   let by: "fit" | "name" = "fit";
   let answer: { readonly of: string; readonly got: SearchAnswer | undefined } | undefined;
   /** The hits whose install was asked for, and whether the server has answered. */
@@ -115,7 +120,7 @@ export function search(
   const run = async (): Promise<void> => {
     const mine = asked;
     const of = text;
-    const got = await calls.search(of);
+    const got = await calls.search(of, unavailable);
     // A slow answer never replaces the one of a later question.
     if (mine === asked && !signal.aborted) {
       answer = { of, got: got.kind === "done" ? got.value : undefined };
@@ -136,6 +141,7 @@ export function search(
       name: hit.name,
       badges: badgesOf(hit),
       ...(hit.description !== undefined && { about: hit.description }),
+      ...(hit.unavailable === true && { not: hit.reason ?? "It cannot be installed here." }),
       queued: taken.has(key),
       install: async () => {
         if (taken.has(key)) {
@@ -166,6 +172,12 @@ export function search(
       } else {
         timer = setTimeout(() => void run(), PAUSE_MS);
       }
+    },
+    withUnavailable: (on) => {
+      clearTimeout(timer);
+      asked++;
+      unavailable = on;
+      void run();
     },
     order: (wanted) => {
       by = wanted;

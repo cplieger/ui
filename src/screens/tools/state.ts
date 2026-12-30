@@ -35,6 +35,8 @@ const IDLE_MS = 30_000;
 export type News =
   | { readonly kind: "job"; readonly job: Job }
   | { readonly kind: "output"; readonly id: string; readonly lines: readonly string[] }
+  /** Something about the tools or the jobs is another, and nobody says what. */
+  | { readonly kind: "moved" }
   /** The stream is there again, so news may have been missed. */
   | { readonly kind: "connected" };
 
@@ -303,11 +305,12 @@ export function tools(options: ToolsOptions): Tools {
         book.add(news.id, news.lines);
         changed();
         return;
+      case "moved":
       case "connected":
         streams++;
         book.lost();
         jobsOld = true;
-        listOld = true;
+        listOld ||= news.kind === "connected";
         break;
     }
     if (watchers.size + waits.size + hearers.size > 0) {

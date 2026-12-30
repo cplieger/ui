@@ -190,6 +190,25 @@ describe("a tool that is not there yet", () => {
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("shows what cannot be installed after a press, with the reason and no Install", async () => {
+    const b = bench();
+    open(b);
+    await press("Add a tool");
+    b.state.found.results = [
+      { name: "brew", source: "aqua:x", unavailable: true, reason: "There is no build for ARM." },
+    ];
+    await page.getByRole("switch", { name: "Also show what cannot be installed" }).click();
+    await expect.poll(() => b.asked).toContain("GET /search?q=&unavailable=true");
+    await expect.element(page.getByText("There is no build for ARM.")).toBeVisible();
+    expect(page.getByRole("button", { name: "Install brew" }).query()).toBeNull();
+    await press("Close");
+    await press("Add a tool");
+    // Each search begins with what can be installed.
+    await expect
+      .element(page.getByRole("switch", { name: "Also show what cannot be installed" }))
+      .not.toBeChecked();
+  });
+
   it("keeps the search open when the server refuses it", async () => {
     const b = bench();
     b.state.found.results = [{ name: "ripgrep", source: "aqua:x" }];
