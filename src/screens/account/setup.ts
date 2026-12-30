@@ -376,17 +376,15 @@ function setupScreen(
     const add = actionButton(w["setup.offerAdd"], { icon: "key-round", primary: true });
     const skip = h("button", { class: "cp-button" }, w["setup.offerSkip"]);
     skip.type = "button";
-    // Skip ends the offer, so a passkey answering after it only shows the
-    // recovery code it carries.
+    // Skip and a stored passkey end the offer, though both buttons stand until
+    // the app takes over: Add then registers nothing, and a passkey answering
+    // after Skip only shows the recovery code it carries.
     let left = false;
-    skip.addEventListener(
-      "click",
-      () => {
-        left = true;
-        done();
-      },
-      life,
-    );
+    const leave = (): void => {
+      left = true;
+      done();
+    };
+    skip.addEventListener("click", leave, life);
     const over = (): boolean => left || life.signal.aborted;
     const confirm = enhanceConfirm(add, {
       busy: w["setup.offerBusy"],
@@ -417,7 +415,7 @@ function setupScreen(
               await showRecoveryCode(outcome.recovery_code, w);
             }
             if (!over()) {
-              done();
+              leave();
             }
             return;
           }

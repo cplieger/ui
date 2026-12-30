@@ -863,6 +863,24 @@ describe("mountSetup: the passkey offer", () => {
     expect(names).toEqual(["auth.setup", "auth.passkey_add"]);
   });
 
+  it("registers no second passkey when Add a passkey is pressed again as the screen goes on", async () => {
+    const { region, fake, went } = mount(undefined, offering);
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(button(region, "Add a passkey")).toBeDefined();
+    });
+    const add = button(region, "Add a passkey");
+    await userEvent.click(add);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+    add.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fake.named("registerPasskey")).toHaveLength(1);
+    expect(went).toEqual(["/"]);
+  });
+
   const outcomes: readonly [string, RegisterOutcome, string][] = [
     [
       "a refused origin, keeping Skip",
