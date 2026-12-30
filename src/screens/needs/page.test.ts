@@ -28,11 +28,10 @@ const entries: NeedsPageOptions["entries"] = {
   key_refused: ({ id }) => ({ text: `${id} refuses the API key.`, href: `#${id}` }),
   disk_low: () => ({ text: "The disk is nearly full.", line: "4 GB are left" }),
 };
-function open(b: ReturnType<typeof bench>, more: Partial<NeedsPageOptions> = {}) {
+function open(b: ReturnType<typeof bench>, more: Partial<NeedsPageOptions> = {}): void {
   ends.push(b.end);
   const needs = whatWaits(b.options);
   mountNeeds(host, { needs, may: { mute: true }, entries, signal: b.end.signal, ...more });
-  return needs;
 }
 const until = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 5000 });
 const rows = (): string[] => [...host.querySelectorAll("li")].map((one) => one.textContent);
