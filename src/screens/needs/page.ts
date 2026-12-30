@@ -173,18 +173,22 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
         { key: name, class: "cp-stack" },
         h(
           "div",
-          {
-            class: "cp-segmented",
-            role: "radiogroup",
-            "aria-label": words.name,
-            use: (el, until) => {
-              enhancePill(el as HTMLElement, { signal: until });
+          { class: "cp-cluster" },
+          h(
+            "div",
+            {
+              class: "cp-segmented",
+              role: "radiogroup",
+              "aria-label": words.name,
+              use: (el, until) => {
+                enhancePill(el as HTMLElement, { signal: until });
+              },
             },
-          },
-          view(false, words.waiting),
-          view(true, words.muted),
+            view(false, words.waiting),
+            view(true, words.muted),
+          ),
+          h("p", { key: "said", role: "status", class: "cp-help" }, said),
         ),
-        h("p", { key: "said", role: "status", class: "cp-help" }, said),
         // Its words for an empty list are those of the view.
         h("div", { key: `rows ${String(isMuted)}`, use: drawRows }),
       ),
