@@ -15,7 +15,7 @@ import { section } from "../../forms/draw/section.js";
 import { guardLeaving, type Leaving } from "../../forms/form/leaving.js";
 import type { FormSection, OwnSection } from "../../layout/settings/page.js";
 import { mountSetup, type SetupOptions } from "../account/setup.js";
-import { canSkip, stepsOf, type Standing } from "./plan.js";
+import { canSkip, isMissing, stepsOf, type Standing } from "./plan.js";
 import { WORDS, type FirstStartWords } from "./words.js";
 
 export interface FirstStartOptions {
@@ -28,7 +28,7 @@ export interface FirstStartOptions {
   /** For a step, why the app cannot do without it. */
   readonly why?: Readonly<Record<string, string>>;
   /** Reads what is stored: `settings.sections` of the app's client. */
-  readonly read: () => Promise<ClientResult<Standing, string>>;
+  readonly read: (signal: AbortSignal) => Promise<ClientResult<Standing, string>>;
   /** Makes the first account before the steps, with the options of
    *  `mountSetup`. Then everything that is not set yet is asked for. Left out
    *  for somebody who is signed in: only what the app cannot do without. */
@@ -44,19 +44,23 @@ export interface FirstStartOptions {
   readonly signal?: AbortSignal;
 }
 
+/** How long an answer is waited for, and after how long the page says so. */
+const WAIT_MS = 30_000;
+const SLOW_MS = 300;
+
 const starts = instances();
 
 /** Fills `host`, the panel of a gate page, with the steps. */
 export function firstStart(host: HTMLElement, options: FirstStartOptions): void {
+  const { app, end, why = {}, may = true } = options;
+  const sections = new Map(options.sections.map((one) => [one.name, one]));
+  const unknown = options.steps.find((name) => !sections.has(name));
+  if (may && unknown !== undefined) {
+    throw new TypeError(`firstStart: no section is named "${unknown}"`);
+  }
   const signal = starts.replace(host, options.signal);
   if (signal === null) {
     return;
-  }
-  const { app, sections, end, why = {} } = options;
-  for (const name of options.steps) {
-    if (options.may !== false && !sections.some((one) => one.name === name)) {
-      throw new TypeError(`firstStart: no section is named "${name}"`);
-    }
   }
   const words = { ...WORDS, ...options.words };
   const title = uid("first-start");
@@ -69,27 +73,54 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
   const skipped = new Set<string>();
   /** What has failed, with what to do again. */
   let failed: { readonly text: string; readonly run?: () => void } | undefined;
+  /** The open step could not be loaded. */
+  let isUnopened = false;
+  let isSaving = false;
   let isReading = false;
+  let isSlow = false;
+  /** Counts the readings, so an older answer never counts. */
+  let asked = 0;
   /** Counts the openings of a step, so each time it is drawn anew. */
   let turn = 0;
   /** Asks before what was typed in the step is lost. */
   let made: Pick<Leaving, "leave"> | undefined;
 
-  const labelOf = (name: string): string =>
-    sections.find((one) => one.name === name)?.label ?? name;
+  const labelOf = (name: string): string => sections.get(name)?.label ?? name;
   const later = (): readonly string[] => names.slice(at + 1);
+  /** Whether a save or a reading decides right now where the page goes. */
+  const isHeld = (): boolean => isSaving || isReading;
 
-  /** Reads what is stored, and drops the answer when another step is open by
-   *  then. What has failed stays in sight until it comes. */
+  const answer = async (): Promise<ClientResult<Standing, string> | undefined> => {
+    const until = AbortSignal.any([signal, AbortSignal.timeout(WAIT_MS)]);
+    const ended = new Promise<undefined>((resolve) => {
+      until.addEventListener("abort", () => {
+        resolve(undefined);
+      });
+    });
+    try {
+      return await Promise.race([options.read(until), ended]);
+    } catch {
+      return undefined;
+    }
+  };
+  /** Reads what is stored. What has failed stays in sight until the answer
+   *  comes. */
   const read = async (then: (now: Standing) => void | Promise<void>): Promise<void> => {
-    const mine = turn;
+    asked += 1;
+    const mine = asked;
     isReading = true;
+    const slow = setTimeout(() => {
+      isSlow = true;
+      render();
+    }, SLOW_MS);
     render();
-    const came = await options.read().catch(() => undefined);
-    if (signal.aborted || mine !== turn) {
+    const came = await answer();
+    clearTimeout(slow);
+    if (signal.aborted || mine !== asked) {
       return;
     }
     isReading = false;
+    isSlow = false;
     if (came?.ok === true) {
       standing = came.data;
       failed = undefined;
@@ -98,9 +129,7 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
       failed = {
         text: came !== undefined && "envelope" in came ? sentence(came.envelope) : words.unread,
         run: () => {
-          if (!isReading) {
-            read(then).catch(reportError);
-          }
+          read(then).catch(reportError);
         },
       };
     }
@@ -108,10 +137,13 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
   };
   const show = (to: number): void => {
     at = to;
-    failed = undefined;
-    isReading = false;
-    made = undefined;
     turn += 1;
+    asked += 1;
+    isReading = false;
+    isSlow = false;
+    isUnopened = false;
+    failed = undefined;
+    made = undefined;
     render();
   };
   /** Shows another step after something a person has done. */
@@ -120,71 +152,79 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
     host.querySelector<HTMLElement>("h1")?.focus();
   };
   /** The end, unless the app has come to lack something that a step sets. */
-  const finish = ({ missing = [] }: Standing): void => {
-    const lacks = missing.flat();
-    names = options.steps.filter((name) => names.includes(name) || lacks.includes(name));
-    const first = names.findIndex((name) => lacks.includes(name));
+  const finish = (now: Standing): void => {
+    names = options.steps.filter((name) => names.includes(name) || isMissing(name, now));
+    const first = names.findIndex((name) => isMissing(name, now));
     open(first < 0 ? names.length : first);
   };
   /** Another step, once a person has let go what they typed in this one. */
   const leave = async (then: () => void): Promise<void> => {
-    if ((await made?.leave()) !== false && !signal.aborted) {
+    const mine = turn;
+    if ((await made?.leave()) !== false && mine === turn && !signal.aborted) {
       then();
     }
   };
-  /** Goes on once the server says that the app can. */
+  /** Goes on once the server says that the app can. Something may have been
+   *  typed since it was saved. */
   const goOn = (): Promise<void> =>
     read(async (now) => {
       const name = names[at] ?? "";
-      if (canSkip(name, later(), now)) {
-        // Something may have been typed since it was saved.
-        await leave(() => {
-          skipped.delete(name);
-          done.add(name);
-          if (at + 1 < names.length) {
-            open(at + 1);
-          } else {
-            finish(now);
-          }
-        });
-      } else {
+      if (!canSkip(name, later(), now)) {
         failed = { text: words.needed(app) };
+        return;
       }
+      await leave(() => {
+        skipped.delete(name);
+        (isMissing(name, now) ? skipped : done).add(name);
+        if (at + 1 < names.length) {
+          open(at + 1);
+        } else {
+          finish(now);
+        }
+      });
     });
   const skip = (): void => {
     skipped.add(names[at] ?? "");
     if (at + 1 < names.length) {
       open(at + 1);
     } else {
-      read(finish).catch(reportError);
+      read((now) =>
+        leave(() => {
+          finish(now);
+        }),
+      ).catch(reportError);
+    }
+  };
+  /** Another window or an older page may show what is no longer so. */
+  const look = async (): Promise<void> => {
+    const mine = asked;
+    if (standing === undefined || isHeld()) {
+      return;
+    }
+    const came = await answer();
+    if (came?.ok === true && mine === asked && !isHeld() && !signal.aborted) {
+      standing = came.data;
+      if (at === names.length && came.data.missing.length > 0) {
+        finish(came.data);
+      } else {
+        render();
+      }
     }
   };
 
   const button = (key: string, label: string, run: () => void, more: object = {}): Kid =>
     h("button", { key, class: "cp-button", type: "button", on: { click: run }, ...more }, label);
-  const isOwn = (name: string | undefined): boolean =>
-    "open" in (sections.find((one) => one.name === name) ?? {});
-  /** What stands before the button that goes on. */
-  const beside = (): Kid => [
-    at > 0 &&
-      button(
-        "back",
-        words.back,
-        () => {
-          leave(() => {
-            open(at - 1);
-          }).catch(reportError);
-        },
-        { "data-variant": "quiet" },
-      ),
-    // A step of the app's own has "Go on", which asks nothing of it.
-    !isOwn(names[at]) &&
-      standing !== undefined &&
-      canSkip(names[at] ?? "", later(), standing) &&
-      button("skip", words.skip, () => {
-        leave(skip).catch(reportError);
-      }),
-  ];
+  /** A press that leaves the step, held while a save or a reading decides. */
+  const away = (then: () => void) => ({
+    "aria-disabled": isHeld() ? "true" : undefined,
+    on: {
+      click: () => {
+        if (!isHeld()) {
+          leave(then).catch(reportError);
+        }
+      },
+    },
+  });
   const track = (): Kid => {
     const stateOf = (name: string, i: number): "current" | "done" | "todo" =>
       i === at ? "current" : done.has(name) ? "done" : "todo";
@@ -212,13 +252,9 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
                   "button",
                   {
                     type: "button",
-                    on: {
-                      click: () => {
-                        leave(() => {
-                          open(i);
-                        }).catch(reportError);
-                      },
-                    },
+                    ...away(() => {
+                      open(i);
+                    }),
                   },
                   labelOf(name),
                   hidden(saidOf(name, i)),
@@ -235,92 +271,189 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
       ),
     ];
   };
-  const fill = (name: string) => (box: Element, until: AbortSignal) => {
-    const one = sections.find((had) => had.name === name);
-    const life = AbortSignal.any([signal, until]);
-    if (one === undefined) {
-      return;
-    }
-    if (!("open" in one)) {
-      made = section(box as HTMLElement, {
-        ...one,
-        name: one.label,
-        submit: words.save,
-        beside,
-        onSaved: goOn,
+  const fill =
+    (one: FormSection | OwnSection) =>
+    (box: Element, until: AbortSignal): void => {
+      const life = AbortSignal.any([signal, until]);
+      if (!("open" in one)) {
+        made = section(box as HTMLElement, {
+          ...one,
+          name: one.label,
+          calls: {
+            ...one.calls,
+            save: async (...what) => {
+              isSaving = true;
+              render();
+              try {
+                return await one.calls.save(...what);
+              } finally {
+                isSaving = false;
+                render();
+              }
+            },
+          },
+          submit: words.save,
+          onSaved: goOn,
+          signal: life,
+        });
+        return;
+      }
+      let waiting = 0;
+      const leaving = guardLeaving(box, {
+        waiting: () => waiting,
+        drop: () => {
+          waiting = 0;
+        },
         signal: life,
       });
-      return;
-    }
-    let waiting = 0;
-    const leaving = guardLeaving(box, {
-      waiting: () => waiting,
-      drop: () => {
-        waiting = 0;
-      },
-      signal: life,
-    });
-    made = leaving;
-    const start = async (): Promise<void> => {
-      await one.open(box as HTMLElement, {
-        signal: life,
-        waits: (changes) => {
-          waiting = changes;
-          leaving.changed();
-        },
-        within: () => false,
+      made = leaving;
+      const start = async (): Promise<void> => {
+        await one.open(box as HTMLElement, {
+          signal: life,
+          waits: (changes) => {
+            waiting = changes;
+            leaving.changed();
+          },
+          within: () => false,
+        });
+      };
+      start().catch((error: unknown) => {
+        if (!life.aborted) {
+          made = undefined;
+          isUnopened = true;
+          failed = {
+            text: words.unopened(one.label),
+            run: () => {
+              open(at);
+            },
+          };
+          render();
+          reportError(error);
+        }
       });
     };
-    start().catch((error: unknown) => {
-      if (!life.aborted) {
-        failed = {
-          text: words.unopened(one.label),
-          run: () => {
-            open(at);
-          },
-        };
-        render();
-        reportError(error);
-      }
-    });
-  };
-  const step = (name: string): Kid => {
-    const isMissing = standing?.missing?.some((group) => group.includes(name)) === true;
+  const step = (name: string, now: Standing): Kid => {
+    const one = sections.get(name);
+    const isOwn = one !== undefined && "open" in one;
     return [
-      isMissing && why[name] !== undefined && h("p", { key: "why" }, why[name]),
-      h("div", { key: `${name} ${String(turn)}`, use: fill(name) }),
-      isOwn(name) &&
+      isMissing(name, now) && why[name] !== undefined && h("p", { key: "why" }, why[name]),
+      one !== undefined &&
+        !isUnopened &&
+        h("div", { key: `${name} ${String(turn)}`, use: fill(one) }),
+      isOwn &&
+        !isUnopened &&
         h(
           "div",
-          { key: "actions", "data-part": "actions" },
-          beside(),
+          { key: "go" },
           button(
             "go",
             words.goOn,
             () => {
-              if (!isReading) {
+              if (!isHeld()) {
                 goOn().catch(reportError);
               }
             },
             { "data-variant": "primary", "aria-busy": isReading ? "true" : undefined },
           ),
         ),
+      h(
+        "div",
+        { key: "ways", class: "cp-cluster" },
+        at > 0 &&
+          h(
+            "button",
+            {
+              key: "back",
+              class: "cp-button",
+              type: "button",
+              "data-variant": "quiet",
+              ...away(() => {
+                open(at - 1);
+              }),
+            },
+            words.back,
+          ),
+        // "Go on" of a step of the app's own asks nothing of it.
+        (!isOwn || isUnopened) &&
+          canSkip(name, later(), now) &&
+          h(
+            "button",
+            {
+              key: "skip",
+              class: "cp-button",
+              type: "button",
+              "data-variant": "quiet",
+              ...away(skip),
+            },
+            words.skip,
+          ),
+      ),
     ];
   };
-  /** What the app lacks and no step sets, in words. */
-  const lacking = ({ missing = [] }: Standing): string =>
-    missing.map((group) => group.map(labelOf).join(" / ")).join(", ");
-  const over = (now: Standing): Kid => [
-    lacking(now) === ""
-      ? h("p", null, typeof end.text === "string" ? end.text : end.text(now))
-      : h("p", null, words.lacks(app, lacking(now))),
+  const over = (now: Standing): Kid =>
+    now.missing.length > 0
+      ? [
+          h(
+            "p",
+            null,
+            words.lacks(
+              app,
+              now.missing.map((group) => group.map(labelOf)),
+            ),
+          ),
+          h(
+            "div",
+            null,
+            button(
+              "again",
+              words.again,
+              () => {
+                if (!isHeld()) {
+                  read(finish).catch(reportError);
+                }
+              },
+              { "aria-busy": isReading ? "true" : undefined },
+            ),
+          ),
+        ]
+      : [
+          h("p", null, typeof end.text === "string" ? end.text : end.text(now)),
+          h("div", null, button("open", words.open(app), end.run, { "data-variant": "primary" })),
+        ];
+  const heading = (): Kid => {
+    const name = names[at];
+    if (standing === undefined || (name === undefined && standing.missing.length > 0)) {
+      return words.title(app);
+    }
+    return name === undefined
+      ? words.ready(app)
+      : [
+          h("span", { class: "cp-visually-hidden" }, `${words.step(at + 1, names.length)}: `),
+          labelOf(name),
+        ];
+  };
+  const problem = ({ text, run }: NonNullable<typeof failed>): Kid =>
     h(
       "div",
-      { "data-part": "actions" },
-      button("open", words.open(app), end.run, { "data-variant": "primary" }),
-    ),
-  ];
+      { key: "failed", class: "cp-notice", "data-tone": "danger", role: "alert" },
+      h("span", { class: "cp-icon", "data-cp-icon": "triangle-alert", "aria-hidden": "true" }),
+      h("div", { "data-part": "body" }, h("p", null, text)),
+      run !== undefined &&
+        button(
+          "again",
+          words.again,
+          () => {
+            if (!isHeld()) {
+              run();
+            }
+          },
+          { "data-size": "sm", "aria-busy": isReading ? "true" : undefined },
+        ),
+    );
   const render = (): void => {
+    if (signal.aborted) {
+      return;
+    }
     const name = names[at];
     draw(
       host,
@@ -328,51 +461,16 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
         "div",
         { class: "cp-stack" },
         standing !== undefined && name !== undefined && track(),
-        h(
-          "h1",
-          { key: "title", id: title, tabindex: "-1" },
-          standing === undefined || (name === undefined && lacking(standing) !== "")
-            ? words.title(app)
-            : name === undefined
-              ? words.ready(app)
-              : [
-                  h(
-                    "span",
-                    { class: "cp-visually-hidden" },
-                    `${words.step(at + 1, names.length)}: `,
-                  ),
-                  labelOf(name),
-                ],
-        ),
-        options.may === false
-          ? h("p", null, words.notYours)
-          : [
-              failed !== undefined &&
-                h(
-                  "div",
-                  { key: "failed", class: "cp-notice", "data-tone": "danger", role: "alert" },
-                  h("span", {
-                    class: "cp-icon",
-                    "data-cp-icon": "triangle-alert",
-                    "aria-hidden": "true",
-                  }),
-                  h("div", { "data-part": "body" }, h("p", null, failed.text)),
-                  failed.run !== undefined &&
-                    button("again", words.again, failed.run, {
-                      "data-size": "sm",
-                      "aria-busy": isReading ? "true" : undefined,
-                    }),
-                ),
-              standing === undefined
-                ? failed === undefined && h("p", { class: "cp-help" }, words.loading)
-                : name === undefined
-                  ? over(standing)
-                  : step(name),
-            ],
+        h("h1", { key: "title", id: title, tabindex: "-1" }, heading()),
+        !may && h("p", { key: "not-yours" }, words.notYours),
+        failed !== undefined && problem(failed),
+        standing !== undefined && (name === undefined ? over(standing) : step(name, standing)),
+        h("p", { key: "slow", class: "cp-help", role: "status" }, isSlow && words.loading),
       ),
     );
   };
 
+  /** `isNew`: the account was made a moment ago. */
   const begin = (isNew: boolean): void => {
     host.replaceChildren();
     host.setAttribute("aria-labelledby", title);
@@ -380,17 +478,33 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
       host.removeAttribute("aria-labelledby");
       release(host);
     });
-    if (options.may === false) {
-      render();
+    render();
+    if (!may) {
       return;
+    }
+    const again = (): void => {
+      look().catch(reportError);
+    };
+    addEventListener("focus", again, { signal });
+    addEventListener(
+      "pageshow",
+      ({ persisted }) => {
+        if (persisted) {
+          again();
+        }
+      },
+      { signal },
+    );
+    if (isNew) {
+      host.querySelector<HTMLElement>("h1")?.focus();
     }
     read((now) => {
       names = stepsOf(options.steps, now, isNew);
       // A page that has only just loaded leaves the focus where it is.
-      (isNew || host.contains(document.activeElement) ? open : show)(0);
+      (host.contains(document.activeElement) ? open : show)(0);
     }).catch(reportError);
   };
-  if (options.account === undefined) {
+  if (options.account === undefined || !may) {
     begin(false);
     return;
   }

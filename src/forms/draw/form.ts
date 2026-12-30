@@ -169,8 +169,6 @@ export interface FormOptions {
   readonly submit?: string;
   /** What that button does cannot be taken back, so it is drawn in red. */
   readonly danger?: boolean;
-  /** What stands in the row of that button before it, such as "Back". */
-  readonly beside?: () => Kid;
   /** Told once a press of that button has saved, whoever's answer said so. The
    *  form is busy until it has settled, and it must not reject. */
   readonly onSaved?: () => Promise<void>;
@@ -1760,10 +1758,12 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       goesOn ? words.next : isOver ? words.over : (options.submit ?? words.save),
     );
     if (options.submit !== undefined || steps.length > 0) {
-      const again = resending && h("p", { class: "cp-help" }, words.resending);
-      return options.beside === undefined
-        ? h("div", { key: "foot" }, submit, again)
-        : h("div", { key: "foot", "data-part": "actions" }, options.beside(), again, submit);
+      return h(
+        "div",
+        { key: "foot" },
+        submit,
+        resending && h("p", { class: "cp-help" }, words.resending),
+      );
     }
     return (
       (waiting > 0 || pressed) &&

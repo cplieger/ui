@@ -19,7 +19,7 @@ if (state.ok && state.data.setup_required) {
     sections,
     steps: ["address", "sonarr", "radarr"],
     why: { sonarr: NEEDED, radarr: NEEDED },
-    read: () => client.settings.sections(),
+    read: (signal) => client.settings.sections({ signal }),
     end: {
       text: "The first check runs now. It takes about ten minutes.",
       run: () => location.assign("/"),
@@ -49,6 +49,6 @@ A step needs no page. An agent or a script makes the account and saves the same 
 - `sections` are those of the [settings page](../layout/settings.md), so each is written once. One with `open` is a step of your own, such as a list of servers: it has a button "Go on", which reads again whether the app can. Tell its `waits` how many changes are not saved yet, so the wizard asks before it goes on.
 - `steps` are the names of those to ask for, in their order. Each has to be among `sections`.
 - `why` says for a step why the app cannot do without it. It stands under its heading while it is missing.
-- `read()` is `settings.sections` of your client.
+- `read(signal)` is `settings.sections` of your client. It is read after each step, and again when the window comes back to the front.
 - `end` is the last page: `text`, a sentence on what happens now, or a function of what `read` gave, and `run`, the way into the app. It is shown only once the app lacks nothing.
 - `may`, `words` and `signal` are as on every page.

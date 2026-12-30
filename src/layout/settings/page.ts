@@ -37,7 +37,7 @@ export interface FormSection
     Named,
     Omit<
       SectionOptions<object>,
-      "name" | "signal" | "within" | "onChange" | "onRead" | "submit" | "beside" | "onSaved"
+      "name" | "signal" | "within" | "onChange" | "onRead" | "submit" | "onSaved"
     > {}
 
 /** What an open section answers to, where it does. */

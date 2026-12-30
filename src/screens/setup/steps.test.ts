@@ -226,47 +226,77 @@ describe("what was typed", () => {
     await asked();
     await press("Discard 1 change");
     await at("Sonarr");
+    // Nothing is in the list, and Sonarr can still stand for it.
+    expect(steps()[0]).toBe("todo Sites, skipped");
   });
 });
 
-describe("an answer that comes late", () => {
-  it("is dropped once another step is open", async () => {
-    const b = bench({ steps: ["sites", "sonarr", "radarr"] });
-    b.app.needs = [["sites", "sonarr", "radarr"]];
-    ends.push(b.end);
-    firstStart(host, b.options);
-    await at("Sites");
-    await press("Go on");
-    await at("Sonarr");
-    b.app.held = [];
-    await type("http://sonarr:8989");
-    await press("Save and go on");
-    await until(() => {
-      expect(b.app.held).toHaveLength(1);
+describe("while a save or a reading decides", () => {
+  const isHeld = (name: string): boolean =>
+    page.getByRole("button", { name, exact: true }).element().getAttribute("aria-disabled") ===
+    "true";
+  const held = (all: () => unknown[] | undefined): Promise<void> =>
+    until(() => {
+      expect(all()).toHaveLength(1);
     });
-    await press("Back");
-    await at("Sites");
-    for (const give of b.app.held) {
-      give();
+  const give = (all: (() => void)[] | undefined): void => {
+    for (const one of all ?? []) {
+      one();
     }
-    await new Promise((resolve) => {
-      setTimeout(resolve, 50);
-    });
-    await at("Sites");
-  });
+  };
 
-  it("asks nothing about what is saved by then", async () => {
+  it("nothing leaves the step, and it is read once", async () => {
     const b = start();
     await at("Sonarr");
-    b.app.held = [];
-    await type("http://sonarr:8989");
-    await press("Save and go on");
-    await until(() => {
-      expect(b.app.held).toHaveLength(1);
-    });
     await press("Skip for now");
     await at("Radarr");
+    b.app.heldSaves = [];
+    b.app.held = [];
+    await type("http://radarr:7878");
+    await press("Save and go on");
+    await held(() => b.app.heldSaves);
+    expect(isHeld("Back")).toBe(true);
+    give(b.app.heldSaves);
+    await held(() => b.app.held);
+    expect(isHeld("Back")).toBe(true);
+    (page.getByRole("button", { name: "Back" }).element() as HTMLElement).click();
+    const { reads } = b.app;
+    give(b.app.held);
+    await at("seadex-scout is ready");
+    expect(b.app.reads).toBe(reads);
     expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
+  it("says that it loads once that takes a moment", async () => {
+    const b = bench();
+    b.app.held = [];
+    ends.push(b.end);
+    firstStart(host, b.options);
+    await expect.element(page.getByRole("status")).toHaveTextContent("Loading…");
+    give(b.app.held);
+    await at("Sonarr");
+    await expect.element(page.getByRole("status")).toHaveTextContent("");
+  });
+
+  it("what is typed is asked about, also at the last step", async () => {
+    const b = bench({ steps: ["sonarr", "address"] });
+    b.app.needs = [["sonarr", "address"]];
+    ends.push(b.end);
+    firstStart(host, b.options);
+    await at("Sonarr");
+    await type("http://sonarr:8989");
+    await press("Save and go on");
+    await at("Address of the app");
+    b.app.held = [];
+    await press("Skip for now");
+    await held(() => b.app.held);
+    await type("https://app.example.com");
+    give(b.app.held);
+    await until(() => {
+      expect(document.querySelector("dialog[open]")?.textContent).toContain("Discard");
+    });
+    await press("Keep editing");
+    await at("Address of the app");
   });
 
   it("of a save that got lost goes on as well, since it is stored", async () => {
@@ -280,7 +310,74 @@ describe("an answer that comes late", () => {
   });
 });
 
+describe("another window", () => {
+  it("that has set the other one of a group lets this one be skipped", async () => {
+    const b = start();
+    await at("Sonarr");
+    await press("Skip for now");
+    await at("Radarr");
+    await type("half");
+    expect(has("Skip for now")).toBe(false);
+    b.saved.push("sonarr");
+    dispatchEvent(new Event("focus"));
+    await until(() => {
+      expect(has("Skip for now")).toBe(true);
+    });
+    await expect.element(page.getByRole("textbox", { name: "Address" })).toHaveValue("half");
+  });
+
+  it("that has taken away what was there ends the end", async () => {
+    const b = start();
+    await at("Sonarr");
+    await type("http://sonarr:8989");
+    await press("Save and go on");
+    await at("Radarr");
+    await press("Skip for now");
+    await at("seadex-scout is ready");
+    b.saved.length = 0;
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    await at("Sonarr");
+  });
+});
+
 describe("when something fails", () => {
+  it("opens a list again that could not be loaded", async () => {
+    vi.spyOn(globalThis, "reportError").mockImplementation(() => undefined);
+    const b = bench({ steps: ["sites"] });
+    b.app.needs = [["sites"]];
+    b.app.isListAway = true;
+    ends.push(b.end);
+    firstStart(host, b.options);
+    await until(() => {
+      expect(host.textContent).toContain("Sites could not be opened.");
+    });
+    expect(has("Go on")).toBe(false);
+    b.app.isListAway = false;
+    await press("Try again");
+    await until(() => {
+      expect(has("Add GitHub")).toBe(true);
+    });
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it("offers to try again when no answer comes in time", async () => {
+    const late = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(late.signal);
+    const b = bench();
+    b.app.held = [];
+    ends.push(b.end);
+    firstStart(host, b.options);
+    timeout.mockRestore();
+    late.abort();
+    await until(() => {
+      expect(host.textContent).toContain("The app did not answer.");
+    });
+    b.app.held = undefined;
+    await press("Try again");
+    await at("Sonarr");
+  });
+
   it("lets a person past a step that cannot be read", async () => {
     const b = bench();
     b.app.unread = ["sonarr"];
@@ -308,11 +405,14 @@ describe("when something fails", () => {
     expect(document.activeElement).toBe(host.querySelector("h1"));
   });
 
-  it("refuses a step that no section is named after", () => {
-    const b = bench({ steps: ["sonar"] });
+  it("refuses a step that no section is named after, and leaves what is there alone", async () => {
+    start();
+    await at("Sonarr");
+    await type("half");
     expect(() => {
-      firstStart(host, b.options);
+      firstStart(host, bench({ steps: ["sonar"] }).options);
     }).toThrow('no section is named "sonar"');
+    await expect.element(page.getByRole("textbox", { name: "Address" })).toHaveValue("half");
   });
 });
 
@@ -342,9 +442,12 @@ describe("the end", () => {
     ends.push(b.end);
     firstStart(host, b.options);
     await until(() => {
-      expect(host.textContent).toContain("It still lacks: Sonarr / Radarr.");
+      expect(host.textContent).toContain("It still lacks: Sonarr or Radarr.");
     });
-    expect(host.textContent).not.toContain("is ready");
+    expect(has("Open seadex-scout")).toBe(false);
+    b.saved.push("sonarr");
+    await press("Try again");
+    await at("seadex-scout is ready");
   });
 });
 
@@ -357,8 +460,10 @@ describe("another day", () => {
     await at("seadex-scout is ready");
   });
 
-  it("tells somebody who may not change settings whom to ask", async () => {
-    start({ may: false });
+  it("tells somebody who may not change settings whom to ask, and makes no account", async () => {
+    const made = fake();
+    start({ may: false, account: { client: made.client } });
+    expect(made.named("state")).toHaveLength(0);
     await until(() => {
       expect(host.textContent).toContain("The app is not set up yet. Ask its owner.");
     });

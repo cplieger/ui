@@ -43,6 +43,12 @@ export function bench(options: Partial<FirstStartOptions> = {}) {
     isAway: false,
     /** Those that are answered only once a test says so. */
     held: undefined as (() => void)[] | undefined,
+    /** How often it was read. */
+    reads: 0,
+    /** The saves that are done and not answered yet. */
+    heldSaves: undefined as (() => void)[] | undefined,
+    /** The list cannot be loaded. */
+    isListAway: false,
     /** Why the server gives none. */
     readRefused: undefined as string | undefined,
     /** Sections that cannot be read. */
@@ -61,21 +67,25 @@ export function bench(options: Partial<FirstStartOptions> = {}) {
     let stored: SectionView<object> = { value: { url: "" }, tag: "1", secrets: {} };
     return {
       get: () => Promise.resolve(app.unread.includes(name) ? away : good(stored)),
-      save: ({ body }) => {
+      save: async ({ body }) => {
         if (app.refuses !== undefined) {
-          return Promise.resolve(
-            refused("no", {
-              fields: [{ path: "value.url", code: "unknown", message: app.refuses }],
-            }),
-          );
+          return refused("no", {
+            fields: [{ path: "value.url", code: "unknown", message: app.refuses }],
+          });
         }
         saved.push(name);
         stored = { value: body.value, tag: String(saved.length + 1), secrets: {} };
         if (app.losesSave) {
           app.losesSave = false;
-          return Promise.resolve(away);
+          return away;
         }
-        return Promise.resolve(good(stored));
+        const { heldSaves } = app;
+        if (heldSaves !== undefined) {
+          await new Promise<void>((resolve) => {
+            heldSaves.push(resolve);
+          });
+        }
+        return good(stored);
       },
     };
   };
@@ -93,6 +103,10 @@ export function bench(options: Partial<FirstStartOptions> = {}) {
     label: "Sites",
     open: (box, { waits }) => {
       app.waits = waits;
+      if (app.isListAway) {
+        waits(1);
+        throw new Error("no chunk");
+      }
       const add = document.createElement("button");
       add.textContent = "Add GitHub";
       add.addEventListener("click", () => {
@@ -126,6 +140,7 @@ export function bench(options: Partial<FirstStartOptions> = {}) {
       steps: ["address", "sonarr", "radarr"],
       why: { sonarr: "Without Sonarr or Radarr there is nothing to look through." },
       read: async () => {
+        app.reads += 1;
         if (app.held !== undefined) {
           const { held } = app;
           await new Promise<void>((resolve) => {

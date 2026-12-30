@@ -88,7 +88,6 @@ export interface SectionOptions<V> {
   /** As a form's: the button that always stands under it, in place of the bar
    *  that comes with the first change. */
   readonly submit?: string;
-  readonly beside?: () => Kid;
   /** As a form's: told once a press of that button has saved. */
   readonly onSaved?: () => Promise<void>;
   /** Whether `to` keeps the section on the page, so a link there asks nothing. */
@@ -234,11 +233,6 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
           notice("failed", "danger", words.unopened(name), words.again, () => {
             reload().catch(reportError);
           }),
-        // The form draws no row before it has something to show.
-        view === undefined &&
-          hasFailed &&
-          options.beside !== undefined &&
-          h("div", { key: "beside", "data-part": "actions" }, options.beside()),
         view === undefined &&
           !hasFailed &&
           h("p", { key: "reading", class: "cp-help" }, words.loading),
@@ -273,7 +267,6 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
               ...(options.test !== undefined && { test: options.test }),
               ...(options.each !== undefined && { each: options.each }),
               ...(options.submit !== undefined && { submit: options.submit }),
-              ...(options.beside !== undefined && { beside: options.beside }),
               ...(options.onSaved !== undefined && { onSaved: options.onSaved }),
               ...(options.within !== undefined && { within: options.within }),
               ...(options.onChange !== undefined && { onChange: options.onChange }),

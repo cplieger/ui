@@ -28,6 +28,7 @@ describe("the steps", () => {
   it("have one again whose password a backup could not bring along", () => {
     const { sections } = standing(names);
     const after = {
+      missing: [],
       sections: sections.map((one) => ({ ...one, secret_missing: one.name === "sonarr" })),
     };
     expect(stepsOf(names, after, true)).toEqual(["sonarr"]);
