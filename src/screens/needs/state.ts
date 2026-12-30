@@ -39,6 +39,9 @@ export interface MuteOptions {
   readonly may: boolean;
   /** Told what could not be done, in a sentence. */
   readonly tell: (text: string) => void;
+  /** Whether the list shows what is muted. For several rows it then offers to
+   *  unmute them, and else to mute them. */
+  readonly muted: boolean;
 }
 
 export interface Needs {
@@ -173,7 +176,7 @@ export function whatWaits(options: NeedsOptions): Needs {
       }
       void count();
     },
-    mutes: <T extends Need>({ may, tell }: MuteOptions): MuteActs<T> => {
+    mutes: <T extends Need>({ may, tell, muted }: MuteOptions): MuteActs<T> => {
       const later = (ms: number): string =>
         new Date((clock === undefined ? Date.now() : clock + performance.now()) + ms).toISOString();
       const ways = [
@@ -202,13 +205,15 @@ export function whatWaits(options: NeedsOptions): Needs {
           all
             .filter(({ isFor }) => isFor(need))
             .map(({ name, label, run }) => ({ name, label, run: () => run([need]) })),
-        many: all.map(({ name, label, isFor, run }) => ({
-          name,
-          label,
-          run,
-          closed: (need) => (isFor(need) ? undefined : ""),
-          sends: ({ code, id, mark }) => JSON.stringify([code, id, mark]),
-        })),
+        many: all
+          .filter(({ name }) => (name === "unmute") === muted)
+          .map(({ name, label, isFor, run }) => ({
+            name,
+            label,
+            run,
+            closed: (need) => (isFor(need) ? undefined : ""),
+            sends: ({ code, id, mark }) => JSON.stringify([code, id, mark]),
+          })),
       };
     },
     mutedLine: ({ muted_at: at, muted_by: who = "", muted_until: until }) =>

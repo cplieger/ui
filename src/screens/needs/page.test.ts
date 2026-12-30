@@ -114,6 +114,31 @@ describe("muting", () => {
     expect(b.asked.filter((one) => one === "POST /seen")).toHaveLength(1);
   });
 
+  it("is offered for several at once, in each view what fits it, and what is muted is no news", async () => {
+    open(bench(need("key_refused", "sonarr", { new: true }), need("disk_low", "", { new: true })));
+    await until(() => expect(rows()).toHaveLength(2));
+    const choose = async (): Promise<readonly string[]> => {
+      for (const box of host.querySelectorAll<HTMLInputElement>("li input")) {
+        box.click();
+      }
+      await until(() => expect(host.querySelector(".cp-batchbar")).not.toBeNull());
+      return [...host.querySelectorAll(".cp-batchbar button")].map((one) => one.textContent);
+    };
+    expect((await choose()).filter((one) => /mute/iu.test(one))).toEqual([
+      expect.stringContaining("Mute until something new happens"),
+      expect.stringContaining("Mute for a day"),
+      expect.stringContaining("Mute for a week"),
+    ]);
+    await page.getByRole("button", { name: /^Mute for a week/u }).click();
+    await until(() => expect(host.textContent).toContain("Nothing waits for you."));
+    await page.getByText("Muted", { exact: true }).click();
+    await until(() => expect(rows()).toHaveLength(2));
+    expect(rows().join("")).not.toContain("New");
+    expect((await choose()).filter((one) => /mute/iu.test(one))).toEqual([
+      expect.stringContaining("Unmute"),
+    ]);
+  });
+
   it("keeps a row where something new has happened, and says so", async () => {
     const b = bench(need("disk_low"));
     b.app.changed = ["disk_low "];

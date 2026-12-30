@@ -59,6 +59,8 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
   const unknown = new Set<string>();
 
   const markOf = (row: NeedRow): string => JSON.stringify([row.code, row.id, row.mark]);
+  /** What somebody has muted is no news. */
+  const isFresh = (row: NeedRow): boolean => !isMuted && fresh.has(markOf(row));
   const shownOf = (row: NeedRow): NeedShown => {
     const own = Object.hasOwn(entries, row.code) ? entries[row.code] : undefined;
     if (own === undefined && !unknown.has(row.code)) {
@@ -67,13 +69,6 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
     }
     return own?.(row) ?? { text: row.code };
   };
-  const { acts, many } = needs.mutes<NeedRow>({
-    may: may.mute,
-    tell: (text) => {
-      said = text;
-      paint();
-    },
-  });
   let rows: List<NeedRow> | undefined;
   let items: readonly NeedRow[] = [];
   let next: string | undefined;
@@ -112,6 +107,14 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
     }
   };
   const drawRows = (box: Element, until: AbortSignal): void => {
+    const { acts, many } = needs.mutes<NeedRow>({
+      may: may.mute,
+      muted: isMuted,
+      tell: (text) => {
+        said = text;
+        paint();
+      },
+    });
     rows = list<NeedRow>(box as HTMLElement, {
       name: words.name,
       key: keyOf,
@@ -123,9 +126,9 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
         },
         line: (row) => [shownOf(row).line, needs.mutedLine(row)].flat(),
         facts: ({ since }) => since !== undefined && { at: Date.parse(since) },
-        state: (row) => fresh.has(markOf(row)) && { state: words.fresh, tone: "accent" },
+        state: (row) => isFresh(row) && { state: words.fresh, tone: "accent" },
       },
-      fresh: (row) => fresh.has(markOf(row)),
+      fresh: isFresh,
       acts,
       many,
       empty: isMuted ? words.nothingMuted : words.nothing,

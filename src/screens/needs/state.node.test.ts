@@ -47,12 +47,12 @@ describe("the number in a menu", () => {
 });
 
 describe("muting", () => {
-  const start = async (b: ReturnType<typeof bench>, may = true) => {
+  const start = async (b: ReturnType<typeof bench>, may = true, muted = false) => {
     const needs = whatWaits(b.options);
     const told: string[] = [];
     needs.count(() => undefined, b.end.signal);
     await settle();
-    const mutes = needs.mutes<NeedRow>({ may, tell: (text) => told.push(text) });
+    const mutes = needs.mutes<NeedRow>({ may, muted, tell: (text) => told.push(text) });
     const press = (row: NeedRow, name: string) =>
       mutes
         .acts(row)
@@ -118,7 +118,15 @@ describe("muting", () => {
     const muted = need("a", "", { muted_at: "2026-12-30T09:00:00Z" });
     expect(mutes.acts(need("a")).map(({ name }) => name)).toEqual(["mute", "day", "week"]);
     expect(mutes.acts(muted).map(({ name }) => name)).toEqual(["unmute"]);
-    expect(mutes.many.map(({ closed }) => closed?.(muted))).toEqual(["", "", "", undefined]);
+    expect(mutes.many.map(({ name, closed }) => [name, closed?.(muted)])).toEqual([
+      ["mute", ""],
+      ["day", ""],
+      ["week", ""],
+    ]);
+    const among = await start(bench(), true, true);
+    expect(among.mutes.many.map(({ name, closed }) => [name, closed?.(muted)])).toEqual([
+      ["unmute", undefined],
+    ]);
     const other = await start(bench(), false);
     expect([other.mutes.acts(need("a")), other.mutes.many]).toEqual([[], []]);
   });

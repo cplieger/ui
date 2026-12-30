@@ -49,7 +49,7 @@ mountNeeds(document.getElementById("needs"), {
 It returns:
 
 - `count(hear, signal)` tells `{ waiting, fresh }`, how many wait and how many of them came up after the person's last look, now and each time that is another number. What is muted is not counted.
-- `mutes({ may, tell })` gives what a list of the app's own offers for muting, as below.
+- `mutes({ may, muted, tell })` gives what a list of the app's own offers for muting, as below.
 - `mutedLine(need)` says who has muted something and until when, or `undefined` for what is not muted.
 - `seen(at)` says that the person has opened the whole list. The page calls it by itself.
 
@@ -71,7 +71,7 @@ The order is the server's: what is broken first, then what somebody has to decid
 An app with hundreds of entries and filters of its own draws them with [list](../data/list.md) and takes only the muting from here:
 
 ```ts
-const { acts, many } = needs.mutes({ may: rights.has("operate"), tell: (text) => toast({ title: text }) });
+const { acts, many } = needs.mutes({ may: rights.has("operate"), muted: false, tell: (text) => toast({ title: text }) });
 list(host, {
   key: ({ code, id }) => `${code} ${id}`,
   row: { title: (one) => one.title, line: (one) => needs.mutedLine(one) },
@@ -81,4 +81,4 @@ list(host, {
 });
 ```
 
-Its rows need the fields of `needsapi.Need`, and its answer `at`, `total` and `counts` by `new`, for the number in the menu. Call `needs.seen(at)` with the `at` of the first answer, once each time somebody opens the whole list, and never for a filter or a second page. Keep the marks of that answer until the page is closed, since every later one says that nothing is new.
+A list that shows what is muted takes `muted: true`, and then several rows can be unmuted at once. Its rows need the fields of `needsapi.Need`, and its answer `at`, `total` and `counts` by `new`, for the number in the menu. Call `needs.seen(at)` with the `at` of the first answer, once each time somebody opens the whole list, and never for a filter or a second page. Keep the marks of that answer until the page is closed, since every later one says that nothing is new.
