@@ -13,7 +13,7 @@ import { questionOf } from "./question.ts";
 import type { Here, Scope } from "./scope.ts";
 import { trim, useCall, useRead } from "./scope.ts";
 import { fillOf, labelled } from "./shown.ts";
-import { sourceOf, surelyThere, whenOf } from "./sources.ts";
+import { holdOpen, sourceOf, surelyThere, whenOf } from "./sources.ts";
 
 /** The name of an act: `pulls.merge.queue`, `go.library`, `copy`. */
 const nameOf = ({ call, go, as }: ActFile): string => {
@@ -46,7 +46,10 @@ export function actOf(file: ActFile, here: Here, at: string, scope: Scope): Act 
   return trim<Act>({
     name,
     label: app.words.need(`acts.${name}`, at, say),
-    when: file.when && whenOf(file.when, now, `${at}/when`, scope),
+    // It is looked at for each row by itself.
+    when:
+      file.when &&
+      whenOf(file.when, { ...now, row: here.several?.row ?? here.row }, `${at}/when`, scope),
     offer: isOffered(file.call) ? file.call : undefined,
     first: file.first === true ? true : undefined,
     danger: file.ask?.danger === true ? true : undefined,
@@ -59,17 +62,22 @@ export function actOf(file: ActFile, here: Here, at: string, scope: Scope): Act 
 
 /** Holds the other acts this one names, and what goes with them. */
 function holdNames(file: ActFile, here: Here, at: string, { say }: Scope): void {
-  for (const key of ["one", "undo"] as const) {
-    const name = file[key];
-    if (name !== undefined && here.acts?.some((act) => nameOf(act) === name) !== true) {
-      say(at, `"${key}" names "${name}", and no row has that act`);
-    }
+  const has = (acts: readonly ActFile[] | undefined, name: string | undefined): boolean =>
+    name === undefined || acts?.some((act) => nameOf(act) === name) === true;
+  if (!has(here.acts, file.one)) {
+    say(at, `"one" names "${file.one ?? ""}", and no row has that act`);
+  }
+  if (!has(here.several ? here.several.list?.many : here.acts, file.undo)) {
+    say(at, `"undo" names "${file.undo ?? ""}", and no act beside this one has that name`);
   }
   if (file.on !== undefined && here.acts !== undefined) {
     say(at, 'this act is pressed: only one of the page itself has "on"');
   }
   if (file.undo !== undefined && file.ask !== undefined) {
     say(at, 'an act with "undo" asks nothing before: leave out "ask"');
+  }
+  if (file.undo !== undefined && file.then?.facts !== undefined) {
+    say(at, '"Undo" stands in a message, and "facts" are shown in a dialog: leave one of them out');
   }
   if (file.undo !== undefined && file.then?.words === undefined) {
     say(
@@ -88,11 +96,22 @@ function doneBy(
   at: string,
   scope: Scope,
 ): Done {
+  if (file.call === undefined) {
+    for (const key of ["with", "read", "ask", "then"] as const) {
+      if (file[key] !== undefined) {
+        scope.say(`${at}/${key}`, `only an act that makes a call has "${key}"`);
+      }
+    }
+  }
   if (file.go !== undefined) {
     return { does: { go: goOf(file.go, here, `${at}/go`, scope) } };
   }
   if (file.copy !== undefined) {
-    scope.app.api.follow(here.row, file.copy, `${at}/copy`, scope.say);
+    holdOpen(
+      scope.app.api.follow(here.row, file.copy, `${at}/copy`, scope.say),
+      `${at}/copy`,
+      scope.say,
+    );
     return { does: { copy: file.copy } };
   }
   const name = file.call ?? "";
@@ -166,10 +185,11 @@ function afterwards(
     }
   }
   const names = filled.map(([name]) => name);
+  const words =
+    file.words === undefined ? undefined : app.words.need(`pages.${file.words}`, at, say, names);
   return trim<NonNullable<Act["then"]>>({
-    words:
-      file.words === undefined ? undefined : app.words.need(`pages.${file.words}`, at, say, names),
-    fill: fillOf(file.with, here, `${at}/with`, scope),
+    words,
+    fill: fillOf(file.with, list(words), here, `${at}/with`, scope),
     facts:
       file.facts === undefined
         ? undefined

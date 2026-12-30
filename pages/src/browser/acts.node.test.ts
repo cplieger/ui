@@ -288,6 +288,16 @@ describe("a question that is filled in", () => {
     expect(other.log[0]).toBe('films.hide {"film_id":7} for ada');
   });
 
+  test("sends a number that was chosen as a number", async () => {
+    const shelf = { name: "shelf", to: ["body", "shelf"], kind: "choice", number: true } as const;
+    const { log, run } = page([done()], { fills: [{ shelf: "5" }] });
+    await run(asks(shelf), here);
+    expect(log[0]).toBe('films.hide {"film_id":7,"body":{"shelf":5}} for ada');
+    const other = page([done()], { fills: [{ shelf: "" }] });
+    await other.run(asks(shelf), here);
+    expect(other.log[0]).toBe('films.hide {"film_id":7} for ada');
+  });
+
   test("stays open with the reason at its field, and takes the next try", async () => {
     const taken = [{ path: "note", code: "taken", message: "for a developer" }];
     const { log, messages, run } = page([refused("invalid_body", undefined, taken), done()], {

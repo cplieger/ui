@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": "src",
+    "declaration": true,
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src/check/**/*.ts", "src/vite/**/*.ts", "src/plan.ts"],
+  "exclude": ["src/**/*.test.ts", "src/**/test-helpers/**", "src/**/testdata/**"]
+}

@@ -253,6 +253,20 @@ describe("further rows", () => {
     expect(sent).toHaveLength(3);
   });
 
+  test("come behind the others also where they stand deeper in the answer", async () => {
+    const send: Send = (_, { cursor }) =>
+      done({
+        result: { rows: cursor === undefined ? [1, 2] : [3], version: "v1" },
+        ...(cursor === undefined && { next_cursor: "b" }),
+      });
+    const deep = { ...list, rows: "/result/rows" };
+    const { reads } = open({ films: read("films.list") }, send, { list: deep });
+    reads.go({}, {});
+    await settled();
+    await reads.more("films");
+    expect(reads.state("films").is).toMatchObject({ result: { rows: [1, 2, 3], version: "v1" } });
+  });
+
   test("that did not come leave the others as they were, and can be asked for again", async () => {
     let fails = false;
     let isDown = false;

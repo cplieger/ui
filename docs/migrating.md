@@ -4,6 +4,16 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A text says by itself that it is Markdown
+
+- **Before and now.** `text(host, { markdown: true })` of `@cplieger/ui/parts` drew every text it was shown as Markdown. Now what it shows says so: `show({ is: { markdown: words } })` is drawn as Markdown, and `show({ is: words })` as it stands. The option is gone.
+- **Why.** A page shows Markdown from its server and, where there is none, a sentence of its own. The sentence was read as Markdown too.
+- **Search for.** `markdown: true` in a call of `text` from `@cplieger/ui/parts`, in TypeScript and JavaScript.
+- **Write instead.** `{ markdown: words }` as `is`.
+- **Left alone.** TypeScript refuses the option. JavaScript ignores it, and the text stands with its signs.
+- **Apps affected.** None that we know of.
+- **Check.** A text with `**bold**` in it is drawn in bold.
+
 ## The area chart in steps is gone
 
 - **Before and now.** An `area` took `curve`, and with `"step"` it held each value until the next sample. Now an area is always drawn straight from sample to sample, and a spec with that field is refused, `curve: "linear"` too. A `line` keeps its `curve`.

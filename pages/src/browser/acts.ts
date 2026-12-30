@@ -188,8 +188,9 @@ export function runnerOf(around: Around): Run {
       fields: ask.fields.map((asked) => fieldOf(asked, here, around)),
       start: startOf(ask.fields, here, app),
       send: async (filled) => {
-        const own = ask.fields.flatMap(({ name, to }): readonly Arg[] => {
-          const value = filledIn(filled, name);
+        const own = ask.fields.flatMap(({ name, to, number: isNumber }): readonly Arg[] => {
+          const is = filledIn(filled, name);
+          const value = isNumber === true && is !== undefined ? Number(is) : is;
           return value === undefined ? [] : [{ to, value: { from: "is", value } }];
         });
         answer = await around.send(call, argsOf([...args, ...own], here), here.account);

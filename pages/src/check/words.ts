@@ -14,6 +14,8 @@ export interface Words {
   /** Says when there is no word `key`, or when it has a name to fill in that
    *  is not among `filled`. Answers `key`. */
   readonly need: (key: string, at: string, say: Say, filled?: readonly string[]) => string;
+  /** The names in the word `key` that choose between forms for a number. */
+  readonly counted: (key: string) => readonly string[];
   /** The key under which each value of a fixed list has its word: `own`, where
    *  one of them has a word there, else the list's. */
   readonly needValues: (type: Type, own: string, at: string, say: Say) => string;
@@ -53,7 +55,7 @@ function wordsIn(file: unknown, say: Say): Map<string, Word> {
  *  with the file itself is said by `say`. */
 export function readWords(file: unknown, say: Say): Words {
   const own = wordsIn(file, say);
-  const names = new Map<string, ReadonlySet<string>>();
+  const names = new Map<string, ReadonlyMap<string, boolean>>();
   for (const [key, { text, at }] of own) {
     const found = namesIn(text);
     if (typeof found === "string") {
@@ -72,7 +74,7 @@ export function readWords(file: unknown, say: Say): Words {
       sayHere(at, `no word "${key}"`);
       return key;
     }
-    for (const name of names.get(key) ?? []) {
+    for (const name of names.get(key)?.keys() ?? []) {
       if (!filled.includes(name)) {
         sayHere(at, `"${key}" has {${name}}, and nothing fills it`);
       }
@@ -102,6 +104,8 @@ export function readWords(file: unknown, say: Say): Words {
   return {
     has: (key) => textOf(key) !== undefined,
     need,
+    counted: (key) =>
+      [...(names.get(key) ?? [])].flatMap(([name, isCounted]) => (isCounted ? [name] : [])),
     needValues,
     used: () => Object.fromEntries([...used].sort(([a], [b]) => (a < b ? -1 : 1))),
     sayLeftOver: (sayHere) => {

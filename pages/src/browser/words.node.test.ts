@@ -12,10 +12,7 @@ describe("say", () => {
 
   test("keeps a thing that is more than text whole", () => {
     expect(say("Read {when}, by {who}", { when: { at: 5 }, who: "Ada" })).toEqual([
-      "Read ",
-      { at: 5 },
-      ", by ",
-      "Ada",
+      ["Read ", { at: 5 }, ", by ", "Ada"],
     ]);
   });
 
@@ -36,7 +33,12 @@ describe("say", () => {
     expect(say("{a}, {b}", { a: "{b} #", b: "x" })).toBe("{b} #, x");
   });
 
+  test("reads a form over several lines, with more after it", () => {
+    const sentence = "{ n , plural ,\n  one { # job }\n  other { # jobs }\n} of {who}.";
+    expect(say(sentence, { who: "Ada" }, { n: 2 })).toBe(" 2 jobs  of Ada.");
+  });
+
   test("shows nothing at a name nobody fills", () => {
-    expect(say("By {nobody}.")).toEqual(["By ", undefined, "."]);
+    expect(say("By {nobody}.")).toEqual([["By ", undefined, "."]]);
   });
 });

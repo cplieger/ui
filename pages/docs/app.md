@@ -1,0 +1,113 @@
+# The app file
+
+This page covers `web/app.json`, which holds what is true for all pages of an app. It has the name, the menu, the icon and colours, and how the values of the API's lists look. It is for whoever starts an app or adds a page to its menu.
+
+```json
+{
+  "format": 1,
+  "name": "Films",
+  "logo": "logo.svg",
+  "colours": "seeds.css",
+  "menu": [
+    { "page": "films", "icon": "film", "count": { "call": "films.sums", "field": "/missing" } },
+    { "page": "folders", "icon": "folder", "words": "folders.short" },
+    { "page": "queue", "icon": "inbox" },
+    { "page": "keys", "icon": "key" }
+  ],
+  "looks": {
+    "FilmState": {
+      "missing": { "tone": "danger" },
+      "present": { "tone": "neutral" },
+      "best": { "tone": "success", "icon": "badge-check" }
+    },
+    "FilmKind": {
+      "film": { "icon": "film" },
+      "series": { "icon": "tv" }
+    }
+  },
+  "errors": {
+    "films_moved": { "again": true }
+  }
+}
+```
+
+| Field | What it is | Default |
+| --- | --- | --- |
+| `format` | the number of the format the pages are written in, which is `1` | required |
+| `name` | the app's name, 1 to 45 characters with no space at either end | required |
+| `menu` | the entries of the menu, in their order | required |
+| `logo` | an SVG file in the web folder, shown as the icon of the browser tab and of the installed app | none |
+| `colours` | a CSS file in the web folder with the app's colour seeds | the colours of `@cplieger/ui` |
+| `looks` | the tone and the icon of each value of a fixed list of the API | none |
+| `errors` | what else an error code of the API means | none |
+
+The name stands before the menu, behind the title of each page in the browser tab, and under the icon of the installed app.
+
+## The menu
+
+| Field | What it is | Default |
+| --- | --- | --- |
+| `page` | the name of a page | required |
+| `icon` | one of ui's icons | required |
+| `words` | the key of another label, below `pages` in the [words file](words.md) | `<page>.title` |
+| `count` | a number beside the label | none |
+
+- A page in the menu needs an address that opens without further parts. `/films` fits, and `/films/:id` does not.
+- When no page has the address `/`, the first page of the menu opens there.
+- An icon is named like its file in [`icons/svg`](https://github.com/cplieger/ui/tree/HEAD/icons/svg), without the ending. For a name that does not exist, the checker lists all that do.
+- Every person sees the whole menu. No entry can be hidden from some of them.
+
+`count` takes the `call` to read and the `field` of its answer that holds the number. With `with`, it gives the call [values](values.md#where-a-value-comes-from), and only fixed ones, since the menu is on no page. The number is shown while it is above 0. It is read at the start, after each act, and when the server [says that it has changed](api.md#changes-that-show-by-themselves).
+
+## Looks
+
+A look belongs to a value of a fixed list, such as `missing` in the list `FilmState`. A list has its name from the API document, so its schema has to stand under `components.schemas` ([more on that](api.md#names-in-the-document)).
+
+| Field | What it is | Default |
+| --- | --- | --- |
+| `tone` | `neutral`, `accent`, `success`, `warning` or `danger` | none |
+| `icon` | one of ui's icons | none |
+
+A value with a look is shown as its word in that tone, with the icon. A value without one is shown as its word alone. Where a page shows a field as an `icon`, every value of its list needs one.
+
+The checker also takes looks for words of your own, under `looks.words` and by their whole key. This version checks them and does not draw them.
+
+## Error codes
+
+Each error code that a call of your pages can answer needs a sentence in the [words file](words.md#error-codes). `errors` in `app.json` says more about a code:
+
+| Field | What it is | Default |
+| --- | --- | --- |
+| `again` | with `true`, somebody else was faster: the page is read again, and the message is a warning | `false` |
+| `go` | the page that helps with it. It has to exist, and this version does not show it | none |
+
+`stale_version` and `precondition_failed` always count as `again`. The checker refuses a code that no call of your pages answers.
+
+## Colours
+
+The file under `colours` holds seeds on `:root` and nothing else. ui works out every colour from them, in light and dark, and so does the build for the browser's own bars.
+
+```css
+:root {
+  --cp-accent-h: 29;
+  --cp-accent-c: 0.13;
+}
+```
+
+The seeds are `--cp-accent-h`, `--cp-neutral-h` and `--cp-brand-h` for the hue in degrees, and the same three with `-c` for the chroma. [Colour](https://github.com/cplieger/ui/blob/HEAD/docs/design-colour.md#seeds) says what each paints, its default and its limits. Any other rule in the file, an `@import` or a seed out of its limits stops the build.
+
+## Icons
+
+A logo is enough for the browser tab and the manifest. For the sizes that phones and app launchers ask for, put PNG files into `web/icons/`. Each is optional, and each has the size that its name says:
+
+| File | Where it is used |
+| --- | --- |
+| `any-32.png` | the browser tab |
+| `any-180.png` | the home screen of an iPhone or iPad |
+| `any-192.png`, `any-512.png` | the installed app |
+| `maskable-192.png`, `maskable-512.png` | the installed app, where the system cuts icons into a shape |
+| `monochrome-192.png`, `monochrome-512.png` | the installed app, where the system draws icons in one colour |
+
+A PNG file in that folder with another name or another size stops the build. As soon as one of the six for the installed app is there, the manifest names these and leaves the logo out. With neither a logo nor an icon, the build says so in a note and goes on.
+
+The build writes the web manifest from the name, the colours and the icons. The installed app opens in a window of its own.

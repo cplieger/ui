@@ -8,7 +8,7 @@ import { textOf, type Thing } from "@cplieger/ui/list";
 
 import type { Go, Plan, Show, Shown } from "../plan.ts";
 import { at, holds, isMissing, plain, valueOf, type Here } from "./values.ts";
-import { say } from "./words.ts";
+import { joined, say } from "./words.ts";
 
 /** What something shown needs of the app. */
 export interface App {
@@ -22,15 +22,27 @@ type Value = Extract<Shown, { show: unknown }>;
 type Sentence = Extract<Shown, { by?: unknown; words: string }>;
 type Each = Extract<Shown, { each: unknown }>;
 
-/** `part` with what is `here`, or `undefined` where nothing is to be shown. */
-export function thingOf(part: Shown | undefined, here: Here, app: App): Thing {
+/** `part`, or what stands there instead, with how it is shown. */
+export function chosen(
+  part: Shown | undefined,
+  here: Here,
+  app: App,
+): { readonly part: Shown; readonly thing: Thing } | undefined {
   if (part === undefined) {
     return undefined;
   }
   const thing = holds(part.when, here) ? made(part, here, app) : undefined;
-  if (thing === undefined) {
-    return thingOf(part.else, here, app);
-  }
+  return thing === undefined ? chosen(part.else, here, app) : { part, thing };
+}
+
+/** `shown` with what is `here`, or `undefined` where nothing is to be shown. */
+export function thingOf(shown: Shown | undefined, here: Here, app: App): Thing {
+  const is = chosen(shown, here, app);
+  return is && leading(is.part, is.thing, here, app);
+}
+
+/** `thing` with the address `part` leads to, where there is one. */
+function leading(part: Shown, thing: Thing, here: Here, app: App): Thing {
   const href = part.go && app.href(part.go, here);
   if (href !== undefined) {
     return { text: textOf(thing), href };
@@ -62,16 +74,21 @@ function eachOf({ each, of, most = Infinity }: Each, here: Here, app: App): Thin
     return undefined;
   }
   const things = all
-    .map((one: unknown) => (of === "self" ? plain(one) : thingOf(of, { ...here, row: one }, app)))
+    .map((one: unknown) => {
+      if (of !== "self") {
+        return thingOf(of, { ...here, row: one }, app);
+      }
+      return isMissing(one) ? undefined : plain(one);
+    })
     .filter((one) => !isMissing(one));
   if (things.length === 0) {
     return undefined;
   }
   const more = things.length - most;
-  return [
+  return joined([
     ...things.slice(0, most).flatMap((one, i) => (i === 0 ? [one] : [", ", one])),
     ...(more > 0 ? [` +${number(more)}`] : []),
-  ];
+  ]);
 }
 
 function sentenceOf({ words, by, fill = {} }: Sentence, here: Here, app: App): Thing {
@@ -83,9 +100,13 @@ function sentenceOf({ words, by, fill = {} }: Sentence, here: Here, app: App): T
   const things: Record<string, Thing> = {};
   const numbers: Record<string, number> = {};
   for (const [name, part] of Object.entries(fill)) {
-    things[name] = thingOf(part, here, app);
-    if ("value" in part) {
-      numbers[name] = Number(valueOf(part.value, here));
+    const is = chosen(part, here, app);
+    if (is === undefined) {
+      continue;
+    }
+    things[name] = leading(is.part, is.thing, here, app);
+    if ("value" in is.part) {
+      numbers[name] = Number(valueOf(is.part.value, here));
     }
   }
   return sentence && say(sentence, things, numbers);
@@ -130,8 +151,8 @@ function written(show: Show, value: unknown): Thing {
     case "plain":
     case "word":
     case "icon":
+    case "markdown": // the piece "text" draws it
       return text;
-    case "markdown":
     case "picture":
     case "secret":
       throw new TypeError(`pages: "${show}" cannot be drawn yet`);
