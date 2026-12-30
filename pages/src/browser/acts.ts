@@ -5,25 +5,21 @@
  */
 
 import { accountHintOf } from "@cplieger/reactive/fetch";
+import type { Field, FieldRefusal, FormShown } from "@cplieger/ui/form";
+import { number } from "@cplieger/ui/format";
 import { textOf } from "@cplieger/ui/list";
 
-import type { Act, Plan } from "../plan.ts";
-import { whyOf, type Answer, type Failure } from "./calls.ts";
+import type { Act, Arg, Asked, Plan } from "../plan.ts";
+import { refusalsOf, whyOf, type Answer, type Failure } from "./calls.ts";
+import type { ReadChoices } from "./choices.ts";
+import type { Asking, Once, Question } from "./question.ts";
 import { thingOf, type App } from "./shown.ts";
-import { argsOf, at, plain, type Here } from "./values.ts";
+import { argsOf, at, plain, valueOf, type Here } from "./values.ts";
 
-export interface Question {
-  readonly title: string;
-  readonly text?: string;
-  /** The words of the button that says yes. */
-  readonly press: string;
-  readonly danger: boolean;
-  readonly facts: readonly { readonly label: string; readonly value: string }[];
-}
 export interface Message {
   readonly kind: "info" | "success" | "warning" | "danger";
   readonly title: string;
-  readonly undo?: () => Promise<void>;
+  readonly undo?: () => Promise<unknown>;
 }
 
 /** The page that is open. */
@@ -46,8 +42,12 @@ export interface Around {
     args: Readonly<Record<string, unknown>>,
     account: string | undefined,
   ) => Promise<Answer | undefined>;
+  readonly choices: ReadChoices;
   readonly page: () => Open;
   readonly ask: (question: Question) => Promise<boolean>;
+  /** Asks until what was filled in is taken. Whether it was. */
+  readonly fillIn: (asking: Asking) => Promise<boolean>;
+  readonly showOnce: (once: Once) => Promise<void>;
   readonly say: (message: Message) => void;
   /** Says that the server is waited for, until what it answers is called. */
   readonly wait: () => () => void;
@@ -56,15 +56,31 @@ export interface Around {
   readonly signal: AbortSignal;
 }
 
-/** Runs `act` on what is `here`. `others` are the acts beside it, among them
- *  the one that takes it back. */
-export type Run = (act: Act, here: Here, others?: readonly Act[]) => Promise<void>;
+export interface RunOptions {
+  /** The acts beside it, among them the one that takes it back. */
+  readonly others?: readonly Act[];
+  /** The rows it acts on by their titles, where a person chose several. */
+  readonly titles?: readonly string[];
+  /** Shows why it was not done, in place of a message. */
+  readonly own?: {
+    /** Whether it can show it at this field. */
+    readonly has: (path: string) => boolean;
+    readonly refuse: (why: readonly FieldRefusal[]) => void;
+  };
+}
+/** Runs `act` on what is `here`. Whether it was done, once the page shows it. */
+export type Run = (act: Act, here: Here, options?: RunOptions) => Promise<boolean>;
 type Sends = Extract<Act["does"], { readonly call: string }>;
+/** What a field of a question holds. */
+type Fixed = string | number | boolean;
 
 /** How long it waits for the server before it asks again, in ms. */
 const PAUSE_MS = 3000;
-const shownNow = (label: string): string =>
-  `No answer came to "${label}". The page shows what the server has now.`;
+const WORDS = {
+  shownNow: (label: string): string =>
+    `No answer came to "${label}". The page shows what the server has now.`,
+  chosen: (n: number): string => `${number(n)} selected`,
+};
 
 export function runnerOf(around: Around): Run {
   const { app, signal } = around;
@@ -84,32 +100,57 @@ export function runnerOf(around: Around): Run {
     end?.();
   };
 
-  const failed = async (act: Act, failure: Failure): Promise<void> => {
+  const isLate = (failure: Failure): boolean =>
+    "code" in failure && around.again.includes(failure.code);
+
+  const failed = async (act: Act, failure: Failure, own: RunOptions["own"]): Promise<void> => {
+    const say = (kind: Message["kind"], title: string): void => {
+      if (own === undefined) {
+        around.say({ kind, title });
+      } else {
+        own.refuse([{ text: title }]);
+      }
+    };
     if (failure.mayHaveRun) {
       // Nobody knows whether it was done, until the page shows what is so.
       await untilShown(true);
       if (!signal.aborted) {
-        around.say({ kind: "info", title: shownNow(app.words[act.label] ?? "") });
+        say("info", WORDS.shownNow(app.words[act.label] ?? ""));
       }
       return;
     }
-    const isLate = "code" in failure && around.again.includes(failure.code);
-    if (isLate) {
+    if (isLate(failure)) {
       await around.page().fresh();
+    } else if (own !== undefined) {
+      own.refuse(await refusalsOf(failure, app, own.has));
+      return;
     }
     const title = whyOf(failure, app);
     if (title !== undefined) {
-      around.say({ kind: isLate ? "warning" : "danger", title });
+      say(isLate(failure) ? "warning" : "danger", title);
     }
   };
 
-  const after = (act: Act, here: Here, others: readonly Act[], page: Open): void => {
-    const { words, fill = {}, go } = act.then ?? {};
+  const after = async (act: Act, here: Here, others: readonly Act[], page: Open): Promise<void> => {
+    const { words, fill = {}, facts, go } = act.then ?? {};
     const undo = others.find(({ name }) => name === act.undo);
-    if (words !== undefined) {
+    const title = words && textOf(thingOf({ words, fill }, here, app));
+    if (facts !== undefined) {
+      await around.showOnce({
+        title: title ?? app.words[act.label] ?? "",
+        facts: facts.map((fact) => {
+          const secret = "show" in fact && fact.show === "secret";
+          return {
+            label: app.words[fact.label ?? ""] ?? "",
+            value: secret ? plain(valueOf(fact.value, here)) : textOf(thingOf(fact, here, app)),
+            secret,
+          };
+        }),
+      });
+    } else if (title !== undefined) {
       around.say({
         kind: "success",
-        title: textOf(thingOf({ words, fill }, here, app)),
+        title,
         ...(undo && { undo: () => run(undo, here) }),
       });
     }
@@ -119,67 +160,106 @@ export function runnerOf(around: Around): Run {
     }
   };
 
-  const perform = async (
+  /** Asks what stands before the act, and sends it. `undefined` where a person
+   *  has said no. */
+  const sent = async (
     act: Act,
     { call, args }: Sends,
     here: Here,
-    others: readonly Act[],
-  ): Promise<void> => {
+    titles: readonly string[],
+  ): Promise<Answer | undefined> => {
+    const { ask } = act;
+    if (ask === undefined) {
+      return around.send(call, argsOf(args, here), here.account);
+    }
+    const question = questionOf(act, ask, here, app, titles);
+    if (ask.fields.length === 0) {
+      return (await around.ask(question))
+        ? around.send(call, argsOf(args, here), here.account)
+        : undefined;
+    }
+    let answer: Answer | undefined;
+    const names = ask.fields.map(({ name }) => name);
+    const isTaken = await around.fillIn({
+      ...question,
+      fields: ask.fields.map((asked) => fieldOf(asked, here, around)),
+      start: startOf(ask.fields, here, app),
+      send: async (filled) => {
+        const own = ask.fields.flatMap(({ name, to }): readonly Arg[] => {
+          const value = filledIn(filled, name);
+          return value === undefined ? [] : [{ to, value: { from: "is", value } }];
+        });
+        answer = await around.send(call, argsOf([...args, ...own], here), here.account);
+        if (answer === undefined) {
+          return [];
+        }
+        return answer.ok || answer.mayHaveRun || isLate(answer)
+          ? undefined
+          : refusalsOf(answer, app, (path) => names.includes(path));
+      },
+    });
+    return isTaken ? answer : undefined;
+  };
+
+  const perform = async (
+    act: Act,
+    does: Sends,
+    here: Here,
+    { others = [], titles = [], own }: RunOptions,
+  ): Promise<boolean> => {
     const page = around.page();
     let now = here;
     if (act.read !== undefined) {
       const { account } = here;
       const read = await around.send(act.read.call, argsOf(act.read.args, here), account);
       if (read === undefined) {
-        return;
+        return false;
       }
       if (!read.ok) {
-        await failed(act, read);
-        return;
+        await failed(act, read, own);
+        return false;
       }
       if (accountHintOf(read.headers) !== account) {
         around.say({ kind: "danger", title: app.words["errors.account_mismatch"] ?? "" });
-        return;
+        return false;
       }
       now = { ...here, read: read.data };
     }
-    if (act.ask !== undefined && !(await around.ask(questionOf(act, act.ask, now, app)))) {
-      return;
-    }
-    const answer = await around.send(call, argsOf(args, now), now.account);
+    const answer = await sent(act, does, now, titles);
     if (answer === undefined) {
-      return;
+      return false;
     }
     if (!answer.ok) {
-      await failed(act, answer);
-      return;
+      await failed(act, answer, own);
+      return false;
     }
     await untilShown(false);
     if (!signal.aborted) {
-      after(act, { ...now, answer: answer.data }, others, page);
+      await after(act, { ...now, answer: answer.data }, others, page);
     }
+    return true;
   };
 
-  const run: Run = async (act, here, others = []) => {
+  const run: Run = async (act, here, options = {}) => {
     const { does } = act;
     if ("copy" in does) {
       await around.copy(plain(at(here.row, does.copy)));
-      return;
+      return true;
     }
     if ("go" in does) {
       const href = app.href(does.go, here);
       if (href !== undefined) {
         around.go(href);
       }
-      return;
+      return true;
     }
     const id = `${act.name} ${JSON.stringify(argsOf(does.args, here))}`;
     if (running.has(id)) {
-      return;
+      return false;
     }
     running.add(id);
     try {
-      await perform(act, does, here, others);
+      return await perform(act, does, here, options);
     } finally {
       running.delete(id);
     }
@@ -192,18 +272,82 @@ function questionOf(
   { title, text, press, fill = {}, facts }: NonNullable<Act["ask"]>,
   here: Here,
   app: App,
+  titles: readonly string[],
 ): Question {
   const written = (words: string): string => textOf(thingOf({ words, fill }, here, app));
+  const shown = facts.map((fact) => ({
+    label: app.words[fact.label ?? ""] ?? "",
+    value: textOf(thingOf(fact, here, app)),
+  }));
+  // Several rows are named one by one: some of them may be out of view.
+  const chosen =
+    titles.length === 0 ? [] : [{ label: WORDS.chosen(titles.length), value: titles.join(", ") }];
   return {
     title: written(title),
     ...(text !== undefined && { text: written(text) }),
     press: written(press),
     danger: danger === true,
-    facts: facts
-      .map((fact) => ({
-        label: app.words[fact.label ?? ""] ?? "",
-        value: textOf(thingOf(fact, here, app)),
-      }))
-      .filter(({ value }) => value !== ""),
+    facts: [...chosen, ...shown.filter(({ value }) => value !== "")],
   };
 }
+
+/** What was filled in under `name`. An empty field sends nothing. */
+const filledIn = (filled: FormShown["data"], name: string): Fixed | undefined => {
+  const value = filled[name];
+  return ["string", "number", "boolean"].includes(typeof value) && value !== ""
+    ? (value as Fixed)
+    : undefined;
+};
+
+/** What `asked` can be, where it stands in the plan or in the row's offer. */
+const choicesIn = ({ choices, offer }: Asked, here: Here, { words }: App) => {
+  const offered = offer === undefined ? undefined : at(here.offer, offer);
+  const all = choices?.map((one) => ({ value: one.value, text: words[one.words] ?? one.value }));
+  if (offer === undefined) {
+    return all ?? [];
+  }
+  return (Array.isArray(offered) ? offered : []).map((one: unknown) => {
+    const value = plain(one);
+    return all?.find((choice) => choice.value === value) ?? { value, text: value };
+  });
+};
+
+function fieldOf(
+  asked: Asked,
+  here: Here,
+  { app, choices }: Pick<Around, "app" | "choices">,
+): Field {
+  const { name, kind, needed, read } = asked;
+  const own = { name, label: app.words[asked.label] ?? "" };
+  switch (kind) {
+    case "yes":
+      return { ...own, kind };
+    case "text":
+    case "number":
+      return { ...own, kind, needed };
+    case "choice":
+      return {
+        ...own,
+        kind,
+        needed,
+        choices:
+          read === undefined
+            ? choicesIn(asked, here, app)
+            : { read: (_, signal) => choices(read, here, signal) },
+      };
+  }
+}
+
+/** A yes or no begins as no, and a choice that leaves none is made already. */
+const startOf = (fields: readonly Asked[], here: Here, app: App): FormShown["data"] =>
+  Object.fromEntries(
+    fields.flatMap((asked): readonly (readonly [string, string | boolean])[] => {
+      const { name, kind, needed, read } = asked;
+      if (kind === "yes") {
+        return [[name, false]];
+      }
+      const [first, second] =
+        kind === "choice" && needed && read === undefined ? choicesIn(asked, here, app) : [];
+      return first === undefined || second !== undefined ? [] : [[name, first.value]];
+    }),
+  );

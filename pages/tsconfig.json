@@ -10,6 +10,7 @@
       "@cplieger/ui/account": ["../src/screens/account/account.ts"],
       "@cplieger/ui/announce": ["../src/feedback/announce/announce.ts"],
       "@cplieger/ui/ask": ["../src/overlays/ask/ask.ts"],
+      "@cplieger/ui/copy": ["../src/forms/copy/copy.ts"],
       "@cplieger/ui/dialog": ["../src/overlays/dialog/dialog.ts"],
       "@cplieger/ui/form": ["../src/forms/form/form.ts"],
       "@cplieger/ui/format": ["../src/core/format/format.ts"],

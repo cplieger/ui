@@ -10,6 +10,7 @@ import { textOf } from "@cplieger/ui/list";
 import type { PagePlan, PiecePlan, Zone } from "../plan.ts";
 import type { Run } from "./acts.ts";
 import type { Terms } from "./address.ts";
+import type { ReadChoices } from "./choices.ts";
 import type { Piece, PieceMaker, Site, View } from "./pieces/piece.ts";
 import type { Depths, Reads } from "./reads.ts";
 import { sheetOf, type Sheet } from "./sheet.ts";
@@ -25,6 +26,7 @@ interface PageOptions {
   readonly app: App;
   readonly makers: Makers;
   readonly run: Run;
+  readonly choices: ReadChoices;
   readonly reads: (changed: () => void) => Reads;
   /** Puts the terms into the address, in place of the last ones or as a new
    *  step for Back. */
@@ -46,7 +48,7 @@ export interface Page {
 const TYPING_MS = 250;
 
 export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions): Page {
-  const { app, makers, run, address, titled, signal } = options;
+  const { app, makers, run, choices, address, titled, signal } = options;
   let path: Here["path"] = {};
   let terms: Terms = {};
   let typing: ReturnType<typeof setTimeout> | undefined;
@@ -81,9 +83,11 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
       const root = el("section", { className: "cp-stack" }, ...(heading ? [heading] : []), own);
       const read = plan.data[piece.data] ?? { call: "", args: [], terms: [] };
       const site: Site = {
+        piece: name,
         name: textOf(thingOf(piece.title ?? plan.title, here(), app)),
         app,
         run,
+        choices,
         read,
         seen: seenOf(plan, piece),
         set,

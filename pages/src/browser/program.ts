@@ -20,9 +20,11 @@ import { runnerOf } from "./acts.ts";
 import { addressesOf } from "./address.ts";
 import type { Behind, Door } from "./door.ts";
 import type { Answer } from "./calls.ts";
+import { choicesBy } from "./choices.ts";
 import { frameOf } from "./frame.ts";
 import { still, type Live } from "./live.ts";
 import { pageOf, type Makers, type Page } from "./page.ts";
+import { fillIn, showOnce } from "./question.ts";
 import { readsOf, type Depths } from "./reads.ts";
 import { senderOf, type Endpoint, type Watch } from "./send.ts";
 import type { App } from "./shown.ts";
@@ -174,9 +176,12 @@ function open(
   const router = startRouter({ routes, confirmLeave: leavePage, signal });
   const send = senderOf(plan.calls, program.endpoints, messages, watch, signal);
 
+  const choices = choicesBy(send);
+
   let shown: Shown | undefined;
   const run = runnerOf({
     app,
+    choices,
     again: plan.again,
     signal,
     send: async (call, args, account) => {
@@ -211,6 +216,8 @@ function open(
         ...(danger && { tone: "danger" }),
         signal,
       }),
+    fillIn: (asking) => fillIn(asking, signal),
+    showOnce: (once) => showOnce(once, signal),
     say: ({ kind, title, undo }) => {
       const back = (): void => {
         undo?.().catch(reportError);
@@ -267,6 +274,7 @@ function open(
       app,
       makers,
       run,
+      choices,
       reads: (changed) => {
         const reads = readsOf(next, { app, live, send, changed, signal: own });
         fresh = async () => {

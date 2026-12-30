@@ -479,6 +479,20 @@ describe("news while a person reads", () => {
     expect(rows()).toHaveLength(3);
   });
 
+  it("holds back a row that others take away after nothing was done with it, and praises nobody", async () => {
+    const run = (): Promise<boolean> => Promise.resolve(false);
+    const l = make({ acts: () => [{ name: "drop", label: "Drop", run }] });
+    l.show({ items: films("A", "B") });
+    const button = host.querySelector<HTMLElement>('[aria-label="Drop A"]');
+    button?.focus();
+    button?.click();
+    await vi.waitFor(() => {
+      expect(button?.dataset["asyncStatus"]).toBeUndefined();
+    });
+    l.show({ items: films("B") });
+    expect(rows()).toHaveLength(2);
+  });
+
   it("takes away at once all rows an act of several has run on, with the head of an empty group", async () => {
     const l = make({
       by: { of: (f) => f.state ?? "" },
@@ -2461,6 +2475,27 @@ describe("several at once", () => {
     expect(bar()?.textContent).toContain("1 cannot: It is done.");
     barButton(/Drop 1/)?.click();
     expect(run.mock.calls).toEqual([[films("A"), false]]);
+  });
+
+  it("says only how many cannot where nobody knows more", () => {
+    const { l } = setup({ closed: (f) => (f.id === "b" ? "" : undefined) });
+    l.show({ items: films("A", "B") });
+    for (const b of boxes()) {
+      b.click();
+    }
+    expect(bar()?.querySelector("small")?.textContent).toBe("1 cannot");
+  });
+
+  it("keeps what was chosen when nothing was done", async () => {
+    const { l } = setup({ run: () => Promise.resolve(false) });
+    l.show({ items: films("A", "B") });
+    boxes()[0]?.click();
+    const drop = barButton(/Drop 1/);
+    drop?.click();
+    await vi.waitFor(() => {
+      expect(drop?.dataset["asyncStatus"]).toBeUndefined();
+    });
+    expect(boxes().map((b) => b.checked)).toEqual([true, false]);
   });
 
   it("does nothing while none of them can", () => {

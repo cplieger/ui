@@ -4,6 +4,7 @@
  */
 
 import type { ClientResult } from "@cplieger/reactive/fetch";
+import { tested, type FieldRefusal } from "@cplieger/ui/form";
 import { textOf, type Thing } from "@cplieger/ui/list";
 
 import type { App } from "./shown.ts";
@@ -42,4 +43,28 @@ export function whyOf(failure: Failure, { words }: Pick<App, "words">): string |
     default:
       return WORDS.unread;
   }
+}
+
+/** Why nothing was done: at the fields the server names, where `isOurs` says
+ *  that they are shown, else in one sentence. */
+export async function refusalsOf(
+  failure: Failure,
+  { words }: Pick<App, "words">,
+  isOurs: (path: string) => boolean,
+): Promise<readonly FieldRefusal[]> {
+  const fields = "envelope" in failure ? (failure.envelope.fields ?? []) : [];
+  if (fields.some(({ path }) => isOurs(path))) {
+    const texts = Object.fromEntries(
+      fields.flatMap(({ code }) => {
+        const text = words[`errors.${code}`];
+        return text === undefined ? [] : [[code, text]];
+      }),
+    );
+    const answer = await tested(Promise.resolve(failure), { texts });
+    if ("refused" in answer) {
+      return answer.refused.filter(({ field = "" }) => isOurs(field));
+    }
+  }
+  const text = whyOf(failure, { words });
+  return text === undefined ? [] : [{ text }];
 }

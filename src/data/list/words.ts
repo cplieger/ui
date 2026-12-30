@@ -134,7 +134,8 @@ const TICKS: TickWords = {
   clear: "Clear",
   cleared: "Selection cleared",
   act: (label, n) => `${label} ${number(n)}`,
-  cannot: (n, reasons) => `${number(n)} cannot: ${reasons.join(" ")}`,
+  cannot: (n, reasons) =>
+    reasons.length === 0 ? `${number(n)} cannot` : `${number(n)} cannot: ${reasons.join(" ")}`,
   changed: (n) =>
     n === 1
       ? "1 row has changed and is no longer selected"

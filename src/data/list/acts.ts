@@ -13,8 +13,9 @@ export interface Act {
   /** Tells it apart from the row's others. */
   readonly name: string;
   readonly label: string;
-  /** What it does. The button reads busy until it has settled. */
-  readonly run: () => Promise<void> | undefined;
+  /** What it does. The button reads busy until it has settled. `false` says
+   *  that nothing was done, such as after a question that was declined. */
+  readonly run: () => Promise<unknown> | undefined;
   /** The one to press at once. The first of a row that is open. */
   readonly first?: boolean;
   readonly danger?: boolean;
@@ -25,19 +26,32 @@ export interface Act {
   readonly closed?: string;
 }
 
-/** Runs `work` through a button's busy cycle, where a second press is none. */
-export type Busy = (button: HTMLButtonElement, work: () => Promise<void>) => void;
+/** Runs `work` through a button's busy cycle, where a second press is none.
+ *  `work` gives `false` where nothing was done. */
+export type Busy = (button: HTMLButtonElement, work: () => Promise<unknown>) => void;
+
+const NOTHING = new Error("list: nothing was done");
 
 export const busyOf =
   (signal: AbortSignal | undefined): Busy =>
   (button, work) => {
-    withAsyncFeedback(button, work, signal === undefined ? {} : { signal }).catch(reportError);
+    const done = async (): Promise<void> => {
+      if ((await work()) === false) {
+        // Whatever ends without an error turns the button green.
+        throw NOTHING;
+      }
+    };
+    withAsyncFeedback(button, done, signal === undefined ? {} : { signal }).catch(
+      (error: unknown) => {
+        if (error !== NOTHING) {
+          reportError(error);
+        }
+      },
+    );
   };
 
 const run = (act: Act, button: HTMLButtonElement, busy: Busy): void => {
-  busy(button, async () => {
-    await act.run();
-  });
+  busy(button, async () => act.run());
 };
 
 /** The one to press at once: a lone one, else the first of those that are open. */

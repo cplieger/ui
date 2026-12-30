@@ -68,7 +68,9 @@ function askedOf(
       to: take.to,
       label: app.words.need(own, at, say),
       kind: choices === undefined && from === undefined ? (kind ?? "text") : "choice",
-      needed: take.needed,
+      // The server takes only what the row offers, and nobody knows what it
+      // does without.
+      needed: take.needed || from?.offer !== undefined,
       choices,
       ...from,
     }),

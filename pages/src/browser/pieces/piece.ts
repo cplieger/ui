@@ -8,15 +8,19 @@ import type { Act as Button } from "@cplieger/ui/list";
 import type { Act, Read, Shown } from "../../plan.ts";
 import type { Run } from "../acts.ts";
 import type { Terms } from "../address.ts";
+import type { ReadChoices } from "../choices.ts";
 import { thingOf, type App } from "../shown.ts";
 import { at, holds, isMissing, plain, type Here } from "../values.ts";
 
 /** What a piece keeps for as long as it stands. */
 export interface Site {
+  /** Its name in the page. */
+  readonly piece: string;
   /** What it is called, as a screen reader says it. */
   readonly name: string;
   readonly app: App;
   readonly run: Run;
+  readonly choices: ReadChoices;
   /** The read whose answer it shows. */
   readonly read: Read;
   /** The terms that another piece of the page shows. */
@@ -63,6 +67,25 @@ const offerOf = (row: unknown, call: string): unknown => {
   return Array.isArray(offers) ? offers.find((one) => at(one, "/call") === call) : undefined;
 };
 
+/** How `act` stands for what is `here`: with the row's offer for it and why it
+ *  cannot be done now, or `undefined` where it is no act of that row. */
+export function standOf(
+  act: Act,
+  here: Here,
+  app: App,
+): { readonly now: Here; readonly closed?: string } | undefined {
+  const offer = act.offer === undefined ? undefined : offerOf(here.row, act.offer);
+  const now = { ...here, offer };
+  if ((act.offer !== undefined && offer === undefined) || !holds(act.when, now)) {
+    return undefined;
+  }
+  const blocked = at(offer, "/blocked");
+  return {
+    now,
+    ...(!isMissing(blocked) && { closed: app.words[`errors.${plain(blocked)}`] ?? "" }),
+  };
+}
+
 /** Those of `acts` that can be done with what is `here`, as buttons. */
 export const buttonsOf = (
   acts: readonly Act[] = [],
@@ -70,20 +93,19 @@ export const buttonsOf = (
   { app, run }: Pick<Site, "app" | "run">,
 ): readonly Button[] =>
   acts.flatMap((act) => {
-    const offer = act.offer === undefined ? undefined : offerOf(here.row, act.offer);
-    const now = { ...here, offer };
-    if ((act.offer !== undefined && offer === undefined) || !holds(act.when, now)) {
+    const stand = standOf(act, here, app);
+    if (stand === undefined) {
       return [];
     }
-    const blocked = at(offer, "/blocked");
+    const { now, closed } = stand;
     return [
       {
         name: act.name,
         label: app.words[act.label] ?? "",
-        run: () => run(act, now, acts),
+        run: () => run(act, now, { others: acts }),
         first: act.first === true,
         danger: act.danger === true,
-        ...(!isMissing(blocked) && { closed: app.words[`errors.${plain(blocked)}`] ?? "" }),
+        ...(closed !== undefined && { closed }),
       },
     ];
   });

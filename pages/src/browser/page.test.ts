@@ -3,38 +3,20 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page as view, userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
-import { check } from "../check/check.ts";
 import client from "../check/testdata/films/client.gen.ts?raw";
 import api from "../check/testdata/films/openapi.json";
 import appFile from "../check/testdata/films/app.json";
 import entry from "../check/testdata/films/pages/entry.json";
 import library from "../check/testdata/films/pages/library.json";
 import words from "../check/testdata/films/words/en.json";
-import { runnerOf, type Message } from "./acts.ts";
-import { addressesOf } from "./address.ts";
 import type { Answer } from "./calls.ts";
-import { still } from "./live.ts";
-import { pageOf } from "./page.ts";
 import { list } from "./pieces/list.ts";
 import { filters } from "./pieces/parts.ts";
-import { readsOf } from "./reads.ts";
-import type { App } from "./shown.ts";
+import { done, opened, planOf, type Args } from "./test-helpers/sample.ts";
 
 useSystemSheet();
 
-/** The plan without what the browser does not draw yet: several rows at once. */
-const plan = (() => {
-  const { many: _many, choose: _choose, ...table } = library.pieces.table;
-  const pages = { entry, library: { ...library, pieces: { ...library.pieces, table } } };
-  const own = structuredClone(words) as Record<"acts" | "errors", Record<string, string>>;
-  delete own.acts["dismissals.bulk_set"];
-  delete own.errors["duplicate_item"];
-  const { faults, plan: made } = check({ app: appFile, pages, words: own, api, client });
-  if (made === undefined) {
-    throw new Error(faults.map(({ file, at, why }) => `${file} ${at}: ${why}`).join("\n"));
-  }
-  return made;
-})();
+const plan = planOf({ app: appFile, pages: { entry, library }, words, api, client });
 
 interface Film {
   readonly id: string;
@@ -60,13 +42,6 @@ const rest = {
   new: false,
   year: 1995,
 };
-const done = (data: unknown): Answer => ({
-  ok: true,
-  status: 200,
-  data,
-  headers: new Headers({ "Account-Hint": '"ada"' }),
-});
-
 let host: HTMLElement;
 let life: AbortController;
 beforeEach(() => {
@@ -82,12 +57,16 @@ afterEach(() => {
 
 /** The page over a server with `films`, two a page. */
 function open(films: Film[]) {
-  const calls: string[] = [];
-  const messages: Message[] = [];
-  const steps: string[] = [];
   let failure: Answer | undefined;
-  const answer = (call: string, args: Readonly<Record<string, unknown>>): Answer => {
-    const at = films.findIndex((one) => one.film_id === args["film_id"]);
+  const dismiss = ({ film_id: id }: Args): "dismissed" | "not_found" => {
+    const at = films.findIndex((one) => one.film_id === id);
+    if (at < 0) {
+      return "not_found";
+    }
+    films[at] = { ...films[at]!, dismissal: {} };
+    return "dismissed";
+  };
+  const answer = (call: string, args: Args): Answer => {
     switch (call) {
       case "library.get": {
         const q = String(args["q"] ?? "").toLowerCase();
@@ -102,62 +81,28 @@ function open(films: Film[]) {
       case "library.counts":
         return done({ facets: { source: { movies: films.length } } });
       case "dismissals.set":
-        films[at] = { ...films[at]!, dismissal: {} };
+        dismiss(args);
         return done({});
+      case "dismissals.bulk_set": {
+        const { items } = args["body"] as { items: Args[] };
+        return done({ items: items.map((one) => ({ outcome: dismiss(one) })), skipped: 0 });
+      }
       default: {
+        const at = films.findIndex((one) => one.film_id === args["film_id"]);
         const { dismissal: _dismissal, ...shown } = films[at]!;
         films[at] = shown;
         return done(undefined);
       }
     }
   };
-  const send = (call: string, args: Readonly<Record<string, unknown>>): Promise<Answer> => {
-    calls.push(call);
-    return Promise.resolve(failure ?? answer(call, args));
-  };
-  const { routes, routeOf, placeOf, href } = addressesOf(plan.pages);
-  const app: App = { words: plan.words, looks: plan.looks, href };
-  const page = plan.pages.find((one) => one.page === "library")!;
-  let fresh: () => Promise<boolean> = () => Promise.resolve(true);
-  const run = runnerOf({
-    app,
-    again: plan.again,
-    send,
-    page: () => ({ fresh: () => fresh(), isLeft: () => false }),
-    wait: () => () => undefined,
-    signal: life.signal,
-    ask: () => Promise.resolve(true),
-    say: (message) => messages.push(message),
-    go: () => undefined,
-    copy: () => Promise.resolve(),
-  });
-  const shown = pageOf(host, page, {
-    app,
+  const page = opened(host, {
+    plan,
+    page: "library",
     makers: { list, filters },
-    run,
-    reads: (changed) => {
-      const reads = readsOf(page, { app, live: still, send, changed, signal: life.signal });
-      fresh = () => reads.now();
-      return reads;
-    },
-    address: (terms, isNewStep) => {
-      go(routes.href(routeOf({ page: "library", path: {}, terms })), isNewStep);
-    },
-    titled: (title) => (document.title = title),
+    answer: (call, args) => failure ?? answer(call, args),
     signal: life.signal,
   });
-  const go = (address: string, isNewStep = true): void => {
-    steps.push(`${isNewStep ? "to" : "as"} ${address}`);
-    const [path = "", search = ""] = address.split("?");
-    shown.go({}, placeOf(routes.parse(path, search).route)?.terms ?? {});
-  };
-  return {
-    calls,
-    messages,
-    steps,
-    go,
-    fails: (with_: Answer | undefined) => (failure = with_),
-  };
+  return { ...page, fails: (with_: Answer | undefined) => (failure = with_) };
 }
 
 const titles = (): string[] => [...host.querySelectorAll("tbody a")].map((one) => one.textContent);
@@ -172,7 +117,7 @@ describe("a page", () => {
     const { calls, go } = open([film(1, "Heat"), film(2, "Alien"), film(3, "Ran")]);
     go("/library");
     await until(() => expect(titles()).toEqual(["Heat", "Alien"]));
-    expect(calls.toSorted()).toEqual(["library.counts", "library.get"]);
+    expect(calls.map(({ call }) => call).toSorted()).toEqual(["library.counts", "library.get"]);
     expect(host.querySelector("tbody a")?.getAttribute("href")).toBe("/entry/1");
     const row = host.querySelector("tbody tr");
     expect(row?.textContent).toContain("No file");
@@ -203,7 +148,9 @@ describe("a page", () => {
     // On a slow machine the pause between two letters is long enough for one step more.
     await until(() => expect(steps.at(-1)).toBe("as /library?q=ali"));
     expect(steps.slice(1).filter((step) => step.startsWith("to"))).toEqual([]);
-    expect(new Set(calls)).toEqual(new Set(["library.counts", "library.get"]));
+    expect(new Set(calls.map(({ call }) => call))).toEqual(
+      new Set(["library.counts", "library.get"]),
+    );
     expect(host.querySelector<HTMLInputElement>("input[type=search]")?.value).toBe("ali");
   });
 
@@ -259,12 +206,47 @@ describe("a page", () => {
     calls.length = 0;
     button("Dismiss Heat").click();
     await until(() => expect(messages.map(({ title }) => title)).toEqual(["Dismissed: Heat"]));
-    expect(calls[0]).toBe("dismissals.set");
+    expect(calls[0]?.call).toBe("dismissals.set");
     expect(button("Show again Heat")).toBeDefined();
     expect(button("Dismiss Heat")).toBeUndefined();
     await messages[0]?.undo?.();
-    expect(calls).toContain("dismissals.clear");
+    expect(calls.map(({ call }) => call)).toContain("dismissals.clear");
     expect(button("Dismiss Heat")).toBeDefined();
+  });
+
+  test("does an act on all chosen rows in one call, but for those it cannot be done with", async () => {
+    const hidden = { ...film(2, "Alien"), dismissal: {} };
+    const { calls, go } = open([film(1, "Heat"), hidden, film(3, "Ran")]);
+    go("/library");
+    await until(() => expect(titles()).toHaveLength(2));
+    for (const title of ["Heat", "Alien"]) {
+      host.querySelector<HTMLInputElement>(`[aria-label="Select ${title}"]`)!.click();
+    }
+    expect(host.querySelector(".cp-batchbar small")?.textContent).toBe("1 cannot");
+    // One that is out of view stays chosen.
+    go("/library?q=ran");
+    await until(() => expect(titles()).toEqual(["Ran"]));
+    host.querySelector<HTMLInputElement>('[aria-label="Select Ran"]')!.click();
+    calls.length = 0;
+    [...host.querySelectorAll<HTMLElement>(".cp-batchbar button")]
+      .find((one) => one.textContent.endsWith(" 2"))!
+      .click();
+    await until(() =>
+      expect(host.querySelector(".cp-batch-count")?.textContent).toMatch(/^1 selected/u),
+    );
+    const item = { source: "movies", release_key: "key" };
+    expect(calls[0]).toEqual({
+      call: "dismissals.bulk_set",
+      args: {
+        body: {
+          items: [
+            { ...item, film_id: 1 },
+            { ...item, film_id: 3 },
+          ],
+        },
+      },
+    });
+    expect(button("Show again Ran")).toBeDefined();
   });
 
   test("keeps the rows when it cannot read them again, and says why", async () => {

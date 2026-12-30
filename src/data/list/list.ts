@@ -168,23 +168,22 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   const acted = new Map<string, { isDone: boolean }>();
   /** The rows that went by that. One that a person takes back comes at once. */
   const took = new Set<string>();
-  /** Runs `work` on the rows of these ids. */
-  const acting = async (ids: readonly string[], work: () => Promise<void>): Promise<void> => {
+  /** Runs `work` on the rows of these ids. Whether it was done. */
+  const acting = async (ids: readonly string[], work: () => Promise<unknown>): Promise<boolean> => {
     const mine = { isDone: false };
     for (const id of ids) {
       acted.set(id, mine);
     }
     try {
-      await work();
-      mine.isDone = true;
-    } catch (error) {
-      for (const id of ids) {
+      mine.isDone = (await work()) !== false;
+    } finally {
+      for (const id of mine.isDone ? [] : ids) {
         if (acted.get(id) === mine) {
           acted.delete(id);
         }
       }
-      throw error;
     }
+    return mine.isDone;
   };
   const runs = busyOf(signal);
   const busy: Busy = (button, work) => {
