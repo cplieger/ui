@@ -2,13 +2,15 @@
  * press.ts — `installPress()` puts `data-cp-pressed` on the control a mouse,
  * a finger, a pen or a key is pressing, so a press shows on touch too, which
  * `:active` cannot (iOS Safari sets it only under a touchstart listener), and
- * keeps a press on an `aria-disabled="true"` control from acting.
+ * keeps a press on an `aria-disabled="true"` control from acting. It also gives
+ * a mouse beside a finger, as on an iPad with a keyboard, the mouse's sizes.
  * @module
  */
 
 import { shared } from "../lifetime/lifetime.js";
 import { isElement, isKeyboardEvent, isNode } from "../realm/realm.js";
 import { isImeKey } from "../ime/ime.js";
+import { followMouse } from "./mouse.js";
 import { SLOP } from "./slop.js";
 
 export interface PressOptions {
@@ -269,7 +271,10 @@ function listen(): () => void {
   // in capture, where every element's blur passes through the window.
   window.addEventListener("blur", cancel, { passive: true, signal: listening.signal });
 
+  const forgetMouse = followMouse();
+
   return () => {
+    forgetMouse();
     listening.abort();
     clearTimeout(held?.timer);
     held = null;

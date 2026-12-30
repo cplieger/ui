@@ -110,11 +110,20 @@ describe("argsOf", () => {
       to: name === "id" ? ["film_id"] : ["body", name],
       value: { from: "field", at: `/${name}` } as const,
     }));
-    expect(argsOf(args, { row })).toStrictEqual({ film_id: 7, body: { tag: "x", note: null } });
+    const made = argsOf(args, { row });
+    expect(made).toEqual({ film_id: 7, body: { tag: "x", note: null } });
+    expect(Object.keys(made["body"] as object)).toEqual(["tag", "note"]);
   });
 
   test("makes no body where nothing stands in it", () => {
     const value = { from: "field", at: "/size" } as const;
-    expect(argsOf([{ to: ["body", "size"], value }], { row: {} })).toStrictEqual({});
+    expect(Object.keys(argsOf([{ to: ["body", "size"], value }], { row: {} }))).toEqual([]);
+  });
+
+  test("takes a name that every object has as a name like any other", () => {
+    const value = { from: "field", at: "/size" } as const;
+    const made = argsOf([{ to: ["__proto__", "polluted"], value }], { row: { size: 1 } });
+    expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
+    expect(JSON.stringify(made)).toBe('{"__proto__":{"polluted":1}}');
   });
 });

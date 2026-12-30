@@ -108,3 +108,12 @@ describe("an act on several rows", () => {
     });
   });
 });
+
+test("what the row offers for the single act counts for its condition too", () => {
+  const { offer: _, ...bare } = merge;
+  const when = [{ value: { from: "offer", at: "/fast" }, is: true }] as const;
+  const { made } = many({ ...bare, one: "one", when }, [{ ...merge, name: "one" }]);
+  const row = (fast: boolean): Row => ({ id: 1, offers: [{ call: "merge", fast }] });
+  expect(made.closed?.(row(true))).toBeUndefined();
+  expect(made.closed?.(row(false))).toBe("");
+});

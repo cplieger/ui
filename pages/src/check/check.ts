@@ -11,11 +11,13 @@ import { type ApiDocument, readApi } from "./api.ts";
 import { againOf, looksOf, menuOf } from "./app.ts";
 import { readClient } from "./client.ts";
 import type { AppFile, PageFile } from "./format.ts";
+import { type Home, homeOf } from "./home.ts";
 import { pageOf } from "./page.ts";
 import type { AppFiles } from "./read-app.ts";
 import type { App } from "./scope.ts";
-import { isObject, type Say } from "./shape.ts";
+import { fileOf, isObject, type Say } from "./shape.ts";
 import * as shapes from "./shapes.ts";
+import { sayUndrawn } from "./undrawn.ts";
 import { readWords } from "./words.ts";
 
 export type { AppFiles } from "./read-app.ts";
@@ -24,6 +26,8 @@ export type { Fault, Plan } from "../plan.ts";
 /** The number of the format this checker reads. */
 const FORMAT = 1;
 const WORDS = "words/en.json";
+/** An install dialog cuts a longer name of an app. */
+const NAME_MAX = 45;
 
 /** The faults so far, each said once. */
 function collector(): { sayIn: (file: string) => Say; all: () => readonly Fault[] } {
@@ -46,6 +50,7 @@ export function check(files: AppFiles): {
   readonly plan?: Plan;
   /** The addresses of the pages, for the server. */
   readonly addresses?: readonly Address[];
+  readonly home?: Home;
 } {
   const { sayIn, all } = collector();
   const sayApp = sayIn("app.json");
@@ -70,6 +75,15 @@ export function check(files: AppFiles): {
       `the pages are written in format ${String(file.format)}, and this is ${String(FORMAT)}`,
     );
   }
+  const length = Array.from(file.name).length;
+  if (
+    length === 0 ||
+    length > NAME_MAX ||
+    file.name.trim() !== file.name ||
+    /\p{Cc}/u.test(file.name)
+  ) {
+    sayApp("/name", `has 1 to ${String(NAME_MAX)} characters, with no space at its ends`);
+  }
   if (app.client.version !== app.api.version) {
     sayIn("client.gen.ts")(
       "WIRE_VERSION",
@@ -88,8 +102,10 @@ export function check(files: AppFiles): {
   // access and httpwire name their calls alike in every app.
   const accounts = pathOf("auth.state")?.replace(/\/state$/u, "");
   const [live, now] = [pathOf("lists.live"), pathOf("lists.now")];
+  const home = homeOf(file.home, sayApp);
   const plan: Plan = {
     name: file.name,
+    ...(home !== undefined && { home: true }),
     ...(accounts !== undefined && { accounts }),
     ...(live !== undefined && now !== undefined && { lists: { live, now } }),
     menu: menuOf(file.menu, app, sayApp),
@@ -106,11 +122,12 @@ export function check(files: AppFiles): {
   const addresses = addressesOf(plan, Object.keys(document.paths), (page, why) => {
     sayIn(fileOf(page))("/at", why);
   });
+  sayUndrawn(plan, sayIn);
   const faults = all();
-  return faults.every((fault) => fault.note) ? { faults, plan, addresses } : { faults };
+  return faults.every((fault) => fault.note)
+    ? { faults, plan, addresses, ...(home !== undefined && { home }) }
+    : { faults };
 }
-
-const fileOf = (page: string): string => `pages/${page}.json`;
 
 function documentOf(file: unknown, say: Say): ApiDocument | undefined {
   const right =

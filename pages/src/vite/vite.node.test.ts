@@ -309,6 +309,97 @@ describe("icons", () => {
   });
 });
 
+/** Gives the app a home that is a program, from a package it installs. */
+function withHome(root: string, home: string, files: Record<string, string> = {}): void {
+  packageIn(root, "@cplieger/moon", {
+    LICENSE: "free",
+    "page.js": `import "./page.css";
+      import { hashChanged } from "./more.js";
+      export function start(root, options) { root.append(options.name, JSON.stringify(options), "the moon"); hashChanged(); }`,
+    "more.js": `export const hashChanged = () => import("./later.js");`,
+    "later.js": `export const later = "much later";`,
+    "page.css": `@font-face { font-family: Moon; src: url("./fonts/Moon-Regular.woff2"); } body { font-family: Moon; color: gray }`,
+    "fonts/Moon-Regular.woff2": "moon",
+    "fonts/LICENSE-moon": "free as the moon",
+    ...files,
+  });
+  change(root, "web/app.json", '"menu": [', `"home": ${home}, "menu": [`);
+}
+
+describe("a home that is a program", () => {
+  const HOME = `{ "module": "@cplieger/moon/page.js", "ahead": ["Moon-Regular.woff2"], "with": { "full": true, "__proto__": 1 } }`;
+  let folder: string;
+  let list: List;
+  let shell: string;
+  beforeAll(async () => {
+    const root = reel();
+    withHome(root, HOME);
+    folder = await built(root);
+    list = listIn(folder);
+    shell = read(folder, "home.html");
+  });
+  const entryOf = (kind: string): string =>
+    list.entries.find((one) => one.name === "home" && one.kind === kind)?.path ?? "";
+
+  it("stands at /, and the pages stay at theirs", () => {
+    expect(list.pages).toEqual([
+      { name: "film", pattern: "/films/{id}", shell: "index.html" },
+      { name: "films", pattern: "/films", shell: "index.html" },
+      { name: "$home", pattern: "/{$}", shell: "home.html" },
+    ]);
+  });
+
+  it("has a page with its own script and style and the font it asked for", () => {
+    const font = Object.keys(list.files).find(
+      (path) => path.endsWith(".woff2") && /moon/iu.test(path),
+    );
+    expect(shell).toContain(
+      `<link rel="preload" href="/${font ?? "none"}" as="font" type="font/woff2" crossorigin="">`,
+    );
+    expect(shell).toContain(`<link rel="stylesheet" href="/${entryOf("style")}">`);
+    expect(shell).toContain(`<script type="module" src="/${entryOf("module")}"></script>`);
+    expect(shell).toContain("<title>Reel &amp; Co</title>");
+    expect(shell).toContain("interactive-widget=resizes-content");
+    expect(shell.split("<script")).toHaveLength(2);
+    expect(shell).not.toContain('class="cp"');
+  });
+
+  it("is started with its options and the name of the app", () => {
+    const script = read(folder, entryOf("module"));
+    const [, options = ""] = /JSON\.parse\((?:`|'|")(\{.*?\})(?:`|'|")\)/u.exec(script) ?? [];
+    expect(options.replaceAll("\\", "")).toBe('{"full":true,"__proto__":1,"name":"Reel & Co"}');
+  });
+
+  it("leaves the pages with the head they have without it", async () => {
+    const alone = await built(reel());
+    const headOf = (of: string): string =>
+      read(of, "index.html").replace(pathOf(listIn(of), "module"), "the pages' own script");
+    expect(headOf(folder)).toBe(headOf(alone));
+    const [style, without] = [folder, alone].map((of) => read(of, pathOf(listIn(of), "style")));
+    expect(style).toBe(without);
+    expect(read(folder, pathOf(list, "module"))).not.toContain("the moon");
+  });
+
+  it("brings its notices", () => {
+    const notices = read(folder, "licenses/THIRD_PARTY_NOTICES.txt");
+    expect(notices).toContain("@cplieger/moon 2.1.0: LICENSE\n=====");
+    expect(notices).toContain("@cplieger/moon 2.1.0: fonts/LICENSE-moon\n=====");
+  });
+
+  it("loads ahead what it imports from a script that the pages have too", async () => {
+    const root = reel();
+    withHome(root, `"@cplieger/moon/page.js"`, {
+      "page.js": `import "./page.css"; import { toast } from "@cplieger/ui/toast"; export const start = (root) => toast({ title: root.id });`,
+    });
+    const own = await built(root);
+    const ahead = [...read(own, "home.html").matchAll(/rel="modulepreload" href="\/([^"]+)"/gu)];
+    expect(ahead.length).toBeGreaterThan(0);
+    for (const [, path = ""] of ahead) {
+      expect(listIn(own).files[path]).toBeDefined();
+    }
+  });
+});
+
 describe("a build is stopped by", () => {
   it.each<[what: string, says: RegExp, wrong: (root: string) => void]>([
     [
@@ -410,7 +501,7 @@ describe("a build is stopped by", () => {
     ],
     [
       "a page in the menu that nothing draws yet",
-      /\/menu: "settings" .*cannot be drawn yet/u,
+      /\/menu\/0: "settings" .*cannot be drawn yet/u,
       (root) => {
         change(
           root,
@@ -445,6 +536,63 @@ describe("a build is stopped by", () => {
       /dist is emptied by each build, and it holds web\.go/u,
       (root) => {
         write(root, "dist/web.go", "package dist");
+      },
+    ],
+    [
+      "a home that is not installed",
+      /@cplieger\/moon\/page/u,
+      (root) => {
+        change(root, "web/app.json", '"menu": [', '"home": "@cplieger/moon/page", "menu": [');
+      },
+    ],
+    [
+      "a home that cannot be started",
+      /start/u,
+      (root) => {
+        withHome(root, `"@cplieger/moon/page.js"`, { "page.js": "export const begin = 1;" });
+      },
+    ],
+    [
+      "a home that shares a stylesheet with the pages",
+      /\/home: @cplieger\/moon\/page\.js needs one stylesheet of its own, and has 2/u,
+      (root) => {
+        withHome(root, `"@cplieger/moon/page.js"`, {
+          "page.js": `import "@cplieger/ui/css/system"; import "./page.css"; export const start = () => {};`,
+        });
+      },
+    ],
+    [
+      "a home without a stylesheet",
+      /\/home: @cplieger\/moon\/page\.js needs one stylesheet of its own, and has 0/u,
+      (root) => {
+        withHome(root, `"@cplieger/moon/page.js"`, { "page.js": "export const start = () => {};" });
+      },
+    ],
+    [
+      "a home whose font is not there",
+      /\/home\/ahead: the home has no file with the name Sun\.woff2/u,
+      (root) => {
+        withHome(root, `{ "module": "@cplieger/moon/page.js", "ahead": ["Sun.woff2"] }`);
+      },
+    ],
+    [
+      "a home that asks for a font of the pages",
+      /\/home\/ahead: the home has no file with the name atkinson-hyperlegible-next-latin\.woff2/u,
+      (root) => {
+        withHome(
+          root,
+          `{ "module": "@cplieger/moon/page.js", "ahead": ["atkinson-hyperlegible-next-latin.woff2"] }`,
+        );
+      },
+    ],
+    [
+      "a home with two fonts of one name",
+      /\/home\/ahead: the home has 2 files with the name Moon-Regular\.woff2/u,
+      (root) => {
+        withHome(root, `{ "module": "@cplieger/moon/page.js", "ahead": ["Moon-Regular.woff2"] }`, {
+          "old/Moon-Regular.woff2": "old moon",
+          "page.css": `@font-face { font-family: A; src: url("./fonts/Moon-Regular.woff2"); } @font-face { font-family: B; src: url("./old/Moon-Regular.woff2"); }`,
+        });
       },
     ],
   ])("%s", async (_what, says, wrong) => {
@@ -510,6 +658,29 @@ describe("while one works on it", () => {
     }
   });
 
+  it("answers / with the home once the app has one", async () => {
+    const send = vi.spyOn(server.environments.client.hot, "send");
+    const before = read(root, "web/app.json");
+    withHome(root, `"@cplieger/moon/page.js"`);
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenLastCalledWith({ type: "full-reload" });
+    }, 5000);
+    const shell = await (await get("/?from=mail", "text/html")).text();
+    expect(shell).toContain('src="/@id/virtual:cplieger-pages-home"');
+    expect(shell).not.toContain('class="cp"');
+    const script = await get("/@id/virtual:cplieger-pages-home");
+    expect(await script.text()).toContain("moon/page.js");
+    expect(await (await get("/films", "text/html")).text()).toContain(
+      'src="/@id/virtual:cplieger-pages"',
+    );
+    // Vite's watcher drops a second change of a file within 50 ms.
+    await new Promise((over) => setTimeout(over, 100));
+    write(root, "web/app.json", before);
+    await vi.waitFor(async () => {
+      expect(await (await get("/", "text/html")).text()).toContain('class="cp"');
+    }, 5000);
+  });
+
   it("shows the newest state, however long an older one took", async () => {
     const send = vi.spyOn(server.environments.client.hot, "send");
     const right = '"title": { "words": "films.title" }';
@@ -538,6 +709,8 @@ describe("while one works on it", () => {
       });
     }, 5000);
     expect((await get("/@id/virtual:cplieger-pages")).status).toBe(500);
+    // Vite's watcher drops a second change of a file within 50 ms.
+    await new Promise((over) => setTimeout(over, 100));
     change(root, "web/pages/films.json", wrong, right);
     await vi.waitFor(() => {
       expect(send).toHaveBeenLastCalledWith({ type: "full-reload" });

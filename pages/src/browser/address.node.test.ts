@@ -82,13 +82,16 @@ describe("href", () => {
   });
 
   test("takes the terms a row holds whole, and only those the page knows", () => {
-    const saved = { row: { search: "?state=open&from=elsewhere" } };
     const go = {
       page: "films",
       with: { q: { from: "is", value: "x" } },
       terms: "/search",
     } as const;
-    expect(href(go, saved)).toBe("/films?q=x&state=open");
+    const saved = (search: unknown): string | undefined => href(go, { row: { search } });
+    expect(saved({ state: ["open", "shut"], seen: true, size: "", from: "elsewhere" })).toBe(
+      "/films?q=x&state=open&state=shut&seen=true",
+    );
+    expect(saved(null)).toBe("/films?q=x");
   });
 });
 

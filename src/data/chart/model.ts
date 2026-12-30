@@ -138,7 +138,6 @@ export function drawnValue(m: RectModel, s: SeriesModel, i: number): number {
 
 interface Samples {
   readonly x: readonly number[];
-  readonly step: boolean;
   readonly series: readonly SeriesModel[];
   /** The last sample is still filling. */
   readonly open: boolean;
@@ -152,6 +151,8 @@ interface Samples {
 
 export interface LineModel extends Samples {
   readonly kind: "line";
+  /** Each value holds until the next sample. */
+  readonly step: boolean;
 }
 
 /** Series stacked in series order over samples, each a layer; under
@@ -167,6 +168,8 @@ export interface AreaModel extends Samples {
 
 /** A mark over `x` samples, read by the same stops and keys. */
 export type SampleModel = LineModel | AreaModel;
+
+export const isStep = (m: SampleModel): boolean => m.kind === "line" && m.step;
 
 const isStop = (m: SampleModel, i: number): boolean =>
   i === m.from || i === m.to - 1 || m.series.some((s) => s.y[i] !== s.y[i - 1]);
@@ -1056,7 +1059,6 @@ function build(
         return {
           kind: "area",
           x: m.x,
-          step: m.curve === "step",
           open: m.open === true,
           arrange: m.arrange ?? "stack",
           ...areaSeries(m.series, m.x.length),

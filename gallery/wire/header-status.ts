@@ -96,6 +96,13 @@ if (startsPill !== null && startsPanel !== null) {
   let recent: NonNullable<StatusModel["recent"]> = [
     { id: "r1", words: "Full check finished", at: now - 50 * MINUTE },
   ];
+  let isStopped = false;
+  const stop = {
+    run: () => {
+      isStopped = true;
+      return Promise.resolve();
+    },
+  };
   const starts: StatusModel["starts"] = [
     {
       id: "quick",
@@ -106,9 +113,11 @@ if (startsPill !== null && startsPanel !== null) {
         new Promise<void>((accepted) => {
           setTimeout(() => {
             accepted();
+            isStopped = false;
             check(0);
           }, 1200);
         }),
+      work: "quick-run",
     },
     {
       id: "full",
@@ -141,17 +150,21 @@ if (startsPill !== null && startsPanel !== null) {
     });
   };
   const check = (step: number): void => {
-    if (step > 8) {
+    if (step > 8 || isStopped) {
       work = [];
       recent = [
-        { id: `q${String(Date.now())}`, words: "Quick check finished", at: Date.now() },
+        {
+          id: `q${String(Date.now())}`,
+          words: `Quick check ${isStopped ? "stopped" : "finished"}`,
+          at: Date.now(),
+        },
         ...recent,
       ];
       show();
       return;
     }
     work = [
-      { id: "quick-run", title: "Quick check", phase: "Reading series", value: step, max: 8 },
+      { id: "quick-run", title: "Quick check", phase: "Reading series", value: step, max: 8, stop },
     ];
     show();
     setTimeout(() => {

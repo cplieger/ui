@@ -13,12 +13,16 @@ export function onApple(): boolean {
 }
 
 /** The pointer tier now in `doc`: the app's `data-pointer` on its root when
- *  it is `"coarse"` or `"fine"`, else the primary pointer's. It must match
+ *  it is `"coarse"` or `"fine"`, else a mouse's while `./press` sees one in
+ *  use, else the primary pointer's. It must match
  *  the `--cp-pointer` shape.css sets, or a script sizes for the other one. */
 export function pointerTier(doc: Document): "fine" | "coarse" {
   const stated = doc.documentElement.dataset["pointer"];
   if (stated === "coarse" || stated === "fine") {
     return stated;
+  }
+  if (doc.documentElement.hasAttribute("data-cp-mouse")) {
+    return "fine";
   }
   return windowOf(doc).matchMedia("(pointer: coarse)").matches ? "coarse" : "fine";
 }
