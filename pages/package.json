@@ -5,7 +5,8 @@
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
-    "./check": "./src/check/check.ts"
+    "./check": "./src/check/check.ts",
+    "./read-app": "./src/check/read-app.ts"
   },
   "bin": {
     "cplieger-pages": "./src/check/cli.ts"

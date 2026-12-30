@@ -17,7 +17,7 @@ import { isObject, type Say } from "./shape.ts";
 import * as shapes from "./shapes.ts";
 import { readWords } from "./words.ts";
 
-export { type AppFiles, readApp } from "./read-app.ts";
+export type { AppFiles } from "./read-app.ts";
 export type { Fault, Plan } from "../plan.ts";
 
 /** The number of the format this checker reads. */

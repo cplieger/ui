@@ -237,7 +237,7 @@ Where the app manages sign-in through single sign-on for this person (`MeRespons
 - "Rotate…", on an active key that has not expired, asks "Rotate backup script?" with "A new secret replaces the current one, shown once. The current secret keeps working until this machine first uses the new one, or for 1 hour." and "Lost or leaked? Revoke it instead." The new secret shows once, and the row reads "Retiring until 14:32" until the machine uses it or the time passes.
 - "Revoke…" asks first and says what stops, as in "Revoke backup script? Anything using it stops working at once, both its current and its previous secret." A key that minted others counts them: "Revoke ci and the key it minted?"
 
-A person who may not make keys here sees the app's own line and link in place of "Create key…".
+A person who may not make keys here sees the app's own line and link in place of "Create key…". Somebody without the permission to make API keys sees the ones they have all the same, since these go on working, with "Rename…", "Pause" and "Revoke…" alone.
 
 ## Secrets shown once
 

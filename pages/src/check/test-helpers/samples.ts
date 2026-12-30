@@ -2,7 +2,8 @@
 // change what it got.
 import { join } from "node:path";
 
-import { check, type Fault, type Plan, readApp } from "../check.ts";
+import { check, type Fault, type Plan } from "../check.ts";
+import { readApp } from "../read-app.ts";
 
 const TESTDATA = join(import.meta.dirname, "..", "testdata");
 
