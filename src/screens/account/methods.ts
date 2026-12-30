@@ -318,7 +318,9 @@ export function drawMethods(
     }
     rows.push({
       name,
-      state: m.oidc_linked ? set(w["oidc.linkedTo"](provider)) : notSet(w["oidc.notLinked"]),
+      state: m.oidc_linked
+        ? set(w["oidc.linkedTo"](provider, me.user.oidc_name))
+        : notSet(w["oidc.notLinked"]),
       actions,
     });
   }

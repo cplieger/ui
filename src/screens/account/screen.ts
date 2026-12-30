@@ -32,6 +32,8 @@ export type AccountPart =
   | "session-rename"
   | "keys"
   | "key-rotate"
+  | "key-rights"
+  | "key-pause"
   | "security-log"
   | "invites"
   | "admin-keys";
@@ -418,6 +420,7 @@ export function question(
     readonly cancel: string;
     readonly danger?: boolean;
     readonly link?: { readonly text: string; readonly href: string };
+    readonly details?: readonly { readonly label: string; readonly value: string }[];
   },
 ): Promise<boolean> {
   return ask(message, {
@@ -426,5 +429,6 @@ export function question(
     cancelLabel: o.cancel,
     ...(o.danger === true ? { tone: "danger" as const } : {}),
     ...(o.link === undefined ? {} : { link: o.link }),
+    ...(o.details === undefined ? {} : { details: o.details }),
   });
 }

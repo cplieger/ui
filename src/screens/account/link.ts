@@ -187,7 +187,11 @@ export function directLink(c: LinkContext, username: string): HTMLElement {
             // A step-up would rotate the session, which ends the pending identity.
             c.renew({ tone: "warning", text: w["link.notRecent"](username) });
           } else if (signedOutBy(r)) {
-            c.signedOut({ tone: "neutral", text: w["arrived.session-ended"] });
+            c.signedOut(
+              authReason(r) === "old_cookie"
+                ? { tone: "warning", text: w["arrived.old-cookie"] }
+                : { tone: "neutral", text: w["arrived.session-ended"] },
+            );
           } else {
             return false;
           }

@@ -8,6 +8,7 @@
 
 import {
   authCode,
+  authReason,
   readOIDCReturn,
   type AuthClient,
   type AuthErr,
@@ -38,9 +39,9 @@ import {
 import { stepUp, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
-/** Why a screen ended its session: it expired, or the person signed this
- *  device out. */
-export type SignedOutReason = "session-ended" | "signed-out";
+/** Why a screen ended its session: it expired, its cookie came from two
+ *  places, or the person signed this device out. */
+export type SignedOutReason = "session-ended" | "old-cookie" | "signed-out";
 
 export interface SignedOutOptions {
   /** Runs when the session is gone, or the person signed this one out.
@@ -82,7 +83,7 @@ export function endsSession(r: AuthErr, leave: (reason: SignedOutReason) => void
   if (code !== "auth_session_expired" && code !== "auth_required") {
     return false;
   }
-  leave("session-ended");
+  leave(authReason(r) === "old_cookie" ? "old-cookie" : "session-ended");
   return true;
 }
 
@@ -119,6 +120,9 @@ export interface SignedInScreen {
   /** Ends the screen when `r` says it cannot go on, for want of HTTPS or of
    *  a session; true when it did. */
   readonly over: (r: AuthErr | undefined) => boolean;
+  /** Runs a write through the host's runner under `name`, and asks for no
+   *  recent sign-in. */
+  attempt<T>(name: AccountAction, work: () => Promise<Settled<T>>): Promise<Settled<T>>;
   /**
    * Runs a write through the host's runner under `name`; when the server
    * asks for a recent sign-in, asks with `reason` and runs it once more.
@@ -161,7 +165,11 @@ export function signedInScreen(
   const life = { signal };
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
-  const attempt = writer(run, signal);
+  const write = writer(run, signal);
+  const attempt = async <T>(
+    name: AccountAction,
+    work: () => Promise<Settled<T>>,
+  ): Promise<Settled<T>> => (await write(name, work)) ?? NOT_RUN;
   const leave = leaver(options);
   const redirect = returnPath(options.redirect);
   const search = options.search ?? location.search;
@@ -212,10 +220,11 @@ export function signedInScreen(
     leave,
     plain,
     over,
+    attempt,
     write: (name, reason, work, action) => {
       const resume =
         spec.screen === "settings" ? undefined : holding(spec.screen, action, spec.viewer());
-      return stepUp(async () => (await attempt(name, work)) ?? NOT_RUN, {
+      return stepUp(() => attempt(name, work), {
         client,
         reason,
         run,

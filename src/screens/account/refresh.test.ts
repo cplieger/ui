@@ -59,7 +59,12 @@ const EVERY: StateResponse = {
   secure: true,
 };
 /** A plain request, whose every credential route access refuses. */
-const STRICT: StateResponse = { ...noSSO(EVERY), passkeys: false, secure: false };
+const STRICT: StateResponse = {
+  ...noSSO(EVERY),
+  passkeys: false,
+  passkey_login: false,
+  secure: false,
+};
 const SETUP: StateResponse = { ...noSSO(EVERY), setup_required: true };
 
 const owner = meWith({}, { owner: true, single_user: false });

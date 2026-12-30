@@ -111,6 +111,16 @@ describe("mountSignIn: link this identity", () => {
     expect(formsOf(panel)).toEqual(expect.arrayContaining([admin, create]));
   });
 
+  it("warns when the session here ended because it was used from two places", async () => {
+    const fake = new Fake()
+      .answer("me", refuse(401, "auth_session_expired", "old_cookie"))
+      .answer("oidcPending", GONE);
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    expect(noticeOf(panel)?.dataset["tone"]).toBe("warning");
+    expect(noticeOf(panel)?.textContent).toContain("Your sign-in was used from two places");
+  });
+
   it("names the identity and offers the account's own ways in, never single sign-on", async () => {
     const { panel, fake } = linkScreen();
     await drawn(panel);
@@ -244,7 +254,7 @@ describe("mountSignIn: link this identity", () => {
   });
 
   it("keeps the ordinary sign-in, saying the identity is not linked, on a page with no way to link it", async () => {
-    const state = { ...everyMethod, password_login: false, passkeys: false };
+    const state = { ...everyMethod, password_login: false, passkeys: false, passkey_login: false };
     const fake = new Fake().always("state", ok(state));
     const { panel } = mount(fake, { search: RETURN });
     await drawn(panel);

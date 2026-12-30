@@ -62,7 +62,8 @@ import { cleanAddress, cycle, nextPath, read, sleep, writer } from "./screen.js"
 
 /** The notice a sign-in opens with, after the step that sent the person
  *  here. */
-export type SignInArrival = "session-ended" | "setup-complete" | "password-set" | "signed-out";
+export type SignInArrival =
+  "session-ended" | "old-cookie" | "setup-complete" | "password-set" | "signed-out";
 
 export interface SignedInEvent {
   /** Where to go: the `next` path, else "/". */
@@ -116,6 +117,8 @@ interface Linking {
   /** The account this browser is signed in to, which the identity can
    *  link to directly. */
   readonly account: MeResponse | undefined;
+  /** Its session has ended, since its cookie came from two places. */
+  readonly wasCopied: boolean;
 }
 
 interface Methods {
@@ -193,9 +196,12 @@ function signInScreen(
       if (pending?.ok === false && back.kind !== "error") {
         said = lapsed(pending, w, provider);
       }
+      if (got.more?.wasCopied === true) {
+        said = { tone: ARRIVED["old-cookie"], text: w["arrived.old-cookie"] };
+      }
       const can = methodsOf(state, got.conditional);
       // Only this page keeps the passkey back, so signIn.off would be wrong.
-      const hidden = state.passkeys && has("passkeys") && webauthn && !can.passkey;
+      const hidden = state.passkey_login && has("passkeys") && webauthn && !can.passkey;
       let drawn = pending?.ok === true && drawLink(pending.data, got.more?.account, can);
       if (!drawn) {
         // Also for an identity this page has no way to link: signing in the
@@ -251,7 +257,11 @@ function signInScreen(
       ? account
       : {
           ok: true,
-          data: { pending, account: account?.ok === true ? account.data : undefined },
+          data: {
+            pending,
+            account: account?.ok === true ? account.data : undefined,
+            wasCopied: account?.ok === false && authReason(account) === "old_cookie",
+          },
         };
   };
 
@@ -291,7 +301,7 @@ function signInScreen(
           : "none";
     return {
       password: (s.password_login && has("password")) || temporary === "only",
-      passkey: passkeys && passkeysWork("get"),
+      passkey: s.passkey_login && has("passkeys") && webauthn && passkeysWork("get"),
       sso: s.oidc_provider !== undefined && has("single-sign-on"),
       conditional,
       temporary,
@@ -396,7 +406,7 @@ function signInScreen(
     return said !== undefined || arrived === undefined
       ? said
       : {
-          tone: arrived === "password-set" ? "success" : "neutral",
+          tone: ARRIVED[arrived],
           text: w[`arrived.${arrived}`],
         };
   };
@@ -404,7 +414,7 @@ function signInScreen(
   const returned = (): Said | undefined => {
     switch (back.kind) {
       case "none":
-      case "linked":
+      case "link":
       case "stepped_up":
         return undefined;
       case "confirmed":
@@ -892,9 +902,12 @@ function signInScreen(
   void load();
 }
 
-const ARRIVALS: readonly SignInArrival[] = [
-  "session-ended",
-  "setup-complete",
-  "password-set",
-  "signed-out",
-];
+/** The tone of each arrival's notice. */
+const ARRIVED: Readonly<Record<SignInArrival, Said["tone"]>> = {
+  "session-ended": "neutral",
+  "old-cookie": "warning",
+  "setup-complete": "neutral",
+  "password-set": "success",
+  "signed-out": "neutral",
+};
+const ARRIVALS = Object.keys(ARRIVED) as readonly SignInArrival[];
