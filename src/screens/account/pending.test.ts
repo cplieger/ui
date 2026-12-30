@@ -5,6 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import { noteRefusal } from "./passkey-page.js";
 import type { AccountAction } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
+import { leaveAndReturn } from "./test-helpers/cached.js";
 import { keepCode } from "./test-helpers/code.js";
 import {
   everyMethod,
@@ -1010,6 +1011,28 @@ describe("continueSignIn: an authenticator key on a page the browser hides", () 
     expect(panel.querySelector("svg.cp-qr")).toBeNull();
     expect(input(panel, "code")).toBeNull();
   });
+
+  it("leaves nothing of the key once a passkey finished the setup, nor on the page Back brings back", async () => {
+    const { panel, went } = await stepped(new Fake(), setup);
+    const key = await vi.waitFor(() => {
+      const code = panel.querySelector(".cp-code code");
+      expect(code).not.toBeNull();
+      return code!.textContent;
+    });
+    const gone = (): void => {
+      expect(panel.querySelector("svg.cp-qr")).toBeNull();
+      expect(panel.textContent).not.toContain(key);
+    };
+    await userEvent.click(button(panel, "Register a passkey"));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/feed"]);
+    });
+    gone();
+    leaveAndReturn();
+    gone();
+    await drawn(panel);
+    gone();
+  });
 });
 
 describe("continueSignIn: what was typed", () => {
@@ -1150,6 +1173,30 @@ describe("continueSignIn: once the step signed in", () => {
     button(panel, "Register a passkey").click();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(fake.named("pendingPasskey")).toHaveLength(0);
+    await keepCode(shown);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/feed"]);
+    });
+  });
+
+  it("sends no authenticator code while the recovery code a passkey's setup issued is shown", async () => {
+    const fake = new Fake().answer("pendingPasskey", {
+      kind: "answered",
+      result: { signed_in: { ...signedIn, recovery_code: "WXYZ2345EFGH6789" } },
+    });
+    const { panel, went } = await stepped(
+      fake,
+      pending({ next: "enrol", methods: ["totp", "passkey"] }),
+    );
+    await vi.waitFor(() => {
+      expect(input(panel, "code")).not.toBeNull();
+    });
+    await userEvent.click(button(panel, "Register a passkey"));
+    const shown = await dialogOf("Your recovery code");
+    input(panel, "code").value = "111111";
+    input(panel, "code").form?.requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fake.named("pendingTOTPFinish")).toHaveLength(0);
     await keepCode(shown);
     await vi.waitFor(() => {
       expect(went).toEqual(["/feed"]);
@@ -1301,6 +1348,42 @@ describe("continueSignIn: the mounted parts", () => {
     );
     expect(input(panel, "new_password")).not.toBeNull();
     expect(panel.textContent).not.toContain("passkey");
+  });
+
+  it("starts again when the host mounts nothing that replaces a temporary password", async () => {
+    const fake = new Fake().always("state", ok({ ...everyMethod, password_login: false }));
+    const { panel } = await stepped(
+      fake,
+      pending({ next: "set_credential", methods: ["password"] }),
+      { parts: ["passkeys", "temporary-password"] },
+      false,
+    );
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "This account cannot finish signing in to this app. Ask an admin.",
+      );
+    });
+    expect(input(panel, "new_password")).toBeNull();
+    expect(button(panel, "Register a passkey")).toBeUndefined();
+    expect(input(panel, "username").value).toBe("mika");
+  });
+
+  it("starts again, the name kept, when the host mounts none of the step's second factors", async () => {
+    const fake = new Fake();
+    const { panel } = await stepped(
+      fake,
+      pending({ methods: ["totp"] }),
+      { parts: ["password", "passkeys"] },
+      false,
+    );
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "This account cannot finish signing in to this app. Ask an admin.",
+      );
+    });
+    expect(input(panel, "username").value).toBe("mika");
+    expect(input(panel, "code")).toBeNull();
+    expect(fake.named("loginCode")).toHaveLength(0);
   });
 
   it("offers only the second factors of the mounted parts", async () => {

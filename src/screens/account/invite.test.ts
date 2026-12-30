@@ -151,6 +151,15 @@ describe("mountInvite: the panel", () => {
     expect(button(panel, "Accept with Authelia").dataset["variant"]).toBe("primary");
   });
 
+  it("offers the password alone where the host mounts no single sign-on", async () => {
+    const { panel } = mount(new Fake().answer("state", ok(EVERY)), { parts: ["password"] });
+    await drawn(panel);
+    expect(input(panel, "password")).not.toBeNull();
+    expect(button(panel, "Create account")).toBeDefined();
+    expect(panel.textContent).not.toContain("Authelia");
+    expect(panel.querySelector("hr")).toBeNull();
+  });
+
   it("names the provider from the state's oidc_provider", async () => {
     const offered = {
       ...noSSO(everyMethod),

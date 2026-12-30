@@ -30,7 +30,7 @@ import {
   type GateOptions,
 } from "./gate.js";
 import { newPassword, passwordWords, type NewPassword } from "./password.js";
-import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
+import { noteRefusal, passkeysNeedName, passkeysWork, whenRefused } from "./passkey-page.js";
 import { continueSignIn, issued, type StepAnswer } from "./pending.js";
 import { cycle } from "./screen.js";
 import { isTag } from "../../core/realm/realm.js";
@@ -80,7 +80,8 @@ function registerScreen(panel: HTMLElement, options: RegisterOptions): void {
       const password = state.password_login && has("password");
       const passkey = state.passkeys && has("passkeys") && webauthn && passkeysWork("create");
       if (!password && !passkey) {
-        settled("circle-alert", w["registration.noWay"]);
+        const byAddress = passkeysNeedName({ state, has, webauthn });
+        settled("circle-alert", w[byAddress ? "passkey.byAddress" : "registration.noWay"]);
         return;
       }
       x.holdable = [];

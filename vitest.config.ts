@@ -317,6 +317,9 @@ export default defineConfig({
           // default on a loaded host. One limit here, never a test's own, so
           // the Stryker config's longer limit reaches every test.
           testTimeout: 30_000,
+          // vitest's own 1 s for a poll is shorter than one driver round trip
+          // on a loaded host, and the gallery's polls each make one.
+          expect: { ...strict.expect, poll: { timeout: 10_000 } },
           exclude: [
             ...EXCLUDE,
             ...(["chromium", "firefox", "webkit"] as const)

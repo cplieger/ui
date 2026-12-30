@@ -55,7 +55,7 @@ import {
   type LinkContext,
 } from "./link.js";
 import type { Got } from "./part.js";
-import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
+import { noteRefusal, passkeysNeedName, passkeysWork, whenRefused } from "./passkey-page.js";
 import { continueSignIn, type SignedIn } from "./pending.js";
 import { returnPath } from "./resume.js";
 import { cleanAddress, cycle, nextPath, read, sleep, writer } from "./screen.js";
@@ -124,6 +124,8 @@ interface Linking {
 interface Methods {
   readonly password: boolean;
   readonly passkey: boolean;
+  /** Passkeys are left out for the page's address. */
+  readonly byAddress: boolean;
   readonly sso: boolean;
   readonly conditional: boolean;
   readonly temporary: Temporary;
@@ -216,7 +218,8 @@ function signInScreen(
         x.title.textContent = w[linking ? "link.title" : "signIn.title"];
       }
       if (!drawn) {
-        const why = w[hidden ? "passkey.refused" : "signIn.off"];
+        const why =
+          w[hidden ? "passkey.refused" : can.byAddress ? "passkey.byAddress" : "signIn.off"];
         if (hidden && said !== undefined && said.text !== why) {
           x.body.replaceChildren(...x.body.childNodes, line("", why));
         } else {
@@ -302,6 +305,7 @@ function signInScreen(
     return {
       password: (s.password_login && has("password")) || temporary === "only",
       passkey: s.passkey_login && has("passkeys") && webauthn && passkeysWork("get"),
+      byAddress: passkeysNeedName({ state: s, has, webauthn }),
       sso: s.oidc_provider !== undefined && has("single-sign-on"),
       conditional,
       temporary,
@@ -377,6 +381,11 @@ function signInScreen(
       const a = h("a", {}, w["signIn.register"]);
       a.href = options.registerPath ?? "/register";
       nodes.push(line("cp-meta", a));
+    }
+    if (methods.byAddress) {
+      const why = line("cp-meta", w["passkey.byAddress"]);
+      why.dataset["part"] = "passkeys";
+      nodes.push(why);
     }
     const hint = options.recoveryHint ?? w["signIn.recoveryHint"];
     if (hint !== false) {
