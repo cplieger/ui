@@ -229,6 +229,10 @@ interface Pill {
   readonly detail?: string | undefined;
 }
 
+/** How long after a start and its Cancel changed places a press among the
+ *  starts does nothing: it was meant for what stood there before, in ms. */
+const SWAP_PAUSE = 500;
+
 const RANK = { problem: 0, warning: 2 } as const;
 
 const rankOf = (c: StatusCondition): number => RANK[c.level] + (c.urgent === true ? 0 : 1);
@@ -638,7 +642,7 @@ export function createHeaderStatus(
     x.stop === undefined || x.queued === true
       ? undefined
       : model.starts?.find((s) => s.work === x.id);
-  /** An item of its own, so a press that began on the start never ends on it. */
+  /** An item of its own, so the start's button is never re-made into it. */
   const cancelItem = (x: StatusWork): HTMLLIElement => {
     const busy = stopping.has(x.id);
     const verb = busy ? w.stopping : w.cancel;
@@ -980,8 +984,18 @@ export function createHeaderStatus(
           panel.querySelector<HTMLElement>(`[data-cp-start="${CSS.escape(from ?? "")}"]`));
   };
 
-  /** Renders, keeping focus in the panel: a focused row that leaves hands
-   *  it on as land() does. */
+  /** Hands the focus of a button that left to its work's other button, else
+   *  on as land() does. */
+  const handOn = (from: HTMLElement, spot: Spot): void => {
+    const twin = twinOf(from);
+    if (twin === null) {
+      land(spot);
+    } else {
+      twin.focus({ preventScroll: true });
+    }
+  };
+
+  /** Renders, keeping focus in the panel. */
   const render = (): void => {
     const pill: Pill =
       link === "offline" ? { state: "offline", words: w.offline } : pillOf(model, w);
@@ -999,12 +1013,7 @@ export function createHeaderStatus(
       active.focus({ preventScroll: true });
       return;
     }
-    const twin = twinOf(active);
-    if (twin === null) {
-      land(spot);
-    } else {
-      twin.focus({ preventScroll: true });
-    }
+    handOn(active, spot);
   };
 
   /** Says what got worse or the return to all good; true when it said one. */
@@ -1063,7 +1072,7 @@ export function createHeaderStatus(
         return;
       }
       if (focusIn() === null && panel.matches(":popover-open")) {
-        land(spot);
+        handOn(stopper ?? title, spot);
       }
       if (!yes || there.get(key) !== here) {
         return;
@@ -1196,11 +1205,36 @@ export function createHeaderStatus(
       announce(reason);
     }
     render();
-    const settled = panel.querySelector(`[data-cp-start="${CSS.escape(key)}"]`);
-    if (reason === undefined && settled !== null) {
-      writeRegion(said, settled.textContent);
+    const settled = model.starts?.find((x) => x.id === key);
+    if (reason === undefined && settled !== undefined) {
+      writeRegion(said, settled.label);
     }
   };
+
+  /** The work whose Cancel stands in each start's place, by the start. */
+  let places = new Map<string, string | undefined>();
+  let swapped = -SWAP_PAUSE;
+  let pressed: number | undefined;
+  /** Whether a press among the starts was meant for what stood there before. */
+  const isLate = (e: MouseEvent): boolean => {
+    // A finger's click goes to what is under it when it lifts.
+    const byKey = e.detail === 0;
+    const at = (byKey ? undefined : pressed) ?? performance.now();
+    pressed = undefined;
+    const late = at - swapped < SWAP_PAUSE;
+    if (late && byKey) {
+      // A held key presses on for as long as it is down.
+      swapped = at;
+    }
+    return late;
+  };
+  panel.addEventListener(
+    "pointerdown",
+    () => {
+      pressed = performance.now();
+    },
+    { passive: true, signal: life.signal },
+  );
 
   panel.addEventListener(
     "click",
@@ -1208,6 +1242,9 @@ export function createHeaderStatus(
       const target = isElement(e.target) ? e.target : null;
       const stopper = target?.closest<HTMLElement>("[data-cp-stop]");
       const starter = target?.closest<HTMLElement>("[data-cp-start]");
+      if (target !== null && sections.get("starts")?.contains(target) === true && isLate(e)) {
+        return;
+      }
       if (stopper !== null && stopper !== undefined) {
         void stop(stopper.dataset["cpStop"] ?? "");
       } else if (starter !== null && starter !== undefined) {
@@ -1240,6 +1277,13 @@ export function createHeaderStatus(
       }
       checkDates(next);
       model = next;
+      const before = places;
+      places = new Map(
+        next.starts?.map((s) => [s.id, next.work.find((x) => beganBy(x) === s)?.id]),
+      );
+      if ([...places].some(([key, by]) => before.has(key) && before.get(key) !== by)) {
+        swapped = performance.now();
+      }
       const present = new Set(model.work.map((x) => x.id));
       for (const key of there.keys()) {
         if (!present.has(key)) {

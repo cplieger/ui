@@ -1,5 +1,15 @@
 import { ASYNC_TIMING } from "@cplieger/reactive/dom";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { relative } from "../../core/format/format.js";
@@ -1160,6 +1170,20 @@ describe("the running section", () => {
     },
   );
 
+  it("gives focus to the start that is back in the asking Cancel's place, not to the next one", async () => {
+    const { panel, status, items } = await asking(["a"]);
+    const starts = [begin("q", { work: "a" }), begin("f")];
+    status.update(model({ starts, work: items }));
+    await presses[0][1](stopButton(panel, "a"));
+    const d = await question();
+    status.update(model({ starts }));
+    (d.querySelector("footer > button:not([value])") as HTMLButtonElement).click();
+    await vi.waitFor(() => {
+      expect(document.querySelector("dialog")).toBeNull();
+    });
+    expect(document.activeElement).toBe(startButton(panel, "q"));
+  });
+
   it("stops only the run it asked about, never one that has taken its place", async () => {
     const { panel, status, run, items } = await asking(["a"]);
     await presses[0][1](stopButton(panel, "a"));
@@ -1304,17 +1328,124 @@ describe("the starts", () => {
       "true",
     ]);
     status.update(model({ starts: [quick({ run }), begin("f")] }));
-    startButton(panel, "q").click();
-    expect(run).toHaveBeenCalledOnce();
+    expect(panel.querySelector("[data-cp-stop]")).toBeNull();
+    expect(startButton(panel, "q").textContent).toBe("Quick check");
   });
 
-  it("is another button than its Cancel, so no press goes from one to the other", () => {
+  describe("when a start and its Cancel change places under a press", () => {
+    const swap = () => {
+      let now = 10_000;
+      const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+      onTestFinished(() => {
+        clock.mockRestore();
+      });
+      const { panel, status } = mount();
+      const run = vi.fn(accept);
+      const other = vi.fn(accept);
+      const stop = vi.fn(accept);
+      const starts = [quick({ run }), begin("f", { run: other })];
+      const work = [job("w1", { stop: { run: stop } })];
+      return {
+        panel,
+        run,
+        other,
+        stop,
+        idle: () => {
+          status.update(model({ starts }));
+        },
+        working: () => {
+          status.update(model({ starts, work }));
+        },
+        pass: (ms: number) => {
+          now += ms;
+        },
+      };
+    };
+    const press = (button: HTMLElement): void => {
+      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    };
+
+    it("the second click of a double click does not cancel what the first began", () => {
+      const { panel, run, stop, idle, working, pass } = swap();
+      idle();
+      press(startButton(panel, "q"));
+      working();
+      pass(150);
+      press(stopOf(panel));
+      expect([run.mock.calls.length, stop.mock.calls.length]).toEqual([1, 0]);
+      pass(500);
+      press(stopOf(panel));
+      expect(stop).toHaveBeenCalledOnce();
+    });
+
+    it("a press on the Cancel starts nothing once the work has just ended", () => {
+      const { panel, run, idle, working, pass } = swap();
+      working();
+      idle();
+      press(startButton(panel, "q"));
+      expect(run).not.toHaveBeenCalled();
+      pass(500);
+      press(startButton(panel, "q"));
+      expect(run).toHaveBeenCalledOnce();
+    });
+
+    it("a start beside them, which has moved, waits as they do", () => {
+      const { panel, other, idle, working, pass } = swap();
+      idle();
+      working();
+      press(startButton(panel, "f"));
+      expect(other).not.toHaveBeenCalled();
+      pass(500);
+      press(startButton(panel, "f"));
+      expect(other).toHaveBeenCalledOnce();
+    });
+
+    it("a finger that came down on the start and lifts late does not cancel", () => {
+      const { panel, stop, idle, working, pass } = swap();
+      idle();
+      startButton(panel, "q").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      working();
+      pass(900);
+      stopOf(panel).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      expect(stop).not.toHaveBeenCalled();
+    });
+
+    it("a key held down does not cancel however long it is held", () => {
+      const { panel, stop, idle, working, pass } = swap();
+      idle();
+      startButton(panel, "q").click();
+      working();
+      for (let held = 0; held < 2000; held += 50) {
+        pass(50);
+        stopOf(panel).click();
+      }
+      expect(stop).not.toHaveBeenCalled();
+      pass(500);
+      stopOf(panel).click();
+      expect(stop).toHaveBeenCalledOnce();
+    });
+
+    it("an update that swaps nothing holds no press up", () => {
+      const { panel, stop, working } = swap();
+      working();
+      working();
+      press(stopOf(panel));
+      expect(stop).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("says a start's words when its Cancel has come before the app's answer", async () => {
     const { panel, status } = mount();
-    status.update(model({ starts: [quick()] }));
-    const start = startButton(panel, "q");
-    status.update(model({ starts: [quick()], work: [job("w1", { stop: { run: accept } })] }));
-    expect(start.isConnected).toBe(false);
-    expect(stopOf(panel)).not.toBe(start);
+    const { box, run } = pending();
+    status.update(model({ starts: [quick({ run })] }));
+    startButton(panel, "q").click();
+    status.update(
+      model({ starts: [quick({ run })], work: [job("w1", { stop: { run: accept } })] }),
+    );
+    box.finish();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(panel.querySelector('[aria-live="polite"]')?.textContent).toBe("Quick check");
   });
 
   it("hands the focus on with the work: to the Cancel, to its row, and back", async () => {

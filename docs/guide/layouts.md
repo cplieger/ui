@@ -8,7 +8,7 @@ Every screen of an app is one `.cp-app` frame, and each region holds one kind of
 
 | Region | Holds |
 | --- | --- |
-| `.cp-header` | in every app in this order: the app's mark, at most four destinations, each an icon and its word, then at the end the [header status](../navigation/header-status.md), the theme toggle, the settings as a cog and the account button, each an icon alone. Settings is no destination, and the search of a list stands at the top of that list's own page |
+| `.cp-header` | in every app in this order: the app's mark, at most four destinations, each an icon and its word, then at the end the [header status](../navigation/header-status.md), the theme toggle, the settings as a cog and the account button, the last three an icon alone. Settings is no destination, and the search of a list stands at the top of that list's own page |
 | `.cp-rail` | the filters of the list in the work area. Below 60rem they move into a sheet behind a Filters button, as [Dialogs and sheets](overlays.md#dialogs-and-sheets) describes |
 | `.cp-main` | the screen's work, in this order: its `.cp-crumbs`, its `.cp-heading-row` with the `<h1>`, its line of facts and the screen's toolbar, then the content. A banner for a condition that stops work on every screen, and a notice for a condition of this screen, sit at its top |
 | `.cp-status` | one line of facts about the whole screen, such as when its data is from, then the about line of the product's version and links at its end |

@@ -7,9 +7,11 @@
  */
 
 const ATTR = "data-cp-mouse";
-/** A click comes after its pointer has left. The sizes change only then, or it
- *  would land beside what was pressed. */
+/** How long the sizes wait after a press, in ms. A click comes after its
+ *  pointer has left, and would land beside what was pressed. */
 const AFTER_PRESS = 300;
+/** Before the finger's sizes, longer: a finger taps again at the same place. */
+const AFTER_TAP = 1000;
 
 /** Follows the pointer in use; the returned function forgets it. */
 export function followMouse(): () => void {
@@ -26,13 +28,19 @@ export function followMouse(): () => void {
       root.toggleAttribute(ATTR, isMouse && finger.matches);
     }
   };
+  const settleLater = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(
+      () => {
+        timer = undefined;
+        settle();
+      },
+      isMouse ? AFTER_PRESS : AFTER_TAP,
+    );
+  };
   const lifted = ({ pointerId }: PointerEvent): void => {
     down.delete(pointerId);
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = undefined;
-      settle();
-    }, AFTER_PRESS);
+    settleLater();
   };
   addEventListener(
     "pointermove",
@@ -54,6 +62,16 @@ export function followMouse(): () => void {
   );
   addEventListener("pointerup", lifted, heard);
   addEventListener("pointercancel", lifted, heard);
+  // A window that is left in mid-press may never see its pointerup.
+  addEventListener(
+    "blur",
+    () => {
+      down.clear();
+      settleLater();
+    },
+    { signal: life.signal },
+  );
+  finger.addEventListener("change", settle, { signal: life.signal });
   return () => {
     life.abort();
     clearTimeout(timer);

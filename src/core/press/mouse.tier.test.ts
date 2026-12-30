@@ -55,9 +55,35 @@ describe(`where a ${TIER} pointer is the main one`, () => {
     tap();
     await pass(100);
     expect(tall()).toBe(32);
-    await vi.waitFor(() => {
-      expect([tall(), pointerTier(document)]).toEqual([TIER === "coarse" ? 44 : 32, TIER]);
-    });
+    await vi.waitFor(
+      () => {
+        expect([tall(), pointerTier(document)]).toEqual([TIER === "coarse" ? 44 : 32, TIER]);
+      },
+      { timeout: 3000 },
+    );
+  });
+
+  it("a finger that taps on keeps the sizes until it rests", async () => {
+    const { tall } = start();
+    send("pointermove", "mouse");
+    for (let i = 0; i < 3; i += 1) {
+      tap();
+      await pass(500);
+      expect(tall()).toBe(32);
+    }
+  });
+
+  it("a finger whose lift the page never saw holds nothing up", async () => {
+    const { tall } = start();
+    send("pointerdown", "touch");
+    dispatchEvent(new Event("blur"));
+    send("pointermove", "mouse");
+    await vi.waitFor(
+      () => {
+        expect(tall()).toBe(32);
+      },
+      { timeout: 3000 },
+    );
   });
 
   it("a mouse that moves on right after a tap keeps its sizes", async () => {
@@ -93,6 +119,18 @@ describe(`where a ${TIER} pointer is the main one`, () => {
     const { tall } = start();
     send("pointermove", "mouse");
     expect([tall(), pointerTier(document)]).toEqual([44, "coarse"]);
+  });
+
+  it("a finger that becomes the main pointer finds the mouse's sizes in use", () => {
+    const query = Object.assign(new EventTarget(), { matches: false });
+    const asked = vi.spyOn(globalThis, "matchMedia").mockReturnValue(query as MediaQueryList);
+    installPress({ signal: life.signal });
+    asked.mockRestore();
+    send("pointermove", "mouse");
+    expect(root.hasAttribute("data-cp-mouse")).toBe(false);
+    query.matches = true;
+    query.dispatchEvent(new Event("change"));
+    expect(root.hasAttribute("data-cp-mouse")).toBe(true);
   });
 
   it("nothing is left of it once the press is over", () => {

@@ -505,7 +505,7 @@ function shapes(d: string): number[][] {
 describe("area geometry", () => {
   const stack = (
     series: (number | null)[][],
-    more: { curve?: "step"; reverse?: boolean; share?: boolean; resets?: number[] } = {},
+    more: { reverse?: boolean; share?: boolean; resets?: number[] } = {},
   ): ChartSpec => ({
     data: seriesFrame(
       (series[0] ?? []).map((_, i) => i),
@@ -514,7 +514,6 @@ describe("area geometry", () => {
     ),
     mark: {
       mark: "area",
-      ...(more.curve === undefined ? {} : { curve: more.curve }),
       ...(more.share === true ? { arrange: "share" as const } : {}),
     },
     x: { reverse: more.reverse === true },

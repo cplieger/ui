@@ -326,6 +326,11 @@ describe("the table of a stacked area", () => {
       [iso(x[3] ?? 0), "1,000", "No data", "200", "No data"],
     ]);
   });
+
+  it("heads no Total for one series", () => {
+    const one = tableModel(model(spec({}, named(["Gas", per(7, () => 1)]))), words);
+    expect(one.columns.map((c) => c.text)).toEqual(["Gas"]);
+  });
 });
 
 describe("the table of an area stacked to 100%", () => {
