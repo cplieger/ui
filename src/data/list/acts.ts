@@ -4,6 +4,7 @@
  * @module
  */
 
+import { withAsyncFeedback } from "@cplieger/reactive/dom";
 import { draw, h, type Described, type Kid } from "../../core/draw/draw.js";
 import { enhanceMenu } from "../../overlays/menu/menu.js";
 import type { AllWords } from "./words.js";
@@ -26,6 +27,12 @@ export interface Act {
 
 /** Runs `work` through a button's busy cycle, where a second press is none. */
 export type Busy = (button: HTMLButtonElement, work: () => Promise<void>) => void;
+
+export const busyOf =
+  (signal: AbortSignal | undefined): Busy =>
+  (button, work) => {
+    withAsyncFeedback(button, work, signal === undefined ? {} : { signal }).catch(reportError);
+  };
 
 const run = (act: Act, button: HTMLButtonElement, busy: Busy): void => {
   busy(button, async () => {

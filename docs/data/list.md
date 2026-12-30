@@ -93,7 +93,7 @@ A part of a row is a thing: a text, a number, or one of these. Several are an ar
 
 ## Behaviour
 
-- News never moves a row under a person who reads. While the focus or the pointer is in the list, a row's menu is open, or the list's start is out of view, rows that come, go or move wait behind an offer such as "2 new rows", as in [held-list](held-list.md). What changes inside a row shows at once.
+- News never moves a row under a person who reads. While the focus or the pointer is in the list, a row's menu is open, or the list's start is out of view, rows that come, go or move wait behind an offer such as "2 new rows", as in [held-list](held-list.md). What changes inside a row shows at once, and a row that an act of the person's own has taken away goes at once.
 - A row keeps its element through every change, so the focus, a selection and a press that began before the change stay. A row that moves to another group glides there.
 - A long list draws only the rows in view, as in [keyed-list](keyed-list.md).
 - "Show more" adds the rows after the others and moves the focus to the first of them, as in [load-more](load-more.md).

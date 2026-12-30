@@ -8,8 +8,6 @@
  * @module
  */
 
-import { withAsyncFeedback } from "@cplieger/reactive/dom";
-
 import { begin, draw, h, release, type Described, type Use } from "../../core/draw/draw.js";
 import { instances, whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
@@ -23,7 +21,7 @@ import { enhanceKeyedList, type KeyedList } from "../keyed-list/keyed-list.js";
 import { installRowActions } from "../list-row/list-row.js";
 import { focusOn, landing } from "../list-row/row.js";
 import { enhanceLoadMore, type LoadMorePage } from "../load-more/load-more.js";
-import { menuOf, type Act, type Busy } from "./acts.js";
+import { busyOf, menuOf, type Act, type Busy } from "./acts.js";
 import { foot, notice, orderMenu, reach, termsOf } from "./around.js";
 import { editsOf } from "./edits.js";
 import {
@@ -164,8 +162,32 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       shell();
     }
   };
+  /** The rows a person does something with, until it is done and the list was
+   *  shown again. What it takes away goes at once, also while they read. */
+  const acted = new Map<string, { isDone: boolean }>();
+  /** Runs `work` on the rows of these ids. */
+  const acting = async (ids: readonly string[], work: () => Promise<void>): Promise<void> => {
+    const mine = { isDone: false };
+    for (const id of ids) {
+      acted.set(id, mine);
+    }
+    try {
+      await work();
+      mine.isDone = true;
+    } catch (error) {
+      for (const id of ids) {
+        if (acted.get(id) === mine) {
+          acted.delete(id);
+        }
+      }
+      throw error;
+    }
+  };
+  const runs = busyOf(signal);
   const busy: Busy = (button, work) => {
-    withAsyncFeedback(button, work, signal === undefined ? {} : { signal }).catch(reportError);
+    const row = button.closest("li, tr");
+    const id = row === null ? undefined : standsFor.get(row)?.id;
+    runs(button, () => acting(id === undefined ? [] : [id], work));
   };
   const ticks =
     options.many === undefined
@@ -181,6 +203,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
           },
           unclear: words.unclear,
           busy,
+          acting,
         });
   const panes = options.unfold === undefined ? undefined : panesOf(options.unfold, words.broken);
   const edits =
@@ -802,6 +825,31 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     }
   };
 
+  /** The rows that stand and come no more since a person has done something
+   *  with them, each with those under it in a tree. What is done and was read
+   *  since then is forgotten. */
+  const takenAway = (): ReadonlySet<string> => {
+    const there = new Set(coming.map((e) => e.id));
+    const gone = new Set<string>();
+    let under = Infinity;
+    for (const entry of entries) {
+      const level = isHead(entry) ? 1 : (entry.branch?.level ?? 1);
+      const isUnder = level > under;
+      if (!there.has(entry.id) && (isUnder || acted.has(entry.id))) {
+        gone.add(entry.id);
+      }
+      if (!isUnder) {
+        under = gone.has(entry.id) ? level : Infinity;
+      }
+    }
+    for (const [id, { isDone }] of acted) {
+      if (isDone || gone.has(id)) {
+        acted.delete(id);
+      }
+    }
+    return gone;
+  };
+
   let began = false;
   /** Shows `given`. A `page` a person has asked for waits for nobody. */
   const take = (given: Shown<T>, page: boolean): void => {
@@ -824,8 +872,10 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     shown = next;
     coming = got.entries;
     twice = got.twice !== undefined;
+    const gone = page || given.items === undefined ? new Set<string>() : takenAway();
     going = going.filter((name) => next.terms?.some((term) => term.name === name));
     if (next.set !== last.set) {
+      acted.clear();
       turn += 1;
       ticks?.another();
     }
@@ -861,6 +911,19 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     if (page || body === undefined || twice) {
       body?.held.discard();
       place(coming);
+      return;
+    }
+    if (gone.size > 0) {
+      const left = freshen(
+        entries.filter((e) => !gone.has(e.id)),
+        coming,
+      ).filter((e) => !isHead(e) || e.items.length > 0);
+      // Without a row nobody reads the list, and nothing has to wait.
+      if (left.length === 0) {
+        carry(coming, undefined);
+      } else {
+        carry(left, coming);
+      }
       return;
     }
     // What stands shows its news at once, and what went wrong too; what would

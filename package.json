@@ -48,6 +48,7 @@
     "./notifications-next-click": "./src/feedback/notifications-next-click/notifications-next-click.ts",
     "./outcome": "./src/feedback/outcome/outcome.ts",
     "./output": "./src/content/output/output.ts",
+    "./parts": "./src/layout/parts/parts.ts",
     "./overflow": "./src/buttons/overflow/overflow.ts",
     "./pairs": "./src/forms/pairs/pairs.ts",
     "./palette": "./src/overlays/palette/palette.ts",

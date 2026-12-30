@@ -40,6 +40,8 @@ export interface TicksEnv<T> {
   /** Why an act cannot be done with an item the app has no answer for. */
   readonly unclear: string;
   readonly busy: Busy;
+  /** Runs an act on the rows of these ids. */
+  readonly acting: (ids: readonly string[], work: () => Promise<void>) => Promise<void>;
 }
 
 export interface Ticks<T> {
@@ -162,7 +164,12 @@ export function ticksOf<T>(
             env.changed();
             env.busy(event.currentTarget as HTMLButtonElement, async () => {
               try {
-                await act.run(open, every !== undefined);
+                await env.acting(
+                  sent.map(([id]) => id),
+                  async () => {
+                    await act.run(open, every !== undefined);
+                  },
+                );
               } finally {
                 running.delete(act.name);
                 env.changed();
