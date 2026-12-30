@@ -7,9 +7,9 @@
  */
 
 const ATTR = "data-cp-mouse";
-/** A tap's click comes after its pointer has left. The sizes change only then,
- *  or the click would land beside what was tapped. */
-const AFTER_TAP = 300;
+/** A click comes after its pointer has left. The sizes change only then, or it
+ *  would land beside what was pressed. */
+const AFTER_PRESS = 300;
 
 /** Follows the pointer in use; the returned function forgets it. */
 export function followMouse(): () => void {
@@ -17,25 +17,41 @@ export function followMouse(): () => void {
   const finger = matchMedia("(pointer: coarse)");
   const life = new AbortController();
   const heard = { capture: true, passive: true, signal: life.signal };
+  /** The pointers that are down. Nothing moves under them. */
+  const down = new Set<number>();
+  let isMouse = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const settle = (): void => {
+    if (down.size === 0 && timer === undefined) {
+      root.toggleAttribute(ATTR, isMouse && finger.matches);
+    }
+  };
+  const lifted = ({ pointerId }: PointerEvent): void => {
+    down.delete(pointerId);
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = undefined;
+      settle();
+    }, AFTER_PRESS);
+  };
   addEventListener(
     "pointermove",
     ({ pointerType }) => {
-      if (pointerType === "mouse" && finger.matches) {
-        clearTimeout(timer);
-        root.toggleAttribute(ATTR, true);
+      if (pointerType === "mouse" && !isMouse) {
+        isMouse = true;
+        settle();
       }
     },
     heard,
   );
-  const lifted = ({ pointerType }: PointerEvent): void => {
-    if (pointerType === "touch" && root.hasAttribute(ATTR)) {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        root.removeAttribute(ATTR);
-      }, AFTER_TAP);
-    }
-  };
+  addEventListener(
+    "pointerdown",
+    ({ pointerId, pointerType }) => {
+      down.add(pointerId);
+      isMouse = pointerType === "mouse";
+    },
+    heard,
+  );
   addEventListener("pointerup", lifted, heard);
   addEventListener("pointercancel", lifted, heard);
   return () => {

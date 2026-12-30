@@ -16,7 +16,12 @@ afterEach(() => {
 });
 
 const send = (type: string, pointerType: string): void => {
-  document.body.dispatchEvent(new PointerEvent(type, { pointerType, bubbles: true }));
+  const pointerId = pointerType === "mouse" ? 1 : 2;
+  document.body.dispatchEvent(new PointerEvent(type, { pointerType, pointerId, bubbles: true }));
+};
+const tap = (): void => {
+  send("pointerdown", "touch");
+  send("pointerup", "touch");
 };
 /** A button of the page that follows the pointer in use. */
 function start(): { readonly tall: () => number } {
@@ -47,7 +52,7 @@ describe(`where a ${TIER} pointer is the main one`, () => {
   it("a finger gets its own back once its tap is over", async () => {
     const { tall } = start();
     send("pointermove", "mouse");
-    send("pointerup", "touch");
+    tap();
     await pass(100);
     expect(tall()).toBe(32);
     await vi.waitFor(() => {
@@ -58,8 +63,27 @@ describe(`where a ${TIER} pointer is the main one`, () => {
   it("a mouse that moves on right after a tap keeps its sizes", async () => {
     const { tall } = start();
     send("pointermove", "mouse");
-    send("pointerup", "touch");
+    tap();
     send("pointermove", "mouse");
+    await pass(400);
+    expect(tall()).toBe(32);
+  });
+
+  it("nothing changes its size while something is pressed", async () => {
+    const { tall } = start();
+    send("pointerdown", "touch");
+    send("pointermove", "mouse");
+    expect(tall()).toBe(TIER === "coarse" ? 44 : 32);
+    send("pointerup", "touch");
+    await vi.waitFor(() => {
+      expect(tall()).toBe(32);
+    });
+    // The trackpad is pressed where it stands, right after a tap.
+    tap();
+    send("pointerdown", "mouse");
+    await pass(400);
+    expect(tall()).toBe(32);
+    send("pointerup", "mouse");
     await pass(400);
     expect(tall()).toBe(32);
   });

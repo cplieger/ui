@@ -73,7 +73,7 @@
   --cp-row-h: 2.25rem;
 }
 
-:where(html.cp:is([data-pointer="fine"], [data-cp-mouse]:not([data-pointer="coarse"]))) {
+:where(html.cp[data-pointer="fine"]) {
   overscroll-behavior: none;
 }
 /* stylelint-enable selector-max-attribute, selector-max-pseudo-class */

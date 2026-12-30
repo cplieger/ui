@@ -39,7 +39,7 @@ A control with `aria-disabled="true"` takes no click, middle click, Enter or Spa
 
 ## A mouse on a tablet
 
-An iPad with a keyboard and a trackpad still calls a finger its main pointer, so by the media feature alone its controls would keep a finger's sizes. While `installPress()` listens, a mouse or a trackpad that moves there sets `data-cp-mouse` on `<html>`, and the stylesheet gives the mouse's sizes and hover. A tap brings the finger's back, 300ms later, so its click still lands on what was tapped. A finger or a pen that moves changes nothing, and an app that states `data-pointer="coarse"` keeps the finger's sizes.
+An iPad with a keyboard and a trackpad still calls a finger its main pointer, so by the media feature alone its controls would keep a finger's sizes. While `installPress()` listens, a mouse or a trackpad that moves there sets `data-cp-mouse` on `<html>`, and the stylesheet gives the mouse's sizes, and its hover where the browser reports a pointer that can hover. A tap brings the finger's back. Nothing changes its size while something is pressed or in the 300ms after it, so each click lands on what was pressed. A finger or a pen that moves changes nothing, and an app that states `data-pointer="coarse"` keeps the finger's sizes.
 
 ## When the press shows
 
