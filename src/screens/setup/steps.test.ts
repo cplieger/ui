@@ -189,7 +189,7 @@ describe("what was typed", () => {
     });
     await at("Address of the app");
     await type("https://app.example.com");
-    await page.getByRole("checkbox", { name: "Switched on" }).click();
+    await page.getByRole("switch", { name: "Switched on" }).click();
     await until(() => {
       expect(b.saved).toEqual(["address"]);
     });
