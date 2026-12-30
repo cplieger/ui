@@ -37,6 +37,7 @@ export interface Reads {
 }
 
 const NONE: State = { more: false };
+type Good = Extract<Answer, { readonly ok: true }>;
 
 /** A read that is kept right. */
 interface Going {
@@ -97,25 +98,30 @@ export function readsOf(
   ): Promise<Answer> => {
     const rows = rowsOf(plan, name);
     let all: readonly unknown[] = [];
+    let first: Good | undefined;
     let cursor: unknown;
     let hasBegunAnew = false;
     for (let page = 1; ; page += 1) {
       const answer = await send(call, { ...args, ...(page > 1 && { cursor }) }, reading);
-      if (!answer.ok) {
-        if (hasBegunAnew || !("code" in answer) || answer.code !== "cursor_invalid") {
-          return answer;
-        }
-        // The rows behind the cursor have moved: once more from the start.
+      if (page === 1 && answer.ok) {
+        first = answer;
+      }
+      // The rows have moved between two pages: once more from the start.
+      if (!hasBegunAnew && isOfAnother(first, answer)) {
         [hasBegunAnew, page, all] = [true, 0, []];
         continue;
+      }
+      if (!answer.ok) {
+        return answer;
       }
       const own = at(answer.data, `/${rows}`);
       cursor = at(answer.data, "/next_cursor");
       all = [...all, ...(Array.isArray(own) ? (own as readonly unknown[]) : [])];
       if (isMissing(cursor) || page >= (going.get(name)?.pages ?? 1)) {
+        // It counts as of its first page: what came between is read again.
         return page === 1
           ? answer
-          : { ...answer, data: { ...(answer.data as object), [rows]: all } };
+          : { ...(first ?? answer), data: { ...(answer.data as object), [rows]: all } };
       }
     }
   };
@@ -128,6 +134,9 @@ export function readsOf(
       read: async (reading) => {
         const answer = await whole(name, read, args, reading);
         failed = answer.ok ? undefined : whyOf(answer, app);
+        if (failed !== undefined && states.get(name)?.is === undefined && !reading.signal.aborted) {
+          put(name, { failed });
+        }
         if (answer.ok && typeof answer.data === "object" && answer.data !== null) {
           accounts.set(answer.data, accountHintOf(answer.headers));
         }
@@ -198,10 +207,10 @@ export function readsOf(
         return;
       }
       one.pages += 1;
-      await one.shown.now();
-      const { failed } = states.get(name) ?? NONE;
-      if (failed !== undefined) {
+      const { ok } = await one.shown.now();
+      if (!ok) {
         one.pages -= 1;
+        const { failed = "" } = states.get(name) ?? NONE;
         // The rows that stand there are as right as before.
         put(name, { failed: undefined, asOf: undefined });
         throw new Error(failed);
@@ -209,6 +218,14 @@ export function readsOf(
     },
   };
 }
+
+/** Whether a page of rows does not go on where `first` ended: its place is
+ *  gone, or it is of another version of the list. */
+const isOfAnother = (first: Good | undefined, next: Answer): boolean =>
+  next.ok
+    ? first !== undefined && versionOf(first) !== versionOf(next)
+    : "code" in next && next.code === "cursor_invalid";
+const versionOf = ({ headers }: Good): string | null => headers.get("List-Version");
 
 /** The reads whose answers `read` takes something from. */
 const needs = ({ args }: Read): readonly string[] =>

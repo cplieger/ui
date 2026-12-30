@@ -8,6 +8,7 @@ import { toast } from "@cplieger/ui/toast";
 
 import type { CallPlan, Plan } from "../plan.ts";
 import type { Answer } from "./calls.ts";
+import type { Reading } from "./live.ts";
 
 /** What the generated client has of a call. */
 export interface Endpoint {
@@ -20,7 +21,7 @@ const AGAIN = "No connection, trying again";
 export type Send = (
   call: string,
   args: Readonly<Record<string, unknown>>,
-  how: { readonly account?: string; readonly signal?: AbortSignal },
+  how: Partial<Reading> & { readonly account?: string },
 ) => Promise<Answer>;
 
 /** Sends the calls of the plan by the generated client's `endpoints`, until
@@ -30,7 +31,7 @@ export function senderOf(
   endpoints: Readonly<Record<string, Endpoint>>,
   signal: AbortSignal,
 ): Send {
-  return async (call, args, { account, signal: own = signal }) => {
+  return async (call, args, { account, passive, signal: own = signal }) => {
     const { body, reads }: Partial<CallPlan> = calls[call] ?? {};
     const endpoint = endpoints[call];
     if (endpoint === undefined) {
@@ -43,6 +44,7 @@ export function senderOf(
       {
         signal: own,
         ...(account !== undefined && { expect: account }),
+        ...(passive === true && { passive }),
         ...(reads !== true && {
           onAgain: () => {
             waiting ??= toast({ title: AGAIN, busy: true });

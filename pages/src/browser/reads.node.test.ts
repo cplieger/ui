@@ -198,6 +198,31 @@ describe("further rows", () => {
     expect(shown(reads)).toEqual([0, 1, 2, 3]);
   });
 
+  test("are of one version of the list: another one between two pages begins anew", async () => {
+    let version = 1;
+    const five = rows();
+    const { reads, sent } = open(
+      { films: read("films.list") },
+      (call, args) => {
+        const answer = five(call, args) as Extract<Answer, { ok: true }>;
+        const said = {
+          ...answer,
+          headers: new Headers({ "List-Version": `films=${String(version)}` }),
+        };
+        version = 2;
+        return said;
+      },
+      { list },
+    );
+    reads.go({}, {});
+    await settled();
+    version = 1;
+    sent.length = 0;
+    await reads.more("films");
+    expect(sent).toHaveLength(4);
+    expect(shown(reads)).toEqual([0, 1, 2, 3]);
+  });
+
   test("begin once more from the start where their place is gone, and only once", async () => {
     let lost = 1;
     const five = rows();

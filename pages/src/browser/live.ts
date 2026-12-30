@@ -7,6 +7,8 @@ import type { Answer } from "./calls.ts";
 
 export interface Reading {
   readonly signal: AbortSignal;
+  /** Nobody asked for it, so it does not keep a sign-in alive. */
+  readonly passive?: true;
 }
 
 /** What keeps a list right: it reads, draws what came, and reads again when
@@ -21,8 +23,9 @@ export interface Live {
       readonly since: number;
     }) => void;
   }): {
-    /** Reads now, and ends when that is drawn or has failed. */
-    now(): Promise<unknown>;
+    /** Reads now, and ends when that is drawn, or says that it was not. It
+     *  never rejects. */
+    now(): Promise<{ readonly ok: boolean }>;
     stop(): void;
   };
 }
@@ -32,14 +35,14 @@ export const still: Live = {
   show({ read, draw, onState }) {
     let life = new AbortController();
     let since = Date.now();
-    const now = async (): Promise<void> => {
+    const now = async (): Promise<{ ok: boolean }> => {
       life.abort();
       life = new AbortController();
       const { signal } = life;
       const begun = Date.now();
       const answer = await read({ signal });
       if (signal.aborted) {
-        return;
+        return { ok: false };
       }
       if (answer.ok) {
         since = begun;
@@ -47,6 +50,7 @@ export const still: Live = {
       } else {
         onState({ is: "behind", since });
       }
+      return { ok: answer.ok };
     };
     now().catch((error: unknown) => {
       reportError(error);
