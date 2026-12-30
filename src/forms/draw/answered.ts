@@ -112,7 +112,7 @@ const refusalsIn = (
 };
 
 /** What happened, and what one can do about it. */
-const sentence = ({ message, remediation }: ErrorEnvelope): string =>
+export const sentence = ({ message, remediation }: ErrorEnvelope): string =>
   message === remediation ? message : `${message} ${remediation}`.trim();
 
 /** What stands in a member of the request, by its path in there: `port` for

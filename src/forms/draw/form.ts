@@ -169,6 +169,9 @@ export interface FormOptions {
   readonly submit?: string;
   /** What that button does cannot be taken back, so it is drawn in red. */
   readonly danger?: boolean;
+  /** Told once a press of that button has saved, whoever's answer said so. The
+   *  form is busy until it has settled, and it must not reject. */
+  readonly onSaved?: () => Promise<void>;
   /** Whether `to` keeps the form on the page, so a link there asks nothing. */
   readonly within?: (to: URL) => boolean;
   /** Told how many changes wait, each time that is another number. */
@@ -826,6 +829,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
           toFault();
         }
       });
+      if (done as boolean) {
+        await options.onSaved?.();
+      }
     } catch (error) {
       if (over.aborted) {
         return false;
