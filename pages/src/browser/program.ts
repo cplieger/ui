@@ -24,7 +24,7 @@ import { frameOf } from "./frame.ts";
 import { still, type Live } from "./live.ts";
 import { pageOf, type Makers, type Page } from "./page.ts";
 import { readsOf, type Depths } from "./reads.ts";
-import { senderOf, type Endpoint } from "./send.ts";
+import { senderOf, type Endpoint, type Watch } from "./send.ts";
 import type { App } from "./shown.ts";
 import { teller, type Teller } from "./tell.ts";
 
@@ -75,6 +75,11 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     title = text;
     document.title = shell.hidden ? name : text;
   };
+  const watch: Watch = {
+    changed: () => {
+      door?.ask();
+    },
+  };
   const door = program.door?.({
     name,
     host,
@@ -84,6 +89,7 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
       if (isHidden) {
         quiet();
       } else {
+        watch.who = undefined;
         again();
       }
     },
@@ -115,7 +121,7 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
   door
     .admit()
     .then(() => {
-      again = open(shell, program, { messages, titled, door, signal });
+      again = open(shell, program, { messages, titled, door, watch, signal });
     })
     .catch(reportError);
 }
@@ -139,11 +145,13 @@ function open(
     messages,
     titled,
     door,
+    watch,
     signal,
   }: {
     readonly messages: Teller;
     readonly titled: (title: string) => void;
     readonly door?: Door;
+    readonly watch?: Watch;
     readonly signal: AbortSignal;
   },
 ): () => void {
@@ -156,15 +164,7 @@ function open(
   const main = el("main", { className: "cp-main", id: "main", tabIndex: -1 });
   const home = homeOf(plan);
   const router = startRouter({ routes, confirmLeave: leavePage, signal });
-  const send = senderOf(
-    plan.calls,
-    program.endpoints,
-    messages,
-    () => {
-      door?.ask();
-    },
-    signal,
-  );
+  const send = senderOf(plan.calls, program.endpoints, messages, watch, signal);
 
   let shown: Shown | undefined;
   const run = runnerOf({
@@ -186,9 +186,10 @@ function open(
     },
     page: () => {
       const now = shown;
+      const about = now?.about;
       return {
         fresh: () => now?.fresh() ?? Promise.resolve(true),
-        isLeft: () => now !== shown,
+        isLeft: () => now !== shown || about !== shown?.about,
       };
     },
     ask: ({ title, text, press, danger, facts }) =>
@@ -331,7 +332,7 @@ function open(
   });
   signal.addEventListener("abort", end);
   return () => {
-    shown?.fresh().catch(reportError);
+    (shown?.fresh ?? frame.now)().catch(reportError);
   };
 }
 

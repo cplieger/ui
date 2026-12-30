@@ -194,9 +194,10 @@ function setsOf(
   { say }: Scope,
 ): NonNullable<Figure["sets"]> {
   return Object.fromEntries(
-    Object.entries(sets).map(([name, value]): [string, string | readonly string[] | true] => {
+    Object.entries(sets).map(([name, value]): [string, string | readonly string[] | boolean] => {
       const term = read?.terms.find((one) => one.name === name);
-      const values = term?.kind === "yes" ? ["true"] : term?.choices?.map((one) => one.value);
+      const values =
+        term?.kind === "yes" ? ["true", "false"] : term?.choices?.map((one) => one.value);
       if (term === undefined) {
         say(at, `"${name}" does not stand in the address`);
       } else if (values?.includes(value) === false) {
@@ -206,7 +207,7 @@ function setsOf(
         case "choices":
           return [name, [value]];
         case "yes":
-          return [name, true];
+          return [name, value === "true"];
         default:
           return [name, value];
       }

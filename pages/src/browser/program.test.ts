@@ -155,6 +155,36 @@ const endpoint = (name: string, method: string, path: string): Program["endpoint
   }),
   decode: (value) => value,
 });
+/** The same app, where the page of a film can hide it and leads on. */
+const leading: Plan = {
+  ...plan,
+  pages: pages.map((page) =>
+    page.page !== "film"
+      ? page
+      : {
+          ...page,
+          pieces: {
+            ...page.pieces,
+            head: {
+              piece: "head",
+              data: "film",
+              acts: [
+                {
+                  name: "films.hide",
+                  label: "acts.films.hide",
+                  then: {
+                    words: "pages.films.hidden",
+                    fill: { title: field("title") },
+                    go: { page: "films", with: {} },
+                  },
+                  does: { call: "films.hide", args: [id] },
+                },
+              ],
+            },
+          },
+        },
+  ),
+};
 const program: Program = {
   plan,
   endpoints: {
@@ -373,19 +403,53 @@ describe("an app", () => {
 
   test("asks who is there as soon as an answer is for somebody else, and does not show it", async () => {
     const asked = vi.fn();
+    let hide: ((isHidden: boolean) => void) | undefined;
     open("/films", {
-      door: () => ({
-        lost: ["auth_required"],
-        admit: () => Promise.resolve(),
-        ask: asked,
-        confirm: (send) => send(life.signal),
-      }),
+      door: (behind) => {
+        hide = behind.hide;
+        return {
+          lost: ["auth_required"],
+          admit: () => Promise.resolve(),
+          ask: asked,
+          confirm: (send) => send(life.signal),
+        };
+      },
     });
     await until(() => expect(main().textContent).toContain("Heat"));
     who = "bob";
     press("Heat");
     await until(() => expect(asked).toHaveBeenCalled());
+    // Nor the next one, until it is known who is there.
+    host.querySelector<HTMLElement>(".cp-nav-item")?.click();
+    await until(() => expect(asked.mock.calls.length).toBeGreaterThan(1));
     expect(main().textContent).not.toContain("Heat");
+    hide?.(true);
+    hide?.(false);
+    await until(() => expect(main().textContent).toContain("Heat"));
+  });
+
+  test("leads nobody away who has gone on to another thing on the same page", async () => {
+    open("/films/1", { plan: leading });
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe("Heat"));
+    let give: () => void = () => undefined;
+    const wait = new Promise<void>((over) => (give = over));
+    slow = async (input, init) => {
+      if (new Request(input, init).method === "POST") {
+        await wait;
+      }
+      return fetchFn(input, init);
+    };
+    press("Hide");
+    const link = document.createElement("a");
+    link.href = "/films/2";
+    link.textContent = "The other";
+    main().append(link);
+    link.click();
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe("Alien"));
+    give();
+    await until(() => expect(document.body.textContent).toContain("Hidden: Heat"));
+    await new Promise((over) => setTimeout(over, 100));
+    expect(location.pathname).toBe("/films/2");
   });
 
   test("moves the focus to the heading of another thing on the same page", async () => {

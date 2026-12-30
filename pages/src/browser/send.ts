@@ -33,17 +33,23 @@ const NOT_OURS: Answer = {
   mayHaveRun: false,
 };
 
+/** Whom the answers are for. */
+export interface Watch {
+  /** The first one said it. It begins anew once it is known who is there. */
+  who?: string | undefined;
+  /** Told of each answer for somebody else, which nobody sees. */
+  readonly changed: () => void;
+}
+
 /** Sends the calls of the plan by the generated client's `endpoints`, until
- *  `signal` ends. `changed` is told when an answer is for another person than
- *  the ones before it, and nobody else sees that answer. */
+ *  `signal` ends. */
 export function senderOf(
   calls: Plan["calls"],
   endpoints: Readonly<Record<string, Endpoint>>,
   messages: Teller,
-  changed: () => void,
+  watch: Watch | undefined,
   signal: AbortSignal,
 ): Send {
-  let who: string | undefined;
   return async (call, args, { account, passive, signal: own = signal }) => {
     const { body, reads }: Partial<CallPlan> = calls[call] ?? {};
     const endpoint = endpoints[call];
@@ -67,14 +73,14 @@ export function senderOf(
     );
     waiting?.dismiss();
     const now = answer.ok ? accountHintOf(answer.headers) : undefined;
-    if (now === undefined || now === who) {
+    if (watch === undefined || now === undefined) {
       return answer;
     }
-    const isOther = who !== undefined;
-    who = now;
-    if (isOther) {
-      changed();
+    watch.who ??= now;
+    if (watch.who === now) {
+      return answer;
     }
-    return isOther ? NOT_OURS : answer;
+    watch.changed();
+    return NOT_OURS;
   };
 }

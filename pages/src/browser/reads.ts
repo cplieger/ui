@@ -151,6 +151,7 @@ export function readsOf(
     going.get(name)?.shown.stop();
     const accounts = new WeakMap<object, string | undefined>();
     let failed: string | undefined;
+    let hasDrawn = false;
     const sends = JSON.stringify(args);
     states.set(name, { ...(states.get(name) ?? NONE), isWaiting: true });
     const shown = live.show({
@@ -175,6 +176,7 @@ export function readsOf(
         return answer;
       },
       draw: (is) => {
+        hasDrawn = true;
         put(name, {
           is,
           account: accounts.get(is as object),
@@ -191,11 +193,11 @@ export function readsOf(
         changed();
       },
       onState: ({ is, since }) => {
-        const { set, cameAt } = states.get(name) ?? NONE;
+        const { cameAt } = states.get(name) ?? NONE;
         put(name, {
           failed: is === "current" ? undefined : (failed ?? WORDS.unreachable),
           // What stands there can be of another search, and `since` is of this one.
-          asOf: is === "current" ? undefined : set === sends ? since : cameAt,
+          asOf: is === "current" ? undefined : hasDrawn ? since : cameAt,
         });
       },
     });
@@ -249,7 +251,7 @@ export function readsOf(
       one.pages += 1;
       const { failed, asOf } = states.get(name) ?? NONE;
       const { ok } = await one.shown.now();
-      if (!ok) {
+      if (!ok && going.get(name) === one) {
         one.pages -= 1;
         const { failed: why = "" } = states.get(name) ?? NONE;
         // The rows that stand there are as right as before.
@@ -268,9 +270,10 @@ const isOfAnother = (first: Good | undefined, next: Answer): boolean =>
     : "code" in next && next.code === "cursor_invalid";
 const versionOf = ({ headers }: Good): string | null => headers.get("List-Version");
 
-/** Whether the server has said something, and be it a refusal. */
-const hasCome = (answer: Answer): boolean =>
-  answer.ok || !["cancelled", "network", "timeout"].includes(answer.failure);
+/** Whether the server has said what is so, and be it that there is nothing any
+ *  more. That it cannot say it just now is no such answer. */
+const hasCome = ({ ok, status }: Answer): boolean =>
+  ok || (status >= 400 && status < 500 && status !== 429);
 
 /** The reads whose answers `read` takes something from. */
 const needs = ({ args }: Read): readonly string[] =>

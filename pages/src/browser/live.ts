@@ -33,12 +33,10 @@ export interface Live {
 /** For an app that says no news: it reads at the start and when it is asked. */
 export const still: Live = {
   show({ read, draw, onState }) {
-    let life = new AbortController();
+    const life = new AbortController();
+    const { signal } = life;
     let since = Date.now();
-    const now = async (): Promise<{ ok: boolean }> => {
-      life.abort();
-      life = new AbortController();
-      const { signal } = life;
+    const once = async (): Promise<{ ok: boolean }> => {
       const begun = Date.now();
       const answer = await read({ signal });
       if (signal.aborted) {
@@ -52,11 +50,21 @@ export const still: Live = {
       }
       return { ok: answer.ok };
     };
-    now().catch((error: unknown) => {
+    let last: Promise<unknown> = once().catch((error: unknown) => {
       reportError(error);
     });
+    /** The reading that begins when the last one is over, for all who ask. */
+    let next: Promise<{ ok: boolean }> | undefined;
     return {
-      now,
+      now: () => {
+        next ??= last.then(() => {
+          next = undefined;
+          const own = once();
+          last = own.catch(() => undefined);
+          return own;
+        });
+        return next;
+      },
       stop: () => {
         life.abort();
       },

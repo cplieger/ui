@@ -43,6 +43,12 @@ describe("a number that sets a filter", () => {
   it("sets it as the address holds it", () => {
     const { items } = pageOf("reviews", "needs").pieces["counts"] as FiguresPlan;
     expect(items[0]?.sets).toEqual({ band: ["broken"] });
+    const muted = pageOf("reviews", "needs", (app) => {
+      app.pages["needs"].data.needs.address.push("muted");
+      app.words.fields["needs.list"].muted = "Muted";
+      app.pages["needs"].pieces.counts.items[0].sets = { muted: "false" };
+    }).pieces["counts"] as FiguresPlan;
+    expect(muted.items[0]?.sets).toEqual({ muted: false });
   });
 });
 

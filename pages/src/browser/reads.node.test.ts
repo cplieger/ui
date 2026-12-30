@@ -145,6 +145,9 @@ describe("what a page reads", () => {
     expect(await reads.now()).toBe(true);
     answer = lost;
     expect(await reads.now()).toBe(false);
+    // It says something, and not yet what is so.
+    answer = { ...refused("locked"), status: 503 } as Answer;
+    expect(await reads.now()).toBe(false);
   });
 
   test("says of rows that stand under another search how old they are themselves", async () => {
@@ -156,6 +159,10 @@ describe("what a page reads", () => {
       await vi.advanceTimersByTimeAsync(60_000);
       answer = refused("locked");
       reads.go({}, { q: "b" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reads.state("films")).toMatchObject({ is: "first", asOf: 1_000_000 });
+      // Back at the first search, they are still from then.
+      reads.go({}, { q: "a" });
       await vi.advanceTimersByTimeAsync(0);
       expect(reads.state("films")).toMatchObject({ is: "first", asOf: 1_000_000 });
     } finally {

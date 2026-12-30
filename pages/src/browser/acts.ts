@@ -27,7 +27,7 @@ export interface Message {
 }
 
 /** The page that is open. */
-export interface Open {
+interface Open {
   /** Reads what it shows once more. Whether the server has answered to all of
    *  it, and that stands there. */
   readonly fresh: () => Promise<boolean>;
