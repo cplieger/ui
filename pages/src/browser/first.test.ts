@@ -75,7 +75,10 @@ describe("an app that comes", () => {
     await wait(150);
     expect(bar(doc)?.checkVisibility()).toBe(false);
     await expect.poll(() => bar(doc)?.checkVisibility()).toBe(true);
-    expect(getComputedStyle(bar(doc) ?? doc.body).colorScheme).toBe("dark");
+    const look = getComputedStyle(bar(doc) ?? doc.body);
+    expect(look.colorScheme).toBe("dark");
+    expect(look.backgroundColor).not.toBe(look.color);
+    expect(look.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
     await expect.poll(() => bar(doc)).toBeNull();
     expect(doc.querySelector("#app main")).not.toBeNull();
     expect(box(doc)?.open).toBe(false);
@@ -103,21 +106,37 @@ describe("an app that comes", () => {
     expect(box(doc)?.open).toBe(false);
   });
 
-  test("so late that somebody wants to try again has a button for it", async () => {
+  test("so late that somebody wants to try again has a link for it", async () => {
     document.body.append(frame);
     const doc = frame.contentDocument ?? document;
-    doc.body.innerHTML = `<div id="app"></div><div id="app-loading" hidden>Loading…<button hidden>Try again</button></div>`;
-    const win = frame.contentWindow as Window & typeof globalThis;
+    doc.body.innerHTML = `<div id="app"></div><div id="app-loading">Loading…<a href="">Try again</a></div>`;
     const waits: [number, () => void][] = [];
+    const win = frame.contentWindow as Window & typeof globalThis;
     win.setTimeout = ((run: () => void, ms: number) => waits.push([ms, run])) as never;
     const life = new AbortController();
     watchStart(doc, life.signal);
     expect(waits.map(([ms]) => ms)).toEqual([300, 10_000]);
+    expect(bar(doc)?.checkVisibility()).toBe(false);
     waits[0]?.[1]();
-    expect(doc.querySelector("button")?.checkVisibility()).toBe(false);
+    expect([bar(doc), doc.querySelector("a")].map((one) => one?.checkVisibility())).toEqual([
+      true,
+      false,
+    ]);
     waits[1]?.[1]();
-    expect(doc.querySelector("button")?.checkVisibility()).toBe(true);
+    expect(doc.querySelector("a")?.checkVisibility()).toBe(true);
     life.abort();
+  });
+
+  test("without this script shows the words and a link, until the app takes them away", async () => {
+    const doc = await open(
+      after(400, `${COMES} document.getElementById("app-loading")?.remove();`),
+      {
+        scripts: [gone()],
+      },
+    );
+    expect(bar(doc)?.checkVisibility()).toBe(true);
+    expect(bar(doc)?.textContent).toMatch(/Loading…\s*Try again/u);
+    await expect.poll(() => bar(doc)).toBeNull();
   });
 
   test("in spite of an error that is somebody else's is left alone", async () => {
@@ -148,7 +167,7 @@ describe("an app that does not come", () => {
     expect(box(doc)?.querySelector("h1")?.textContent).toBe("Reel & Co could not be loaded");
     expect(said(doc)).toEqual([expect.stringContaining("Its program did not arrive.")]);
     expect(bar(doc)).toBeNull();
-    const again = box(doc)?.querySelector("button");
+    const again = box(doc)?.querySelector("a");
     expect(doc.activeElement).toBe(again);
     again?.click();
     await expect
@@ -157,6 +176,15 @@ describe("an app that does not come", () => {
         return now !== null && now !== doc && box(now)?.open;
       })
       .toBe(true);
+  });
+
+  test("keeps the address with what stands behind its #", async () => {
+    const doc = await open(undefined);
+    await expect.poll(() => box(doc)?.open).toBe(true);
+    const link = box(doc)?.querySelector("a");
+    const press = new MouseEvent("click", { bubbles: true, cancelable: true });
+    link?.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
   });
 
   test("for want of its stylesheet says so, though its script is there", async () => {
@@ -186,7 +214,7 @@ describe("an app that does not come", () => {
   test("keeps saying so at Escape", async () => {
     const doc = await open(undefined);
     await expect.poll(() => box(doc)?.open).toBe(true);
-    doc.querySelector<HTMLElement>("#app-failed button")?.focus();
+    doc.querySelector<HTMLElement>("#app-failed a")?.focus();
     await userEvent.keyboard("{Escape}{Escape}");
     await wait(50);
     expect(box(doc)?.open).toBe(true);

@@ -35,6 +35,10 @@ const tag = (name: string, attributes: Attributes): string =>
     .join("")}>`;
 const script = (attributes: Attributes): string => `${tag("script", attributes)}</script>`;
 
+/** What the page shows until the app is there. The entry of the app takes it
+ *  away where `first.ts` is the script that is missing. */
+export const LOADING = "app-loading";
+
 /** What is wrong when the app does not come. `first.ts` shows the one that fits. */
 const WHY = {
   script: "Its program did not arrive. Check the connection to the server, then try again.",
@@ -42,15 +46,15 @@ const WHY = {
   error: "Its program stopped with an error before the page was there.",
 } as const;
 
-/** The page before the app is there. No stylesheet may be there either, so it is
- *  made of what a browser draws by itself. */
+/** The page before the app is there. Neither a script nor a stylesheet may be
+ *  there, so it is made of what a browser draws and does by itself. */
 const firstOf = (name: string): readonly string[] => [
   // A screen reader hears what comes into a status that is there already.
   `<div role="status">`,
-  `  <div id="app-loading" hidden>`,
+  `  <div id="${LOADING}">`,
   `    <progress aria-hidden="true"></progress>`,
-  `    <span>Loading…</span>`,
-  `    <button type="button" hidden>Try again</button>`,
+  `    <p>Loading…</p>`,
+  `    <a href="">Try again</a>`,
   `  </div>`,
   `</div>`,
   `<dialog id="app-failed" role="alertdialog" closedby="none" aria-labelledby="app-failed-title" aria-describedby="app-failed-why">`,
@@ -58,7 +62,7 @@ const firstOf = (name: string): readonly string[] => [
   `  <div id="app-failed-why">`,
   ...Object.entries(WHY).map(([why, words]) => `    <p data-why="${why}">${words}</p>`),
   `  </div>`,
-  `  <button type="button">Try again</button>`,
+  `  <a href="">Try again</a>`,
   `</dialog>`,
   `<noscript><p>${name} needs JavaScript.</p></noscript>`,
 ];

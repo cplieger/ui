@@ -69,7 +69,9 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
   /** Closes what stands over the page, and takes the messages away. */
   const quiet = (): void => {
     messages.clear();
-    for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) {
+    for (const dialog of document.querySelectorAll<HTMLDialogElement>(
+      "dialog[open]:not(#app-failed)",
+    )) {
       closeDialog(dialog);
     }
   };
