@@ -692,14 +692,19 @@ export function tools(options: ToolsOptions): Tools {
           lines?.(told);
         }
         const job = book.get(id);
-        if (over() || job === undefined || !isLive(job)) {
+        if (over() || off || job === undefined || !isLive(job)) {
           waits.delete(look);
           resolve(job);
         }
       };
       waits.add(look);
       look();
-      plan();
+      if (jobsOld && waits.has(look)) {
+        // Something moved while nobody was waiting yet, and perhaps nothing does any more.
+        void read();
+      } else {
+        plan();
+      }
     });
   const ensure: Tools["ensure"] = async (name, lines) => {
     const got = await begin(name);
@@ -719,6 +724,10 @@ export function tools(options: ToolsOptions): Tools {
     const job = id === "" ? undefined : await ended(id, lines);
     if (over()) {
       return { ok: false, why: "You are signed out." };
+    }
+    if (off) {
+      // Nobody asks any more, so the job's end would never be heard.
+      return { ok: false, why: failed ?? "" };
     }
     if (job !== undefined && job.state !== "done") {
       return { ok: false, why: job.state === "cancelled" ? "It was cancelled." : failure(job) };
