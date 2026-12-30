@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "name": "Machines",
+  "menu": [
+    {
+      "page": "runs",
+      "icon": "list-checks"
+    },
+    {
+      "page": "repositories",
+      "icon": "settings"
+    }
+  ],
+  "looks": {
+    "RunResult": {
+      "success": {
+        "tone": "success"
+      },
+      "failure": {
+        "tone": "danger"
+      },
+      "cancelled": {
+        "tone": "neutral"
+      },
+      "lost": {
+        "tone": "warning"
+      }
+    },
+    "words": {
+      "pages.runs.running": {
+        "tone": "accent"
+      }
+    },
+    "RepositoryState": {
+      "serving": {
+        "tone": "success"
+      },
+      "draining": {
+        "tone": "accent"
+      },
+      "unreachable": {
+        "tone": "danger"
+      },
+      "not_served": {
+        "tone": "neutral"
+      }
+    },
+    "AccountState": {
+      "connected": {
+        "tone": "success"
+      },
+      "refused": {
+        "tone": "danger"
+      }
+    }
+  }
+}

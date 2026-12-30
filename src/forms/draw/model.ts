@@ -5,12 +5,15 @@
  * @module
  */
 
+import { isFile } from "../../core/realm/realm.js";
+
 export type Value =
   | string
   | number
   | boolean
   | null
   | undefined
+  | File
   | readonly Value[]
   | { readonly [name: string]: Value };
 export type Values = Readonly<Record<string, Value>>;
@@ -61,7 +64,7 @@ const stepsOf = (path: string): readonly Step[] =>
   );
 
 const isObject = (value: Value): value is Values =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+  typeof value === "object" && value !== null && !Array.isArray(value) && !isFile(value);
 export const listOf = (value: Value): readonly Value[] =>
   Array.isArray(value) ? (value as readonly Value[]) : [];
 
@@ -424,7 +427,8 @@ function bare(fields: readonly Shape[], held: Values): Values {
   return values;
 }
 
-/** `kept` once the server has taken it: each secret is what was sent. */
+/** `kept` once the server has taken it: each secret is what was sent, and a
+ *  file has arrived, so it is not sent once more. */
 export function taken(fields: readonly Shape[], kept: Values): Values {
   let values = kept;
   for (const { name, rows, secret } of fields) {
@@ -436,6 +440,8 @@ export function taken(fields: readonly Shape[], kept: Values): Values {
       const { state, text, clear } = value as Secret;
       const is = clear === true ? "not_set" : text === undefined || text === "" ? state : "usable";
       values = set(values, name, { state: is });
+    } else if ([value].flat().some(isFile)) {
+      values = set(values, name, undefined);
     } else if (rows !== undefined) {
       values = set(
         values,

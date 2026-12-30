@@ -85,6 +85,15 @@ describe("same", () => {
   });
 });
 
+describe("a file", () => {
+  it("is the same only as itself, and is kept as it is", () => {
+    const [one, other] = [new File(["a"], "a.srt"), new File(["a"], "a.srt")];
+    expect([same(one, one), same(one, other), same([one], [other])]).toEqual([true, false, false]);
+    expect(at(set({}, "file", one), "file")).toBe(one);
+    expect(out([{ name: "file" }], { file: one }).values["file"]).toBe(one);
+  });
+});
+
 describe("changes", () => {
   it("names each changed field by its path", () => {
     const now = set(set(stored, "limits.memory", 9), "sites[1].url", "zwei");

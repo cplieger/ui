@@ -1,0 +1,96 @@
+{
+  "page": "runs",
+  "at": "/runs",
+  "title": {
+    "words": "runs.title"
+  },
+  "data": {
+    "runs": {
+      "call": "runs.list",
+      "address": ["account", "repository", "host", "result"],
+      "with": {
+        "limit": {
+          "is": 50
+        }
+      }
+    },
+    "sums": {
+      "call": "runs.sums",
+      "same_as": "runs"
+    }
+  },
+  "pieces": {
+    "figures": {
+      "piece": "figures",
+      "data": "sums",
+      "items": [
+        {
+          "value": "/count"
+        },
+        {
+          "value": "/failed"
+        },
+        {
+          "value": "/waited_ms"
+        },
+        {
+          "value": "/took_ms"
+        }
+      ]
+    },
+    "filters": {
+      "piece": "filters",
+      "data": "runs",
+      "counts": "sums"
+    },
+    "table": {
+      "piece": "list",
+      "as": "table",
+      "data": "runs",
+      "key": "/id",
+      "columns": [
+        {
+          "title": {
+            "field": "/job",
+            "link": "/web_url",
+            "else": {
+              "field": "/runner",
+              "else": {
+                "words": "runs.no_name"
+              }
+            }
+          },
+          "line": {
+            "field": "/repository",
+            "else": {
+              "words": "runs.nameless"
+            }
+          }
+        },
+        {
+          "field": "/result",
+          "else": {
+            "words": "runs.running"
+          }
+        },
+        "/started_at",
+        "/took_ms",
+        "/host"
+      ],
+      "empty": {
+        "words": "runs.empty"
+      }
+    }
+  },
+  "zones": {
+    "zone": "stack",
+    "of": [
+      "figures",
+      {
+        "zone": "aside",
+        "side": "filters",
+        "main": "table"
+      }
+    ]
+  }
+}

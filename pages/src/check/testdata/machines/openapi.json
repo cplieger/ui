@@ -1,0 +1,473 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "machines",
+    "version": "3.4"
+  },
+  "paths": {
+    "/api/runs": {
+      "get": {
+        "operationId": "runs.list",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "repository",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/RunResult"
+              }
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/sums": {
+      "get": {
+        "operationId": "runs.sums",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "repository",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/RunResult"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSums"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/repositories": {
+      "get": {
+        "operationId": "repositories.list",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "visibility",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Visibility"
+              }
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/repositories": {
+      "put": {
+        "operationId": "settings.repositories.save",
+        "x-access": {
+          "class": "scoped",
+          "scope": "admin"
+        },
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoriesSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoriesSaved"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles": {
+      "get": {
+        "operationId": "profiles.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Profile"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AccountState": {
+        "type": "string",
+        "enum": ["connected", "refused"]
+      },
+      "Profile": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "RepositoriesSave": {
+        "type": "object",
+        "required": ["changes"],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryChange"
+            }
+          }
+        }
+      },
+      "RepositoriesSaved": {
+        "type": "object",
+        "required": ["draining"],
+        "properties": {
+          "draining": {
+            "type": "integer"
+          }
+        }
+      },
+      "Repository": {
+        "type": "object",
+        "required": [
+          "id",
+          "full_name",
+          "account",
+          "visibility",
+          "state",
+          "served",
+          "default_profile",
+          "jobs_30_days"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "account": {
+            "$ref": "#/components/schemas/RepositoryAccount"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/Visibility"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RepositoryState"
+          },
+          "served": {
+            "type": "boolean"
+          },
+          "default_profile": {
+            "type": "string"
+          },
+          "jobs_30_days": {
+            "type": "integer"
+          }
+        }
+      },
+      "RepositoryAccount": {
+        "type": "object",
+        "required": ["login", "state", "install_url"],
+        "properties": {
+          "login": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AccountState"
+          },
+          "install_url": {
+            "type": "string"
+          }
+        }
+      },
+      "RepositoryChange": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "served": {
+            "type": "boolean"
+          },
+          "default_profile": {
+            "type": "string"
+          }
+        }
+      },
+      "RepositoryList": {
+        "type": "object",
+        "required": ["items", "total", "version"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Repository"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          },
+          "facets": {
+            "type": "object"
+          }
+        }
+      },
+      "RepositoryState": {
+        "type": "string",
+        "enum": ["serving", "draining", "unreachable", "not_served"]
+      },
+      "Run": {
+        "type": "object",
+        "required": ["id", "started_at", "host"],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "repository": {
+            "type": ["string", "null"]
+          },
+          "job": {
+            "type": ["string", "null"]
+          },
+          "runner": {
+            "type": ["string", "null"]
+          },
+          "account": {
+            "type": ["string", "null"]
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "took_ms": {
+            "type": ["integer", "null"]
+          },
+          "host": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "RunList": {
+        "type": "object",
+        "required": ["items", "total"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Run"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "RunResult": {
+        "type": "string",
+        "enum": ["success", "failure", "cancelled", "lost"]
+      },
+      "RunSums": {
+        "type": "object",
+        "required": ["count", "failed"],
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "waited_ms": {
+            "type": ["integer", "null"]
+          },
+          "took_ms": {
+            "type": ["integer", "null"]
+          },
+          "facets": {
+            "type": "object",
+            "properties": {}
+          }
+        }
+      },
+      "Visibility": {
+        "type": "string",
+        "enum": ["private", "public"]
+      }
+    }
+  }
+}

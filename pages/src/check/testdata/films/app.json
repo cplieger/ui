@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "name": "Films",
+  "menu": [
+    {
+      "page": "library",
+      "icon": "library"
+    }
+  ],
+  "looks": {
+    "Verdict": {
+      "have_best": {
+        "tone": "success"
+      },
+      "have_alt": {
+        "tone": "success"
+      },
+      "have_older_revision": {
+        "tone": "warning"
+      },
+      "have_unlisted": {
+        "tone": "warning"
+      },
+      "unverified": {
+        "tone": "neutral"
+      },
+      "unattributed": {
+        "tone": "neutral"
+      },
+      "withheld": {
+        "tone": "neutral"
+      },
+      "no_file": {
+        "tone": "danger"
+      },
+      "not_in_index": {
+        "tone": "neutral"
+      }
+    },
+    "Action": {
+      "better_release": {
+        "tone": "accent"
+      },
+      "newer_revision": {
+        "tone": "accent"
+      },
+      "mixed_group_manual": {
+        "tone": "warning"
+      },
+      "unverifiable": {
+        "tone": "neutral"
+      },
+      "incomplete": {
+        "tone": "warning"
+      }
+    }
+  },
+  "errors": {
+    "finding_changed": {
+      "again": true
+    }
+  }
+}

@@ -1,0 +1,130 @@
+{
+  "pages": {
+    "library": {
+      "title": "Library",
+      "empty": "Nothing matches these filters.",
+      "kept": "From an earlier check",
+      "dismissed": "Dismissed: {title}"
+    },
+    "entry": {
+      "title": "One entry",
+      "slow": "Asking the sources. This can take a minute.",
+      "yours": "you have {groups}",
+      "theirs": "the index lists {groups}",
+      "none": "You have no copy of it.",
+      "note": "What the index says about it",
+      "no_note": "Nothing.",
+      "nothing": "nothing"
+    }
+  },
+  "values": {
+    "NeedFilter": {
+      "any": "Anything to do",
+      "upgrade": "A better release is out",
+      "manual": "Decide yourself",
+      "maybe": "Maybe",
+      "withheld": "Held back"
+    },
+    "Verdict": {
+      "have_best": "The best release",
+      "have_alt": "The alternative",
+      "have_older_revision": "An older revision",
+      "have_unlisted": "Another release",
+      "unverified": "Not checked yet",
+      "unattributed": "Unknown group",
+      "withheld": "Held back",
+      "no_file": "No file",
+      "not_in_index": "Not in the index"
+    },
+    "Action": {
+      "better_release": "Better release",
+      "newer_revision": "Newer revision",
+      "mixed_group_manual": "Mixed groups",
+      "unverifiable": "Cannot be checked",
+      "incomplete": "Incomplete",
+      "theoretical_best": "Best not released yet",
+      "none_at_best": "",
+      "none_filtered": "",
+      "none_unobtainable": "Cannot be had",
+      "none_not_judged": ""
+    },
+    "Source": {
+      "series": "Series",
+      "movies": "Movies"
+    },
+    "LibrarySort": {
+      "title": "Title",
+      "-title": "Title, backwards",
+      "source": "App",
+      "-source": "App, backwards",
+      "verdict": "What you have",
+      "-verdict": "What you have, backwards",
+      "action": "Why",
+      "-action": "Why, backwards",
+      "size": "Smallest first",
+      "-size": "Largest first",
+      "change": "Longest unchanged",
+      "-change": "Newest change",
+      "special": "Specials last",
+      "-special": "Specials first"
+    },
+    "HiddenReason": {
+      "specials_off": "Specials are switched off",
+      "not_placed_in_series": "Not placed in a series",
+      "other_copy_judged": "Another copy counts"
+    },
+    "LastChange": {
+      "added": "added",
+      "found": "release found",
+      "resolved": "done",
+      "cleared": "cleared",
+      "verdict": "judged anew",
+      "hidden": "hidden",
+      "kept": "kept"
+    }
+  },
+  "fields": {
+    "library.get": {
+      "q": "Search titles",
+      "sort": "Order",
+      "need": "What to do",
+      "verdict": "What you have",
+      "action": "Why",
+      "source": "From",
+      "special": {
+        "": "Specials",
+        "1": "With specials",
+        "0": "Without specials"
+      },
+      "ignored": {
+        "": "Ignored entries",
+        "1": "Show ignored"
+      },
+      "dismissed": {
+        "": "Dismissed",
+        "1": "Show dismissed"
+      },
+      "changes": "Changes"
+    },
+    "LibraryCopy": {
+      "title": "Title",
+      "verdict": "You have",
+      "action": "To do",
+      "state_since": "Changed"
+    },
+    "Holds": {
+      "bytes": "Size"
+    }
+  },
+  "acts": {
+    "dismissals.set": "Dismiss",
+    "dismissals.clear": "Show again",
+    "dismissals.bulk_set": "Dismiss"
+  },
+  "errors": {
+    "finding_changed": "the index has changed since. Look again.",
+    "bad_release_key": "This release cannot be named. Reload the page.",
+    "nothing_to_dismiss": "There is nothing to dismiss here.",
+    "duplicate_item": "An entry was chosen twice."
+  }
+}

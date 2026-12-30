@@ -1,0 +1,171 @@
+{
+  "page": "library",
+  "at": "/library",
+  "title": {
+    "words": "library.title"
+  },
+  "data": {
+    "library": {
+      "call": "library.get",
+      "address": [
+        "q",
+        "need",
+        "verdict",
+        "action",
+        "source",
+        "special",
+        "ignored",
+        "dismissed",
+        "sort",
+        "changes"
+      ],
+      "with": {
+        "limit": {
+          "is": 100
+        }
+      }
+    },
+    "counts": {
+      "call": "library.counts",
+      "same_as": "library"
+    }
+  },
+  "pieces": {
+    "filters": {
+      "piece": "filters",
+      "data": "library",
+      "counts": "counts",
+      "terms": [
+        "q",
+        "sort",
+        "need",
+        "verdict",
+        "action",
+        "source",
+        "special",
+        "ignored",
+        "dismissed"
+      ]
+    },
+    "table": {
+      "piece": "list",
+      "as": "table",
+      "data": "library",
+      "key": "/id",
+      "choose": "many",
+      "go": {
+        "page": "entry",
+        "with": {
+          "film_id": "/film_id"
+        }
+      },
+      "columns": [
+        {
+          "title": "/title",
+          "line": [
+            {
+              "words": "library.kept",
+              "when": {
+                "field": "/shape",
+                "is": "kept"
+              }
+            },
+            {
+              "field": "/year",
+              "show": "plain"
+            },
+            "/source"
+          ]
+        },
+        {
+          "field": "/verdict",
+          "when": {
+            "field": "/shape",
+            "in": ["judged", "kept"]
+          },
+          "else": "/hidden_reason"
+        },
+        "/action",
+        "/holds/bytes",
+        {
+          "value": "/state_since",
+          "line": "/last_change"
+        }
+      ],
+      "mark": {
+        "new": {
+          "field": "/new",
+          "is": true
+        },
+        "old": {
+          "field": "/shape",
+          "is": "kept"
+        }
+      },
+      "acts": [
+        {
+          "call": "dismissals.set",
+          "with": {
+            "film_id": "/film_id",
+            "source": "/source",
+            "release_key": "/release_key"
+          },
+          "undo": "dismissals.clear",
+          "when": {
+            "all": [
+              {
+                "field": "/dismissal",
+                "has": false
+              },
+              {
+                "field": "/release_key",
+                "has": true
+              }
+            ]
+          },
+          "then": {
+            "words": "library.dismissed",
+            "with": {
+              "title": "/title"
+            }
+          }
+        },
+        {
+          "call": "dismissals.clear",
+          "with": {
+            "film_id": "/film_id",
+            "source": "/source"
+          },
+          "when": {
+            "field": "/dismissal",
+            "has": true
+          }
+        }
+      ],
+      "many": [
+        {
+          "call": "dismissals.bulk_set",
+          "one": "dismissals.set",
+          "with": {
+            "items": {
+              "chosen": "table",
+              "each": {
+                "film_id": "/film_id",
+                "source": "/source",
+                "release_key": "/release_key"
+              }
+            }
+          }
+        }
+      ],
+      "empty": {
+        "words": "library.empty"
+      }
+    }
+  },
+  "zones": {
+    "zone": "aside",
+    "side": "filters",
+    "main": "table"
+  }
+}

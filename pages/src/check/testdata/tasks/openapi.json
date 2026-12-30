@@ -1,0 +1,1174 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "tasks",
+    "version": "3.4"
+  },
+  "paths": {
+    "/api/announcements/{id}/replace": {
+      "post": {
+        "operationId": "announcements.replace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-access": {
+          "class": "key",
+          "scope": "agent"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplaceAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks": {
+      "get": {
+        "operationId": "tasks.list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StateFilter"
+            }
+          },
+          {
+            "in": "query",
+            "name": "blocking",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stale_ms",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ready",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "unowned",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mine",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "waiting",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "queued",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "in_progress",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "due",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List_TaskRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}": {
+      "get": {
+        "operationId": "tasks.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/done": {
+      "post": {
+        "operationId": "tasks.done",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/drop": {
+      "post": {
+        "operationId": "tasks.drop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/release": {
+      "post": {
+        "operationId": "tasks.release",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/take": {
+      "post": {
+        "operationId": "tasks.take",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AboutKind": {
+        "enum": ["none", "task", "post", "poll"],
+        "type": "string"
+      },
+      "AboutRow": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AboutKind"
+          },
+          "removed": {
+            "type": "boolean"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": ["kind"],
+        "type": "object"
+      },
+      "CloseBody": {
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Column": {
+        "enum": ["drafts", "closed", "waiting", "in_progress", "queued", "available"],
+        "type": "string"
+      },
+      "DependantRow": {
+        "properties": {
+          "column": {
+            "$ref": "#/components/schemas/Column"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "unblocks": {
+            "type": "boolean"
+          }
+        },
+        "required": ["owner", "title", "column", "id", "unblocks"],
+        "type": "object"
+      },
+      "FreedReason": {
+        "enum": [
+          "released",
+          "expired",
+          "lease_ended",
+          "session_ended",
+          "delegate_revoked",
+          "parent_transferred"
+        ],
+        "type": "string"
+      },
+      "IdentityRef": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "registered": {
+            "type": "boolean"
+          },
+          "retired": {
+            "$ref": "#/components/schemas/FreedReason"
+          }
+        },
+        "required": ["id", "registered"],
+        "type": "object"
+      },
+      "List_TaskRow": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaskRow"
+            },
+            "type": ["array", "null"]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": ["items", "offset", "total"],
+        "type": "object"
+      },
+      "MessageKind": {
+        "enum": ["post", "announcement", "poll"],
+        "type": "string"
+      },
+      "MessageRef": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MessageKind"
+          }
+        },
+        "required": ["kind", "id"],
+        "type": "object"
+      },
+      "MyBallotRow": {
+        "properties": {
+          "choice": {
+            "type": "string"
+          },
+          "ref": {
+            "$ref": "#/components/schemas/MessageRef"
+          },
+          "replace_by": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": ["choice", "ref"],
+        "type": "object"
+      },
+      "OpenedRow": {
+        "properties": {
+          "comments": {
+            "type": "integer"
+          },
+          "following": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title", "id", "comments", "ready", "following"],
+        "type": "object"
+      },
+      "OptionCountRow": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "option": {
+            "type": "string"
+          }
+        },
+        "required": ["option", "count"],
+        "type": "object"
+      },
+      "PollLinkRow": {
+        "properties": {
+          "closes_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "ref": {
+            "$ref": "#/components/schemas/MessageRef"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PollState"
+          }
+        },
+        "required": ["closes_at", "question", "state", "ref"],
+        "type": "object"
+      },
+      "PollOutcome": {
+        "enum": ["won", "tied", "none"],
+        "type": "string"
+      },
+      "PollResultRow": {
+        "properties": {
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": ["array", "null"]
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/PollOutcome"
+          }
+        },
+        "required": ["outcome", "options"],
+        "type": "object"
+      },
+      "PollRow": {
+        "properties": {
+          "ballot_count": {
+            "type": "integer"
+          },
+          "closes_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "mine": {
+            "$ref": "#/components/schemas/MyBallotRow"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCountRow"
+            },
+            "type": ["array", "null"]
+          },
+          "result": {
+            "$ref": "#/components/schemas/PollResultRow"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PollState"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskLink"
+          }
+        },
+        "required": ["closes_at", "state", "options"],
+        "type": "object"
+      },
+      "PollState": {
+        "enum": ["open", "closed"],
+        "type": "string"
+      },
+      "Presence": {
+        "enum": ["live", "dormant", "retired"],
+        "type": "string"
+      },
+      "PreviousHolder": {
+        "properties": {
+          "dormant_since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "presence": {
+            "$ref": "#/components/schemas/Presence"
+          },
+          "registered": {
+            "type": "boolean"
+          },
+          "retired": {
+            "$ref": "#/components/schemas/FreedReason"
+          }
+        },
+        "required": ["presence", "id", "registered"],
+        "type": "object"
+      },
+      "RemovalKind": {
+        "enum": ["deleted", "retracted"],
+        "type": "string"
+      },
+      "RemovalRow": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RemovalKind"
+          }
+        },
+        "required": ["at", "kind", "by"],
+        "type": "object"
+      },
+      "ReplaceAnswer": {
+        "properties": {
+          "about": {
+            "$ref": "#/components/schemas/AboutRow"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "choice": {
+            "type": "string"
+          },
+          "comments": {
+            "type": "integer"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "counts": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCountRow"
+            },
+            "type": "array"
+          },
+          "following": {
+            "type": "boolean"
+          },
+          "opens": {
+            "items": {
+              "$ref": "#/components/schemas/OpenedRow"
+            },
+            "type": "array"
+          },
+          "poll": {
+            "$ref": "#/components/schemas/PollRow"
+          },
+          "rearmed": {
+            "type": "integer"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FreedReason"
+          },
+          "ref": {
+            "$ref": "#/components/schemas/MessageRef"
+          },
+          "removed": {
+            "$ref": "#/components/schemas/RemovalRow"
+          },
+          "replaced_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/PollResultRow"
+          },
+          "secret_warning": {
+            "$ref": "#/components/schemas/SecretWarning"
+          },
+          "sender": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "task": {
+            "type": "integer"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Thread"
+          },
+          "to": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "wake": {
+            "$ref": "#/components/schemas/Wake"
+          }
+        },
+        "required": ["at", "wake", "about", "thread", "ref", "rearmed"],
+        "type": "object"
+      },
+      "ReplaceBody": {
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "choice": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": ["subject"],
+        "type": "object"
+      },
+      "SecretField": {
+        "enum": ["title", "body"],
+        "type": "string"
+      },
+      "SecretWarning": {
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/MessageRef"
+          },
+          "retract_by": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          }
+        },
+        "required": ["rule", "ref"],
+        "type": "object"
+      },
+      "State": {
+        "enum": ["draft", "open", "done", "dropped"],
+        "type": "string"
+      },
+      "StateFilter": {
+        "enum": ["open", "draft", "done", "dropped", "closed"],
+        "type": "string"
+      },
+      "Status": {
+        "enum": [
+          "opened",
+          "drafted",
+          "promoted",
+          "ready",
+          "taken",
+          "given",
+          "started",
+          "unowned",
+          "draft_due",
+          "done",
+          "dropped",
+          "poll_reached",
+          "poll_closed"
+        ],
+        "type": "string"
+      },
+      "TakeBody": {
+        "properties": {
+          "start": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "TaskAnswer": {
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "closed": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "column": {
+            "$ref": "#/components/schemas/Column"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "dependants": {
+            "items": {
+              "$ref": "#/components/schemas/DependantRow"
+            },
+            "type": "array"
+          },
+          "due": {
+            "type": "boolean"
+          },
+          "holds_back": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "last_owner": {
+            "$ref": "#/components/schemas/PreviousHolder"
+          },
+          "needed_by": {
+            "items": {
+              "type": "integer"
+            },
+            "type": ["array", "null"]
+          },
+          "needs": {
+            "items": {
+              "$ref": "#/components/schemas/DependantRow"
+            },
+            "type": "array"
+          },
+          "needs_done": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "opened": {
+            "$ref": "#/components/schemas/MessageRef"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "path": {
+            "type": "string"
+          },
+          "polls": {
+            "items": {
+              "$ref": "#/components/schemas/PollLinkRow"
+            },
+            "type": ["array", "null"]
+          },
+          "project": {
+            "type": "integer"
+          },
+          "ready_since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "refs": {
+            "items": {
+              "type": "string"
+            },
+            "type": ["array", "null"]
+          },
+          "revisit": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "secret_warning": {
+            "$ref": "#/components/schemas/TaskSecretRow"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unblocks_count": {
+            "type": "integer"
+          },
+          "unowned_reason": {
+            "$ref": "#/components/schemas/FreedReason"
+          },
+          "unowned_since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskOffer"
+            }
+          }
+        },
+        "required": [
+          "polls",
+          "created",
+          "updated",
+          "state",
+          "column",
+          "path",
+          "title",
+          "body",
+          "tag",
+          "refs",
+          "needs",
+          "needed_by",
+          "id",
+          "needs_done",
+          "current"
+        ],
+        "type": "object"
+      },
+      "TaskBlocked": {
+        "type": "string",
+        "enum": ["task_draft", "task_closed"]
+      },
+      "TaskCall": {
+        "type": "string",
+        "enum": ["tasks.take", "tasks.release", "tasks.done", "tasks.drop"]
+      },
+      "TaskLink": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AboutKind"
+          }
+        },
+        "required": ["kind", "id"],
+        "type": "object"
+      },
+      "TaskOffer": {
+        "type": "object",
+        "required": ["call"],
+        "properties": {
+          "call": {
+            "$ref": "#/components/schemas/TaskCall"
+          },
+          "blocked": {
+            "$ref": "#/components/schemas/TaskBlocked"
+          }
+        }
+      },
+      "TaskRow": {
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "closed": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "column": {
+            "$ref": "#/components/schemas/Column"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "dependants": {
+            "items": {
+              "$ref": "#/components/schemas/DependantRow"
+            },
+            "type": "array"
+          },
+          "due": {
+            "type": "boolean"
+          },
+          "holds_back": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "last_owner": {
+            "$ref": "#/components/schemas/PreviousHolder"
+          },
+          "needed_by": {
+            "items": {
+              "type": "integer"
+            },
+            "type": ["array", "null"]
+          },
+          "needs": {
+            "items": {
+              "$ref": "#/components/schemas/DependantRow"
+            },
+            "type": "array"
+          },
+          "needs_done": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "opened": {
+            "$ref": "#/components/schemas/MessageRef"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "path": {
+            "type": "string"
+          },
+          "project": {
+            "type": "integer"
+          },
+          "ready_since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "refs": {
+            "items": {
+              "type": "string"
+            },
+            "type": ["array", "null"]
+          },
+          "revisit": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "secret_warning": {
+            "$ref": "#/components/schemas/TaskSecretRow"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unblocks_count": {
+            "type": "integer"
+          },
+          "unowned_reason": {
+            "$ref": "#/components/schemas/FreedReason"
+          },
+          "unowned_since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created",
+          "updated",
+          "state",
+          "column",
+          "path",
+          "title",
+          "body",
+          "tag",
+          "refs",
+          "needs",
+          "needed_by",
+          "id",
+          "needs_done",
+          "current"
+        ],
+        "type": "object"
+      },
+      "TaskSecretRow": {
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/SecretField"
+          },
+          "generic": {
+            "type": "boolean"
+          },
+          "rule": {
+            "type": "string"
+          }
+        },
+        "required": ["field"],
+        "type": "object"
+      },
+      "Thread": {
+        "properties": {
+          "direct": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ThreadKind"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": ["kind", "id"],
+        "type": "object"
+      },
+      "ThreadKind": {
+        "enum": ["path", "direct", "announce", "cards"],
+        "type": "string"
+      },
+      "Wake": {
+        "enum": ["none", "names", "all"],
+        "type": "string"
+      }
+    }
+  }
+}
