@@ -56,7 +56,7 @@ export interface Around {
   readonly signal: AbortSignal;
 }
 
-export interface RunOptions {
+interface RunOptions {
   /** The acts beside it, among them the one that takes it back. */
   readonly others?: readonly Act[];
   /** The rows it acts on by their titles, where a person chose several. */
