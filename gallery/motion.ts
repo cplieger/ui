@@ -49,6 +49,17 @@ export function emulateMotion(reduce: boolean | null): void {
     patched = true;
     const native = matchMedia.bind(window);
     window.matchMedia = (query: string): MediaQueryList => native(answer(query));
+    // WebKit runs a module script before the page's stylesheets have arrived
+    // (measured, 27.2), so a sheet is answered as it loads too.
+    document.addEventListener(
+      "load",
+      (e) => {
+        if (e.target instanceof HTMLLinkElement && e.target.sheet !== null) {
+          walk(e.target.sheet.cssRules);
+        }
+      },
+      { capture: true },
+    );
   }
   for (const sheet of document.styleSheets) {
     walk(sheet.cssRules);
