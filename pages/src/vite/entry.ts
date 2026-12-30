@@ -23,7 +23,8 @@ const DOORS: Readonly<Record<PiecePlan["piece"], string>> = {
 
 const text = (value: unknown): string => JSON.stringify(value);
 
-export function entryOf({ plan, seeds }: App, { client }: Places): string {
+/** `worker` is the address of the script the live lists share. */
+export function entryOf({ plan, seeds }: App, { client }: Places, worker: string): string {
   const calls = Object.entries(plan.calls);
   const endpoints = [...new Set(calls.map(([, { run }]) => `${run}Endpoint`))].sort();
   const pieces = [
@@ -37,12 +38,14 @@ export function entryOf({ plan, seeds }: App, { client }: Places): string {
     `import { start } from "@cplieger/pages";`,
     ...pieces.map((piece) => `import { ${piece} } from "@cplieger/pages/pieces/${DOORS[piece]}";`),
     ...(plan.accounts === undefined ? [] : [`import { doorOf } from "@cplieger/pages/door";`]),
+    ...(plan.lists === undefined ? [] : [`import { listsOf } from "@cplieger/pages/lists";`]),
     ...(endpoints.length === 0 ? [] : [`import { ${endpoints.join(", ")} } from ${text(client)};`]),
     `const plan = JSON.parse(${text(JSON.stringify(plan))});`,
     `const endpoints = {${calls.map(([call, { run }]) => `${text(call)}: ${run}Endpoint`).join(", ")}};`,
     `const makers = { ${pieces.join(", ")} };`,
     `const door = ${plan.accounts === undefined ? "undefined" : `doorOf(${text(plan.accounts)})`};`,
-    `start(document.getElementById("app"), { plan, endpoints, makers, door }, new AbortController().signal);`,
+    `const live = ${plan.lists === undefined ? "undefined" : `listsOf(${text({ ...plan.lists, worker })})`};`,
+    `start(document.getElementById("app"), { plan, endpoints, makers, door, live }, new AbortController().signal);`,
   ];
   return `${lines.join("\n")}\n`;
 }

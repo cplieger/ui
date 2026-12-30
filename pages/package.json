@@ -10,6 +10,7 @@
     ".": "./src/browser/program.ts",
     "./check": "./src/check/check.ts",
     "./door": "./src/browser/door.ts",
+    "./lists": "./src/browser/lists.ts",
     "./pieces/list": "./src/browser/pieces/list.ts",
     "./pieces/parts": "./src/browser/pieces/parts.ts",
     "./read-app": "./src/check/read-app.ts",
@@ -20,7 +21,7 @@
   },
   "peerDependencies": {
     "@cplieger/access": "^1.0.0-dev.78",
-    "@cplieger/httpwire": "^1.0.0-dev.112",
+    "@cplieger/httpwire": "^1.0.0-dev.121",
     "@cplieger/reactive": "^3.0.0-dev.21",
     "@cplieger/ui": "*",
     "vite": "^8.4.6"

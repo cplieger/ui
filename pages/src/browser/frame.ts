@@ -63,6 +63,7 @@ export function frameOf(
           );
           if (count !== undefined) {
             const shown = live.show({
+              call: count.call,
               read: (reading) => send(count.call, argsOf(count.args, {}), reading),
               draw: (data) => {
                 const n = Number(at(data, count.at));

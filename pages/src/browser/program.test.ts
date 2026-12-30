@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { ListPlan, PagePlan, Plan } from "../plan.ts";
 import { facts, figures, filters, head } from "./pieces/parts.ts";
+import { still, type Live } from "./live.ts";
 import { list } from "./pieces/list.ts";
 import { start, type Program } from "./program.ts";
 
@@ -495,6 +496,26 @@ describe("an app", () => {
     expect(main().checkVisibility()).toBe(true);
     expect(document.title).toBe("Films · Reel");
     await until(() => expect(requests.length).toBeGreaterThan(0));
+  });
+
+  test("follows the lists that the server speaks of, and no other call", async () => {
+    const calls: Plan["calls"] = {
+      ...plan.calls,
+      "films.list": { run: "filmsList", reads: true, live: true },
+    };
+    const shown = vi.fn();
+    const live = (): Live => ({
+      show: (options) => {
+        shown(options.call);
+        return still.show(options);
+      },
+    });
+    open("/films", { plan: { ...plan, calls }, live });
+    await until(() => expect(main().textContent).toContain("Heat"));
+    press("Heat");
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe("Heat"));
+    // The number in the menu, and the page of all films.
+    expect(shown.mock.calls).toEqual([["films.list"], ["films.list"]]);
   });
 
   test("stops with its signal: nothing is read and no address is followed any more", async () => {

@@ -85,8 +85,17 @@ export function useCall(app: App, name: string, at: string, say: Say): ApiCall |
       app.words.need(`errors.${code}`, at, say);
     }
   }
-  const { reads, body, access } = call;
-  app.calls.set(name, trim<CallPlan>({ run, reads, body: body ? true : undefined, access }));
+  const { reads, live, body, access } = call;
+  app.calls.set(
+    name,
+    trim<CallPlan>({
+      run,
+      reads,
+      live: live ? true : undefined,
+      body: body ? true : undefined,
+      access,
+    }),
+  );
   return call;
 }
 

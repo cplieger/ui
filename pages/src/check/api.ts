@@ -43,6 +43,8 @@ interface Operation {
   readonly requestBody?: Message;
   readonly responses?: Readonly<Record<string, Message>>;
   readonly "x-access"?: { readonly class: string; readonly scope?: string };
+  /** The lists a read shows, whose changes the server tells. */
+  readonly "x-changes"?: readonly string[];
 }
 export interface ApiDocument {
   readonly info: { readonly version: string };
@@ -84,6 +86,8 @@ export interface Take {
 export interface ApiCall {
   readonly name: string;
   readonly reads: boolean;
+  /** Whether the server says when its answer has changed. */
+  readonly live: boolean;
   readonly takes: ReadonlyMap<string, Take>;
   readonly answer?: Schema;
   /** Whether it has to be sent a body. */
@@ -299,6 +303,7 @@ export function readApi(document: ApiDocument): Api {
       calls.set(name, {
         name,
         reads: method === "get",
+        live: method === "get" && (operation["x-changes"] ?? []).length > 0,
         takes: takesOf(operation),
         body:
           operation.requestBody !== undefined &&

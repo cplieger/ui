@@ -155,6 +155,7 @@ export function readsOf(
     const sends = JSON.stringify(args);
     states.set(name, { ...(states.get(name) ?? NONE), isWaiting: true });
     const shown = live.show({
+      call: read.call,
       read: async (reading) => {
         answered.delete(name);
         const answer = await whole(name, read, args, reading);

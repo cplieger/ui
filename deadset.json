@@ -4,6 +4,7 @@
     "entry_files": [
       "gallery/wire/access.ts",
       "pages/src/browser/door.ts",
+      "pages/src/browser/lists.ts",
       "pages/src/browser/pieces/list.ts",
       "pages/src/browser/pieces/parts.ts",
       "pages/src/browser/program.ts",

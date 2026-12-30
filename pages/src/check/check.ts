@@ -83,10 +83,15 @@ export function check(files: AppFiles): {
       pages.push(pageOf(page, app, sayIn(fileOf(name))));
     }
   }
-  const accounts = accountsOf(document);
+  const pathOf = (name: string): string | undefined =>
+    Object.entries(document.paths).find(([, calls]) => calls["get"]?.operationId === name)?.[0];
+  // access and httpwire name their calls alike in every app.
+  const accounts = pathOf("auth.state")?.replace(/\/state$/u, "");
+  const [live, now] = [pathOf("lists.live"), pathOf("lists.now")];
   const plan: Plan = {
     name: file.name,
     ...(accounts !== undefined && { accounts }),
+    ...(live !== undefined && now !== undefined && { lists: { live, now } }),
     menu: menuOf(file.menu, app, sayApp),
     pages,
     calls: Object.fromEntries(app.calls),
@@ -106,13 +111,6 @@ export function check(files: AppFiles): {
 }
 
 const fileOf = (page: string): string => `pages/${page}.json`;
-
-/** The path below which access's calls lie, which are named alike in every
- *  app. */
-const accountsOf = ({ paths }: ApiDocument): string | undefined =>
-  Object.entries(paths)
-    .find(([, calls]) => calls["get"]?.operationId === "auth.state")?.[0]
-    .replace(/\/state$/u, "");
 
 function documentOf(file: unknown, say: Say): ApiDocument | undefined {
   const right =

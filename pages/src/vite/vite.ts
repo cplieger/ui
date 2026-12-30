@@ -13,7 +13,7 @@ import { appOf, type App, type Places } from "./app.ts";
 import { ENTRY, entryOf, ICONS, iconsOf } from "./entry.ts";
 import { writeNotices } from "./notices.ts";
 import { ownOnly, shippedIn } from "./packages.ts";
-import { classicScripts, type Script } from "./scripts.ts";
+import { classicScripts, type Script, WORKER } from "./scripts.ts";
 import { shellOf } from "./shell.ts";
 import { clear, holdTypes, writeBundle } from "./tree.ts";
 
@@ -66,6 +66,9 @@ export function pages(options: PagesOptions = {}): Plugin {
     }
     return app;
   };
+  /** Those the app needs. */
+  const own = (): readonly Script[] =>
+    scripts.filter(({ name }) => name !== WORKER || right().plan.lists !== undefined);
   const isRead = (file: string): boolean =>
     file.startsWith(`${places.web}/`) || file === places.api || file === places.client;
 
@@ -118,7 +121,11 @@ export function pages(options: PagesOptions = {}): Plugin {
     load(id) {
       switch (id) {
         case ENTRY:
-          return entryOf(right(), places);
+          return entryOf(
+            right(),
+            places,
+            scripts.flatMap(({ name, path }) => (name === WORKER ? [`/${path}`] : [])).join(""),
+          );
         case ICONS:
           return iconsOf(right().plan);
         default:
@@ -132,7 +139,7 @@ export function pages(options: PagesOptions = {}): Plugin {
         const { plan, brand } = right();
         const shipped = [
           ...shippedIn(bundle, config.root),
-          ...scripts.flatMap(({ files }) => files),
+          ...own().flatMap(({ files }) => files),
           ...brand.files.map(({ from }) => from),
         ];
         const wantedBy = (id: string): string | undefined => this.getModuleInfo(id)?.importers[0];
@@ -146,7 +153,7 @@ export function pages(options: PagesOptions = {}): Plugin {
         }
         const files = [
           ...brand.files,
-          ...scripts,
+          ...own(),
           writeNotices(shipped, places.web),
           {
             path: "index.html",
@@ -173,7 +180,7 @@ export function pages(options: PagesOptions = {}): Plugin {
       order: "post",
       handler(_options, bundle) {
         const { addresses } = right();
-        writeBundle(resolve(config.root, config.build.outDir), bundle, scripts, addresses);
+        writeBundle(resolve(config.root, config.build.outDir), bundle, own(), addresses);
       },
     },
 

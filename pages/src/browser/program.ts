@@ -33,9 +33,10 @@ export interface Program {
   /** Each call of the plan, by its name. */
   readonly endpoints: Readonly<Record<string, Endpoint>>;
   readonly makers: Makers;
-  /** What keeps the lists right. Without it a page reads at the start, after
-   *  its own acts and when it is asked. */
-  readonly live?: Live;
+  /** What keeps the lists right that the server speaks of, told to call the
+   *  first of its two when somebody else may be there. All other calls, and all
+   *  without it, are read at the start, after an act and when it is asked. */
+  readonly live?: ((changed: () => void, signal: AbortSignal) => Live) | undefined;
   /** Who may come in. Without it the app is open to whoever reaches it. */
   readonly door?: ((behind: Behind) => Door) | undefined;
   /** Another `fetch`, for tests. */
@@ -155,7 +156,14 @@ function open(
     readonly signal: AbortSignal;
   },
 ): () => void {
-  const { plan, makers, live = still } = program;
+  const { plan, makers } = program;
+  const changed = (): void => {
+    door?.ask();
+  };
+  const lists = program.live?.(changed, signal) ?? still;
+  const live: Live = {
+    show: (options) => (plan.calls[options.call]?.live === true ? lists : still).show(options),
+  };
   const { routes, placeOf, routeOf, href } = addressesOf(plan.pages);
   const app: App = { words: plan.words, looks: plan.looks, href };
   installDialogs({ signal });

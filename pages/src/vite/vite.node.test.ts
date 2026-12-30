@@ -244,6 +244,33 @@ describe("a built app", () => {
     expect(script).toContain("/api/auth");
   });
 
+  it("has the script its tabs share only where the server speaks of lists", async () => {
+    expect(list.entries.map(({ name }) => name)).not.toContain("lists");
+    const root = reel();
+    change(
+      root,
+      "openapi.json",
+      '"paths": {',
+      `"paths": { "/api/lists/live": { "get": { "operationId": "lists.live" } },
+        "/api/lists/now": { "get": { "operationId": "lists.now" } },`,
+    );
+    change(
+      root,
+      "openapi.json",
+      '"operationId": "films.list",',
+      '"operationId": "films.list", "x-changes": ["films"],',
+    );
+    const own = await built(root);
+    const { entries } = listIn(own);
+    const worker = entries.find(({ name }) => name === "lists")?.path ?? "";
+    expect(read(own, worker)).toContain("onconnect");
+    expect(read(own, worker)).not.toMatch(/\b(?:import|export)\b/u);
+    const script = read(own, pathOf(listIn(own), "module"));
+    expect(script).toContain(`/${worker}`);
+    expect(script).toContain("/api/lists/live");
+    expect(read(own, "index.html")).not.toContain(worker);
+  });
+
   it("is the same from the same files in another folder", async () => {
     expect(listIn(await built(reel()))).toEqual(list);
   });

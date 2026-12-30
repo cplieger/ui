@@ -316,6 +316,8 @@ export interface CallPlan {
   readonly run: string;
   /** Whether it only reads. */
   readonly reads: boolean;
+  /** The server says when its answer has changed. */
+  readonly live?: true;
   /** It takes a body also when nothing stands in it. */
   readonly body?: true;
   /** Who may call it, as the API's document says it, and the right it asks. */
@@ -330,6 +332,9 @@ export interface Plan {
   /** The path access's calls lie below, such as `/api/auth`, in an app that has
    *  accounts. */
   readonly accounts?: string;
+  /** Where the server says which lists have changed: the paths of its
+   *  `lists.live` and `lists.now`. */
+  readonly lists?: { readonly live: string; readonly now: string };
   readonly menu: readonly {
     readonly page: string;
     readonly icon: string;

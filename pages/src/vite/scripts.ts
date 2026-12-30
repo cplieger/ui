@@ -17,14 +17,18 @@ export interface Script extends Made {
   readonly files: readonly string[];
 }
 
-/** A worker is one more here, with `inHead` false. They are built before the
- *  entry is written, so the entry can hold its address. */
+/** The worker of the live lists, for an app that has them. */
+export const WORKER = "lists";
+
+/** They are built before the entry is written, so it can hold an address. */
 const SOURCES = [
   {
     name: "prepaint",
     inHead: true,
     code: `import { applyTheme } from "@cplieger/ui/theme"; applyTheme();`,
   },
+  // All tabs share it, and through it one line to the server.
+  { name: WORKER, inHead: false, code: `import "@cplieger/httpwire/lists/worker";` },
 ];
 
 export async function classicScripts(config: ResolvedConfig): Promise<readonly Script[]> {
