@@ -1,0 +1,17 @@
+{
+  "page": "tasks",
+  "at": "/tasks",
+  "title": { "words": "tasks.title" },
+  "data": { "tasks": { "call": "tasks.list", "with": { "limit": { "is": 50 } } } },
+  "pieces": {
+    "list": {
+      "piece": "list",
+      "data": "tasks",
+      "key": "/id",
+      "row": { "title": "/title", "state": "/column" },
+      "go": { "page": "task", "with": { "id": "/id" } },
+      "empty": { "words": "tasks.empty" }
+    }
+  },
+  "zones": "list"
+}

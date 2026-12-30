@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "name": "Reviews",
+  "menu": [
+    {
+      "page": "needs",
+      "icon": "inbox",
+      "count": {
+        "call": "needs.list",
+        "field": "/new_count"
+      }
+    }
+  ],
+  "looks": {
+    "Band": {
+      "broken": {
+        "tone": "danger"
+      },
+      "decide": {
+        "tone": "accent"
+      },
+      "stale": {
+        "tone": "warning"
+      }
+    },
+    "WaitingFor": {
+      "merged": {
+        "tone": "accent"
+      },
+      "queued": {
+        "tone": "accent"
+      },
+      "armed": {
+        "tone": "accent"
+      },
+      "disarmed": {
+        "tone": "neutral"
+      },
+      "rerun_running": {
+        "tone": "accent"
+      }
+    },
+    "ItemKind": {
+      "pull_request": {
+        "icon": "git-pull-request"
+      },
+      "issue": {
+        "icon": "circle-dot"
+      },
+      "workflow": {
+        "icon": "refresh-cw"
+      },
+      "alert": {
+        "icon": "triangle-alert"
+      }
+    },
+    "words": {
+      "pages.needs.new": {
+        "tone": "accent"
+      }
+    }
+  }
+}

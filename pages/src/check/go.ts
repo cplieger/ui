@@ -1,0 +1,84 @@
+/**
+ * go.ts — a way to another page, held against what that page needs.
+ * @module
+ */
+
+import type { From, Go } from "../plan.ts";
+import type { GoFile, PageFile, Sources } from "./format.ts";
+import { READY } from "./pieces.ts";
+import { type App, type Here, namesUnder, type Scope, trim } from "./scope.ts";
+import { partsOf, sourceOf } from "./sources.ts";
+import type { Say } from "./shape.ts";
+
+export const isReady = (page: string): boolean => (READY as readonly string[]).includes(page);
+
+/** Says when the app has no page `name`. */
+export function sayNoPage(app: App, name: string, at: string, say: Say): void {
+  if (!app.pages.has(name) && !isReady(name)) {
+    say(at, `the app has no page "${name}"`);
+  }
+}
+
+const termsOf = (page: PageFile): ReadonlySet<string> =>
+  new Set(Object.values(page.data ?? {}).flatMap((read) => read.address ?? []));
+
+export function goOf(file: GoFile, here: Here, at: string, scope: Scope): Go {
+  const { page: name, with: given = {}, terms } = file;
+  sayNoPage(scope.app, name, at, scope.say);
+  const page = scope.app.pages.get(name);
+  if (page !== undefined) {
+    holdParts(page, given, at, scope);
+    if (terms !== undefined) {
+      holdTerms(page, terms, here, `${at}/terms`, scope);
+    }
+  }
+  return trim<Go>({ page: name, with: fromAll(given, here, `${at}/with`, scope), terms });
+}
+
+export const fromAll = (
+  given: Sources,
+  here: Here,
+  at: string,
+  scope: Scope,
+): Record<string, From> =>
+  Object.fromEntries(
+    Object.entries(given).map(([key, source]) => [
+      key,
+      sourceOf(source, here, `${at}/${key}`, scope).from,
+    ]),
+  );
+
+/** A page without an address takes whatever it reads from its path. */
+function holdParts(page: PageFile, given: Sources, at: string, { say }: Scope): void {
+  const parts =
+    page.at === undefined
+      ? [...namesUnder(page, "path")].map((name) => ({ name, needed: true }))
+      : partsOf(page.at);
+  for (const { name, needed } of parts) {
+    if (needed && !Object.hasOwn(given, name)) {
+      say(at, `"${page.page}" needs "${name}", and nothing gives it`);
+    }
+  }
+  const taken = new Set([...parts.map((part) => part.name), ...termsOf(page)]);
+  for (const name of Object.keys(given)) {
+    if (!taken.has(name)) {
+      say(`${at}/with/${name}`, `"${page.page}" takes no "${name}"`);
+    }
+  }
+}
+
+function holdTerms(page: PageFile, terms: string, here: Here, at: string, scope: Scope): void {
+  const field = scope.app.api.follow(here.row, terms, at, scope.say);
+  if (field === undefined) {
+    return;
+  }
+  const names = [...scope.app.api.fieldsOf(field.schema).keys()];
+  if (names.length === 0) {
+    scope.say(at, `the API does not say which search terms are in ${terms}`);
+  }
+  for (const name of names) {
+    if (!termsOf(page).has(name)) {
+      scope.say(at, `"${page.page}" has no search term "${name}" in its address`);
+    }
+  }
+}

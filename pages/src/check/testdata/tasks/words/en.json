@@ -1,0 +1,71 @@
+{
+  "pages": {
+    "task": {
+      "no_body": "No description.",
+      "owner": "Owner",
+      "nobody": "Nobody",
+      "last_owner": "Had it last",
+      "needs": "What it waits for",
+      "needs_nothing": "It waits for nothing.",
+      "dependants": "What waits for it",
+      "nobody_waits": "Nothing waits for it.",
+      "waits_only_for_this": "Waits only for this",
+      "frees_label": "When it is done",
+      "frees": "{n, plural, =0 {nobody can start} one {# other can start} other {# others can start}}",
+      "release": {
+        "title": "Give “{title}” back?",
+        "press": "Give back"
+      },
+      "drop": {
+        "title": "Drop “{title}”? Whoever waits for it is told.",
+        "press": "Drop it"
+      }
+    },
+    "tasks": {
+      "title": "Tasks",
+      "empty": "Nothing to do."
+    }
+  },
+  "values": {
+    "Column": {
+      "drafts": "Draft",
+      "closed": "Closed",
+      "waiting": "Waits for others",
+      "in_progress": "In progress",
+      "queued": "In somebody's queue",
+      "available": "Free to take"
+    },
+    "FreedReason": {
+      "released": "Given back",
+      "expired": "Its agent went away",
+      "lease_ended": "Its agent's time ended",
+      "session_ended": "Its session ended",
+      "delegate_revoked": "Its helper was ended",
+      "parent_transferred": "Its owner was moved"
+    }
+  },
+  "fields": {
+    "TaskAnswer": {
+      "created": "Created",
+      "revisit": "Look again on"
+    },
+    "tasks.drop": {
+      "note": "Why (whoever looks later reads it)"
+    }
+  },
+  "acts": {
+    "tasks.take": "Take it",
+    "tasks.release": "Give it back",
+    "tasks.done": "Done",
+    "tasks.drop": "Drop"
+  },
+  "errors": {
+    "task_draft": "It is a draft still.",
+    "task_taken": "Somebody was faster.",
+    "task_closed": "It is closed already.",
+    "identity_has_delegates": "An agent works for this one. End it first.",
+    "task_not_owner": "It is not yours.",
+    "task_transition": "That is not possible from where it stands.",
+    "cursor_reader_mismatch": "The list has changed. It starts again from the top."
+  }
+}
