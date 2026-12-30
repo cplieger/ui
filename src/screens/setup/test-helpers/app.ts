@@ -18,6 +18,19 @@ const good = <T>(data: T): ClientResult<T, string> => ({
   headers: new Headers(),
 });
 
+const away = { ok: false, failure: "network", mayHaveRun: true } as unknown as ClientResult<
+  never,
+  string
+>;
+const refused = (message: string, more: object = {}): ClientResult<never, string> =>
+  ({
+    ok: false,
+    failure: "refused",
+    status: 422,
+    mayHaveRun: false,
+    envelope: { code: "invalid_body", message, remediation: "", ...more },
+  }) as unknown as ClientResult<never, string>;
+
 export function bench(options: Partial<FirstStartOptions> = {}) {
   const end = new AbortController();
   /** What was saved, in its order. */
@@ -28,6 +41,16 @@ export function bench(options: Partial<FirstStartOptions> = {}) {
     sites: [] as string[],
     /** The next readings of what is stored that nobody answers. */
     isAway: false,
+    /** Those that are answered only once a test says so. */
+    held: undefined as (() => void)[] | undefined,
+    /** Why the server gives none. */
+    readRefused: undefined as string | undefined,
+    /** Sections that cannot be read. */
+    unread: [] as string[],
+    /** The next save is done, and its answer gets lost. */
+    losesSave: false,
+    /** The changes in the list that are not saved. */
+    waits: undefined as ((changes: number) => void) | undefined,
     entered: 0,
     /** What the server refuses at an address. */
     refuses: undefined as string | undefined,
@@ -37,23 +60,21 @@ export function bench(options: Partial<FirstStartOptions> = {}) {
   const calls = (name: string): SectionCalls<object> => {
     let stored: SectionView<object> = { value: { url: "" }, tag: "1", secrets: {} };
     return {
-      get: () => Promise.resolve(good(stored)),
+      get: () => Promise.resolve(app.unread.includes(name) ? away : good(stored)),
       save: ({ body }) => {
         if (app.refuses !== undefined) {
-          return Promise.resolve({
-            ok: false,
-            failure: "refused",
-            status: 422,
-            mayHaveRun: false,
-            envelope: {
-              code: "invalid_body",
-              message: "no",
+          return Promise.resolve(
+            refused("no", {
               fields: [{ path: "value.url", code: "unknown", message: app.refuses }],
-            },
-          } as unknown as ClientResult<SectionView<object>, string>);
+            }),
+          );
         }
         saved.push(name);
         stored = { value: body.value, tag: String(saved.length + 1), secrets: {} };
+        if (app.losesSave) {
+          app.losesSave = false;
+          return Promise.resolve(away);
+        }
         return Promise.resolve(good(stored));
       },
     };
@@ -62,12 +83,16 @@ export function bench(options: Partial<FirstStartOptions> = {}) {
     name,
     label,
     calls: calls(name),
-    fields: [{ name: "url", label: "Address", kind: "text" }],
+    fields: [
+      { name: "url", label: "Address", kind: "text" },
+      { name: "on", label: "Switched on", kind: "yes" },
+    ],
   });
   const sites: OwnSection = {
     name: "sites",
     label: "Sites",
-    open: (box) => {
+    open: (box, { waits }) => {
+      app.waits = waits;
       const add = document.createElement("button");
       add.textContent = "Add GitHub";
       add.addEventListener("click", () => {
@@ -100,15 +125,18 @@ export function bench(options: Partial<FirstStartOptions> = {}) {
       ],
       steps: ["address", "sonarr", "radarr"],
       why: { sonarr: "Without Sonarr or Radarr there is nothing to look through." },
-      read: () =>
-        Promise.resolve(
-          app.isAway
-            ? ({ ok: false, failure: "network", mayHaveRun: true } as unknown as ClientResult<
-                Standing,
-                string
-              >)
-            : good(standing()),
-        ),
+      read: async () => {
+        if (app.held !== undefined) {
+          const { held } = app;
+          await new Promise<void>((resolve) => {
+            held.push(resolve);
+          });
+        }
+        if (app.readRefused !== undefined) {
+          return refused(app.readRefused);
+        }
+        return app.isAway ? away : good(standing());
+      },
       end: {
         text: "The first check runs. It takes about ten minutes.",
         run: () => {

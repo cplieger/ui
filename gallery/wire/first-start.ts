@@ -82,7 +82,7 @@ if (box !== null) {
           })),
           missing: [
             ...(saved.has("sonarr") || saved.has("radarr") ? [] : [["sonarr", "radarr"]]),
-            ...(saved.has("address") ? [] : [["address", "sonarr", "radarr"]]),
+            ...(saved.has("address") ? [] : [["address"]]),
           ],
         },
       };

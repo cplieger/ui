@@ -38,7 +38,7 @@ function start(options: Partial<FirstStartOptions> = {}): ReturnType<typeof benc
 const until = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 5000 });
 const at = (heading: string): Promise<void> =>
   until(() => {
-    expect(host.querySelector("h1")?.textContent).toBe(heading);
+    expect(host.querySelector("h1")?.textContent.replace(/^Step \d of \d: /u, "")).toBe(heading);
   });
 const press = (name: string): Promise<void> =>
   page.getByRole("button", { name, exact: true }).click();
@@ -106,7 +106,7 @@ describe("a step", () => {
     await press("Skip for now");
     await at("Radarr");
     expect(document.activeElement).toBe(host.querySelector("h1"));
-    await expect.element(page.getByRole("region", { name: "Radarr" })).toBeVisible();
+    await expect.element(page.getByRole("region", { name: "Step 2 of 2: Radarr" })).toBeVisible();
   });
 
   it("stays open with what the server refuses", async () => {
@@ -132,7 +132,7 @@ describe("a step", () => {
     await until(() => {
       expect(document.querySelector("dialog[open]")).not.toBeNull();
     });
-    expect(host.querySelector("h1")?.textContent).toBe("Radarr");
+    await at("Radarr");
   });
 
   it("that is a list goes on once the app has one of them, and says why until then", async () => {
@@ -168,6 +168,183 @@ describe("a step", () => {
     await press("Try again");
     await at("Radarr");
     expect(b.saved).toEqual(["sonarr"]);
+  });
+});
+
+describe("what was typed", () => {
+  const asked = (): Promise<void> =>
+    until(() => {
+      expect(document.querySelector("dialog[open]")?.textContent).toContain("Discard");
+    });
+
+  it("is not lost to a switch that is saved as soon as it is made", async () => {
+    const b = bench();
+    ends.push(b.end);
+    b.app.needs = [["address"]];
+    const [first, ...others] = b.options.sections;
+    firstStart(host, {
+      ...b.options,
+      steps: ["address"],
+      sections: [{ ...first!, each: true } as typeof first & object, ...others],
+    });
+    await at("Address of the app");
+    await type("https://app.example.com");
+    await page.getByRole("checkbox", { name: "Switched on" }).click();
+    await until(() => {
+      expect(b.saved).toEqual(["address"]);
+    });
+    await at("Address of the app");
+    await expect
+      .element(page.getByRole("textbox", { name: "Address" }))
+      .toHaveValue("https://app.example.com");
+  });
+
+  it("after a save whose reading failed is asked about before it goes on", async () => {
+    const b = start();
+    await at("Sonarr");
+    await type("http://wrong");
+    b.app.isAway = true;
+    await press("Save and go on");
+    await until(() => {
+      expect(has("Try again")).toBe(true);
+    });
+    await type("http://sonarr:8989");
+    b.app.isAway = false;
+    await press("Try again");
+    await asked();
+    await at("Sonarr");
+  });
+
+  it("in a list of the app's own is asked about as well", async () => {
+    const b = bench({ steps: ["sites", "sonarr"] });
+    b.app.needs = [["sites", "sonarr"]];
+    ends.push(b.end);
+    firstStart(host, b.options);
+    await at("Sites");
+    b.app.waits?.(1);
+    await press("Go on");
+    await asked();
+    await press("Discard 1 change");
+    await at("Sonarr");
+  });
+});
+
+describe("an answer that comes late", () => {
+  it("is dropped once another step is open", async () => {
+    const b = bench({ steps: ["sites", "sonarr", "radarr"] });
+    b.app.needs = [["sites", "sonarr", "radarr"]];
+    ends.push(b.end);
+    firstStart(host, b.options);
+    await at("Sites");
+    await press("Go on");
+    await at("Sonarr");
+    b.app.held = [];
+    await type("http://sonarr:8989");
+    await press("Save and go on");
+    await until(() => {
+      expect(b.app.held).toHaveLength(1);
+    });
+    await press("Back");
+    await at("Sites");
+    for (const give of b.app.held) {
+      give();
+    }
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    await at("Sites");
+  });
+
+  it("asks nothing about what is saved by then", async () => {
+    const b = start();
+    await at("Sonarr");
+    b.app.held = [];
+    await type("http://sonarr:8989");
+    await press("Save and go on");
+    await until(() => {
+      expect(b.app.held).toHaveLength(1);
+    });
+    await press("Skip for now");
+    await at("Radarr");
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
+  it("of a save that got lost goes on as well, since it is stored", async () => {
+    const b = start();
+    await at("Sonarr");
+    b.app.losesSave = true;
+    await type("http://sonarr:8989");
+    await press("Save and go on");
+    await at("Radarr");
+    expect(b.saved).toEqual(["sonarr"]);
+  });
+});
+
+describe("when something fails", () => {
+  it("lets a person past a step that cannot be read", async () => {
+    const b = bench();
+    b.app.unread = ["sonarr"];
+    ends.push(b.end);
+    firstStart(host, b.options);
+    await at("Sonarr");
+    await press("Skip for now");
+    await at("Radarr");
+  });
+
+  it("says what the server says, and keeps the focus on the button", async () => {
+    const b = bench();
+    b.app.readRefused = "Sign in again.";
+    ends.push(b.end);
+    firstStart(host, b.options);
+    await until(() => {
+      expect(host.textContent).toContain("Sign in again.");
+    });
+    await press("Try again");
+    const again = page.getByRole("button", { name: "Try again" });
+    await expect.element(again).toHaveFocus();
+    b.app.readRefused = undefined;
+    await press("Try again");
+    await at("Sonarr");
+    expect(document.activeElement).toBe(host.querySelector("h1"));
+  });
+
+  it("refuses a step that no section is named after", () => {
+    const b = bench({ steps: ["sonar"] });
+    expect(() => {
+      firstStart(host, b.options);
+    }).toThrow('no section is named "sonar"');
+  });
+});
+
+describe("the end", () => {
+  it("does not come while a needed list was emptied again", async () => {
+    const b = bench({ steps: ["sites", "sonarr"] });
+    b.app.needs = [["sites"]];
+    ends.push(b.end);
+    b.app.sites.push("github");
+    firstStart(host, { ...b.options, account: { client: fake().client } });
+    await until(() => {
+      expect(host.querySelector("input[name=username]")).not.toBeNull();
+    });
+    await userEvent.fill(host.querySelector("input[name=username]")!, "ada@example.com");
+    await userEvent.fill(host.querySelector("input[name=password]")!, "made-up sentinel phrase");
+    await press("Create account");
+    await at("Sites");
+    await press("Go on");
+    await at("Sonarr");
+    b.app.sites.length = 0;
+    await press("Skip for now");
+    await at("Sites");
+  });
+
+  it("names what is missing when no step can set it", async () => {
+    const b = bench({ steps: ["address"] });
+    ends.push(b.end);
+    firstStart(host, b.options);
+    await until(() => {
+      expect(host.textContent).toContain("It still lacks: Sonarr / Radarr.");
+    });
+    expect(host.textContent).not.toContain("is ready");
   });
 });
 

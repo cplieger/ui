@@ -21,6 +21,8 @@ export interface FirstStartWords {
   readonly back: string;
   readonly skip: string;
   readonly needed: (app: string) => string;
+  /** `what` are the names of what is missing. */
+  readonly lacks: (app: string, what: string) => string;
   readonly ready: (app: string) => string;
   readonly open: (app: string) => string;
   readonly loading: string;
@@ -44,6 +46,7 @@ export const WORDS: FirstStartWords = {
   back: "Back",
   skip: "Skip for now",
   needed: (app) => `${app} cannot work without this.`,
+  lacks: (app, what) => `${app} cannot work yet. It still lacks: ${what}.`,
   ready: (app) => `${app} is ready`,
   open: (app) => `Open ${app}`,
   loading: "Loading…",

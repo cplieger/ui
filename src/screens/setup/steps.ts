@@ -10,7 +10,9 @@ import type { ClientResult } from "@cplieger/reactive/fetch";
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
 import { instances } from "../../core/lifetime/lifetime.js";
 import { uid } from "../../core/tree/tree.js";
-import { section, type Section } from "../../forms/draw/section.js";
+import { sentence } from "../../forms/draw/answered.js";
+import { section } from "../../forms/draw/section.js";
+import { guardLeaving, type Leaving } from "../../forms/form/leaving.js";
 import type { FormSection, OwnSection } from "../../layout/settings/page.js";
 import { mountSetup, type SetupOptions } from "../account/setup.js";
 import { canSkip, stepsOf, type Standing } from "./plan.js";
@@ -51,6 +53,11 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
     return;
   }
   const { app, sections, end, why = {} } = options;
+  for (const name of options.steps) {
+    if (options.may !== false && !sections.some((one) => one.name === name)) {
+      throw new TypeError(`firstStart: no section is named "${name}"`);
+    }
+  }
   const words = { ...WORDS, ...options.words };
   const title = uid("first-start");
   let standing: Standing | undefined;
@@ -65,37 +72,44 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
   let isReading = false;
   /** Counts the openings of a step, so each time it is drawn anew. */
   let turn = 0;
-  let made: Section | undefined;
+  /** Asks before what was typed in the step is lost. */
+  let made: Pick<Leaving, "leave"> | undefined;
 
   const labelOf = (name: string): string =>
     sections.find((one) => one.name === name)?.label ?? name;
   const later = (): readonly string[] => names.slice(at + 1);
 
-  const read = async (then: (now: Standing) => void): Promise<void> => {
-    failed = undefined;
+  /** Reads what is stored, and drops the answer when another step is open by
+   *  then. What has failed stays in sight until it comes. */
+  const read = async (then: (now: Standing) => void | Promise<void>): Promise<void> => {
+    const mine = turn;
     isReading = true;
     render();
-    const came = await options.read();
-    if (signal.aborted) {
+    const came = await options.read().catch(() => undefined);
+    if (signal.aborted || mine !== turn) {
       return;
     }
     isReading = false;
-    if (came.ok) {
+    if (came?.ok === true) {
       standing = came.data;
-      then(came.data);
+      failed = undefined;
+      await then(came.data);
     } else {
       failed = {
-        text: words.unread,
+        text: came !== undefined && "envelope" in came ? sentence(came.envelope) : words.unread,
         run: () => {
-          read(then).catch(reportError);
+          if (!isReading) {
+            read(then).catch(reportError);
+          }
         },
       };
-      render();
     }
+    render();
   };
   const show = (to: number): void => {
     at = to;
     failed = undefined;
+    isReading = false;
     made = undefined;
     turn += 1;
     render();
@@ -105,26 +119,12 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
     show(to);
     host.querySelector<HTMLElement>("h1")?.focus();
   };
-  const next = (): void => {
-    const missing = names.findIndex((name) => !canSkip(name, [], standing ?? { sections: [] }));
-    open(at + 1 < names.length || missing < 0 ? at + 1 : missing);
-  };
-  /** Goes on once the server says that the app can. */
-  const goOn = (): Promise<void> =>
-    read((now) => {
-      const name = names[at] ?? "";
-      if (canSkip(name, later(), now)) {
-        skipped.delete(name);
-        done.add(name);
-        next();
-      } else {
-        failed = { text: words.needed(app) };
-        render();
-      }
-    });
-  const skip = (): void => {
-    skipped.add(names[at] ?? "");
-    next();
+  /** The end, unless the app has come to lack something that a step sets. */
+  const finish = ({ missing = [] }: Standing): void => {
+    const lacks = missing.flat();
+    names = options.steps.filter((name) => names.includes(name) || lacks.includes(name));
+    const first = names.findIndex((name) => lacks.includes(name));
+    open(first < 0 ? names.length : first);
   };
   /** Another step, once a person has let go what they typed in this one. */
   const leave = async (then: () => void): Promise<void> => {
@@ -132,9 +132,38 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
       then();
     }
   };
+  /** Goes on once the server says that the app can. */
+  const goOn = (): Promise<void> =>
+    read(async (now) => {
+      const name = names[at] ?? "";
+      if (canSkip(name, later(), now)) {
+        // Something may have been typed since it was saved.
+        await leave(() => {
+          skipped.delete(name);
+          done.add(name);
+          if (at + 1 < names.length) {
+            open(at + 1);
+          } else {
+            finish(now);
+          }
+        });
+      } else {
+        failed = { text: words.needed(app) };
+      }
+    });
+  const skip = (): void => {
+    skipped.add(names[at] ?? "");
+    if (at + 1 < names.length) {
+      open(at + 1);
+    } else {
+      read(finish).catch(reportError);
+    }
+  };
 
   const button = (key: string, label: string, run: () => void, more: object = {}): Kid =>
     h("button", { key, class: "cp-button", type: "button", on: { click: run }, ...more }, label);
+  const isOwn = (name: string | undefined): boolean =>
+    "open" in (sections.find((one) => one.name === name) ?? {});
   /** What stands before the button that goes on. */
   const beside = (): Kid => [
     at > 0 &&
@@ -148,7 +177,9 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
         },
         { "data-variant": "quiet" },
       ),
-    standing !== undefined &&
+    // A step of the app's own has "Go on", which asks nothing of it.
+    !isOwn(names[at]) &&
+      standing !== undefined &&
       canSkip(names[at] ?? "", later(), standing) &&
       button("skip", words.skip, () => {
         leave(skip).catch(reportError);
@@ -221,10 +252,22 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
       });
       return;
     }
+    let waiting = 0;
+    const leaving = guardLeaving(box, {
+      waiting: () => waiting,
+      drop: () => {
+        waiting = 0;
+      },
+      signal: life,
+    });
+    made = leaving;
     const start = async (): Promise<void> => {
       await one.open(box as HTMLElement, {
         signal: life,
-        waits: () => undefined,
+        waits: (changes) => {
+          waiting = changes;
+          leaving.changed();
+        },
         within: () => false,
       });
     };
@@ -242,12 +285,11 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
     });
   };
   const step = (name: string): Kid => {
-    const isOwn = "open" in (sections.find((one) => one.name === name) ?? {});
     const isMissing = standing?.missing?.some((group) => group.includes(name)) === true;
     return [
       isMissing && why[name] !== undefined && h("p", { key: "why" }, why[name]),
       h("div", { key: `${name} ${String(turn)}`, use: fill(name) }),
-      isOwn &&
+      isOwn(name) &&
         h(
           "div",
           { key: "actions", "data-part": "actions" },
@@ -265,8 +307,13 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
         ),
     ];
   };
+  /** What the app lacks and no step sets, in words. */
+  const lacking = ({ missing = [] }: Standing): string =>
+    missing.map((group) => group.map(labelOf).join(" / ")).join(", ");
   const over = (now: Standing): Kid => [
-    h("p", null, typeof end.text === "string" ? end.text : end.text(now)),
+    lacking(now) === ""
+      ? h("p", null, typeof end.text === "string" ? end.text : end.text(now))
+      : h("p", null, words.lacks(app, lacking(now))),
     h(
       "div",
       { "data-part": "actions" },
@@ -284,11 +331,18 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
         h(
           "h1",
           { key: "title", id: title, tabindex: "-1" },
-          standing === undefined
+          standing === undefined || (name === undefined && lacking(standing) !== "")
             ? words.title(app)
             : name === undefined
               ? words.ready(app)
-              : labelOf(name),
+              : [
+                  h(
+                    "span",
+                    { class: "cp-visually-hidden" },
+                    `${words.step(at + 1, names.length)}: `,
+                  ),
+                  labelOf(name),
+                ],
         ),
         options.may === false
           ? h("p", null, words.notYours)
@@ -304,7 +358,10 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
                   }),
                   h("div", { "data-part": "body" }, h("p", null, failed.text)),
                   failed.run !== undefined &&
-                    button("again", words.again, failed.run, { "data-size": "sm" }),
+                    button("again", words.again, failed.run, {
+                      "data-size": "sm",
+                      "aria-busy": isReading ? "true" : undefined,
+                    }),
                 ),
               standing === undefined
                 ? failed === undefined && h("p", { class: "cp-help" }, words.loading)
@@ -330,7 +387,7 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
     read((now) => {
       names = stepsOf(options.steps, now, isNew);
       // A page that has only just loaded leaves the focus where it is.
-      (isNew ? open : show)(0);
+      (isNew || host.contains(document.activeElement) ? open : show)(0);
     }).catch(reportError);
   };
   if (options.account === undefined) {

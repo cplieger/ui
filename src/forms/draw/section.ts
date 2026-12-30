@@ -89,7 +89,7 @@ export interface SectionOptions<V> {
    *  that comes with the first change. */
   readonly submit?: string;
   readonly beside?: () => Kid;
-  /** Told once it is saved. The form is busy until that has settled. */
+  /** As a form's: told once a press of that button has saved. */
   readonly onSaved?: () => Promise<void>;
   /** Whether `to` keeps the section on the page, so a link there asks nothing. */
   readonly within?: (to: URL) => boolean;
@@ -234,6 +234,11 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
           notice("failed", "danger", words.unopened(name), words.again, () => {
             reload().catch(reportError);
           }),
+        // The form draws no row before it has something to show.
+        view === undefined &&
+          hasFailed &&
+          options.beside !== undefined &&
+          h("div", { key: "beside", "data-part": "actions" }, options.beside()),
         view === undefined &&
           !hasFailed &&
           h("p", { key: "reading", class: "cp-help" }, words.loading),
@@ -247,9 +252,9 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
             made = form(box as HTMLElement, {
               name,
               fields: options.fields,
-              save: async (saving, ends, again) => {
+              save: (saving, ends, again) => {
                 const mine = turn;
-                const answer = await answered(
+                return answered(
                   calls.save(
                     { ifMatch: saving.version ?? "", body: bodyOf(saving) },
                     { signal: ends, onAgain: again },
@@ -263,16 +268,13 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
                     words,
                   },
                 );
-                if ("saved" in answer) {
-                  await options.onSaved?.();
-                }
-                return answer;
               },
               ...(calls.check !== undefined && { check }),
               ...(options.test !== undefined && { test: options.test }),
               ...(options.each !== undefined && { each: options.each }),
               ...(options.submit !== undefined && { submit: options.submit }),
               ...(options.beside !== undefined && { beside: options.beside }),
+              ...(options.onSaved !== undefined && { onSaved: options.onSaved }),
               ...(options.within !== undefined && { within: options.within }),
               ...(options.onChange !== undefined && { onChange: options.onChange }),
               words,
