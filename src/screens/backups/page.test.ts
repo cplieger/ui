@@ -305,7 +305,11 @@ describe("bringing one back", () => {
       }),
     );
     open(b);
-    await until(() => expect(host.textContent).toContain("Bringing back the backup of x."));
+    // The second reading comes after what the first one said is drawn.
+    await until(() =>
+      expect(b.asked.filter((line) => line === "GET /state").length).toBeGreaterThan(1),
+    );
+    expect(host.textContent).toContain("Bringing back the backup of x.");
     expect(page.getByRole("button", { name: "Take it back" }).elements()).toEqual([]);
   });
 
@@ -369,6 +373,25 @@ describe("the rest of the page", () => {
     await press("Erase and bring back");
     await until(() => expect(b.sent()).toEqual(["POST /back"]));
     expect(b.bodies[0]).toMatchObject({ state: "s1" });
+  });
+
+  it("shows at once what lies in the folder one has gone to", async () => {
+    const b = bench();
+    b.app.folders.folders = [{ folder: "nas", same_disk: false }];
+    b.next("POST /move", () => {
+      b.app.runs = [run("20")];
+      return { status: 204, body: undefined };
+    });
+    open(b);
+    host.style.paddingBlockEnd = "200vh";
+    const nas = page.getByRole("radio", { name: "nas" });
+    await expect.element(nas).toBeVisible();
+    // The list is above the window then, where news of it would wait.
+    scrollTo({ top: nas.element().getBoundingClientRect().top + scrollY, behavior: "instant" });
+    await nas.click();
+    await until(() => expect(rows()).toHaveLength(1));
+    expect(host.textContent).not.toContain("The list has changed");
+    scrollTo({ top: 0, behavior: "instant" });
   });
 
   it("chooses another folder from those there are", async () => {

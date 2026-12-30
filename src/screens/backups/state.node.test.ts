@@ -352,6 +352,21 @@ describe("the wish of somebody else", () => {
   });
 });
 
+describe("taking back what somebody else has asked for", () => {
+  it("says nothing of its own when it was too late", async () => {
+    const b = bench();
+    b.app.change = { asked: "now", by: "kim", run: "28" };
+    const page = await open(b);
+    b.next("POST /withdraw", () => {
+      b.carriedOut();
+      return b.refuse("backup_unknown");
+    });
+    await page.withdraw("now");
+    expect(page.known().note).toBeUndefined();
+    expect(b.readies()).toBe(1);
+  });
+});
+
 describe("making one", () => {
   it("follows the attempt until it is over, and then asks no more", async () => {
     const b = bench();
