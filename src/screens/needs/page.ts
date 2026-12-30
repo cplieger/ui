@@ -6,6 +6,7 @@
 
 import { draw, h, type Kid } from "../../core/draw/draw.js";
 import { instances } from "../../core/lifetime/lifetime.js";
+import { enhancePill } from "../../core/pill/pill.js";
 import { uid } from "../../core/tree/tree.js";
 import { list, type List, type Thing } from "../../data/list/list.js";
 import type { NeedRow } from "./calls.js";
@@ -169,7 +170,14 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
         { key: name, class: "cp-stack" },
         h(
           "div",
-          { class: "cp-segmented", role: "radiogroup", "aria-label": words.name },
+          {
+            class: "cp-segmented",
+            role: "radiogroup",
+            "aria-label": words.name,
+            use: (el, until) => {
+              enhancePill(el as HTMLElement, { signal: until });
+            },
+          },
           view(false, words.waiting),
           view(true, words.muted),
         ),

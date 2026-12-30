@@ -92,6 +92,7 @@ const PURE = [
   "/toast",
   "/tools",
   "/backups",
+  "/needs",
   "/toggle",
   "/tokens",
   "/tooltip",
