@@ -25,6 +25,7 @@ import {
   named,
   noteText,
   refusalText,
+  refusedState,
   refusedText,
   replacedText,
   standing,
@@ -119,7 +120,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
     const now = kept.known().state?.counts ?? {};
     const names = [...new Set([...Object.keys(now), ...Object.keys(then)])];
     const cell = (n: number | undefined): Kid =>
-      h("td", { "data-col": "number" }, n === undefined ? "" : number(n));
+      h("td", { "data-col": "num" }, n === undefined ? "" : number(n));
     return (
       names.length > 0 &&
       h(
@@ -132,8 +133,8 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
             "tr",
             null,
             h("td"),
-            h("th", { scope: "col", "data-col": "number" }, "Now"),
-            h("th", { scope: "col", "data-col": "number" }, "In this backup"),
+            h("th", { scope: "col", "data-col": "num" }, "Now"),
+            h("th", { scope: "col", "data-col": "num" }, "In this backup"),
           ),
         ),
         h(
@@ -298,6 +299,11 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
       await kept.remove(run.run);
     }
   };
+  /** What no backup in the list holds, where that is the same for all. */
+  const shared = (): readonly string[] | undefined => {
+    const [first, ...others] = (kept.known().runs?.runs ?? []).map(({ without = [] }) => without);
+    return others.every((one) => one.join() === first?.join()) ? first : undefined;
+  };
   let runs: List<Run> | undefined;
   const drawRuns = (box: Element, until: AbortSignal): void => {
     runs = list<Run>(box as HTMLElement, {
@@ -318,14 +324,17 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
         {
           head: "In it",
           value: (run) => countsText(run.counts, words),
-          line: (run) => (run.without ?? []).length > 0 && `Without: ${named(words, run.without)}`,
+          line: (run) =>
+            shared() === undefined &&
+            (run.without ?? []).length > 0 &&
+            `Without: ${named(words, run.without)}`,
         },
         { head: "Version", value: ({ version }) => version },
         {
           head: "State",
           kind: "state",
           value: (run) => [
-            run.refused !== undefined && { state: refusedText(run.refused), tone: "warning" },
+            run.refused !== undefined && { state: refusedState(run.refused), tone: "warning" },
             (run.missing ?? []).length > 0 && {
               state: `Missing: ${named(words, run.missing)}`,
               tone: "warning",
@@ -338,25 +347,22 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
         !may.restore
           ? []
           : [
-              ...(run.refused === undefined
-                ? [
-                    {
-                      name: "bring",
-                      label: "Bring back",
-                      run: () => {
-                        openQuestion({
-                          target: { run: run.run },
-                          title: moment(run.made),
-                          counts: run.counts,
-                          missing: run.missing ?? [],
-                          agreed: [],
-                          asks: run.asks ?? [],
-                        });
-                        return undefined;
-                      },
-                    },
-                  ]
-                : []),
+              {
+                name: "bring",
+                label: "Bring back",
+                ...(run.refused !== undefined && { closed: refusedText(run.refused) }),
+                run: () => {
+                  openQuestion({
+                    target: { run: run.run },
+                    title: moment(run.made),
+                    counts: run.counts,
+                    missing: run.missing ?? [],
+                    agreed: [],
+                    asks: run.asks ?? [],
+                  });
+                  return undefined;
+                },
+              },
               { name: "delete", label: "Delete", danger: true, run: () => erase(run) },
             ],
       empty: "No backups yet. One is made every night.",
@@ -377,27 +383,25 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
           `Kept until ${moment(one.until)}`,
         ],
         state: ({ refused }) =>
-          refused !== undefined && { state: refusedText(refused), tone: "warning" },
+          refused !== undefined && { state: refusedState(refused), tone: "warning" },
       },
-      acts: (one) =>
-        one.refused !== undefined
-          ? []
-          : [
-              {
-                name: "back",
-                label: "Go back",
-                run: () => {
-                  openQuestion({
-                    target: { state: one.state },
-                    title: moment(one.at),
-                    missing: [],
-                    agreed: [],
-                    asks: [],
-                  });
-                  return undefined;
-                },
-              },
-            ],
+      acts: (one) => [
+        {
+          name: "back",
+          label: "Go back",
+          ...(one.refused !== undefined && { closed: refusedText(one.refused) }),
+          run: () => {
+            openQuestion({
+              target: { state: one.state },
+              title: moment(one.at),
+              missing: [],
+              agreed: [],
+              asks: [],
+            });
+            return undefined;
+          },
+        },
+      ],
       empty: "",
       signal: AbortSignal.any([signal, until]),
     });
@@ -589,6 +593,12 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
               h("a", { key: "settings", href: settings }, "The hour, and how many are kept"),
           ),
           h("div", { key: "runs", use: drawRuns }),
+          (shared() ?? []).length > 0 &&
+            h(
+              "p",
+              { key: "without", class: "cp-meta" },
+              `No backup holds: ${named(words, shared())}.`,
+            ),
           (states.length > 0 || replaced?.unread === true) &&
             h(
               "section",

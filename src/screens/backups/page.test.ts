@@ -50,10 +50,24 @@ describe("the backups", () => {
     expect(host.textContent).toContain("Last good backup:");
     expect(rows()[0]).toContain("By the API key deploy");
     expect(rows()[0]).toContain("214 notes");
-    expect(rows()[0]).toContain("Without: sign-ins");
-    expect(rows()[1]).toContain("A newer version of the app made it.");
+    expect(rows()[0]).not.toContain("Without");
+    expect(host.textContent).toContain("No backup holds: sign-ins.");
+    expect(rows()[1]).toContain("Of a newer version");
     expect(rows()[1]).toContain("Missing: accounts");
     expect(rows()[1]).toContain("Of another server");
+  });
+
+  it("say it of each where they differ in what they do not hold, and why one cannot come back", async () => {
+    const b = bench();
+    b.app.runs = [run("28", { refused: "backup_damaged" }), run("27", { without: [] })];
+    open(b);
+    await until(() => expect(rows()).toHaveLength(2));
+    expect(rows()[0]).toContain("Without: sign-ins");
+    expect(host.textContent).not.toContain("No backup holds");
+    await press(/^More for/u);
+    const bring = page.getByRole("menuitem", { name: /^Bring back/u });
+    await expect.element(bring).toHaveAttribute("aria-disabled", "true");
+    expect(bring.element().textContent).toContain("It cannot be read.");
   });
 
   it("say what is wrong, and do not call an unreachable folder empty", async () => {

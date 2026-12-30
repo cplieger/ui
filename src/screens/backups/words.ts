@@ -51,6 +51,13 @@ const REFUSED: Readonly<Record<string, string>> = {
   backup_damaged: "It cannot be read.",
   backup_other_app: "Another app made it.",
 };
+/** The same as a word in a row. */
+const STATES: Readonly<Record<string, string>> = {
+  backup_newer: "Of a newer version",
+  backup_older: "From before an update",
+  backup_damaged: "Damaged",
+  backup_other_app: "Of another app",
+};
 const CODES: Readonly<Record<string, string>> = {
   ...REFUSED,
   backup_running: "A backup is being made, or one is about to come back. Wait until that is over.",
@@ -83,6 +90,7 @@ export const refusalText = ({ code, message }: Refusal): string =>
 
 export const refusedText = (code: string): string =>
   from(REFUSED, code, "This version of the app cannot take it.");
+export const refusedState = (code: string): string => from(STATES, code, "Cannot come back");
 
 const outcomeText = (why: string, file = ""): string =>
   why === "today_unreadable"
