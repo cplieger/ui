@@ -51,7 +51,7 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
       columns: columns.map(({ label, title, value, line, sort }): Column<unknown> => ({
         head: app.words[label] ?? "",
         value: one(title ?? value),
-        line: some(line),
+        ...(line && { line: some(line) }),
         ...(title !== undefined && { kind: "title" }),
         ...(isNumber(value) && { kind: "number" }),
         ...(sort !== undefined && { sort }),

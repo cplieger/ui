@@ -1,0 +1,256 @@
+// The whole program over an API that answers from memory: only the network is
+// made up.
+import { configureClient } from "@cplieger/reactive/fetch";
+import { resetActionFramework } from "@cplieger/reactive/actions/testing";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
+import type { ListPlan, PagePlan, Plan } from "../plan.ts";
+import { facts, head } from "./pieces/parts.ts";
+import { list } from "./pieces/list.ts";
+import { start, type Program } from "./program.ts";
+
+useSystemSheet();
+
+const WIRE = "1.0";
+const words = {
+  "pages.films.title": "Films",
+  "pages.people.title": "People",
+  "pages.films.empty": "No films.",
+  "acts.films.hide": "Hide",
+  "pages.films.hidden": "Hidden: {title}",
+  "acts.films.show": "Show",
+  "fields.Film.title": "Title",
+};
+const field = (name: string, of?: string) =>
+  ({
+    value: { from: "field", at: `/${name}`, ...(of !== undefined && { of }) },
+    show: "plain",
+  }) as const;
+const id = { to: ["id"], value: { from: "field", at: "/id" } } as const;
+const table: ListPlan = {
+  piece: "list",
+  data: "films",
+  as: ["rows"],
+  rows: "/items",
+  key: ["/id"],
+  row: { title: field("title") },
+  go: { page: "film", with: { id: { from: "field", at: "/id" } } },
+  acts: [
+    {
+      name: "films.hide",
+      label: "acts.films.hide",
+      undo: "films.show",
+      then: { words: "pages.films.hidden", fill: { title: field("title") } },
+      does: { call: "films.hide", args: [id] },
+    },
+    { name: "films.show", label: "acts.films.show", does: { call: "films.show", args: [id] } },
+  ],
+  empty: { words: "pages.films.empty" },
+};
+const pages: readonly PagePlan[] = [
+  {
+    page: "films",
+    at: "/films",
+    title: { words: "pages.films.title" },
+    data: { films: { call: "films.list", args: [], terms: [] } },
+    pieces: { table },
+    zones: "table",
+  },
+  {
+    page: "film",
+    at: "/films/:id",
+    title: { ...field("title", "film"), else: { words: "pages.films.title" } },
+    data: {
+      film: {
+        call: "films.get",
+        args: [{ to: ["id"], value: { from: "path", name: "id" } }],
+        terms: [],
+      },
+    },
+    pieces: {
+      head: { piece: "head", data: "film" },
+      facts: {
+        piece: "facts",
+        data: "film",
+        items: [{ ...field("title"), label: "fields.Film.title" }],
+      },
+    },
+    zones: { zone: "stack", of: ["head", "facts"] },
+  },
+];
+const plan: Plan = {
+  name: "Reel",
+  menu: [
+    {
+      page: "films",
+      icon: "film",
+      label: "pages.films.title",
+      count: { call: "films.list", args: [], at: "/total" },
+    },
+  ],
+  pages,
+  calls: {
+    "films.list": { run: "filmsList", reads: true },
+    "films.get": { run: "filmsGet", reads: true },
+    "films.hide": { run: "filmsHide", reads: false, body: true },
+    "films.show": { run: "filmsShow", reads: false },
+  },
+  looks: {},
+  again: [],
+  words,
+};
+
+const endpoint = (name: string, method: string, path: string): Program["endpoints"][string] => ({
+  request: (args) => ({
+    method,
+    wire: WIRE,
+    operation: name,
+    route: `${method} ${path}`,
+    path: path.replace("{id}", String(args["id"])),
+    answers: { 200: { body: "json" } },
+    codes: [],
+    noEffect: [],
+    preLookup: [],
+    ...(args["body"] !== undefined && { body: { kind: "json", value: args["body"] } }),
+  }),
+  decode: (value) => value,
+});
+const program: Program = {
+  plan,
+  endpoints: {
+    "films.list": endpoint("films.list", "GET", "/api/films"),
+    "films.get": endpoint("films.get", "GET", "/api/films/{id}"),
+    "films.hide": endpoint("films.hide", "POST", "/api/films/{id}/hide"),
+    "films.show": endpoint("films.show", "POST", "/api/films/{id}/show"),
+  },
+  makers: { list, head, facts },
+};
+
+const BEFORE = location.href;
+let host: HTMLElement;
+let life: AbortController;
+let requests: Request[];
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+  life = new AbortController();
+  requests = [];
+  let films = [
+    { id: 1, title: "Heat" },
+    { id: 2, title: "Alien" },
+  ];
+  configureClient({
+    fetchFn: async (input, init) => {
+      const request = new Request(input, init);
+      requests.push(request.clone());
+      const [, , , nth, act] = new URL(request.url).pathname.split("/");
+      if (act === "hide") {
+        films = films.filter((one) => String(one.id) !== nth);
+      }
+      if (act === "show") {
+        films = [{ id: 1, title: "Heat" }, ...films];
+      }
+      const data =
+        nth === undefined || act !== undefined
+          ? { items: films, total: films.length }
+          : films.find((one) => String(one.id) === nth);
+      return Promise.resolve(
+        new Response(JSON.stringify(data), {
+          headers: {
+            "Content-Type": "application/json",
+            "Wire-Version": WIRE,
+            "Account-Hint": '"ada"',
+          },
+        }),
+      );
+    },
+  });
+});
+afterEach(() => {
+  life.abort();
+  host.remove();
+  resetActionFramework();
+  history.replaceState(null, "", BEFORE);
+  for (const one of document.querySelectorAll(".cp-toasts, .cp-toast")) {
+    one.remove();
+  }
+});
+const open = (address: string): void => {
+  history.replaceState(null, "", address);
+  start(host, program, life.signal);
+};
+const until = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 3000 });
+const main = (): HTMLElement => host.querySelector("main")!;
+const press = (words_: string): void => {
+  [...document.querySelectorAll<HTMLElement>("a, button")]
+    .find((one) => (one.getAttribute("aria-label") ?? one.textContent) === words_)!
+    .click();
+};
+
+describe("an app", () => {
+  test("opens the first page of its menu, marked there, with its number", async () => {
+    open("/");
+    await until(() => expect(main().textContent).toContain("Heat"));
+    expect(location.pathname).toBe("/films");
+    expect(document.title).toBe("Films · Reel");
+    const entry = host.querySelector(".cp-nav-item");
+    expect(entry?.getAttribute("aria-current")).toBe("page");
+    expect(entry?.querySelector(".cp-badge")?.textContent).toBe("2");
+    expect(host.querySelector(".cp-wordmark")?.getAttribute("href")).toBe("/films");
+  });
+
+  test("goes from page to page and back, each with its title and the focus on its heading", async () => {
+    open("/films");
+    await until(() => expect(main().textContent).toContain("Alien"));
+    press("Alien");
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe("Alien"));
+    expect(location.pathname).toBe("/films/2");
+    await until(() => expect(document.title).toBe("Alien · Reel"));
+    history.back();
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe("Films"));
+    expect(document.title).toBe("Films · Reel");
+  });
+
+  test("opens a page by its own address", async () => {
+    open("/films/1");
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe("Heat"));
+    expect(main().querySelector("dl")?.textContent).toBe("TitleHeat");
+  });
+
+  test("says that there is no such page", async () => {
+    open("/nothing/here");
+    await until(() => expect(main().textContent).toBe("There is no such page"));
+    expect(document.title).toBe("There is no such page · Reel");
+    press("Films");
+    await until(() => expect(main().textContent).toContain("Heat"));
+  });
+
+  test("does an act for the account that saw the row, and takes it back from the message", async () => {
+    open("/films");
+    await until(() => expect(main().textContent).toContain("Heat"));
+    main().querySelector<HTMLElement>("li button[aria-label^='More']")?.click();
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
+      .find((one) => one.textContent === "Hide")!
+      .click();
+    await until(() => expect(document.body.textContent).toContain("Hidden: Heat"));
+    // The row fades out.
+    await until(() => expect(main().textContent).not.toContain("Heat"));
+    const sent = requests.find((one) => one.method === "POST");
+    expect(sent?.headers.get("Account-Expect")).toBe('"ada"');
+    expect(await sent?.json()).toEqual({});
+    press("Undo");
+    await until(() => expect(main().textContent).toContain("Heat"));
+  });
+
+  test("stops with its signal: nothing is read and no address is followed any more", async () => {
+    open("/films");
+    await until(() => expect(main().textContent).toContain("Heat"));
+    life.abort();
+    requests.length = 0;
+    history.pushState(null, "", "/films/1");
+    history.back();
+    await new Promise((over) => setTimeout(over, 100));
+    expect(requests).toEqual([]);
+  });
+});

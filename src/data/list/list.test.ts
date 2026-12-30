@@ -515,6 +515,22 @@ describe("news while a person reads", () => {
     expect(texts().join()).toContain("New");
   });
 
+  it("shows a row at once again that a person has taken away and takes back", async () => {
+    const l = make({ acts: () => drops });
+    l.show({ items: films("A", "B") });
+    dropOf("A").focus();
+    dropOf("A").click();
+    await frame();
+    l.show({ items: films("B") });
+    expect(rows()).toHaveLength(1);
+    l.show({ items: films("A", "B") });
+    expect(rows()).toHaveLength(2);
+    expect(offer()).toBeNull();
+    // One that others add waits as before.
+    l.show({ items: films("New", "A", "B") });
+    expect(rows()).toHaveLength(2);
+  });
+
   it("takes a row away at once also when a reading has failed in between", async () => {
     const l = make({ acts: () => drops });
     l.show({ items: films("A", "B") });

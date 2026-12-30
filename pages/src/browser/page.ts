@@ -12,8 +12,9 @@ import type { Run } from "./acts.ts";
 import type { Terms } from "./address.ts";
 import type { Piece, PieceMaker, Site, View } from "./pieces/piece.ts";
 import type { Reads } from "./reads.ts";
+import { sheetOf, type Sheet } from "./sheet.ts";
 import { thingOf, type App } from "./shown.ts";
-import { holds, type Here } from "./values.ts";
+import { holds, isMissing, type Here } from "./values.ts";
 
 /** The makers of the pieces an app's pages name. */
 export type Makers = {
@@ -28,21 +29,21 @@ export interface PageOptions {
   /** Puts the terms into the address, in place of the last ones or as a new
    *  step for Back. */
   readonly address: (terms: Terms, isNewStep: boolean) => void;
+  /** Told the page's title, first and whenever what is read changes it. */
+  readonly titled: (title: string) => void;
   readonly signal: AbortSignal;
 }
 
 export interface Page {
   /** Shows what the address names. */
   go(path: Here["path"], terms: Terms): void;
-  /** The page's title with what is read by now. */
-  title(): string;
 }
 
 /** How long a person has to stop typing before the address changes, in ms. */
 const TYPING_MS = 250;
 
 export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions): Page {
-  const { app, makers, run, address, signal } = options;
+  const { app, makers, run, address, titled, signal } = options;
   let path: Here["path"] = {};
   let terms: Terms = {};
   let typing: ReturnType<typeof setTimeout> | undefined;
@@ -91,11 +92,48 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
       return [name, { piece, root, heading, made: make(makers, own, piece, site) }] as const;
     }),
   );
-  host.replaceChildren(zoneOf(plan.zones, (name) => pieces.get(name)?.root));
+  /** The filters that are set, by the piece they stand in. */
+  const setIn = (piece: PiecePlan): readonly string[] =>
+    piece.piece !== "filters"
+      ? []
+      : (plan.data[piece.data]?.terms ?? [])
+          .filter(({ name, kind }) => kind !== "order" && piece.terms.includes(name))
+          .flatMap(({ name }) => (isMissing(terms[name]) ? [] : [name]));
+  const sheets = new Map(
+    [...pieces].flatMap(([name, { piece, root }]) => {
+      const clear = (): void => {
+        set(Object.fromEntries(setIn(piece).map((term) => [term, null])), false);
+      };
+      return piece.piece === "filters" ? [[name, sheetOf(root, clear, signal)] as const] : [];
+    }),
+  );
+  // Without a head of its own, a page has its title as its heading.
+  const top = Object.values(plan.pieces).some(({ piece }) => piece === "head")
+    ? undefined
+    : el("h1", { tabIndex: -1 });
+  host.replaceChildren(
+    el(
+      "div",
+      { className: "cp-stack" },
+      ...(top === undefined ? [] : [top]),
+      zoneOf(plan.zones, {
+        rootOf: (name) => pieces.get(name)?.root,
+        sheetOf: (name) => sheets.get(name),
+      }),
+    ),
+  );
 
+  let last: string | undefined;
   const draw = (): void => {
     const around = here();
-    for (const { piece, root, heading, made } of pieces.values()) {
+    const name = title();
+    if (name !== last) {
+      last = name;
+      top?.replaceChildren(name);
+      titled(name);
+    }
+    for (const [id, { piece, root, heading, made }] of pieces) {
+      sheets.get(id)?.count(setIn(piece).length);
       const { is, account, failed, asOf, more } = reads.state(piece.data);
       const now: Here = { ...around, row: is, account };
       root.hidden = !holds(piece.when, now);
@@ -104,7 +142,7 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
       }
       const view: View = {
         here: now,
-        title: title(),
+        title: name,
         terms,
         failed,
         asOf,
@@ -122,7 +160,6 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
       reads.go(path, terms);
       draw();
     },
-    title,
   };
 }
 
@@ -140,9 +177,14 @@ const seenOf = ({ pieces }: PagePlan, { data }: PiecePlan): readonly string[] =>
     one.piece === "filters" && one.data === data ? one.terms : [],
   );
 
-function zoneOf(zone: Zone, rootOf: (name: string) => HTMLElement | undefined): HTMLElement {
+interface Roots {
+  readonly rootOf: (piece: string) => HTMLElement | undefined;
+  readonly sheetOf: (piece: string) => Sheet | undefined;
+}
+
+function zoneOf(zone: Zone, roots: Roots): HTMLElement {
   if (typeof zone === "string") {
-    const root = rootOf(zone);
+    const root = roots.rootOf(zone);
     if (root === undefined) {
       throw new TypeError(`pages: no piece "${zone}"`);
     }
@@ -154,10 +196,15 @@ function zoneOf(zone: Zone, rootOf: (name: string) => HTMLElement | undefined): 
       return el(
         "div",
         { className: `cp-${zone.zone}` },
-        ...zone.of.map((one) => zoneOf(one, rootOf)),
+        ...zone.of.map((one) => zoneOf(one, roots)),
       );
     case "aside": {
-      const both = [zoneOf(zone.side, rootOf), zoneOf(zone.main, rootOf)];
+      const sheet = typeof zone.side === "string" ? roots.sheetOf(zone.side) : undefined;
+      const main = zoneOf(zone.main, roots);
+      const both =
+        sheet === undefined
+          ? [zoneOf(zone.side, roots), main]
+          : [sheet.beside, el("div", { className: "cp-stack" }, sheet.above, main)];
       return el(
         "div",
         { className: "cp-side-main" },

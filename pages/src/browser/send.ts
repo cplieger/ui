@@ -1,0 +1,56 @@
+/**
+ * send.ts — sends a call of the plan, and says when it has to be sent again.
+ * @module
+ */
+
+import { clientRequest, type EndpointSpec } from "@cplieger/reactive/fetch";
+import { toast } from "@cplieger/ui/toast";
+
+import type { CallPlan, Plan } from "../plan.ts";
+import type { Answer } from "./calls.ts";
+
+/** What the generated client has of a call. */
+export interface Endpoint {
+  readonly request: (args: Readonly<Record<string, unknown>>) => EndpointSpec | undefined;
+  readonly decode: (value: unknown, status: number) => unknown;
+}
+
+const AGAIN = "No connection, trying again";
+
+export type Send = (
+  call: string,
+  args: Readonly<Record<string, unknown>>,
+  how: { readonly account?: string; readonly signal?: AbortSignal },
+) => Promise<Answer>;
+
+/** Sends the calls of the plan by the generated client's `endpoints`, until
+ *  `signal` ends. */
+export function senderOf(
+  calls: Plan["calls"],
+  endpoints: Readonly<Record<string, Endpoint>>,
+  signal: AbortSignal,
+): Send {
+  return async (call, args, { account, signal: own = signal }) => {
+    const { body, reads }: Partial<CallPlan> = calls[call] ?? {};
+    const endpoint = endpoints[call];
+    if (endpoint === undefined) {
+      throw new TypeError(`pages: the client has no "${call}"`);
+    }
+    let waiting: ReturnType<typeof toast> | undefined;
+    const answer = await clientRequest(
+      endpoint.request(body === true ? { body: {}, ...args } : args),
+      endpoint.decode,
+      {
+        signal: own,
+        ...(account !== undefined && { expect: account }),
+        ...(reads !== true && {
+          onAgain: () => {
+            waiting ??= toast({ title: AGAIN, busy: true });
+          },
+        }),
+      },
+    );
+    waiting?.dismiss();
+    return answer;
+  };
+}

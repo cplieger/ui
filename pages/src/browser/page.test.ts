@@ -1,6 +1,6 @@
 // The page of a sample app, drawn from the plan the checker makes of it.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page as view, userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import { check } from "../check/check.ts";
@@ -141,6 +141,7 @@ function open(films: Film[]) {
     address: (terms, isNewStep) => {
       go(routes.href(routeOf({ page: "library", path: {}, terms })), isNewStep);
     },
+    titled: (title) => (document.title = title),
     signal: life.signal,
   });
   const go = (address: string, isNewStep = true): void => {
@@ -177,6 +178,8 @@ describe("a page", () => {
     expect(row?.querySelector("[data-tone=danger]")).not.toBeNull();
     expect(row?.querySelector("time")).not.toBeNull();
     expect(host.querySelector(".cp-badge")?.textContent).toBe("3");
+    expect(host.querySelector("h1")?.textContent).toBe("Library");
+    expect(document.title).toBe("Library");
   });
 
   test("adds further rows behind those there are", async () => {
@@ -221,6 +224,28 @@ describe("a page", () => {
     expect(host.textContent).toContain("Changes: 5");
     button("Remove Changes: 5").click();
     expect(steps.at(-1)).toBe("to /library");
+  });
+
+  test("has its filters behind a button on a phone, which says how many are set", async () => {
+    await view.viewport(390, 800);
+    try {
+      const { steps, go } = open([film(1, "Heat")]);
+      go("/library?source=movies&q=heat");
+      await until(() => expect(host.textContent).toContain("Heat"));
+      const search = host.querySelector("input[type=search]");
+      expect(search?.checkVisibility()).toBe(false);
+      button("Filters, 2").click();
+      await until(() => expect(search?.checkVisibility()).toBe(true));
+      button("Clear all").click();
+      expect(steps.at(-1)).toBe("to /library");
+      expect(button("Filters")).toBeDefined();
+      button("Done").click();
+      await until(() => expect(search?.checkVisibility()).toBe(false));
+      await view.viewport(1280, 720);
+      await until(() => expect(search?.checkVisibility()).toBe(true));
+    } finally {
+      await view.viewport(1280, 720);
+    }
   });
 
   test("does an act on a row, shows it, and takes it back by a press", async () => {
