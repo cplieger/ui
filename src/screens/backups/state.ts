@@ -100,6 +100,8 @@ export function backups(options: BackupsOptions): Backups {
   let closed: Refusal | undefined;
   /** The wish of somebody else that this page saw waiting. */
   let theirs: string | undefined;
+  /** The last change that was carried out, once the state was read. */
+  let done: { readonly asked: string | undefined } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const draw = (): void => {
@@ -110,28 +112,26 @@ export function backups(options: BackupsOptions): Backups {
   const store = kept(() => sessionStorage, "cp-backups-wish");
   const mine = wishes(ask, store, (ending) => {
     note = { of: "ending", ending };
-    if (ending.how === "done") {
-      ready();
-    }
     draw();
   });
 
   const isWaiting = (): boolean => mine.now() !== undefined || theirs !== undefined;
-  const hear = (came: State, reading: number): void => {
+  const hear = (came: State, reading: ReturnType<typeof mine.begin>): void => {
     state = came;
     const { change } = came;
     const wasMine = mine.now()?.wish;
     mine.hear(came, reading);
     const waited = theirs;
+    const isOver = change?.ended !== undefined;
     theirs =
-      change?.ended === undefined && (wasMine === undefined || change?.wish !== wasMine)
-        ? change?.asked
-        : undefined;
-    // Of one that another has followed meanwhile nobody says how it went.
+      !isOver && (wasMine === undefined || change?.wish !== wasMine) ? change?.asked : undefined;
+    const before = done;
+    done = { asked: isOver && change.refused === undefined ? change.asked : before?.asked };
+    // Whoever asked for it, the app has other data now. Of one that another
+    // has followed unseen nobody says how it went.
     if (
-      waited !== undefined &&
-      change?.ended !== undefined &&
-      (change.asked !== waited || change.refused === undefined)
+      before !== undefined &&
+      (done.asked !== before.asked || (waited !== undefined && isOver && change.asked !== waited))
     ) {
       ready();
     }

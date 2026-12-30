@@ -147,9 +147,11 @@ describe("bringing one back", () => {
     b.app.state["restart_note"] = "It ends two jobs.";
     open(b);
     const dialog = await ask();
-    expect(dialog.textContent).toContain("It erases and replaces everything the app has stored.");
+    expect(dialog.textContent).toContain(
+      "It erases and replaces everything the app has stored, except: accounts.",
+    );
+    expect(dialog.textContent).toContain("No backup holds: sign-ins.");
     expect(dialog.querySelector("tbody")?.textContent).toBe("notes230214");
-    expect(dialog.textContent).toContain("Not in this backup, so it stays as it is: accounts.");
     expect(dialog.textContent).toContain("It ends two jobs.");
     await press("Cancel");
     expect(b.sent()).toEqual([]);
@@ -215,7 +217,7 @@ describe("bringing one back", () => {
       await until(() => expect(b.bodies).toHaveLength(nth + 1));
       b.carriedOut("today_unreadable", file);
       await press("Give it up");
-      await until(() => expect(shown()).toContain(`Today's file "${file}"`));
+      await until(() => expect(shown()).toContain(`"${file}" cannot be read.`));
       await press("Erase and bring back");
     }
     await until(() => expect(b.bodies).toHaveLength(3));
@@ -273,6 +275,56 @@ describe("bringing one back", () => {
     await until(() => expect(page.getByRole("radio").elements()).toEqual([]));
     b.carriedOut("no_room");
     await until(() => expect(page.getByRole("radio").elements()).toHaveLength(2));
+  });
+
+  it("asks again for what somebody agreed to before a file could not be read", async () => {
+    const b = bench();
+    b.app.runs[0] = run("28", { asks: ["other_store"] });
+    open(b);
+    const dialog = await ask();
+    await userEvent.click(dialog.querySelector("input[type=checkbox]")!);
+    await press("Erase and bring back");
+    await until(() => expect(b.bodies).toHaveLength(1));
+    b.carriedOut("today_unreadable", "app");
+    await press("Give it up");
+    const yes = page.getByRole("button", { name: "Erase and bring back" });
+    await expect.element(yes).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("does not take back what somebody else has asked for under the name of mine", async () => {
+    const b = bench();
+    b.app.change = { asked: "then", by: "kim", run: "28" };
+    sessionStorage.setItem(
+      "cp-backups-wish",
+      JSON.stringify({
+        wish: "mine",
+        target: { run: "27" },
+        agreed: [],
+        title: "x",
+        before: "then",
+      }),
+    );
+    open(b);
+    await until(() => expect(host.textContent).toContain("Bringing back the backup of x."));
+    expect(page.getByRole("button", { name: "Take it back" }).elements()).toEqual([]);
+  });
+
+  it("asks once more what has to be typed in when that could not be read", async () => {
+    const b = bench();
+    let times = 0;
+    b.app.change = { asked: "then", ended: "2026-12-29T10:00:00Z", by: "kim", run: "28" };
+    vi.spyOn(globalThis, "reportError").mockImplementation(() => undefined);
+    const again = () => {
+      times += 1;
+      return times === 1
+        ? Promise.reject(new Error("away"))
+        : Promise.resolve([{ label: "Sonarr", href: "#sonarr" }]);
+    };
+    open(b, { again });
+    await until(() => expect(times).toBe(1));
+    b.moved();
+    await expect.element(page.getByRole("link", { name: "Sonarr" })).toBeVisible();
+    vi.restoreAllMocks();
   });
 
   it("shows somebody else's, and lets it be taken back", async () => {

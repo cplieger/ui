@@ -18,6 +18,7 @@ import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import {
   agreedTo,
   askText,
+  followUp,
   mainLines,
   OTHER,
   questionTitle,
@@ -343,7 +344,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
                     title: moment(run.made),
                     counts: run.counts,
                     missing: run.missing ?? [],
-                    agreed: [],
+                    without: run.without ?? [],
                     asks: run.asks ?? [],
                   });
                   return undefined;
@@ -382,7 +383,6 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
               title: moment(one.at),
               files: one.files ?? [],
               missing: [],
-              agreed: [],
               asks: [],
             });
             return undefined;
@@ -470,11 +470,21 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
   /** The change whose things to type in again were asked for. */
   let askedAgain: string | undefined;
   const loadAgain = async (asked: string): Promise<void> => {
-    if (askedAgain !== asked) {
-      askedAgain = asked;
-      again = [];
-      again = (await options.again?.()) ?? [];
-      paint();
+    if (askedAgain === asked) {
+      return;
+    }
+    askedAgain = asked;
+    again = [];
+    try {
+      const all = (await options.again?.()) ?? [];
+      if (askedAgain === asked) {
+        again = all;
+        paint();
+      }
+    } catch (error) {
+      // The next reading asks once more.
+      askedAgain = undefined;
+      throw error;
     }
   };
   const againList = (): Kid =>
@@ -488,7 +498,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
     ];
   /** What went as it should not, or is over, with what one can do. */
   const said = (): Kid => {
-    const { note, state, runs: all } = kept.known();
+    const { note, state, runs: all, isGone, isFailed } = kept.known();
     const change = state?.change;
     const isUnseen = change?.ended !== undefined && seenLast.get() !== change.asked;
     const isNew = isUnseen && note?.of !== "ending";
@@ -501,12 +511,12 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
     return [
       note !== undefined &&
         lineOf(
-          noteText(note),
+          noteText(note, isGone || isFailed),
           file !== undefined &&
             ending !== undefined &&
+            may.restore &&
             plain("decide", "Give it up", () => {
-              const { target, title: what, agreed } = ending.wish;
-              openQuestion({ target, title: what, agreed, file, missing: [], asks: [] });
+              openQuestion(followUp(ending.wish, file));
             }),
           isBack && againList(),
           plain("close", "Close", () => {
@@ -555,6 +565,8 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
           "The app has not answered for two minutes. Look on the server whether it runs.",
         ),
       change !== undefined &&
+        // What is named here is mine, and only that is taken back.
+        (wish === undefined || change.wish === wish.wish) &&
         may.restore &&
         plain("withdraw", "Take it back", () => {
           kept.withdraw(change.asked).catch(reportError);

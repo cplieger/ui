@@ -124,6 +124,23 @@ describe("bringing one back", () => {
     expect(b.sent()).toEqual(["POST /restore"]);
   });
 
+  it("is not given up for a reading that began before the half minute was over", async () => {
+    const b = bench();
+    const page = await open(b);
+    b.loses("POST /restore");
+    let give: (answer: Answer) => void = () => undefined;
+    await bring(page);
+    await pass(1000);
+    b.next("GET /state", () => new Promise((ok) => (give = ok)));
+    await pass(35_000);
+    give({ status: 200, body: b.app.state });
+    b.take(b.bodies.at(-1));
+    await pass();
+    expect(page.known().note).toBeUndefined();
+    await pass(2000);
+    expect(page.known().wish?.isKnown).toBe(true);
+  });
+
   it("is looked for in the state when the server fails after it wrote it down", async () => {
     const b = bench();
     const page = await open(b);
@@ -288,6 +305,18 @@ describe("the wish of somebody else", () => {
     await pass(2000);
     expect(b.readies()).toBe(1);
     await pass(hour);
+    expect(b.readies()).toBe(1);
+  });
+
+  it("begins the page anew also when nobody saw it wait", async () => {
+    const b = bench();
+    await open(b);
+    b.app.change = { asked: "later", ended: "then", by: "bob", run: "27" };
+    b.moved();
+    await pass();
+    expect(b.readies()).toBe(1);
+    b.moved();
+    await pass();
     expect(b.readies()).toBe(1);
   });
 

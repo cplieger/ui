@@ -50,8 +50,13 @@ export interface Wishes {
   ): Promise<Refusal | undefined>;
   /** Begins a reading of the state, which `hear` is given with what came. One
    *  that began before the server had answered to a wish knows nothing of it. */
-  begin(): number;
-  hear(state: State, reading: number): void;
+  begin(): Reading;
+  hear(state: State, reading: Reading): void;
+}
+interface Reading {
+  readonly turn: number;
+  /** When it began, however late it came. */
+  readonly at: number;
 }
 
 /** `store` keeps the wish over a reload, and `ended` is told of each that is over. */
@@ -114,7 +119,7 @@ export function wishes(
       });
       return Promise.race([sent, heard]);
     },
-    begin: () => (turn += 1),
+    begin: () => ({ turn: (turn += 1), at: Date.now() }),
     hear: ({ change }, reading) => {
       const wish = mine;
       if (wish === undefined) {
@@ -130,11 +135,11 @@ export function wishes(
           const { refused: why, file } = change;
           over({ how: "refused", wish, why, ...(file !== undefined && { file }) });
         }
-      } else if (sending || reading <= answered) {
+      } else if (sending || reading.turn <= answered) {
         return;
       } else if (wish.isKnown === true || change?.asked !== wish.before) {
         over({ how: "unclear", wish });
-      } else if (Date.now() - answeredAt >= HEARD_MS) {
+      } else if (reading.at - answeredAt >= HEARD_MS) {
         over({ how: "not_heard", wish });
       }
     },

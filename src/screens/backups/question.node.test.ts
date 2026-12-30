@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   agreedTo,
   askText,
+  followUp,
   mainLines,
   questionTitle,
   restLines,
@@ -20,7 +21,6 @@ const restore: Question = {
   target: { run: "27", files: ["app"] },
   title: "27 December",
   missing: [],
-  agreed: [],
   asks: [],
 };
 const back: Question = { ...restore, target: { state: "s1" }, files: ["app"] };
@@ -40,15 +40,10 @@ describe("the question before a backup comes back", () => {
     expect(plain).not.toMatch(/people|password/iu);
   });
 
-  it("promises no accounts once they were given up", () => {
-    const agreed = ["today_unreadable:accounts"];
-    expect(text({ ...restore, agreed })).not.toContain("Stays as it is today");
-  });
-
-  it("says what it means to give up today's accounts", () => {
-    expect(text({ ...restore, file: "accounts" })).toContain("Nobody can sign in then");
-    expect(text({ ...back, file: "accounts" })).toContain("is valid again");
-    expect(text({ ...restore, file: "app" })).not.toContain("sign in");
+  it("calls nothing erased that the backup does not have", () => {
+    const some = text({ ...restore, missing: ["accounts"] });
+    expect(some).toContain("everything the app has stored, except: accounts.");
+    expect(some).toContain("undone in all the rest.");
   });
 });
 
@@ -58,7 +53,7 @@ describe("the question before the app goes back", () => {
     expect(questionTitle(back)).toBe("Go back to the state of 27 December?");
     expect(both).toContain("This goes back: notes and accounts.");
     expect(both).toContain("What was taken away since is valid again");
-    expect(both).toContain("Passwords for connections are those of then.");
+    expect(both).toContain("can be those of then");
     expect(both).not.toContain("everything the app has stored");
   });
 
@@ -67,13 +62,28 @@ describe("the question before the app goes back", () => {
   });
 });
 
-describe("what goes with the call", () => {
-  it("is all that was agreed to, each once", () => {
-    const question = { ...restore, agreed: ["other_store"], asks: ["other_store"], file: "app" };
-    expect(agreedTo(question)).toEqual(["other_store", "today_unreadable:app"]);
+describe("the question for a file of today that cannot be read", () => {
+  const wish = (question: Question) => ({ ...question, agreed: agreedTo(question) });
+
+  it("says what it means to give up the accounts", () => {
+    expect(text(followUp(wish(restore), "accounts"))).toContain("Nobody can sign in then");
+    expect(text(followUp(wish(back), "accounts"))).toContain("is valid again");
+    expect(text(followUp(wish(restore), "app"))).not.toContain("sign in");
   });
 
-  it("shows an agreement that this page does not know by its name", () => {
-    expect(askText("constructor")).toBe("constructor Bring it back all the same.");
+  it("names every file, and asks again for all that was agreed to", () => {
+    const first = followUp(wish({ ...restore, asks: ["other_store"] }), "app");
+    const second = followUp(wish(first), "accounts");
+    expect(text(second)).toContain('Today\'s files "app", "accounts" cannot be read.');
+    expect(second.asks).toEqual(["other_store"]);
+    expect(agreedTo(second)).toEqual([
+      "other_store",
+      "today_unreadable:app",
+      "today_unreadable:accounts",
+    ]);
   });
+});
+
+it("shows an agreement that this page does not know by its name", () => {
+  expect(askText("constructor")).toBe("constructor Bring it back all the same.");
 });

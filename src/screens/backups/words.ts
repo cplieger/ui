@@ -202,14 +202,15 @@ function endingText(ending: Ending): Line {
   }
 }
 
-export function noteText(note: Note): Line {
+/** `isOld`: the list is that of before. */
+export function noteText(note: Note, isOld: boolean): Line {
   switch (note.of) {
     case "refused":
       return { key: "note", text: `${refusalText(note.refusal)} ${NOTHING}`, tone: "danger" };
     case "lost":
       return {
         key: "note",
-        text: "The app did not say whether it did that. The list shows what it has.",
+        text: `The app did not say whether it did that${isOld ? ", and the list here is from before." : ". The list shows what it has."}`,
         tone: "warning",
       };
     case "attempt":

@@ -20,6 +20,7 @@ export { mountSecurity } from "./security.js";
 export type { SecurityOptions, SecurityScreen } from "./security.js";
 export { mountAccessSettings } from "./settings.js";
 export type { AccessSettingsOptions, AccessSettingsScreen } from "./settings.js";
+export { sendConfirmed } from "./send.js";
 export { mountSetup } from "./setup.js";
 export type { SetupOptions } from "./setup.js";
 export { mountSignIn } from "./sign-in.js";

@@ -18,14 +18,17 @@ export function kept(store: () => Storage, key: string): Kept {
     try {
       run(store());
     } catch {
-      // Blocked or full: the page still has `text`.
+      // Blocked: the page still has `text`.
     }
   };
-  reach((from) => {
-    text = from.getItem(key) ?? undefined;
-  });
   return {
-    get: () => text,
+    get: () => {
+      let said = text;
+      reach((from) => {
+        said = from.getItem(key) ?? undefined;
+      });
+      return said;
+    },
     set: (next) => {
       text = next;
       reach((from) => {
