@@ -5,6 +5,7 @@
  * @module
  */
 
+import { isImeKey } from "../../core/ime/ime.js";
 import { draw, h, release, type Described, type Kid } from "../../core/draw/draw.js";
 import { uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
@@ -48,7 +49,10 @@ export interface Part {
 export interface OwnSection extends Named {
   /** Called when somebody opens it for the first time, so an `import()` in it
    *  loads the page only then. It stays while the settings do. */
-  readonly open: (box: HTMLElement, at: At) => Part | undefined | Promise<Part | undefined>;
+  readonly open: (
+    box: HTMLElement,
+    at: At,
+  ) => Part | undefined | Promise<Part | undefined> | Promise<void>;
 }
 interface At {
   /** Ends with the settings, and when `open` fails. */
@@ -382,6 +386,9 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
           },
           keydown: (event) => {
             const { key } = event as KeyboardEvent;
+            if (isImeKey(event as KeyboardEvent)) {
+              return;
+            }
             if (key === "Enter" && query !== "") {
               event.preventDefault();
               host.querySelector<HTMLElement>(".cp-settings-nav .cp-list-row")?.click();

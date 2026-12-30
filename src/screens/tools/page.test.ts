@@ -183,7 +183,16 @@ describe("a tool that is not there yet", () => {
     open(b);
     await press("Add a tool");
     await expect.element(page.getByRole("dialog", { name: "Add a tool" })).toBeVisible();
-    await userEvent.type(page.getByRole("searchbox"), "rip{Enter}");
+    await userEvent.type(page.getByRole("searchbox"), "rip");
+    const confirms = new KeyboardEvent("keydown", {
+      key: "Enter",
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.querySelector("dialog[open] input[type=search]")?.dispatchEvent(confirms);
+    expect(confirms.defaultPrevented).toBe(false);
+    await userEvent.keyboard("{Enter}");
     await expect.poll(() => b.asked).toContain("GET /search?q=rip");
     await press("Install ripgrep");
     await expect.poll(() => b.bodies).toEqual([{ name: "ripgrep" }]);
