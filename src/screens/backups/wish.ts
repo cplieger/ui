@@ -37,7 +37,7 @@ export type Ending =
  *  in ms: it looks into a folder that can be slow. */
 const HEARD_MS = 30_000;
 
-export interface Wishes {
+interface Wishes {
   /** The one that is on its way. */
   now(): Wish | undefined;
   /** Asks for `target`. `before` is the time of the last change known. A

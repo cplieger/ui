@@ -71,6 +71,7 @@ const CODES: Readonly<Record<string, string>> = {
 /** Why nothing was brought back. */
 const OUTCOMES: Readonly<Record<string, string>> = {
   too_late: "The app did not start again within an hour.",
+  folder_gone: "The folder of the backups did not answer.",
   cut_short: "The app or the server stopped in the middle.",
   unknown: "It is not there any more.",
   newer: "A newer version of the app made it.",
