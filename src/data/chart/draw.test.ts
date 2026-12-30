@@ -520,7 +520,7 @@ describe("the marks", () => {
               [1, Number.NaN, 4, 0, 2],
             ],
           ),
-          mark: { mark: "area", curve: "step" },
+          mark: { mark: "area" },
         },
       ]),
       ruled(

@@ -37,6 +37,10 @@ page.abort(); // removes the listeners and every data-cp-pressed they set
 
 A control with `aria-disabled="true"` takes no click, middle click, Enter or Space. The control is the nearest, from the event's target, of a `button`, an `input` a click acts on (a button, submit, reset, image, checkbox or radio), a `summary`, an `a[href]`, or an element whose role is `button`, `link`, `checkbox`, `radio`, `switch`, `tab`, `option` or a `menuitem` role. Its own action is prevented, a link's navigation and a box's check among them, and the event stops in the document's capture phase, so none of the app's handlers on the control or above it runs. Enter in a form's field that would submit through such a button submits nothing. Whether the control can act is read at each event, so removing the attribute lets the next press through. A field that takes text keeps every click and key, and a control inside an unavailable one, such as a button in an unavailable option, is its own. Only a capture listener on the window or the document still hears the event, as the [tooltips](../overlays/tooltip.md) do to show the control's reason on a tap. [A control that cannot act now](../guide/buttons.md#a-control-that-cannot-act-now) says what the control shows.
 
+## A mouse on a tablet
+
+An iPad with a keyboard and a trackpad still calls a finger its main pointer, so by the media feature alone its controls would keep a finger's sizes. While `installPress()` listens, a mouse or a trackpad that moves there sets `data-cp-mouse` on `<html>`, and the stylesheet gives the mouse's sizes, and its hover where the browser reports a pointer that can hover. A tap brings the finger's back. Nothing changes its size while something is pressed or in the 300ms after it, so each click lands on what was pressed. A finger or a pen that moves changes nothing, and an app that states `data-pointer="coarse"` keeps the finger's sizes.
+
 ## When the press shows
 
 | Input | The press shows | It ends |

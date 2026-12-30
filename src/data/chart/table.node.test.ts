@@ -327,9 +327,7 @@ describe("the table of a stacked area", () => {
     ]);
   });
 
-  it("lists a stepped area's change points and no Total for one series", () => {
-    const stepped = tableModel(model(spec({ curve: "step" })), words);
-    expect(stepped.rows.map((r) => r.key)).toEqual([0, 1, 2, 3, 4, 6].map((i) => String(x[i])));
+  it("heads no Total for one series", () => {
     const one = tableModel(model(spec({}, named(["Gas", per(7, () => 1)]))), words);
     expect(one.columns.map((c) => c.text)).toEqual(["Gas"]);
   });
@@ -1143,80 +1141,6 @@ describe("the table of small multiples", () => {
       ["2", "6", "1"],
       ["3", "6", "2"],
       ["4", "6", "1"],
-    ]);
-  });
-
-  const area = (name: string, x: number[], a: Values, b: Values): Panel => ({
-    key: name,
-    name,
-    data: seriesFrame(x, [], { series: named(["A", a], ["B", b]) }),
-  });
-  const areaTable = (panels: Panel[], arrange: "stack" | "share" = "stack") =>
-    cells(
-      tableModel(
-        model({
-          mark: { mark: "area", curve: "step", arrange },
-          facets: { by: "category", panels },
-        }),
-        words,
-      ),
-    );
-
-  it("holds no layer of a stepped area panel where a gap in any series ends the drawn step", () => {
-    expect(
-      areaTable([
-        area("Germany", [0, 2, 4], [1, 3, null], [2, 2, 5]),
-        area("France", [0, 1, 2, 3, 4], [1, 2, 1, 2, 1], [1, 1, 1, 1, 1]),
-      ]),
-    ).toEqual([
-      ["0", "1", "2", "3", "1", "1", "2"],
-      ["1", "1", "2", "3", "2", "1", "3"],
-      ["2", "3", "2", "5", "1", "1", "2"],
-      ["3", "No data", "No data", "No data", "2", "1", "3"],
-      ["4", "No data", "5", "No data", "1", "1", "2"],
-    ]);
-  });
-
-  it("holds no layer of a stepped area panel from a sample that is a gap in any series", () => {
-    expect(
-      areaTable([
-        area("Germany", [0, 2, 4], [1, null, 1], [2, 2, 5]),
-        area("France", [0, 1, 2, 3, 4], [1, 2, 1, 2, 1], [1, 1, 1, 1, 1]),
-      ]),
-    ).toEqual([
-      ["0", "1", "2", "3", "1", "1", "2"],
-      ["1", "No data", "No data", "No data", "2", "1", "3"],
-      ["2", "No data", "2", "No data", "1", "1", "2"],
-      ["3", "No data", "No data", "No data", "2", "1", "3"],
-      ["4", "1", "5", "6", "1", "1", "2"],
-    ]);
-  });
-
-  it("holds no share of a stepped share panel up to a sample whose total is 0", () => {
-    const t = areaTable(
-      [area("North", [0, 10], [1, 0], [1, 0]), area("South", [0, 5, 10], [1, 3, 0], [1, 1, 0])],
-      "share",
-    );
-    expect(t[1]).toEqual(["5", "No data", "No data", "No data", "75%", "25%", "4"]);
-  });
-
-  it("holds a stepped share panel's shares only between two samples it draws", () => {
-    expect(
-      areaTable(
-        [
-          area("Germany", [0, 2, 4, 6], [1, 0, 1, 1], [1, 0, 3, 1]),
-          area("France", [0, 1, 2, 3, 4, 5, 6], [1, 2, 1, 2, 1, 2, 1], [3, 2, 3, 2, 3, 2, 3]),
-        ],
-        "share",
-      ),
-    ).toEqual([
-      ["0", "50%", "50%", "2", "25%", "75%", "4"],
-      ["1", "No data", "No data", "No data", "50%", "50%", "4"],
-      ["2", "0", "0", "0", "25%", "75%", "4"],
-      ["3", "No data", "No data", "No data", "50%", "50%", "4"],
-      ["4", "25%", "75%", "4", "25%", "75%", "4"],
-      ["5", "25%", "75%", "4", "50%", "50%", "4"],
-      ["6", "50%", "50%", "2", "25%", "75%", "4"],
     ]);
   });
 

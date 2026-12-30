@@ -43,6 +43,7 @@ import {
   cellOrder,
   pointLink,
   slopeChange,
+  isStep,
   stepStopAt,
   stepStops,
 } from "./model.js";
@@ -206,7 +207,7 @@ const dotSelection = (o: Orders, d: number | undefined): Selection | undefined =
 };
 
 const lineStops = (m: SampleModel): number[] =>
-  m.step ? stepStops(m) : Array.from({ length: m.to - m.from }, (_, k) => m.from + k);
+  isStep(m) ? stepStops(m) : Array.from({ length: m.to - m.from }, (_, k) => m.from + k);
 
 /** The selection focus gives a chart that has none yet: the newest x or a
  *  slope's right column, on a timeline the first row's last post, or that
@@ -1186,7 +1187,7 @@ function stopOf(model: Model, sel: Selection): number | undefined {
     return undefined;
   }
   const m = model.primary;
-  return m?.kind === sel.kind && m.step ? stepStopAt(m, sel.i) : sel.i;
+  return m?.kind === "line" && sel.kind === "line" && m.step ? stepStopAt(m, sel.i) : sel.i;
 }
 
 const joins = (j: Join, sel: Selection, stop: number | undefined): boolean =>
