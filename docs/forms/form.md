@@ -91,7 +91,7 @@ const mail = section(host, {
 - `calls.test`, where the app has such a call, gives the section a button "Test". It is sent what a save would send, tries it and saves nothing. The section says "It works.", or at a field what is wrong. For another sentence, give `test` as a form takes it.
 - What is stored and not allowed any more is said at its field. What a backup or a file says of the section stands above the form, with a button that fills it in and saves nothing.
 - A page of several sections, with a search over them, is [settings](../layout/settings.md).
-- `reload()` reads it again, as after somebody else has saved it. What is typed stays. `point(name)` goes to a field, and `onRead()` is told each time the section was read and is shown. `leave()` is the form's.
+- `reload()` reads it again, as after somebody else has saved it. What is typed stays. `point(name)` goes to a field, `fill(values)` puts values into the fields as if a person had typed them, and `onRead()` is told each time the section was read and is shown. `leave()` is the form's.
 
 ## Steps
 

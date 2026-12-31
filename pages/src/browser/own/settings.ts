@@ -17,7 +17,7 @@ import { viewTransition } from "@cplieger/ui/view-transition";
 import { FIRST_SECTION, segmentOf } from "../address.ts";
 import { lostIn, type OwnMaker, type OwnScreen, type OwnSite } from "../own.ts";
 import type { Section } from "./account.ts";
-import { fieldIn, formIn, labelsIn, readable, sectionsOf, seesData } from "./sections.ts";
+import { fieldIn, formIn, labelsIn, readable, sectionsOf, seesData, signInOf } from "./sections.ts";
 
 const WORDS = {
   theme: "Theme",
@@ -51,28 +51,17 @@ function settingsIn(
   const manages =
     me?.single_user === false &&
     (me.owner || me.user.rights.some(({ name, counts }) => name === "users" && counts));
-  /** Those of access that somebody has opened. */
+  /** The lists of access that somebody has opened. */
   const opened = new Map<string, Section>();
-  const ofAccess = (
-    name: "people" | "security",
-    label: string,
-    terms: readonly string[],
-  ): readonly OwnSection[] =>
+  const ofAccess = (name: "people" | "security"): OwnSection["open"] | undefined =>
     manages && rest !== undefined && door !== undefined
-      ? [
-          {
-            name,
-            label,
-            terms,
-            open: (box, at) =>
-              later(rest, (all) => {
-                const section = all[name](box, site, door, at.signal);
-                opened.set(name, section);
-                return { changed: section.again };
-              })(box, at),
-          },
-        ]
-      : [];
+      ? (box, at) =>
+          later(rest, (all) => {
+            const section = all[name](box, site, door, at.signal);
+            opened.set(name, section);
+            return { changed: section.again };
+          })(box, at)
+      : undefined;
   const ofApp = sectionsOf(site.sections, door, names);
   const { data, confirms } = site.sections.plan;
   /** A section whose file is loaded when somebody opens it. */
@@ -95,6 +84,53 @@ function settingsIn(
       }
       return open(rest, box, at);
     };
+  const people = ofAccess("people");
+  /** How people sign in, and below it who did. */
+  const security = (): readonly OwnSection[] => {
+    const forms = signInOf(site.sections, door);
+    const lists = ofAccess("security");
+    const settings =
+      forms.length > 0
+        ? later(own.signin, ({ signInIn }, box, at) =>
+            signInIn({ site: site.sections, door }, box, at),
+          )
+        : undefined;
+    const opens = [settings, lists].filter((one) => one !== undefined);
+    return opens.length === 0
+      ? []
+      : [
+          {
+            name: "security",
+            label: "Security",
+            terms: [
+              ...forms.flatMap(labelsIn),
+              ...(lists === undefined ? [] : ["Single sign-on", "Security log"]),
+            ],
+            open: async (box, at) => {
+              box.className = "cp-stack";
+              const parts = await Promise.all(
+                opens.map((open) => {
+                  const part = el("div");
+                  box.append(part);
+                  return open(part, at);
+                }),
+              );
+              return {
+                point: (item) => {
+                  for (const part of parts) {
+                    part?.point?.(item);
+                  }
+                },
+                changed: () => {
+                  for (const part of parts) {
+                    part?.changed?.();
+                  }
+                },
+              };
+            },
+          },
+        ];
+  };
   const settled = (): void => {
     again();
     site.signAgain();
@@ -173,8 +209,17 @@ function settingsIn(
       },
     },
     ...ofApp.filter((one) => one !== general),
-    ...ofAccess("people", "People", ["Users", "Permissions", "Invites", "API keys"]),
-    ...ofAccess("security", "Security", ["Single sign-on", "Security log"]),
+    ...(people === undefined
+      ? []
+      : [
+          {
+            name: "people",
+            label: "People",
+            terms: ["Users", "Permissions", "Invites", "API keys"],
+            open: people,
+          },
+        ]),
+    ...security(),
     ...dataOf(),
     ...byItself,
     {
@@ -197,10 +242,7 @@ function settingsIn(
   /** The section that was open last. */
   let last: string | undefined;
   function again(): void {
-    for (const one of opened.values()) {
-      one.again();
-    }
-    for (const { name } of [...ofApp, { name: "data" }, { name: BY_ITSELF }]) {
+    for (const { name } of sections) {
       page.changed(name);
     }
   }

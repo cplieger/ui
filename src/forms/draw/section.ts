@@ -119,6 +119,9 @@ export interface Section {
   /** Goes to a field by its name, as a form's `point`. False where it is not
    *  shown, or not read yet. */
   point(name: string): boolean;
+  /** Puts values into the fields, as if a person had typed them: nothing is
+   *  saved by it. */
+  fill(values: Values): void;
   /** Asks before what was typed is lost. True to go on. */
   leave(): Promise<boolean>;
 }
@@ -327,6 +330,9 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
   return {
     reload,
     point: (field) => made?.point(field) ?? false,
+    fill: (values) => {
+      made?.fill(values);
+    },
     leave: () => made?.leave() ?? Promise.resolve(true),
   };
 }

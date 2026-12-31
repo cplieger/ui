@@ -26,16 +26,26 @@ const ELSEWHERE = new Set(["backups"]);
 /** Whether the API has the section `name`: a page can call something
  *  `settings.<name>.save` too, but only storewire's takes a `value` whole, under
  *  the tag it was read with. */
-export function isSection(name: string, { api: { calls } }: App): boolean {
-  const takes = calls.get(`settings.${name}.save`)?.takes;
-  return calls.has(`settings.${name}.get`) && takes?.has("value") === true && takes.has("If-Match");
+export function isSection(
+  name: string,
+  { api: { calls } }: App,
+  of: "settings" | "signin" = "settings",
+): boolean {
+  const takes = calls.get(`${of}.${name}.save`)?.takes;
+  return calls.has(`${of}.${name}.get`) && takes?.has("value") === true && takes.has("If-Match");
 }
 
-/** The app's own sections, but for one that stands under "Data". */
-export const sectionsIn = (app: App): readonly string[] =>
+/** The app's own sections, but for one that stands under "Data", or access's
+ *  of the sign-in. */
+export const sectionsIn = (app: App, of: "settings" | "signin" = "settings"): readonly string[] =>
   [...app.api.calls.keys()]
-    .flatMap((call) => /^settings\.(\w+)\.save$/u.exec(call)?.[1] ?? [])
-    .filter((name) => !ELSEWHERE.has(name) && isSection(name, app));
+    .flatMap((call) => {
+      const [first, name, last, ...more] = call.split(".");
+      return first === of && name !== undefined && last === "save" && more.length === 0
+        ? [name]
+        : [];
+    })
+    .filter((name) => !ELSEWHERE.has(name) && isSection(name, app, of));
 
 const hasData = ({ api: { calls } }: App): boolean =>
   calls.has("backups.state") || calls.has("settings.changes");
@@ -45,6 +55,7 @@ const sectionsOf = (app: App): readonly string[] => [
   ...new Set([
     ...SECTIONS,
     ...(app.own.includes("account") ? OF_ACCOUNTS : []),
+    ...(sectionsIn(app, "signin").length > 0 ? ["security"] : []),
     ...sectionsIn(app),
     ...(hasData(app) ? ["data"] : []),
     ...(app.api.calls.has("settings.confirm") ? ["by_itself"] : []),

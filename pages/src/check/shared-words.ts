@@ -22,6 +22,21 @@ const ERRORS = {
   auth_scope_required: "You may not do this.",
   auth_session_expired: "Your sign-in has ended. Sign in again.",
   auth_session_required: "Sign in first. A key is not enough here.",
+  address_hidden_by_proxy:
+    "The app was called by another name than the browser. The proxy has to pass on the Host header, with its port.",
+  address_needs_number:
+    "Open the app by its number at home, such as https://192.168.1.20:8443, to take the address away.",
+  address_old_name_missing:
+    "Keep the old address among the other names. You can remove it with a later save.",
+  address_opened_elsewhere: "Open the app by this address first, and save it there.",
+  address_passkeys_stop: "Passkeys stop working: they belong to the old address.",
+  address_passkeys_stop_count:
+    "{count, plural, one {# passkey stops} other {# passkeys stop}} working: they belong to the old address.",
+  address_people_locked_out: "Somebody has no other way in after this.",
+  address_people_locked_out_count:
+    "{count, plural, one {# person has} other {# people have}} no other way in after this.",
+  address_shuts_this_page:
+    "The app would no longer answer to the address of this page. Keep that one, or remove it from another one.",
   auth_unavailable: "Nobody can sign in right now. Try again.",
   bad_body: "The server could not read this. Reload the page.",
   bad_header: "The server could not read this. Reload the page.",
@@ -30,6 +45,13 @@ const ERRORS = {
   body_too_large: "This is too large.",
   cross_origin_refused: "The server does not know this address. Check how it is set up.",
   cursor_invalid: "The list has changed. It starts again from the top.",
+  factors_owner_needs_one:
+    "Each owner sets up an authenticator app first. When the proxy is down they get in by the number at home, and a passkey does not work there.",
+  factors_people_locked_out: "Somebody has nothing but a password and cannot get in after this.",
+  factors_people_locked_out_count:
+    "{count, plural, one {# person has} other {# people have}} nothing but a password and cannot get in after this. A passkey before it helps, or a temporary password after it.",
+  factors_sign_in_again: "Whoever signed in with a password alone signs in once more.",
+  factors_yours_first: "Set up your own authenticator app first.",
   forwarded_proto_required: "The proxy does not say whether the connection is secure.",
   held_limit: "Too many windows are open. Close one.",
   host_not_allowed: "The server does not know this address. Check how it is set up.",
@@ -106,6 +128,27 @@ const SETTINGS = {
   "help.settings.backups.save.nightly": "With 0, none is made at night.",
   "fields.settings.backups.save.by_hand": "Kept of those made by hand",
   "fields.settings.backups.save.by_key": "Kept of those made by an API key",
+  "pages.signin.address": "Address",
+  "fields.signin.address.save.address": "The app's address",
+  "help.signin.address.save.address":
+    "Where people open the app, such as https://notes.example.org. Passkeys, single sign-on and links need it. It is saved on the page it names: open the app there first.",
+  "fields.signin.address.save.aliases": "Its other names",
+  "help.signin.address.save.aliases":
+    "Further addresses the app answers to, each with https:// in front.",
+  "pages.signin.factors": "What people need to sign in",
+  "fields.signin.factors.save.second_factor": "Everybody needs a second factor",
+  "help.signin.factors.save.second_factor":
+    "An authenticator app beside the password, or a passkey. Whoever comes through single sign-on is asked for neither here. Without it, only your home network should reach the app.",
+  "fields.signin.factors.save.owner_passwords_only": "Only an owner may use a password",
+  "help.signin.factors.save.owner_passwords_only":
+    "Everybody else signs in with a passkey or single sign-on, which a false page cannot steal.",
+  "pages.signin.stay": "How long somebody stays signed in",
+  "fields.signin.stay.save.trusted_days": "Days on a trusted device",
+  "help.signin.stay.save.trusted_days":
+    "Counted from the last use, on a device that somebody called trusted at the sign-in.",
+  "fields.signin.stay.save.other_minutes": "Minutes on any other device",
+  "help.signin.stay.save.other_minutes":
+    "Counted from the last use. A page that stands open in front keeps its person signed in.",
   "values.LogLevel.debug": "Every step, to look for a fault",
   "values.LogLevel.info": "What the app does",
   "values.LogLevel.warn": "Warnings",

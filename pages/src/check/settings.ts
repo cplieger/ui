@@ -52,17 +52,28 @@ export function confirmsIn(app: App, say: Say): true | undefined {
   return true;
 }
 
+/** access's settings of the sign-in, in the order they stand under "Security",
+ *  and what the app has put beside them. */
+export function signInOf(app: App, say: Say): readonly SectionPlan[] {
+  const names = sectionsIn(app, "signin");
+  const first = ["address", "factors", "stay"].filter((name) => names.includes(name));
+  return [...first, ...names.filter((name) => !first.includes(name))].map((name) =>
+    sectionOf(name, {}, app, say, "signin"),
+  );
+}
+
 /** The section `name` with its form. */
 export function sectionOf(
   name: string,
   { group, fields }: SectionFile,
   app: App,
   say: Say,
+  of: "settings" | "signin" = "settings",
 ): SectionPlan {
-  const at = `/settings/${name}`;
-  const call = `settings.${name}.save`;
+  const at = `/${of}/${name}`;
+  const call = `${of}.${name}.save`;
   const check = `${call}.check`;
-  useRead(app, `settings.${name}.get`, at, say);
+  useRead(app, `${of}.${name}.get`, at, say);
   const { takes, warns = [] } = useCall(app, call, at, say) ?? {};
   const value = takes?.get("value")?.schema ?? {};
   const hasCheck = app.api.calls.has(check);
@@ -77,14 +88,15 @@ export function sectionOf(
       }
     }
   }
-  const test = `settings.${name}.test`;
+  const test = `${of}.${name}.test`;
   const hasTest = app.api.calls.has(test);
   if (hasTest) {
     useCall(app, test, at, say);
   }
-  const heading = (one: string): string => app.words.need(`pages.settings.${one}`, at, say);
+  const heading = (one: string): string => app.words.need(`pages.${of}.${one}`, at, say);
   return trim<SectionPlan>({
     name,
+    of: of === "signin" ? of : undefined,
     label: heading(name),
     group: group && heading(group),
     check: hasCheck ? true : undefined,

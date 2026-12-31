@@ -136,6 +136,41 @@ describe("the app's own settings", () => {
     ]);
   });
 
+  it("of the sign-in are access's own: their words are ui's, and an app names none of them", () => {
+    const { faults, plan } = checked("machines", (app) => {
+      withSection(app, "stay", {
+        of: "signin",
+        value: { trusted_days: { type: "integer", minimum: 1, maximum: 365 } },
+      });
+      withSection(app, "address", {
+        of: "signin",
+        right: "owner",
+        value: {
+          address: { type: "string", maxLength: 264 },
+          aliases: { type: "array", items: { type: "string", maxLength: 264 }, maxItems: 32 },
+        },
+        warns: ["address_passkeys_stop"],
+      });
+      withSection(app, "factors", {
+        of: "signin",
+        value: { second_factor: { type: "boolean" }, owner_passwords_only: { type: "boolean" } },
+      });
+    });
+    expect(faults.filter(({ note }) => note !== true)).toEqual([]);
+    expect(plan?.sections).toBeUndefined();
+    expect(plan?.signin?.map(({ name, of, label }) => [name, of, plan.words[label]])).toEqual([
+      ["address", "signin", "Address"],
+      ["factors", "signin", "What people need to sign in"],
+      ["stay", "signin", "How long somebody stays signed in"],
+    ]);
+    expect(plan?.signin?.[0]?.fields.map((one) => "kind" in one && [one.name, one.kind])).toEqual([
+      ["address", "text"],
+      ["aliases", "tokens"],
+    ]);
+    expect(plan?.words["errors.address_passkeys_stop_count"]).toContain("passkeys stop");
+    expect(plan?.calls["signin.address.save"]?.access).toEqual({ class: "scoped", right: "owner" });
+  });
+
   it("can be led to", () => {
     const lead = (section: string) => (app: Sample) => {
       withSection(app, "log", { value: { on: { type: "boolean" } } });
