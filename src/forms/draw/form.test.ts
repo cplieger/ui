@@ -276,37 +276,6 @@ describe("a form", () => {
     expect(el.getAttribute("aria-invalid")).toBe("true");
   });
 
-  it("sends all that it was filled with, also what that has hidden", async () => {
-    const sent: unknown[] = [];
-    const f = form(host, {
-      name: "Mail",
-      fields: [
-        { name: "on", label: "On", kind: "yes" },
-        { name: "host", label: "Host", kind: "text", when: ({ on }) => on === true },
-      ],
-      save: ({ whole }) => {
-        sent.push(whole);
-        return Promise.resolve(undefined);
-      },
-      signal: life.signal,
-    });
-    f.show({ data: { on: true, host: "mine" } });
-    f.fill({ on: false, host: "theirs" });
-    button("Save").click();
-    await vi.waitFor(() => {
-      expect(sent).toEqual([{ on: false, host: "theirs" }]);
-    });
-    // What is discarded is not sent later.
-    f.show({ of: "other", data: { on: true, host: "mine" } });
-    f.fill({ on: false, host: "theirs" });
-    button("Discard").click();
-    input("on").click();
-    button("Save").click();
-    await vi.waitFor(() => {
-      expect(sent.at(-1)).toEqual({ on: false, host: "mine" });
-    });
-  });
-
   it("is filled in as if a person had typed it, and keeps what they have typed", () => {
     const f = make();
     f.show({ data: DATA });

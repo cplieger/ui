@@ -72,7 +72,7 @@ function takesOf(schema: Schema, scope: Scope): ReadonlyMap<string, Take> {
   const takes = new Map<string, Take>();
   for (const [name, one] of api.fieldsOf(schema)) {
     const needed = api.needs(schema, name);
-    if (needed && isPlain(one, scope)) {
+    if (needed && isPlain(one, scope) && api.fieldsOf(one).size > 0) {
       for (const [below, take] of takesOf(one, scope)) {
         takes.set(`${name}.${below}`, take);
       }
@@ -91,7 +91,9 @@ const isPlain = (schema: Schema, { app: { api } }: Scope): boolean =>
 const oddObject = (schema: Schema, { app: { api } }: Scope): string => {
   const { properties, additionalProperties: more = false } = api.bare(schema);
   return properties !== undefined
-    ? "an object that can be left out"
+    ? Object.keys(properties).length > 0
+      ? "an object that can be left out"
+      : "an object with nothing in it"
     : more === false
       ? "one of several shapes"
       : "an object whose names are not known";
@@ -371,7 +373,9 @@ function listAs(
 }
 
 const mayBeEmpty = (schema: Schema, { app: { api } }: Scope): boolean =>
-  api.typeOf(schema).kind === "string" && (api.bare(schema)["x-min-bytes"] ?? 0) === 0;
+  api.typeOf(schema).kind === "string" &&
+  api.typeOf(schema).values === undefined &&
+  (api.bare(schema)["x-min-bytes"] ?? 0) === 0;
 
 /** What the name of a number says of its unit: the amount it is of, with the
  *  unit that stands beside it, and every one it can have. */

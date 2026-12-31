@@ -124,7 +124,11 @@ describe("a section of the settings", () => {
 
   it("keeps what a save has stored when a reading from before it comes late", async () => {
     const late = Promise.withResolvers<ClientResult<SectionView<Mail>, string>>();
-    const answers = [Promise.resolve(ok(view())), late.promise];
+    const answers = [
+      Promise.resolve(ok(view())),
+      late.promise,
+      Promise.resolve(ok(view({ value: { ...view().value, host: "new" }, tag: "2" }))),
+    ];
     const saved = view({ value: { ...view().value, host: "new" }, tag: "2" });
     const made = make({ get: () => answers.shift()!, save: () => Promise.resolve(ok(saved)) });
     await drawn();
@@ -136,6 +140,26 @@ describe("a section of the settings", () => {
     });
     late.resolve(ok(view()));
     await reading;
+    expect(input("host").value).toBe("new");
+  });
+
+  it("reads once more when a save was on its way meanwhile, whichever began first", async () => {
+    const save = Promise.withResolvers<ClientResult<SectionView<Mail>, string>>();
+    const late = Promise.withResolvers<ClientResult<SectionView<Mail>, string>>();
+    const saved = view({ value: { ...view().value, host: "new" }, tag: "2" });
+    const answers = [Promise.resolve(ok(view())), late.promise, Promise.resolve(ok(saved))];
+    const made = make({ get: () => answers.shift()!, save: () => save.promise });
+    await drawn();
+    type("host", "new");
+    button("Save")?.click();
+    const reading = made.reload();
+    save.resolve(ok(saved));
+    await vi.waitFor(() => {
+      expect(button("Save")).toBeUndefined();
+    });
+    late.resolve(ok(view()));
+    await reading;
+    expect(answers).toEqual([]);
     expect(input("host").value).toBe("new");
   });
 

@@ -132,6 +132,8 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
   let view: SectionView<V> | undefined;
   let hasFailed = false;
   let turn = 0;
+  /** Rises when a save begins and when it is over. */
+  let saves = 0;
   let made: Form | undefined;
 
   const saidOf = ({ path, code, range }: Fault): string =>
@@ -199,8 +201,14 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
   const reload = async (): Promise<void> => {
     turn += 1;
     const mine = turn;
+    const had = saves;
     const result = await calls.get({ signal });
     if (mine !== turn || signal.aborted) {
+      return;
+    }
+    if (had !== saves) {
+      // It can be older than what that save has stored.
+      await reload();
       return;
     }
     if (result.ok) {
@@ -250,9 +258,8 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
               name,
               fields: options.fields,
               save: (saving, ends, again) => {
-                // A reading that began before is older than what comes of this.
-                turn += 1;
                 const mine = turn;
+                saves += 1;
                 return answered(
                   calls.save(
                     { ifMatch: saving.version ?? "", body: bodyOf(saving) },
@@ -266,7 +273,9 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
                     texts,
                     words,
                   },
-                );
+                ).finally(() => {
+                  saves += 1;
+                });
               },
               ...(calls.check !== undefined && { check }),
               ...(options.test !== undefined && { test: options.test }),
