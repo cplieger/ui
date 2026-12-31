@@ -493,7 +493,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       const had = body;
       waiting = undefined;
       if (next === coming) {
-        stood = shown;
+        standsNow();
       }
       stand(next);
       frame();
@@ -686,15 +686,22 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   };
 
   // ---- one page at a time
-  /** The page and the total of the rows that stand. Those of news wait with
-   *  them. */
-  let stood: Pick<Shown<T>, "page" | "total"> = {};
+  /** What the rows that stand came with. That of news waits with their rows. */
+  let stood: Pick<Shown<T>, "set" | "page" | "total"> | undefined;
+  const standsNow = (): void => {
+    const { set, page, total } = shown;
+    stood = {
+      ...(set !== undefined && { set }),
+      ...(page !== undefined && { page }),
+      ...(total !== undefined && { total }),
+    };
+  };
   const range = (): string =>
-    rangeOf(stood.page?.first ?? 0, entries.filter((e) => !isHead(e)).length, stood.total, words);
+    rangeOf(stood?.page?.first ?? 0, entries.filter((e) => !isHead(e)).length, stood?.total, words);
   /** The side a person has asked for. */
   let turning: { readonly to: "before" | "after" } | undefined;
   const turnTo = (to: "before" | "after"): void => {
-    const next = stood.page?.[to];
+    const next = stood?.page?.[to];
     if (next === undefined || options.turn === undefined) {
       return;
     }
@@ -836,8 +843,9 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
         stands && more && foot(String(turn), wire, words),
         stands && more && shown.total !== undefined && reach(count, shown.total, words),
         stands &&
+          !boned &&
           options.turn !== undefined &&
-          stood.page !== undefined &&
+          stood?.page !== undefined &&
           (stood.page.before ?? stood.page.after) !== undefined &&
           pagerOf(stood.page, range(), turning?.to, turnTo, words),
         // After the foot, which finds the rows right before it.
@@ -852,12 +860,11 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   };
 
   // ---- another list
-  /** What was shown when the last one began. */
-  let begun: Shown<T> | undefined;
   const start = (): void => {
     boned = false;
     turn += 1;
-    const isTurned = begun?.set === shown.set && begun?.page?.at !== shown.page?.at;
+    const last = stood;
+    const isTurned = last?.set === shown.set && last?.page?.at !== shown.page?.at;
     const { activeElement: focused } = document;
     const isAsked =
       turning !== undefined &&
@@ -866,15 +873,14 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     measure();
     body?.held.discard();
     place(coming, true);
-    if (begun !== undefined && isTurned) {
+    if (last !== undefined && isTurned) {
       tellPage(isAsked);
-    } else if (begun !== undefined && turned) {
+    } else if (last !== undefined && turned) {
       tellOrder();
-    } else if (begun !== undefined && begun.set !== shown.set && entries.length > 0) {
+    } else if (last !== undefined && last.set !== shown.set && entries.length > 0) {
       announce(words.count(shown.total ?? shown.items?.length ?? 0), "polite", { from: host });
     }
     turned = false;
-    begun = shown;
   };
 
   // ---- a first reading shows bones, but not when it is quick
@@ -1033,7 +1039,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     // move a row waits while a person reads.
     const { moves } = changeOf(entries, coming);
     if (!moves) {
-      stood = shown;
+      standsNow();
     }
     body.held.patch(() => {
       stand(moves ? freshen(entries, coming) : coming);

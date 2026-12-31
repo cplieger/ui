@@ -79,7 +79,7 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
     if (terms[turns] === to) {
       // It did not come the last time.
       await reads.now([data]);
-      return true;
+      return reads.state(data).place === to;
     }
     set({ [turns]: to }, false);
     return ends;
@@ -109,8 +109,11 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
       draw();
     },
     (place) => {
-      terms = { ...terms, ...place };
-      address(terms, false);
+      // What is typed is another search, which begins at its first page.
+      if (!isTyping) {
+        terms = { ...terms, ...place };
+        address(terms, false);
+      }
     },
   );
   const here = (): Here => ({ path: path ?? {}, data: reads.data() });

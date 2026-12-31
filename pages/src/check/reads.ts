@@ -73,6 +73,9 @@ function readOf(name: string, file: ReadFile, call: ApiCall, page: PageFile, sco
   if (file.same_as !== undefined) {
     holdSameTerms(file.same_as, call, page, at, scope);
   }
+  if (file.with?.["cursor"] !== undefined) {
+    scope.say(`${at}/with/cursor`, 'the page sends "cursor" by itself');
+  }
   return trim<Read>({
     call: call.name,
     args: argsOf(call, { with: file.with }, {}, at, scope),
