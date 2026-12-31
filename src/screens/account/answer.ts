@@ -129,7 +129,7 @@ export function generic(r: AuthErr, w: AccountWords): Said {
     };
   }
   if (r.code === "account_mismatch") {
-    return { tone: "danger", text: w.account_mismatch };
+    return { tone: "danger", text: w["generic.another"] };
   }
   const code = r.status === 0 ? (r.code as "auth_cross_origin" | undefined) : authCode(r);
   switch (code) {

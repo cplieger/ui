@@ -204,7 +204,7 @@ export const defaultAccountWords = {
     "A script on this page sent an API key along with your sign-in, so the app refused it. Ask the app's admin.",
   "generic.retry": "Retry",
   /** Another person signed in on this browser since the page was drawn. */
-  account_mismatch: "Somebody else is signed in now. Reload the page.",
+  "generic.another": "Somebody else is signed in now. Reload the page.",
   "generic.reload": "Reload",
   /** `accounts_unavailable` on a signed-in screen. */
   "generic.unavailable": "The app cannot do this right now. Try again in a few seconds.",
