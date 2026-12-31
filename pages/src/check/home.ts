@@ -4,6 +4,7 @@
  * @module
  */
 
+import { functionOf } from "./client.ts";
 import type { AppFile } from "./format.ts";
 import type { Say } from "./shape.ts";
 
@@ -11,18 +12,31 @@ export interface Home {
   readonly module: string;
   readonly ahead: readonly string[];
   readonly theme?: "light" | "dark";
+  /** The functions of the generated client that it gets. */
+  readonly calls: readonly string[];
   readonly with: Readonly<Record<string, unknown>>;
 }
 
 const OURS = /^@cplieger(?:\/[a-z\d][\w.-]*)+$/u;
 const FONT = /^[\w.-]+\.woff2$/u;
 
-export function homeOf(file: AppFile["home"], say: Say): Home | undefined {
+/** `functions` are those of the generated client. */
+export function homeOf(
+  file: AppFile["home"],
+  functions: readonly string[],
+  say: Say,
+): Home | undefined {
   if (file === undefined) {
     return undefined;
   }
   const isShort = typeof file === "string";
-  const { module, ahead = [], theme, with: options = {} } = isShort ? { module: file } : file;
+  const {
+    module,
+    ahead = [],
+    theme,
+    calls = [],
+    with: options = {},
+  } = isShort ? { module: file } : file;
   if (!OURS.test(module)) {
     say(isShort ? "/home" : "/home/module", `"${module}" is no module of a package @cplieger/*`);
   }
@@ -37,5 +51,21 @@ export function homeOf(file: AppFile["home"], say: Say): Home | undefined {
   if (Object.hasOwn(options, "name")) {
     say("/home/with/name", "the name of the app is given to the home by itself");
   }
-  return { module, ahead, ...(theme !== undefined && { theme }), with: options };
+  const own = calls.map((area, i) => {
+    const start = functionOf(area);
+    const those = functions.filter(
+      (name) => name.startsWith(start) && /^[A-Z]/u.test(name.slice(start.length)),
+    );
+    if (those.length === 0) {
+      say(`/home/calls/${String(i)}`, `the API has no call of the area "${area}"`);
+    }
+    return those;
+  });
+  return {
+    module,
+    ahead,
+    ...(theme !== undefined && { theme }),
+    calls: [...new Set(own.flat())].sort(),
+    with: options,
+  };
 }

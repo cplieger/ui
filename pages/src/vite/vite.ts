@@ -67,6 +67,8 @@ export function pages(options: PagesOptions = {}): Plugin {
     }
     return app;
   };
+  const worker = (): string =>
+    scripts.flatMap(({ name, path }) => (name === WORKER ? [`/${path}`] : [])).join("");
   /** The addresses of those that a shell loads. */
   const inHead = (isHome: boolean): readonly string[] =>
     scripts.flatMap(({ inHead: at, path }) =>
@@ -130,13 +132,9 @@ export function pages(options: PagesOptions = {}): Plugin {
     load(id) {
       switch (id) {
         case ENTRY:
-          return entryOf(
-            right(),
-            places,
-            scripts.flatMap(({ name, path }) => (name === WORKER ? [`/${path}`] : [])).join(""),
-          );
+          return entryOf(right(), places, worker());
         case HOME:
-          return homeEntryOf(right());
+          return homeEntryOf(right(), places, worker());
         case ICONS:
           return iconsOf(right().plan);
         default:
@@ -183,6 +181,7 @@ export function pages(options: PagesOptions = {}): Plugin {
                     home: {
                       ...(home.theme !== undefined && { theme: home.theme }),
                       fonts: home.ahead.map((name) => fontOf(name, start, bundle)),
+                      ...(plan.accounts !== undefined && { door: pages.style }),
                     },
                   }),
                 },
