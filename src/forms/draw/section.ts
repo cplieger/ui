@@ -109,6 +109,8 @@ export interface SectionOptions<V> {
   readonly onChange?: (waiting: number) => void;
   /** Told each time the section was read and is shown. */
   readonly onRead?: () => void;
+  /** Told what is stored, each time the section comes to know it. */
+  readonly onStored?: (value: V) => void;
   readonly words?: FormWords;
   readonly signal?: AbortSignal;
 }
@@ -119,9 +121,9 @@ export interface Section {
   /** Goes to a field by its name, as a form's `point`. False where it is not
    *  shown, or not read yet. */
   point(name: string): boolean;
-  /** Puts values into the fields, as if a person had typed them: nothing is
-   *  saved by it. */
-  fill(values: Values): void;
+  /** Puts values into the fields, or what is made of those that stand there now,
+   *  as if a person had typed them: nothing is saved by it. */
+  fill(values: Values | ((now: Values) => Values)): void;
   /** Asks before what was typed is lost. True to go on. */
   leave(): Promise<boolean>;
 }
@@ -158,6 +160,7 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
   const take = (now: SectionView<V>, isNewest = true): FormShown => {
     if (isNewest) {
       view = now;
+      options.onStored?.(now.value);
     }
     hasFailed = false;
     render();

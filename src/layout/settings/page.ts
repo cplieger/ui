@@ -51,6 +51,8 @@ export interface Part {
 
 /** A section that is no form, such as a page of another library. */
 export interface OwnSection extends Named {
+  /** The fields in it, for the search: `item` of a place is the name of one. */
+  readonly fields?: readonly Entry[];
   /** Called when somebody opens it for the first time, so an `import()` in it
    *  loads the page only then. It stays while the settings do. */
   readonly open: (
@@ -160,7 +162,7 @@ const everything = (sections: readonly One[]): readonly Found[] =>
       under: one.label,
       more: [],
     })),
-    ...("fields" in one ? fieldsOf(one.fields) : []).map((field) => ({
+    ...fieldsOf(one.fields ?? []).map((field) => ({
       to: { section: one.name, item: field.name },
       label: field.label,
       under: one.label,

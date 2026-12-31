@@ -1025,6 +1025,70 @@ describe("a check while one types", () => {
     });
   });
 
+  it("is asked once more at the press, and stops the save once for what is new", async () => {
+    const { check, asked } = checked();
+    const { save, sent } = later();
+    make({ check, save }).show({ data: DATA });
+    await wait(400);
+    asked[0]?.answer({ warnings: [{ text: "It can leave the container." }] });
+    await wait(0);
+    type("days", "3");
+    // Faster than the check that comes by itself.
+    button("Save").click();
+    await wait(0);
+    expect(asked).toHaveLength(2);
+    expect(asked[1]?.values).toMatchObject({ days: 3 });
+    expect(sent).toHaveLength(0);
+    const warnings = [
+      { text: "It can leave the container." },
+      { field: "days", text: "This deletes 212 runs." },
+    ];
+    asked[1]?.answer({ warnings });
+    await wait(0);
+    expect(sent).toHaveLength(0);
+    expect(host.textContent).toContain("Keep for: This deletes 212 runs.");
+    expect(host.textContent).toContain("Nothing is saved yet. Press Save again");
+    button("Save").click();
+    await wait(0);
+    asked[2]?.answer({ warnings });
+    await wait(0);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.values).toMatchObject({ days: 3 });
+  });
+
+  it("that takes too long at the press is said before it saves", async () => {
+    const heard = vi.fn((e: Event) => {
+      e.preventDefault();
+    });
+    addEventListener("error", heard, { signal: life.signal });
+    const { check } = checked();
+    const { save, sent } = later();
+    make({ check, save }).show({ data: DATA });
+    type("days", "3");
+    button("Save").click();
+    await wait(4999);
+    expect(host.textContent).not.toContain("This could not be checked.");
+    await wait(1);
+    expect(sent).toHaveLength(0);
+    expect(host.textContent).toContain("This could not be checked.");
+    expect(host.textContent).toContain("Press Save again");
+    button("Save").click();
+    await wait(5000);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("says of an entry of a list at its field which one is wrong", async () => {
+    const { check, asked } = checked();
+    make({ check }).show({ data: DATA });
+    type("name", "x");
+    await wait(400);
+    asked.at(-1)?.answer({ fields: { "repos[1]": { text: "Not there." } } });
+    await wait(0);
+    button("Save").click();
+    await wait(0);
+    expect(errorOf("repos")).toBe("b: Not there.");
+  });
+
   it("found wrong something that has changed since, and stops no save", async () => {
     const { check, asked } = checked();
     const { save, sent } = later();
@@ -1036,6 +1100,8 @@ describe("a check while one types", () => {
     expect(errorOf("name")).toBe("Only with 30 days.");
     type("days", "31");
     button("Save").click();
+    await wait(0);
+    asked.at(-1)?.answer({});
     await wait(0);
     expect(sent).toHaveLength(1);
   });

@@ -103,16 +103,17 @@ function settingsIn(
             name: "security",
             label: "Security",
             terms: [
-              ...forms.flatMap(labelsIn),
+              ...forms.map(({ label }) => label),
               ...(lists === undefined ? [] : ["Single sign-on", "Security log"]),
             ],
+            fields: forms.flatMap(({ fields }) => fields),
             open: async (box, at) => {
               box.className = "cp-stack";
               const parts = await Promise.all(
-                opens.map((open) => {
+                opens.map(async (open) => {
                   const part = el("div");
                   box.append(part);
-                  return open(part, at);
+                  return await open(part, at);
                 }),
               );
               return {

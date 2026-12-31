@@ -11,11 +11,13 @@ import type { FormSection, OwnSection, Part } from "@cplieger/ui/settings";
 
 import type { Door } from "../door.ts";
 import { at } from "../values.ts";
-import { fieldIn, formIn, signInOf, type SectionsSite } from "./sections.ts";
+import { allIn, fieldIn, formIn, signInOf, type SectionsSite } from "./sections.ts";
 
 const WORDS = {
   opened: (here: string) => `This page is open at ${here}, and that is not the app's address.`,
   take: "Make it the app's address",
+  pattern:
+    "Write it like https://notes.example.org, with nothing behind it. A number is only possible among the other names.",
 };
 
 interface SignInSite {
@@ -26,7 +28,7 @@ interface SignInSite {
 }
 
 type Open = Parameters<OwnSection["open"]>[1];
-type Values = Parameters<Section["fill"]>[0];
+type Values = Parameters<Extract<Parameters<Section["fill"]>[0], (now: never) => unknown>>[0];
 
 export function signInIn(
   { site, door, here = location.origin }: SignInSite,
@@ -42,18 +44,23 @@ export function signInIn(
     box.append(part);
     /** What stands above the form, where there is something to offer. */
     let above: HTMLElement | undefined;
-    const section =
-      form.name === "address" && form.closed === undefined
-        ? telling(form, (value) => {
+    const isAddress = form.name === "address";
+    const section: FormSection = {
+      ...form,
+      ...(isAddress && { texts: { ...form.texts, pattern: WORDS.pattern } }),
+      ...(isAddress &&
+        form.closed === undefined && {
+          onStored: (value) => {
             above?.remove();
-            above = offerOf(value, here, (values) => {
-              drawn.fill(values);
+            above = offerOf(value, here, (make) => {
+              drawn.fill(make);
             });
             if (above !== undefined) {
               part.children[0]?.after(above);
             }
-          })
-        : form;
+          },
+        }),
+    };
     const drawn = formIn(
       section,
       part,
@@ -76,7 +83,8 @@ export function signInIn(
     if (
       name !== undefined &&
       forms.some(({ section, drawn }) => {
-        const field = fieldIn(section, name);
+        const field =
+          fieldIn(section, name) ?? (section.label === name ? allIn(section)[0]?.name : undefined);
         return field !== undefined && drawn.point(field);
       })
     ) {
@@ -103,43 +111,27 @@ const isName = (origin: string): boolean => {
   return protocol === "https:" && /\.[^.]*[a-z][^.]*$/iu.test(hostname);
 };
 
-/** `form`, which tells `seen` what is stored each time it comes to know it. */
-function telling(form: FormSection, seen: (value: unknown) => void): FormSection {
-  const { get, save } = form.calls;
-  const kept = <Got extends Awaited<ReturnType<typeof get | typeof save>>>(answer: Got): Got => {
-    if (answer.ok) {
-      seen(answer.data.value);
-    }
-    return answer;
-  };
-  return {
-    ...form,
-    calls: {
-      ...form.calls,
-      get: async (...asked) => kept(await get(...asked)),
-      save: async (...asked) => kept(await save(...asked)),
-    },
-  };
-}
-
 /** Offers the address `here`, where the app has another one: it is saved only on
  *  the page that it names, so nobody has to type it. The old one stays a name of
  *  the app. */
 function offerOf(
-  value: unknown,
+  stored: unknown,
   here: string,
-  take: (values: Values) => void,
+  fill: (make: (now: Values) => Values) => void,
 ): HTMLElement | undefined {
-  const now = at(value, "/address");
-  const names = at(value, "/aliases");
-  if (now === here || !isName(here) || !Array.isArray(names)) {
+  const was = at(stored, "/address");
+  if (was === here || !isName(here)) {
     return undefined;
   }
-  const aliases = [...new Set([...names, ...(now === "" ? [] : [now])])].filter(
-    (one) => one !== here,
-  );
   const run = (): void => {
-    take({ address: here, aliases });
+    fill(({ aliases }) => {
+      const names = new Set(aliases as readonly string[]);
+      if (typeof was === "string" && was !== "") {
+        names.add(was);
+      }
+      names.delete(here);
+      return { address: here, aliases: [...names] };
+    });
   };
   return el(
     "div",
