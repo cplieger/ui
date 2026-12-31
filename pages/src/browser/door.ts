@@ -78,6 +78,10 @@ export interface Behind {
   readonly reload?: () => void;
   /** Goes to an address and leaves nothing of the page. */
   readonly leave?: (address: string) => void;
+  /** Who was let in already, and their account as the server names it. */
+  readonly there?: { readonly me: MeResponse; readonly account: string | undefined };
+  /** `/` is a home, which the server answers with a shell of its own. */
+  readonly home?: boolean;
 }
 
 /** What `me` may do, to be compared. */
@@ -128,12 +132,14 @@ export function door(
     leave = (address) => {
       location.assign(address);
     },
+    there,
+    home = false,
   }: Behind,
 ): Door {
   const run = accountRunner(defineAction);
   /** The person the app was shown to. */
-  let me: MeResponse | undefined;
-  let account: string | undefined;
+  let me = there?.me;
+  let account = there?.account;
   /** Why nobody is signed in any more. */
   let arrived: SignedOutReason = "session-ended";
   /** What stands in front of the app now. */
@@ -238,8 +244,15 @@ export function door(
       me = now.data;
       account = accountHintOf(now.headers);
       arrived = "session-ended";
+      const next = nextOf();
+      if (home && next !== undefined && new URL(next, location.origin).pathname === "/") {
+        leave(next); // which loads the home, and this page is over
+        return;
+      }
       close();
-      leavePlace();
+      if (next !== undefined) {
+        history.replaceState(null, "", next);
+      }
       hide(false);
       admitted();
     } else if (isLost(now)) {
@@ -336,13 +349,11 @@ export function door(
 
 const isPlace = (path: string): boolean => PLACES.some((place) => place === path);
 
-/** Goes from an address in front of the app to the one a person wanted. */
-function leavePlace(): void {
-  if (isPlace(location.pathname)) {
-    const next = new URLSearchParams(location.search).get("next") ?? "";
-    history.replaceState(null, "", codec.localPath().parse(next) ?? "/");
-  }
-}
+/** The address a person wanted, on one in front of the app. */
+const nextOf = (): string | undefined =>
+  isPlace(location.pathname)
+    ? (codec.localPath().parse(new URLSearchParams(location.search).get("next") ?? "") ?? "/")
+    : undefined;
 
 /** `answer` as access reads one: by its code and its reason. */
 function settled(answer: Answer): Settled<unknown> {

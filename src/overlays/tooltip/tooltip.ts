@@ -202,7 +202,7 @@ const anchored = new WeakMap<Document, (anchor: HTMLElement, words: string) => v
 function listen(doc: Document, signal: AbortSignal, delay: number): void {
   restDelays.set(doc, delay);
   const tip = doc.createElement("div");
-  tip.className = "cp-tooltip";
+  tip.className = "cp cp-tooltip";
   tip.id = "cp-tooltip";
   // Not a hint: a hint closes on any press outside it, the control's own
   // included, and a press keeps a keyboard tip and toggles a toggle's.
