@@ -12,7 +12,7 @@ import { at, holds, withAt } from "./values.ts";
 
 type Values = Readonly<Record<string, unknown>>;
 
-export interface FieldsSite {
+interface FieldsSite {
   readonly words: Readonly<Record<string, string>>;
   readonly choices: ReadChoices;
   /** What is stored, as it was read last. */

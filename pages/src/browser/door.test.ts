@@ -78,6 +78,54 @@ describe("the door of an app", () => {
     expect(location.pathname + location.search).toBe("/films?q=heat");
   });
 
+  test.each([
+    ["/sign-in", true, "/"],
+    ["/sign-in?next=%2F%3Fview%3Dall", true, "/?view=all"],
+    ["/sign-in?next=%2Ffilms", true, undefined],
+    ["/sign-in", false, undefined],
+  ])("at %s of an app whose home is a program (%s) goes on to %s", async (address, isHome, to) => {
+    history.replaceState(null, "", address);
+    const home = vi.fn();
+    const admitted = vi.fn();
+    const client = new Fake().always("me", mika).client;
+    const behind = {
+      name: "Reel",
+      host,
+      hide: vi.fn(),
+      ...(isHome && { home }),
+      signal: life.signal,
+    };
+    door(client, trustedDevice(), behind).admit().then(admitted).catch(reportError);
+    await until(() => expect(home.mock.calls.length + admitted.mock.calls.length).toBe(1));
+    expect(home.mock.calls).toEqual(to === undefined ? [] : [[to]]);
+  });
+
+  test("deletes what was kept for a person once nobody or somebody else is there", async () => {
+    const named = { ...mika, headers: new Headers({ "Account-Hint": '"mika"' }) };
+    const other = { ...mika, headers: new Headers({ "Account-Hint": '"another"' }) };
+    const kept = (): boolean =>
+      Object.keys(localStorage).some((key) => key.startsWith("cp-person:"));
+    const enter = async (answer: typeof named, isKept: boolean): Promise<void> => {
+      const own = new AbortController();
+      const behind = { name: "Reel", host, hide: vi.fn(), signal: own.signal };
+      await door(new Fake().always("me", answer).client, trustedDevice(), behind).admit();
+      expect(kept()).toBe(isKept);
+      own.abort();
+    };
+    localStorage.setItem("cp-theme", "dark");
+    localStorage.setItem("cp-person:lines", "of before there were accounts");
+    await enter(named, false);
+    localStorage.setItem("cp-person:mika:lines", "of mika");
+    await enter(named, true);
+    await enter(other, false);
+    localStorage.setItem("cp-person:another:lines", "of another");
+    const behind = { name: "Reel", host, hide: vi.fn(), signal: life.signal };
+    door(new Fake().always("me", nobody).client, trustedDevice(), behind).ask();
+    await until(() => expect(kept()).toBe(false));
+    expect(localStorage.getItem("cp-theme")).toBe("dark");
+    localStorage.clear();
+  });
+
   test("asks for the sign-in where nobody is, and leads on to the same address", async () => {
     const fake = new Fake().answer("me", nobody).always("me", mika);
     const { admitted, hide } = at("/films?q=heat", fake);

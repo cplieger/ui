@@ -212,6 +212,11 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
           void setUp(panel, { account: at, done: at.done, signal: at.signal });
         },
       }),
+    ...(program.plan.home === true && {
+      home: (address: string) => {
+        location.replace(address);
+      },
+    }),
     hide: (isHidden) => {
       wasGated ||= isHidden;
       shell.hidden = isHidden;

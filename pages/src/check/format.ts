@@ -273,6 +273,9 @@ export interface HomeFile {
   readonly ahead?: readonly string[];
   /** The one theme it is drawn in. Without it, the device chooses. */
   readonly theme?: "light" | "dark";
+  /** The areas of the API whose calls it makes, such as `terminals`: the first
+   *  word of a call's name. */
+  readonly calls?: readonly string[];
   /** The options of `start`, beside the name of the app. */
   readonly with?: Readonly<Record<string, unknown>>;
 }
