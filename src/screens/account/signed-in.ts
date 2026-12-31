@@ -204,7 +204,7 @@ export function signedInScreen(
     reload.addEventListener("click", () => {
       opens(options)(location.pathname + location.search);
     });
-    notices.show("danger", w.account_mismatch, reload);
+    notices.show("danger", w["generic.another"], reload);
   };
   const over = (r: AuthErr | undefined): boolean => {
     if (r !== undefined && needsSecure(r)) {
