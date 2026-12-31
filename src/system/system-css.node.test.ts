@@ -1275,6 +1275,7 @@ describe("css/system.css", () => {
     ["src/foundations/colour/shell-colours.cli.ts", "cp-shell-colours"],
     ["src/screens/backups/page.ts", "cp-backups-seen"],
     ["src/screens/backups/state.ts", "cp-backups-wish"],
+    ["src/screens/setup/bring.ts", "cp-setup-wish"],
   ]);
 
   // An app may allow only the classes this stylesheet draws, so a module that
