@@ -13,6 +13,9 @@ import type { Say } from "./shape.ts";
 /** The fields of the section of every app, in the order a person asks for them. */
 const KEPT = ["hour", "nightly", "by_hand", "by_key"];
 
+/** What the page of the backups calls once something can come back. */
+const RESTORES = ["replaced", "folders", "back", "withdraw", "move", "runs.delete"];
+
 /** `pathOf` gives the path of a call. */
 export function dataOf(
   app: App,
@@ -27,12 +30,19 @@ export function dataOf(
   if (hasChanges) {
     useRead(app, "settings.changes", "/settings", say);
   }
-  const rights = Object.fromEntries(
-    (["state", "make", "restore", "settings"] as const).flatMap((name) => {
-      const call = app.api.calls.get(`backups.${name}`);
-      return call === undefined ? [] : [[name, call.access?.right] as const];
-    }),
-  );
+  const { calls } = app.api;
+  /** What is done with `name`, where the API has it and all it needs. */
+  const can = (name: string, needs: readonly string[]): { readonly right?: string } | undefined => {
+    const call = calls.get(`backups.${name}`);
+    if (call === undefined) {
+      return undefined;
+    }
+    for (const other of needs.filter((one) => !calls.has(`backups.${one}`))) {
+      say("/settings/backups", `"backups.${name}" cannot be used without "backups.${other}"`);
+    }
+    const right = call.access?.right;
+    return right === undefined ? {} : { right };
+  };
   if (path !== undefined) {
     // The names of what a backup counts and lacks are the app's own, and the
     // API does not say them.
@@ -46,7 +56,12 @@ export function dataOf(
         ? undefined
         : {
             path,
-            rights,
+            can: trim<NonNullable<DataPlan["backups"]>["can"]>({
+              see: can("state", ["runs"]),
+              make: can("make", ["attempts.get"]),
+              restore: can("restore", RESTORES),
+              settings: can("settings", ["attempts.get"]),
+            }),
             ...(isSection("backups", app) && {
               kept: sectionOf("backups", { fields: KEPT }, app, say),
             }),

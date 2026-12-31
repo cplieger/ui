@@ -83,17 +83,26 @@ export function signOf(
   const call = row && useRead(app, CALL, "", say);
   return {
     ...(call !== undefined && { status: { call: CALL, args: [] } }),
-    conditions: {
-      ...(app.api.calls.has("backups.state") &&
-        Object.fromEntries(
-          OF_BACKUPS.filter((code) => said?.includes(code) !== false).map((code) => [
-            code,
-            { go: { page: "settings", with: { section: { from: "is", value: "data" } } } } as const,
-          ]),
-        )),
-      ...waysOf(file, app, say, rowFor),
-    },
+    conditions: withDefaults(waysOf(file, app, say, rowFor), app, said),
   };
+}
+
+/** `ways`, and the one to the backups for what is wrong with them, unless the app
+ *  says another. */
+function withDefaults(
+  ways: Plan["conditions"],
+  app: App,
+  said: readonly string[] | undefined,
+): Plan["conditions"] {
+  if (!app.api.calls.has("backups.state")) {
+    return ways;
+  }
+  const go = {
+    page: "settings",
+    with: { section: { from: "is", value: "data" } },
+  } as const;
+  const codes = OF_BACKUPS.filter((code) => said?.includes(code) !== false);
+  return { ...ways, ...Object.fromEntries(codes.map((code) => [code, { go, ...ways[code] }])) };
 }
 
 /** The way from each, with values out of what `rowFor` says stands there. */

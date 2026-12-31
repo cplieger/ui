@@ -12,7 +12,15 @@ import type { OwnSection, Part } from "@cplieger/ui/settings";
 import type { DataPlan, FormPart } from "../../plan.ts";
 import { mayWith, type Door } from "../door.ts";
 import { at } from "../values.ts";
-import { fieldIn, formIn, formOf, lacking, type SectionsSite } from "./sections.ts";
+import {
+  fieldIn,
+  formIn,
+  formOf,
+  hasSecrets,
+  lacking,
+  seesData,
+  type SectionsSite,
+} from "./sections.ts";
 
 const WORDS = {
   changes: "Changes to the settings",
@@ -33,16 +41,6 @@ interface DataSite {
   readonly settled: () => void;
 }
 
-/** What of it the person may see. */
-export const seen = (
-  { backups, changes }: DataPlan,
-  site: SectionsSite,
-  door: Door | undefined,
-) => ({
-  backups: backups !== undefined && mayWith(door, backups.rights.state),
-  changes: changes === true && mayWith(door, site.plan.calls["settings.changes"]?.access?.right),
-});
-
 export function dataIn(
   { site, plan, door, settled }: DataSite,
   box: HTMLElement,
@@ -50,26 +48,31 @@ export function dataIn(
 ): Part {
   const { backups } = plan;
   const { signal } = open;
-  const sees = seen(plan, site, door);
+  const sees = seesData(plan, site, door);
   box.className = "cp-stack";
-  const kept = backups?.kept && formOf(backups.kept, site, door);
+  const kept = sees.kept ? backups?.kept && formOf(backups.kept, site, door) : undefined;
   let form: ReturnType<typeof formIn> | undefined;
   /** The field to go to once it is there. */
   let due: string | undefined;
   if (sees.backups && backups !== undefined) {
-    const may = (name: "make" | "restore" | "settings"): boolean =>
-      Object.hasOwn(backups.rights, name) && mayWith(door, backups.rights[name]);
+    const { make, restore, settings } = backups.can;
+    const may = (what: typeof make): boolean => what !== undefined && mayWith(door, what.right);
     const send = site.plain(backups.path);
     const host = el("div");
     box.append(host);
     mountBackups(host, {
       send: door === undefined ? send : door.confirmed(send),
-      may: { make: may("make"), restore: may("restore"), settings: may("settings") },
+      may: {
+        make: may(make),
+        restore: may(restore),
+        // Who may not make one is not told how it went.
+        settings: may(settings) && may(make),
+      },
       words: namesIn(site),
       level: 3,
       ...(kept !== undefined && { settings: "/settings/data?item=hour" }),
       ...(site.plan.accounts !== undefined && { accounts: ACCOUNTS }),
-      again: () => lacking(site, signal),
+      ...(hasSecrets(site) && { again: () => lacking(site, signal) }),
       settled,
       signal,
     });
@@ -144,17 +147,30 @@ function changesIn(
   let items: readonly Change[] | undefined;
   let next: string | undefined;
   let total = 0;
+  /** Counts the readings from the top. A page behind an older one has a gap
+   *  before it. */
+  let turn = 0;
+  /** What failed last is what another try asks for. */
+  let last: string | undefined;
+  const now = (): Shown<Change> =>
+    items === undefined ? {} : { items, more: next !== undefined, total };
   const read = async (cursor?: string): Promise<Shown<Change>> => {
+    turn += cursor === undefined ? 1 : 0;
+    const mine = turn;
     const args = cursor === undefined ? {} : { cursor };
     const answer = await site.send("settings.changes", args, { signal });
+    if (mine !== turn) {
+      return now();
+    }
     if (answer?.ok !== true) {
-      return { ...(items !== undefined && { items }), failed: WORDS.failed };
+      last = cursor;
+      return { ...now(), failed: WORDS.failed };
     }
     const came = (at(answer.data, "/items") ?? []) as readonly Change[];
     items = [...(cursor === undefined ? [] : (items ?? [])), ...came];
     next = at(answer.data, "/next_cursor") as string | undefined;
     total = Number(at(answer.data, "/total"));
-    return { items, more: next !== undefined, total };
+    return now();
   };
   const shown = list<Change>(host, {
     name: WORDS.changes,
@@ -175,28 +191,31 @@ function changesIn(
     empty: WORDS.none,
     more: () => read(next),
     retry: () => {
-      again();
+      show(last);
     },
     signal,
   });
-  function again(): void {
-    read()
-      .then((now) => {
+  const show = (cursor?: string): void => {
+    read(cursor)
+      .then((all) => {
         if (!signal.aborted) {
-          shown.show(now);
+          shown.show(all);
         }
       })
       .catch(reportError);
-  }
+  };
   shown.show({});
-  again();
-  return again;
+  show();
+  return () => {
+    show();
+  };
 }
 
 /** What a field of the history is called: a secret stands there as
  *  `secrets.password`, and one that went on with another address with `(kept)`
  *  behind it. */
 function nameOf(field: string, labels: ReadonlyMap<string, string> | undefined): string {
-  const path = field.replace(/ \(kept\)$/u, "").replace(/^secrets\./u, "");
-  return labels?.get(path) ?? labels?.get(path.replace(/\[.*$/u, "")) ?? path;
+  const [, path = field, kept = ""] = /^(?:secrets\.)?(.*?)( \(kept\))?$/u.exec(field) ?? [];
+  const label = labels?.get(path) ?? labels?.get(path.replace(/\[.*$/u, "")) ?? path;
+  return `${label}${kept}`;
 }

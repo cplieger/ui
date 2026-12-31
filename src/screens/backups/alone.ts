@@ -6,6 +6,7 @@
  */
 
 import type { Calls } from "./calls.js";
+import { kept } from "./kept.js";
 
 const SOON_MS = 2000;
 /** After this long without an answer nobody waits any more, in ms. */
@@ -14,7 +15,13 @@ const LONG_MS = 120_000;
 /** How it went: they are back; they are saved, and the app goes by all of them
  *  after its next start; nobody knows; or nothing has changed. */
 export type AloneEnding =
-  { readonly how: "back" | "late" | "unsure" } | { readonly how: "not"; readonly failed: string };
+  | { readonly how: "back" | "late" | "unsure" }
+  | {
+      readonly how: "not";
+      readonly failed: string;
+      /** The settings the app does not take, such as `mail.port`. */
+      readonly fields: readonly string[];
+    };
 
 /** Waits for the end of `attempt`, or of one whose name was lost with the answer. */
 export async function aloneEnds(
@@ -35,12 +42,12 @@ export async function aloneEnds(
       }
     } else {
       const came = await ask.attempt(attempt);
-      if (came.kind === "refused") {
+      if (came.kind === "refused" && came.refusal.code === "backup_unknown") {
         break;
       }
       if (came.kind === "done") {
         heardAt = Date.now();
-        const { ended, failed, isSaved } = came.value;
+        const { ended, failed, isSaved, fields } = came.value;
         if (ended !== undefined) {
           return failed === undefined
             ? { how: "back" }
@@ -48,11 +55,40 @@ export async function aloneEnds(
               ? { how: "late" }
               : failed === "unknown"
                 ? { how: "unsure" }
-                : { how: "not", failed };
+                : { how: "not", failed, fields };
         }
       }
     }
     await new Promise((resolve) => setTimeout(resolve, SOON_MS));
   }
   return { how: "unsure" };
+}
+
+/** One that was begun: the backup it is of, and its name where that has come. */
+interface Begun {
+  readonly title: string;
+  readonly attempt: string | undefined;
+}
+
+/** What this tab has begun and has not heard the end of. */
+export function aloneKept(): {
+  get(): Begun | undefined;
+  set(begun: Begun | undefined): void;
+} {
+  const store = kept(() => sessionStorage, "cp-backups-alone");
+  return {
+    get: () => {
+      try {
+        const [title, attempt] = JSON.parse(store.get() ?? "[]") as readonly unknown[];
+        return typeof title === "string"
+          ? { title, attempt: typeof attempt === "string" ? attempt : undefined }
+          : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    set: (begun) => {
+      store.set(begun && JSON.stringify([begun.title, begun.attempt]));
+    },
+  };
 }

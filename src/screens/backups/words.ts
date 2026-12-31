@@ -28,6 +28,9 @@ export const moment = (at: string): string => date(Date.parse(at), "near");
 const listed = (names: readonly string[]): string =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
 
+const from = (table: Readonly<Record<string, string>>, key: string, other: string): string =>
+  Object.hasOwn(table, key) ? (table[key] ?? other) : other;
+
 /** What no backup holds of the libraries that every app uses, by the names of
  *  their tables. An empty one is of no use to a person. */
 const SHARED: Names = {
@@ -55,11 +58,10 @@ const SHARED: Names = {
 /** The names of `all` in words, each once, or nothing. */
 export const named = (names: Names, all: readonly string[] = []): string =>
   listed(
-    [...new Set(all.map((one) => names[one] ?? SHARED[one] ?? one))].filter((one) => one !== ""),
+    [...new Set(all.map((one) => from(names, one, from(SHARED, one, one))))].filter(
+      (one) => one !== "",
+    ),
   );
-
-const from = (table: Readonly<Record<string, string>>, key: string, other: string): string =>
-  Object.hasOwn(table, key) ? (table[key] ?? other) : other;
 
 const LOG = "The app's log says why.";
 const NOTHING = "Nothing has changed.";
@@ -171,7 +173,7 @@ export const folderChoices = (
 
 export const countsText = (counts: Counts, names: Names): string =>
   Object.entries(counts)
-    .map(([name, n]) => `${number(n)} ${names[name] ?? name}`)
+    .map(([name, n]) => `${number(n)} ${from(names, name, name)}`)
     .join(", ");
 
 /** How the backups stand, the worst first. */
@@ -301,14 +303,13 @@ function aloneText(title: string, ending: AloneEnding): Pick<Line, "text" | "ton
         tone: "warning",
       };
     case "not": {
-      const why = from(
-        {
-          damaged: "It cannot be read.",
-          refused: "This version of the app does not take all of them.",
-        },
-        ending.failed,
-        LOG,
-      );
+      const { failed, fields } = ending;
+      const why =
+        failed === "damaged"
+          ? "It cannot be read."
+          : failed !== "refused"
+            ? from(TROUBLES, failed, LOG)
+            : `The app does not take all of them${fields.length > 0 ? `: ${listed(fields)}.` : `. ${LOG}`}`;
       return { text: `${what} were not brought back. ${why} ${NOTHING}`, tone: "danger" };
     }
   }

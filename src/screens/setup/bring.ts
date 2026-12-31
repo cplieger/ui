@@ -5,7 +5,7 @@
  * @internal
  */
 
-import type { Send } from "../../core/call/call.js";
+import { passively, type Send } from "../../core/call/call.js";
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { form, type FormOptions, type SaveAnswer } from "../../forms/draw/form.js";
@@ -602,7 +602,11 @@ export async function bringSettings(
   if (begun.kind === "done") {
     began(begun.value);
   }
-  const ending = await aloneEnds(ask, begun.kind === "done" ? begun.value : undefined, signal);
+  const ending = await aloneEnds(
+    calls(passively(send), signal),
+    begun.kind === "done" ? begun.value : undefined,
+    signal,
+  );
   switch (ending.how) {
     case "back":
       return { text: words.settingsBack(title) };

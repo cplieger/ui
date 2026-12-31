@@ -6,7 +6,7 @@
  */
 
 import { passively, type Send } from "../../core/call/call.js";
-import { aloneEnds, type AloneEnding } from "./alone.js";
+import { aloneEnds, aloneKept, type AloneEnding } from "./alone.js";
 import { calls, type Outcome, type Refusal, type Target } from "./calls.js";
 import { kept } from "./kept.js";
 import type { Attempt, Folders, Replaced, Runs, State } from "./wire.js";
@@ -50,7 +50,13 @@ export type Note =
   | { readonly of: "attempt_gone" }
   | { readonly of: "ending"; readonly ending: Ending }
   /** What came of the settings of the backup `title` alone. */
-  | { readonly of: "alone"; readonly title: string; readonly ending: AloneEnding };
+  | {
+      readonly of: "alone";
+      readonly title: string;
+      readonly ending: AloneEnding;
+      /** Another one for each time. */
+      readonly asked: string;
+    };
 
 export interface Known {
   readonly state?: State | undefined;
@@ -136,6 +142,24 @@ export function backups(options: BackupsOptions): Backups {
     note = { of: "ending", ending };
     draw();
   });
+
+  /** Kept, so that whoever comes back hears how it went. */
+  const begunAlone = aloneKept();
+  const follow = async (attempt: string | undefined, title: string): Promise<void> => {
+    alone = title;
+    draw();
+    const ending = await aloneEnds(look, attempt, signal);
+    if (signal.aborted) {
+      return;
+    }
+    begunAlone.set(undefined);
+    alone = undefined;
+    note = { of: "alone", title, ending, asked: attempt ?? String(Date.now()) };
+    await refresh();
+    if (ending.how !== "not") {
+      options.settled?.();
+    }
+  };
 
   const isWaiting = (): boolean => mine.now() !== undefined || theirs !== undefined;
   const hear = (came: State, reading: ReturnType<typeof mine.begin>): void => {
@@ -254,6 +278,10 @@ export function backups(options: BackupsOptions): Backups {
   };
 
   on?.(() => void refresh(false), signal);
+  const before = begunAlone.get();
+  if (before !== undefined) {
+    follow(before.attempt, before.title).catch(reportError);
+  }
   signal.addEventListener("abort", () => {
     clearTimeout(timer);
   });
@@ -309,19 +337,9 @@ export function backups(options: BackupsOptions): Backups {
       if (begun.kind === "refused") {
         return begun.refusal;
       }
-      alone = title;
-      draw();
-      const follow = async (): Promise<void> => {
-        const name = begun.kind === "done" ? begun.value : undefined;
-        const ending = await aloneEnds(ask, name, signal);
-        alone = undefined;
-        note = { of: "alone", title, ending };
-        await refresh();
-        if (ending.how !== "not" && !signal.aborted) {
-          options.settled?.();
-        }
-      };
-      follow().catch(reportError);
+      const attempt = begun.kind === "done" ? begun.value : undefined;
+      begunAlone.set({ title, attempt });
+      follow(attempt, title).catch(reportError);
       return undefined;
     },
     withdraw: async (asked) => {

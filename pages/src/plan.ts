@@ -227,9 +227,9 @@ export interface DataPlan {
   /** The backups of the app, over the calls below `path`. */
   readonly backups?: {
     readonly path: string;
-    /** The right that each of these asks for, where the app has the call. */
-    readonly rights: Readonly<
-      Partial<Record<"state" | "make" | "restore" | "settings", string | undefined>>
+    /** What can be done, each with the right it asks for, where it asks for one. */
+    readonly can: Readonly<
+      Partial<Record<"see" | "make" | "restore" | "settings", { readonly right?: string }>>
     >;
     /** Their hour, and how many are kept. */
     readonly kept?: SectionPlan;

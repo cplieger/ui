@@ -54,7 +54,7 @@ Bringing a backup back erases and replaces everything the app has stored. The pa
 
 ## The settings only
 
-"Bring back the settings only" takes the settings out of a backup and leaves the data as it is. It is for somebody who has changed many of them, or who moves to another server. The app goes on running, and the page says when it is done, which can take minutes. A backup holds no passwords, so `again()` is asked for those to type in.
+"Bring back the settings only" takes the settings out of a backup and leaves the data. Where a setting says for how long something is kept, a shorter time makes the app delete what is older, and the page says so before it asks. It is for somebody who has changed many of them, or who moves to another server. The app goes on running, and the page says when it is done, which can take minutes. Whoever leaves the page meanwhile is told when they come back in the same tab. A backup holds no passwords, so `again()` is asked for those to type in.
 
 ## While one comes back
 
