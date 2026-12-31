@@ -31,6 +31,51 @@ export interface FirstStartWords {
   readonly again: string;
   /** For somebody who may not change settings. */
   readonly notYours: string;
+
+  // Where the app has found a backup.
+  readonly code: string;
+  /** Before the command that prints the code. */
+  readonly codeFrom: string;
+  readonly wrongCode: string;
+  readonly tooMany: string;
+  readonly needsHttps: string;
+  readonly silent: string;
+  readonly way: string;
+  readonly fresh: string;
+  readonly backup: string;
+  readonly folder: string;
+  readonly ownFolder: string;
+  readonly which: string;
+  readonly backupOf: string;
+  readonly what: string;
+  readonly everything: string;
+  readonly settingsOnly: string;
+  /** The heading of what a person reads before it comes back. */
+  readonly sure: string;
+  readonly made: string;
+  readonly version: string;
+  readonly holds: string;
+  readonly lacksThen: string;
+  readonly afterwards: string;
+  /** Before the command, for the code after the app has started again. */
+  readonly newCode: string;
+  readonly accountFirst: string;
+  readonly bring: string;
+  readonly none: string;
+  readonly noneFits: (app: string) => string;
+  /** Before the option that mounts a folder. */
+  readonly mount: string;
+  /** The backup that was chosen is not there any more. */
+  readonly gone: string;
+  readonly waits: (backup: string) => string;
+  readonly started: (app: string) => string;
+  /** Above the account, once the data is back. */
+  readonly isBack: string;
+  readonly settingsNext: (backup: string) => string;
+  readonly settingsWait: (backup: string) => string;
+  readonly settingsBack: (backup: string) => string;
+  readonly settingsNot: (backup: string) => string;
+  readonly settingsUnsure: (backup: string) => string;
 }
 
 export const WORDS: FirstStartWords = {
@@ -55,4 +100,45 @@ export const WORDS: FirstStartWords = {
   unopened: (label) => `${label} could not be opened.`,
   again: "Try again",
   notYours: "The app is not set up yet. Ask its owner.",
+  code: "Setup code",
+  codeFrom: "This command on the server prints it:",
+  wrongCode: "This is not the code, or it is an old one. Run the command again.",
+  tooMany: "Too many tries. Wait a minute, then try again.",
+  needsHttps: "This works only at the address of the app that begins with https.",
+  silent: "The app did not answer. Try again in a moment.",
+  way: "How do you want to begin?",
+  fresh: "Start fresh",
+  backup: "Bring back a backup",
+  folder: "Folder",
+  ownFolder: "The app's own folder",
+  which: "Choose a backup",
+  backupOf: "Backup",
+  what: "What comes back",
+  everything: "Everything",
+  settingsOnly: "The settings only",
+  sure: "Before it comes back",
+  made: "Made",
+  version: "Version",
+  holds: "In it",
+  lacksThen: "Not in it",
+  afterwards: "After it",
+  newCode: "The app starts again and asks for a new code. This command prints it:",
+  accountFirst:
+    "You make your account first. Then the settings come back, without passwords. Those have to be typed in again.",
+  bring: "Bring it back",
+  none: "There is no backup in this folder.",
+  noneFits: (app) => `This version of ${app} can take none of the backups in this folder.`,
+  mount: "Mount the folder with your backups when you start the container:",
+  gone: "It is not there any more. Choose another one.",
+  waits: (backup) =>
+    `The backup of ${backup} comes back. The app starts again for it. This can take some minutes.`,
+  started: (app) => `${app} has started again and asks for a new code.`,
+  isBack:
+    "The backup is back. Set up your sign-in again: with the address you had, what was yours is yours again.",
+  settingsNext: (backup) => `First your account. Then the settings of ${backup} come back.`,
+  settingsWait: (backup) => `The settings of ${backup} come back. This can take some minutes.`,
+  settingsBack: (backup) => `The settings of ${backup} are back.`,
+  settingsNot: (backup) => `The settings of ${backup} were not brought back. Nothing has changed.`,
+  settingsUnsure: (backup) =>
+    `Nobody can say whether the settings of ${backup} are back. Look at each step.`,
 };

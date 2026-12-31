@@ -15,6 +15,7 @@ import { section } from "../../forms/draw/section.js";
 import { guardLeaving, type Leaving } from "../../forms/form/leaving.js";
 import type { FormSection, OwnSection } from "../../layout/settings/page.js";
 import { mountSetup, type SetupOptions } from "../account/setup.js";
+import { askWay, bringSettings, type Begun, type SetupBackups } from "./bring.js";
 import { canSkip, isMissing, stepsOf, type Standing } from "./plan.js";
 import { WORDS, type FirstStartWords } from "./words.js";
 
@@ -33,6 +34,9 @@ export interface FirstStartOptions {
    *  `mountSetup`. Then everything that is not set yet is asked for. Left out
    *  for somebody who is signed in: only what the app cannot do without. */
   readonly account?: Omit<SetupOptions, "app" | "signal" | "onDone" | "heading">;
+  /** Offers to bring back a backup in place of a fresh start, where the app asks
+   *  for a code: it does so once it has found one. It needs `account`. */
+  readonly backups?: SetupBackups;
   /** Whether this person may change the settings. Default: yes. */
   readonly may?: boolean;
   /** What happens now, and the way into the app. */
@@ -62,6 +66,10 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
   if (signal === null) {
     return;
   }
+  // What was drawn goes with it, so another call begins with an empty host.
+  signal.addEventListener("abort", () => {
+    release(host);
+  });
   const words = { ...WORDS, ...options.words };
   const title = uid("first-start");
   let standing: Standing | undefined;
@@ -71,6 +79,8 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
   let at = 0;
   const done = new Set<string>();
   const skipped = new Set<string>();
+  /** What a person has to know before the first step. */
+  let news: string | undefined;
   /** What has failed, with what to do again. */
   let failed: { readonly text: string; readonly run?: () => void } | undefined;
   /** Whether a step of the app's own is there, once it has loaded. */
@@ -492,6 +502,7 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
         standing !== undefined && name !== undefined && track(),
         h("h1", { key: "title", id: title, tabindex: "-1" }, heading()),
         !may && h("p", { key: "not-yours" }, words.notYours),
+        news !== undefined && at === 0 && h("p", { key: "news", role: "status" }, news),
         failed !== undefined && problem(failed),
         standing !== undefined && (name === undefined ? over(standing) : step(name, standing)),
         h("p", { key: "slow", class: "cp-help", role: "status" }, isSlow && words.loading),
@@ -505,7 +516,6 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
     host.setAttribute("aria-labelledby", title);
     signal.addEventListener("abort", () => {
       host.removeAttribute("aria-labelledby");
-      release(host);
     });
     render();
     if (!may) {
@@ -537,15 +547,66 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
     begin(false);
     return;
   }
-  // Coming back to the page begins the account anew, until there is one.
-  const making = new AbortController();
-  mountSetup(host, {
-    ...options.account,
-    app,
-    signal: AbortSignal.any([signal, making.signal]),
-    onDone: () => {
-      making.abort();
+  const { account, backups } = options;
+  const make = (begun?: Begun): void => {
+    // Coming back to the page begins the account anew, until there is one.
+    const making = new AbortController();
+    let box = host;
+    if (begun !== undefined && begun.how !== "fresh") {
+      box = document.createElement("div");
+      const says = begun.how === "back" ? words.isBack : words.settingsNext(begun.of.title);
+      const fill = (own: Element): void => {
+        own.append(box);
+      };
+      draw(host, h("div", { class: "cp-stack" }, h("p", null, says), h("div", { use: fill })));
+    }
+    mountSetup(box, {
+      ...account,
+      app,
+      ...(begun !== undefined && { token: { command: "", ...account.token, known: begun.code } }),
+      signal: AbortSignal.any([signal, making.signal]),
+      onDone: () => {
+        making.abort();
+        release(host);
+        after(begun).catch(reportError);
+      },
+    });
+  };
+  /** The settings of a backup come back before the steps ask for what is left. */
+  const after = async (begun: Begun | undefined): Promise<void> => {
+    if (begun?.how === "settings" && backups?.signedIn !== undefined) {
+      draw(
+        host,
+        h(
+          "div",
+          { class: "cp-stack" },
+          h("h1", { tabindex: "-1" }, words.title(app)),
+          h("p", { role: "status" }, words.settingsWait(begun.of.title)),
+        ),
+      );
+      host.querySelector<HTMLElement>("h1")?.focus();
+      news = await bringSettings(backups.signedIn, begun.of, words, signal);
+      release(host);
+    }
+    if (!signal.aborted) {
       begin(true);
-    },
-  });
+    }
+  };
+  const enter = async (from: SetupBackups): Promise<void> => {
+    const state = await account.client.state();
+    if (signal.aborted) {
+      return;
+    }
+    if (state.ok && state.data.setup_token_required) {
+      const command = account.token?.command;
+      askWay(host, { app, command, backups: from, words, signal, onBegun: make });
+    } else {
+      make();
+    }
+  };
+  if (backups === undefined) {
+    make();
+  } else {
+    enter(backups).catch(reportError);
+  }
 }

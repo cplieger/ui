@@ -4,6 +4,7 @@
  * @module
  */
 
+export type { SetupBackups } from "./bring.js";
 export type { Standing } from "./plan.js";
 export { firstStart } from "./steps.js";
 export type { FirstStartOptions } from "./steps.js";

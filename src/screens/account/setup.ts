@@ -44,8 +44,13 @@ export interface SetupOptions extends GateOptions {
    *  `docker exec <container> <app> admin setup-token`, shown whole under the
    *  token's field, and what the field starts with, else the link's
    *  `#token=`. The screen shows the field only to a visitor access asks for
-   *  the token. */
-  readonly token?: { readonly command: string; readonly value?: string };
+   *  the token. `known` is one that the server has taken already, such as for
+   *  a look at the backups: it goes along without a field. */
+  readonly token?: {
+    readonly command: string;
+    readonly value?: string;
+    readonly known?: string;
+  };
   /** Whether to offer a passkey once a password setup is done; the host's
    *  gate, such as its relying party's origin matching this page. Absent:
    *  no offer. */
@@ -88,6 +93,8 @@ function setupScreen(
   let shown: SetupForm | undefined;
   /** What the last setup sent, for the form a further step draws. */
   let sent: { readonly token?: string; readonly username: string } | undefined;
+  /** The server does not take the known token any more. */
+  let isSpent = false;
 
   const screen = gateScreen(region, options, {
     app: options.app,
@@ -165,7 +172,8 @@ function setupScreen(
   };
 
   const setupForm = (state: StateResponse, webauthn: boolean): SetupForm => {
-    const token = state.setup_token_required ? tokenField() : undefined;
+    const isKnown = options.token?.known !== undefined && !isSpent;
+    const token = state.setup_token_required && !isKnown ? tokenField() : undefined;
     const username = addressField(w, {
       info: about(w, w["address.label"], w["address.help"]),
       ...(sent === undefined ? {} : { value: sent.username }),
@@ -193,6 +201,16 @@ function setupScreen(
     return f;
   };
 
+  /** Puts the token's field into `f` where it has none. */
+  const showToken = (f: SetupForm): HTMLInputElement => {
+    if (f.token === undefined) {
+      const token = tokenField();
+      f.token = token.input;
+      clearing(token.input, life);
+      f.username.closest(".cp-field")?.before(token.root);
+    }
+    return f.token;
+  };
   /** Takes the token's field off `f`, with the rest as it stands. */
   const dropToken = (f: SetupForm): void => {
     const focused = document.activeElement === f.token;
@@ -243,7 +261,7 @@ function setupScreen(
           return undefined;
         }
       }
-      const token = f.token?.value.trim();
+      const token = f.token?.value.trim() ?? (isSpent ? undefined : options.token?.known);
       sent = { ...(token === undefined ? {} : { token }), username: f.username.value };
       const body = { ...sent, password: f.password.input.value };
       request = body;
@@ -332,19 +350,16 @@ function setupScreen(
     }
     switch (code) {
       case "auth_setup_token_required":
-        if (f.token === undefined) {
-          const token = tokenField();
-          f.token = token.input;
-          clearing(token.input, life);
-          f.username.closest(".cp-field")?.before(token.root);
-        }
-        f.report([{ field: f.token, message: w.auth_setup_token_required }]);
+        f.report([{ field: showToken(f), message: w.auth_setup_token_required }]);
         return;
       case "auth_token_invalid":
         if (f.token === undefined) {
-          break;
+          if (options.token?.known === undefined || isSpent) {
+            break;
+          }
+          isSpent = true;
         }
-        f.report([{ field: f.token, message: w["setup.tokenWrong"] }]);
+        f.report([{ field: showToken(f), message: w["setup.tokenWrong"] }]);
         return;
       case "auth_username_invalid":
         f.report([{ field: f.username, message: generic(r, w).text }]);

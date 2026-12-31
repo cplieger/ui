@@ -176,7 +176,7 @@ const attemptText = ({ run, failed }: Attempt): Line =>
         tone: "warning",
       };
 
-function endingText(ending: Ending): Line {
+export function endingText(ending: Ending): Line {
   const { target, title } = ending.wish;
   const what = "run" in target ? `The backup of ${title}` : `The state of ${title}`;
   switch (ending.how) {
