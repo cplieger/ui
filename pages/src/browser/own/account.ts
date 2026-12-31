@@ -67,7 +67,9 @@ export const people: SectionMaker = (box, site, door, signal) => {
   const screen = mountUsers(box, {
     ...sharedBy(site, door),
     redirect: "/settings/people",
-    onQuery: site.query,
+    onQuery: (terms, isInPlace) => {
+      site.query("people", terms, isInPlace);
+    },
     level: 3,
     signal,
   });
@@ -96,7 +98,9 @@ export const security: SectionMaker = (box, site, door, signal) => {
   const entries = mountSecurityLog(log, {
     client: shared.client,
     onSignedOut: shared.onSignedOut,
-    onQuery: site.query,
+    onQuery: (terms, isInPlace) => {
+      site.query("security", terms, isInPlace);
+    },
     level: 3,
     ...(viewer !== undefined && { viewer }),
     signal,

@@ -224,6 +224,7 @@ const doorWith = (ask: () => void, more: Partial<Door> = {}): Door => ({
   lost: ["auth_required"],
   admit: () => Promise.resolve(),
   ask,
+  account: () => undefined,
   other: ask,
   confirm: (send) => send(life.signal),
   client: new Fake().client,
@@ -556,7 +557,7 @@ describe("an app", () => {
     expect(failed.open).toBe(true);
   });
 
-  test("asks before an act what it needs to know, and takes the question away with the page", async () => {
+  test("asks before an act what it needs to know, and keeps what is typed over a sign-in", async () => {
     let hide: ((isHidden: boolean) => void) | undefined;
     const [hiding, showing] = table.acts!;
     const why: ListPlan = {
@@ -602,12 +603,15 @@ describe("an app", () => {
     };
     const first = await ask();
     expect(first.querySelector("h2")?.textContent).toBe("Hide Heat?");
+    const typed = first.querySelector("input")!;
+    await userEvent.fill(typed, "Seen it");
     hide?.(true);
-    await until(() => expect(first.isConnected).toBe(false));
-    hide?.(false);
+    expect(first.isConnected).toBe(false);
     requests.length = 0;
-    await ask();
-    await userEvent.keyboard("Seen it{Enter}");
+    hide?.(false);
+    expect(first.matches(":modal")).toBe(true);
+    expect(typed.value).toBe("Seen it");
+    await userEvent.type(typed, "{Enter}");
     await until(() => expect(document.body.textContent).toContain("Hidden: Heat"));
     expect(await requests.find((one) => one.method === "POST")?.json()).toEqual({
       why: "Seen it",

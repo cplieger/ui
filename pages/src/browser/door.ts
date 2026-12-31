@@ -10,7 +10,6 @@ import {
   authCode,
   createAuthClient,
   type AuthClient,
-  type AuthTransport,
   type MeResponse,
   type Settled,
 } from "@cplieger/access";
@@ -38,6 +37,7 @@ import {
 
 import { PLACES } from "../plan.ts";
 import type { Answer } from "./calls.ts";
+import { naming } from "./naming.ts";
 
 export interface Door {
   /** The codes that say that nobody is signed in any more. */
@@ -46,6 +46,8 @@ export interface Door {
   admit(): Promise<void>;
   /** Asks who is there: the sign-in has ended, or another one began. */
   ask(): void;
+  /** The account of the person who was let in, as the server names it. */
+  account(): string | undefined;
   /** Told that the server has named another account than the page was made for. */
   other(): void;
   /** Sends by `send`, once more after a fresh sign-in where the server wants
@@ -89,6 +91,10 @@ const WORDS = {
   unreachable: "The server cannot be reached.",
   retry: "Try again",
   recent: "This needs a recent sign-in.",
+  another: "Somebody else is signed in now.",
+  reload: "Reload",
+  out: "You are signed out.",
+  signIn: "Sign in",
   stillIn: "You are still signed in, since the server gave no answer. Try again.",
   refused: "You are still signed in, since the server refused to sign you out. Try again.",
 };
@@ -101,38 +107,10 @@ export function doorOf(path: string) {
   const client = createAuthClient({
     prefix: path,
     oidcPrefix: `${path}/oidc`,
-    fetch: naming(createFetch({ redirect: "error" }), () => {
-      own?.other();
-    }),
+    fetch: naming(createFetch({ redirect: "error" }), () => own),
     trustedDevice: trusted.is,
   });
   return (behind: Behind): Door => (own = door(client, trusted, behind));
-}
-
-/** `transport`, with the account that the first `me` was for named in each call
- *  that changes something. access refuses a call without it, so that a page made
- *  for one person never acts for another who has signed in meanwhile: such a `me`
- *  goes to `other`, and the page begins anew.
- *  @internal */
-export function naming(transport: AuthTransport, other: () => void): AuthTransport {
-  let account: string | undefined;
-  return {
-    requestRaw: async (method, path, options) => {
-      const isRead = method === "GET";
-      const answer = await transport.requestRaw(method, path, {
-        ...options,
-        ...(!isRead && account !== undefined && { expect: account }),
-      });
-      if (isRead && answer.ok && new URL(path, location.href).pathname.endsWith("/me")) {
-        const now = accountHintOf(answer.headers);
-        account ??= now;
-        if (now !== undefined && now !== account) {
-          other();
-        }
-      }
-      return answer;
-    },
-  };
 }
 
 /** @internal */
@@ -155,6 +133,7 @@ export function door(
   const run = accountRunner(defineAction);
   /** The person the app was shown to. */
   let me: MeResponse | undefined;
+  let account: string | undefined;
   /** Why nobody is signed in any more. */
   let arrived: SignedOutReason = "session-ended";
   /** What stands in front of the app now. */
@@ -195,6 +174,15 @@ export function door(
     hide(true);
     host.append(root);
     fill(panel, AbortSignal.any([signal, life.signal]));
+  };
+
+  const standWith = (words: string, label: string, run: () => void): void => {
+    stand((panel) => {
+      panel.append(
+        el("p", { role: "alert" }, words),
+        el("button", { type: "button", className: "cp-button", onclick: run }, label),
+      );
+    });
   };
 
   const screen = async (nth: number): Promise<void> => {
@@ -242,10 +230,13 @@ export function door(
     }
     if (now.ok) {
       if (me !== undefined && me.user.id !== now.data.user.id) {
+        // It stands there when a browser asks whether to leave, and one stays.
+        standWith(WORDS.another, WORDS.reload, reload);
         reload();
         return;
       }
       me = now.data;
+      account = accountHintOf(now.headers);
       arrived = "session-ended";
       close();
       leavePlace();
@@ -256,12 +247,7 @@ export function door(
         await screen(nth);
       }
     } else if (!isAsked) {
-      stand((panel) => {
-        panel.append(
-          el("p", { role: "alert" }, WORDS.unreachable),
-          el("button", { type: "button", className: "cp-button", onclick: ask }, WORDS.retry),
-        );
-      });
+      standWith(WORDS.unreachable, WORDS.retry, ask);
     }
   };
   function ask(): void {
@@ -280,8 +266,14 @@ export function door(
     // Every tab finds out, this one first.
     accountChanged();
     if (isLeft) {
-      // Nothing of this person stays behind the sign-in.
-      leave(`/sign-in?arrived=${reason}`);
+      // Nothing of this person stays behind the sign-in, and no answer that is
+      // still on its way shows the page again.
+      looks += 1;
+      const go = (): void => {
+        leave(`/sign-in?arrived=${reason}`);
+      };
+      standWith(WORDS.out, WORDS.signIn, go);
+      go();
     }
   };
   const off = onAccountChanged(ask);
@@ -297,6 +289,7 @@ export function door(
         ask();
       }),
     ask,
+    account: () => account,
     other: () => {
       if (looking === 0) {
         ask();

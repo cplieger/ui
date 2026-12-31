@@ -37,9 +37,9 @@ export interface OwnSite {
   /** The search terms the window came with, once, and only for the page it came
    *  to. The login service comes back with some that no address of the app has. */
   readonly arrived: () => string | undefined;
-  /** Puts search terms into the address, in place of the last ones or as a new
-   *  step for Back. */
-  readonly query: (terms: URLSearchParams, isInPlace: boolean) => void;
+  /** Puts search terms into the address of a section, as long as that one is
+   *  open, in place of the last ones or as a new step for Back. */
+  readonly query: (section: string, terms: URLSearchParams, isInPlace: boolean) => void;
   /** Told what the page is about, for its title, and whether it is drawn. */
   readonly titled: (title: string, isReady: boolean) => void;
   readonly signal: AbortSignal;
@@ -108,6 +108,9 @@ export function ownPage(host: HTMLElement, name: OwnName, site: OwnSite): OwnPag
     const quiet = setTimeout(() => {
       box.replaceChildren(el("p", { className: "cp-help", role: "status" }, WORDS.loading));
     }, QUIET_MS);
+    mine.addEventListener("abort", () => {
+      clearTimeout(quiet);
+    });
     try {
       const [make] = await Promise.all([
         name === "settings"
