@@ -287,8 +287,8 @@ function open(
       makers,
       run,
       choices,
-      reads: (changed) => {
-        const reads = readsOf(next, { app, live, send, changed, signal: own });
+      reads: (changed, moved) => {
+        const reads = readsOf(next, { app, live, send, changed, moved, signal: own });
         fresh = async () => {
           const [hasCome] = await Promise.all([reads.now(), frame.now()]);
           return hasCome;
@@ -297,9 +297,9 @@ function open(
       },
       address: (terms, isNewStep) => {
         const here = placeOf(router.current.value.route);
-        return here === undefined
-          ? Promise.resolve(false)
-          : router.go(routeOf({ ...here, terms }), { replace: !isNewStep });
+        if (here !== undefined) {
+          router.go(routeOf({ ...here, terms }), { replace: !isNewStep }).catch(reportError);
+        }
       },
       titled: (text, isReady) => {
         const title = `${text} · ${plan.name}`;

@@ -136,6 +136,10 @@ describe("a page", () => {
     button("Next").click();
     await until(() => expect(titles()).toEqual(["Ran"]));
     expect(steps.at(-1)).toMatch(/^to \/library\?cursor=/u);
+    // Another search has pages of its own.
+    host.querySelector<HTMLInputElement>("input[type=search]")?.focus();
+    await userEvent.keyboard("a");
+    await until(() => expect(steps.at(-1)).toBe("as /library?q=a"));
   });
 
   test("searches while one types, with the address behind it and no step for Back", async () => {

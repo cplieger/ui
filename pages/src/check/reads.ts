@@ -52,10 +52,12 @@ function waitsForItself(page: PageFile, name: string): boolean {
 /** The name in the address for the place of a table's page, where the server
  *  gives the pages on both sides. */
 function turnsOf(name: string, call: ApiCall, page: PageFile, { app }: Scope): string | undefined {
+  const lists = Object.values(page.pieces).filter(({ piece }) => piece === "list");
+  // What a list in rows shows as well grows for both.
   const tables = new Set(
-    Object.values(page.pieces).flatMap(({ piece, data, columns }) =>
-      piece === "list" && columns !== undefined ? [data] : [],
-    ),
+    lists
+      .map(({ data }) => data)
+      .filter((data) => lists.every((one) => one.data !== data || one.columns !== undefined)),
   );
   const fields = app.api.fieldsOf(call.answer);
   const isPaged = ["next_cursor", "prev_cursor", "offset", "total"].every((one) => fields.has(one));

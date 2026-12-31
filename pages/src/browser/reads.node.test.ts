@@ -37,6 +37,7 @@ function open(
   const life = new AbortController();
   const sent: string[] = [];
   const changed = vi.fn();
+  const moved = vi.fn();
   const reads = readsOf(
     { data, pieces },
     {
@@ -47,10 +48,11 @@ function open(
         return send(call, args);
       },
       changed,
+      moved,
       signal: life.signal,
     },
   );
-  return { reads, sent, changed, end: () => life.abort() };
+  return { reads, sent, changed, moved, end: () => life.abort() };
 }
 const settled = (): Promise<void> => new Promise((over) => setTimeout(over));
 
@@ -233,24 +235,44 @@ describe("one page of rows at a time", () => {
     };
   const films = read("films.list", { turns: "cursor" });
   const at = async (rows: readonly number[], cursor: string) => {
-    const { reads, sent } = open({ films }, send(rows));
+    const { reads, sent, moved } = open({ films }, send(rows));
     reads.go({}, { cursor });
     await settled();
-    return { is: (reads.state("films").is as { items: unknown }).items, sent };
+    const { is, place, set } = reads.state("films");
+    return { is: (is as { items: unknown }).items, place, set, sent, moved, reads };
   };
 
   test("is the one that the address names", async () => {
-    const { is, sent } = await at([0, 1, 2, 3, 4], "2");
+    const { is, sent, place, set, moved } = await at([0, 1, 2, 3, 4], "2");
     expect(is).toEqual([2, 3]);
     expect(sent).toEqual(['films.list {"cursor":"2"}']);
+    // Every page is of the same set.
+    expect([place, set]).toEqual(["2", "{}"]);
+    expect(moved).not.toHaveBeenCalled();
   });
 
   test("is the one before when its rows are gone, and the first when its place is", async () => {
-    expect((await at([0, 1, 2, 3], "4")).is).toEqual([2, 3]);
-    const { is, sent } = await at([0, 1, 2], "of another day");
+    const before = await at([0, 1, 2, 3], "4");
+    expect(before.is).toEqual([2, 3]);
+    expect(before.place).toBe("2");
+    expect(before.moved).toHaveBeenCalledExactlyOnceWith({ cursor: "2" });
+    const { is, sent, moved, reads } = await at([0, 1, 2], "of another day");
     expect(is).toEqual([0, 1]);
-    expect(sent).toEqual(['films.list {"cursor":"of another day"}', "films.list {}"]);
-    expect((await at([], "2")).is).toEqual([]);
+    expect(moved).toHaveBeenCalledExactlyOnceWith({ cursor: null });
+    // The address follows, and from then on the first page is read.
+    reads.go({}, { cursor: null });
+    await reads.now();
+    expect(sent).toEqual([
+      'films.list {"cursor":"of another day"}',
+      "films.list {}",
+      "films.list {}",
+    ]);
+  });
+
+  test("is the first one when nothing is left, however many pages there were", async () => {
+    const { is, place } = await at([], "6");
+    expect(is).toEqual([]);
+    expect(place).toBe("");
   });
 });
 

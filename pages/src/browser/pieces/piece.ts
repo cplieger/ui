@@ -27,9 +27,9 @@ export interface Site {
   readonly seen: readonly string[];
   /** Puts terms into the address. `isTyping` while the person may go on. */
   readonly set: (terms: Terms, isTyping: boolean) => void;
-  /** Goes to the page of rows that begins at `cursor`. `false` where the person
-   *  has rather stayed. */
-  readonly turn: (cursor: string) => Promise<boolean>;
+  /** Goes to the page of rows that begins at `to`. `false` once it is certain
+   *  that it does not come. */
+  readonly turn: (to: string) => Promise<boolean>;
   readonly retry: () => void;
   readonly signal: AbortSignal;
 }
@@ -44,6 +44,8 @@ export interface View {
   /** What the rows were asked for with. While others are on their way, those
    *  that stand there are still the last ones. */
   readonly set?: string | undefined;
+  /** Where the page of rows begins that stands there, for a table. */
+  readonly place?: string | undefined;
   /** Why the last reading failed. What stood there stays. */
   readonly failed?: string | undefined;
   /** When it was true, once nobody can say that it still is. */

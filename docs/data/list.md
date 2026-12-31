@@ -43,7 +43,7 @@ films.show({ items: await server.films() });
   - `items` are the items in their order, or `undefined` while none have ever come. A first reading that takes over 200ms shows a skeleton, for at least 400ms.
   - `set` names the rows asked for, such as the search terms. Another name is another list, which begins at its start and says how many rows it has. The same name is news for the list a person is reading.
   - `more` says that further rows can be read.
-  - `page` = `{ first, before, after }` is for a list with `turn`, which shows one page at a time: how many rows are before the first, and whether there is a page on each side.
+  - `page` = `{ at, first, before?, after? }` is for a list with `turn`, which shows one page of the set at a time. `at` is its name: another name brings another page, whose rows take the place of these at once. `first` is how many rows of the set are before it. `before` and `after` are what `turn` is given for the page on each side, where there is one.
   - `total` is how many rows the set has in all, by default as many as `items`. While further rows can be read, the list says "50 of 412" with it.
   - `order` = `{ by, down }` is the order the server gave the rows, by a column's `sort` name. Another order is shown at once, also to a person who reads the list.
   - `terms` are the search terms in force that nothing else on the page shows, each `{ name, text }`. They stand above the rows, so no term is hidden.
@@ -75,7 +75,7 @@ films.show({ items: await server.films() });
   - `fresh(item)` sets the title in the heading weight, and `old(item)` sets the row in muted ink.
   - `empty` is what stands there when there is no item.
   - `more(signal)` reads further rows and returns what `show` would be given: all rows, those of before too, and whether there are more. Its button is shown while `shown.more` is true. When another set was asked for meanwhile, `signal` has aborted and the page is dropped. A page with `failed`, or a call that throws, turns the button into another try.
-  - `turn(to)` shows the page `"before"` or `"after"` the one that stands there, by `show` with another `set`. The pager is busy until then, or until `turn` gives `false`, such as when a person stays because of changes they have not saved. Take it for a table that people compare, and `more` for rows they read on. A list has one of the two.
+  - `turn(to)` goes to another page: `to` is what `page` has for that side. The page comes by `show` with the same `set` and another `page.at`, and the pager is busy until then. Return a promise that resolves to `false` once it is certain that no page comes, such as after another search. Take it for a table that people compare, and `more` for rows they read on. A list has one of the two.
   - `retry()` reads again after a failure. With none, no button is shown.
   - `words` replaces every word the list says by itself. `ListWords` names them, those of the boxes and their bar under `ticks`.
   - `signal` ends everything in the list. What is drawn stays.

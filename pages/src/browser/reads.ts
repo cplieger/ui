@@ -11,7 +11,7 @@ import { sentBy } from "./address.ts";
 import { whyOf, WORDS, type Answer } from "./calls.ts";
 import type { Live, Reading } from "./live.ts";
 import type { App } from "./shown.ts";
-import { at, isMissing, type Here, withAt } from "./values.ts";
+import { at, isMissing, plain, type Here, withAt } from "./values.ts";
 
 /** How a read stands. */
 interface State {
@@ -23,6 +23,8 @@ interface State {
   readonly more: boolean;
   /** What `is` was asked for with, as a text. */
   readonly set?: string;
+  /** Where the page of rows in it begins, for a table, empty for the first. */
+  readonly place?: string;
   readonly cameAt?: number;
   /** Other values were asked for, and have not come yet. */
   readonly isWaiting?: boolean;
@@ -52,7 +54,7 @@ type Good = Extract<Answer, { readonly ok: true }>;
 /** A read that is kept right. */
 interface Going {
   /** What it sends, as a text. */
-  readonly sends: string;
+  sends: string;
   readonly shown: ReturnType<Live["show"]>;
   /** How many pages of rows a person has asked for. */
   pages: number;
@@ -65,6 +67,7 @@ export function readsOf(
     live,
     send,
     changed,
+    moved,
     signal,
   }: {
     readonly app: App;
@@ -76,6 +79,9 @@ export function readsOf(
     ) => Promise<Answer>;
     /** Draws the page. */
     readonly changed: () => void;
+    /** Told of a table's place that another one has taken, by its name in the
+     *  address. */
+    readonly moved: (place: Readonly<Record<string, string | null>>) => void;
     readonly signal: AbortSignal;
   },
 ): Reads {
@@ -104,23 +110,32 @@ export function readsOf(
     changed();
   };
 
-  /** Reads the one page that the address names. When its place is gone, or
-   *  nothing stands there any more, it is the page before, else the first. */
+  /** Reads one page of rows. When its place is gone, or nothing stands there any
+   *  more, it is the page before, else the first. `args` are those it has. */
   const oneOf = async (
     name: string,
     { call }: Read,
-    { cursor, ...args }: Readonly<Record<string, unknown>>,
+    args: Readonly<Record<string, unknown>>,
     reading: Reading,
-  ): Promise<Answer> => {
-    const from = (place: unknown): Promise<Answer> =>
-      send(call, isMissing(place) ? args : { ...args, cursor: place }, reading);
-    const answer = await from(cursor);
-    const isGone = answer.ok
-      ? (at(answer.data, `${rowsOf(plan, name)}/0`) ?? null) === null
-      : "code" in answer && answer.code === "cursor_invalid";
-    return isGone && !isMissing(cursor)
-      ? from(answer.ok ? at(answer.data, "/prev_cursor") : undefined)
-      : answer;
+  ): Promise<{ readonly answer: Answer; readonly args: Readonly<Record<string, unknown>> }> => {
+    const { cursor, ...first } = args;
+    const from = async (own: Readonly<Record<string, unknown>>) => ({
+      answer: await send(call, own, reading),
+      args: own,
+    });
+    const isGone = (answer: Answer): boolean =>
+      answer.ok
+        ? isMissing(at(answer.data, `${rowsOf(plan, name)}/0`))
+        : "code" in answer && answer.code === "cursor_invalid";
+    let came = await from(args);
+    if (cursor === undefined || !isGone(came.answer)) {
+      return came;
+    }
+    const before = came.answer.ok ? at(came.answer.data, "/prev_cursor") : undefined;
+    if (!isMissing(before)) {
+      came = await from({ ...first, cursor: before });
+    }
+    return isMissing(before) || isGone(came.answer) ? from(first) : came;
   };
 
   /** Reads as many pages as were asked for, as one answer. */
@@ -170,14 +185,35 @@ export function readsOf(
     const accounts = new WeakMap<object, string | undefined>();
     let failed: string | undefined;
     let hasDrawn = false;
-    const sends = JSON.stringify(args);
+    let own = args;
+    /** Another page than the one that was asked for has come. */
+    const settle = (now: typeof args): void => {
+      const { turns } = read;
+      const mine = going.get(name);
+      if (turns !== undefined && mine?.shown === shown && now !== own) {
+        own = now;
+        mine.sends = JSON.stringify(now);
+        const place = { [turns]: isMissing(now["cursor"]) ? null : plain(now["cursor"]) };
+        last = { ...last, terms: { ...last.terms, ...place } };
+        moved(place);
+      }
+    };
     states.set(name, { ...(states.get(name) ?? NONE), isWaiting: true });
     const shown = live.show({
       call: read.call,
       read: async (reading) => {
         const nth = (begun.get(name) ?? 0) + 1;
         begun.set(name, nth);
-        const answer = await (read.turns === undefined ? whole : oneOf)(name, read, args, reading);
+        let answer: Answer;
+        if (read.turns === undefined) {
+          answer = await whole(name, read, args, reading);
+        } else {
+          const came = await oneOf(name, read, own, reading);
+          ({ answer } = came);
+          if (!reading.signal.aborted && answer.ok) {
+            settle(came.args);
+          }
+        }
         if (!reading.signal.aborted && hasCome(answer)) {
           answered.set(name, nth);
         }
@@ -201,7 +237,8 @@ export function readsOf(
           is,
           account: accounts.get(is as object),
           more: !isMissing(at(is, "/next_cursor")),
-          set: sends,
+          set: JSON.stringify({ ...own, cursor: undefined }),
+          place: plain(own["cursor"] ?? ""),
           cameAt: Date.now(),
           isWaiting: false,
           failed: undefined,
@@ -221,7 +258,7 @@ export function readsOf(
         });
       },
     });
-    return { sends, shown, pages: last.depths[name] ?? 1 };
+    return { sends: JSON.stringify(args), shown, pages: last.depths[name] ?? 1 };
   };
 
   function begin(): void {

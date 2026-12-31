@@ -27,10 +27,11 @@ interface PageOptions {
   readonly makers: Makers;
   readonly run: Run;
   readonly choices: ReadChoices;
-  readonly reads: (changed: () => void) => Reads;
+  /** `moved` is told which place of a table took that of one that was gone. */
+  readonly reads: (changed: () => void, moved: (place: Terms) => void) => Reads;
   /** Puts the terms into the address, in place of the last ones or as a new
-   *  step for Back. `false` where a person has rather stayed. */
-  readonly address: (terms: Terms, isNewStep: boolean) => Promise<boolean>;
+   *  step for Back. */
+  readonly address: (terms: Terms, isNewStep: boolean) => void;
   /** Told the page's title, and whether all that was asked for has come:
    *  first, and whenever one of them changes. */
   readonly titled: (title: string, isReady: boolean) => void;
@@ -53,44 +54,65 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
   let terms: Terms = {};
   let typing: ReturnType<typeof setTimeout> | undefined;
 
-  /** What the address holds. */
-  let there: Terms = {};
-  /** Where each table's page begins, which is so for no other search. */
-  const places = Object.values(plan.data).flatMap(({ turns = [] }) => turns);
-  const follow = async (isNewStep: boolean): Promise<boolean> => {
-    const wanted = terms;
-    const isMoved = await address(terms, isNewStep);
-    if (!isMoved && terms === wanted) {
-      terms = there;
-      draw();
+  /** The place of each table whose rows `some` is about: it is one of the last
+   *  search alone. */
+  const placesOf = (some: Terms): Terms =>
+    Object.fromEntries(
+      Object.values(plan.data).flatMap(({ turns, terms: own, same_as }) => {
+        const all = same_as === undefined ? own : (plan.data[same_as]?.terms ?? own);
+        return turns !== undefined && all.some(({ name }) => Object.hasOwn(some, name))
+          ? [[turns, null]]
+          : [];
+      }),
+    );
+  /** Who waits for another page of a table, by its name in the address. */
+  const turning = new Map<string, { readonly to: string; readonly over: (is: boolean) => void }>();
+  const turn = async (data: string, to: string): Promise<boolean> => {
+    const { turns } = plan.data[data] ?? {};
+    // Other rows are on their way, and `to` is none of their pages.
+    if (turns === undefined || isTyping || reads.state(data).isWaiting === true) {
+      return false;
     }
-    return isMoved;
+    const ends = new Promise<boolean>((over) => {
+      turning.set(turns, { to, over });
+    });
+    if (terms[turns] === to) {
+      // It did not come the last time.
+      await reads.now([data]);
+      return true;
+    }
+    set({ [turns]: to }, false);
+    return ends;
   };
-  const put = async (some: Terms, isTyping: boolean): Promise<boolean> => {
+  let isTyping = false;
+  const set = (some: Terms, isOpen: boolean): void => {
     // What is set stands there at once, and the address follows.
-    const isTurn = Object.keys(some).every((name) => places.includes(name));
-    const first = isTurn ? {} : Object.fromEntries(places.map((name) => [name, null]));
-    terms = { ...terms, ...first, ...some };
+    terms = { ...terms, ...placesOf(some), ...some };
     draw();
     clearTimeout(typing);
-    if (!isTyping) {
-      return follow(true);
+    isTyping = isOpen;
+    if (isTyping) {
+      typing = setTimeout(() => {
+        isTyping = false;
+        address(terms, false);
+      }, TYPING_MS);
+    } else {
+      address(terms, true);
     }
-    typing = setTimeout(() => {
-      follow(false).catch(reportError);
-    }, TYPING_MS);
-    return true;
-  };
-  const set: Site["set"] = (some, isTyping) => {
-    put(some, isTyping).catch(reportError);
   };
   signal.addEventListener("abort", () => {
     clearTimeout(typing);
   });
 
-  const reads = options.reads(() => {
-    draw();
-  });
+  const reads = options.reads(
+    () => {
+      draw();
+    },
+    (place) => {
+      terms = { ...terms, ...place };
+      address(terms, false);
+    },
+  );
   const here = (): Here => ({ path: path ?? {}, data: reads.data() });
   const title = (): string => textOf(thingOf(plan.title, here(), app));
 
@@ -109,7 +131,7 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
         read,
         seen: seenOf(plan, piece),
         set,
-        turn: (cursor) => put({ [read.turns ?? ""]: cursor }, false),
+        turn: (to) => turn(piece.data, to),
         retry: () => {
           reads.now([piece.data]).catch(reportError);
         },
@@ -156,11 +178,17 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
 
   let last = "";
   const draw = (): void => {
+    for (const [name, { to, over }] of turning) {
+      if (terms[name] !== to) {
+        turning.delete(name);
+        over(false);
+      }
+    }
     const around = here();
     const name = title();
     for (const [id, { piece, root, heading, made }] of pieces) {
       sheets.get(id)?.count(setIn(piece).length);
-      const { is, account, failed, asOf, more, set: own } = reads.state(piece.data);
+      const { is, account, failed, asOf, more, set: own, place } = reads.state(piece.data);
       const now: Here = { ...around, row: is, account };
       root.hidden = !holds(piece.when, now);
       if (heading !== undefined) {
@@ -171,6 +199,7 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
         title: name,
         terms,
         set: own,
+        place,
         failed,
         asOf,
         more: more ? () => reads.more(piece.data) : undefined,
@@ -192,8 +221,9 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
   return {
     go: (nextPath, nextTerms, depths) => {
       clearTimeout(typing);
+      isTyping = false;
       path = nextPath;
-      terms = there = nextTerms;
+      terms = nextTerms;
       last = "";
       reads.go(path, terms, depths);
       draw();

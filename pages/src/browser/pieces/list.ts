@@ -146,12 +146,7 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
     },
     // A table shows one page at a time, and every other list grows.
     ...(turns !== undefined
-      ? {
-          turn: (to) => {
-            const cursor = at(view.here.row, to === "after" ? "/next_cursor" : "/prev_cursor");
-            return turn(plain(cursor));
-          },
-        }
+      ? { turn }
       : {
           more: async () => {
             isAdding = true;
@@ -188,7 +183,7 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
       ...(typeof sorted === "string" && {
         order: { by: sorted.replace(/^-/u, ""), down: sorted.startsWith("-") },
       }),
-      ...(turns !== undefined ? pageIn(view.here.row) : { more: view.more !== undefined }),
+      ...(turns !== undefined ? pageIn(view) : { more: view.more !== undefined }),
       terms: unseen(site, view.terms).map((term) => ({
         name: term.name,
         text: wordsOf(term, view.terms[term.name], app.words),
@@ -216,15 +211,16 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
   };
 };
 
-/** Where the rows of an answer stand among all of them. */
-const pageIn = (answer: unknown): Pick<Drawn, "page"> => {
-  const first = at(answer, "/offset");
-  const has = (cursor: string): boolean => !isMissing(at(answer, cursor));
+/** Which page of all rows an answer holds. */
+const pageIn = ({ here: { row }, place = "" }: View): Pick<Drawn, "page"> => {
+  const first = at(row, "/offset");
+  const [before, after] = [at(row, "/prev_cursor"), at(row, "/next_cursor")];
   return {
     page: {
+      at: place,
       first: typeof first === "number" ? first : 0,
-      before: has("/prev_cursor"),
-      after: has("/next_cursor"),
+      ...(typeof before === "string" && { before }),
+      ...(typeof after === "string" && { after }),
     },
   };
 };
