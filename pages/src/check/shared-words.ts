@@ -57,6 +57,7 @@ const ERRORS = {
   precondition_failed: "Somebody else was faster. Look at it again.",
   rate_limited: "That was too much at once. Try again in a moment.",
   right_missing: "You may not do this.",
+  save_deletes: "If you save this, the app deletes what is older.",
   sealing_key_unavailable: "The server cannot read its own key. Its log says why.",
   secret_in_the_open: "Leave this out. It is a secret, and here it would be stored in the open.",
   settings_file_breaks_rule: "Something in this file breaks a rule of the app.",
@@ -94,15 +95,41 @@ const SETTINGS = {
   "fields.settings.log.save.level": "What the log holds",
   "help.settings.log.save.level":
     "Each choice holds all of those after it as well. It counts at once, without a restart.",
+  "pages.settings.backups": "When, and how many are kept",
+  "fields.settings.backups.save.hour": "Hour of the nightly backup",
+  "help.settings.backups.save.hour": "From 0 to 23, in the time zone of the app.",
+  "fields.settings.backups.save.nightly": "Kept of those made every night",
+  "help.settings.backups.save.nightly": "With 0, none is made at night.",
+  "fields.settings.backups.save.by_hand": "Kept of those made by hand",
+  "fields.settings.backups.save.by_key": "Kept of those made by an API key",
   "values.LogLevel.debug": "Every step, to look for a fault",
   "values.LogLevel.info": "What the app does",
   "values.LogLevel.warn": "Warnings",
   "values.LogLevel.error": "Errors",
 };
 
+/** What is wrong in the same way in every app that uses the same library. */
+const CONDITIONS = {
+  backup_failed: "The last backup failed. The app's log says why.",
+  backup_folder_gone: "The folder of the backups does not answer.",
+  backup_late: "The nightly backup is late.",
+  backup_old_stay: "An old backup could not be removed, so the folder keeps growing.",
+  data_reach_wide: "Others on the server can reach the app's data.",
+  key_file_foreign:
+    "The key file {path} is of another installation, so stored passwords cannot be read.",
+  key_file_missing: "The key file {path} is gone, so stored passwords cannot be read.",
+  open_to_strangers:
+    "Somebody from the internet reached this app, and it asks nobody for a password. Close the port on your router, or set a password.",
+  proxy_not_named:
+    "Something at {address} passes visitors on to this app. Only if a reverse proxy of yours runs there: enter its address, or for one in Docker the network it shares with the app.",
+};
+/** Those that are put right where the backups are. */
+export const OF_BACKUPS = Object.keys(CONDITIONS).filter((code) => code.startsWith("backup_"));
+
 export const SHARED_WORDS: ReadonlyMap<string, string> = new Map([
   ...Object.entries(ERRORS).map(([code, words]) => [`errors.${code}`, words] as const),
   ...Object.entries(SETTINGS),
+  ...Object.entries(CONDITIONS).map(([code, words]) => [`conditions.${code}`, words] as const),
   ...Object.entries(TITLES).map(([page, words]) => [`pages.${page}.title`, words] as const),
 ]);
 

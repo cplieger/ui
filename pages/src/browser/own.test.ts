@@ -86,6 +86,7 @@ const doorOf = (me = meWith(), more: Partial<Door> = {}): Program["door"] => {
     account: () => undefined,
     other: () => undefined,
     confirm: (send) => send(life.signal),
+    confirmed: (send) => send,
     client: fake.client,
     run: runDirect,
     person: () => me,

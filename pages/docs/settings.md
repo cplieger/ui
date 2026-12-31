@@ -30,7 +30,8 @@ A section needs no page. When your API has the calls of [storewire's `settingsap
 - `fields` has to name every field. The checker says which one is missing.
 - A section that the person may not read is not there. The server names the others in `settings.sections`.
 - A person who may read a section but not save it sees it closed, with a sentence that says so.
-- The section `backups` is not there yet, and neither are the history of the settings and a button that tries a section out. The checker says so where your API has `settings.<name>.test`.
+- The section `backups` stands under [Data](#data), with the backups themselves.
+- A button that tries a section out is not there yet. The checker says so where your API has `settings.<name>.test`.
 - A way to a section is `{ "page": "settings", "with": { "section": { "is": "mail" }, "item": { "is": "port" } } }`. `item` is a field in it, and can be left out.
 
 ## How a field is drawn
@@ -78,6 +79,22 @@ A field is its name, or an object with these fields:
 - A field that each row needs cannot have a `when`. The API would refuse a new row for a field that nobody sees.
 
 Fields under one heading are an object with `group` and `fields`. It can have a `when` for all of them. With `"folded": true` it is closed until somebody opens it or an error stands in it.
+
+## Data
+
+Where your API has backups or the history of its settings, the settings have a section "Data". You write nothing for it.
+
+| Part | Where it comes from |
+| --- | --- |
+| the backups: make one, bring one back, bring back its settings only, the folder | the calls of [storewire's `backupapi`](https://github.com/cplieger/go/blob/dev/storewire/docs/backups.md) |
+| when they are made and how many are kept | the section `backups` |
+| who has changed which settings, and when | `settings.changes` |
+
+- What a person may not do is not there. The checker takes the right of each call from the API document.
+- A backup counts your own things, and names what it does not hold. Give both words under `backups`, by the names your app has given them: `"backups": { "notes": "notes", "drafts": "unsent drafts" }`. A name without a word is shown as it is, and the checker cannot tell you, since the API does not list them. What the shared libraries leave out, such as sign-ins and passwords, has its words.
+- After a backup came back, the page lists each section where a password is missing, with the way there.
+- The way to it is the section `data`. A [condition](app.md#what-is-wrong-in-the-app) that says that a backup is late, has failed or has no folder leads there by itself.
+- There is no file to save or to upload. Who moves to another server puts a backup into its folder there and brings back the settings only.
 
 ## Their words
 

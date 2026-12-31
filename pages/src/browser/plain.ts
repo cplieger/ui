@@ -5,10 +5,12 @@
  */
 
 import { accountHintOf, createFetch } from "@cplieger/reactive/fetch";
-import type { Send } from "@cplieger/ui/needs";
+import type { Send as PlainSend } from "@cplieger/ui/needs";
 
 import type { Door } from "./door.ts";
 import { naming } from "./naming.ts";
+
+export type { PlainSend };
 
 interface PlainOptions {
   /** The version of the API the app was built for. */
@@ -20,7 +22,7 @@ interface PlainOptions {
 }
 
 /** What sends below a path, such as `/api/needs`. */
-export function plainOf({ wire, door, fetchFn, heard }: PlainOptions): (base: string) => Send {
+export function plainOf({ wire, door, fetchFn, heard }: PlainOptions): (base: string) => PlainSend {
   const transport = naming(
     createFetch({
       redirect: "error",

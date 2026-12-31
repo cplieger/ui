@@ -22,6 +22,7 @@
     "./home": "./src/browser/home.ts",
     "./lists": "./src/browser/lists.ts",
     "./own/account": "./src/browser/own/account.ts",
+    "./own/data": "./src/browser/own/data.ts",
     "./own/needs": "./src/browser/own/needs.ts",
     "./own/settings": "./src/browser/own/settings.ts",
     "./pieces/list": "./src/browser/pieces/list.ts",

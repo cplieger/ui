@@ -7,9 +7,11 @@
 import { section, type Field, type SectionCalls } from "@cplieger/ui/form";
 import type { FormSection, OwnSection } from "@cplieger/ui/settings";
 
-import type { Plan, SectionPlan } from "../../plan.ts";
+import type { DataPlan, Plan, SectionPlan } from "../../plan.ts";
+import { segmentOf } from "../address.ts";
 import type { Answer } from "../calls.ts";
 import type { ReadChoices } from "../choices.ts";
+import type { PlainSend } from "../plain.ts";
 import { mayWith, type Door } from "../door.ts";
 import { fieldsOf, sentOf } from "../fields.ts";
 import type { Send } from "../send.ts";
@@ -18,12 +20,66 @@ import { at } from "../values.ts";
 const CLOSED = "You may look at this, and you may not change it.";
 
 export interface SectionsSite {
-  readonly plan: Pick<Plan, "sections" | "calls">;
+  readonly plan: Pick<Plan, "sections" | "calls" | "data" | "accounts">;
   readonly words: Plan["words"];
   /** Sends it once more after a fresh sign-in, where the server wants one. No
    *  answer where the person gave none. */
   readonly send: (...asked: Parameters<Send>) => Promise<Answer | undefined>;
   readonly choices: ReadChoices;
+  /** Sends below the path of the calls of a ready page. */
+  readonly plain: (base: string) => PlainSend;
+}
+
+/** What `settings.sections` says of each. */
+const statesIn = (answer: Answer | undefined): readonly unknown[] | undefined => {
+  const all = answer?.ok === true ? at(answer.data, "/sections") : undefined;
+  return Array.isArray(all) ? all : undefined;
+};
+
+/** What the person may see under "Data". */
+export const seesData = (
+  { backups, changes }: DataPlan,
+  { plan: { calls } }: SectionsSite,
+  door: Door | undefined,
+): Readonly<Record<"backups" | "kept" | "changes", boolean>> => {
+  const may = (call: string): boolean => mayWith(door, calls[call]?.access?.right);
+  const sees = backups?.can.see !== undefined && mayWith(door, backups.can.see.right);
+  return {
+    backups: sees,
+    kept: sees && may("settings.backups.get"),
+    changes: changes === true && may("settings.changes"),
+  };
+};
+
+/** Whether the app keeps a secret in one of its settings. */
+export const hasSecrets = ({ plan: { sections = [] } }: SectionsSite): boolean =>
+  sections.some(({ fields }) =>
+    fields
+      .flatMap((part) => ("group" in part ? part.fields : [part]))
+      .some(({ kind }) => kind === "secret"),
+  );
+
+/** Where a secret has to be typed in again, with the way there. */
+export async function lacking(
+  { plan: { sections = [] }, words, send }: SectionsSite,
+  signal: AbortSignal,
+): Promise<readonly { readonly label: string; readonly href: string }[]> {
+  if (sections.length === 0) {
+    return [];
+  }
+  const states = statesIn(await send("settings.sections", {}, { signal }));
+  if (states === undefined) {
+    throw new Error("pages: the server does not say which passwords are missing");
+  }
+  const all = new Set(
+    states.flatMap((one) => (at(one, "/secret_missing") === true ? [at(one, "/name")] : [])),
+  );
+  return sections
+    .filter(({ name }) => all.has(name))
+    .map(({ name, label }) => ({
+      label: words[label] ?? name,
+      href: `/settings/${segmentOf(name)}`,
+    }));
 }
 
 /** The sections the person may read, or `undefined` where the server does not
@@ -35,9 +91,8 @@ export async function readable(
   if (sections.length === 0) {
     return undefined;
   }
-  const answer = await send("settings.sections", {}, { signal });
-  const all = answer?.ok === true ? at(answer.data, "/sections") : undefined;
-  return Array.isArray(all) ? new Set(all.map((one) => String(at(one, "/name")))) : undefined;
+  const all = statesIn(await send("settings.sections", {}, { signal }));
+  return all && new Set(all.map((one) => String(at(one, "/name"))));
 }
 
 export const sectionsOf = (
@@ -62,7 +117,8 @@ const NOT_SENT: Answer = {
   mayHaveRun: false,
 };
 
-function formOf(
+/** The form of a section. */
+export function formOf(
   { name, label, group, check, fields }: SectionPlan,
   { plan, words, send, choices }: SectionsSite,
   door: Door | undefined,

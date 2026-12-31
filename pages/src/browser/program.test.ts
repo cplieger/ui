@@ -246,6 +246,7 @@ const doorWith = (ask: () => void, more: Partial<Door> = {}): Door => ({
   account: () => undefined,
   other: ask,
   confirm: (send) => send(life.signal),
+  confirmed: (send) => send,
   client: new Fake().client,
   run: runDirect,
   person: () => meWith(),

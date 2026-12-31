@@ -5,12 +5,13 @@
  * @internal
  */
 
-import type { Send } from "../../core/call/call.js";
+import { passively, type Send } from "../../core/call/call.js";
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { form, type FormOptions, type SaveAnswer } from "../../forms/draw/form.js";
 import type { Values } from "../../forms/draw/model.js";
 import { ask as askYes } from "../../overlays/ask/ask.js";
+import { aloneEnds } from "../backups/alone.js";
 import { calls, type Refusal } from "../backups/calls.js";
 import { kept } from "../backups/kept.js";
 import { askText, UNREADABLE } from "../backups/question.js";
@@ -601,39 +602,25 @@ export async function bringSettings(
   if (begun.kind === "done") {
     began(begun.value);
   }
-  let heardAt = Date.now();
-  while (!signal.aborted && Date.now() - heardAt < LONG_MS) {
-    if (begun.kind === "unknown") {
-      // It may go on all the same, and nothing is typed over it meanwhile.
-      const came = await ask.state();
-      if (came.kind === "done") {
-        heardAt = Date.now();
-        if (came.value.running === undefined) {
-          return unsure;
-        }
-      }
-    } else {
-      const came = await ask.attempt(begun.value);
-      if (came.kind === "refused") {
-        return unsure;
-      }
-      if (came.kind === "done") {
-        heardAt = Date.now();
-        const { ended, failed, isSaved } = came.value;
-        if (ended !== undefined) {
-          return failed === undefined
-            ? { text: words.settingsBack(title) }
-            : isSaved
-              ? { text: words.settingsLate(title) }
-              : failed === "unknown"
-                ? unsure
-                : refused(
-                    failed === "damaged" ? words.damaged : failed === "refused" ? words.tooNew : "",
-                  );
-        }
-      }
-    }
-    await new Promise((resolve) => setTimeout(resolve, SOON_MS));
+  const ending = await aloneEnds(
+    calls(passively(send), signal),
+    begun.kind === "done" ? begun.value : undefined,
+    signal,
+  );
+  switch (ending.how) {
+    case "back":
+      return { text: words.settingsBack(title) };
+    case "late":
+      return { text: words.settingsLate(title) };
+    case "unsure":
+      return unsure;
+    case "not":
+      return refused(
+        ending.failed === "damaged"
+          ? words.damaged
+          : ending.failed === "refused"
+            ? words.tooNew
+            : "",
+      );
   }
-  return unsure;
 }

@@ -521,7 +521,15 @@ function open(
     const page = ownPage(root, name, {
       name: plan.name,
       version: plan.version,
-      sections: { plan, words: plan.words, send: confirmed, choices },
+      sections: {
+        plan,
+        words: plan.words,
+        send: confirmed,
+        choices,
+        plain: plain((isReached) => {
+          sign.heard(isReached);
+        }),
+      },
       look,
       door,
       own: program.own,
