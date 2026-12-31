@@ -10,6 +10,9 @@ import { type App, trim, useRead } from "./scope.ts";
 import { sectionOf } from "./settings.ts";
 import type { Say } from "./shape.ts";
 
+/** The fields of the section of every app, in the order a person asks for them. */
+const KEPT = ["hour", "nightly", "by_hand", "by_key"];
+
 /** `pathOf` gives the path of a call. */
 export function dataOf(
   app: App,
@@ -44,7 +47,9 @@ export function dataOf(
         : {
             path,
             rights,
-            ...(isSection("backups", app) && { kept: sectionOf("backups", {}, app, say) }),
+            ...(isSection("backups", app) && {
+              kept: sectionOf("backups", { fields: KEPT }, app, say),
+            }),
           },
     changes: hasChanges ? true : undefined,
   });

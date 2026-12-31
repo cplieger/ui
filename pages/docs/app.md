@@ -82,6 +82,7 @@ The settings have a section for each address below `/settings`:
 | [your app's own](settings.md) | a form for each section of your API | an app with settings |
 | People | the accounts, their permissions, the invites and everybody's API keys | an app with several people, for whoever manages people |
 | Security | how people sign in with a login service, and the security log | the same |
+| [Data](settings.md#data) | the backups, and who has changed which settings | an app whose API has them |
 | About | the app's name and version, and the licences of what it is built with | every app |
 
 - The checker reads from the API document what the app has. An app where people sign in has the calls of [access](https://github.com/cplieger/access) there. The version is the one that httpwire's `document.version` answers.
@@ -90,7 +91,7 @@ The settings have a section for each address below `/settings`:
 - Each of them is loaded when somebody opens it, so the first page of your app carries nothing of it.
 - A password manager sends a person to `/account/password`, `/account/passkeys` or `/account/passkeys/new`. The account opens there with the focus on the right button.
 - Somebody who is given or loses the right to manage people has the two sections, or has them no more, as soon as they open the settings or the menu with their name.
-- The notifications and the backups are not there yet.
+- The notifications are not there yet.
 
 ## What is wrong in the app
 
@@ -120,6 +121,7 @@ The sentence of each stands in the [words file](words.md#problems-and-warnings),
 | `urgent` | with `true` it stands above every page as well, and names the sign | `false` |
 
 - Problems come before warnings, and the oldest first in each.
+- The package has the sentences for conditions that shared libraries raise: `backup_late`, `backup_failed`, `backup_folder_gone`, `backup_old_stay`, `key_file_missing`, `key_file_foreign` and `data_reach_wide`.
 - The sign says "Looking…" until the server has answered this call for the first time, and "All good" only when the answer has no condition in it. When the server refuses the call, the sign says "Connected", and its panel offers "Retry". An app without this call always has "Connected".
 - When no answer comes, the sign says "Reconnecting…", and "Offline" after ten seconds. What it said before stays in the panel with its time. This call alone decides it: when another one gets no answer, this one is sent to find out. An app without it asks for its version instead.
 - An answer that comes from a proxy whose app is away counts as none.

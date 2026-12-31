@@ -338,7 +338,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
           value: (run) => countsText(run.counts, words),
           line: (run) =>
             shared === undefined &&
-            (run.without ?? []).length > 0 &&
+            named(words, run.without) !== "" &&
             `Without: ${named(words, run.without)}`,
         },
         { head: "Version", value: ({ version }) => version },
@@ -638,7 +638,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
               h("span", { key: "zone", class: "cp-meta" }, `Time zone: ${state.time_zone}`),
           ),
           h("div", { key: `runs ${String(moves)}`, use: drawRuns }),
-          (shared ?? []).length > 0 &&
+          named(words, shared) !== "" &&
             h(
               "p",
               { key: "without", class: "cp-meta" },

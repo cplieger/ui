@@ -37,6 +37,7 @@ The checker names each word that is missing, each that nothing uses, and each th
 | a value of a fixed list | `values.<list>.<value>` | `values.FilmState.missing` |
 | an act | `acts.<name>`, with [the act's name](acts.md) | `acts.films.hide` |
 | an error code | `errors.<code>` | `errors.film_in_use` |
+| what a backup counts or does not hold | `backups.<name>`, with [your app's name for it](settings.md#data) | `backups.notes` |
 | a section of the settings, and what stands in it | [its own keys](settings.md#their-words) | `pages.settings.mail` |
 | a problem or a warning of the app | `conditions.<code>` | `conditions.disk_low` |
 | something else that waits for a person | `needs.<code>` | `needs.review_asked` |

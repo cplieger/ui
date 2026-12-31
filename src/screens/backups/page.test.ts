@@ -70,6 +70,29 @@ describe("the backups", () => {
     expect(bring.element().textContent).toContain("It cannot be read.");
   });
 
+  it("name what the libraries of every app leave out, each once, and the app's own as it says", async () => {
+    const b = bench();
+    const without = [
+      ...["access_sessions", "access_keys", "access_key_secrets", "access_users.updated_at"],
+      ...["settings_secrets.text", "sessions", "drafts"],
+    ];
+    b.app.runs = [run("28", { without }), run("27", { without })];
+    open(b, { words: { drafts: "drafts of notes", access_keys: "keys for programs" } });
+    await until(() => expect(rows()).toHaveLength(2));
+    expect(host.textContent).toContain(
+      "No backup holds: sign-ins, keys for programs, API keys, passwords for connections, sessions and drafts of notes.",
+    );
+  });
+
+  it("say when the last good one was made, also where only the folder knows it", async () => {
+    const b = bench();
+    b.app.runs = [run("29", { refused: "backup_damaged" }), run("28"), run("27")];
+    open(b);
+    await until(() => expect(rows()).toHaveLength(3));
+    expect(host.textContent).toContain("Last good backup: Dec 28");
+    expect(host.textContent).not.toContain("No good backup yet");
+  });
+
   it("say what is wrong, and do not call an unreachable folder empty", async () => {
     const b = bench();
     open(b);

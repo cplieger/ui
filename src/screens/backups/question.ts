@@ -151,7 +151,7 @@ export function restLines(question: Question, app: AppFacts): readonly string[] 
       (isBack
         ? "Passwords for connections can be those of then."
         : "A password for a connection stays where the backup has the same address for it. The others have to be typed in again."),
-    without.length > 0 && `No backup holds: ${named(words, without)}.`,
+    named(words, without) !== "" && `No backup holds: ${named(words, without)}.`,
     restartNote,
     "The app starts again. What is there now is kept for a time, if it can be read, and you can go back to it.",
   ];
