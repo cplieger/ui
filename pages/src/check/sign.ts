@@ -91,7 +91,6 @@ export function signOf(
  *  that has it. */
 const UNDER_SECURITY = [
   {
-    of: "settings",
     name: "reach",
     fields: {
       trusted_proxies_refused: "trusted_proxies",
@@ -102,7 +101,6 @@ const UNDER_SECURITY = [
     },
   },
   {
-    of: "signin",
     name: "address",
     fields: {
       host_list_empty: "address",
@@ -111,7 +109,6 @@ const UNDER_SECURITY = [
     },
   },
   {
-    of: "signin",
     name: "factors",
     fields: { second_factor_off: "second_factor", second_factor_off_outside: "second_factor" },
   },
@@ -140,7 +137,9 @@ function withDefaults(
       settings_unconfirmed: { go: to("by_itself"), urgent: true },
     }),
     ...Object.fromEntries(
-      UNDER_SECURITY.filter(({ of, name }) => isSection(name, app, of))
+      UNDER_SECURITY.filter(
+        ({ name }) => isSection(name, app, "signin") || (name === "reach" && isSection(name, app)),
+      )
         .flatMap(({ fields }) => Object.entries(fields))
         .map(([code, item]) => [code, { go: to("security", item) }]),
     ),

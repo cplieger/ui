@@ -1,7 +1,7 @@
 /**
  * signin.ts — the forms under "Security": by which address the app is opened and
  * through which proxies, what people need to sign in, and how long they stay. They
- * are access's `signin.<name>` and storewire's `settings.reach`.
+ * are access's `signin.<name>`, or `settings.reach` in an app without accounts.
  * @module
  */
 

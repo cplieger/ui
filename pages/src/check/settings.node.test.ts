@@ -178,45 +178,52 @@ describe("the app's own settings", () => {
     expect(plan?.calls["signin.address.save"]?.access).toEqual({ class: "scoped", right: "owner" });
   });
 
-  it("of the way into the app stand under Security, and their warnings lead there", () => {
-    const { faults, plan } = checked("machines", (app) => {
-      const paths = { type: "string", maxLength: 4095 };
-      const names = { type: "array", items: { type: "string" }, maxItems: 64 };
-      withSection(app, "reach", {
-        right: "owner",
-        value: {
-          trusted_proxies: names,
-          monitoring_names: names,
-          certificate_path: paths,
-          key_path: paths,
-        },
-        warns: ["reach_gateway_trusted", "reach_network_trusted"],
+  it.each(["signin", "settings"] as const)(
+    "of the way into the app stand under Security as %s.reach, and their warnings lead there",
+    (of) => {
+      const { faults, plan } = checked("machines", (app) => {
+        const paths = { type: "string", maxLength: 4095 };
+        const names = { type: "array", items: { type: "string" }, maxItems: 64 };
+        withSection(app, "reach", {
+          of,
+          right: "owner",
+          value: {
+            trusted_proxies: names,
+            monitoring_names: names,
+            certificate_path: paths,
+            key_path: paths,
+          },
+          warns: ["reach_gateway_trusted", "reach_network_trusted"],
+        });
+        app.words.conditions = {};
       });
-      app.words.conditions = {};
-    });
-    expect(faults.filter(({ note }) => note !== true)).toEqual([]);
-    expect(plan?.sections).toBeUndefined();
-    expect(plan?.signin).toMatchObject([
-      {
-        name: "reach",
-        fields: [
-          { name: "trusted_proxies" },
-          { name: "certificate_path" },
-          { name: "key_path" },
-          { name: "monitoring_names" },
-        ],
-      },
-    ]);
-    expect(plan?.signin?.[0]?.of).toBeUndefined();
-    expect(plan?.conditions["trusted_proxies_refused"]?.go).toEqual({
-      page: "settings",
-      with: {
-        section: { from: "is", value: "security" },
-        item: { from: "is", value: "trusted_proxies" },
-      },
-    });
-    expect(plan?.conditions["second_factor_off"]).toBeUndefined();
-  });
+      expect(faults.filter(({ note }) => note !== true)).toEqual([]);
+      expect(plan?.sections).toBeUndefined();
+      expect(plan?.signin).toMatchObject([
+        {
+          name: "reach",
+          fields: [
+            { name: "trusted_proxies" },
+            { name: "certificate_path" },
+            { name: "key_path" },
+            { name: "monitoring_names" },
+          ],
+        },
+      ]);
+      expect(plan?.signin?.[0]?.of).toBe(of === "signin" ? of : undefined);
+      expect(plan?.words[plan.signin?.[0]?.label ?? ""]).toBe(
+        "Proxies, certificate and monitoring",
+      );
+      expect(plan?.conditions["trusted_proxies_refused"]?.go).toEqual({
+        page: "settings",
+        with: {
+          section: { from: "is", value: "security" },
+          item: { from: "is", value: "trusted_proxies" },
+        },
+      });
+      expect(plan?.conditions["second_factor_off"]).toBeUndefined();
+    },
+  );
 
   it("that ui draws elsewhere are named by no app", () => {
     const { says } = settingsOf((app) => {

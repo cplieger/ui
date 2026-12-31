@@ -139,6 +139,27 @@ const TITLES = {
 };
 
 /** Settings that have the same name in every app that has them. */
+/** The way into the app: under access's `signin.reach`, or `settings.reach` in an
+ *  app without accounts. */
+const REACH = {
+  "pages.of.reach": "Proxies, certificate and monitoring",
+  "fields.of.reach.save.trusted_proxies": "Trusted proxies",
+  "help.of.reach.save.trusted_proxies":
+    "A reverse proxy in front of the app, such as Caddy: its address, 172.20.0.5, or in Docker the network it shares with the app, 172.20.0.0/16. The app then takes from it who each visitor is. If two proxies run on the same machine, let them reach each other by 127.0.0.1 or by their container names. Otherwise this app takes all their visitors for one.",
+  "fields.of.reach.save.certificate_path": "Certificate file",
+  "help.of.reach.save.certificate_path":
+    "A certificate that another program renews, such as certbot: the path of fullchain.pem, as the app sees it. The app takes the new file by itself. Without one it has a certificate of its own.",
+  "fields.of.reach.save.key_path": "Key file",
+  "help.of.reach.save.key_path": "The key of that certificate, such as privkey.pem.",
+  "fields.of.reach.save.monitoring_names": "Names for monitoring",
+  "help.of.reach.save.monitoring_names":
+    "The names by which a program such as Prometheus calls the app. A number needs none.",
+};
+const reachOf = (of: "signin" | "settings"): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries(REACH).map(([key, words]) => [key.replace(".of.", `.${of}.`), words]),
+  );
+
 const SETTINGS = {
   "pages.settings.general": "General",
   "fields.settings.general.save.time_zone": "Time zone",
@@ -162,18 +183,6 @@ const SETTINGS = {
   "fields.signin.address.save.aliases": "Its other names",
   "help.signin.address.save.aliases":
     "Further addresses the app answers to, such as https://notes.example.org. A new address begins here.",
-  "pages.settings.reach": "Proxies, certificate and monitoring",
-  "fields.settings.reach.save.trusted_proxies": "Trusted proxies",
-  "help.settings.reach.save.trusted_proxies":
-    "A reverse proxy in front of the app, such as Caddy: its address, 172.20.0.5, or in Docker the network it shares with the app, 172.20.0.0/16. The app then takes from it who each visitor is. If two proxies run on the same machine, let them reach each other by 127.0.0.1 or by their container names. Otherwise this app takes all their visitors for one.",
-  "fields.settings.reach.save.certificate_path": "Certificate file",
-  "help.settings.reach.save.certificate_path":
-    "A certificate that another program renews, such as certbot: the path of fullchain.pem, as the app sees it. The app takes the new file by itself. Without one it has a certificate of its own.",
-  "fields.settings.reach.save.key_path": "Key file",
-  "help.settings.reach.save.key_path": "The key of that certificate, such as privkey.pem.",
-  "fields.settings.reach.save.monitoring_names": "Names for monitoring",
-  "help.settings.reach.save.monitoring_names":
-    "The names by which a program such as Prometheus calls the app. A number needs none.",
   "pages.signin.factors": "What people need to sign in",
   "fields.signin.factors.save.second_factor": "Everybody needs a second factor",
   "help.signin.factors.save.second_factor":
@@ -252,7 +261,7 @@ export const OF_BACKUPS = Object.keys(CONDITIONS).filter((code) => code.startsWi
 
 export const SHARED_WORDS: ReadonlyMap<string, string> = new Map([
   ...Object.entries(ERRORS).map(([code, words]) => [`errors.${code}`, words] as const),
-  ...Object.entries(SETTINGS),
+  ...Object.entries({ ...SETTINGS, ...reachOf("signin"), ...reachOf("settings") }),
   ...Object.entries(CONDITIONS).map(([code, words]) => [`conditions.${code}`, words] as const),
   ...Object.entries(TITLES).map(([page, words]) => [`pages.${page}.title`, words] as const),
 ]);
