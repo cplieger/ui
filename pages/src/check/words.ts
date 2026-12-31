@@ -21,8 +21,9 @@ export interface Words {
   readonly needValues: (type: Type, own: string, at: string, say: Say) => string;
   /** The names that the word `key` has. */
   readonly namesOf: (key: string) => readonly string[];
-  /** The last parts of the app's own keys that stand right below `part`. */
-  readonly under: (part: string) => readonly string[];
+  /** The last parts of the app's own keys that stand right below `part`, or with
+   *  `isDeep` all that stands behind it in a key. */
+  readonly under: (part: string, isDeep?: boolean) => readonly string[];
   /** Every word that was needed, by its key. */
   readonly used: () => Readonly<Record<string, string>>;
   /** Says which words of the app nobody needed. */
@@ -112,10 +113,10 @@ export function readWords(file: unknown, say: Say): Words {
       [...(names.get(key) ?? [])].flatMap(([name, isCounted]) => (isCounted ? [name] : [])),
     needValues,
     namesOf: (key) => [...(names.get(key)?.keys() ?? [])],
-    under: (part) =>
+    under: (part, isDeep = false) =>
       [...own.keys()].flatMap((key) => {
         const last = key.slice(part.length + 1);
-        return key.startsWith(`${part}.`) && !last.includes(".") ? [last] : [];
+        return key.startsWith(`${part}.`) && (isDeep || !last.includes(".")) ? [last] : [];
       }),
     used: () => Object.fromEntries([...used].sort(([a], [b]) => (a < b ? -1 : 1))),
     sayLeftOver: (sayHere) => {

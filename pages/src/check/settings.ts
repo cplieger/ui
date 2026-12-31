@@ -31,7 +31,7 @@ export function sectionsOf(
   useRead(app, "settings.sections", "/settings", say);
   const named = Object.keys(files).filter((name) => names.includes(name));
   return [...named, ...names.filter((name) => !named.includes(name))].flatMap((name) => {
-    if (["about", ...OF_ACCOUNTS].includes(name)) {
+    if (["about", "data", ...OF_ACCOUNTS].includes(name)) {
       say(`/settings/${name}`, `"${name}" is a section that ui draws in every app`);
       return [];
     }
@@ -39,7 +39,13 @@ export function sectionsOf(
   });
 }
 
-function sectionOf(name: string, { group, fields }: SectionFile, app: App, say: Say): SectionPlan {
+/** The section `name` with its form. */
+export function sectionOf(
+  name: string,
+  { group, fields }: SectionFile,
+  app: App,
+  say: Say,
+): SectionPlan {
   const at = `/settings/${name}`;
   const call = `settings.${name}.save`;
   const check = `${call}.check`;

@@ -76,6 +76,8 @@ export type Folders = Of<typeof FOLDERS> & { readonly folders: readonly Of<typeo
 export type Attempt = Of<typeof ATTEMPT> & {
   /** The settings of a backup are saved, also where something after it failed. */
   readonly isSaved: boolean;
+  /** Which of them the app does not take. */
+  readonly fields: readonly string[];
 };
 
 const countsOf = (from: unknown): Counts =>
@@ -116,6 +118,7 @@ export const readFolders = (from: unknown): Folders => ({
 export const readAttempt = (from: unknown): Attempt => ({
   ...read(ATTEMPT, from),
   isSaved: part(from, "settings") !== undefined,
+  fields: each(part(from, "fields"), (one) => read({ path: "text" } as const, one).path),
 });
 export const readBegun = (from: unknown): string =>
   read({ attempt: "text" } as const, from).attempt;

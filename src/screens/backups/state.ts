@@ -6,6 +6,7 @@
  */
 
 import { passively, type Send } from "../../core/call/call.js";
+import { aloneEnds, aloneKept, type AloneEnding } from "./alone.js";
 import { calls, type Outcome, type Refusal, type Target } from "./calls.js";
 import { kept } from "./kept.js";
 import type { Attempt, Folders, Replaced, Runs, State } from "./wire.js";
@@ -23,7 +24,14 @@ export interface BackupsOptions {
    *  backups at. */
   readonly send: Send;
   /** What this person may do. The server checks it all the same. */
-  readonly may: { readonly make: boolean; readonly restore: boolean };
+  readonly may: {
+    readonly make: boolean;
+    readonly restore: boolean;
+    /** The settings of a backup can come back alone, over `backups.settings`. */
+    readonly settings?: boolean;
+  };
+  /** Told once the settings of a backup are back alone, or may be. */
+  readonly settled?: () => void;
   /** Told what to call when something moved, as live lists tell it. */
   readonly on?: (moved: () => void, signal: AbortSignal) => void;
   /** The app is back with other data, so it reads everything anew. Default: a
@@ -40,7 +48,15 @@ export type Note =
   | { readonly of: "attempt"; readonly attempt: Attempt }
   /** The app knows no more of the attempt. */
   | { readonly of: "attempt_gone" }
-  | { readonly of: "ending"; readonly ending: Ending };
+  | { readonly of: "ending"; readonly ending: Ending }
+  /** What came of the settings of the backup `title` alone. */
+  | {
+      readonly of: "alone";
+      readonly title: string;
+      readonly ending: AloneEnding;
+      /** Another one for each time. */
+      readonly asked: string;
+    };
 
 export interface Known {
   readonly state?: State | undefined;
@@ -54,6 +70,8 @@ export interface Known {
   /** This page waits for the backup it has asked for. */
   readonly making: boolean;
   readonly wish: Wish | undefined;
+  /** The backup whose settings come back alone now. */
+  readonly alone: string | undefined;
   /** The app has not answered for long. */
   readonly isSilent: boolean;
   /** Why the app does not say how the backups stand. */
@@ -71,6 +89,12 @@ export interface Backups {
   /** Asks for a backup or an earlier state. It gives why that was refused, for
    *  the question it was asked in. */
   bring(target: Target, agreed: readonly string[], title: string): Promise<Refusal | undefined>;
+  /** Asks for the settings of a backup alone. It gives why that was refused. */
+  bringSettings(
+    run: string,
+    agreed: readonly string[],
+    title: string,
+  ): Promise<Refusal | undefined>;
   /** Takes back the wish that waits, by the time the server gave it. */
   withdraw(asked: string): Promise<void>;
   move(folder: string): Promise<void>;
@@ -97,6 +121,7 @@ export function backups(options: BackupsOptions): Backups {
   let isGone = false;
   let isFailed = false;
   let attempt: string | undefined;
+  let alone: string | undefined;
   let note: Note | undefined;
   /** Since when the app gives no answer, while one is waited for. */
   let silent: number | undefined;
@@ -117,6 +142,25 @@ export function backups(options: BackupsOptions): Backups {
     note = { of: "ending", ending };
     draw();
   });
+
+  /** Kept, so that whoever comes back hears how it went. */
+  const begunAlone = aloneKept();
+  const follow = async (attempt: string | undefined, title: string): Promise<void> => {
+    alone = title;
+    draw();
+    const ending = await aloneEnds(look, attempt, signal);
+    if (signal.aborted) {
+      return;
+    }
+    alone = undefined;
+    note = { of: "alone", title, ending, asked: attempt ?? String(Date.now()) };
+    draw();
+    begunAlone.set(undefined);
+    await refresh();
+    if (ending.how !== "not") {
+      options.settled?.();
+    }
+  };
 
   const isWaiting = (): boolean => mine.now() !== undefined || theirs !== undefined;
   const hear = (came: State, reading: ReturnType<typeof mine.begin>): void => {
@@ -235,6 +279,10 @@ export function backups(options: BackupsOptions): Backups {
   };
 
   on?.(() => void refresh(false), signal);
+  const before = begunAlone.get();
+  if (before !== undefined) {
+    follow(before.attempt, before.title).catch(reportError);
+  }
   signal.addEventListener("abort", () => {
     clearTimeout(timer);
   });
@@ -249,6 +297,7 @@ export function backups(options: BackupsOptions): Backups {
       isFailed,
       making: attempt !== undefined,
       wish: mine.now(),
+      alone,
       isSilent: isWaiting() && silent !== undefined && Date.now() - silent >= LONG_MS,
       closed,
       note,
@@ -282,6 +331,17 @@ export function backups(options: BackupsOptions): Backups {
       const refusal = await asking;
       void refresh();
       return refusal;
+    },
+    bringSettings: async (run, agreed, title) => {
+      note = undefined;
+      const begun = await ask.settings(run, agreed);
+      if (begun.kind === "refused") {
+        return begun.refusal;
+      }
+      const attempt = begun.kind === "done" ? begun.value : undefined;
+      begunAlone.set({ title, attempt });
+      follow(attempt, title).catch(reportError);
+      return undefined;
     },
     withdraw: async (asked) => {
       const came = await ask.withdraw(asked);
