@@ -10,6 +10,9 @@ import { textOf } from "./shape.js";
 /** How long an answer is waited for. A call that never ends would keep every later one waiting. */
 const WAIT_MS = 60_000;
 
+/** The codes of an app that cannot say itself whether it did what was asked. */
+const UNSURE = new Set(["", "internal_error", "outcome_unknown"]);
+
 /** One call to the server. */
 export interface Call {
   readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -97,7 +100,7 @@ export function caller<R extends Refused>(
     }
     // Only the app's own refusals have a code. A proxy's 502 says nothing about what was done.
     const code = textOf(answer.body, "code");
-    return code === ""
+    return UNSURE.has(code)
       ? { kind: "unknown" }
       : {
           kind: "refused",

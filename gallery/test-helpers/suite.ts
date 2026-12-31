@@ -103,7 +103,7 @@ const requiredWithoutMark = (): string[] => {
   return [...document.querySelectorAll<HTMLElement>('[aria-required="true"]')].flatMap(
     (control) => {
       const id = control.id !== "" ? control.id : control.outerHTML;
-      const field = control.closest(".cp-field");
+      const field = control.closest(".cp-field, .cp-choices");
       if (field === null) {
         return [id];
       }
@@ -4604,8 +4604,12 @@ export function galleryTests(name: string, half: 1 | 2): void {
       const tab = await (browser as Browser).newPage();
       await tab.goto(`${origin}/account.html`);
       await drawn(tab);
+      // As a screen reader says it: the small "i" in the legend is none of the name.
       const legend = (card: string) =>
-        tab.locator(`[data-access-settings-demo='${card}'] legend`).first().textContent();
+        tab
+          .locator(`[data-access-settings-demo='${card}'] fieldset`)
+          .first()
+          .evaluate((set) => set.ariaLabel ?? set.querySelector("legend")?.textContent);
       const said = {
         owner: await legend("owner"),
         blocked: await legend("blocked"),
