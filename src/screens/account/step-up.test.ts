@@ -571,7 +571,7 @@ describe("stepUp: a write that needs a full sign-in", () => {
     const d = await dialogOf();
     expect(described(d)).toEqual([
       REASON,
-      "This needs your password and a code from your authenticator app.",
+      "Confirm with your password and a code from your authenticator app.",
     ]);
     expect([shown(field(d, "password")), shown(field(d, "code"))]).toEqual([true, true]);
     expect(buttons(d)).toEqual(["Cancel", "Confirm"]);
@@ -601,24 +601,31 @@ describe("stepUp: a write that needs a full sign-in", () => {
     expect(sent()).toBe(2);
   });
 
-  it("offers neither the code nor both once the app has turned authenticator apps off", async () => {
+  it("offers the password alone once the app has turned authenticator apps off", async () => {
+    const only = { passkey_count: 0, oidc_linked: false };
     const both = meWith({
+      ...only,
       second_factor_held: true,
       step_up_with_code: true,
       totp: { enrolled: true, usable: true, removable: true },
     });
     const fake = new Fake()
-      .always("me", ok(both))
+      .answer("me", ok(both))
+      .always("me", ok(meWith(only)))
       .answer("stepUpPassword", refuse(403, "auth_totp_disabled"));
-    start(fake, [full]);
+    const { answer } = start(fake, [full]);
     const d = await dialogOf();
     await userEvent.fill(field(d, "password"), "lantern harbour");
     await userEvent.fill(field(d, "code"), "123456");
     await userEvent.click(button(d, "Confirm"));
     await vi.waitFor(() => {
-      expect(buttons(d)).toEqual(["Use a passkey", "Use Authelia", "Cancel"]);
+      expect([shown(field(d, "password")), shown(field(d, "code"))]).toEqual([true, false]);
     });
-    expect([shown(field(d, "password")), shown(field(d, "code"))]).toEqual([false, false]);
+    expect(noticeOf(d)).not.toBe("");
+    expect(described(d)).toEqual([REASON]);
+    await userEvent.click(button(d, "Confirm"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("stepUpPassword").at(-1)?.args).toEqual([{ password: "lantern harbour" }]);
   });
 
   it("keeps the code out after a way fails and the dialog asks again", async () => {

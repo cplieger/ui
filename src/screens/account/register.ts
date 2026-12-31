@@ -77,7 +77,7 @@ function registerScreen(panel: HTMLElement, options: RegisterOptions): void {
         settled("circle-alert", w.auth_registration_closed);
         return;
       }
-      const password = has("password");
+      const password = has("password") && !state.owner_passwords_only;
       const passkey = state.passkeys && has("passkeys") && webauthn && passkeysWork("create");
       if (!password && !passkey) {
         const byAddress = passkeysNeedName({ state, has, webauthn });

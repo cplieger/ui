@@ -264,6 +264,7 @@ type Calls = Omit<AuthClient, "prefix" | "oidcPrefix" | "request">;
  *  browser hands `withStepUp`. */
 type Functions = Pick<
   Access,
+  | "acceptInviteWithPasskey"
   | "loginSecondPasskey"
   | "loginSetPasskey"
   | "passkeyProof"
@@ -433,6 +434,7 @@ const FUNCTIONS: { readonly [K in keyof Functions]: Given<Functions[K]> } = {
   sendSignals: undefined,
   signInWithPasskey: { kind: "signed-in", result: signedIn },
   signUpWithPasskey: { kind: "answered", result: { signed_in: signedIn } },
+  acceptInviteWithPasskey: { kind: "signed-in", result: signedIn },
   storePasswordCredential: undefined,
 };
 

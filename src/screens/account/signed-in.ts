@@ -16,6 +16,7 @@ import {
   type OIDCReturn,
   type Settled,
   type StateResponse,
+  type StepUpClient,
 } from "@cplieger/access";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
@@ -194,6 +195,10 @@ export function signedInScreen(
     region.replaceChildren(needsHttps(screen.state?.https_origin, app, w));
   };
   const another = (): void => {
+    // A host that has ended the screen has its region for something else.
+    if (signal.aborted) {
+      return;
+    }
     plainEnd.end();
     region.removeAttribute("aria-busy");
     const notices = slot(h("div"));
@@ -217,14 +222,28 @@ export function signedInScreen(
     }
     return r !== undefined && endsSession(r, leave);
   };
+  /** Whose screen it is. */
+  let person: number | undefined;
   const me = async (): Promise<Settled<MeResponse>> => {
     const now = await client.me();
-    // At once: a read beside this one can fail, or take its time, while the
-    // form of the last person stands there.
-    if (!now.ok && now.code === "account_mismatch") {
-      another();
+    if (now.ok) {
+      person ??= now.data.user.id;
     }
-    return now;
+    // A sign-in through this client has the page write for whoever came, so the
+    // screen looks for itself. It ends at once: a read beside this one can fail,
+    // or take its time, while the form of the last person stands there.
+    const isOther = now.ok ? now.data.user.id !== person : now.code === "account_mismatch";
+    if (!isOther) {
+      return now;
+    }
+    another();
+    return unsent("account_mismatch");
+  };
+  /** The client of a step-up, which asks this screen who is there. */
+  const asking: StepUpClient = {
+    ...client,
+    request: (method: "GET", path: `/${string}`, o?: object) =>
+      path === `${client.prefix}/me` ? me() : client.request(method, path, o),
   };
   const shared = (r: AuthErr): Said => {
     const seconds = authCode(r) === "rate_limited" ? retryAfter(r) : undefined;
@@ -258,7 +277,7 @@ export function signedInScreen(
       const resume =
         spec.screen === "settings" ? undefined : holding(spec.screen, action, spec.viewer());
       return stepUp(() => attempt(name, work), {
-        client,
+        client: asking,
         reason,
         run,
         ...life,

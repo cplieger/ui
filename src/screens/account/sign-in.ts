@@ -130,6 +130,8 @@ interface Methods {
   readonly conditional: boolean;
   readonly temporary: Temporary;
   readonly mode: StateResponse["sso"];
+  /** Only an owner signs in with a password. */
+  readonly ownersOnly: boolean;
   /** Links the registration screen. */
   readonly register: boolean;
 }
@@ -309,6 +311,7 @@ function signInScreen(
       conditional,
       temporary,
       mode: s.sso,
+      ownersOnly: s.owner_passwords_only,
       register: s.registration !== "off",
     };
   };
@@ -330,9 +333,12 @@ function signInScreen(
     const alone = !methods.password && others === 1;
     // One box for every way in: in the form when it comes first, else on top.
     const trust = x.trust();
-    const leads = methods.password && !ssoOnly;
+    // Under a rule for the owners' passwords the form stands behind the ways that
+    // everybody else has. Without one it is there for the owners.
+    const isAside = methods.ownersOnly && !ssoOnly && others > 0;
+    const leads = methods.password && !ssoOnly && !isAside;
     const form = methods.password
-      ? passwordForm(methods.temporary, !ssoOnly, leads ? trust : [])
+      ? passwordForm(methods.temporary, leads, leads ? trust : [])
       : undefined;
     if (!leads) {
       nodes.push(...trust);
@@ -353,8 +359,8 @@ function signInScreen(
         nodes.push(details);
       }
     } else {
-      if (form !== undefined) {
-        if (methods.mode === "only") {
+      if (form !== undefined && !isAside) {
+        if (methods.mode === "only" || methods.ownersOnly) {
           nodes.push(line("cp-help", w["sso.ownerLine"]));
         }
         nodes.push(form.form);
@@ -365,15 +371,24 @@ function signInScreen(
       if (others > 0) {
         const list = h("div", { class: "cp-stack" });
         if (methods.passkey) {
-          list.append(passkeyButton(alone));
+          list.append(passkeyButton(alone || isAside));
         }
         if (methods.sso) {
-          list.append(ssoButton(alone, w["signIn.provider"](provider)));
+          const leading = alone || (isAside && !methods.passkey);
+          list.append(ssoButton(leading, w["signIn.provider"](provider)));
           if (methods.mode === "for_linked") {
             list.append(line("cp-help", w["sso.forLinked"](provider)));
           }
         }
         nodes.push(list);
+      }
+      if (form !== undefined && isAside) {
+        const local = h("div", { class: "cp-stack" });
+        const who = methods.temporary === "none" ? "sso.ownerLine" : "signIn.ownersLine";
+        local.append(line("cp-help", w[who]), form.form);
+        const details = h("details");
+        details.append(h("summary", {}, w["signIn.withPassword"]), local);
+        nodes.push(details);
       }
     }
     if (methods.register) {

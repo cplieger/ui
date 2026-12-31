@@ -30,7 +30,18 @@ import type { IconName } from "../../foundations/icons/icons.js";
 import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
 import { formDialog, type FormDialog } from "./dialogs.js";
-import { cell, cellStack, heading, line, passwordField, stateMark, table, time } from "./dom.js";
+import {
+  about,
+  cell,
+  cellStack,
+  heading,
+  infoGlyph,
+  line,
+  passwordField,
+  stateMark,
+  table,
+  time,
+} from "./dom.js";
 import { setUpFactor, showRecoveryCode } from "./factor.js";
 import { instantDate } from "./instant.js";
 import { noteRefusal, passkeysNeedName, passkeysWork } from "./passkey-page.js";
@@ -116,8 +127,9 @@ export function drawMethods(
         short: w["password.changeShort"],
         key: "password-change",
         asks: true,
-        run: (opener) => {
-          passwordDialog("change", opener);
+        busy: w["password.opening"],
+        run: (opener, confirm) => {
+          openPassword("change", opener, confirm);
         },
       });
       // A passkey this page cannot run would leave no way in here.
@@ -143,8 +155,9 @@ export function drawMethods(
         short: w["password.setShort"],
         key: "password-set",
         asks: true,
-        run: (opener) => {
-          passwordDialog("set", opener);
+        busy: w["password.opening"],
+        run: (opener, confirm) => {
+          openPassword("set", opener, confirm);
         },
       });
     }
@@ -451,30 +464,56 @@ export function drawMethods(
     void ctx.refresh(focus);
   }
 
-  /** The box that ends the person's API keys and the invitations they gave, or
-   *  none for whoever can have neither. Where nobody can tell whether they have
-   *  API keys, it stands there. */
-  async function endBox(): Promise<
-    { readonly root: HTMLElement; readonly input: HTMLInputElement } | undefined
-  > {
-    const got = await untilEnded(() => read(() => client.keys()), ctx.signal);
-    const keys = got !== ENDED && (got.ok ? got.data.length > 0 : authCode(got) !== "not_found");
-    const invites = !me.single_user && may(me, "users");
-    if (!keys && !invites) {
-      return undefined;
-    }
+  /** Opens the form once it is known what the person can have made, since a new
+   *  password ends it unless they say no. */
+  function openPassword(
+    mode: "change" | "set",
+    opener: HTMLElement,
+    confirm: Confirm | undefined,
+  ): void {
+    notices.clear();
+    void busyRun(
+      confirm,
+      () => untilEnded(() => read(() => client.keys()), ctx.signal),
+      () => false,
+    ).then((got) => {
+      if (got === undefined || got.answer === ENDED || ctx.signal.aborted) {
+        return;
+      }
+      const { answer } = got;
+      // Where nobody can tell, the box stands there. An app without API keys has
+      // no such call.
+      const keys = answer.ok ? answer.data.length > 0 : authCode(answer) !== "not_found";
+      const invites = has("invites") && !me.single_user && may(me, "users");
+      passwordDialog(mode, opener, keys || invites ? endBox(mode, keys, invites) : undefined);
+    });
+  }
+
+  function endBox(
+    mode: "change" | "set",
+    keys: boolean,
+    invites: boolean,
+  ): { readonly root: HTMLElement; readonly input: HTMLInputElement } {
     const input = h("input", { class: "cp-checkbox" });
     input.type = "checkbox";
-    input.checked = true;
+    // As the form's default too: a host may reset it.
+    input.defaultChecked = true;
+    const text = w["password.endToo"](keys, invites);
     const label = h("label", { class: "cp-list-row" });
-    label.append(input, h("span", {}, w["password.endToo"](keys, invites)));
-    const root = h("div");
-    root.append(label, line("cp-help", w["password.endWhy"]));
+    label.append(input, h("span", {}, text));
+    const root = h("div", { class: "cp-cluster" });
+    root.append(label);
+    if (mode === "change") {
+      root.append(infoGlyph(about(w, text, w["password.endWhy"])));
+    }
     return { root, input };
   }
 
-  function passwordDialog(mode: "change" | "set", opener: HTMLElement): void {
-    notices.clear();
+  function passwordDialog(
+    mode: "change" | "set",
+    opener: HTMLElement,
+    ending: ReturnType<typeof endBox> | undefined,
+  ): void {
     const d = formDialog({
       words: w,
       title: mode === "change" ? w["password.changeTitle"] : w["password.setTitle"],
@@ -518,14 +557,9 @@ export function drawMethods(
     }
     d.stack.append(fresh.root);
     (current ?? fresh).input.focus();
-    // What a password that somebody else knew may have made ends with it, unless
-    // the person says no. Nothing is sent before the box can stand there.
-    const ending = endBox().then((box) => {
-      if (box !== undefined && !ctx.signal.aborted) {
-        d.stack.append(box.root);
-      }
-      return box;
-    });
+    if (ending !== undefined) {
+      d.stack.append(ending.root);
+    }
 
     d.form.addEventListener("submit", () => {
       if (d.held()) {
@@ -546,6 +580,7 @@ export function drawMethods(
       const request = {
         ...(current === undefined ? {} : { current_password: current.input.value }),
         password: fresh.input.value,
+        ...(ending?.input.checked === false && { keep_keys: true }),
       };
       void d
         .run(
@@ -553,13 +588,7 @@ export function drawMethods(
             ctx.write(
               "auth.password_set",
               w["password.recentSet"],
-              async () => {
-                const box = await ending;
-                return client.setPassword({
-                  ...request,
-                  ...(box?.input.checked === false && { keep_keys: true }),
-                });
-              },
+              () => client.setPassword(request),
               `password-${mode}`,
             ),
           (a) => a.kind === "done" && a.result.ok,
@@ -589,6 +618,9 @@ export function drawMethods(
                 return d.waits(r);
             }
           });
+          if (ok === true || lost(got.answer)) {
+            ctx.keysChanged();
+          }
           if (ok !== true) {
             return;
           }

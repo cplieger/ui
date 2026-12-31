@@ -1,11 +1,12 @@
 /**
- * invite.ts — the invite screen: a new account from an invite link, by
- * password or by single sign-on, with each answer's words as
+ * invite.ts — the invite screen: a new account from an invite link, by a
+ * password, a passkey or single sign-on, with each answer's words as
  * docs/guide/screens.md "First run and invites" lists them.
  * @module
  */
 
 import {
+  acceptInviteWithPasskey,
   authCode,
   authReason,
   storePasswordCredential,
@@ -17,6 +18,7 @@ import {
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { h } from "../../core/tree/tree.js";
 import { notice } from "../../feedback/notice/notice.js";
+import { passkeyMiss } from "./answer.js";
 import { actionButton, line } from "./dom.js";
 import {
   everyLink,
@@ -26,6 +28,7 @@ import {
   type GateForm,
   type GateOptions,
 } from "./gate.js";
+import { noteRefusal, passkeysNeedName, passkeysWork, whenRefused } from "./passkey-page.js";
 import { newPassword, passwordWords, type NewPassword } from "./password.js";
 import { continueSignIn } from "./pending.js";
 import { cycle } from "./screen.js";
@@ -71,18 +74,27 @@ function inviteScreen(panel: HTMLElement, options: InviteOptions, token: string)
         nodes.push(line("cp-help", w["invite.rights"](provider)));
       }
       nodes.push(line("cp-help", w["invite.forward"]));
-      const password = has("password") && state.sso !== "only";
+      const local = state.sso !== "only";
+      const password = local && has("password") && !state.owner_passwords_only;
+      const passkey =
+        local && state.passkeys && has("passkeys") && webauthn && passkeysWork("create");
       const sso = state.oidc_provider !== undefined && has("single-sign-on");
       if (password) {
         nodes.push(inviteForm(state, webauthn).form);
       }
-      if (sso) {
+      if (passkey || sso) {
         nodes.push(...(password ? [h("hr")] : x.trust()));
-        ssoNode = ssoButton(!password);
+      }
+      if (passkey) {
+        nodes.push(passkeyButton(!password), line("cp-help", w["invite.passkeyAlone"]));
+      }
+      if (sso) {
+        ssoNode = ssoButton(!password && !passkey);
         nodes.push(ssoNode);
       }
-      if (!password && !sso) {
-        nodes.push(notice("neutral", w["invite.off"]));
+      if (!password && !passkey && !sso) {
+        const byAddress = local && passkeysNeedName({ state, has, webauthn });
+        nodes.push(notice("neutral", w[byAddress ? "passkey.byAddress" : "invite.off"]));
       }
       x.body.replaceChildren(...nodes);
       if (said !== undefined) {
@@ -189,6 +201,57 @@ function inviteScreen(panel: HTMLElement, options: InviteOptions, token: string)
         ssoNode?.focus();
       }
     }
+  };
+
+  const passkeyButton = (primary: boolean): HTMLButtonElement => {
+    const button = actionButton(w["setup.passkey"], { icon: "key-round", primary });
+    x.holdable.push(button);
+    whenRefused(() => {
+      void x.load();
+    }, x.part.life());
+    const confirm = enhanceConfirm(button, {
+      busy: w["setup.passkeyBusy"],
+      done: w["setup.done"],
+      ...life,
+    });
+    button.addEventListener(
+      "click",
+      () => {
+        if (x.held()) {
+          return;
+        }
+        notices.clear();
+        void cycle(
+          confirm,
+          () =>
+            x.attempt("auth.invite_accept", () =>
+              acceptInviteWithPasskey(client, { token }).then(noteRefusal),
+            ),
+          (outcome) => outcome?.kind === "signed-in",
+          x.take,
+        ).then((got) => {
+          const outcome = got?.answer;
+          if (outcome === undefined || life.signal.aborted) {
+            return;
+          }
+          if (outcome?.kind === "signed-in") {
+            signedIn(outcome.result);
+            return;
+          }
+          if (x.taken.aborted) {
+            return;
+          }
+          const why = outcome === null ? null : passkeyMiss(outcome, w);
+          if (why === null || (why !== undefined && "ok" in why)) {
+            refused(why);
+          } else if (why !== undefined) {
+            x.say(why);
+          }
+        });
+      },
+      life,
+    );
+    return button;
   };
 
   const ssoButton = (primary: boolean): HTMLButtonElement =>

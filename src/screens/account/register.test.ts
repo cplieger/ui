@@ -168,6 +168,14 @@ describe("mountRegister: each registration mode", () => {
     expect(button(panel, "Create with a passkey")?.dataset["variant"]).toBe("primary");
   });
 
+  it("asks for no password where only an owner has one", async () => {
+    const fake = new Fake().answer("state", ok({ ...OPEN, owner_passwords_only: true }));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    expect(panel.querySelector("input[type=password]")).toBeNull();
+    expect(button(panel, "Create with a passkey")?.dataset["variant"]).toBe("primary");
+  });
+
   it("says this page cannot create an account when it has no way to offer", async () => {
     const { panel } = mount(
       new Fake().always("state", ok({ ...OPEN, passkeys: false, passkey_login: false })),

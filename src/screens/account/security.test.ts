@@ -82,6 +82,16 @@ describe("mountSecurity: somebody else signed in", () => {
     expect(went).toEqual([location.pathname + location.search]);
   });
 
+  it("ends the screen of the last person after a sign-in through the same client", async () => {
+    // Such a sign-in has the client write for whoever came, so it finds nobody else.
+    const fake = new Fake().answer("me", ok(meWith()), ok(meWith({}, { user: SAM })));
+    const { region, screen } = mount(fake);
+    await ready(region);
+    await screen.refresh();
+    expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
+    expect(region.querySelector("form")).toBeNull();
+  });
+
   it("ends the screen at a write or a step-up that is refused for it", async () => {
     const mismatch = refuse(409, "account_mismatch");
     const write = mount(new Fake().answer("updateProfile", mismatch));
@@ -828,21 +838,34 @@ describe("mountSecurity: the password", () => {
     },
   );
 
-  it("sends no new password before it is known whether there are API keys", async () => {
+  it("opens the form for a new password once it is known what it would end", async () => {
     const fake = new Fake().always("keys", ok([BACKUP]));
-    const { region } = mount(fake, { parts: ["password"] });
+    const { region } = mount(fake, { parts: ["password", "keys"] });
     await ready(region);
     const release = fake.hold("keys");
     await press(rowOf(region, "Password"), "Change password…");
+    await nextTask();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    release();
     const d = await dialogOf("Change password");
+    expect(d.querySelector<HTMLInputElement>("input[type=checkbox]")?.checked).toBe(true);
+    // A host may reset the form as it is sent: the box goes back to its tick.
+    d.querySelector("form")?.addEventListener("submit", (e) => {
+      (e.currentTarget as HTMLFormElement).reset();
+    });
     await userEvent.fill(field(d, "current_password"), "right words here");
     await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    const reads = fake.named("keys").length;
     await userEvent.click(button(d, "Save password"));
-    await nextTask();
-    expect(fake.named("setPassword")).toHaveLength(0);
-    release();
     await vi.waitFor(() => {
-      expect(fake.named("setPassword")).toHaveLength(1);
+      expect(noticeOf(region)).toBe("Password saved.");
+    });
+    expect(fake.named("setPassword")[0]?.args).toEqual([
+      { current_password: "right words here", password: "lantern harbour quietly" },
+    ]);
+    // The list shows what is left of them.
+    await vi.waitFor(() => {
+      expect(fake.named("keys").length).toBeGreaterThan(reads);
     });
   });
 

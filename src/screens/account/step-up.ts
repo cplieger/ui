@@ -318,6 +318,9 @@ async function confirmed<T>(
       return { kind: "cancelled" };
     }
     d.offer(offer, needsFull);
+    if (dropped.has("password") && !offer.includes("password_and_code")) {
+      d.say({ tone: "neutral", text: w["stepUp.secondFactorHeld"] });
+    }
     return offered.length === 0 ? { kind: "failed", words: none() } : undefined;
   };
 
@@ -338,7 +341,8 @@ async function confirmed<T>(
       dropped.add("password_and_code");
     }
     offered = offered.filter((o) => !dropped.has(o));
-    d.offer(offered, needsFull);
+    // Without another way, "another way" would be a dead end.
+    d.offer(offered, needsFull && offered.length > 0);
   };
 
   const prompt = async (methods: MethodsView): Promise<Choice> => {
@@ -418,8 +422,10 @@ async function confirmed<T>(
         }
         return undefined;
       case "auth_totp_disabled":
-        drop(d, "totp");
-        break;
+        // The password counts alone from now on.
+        dropped.add("totp").add("password_and_code");
+        refused(d, error);
+        return "stale";
       case "auth_passkeys_unavailable":
         drop(d, "passkey");
         break;
@@ -434,7 +440,6 @@ async function confirmed<T>(
         }
         drop(d, "oidc");
         drop(d, "password");
-        d.say({ tone: "neutral", text: w["stepUp.secondFactorHeld"] });
         return "stale";
       case "auth_required":
       case "auth_session_expired":

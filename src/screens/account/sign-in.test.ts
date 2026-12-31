@@ -1653,6 +1653,28 @@ describe("mountSignIn: the single sign-on mode", () => {
     expect(panel.querySelector("form")).not.toBeNull();
   });
 
+  it("leads with the passkey and the provider where only an owner has a password", async () => {
+    const owners = { ...temporaryState, owner_passwords_only: true };
+    const { panel } = mount(new Fake().answer("state", ok(owners)));
+    await drawn(panel);
+    expect(button(panel, "Sign in with a passkey").dataset["variant"]).toBe("primary");
+    expect(button(panel, "Continue with Authelia").dataset["variant"]).toBeUndefined();
+    const details = panel.querySelector("details");
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector("summary")?.textContent).toBe("Sign in with a password");
+    expect(details?.textContent).toContain("For the app's owners, and for a temporary password.");
+    expect(details?.contains(input(panel, "password"))).toBe(true);
+    expect(button(panel, "Use a temporary password")).toBeDefined();
+    expect(submit(panel).dataset["variant"]).toBeUndefined();
+    // With no other way here, such as at a number, the owners' form stands there.
+    const bare = { ...noSSO(owners), passkeys: false, passkey_login: false };
+    const alone = mount(new Fake().answer("state", ok(bare)));
+    await drawn(alone.panel);
+    expect(alone.panel.querySelector("details")).toBeNull();
+    expect(alone.panel.textContent).toContain("For the app's owners.");
+    expect(submit(alone.panel).dataset["variant"]).toBe("primary");
+  });
+
   it("leads with the provider and keeps the owners' form behind Owner sign-in", async () => {
     const { panel, fake } = mount(new Fake().answer("state", sso("only")));
     await drawn(panel);
