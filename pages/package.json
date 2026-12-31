@@ -18,6 +18,7 @@
       "default": "./dist/check/check.js"
     },
     "./door": "./src/browser/door.ts",
+    "./first": "./src/browser/first.ts",
     "./lists": "./src/browser/lists.ts",
     "./pieces/list": "./src/browser/pieces/list.ts",
     "./pieces/parts": "./src/browser/pieces/parts.ts",

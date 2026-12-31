@@ -11,8 +11,8 @@ import { fileOf } from "./packages.ts";
 
 export interface Script extends Made {
   readonly name: string;
-  /** Whether the shell loads it before the first paint. */
-  readonly inHead: boolean;
+  /** The shells that load it before the first paint. */
+  readonly inHead: "all" | "pages" | "none";
   /** The files it is made of. */
   readonly files: readonly string[];
 }
@@ -22,14 +22,20 @@ export const WORKER = "lists";
 
 /** They are built before the entry is written, so it can hold an address. */
 const SOURCES = [
+  // Ahead of all others, so that it hears when one of them does not come.
+  {
+    name: "first",
+    inHead: "all",
+    code: `import { watchStart } from "@cplieger/pages/first"; watchStart(document);`,
+  },
   {
     name: "prepaint",
-    inHead: true,
+    inHead: "pages",
     code: `import { applyTheme } from "@cplieger/ui/theme"; applyTheme();`,
   },
   // All tabs share it, and through it one line to the server.
-  { name: WORKER, inHead: false, code: `import "@cplieger/httpwire/lists/worker";` },
-];
+  { name: WORKER, inHead: "none", code: `import "@cplieger/httpwire/lists/worker";` },
+] as const satisfies readonly (Pick<Script, "name" | "inHead"> & { readonly code: string })[];
 
 export async function classicScripts(config: ResolvedConfig): Promise<readonly Script[]> {
   return Promise.all(SOURCES.map((source) => scriptOf(source, config)));

@@ -10,6 +10,7 @@ import type { Say } from "./shape.ts";
 export interface Home {
   readonly module: string;
   readonly ahead: readonly string[];
+  readonly theme?: "light" | "dark";
   readonly with: Readonly<Record<string, unknown>>;
 }
 
@@ -21,7 +22,7 @@ export function homeOf(file: AppFile["home"], say: Say): Home | undefined {
     return undefined;
   }
   const isShort = typeof file === "string";
-  const { module, ahead = [], with: options = {} } = isShort ? { module: file } : file;
+  const { module, ahead = [], theme, with: options = {} } = isShort ? { module: file } : file;
   if (!OURS.test(module)) {
     say(isShort ? "/home" : "/home/module", `"${module}" is no module of a package @cplieger/*`);
   }
@@ -36,5 +37,5 @@ export function homeOf(file: AppFile["home"], say: Say): Home | undefined {
   if (Object.hasOwn(options, "name")) {
     say("/home/with/name", "the name of the app is given to the home by itself");
   }
-  return { module, ahead, with: options };
+  return { module, ahead, ...(theme !== undefined && { theme }), with: options };
 }
