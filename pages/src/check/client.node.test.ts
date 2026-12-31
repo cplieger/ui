@@ -19,6 +19,18 @@ export const WIRE_VERSION = "3.4";
 
   it("knows no version where there is none", () => {
     expect(readClient("").version).toBeUndefined();
+    expect(readClient("").functions.size).toBe(0);
+    const { functions } = readClient(
+      `export function filmsList(opts?: ClientOpts): Promise<X> {
+export function filmsHide(args: FilmsHideArgs, opts?: ClientOpts): Promise<Y> {
+export function filmsWatchAddress(args: FilmsWatchArgs, account: string | undefined): string {
+function hidden(opts?: ClientOpts): void {`,
+    );
+    expect([...functions]).toEqual([
+      ["filmsList", ["opts"]],
+      ["filmsHide", ["args", "opts"]],
+      ["filmsWatchAddress", ["args", "account"]],
+    ]);
   });
 });
 

@@ -96,6 +96,9 @@ export interface StatusStart {
 }
 
 export interface StatusModel {
+  /** Nobody has said how the app is: the words that stand in place of
+   *  `words.ok` then, such as "Looking…". No level is announced meanwhile. */
+  readonly unsaid?: string;
   /** Shown first, so they never move. */
   readonly starts?: readonly StatusStart[];
   readonly conditions: readonly StatusCondition[];
@@ -122,7 +125,7 @@ export interface StatusModel {
   }[];
   /** The app's history page, held at the panel's foot. */
   readonly history?: { readonly href: string; readonly label: string };
-  /** Retry while offline. */
+  /** Retry while offline, or while nobody has said how the app is. */
   readonly reconnect?: () => void;
 }
 
@@ -223,7 +226,7 @@ export interface HeaderStatus {
   destroy(): void;
 }
 
-type PillState = "offline" | "problem" | "warning" | "working" | "ok";
+type PillState = "offline" | "problem" | "warning" | "working" | "ok" | "unsaid";
 
 interface Pill {
   readonly state: PillState;
@@ -316,7 +319,9 @@ function pillOf(model: StatusModel, w: StatusWords): Pill {
   if (work !== undefined) {
     return { state: "working", words: work };
   }
-  return { state: "ok", words: w.ok };
+  return model.unsaid === undefined
+    ? { state: "ok", words: w.ok }
+    : { state: "unsaid", words: model.unsaid };
 }
 
 /** The level the person is told about: 2 for a problem, 1 for a warning. */
@@ -830,7 +835,8 @@ export function createHeaderStatus(
     if (title.textContent !== words) {
       title.textContent = words;
     }
-    place(head, offline && model.reconnect !== undefined ? [title, retry] : [title]);
+    const canRetry = model.reconnect !== undefined && (offline || model.unsaid !== undefined);
+    place(head, canRetry ? [title, retry] : [title]);
 
     for (const r of kept) {
       markKept(r, null);
@@ -1001,8 +1007,15 @@ export function createHeaderStatus(
   const render = (): void => {
     const pill: Pill =
       link === "offline" ? { state: "offline", words: w.offline } : pillOf(model, w);
-    const shown = link === "lost" ? { ...pill, detail: w.reconnecting } : pill;
+    const shown: Pill =
+      link !== "lost"
+        ? pill
+        : pill.state === "unsaid"
+          ? { state: "unsaid", words: w.reconnecting }
+          : { ...pill, detail: w.reconnecting };
     writePill(button, shown);
+    // On a narrow screen the glyph alone says it.
+    setAttr(button, "data-link", link === "lost" ? "lost" : null);
     const active = focusIn();
     const spot = active === null ? undefined : spotOf(active);
     renderPanel(shown);
@@ -1020,6 +1033,9 @@ export function createHeaderStatus(
 
   /** Says what got worse or the return to all good; true when it said one. */
   const tell = (): boolean => {
+    if (model.unsaid !== undefined) {
+      return false;
+    }
     const ordered = conditionOrder(model.conditions);
     const level = severity(ordered);
     const problems = ordered.filter(isProblem).length;
@@ -1315,6 +1331,13 @@ export function createHeaderStatus(
         }
       }
       render();
+      if (model.unsaid !== undefined) {
+        return;
+      }
+      if (retried && link === "live") {
+        retried = false;
+        writeRegion(said, title.textContent);
+      }
       if (!started) {
         started = true;
         const ordered = conditionOrder(model.conditions);
@@ -1338,10 +1361,13 @@ export function createHeaderStatus(
         link = "live";
         render();
         // Retry's answer is what the pill now says, unless tell() said more.
-        if (was === "offline" && !tell() && retried) {
-          writeRegion(said, title.textContent);
+        // While nobody has said how the app is, it is still to come.
+        if (model.unsaid === undefined) {
+          if (was === "offline" && !tell() && retried) {
+            writeRegion(said, title.textContent);
+          }
+          retried = false;
         }
-        retried = false;
         return;
       }
       if (link !== "live") {

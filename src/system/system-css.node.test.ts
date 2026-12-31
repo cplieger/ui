@@ -1098,7 +1098,14 @@ describe("css/system.css", () => {
     expect(boxes.map(({ at, selectors }) => [at, selectors])).toEqual([
       ["", [".cp-visually-hidden"]],
       ["(width < 60rem)", [".cp-nav-label"]],
-      ["(width < 40rem)", [".cp-hidden-narrow", '.cp-header-status > :not([data-part="detail"])']],
+      [
+        "(width < 40rem)",
+        [
+          ".cp-hidden-narrow",
+          '.cp-header-status > :not([data-part="detail"])',
+          '.cp-header-status[data-link="lost"] > [data-part="detail"]',
+        ],
+      ],
     ]);
     for (const box of boxes) {
       expect(box.decls).toEqual(boxes[0]?.decls);

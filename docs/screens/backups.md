@@ -10,14 +10,15 @@ The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](
 import { sendConfirmed } from "@cplieger/ui/account";
 import { mountBackups } from "@cplieger/ui/backups";
 
-const send = async ({ method, path, body, signal }) => {
+const send = async ({ method, path, body, signal, passive }) => {
   const answer = await fetch(`/api/backups${path}`, {
     method,
     signal,
-    ...(body !== undefined && {
-      body: JSON.stringify(body),
-      headers: { "Content-Type": "application/json" },
-    }),
+    headers: {
+      ...(body !== undefined && { "Content-Type": "application/json" }),
+      ...(passive && { "Wire-Passive": "?1" }),
+    },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
   });
   return { status: answer.status, body: await answer.json().catch(() => undefined) };
 };
@@ -39,7 +40,7 @@ Bringing a backup back erases and replaces everything the app has stored. The pa
 
 `mountBackups(host, options)` draws the page into `host`. A second call on the same host replaces the first.
 
-- `send` sends one call and resolves with the status and the parsed body, also when the server refuses. A body that is empty or no JSON is `undefined`. It rejects when no answer came. It must not repeat a call. `backupapi` asks for a recent sign-in before a restore, a deletion and another folder, and [`sendConfirmed`](account.md) lets the person confirm that.
+- `send` sends one call and resolves with the status and the parsed body, also when the server refuses. A body that is empty or no JSON is `undefined`. It rejects when no answer came. It must not repeat a call. A call with `passive` is one that nobody asked for, such as the reading of a timer: send it with the header `Wire-Passive: ?1`, so that an open page does not keep a sign-in alive. `backupapi` asks for a recent sign-in before a restore, a deletion and another folder, and [`sendConfirmed`](account.md) lets the person confirm that.
 - `may` = `{ make, restore }` is what this person may do. What they may not do is not on the page.
 - `words` are your names for what the backups count (`Config.Counts`) and for what no backup holds. A name without a word stands as it is.
 - `on(moved, signal)` is told what to call when something moved, as live lists tell it. Without it the page reads after its own acts, and every two seconds while a backup is made or one comes back.

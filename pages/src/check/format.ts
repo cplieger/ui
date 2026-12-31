@@ -222,6 +222,35 @@ export interface PageFile {
   readonly acts?: readonly ActFile[];
 }
 
+/** A field of a form: its name in what the call takes, with what its type
+ *  cannot say. */
+export interface FormFieldFile {
+  readonly name: string;
+  readonly when?: WhenFile;
+  readonly from?: ChoicesFile;
+  /** A box of this many lines. */
+  readonly lines?: number;
+  readonly as?: "code";
+  /** The unit beside an amount, and of a number alone in it. */
+  readonly unit?: string;
+  /** Of each thing in a list. */
+  readonly fields?: readonly (string | FormFieldFile)[];
+}
+export interface FormGroupFile {
+  readonly group: string;
+  readonly when?: WhenFile;
+  readonly folded?: boolean;
+  readonly fields: readonly (string | FormFieldFile)[];
+}
+export type FormPartFile = string | FormFieldFile | FormGroupFile;
+/** A section of the settings. */
+export interface SectionFile {
+  readonly group?: string;
+  /** Every field of the section in its order. Without it, that of the API's
+   *  document. */
+  readonly fields?: readonly FormPartFile[];
+}
+
 export interface MenuFile {
   readonly page: string;
   readonly icon: string;
@@ -237,6 +266,9 @@ export interface HomeFile {
   readonly ahead?: readonly string[];
   /** The one theme it is drawn in. Without it, the device chooses. */
   readonly theme?: "light" | "dark";
+  /** The areas of the API whose calls it makes, such as `terminals`: the first
+   *  word of a call's name. */
+  readonly calls?: readonly string[];
   /** The options of `start`, beside the name of the app. */
   readonly with?: Readonly<Record<string, unknown>>;
 }
@@ -251,6 +283,14 @@ export interface AppFile {
   /** By the list and the value. `words` has those of a page's own words, by
    *  their key. */
   readonly looks?: Readonly<Record<string, Readonly<Record<string, Look>>>>;
+  /** The app's own sections of the settings, in their order. One that is not
+   *  named here comes after them. */
+  readonly settings?: Readonly<Record<string, SectionFile>>;
+  /** By the code of a condition that the server names in `status.get`: the way
+   *  to where it is put right, and whether it stands above every page. */
+  readonly conditions?: Readonly<
+    Record<string, { readonly go?: GoFile; readonly urgent?: boolean }>
+  >;
   /** By the code: the page that helps, and whether somebody was faster. */
   readonly errors?: Readonly<Record<string, { readonly go?: string; readonly again?: boolean }>>;
 }

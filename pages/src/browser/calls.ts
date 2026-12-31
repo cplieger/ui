@@ -18,6 +18,25 @@ export const WORDS = {
   unread: "The server gave an answer that this page cannot read. Reload the page.",
 };
 
+/** Whether the app itself has answered, and not only something on the way to it,
+ *  such as a proxy whose app is away. */
+export const hasReached = (answer: Answer): boolean => {
+  if (answer.ok) {
+    return true;
+  }
+  switch (answer.failure) {
+    case "network":
+    case "timeout":
+    case "cancelled":
+    case "invalid":
+      return false;
+    case "unexpected":
+      return answer.headers.has("Wire-Version");
+    default:
+      return true;
+  }
+};
+
 /** What `detail` says beside the code, as far as a sentence can hold it. */
 const fillOf = (detail: Readonly<Record<string, unknown>> = {}): Readonly<Record<string, Thing>> =>
   Object.fromEntries(

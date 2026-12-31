@@ -12,14 +12,38 @@ import type { Say } from "./shape.ts";
 /** What can be given to a page of ui's own, for its address. */
 const TAKES: Readonly<Record<OwnName, readonly string[]>> = {
   account: [],
+  needs: [],
   settings: ["section", "item"],
 };
 
+/** ui's own sections of the settings, which every app has, or one with
+ *  accounts. */
+const SECTIONS = ["general", "about"];
+export const OF_ACCOUNTS = ["people", "security"];
+/** Those of the app's API whose form stands in no section of its own. */
+const ELSEWHERE = new Set(["backups"]);
+
+/** The app's own sections: a page can call something `settings.<name>.save` too,
+ *  but only storewire's takes a `value` whole, under the tag it was read with. */
+export const sectionsIn = ({ api: { calls } }: App): readonly string[] =>
+  [...calls].flatMap(([call, { takes }]) => {
+    const name = /^settings\.(\w+)\.save$/u.exec(call)?.[1];
+    const isSection =
+      name !== undefined &&
+      !ELSEWHERE.has(name) &&
+      calls.has(`settings.${name}.get`) &&
+      takes.has("value") &&
+      takes.has("If-Match");
+    return isSection ? [name] : [];
+  });
+
 /** The sections of the settings by their part of the address. */
-const sectionsOf = ({ own }: App): readonly string[] => [
-  "general",
-  ...(own.includes("account") ? ["people", "security"] : []),
-  "about",
+const sectionsOf = (app: App): readonly string[] => [
+  ...new Set([
+    ...SECTIONS,
+    ...(app.own.includes("account") ? OF_ACCOUNTS : []),
+    ...sectionsIn(app),
+  ]),
 ];
 
 export const isOwn = ({ own }: App, page: string): page is OwnName =>

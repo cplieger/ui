@@ -50,6 +50,7 @@ page.show({ section: "mail", item: "port" }); // what the address says
 - `show({ section, item })` opens a section, the first one without a name. `item` is a field's name or one of the section's `terms`: the field gets the focus and lights up for a moment, as soon as it is read. When no section has the name, the first one opens and the page says that the other is not there any more.
 - When a person opens a section, its heading gets the focus. When the page comes up with one, the focus stays where it is.
 - `changed(name)` reads a section again that was saved elsewhere, or by an import. What is typed stays.
+- `waiting()` answers how many changes wait in all sections, before an app draws the settings anew.
 
 ## Search
 

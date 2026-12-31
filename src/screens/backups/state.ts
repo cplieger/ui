@@ -5,7 +5,7 @@
  * @internal
  */
 
-import type { Send } from "../../core/call/call.js";
+import { passively, type Send } from "../../core/call/call.js";
 import { calls, type Outcome, type Refusal, type Target } from "./calls.js";
 import { kept } from "./kept.js";
 import type { Attempt, Folders, Replaced, Runs, State } from "./wire.js";
@@ -86,6 +86,9 @@ export function backups(options: BackupsOptions): Backups {
       location.reload();
     });
   const ask = calls(options.send, signal);
+  const look = calls(passively(options.send), signal);
+  /** What the reading under way is sent with. */
+  let by = look;
   const drawers = new Set<() => void>();
   let state: State | undefined;
   let runs: Runs | undefined;
@@ -138,7 +141,7 @@ export function backups(options: BackupsOptions): Backups {
   };
   const readState = async (): Promise<void> => {
     const reading = mine.begin();
-    const came = await ask.state();
+    const came = await by.state();
     const wasClosed = closed !== undefined;
     closed = came.kind === "refused" ? came.refusal : undefined;
     silent = came.kind === "unknown" ? (silent ?? Date.now()) : undefined;
@@ -156,18 +159,18 @@ export function backups(options: BackupsOptions): Backups {
     }
   };
   const readRuns = async (): Promise<void> => {
-    const came = await ask.runs();
+    const came = await by.runs();
     isGone = came.kind === "refused" && came.refusal.code === "backup_folder_gone";
     isFailed = came.kind !== "done" && !isGone;
     runs = came.kind === "done" ? came.value : runs;
   };
   const readRest = async (): Promise<void> => {
-    const [past, all] = await Promise.all([ask.replaced(), ask.folders()]);
+    const [past, all] = await Promise.all([by.replaced(), by.folders()]);
     replaced = past.kind === "done" ? past.value : replaced;
     folders = all.kind === "done" ? all.value : folders;
   };
   const readAttempt = async (name: string): Promise<void> => {
-    const came = await ask.attempt(name);
+    const came = await by.attempt(name);
     if (name !== attempt) {
       return;
     }
@@ -194,8 +197,11 @@ export function backups(options: BackupsOptions): Backups {
   let reading: Promise<void> | undefined;
   /** Counts what has asked for a reading. */
   let wants = 0;
+  /** A person has asked for the reading that comes. */
+  let isWanted = false;
   /** One reading at a time. What moves meanwhile is read once more. */
-  const refresh = (): Promise<void> => {
+  const refresh = (isAsked = true): Promise<void> => {
+    isWanted ||= isAsked;
     if (reading !== undefined) {
       wants += 1;
       return reading;
@@ -205,6 +211,8 @@ export function backups(options: BackupsOptions): Backups {
       let had: number;
       do {
         had = wants;
+        by = isWanted ? ask : look;
+        isWanted = false;
         await readAll();
       } while (had !== wants && !signal.aborted);
       reading = undefined;
@@ -212,7 +220,7 @@ export function backups(options: BackupsOptions): Backups {
         return;
       }
       if (isWaiting() || attempt !== undefined || state?.running !== undefined) {
-        timer = setTimeout(() => void refresh(), SOON_MS);
+        timer = setTimeout(() => void refresh(false), SOON_MS);
       }
       draw();
     })();
@@ -226,7 +234,7 @@ export function backups(options: BackupsOptions): Backups {
     await refresh();
   };
 
-  on?.(() => void refresh(), signal);
+  on?.(() => void refresh(false), signal);
   signal.addEventListener("abort", () => {
     clearTimeout(timer);
   });
@@ -252,7 +260,7 @@ export function backups(options: BackupsOptions): Backups {
       });
       void refresh();
     },
-    refresh,
+    refresh: () => refresh(),
     make: async () => {
       note = undefined;
       const came = await ask.make();

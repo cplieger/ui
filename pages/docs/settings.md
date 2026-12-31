@@ -1,0 +1,96 @@
+# Settings
+
+This page covers your app's own settings: how the sections of its API become forms, and what `app.json` can add. It is for whoever adds a setting to an app.
+
+A section needs no page. When your API has the calls of [storewire's `settingsapi`](https://github.com/cplieger/go/blob/dev/storewire/docs/settings.md), each section stands in the settings by itself, between "General" and "People". The form reads the section, checks what is typed, and saves it whole. It says when somebody else was faster, and it keeps what was typed.
+
+```json
+"settings": {
+  "sonarr": { "group": "connections" },
+  "mail": {
+    "fields": [
+      "on",
+      { "group": "server", "when": { "field": "/on", "is": true }, "fields": ["host", "port", "password"] },
+      { "name": "wait_ms", "unit": "s" }
+    ]
+  }
+}
+```
+
+`settings` in `app.json` holds the sections by their names in the API, in the order they stand. All of it is optional. A section you do not name comes after the others.
+
+| Field | What it is | Default |
+| --- | --- | --- |
+| `group` | the heading the section stands under, with those beside it that have the same | none |
+| `fields` | the fields of the section and their headings, in their order | all, in the order of the API document |
+
+- A section is a pair of calls, `settings.<name>.get` and `settings.<name>.save`. The save takes a `value` and `If-Match`. Another call with such a name is no section.
+- The section `general` stands in "General", below the theme.
+- The names `people`, `security` and `about` belong to ui.
+- `fields` has to name every field. The checker says which one is missing.
+- A section that the person may not read is not there. The server names the others in `settings.sections`.
+- A person who may read a section but not save it sees it closed, with a sentence that says so.
+- The section `backups` is not there yet, and neither are the history of the settings and a button that tries a section out. The checker says so where your API has `settings.<name>.test`.
+- A way to a section is `{ "page": "settings", "with": { "section": { "is": "mail" }, "item": { "is": "port" } } }`. `item` is a field in it, and can be left out.
+
+## How a field is drawn
+
+The API document says it, by the type of the field:
+
+| In the API | What a person sees |
+| --- | --- |
+| a text | a line. The limit of its length holds, and one that needs at least one byte is required |
+| a text with the format `uri` or `email` | a line with the right keyboard on a phone |
+| a text whose name ends with `time_zone` | a choice of all time zones |
+| true or false | a box to tick |
+| a text with fixed values | a choice |
+| a number | a line with a plus and a minus. A name that ends with `_days`, `_hours`, `_minutes`, `_seconds` or `_percent` puts the unit behind it |
+| a number whose name ends with `_ms` or `_bytes` | a length of time or a size, as people write it: "90 s", "1.5 GB" |
+| a number whose name begins with `milli_` | whole things and parts of them, such as 1.5 processors |
+| a list of texts | several texts, in their order unless the API calls the list a set |
+| a set of fixed values | several choices |
+| a list of objects | rows with fields of their own. A field `id` tells them apart, is sent with each and is not shown |
+| an object | its fields, named by their path: `limits.memory_bytes` |
+| what stands under `secrets` in the save | a secret. The page shows whether there is one, and never what it is |
+
+Everything else is a fault that the checker names: an object that can be left out or whose keys are not known, one of several shapes, a list of numbers, a point in time.
+
+Where a value may be `null`, the field can stay empty. A `null` that nobody touched is sent as `null`.
+
+In a list of objects, a new row is sent with an empty `id`, and your app gives it one when it saves. So `id` has to be a text that may be empty.
+
+## What a field can add
+
+A field is its name, or an object with these fields:
+
+| Field | What it is | For |
+| --- | --- | --- |
+| `name` | the name of the field, or its path | all, required |
+| `when` | a [condition](values.md#conditions). The field is shown only while it holds | all |
+| `from` | a `call` with the choices, [as in a question](acts.md#fields-to-fill-in) | a text, a set of texts |
+| `lines` | how many lines it has. A secret with it takes a whole file, such as a key | a text, a secret |
+| `as` | `code`, for a text in fixed width | a text |
+| `unit` | the unit beside it, and of a number that has none: `s`, `min`, `h`, `d`, `MB`, `GB` and their likes | a length of time, a size |
+| `fields` | the fields of one row, without headings | a list of objects |
+
+- A `when` reads the values as they stand in the form, by their path: `/on`, `/limits/keep_days`. In a row, it reads the row.
+- A field that is hidden keeps its value, and it is sent.
+- A field that each row needs cannot have a `when`. The API would refuse a new row for a field that nobody sees.
+
+Fields under one heading are an object with `group` and `fields`. It can have a `when` for all of them. With `"folded": true` it is closed until somebody opens it or an error stands in it.
+
+## Their words
+
+`<call>` is the save, such as `settings.mail.save`.
+
+| Word for | Key |
+| --- | --- |
+| a section, and the heading of a `group` of sections | `pages.settings.<name>` |
+| a field | `fields.<call>.<name>` |
+| what explains a field, behind the small "i" | `help.<call>.<name>`, if you want one |
+| a heading between the fields | `groups.<call>.<group>`, and `groups.<call>.<group>.help` if you want one |
+| one row of a list, such as "Site" | `one.<call>.<name>` |
+| the button for another row, such as "Add a site" | `add.<call>.<name>` |
+| what the app refuses, and what it warns of | `errors.<code>` |
+
+The package has the words for "General", the time zone in it, and a section `log` with the field `level`. An app that has a setting of this kind gives it the same name.

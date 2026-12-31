@@ -9,6 +9,7 @@ import { enhanceMenu } from "@cplieger/ui/menu";
 import { enhanceToggle } from "@cplieger/ui/toggle";
 import { viewTransition } from "@cplieger/ui/view-transition";
 
+import { FIRST_SECTION } from "./address.ts";
 import type { Door } from "./door.ts";
 import type { Look } from "./look.ts";
 import { TITLES } from "./own.ts";
@@ -23,6 +24,8 @@ const WORDS = {
 const MENU = "app-person";
 
 interface ToolsOptions {
+  /** The sign, which stands before the others. */
+  readonly sign: readonly HTMLElement[];
   readonly look: Look;
   readonly door?: Door | undefined;
   readonly signOut: () => void;
@@ -31,17 +34,18 @@ interface ToolsOptions {
   readonly signal: AbortSignal;
 }
 
-export function toolsOf({ look, door, signOut, renewed, signal }: ToolsOptions): HTMLElement {
+export function toolsOf({ sign, look, door, signOut, renewed, signal }: ToolsOptions): HTMLElement {
   return el(
     "div",
     { className: "cp-toolbar" },
+    ...sign,
     themeOf(look, signal),
     el(
       "a",
       {
         className: "cp-button",
         "data-variant": "quiet",
-        href: "/settings",
+        href: `/settings/${FIRST_SECTION}`,
         "aria-label": TITLES.settings,
         "data-cp-tip": TITLES.settings,
       },

@@ -16,6 +16,7 @@ export const PLACES = ["/sign-in", "/setup", "/invite", "/register"] as const;
  *  password manager is sent to some below `/account`. */
 export const OWN = {
   account: ["/account", "/account/:part*"],
+  needs: ["/needs"],
   settings: ["/settings/:section?"],
 } as const;
 export type OwnName = keyof typeof OWN;
@@ -137,6 +138,88 @@ export interface Asked {
   readonly read?: Call & { readonly value: string; readonly text: string };
   /** Choices from the row's offer. */
   readonly offer?: string;
+}
+
+/** Such as a tick that has to be set first. It asks the values beside the
+ *  field, as they stand in the form. */
+interface Placed {
+  readonly when?: When;
+}
+/** What a person can choose from: a fixed list, with the keys of its words, or
+ *  what another call answers, by the pointers into each of its items. */
+interface Chosen {
+  readonly choices?: readonly { readonly value: string; readonly words: string }[];
+  readonly read?: Call & { readonly value: string; readonly text: string };
+}
+/** A field of a form, drawn as the API's document says its type. */
+export type FormField = Placed & {
+  /** Its path in what the call takes, such as `limits.memory_bytes`. */
+  readonly name: string;
+  readonly label: string;
+  readonly help?: string;
+  readonly needed?: true;
+  /** What goes out when nothing stands in it. Without it, it is left out. */
+  readonly empty?: "" | false | null | readonly [];
+} & (
+    | {
+        readonly kind: "text";
+        readonly lines?: number;
+        readonly format?: "url" | "email" | "code";
+        readonly most?: number;
+      }
+    | { readonly kind: "yes" }
+    | (Chosen & {
+        readonly kind: "choice";
+        /** The time zones the browser knows. */
+        readonly zones?: true;
+      })
+    | (Chosen & { readonly kind: "choices" })
+    | {
+        readonly kind: "number";
+        readonly min?: number;
+        readonly max?: number;
+        readonly unit?: string;
+      }
+    | {
+        readonly kind: "amount";
+        readonly of: "bytes" | "ms" | "milli";
+        readonly unit: string;
+        readonly min?: number;
+        readonly max?: number;
+      }
+    | { readonly kind: "tokens"; readonly ordered?: true; readonly most?: number }
+    | { readonly kind: "secret"; readonly long?: true }
+    | {
+        readonly kind: "rows";
+        readonly fields: readonly FormField[];
+        readonly key?: string;
+        /** A new one is sent with an empty key, since the API wants one. */
+        readonly keyed?: true;
+        readonly ordered?: true;
+        readonly most?: number;
+        /** What one of them is called, and the button for another one. */
+        readonly one: string;
+        readonly add: string;
+      }
+  );
+/** Fields under one heading. */
+export type FormGroup = Placed & {
+  readonly group: string;
+  readonly help?: string;
+  readonly folded?: true;
+  readonly fields: readonly FormField[];
+};
+export type FormPart = FormField | FormGroup;
+
+/** A section of the app's settings, with the calls `settings.<name>.get`,
+ *  `.save` and, where `check` is set, `.save.check`. */
+export interface SectionPlan {
+  readonly name: string;
+  readonly label: string;
+  /** The heading it stands under, with those beside it that have the same. */
+  readonly group?: string;
+  readonly check?: true;
+  readonly fields: readonly FormPart[];
 }
 
 export interface Act {
@@ -349,8 +432,20 @@ export interface Plan {
   /** Where the server says which lists have changed: the paths of its
    *  `lists.live` and `lists.now`. */
   readonly lists?: { readonly live: string; readonly now: string };
+  /** The version of the app's API. */
+  readonly wire: string;
+  /** Where the server says what waits for a person: the path of `needs.list`, the
+   *  page that shows it, and who may mute there, where somebody may. */
+  readonly needs?: {
+    readonly path: string;
+    /** ui's own, or the one of the app in its place. */
+    readonly page: string;
+    readonly mute?: { readonly right?: string };
+  };
   /** The pages of ui's own that the app has. */
   readonly own: readonly OwnName[];
+  /** The app's own sections of the settings, in their order. */
+  readonly sections?: readonly SectionPlan[];
   /** The path of the call that says the app's version. */
   readonly version?: string;
   readonly menu: readonly {
@@ -364,6 +459,12 @@ export interface Plan {
   readonly calls: Readonly<Record<string, CallPlan>>;
   /** The looks of the values of a fixed list, by the list and the value. */
   readonly looks: Readonly<Record<string, Readonly<Record<string, Look>>>>;
+  /** The call by which the server says what is wrong in the app, where it has
+   *  one. */
+  readonly status?: Call;
+  /** By the code of a condition: where it is put right, and whether nobody may
+   *  miss it. Its sentence is the word `conditions.<code>`. */
+  readonly conditions: Readonly<Record<string, { readonly go?: Go; readonly urgent?: true }>>;
   /** Codes that mean that somebody was faster. */
   readonly again: readonly string[];
   /** The sentence of each code its calls can answer, and every other word the

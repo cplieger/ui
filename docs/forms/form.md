@@ -33,6 +33,7 @@ machine.show({ of: id, data, secrets: { token: "usable" }, version });
 - `answered` makes this answer out of what a generated client's call resolves with, as [below](#a-calls-result) says.
 - The button is busy until the promise settles. When it rejects, the form says that it is not known whether it was saved, and the error goes to the page's `error` event.
 - Without `submit`, a bar with "Save" and "Discard" comes with the first change. `submit: "Create"` gives a button that always stands under the form instead. With `danger: true` it is red, for what cannot be taken back.
+- `closed: "You may look at this, and you may not change it."` shows the form to somebody who may not save it. The sentence stands above the fields, all of them are closed, and nothing is checked, tested or saved.
 - `each: true` saves a yes or no, which is a switch then, and a choice as soon as it is made: what is stored, with that field alone. A second one waits for the first. One that is refused goes back and says why, and so does one that somebody else has changed meanwhile. A choice that brings a field that must be filled in waits for "Save" together with it.
 - `fill(values)` puts values into the fields as if a person had typed them, such as those of a template.
 - `point(name)` goes to a field and lights it up for a moment. It returns false for one that is not shown.

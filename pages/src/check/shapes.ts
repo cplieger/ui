@@ -185,6 +185,30 @@ const figure = object<F.FigureFile>(
   ["value"],
 );
 
+const formField: Shape = orText(
+  object<F.FormFieldFile>(
+    "a field",
+    {
+      name: text,
+      when,
+      from: choices,
+      lines: number,
+      as: oneOf(["code"], "a field is not drawn as"),
+      unit: text,
+      fields: later(() => listOf(formField)),
+    },
+    ["name"],
+  ),
+);
+const formGroup = object<F.FormGroupFile>(
+  "a group of fields",
+  { group: text, when, folded: yes, fields: listOf(formField) },
+  ["group", "fields"],
+);
+const formParts = listOf((value, at, say) =>
+  (isObject(value) && "group" in value ? formGroup : formField)(value, at, say),
+);
+
 const OPTIONS: Readonly<Record<Exclude<keyof F.PieceFile, "piece">, Shape>> = {
   data: text,
   title: shown,
@@ -309,6 +333,7 @@ export const app = object<F.AppFile>(
           module: text,
           ahead: listOf(text),
           theme: oneOf(["light", "dark"], "there is no theme"),
+          calls: listOf(text),
           with: mapOf(() => true),
         },
         ["module"],
@@ -337,6 +362,12 @@ export const app = object<F.AppFile>(
           icon: oneOf(ICONS, "ui has no icon"),
         }),
       ),
+    ),
+    settings: mapOf(
+      object<F.SectionFile>("a section of the settings", { group: text, fields: formParts }),
+    ),
+    conditions: mapOf(
+      object<{ go: F.GoFile; urgent: boolean }>("a condition", { go, urgent: yes }),
     ),
     errors: mapOf(object<{ go: string; again: boolean }>("a code", { go: text, again: yes })),
   },

@@ -71,6 +71,43 @@ describe("what waits", () => {
     await until(() => expect(host.textContent).not.toContain("cannot be read right now."));
   });
 
+  it("is read by itself without keeping a sign-in alive, and for a person as their own act", async () => {
+    const b = bench(need("disk_low"));
+    open(b);
+    await until(() => expect(rows()).toHaveLength(1));
+    expect(b.quiet).toEqual([]);
+    b.asked.length = 0;
+    b.moved();
+    await until(() => expect(b.asked).toHaveLength(1));
+    expect(b.quiet).toEqual(b.asked);
+    await page.getByText("Muted", { exact: true }).click();
+    await until(() => expect(b.asked).toHaveLength(2));
+    expect(b.quiet).toHaveLength(1);
+  });
+
+  it("is not seen while the person still waits for it, though the muted ones have come", async () => {
+    const b = bench(
+      need("disk_low", "", { new: true }),
+      need("key_refused", "", { muted_at: "x" }),
+    );
+    const answers: (() => void)[] = [];
+    b.app.before = ({ method }) =>
+      method === "GET" ? new Promise((over) => answers.push(over)) : Promise.resolve();
+    open(b);
+    await page.getByText("Muted", { exact: true }).click();
+    await until(() => expect(answers).toHaveLength(1));
+    answers[0]?.();
+    await until(() => expect(answers).toHaveLength(2));
+    await page.getByText("Waiting", { exact: true }).click();
+    answers[1]?.();
+    await until(() => expect(answers).toHaveLength(3));
+    expect(b.asked).not.toContain("POST /seen");
+    expect(rows()).toHaveLength(0);
+    answers[2]?.();
+    await until(() => expect(b.asked).toContain("POST /seen"));
+    expect(rows()).toHaveLength(1);
+  });
+
   it("is seen once for each opening, by the time of its first answer, and stays marked", async () => {
     const b = bench(need("disk_low", "", { new: true }));
     open(b);

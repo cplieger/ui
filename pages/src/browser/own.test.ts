@@ -1,9 +1,11 @@
 // What every app has beside its own pages: the right end of the header, the
 // settings and the account.
+import type { MeResponse } from "@cplieger/access";
 import { resetActionFramework } from "@cplieger/reactive/actions/testing";
 import {
   afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -19,6 +21,7 @@ import { Fake, meWith, MIKA, ok } from "../../../src/screens/account/test-helper
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { Plan } from "../plan.ts";
 import type { Door } from "./door.ts";
+import type { Live } from "./live.ts";
 import type { Own } from "./own.ts";
 import { start, type Program } from "./program.ts";
 
@@ -26,6 +29,8 @@ useSystemSheet();
 
 const plan: Plan = {
   name: "Reel",
+  wire: "1.0",
+  conditions: {},
   own: ["account", "settings"],
   version: "/api/version",
   menu: [{ page: "films", icon: "film", label: "pages.films.title" }],
@@ -60,13 +65,16 @@ beforeEach(() => {
   life = new AbortController();
   fake = new Fake().always("me", ok(meWith()));
 });
-// WebKit takes 100 changes of the address in ten seconds, and the next file
-// needs its share of them.
-afterAll(async () => {
-  history.replaceState(null, "", BEFORE);
+/** WebKit takes 100 changes of the address in ten seconds. */
+const rest = async (): Promise<void> => {
   if (navigator.vendor.startsWith("Apple")) {
     await new Promise((over) => setTimeout(over, 10_000));
   }
+};
+// The next file needs its share of them.
+afterAll(async () => {
+  history.replaceState(null, "", BEFORE);
+  await rest();
 }, 20_000);
 afterEach(() => {
   life.abort();
@@ -97,9 +105,16 @@ const doorOf = (me = meWith(), more: Partial<Door> = {}): Program["door"] => {
   };
   return () => door;
 };
+/** The server says its version, and no more. */
+const version: typeof fetch = () =>
+  Promise.resolve(
+    new Response(JSON.stringify({ api: "1.0" }), {
+      headers: { "Content-Type": "application/json", "Wire-Version": "1.0" },
+    }),
+  );
 const open = (address: string, more: Partial<Program> = {}): void => {
   history.replaceState(null, "", address);
-  start(host, { plan, endpoints: {}, makers: {}, own, ...more }, life.signal);
+  start(host, { plan, endpoints: {}, makers: {}, own, fetchFn: version, ...more }, life.signal);
 };
 /** The window is closed, and another can open. */
 const leave = (): void => {
@@ -126,7 +141,9 @@ describe("the right end of the header", () => {
     });
     await until(() => expect(heading()).toBe("Films"));
     const tools = [...host.querySelectorAll(".cp-toolbar > :not([popover])")];
-    expect(tools.map((one) => one.getAttribute("aria-label"))).toEqual([
+    await until(() => expect(tools[0]?.textContent).toBe("Connected"));
+    expect(tools.map((one) => one.getAttribute("aria-label") ?? one.textContent)).toEqual([
+      "Connected",
       "Dark theme",
       "Settings",
       "ada.lovelace@x.example, account",
@@ -272,7 +289,9 @@ describe("the settings", () => {
   test("say what the app is", async () => {
     const fetching = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(JSON.stringify({ api: "3.1", app: "1.4.0" })));
+      .mockImplementation(() =>
+        Promise.resolve(new Response(JSON.stringify({ api: "3.1", app: "1.4.0" }))),
+      );
     onTestFinished(() => {
       fetching.mockRestore();
     });
@@ -339,6 +358,231 @@ describe("the settings", () => {
     });
     await until(() => expect(section()?.querySelector("button")?.textContent).toBe("Reload"));
     expect(reported).toHaveBeenCalledOnce();
+  });
+});
+
+describe("what waits for the person", () => {
+  beforeAll(rest, 20_000);
+  const need = (code: string, id: string, facts: unknown, level = "broken") => ({
+    code,
+    id,
+    mark: "1",
+    level,
+    new: true,
+    facts,
+  });
+  const waiting: Plan = {
+    ...plan,
+    own: ["account", "needs", "settings"],
+    needs: { path: "/api/needs", page: "needs", mute: { right: "operate" } },
+    menu: [...plan.menu, { page: "needs", icon: "inbox", label: "pages.needs.title" }],
+    conditions: { key_refused: { go: { page: "settings", with: {} } } },
+    words: {
+      ...plan.words,
+      "pages.needs.title": "What waits for you",
+      "conditions.key_refused": "{name} refuses the API key.",
+      "needs.review": "Your review is asked for.",
+    },
+  };
+  let sent: Request[];
+  let isRefused = false;
+  /** The readings of what waits, and whether nobody asked for them. */
+  const readings = (): readonly boolean[] =>
+    sent
+      .filter(({ url, method }) => method === "GET" && url.includes("/api/needs"))
+      .map(({ headers }) => headers.get("Wire-Passive") === "?1");
+  const fetchFn: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    sent.push(request.clone());
+    if (isRefused) {
+      const no = { code: "auth_forbidden", message: "no", remediation: "", request_id: "1" };
+      const headers = { "Content-Type": "application/json", "Wire-Version": "1.0" };
+      return Promise.resolve(new Response(JSON.stringify(no), { status: 403, headers }));
+    }
+    const items = [
+      need("key_refused", "7", { name: "Sonarr" }),
+      need("review", "12", undefined, "decide"),
+    ];
+    const data =
+      request.method === "GET"
+        ? { at: "2026-12-31T00:00:00Z", total: 2, counts: { new: { true: 2 } }, items }
+        : { refused: [] };
+    return Promise.resolve(
+      new Response(JSON.stringify(data), {
+        headers: { "Content-Type": "application/json", "Wire-Version": "1.0" },
+      }),
+    );
+  };
+  const meWho = (...rights: string[]): MeResponse =>
+    meWith({}, { user: { ...MIKA, rights: rights.map((name) => ({ name, counts: true })) } });
+  const opened = (address: string, rights: string[], more: Partial<Program> = {}): void => {
+    sent = [];
+    isRefused = false;
+    open(address, {
+      plan: waiting,
+      own: { ...own, needs: () => import("./own/needs.ts") },
+      door: doorOf(meWho(...rights)),
+      fetchFn,
+      ...more,
+    });
+  };
+  const entry = (): Element | null => host.querySelector('.cp-nav a[href="/needs"]');
+
+  test("has its number in the menu and in the sign, with the way to its page", async () => {
+    opened("/films", ["operate"]);
+    await until(() => expect(entry()?.querySelector(".cp-badge")?.textContent).toBe("2"));
+    expect(host.querySelector('.cp-status-panel a[href="/needs"]')?.textContent).toContain(
+      "2 things wait for you",
+    );
+    // A window that stands open keeps no sign-in alive.
+    expect(readings()).not.toContain(false);
+    host.querySelector<HTMLElement>('.cp-nav a[href="/needs"]')?.click();
+    await until(() => expect(heading()).toBe("What waits for you"));
+    const rows = (): string[] =>
+      [...host.querySelectorAll("main .cp-list > li")].map((one) => one.textContent);
+    await until(() => expect(rows()).toHaveLength(2));
+    expect(rows()[0]).toContain("Sonarr refuses the API key.");
+    expect(rows()[1]).toContain("Your review is asked for.");
+    expect(host.querySelector('main .cp-list a[href="/settings/general"]')).not.toBeNull();
+  });
+
+  test("can be muted only by whoever has the right for it", async () => {
+    opened("/needs", []);
+    await until(() => expect(host.querySelectorAll("main .cp-list > li")).toHaveLength(2));
+    expect(host.querySelector("main .cp-list [aria-label^='More']")).toBeNull();
+    leave();
+    opened("/needs", ["operate"]);
+    await until(() => expect(host.querySelectorAll("main .cp-list > li")).toHaveLength(2));
+    expect(host.querySelector("main .cp-list [aria-label^='More']")).not.toBeNull();
+  });
+
+  test("can be muted as soon as the server says that the person may", async () => {
+    let me = meWho();
+    opened("/needs", [], { door: doorOf(me, { person: () => me }) });
+    await until(() => expect(host.querySelectorAll("main .cp-list > li")).toHaveLength(2));
+    me = meWho("operate");
+    host.querySelector<HTMLElement>(".cp-account")?.click();
+    await until(() =>
+      expect(host.querySelector("main .cp-list [aria-label^='More']")).not.toBeNull(),
+    );
+  });
+
+  test("has no number any more when the person may not know it", async () => {
+    opened("/films", []);
+    await until(() => expect(entry()?.querySelector(".cp-badge")?.textContent).toBe("2"));
+    isRefused = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await until(() => expect(entry()?.querySelector(".cp-badge")).toBeNull());
+    expect(host.querySelector('.cp-status-panel a[href="/needs"]')).toBeNull();
+  });
+
+  test("has its number at the app's own page of it", async () => {
+    const theirs: Plan = {
+      ...waiting,
+      own: ["account", "settings"],
+      needs: { path: "/api/needs", page: "films" },
+      menu: plan.menu,
+    };
+    opened("/films", [], { plan: theirs });
+    const films = (): Element | null => host.querySelector('.cp-nav a[href="/films"]');
+    await until(() => expect(films()?.querySelector(".cp-badge")?.textContent).toBe("2"));
+    expect(host.querySelector('.cp-status-panel a[href="/films"]')).not.toBeNull();
+  });
+
+  test("is read again when the news say so, when none come any more, and after a sign-in that has ended", async () => {
+    type Options = Parameters<Live["show"]>[0];
+    const shown: (Options & { now: ReturnType<typeof vi.fn> })[] = [];
+    let hide: ((isHidden: boolean) => void) | undefined;
+    const door = doorOf(meWho())!;
+    opened("/films", [], {
+      plan: { ...waiting, calls: { "needs.list": { run: "needsList", reads: true, live: true } } },
+      door: (behind) => {
+        hide = behind.hide;
+        return door(behind);
+      },
+      live: () => ({
+        show: (options) => {
+          const now = vi.fn(() => {
+            options.draw({});
+            return Promise.resolve({ ok: true });
+          });
+          shown.push({ ...options, now });
+          return { now, stop: () => undefined };
+        },
+      }),
+    });
+    await until(() => expect(readings()).toHaveLength(1));
+    shown[0]?.draw({});
+    await until(() => expect(readings()).toHaveLength(2));
+    const comeBack = (): boolean => document.dispatchEvent(new Event("visibilitychange"));
+    comeBack();
+    shown[0]?.onState({ is: "behind", since: 0 });
+    comeBack();
+    await until(() => expect(readings()).toHaveLength(3));
+    hide?.(true);
+    hide?.(false);
+    await until(() => expect(readings()).toHaveLength(4));
+    expect(shown[0]?.now).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a server that was away", () => {
+  test("has what the page shows read again, without keeping a sign-in alive", async () => {
+    let isAway = false;
+    const sent: Request[] = [];
+    open("/films", {
+      plan: {
+        ...plan,
+        menu: [{ ...plan.menu[0]!, count: { call: "films.count", args: [], at: "/total" } }],
+        calls: { "films.count": { run: "filmsCount", reads: true } },
+      },
+      endpoints: {
+        "films.count": {
+          request: () => ({
+            method: "GET",
+            wire: "1.0",
+            path: "/api/films",
+            operation: "films.count",
+            route: "GET /api/films",
+            answers: { 200: { body: "json" } },
+            codes: [],
+            noEffect: [],
+            preLookup: [],
+          }),
+          decode: (value) => value,
+        },
+      },
+      fetchFn: (input, init) => {
+        const request = new Request(input, init);
+        sent.push(request);
+        return isAway
+          ? Promise.reject(new TypeError("no network"))
+          : Promise.resolve(
+              new Response(JSON.stringify({ total: 7, api: "1.0" }), {
+                headers: { "Content-Type": "application/json", "Wire-Version": "1.0" },
+              }),
+            );
+      },
+    });
+    const pill = (): string | undefined => host.querySelector(".cp-header-status")?.textContent;
+    const counts = (): readonly (string | null)[] =>
+      sent
+        .filter(({ url }) => url.endsWith("/api/films"))
+        .map(({ headers }) => headers.get("Wire-Passive"));
+    await until(() => expect(pill()).toBe("Connected"));
+    expect(counts()).toEqual([null]);
+    isAway = true;
+    // Long enough ago for the sign to ask once more.
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_000);
+    onTestFinished(() => {
+      now.mockRestore();
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await until(() => expect(pill()).toBe("Reconnecting…"));
+    isAway = false;
+    host.querySelector<HTMLElement>("[data-cp-retry]")?.click();
+    await until(() => expect(pill()).toBe("Connected"));
+    await until(() => expect(counts()).toEqual([null, "?1"]));
   });
 });
 

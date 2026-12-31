@@ -132,6 +132,8 @@ const pages: readonly PagePlan[] = [
 ];
 const plan: Plan = {
   name: "Reel",
+  wire: "1.0",
+  conditions: {},
   own: ["account", "settings"],
   menu: [
     {
@@ -331,6 +333,20 @@ describe("an app", () => {
     expect(host.querySelector(".cp-wordmark")?.getAttribute("href")).toBe("/films");
   });
 
+  test("keeps the entry of its menu marked, whatever is set in the address", async () => {
+    const bands = { page: "bands", icon: "film", label: "pages.films.band" };
+    open("/bands?band=broken", { plan: { ...plan, menu: [...plan.menu, bands] } });
+    await until(() => expect(main().textContent).toContain("Heat"));
+    const marks = (): readonly (string | null)[] =>
+      [...host.querySelectorAll(".cp-nav-item")].map((one) => one.getAttribute("aria-current"));
+    await until(() => expect(marks()).toEqual([null, "page"]));
+    [...main().querySelectorAll("label")]
+      .find((one) => one.textContent.startsWith("Fine"))!
+      .control!.click();
+    await until(() => expect(location.search).toBe("?band=broken&band=fine"));
+    await until(() => expect(marks()).toEqual([null, "page"]));
+  });
+
   test("goes from page to page and back, each with its title and the focus on its heading", async () => {
     open("/films");
     await until(() => expect(main().textContent).toContain("Alien"));
@@ -467,7 +483,7 @@ describe("an app", () => {
     open("/films", {
       door: (behind) => {
         hide = behind.hide;
-        return doorWith(asked);
+        return doorWith(asked, { account: () => "ada" });
       },
     });
     await until(() => expect(main().textContent).toContain("Heat"));
@@ -478,9 +494,19 @@ describe("an app", () => {
     host.querySelector<HTMLElement>(".cp-nav-item")?.click();
     await until(() => expect(asked.mock.calls.length).toBeGreaterThan(1));
     expect(main().textContent).not.toContain("Heat");
+    who = "ada";
     hide?.(true);
     hide?.(false);
     await until(() => expect(main().textContent).toContain("Heat"));
+  });
+
+  test("shows not even the first answer when it is for somebody else", async () => {
+    const asked = vi.fn();
+    who = "bob";
+    open("/films", { door: () => doorWith(asked, { account: () => "ada" }) });
+    await until(() => expect(asked).toHaveBeenCalled());
+    await new Promise((over) => setTimeout(over, 100));
+    expect(main().textContent).not.toContain("Heat");
   });
 
   test("leads nobody away who has gone on to another thing on the same page", async () => {
