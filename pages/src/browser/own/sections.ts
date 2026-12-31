@@ -7,7 +7,7 @@
 import { section, type Field, type SectionCalls } from "@cplieger/ui/form";
 import type { FormSection, OwnSection } from "@cplieger/ui/settings";
 
-import type { Plan, SectionPlan } from "../../plan.ts";
+import type { DataPlan, Plan, SectionPlan } from "../../plan.ts";
 import { segmentOf } from "../address.ts";
 import type { Answer } from "../calls.ts";
 import type { ReadChoices } from "../choices.ts";
@@ -36,6 +36,29 @@ const statesIn = (answer: Answer | undefined): readonly unknown[] | undefined =>
   return Array.isArray(all) ? all : undefined;
 };
 
+/** What the person may see under "Data". */
+export const seesData = (
+  { backups, changes }: DataPlan,
+  { plan: { calls } }: SectionsSite,
+  door: Door | undefined,
+): Readonly<Record<"backups" | "kept" | "changes", boolean>> => {
+  const may = (call: string): boolean => mayWith(door, calls[call]?.access?.right);
+  const sees = backups?.can.see !== undefined && mayWith(door, backups.can.see.right);
+  return {
+    backups: sees,
+    kept: sees && may("settings.backups.get"),
+    changes: changes === true && may("settings.changes"),
+  };
+};
+
+/** Whether the app keeps a secret in one of its settings. */
+export const hasSecrets = ({ plan: { sections = [] } }: SectionsSite): boolean =>
+  sections.some(({ fields }) =>
+    fields
+      .flatMap((part) => ("group" in part ? part.fields : [part]))
+      .some(({ kind }) => kind === "secret"),
+  );
+
 /** Where a secret has to be typed in again, with the way there. */
 export async function lacking(
   { plan: { sections = [] }, words, send }: SectionsSite,
@@ -44,7 +67,10 @@ export async function lacking(
   if (sections.length === 0) {
     return [];
   }
-  const states = statesIn(await send("settings.sections", {}, { signal })) ?? [];
+  const states = statesIn(await send("settings.sections", {}, { signal }));
+  if (states === undefined) {
+    throw new Error("pages: the server does not say which passwords are missing");
+  }
   const all = new Set(
     states.flatMap((one) => (at(one, "/secret_missing") === true ? [at(one, "/name")] : [])),
   );

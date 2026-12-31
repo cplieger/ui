@@ -9,9 +9,13 @@ const withCalls = (
   calls: Readonly<Record<string, readonly [string, string]>>,
 ): void => {
   for (const [name, [path, scope]] of Object.entries(calls)) {
-    const method = /state|changes/u.test(name) ? "get" : "post";
+    const method = /(?:state|changes|get|runs|replaced|folders)$/u.test(name) ? "get" : "post";
     app.api.paths[path] = {
-      [method]: { operationId: name, "x-access": { class: "scoped", scope }, responses: {} },
+      [method]: {
+        operationId: name,
+        "x-access": { class: "scoped", ...(scope !== "" && { scope }) },
+        responses: {},
+      },
     };
   }
   app.client += '\nconst settingsChangesCodes = ["internal_error"] as const;\n';
@@ -21,7 +25,15 @@ const COUNT = { type: "integer", minimum: 0, maximum: 1000 };
 const backups = (app: Sample): void => {
   withCalls(app, {
     "backups.state": ["/api/backups/state", "view"],
-    "backups.make": ["/api/backups/make", "backup"],
+    "backups.runs": ["/api/backups/runs", "view"],
+    "backups.attempts.get": ["/api/backups/attempts/{attempt}", "backup"],
+    "backups.replaced": ["/api/backups/replaced", "restore"],
+    "backups.folders": ["/api/backups/folders", "restore"],
+    "backups.back": ["/api/backups/back", "restore"],
+    "backups.withdraw": ["/api/backups/withdraw", "restore"],
+    "backups.move": ["/api/backups/move", "restore"],
+    "backups.runs.delete": ["/api/backups/runs/{run}", "restore"],
+    "backups.make": ["/api/backups/make", ""],
     "backups.restore": ["/api/backups/restore", "restore"],
     "backups.settings": ["/api/backups/settings", "restore"],
   });
@@ -44,7 +56,12 @@ describe("the data of an app, in its settings", () => {
     expect(plan?.data).toMatchObject({
       backups: {
         path: "/api/backups",
-        rights: { state: "view", make: "backup", restore: "restore", settings: "restore" },
+        can: {
+          see: { right: "view" },
+          make: {},
+          restore: { right: "restore" },
+          settings: { right: "restore" },
+        },
         kept: { name: "backups", check: true },
       },
     });
@@ -54,10 +71,25 @@ describe("the data of an app, in its settings", () => {
       "by_hand",
       "by_key",
     ]);
+    // The browser gets it as JSON, and what asks for no right is there all the same.
+    expect(JSON.parse(JSON.stringify(plan?.data))).toEqual(plan?.data);
     expect(plan?.sections).toBeUndefined();
     expect(plan?.data).not.toHaveProperty("changes");
     expect(plan?.words["backups.mail.password"]).toBe("the password of the mail server");
     expect(plan?.words["fields.settings.backups.save.hour"]).toBe("Hour of the nightly backup");
+  });
+
+  it("is a fault where a call is missing that another one needs", () => {
+    const { says } = planned((app) => {
+      withCalls(app, {
+        "backups.state": ["/api/backups/state", "view"],
+        "backups.make": ["/api/backups/make", "backup"],
+      });
+    });
+    expect(says.map(({ why }) => why)).toEqual([
+      '"backups.make" cannot be used without "backups.attempts.get"',
+      '"backups.state" cannot be used without "backups.runs"',
+    ]);
   });
 
   it("is who has changed which settings, where the API says it", () => {
@@ -103,10 +135,12 @@ describe("the data of an app, in its settings", () => {
       };
       app.client += '\nconst statusGetCodes = ["internal_error"] as const;\n';
       app.words.conditions = { disk_low: "The disk is nearly full." };
+      app.app.conditions = { backup_late: { urgent: true } };
     });
     expect(plan?.conditions).toEqual({
       backup_late: {
         go: { page: "settings", with: { section: { from: "is", value: "data" } } },
+        urgent: true,
       },
     });
     expect(plan?.words["conditions.backup_late"]).toBe("The nightly backup is late.");

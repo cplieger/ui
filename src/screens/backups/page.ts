@@ -302,7 +302,9 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
   const bringing = (run: Run, name: string, label: string, isAlone = false): Act => ({
     name,
     label,
-    ...(run.refused !== undefined && { closed: refusedText(run.refused) }),
+    ...(run.refused !== undefined
+      ? { closed: refusedText(run.refused) }
+      : kept.known().alone !== undefined && { closed: "Wait until the settings are back." }),
     run: () => {
       openQuestion({
         target: { run: run.run, files: run.files },
@@ -505,13 +507,12 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
     const isUnseen = change?.ended !== undefined && seenLast.get() !== change.asked;
     const isNew = isUnseen && note?.of !== "ending";
     const isBack = isUnseen && change.refused === undefined;
-    if (isBack) {
-      loadAgain(change.asked).catch(reportError);
-    }
     const ending = note?.of === "ending" ? note.ending : undefined;
     const isAlone = note?.of === "alone" && note.ending.how !== "not";
-    if (isAlone) {
-      loadAgain(`alone ${note.title}`).catch(reportError);
+    // One of the two is asked for, or each would take the place of the other.
+    const asked = isAlone ? `alone ${note.asked}` : isBack ? change.asked : undefined;
+    if (asked !== undefined) {
+      loadAgain(asked).catch(reportError);
     }
     const file = ending?.how === "refused" ? ending.file : undefined;
     return [
@@ -535,7 +536,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
       isNew &&
         lineOf(
           changeText(change, all?.runs),
-          isBack && againList(),
+          isBack && !isAlone && againList(),
           plain("close", "Close", () => {
             seen(change.asked);
           }),
@@ -627,9 +628,9 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
               isMaking &&
                 (known.alone !== undefined
                   ? `Bringing back the settings of ${known.alone}…`
-                  : state?.running === undefined
+                  : making || state?.running === undefined
                     ? "Making a backup…"
-                    : `Making a backup since ${moment(state.running)}…`),
+                    : `A backup is being made, or settings are coming back, since ${moment(state.running)}…`),
             ),
             settings !== undefined &&
               h("a", { key: "settings", href: settings }, "The hour, and how many are kept"),

@@ -30,7 +30,7 @@ const plan: Plan = {
   data: {
     backups: {
       path: "/api/backups",
-      rights: { state: "view", make: "view", restore: "view", settings: "view" },
+      can: { see: {}, make: {}, restore: {}, settings: {} },
       kept: {
         name: "backups",
         label: "pages.settings.backups",
@@ -179,7 +179,7 @@ describe("data", () => {
   test("names what was changed as the settings do, and shows more on a press", async () => {
     open("/settings/data");
     await until(() => {
-      expect(shown().textContent).toContain("Mail server, Password");
+      expect(shown().textContent).toContain("Mail server, Password (kept)");
     });
     const text = shown().textContent;
     expect(text).toContain("When, and how many are kept");
@@ -219,6 +219,79 @@ describe("data", () => {
     await until(() => {
       expect(shown().textContent).toContain("Mail server, Password");
     });
+  });
+
+  test("begins the changes anew where some came while more were read, so none is missing", async () => {
+    let more: ((answer: Response) => void) | undefined;
+    const slow: typeof fetch = (input, init) =>
+      new URL(new Request(input, init).url).search === "?cursor=n"
+        ? new Promise((over) => {
+            more = over;
+          })
+        : fetchFn(input, init);
+    open("/settings/data", { fetchFn: slow });
+    await until(() => {
+      expect(shown().textContent).toContain("Mail server, Password");
+    });
+    const button = [...shown().querySelectorAll("button")].find((one) =>
+      one.textContent.startsWith("Show"),
+    );
+    await userEvent.click(button!);
+    await until(() => {
+      expect(more).toBeDefined();
+    });
+    answers = {
+      ...answers,
+      "GET /api/settings/changes": {
+        items: [change(4, { by: "newest" }), change(3), change(2, { by: "between" })],
+        total: 4,
+        next_cursor: "m",
+      },
+    };
+    // Whoever comes back to it reads what was changed elsewhere.
+    host.querySelector<HTMLElement>('.cp-settings-nav a[href="/settings/mail"]')!.click();
+    await until(() => {
+      expect(location.pathname).toBe("/settings/mail");
+    });
+    host.querySelector<HTMLElement>('.cp-settings-nav a[href="/settings/data"]')!.click();
+    await until(() => {
+      expect(shown().textContent).toContain("newest");
+    });
+    more!(
+      new Response(JSON.stringify({ items: [change(1, { by: "too_old" })], total: 3 }), {
+        headers: { "Content-Type": "application/json", "Wire-Version": "1.0" },
+      }),
+    );
+    await new Promise((over) => setTimeout(over, 100));
+    expect(shown().textContent).toContain("between");
+    expect(shown().textContent).not.toContain("too_old");
+  });
+
+  test("has no form for the hour where the person may not read it", async () => {
+    const calls = {
+      ...plan.calls,
+      "settings.backups.get": { run: "", reads: true, access: { class: "scoped", right: "no" } },
+    };
+    const door = {
+      ...{ lost: [], admit: () => Promise.resolve(), ask: () => undefined },
+      ...{ account: () => undefined, person: () => ({ owner: false, user: { rights: [] } }) },
+      ...{ renew: () => Promise.resolve(), confirmed: (send: unknown) => send },
+    };
+    const own = Object.fromEntries(
+      Object.entries(calls).map(([k, v]) => [
+        k,
+        { ...v, ...(k !== "settings.backups.get" && { access: { class: "session" } }) },
+      ]),
+    );
+    open("/settings/data", {
+      plan: { ...plan, calls: own },
+      door: () => door as never,
+    });
+    await until(() => {
+      expect(shown().textContent).toContain("214 small notes");
+    });
+    expect(shown().querySelector('[data-field="hour"]')).toBeNull();
+    expect(shown().querySelector('a[href="/settings/data?item=hour"]')).toBeNull();
   });
 
   test("is left out where the person may see nothing of it", async () => {

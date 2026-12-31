@@ -415,15 +415,21 @@ describe("bringing the settings of one back alone", () => {
     open(b, { again: () => Promise.resolve([{ label: "Mail", href: "/settings/mail" }]) });
     const dialog = await begin(b);
     expect(dialog.querySelector("h2")?.textContent).toMatch(/^Bring back the settings of /u);
-    expect(dialog.textContent).toContain("The data stays as it is, and the app goes on running.");
-    expect(dialog.textContent).toContain("Passwords for connections have to be typed in again.");
+    expect(dialog.textContent).toContain(
+      "The data stays, and the app goes on running. If the backup keeps something for a shorter time than today, the app then deletes what is older.",
+    );
+    expect(dialog.textContent).toContain("A password for a connection stays where");
     expect(dialog.querySelector("table")).toBeNull();
     await press("Bring the settings back");
     await until(() => expect(document.querySelector("dialog[open]")).toBeNull());
     expect(b.sent()).toEqual(["POST /settings"]);
     await until(() => expect(host.textContent).toContain("Bringing back the settings of"));
-    // The page stays, and the list with it.
+    // The page stays, and the list with it, where nothing else can begin now.
     expect(rows()).toHaveLength(2);
+    await press(/^More for/u);
+    const bring = page.getByRole("menuitem", { name: /^Bring back the settings only/u });
+    await expect.element(bring).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}");
     expect(settled).not.toHaveBeenCalled();
     attempt(b, { ended: "2026-12-30T10:01:00Z", settings: { changed: {} } });
     await until(() => expect(host.textContent).toMatch(/The settings of .* are back\./u));
@@ -449,9 +455,54 @@ describe("bringing the settings of one back alone", () => {
   it("stays open with the reason when it is refused", async () => {
     const b = bench({ may });
     open(b);
-    await begin(b);
+    await until(() => expect(rows()).toHaveLength(2));
     b.next("POST /settings", () => b.refuse("backup_running"));
-    await press("Cancel");
+    await press(/^More for/u);
+    await page.getByRole("menuitem", { name: ONLY }).click();
+    await press("Bring the settings back");
+    await until(() => expect(shown()).toContain("A backup is being made, or one is about to"));
+    expect(host.textContent).not.toContain("Bringing back the settings");
+  });
+
+  it("asks once what to type in again, also while an earlier restore was not read about", async () => {
+    const b = bench({ may });
+    b.app.change = { asked: "2026-12-29T10:00:00Z", ended: "2026-12-29T10:01:00Z", by: "ada" };
+    const again = vi.fn(() => Promise.resolve([{ label: "Mail", href: "/settings/mail" }]));
+    attempt(b, { ended: "2026-12-30T10:01:00Z", settings: {} });
+    open(b, { again });
+    await begin(b);
+    again.mockClear();
+    await press("Bring the settings back");
+    await until(() => expect(host.textContent).toMatch(/The settings of .* are back\./u));
+    await until(() => expect(host.querySelectorAll('a[href="/settings/mail"]')).toHaveLength(1));
+    await new Promise((over) => setTimeout(over, 300));
+    expect(again.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  it("goes on waiting while the app only cannot answer, and is told to whoever comes back", async () => {
+    const settled = vi.fn();
+    const b = bench({ may, settled });
+    b.next("GET /attempts/7", () => b.refuse("rate_limited"));
+    attempt(b, {});
+    open(b);
+    await begin(b);
+    await press("Bring the settings back");
+    await until(() => expect(host.textContent).toContain("Bringing back the settings of"));
+    // They leave the page, and come back to it.
+    b.end.abort();
+    const later = bench({ may, settled });
+    later.app.attempts["7"] = { run: "28" };
+    open(later);
+    await until(() => expect(host.textContent).toContain("Bringing back the settings of"));
+    later.app.attempts["7"] = {
+      ...{ run: "28", ended: "2026-12-30T10:01:00Z", failed: "refused" },
+      fields: [{ path: "mail.port", code: "range" }],
+    };
+    await until(() =>
+      expect(host.textContent).toContain("The app does not take all of them: mail.port."),
+    );
+    expect(settled).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("cp-backups-alone")).toBeNull();
   });
 });
 

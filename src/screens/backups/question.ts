@@ -91,6 +91,8 @@ const ACCOUNTS_GONE =
   "Those are the accounts. Nobody can sign in then: the app asks for its owner again, with the code that a command on the server prints, and everybody else is switched off until the owner lets them in.";
 const ACCOUNTS_OF_THEN =
   "People, rights, passwords and API keys can be those of then. What was taken away since is valid again, and everybody has to sign in again.";
+const SECRETS =
+  "A password for a connection stays where the backup has the same address for it. The others have to be typed in again.";
 const UNDONE = "Everything made, changed or deleted since then is undone";
 
 /** What happens in any case, before the counts. */
@@ -99,7 +101,7 @@ export function mainLines(question: Question, { words, accounts }: AppFacts): re
   if (question.isAlone === true) {
     return [
       "They take the place of today's settings.",
-      "The data stays as it is, and the app goes on running.",
+      "The data stays, and the app goes on running. If the backup keeps something for a shorter time than today, the app then deletes what is older.",
     ];
   }
   if (lost !== undefined) {
@@ -135,7 +137,7 @@ export function restLines(question: Question, app: AppFacts): readonly string[] 
   if (question.isAlone === true) {
     return [
       "What belongs to this server, such as its address, stays. What the backup has for it is offered in the settings.",
-      ...(hasSecrets ? ["Passwords for connections have to be typed in again."] : []),
+      ...(hasSecrets ? [SECRETS] : []),
     ];
   }
   if (lost !== undefined) {
@@ -147,10 +149,7 @@ export function restLines(question: Question, app: AppFacts): readonly string[] 
       (isBack && (files.length === 0 || files.includes(accounts))
         ? ACCOUNTS_OF_THEN
         : "Stays as it is today: people and their rights, passwords, passkeys, API keys and sign-ins."),
-    hasSecrets &&
-      (isBack
-        ? "Passwords for connections can be those of then."
-        : "A password for a connection stays where the backup has the same address for it. The others have to be typed in again."),
+    hasSecrets && (isBack ? "Passwords for connections can be those of then." : SECRETS),
     named(words, without) !== "" && `No backup holds: ${named(words, without)}.`,
     restartNote,
     "The app starts again. What is there now is kept for a time, if it can be read, and you can go back to it.",

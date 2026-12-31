@@ -9,12 +9,10 @@ import { el } from "@cplieger/reactive/dom";
 import { settings as settingsOf, type FormSection, type OwnSection } from "@cplieger/ui/settings";
 import { viewTransition } from "@cplieger/ui/view-transition";
 
-import type { DataPlan } from "../../plan.ts";
 import { FIRST_SECTION, segmentOf } from "../address.ts";
-import { mayWith } from "../door.ts";
 import { lostIn, type OwnMaker, type OwnScreen, type OwnSite } from "../own.ts";
 import type { Section } from "./account.ts";
-import { fieldIn, formIn, labelsIn, readable, sectionsOf } from "./sections.ts";
+import { fieldIn, formIn, labelsIn, readable, sectionsOf, seesData } from "./sections.ts";
 
 const WORDS = {
   theme: "Theme",
@@ -80,7 +78,9 @@ function settingsIn(
   const ofApp = sectionsOf(site.sections, door, names);
   const { data } = site.sections.plan;
   const dataOf = (): readonly OwnSection[] =>
-    data !== undefined && own.data !== undefined && maySee(data, site)
+    data !== undefined &&
+    own.data !== undefined &&
+    Object.values(seesData(data, site.sections, door)).includes(true)
       ? [
           {
             name: "data",
@@ -169,6 +169,8 @@ function settingsIn(
     words: { missing: WORDS.missing },
     signal,
   });
+  /** The section that was open last. */
+  let last: string | undefined;
   function again(): void {
     for (const one of opened.values()) {
       one.again();
@@ -181,6 +183,11 @@ function settingsIn(
     go: ({ section }, terms) => {
       const { item } = terms;
       const name = section === undefined ? undefined : sectionOf(section);
+      if (name === "data" && last !== name) {
+        // What was changed in another section stands in its history.
+        page.changed(name);
+      }
+      last = name;
       page.show({
         ...(name !== undefined && { section: name }),
         ...(typeof item === "string" && { item }),
@@ -194,11 +201,6 @@ function settingsIn(
     isTyped: () => page.waiting() > 0,
   };
 }
-
-/** Whether there is something under "Data" for the person. */
-const maySee = ({ backups, changes }: DataPlan, { sections: { plan }, door }: OwnSite): boolean =>
-  (backups !== undefined && mayWith(door, backups.rights.state)) ||
-  (changes === true && mayWith(door, plan.calls["settings.changes"]?.access?.right));
 
 function themeOf({ look: { theme, follow }, signal }: OwnSite): HTMLElement {
   const id = "app-theme";
