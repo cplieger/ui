@@ -503,6 +503,10 @@ export const defaultAccountWords = {
   /** Behind the "i" beside it, when there was a password before. */
   "password.endWhy": "Somebody who knew the old password can have made some.",
   "password.setShort": "Set…",
+  /** The state of a password that "Only an owner may use a password" keeps
+   *  asleep, and the line under it. */
+  "password.rests": "Not in use",
+  "password.ownersOnly": "Only an owner may use a password here.",
   "password.remove": "Remove password…",
   "password.changeTitle": "Change password",
   /** While it is asked what a new password would end. */

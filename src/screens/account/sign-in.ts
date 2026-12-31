@@ -337,9 +337,7 @@ function signInScreen(
     // everybody else has. Without one it is there for the owners.
     const isAside = methods.ownersOnly && !ssoOnly && others > 0;
     const leads = methods.password && !ssoOnly && !isAside;
-    const form = methods.password
-      ? passwordForm(methods.temporary, leads, leads ? trust : [])
-      : undefined;
+    const form = methods.password ? passwordForm(methods, leads, leads ? trust : []) : undefined;
     if (!leads) {
       nodes.push(...trust);
     }
@@ -604,7 +602,7 @@ function signInScreen(
   };
 
   const passwordForm = (
-    temporary: Temporary,
+    { temporary, ownersOnly }: Pick<Methods, "temporary" | "ownersOnly">,
     primary: boolean,
     trust: readonly HTMLElement[],
   ): PasswordForm => {
@@ -617,6 +615,7 @@ function signInScreen(
     const submit = actionButton(w["signIn.submit"], { primary, type: "submit" });
     x.holdable.push(submit);
     let isTemporary = temporary === "only";
+    const toPasskey = isTemporary || ownersOnly;
     const parts: PasswordForm = {
       ...gateForm(x, [username.input, password.input], () => signIn(parts)),
       username: username.input,
@@ -625,7 +624,7 @@ function signInScreen(
       temporary: () => isTemporary,
     };
     if (temporary !== "none") {
-      temporaryParts(temporary, password.root, password.input, (on) => {
+      temporaryParts(temporary, toPasskey, password.root, password.input, (on) => {
         isTemporary = on;
       });
     }
@@ -634,9 +633,10 @@ function signInScreen(
   };
 
   /** The temporary password's label, help and switch, inside the password
-   *  field's `root`. */
+   *  field's `root`; `toPasskey` when a passkey is what follows it. */
   const temporaryParts = (
     temporary: Exclude<Temporary, "none">,
+    toPasskey: boolean,
     root: HTMLElement,
     input: HTMLInputElement,
     set: (on: boolean) => void,
@@ -651,7 +651,7 @@ function signInScreen(
       // A temporary password is spent once: no manager should keep it.
       input.setAttribute("autocomplete", on ? "one-time-code" : "current-password");
       help.textContent = on
-        ? w[temporary === "only" ? "signIn.temporaryPasskeyHelp" : "signIn.temporaryHelp"]
+        ? w[toPasskey ? "signIn.temporaryPasskeyHelp" : "signIn.temporaryHelp"]
         : "";
       setAttr(help, "hidden", on ? null : "");
       // A description is read even from a hidden node.

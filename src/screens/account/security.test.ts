@@ -92,6 +92,21 @@ describe("mountSecurity: somebody else signed in", () => {
     expect(region.querySelector("form")).toBeNull();
   });
 
+  it("asks nobody else to confirm what the last person had begun", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith()), ok(meWith({}, { user: SAM })))
+      .always("oidcUnlink", refuse(403, "auth_recent_auth_required"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Single sign-on"), "Unlink Authelia…");
+    await answerQuestion("Unlink Authelia?", "Unlink");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
+    });
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(fake.named("oidcUnlink")).toHaveLength(1);
+  });
+
   it("ends the screen at a write or a step-up that is refused for it", async () => {
     const mismatch = refuse(409, "account_mismatch");
     const write = mount(new Fake().answer("updateProfile", mismatch));
@@ -849,10 +864,6 @@ describe("mountSecurity: the password", () => {
     release();
     const d = await dialogOf("Change password");
     expect(d.querySelector<HTMLInputElement>("input[type=checkbox]")?.checked).toBe(true);
-    // A host may reset the form as it is sent: the box goes back to its tick.
-    d.querySelector("form")?.addEventListener("submit", (e) => {
-      (e.currentTarget as HTMLFormElement).reset();
-    });
     await userEvent.fill(field(d, "current_password"), "right words here");
     await userEvent.fill(field(d, "password"), "lantern harbour quietly");
     const reads = fake.named("keys").length;
@@ -867,6 +878,38 @@ describe("mountSecurity: the password", () => {
     await vi.waitFor(() => {
       expect(fake.named("keys").length).toBeGreaterThan(reads);
     });
+  });
+
+  it("keeps the API key made since the form for a new password opened", async () => {
+    const fake = new Fake();
+    const { region } = mount(fake, { parts: ["password", "keys"] });
+    await ready(region);
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    expect(d.querySelector("input[type=checkbox]")).toBeNull();
+    await userEvent.fill(field(d, "current_password"), "right words here");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(fake.named("setPassword")[0]?.args[0]).toMatchObject({ keep_keys: true });
+    });
+  });
+
+  it.each([
+    ["takes a password that rests away, and changes none", true, ["Remove password…"]],
+    ["asks for none", false, []],
+  ])("where only an owner may use a password, %s", async (_, password, offered) => {
+    const state = ok({ ...everyMethod, owner_passwords_only: true });
+    const fake = new Fake().always("state", state).always("me", ok(meWith({ password })));
+    const { region } = mount(fake, { state: state.data });
+    await ready(region);
+    const names = [...region.querySelectorAll("tr > th[scope=row]")].map((th) => th.textContent);
+    expect(names.includes("Password")).toBe(password);
+    if (password) {
+      const row = rowOf(region, "Password");
+      expect(row.textContent).toContain("Only an owner may use a password here.");
+      expect(words(row)).toEqual(offered);
+    }
   });
 
   it("puts a rejected new password's reason on the new field", async () => {

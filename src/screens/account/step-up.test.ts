@@ -628,6 +628,30 @@ describe("stepUp: a write that needs a full sign-in", () => {
     expect(fake.named("stepUpPassword").at(-1)?.args).toEqual([{ password: "lantern harbour" }]);
   });
 
+  it("asks for no code any more when the ways cannot be read then", async () => {
+    const only = { passkey_count: 0, oidc_linked: false };
+    const both = meWith({
+      ...only,
+      second_factor_held: true,
+      step_up_with_code: true,
+      totp: { enrolled: true, usable: true, removable: true },
+    });
+    const fake = new Fake()
+      .answer("me", ok(both), refuse(503, "accounts_unavailable"))
+      .always("me", ok(meWith(only)))
+      .answer("stepUpPassword", refuse(403, "auth_totp_disabled"));
+    const { answer } = start(fake, [full]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.fill(field(d, "code"), "123456");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect([shown(field(d, "password")), shown(field(d, "code"))]).toEqual([true, false]);
+    });
+    await userEvent.click(button(d, "Confirm"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+  });
+
   it("keeps the code out after a way fails and the dialog asks again", async () => {
     const fake = new Fake()
       .always("me", ok(withApp))

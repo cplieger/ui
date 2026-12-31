@@ -1664,7 +1664,9 @@ describe("mountSignIn: the single sign-on mode", () => {
     expect(details?.querySelector("summary")?.textContent).toBe("Sign in with a password");
     expect(details?.textContent).toContain("For the app's owners, and for a temporary password.");
     expect(details?.contains(input(panel, "password"))).toBe(true);
-    expect(button(panel, "Use a temporary password")).toBeDefined();
+    details!.open = true;
+    await userEvent.click(button(panel, "Use a temporary password"));
+    expect(details?.textContent).toContain("You register a passkey next.");
     expect(submit(panel).dataset["variant"]).toBeUndefined();
     // With no other way here, such as at a number, the owners' form stands there.
     const bare = { ...noSSO(owners), passkeys: false, passkey_login: false };

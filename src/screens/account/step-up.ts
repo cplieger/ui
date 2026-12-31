@@ -423,7 +423,10 @@ async function confirmed<T>(
         return undefined;
       case "auth_totp_disabled":
         // The password counts alone from now on.
-        dropped.add("totp").add("password_and_code");
+        if (offered.includes("password_and_code")) {
+          offered = [...offered, "password"];
+        }
+        drop(d, "totp");
         refused(d, error);
         return "stale";
       case "auth_passkeys_unavailable":

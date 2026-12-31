@@ -93,6 +93,8 @@ export function drawMethods(
   }
   const notices = slot(notes);
   const dormant = me.sso_only && !me.owner;
+  // access keeps such a password and lets nobody in with it.
+  const rests = ctx.state.owner_passwords_only && !me.owner;
   const ways = proofWays(m, {
     webauthn: ctx.webauthn && passkeysWork("get"),
     has,
@@ -118,20 +120,22 @@ export function drawMethods(
   // Whoever the provider manages sets nothing up here: a row says what they
   // still have.
   // Password.
-  if (has("password") && (!dormant || m.password || lockOf("password"))) {
+  if (has("password") && ((!dormant && !rests) || m.password || lockOf("password"))) {
     const name = w["password.title"];
     const actions: Action[] = [];
     if (!dormant && m.password) {
-      actions.push({
-        text: w["password.change"],
-        short: w["password.changeShort"],
-        key: "password-change",
-        asks: true,
-        busy: w["password.opening"],
-        run: (opener, confirm) => {
-          openPassword("change", opener, confirm);
-        },
-      });
+      if (!rests) {
+        actions.push({
+          text: w["password.change"],
+          short: w["password.changeShort"],
+          key: "password-change",
+          asks: true,
+          busy: w["password.opening"],
+          run: (opener, confirm) => {
+            openPassword("change", opener, confirm);
+          },
+        });
+      }
       // A passkey this page cannot run would leave no way in here.
       const keyHere =
         m.passkey_count > 0 &&
@@ -149,7 +153,7 @@ export function drawMethods(
           },
         });
       }
-    } else if (!dormant && !m.password) {
+    } else if (!dormant && !rests && !m.password) {
       actions.push({
         text: w["password.set"],
         short: w["password.setShort"],
@@ -163,11 +167,13 @@ export function drawMethods(
     }
     rows.push({
       name,
-      state: lockOf("password")
-        ? locked(name, m.password ? "change" : "new-password")
-        : m.password
-          ? set()
-          : notSet(),
+      state: rests
+        ? cellStack(notSet(w["password.rests"]), w["password.ownersOnly"])
+        : lockOf("password")
+          ? locked(name, m.password ? "change" : "new-password")
+          : m.password
+            ? set()
+            : notSet(),
       actions,
     });
   }
@@ -203,10 +209,10 @@ export function drawMethods(
 
   // Authenticator app.
   const totp = m.totp;
-  if (has("second-factor") && (totp.enrolled || (!dormant && appTotp && m.password))) {
+  if (has("second-factor") && (totp.enrolled || (!dormant && !rests && appTotp && m.password))) {
     const name = w["totp.title"];
     const actions: Action[] = [];
-    if (!dormant && appTotp && m.password && !totp.enrolled) {
+    if (!dormant && !rests && appTotp && m.password && !totp.enrolled) {
       actions.push({
         text: w["totp.setUp"],
         short: w["totp.setUpShort"],
@@ -580,7 +586,9 @@ export function drawMethods(
       const request = {
         ...(current === undefined ? {} : { current_password: current.input.value }),
         password: fresh.input.value,
-        ...(ending?.input.checked === false && { keep_keys: true }),
+        // What was made since the form opened was asked about no more than what
+        // the person keeps.
+        ...(ending?.input.checked !== true && { keep_keys: true }),
       };
       void d
         .run(

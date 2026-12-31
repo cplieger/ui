@@ -108,7 +108,7 @@ access takes no credential over plain HTTP. An app wraps its pages in access's `
 
 A developer's `http://localhost` works like an HTTPS address when the app's server takes it as secure. When it does not, the screen draws "This app needs HTTPS." too, with the primary link "Open Release tracker over HTTPS" when the app gives its HTTPS address. A call refused with `auth_https_required` ends the screen and draws the same, with no Retry, dialog or other section left.
 
-A screen of a signed-in person is that one person's. Once somebody else has signed in on the browser, the next read or change ends the screen: "Somebody else is signed in now. Reload the page.", with "Reload". Nothing typed before is sent for them.
+A screen of a signed-in person is that one person's. Once somebody else has signed in on the browser, the next read or change ends the screen: "Somebody else is signed in now. Reload the page.", with "Reload". Nothing typed before is sent for them. An app that signs somebody in through the client of an open screen ends that screen first, since the client writes for whoever signed in through it last.
 
 ## A page that cannot run a passkey
 
