@@ -118,6 +118,10 @@ const CONDITIONS = {
   key_file_foreign:
     "The key file {path} is of another installation, so stored passwords cannot be read.",
   key_file_missing: "The key file {path} is gone, so stored passwords cannot be read.",
+  open_to_strangers:
+    "Somebody from the internet reached this app, and it asks nobody for a password. Close the port on your router, or set a password.",
+  proxy_not_named:
+    "Something at {address} passes visitors on to this app. Only if a reverse proxy of yours runs there: enter its address, or for one in Docker the network it shares with the app.",
 };
 /** Those that are put right where the backups are. */
 export const OF_BACKUPS = Object.keys(CONDITIONS).filter((code) => code.startsWith("backup_"));
