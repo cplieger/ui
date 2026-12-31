@@ -168,8 +168,10 @@ function open({
   load = vi.fn<NonNullable<Program["load"]>>(),
   /** The home at `/` is a program of its own, and a person is on the way there. */
   home = false,
+  hasAccounts = true,
 } = {}): Fake {
-  history.replaceState(null, "", home ? "/setup?next=%2F" : "/settings/mail");
+  const setup = hasAccounts ? "/setup?next=%2F" : "/settings?next=%2F";
+  history.replaceState(null, "", home ? setup : "/settings/mail");
   const fake = new Fake()
     .always("me", me)
     .always("setupPassword", ok({ signed_in: true } as never))
@@ -189,7 +191,7 @@ function open({
         first: () => import("./own/first.ts"),
       },
       fetchFn,
-      door: (behind) => door(fake.client, trustedDevice(), behind),
+      ...(hasAccounts && { door: (behind) => door(fake.client, trustedDevice(), behind) }),
     },
     life.signal,
   );
@@ -311,21 +313,24 @@ describe("an app that was set up before", () => {
   const CHOICE = "cp-setup-settings";
   const chosen = JSON.stringify({ run: "28", agreed: [], title: "28 December, 02:00" });
 
-  test("asks for what it lacks on the way to a home of its own", async () => {
-    const load = vi.fn<NonNullable<Program["load"]>>();
-    open({ me: owner() as never, load, home: true });
-    await until(() => {
-      expect(field()).not.toBeNull();
-    });
-    expect(load).not.toHaveBeenCalled();
-    await userEvent.fill(field()!, "mx.example");
-    await press("Save and go on");
-    await press("Open Reel");
-    await until(() => {
-      expect(load).toHaveBeenCalledExactlyOnceWith("/", "replace");
-    });
-    expect(host.querySelector(".cp-app")).toBeNull();
-  });
+  test.each([true, false])(
+    "asks for what it lacks on the way to a home of its own (accounts: %s)",
+    async (hasAccounts) => {
+      const load = vi.fn<NonNullable<Program["load"]>>();
+      open({ me: owner() as never, load, home: true, hasAccounts });
+      await until(() => {
+        expect(field()).not.toBeNull();
+      });
+      expect(load).not.toHaveBeenCalled();
+      await userEvent.fill(field()!, "mx.example");
+      await press("Save and go on");
+      await press("Open Reel");
+      await until(() => {
+        expect(load).toHaveBeenCalledExactlyOnceWith("/", "replace");
+      });
+      expect(host.querySelector(".cp-app")).toBeNull();
+    },
+  );
 
   test("opens where no step can set what it lacks", async () => {
     mail = "mx.example";
@@ -354,6 +359,7 @@ describe("an app that was set up before", () => {
     await until(() => {
       expect(field()?.checkVisibility()).toBe(true);
     });
+    expect(document.activeElement).toBe(field());
     expect(field()?.value).toBe("mx.example");
   });
 

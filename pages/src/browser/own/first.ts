@@ -129,13 +129,13 @@ const AGAIN_MS = 2000;
  *  so nothing is lost by waiting for it. */
 async function sureOf(account: SetupAt | undefined, signal: AbortSignal): Promise<void> {
   for (;;) {
+    // The sign-in stands there by then, and is not to be asked for once more.
+    signal.throwIfAborted();
     try {
       await account?.learn();
       return;
-    } catch (error) {
-      if (signal.aborted) {
-        throw error;
-      }
+    } catch {
+      // It is asked again.
     }
     await new Promise((over) => setTimeout(over, AGAIN_MS));
   }

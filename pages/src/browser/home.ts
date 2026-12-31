@@ -98,7 +98,7 @@ const WORDS = {
   reload: "Reload",
 };
 
-/** An answer after that finds the program at work, in ms. */
+/** How long the program waits to hear whether the app lacks something, in ms. */
 const PATIENCE_MS = 2000;
 
 /** Starts the home in `app` once somebody is there who may come in. */
@@ -116,19 +116,26 @@ export function openHome(
   } = around;
   /** A described page asks for it and leads back. */
   const setUp = (): void => {
-    leave(accounts === undefined ? "/settings" : "/setup?next=%2F");
+    const page = accounts === undefined ? "/settings" : "/setup";
+    // The code of the setup can stand behind the address.
+    leave(`${page}?next=${encodeURIComponent(`/${location.search}`)}${location.hash}`);
   };
-  const complete = async (): Promise<void> => {
+  /** Whether the app lacks what a step can set, as far as the server says it in
+   *  time, or `undefined` where it refuses to. */
+  const lacks = async (): Promise<boolean | undefined> => {
     if (first === undefined || first.steps.length === 0) {
-      return;
+      return false;
     }
     const { steps, sections } = first;
     const until = AbortSignal.any([signal, AbortSignal.timeout(PATIENCE_MS)]);
     const answer = await clientRequest(sections.request({}), sections.decode, { signal: until });
-    if (answer.ok && missingOf(answer.data, steps).length > 0) {
-      setUp();
+    if (answer.ok) {
+      return missingOf(answer.data, steps).length > 0;
     }
+    return answer.status > 0 ? undefined : false;
   };
+  // It is asked beside who is there, so that nobody waits for it by itself.
+  const early = lacks();
   /** The first one stays: what this person typed never goes out for another. */
   let account: string | undefined;
   const calls = client({
@@ -137,17 +144,29 @@ export function openHome(
       ({ ...opts, ...(account !== undefined && { expect: account }) }) as T,
   });
   if (accounts === undefined) {
-    start(app, {
-      client: calls,
-      ...(where !== undefined && { lists: listsFor(where, make, () => Promise.resolve(), signal) }),
-    });
-    complete().catch(reportError);
+    const begin = (): void => {
+      start(app, {
+        client: calls,
+        ...(where !== undefined && {
+          lists: listsFor(where, make, () => Promise.resolve(), signal),
+        }),
+      });
+    };
+    if (first === undefined) {
+      begin();
+    } else {
+      early
+        .then((is) => {
+          (is === true ? setUp : begin)();
+        })
+        .catch(reportError);
+    }
     return;
   }
   const guard = guardOf(app, name, accounts, signal, { ...around, ...(first && { setUp }) });
   guard
     .first()
-    .then((there) => {
+    .then(async (there) => {
       account = there;
       configureClient({
         authLostCodes: AUTH_LOST_CODES,
@@ -155,6 +174,11 @@ export function openHome(
           guard.ended().catch(reportError);
         },
       });
+      // Whoever was not signed in yet has heard nothing.
+      if ((await early) ?? (await lacks())) {
+        setUp();
+        return;
+      }
       start(guard.place, {
         client: calls,
         ...(where !== undefined && { lists: listsFor(where, make, guard.ended, signal) }),
@@ -165,7 +189,6 @@ export function openHome(
           sections: [guard.section],
         },
       });
-      return complete();
     })
     .catch(reportError);
 }

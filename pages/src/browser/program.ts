@@ -136,8 +136,10 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
   let steps: HTMLElement | undefined;
   /** Something stood in front of the app, and took the focus along. */
   let wasGated = false;
+  /** Where the focus was before that. */
+  let held: Element | null | undefined;
   /** The home that is a program of its own, where a person wants to go. */
-  let away: string | undefined;
+  let away = program.door === undefined ? homeIn(program.plan) : undefined;
   const loadFirst = program.own.first;
   const {
     load = (address: string, how: "assign" | "replace"): void => {
@@ -192,7 +194,11 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     const answer = await siteOf(door).send(
       "settings.sections",
       {},
-      { signal: AbortSignal.any([signal, AbortSignal.timeout(PATIENCE_MS)]) },
+      {
+        // The home has sent the person here for the answer, so it is waited for.
+        signal:
+          away === undefined ? AbortSignal.any([signal, AbortSignal.timeout(PATIENCE_MS)]) : signal,
+      },
     );
     over();
     box.remove();
@@ -241,6 +247,9 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
       },
     }),
     hide: (isHidden) => {
+      if (isHidden) {
+        held ??= document.activeElement;
+      }
       wasGated ||= isHidden;
       shell.hidden = isHidden;
       if (steps !== undefined) {
@@ -252,6 +261,10 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
       } else {
         bringBack();
         again();
+        if (held instanceof HTMLElement && held !== document.body && held.isConnected) {
+          held.focus({ preventScroll: true });
+        }
+        held = undefined;
       }
     },
     reload: () => {
@@ -300,6 +313,13 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     }
   };
   come().catch(reportError);
+}
+
+/** The home that is a program of its own, where it has led here for the first start
+ *  of an app without accounts. */
+function homeIn({ home, first }: Plan): string | undefined {
+  const next = new URLSearchParams(location.search).get("next") ?? "";
+  return home === true && first !== undefined && /^\/(?:\?|$)/u.test(next) ? next : undefined;
 }
 
 /** `send`, once more after a fresh sign-in where the server wants one. It gives no
