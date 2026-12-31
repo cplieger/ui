@@ -275,16 +275,14 @@ describe("a built app", () => {
   });
 
   it("has the sign-in in front of it only where the app has accounts", async () => {
-    expect(read(folder, pathOf(list, "module"))).not.toContain("cp-gate");
+    expect(read(folder, pathOf(list, "module"))).not.toContain("/api/auth");
     const root = reel();
     withAccounts(root);
     const own = await built(root);
     expect(listIn(own).pages).toEqual(
       expect.arrayContaining([{ name: "$invite", pattern: "/invite", shell: "index.html" }]),
     );
-    const script = read(own, pathOf(listIn(own), "module"));
-    expect(script).toContain("cp-gate");
-    expect(script).toContain("/api/auth");
+    expect(read(own, pathOf(listIn(own), "module"))).toContain("/api/auth");
   });
 
   it("has the script its tabs share only where the server speaks of lists", async () => {

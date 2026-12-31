@@ -5,6 +5,7 @@
  */
 
 export type { SetupBackups } from "./bring.js";
+export { forgetBringing, isBringing } from "./chosen.js";
 export type { Standing } from "./plan.js";
 export { firstStart } from "./steps.js";
 export type { FirstStartOptions } from "./steps.js";

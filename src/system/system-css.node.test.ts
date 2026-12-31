@@ -1284,7 +1284,7 @@ describe("css/system.css", () => {
     ["src/screens/backups/page.ts", "cp-backups-seen"],
     ["src/screens/backups/state.ts", "cp-backups-wish"],
     ["src/screens/setup/bring.ts", "cp-setup-wish"],
-    ["src/screens/setup/steps.ts", "cp-setup-settings"],
+    ["src/screens/setup/chosen.ts", "cp-setup-settings"],
   ]);
 
   // An app may allow only the classes this stylesheet draws, so a module that

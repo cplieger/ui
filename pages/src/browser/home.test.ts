@@ -7,6 +7,7 @@ import { userEvent } from "vitest/browser";
 import { installAnnouncer } from "../../../src/feedback/announce/announce.js";
 import { toast } from "../../../src/feedback/toast/toast.js";
 import {
+  everyMethod,
   Fake,
   meWith,
   noAnswer,
@@ -14,7 +15,7 @@ import {
   refuse,
 } from "../../../src/screens/account/test-helpers/fake.js";
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
-import { openHome, type Around, type HomeServer, type Whose } from "./home.ts";
+import { openHome, type Around, type HomeOptions, type HomeServer, type Whose } from "./home.ts";
 
 useSystemSheet();
 
@@ -58,8 +59,15 @@ const signIn = async (): Promise<void> => {
 
 /** Opens a home with a field and a button, over `fake` in place of the
  *  server. */
-function open(fake: Fake, isWithLists = false, around: Around = {}) {
+function open(
+  fake: Fake,
+  isWithLists = false,
+  around: Around = {},
+  more: Partial<HomeOptions> = {},
+  hasAccounts = true,
+) {
   const reload = vi.fn();
+  const leave = vi.fn<(address: string) => void>();
   const made: { onAccount: () => void; show: ReturnType<typeof vi.fn>; stop: () => void }[] = [];
   const make = ((options: { onAccount: () => void }) => {
     const one = {
@@ -92,18 +100,19 @@ function open(fake: Fake, isWithLists = false, around: Around = {}) {
         whose = own;
         return { terminalsAll: () => 1 };
       },
-      accounts: "/api/auth",
+      ...(hasAccounts && { accounts: "/api/auth" }),
       ...(isWithLists && { lists: { live: "/l", now: "/n", worker: "/w.js" } }),
       start,
+      ...more,
     },
     life.signal,
-    { auth: fake.client, make, reload, ...around },
+    { auth: fake.client, make, reload, leave, ...around },
   );
   const started = (): Promise<void> =>
     until(() => {
       expect(start).toHaveBeenCalledOnce();
     });
-  return { start, started, reload, made, typed, whose: () => whose!, server: () => server! };
+  return { start, started, reload, leave, made, typed, whose: () => whose!, server: () => server! };
 }
 /** Whether a person sees or reaches anything of the home. */
 const isCovered = (): boolean => {
@@ -435,5 +444,93 @@ describe("a home in an app with accounts", () => {
     expect(await gone?.now()).toEqual({ ok: false, why: "stopped" });
     expect(made).toHaveLength(2);
     expect(made[1]?.show.mock.calls).toEqual([[list], [other]]);
+  });
+
+  describe("in an app with a first start", () => {
+    const before = location.href;
+    beforeEach(() => {
+      history.replaceState(null, "", "/");
+    });
+    afterEach(() => {
+      history.replaceState(null, "", before);
+    });
+    /** The settings of an app that lacks one of `missing`. */
+    const first = (missing: readonly (readonly string[])[]): NonNullable<HomeOptions["first"]> => {
+      const headers = { "Content-Type": "application/json", "Wire-Version": "1.0" };
+      vi.stubGlobal("fetch", () =>
+        Promise.resolve(new Response(JSON.stringify({ missing }), { headers })),
+      );
+      return {
+        steps: ["mail"],
+        sections: {
+          request: () => ({
+            method: "GET",
+            wire: "1.0",
+            operation: "settings.sections",
+            route: "GET /api/settings/sections",
+            path: "/api/settings/sections",
+            answers: { 200: { body: "json" } },
+            codes: [],
+            noEffect: [],
+            preLookup: [],
+          }),
+          decode: (value) => value,
+        },
+      };
+    };
+
+    test("leads to the described setup while nobody has set the app up", async () => {
+      const isNew = ok({ ...everyMethod, setup_required: true });
+      const fake = new Fake().always("me", nobody).always("state", isNew);
+      const { leave, start } = open(fake, false, {}, { first: first([]) });
+      await until(() => {
+        expect(leave).toHaveBeenCalledExactlyOnceWith("/setup?next=%2F");
+      });
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    test("leads there when the app lacks what a step can set", async () => {
+      const fake = new Fake().always("me", mika);
+      const { leave, start } = open(fake, false, {}, { first: first([["mail"], ["disks"]]) });
+      await until(() => {
+        expect(leave).toHaveBeenCalledExactlyOnceWith("/setup?next=%2F");
+      });
+      // Nothing of the program is lost, since it has not begun.
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    test("keeps what stands behind the address, and does without accounts too", async () => {
+      history.replaceState(null, "", "?view=all#token=abc");
+      const { leave, start } = open(new Fake(), false, {}, { first: first([["mail"]]) }, false);
+      await until(() => {
+        expect(leave).toHaveBeenCalledExactlyOnceWith("/settings?next=%2F%3Fview%3Dall#token=abc");
+      });
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    test("starts when the server does not say it in time, and stays then", async () => {
+      const lacking = first([["mail"]]);
+      vi.stubGlobal(
+        "fetch",
+        (input: RequestInfo, init?: RequestInit) =>
+          new Promise((_, reject) => {
+            const { signal } = new Request(input, init);
+            signal.addEventListener("abort", () => {
+              reject(signal.reason as Error);
+            });
+          }),
+      );
+      const { leave, started } = open(new Fake().always("me", mika), false, {}, { first: lacking });
+      await started();
+      expect(leave).not.toHaveBeenCalled();
+    });
+
+    test("stays when no step can set what the app lacks", async () => {
+      const fake = new Fake().always("me", mika);
+      const { leave, started } = open(fake, false, {}, { first: first([["disks"]]) });
+      await started();
+      await new Promise((over) => setTimeout(over, 200));
+      expect(leave).not.toHaveBeenCalled();
+    });
   });
 });

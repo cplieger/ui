@@ -107,15 +107,15 @@ describe("the app's own settings", () => {
     expect(warning({ log_is_long: "It gets long." })).toEqual([]);
   });
 
-  it("have a note where they can be tried out, which no page does yet", () => {
-    const { faults } = checked("machines", (app) => {
+  it("can be tried out where the API has a call for it", () => {
+    const { plan } = checked("machines", (app) => {
       withSection(app, "log", { value: { on: { type: "boolean" } } });
       app.words.fields = { ...app.words.fields, "settings.log.save.on": "On" };
       app.api.paths["/api/settings/log/test"] = { post: { operationId: "settings.log.test" } };
+      app.client += '\nconst settingsLogTestCodes = ["internal_error"] as const;\n';
     });
-    expect(faults.filter(({ why }) => why.includes("settings.log.test"))).toEqual([
-      expect.objectContaining({ at: "/settings/log", note: true }),
-    ]);
+    expect(plan?.sections?.[0]).toMatchObject({ name: "log", test: true });
+    expect(plan?.calls["settings.log.test"]).toMatchObject({ run: "settingsLogTest" });
   });
 
   it("leave out the backups, which stand elsewhere", () => {

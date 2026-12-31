@@ -20,12 +20,14 @@ import { at } from "../values.ts";
 const CLOSED = "You may look at this, and you may not change it.";
 
 export interface SectionsSite {
-  readonly plan: Pick<Plan, "sections" | "calls" | "data" | "accounts">;
+  readonly plan: Pick<Plan, "sections" | "calls" | "data" | "accounts" | "wire">;
   readonly words: Plan["words"];
   /** Sends it once more after a fresh sign-in, where the server wants one. No
    *  answer where the person gave none. */
   readonly send: (...asked: Parameters<Send>) => Promise<Answer | undefined>;
   readonly choices: ReadChoices;
+  /** Whom the calls are for, where somebody is signed in. */
+  readonly account: () => string | undefined;
   /** Sends below the path of the calls of a ready page. */
   readonly plain: (base: string) => PlainSend;
 }
@@ -117,10 +119,18 @@ const NOT_SENT: Answer = {
   mayHaveRun: false,
 };
 
+/** The app's names for what a backup counts and lacks. */
+export const namesIn = ({ words }: SectionsSite): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries(words).flatMap(([key, text]) =>
+      key.startsWith("backups.") ? [[key.slice("backups.".length), text]] : [],
+    ),
+  );
+
 /** The form of a section. */
 export function formOf(
-  { name, label, group, check, fields }: SectionPlan,
-  { plan, words, send, choices }: SectionsSite,
+  { name, label, group, check, test, fields }: SectionPlan,
+  { plan, words, send, choices, account: accountOf }: SectionsSite,
   door: Door | undefined,
 ): FormSection {
   const call = `settings.${name}`;
@@ -130,7 +140,7 @@ export function formOf(
     args: Readonly<Record<string, unknown>>,
     signal: AbortSignal | undefined,
   ): Promise<Answer> => {
-    const account = door?.account();
+    const account = accountOf();
     const answer = await send(`${call}.${part}`, args, {
       ...(signal !== undefined && { signal }),
       ...(part !== "get" && account !== undefined && { account }),
@@ -162,6 +172,10 @@ export function formOf(
         (await ask("save.check", { body: body(one) }, signal)) as Awaited<
           ReturnType<NonNullable<Calls["check"]>>
         >,
+    }),
+    ...(test === true && {
+      test: async ({ body: one }, { signal } = {}) =>
+        await ask("test", { body: body(one) }, signal),
     }),
   };
   const mayNot = !mayWith(door, plan.calls[`${call}.save`]?.access?.right);

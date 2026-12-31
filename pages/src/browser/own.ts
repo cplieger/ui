@@ -12,6 +12,7 @@ import { mayOf, type Door } from "./door.ts";
 import type { Look } from "./look.ts";
 import type * as ofAccess from "./own/account.ts";
 import type * as ofData from "./own/data.ts";
+import type * as ofFirst from "./own/first.ts";
 import type * as ofNeeds from "./own/needs.ts";
 import type { Waits } from "./own/needs.ts";
 import type { SectionsSite } from "./own/sections.ts";
@@ -71,6 +72,8 @@ export interface Own {
   /** The account, and the two sections of the settings that belong to it. */
   readonly account?: (() => Promise<typeof ofAccess>) | undefined;
   readonly needs?: (() => Promise<typeof ofNeeds>) | undefined;
+  /** The first start of the app. */
+  readonly first?: (() => Promise<typeof ofFirst>) | undefined;
   /** The backups and the history of the settings. */
   readonly data?: (() => Promise<typeof ofData>) | undefined;
 }

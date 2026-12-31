@@ -33,8 +33,10 @@ interface Words {
   readonly unopened: (name: string) => string;
   readonly offered: string;
   readonly fill: string;
-  /** The button that tries things out, and a try nobody has answered. */
+  /** The button that tries things out, a try that went well, and one that nobody
+   *  has answered. */
   readonly test: string;
+  readonly works: string;
   readonly untested: string;
   /** Of a form in steps: the button that goes on, the one that goes back to a
    *  step and its name, and what is said of the steps before and after. */
@@ -140,6 +142,7 @@ const WORDS: Words = {
   offered: "A backup or a file had other values for this.",
   fill: "Fill them in",
   test: "Test",
+  works: "It works.",
   untested: "This could not be tested. Try again.",
   next: "Next",
   change: "Change",

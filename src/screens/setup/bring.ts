@@ -29,6 +29,7 @@ import {
   whyText,
   type Names,
 } from "../backups/words.js";
+import type { Chosen } from "./chosen.js";
 import type { FirstStartWords } from "./words.js";
 
 /** The calls of storewire's `backupapi` for a new app. */
@@ -46,15 +47,6 @@ export interface SetupBackups {
   readonly mount?: string;
 }
 
-/** A backup whose settings come back once there is an account. */
-export interface Chosen {
-  readonly run: string;
-  readonly agreed: readonly string[];
-  /** Such as "27 December, 02:00". */
-  readonly title: string;
-  /** The name of the attempt that has begun. */
-  readonly attempt?: string;
-}
 /** How a person begins. `code` is one that the server has taken. */
 export type Begun =
   | { readonly how: "fresh"; readonly code: string }

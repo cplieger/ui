@@ -366,6 +366,11 @@ export const app = object<F.AppFile>(
     settings: mapOf(
       object<F.SectionFile>("a section of the settings", { group: text, fields: formParts }),
     ),
+    first_start: object<F.FirstFile>(
+      "the first start",
+      { steps: listOf(text), command: text, mount: text },
+      ["steps"],
+    ),
     conditions: mapOf(
       object<{ go: F.GoFile; urgent: boolean }>("a condition", { go, urgent: yes }),
     ),
