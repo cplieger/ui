@@ -15,7 +15,8 @@ import {
 } from "../../../src/screens/account/test-helpers/fake.js";
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { Answer } from "./calls.ts";
-import { door, naming, type Door } from "./door.ts";
+import { door, type Door } from "./door.ts";
+import { naming } from "./naming.ts";
 
 useSystemSheet();
 
@@ -163,6 +164,7 @@ describe("the door of an app", () => {
     expect(leave).toHaveBeenCalledExactlyOnceWith("/sign-in?arrived=signed-out");
     expect(hide).toHaveBeenLastCalledWith(true);
     expect(told).toHaveBeenCalledOnce();
+    expect(host.textContent).toContain("You are signed out.");
     // The window is on its way, so nobody asks who is there any more.
     expect(fake.named("me")).toHaveLength(1);
   });
@@ -212,8 +214,12 @@ describe("the door of an app", () => {
     hide.mockClear();
     own.ask();
     await until(() => expect(reload).toHaveBeenCalledOnce());
+    // Whoever stays when the browser asks does not stand before an empty page.
+    expect(host.textContent).toContain("Somebody else is signed in now.");
+    host.querySelector("button")?.click();
+    expect(reload).toHaveBeenCalledTimes(2);
     // The last person's page is never seen again.
-    expect(hide.mock.calls).toEqual([[true]]);
+    expect(new Set(hide.mock.calls.flat())).toEqual(new Set([true]));
   });
 
   test("shows no page while nobody can say who is there, and gives it back then", async () => {
@@ -230,40 +236,39 @@ describe("the door of an app", () => {
 });
 
 describe("a call that changes something", () => {
-  test("names the account the page was made for, and no other that is signed in later", async () => {
+  test("names the account of whoever was let in, and says when another one is there", async () => {
     const sent: [method: string, path: string, expect: unknown][] = [];
-    const hint = { who: '"ada"' };
+    const now: { hint: string; account: string | undefined } = { hint: "ada", account: undefined };
     const other = vi.fn();
     const transport = naming(
       {
         requestRaw: (method: string, path: string, options: { readonly expect?: string }) => {
           sent.push([method, path, options.expect]);
-          const headers = new Headers(path === "/api/auth/me" ? { "Account-Hint": hint.who } : {});
+          const headers = new Headers(
+            path === "/api/auth/me" ? { "Account-Hint": `"${now.hint}"` } : {},
+          );
           return Promise.resolve({ ok: true, status: 200, data: undefined, headers });
         },
       } as unknown as Parameters<typeof naming>[0],
-      other,
+      () => ({ account: () => now.account, other }),
     );
-    for (const [method, path] of [
-      ["POST", "/api/auth/login/password"],
-      ["GET", "/api/auth/me"],
-      ["GET", "/api/auth/state"],
-      ["POST", "/api/auth/logout"],
-    ] as const) {
-      await transport.requestRaw(method, path, {});
-    }
+    const call = (method: "GET" | "POST", path: string): Promise<unknown> =>
+      transport.requestRaw(method, path, {});
+    await call("POST", "/api/auth/login/password");
+    await call("GET", "/api/auth/me");
+    now.account = "ada";
+    await call("POST", "/api/auth/logout");
     expect(other).not.toHaveBeenCalled();
-    hint.who = '"bob"';
-    await transport.requestRaw("GET", "/api/auth/me", {});
+    now.hint = "bob";
+    await call("GET", "/api/auth/me");
     expect(other).toHaveBeenCalledOnce();
-    await transport.requestRaw("DELETE", "/api/auth/sessions/1", {});
-    expect(sent).toEqual([
-      ["POST", "/api/auth/login/password", undefined],
-      ["GET", "/api/auth/me", undefined],
-      ["GET", "/api/auth/state", undefined],
-      ["POST", "/api/auth/logout", "ada"],
-      ["GET", "/api/auth/me", undefined],
-      ["DELETE", "/api/auth/sessions/1", "ada"],
+    await call("POST", "/api/auth/logout");
+    expect(sent.map(([, , expected]) => expected)).toEqual([
+      undefined,
+      undefined,
+      "ada",
+      undefined,
+      "ada",
     ]);
   });
 });

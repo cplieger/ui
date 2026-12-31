@@ -84,6 +84,7 @@ const doorOf = (me = meWith(), more: Partial<Door> = {}): Program["door"] => {
     lost: ["auth_required"],
     admit: () => Promise.resolve(),
     ask: () => undefined,
+    account: () => undefined,
     other: () => undefined,
     confirm: (send) => send(life.signal),
     client: fake.client,
@@ -231,10 +232,13 @@ describe("the menu of the person", () => {
     const messages = (): string =>
       [...document.querySelectorAll(".cp-toast")].map((one) => one.textContent).join();
     await until(() => expect(messages()).toContain("Waiting for the server"));
+    // What is typed now would be asked about by nobody.
+    expect(field.matches("[inert] *")).toBe(true);
     answer("You are still signed in.");
     await until(() => expect(messages()).toContain("You are still signed in."));
     await until(() => expect(messages()).not.toContain("Waiting for the server"));
     expect(field.value).toBe("typed");
+    expect(field.matches("[inert] *")).toBe(false);
     expect(gone).not.toHaveBeenCalled();
   });
 });

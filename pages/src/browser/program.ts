@@ -73,37 +73,34 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
   const messages = teller();
   /** Reads what the page shows once more. */
   let again: () => void = () => undefined;
-  /** The dialogs of ui with a secret that is shown once. They are away while
-   *  nobody is signed in, and come back for the same person. */
-  const once = new Set<HTMLDialogElement>();
-  /** Closes what stands over the page, and takes the messages away. */
+  /** The dialogs that stood over the page. They are away while nobody is signed
+   *  in, and come back for the same person, with what was typed and with a
+   *  secret that is shown once. */
+  const aside = new Set<HTMLDialogElement>();
+  /** Takes what stands over the page away, and the messages. */
   const quiet = (): void => {
     messages.clear();
     for (const dialog of document.querySelectorAll<HTMLDialogElement>(
       "dialog[open]:not(#app-failed)",
     )) {
-      if ("cpOnce" in dialog.dataset) {
-        once.add(dialog);
-        dialog.remove();
-      } else {
-        closeDialog(dialog);
-      }
+      aside.add(dialog);
+      dialog.remove();
     }
   };
   const bringBack = (): void => {
-    for (const dialog of once) {
+    for (const dialog of aside) {
       dialog.open = false;
       document.body.append(dialog);
       dialog.showModal();
     }
-    once.clear();
+    aside.clear();
   };
-  /** Nobody comes back to them: their secrets go. */
+  /** Nobody comes back to them. */
   const forget = (): void => {
-    for (const dialog of once) {
-      dialog.dispatchEvent(new Event("close"));
+    for (const dialog of aside) {
+      closeDialog(dialog);
     }
-    once.clear();
+    aside.clear();
   };
   const { name } = program.plan;
   /** The title of the page. While it is hidden, nobody reads what it is of. */
@@ -267,13 +264,10 @@ function open(
       }),
     fillIn: (asking) => fillIn(asking, signal),
     showOnce: async (once) => {
-      // A sign-in that ends takes it away, and nobody could read it again.
-      do {
-        while (host.hidden && !signal.aborted) {
-          await new Promise((over) => setTimeout(over, HIDDEN_MS));
-        }
-        await showOnce(once, signal);
-      } while (host.hidden && !signal.aborted);
+      while (host.hidden && !signal.aborted) {
+        await new Promise((over) => setTimeout(over, HIDDEN_MS));
+      }
+      await showOnce(once, signal);
     },
     say: ({ kind, title, undo }) => {
       const back = (): void => {
@@ -317,9 +311,13 @@ function open(
         const quietly = setTimeout(() => {
           waiting = messages.tell({ title: WORDS.waiting, busy: true });
         }, QUIET_MS);
-        const why = await from.signOut();
-        clearTimeout(quietly);
-        waiting?.dismiss();
+        // Nobody types on while it is not known whether that is lost.
+        frame.root.inert = true;
+        const why = await from.signOut().finally(() => {
+          frame.root.inert = false;
+          clearTimeout(quietly);
+          waiting?.dismiss();
+        });
         if (why !== undefined) {
           messages.tell({ kind: "danger", title: why });
           return false;
@@ -386,9 +384,9 @@ function open(
         isTaken = true;
         return isHere ? came.search : undefined;
       },
-      query: (params, isInPlace) => {
+      query: (section, params, isInPlace) => {
         const here = placeOf(router.current.value.route);
-        if (here?.page === name) {
+        if (here?.page === name && here.path["section"] === section) {
           const terms = Object.fromEntries(
             Object.keys(here.terms).map((term) => [term, params.get(term)]),
           );

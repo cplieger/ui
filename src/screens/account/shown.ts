@@ -42,9 +42,6 @@ interface ShownSpec {
 export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
   installDialogs();
   const dialog = h("dialog", { class: "cp-dialog" });
-  // For a page that takes its dialogs away while nobody is signed in: this one
-  // has to come back, since nobody can ask for the secret again.
-  dialog.dataset["cpOnce"] = "";
   const headline = heading(2, spec.title);
   dialog.setAttribute("aria-labelledby", headline.id);
   const head = h("header");
