@@ -86,6 +86,17 @@ function logKind(
         : "Browser forgotten";
     case "user_sessions_revoked":
       return "Signed out everywhere else";
+    case "provider_withdrew":
+      switch (e.detail) {
+        case "refused":
+          return `Let in no more by ${sso}`;
+        case "not_admitted":
+          return "Admitted no more by the app's rule for single sign-on";
+        case "unreachable":
+          return `No answer from ${sso} about them for a week`;
+        default:
+          return `Let in no more through ${sso}`;
+      }
     case "password_set":
       return "Password set";
     case "password_changed":
@@ -384,6 +395,8 @@ export const defaultAccountWords = {
    *  could confirm otherwise: the dialog offers no code. */
   "stepUp.fullSignIn":
     "A code from your authenticator app is not enough for this. Confirm it is you another way.",
+  /** The same where the password beside the code is enough. */
+  "stepUp.both": "This needs your password and a code from your authenticator app.",
   /** `stepUp.fullSignIn`'s case when nothing else on the account can
    *  confirm it is you here. */
   "stepUp.fullSignInNone":
@@ -476,6 +489,15 @@ export const defaultAccountWords = {
   "password.change": "Change password…",
   "password.changeShort": "Change…",
   "password.set": "Set a password…",
+  /** Beside a new password: `keys` for whoever has API keys, `invitations` for
+   *  whoever may invite. */
+  "password.endToo": (keys: boolean, invitations: boolean): string =>
+    keys && invitations
+      ? "End my API keys and open invitations too"
+      : keys
+        ? "End my API keys too"
+        : "End my open invitations too",
+  "password.endWhy": "Somebody who knew the old password can have made some.",
   "password.setShort": "Set…",
   "password.remove": "Remove password…",
   "password.changeTitle": "Change password",
@@ -858,6 +880,16 @@ export const defaultAccountWords = {
   "users.enabled": "Enabled",
   "users.disabled": "Disabled",
   "users.waiting": "Waiting for approval",
+  /** The login service lets them in no more, for access's reason `why`. */
+  "users.away": "Away",
+  "users.awayLine": (why: string, provider: string): string =>
+    `${
+      why === "not_admitted"
+        ? "The app's rule for single sign-on admits them no more."
+        : why === "unreachable"
+          ? `There has been no answer from ${provider} about them for a week.`
+          : `They are let in no more by ${provider}.`
+    } Their API keys and invitations rest until they sign in with it again.`,
   /** Single sign-on among a person's ways in; `name` is what the provider
    *  calls them, when it says another. */
   "users.provider": (provider: string, name?: string): string =>

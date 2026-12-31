@@ -39,7 +39,7 @@ import {
   type ScreenOptions,
   type Slot,
 } from "./screen.js";
-import { meOf, stepUp, type StepUpAnswer } from "./step-up.js";
+import { stepUp, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
 /** Why a screen ended its session: it expired, its cookie came from two
@@ -123,8 +123,8 @@ export interface SignedInScreen {
   /** Ends the screen when `r` says it cannot go on, for want of HTTPS or of
    *  a session, or since somebody else is signed in; true when it did. */
   readonly over: (r: AuthErr | undefined) => boolean;
-  /** Reads who is signed in. The first one named is the person of this
-   *  screen, and anybody else there ends it. */
+  /** Reads who is signed in. Anybody else than the page was made for ends the
+   *  screen. */
   me(): Promise<Settled<MeResponse>>;
   /** Runs a write through the host's runner under `name`, and asks for no
    *  recent sign-in. */
@@ -217,25 +217,14 @@ export function signedInScreen(
     }
     return r !== undefined && endsSession(r, leave);
   };
-  let person: number | undefined;
   const me = async (): Promise<Settled<MeResponse>> => {
-    // Only the first may make the page's writes this person's: a form that
-    // was open before would else be sent for whoever came since.
-    const now = await (person === undefined ? client.me() : meOf(client));
-    if (!now.ok) {
-      return now;
-    }
-    if (now.data === undefined) {
-      return unsent("bad_response");
-    }
-    person ??= now.data.user.id;
-    if (now.data.user.id !== person) {
-      // At once: a read beside this one can fail, or take its time, while the
-      // form of the last person stands there.
+    const now = await client.me();
+    // At once: a read beside this one can fail, or take its time, while the
+    // form of the last person stands there.
+    if (!now.ok && now.code === "account_mismatch") {
       another();
-      return unsent("account_mismatch");
     }
-    return { ...now, data: now.data };
+    return now;
   };
   const shared = (r: AuthErr): Said => {
     const seconds = authCode(r) === "rate_limited" ? retryAfter(r) : undefined;

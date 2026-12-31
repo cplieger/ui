@@ -38,9 +38,9 @@ import { newPassword, passwordWords } from "./password.js";
 import { proofWays, withProof } from "./proof.js";
 import type { Part } from "./part.js";
 import { named } from "./rename.js";
-import { cycle, question, slot } from "./screen.js";
+import { cycle, ENDED, question, read, slot, untilEnded } from "./screen.js";
 import type { Ctx } from "./security.js";
-import type { OwnWords } from "./signed-in.js";
+import { may, type OwnWords } from "./signed-in.js";
 import type { StepUpAnswer } from "./step-up.js";
 import type { LockWay } from "./words.js";
 
@@ -451,6 +451,28 @@ export function drawMethods(
     void ctx.refresh(focus);
   }
 
+  /** The box that ends the person's API keys and the invitations they gave, or
+   *  none for whoever can have neither. Where nobody can tell whether they have
+   *  API keys, it stands there. */
+  async function endBox(): Promise<
+    { readonly root: HTMLElement; readonly input: HTMLInputElement } | undefined
+  > {
+    const got = await untilEnded(() => read(() => client.keys()), ctx.signal);
+    const keys = got !== ENDED && (got.ok ? got.data.length > 0 : authCode(got) !== "not_found");
+    const invites = !me.single_user && may(me, "users");
+    if (!keys && !invites) {
+      return undefined;
+    }
+    const input = h("input", { class: "cp-checkbox" });
+    input.type = "checkbox";
+    input.checked = true;
+    const label = h("label", { class: "cp-list-row" });
+    label.append(input, h("span", {}, w["password.endToo"](keys, invites)));
+    const root = h("div");
+    root.append(label, line("cp-help", w["password.endWhy"]));
+    return { root, input };
+  }
+
   function passwordDialog(mode: "change" | "set", opener: HTMLElement): void {
     notices.clear();
     const d = formDialog({
@@ -496,6 +518,14 @@ export function drawMethods(
     }
     d.stack.append(fresh.root);
     (current ?? fresh).input.focus();
+    // What a password that somebody else knew may have made ends with it, unless
+    // the person says no. Nothing is sent before the box can stand there.
+    const ending = endBox().then((box) => {
+      if (box !== undefined && !ctx.signal.aborted) {
+        d.stack.append(box.root);
+      }
+      return box;
+    });
 
     d.form.addEventListener("submit", () => {
       if (d.held()) {
@@ -523,7 +553,13 @@ export function drawMethods(
             ctx.write(
               "auth.password_set",
               w["password.recentSet"],
-              () => client.setPassword(request),
+              async () => {
+                const box = await ending;
+                return client.setPassword({
+                  ...request,
+                  ...(box?.input.checked === false && { keep_keys: true }),
+                });
+              },
               `password-${mode}`,
             ),
           (a) => a.kind === "done" && a.result.ok,

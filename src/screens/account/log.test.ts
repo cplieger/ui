@@ -251,9 +251,15 @@ describe("mountSecurityLog: the table", () => {
       entry(2, { kind: "user_renamed" }),
       entry(3, { kind: "browser_forgotten", class: "session", session_ids: ["s1"] }),
       entry(4, { kind: "browser_forgotten", class: "session", detail: "failures", actor: {} }),
+      ...["refused", "not_admitted", "unreachable"].map((detail, nth) =>
+        entry(40 + nth, { kind: "provider_withdrew", detail, actor: {} }),
+      ),
     ];
     const { region } = mount(new Fake().always("adminSecurityLog", server(log)));
     expect((await rows(region)).map((r) => r.cells[1]?.textContent)).toEqual([
+      "No answer from single sign-on about them for a week",
+      "Admitted no more by the app's rule for single sign-on",
+      "Let in no more by single sign-on",
       "Browser forgotten after too many failed attempts",
       "Browser forgotten",
       "Account renamed",
@@ -279,6 +285,7 @@ describe("mountSecurityLog: the table", () => {
   // access's account.eventKinds, each by its class; sessions_expired is the
   // kind the log never holds.
   const CHANGES = [
+    "provider_withdrew",
     "user_sessions_revoked",
     "password_set",
     "password_changed",

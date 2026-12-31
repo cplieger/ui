@@ -8,6 +8,8 @@ import { mountAccessSettings } from "./settings.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
 import {
+  BACKUP,
+  counting,
   everyMethod,
   Fake,
   meWith,
@@ -61,22 +63,21 @@ const factsOf = (d: HTMLElement): (string | null)[][] =>
   ]);
 
 const SOMEBODY_ELSE = "Somebody else is signed in now. Reload the page.";
+/** What access's client answers to `me()` once another tab has signed in
+ *  somebody else than the page was made for. */
+const SOMEBODY = { ...refuse(409, "account_mismatch"), status: 200 };
 
 describe("mountSecurity: somebody else signed in", () => {
   const SAM = { ...MIKA, id: 2, username: "sam" };
 
   it("ends the screen at the next read, and Reload opens the page anew", async () => {
-    const fake = new Fake().answer("me", ok(meWith()), ok(meWith({}, { user: SAM })));
+    const fake = new Fake().answer("me", ok(meWith()), SOMEBODY);
     const { region, screen, went } = mount(fake);
     await ready(region);
     await screen.refresh();
     expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
     expect(words(region)).toEqual(["Reload"]);
     expect(region.querySelector("table")).toBeNull();
-    // Past `me()`, which would make every write of the page Sam's.
-    expect(fake.requests.map(([method, path]) => [method, path])).toEqual([
-      ["GET", "/api/auth/me"],
-    ]);
     await userEvent.click(button(region, "Reload"));
     expect(went).toEqual([location.pathname + location.search]);
   });
@@ -781,6 +782,68 @@ describe("mountSecurity: the password", () => {
       "lantern harbour quietly",
     ]);
     expect(ran.filter((n) => n === "auth.password_set")).toHaveLength(2);
+  });
+
+  it.each([
+    ["with API keys", [BACKUP], [], "End my API keys too"],
+    [
+      "with API keys and invitations",
+      [BACKUP],
+      counting("users"),
+      "End my API keys and open invitations too",
+    ],
+    ["who may invite", [], counting("users"), "End my open invitations too"],
+  ])(
+    "ends what a person %s has made, unless they take the tick out",
+    async (_, keys, rights, text) => {
+      const me = ok(meWith({}, { user: { ...MIKA, rights } }));
+      const fake = new Fake().always("me", me).always("keys", ok(keys));
+      const { region } = mount(fake);
+      await ready(region);
+      for (const isKept of [false, true]) {
+        await press(rowOf(region, "Password"), "Change password…");
+        const d = await dialogOf("Change password");
+        const box = await vi.waitFor(() => {
+          const one = d.querySelector<HTMLInputElement>("input[type=checkbox]");
+          expect(one).not.toBeNull();
+          return one!;
+        });
+        expect(box.checked).toBe(true);
+        expect(box.labels?.[0]?.textContent).toBe(text);
+        if (isKept) {
+          await userEvent.click(box);
+        }
+        await userEvent.fill(field(d, "current_password"), "right words here");
+        await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+        await userEvent.click(button(d, "Save password"));
+        await vi.waitFor(() => {
+          expect(d.isConnected).toBe(false);
+        });
+      }
+      const sent = { current_password: "right words here", password: "lantern harbour quietly" };
+      expect(fake.named("setPassword").map(({ args }) => args)).toEqual([
+        [sent],
+        [{ ...sent, keep_keys: true }],
+      ]);
+    },
+  );
+
+  it("sends no new password before it is known whether there are API keys", async () => {
+    const fake = new Fake().always("keys", ok([BACKUP]));
+    const { region } = mount(fake, { parts: ["password"] });
+    await ready(region);
+    const release = fake.hold("keys");
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    await userEvent.fill(field(d, "current_password"), "right words here");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    await userEvent.click(button(d, "Save password"));
+    await nextTask();
+    expect(fake.named("setPassword")).toHaveLength(0);
+    release();
+    await vi.waitFor(() => {
+      expect(fake.named("setPassword")).toHaveLength(1);
+    });
   });
 
   it("puts a rejected new password's reason on the new field", async () => {
@@ -2073,11 +2136,10 @@ describe("mountSecurity: locks and single sign-on", () => {
   });
 
   it("asks nobody to link who came since the page was drawn", async () => {
-    const other = meWith({}, { user: { ...MIKA, id: 2, username: "kim" } });
     const fake = new Fake().answer("oidcPending", noAnswer);
     const { region } = mount(fake, { search: "?oidc=link" });
     await ready(region);
-    fake.always("me", ok(other));
+    fake.always("me", SOMEBODY);
     await userEvent.click(button(region, "Retry"));
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
@@ -2251,7 +2313,7 @@ describe("mountSecurity: locks and single sign-on", () => {
     const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
     await ready(region);
     const go = await vi.waitFor(() => button(region, "Continue: Add a passkey"));
-    fake.always("me", ok({ ...held, user: { ...MIKA, id: 2, username: "sam" } }));
+    fake.always("me", SOMEBODY);
     await userEvent.click(go);
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
