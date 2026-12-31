@@ -304,6 +304,7 @@ The bundle holds only files of your app and of `@cplieger/*` packages. A client 
 | Page | What it covers |
 | --- | --- |
 | [The app file](docs/app.md) | the name, menu, logo, icons, colours and looks of an app, and a home that is a program |
+| [Settings](docs/settings.md) | your app's own settings, drawn from the types of its API |
 | [Pages](docs/pages.md) | a page, its address, what it reads and where its pieces stand |
 | [Pieces](docs/pieces.md) | `list`, `facts`, `figures`, `filters`, `head` and `text` with all their fields |
 | [Values](docs/values.md) | how a value is shown, where it comes from, and conditions |

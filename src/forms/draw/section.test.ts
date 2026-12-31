@@ -122,6 +122,15 @@ describe("a section of the settings", () => {
     expect(host.textContent).not.toContain("Loading");
   });
 
+  it("offers nothing to somebody who may only look", async () => {
+    const offered = { host: "old", port: 1 } as Mail;
+    make({ get: () => Promise.resolve(ok(view({ offered }))) }, { closed: "You may only look." });
+    await drawn();
+    expect(host.textContent).toContain("You may only look.");
+    expect(host.querySelector(".cp-notice")).toBeNull();
+    expect(input("host").disabled).toBe(true);
+  });
+
   it("says when it cannot be read, shows no defaults, and is read again by a press", async () => {
     let answers: ClientResult<SectionView<Mail>, string>[] = [lost(), ok(view())];
     const made = make({ get: () => Promise.resolve(answers.shift() ?? lost()) });

@@ -1,15 +1,17 @@
 /**
  * settings.ts — the settings, one section for each address: how the app looks
- * in this browser, who may come in, and what the app is.
+ * in this browser, what the app itself has to set, who may come in, and what the
+ * app is.
  * @module
  */
 
 import { el } from "@cplieger/reactive/dom";
-import { settings as settingsOf, type OwnSection } from "@cplieger/ui/settings";
+import { settings as settingsOf, type FormSection, type OwnSection } from "@cplieger/ui/settings";
 import { viewTransition } from "@cplieger/ui/view-transition";
 
-import { lostIn, type OwnMaker, type OwnSite } from "../own.ts";
+import { lostIn, type OwnMaker, type OwnScreen, type OwnSite } from "../own.ts";
 import type { Section } from "./account.ts";
+import { fieldIn, formIn, labelsIn, readable, sectionsOf } from "./sections.ts";
 
 const WORDS = {
   theme: "Theme",
@@ -20,13 +22,23 @@ const WORDS = {
   licences: "The licences of what it is built with",
   missing: "There is no such page in the settings, or you may not see it.",
 };
+const GENERAL = "general";
 const LICENCES = "/licenses/THIRD_PARTY_NOTICES.txt";
 
 /** A section's place in the address: `media_servers` stands at `media-servers`. */
 const segmentOf = (section: string): string => section.replaceAll("_", "-");
 const sectionOf = (segment: string): string => segment.replaceAll("-", "_");
 
-export const settings: OwnMaker = (host, site) => {
+export async function settingsFor(site: OwnSite): Promise<OwnMaker> {
+  const names = await readable(site.sections, site.signal);
+  return (host, now) => settingsIn(host, now, names);
+}
+
+function settingsIn(
+  host: HTMLElement,
+  site: OwnSite,
+  names: ReadonlySet<string> | undefined,
+): OwnScreen {
   const { door, own, signal } = site;
   const me = door?.person();
   const rest = own.account;
@@ -65,20 +77,51 @@ export const settings: OwnMaker = (host, site) => {
           },
         ]
       : [];
-  const sections: readonly OwnSection[] = [
+  const ofApp = sectionsOf(site.sections, door, names);
+  /** Stands under the look, since every app has a section of this name. */
+  const general = ofApp.find(({ name }) => name === GENERAL);
+  const sections: readonly (OwnSection | FormSection)[] = [
     {
-      name: "general",
+      name: GENERAL,
       label: "General",
-      terms: [WORDS.theme, "System", WORDS.light, WORDS.dark],
-      open: (box) => {
-        box.append(themeOf(site));
+      terms: [
+        WORDS.theme,
+        "System",
+        WORDS.light,
+        WORDS.dark,
+        ...(general === undefined ? [] : labelsIn(general)),
+      ],
+      open: (box, at) => {
+        const look = themeOf(site);
+        box.className = "cp-stack";
+        box.append(look);
+        /** The field to go to once it is there. */
+        let due: string | undefined;
+        const form =
+          general &&
+          formIn(general, box, at, () => {
+            if (due !== undefined && form?.point(due) === true) {
+              due = undefined;
+            }
+          });
         return {
-          point: () => {
-            box.querySelector<HTMLElement>("input:checked")?.focus();
+          point: (item) => {
+            due = general && fieldIn(general, item);
+            if (due === undefined) {
+              look.querySelector<HTMLElement>("input:checked")?.focus();
+            } else if (form?.point(due) === true) {
+              due = undefined;
+            }
           },
+          ...(form && {
+            changed: () => {
+              form.reload().catch(reportError);
+            },
+          }),
         };
       },
     },
+    ...ofApp.filter((one) => one !== general),
     ...ofAccess("people", "People", ["Users", "Permissions", "Invites", "API keys"]),
     ...ofAccess("security", "Security", ["Single sign-on", "Security log"]),
     {
@@ -115,9 +158,12 @@ export const settings: OwnMaker = (host, site) => {
       for (const { again } of opened.values()) {
         again();
       }
+      for (const { name } of ofApp) {
+        page.changed(name);
+      }
     },
   };
-};
+}
 
 function themeOf({ look: { theme, follow }, signal }: OwnSite): HTMLElement {
   const id = "app-theme";

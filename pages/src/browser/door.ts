@@ -84,6 +84,18 @@ export interface Behind {
 export const mayOf = (me: MeResponse | undefined): string =>
   JSON.stringify([me?.owner, me?.single_user, me?.user.rights]);
 
+/** Whether the person may make a call that asks for `right`. In an app without
+ *  accounts everybody may. */
+export function mayWith(door: Door | undefined, right: string | undefined): boolean {
+  const me = door?.person();
+  return (
+    door === undefined ||
+    right === undefined ||
+    me?.owner === true ||
+    me?.user.rights.some(({ name, counts }) => name === right && counts) === true
+  );
+}
+
 const isLost = (answer: Parameters<typeof authCode>[0]): boolean =>
   AUTH_LOST_CODES.some((code) => code === authCode(answer));
 
