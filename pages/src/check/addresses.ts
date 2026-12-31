@@ -39,7 +39,12 @@ export function addressesOf(
   say: (page: string, why: string) => void,
 ): readonly Address[] {
   const taken = new Set([...TREE, ...calls.map((path) => path.split("/")[1])]);
-  const all: { readonly page: string; readonly parts: readonly string[] }[] = [];
+  const all: { readonly page: string; readonly parts: readonly string[] }[] = own.flatMap((name) =>
+    OWN[name].flatMap((path: string) => {
+      const found = partsOf(path);
+      return typeof found === "string" ? [] : found.map((parts) => ({ page: `$${name}`, parts }));
+    }),
+  );
   /** What is wrong with it, or `undefined`. */
   const faultOf = (page: string, parts: readonly string[]): string | undefined => {
     if (home === true && parts[0] === START) {
@@ -57,9 +62,13 @@ export function addressesOf(
       return `${place} is where people sign in`;
     }
     const other = all.find((one) => one.page !== page && isClash(one.parts, parts));
-    return other === undefined
-      ? undefined
-      : `"${other.page}" answers some of the same addresses, and neither is the narrower one`;
+    if (other === undefined) {
+      return undefined;
+    }
+    const whose = other.page.startsWith("$")
+      ? `/${other.parts.join("/")}, a page that ui draws in every app,`
+      : `"${other.page}"`;
+    return `${whose} answers some of the same addresses, and neither is the narrower one`;
   };
   for (const { page, at } of pages) {
     if (at?.startsWith("/") !== true) {
@@ -83,26 +92,16 @@ export function addressesOf(
     all.push({ page: first.page, parts: [START] });
   }
   const places = accounts === undefined ? [] : PLACES;
-  const ours = own.flatMap((name) =>
-    OWN[name].flatMap(patternsOf).map((pattern, i) => ({
-      name: `$${name}${"$".repeat(i)}`,
-      pattern,
-    })),
-  );
   return [
     ...all.map(({ page, parts }, i) => ({
       name: page + "$".repeat(all.slice(0, i).filter((one) => one.page === page).length),
       pattern: `/${parts.join("/")}`,
     })),
-    ...ours,
     ...places.map((path) => ({ name: `$${path.slice(1).replace("-", "_")}`, pattern: path })),
   ]
     .map((one) => ({ ...one, shell: "index.html" }))
     .concat(home === true ? [{ name: "$home", pattern: `/${START}`, shell: "home.html" }] : []);
 }
-
-const patternsOf = (at: string): readonly string[] =>
-  [partsOf(at)].flat().map((parts) => `/${[parts].flat().join("/")}`);
 
 /** The parts of an address as patterns, two where its last part may be missing,
  *  or what is wrong with it. */

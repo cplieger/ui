@@ -8,7 +8,7 @@ import { el } from "@cplieger/reactive/dom";
 
 import type { OwnName } from "../plan.ts";
 import type { Terms } from "./address.ts";
-import type { Door } from "./door.ts";
+import { mayOf, type Door } from "./door.ts";
 import type { Look } from "./look.ts";
 import type * as ofAccess from "./own/account.ts";
 import type { Page } from "./page.ts";
@@ -19,8 +19,7 @@ export const TITLES: Readonly<Record<OwnName, string>> = {
 };
 const WORDS = {
   loading: "Loading…",
-  // After an update the file of the page that is open is gone for good.
-  missing: "This page could not be loaded.",
+  missing: "This could not be loaded.",
   reload: "Reload",
 };
 /** A page that comes faster than this shows no word before it, in ms. */
@@ -35,15 +34,19 @@ export interface OwnSite {
   readonly look: Look;
   readonly door?: Door | undefined;
   readonly own: Own;
-  /** The search terms the window came with, once. The login service comes back
-   *  with some that no address of the app has. */
+  /** The search terms the window came with, once, and only for the page it came
+   *  to. The login service comes back with some that no address of the app has. */
   readonly arrived: () => string | undefined;
-  /** Told what the page is about, for its title. */
-  readonly titled: (title: string) => void;
+  /** Puts search terms into the address, in place of the last ones or as a new
+   *  step for Back. */
+  readonly query: (terms: URLSearchParams, isInPlace: boolean) => void;
+  /** Told what the page is about, for its title, and whether it is drawn. */
+  readonly titled: (title: string, isReady: boolean) => void;
   readonly signal: AbortSignal;
 }
 export interface OwnScreen {
-  go(path: Readonly<Record<string, string>>, terms: Terms): void;
+  /** Answers the name of the part that is shown now, where it has parts. */
+  go(path: Readonly<Record<string, string>>, terms: Terms): string | undefined;
   /** Reads what it shows once more. */
   again(): void;
 }
@@ -54,56 +57,106 @@ export interface Own {
   /** The account, and the two sections of the settings that belong to it. */
   readonly account?: (() => Promise<typeof ofAccess>) | undefined;
 }
+interface OwnPage extends Page {
+  again(): void;
+  /** What the person may do can be something else now. */
+  readonly renewed: () => void;
+}
 
-export function ownPage(
-  host: HTMLElement,
-  name: OwnName,
-  site: OwnSite,
-): Page & Pick<OwnScreen, "again"> {
-  const { own, signal, titled } = site;
+/** Says that a file did not come. After an update it is gone for good, so only
+ *  the window can be loaded anew. */
+export function lostIn(box: HTMLElement): void {
+  const run = (): void => {
+    location.reload();
+  };
+  box.replaceChildren(
+    el("p", { role: "alert" }, WORDS.missing),
+    el("button", { type: "button", className: "cp-button", onclick: run }, WORDS.reload),
+  );
+}
+
+export function ownPage(host: HTMLElement, name: OwnName, site: OwnSite): OwnPage {
+  const { own, door, signal, titled } = site;
   const box = el("div");
   host.replaceChildren(
     el("div", { className: "cp-stack" }, el("h1", { tabIndex: -1 }, TITLES[name]), box),
   );
+  let life = new AbortController();
   let screen: OwnScreen | undefined;
   let last: Parameters<OwnScreen["go"]> = [{}, {}];
-  const quiet = setTimeout(() => {
-    box.replaceChildren(el("p", { className: "cp-help", role: "status" }, WORDS.loading));
-  }, QUIET_MS);
-  const load = async (): Promise<void> => {
-    const make =
-      name === "settings" ? (await own.settings()).settings : (await own.account?.())?.account;
-    if (signal.aborted || make === undefined) {
-      return;
-    }
-    clearTimeout(quiet);
-    box.replaceChildren();
-    screen = make(box, site);
-    screen.go(...last);
+  let title = TITLES[name];
+  /** What the person might do when it was made. */
+  let might = "";
+
+  // The screens of access say by this attribute that they still read.
+  const isDrawn = (): boolean =>
+    screen !== undefined && box.querySelector('[aria-busy="true"]') === null;
+  const seen = new MutationObserver(() => {
+    titled(title, isDrawn());
+  });
+  seen.observe(box, { subtree: true, attributeFilter: ["aria-busy"] });
+  const show = (): void => {
+    const part = screen?.go(...last);
+    title = part === undefined ? TITLES[name] : `${part} · ${TITLES[name]}`;
+    titled(title, isDrawn());
   };
-  load().catch((error: unknown) => {
-    clearTimeout(quiet);
-    if (!signal.aborted) {
-      const run = (): void => {
-        location.reload();
-      };
-      box.replaceChildren(
-        el("p", { role: "alert" }, WORDS.missing),
-        el("button", { type: "button", className: "cp-button", onclick: run }, WORDS.reload),
-      );
-      reportError(error);
+
+  const load = async (): Promise<void> => {
+    life.abort();
+    life = new AbortController();
+    const mine = AbortSignal.any([signal, life.signal]);
+    const quiet = setTimeout(() => {
+      box.replaceChildren(el("p", { className: "cp-help", role: "status" }, WORDS.loading));
+    }, QUIET_MS);
+    try {
+      const [make] = await Promise.all([
+        name === "settings"
+          ? own.settings().then((all) => all.settings)
+          : own.account?.().then((all) => all.account),
+        // Which sections there are hangs on what the person may do now.
+        name === "settings" ? door?.renew() : undefined,
+      ]);
+      if (mine.aborted || make === undefined) {
+        return;
+      }
+      might = mayOf(door?.person());
+      box.replaceChildren();
+      screen = make(box, { ...site, signal: mine });
+      show();
+    } catch (error) {
+      if (!mine.aborted) {
+        lostIn(box);
+        titled(title, true);
+        reportError(error);
+      }
+    } finally {
+      clearTimeout(quiet);
     }
-  });
+  };
+  /** Makes it anew where the person may do something else than before. */
+  const renewed = (): boolean => {
+    const isOther = name === "settings" && screen !== undefined && mayOf(door?.person()) !== might;
+    if (isOther) {
+      load().catch(reportError);
+    }
+    return isOther;
+  };
   signal.addEventListener("abort", () => {
-    clearTimeout(quiet);
+    seen.disconnect();
+    life.abort();
   });
+  load().catch(reportError);
   return {
     go: (path, terms) => {
       last = [path as Readonly<Record<string, string>>, terms];
-      titled(TITLES[name]);
-      screen?.go(...last);
+      show();
     },
-    again: () => screen?.again(),
+    again: () => {
+      if (!renewed()) {
+        screen?.again();
+      }
+    },
+    renewed,
     depths: () => ({}),
   };
 }

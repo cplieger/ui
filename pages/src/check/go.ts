@@ -15,6 +15,13 @@ const TAKES: Readonly<Record<OwnName, readonly string[]>> = {
   settings: ["section", "item"],
 };
 
+/** The sections of the settings by their part of the address. */
+const sectionsOf = ({ own }: App): readonly string[] => [
+  "general",
+  ...(own.includes("account") ? ["people", "security"] : []),
+  "about",
+];
+
 export const isOwn = ({ own }: App, page: string): page is OwnName =>
   (own as readonly string[]).includes(page);
 
@@ -35,6 +42,17 @@ export function goOf(file: GoFile, here: Here, at: string, scope: Scope): Go {
   if (isOwn(scope.app, name)) {
     for (const key of Object.keys(given).filter((one) => !TAKES[name].includes(one))) {
       scope.say(`${at}/with/${key}`, `"${name}" takes no "${key}"`);
+    }
+    if (terms !== undefined) {
+      scope.say(`${at}/terms`, `"${name}" takes no search terms`);
+    }
+    const section = given["section"] as { readonly is?: unknown } | undefined;
+    const known = sectionsOf(scope.app);
+    if (typeof section?.is === "string" && !known.includes(section.is)) {
+      scope.say(
+        `${at}/with/section`,
+        `the settings have no section "${section.is}", only ${known.join(", ")}`,
+      );
     }
   }
   if (page !== undefined) {

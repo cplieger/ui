@@ -13,7 +13,8 @@ import {
 } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { runDirect } from "../../../src/screens/account/account.js";
+import { runDirect, wordsOf } from "../../../src/screens/account/account.js";
+import { showSecret } from "../../../src/screens/account/shown.js";
 import { Fake, meWith } from "../../../src/screens/account/test-helpers/fake.js";
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { ListPlan, PagePlan, Plan } from "../plan.ts";
@@ -222,6 +223,7 @@ const doorWith = (ask: () => void, more: Partial<Door> = {}): Door => ({
   lost: ["auth_required"],
   admit: () => Promise.resolve(),
   ask,
+  other: ask,
   confirm: (send) => send(life.signal),
   client: new Fake().client,
   run: runDirect,
@@ -646,6 +648,32 @@ describe("an app", () => {
     await until(() => expect(shown()).toBeUndefined());
     await new Promise((over) => setTimeout(over, 400));
     expect(shown()).toBeUndefined();
+  });
+
+  test("takes a dialog with a secret away with the sign-in, and brings it back whole", async () => {
+    let hide: ((isHidden: boolean) => void) | undefined;
+    open("/films", {
+      door: (behind) => {
+        hide = behind.hide;
+        return doorWith(() => undefined);
+      },
+    });
+    await until(() => expect(main().textContent).toContain("Heat"));
+    const shown = showSecret(
+      { title: "New API key", label: "API key", secret: "made-up" },
+      wordsOf(undefined),
+    );
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]")!;
+    hide?.(true);
+    expect(dialog.isConnected).toBe(false);
+    hide?.(false);
+    expect(dialog.matches(":modal")).toBe(true);
+    expect(dialog.textContent).toContain("made-up");
+    // Nobody comes back to it when the page ends.
+    hide?.(true);
+    life.abort();
+    await shown;
+    expect(dialog.textContent).not.toContain("made-up");
   });
 
   test("reads nothing for an act that waits while nobody is signed in", async () => {

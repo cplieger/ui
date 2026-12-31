@@ -8,7 +8,8 @@ import { el } from "@cplieger/reactive/dom";
 import { settings as settingsOf, type OwnSection } from "@cplieger/ui/settings";
 import { viewTransition } from "@cplieger/ui/view-transition";
 
-import { TITLES, type OwnMaker, type OwnSite } from "../own.ts";
+import { lostIn, type OwnMaker, type OwnSite } from "../own.ts";
+import type { Section } from "./account.ts";
 
 const WORDS = {
   theme: "Theme",
@@ -17,6 +18,7 @@ const WORDS = {
   dark: "Dark",
   version: (name: string, version: string) => `${name}, version ${version}`,
   licences: "The licences of what it is built with",
+  missing: "There is no such page in the settings, or you may not see it.",
 };
 const LICENCES = "/licenses/THIRD_PARTY_NOTICES.txt";
 
@@ -25,33 +27,40 @@ const segmentOf = (section: string): string => section.replaceAll("_", "-");
 const sectionOf = (segment: string): string => segment.replaceAll("-", "_");
 
 export const settings: OwnMaker = (host, site) => {
-  const { door, own, signal, titled } = site;
+  const { door, own, signal } = site;
   const me = door?.person();
   const rest = own.account;
   const manages =
     me?.single_user === false &&
     (me.owner || me.user.rights.some(({ name, counts }) => name === "users" && counts));
-  /** What reads an open section once more. */
-  const reads = new Map<string, () => void>();
+  /** Those of access that somebody has opened. */
+  const opened = new Map<string, Section>();
   const ofAccess = (
     name: "people" | "security",
     label: string,
     terms: readonly string[],
   ): readonly OwnSection[] =>
-    manages && rest !== undefined
+    manages && rest !== undefined && door !== undefined
       ? [
           {
             name,
             label,
             terms,
             open: async (box, at) => {
-              const { [name]: section } = await rest();
+              const all = await rest().catch((error: unknown) => {
+                reportError(error);
+                return undefined;
+              });
               if (at.signal.aborted) {
                 return undefined;
               }
-              const changed = section(box, site, at.signal);
-              reads.set(name, changed);
-              return { changed };
+              if (all === undefined) {
+                lostIn(box);
+                return undefined;
+              }
+              const section = all[name](box, site, door, at.signal);
+              opened.set(name, section);
+              return { changed: section.again };
             },
           },
         ]
@@ -63,7 +72,11 @@ export const settings: OwnMaker = (host, site) => {
       terms: [WORDS.theme, "System", WORDS.light, WORDS.dark],
       open: (box) => {
         box.append(themeOf(site));
-        return undefined;
+        return {
+          point: () => {
+            box.querySelector<HTMLElement>("input:checked")?.focus();
+          },
+        };
       },
     },
     ...ofAccess("people", "People", ["Users", "Permissions", "Invites", "API keys"]),
@@ -82,21 +95,25 @@ export const settings: OwnMaker = (host, site) => {
     sections,
     href: ({ section, item }) =>
       `/settings/${segmentOf(section)}${item === undefined ? "" : `?item=${encodeURIComponent(item)}`}`,
+    words: { missing: WORDS.missing },
     signal,
   });
   return {
-    go: ({ section }, { item }) => {
+    go: ({ section }, terms) => {
+      const { item } = terms;
       const name = section === undefined ? undefined : sectionOf(section);
       page.show({
         ...(name !== undefined && { section: name }),
         ...(typeof item === "string" && { item }),
       });
-      const label = sections.find((one) => one.name === name)?.label;
-      titled(label === undefined ? TITLES.settings : `${label} · ${TITLES.settings}`);
+      // The section's own link has none of the filters that were set in it.
+      const set = Object.entries(terms).filter(([, value]) => typeof value === "string");
+      opened.get(name ?? "")?.show(String(new URLSearchParams(set as [string, string][])));
+      return sections.find((one) => one.name === name)?.label;
     },
     again: () => {
-      for (const read of reads.values()) {
-        read();
+      for (const { again } of opened.values()) {
+        again();
       }
     },
   };

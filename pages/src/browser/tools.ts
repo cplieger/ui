@@ -26,10 +26,12 @@ interface ToolsOptions {
   readonly look: Look;
   readonly door?: Door | undefined;
   readonly signOut: () => void;
+  /** Told once the server has said again who the person is and what they may do. */
+  readonly renewed: () => void;
   readonly signal: AbortSignal;
 }
 
-export function toolsOf({ look, door, signOut, signal }: ToolsOptions): HTMLElement {
+export function toolsOf({ look, door, signOut, renewed, signal }: ToolsOptions): HTMLElement {
   return el(
     "div",
     { className: "cp-toolbar" },
@@ -45,7 +47,7 @@ export function toolsOf({ look, door, signOut, signal }: ToolsOptions): HTMLElem
       },
       icon("settings"),
     ),
-    ...(door === undefined ? [] : personOf(door, signOut, signal)),
+    ...(door === undefined ? [] : personOf(door, { signOut, renewed, signal })),
   );
 }
 
@@ -88,7 +90,10 @@ function themeOf({ theme, follow }: Look, signal: AbortSignal): HTMLElement {
 }
 
 /** The button with the person's letters, and its menu. */
-function personOf(door: Door, signOut: () => void, signal: AbortSignal): HTMLElement[] {
+function personOf(
+  door: Door,
+  { signOut, renewed, signal }: Pick<ToolsOptions, "signOut" | "renewed" | "signal">,
+): HTMLElement[] {
   const letters = el("span", { className: "cp-avatar", "data-size": "sm" });
   const button = el(
     "button",
@@ -134,7 +139,12 @@ function personOf(door: Door, signOut: () => void, signal: AbortSignal): HTMLEle
     onOpen: () => {
       write();
       // A person can have given themselves another name meanwhile.
-      door.renew().then(write).catch(reportError);
+      const ask = async (): Promise<void> => {
+        await door.renew();
+        write();
+        renewed();
+      };
+      ask().catch(reportError);
     },
     onSelect: (item) => {
       if (item === out) {

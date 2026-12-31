@@ -599,6 +599,26 @@ describe("a way to a page", () => {
   ]);
 });
 
+describe("a way to a page of ui", () => {
+  named("tasks", "pages/task.json", [
+    [
+      "to a section that is not there",
+      (a) => (task(a).pieces.head.back = { page: "settings", with: { section: { is: "poeple" } } }),
+      'the settings have no section "poeple"',
+    ],
+    [
+      "with something it does not take",
+      (a) => (task(a).pieces.head.back = { page: "settings", with: { tab: { is: "about" } } }),
+      '"settings" takes no "tab"',
+    ],
+    [
+      "with search terms",
+      (a) => (task(a).pieces.head.back = { page: "settings", terms: "/filter" }),
+      '"settings" takes no search terms',
+    ],
+  ]);
+});
+
 describe("where a page stands", () => {
   named("reviews", "pages/pull.json", [
     [

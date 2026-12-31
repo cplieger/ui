@@ -127,6 +127,11 @@ export function check(files: AppFiles): {
   const addresses = addressesOf(plan, Object.keys(document.paths), (page, why) => {
     sayIn(fileOf(page))("/at", why);
   });
+  for (const name of own) {
+    if (Object.keys(document.paths).some((path) => path.split("/")[1] === name)) {
+      sayApp("", `the API answers below /${name}, where a page stands that ui draws in every app`);
+    }
+  }
   sayUndrawn(plan, sayIn);
   const faults = all();
   return faults.every((fault) => fault.note)

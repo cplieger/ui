@@ -61,6 +61,8 @@ const WORDS = {
 
 /** How often it is looked whether the app is shown again, in ms. */
 const HIDDEN_MS = 250;
+/** An answer that comes faster than this has no message that one waits, in ms. */
+const QUIET_MS = 400;
 /** How long a message stays that something can be taken back by, in ms. */
 const UNDO_MS = 10_000;
 
@@ -71,14 +73,37 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
   const messages = teller();
   /** Reads what the page shows once more. */
   let again: () => void = () => undefined;
+  /** The dialogs of ui with a secret that is shown once. They are away while
+   *  nobody is signed in, and come back for the same person. */
+  const once = new Set<HTMLDialogElement>();
   /** Closes what stands over the page, and takes the messages away. */
   const quiet = (): void => {
     messages.clear();
     for (const dialog of document.querySelectorAll<HTMLDialogElement>(
       "dialog[open]:not(#app-failed)",
     )) {
-      closeDialog(dialog);
+      if ("cpOnce" in dialog.dataset) {
+        once.add(dialog);
+        dialog.remove();
+      } else {
+        closeDialog(dialog);
+      }
     }
+  };
+  const bringBack = (): void => {
+    for (const dialog of once) {
+      dialog.open = false;
+      document.body.append(dialog);
+      dialog.showModal();
+    }
+    once.clear();
+  };
+  /** Nobody comes back to them: their secrets go. */
+  const forget = (): void => {
+    for (const dialog of once) {
+      dialog.dispatchEvent(new Event("close"));
+    }
+    once.clear();
   };
   const { name } = program.plan;
   /** The title of the page. While it is hidden, nobody reads what it is of. */
@@ -102,8 +127,17 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
         quiet();
       } else {
         watch.who = undefined;
+        bringBack();
         again();
       }
+    },
+    reload: () => {
+      forget();
+      location.reload();
+    },
+    leave: (address) => {
+      forget();
+      location.assign(address);
     },
     signal,
   });
@@ -124,6 +158,7 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
   });
   signal.addEventListener("abort", () => {
     quiet();
+    forget();
     shell.remove();
   });
   if (door === undefined) {
@@ -144,6 +179,8 @@ interface Shown {
   readonly page: Page;
   readonly life: AbortController;
   readonly fresh: () => Promise<boolean>;
+  /** What the person may do can be something else now. */
+  readonly renewed?: () => void;
   /** The path of the thing it is about, as a text. */
   about: string;
   address: string;
@@ -176,7 +213,8 @@ function open(
     show: (options) => (plan.calls[options.call]?.live === true ? lists : still).show(options),
   };
   // The router leaves in the address only what a page knows.
-  let search: string | undefined = location.search;
+  const came = { path: location.pathname, search: location.search };
+  let isTaken = false;
   const { routes, placeOf, routeOf, href } = addressesOf(plan.pages, plan.own);
   const app: App = { words: plan.words, looks: plan.looks, href };
   installDialogs({ signal });
@@ -265,19 +303,45 @@ function open(
   });
 
   const look = lookOf(signal);
-  const signOut = async (): Promise<void> => {
-    if (door !== undefined && (await leavePage("/sign-in", signal))) {
-      const why = await door.signOut();
-      if (why !== undefined) {
-        messages.tell({ kind: "danger", title: why });
-      }
+  let isSigningOut = false;
+  const signOut = async (from: Door): Promise<void> => {
+    if (isSigningOut) {
+      return;
     }
+    isSigningOut = true;
+    let left: Door | undefined;
+    try {
+      // What is typed stays until the server has said yes.
+      await leavePage("/sign-in", signal, async () => {
+        let waiting: ReturnType<Teller["tell"]> | undefined;
+        const quietly = setTimeout(() => {
+          waiting = messages.tell({ title: WORDS.waiting, busy: true });
+        }, QUIET_MS);
+        const why = await from.signOut();
+        clearTimeout(quietly);
+        waiting?.dismiss();
+        if (why !== undefined) {
+          messages.tell({ kind: "danger", title: why });
+          return false;
+        }
+        left = from;
+        return true;
+      });
+    } finally {
+      isSigningOut = false;
+    }
+    left?.gone({ reason: "signed-out" });
   };
   const tools = toolsOf({
     look,
     door,
     signOut: () => {
-      signOut().catch(reportError);
+      if (door !== undefined) {
+        signOut(door).catch(reportError);
+      }
+    },
+    renewed: () => {
+      shown?.renewed?.();
     },
     signal,
   });
@@ -317,20 +381,29 @@ function open(
       door,
       own: program.own,
       arrived: () => {
-        const once = search;
-        search = undefined;
-        return once;
+        // They are for the page the window came to, as long as it is there.
+        const isHere = !isTaken && location.pathname === came.path;
+        isTaken = true;
+        return isHere ? came.search : undefined;
       },
-      titled: (text) => {
-        shownAs(text, true);
+      query: (params, isInPlace) => {
+        const here = placeOf(router.current.value.route);
+        if (here?.page === name) {
+          const terms = Object.fromEntries(
+            Object.keys(here.terms).map((term) => [term, params.get(term)]),
+          );
+          router.go(routeOf({ ...here, terms }), { replace: isInPlace }).catch(reportError);
+        }
       },
+      titled: shownAs,
       signal: AbortSignal.any([signal, life.signal]),
     });
-    const fresh = (): Promise<boolean> => {
+    const fresh = async (): Promise<boolean> => {
       page.again();
-      return Promise.resolve(true);
+      await frame.now();
+      return true;
     };
-    return { name, page, life, fresh, about: "", address: "" };
+    return { name, page, life, fresh, renewed: page.renewed, about: "", address: "" };
   };
 
   const make = (next: PagePlan): Shown => {
@@ -389,6 +462,7 @@ function open(
       titled(title);
       return;
     }
+    isTaken ||= mine === undefined;
     if (shown?.name !== place.page) {
       shown?.life.abort();
       shown = typeof page === "string" ? makeOwn(page) : make(page);

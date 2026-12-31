@@ -84,6 +84,8 @@ The settings have a section for each address below `/settings`:
 - A page of your own leads to one of them with `go`, such as `{ "page": "settings", "with": { "section": { "is": "people" } } }` or `{ "page": "account" }`. Its `item` names a field in the section.
 - The addresses `/settings`, `/account` and all below them belong to these pages, and so do the names `settings` and `account`.
 - Each of them is loaded when somebody opens it, so the first page of your app carries nothing of it.
+- A password manager sends a person to `/account/password`, `/account/passkeys` or `/account/passkeys/new`. The account opens there with the focus on the right button.
+- Somebody who is given or loses the right to manage people has the two sections, or has them no more, as soon as they open the settings or the menu with their name.
 - Your app's own settings, notifications and backups are not there yet.
 
 ## A home that is a program

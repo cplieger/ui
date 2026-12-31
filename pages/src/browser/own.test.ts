@@ -13,6 +13,7 @@ import {
 } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { guardChanges } from "../../../src/forms/form/form.js";
 import { runDirect, type SignedOutReason } from "../../../src/screens/account/account.js";
 import { Fake, meWith, MIKA, ok } from "../../../src/screens/account/test-helpers/fake.js";
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
@@ -59,10 +60,14 @@ beforeEach(() => {
   life = new AbortController();
   fake = new Fake().always("me", ok(meWith()));
 });
-// WebKit takes 100 changes of the address in ten seconds.
-afterAll(() => {
+// WebKit takes 100 changes of the address in ten seconds, and the next file
+// needs its share of them.
+afterAll(async () => {
   history.replaceState(null, "", BEFORE);
-});
+  if (navigator.vendor.startsWith("Apple")) {
+    await new Promise((over) => setTimeout(over, 10_000));
+  }
+}, 20_000);
 afterEach(() => {
   life.abort();
   host.remove();
@@ -79,6 +84,7 @@ const doorOf = (me = meWith(), more: Partial<Door> = {}): Program["door"] => {
     lost: ["auth_required"],
     admit: () => Promise.resolve(),
     ask: () => undefined,
+    other: () => undefined,
     confirm: (send) => send(life.signal),
     client: fake.client,
     run: runDirect,
@@ -186,13 +192,50 @@ describe("the menu of the person", () => {
       .fn<Door["signOut"]>()
       .mockResolvedValue(undefined)
       .mockResolvedValueOnce("You are still signed in.");
-    open("/films", { door: doorOf(meWith(), { signOut: leave }) });
+    const gone = vi.fn();
+    open("/films", { door: doorOf(meWith(), { signOut: leave, gone }) });
     await menu();
     signOut();
     await until(() => expect(document.body.textContent).toContain("You are still signed in."));
+    expect(gone).not.toHaveBeenCalled();
     await menu();
     signOut();
-    await until(() => expect(leave).toHaveBeenCalledTimes(2));
+    await until(() => expect(gone).toHaveBeenCalledExactlyOnceWith({ reason: "signed-out" }));
+    expect(leave).toHaveBeenCalledTimes(2);
+  });
+
+  test("keeps what is typed when the server does not sign out", async () => {
+    let answer: (why: string | undefined) => void = () => undefined;
+    const gone = vi.fn();
+    const leaving = (): Promise<string | undefined> =>
+      new Promise((over) => {
+        answer = over;
+      });
+    open("/films", { door: doorOf(meWith(), { signOut: leaving, gone }) });
+    await menu();
+    const form = document.createElement("form");
+    const field = document.createElement("input");
+    field.name = "name";
+    form.append(field);
+    host.querySelector("main")?.append(form);
+    guardChanges(form, { signal: life.signal });
+    await userEvent.fill(field, "typed");
+    signOut();
+    const discard = (): HTMLElement | undefined =>
+      [...document.querySelectorAll<HTMLElement>("dialog[open] button")].find((one) =>
+        one.textContent.startsWith("Discard"),
+      );
+    await until(() => expect(discard()).toBeDefined());
+    discard()?.click();
+    // Longer than an answer takes as a rule, so the person sees that it waits.
+    const messages = (): string =>
+      [...document.querySelectorAll(".cp-toast")].map((one) => one.textContent).join();
+    await until(() => expect(messages()).toContain("Waiting for the server"));
+    answer("You are still signed in.");
+    await until(() => expect(messages()).toContain("You are still signed in."));
+    await until(() => expect(messages()).not.toContain("Waiting for the server"));
+    expect(field.value).toBe("typed");
+    expect(gone).not.toHaveBeenCalled();
   });
 });
 
@@ -218,7 +261,7 @@ describe("the settings", () => {
     leave();
     open("/settings/media-servers");
     await until(() =>
-      expect(host.querySelector("main")?.textContent).toContain("not there any more"),
+      expect(host.querySelector("main")?.textContent).toContain("There is no such page"),
     );
   });
 
@@ -245,11 +288,53 @@ describe("the settings", () => {
     await until(() => expect(sections()).toEqual(["General", "About"]));
   });
 
-  test("show the people, with the search terms of the address", async () => {
+  test("show the people the address names, and all of them after a press on their own link", async () => {
     open("/settings/people?key=12", { door: doorOf() });
-    await until(() => expect(fake.named("adminUsers").length).toBeGreaterThan(0));
+    const asked = (): unknown => fake.named("adminUsers").at(-1)?.args[0];
+    await until(() => expect(asked()).toEqual({ key: 12 }));
     expect(location.search).toBe("?key=12");
     expect(section()?.querySelector("h2")?.textContent).toBe("People");
+    host.querySelector<HTMLElement>('a[href="/settings/people"]')?.click();
+    await until(() => expect(location.search).toBe(""));
+    await until(() => expect(asked()).not.toEqual({ key: 12 }));
+    expect(location.search).toBe("");
+  });
+
+  test("have the sections of what the person may do by now", async () => {
+    let me = meWith({}, { user: { ...MIKA, rights: [] } });
+    const door = doorOf(me, { person: () => me });
+    open("/settings", { door });
+    await until(() => expect(sections()).toEqual(["General", "About"]));
+    me = meWith();
+    host.querySelector<HTMLElement>(".cp-account")?.click();
+    await until(() => expect(sections()).toEqual(["General", "People", "Security", "About"]));
+    named("People")?.click();
+    await until(() => expect(section()?.querySelector("h2")?.textContent).toBe("People"));
+    me = meWith({}, { user: { ...MIKA, rights: [] } });
+    host.querySelector<HTMLElement>(".cp-account")?.click();
+    await until(() => expect(sections()).toEqual(["General", "About"]));
+    expect(host.querySelector("main")?.textContent).toContain("or you may not see it");
+  });
+
+  test("lead from the search to the theme", async () => {
+    open("/settings/general?item=theme");
+    await until(() => expect(document.activeElement?.getAttribute("name")).toBe("app-theme"));
+  });
+
+  test("offer to load the window anew when the file of a section does not come", async () => {
+    const reported = vi.fn((event: ErrorEvent) => {
+      event.preventDefault();
+    });
+    window.addEventListener("error", reported);
+    onTestFinished(() => {
+      window.removeEventListener("error", reported);
+    });
+    open("/settings/people", {
+      door: doorOf(),
+      own: { ...own, account: () => Promise.reject(new Error("no such file")) },
+    });
+    await until(() => expect(section()?.querySelector("button")?.textContent).toBe("Reload"));
+    expect(reported).toHaveBeenCalledOnce();
   });
 });
 
@@ -261,12 +346,37 @@ describe("a page that ui draws", () => {
     expect(location.search).toBe("");
   });
 
-  test("opens below its address, where a password manager is sent", async () => {
-    open("/account/passkeys/new", { door: doorOf() });
+  test.each([
+    ["/account/password", "password-change"],
+    ["/account/passkeys/new", "passkey-add"],
+  ])("opens at %s, where a password manager sends a person", async (address, action) => {
+    open(address, { door: doorOf() });
+    await until(() =>
+      expect(
+        host
+          .querySelector(`main tr:has([data-cp-action="${action}"])`)
+          ?.contains(document.activeElement),
+      ).toBe(true),
+    );
+    expect(location.pathname).toBe(address);
+  });
+
+  test("asks for no list of people in an app of one person", async () => {
+    open("/account", { door: doorOf(meWith({}, { owner: true, single_user: true })) });
+    fake.always("me", ok(meWith({}, { owner: true, single_user: true })));
+    await until(() => expect(fake.named("adminSecurityLog").length).toBeGreaterThan(0));
+    expect(fake.named("adminUsers")).toHaveLength(0);
+  });
+
+  test("gets nothing of what came with another page", async () => {
+    open("/films?oidc=stepped_up", { door: doorOf() });
+    await until(() => expect(heading()).toBe("Films"));
+    host.querySelector<HTMLElement>(".cp-account")?.click();
+    host.querySelector<HTMLElement>(".cp-menu a")?.click();
     await until(() =>
       expect(host.querySelector("main")?.textContent).toContain("Signed in as mika"),
     );
-    expect(location.pathname).toBe("/account/passkeys/new");
+    expect(host.querySelector("main")?.textContent).not.toContain("confirmed");
   });
 
   test("offers to load the window anew when its file does not come", async () => {

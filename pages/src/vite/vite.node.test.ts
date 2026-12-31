@@ -192,11 +192,11 @@ describe("a built app", () => {
       ["app", "style"],
     ]);
     expect(list.pages).toEqual([
+      { name: "$settings", pattern: "/settings/{section}", shell: "index.html" },
+      { name: "$settings$", pattern: "/settings", shell: "index.html" },
       { name: "film", pattern: "/films/{id}", shell: "index.html" },
       { name: "films", pattern: "/films", shell: "index.html" },
       { name: "films$", pattern: "/{$}", shell: "index.html" },
-      { name: "$settings", pattern: "/settings/{section}", shell: "index.html" },
-      { name: "$settings$", pattern: "/settings", shell: "index.html" },
     ]);
   });
 
@@ -378,10 +378,10 @@ describe("a home that is a program", () => {
 
   it("stands at /, and the pages stay at theirs", () => {
     expect(list.pages).toEqual([
-      { name: "film", pattern: "/films/{id}", shell: "index.html" },
-      { name: "films", pattern: "/films", shell: "index.html" },
       { name: "$settings", pattern: "/settings/{section}", shell: "index.html" },
       { name: "$settings$", pattern: "/settings", shell: "index.html" },
+      { name: "film", pattern: "/films/{id}", shell: "index.html" },
+      { name: "films", pattern: "/films", shell: "index.html" },
       { name: "$home", pattern: "/{$}", shell: "home.html" },
     ]);
   });

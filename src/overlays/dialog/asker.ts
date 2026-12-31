@@ -47,6 +47,7 @@ export function askersOf(dialog: HTMLDialogElement): readonly Asker[] {
  * Asks each of `askers` that waits, in turn, stopping at the first no, and
  * drops what each asked still holds only once every yes still holds and
  * `signal` has not ended; a change no question asked about is never dropped.
+ * `before` runs between the last yes and the drops, and its false keeps all.
  * Resolves whether nothing waits now: false at a no, a yes that no longer
  * holds, an ended `signal`, one not asked that has changes, or a drop's
  * reset a listener cancelled.
@@ -54,6 +55,7 @@ export function askersOf(dialog: HTMLDialogElement): readonly Asker[] {
 export async function askThenDrop(
   askers: readonly Asker[],
   signal?: AbortSignal,
+  before?: () => Promise<boolean>,
 ): Promise<boolean> {
   const asked: [Asker, () => boolean][] = [];
   for (const asker of askers) {
@@ -65,7 +67,8 @@ export async function askThenDrop(
       asked.push([asker, holds]);
     }
   }
-  if (signal?.aborted === true || !asked.every(([, holds]) => holds())) {
+  const holds = (): boolean => signal?.aborted !== true && asked.every(([, held]) => held());
+  if (!holds() || (before !== undefined && !((await before()) && holds()))) {
     return false;
   }
   for (const [asker] of asked) {

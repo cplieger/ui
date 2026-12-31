@@ -21,12 +21,17 @@ const sharedBy = ({ name: app, arrived }: OwnSite, { client, run, gone }: Door) 
   return { client, run, app, onSignedOut: gone, ...(search !== undefined && { search }) };
 };
 
-const nothing = { go: () => undefined, again: () => undefined };
+/** Where a password manager sends a person, by what stands behind `/account/`. */
+const OPENS: Readonly<Record<string, "password" | "passkeys">> = {
+  password: "password",
+  passkeys: "passkeys",
+  "passkeys/new": "passkeys",
+};
 
 export const account: OwnMaker = (host, site) => {
   const { door, signal } = site;
   if (door === undefined) {
-    return nothing;
+    return { go: () => undefined, again: () => undefined };
   }
   const screen = mountSecurity(host, {
     ...sharedBy(site, door),
@@ -34,45 +39,55 @@ export const account: OwnMaker = (host, site) => {
     log: {},
     signal,
   });
+  let last: string | undefined;
   return {
-    go: () => undefined,
+    go: ({ part = "" }) => {
+      const what = Object.hasOwn(OPENS, part) ? OPENS[part] : undefined;
+      if (part !== last && what !== undefined) {
+        screen.open(what).catch(reportError);
+      }
+      last = part;
+      return undefined;
+    },
     again: () => {
       screen.refresh().catch(reportError);
     },
   };
 };
 
-/** Answers what reads it once more. */
-type Section = (box: HTMLElement, site: OwnSite, signal: AbortSignal) => () => void;
+export interface Section {
+  /** Reads it once more. */
+  readonly again: () => void;
+  /** Shows what the search terms of its address name. */
+  readonly show: (search: string) => void;
+}
+type SectionMaker = (box: HTMLElement, site: OwnSite, door: Door, signal: AbortSignal) => Section;
 
-export const people: Section = (box, site, signal) => {
-  const { door } = site;
-  if (door === undefined) {
-    return () => undefined;
-  }
+export const people: SectionMaker = (box, site, door, signal) => {
   const screen = mountUsers(box, {
     ...sharedBy(site, door),
     redirect: "/settings/people",
+    onQuery: site.query,
     level: 3,
     signal,
   });
-  return () => {
-    screen.refresh().catch(reportError);
+  return {
+    again: () => {
+      screen.refresh().catch(reportError);
+    },
+    show: (search) => {
+      screen.show(search);
+    },
   };
 };
 
-export const security: Section = (box, site, signal) => {
-  const { door } = site;
-  if (door === undefined) {
-    return () => undefined;
-  }
+export const security: SectionMaker = (box, site, door, signal) => {
   const policy = el("div");
   const log = el("div");
   box.append(el("div", { className: "cp-stack" }, policy, log));
-  const { search, ...shared } = sharedBy(site, door);
+  const shared = sharedBy(site, door);
   const screen = mountAccessSettings(policy, {
     ...shared,
-    ...(search !== undefined && { search }),
     redirect: "/settings/security",
     level: 3,
     signal,
@@ -81,12 +96,18 @@ export const security: Section = (box, site, signal) => {
   const entries = mountSecurityLog(log, {
     client: shared.client,
     onSignedOut: shared.onSignedOut,
+    onQuery: site.query,
     level: 3,
     ...(viewer !== undefined && { viewer }),
     signal,
   });
-  return () => {
-    screen.refresh().catch(reportError);
-    entries.refresh().catch(reportError);
+  return {
+    again: () => {
+      screen.refresh().catch(reportError);
+      entries.refresh().catch(reportError);
+    },
+    show: (search) => {
+      entries.show(search);
+    },
   };
 };

@@ -46,6 +46,8 @@ export interface Door {
   admit(): Promise<void>;
   /** Asks who is there: the sign-in has ended, or another one began. */
   ask(): void;
+  /** Told that the server has named another account than the page was made for. */
+  other(): void;
   /** Sends by `send`, once more after a fresh sign-in where the server wants
    *  one. `undefined` where the person gave none, or a sentence why not. */
   confirm(send: (signal: AbortSignal) => Promise<Answer>): Promise<Answer | string | undefined>;
@@ -56,9 +58,10 @@ export interface Door {
   person(): MeResponse | undefined;
   /** Asks the server again how that person is called and what they may do. */
   renew(): Promise<void>;
-  /** Signs this browser out, or answers why the person is still signed in. */
+  /** Signs this browser out, or answers why the person is still signed in. The
+   *  page is left by `gone` then. */
   signOut(): Promise<string | undefined>;
-  /** Told by a screen that the sign-in is over, and why. */
+  /** Told that the sign-in is over, and why. */
   readonly gone: (why: { readonly reason: SignedOutReason }) => void;
 }
 
@@ -71,33 +74,47 @@ export interface Behind {
   readonly signal: AbortSignal;
   /** Another person is there: everything begins anew. */
   readonly reload?: () => void;
+  /** Goes to an address and leaves nothing of the page. */
+  readonly leave?: (address: string) => void;
 }
+
+/** What `me` may do, to be compared. */
+export const mayOf = (me: MeResponse | undefined): string =>
+  JSON.stringify([me?.owner, me?.single_user, me?.user.rights]);
+
+const isLost = (answer: Parameters<typeof authCode>[0]): boolean =>
+  AUTH_LOST_CODES.some((code) => code === authCode(answer));
 
 const WORDS = {
   unreachable: "The server cannot be reached.",
   retry: "Try again",
   recent: "This needs a recent sign-in.",
   stillIn: "You are still signed in, since the server gave no answer. Try again.",
+  refused: "You are still signed in, since the server refused to sign you out. Try again.",
 };
 
 /** The door of an app where access's calls lie below `path`, such as
  *  `/api/auth`. */
 export function doorOf(path: string) {
   const trusted = trustedDevice();
+  let own: Door | undefined;
   const client = createAuthClient({
     prefix: path,
     oidcPrefix: `${path}/oidc`,
-    fetch: naming(createFetch({ redirect: "error" })),
+    fetch: naming(createFetch({ redirect: "error" }), () => {
+      own?.other();
+    }),
     trustedDevice: trusted.is,
   });
-  return (behind: Behind): Door => door(client, trusted, behind);
+  return (behind: Behind): Door => (own = door(client, trusted, behind));
 }
 
-/** `transport`, with the account of the last `me` named in each call that
- *  changes something: access refuses one without it, so that a page made for one
- *  person never acts for another who has signed in meanwhile.
+/** `transport`, with the account that the first `me` was for named in each call
+ *  that changes something. access refuses a call without it, so that a page made
+ *  for one person never acts for another who has signed in meanwhile: such a `me`
+ *  goes to `other`, and the page begins anew.
  *  @internal */
-export function naming(transport: AuthTransport): AuthTransport {
+export function naming(transport: AuthTransport, other: () => void): AuthTransport {
   let account: string | undefined;
   return {
     requestRaw: async (method, path, options) => {
@@ -107,7 +124,11 @@ export function naming(transport: AuthTransport): AuthTransport {
         ...(!isRead && account !== undefined && { expect: account }),
       });
       if (isRead && answer.ok && new URL(path, location.href).pathname.endsWith("/me")) {
-        account = accountHintOf(answer.headers);
+        const now = accountHintOf(answer.headers);
+        account ??= now;
+        if (now !== undefined && now !== account) {
+          other();
+        }
       }
       return answer;
     },
@@ -126,6 +147,9 @@ export function door(
     reload = () => {
       location.reload();
     },
+    leave = (address) => {
+      location.assign(address);
+    },
   }: Behind,
 ): Door {
   const run = accountRunner(defineAction);
@@ -139,6 +163,10 @@ export function door(
   let isAsked = false;
   /** Only the newest question of who is there counts. */
   let looks = 0;
+  /** How many of them are on their way. */
+  let looking = 0;
+  /** The page is being left for good. */
+  let isLeft = false;
   let admitted: () => void = () => undefined;
 
   const close = (): void => {
@@ -205,7 +233,10 @@ export function door(
   const look = async (): Promise<void> => {
     looks += 1;
     const nth = looks;
-    const now = await client.me();
+    looking += 1;
+    const now = await client.me().finally(() => {
+      looking -= 1;
+    });
     if (signal.aborted || nth !== looks) {
       return;
     }
@@ -220,7 +251,7 @@ export function door(
       leavePlace();
       hide(false);
       admitted();
-    } else if (AUTH_LOST_CODES.some((code) => code === authCode(now))) {
+    } else if (isLost(now)) {
       if (!isAsked) {
         await screen(nth);
       }
@@ -238,13 +269,20 @@ export function door(
       // Until it is known who is there, nobody sees what the last one did.
       hide(true);
     }
-    look().catch(reportError);
+    if (!isLeft) {
+      look().catch(reportError);
+    }
   }
 
   const gone: Door["gone"] = ({ reason }) => {
     arrived = reason;
+    isLeft = reason === "signed-out";
     // Every tab finds out, this one first.
     accountChanged();
+    if (isLeft) {
+      // Nothing of this person stays behind the sign-in.
+      leave(`/sign-in?arrived=${reason}`);
+    }
   };
   const off = onAccountChanged(ask);
   signal.addEventListener("abort", () => {
@@ -259,6 +297,11 @@ export function door(
         ask();
       }),
     ask,
+    other: () => {
+      if (looking === 0) {
+        ask();
+      }
+    },
     client,
     run,
     person: () => me,
@@ -266,15 +309,19 @@ export function door(
       const now = await client.me();
       if (now.ok && now.data.user.id === me?.user.id) {
         me = now.data;
+      } else if (now.ok || isLost(now)) {
+        ask();
       }
     },
     signOut: async () => {
       const left = await client.logout();
-      if (!left.ok && !AUTH_LOST_CODES.some((code) => code === authCode(left))) {
-        return WORDS.stillIn;
+      if (left.ok || isLost(left)) {
+        return undefined;
       }
-      gone({ reason: "signed-out" });
-      return undefined;
+      if (left.code === "account_mismatch") {
+        ask();
+      }
+      return left.status === 0 ? WORDS.stillIn : WORDS.refused;
     },
     gone,
     confirm: async (send) => {
