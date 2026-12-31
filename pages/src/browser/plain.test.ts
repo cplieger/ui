@@ -11,7 +11,6 @@ const answer = (body: unknown, status = 200, more: Record<string, string> = {}):
 const doorFor = (account: string) => ({
   lost: ["auth_required"],
   ask: vi.fn(),
-  other: vi.fn(),
   account: () => account,
 });
 const heard = vi.fn<(isReached: boolean) => void>();
@@ -76,7 +75,7 @@ describe("a call of a page of ui", () => {
     const door = doorFor("ada");
     const send = sending(() => Promise.resolve(answer({}, 200, { "Account-Hint": '"bob"' })), door);
     await expect(send({ method: "GET", path: "", signal })).rejects.toThrow("somebody else");
-    expect(door.other).toHaveBeenCalledOnce();
+    expect(door.ask).toHaveBeenCalledOnce();
     // Nor why somebody else may not have it.
     const no = { code: "not_found", message: "gone", remediation: "", request_id: "1" };
     const refused = sending(

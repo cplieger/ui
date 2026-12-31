@@ -1447,6 +1447,7 @@ describe("mountSignIn: a temporary password", () => {
     await drawn(panel);
     const pass = input(panel, "password");
     expect(panel.querySelector(`label[for='${pass.id}']`)?.textContent).toBe("Temporary password");
+    expect(panel.textContent).toContain("You register a passkey next.");
     expect(button(panel, "Use a temporary password")).toBeUndefined();
     expect(button(panel, "Sign in with a passkey")).toBeDefined();
   });

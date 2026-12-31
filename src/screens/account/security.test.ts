@@ -108,7 +108,7 @@ describe("mountSecurity: somebody else signed in", () => {
   });
 
   // The real client: it is the one that says whose a write is.
-  it("never sends a form in the name of whoever came since", async () => {
+  const shared = () => {
     let who = { user: MIKA, hint: "mika" };
     let isAway = false;
     const writes: (readonly unknown[])[] = [];
@@ -138,19 +138,41 @@ describe("mountSecurity: somebody else signed in", () => {
           Promise.resolve(answer(method, address, o.expect)),
       } as unknown as Parameters<typeof createAuthClient>[0]["fetch"],
     });
-    const { region, screen } = mount(new Fake(), { client, parts: ["profile", "password"] });
+    return {
+      ...mount(new Fake(), { client, parts: ["profile", "password"] }),
+      writes,
+      /** Sam signs in on another tab. */
+      come: () => {
+        who = { user: SAM, hint: "sam" };
+      },
+      /** The accounts can be read no more, but for who is there. */
+      away: () => {
+        isAway = true;
+      },
+    };
+  };
+
+  it("never sends an open form in the name of whoever came since", async () => {
+    const { region, writes, come } = shared();
     await ready(region);
     await userEvent.fill(field(region, "display_name"), "Mika Laine");
-    who = { user: SAM, hint: "sam" };
-    isAway = true;
-    await screen.refresh();
-    // The state did not come, so what was drawn for Mika still stands.
+    come();
     await userEvent.click(button(region, "Save profile"));
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
     });
     // The session is kept alive in Mika's name too.
     expect([...new Set(writes.map(([, expected]) => expected))]).toEqual(["mika"]);
+  });
+
+  it("leaves no form of the last person while the rest cannot be read", async () => {
+    const { region, screen, come, away } = shared();
+    await ready(region);
+    come();
+    away();
+    await screen.refresh();
+    expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
+    expect(region.querySelector("form")).toBeNull();
   });
 });
 

@@ -125,7 +125,7 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
   const watch: Watch = {
     account: () => door?.account(),
     changed: () => {
-      door?.other();
+      door?.ask();
     },
   };
   installDialogs({ signal });

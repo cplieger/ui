@@ -52,7 +52,8 @@ export interface Door {
   ask(): void;
   /** The account of the person who was let in, as the server names it. */
   account(): string | undefined;
-  /** Told that the server has named another account than the page was made for. */
+  /** Told that a `me` is for another account than the page was made for, by
+   *  whoever asked. */
   other(): void;
   /** Sends by `send`, once more after a fresh sign-in where the server wants
    *  one. `undefined` where the person gave none, or a sentence why not. */

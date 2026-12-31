@@ -635,7 +635,9 @@ function signInScreen(
       }
       // A temporary password is spent once: no manager should keep it.
       input.setAttribute("autocomplete", on ? "one-time-code" : "current-password");
-      help.textContent = on ? w["signIn.temporaryHelp"] : "";
+      help.textContent = on
+        ? w[temporary === "only" ? "signIn.temporaryPasskeyHelp" : "signIn.temporaryHelp"]
+        : "";
       setAttr(help, "hidden", on ? null : "");
       // A description is read even from a hidden node.
       toggleId(input, "aria-describedby", help.id, on);

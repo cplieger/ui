@@ -410,7 +410,9 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
         : w["users.reachedTitle"](
             keyLabel(
               shownKey,
-              list.flatMap((u) => u.made_by ?? []).find((m) => m.key === shownKey)?.name,
+              list
+                .flatMap((u) => u.made_by ?? [])
+                .find((m) => m.key === shownKey && m.name !== undefined)?.name,
             ),
           );
     drawBar(me);

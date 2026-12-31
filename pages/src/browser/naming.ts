@@ -10,8 +10,10 @@ import { accountHintOf } from "@cplieger/reactive/fetch";
 interface LetIn {
   /** The account as the server names it, or `undefined` before anybody is there. */
   account(): string | undefined;
-  /** Told that the server has named another account than that. */
+  /** Told that a `me` is for another account than that. */
   other(): void;
+  /** Finds out anew who is there. */
+  ask(): void;
 }
 
 /** `transport`, which tells `other` when a `me` is for another person than the
@@ -31,7 +33,7 @@ export function watching(transport: AuthTransport, door: () => LetIn | undefined
         }
       }
       if (!answer.ok && answer.code === "account_mismatch") {
-        own?.other();
+        own?.ask();
       }
       return answer;
     },

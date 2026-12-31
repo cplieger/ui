@@ -379,11 +379,13 @@ describe("the calls of access's client", () => {
         headers: { "Content-Type": "application/json", "Account-Hint": `"${hint}"` },
       });
     const other = vi.fn();
-    const who = { account: "ada" as string | undefined, other };
+    const ask = vi.fn();
+    const who = { account: "ada" as string | undefined };
     const fetchFn = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(answer("bob")));
     const transport = watching(createFetch({ fetchFn }), () => ({
       account: () => who.account,
       other,
+      ask,
     }));
     await transport.requestRaw("GET", "/api/auth/keys", {});
     expect(other).not.toHaveBeenCalled();
@@ -399,7 +401,8 @@ describe("the calls of access's client", () => {
       ),
     );
     await transport.requestRaw("POST", "/api/auth/keys", {});
-    expect(other).toHaveBeenCalledTimes(2);
+    expect(ask).toHaveBeenCalledOnce();
+    expect(other).toHaveBeenCalledOnce();
   });
 });
 
