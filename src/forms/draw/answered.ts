@@ -62,7 +62,12 @@ export async function answered<T>(
       const shown = stored(now.data);
       return result.ok
         ? { saved: shown }
-        : { newer: shown, ...(result.mayHaveRun && { unsure: true as const }) };
+        : {
+            newer: shown,
+            ...(result.mayHaveRun && { unsure: true as const }),
+            // The values can be stored by then, and what follows from them not be done.
+            ...(envelope?.code === "internal_error" && { half: true as const }),
+          };
     }
     return refused(!result.ok && !result.mayHaveRun ? words.unseen : words.unknown);
   }

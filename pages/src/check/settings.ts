@@ -52,17 +52,46 @@ export function confirmsIn(app: App, say: Say): true | undefined {
   return true;
 }
 
+/** access's settings of the sign-in and their fields, in the order they stand:
+ *  the API document has them by another. */
+const SIGN_IN = [
+  "address",
+  "aliases",
+  "factors",
+  "second_factor",
+  "owner_passwords_only",
+  "stay",
+  "trusted_days",
+  "other_minutes",
+];
+
+/** The settings of the sign-in under "Security": access's own, and below them
+ *  what the app has put there. */
+export function signInOf(app: App, say: Say): readonly SectionPlan[] {
+  const place = (name: string): number => (SIGN_IN.includes(name) ? SIGN_IN.indexOf(name) : 99);
+  const nameOf = (part: SectionPlan["fields"][number]): string =>
+    "group" in part ? "" : part.name;
+  return [...sectionsIn(app, "signin")]
+    .sort((a, b) => place(a) - place(b))
+    .map((name) => {
+      const section = sectionOf(name, {}, app, say, "signin");
+      const fields = [...section.fields].sort((a, b) => place(nameOf(a)) - place(nameOf(b)));
+      return { ...section, fields };
+    });
+}
+
 /** The section `name` with its form. */
 export function sectionOf(
   name: string,
   { group, fields }: SectionFile,
   app: App,
   say: Say,
+  of: "settings" | "signin" = "settings",
 ): SectionPlan {
-  const at = `/settings/${name}`;
-  const call = `settings.${name}.save`;
+  const at = `/${of}/${name}`;
+  const call = `${of}.${name}.save`;
   const check = `${call}.check`;
-  useRead(app, `settings.${name}.get`, at, say);
+  useRead(app, `${of}.${name}.get`, at, say);
   const { takes, warns = [] } = useCall(app, call, at, say) ?? {};
   const value = takes?.get("value")?.schema ?? {};
   const hasCheck = app.api.calls.has(check);
@@ -77,14 +106,15 @@ export function sectionOf(
       }
     }
   }
-  const test = `settings.${name}.test`;
+  const test = `${of}.${name}.test`;
   const hasTest = app.api.calls.has(test);
   if (hasTest) {
     useCall(app, test, at, say);
   }
-  const heading = (one: string): string => app.words.need(`pages.settings.${one}`, at, say);
+  const heading = (one: string): string => app.words.need(`pages.${of}.${one}`, at, say);
   return trim<SectionPlan>({
     name,
+    of: of === "signin" ? of : undefined,
     label: heading(name),
     group: group && heading(group),
     check: hasCheck ? true : undefined,

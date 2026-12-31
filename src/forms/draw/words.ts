@@ -58,6 +58,8 @@ interface Words {
   readonly resending: string;
   /** What a check that did not answer says. */
   readonly unchecked: string;
+  /** Under a warning for which a save has stopped. */
+  readonly warned: string;
   /** Under a field that somebody else has changed as well. */
   readonly elsewhere: (value: string) => string;
   /** The same under a secret, whose value nobody is shown. */
@@ -156,6 +158,7 @@ const WORDS: Words = {
   unknown: "It is not known whether this was saved. Reload the page to see what is stored.",
   resending: "No connection. Trying again…",
   unchecked: "This could not be checked. You can still save it.",
+  warned: "Nothing is saved yet. Press Save again if this is right.",
   elsewhere: (value) => (value === "" ? "Cleared elsewhere" : `Saved elsewhere as ${value}`),
   unseen: "Somebody else has saved meanwhile. This may have changed too.",
   missing: "Fill this in.",

@@ -91,7 +91,7 @@ const mail = section(host, {
 - `calls.test`, where the app has such a call, gives the section a button "Test". It is sent what a save would send, tries it and saves nothing. The section says "It works.", or at a field what is wrong. For another sentence, give `test` as a form takes it.
 - What is stored and not allowed any more is said at its field. What a backup or a file says of the section stands above the form, with a button that fills it in and saves nothing.
 - A page of several sections, with a search over them, is [settings](../layout/settings.md).
-- `reload()` reads it again, as after somebody else has saved it. What is typed stays. `point(name)` goes to a field, and `onRead()` is told each time the section was read and is shown. `leave()` is the form's.
+- `reload()` reads it again, as after somebody else has saved it. What is typed stays. `point(name)` goes to a field, `fill(values)` puts values into the fields as if a person had typed them, `onRead()` is told each time the section was read and is shown, and `onStored(value)` what is stored each time the section comes to know it. `leave()` is the form's.
 
 ## Steps
 
@@ -203,7 +203,7 @@ const owner = {
 
 **Somebody else has saved.** Call `show` with what is stored now. Fields a person has not touched take the new values. The ones they have changed keep theirs, and say "Saved elsewhere as 30" where both changed the same.
 
-**A check while one types.** `check(asked, signal)` asks the server what is wrong, and saves nothing. It is given what a save would send, but for a field whose text is no value yet. It is asked at the start and 400 ms after the last change, and an answer counts only for the values it was asked about. It gives `fields` by their names, each with a `text` for what is wrong and `closed` for choices that cannot be taken now, and `warnings`. Only a `text` stops the save. When it fails, the form says that it could not be checked and can be saved.
+**A check while one types.** `check(asked, signal)` asks the server what is wrong, and saves nothing. It is given what a save would send, but for a field whose text is no value yet. It is asked at the start and 400 ms after the last change, and an answer counts only for the values it was asked about. It gives `fields` by their names, each with a `text` for what is wrong and `closed` for choices that cannot be taken now, and `warnings`. Only a `text` stops the save for good. It is asked once more when somebody presses Save, since they can be faster than it, and what a save costs can have changed. A warning that the page has not said yet stops that one press: it says that nothing is saved, and the next press saves. When the check fails, or takes longer than 5 seconds at a press, the form says once that it could not be checked and can be saved. What is said of one entry of a list, such as `repos[1]`, stands at the list with that entry.
 
 `words` replaces any word the form says by itself. A second call on the same host replaces the first form, and `signal` ends it.
 

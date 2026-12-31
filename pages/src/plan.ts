@@ -215,6 +215,8 @@ export type FormPart = FormField | FormGroup;
  *  `.save` and, where they are set, `.save.check` and `.test`. */
 export interface SectionPlan {
   readonly name: string;
+  /** What its calls begin with, where that is not "settings". */
+  readonly of?: "signin";
   readonly label: string;
   /** The heading it stands under, with those beside it that have the same. */
   readonly group?: string;
@@ -485,6 +487,8 @@ export interface Plan {
   readonly first?: FirstPlan;
   /** The app waits until somebody has looked at what it does by itself. */
   readonly confirms?: true;
+  /** What people need to sign in, and by which address: access's own settings. */
+  readonly signin?: readonly SectionPlan[];
   /** The path of the call that says the app's version. */
   readonly version?: string;
   readonly menu: readonly {

@@ -21,7 +21,10 @@ import { at } from "../values.ts";
 const CLOSED = "You may look at this, and you may not change it.";
 
 export interface SectionsSite {
-  readonly plan: Pick<Plan, "sections" | "confirms" | "calls" | "data" | "accounts" | "wire">;
+  readonly plan: Pick<
+    Plan,
+    "sections" | "confirms" | "signin" | "calls" | "data" | "accounts" | "wire"
+  >;
   readonly words: Plan["words"];
   /** Sends it once more after a fresh sign-in, where the server wants one. No
    *  answer where the person gave none. */
@@ -111,6 +114,12 @@ export const sectionsOf = (
     )
     .map((one) => formOf(one, site, door));
 
+/** The settings of the sign-in that the person may read, a form for each. */
+export const signInOf = (site: SectionsSite, door: Door | undefined): readonly FormSection[] =>
+  (site.plan.signin ?? [])
+    .filter(({ name }) => mayWith(door, site.plan.calls[`signin.${name}.get`]?.access?.right))
+    .map((one) => formOf(one, site, door));
+
 /** A person did not say again who they are, so nothing was sent. */
 const NOT_SENT: Answer = {
   ok: false,
@@ -130,11 +139,11 @@ export const namesIn = ({ words }: SectionsSite): Readonly<Record<string, string
 
 /** The form of a section. */
 export function formOf(
-  { name, label, group, check, test, fields }: SectionPlan,
+  { name, of, label, group, check, test, fields }: SectionPlan,
   { plan, words, send, choices, account: accountOf }: SectionsSite,
   door: Door | undefined,
 ): FormSection {
-  const call = `settings.${name}`;
+  const call = `${of ?? "settings"}.${name}`;
   let stored: unknown;
   const ask = async (
     part: string,
