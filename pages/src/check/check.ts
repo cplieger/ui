@@ -126,7 +126,14 @@ export function check(files: AppFiles): {
     }
   }
   const [live, now] = [pathOf("lists.live"), pathOf("lists.now")];
-  const home = homeOf(file.home, sayApp);
+  const home = homeOf(
+    file.home,
+    Object.values(document.paths).flatMap((calls) =>
+      Object.values(calls).flatMap(({ operationId }) => operationId ?? []),
+    ),
+    app.client.functions,
+    sayApp,
+  );
   const sign = signOf(file.conditions ?? {}, app, sayApp);
   const needs = waits === undefined ? undefined : needsOf(waits, theirs, app, sayApp);
   const sections = sectionsOf(file.settings ?? {}, app, sayApp);

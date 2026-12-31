@@ -37,6 +37,7 @@ import {
 
 import { PLACES } from "../plan.ts";
 import type { Answer } from "./calls.ts";
+import { keepOnlyFor } from "./kept.ts";
 import { naming } from "./naming.ts";
 
 export interface Door {
@@ -78,6 +79,11 @@ export interface Behind {
   readonly reload?: () => void;
   /** Goes to an address and leaves nothing of the page. */
   readonly leave?: (address: string) => void;
+  /** Who was let in already, and their account as the server names it. */
+  readonly there?: { readonly me: MeResponse; readonly account: string | undefined };
+  /** Goes to the home at `/`, which the server answers with a shell of its own,
+   *  in place of the address there is. */
+  readonly home?: (address: string) => void;
 }
 
 /** What `me` may do, to be compared. */
@@ -140,12 +146,14 @@ export function door(
     leave = (address) => {
       location.assign(address);
     },
+    there,
+    home,
   }: Behind,
 ): Door {
   const run = accountRunner(defineAction);
   /** The person the app was shown to. */
-  let me: MeResponse | undefined;
-  let account: string | undefined;
+  let me = there?.me;
+  let account = there?.account;
   /** Why nobody is signed in any more. */
   let arrived: SignedOutReason = "session-ended";
   /** What stands in front of the app now. */
@@ -249,12 +257,21 @@ export function door(
       }
       me = now.data;
       account = accountHintOf(now.headers);
+      keepOnlyFor(account);
       arrived = "session-ended";
+      const next = nextOf();
+      if (home && next !== undefined && new URL(next, location.origin).pathname === "/") {
+        home(next); // which loads another page, and this one is over
+        return;
+      }
       close();
-      leavePlace();
+      if (next !== undefined) {
+        history.replaceState(null, "", next);
+      }
       hide(false);
       admitted();
     } else if (isLost(now)) {
+      keepOnlyFor(undefined);
       if (!isAsked) {
         await screen(nth);
       }
@@ -281,6 +298,7 @@ export function door(
       // Nothing of this person stays behind the sign-in, and no answer that is
       // still on its way shows the page again.
       looks += 1;
+      keepOnlyFor(undefined);
       const go = (): void => {
         leave(`/sign-in?arrived=${reason}`);
       };
@@ -348,13 +366,11 @@ export function door(
 
 const isPlace = (path: string): boolean => PLACES.some((place) => place === path);
 
-/** Goes from an address in front of the app to the one a person wanted. */
-function leavePlace(): void {
-  if (isPlace(location.pathname)) {
-    const next = new URLSearchParams(location.search).get("next") ?? "";
-    history.replaceState(null, "", codec.localPath().parse(next) ?? "/");
-  }
-}
+/** The address a person wanted, on one in front of the app. */
+const nextOf = (): string | undefined =>
+  isPlace(location.pathname)
+    ? (codec.localPath().parse(new URLSearchParams(location.search).get("next") ?? "") ?? "/")
+    : undefined;
 
 /** `answer` as access reads one: by its code and its reason. */
 function settled(answer: Answer): Settled<unknown> {
