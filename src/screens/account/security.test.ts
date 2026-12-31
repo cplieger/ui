@@ -228,7 +228,6 @@ describe("mountSecurity: over plain HTTP", () => {
   const plainState = ok({
     ...noSSO(everyMethod),
     setup_required: false,
-    password_login: true,
     passkeys: false,
     secure: false,
     https_origin: "https://tracker.example",
@@ -800,7 +799,6 @@ describe("mountSecurity: the password", () => {
       ok({
         ...noSSO(everyMethod),
         setup_required: false,
-        password_login: true,
         passkeys: true,
         oidc_provider: "Authelia",
         password_length: { min: 30, max: 64 },
@@ -1306,7 +1304,6 @@ describe("mountSecurity: the authenticator app", () => {
         ok({
           ...noSSO(everyMethod),
           setup_required: false,
-          password_login: true,
           passkeys: true,
           oidc_provider: "Authelia",
           totp: true,
@@ -1729,7 +1726,6 @@ describe("mountSecurity: locks and single sign-on", () => {
   const TOTP_ON = ok({
     ...noSSO(everyMethod),
     setup_required: false,
-    password_login: true,
     passkeys: true,
     oidc_provider: "Authelia",
     totp: true,
@@ -1749,34 +1745,25 @@ describe("mountSecurity: locks and single sign-on", () => {
   const stateOf = (region: HTMLElement, row: string): string | undefined =>
     rowOf(region, row).cells[1]?.textContent;
 
-  it("offers a method locked in one trust context its own binding, said to work where it still does", async () => {
-    const fake = new Fake().answer("state", TOTP_ON).answer(
-      "me",
-      ok(
-        lockedMe([
-          { method: "password", untrusted: true, trusted: false },
-          { method: "totp", untrusted: false, trusted: true },
-          { method: "recovery_code", untrusted: true, trusted: false },
-          { method: "passkey", untrusted: true, trusted: true },
-          { method: "oidc", untrusted: true, trusted: true },
-        ]),
-      ),
-    );
+  it("says a method locked for new browsers still works here, and offers its own binding", async () => {
+    const fake = new Fake()
+      .answer("state", TOTP_ON)
+      .answer("me", ok(lockedMe(["password", "totp", "recovery_code", "passkey", "oidc"])));
     const { region } = mount(fake);
     await ready(region);
     expect(stateOf(region, "Password")).toBe(
-      "Turned offPassword was turned off after many failed attempts. Change it in a browser where it still works to turn it back on, or ask the owner to reset it on the server.",
+      "Turned off in new browsersPassword was turned off in browsers you have not signed in on, after many failed attempts there. It still works in this browser. Change it to turn it back on everywhere.",
     );
     expect(actions(rowOf(region, "Password"))).toEqual(["Change password…", "Remove password…"]);
     expect(stateOf(region, "Authenticator app")).toBe(
-      "Turned offAuthenticator app was turned off after many failed attempts. Replace it in a browser where it still works to turn it back on, or ask the owner to reset it on the server.",
+      "Turned off in new browsersAuthenticator app was turned off in browsers you have not signed in on, after many failed attempts there. It still works in this browser. Replace it to turn it back on everywhere.",
     );
     expect(actions(rowOf(region, "Authenticator app"))).toEqual([
       "Replace authenticator app",
       "Remove authenticator app…",
     ]);
     expect(stateOf(region, "Recovery code")).toBe(
-      "Turned offRecovery code was turned off after many failed attempts. Replace it to turn it back on.",
+      "Turned off in new browsersRecovery code was turned off in browsers you have not signed in on, after many failed attempts there. It still works in this browser. Replace it to turn it back on everywhere.",
     );
     expect(actions(rowOf(region, "Recovery code"))).toEqual(["Replace recovery code…"]);
     expect(stateOf(region, "Passkeys")).toBe("1 passkey");
@@ -1785,7 +1772,7 @@ describe("mountSecurity: locks and single sign-on", () => {
   });
 
   it("ends a password's lock by changing it, and reads the account again", async () => {
-    const lock = [{ method: "password", untrusted: true, trusted: false }] as const;
+    const lock = ["password"] as const;
     const fake = new Fake().answer("me", ok(lockedMe(lock)), ok(lockedMe([])));
     const { region, ran } = mount(fake);
     await ready(region);
@@ -1804,7 +1791,7 @@ describe("mountSecurity: locks and single sign-on", () => {
     "The current password is wrong, or it was turned off in this browser after many failed attempts.";
 
   it("words a refused current password as wrong or locked while the password is locked", async () => {
-    const lock = [{ method: "password", untrusted: false, trusted: true }] as const;
+    const lock = ["password"] as const;
     const fake = new Fake()
       .answer("me", ok(lockedMe(lock)))
       .answer("setPassword", refuse(401, "auth_invalid_credentials"));
@@ -1822,7 +1809,7 @@ describe("mountSecurity: locks and single sign-on", () => {
   });
 
   it("words a refused password removal as wrong or locked while the password is locked", async () => {
-    const lock = [{ method: "password", untrusted: true, trusted: false }] as const;
+    const lock = ["password"] as const;
     const fake = new Fake()
       .answer("me", ok(lockedMe(lock)))
       .answer("removePassword", refuse(401, "auth_invalid_credentials"));
@@ -1838,7 +1825,7 @@ describe("mountSecurity: locks and single sign-on", () => {
   });
 
   it("says a replacement refused for the current app's lock works in another browser", async () => {
-    const lock = [{ method: "totp", untrusted: true, trusted: false }] as const;
+    const lock = ["totp"] as const;
     const fake = new Fake()
       .answer("state", TOTP_ON)
       .answer("me", ok(lockedMe(lock)))
@@ -1858,68 +1845,34 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(field(d, "current_code").hasAttribute("aria-invalid")).toBe(false);
   });
 
-  it("offers nothing that asks for a proof locked in both contexts, and says the way back", async () => {
-    const everywhere = [
-      { method: "password", untrusted: true, trusted: true },
-      { method: "totp", untrusted: true, trusted: true },
-    ];
+  it("sends an app that is locked and that this app has turned off to the owner", async () => {
+    const totp = { enrolled: true, usable: false, removable: true };
     const { region } = mount(
-      new Fake().answer("state", TOTP_ON).answer("me", ok(lockedMe(everywhere))),
+      new Fake().answer("state", TOTP_ON).answer("me", ok(lockedMe(["totp"], { totp }))),
     );
     await ready(region);
-    expect(stateOf(region, "Password")).toBe(
-      "Turned offPassword was turned off after many failed attempts. Ask the owner to reset it on the server.",
-    );
-    expect(actions(rowOf(region, "Password"))).toEqual([]);
     expect(stateOf(region, "Authenticator app")).toBe(
-      "Turned offAuthenticator app was turned off after many failed attempts. Next time you sign in, use your recovery code to set up a new one.",
+      "Turned off in new browsersAuthenticator app was turned off in browsers you have not signed in on, after many failed attempts there. Ask the owner to reset it on the server.",
     );
     expect(actions(rowOf(region, "Authenticator app"))).toEqual(["Remove authenticator app…"]);
   });
 
-  it("sends an app locked in both contexts to the owner when the recovery code cannot sign in", async () => {
-    const totp = { method: "totp", untrusted: true, trusted: true };
-    const server =
-      "Turned offAuthenticator app was turned off after many failed attempts. Ask the owner to reset it on the server.";
-    const codeLocked = mount(
-      new Fake()
-        .answer("state", TOTP_ON)
-        .answer(
-          "me",
-          ok(lockedMe([totp, { method: "recovery_code", untrusted: false, trusted: true }])),
-        ),
-    );
-    await ready(codeLocked.region);
-    expect(stateOf(codeLocked.region, "Authenticator app")).toBe(server);
-    endScreen();
-    document.body.replaceChildren();
-    const noCode = mount(
-      new Fake()
-        .answer("state", TOTP_ON)
-        .answer("me", ok(lockedMe([totp], { recovery_code: false }))),
-    );
-    await ready(noCode.region);
-    expect(stateOf(noCode.region, "Authenticator app")).toBe(server);
-  });
-
   it("offers a first password to an account whose password lock outlived it", async () => {
-    const lock = [{ method: "password", untrusted: true, trusted: true }];
-    const { region } = mount(new Fake().answer("me", ok(meWith({ password: false, locks: lock }))));
+    const me = meWith({ password: false, locks: ["password"] });
+    const { region } = mount(new Fake().answer("me", ok(me)));
     await ready(region);
     expect(stateOf(region, "Password")).toBe(
-      "Turned offPassword was turned off after many failed attempts. Set a new password to turn it back on.",
+      "Turned off in new browsersPassword was turned off in browsers you have not signed in on, after many failed attempts there. Set a new password to turn it back on.",
     );
     expect(actions(rowOf(region, "Password"))).toEqual(["Set a password…"]);
   });
 
   it("names no way back to a person whose sign-in single sign-on manages", async () => {
-    const lock = [{ method: "password", untrusted: true, trusted: false }];
-    const { region } = mount(
-      new Fake().answer("me", ok(meWith({ locks: lock }, { sso_only: true }))),
-    );
+    const me = meWith({ locks: ["password"] }, { sso_only: true });
+    const { region } = mount(new Fake().answer("me", ok(me)));
     await ready(region);
     expect(stateOf(region, "Password")).toBe(
-      "Turned offPassword was turned off after many failed attempts.",
+      "Turned off in new browsersPassword was turned off in browsers you have not signed in on, after many failed attempts there.",
     );
     expect(actions(rowOf(region, "Password"))).toEqual([]);
   });
@@ -1930,7 +1883,6 @@ describe("mountSecurity: locks and single sign-on", () => {
       ok({
         ...noSSO(everyMethod),
         setup_required: false,
-        password_login: true,
         passkeys: true,
         oidc_provider: "Okta",
         secure: true,
@@ -2355,13 +2307,6 @@ describe("mountSecurity: locks and single sign-on", () => {
       "with no password and no passkey",
       {},
       { password: false, passkey_count: 0 },
-      "alongside",
-      false,
-    ],
-    [
-      "with a password alone while password sign-in is off",
-      {},
-      { passkey_count: 0, password_login: false },
       "alongside",
       false,
     ],

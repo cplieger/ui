@@ -4,7 +4,7 @@
 
 The account screens of an app built on [`@cplieger/access`](https://github.com/cplieger/access): sign-in, first setup, invites, registration, step-up, Account and security, the security log, the users list and the access settings, each with the states and words the [screens guide](../guide/screens.md) describes. A screen fills an element the app gives it, using DOM calls and `textContent` only, so a strict content policy accepts its markup. It is drawn by the classes in `css/system.css`, its glyphs from the [icon list](../foundations/icons.md#with-no-script).
 
-The subpath runs on three packages, all optional peers of ui, so install them beside ui: `@cplieger/access` at 1.0.0-dev.78 or later, `@cplieger/httpwire` at 1.0.0-dev.112 or later for its `parseInstant`, and `@cplieger/reactive` at 3.0.0-dev.21 or later for the button cycle.
+The subpath runs on three packages, all optional peers of ui, so install them beside ui: `@cplieger/access` at 1.0.0-dev.86 or later, `@cplieger/httpwire` at 1.0.0-dev.112 or later for its `parseInstant`, and `@cplieger/reactive` at 3.0.0-dev.21 or later for the button cycle.
 
 ```ts
 import { createAuthClient } from "@cplieger/access";
@@ -129,7 +129,7 @@ Rotate… calls `client.rotateKey(id)`: the key keeps its id, label, permissions
 
 ## Users and access settings
 
-`mountUsers` takes `level` (the invites and keys sections take the next), `redirect`, as `mountSecurity` reads it, `invitePath`, the app's invite page, which reads the link's `#token=` (default "/invite", and a path the `gate` of [`@cplieger/ui/link`](../content/link.md) refuses against this page, or one that leads off this page's origin, throws a `RangeError` at mount and before each invite is issued), `onQuery(params, replace)` for the key filter `?key=<id>`, as the log does, and `breakGlass`, the owner IDs the app's `Service.BreakGlass` answered: each listed owner's row says it has no sign-in while the proxy is down, and a listed owner viewing the list reads how to get one. It draws nothing that needs a second person in an app with one account.
+`mountUsers` takes `level` (the invites and keys sections take the next), `redirect`, as `mountSecurity` reads it, `invitePath`, the app's invite page, which reads the link's `#token=` (default "/invite", and a path the `gate` of [`@cplieger/ui/link`](../content/link.md) refuses against this page, or one that leads off this page's origin, throws a `RangeError` at mount and before each invite is issued), `onQuery(params, replace)` for the key filter `?key=<id>`, which shows the people added through that API key, as the log does, and `breakGlass`, the owner IDs the app's `Service.BreakGlass` answered: each listed owner's row says it has no sign-in while the proxy is down, and a listed owner viewing the list reads how to get one. It draws nothing that needs a second person in an app with one account.
 
 `mountAccessSettings` draws for a person who may manage people: the single sign-on mode, checked through `adminSSOReadiness` with no step-up. While `state()` names no provider, the screen also checks the current mode once it draws: when single sign-on is not set up, or the second-factor rule holds it off until the app names the provider's multi-factor claim, it says so under the mode from the start. Only an owner applies it, through `adminApplySSO` behind a recent sign-in. Anybody else sees the check with no Apply. "Authenticator app" and "Require a second factor" are the app's own settings, saved by its own form. Their words and the two refusals are in `defaultAccountWords`:
 

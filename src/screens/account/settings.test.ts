@@ -184,7 +184,6 @@ describe("mountAccessSettings", () => {
         ok({
           ...noSSO(everyMethod),
           setup_required: false,
-          password_login: true,
           passkeys: true,
           oidc_provider: "Okta",
           sso: "alongside",

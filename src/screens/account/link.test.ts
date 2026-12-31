@@ -35,7 +35,6 @@ const RETURN = "?oidc=not_linked";
 const ONLY: StateResponse = {
   ...noSSO(everyMethod),
   setup_required: false,
-  password_login: true,
   passkeys: true,
   oidc_provider: "Authelia",
   secure: true,
@@ -139,11 +138,10 @@ describe("mountSignIn: link this identity", () => {
 
   it("says why no passkey is offered when the browser refused the account's only way in", async () => {
     noteRefusal({ kind: "failed", error: "SecurityError" });
-    const fake = new Fake().always(
-      "state",
-      ok({ ...ONLY, password_login: false, sso: "alongside" }),
-    );
-    const { panel } = linkScreen(fake);
+    const fake = new Fake().always("state", ok({ ...ONLY, sso: "alongside" }));
+    const { panel } = linkScreen(fake, {
+      parts: ["passkeys", "single-sign-on", "pending-link"],
+    });
     await drawn(panel);
     expect(button(panel, "passkey")).toBeUndefined();
     expect(panel.textContent).toContain(
@@ -254,9 +252,9 @@ describe("mountSignIn: link this identity", () => {
   });
 
   it("keeps the ordinary sign-in, saying the identity is not linked, on a page with no way to link it", async () => {
-    const state = { ...everyMethod, password_login: false, passkeys: false, passkey_login: false };
+    const state = { ...everyMethod, passkeys: false, passkey_login: false };
     const fake = new Fake().always("state", ok(state));
-    const { panel } = mount(fake, { search: RETURN });
+    const { panel } = mount(fake, { search: RETURN, parts: ["single-sign-on", "pending-link"] });
     await drawn(panel);
     expect(headings(panel)).toEqual(["Sign in"]);
     expect(noticeOf(panel)?.textContent).toBe(
@@ -635,6 +633,33 @@ describe("mountSignIn: link with the owner's temporary password", () => {
     expect(button(panel, "Sign in with Authelia")).toBeDefined();
     expect(fake.named("oidcPending")).toHaveLength(2);
     expect(sent(fake)).toEqual(["oidcLinkByAdmin"]);
+  });
+
+  it("keeps the form and its values when the read after a refusal is refused, and Retry draws it again with why it read", async () => {
+    const NOT_NOW =
+      "This way of linking is not available now. Sign in to the account and link from it.";
+    const fake = new Fake()
+      .answer("state", ok(ONLY), ok(everyMethod), refuse(503, "accounts_unavailable"))
+      .answer("oidcLinkByAdmin", refuse(401, "auth_invalid_credentials"));
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    await send(panel);
+    const retry = await vi.waitFor(() => {
+      const b = noticeOf(panel)?.querySelector<HTMLElement>("[data-cp-action='retry']");
+      expect(b).toBeInstanceOf(HTMLElement);
+      return b!;
+    });
+    expect(input(panel, "username").value).toBe("mika");
+    expect(input(panel, "temporary_password")).not.toBeNull();
+    expect(noticeOf(panel)?.querySelector("[data-part='body']")?.textContent).toBe(
+      `${NOT_NOW} Sign-in is unavailable right now. Try again in a few seconds.`,
+    );
+    await userEvent.click(retry);
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(NOT_NOW);
+    });
+    expect(fake.named("state")).toHaveLength(4);
+    expect(input(panel, "password")).not.toBeNull();
   });
 
   it("ends the attempt when the admission rule refuses the identity", async () => {

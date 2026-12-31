@@ -87,13 +87,11 @@ export function drawMethods(
     has,
   });
   const needsProof = m.second_factor_held;
-  const lockOf = (method: string): boolean =>
-    m.locks.some((l) => l.method === method && (l.untrusted || l.trusted));
-  // Locked in both trust contexts, the method's own proof is refused in
-  // every browser, so nothing that asks for it can run.
-  const everywhere = (method: string): boolean =>
-    m.locks.some((l) => l.method === method && l.untrusted && l.trusted);
-  // access answers a locked password, right or not, as plain auth_invalid_credentials.
+  const lockOf = (method: MeResponse["methods"]["locks"][number]): boolean =>
+    m.locks.includes(method);
+  // Ten wrong tries in a row here make this browser one the account does not
+  // know. access then answers a locked password, right or not, as plain
+  // auth_invalid_credentials.
   const wrongPassword = (): string =>
     w[lockOf("password") ? "password.wrongOrLocked" : "password.wrong"];
   const locked = (name: string, way: LockWay | undefined): Node =>
@@ -107,10 +105,10 @@ export function drawMethods(
   const rows: Row[] = [];
 
   // Password.
-  if (has("password") && (m.password || m.password_login)) {
+  if (has("password")) {
     const name = w["password.title"];
     const actions: Action[] = [];
-    if (!dormant && m.password && !everywhere("password")) {
+    if (!dormant && m.password) {
       actions.push({
         text: w["password.change"],
         short: w["password.changeShort"],
@@ -151,10 +149,7 @@ export function drawMethods(
     rows.push({
       name,
       state: lockOf("password")
-        ? locked(
-            name,
-            actions.length === 0 ? "server" : m.password ? "change-elsewhere" : "new-password",
-          )
+        ? locked(name, m.password ? "change" : "new-password")
         : m.password
           ? set()
           : notSet(),
@@ -208,7 +203,7 @@ export function drawMethods(
       });
     }
     // A replacement is proved by a code from the old app.
-    const replaceable = !dormant && totp.usable && !everywhere("totp");
+    const replaceable = !dormant && totp.usable;
     if (replaceable) {
       actions.push({
         text: w["totp.replace"],
@@ -233,14 +228,7 @@ export function drawMethods(
     }
     let state: Node;
     if (lockOf("totp")) {
-      state = locked(
-        name,
-        replaceable
-          ? "replace-elsewhere"
-          : everywhere("totp") && m.recovery_code && !lockOf("recovery_code")
-            ? "recovery-code"
-            : "server",
-      );
+      state = locked(name, replaceable ? "replace" : "server");
     } else if (totp.enrolled && !totp.usable) {
       state = cellStack(
         stateMark("warning", "circle-dashed", w["totp.paused"]),
@@ -292,9 +280,7 @@ export function drawMethods(
     const actions: Action[] = [];
     // Under single sign-on only nothing of a person's own signs them in, so
     // access refuses the unlink, as it does with nothing of their own held.
-    const ownWay =
-      (me.owner || ctx.state.sso !== "only") &&
-      (m.passkey_count > 0 || (m.password && m.password_login && !everywhere("password")));
+    const ownWay = (me.owner || ctx.state.sso !== "only") && (m.passkey_count > 0 || m.password);
     if (m.oidc_linked && ownWay) {
       actions.push({
         text: w["oidc.unlinkLabel"](provider),

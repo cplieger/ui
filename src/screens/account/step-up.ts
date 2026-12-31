@@ -393,10 +393,6 @@ async function confirmed<T>(
       case "auth_passkeys_unavailable":
         drop(d, "passkey");
         break;
-      case "auth_password_login_disabled":
-        drop(d, "password");
-        d.say({ tone: "neutral", text: w["stepUp.passwordOff"] });
-        return undefined;
       case "not_found":
         // The identity is no longer linked at this provider.
         drop(d, "oidc");

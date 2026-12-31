@@ -8,27 +8,16 @@
 
 import type { LogEntryView } from "@cplieger/access";
 
-/** How a locked method comes back: a first password, its row's Replace,
- *  a change or Replace from a browser where the method still works, a
- *  recovery code at the next sign-in, or a reset on the server. */
-export type LockWay =
-  | "new-password"
-  | "replace"
-  | "change-elsewhere"
-  | "replace-elsewhere"
-  | "recovery-code"
-  | "server";
+/** How a method locked for new browsers comes back: a first password, its
+ *  row's Change or Replace, or a reset on the server. */
+export type LockWay = "new-password" | "change" | "replace" | "server";
 
 const outOfTime = "The passkey request ran out of time. Try again.";
 
 const LOCK_WAYS: Readonly<Record<LockWay, string>> = {
   "new-password": "Set a new password to turn it back on.",
-  replace: "Replace it to turn it back on.",
-  "change-elsewhere":
-    "Change it in a browser where it still works to turn it back on, or ask the owner to reset it on the server.",
-  "replace-elsewhere":
-    "Replace it in a browser where it still works to turn it back on, or ask the owner to reset it on the server.",
-  "recovery-code": "Next time you sign in, use your recovery code to set up a new one.",
+  change: "It still works in this browser. Change it to turn it back on everywhere.",
+  replace: "It still works in this browser. Replace it to turn it back on everywhere.",
   server: "Ask the owner to reset it on the server.",
 };
 const modeOf = (mode: string): string =>
@@ -89,6 +78,10 @@ function logKind(
       }
       return n > 1 ? `Signed out ${String(n)} sessions` : "Signed out";
     }
+    case "browser_forgotten":
+      return e.detail === "failures"
+        ? "Browser forgotten after too many failed attempts"
+        : "Browser forgotten";
     case "user_sessions_revoked":
       return "Signed out everywhere else";
     case "password_set":
@@ -122,7 +115,9 @@ function logKind(
     case "user_created":
       return `Account created${given}`;
     case "user_renamed":
-      return "Account renamed";
+      return e.former_name === undefined
+        ? "Account renamed"
+        : `Account renamed from ${e.former_name}`;
     case "user_disabled":
       return "Account turned off";
     case "user_enabled":
@@ -139,13 +134,7 @@ function logKind(
       if (e.method === undefined) {
         return "Locked after failed attempts";
       }
-      return `${lockOf(e.method)} turned off after too many failed attempts${
-        e.trusted === true
-          ? " from a known device"
-          : e.trusted === false
-            ? " from unknown devices"
-            : ""
-      }`;
+      return `${lockOf(e.method)} turned off after too many failed attempts from unknown devices`;
     case "method_reenabled":
       return e.method === undefined ? "Unlocked" : `${lockOf(e.method)} turned back on`;
     case "totp_added":
@@ -256,8 +245,6 @@ export const defaultAccountWords = {
   /** The link to the registration screen, while registration is on. */
   "signIn.register": "Create an account",
   "signIn.off": "Sign-in is turned off. Ask the app's admin.",
-  /** Password sign-in was turned off while the screen was open. */
-  "signIn.passwordOff": "Password sign-in is turned off. Sign in another way.",
   "signIn.passwordEmpty": "Enter your password.",
   /** Said when a rate limit's countdown ends. */
   "signIn.again": "You can sign in again.",
@@ -314,7 +301,6 @@ export const defaultAccountWords = {
   "pending.timedOut": "This sign-in timed out. Start again.",
   "pending.unavailable":
     "Sign-in with an authenticator app is unavailable right now. Try again later, or use a passkey or your recovery code.",
-  "pending.passwordOff": "Password sign-in is off in this app. Register a passkey instead.",
   "pending.waiting":
     "Your account is waiting for an administrator's approval. You can sign in once it is approved.",
   /** A temporary password replaced, back on the sign-in form; `method`
@@ -381,8 +367,6 @@ export const defaultAccountWords = {
   "stepUp.codeFormat": "Enter the 6 digits from your authenticator app.",
   /** A wrong password: the person is signed in, so it names the password. */
   "stepUp.wrong": "The password is wrong.",
-  /** Password step-up was turned off after the methods were read. */
-  "stepUp.passwordOff": "Password sign-in is turned off. Confirm it is you another way.",
   /** `auth_second_factor_required` `second_factor_held`: a password
    *  step-up offered from a `me()` read before a second factor was held. */
   "stepUp.secondFactorHeld": "Step up with your code or passkey.",
@@ -470,11 +454,11 @@ export const defaultAccountWords = {
   "methods.actionsFor": (name: string): string => `Actions for ${name}`,
   "methods.set": "Set",
   "methods.notSet": "Not set",
-  "methods.locked": "Turned off",
+  "methods.locked": "Turned off in new browsers",
   /** A lock's line; `method` is the method's row name, and `way` how it
    *  comes back, absent where the person cannot act on it. */
   "methods.lockedLine": (method: string, way?: LockWay): string =>
-    `${method} was turned off after many failed attempts.${way === undefined ? "" : ` ${LOCK_WAYS[way]}`}`,
+    `${method} was turned off in browsers you have not signed in on, after many failed attempts there.${way === undefined ? "" : ` ${LOCK_WAYS[way]}`}`,
   /** The identity provider manages the person's sign-in. */
   "methods.ssoOnly": (provider: string): string => `${provider} manages how you sign in.`,
 
@@ -493,7 +477,8 @@ export const defaultAccountWords = {
   "password.done": "Saved",
   "password.currentEmpty": "Enter your current password.",
   "password.wrong": "The current password is wrong.",
-  /** `password.wrong` while the password is locked in a trust context. */
+  /** `password.wrong` while the password is locked, which this browser may
+   *  have come under since the page was read. */
   "password.wrongOrLocked":
     "The current password is wrong, or it was turned off in this browser after many failed attempts.",
   "password.changed": "Password saved.",
@@ -570,7 +555,7 @@ export const defaultAccountWords = {
   "totp.loading": "Making a key…",
   "totp.added": "Authenticator app set up. Sign-in now asks for its code.",
   "totp.replaced": "Authenticator app replaced. The old one no longer works.",
-  /** A replacement refused because the current app is locked here. */
+  /** A replacement refused because the current app came to be locked here. */
   "totp.replaceLocked":
     "Too many wrong codes in this browser. Replace your authenticator app in a browser where it still works, or ask the app's owner to reset it.",
   "totp.removeQuestion": "Remove your authenticator app?",
@@ -824,11 +809,11 @@ export const defaultAccountWords = {
   "keys.invites": "Live invites",
   /** A key no other key minted, on the every-account table. */
   "keys.bySession": "Made in a signed-in session",
-  "keys.reached": "People it reached",
+  "keys.reached": "People it added",
   /** The words after "keys.reached" that only a screen reader hears,
    *  naming the key. */
   "keys.reachedKey": (label: string): string => `, ${label}`,
-  "keys.reachedBy": (label: string): string => `Show the people ${label} reached`,
+  "keys.reachedBy": (label: string): string => `Show the people ${label} added`,
   "keys.invitesOf": (label: string, count: number): string =>
     `${count === 1 ? "1 live invite" : `${String(count)} live invites`} from ${label} and the API keys made with it`,
   "keys.inviteLine": (i: {
@@ -942,7 +927,24 @@ export const defaultAccountWords = {
   "users.deleteTitle": (name: string): string => `Delete ${name}?`,
   "users.deleteSentence": "Their account goes for good, and nothing signed in as them works.",
   "users.deleteAnswer": "Delete user",
-  "users.deleted": (name: string): string => `${name} is deleted.`,
+  "users.deleteAnswerAll": (n: number): string => `Delete ${String(n)} users`,
+  /** In place of the box, where not all of them can go along: an owner is
+   *  deleted alone, and only an owner deletes somebody who manages people. */
+  "users.deleteStay": (name: string, names: readonly string[]): string =>
+    names.length === 1
+      ? `The person added through ${name} stays: ${names.join("")}.`
+      : `The ${String(names.length)} people added through ${name} stay: ${names.join(", ")}.`,
+  /** The box that takes along whoever `name` added, and whoever those
+   *  added. */
+  "users.deleteBelow": (name: string, n: number): string =>
+    n === 1
+      ? `Also delete the person added through ${name}`
+      : `Also delete the ${String(n)} people added through ${name}`,
+  /** `more` is how many went along. */
+  "users.deleted": (name: string, more: number): string =>
+    more === 0
+      ? `${name} is deleted.`
+      : `${name} and ${more === 1 ? "1 more person" : `${String(more)} more people`} are deleted.`,
   "users.add": "Add user…",
   "users.addTitle": "Add a user",
   /** `invites`: the app takes invites, the way a person sets their own
@@ -979,12 +981,14 @@ export const defaultAccountWords = {
   "users.inviteLine": (until: string): string =>
     `Send this link to the person you invite. It works once, until ${until}.`,
   "users.invited": (username: string): string => `The invite link for ${username} is made.`,
-  "users.through": "Through API key",
-  "users.keyPath": (name: string): string => `API keys that last acted on ${name}`,
+  "users.through": "Added by",
+  "users.keyPath": (name: string): string => `Who added ${name}`,
+  /** A step of that way whose person is no longer in the list. */
+  "users.deletedPerson": (id: number): string => `deleted person ${String(id)}`,
   "users.keyName": (id: number): string => `API key ${String(id)}`,
-  "users.reachedTitle": (label: string): string => `Users reached through ${label}`,
+  "users.reachedTitle": (label: string): string => `Users added through ${label}`,
   "users.showAll": "Show all users",
-  "users.reachedNone": "No one was reached through this API key.",
+  "users.reachedNone": "No one was added through this API key.",
   "invites.title": "Waiting invites",
   "invites.kind": "Kind",
   /** The column naming the account an invite creates. */
@@ -998,6 +1002,10 @@ export const defaultAccountWords = {
   "invites.bySession": "A signed-in admin",
   "invites.empty": "No invite is waiting.",
   "auth_forbidden.owner_target": "Only an owner can change an owner.",
+  "auth_forbidden.owner_alone":
+    "One of them is an owner, who can only be deleted alone. Nobody was deleted.",
+  auth_tree_changed:
+    "Somebody was added through them meanwhile, so nobody was deleted. Choose Delete again to see who.",
   "auth_forbidden.owner_rights": "An owner has every permission. Remove them as an owner first.",
   "auth_forbidden.admin_target": "Only an owner can change somebody who manages people.",
   /** A box of a key's form that the key which made it does not have. */

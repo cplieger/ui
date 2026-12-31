@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 
 import { mountInvite } from "./invite.js";
 import { mountRegister } from "./register.js";
+import type { AccountPart } from "./screen.js";
 import { mountSetup } from "./setup.js";
 import { mountSignIn } from "./sign-in.js";
 import { everyMethod, Fake, noSSO, ok, refuse, signedIn } from "./test-helpers/fake.js";
@@ -40,6 +41,7 @@ async function draw(
   client: AuthClient,
   trusted?: TrustedDevice,
   search = "",
+  parts?: readonly AccountPart[],
 ): Promise<HTMLElement> {
   const panel = document.createElement("section");
   panel.className = "cp-panel";
@@ -51,6 +53,7 @@ async function draw(
     search,
     signal: life.signal,
     ...(trusted === undefined ? {} : { trusted }),
+    ...(parts === undefined ? {} : { parts }),
   };
   switch (screen) {
     case "sign-in":
@@ -77,11 +80,12 @@ const drawFake = (
   screen: Screen,
   trusted?: TrustedDevice,
   state = STATES[screen],
+  parts?: readonly AccountPart[],
 ): Promise<HTMLElement> => {
   const fake = new Fake()
     .always("state", ok(state))
     .always("me", refuse(401, "auth_session_expired"));
-  return draw(screen, fake.client, trusted);
+  return draw(screen, fake.client, trusted, "", parts);
 };
 
 /** Fills the form's empty fields and sends it. */
@@ -137,11 +141,11 @@ describe("This is a trusted device", () => {
   });
 
   it("stands above the first button where no form leads", async () => {
-    for (const state of [
-      { ...everyMethod, sso: "only" as const },
-      { ...everyMethod, password_login: false, passkeys: false, passkey_login: false },
-    ]) {
-      const panel = await drawFake("sign-in", trustedDevice(), state);
+    for (const [state, parts] of [
+      [{ ...everyMethod, sso: "only" as const }, undefined],
+      [everyMethod, ["single-sign-on"] as const],
+    ] as const) {
+      const panel = await drawFake("sign-in", trustedDevice(), state, parts);
       expect(boxes(panel)).toHaveLength(1);
       const [first] = [...panel.querySelectorAll("input, button, summary")];
       expect(first).toBe(boxes(panel)[0]);

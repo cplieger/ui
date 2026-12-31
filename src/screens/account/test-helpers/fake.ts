@@ -78,7 +78,6 @@ export const plainPage = {
 export const everyMethod: StateResponse = {
   setup_required: false,
   setup_token_required: false,
-  password_login: true,
   passkeys: true,
   passkey_login: true,
   oidc_provider: "Authelia",
@@ -143,7 +142,6 @@ const holdsAll: Omit<MethodsView, "step_up"> = {
   oidc_linked: true,
   oidc_available: true,
   passkeys_available: true,
-  password_login: true,
   recovery_code: false,
   second_factor_held: false,
   totp: { enrolled: false, usable: false, removable: false },
@@ -153,7 +151,7 @@ const holdsAll: Omit<MethodsView, "step_up"> = {
 /** What access lets `m`'s account step up with: a password only while no
  *  second factor is held (its docs/migrating.md, "Read `step_up`"). */
 const stepUpOf = (m: Omit<MethodsView, "step_up">): string[] => [
-  ...(m.password && m.password_login && !m.second_factor_held ? ["password"] : []),
+  ...(m.password && !m.second_factor_held ? ["password"] : []),
   ...(m.passkey_count > 0 && m.passkeys_available ? ["passkey"] : []),
   ...(m.oidc_linked && m.oidc_available ? ["oidc"] : []),
   ...(m.totp.usable ? ["totp"] : []),
@@ -337,6 +335,10 @@ const CLIENT: { readonly [K in keyof Calls]: Given<Calls[K]> } = {
   registerPassword: ok({ signed_in: signedIn }),
   registerPasskeyBegin: ceremony(),
   registerPasskeyFinish: ceremony(),
+  browsers: ok([]),
+  forgetBrowser: done,
+  forgetOtherBrowsers: done,
+  activity: ok({ entries: [], failed_tries: [] }),
   me: ok(meWith()),
   updateProfile: (r) => ok(meWith({}, { user: { ...MIKA, display_name: r.display_name } })),
   stepUpPassword: done,
@@ -401,7 +403,7 @@ const CLIENT: { readonly [K in keyof Calls]: Given<Calls[K]> } = {
     temporary_passwords_withdrawn: 0,
   }),
   adminApplySSO: done,
-  adminDeleteUser: done,
+  adminDeleteUsers: (r) => ok({ users: r.users ?? [], keys: r.keys ?? [] }),
   adminUnlinkOIDC: done,
   adminInvite: ok({ token: "inv-test-token", expires_at: "2099-01-08T18:00:00Z" }),
   adminTokens: ok([]),

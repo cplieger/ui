@@ -71,7 +71,7 @@ function inviteScreen(panel: HTMLElement, options: InviteOptions, token: string)
         nodes.push(line("cp-help", w["invite.rights"](provider)));
       }
       nodes.push(line("cp-help", w["invite.forward"]));
-      const password = state.password_login && has("password") && state.sso !== "only";
+      const password = has("password") && state.sso !== "only";
       const sso = state.oidc_provider !== undefined && has("single-sign-on");
       if (password) {
         nodes.push(inviteForm(state, webauthn).form);

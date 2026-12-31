@@ -690,19 +690,6 @@ describe("stepUp: a way the server turns away after the methods were read", () =
     expect(shown(field(d, "password"))).toBe(true);
     expect(buttons(d)).toEqual(["Use a passkey", "Use Authelia", "Cancel", "Confirm"]);
   });
-
-  it("drops the password, keeping the other ways, once password sign-in was turned off", async () => {
-    const fake = new Fake().answer("stepUpPassword", refuse(403, "auth_password_login_disabled"));
-    start(fake);
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "lantern harbour");
-    await userEvent.click(button(d, "Confirm"));
-    await vi.waitFor(() => {
-      expect(noticeOf(d)).toBe("Password sign-in is turned off. Confirm it is you another way.");
-    });
-    expect(shown(field(d, "password"))).toBe(false);
-    expect(buttons(d)).toEqual(["Use a passkey", "Use Authelia", "Cancel"]);
-  });
 });
 
 describe("stepUp: a passkey and single sign-on", () => {
