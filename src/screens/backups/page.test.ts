@@ -89,7 +89,7 @@ describe("the backups", () => {
     b.app.runs = [run("29", { refused: "backup_damaged" }), run("28"), run("27")];
     open(b);
     await until(() => expect(rows()).toHaveLength(3));
-    expect(host.textContent).toContain("Last good backup: Dec 28");
+    expect(host.textContent).toMatch(/Last good backup: Dec.28/u);
     expect(host.textContent).not.toContain("No good backup yet");
   });
 
