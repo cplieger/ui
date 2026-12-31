@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { Fault, PagePlan, Plan } from "../plan.ts";
+import { OWN, type Fault, type PagePlan, type Plan, type OwnName } from "../plan.ts";
 import { type Address, addressesOf } from "./addresses.ts";
 import { type ApiDocument, readApi } from "./api.ts";
 import { againOf, looksOf, menuOf } from "./app.ts";
@@ -60,11 +60,18 @@ export function check(files: AppFiles): {
     return { faults: all() };
   }
   const file = files.app as AppFile;
+  const pathOf = (name: string): string | undefined =>
+    Object.entries(document.paths).find(([, calls]) => calls["get"]?.operationId === name)?.[0];
+  // access and httpwire name their calls alike in every app.
+  const accounts = pathOf("auth.state")?.replace(/\/state$/u, "");
+  const version = pathOf("document.version");
+  const own: readonly OwnName[] = accounts === undefined ? ["settings"] : ["account", "settings"];
   const app: App = {
     api: readApi(document),
     client: readClient(files.client),
     words: readWords(files.words, sayIn(WORDS)),
     pages: pagesOf(files.pages, sayIn),
+    own,
     looks: file.looks ?? {},
     calls: new Map(),
     codes: new Set(),
@@ -97,10 +104,6 @@ export function check(files: AppFiles): {
       pages.push(pageOf(page, app, sayIn(fileOf(name))));
     }
   }
-  const pathOf = (name: string): string | undefined =>
-    Object.entries(document.paths).find(([, calls]) => calls["get"]?.operationId === name)?.[0];
-  // access and httpwire name their calls alike in every app.
-  const accounts = pathOf("auth.state")?.replace(/\/state$/u, "");
   const [live, now] = [pathOf("lists.live"), pathOf("lists.now")];
   const home = homeOf(file.home, sayApp);
   const plan: Plan = {
@@ -108,6 +111,8 @@ export function check(files: AppFiles): {
     ...(home !== undefined && { home: true }),
     ...(accounts !== undefined && { accounts }),
     ...(live !== undefined && now !== undefined && { lists: { live, now } }),
+    own,
+    ...(version !== undefined && { version }),
     menu: menuOf(file.menu, app, sayApp),
     pages,
     calls: Object.fromEntries(app.calls),
@@ -154,6 +159,9 @@ function pagesOf(
     pages.set(name, page);
     if (page === undefined) {
       continue;
+    }
+    if (Object.hasOwn(OWN, name)) {
+      say("/page", `"${name}" is the name of a page that ui draws in every app`);
     }
     if (page.page !== name) {
       say("/page", `the page "${page.page}" stands in the file of "${name}"`);

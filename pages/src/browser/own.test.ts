@@ -1,0 +1,287 @@
+// What every app has beside its own pages: the right end of the header, the
+// settings and the account.
+import { resetActionFramework } from "@cplieger/reactive/actions/testing";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
+import { userEvent } from "vitest/browser";
+
+import { runDirect, type SignedOutReason } from "../../../src/screens/account/account.js";
+import { Fake, meWith, MIKA, ok } from "../../../src/screens/account/test-helpers/fake.js";
+import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
+import type { Plan } from "../plan.ts";
+import type { Door } from "./door.ts";
+import type { Own } from "./own.ts";
+import { start, type Program } from "./program.ts";
+
+useSystemSheet();
+
+const plan: Plan = {
+  name: "Reel",
+  own: ["account", "settings"],
+  version: "/api/version",
+  menu: [{ page: "films", icon: "film", label: "pages.films.title" }],
+  pages: [
+    {
+      page: "films",
+      at: "/films",
+      title: { words: "pages.films.title" },
+      data: {},
+      pieces: {},
+      zones: { zone: "stack", of: [] },
+    },
+  ],
+  calls: {},
+  looks: {},
+  again: [],
+  words: { "pages.films.title": "Films" },
+};
+const own: Own = {
+  settings: () => import("./own/settings.ts"),
+  account: () => import("./own/account.ts"),
+};
+
+const BEFORE = location.href;
+let host: HTMLElement;
+let life: AbortController;
+let fake: Fake;
+beforeEach(() => {
+  localStorage.removeItem("cp-theme");
+  host = document.createElement("div");
+  document.body.append(host);
+  life = new AbortController();
+  fake = new Fake().always("me", ok(meWith()));
+});
+// WebKit takes 100 changes of the address in ten seconds.
+afterAll(() => {
+  history.replaceState(null, "", BEFORE);
+});
+afterEach(() => {
+  life.abort();
+  host.remove();
+  localStorage.removeItem("cp-theme");
+  delete document.documentElement.dataset["theme"];
+  resetActionFramework();
+  for (const one of document.querySelectorAll(".cp-toasts, .cp-toast")) {
+    one.remove();
+  }
+});
+
+const doorOf = (me = meWith(), more: Partial<Door> = {}): Program["door"] => {
+  const door: Door = {
+    lost: ["auth_required"],
+    admit: () => Promise.resolve(),
+    ask: () => undefined,
+    confirm: (send) => send(life.signal),
+    client: fake.client,
+    run: runDirect,
+    person: () => me,
+    renew: () => Promise.resolve(),
+    signOut: () => Promise.resolve(undefined),
+    gone: () => undefined,
+    ...more,
+  };
+  return () => door;
+};
+const open = (address: string, more: Partial<Program> = {}): void => {
+  history.replaceState(null, "", address);
+  start(host, { plan, endpoints: {}, makers: {}, own, ...more }, life.signal);
+};
+/** The window is closed, and another can open. */
+const leave = (): void => {
+  life.abort();
+  resetActionFramework();
+  life = new AbortController();
+};
+const until = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 5000 });
+const heading = (): string | undefined => host.querySelector("main h1")?.textContent;
+/** The section of the settings that is open. */
+const section = (): HTMLElement | null =>
+  host.querySelector<HTMLElement>("main section[aria-labelledby]:not([hidden])");
+const named = (name: string): HTMLElement | undefined =>
+  [...host.querySelectorAll<HTMLElement>("a, button")].find(
+    (one) => (one.getAttribute("aria-label") ?? one.textContent) === name,
+  );
+const sections = (): string[] =>
+  [...host.querySelectorAll(".cp-settings-nav a")].map((one) => one.textContent);
+
+describe("the right end of the header", () => {
+  test("has the look, the settings and the person, in this order", async () => {
+    open("/films", {
+      door: doorOf(meWith({}, { user: { ...MIKA, username: "ada.lovelace@x.example" } })),
+    });
+    await until(() => expect(heading()).toBe("Films"));
+    const tools = [...host.querySelectorAll(".cp-toolbar > :not([popover])")];
+    expect(tools.map((one) => one.getAttribute("aria-label"))).toEqual([
+      "Dark theme",
+      "Settings",
+      "ada.lovelace@x.example, account",
+    ]);
+    expect(host.querySelector(".cp-avatar")?.textContent).toBe("AL");
+  });
+
+  test("has no person where nobody signs in", async () => {
+    open("/films", { plan: { ...plan, own: ["settings"] }, own: { settings: own.settings } });
+    await until(() => expect(heading()).toBe("Films"));
+    expect(host.querySelector(".cp-account")).toBeNull();
+    named("Settings")?.click();
+    await until(() => expect(sections()).toEqual(["General", "About"]));
+  });
+
+  test("changes the look with one press, and the settings show the same", async () => {
+    open("/settings");
+    await until(() => expect(section()?.querySelector("h2")?.textContent).toBe("General"));
+    const root = document.documentElement;
+    const checked = (): string | undefined =>
+      host.querySelector<HTMLInputElement>("main input[type=radio]:checked")?.value;
+    expect(checked()).toBe("system");
+    expect(host.querySelector("main .cp-segmented")?.textContent).toMatch(/^System \(now \w+\)/u);
+    const button = named("Dark theme")!;
+    const isDark = root.dataset["theme"] === "dark";
+    expect(button.getAttribute("aria-pressed")).toBe(String(isDark));
+    button.click();
+    await until(() => expect(root.dataset["theme"]).toBe(isDark ? "light" : "dark"));
+    expect(checked()).toBe(isDark ? "light" : "dark");
+    host.querySelector<HTMLElement>(`main input[value=${isDark ? "dark" : "light"}]`)?.click();
+    await until(() => expect(root.dataset["theme"]).toBe(isDark ? "dark" : "light"));
+    expect(button.getAttribute("aria-pressed")).toBe(String(isDark));
+    host.querySelector<HTMLElement>("main input[value=system]")?.click();
+    await until(() => expect(localStorage.getItem("cp-theme")).toBe("system"));
+  });
+});
+
+describe("the menu of the person", () => {
+  const menu = async (): Promise<void> => {
+    await until(() => expect(host.querySelector(".cp-account")).not.toBeNull());
+    host.querySelector<HTMLElement>(".cp-account")?.click();
+    await until(() => expect(host.querySelector("[popover]:popover-open")).not.toBeNull());
+  };
+  const signOut = (): void =>
+    [...host.querySelectorAll<HTMLElement>("[role=menuitem]")]
+      .find((one) => one.textContent === "Sign out")
+      ?.click();
+
+  test("leads to the account, and says who is signed in", async () => {
+    open("/films", { door: doorOf() });
+    await menu();
+    expect(host.querySelector(".cp-menu .cp-list-heading")?.textContent).toBe("Signed in as mika");
+    host.querySelector<HTMLElement>(".cp-menu a")?.click();
+    await until(() => expect(heading()).toBe("Account and security"));
+    expect(location.pathname).toBe("/account");
+    expect(document.title).toBe("Account and security · Reel");
+    await until(() =>
+      expect(host.querySelector("main")?.textContent).toContain("Signed in as mika"),
+    );
+  });
+
+  test("signs out, and says why when it did not", async () => {
+    const leave = vi
+      .fn<Door["signOut"]>()
+      .mockResolvedValue(undefined)
+      .mockResolvedValueOnce("You are still signed in.");
+    open("/films", { door: doorOf(meWith(), { signOut: leave }) });
+    await menu();
+    signOut();
+    await until(() => expect(document.body.textContent).toContain("You are still signed in."));
+    await menu();
+    signOut();
+    await until(() => expect(leave).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("the settings", () => {
+  test("have an address for each section, and stay one page", async () => {
+    open("/settings", { door: doorOf() });
+    await until(() => expect(sections()).toEqual(["General", "People", "Security", "About"]));
+    expect(heading()).toBe("Settings");
+    const page = host.querySelector(".cp-settings-page");
+    named("About")?.click();
+    await until(() => expect(section()?.querySelector("h2")?.textContent).toBe("About"));
+    expect(location.pathname).toBe("/settings/about");
+    expect(document.title).toBe("About · Settings · Reel");
+    expect(host.querySelector(".cp-settings-page")).toBe(page);
+    expect(document.activeElement?.textContent).toBe("About");
+    history.back();
+    await until(() => expect(section()?.querySelector("h2")?.textContent).toBe("General"));
+  });
+
+  test("open at the section of the address, and say when it is not there", async () => {
+    open("/settings/about");
+    await until(() => expect(section()?.querySelector("h2")?.textContent).toBe("About"));
+    leave();
+    open("/settings/media-servers");
+    await until(() =>
+      expect(host.querySelector("main")?.textContent).toContain("not there any more"),
+    );
+  });
+
+  test("say what the app is", async () => {
+    const fetching = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify({ api: "3.1", app: "1.4.0" })));
+    onTestFinished(() => {
+      fetching.mockRestore();
+    });
+    open("/settings/about");
+    await until(() => expect(section()?.textContent).toContain("Reel, version 1.4.0"));
+    expect(section()?.querySelector("a")?.getAttribute("href")).toBe(
+      "/licenses/THIRD_PARTY_NOTICES.txt",
+    );
+  });
+
+  test("have people and security only for whoever manages people, and not where there is one", async () => {
+    const plain = { ...MIKA, rights: [{ name: "users", counts: false }] };
+    open("/settings", { door: doorOf(meWith({}, { user: plain })) });
+    await until(() => expect(sections()).toEqual(["General", "About"]));
+    leave();
+    open("/settings", { door: doorOf(meWith({}, { owner: true, single_user: true })) });
+    await until(() => expect(sections()).toEqual(["General", "About"]));
+  });
+
+  test("show the people, with the search terms of the address", async () => {
+    open("/settings/people?key=12", { door: doorOf() });
+    await until(() => expect(fake.named("adminUsers").length).toBeGreaterThan(0));
+    expect(location.search).toBe("?key=12");
+    expect(section()?.querySelector("h2")?.textContent).toBe("People");
+  });
+});
+
+describe("a page that ui draws", () => {
+  test("gets what the login service has put into the address, once", async () => {
+    const gone = vi.fn<(why: { readonly reason: SignedOutReason }) => void>();
+    open("/account?auth_error=auth_oidc_conflict", { door: doorOf(meWith(), { gone }) });
+    await until(() => expect(host.querySelector("main .cp-notice")).not.toBeNull());
+    expect(location.search).toBe("");
+  });
+
+  test("opens below its address, where a password manager is sent", async () => {
+    open("/account/passkeys/new", { door: doorOf() });
+    await until(() =>
+      expect(host.querySelector("main")?.textContent).toContain("Signed in as mika"),
+    );
+    expect(location.pathname).toBe("/account/passkeys/new");
+  });
+
+  test("offers to load the window anew when its file does not come", async () => {
+    const reported = vi.fn((event: ErrorEvent) => {
+      event.preventDefault();
+    });
+    window.addEventListener("error", reported);
+    onTestFinished(() => {
+      window.removeEventListener("error", reported);
+    });
+    open("/settings", { own: { settings: () => Promise.reject(new Error("no such file")) } });
+    await until(() => expect(host.querySelector("main [role=alert]")).not.toBeNull());
+    expect(host.querySelector("main button")?.textContent).toBe("Reload");
+    expect(heading()).toBe("Settings");
+    await userEvent.keyboard("{Escape}");
+    expect(reported).toHaveBeenCalledOnce();
+  });
+});

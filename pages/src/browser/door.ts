@@ -10,11 +10,18 @@ import {
   authCode,
   createAuthClient,
   type AuthClient,
+  type AuthTransport,
+  type MeResponse,
   type Settled,
 } from "@cplieger/access";
 import { defineAction } from "@cplieger/reactive/actions";
 import { el } from "@cplieger/reactive/dom";
-import { accountChanged, createFetch, onAccountChanged } from "@cplieger/reactive/fetch";
+import {
+  accountChanged,
+  accountHintOf,
+  createFetch,
+  onAccountChanged,
+} from "@cplieger/reactive/fetch";
 import { codec } from "@cplieger/reactive/router";
 import {
   accountRunner,
@@ -24,6 +31,8 @@ import {
   mountSignIn,
   stepUp,
   trustedDevice,
+  type Runner,
+  type SignedOutReason,
   type TrustedDevice,
 } from "@cplieger/ui/account";
 
@@ -40,6 +49,17 @@ export interface Door {
   /** Sends by `send`, once more after a fresh sign-in where the server wants
    *  one. `undefined` where the person gave none, or a sentence why not. */
   confirm(send: (signal: AbortSignal) => Promise<Answer>): Promise<Answer | string | undefined>;
+  /** What the screens of access send with. */
+  readonly client: AuthClient;
+  readonly run: Runner;
+  /** Who was let in last, as the server said it last. */
+  person(): MeResponse | undefined;
+  /** Asks the server again how that person is called and what they may do. */
+  renew(): Promise<void>;
+  /** Signs this browser out, or answers why the person is still signed in. */
+  signOut(): Promise<string | undefined>;
+  /** Told by a screen that the sign-in is over, and why. */
+  readonly gone: (why: { readonly reason: SignedOutReason }) => void;
 }
 
 /** What the door needs of the app behind it. */
@@ -57,6 +77,7 @@ const WORDS = {
   unreachable: "The server cannot be reached.",
   retry: "Try again",
   recent: "This needs a recent sign-in.",
+  stillIn: "You are still signed in, since the server gave no answer. Try again.",
 };
 
 /** The door of an app where access's calls lie below `path`, such as
@@ -66,10 +87,31 @@ export function doorOf(path: string) {
   const client = createAuthClient({
     prefix: path,
     oidcPrefix: `${path}/oidc`,
-    fetch: createFetch({ redirect: "error" }),
+    fetch: naming(createFetch({ redirect: "error" })),
     trustedDevice: trusted.is,
   });
   return (behind: Behind): Door => door(client, trusted, behind);
+}
+
+/** `transport`, with the account of the last `me` named in each call that
+ *  changes something: access refuses one without it, so that a page made for one
+ *  person never acts for another who has signed in meanwhile.
+ *  @internal */
+export function naming(transport: AuthTransport): AuthTransport {
+  let account: string | undefined;
+  return {
+    requestRaw: async (method, path, options) => {
+      const isRead = method === "GET";
+      const answer = await transport.requestRaw(method, path, {
+        ...options,
+        ...(!isRead && account !== undefined && { expect: account }),
+      });
+      if (isRead && answer.ok && new URL(path, location.href).pathname.endsWith("/me")) {
+        account = accountHintOf(answer.headers);
+      }
+      return answer;
+    },
+  };
 }
 
 /** @internal */
@@ -88,7 +130,9 @@ export function door(
 ): Door {
   const run = accountRunner(defineAction);
   /** The person the app was shown to. */
-  let who: number | undefined;
+  let me: MeResponse | undefined;
+  /** Why nobody is signed in any more. */
+  let arrived: SignedOutReason = "session-ended";
   /** What stands in front of the app now. */
   let gate: { readonly root: HTMLElement; readonly life: AbortController } | undefined;
   /** A screen to sign in on stands there, with what was typed into it. */
@@ -150,7 +194,7 @@ export function door(
           ...every,
           onSignedIn,
           ...(state.ok && { state: state.data }),
-          ...(who !== undefined && { arrived: "session-ended" }),
+          ...(me !== undefined && { arrived }),
           ...(!isPlace(place) && { next: place + location.search }),
         });
       }
@@ -161,22 +205,22 @@ export function door(
   const look = async (): Promise<void> => {
     looks += 1;
     const nth = looks;
-    const me = await client.me();
+    const now = await client.me();
     if (signal.aborted || nth !== looks) {
       return;
     }
-    if (me.ok) {
-      const { id } = me.data.user;
-      if (who !== undefined && who !== id) {
+    if (now.ok) {
+      if (me !== undefined && me.user.id !== now.data.user.id) {
         reload();
         return;
       }
-      who = id;
+      me = now.data;
+      arrived = "session-ended";
       close();
       leavePlace();
       hide(false);
       admitted();
-    } else if (AUTH_LOST_CODES.some((code) => code === authCode(me))) {
+    } else if (AUTH_LOST_CODES.some((code) => code === authCode(now))) {
       if (!isAsked) {
         await screen(nth);
       }
@@ -190,13 +234,18 @@ export function door(
     }
   };
   function ask(): void {
-    if (who !== undefined) {
+    if (me !== undefined) {
       // Until it is known who is there, nobody sees what the last one did.
       hide(true);
     }
     look().catch(reportError);
   }
 
+  const gone: Door["gone"] = ({ reason }) => {
+    arrived = reason;
+    // Every tab finds out, this one first.
+    accountChanged();
+  };
   const off = onAccountChanged(ask);
   signal.addEventListener("abort", () => {
     off();
@@ -210,6 +259,24 @@ export function door(
         ask();
       }),
     ask,
+    client,
+    run,
+    person: () => me,
+    renew: async () => {
+      const now = await client.me();
+      if (now.ok && now.data.user.id === me?.user.id) {
+        me = now.data;
+      }
+    },
+    signOut: async () => {
+      const left = await client.logout();
+      if (!left.ok && !AUTH_LOST_CODES.some((code) => code === authCode(left))) {
+        return WORDS.stillIn;
+      }
+      gone({ reason: "signed-out" });
+      return undefined;
+    },
+    gone,
     confirm: async (send) => {
       let last: Answer | undefined;
       const answer = await stepUp(

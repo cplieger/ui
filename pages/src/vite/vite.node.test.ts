@@ -195,6 +195,8 @@ describe("a built app", () => {
       { name: "film", pattern: "/films/{id}", shell: "index.html" },
       { name: "films", pattern: "/films", shell: "index.html" },
       { name: "films$", pattern: "/{$}", shell: "index.html" },
+      { name: "$settings", pattern: "/settings/{section}", shell: "index.html" },
+      { name: "$settings$", pattern: "/settings", shell: "index.html" },
     ]);
   });
 
@@ -207,16 +209,29 @@ describe("a built app", () => {
     expect(script).not.toMatch(/\bcp-figure\b/u);
   });
 
+  it("leaves the settings, and the account an app does not have, out of its script", () => {
+    const script = read(folder, pathOf(list, "module"));
+    expect(script).not.toContain("THIRD_PARTY_NOTICES");
+    const all = Object.keys(list.files)
+      .filter((path) => path.endsWith(".js"))
+      .map((path) => read(folder, path));
+    expect(all.filter((one) => one.includes("THIRD_PARTY_NOTICES"))).toHaveLength(1);
+    expect(all.filter((one) => one.includes("Sign out everywhere else"))).toEqual([]);
+  });
+
   it("has ui's stylesheet whole, with its files beside it", () => {
     const style = read(folder, pathOf(list, "style"));
     expect(style).toContain("-webkit-text-size-adjust");
     expect(style).not.toContain("url(data:");
   });
 
-  it("has the drawing of each icon its menu names", () => {
+  it.each(["film", "monitor"])("has the drawing %s, of its menu or of the settings", (icon) => {
     const style = read(folder, pathOf(list, "style"));
     const [, file] =
-      /data-cp-icon="?film"?\]\)\s*\{\s*--cp-icon-image:\s*url\("?\/([^")]+)/u.exec(style) ?? [];
+      new RegExp(
+        `data-cp-icon="?${icon}"?\\]\\)\\s*\\{\\s*--cp-icon-image:\\s*url\\("?/([^")]+)`,
+        "u",
+      ).exec(style) ?? [];
     expect(Object.keys(list.files)).toContain(file);
   });
 
@@ -365,6 +380,8 @@ describe("a home that is a program", () => {
     expect(list.pages).toEqual([
       { name: "film", pattern: "/films/{id}", shell: "index.html" },
       { name: "films", pattern: "/films", shell: "index.html" },
+      { name: "$settings", pattern: "/settings/{section}", shell: "index.html" },
+      { name: "$settings$", pattern: "/settings", shell: "index.html" },
       { name: "$home", pattern: "/{$}", shell: "home.html" },
     ]);
   });
@@ -396,7 +413,11 @@ describe("a home that is a program", () => {
   it("leaves the pages with the head they have without it", async () => {
     const alone = await built(reel());
     const headOf = (of: string): string =>
-      read(of, "index.html").replace(pathOf(listIn(of), "module"), "the pages' own script");
+      read(of, "index.html")
+        .replace(pathOf(listIn(of), "module"), "the pages' own script")
+        // Vite's own few lines for a part that is loaded later, which stand in
+        // the script itself while no other one needs them.
+        .replace(/\n[^\n]*"\/assets\/preload-helper-[^\n]*/u, "");
     expect(headOf(folder)).toBe(headOf(alone));
     const [style, without] = [folder, alone].map((of) => read(of, pathOf(listIn(of), "style")));
     expect(style).toBe(without);
@@ -523,8 +544,8 @@ describe("a build is stopped by", () => {
       },
     ],
     [
-      "a page in the menu that nothing draws yet",
-      /\/menu\/0: "settings" .*cannot be drawn yet/u,
+      "a page of ui in the menu",
+      /\/menu\/0: "settings" stands at the end of the header by itself/u,
       (root) => {
         change(
           root,

@@ -4,7 +4,7 @@
  * @module
  */
 
-import { PLACES, type Plan } from "../plan.ts";
+import { OWN, PLACES, type Plan } from "../plan.ts";
 
 /** One pattern of a page, in the form of `httpserver.Page`. */
 export interface Address {
@@ -28,7 +28,13 @@ const PLAIN = /^(?!\.{1,2}$)[\w.~-]+$/u;
  *  where the server would refuse one, or answers something else there: a file, or
  *  a call in `calls`. */
 export function addressesOf(
-  { pages, menu, accounts, home }: Pick<Plan, "pages" | "menu" | "accounts" | "home">,
+  {
+    pages,
+    menu,
+    accounts,
+    home,
+    own = [],
+  }: Pick<Plan, "pages" | "menu" | "accounts" | "home"> & Partial<Pick<Plan, "own">>,
   calls: readonly string[],
   say: (page: string, why: string) => void,
 ): readonly Address[] {
@@ -41,6 +47,10 @@ export function addressesOf(
     }
     if (taken.has(parts[0])) {
       return `the server answers /${parts[0] ?? ""} itself`;
+    }
+    const mine = own.find((name) => name === parts[0]);
+    if (mine !== undefined) {
+      return `/${mine} is a page that ui draws in every app`;
     }
     const place = accounts && PLACES.find((one) => one === `/${parts.join("/")}`);
     if (place !== undefined) {
@@ -73,16 +83,26 @@ export function addressesOf(
     all.push({ page: first.page, parts: [START] });
   }
   const places = accounts === undefined ? [] : PLACES;
+  const ours = own.flatMap((name) =>
+    OWN[name].flatMap(patternsOf).map((pattern, i) => ({
+      name: `$${name}${"$".repeat(i)}`,
+      pattern,
+    })),
+  );
   return [
     ...all.map(({ page, parts }, i) => ({
       name: page + "$".repeat(all.slice(0, i).filter((one) => one.page === page).length),
       pattern: `/${parts.join("/")}`,
     })),
+    ...ours,
     ...places.map((path) => ({ name: `$${path.slice(1).replace("-", "_")}`, pattern: path })),
   ]
     .map((one) => ({ ...one, shell: "index.html" }))
     .concat(home === true ? [{ name: "$home", pattern: `/${START}`, shell: "home.html" }] : []);
 }
+
+const patternsOf = (at: string): readonly string[] =>
+  [partsOf(at)].flat().map((parts) => `/${[parts].flat().join("/")}`);
 
 /** The parts of an address as patterns, two where its last part may be missing,
  *  or what is wrong with it. */

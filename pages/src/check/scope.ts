@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { CallPlan, Look } from "../plan.ts";
+import type { CallPlan, Look, OwnName } from "../plan.ts";
 import type { Api, ApiCall, Schema } from "./api.ts";
 import { type Client, functionOf } from "./client.ts";
 import type { ActFile, PageFile, PieceFile } from "./format.ts";
@@ -17,6 +17,8 @@ export interface App {
   readonly words: Words;
   /** A page whose file cannot be read stands here with nothing. */
   readonly pages: ReadonlyMap<string, PageFile | undefined>;
+  /** The pages that ui draws by itself in it. */
+  readonly own: readonly OwnName[];
   readonly looks: Readonly<Record<string, Readonly<Record<string, Look>>>>;
   /** Each call the pages name, and every code one of them can answer. */
   readonly calls: Map<string, CallPlan>;

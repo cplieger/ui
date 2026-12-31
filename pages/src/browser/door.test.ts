@@ -15,7 +15,7 @@ import {
 } from "../../../src/screens/account/test-helpers/fake.js";
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { Answer } from "./calls.ts";
-import { door, type Door } from "./door.ts";
+import { door, naming, type Door } from "./door.ts";
 
 useSystemSheet();
 
@@ -148,6 +148,42 @@ describe("the door of an app", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  test("signs out, says so on the sign-in, and tells the other tabs", async () => {
+    const fake = new Fake().answer("me", mika).always("me", nobody).always("logout", ok(undefined));
+    const { own, admitted } = at("/films", fake);
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+    expect(own.person()?.user.username).toBe("mika");
+    const told = vi.fn();
+    life.signal.addEventListener("abort", onAccountChanged(told));
+    expect(await own.signOut()).toBeUndefined();
+    await until(() => expect(title()).toBe("Sign in"));
+    expect(host.textContent).toContain("signed out");
+    expect(host.textContent).not.toContain("ended");
+    expect(told).toHaveBeenCalledOnce();
+  });
+
+  test("learns by asking again how the same person is called now", async () => {
+    const renamed = ok(meWith({}, { user: { ...MIKA, display_name: "Mika H." } }));
+    const { own, admitted } = at(
+      "/films",
+      new Fake().answer("me", mika, renamed).always("me", nobody),
+    );
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+    await own.renew();
+    expect(own.person()?.user.display_name).toBe("Mika H.");
+    await own.renew();
+    expect(own.person()?.user.display_name).toBe("Mika H.");
+  });
+
+  test("says that the person is still signed in when the server gave no answer", async () => {
+    const fake = new Fake().always("me", mika).always("logout", noAnswer as never);
+    const { own, hide, admitted } = at("/films", fake);
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+    hide.mockClear();
+    expect(await own.signOut()).toContain("still signed in");
+    expect(hide).not.toHaveBeenCalled();
+  });
+
   test("begins everything anew when another person is there", async () => {
     const other = ok(meWith({}, { user: { ...MIKA, id: 2 } }));
     const { own, reload, hide, admitted } = at(
@@ -172,6 +208,39 @@ describe("the door of an app", () => {
     host.querySelector("button")?.click();
     await until(() => expect(hide).toHaveBeenLastCalledWith(false));
     expect(host.childElementCount).toBe(0);
+  });
+});
+
+describe("a call that changes something", () => {
+  test("names the account the page was made for, once it is known", async () => {
+    const sent: [method: string, path: string, expect: unknown][] = [];
+    const hint = { who: '"ada"' };
+    const transport = naming({
+      requestRaw: (method: string, path: string, options: { readonly expect?: string }) => {
+        sent.push([method, path, options.expect]);
+        const headers = new Headers(path === "/api/auth/me" ? { "Account-Hint": hint.who } : {});
+        return Promise.resolve({ ok: true, status: 200, data: undefined, headers });
+      },
+    } as unknown as Parameters<typeof naming>[0]);
+    for (const [method, path] of [
+      ["POST", "/api/auth/login/password"],
+      ["GET", "/api/auth/me"],
+      ["GET", "/api/auth/state"],
+      ["POST", "/api/auth/logout"],
+    ] as const) {
+      await transport.requestRaw(method, path, {});
+    }
+    hint.who = '"bob"';
+    await transport.requestRaw("GET", "/api/auth/me", {});
+    await transport.requestRaw("DELETE", "/api/auth/sessions/1", {});
+    expect(sent).toEqual([
+      ["POST", "/api/auth/login/password", undefined],
+      ["GET", "/api/auth/me", undefined],
+      ["GET", "/api/auth/state", undefined],
+      ["POST", "/api/auth/logout", "ada"],
+      ["GET", "/api/auth/me", undefined],
+      ["DELETE", "/api/auth/sessions/1", "bob"],
+    ]);
   });
 });
 

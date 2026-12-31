@@ -13,8 +13,12 @@ import {
 } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { runDirect } from "../../../src/screens/account/account.js";
+import { Fake, meWith } from "../../../src/screens/account/test-helpers/fake.js";
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { ListPlan, PagePlan, Plan } from "../plan.ts";
+import type { Door } from "./door.ts";
+import type { Own } from "./own.ts";
 import { facts, figures, filters, head } from "./pieces/parts.ts";
 import { still, type Live } from "./live.ts";
 import { list } from "./pieces/list.ts";
@@ -127,6 +131,7 @@ const pages: readonly PagePlan[] = [
 ];
 const plan: Plan = {
   name: "Reel",
+  own: ["account", "settings"],
   menu: [
     {
       page: "films",
@@ -197,6 +202,10 @@ const leading: Plan = {
         },
   ),
 };
+const own: Own = {
+  settings: () => import("./own/settings.ts"),
+  account: () => import("./own/account.ts"),
+};
 const program: Program = {
   plan,
   endpoints: {
@@ -206,7 +215,22 @@ const program: Program = {
     "films.show": endpoint("films.show", "POST", "/api/films/{id}/show"),
   },
   makers: { list, head, facts, figures, filters },
+  own,
 };
+/** An open door, with `ask` for the question who is there. */
+const doorWith = (ask: () => void, more: Partial<Door> = {}): Door => ({
+  lost: ["auth_required"],
+  admit: () => Promise.resolve(),
+  ask,
+  confirm: (send) => send(life.signal),
+  client: new Fake().client,
+  run: runDirect,
+  person: () => meWith(),
+  renew: () => Promise.resolve(),
+  signOut: () => Promise.resolve(undefined),
+  gone: () => undefined,
+  ...more,
+});
 
 const BEFORE = location.href;
 let host: HTMLElement;
@@ -440,12 +464,7 @@ describe("an app", () => {
     open("/films", {
       door: (behind) => {
         hide = behind.hide;
-        return {
-          lost: ["auth_required"],
-          admit: () => Promise.resolve(),
-          ask: asked,
-          confirm: (send) => send(life.signal),
-        };
+        return doorWith(asked);
       },
     });
     await until(() => expect(main().textContent).toContain("Heat"));
@@ -503,12 +522,7 @@ describe("an app", () => {
     open("/films", {
       door: (behind) => {
         hide = behind.hide;
-        return {
-          lost: ["auth_required"],
-          admit: () => Promise.resolve(),
-          ask: asked,
-          confirm: (send) => send(life.signal),
-        };
+        return doorWith(asked);
       },
     });
     await until(() => expect(main().textContent).toContain("Heat"));
@@ -571,12 +585,7 @@ describe("an app", () => {
       plan: { ...plan, pages: [{ ...films!, pieces: { table: why } }, ...others] },
       door: (behind) => {
         hide = behind.hide;
-        return {
-          lost: ["auth_required"],
-          admit: () => Promise.resolve(),
-          ask: () => undefined,
-          confirm: (send) => send(life.signal),
-        };
+        return doorWith(() => undefined);
       },
     });
     const ask = async (): Promise<HTMLDialogElement> => {
@@ -616,12 +625,7 @@ describe("an app", () => {
       plan: { ...plan, pages: [{ ...films!, pieces: { table: making } }, ...others] },
       door: (behind) => {
         hide = behind.hide;
-        return {
-          lost: ["auth_required"],
-          admit: () => Promise.resolve(),
-          ask: () => undefined,
-          confirm: (send) => send(life.signal),
-        };
+        return doorWith(() => undefined);
       },
     });
     await until(() => expect(main().textContent).toContain("Film 1"));
@@ -649,12 +653,7 @@ describe("an app", () => {
     open("/films", {
       door: (behind) => {
         hide = behind.hide;
-        return {
-          lost: ["auth_required"],
-          admit: () => Promise.resolve(),
-          ask: () => undefined,
-          confirm: (send) => send(life.signal),
-        };
+        return doorWith(() => undefined);
       },
     });
     await until(() => expect(main().textContent).toContain("Heat"));
