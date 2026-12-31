@@ -8,6 +8,8 @@ export interface Client {
   readonly version?: string;
   /** By the generated function's name. */
   readonly codes: ReadonlyMap<string, readonly string[]>;
+  /** What each function it exports is called with, by its name. */
+  readonly functions: ReadonlyMap<string, readonly string[]>;
 }
 
 /** The generated function of a call: `dismissals.bulk_set` is
@@ -23,6 +25,14 @@ export function readClient(source: string): Client {
   const codes = [...source.matchAll(/^const (\w+)Codes = \[([^\]]*)\] as const;$/gmu)];
   return {
     ...(version !== undefined && { version }),
+    functions: new Map(
+      [...source.matchAll(/^export function (\w+)\(([^)]*)\)/gmu)].map(
+        ([, name = "", args = ""]) => [
+          name,
+          [...args.matchAll(/(\w+)\??:/gu)].map(([, arg = ""]) => arg),
+        ],
+      ),
+    ),
     codes: new Map(codes.map(([, name = "", list = ""]) => [name, textsIn(list)])),
   };
 }

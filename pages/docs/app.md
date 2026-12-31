@@ -106,15 +106,21 @@ An app whose first page is no list and no form, such as a terminal over the whol
 | `module` | a module of a `@cplieger/*` package that the app installs | required |
 | `ahead` | the names of fonts from its stylesheet that the browser fetches before it has read that stylesheet | none |
 | `theme` | `light` or `dark`, for a program that is drawn in one of them only | the device's |
+| `calls` | the areas of the API that the program calls, such as `terminals`: the first word of a call's name | none |
 | `with` | the options of the program | none |
 
 `"home": "@cplieger/web-terminal-ui/page"` is short for a home with a module alone.
 
-The module exports `start(root, options)` and imports its stylesheet. `root` is an empty element in the page's body, and `options` are those under `with`, with the app's `name` beside them.
+The module exports `start(root, options, server)` and imports its stylesheet. `root` is an empty element in the page's body, and `options` are those under `with`, with the app's `name` beside them. `server` is there in an app with accounts, in one with live lists, and where the home names `calls`:
+
+- `server.client` has the functions of the generated client for those areas, and nothing else of it is loaded.
+- `server.lists` are the app's [live lists](api.md#changes-that-show-by-themselves), in an app that has them.
+- `server.account` is there in an app with accounts. Call its `ended()` when the server says that the sign-in has ended, such as by the close code of a WebSocket. It resolves once the same person is there again. While its `isAway()` is true nobody may see the program, so it says nothing then and keeps nothing. What it keeps in `localStorage` for the person has a key that begins with `keptUnder`, and is deleted when the sign-in ends, wherever in the app that is. Its `sections` are what a person sets about their sign-in, for [`@cplieger/ui/settings`](https://github.com/cplieger/ui/blob/main/docs/layout/settings.md) in the program.
+
+In an app with accounts the stylesheet of the home has `@cplieger/ui/css/system` in it, since the sign-in is drawn with it. Somebody who is not signed in gets it at `/` before the program starts, or the first setup in an app that nobody has set up. When a sign-in may have ended, the program is covered at once, also for the keyboard. Its open dialog, its messages and its title are away too. The same person finds all of it as it was. For another person the page loads anew, and nothing that was typed goes out in their name.
 
 - The home has a shell of its own, `home.html`, with its own script and stylesheet. So it gets neither the stylesheet nor the theme of the described pages, and they load nothing of it.
 - It imports one stylesheet. That one takes what it needs of ui with `@import`, since a stylesheet that the pages import too would become a second file.
-- An app where people sign in cannot have a home in this version, since nothing asks for the sign-in at `/` yet.
 - Going from one to the other loads the page anew. The app's name before the menu leads to the home.
 - The checker refuses a page with the address `/` beside a home. The build stops when the module is not installed, has no `start` or no stylesheet, and when the build has no font with a name under `ahead`, or two.
 
