@@ -9,7 +9,7 @@ import type { EnvelopeRange } from "@cplieger/httpwire";
 import type { ClientOpts, ClientResult } from "@cplieger/reactive/fetch";
 
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
-import { answered, fieldText, inside } from "./answered.js";
+import { answered, fieldText, inside, tested } from "./answered.js";
 import { fieldsOf, type Entry } from "./fields.js";
 import {
   form,
@@ -71,6 +71,12 @@ export interface SectionCalls<V> {
     args: { readonly body: SectionBody<V> },
     opts?: ClientOpts,
   ): Promise<ClientResult<SectionFindings, string>>;
+  /** Tries out what stands in the form, such as whether a server answers, with
+   *  the secrets that are stored where none is typed. It gets a button "Test". */
+  test?(
+    args: { readonly body: SectionBody<V> },
+    opts?: ClientOpts,
+  ): Promise<ClientResult<unknown, string>>;
 }
 
 export interface SectionOptions<V> {
@@ -198,6 +204,17 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
       })),
     };
   };
+  const tryOut = calls.test?.bind(calls);
+  const test: FormOptions["test"] =
+    options.test ??
+    (tryOut &&
+      ((asked, ends) =>
+        tested(tryOut({ body: bodyOf(asked) }, { signal: ends }), {
+          at: MEMBERS,
+          texts,
+          words,
+          answer: () => words.works,
+        })));
   const reload = async (): Promise<void> => {
     turn += 1;
     const mine = turn;
@@ -278,7 +295,7 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
                 });
               },
               ...(calls.check !== undefined && { check }),
-              ...(options.test !== undefined && { test: options.test }),
+              ...(test !== undefined && { test }),
               ...(options.each !== undefined && { each: options.each }),
               ...(options.closed !== undefined && { closed: options.closed }),
               ...(options.submit !== undefined && { submit: options.submit }),

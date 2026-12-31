@@ -163,6 +163,39 @@ describe("a section of the settings", () => {
     expect(input("host").value).toBe("new");
   });
 
+  it("tries out what stands in the form, and says at a field what is wrong", async () => {
+    const asked: SectionBody<Mail>[] = [];
+    let answer: ClientResult<unknown, string> = refusal("invalid_body", [
+      { path: "value.host", code: "no_answer", message: "No." },
+    ]);
+    make(
+      {
+        test: ({ body }) => {
+          asked.push(body);
+          return Promise.resolve(answer);
+        },
+      },
+      { texts: { no_answer: "Nothing answers there." } },
+    );
+    await drawn();
+    type("host", "typed.example");
+    button("Test")?.click();
+    await vi.waitFor(() => {
+      expect(box("host").textContent).toContain("Nothing answers there.");
+    });
+    expect(asked[0]?.value).toMatchObject({ host: "typed.example" });
+    answer = ok({});
+    button("Test")?.click();
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain("It works.");
+    });
+    // It was true for what stood there then.
+    type("host", "other.example");
+    await vi.waitFor(() => {
+      expect(host.textContent).not.toContain("It works.");
+    });
+  });
+
   it("offers nothing to somebody who may only look", async () => {
     const offered = { host: "old", port: 1 } as Mail;
     make({ get: () => Promise.resolve(ok(view({ offered }))) }, { closed: "You may only look." });

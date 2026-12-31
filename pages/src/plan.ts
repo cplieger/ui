@@ -212,13 +212,14 @@ export type FormGroup = Placed & {
 export type FormPart = FormField | FormGroup;
 
 /** A section of the app's settings, with the calls `settings.<name>.get`,
- *  `.save` and, where `check` is set, `.save.check`. */
+ *  `.save` and, where they are set, `.save.check` and `.test`. */
 export interface SectionPlan {
   readonly name: string;
   readonly label: string;
   /** The heading it stands under, with those beside it that have the same. */
   readonly group?: string;
   readonly check?: true;
+  readonly test?: true;
   readonly fields: readonly FormPart[];
 }
 

@@ -93,7 +93,7 @@ const NOT_SENT: Answer = {
 
 /** The form of a section. */
 export function formOf(
-  { name, label, group, check, fields }: SectionPlan,
+  { name, label, group, check, test, fields }: SectionPlan,
   { plan, words, send, choices }: SectionsSite,
   door: Door | undefined,
 ): FormSection {
@@ -135,6 +135,12 @@ export function formOf(
       check: async ({ body: one }, { signal } = {}) =>
         (await ask("save.check", { body: body(one) }, signal)) as Awaited<
           ReturnType<NonNullable<Calls["check"]>>
+        >,
+    }),
+    ...(test === true && {
+      test: async ({ body: one }, { signal } = {}) =>
+        (await ask("test", { body: body(one) }, signal)) as Awaited<
+          ReturnType<NonNullable<Calls["test"]>>
         >,
     }),
   };
