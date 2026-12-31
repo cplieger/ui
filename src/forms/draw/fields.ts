@@ -24,7 +24,10 @@ interface Base {
    *  row, and the server says `sites[2].address`. */
   readonly name: string;
   readonly label: string;
-  readonly help?: Thing;
+  /** Explains it, behind the small "i" beside its label. */
+  readonly help?: string;
+  /** What a person has to know before they save, in sight under it. */
+  readonly note?: Thing;
   /** Nothing is saved without it. */
   readonly needed?: boolean;
   /** Shown only then, and only then sent. It is given the values beside it,
@@ -137,7 +140,10 @@ export type FieldOf<K extends Kind> = Extract<Field, { readonly kind: K }>;
 /** Fields under one heading. */
 export interface Group {
   readonly group: string;
-  readonly help?: Thing;
+  /** Explains them, behind the small "i" beside the heading. The heading of a
+   *  `folded` group is a button and can hold none, so there it stands above the
+   *  fields. */
+  readonly help?: string;
   /** Closed until somebody opens it or an error stands in it. */
   readonly folded?: boolean;
   readonly when?: (now: Values, form: Values) => boolean;

@@ -25,6 +25,27 @@ export function heading(level: number, text: string): HTMLHeadingElement {
   return headline;
 }
 
+interface Info {
+  readonly name: string;
+  readonly text: string;
+}
+
+/** What `text` explains about `label`, for the small "i" beside it. */
+export const about = (w: AccountWords, label: string, text: string): Info => ({
+  name: w["form.about"](label),
+  text,
+});
+
+/** The small "i" that explains the text it stands beside. */
+export function infoGlyph({ name, text }: Info): HTMLButtonElement {
+  const button = h("button", { class: "cp-info" });
+  button.type = "button";
+  button.dataset["cpTip"] = text;
+  button.dataset["cpTipToggle"] = "";
+  button.append(h("span", { class: "cp-visually-hidden" }, name));
+  return button;
+}
+
 interface FieldSpec {
   readonly label: string;
   readonly name: string;
@@ -32,7 +53,10 @@ interface FieldSpec {
   readonly type?: "text" | "password";
   /** Holds a one-time code. A password field is secret without it. */
   readonly secret?: boolean;
+  /** In sight under it: what a person has to know to fill it in. */
   readonly help?: string;
+  /** Behind the small "i" beside its label, which is called `name`. */
+  readonly info?: Info;
   readonly value?: string;
   /** Marks a field the submit needs, as step 2 of the forms pattern asks:
    *  `aria-required`, never `required`, with `label` in the label when the
@@ -107,14 +131,25 @@ export function field(spec: FieldSpec): Field {
   }
   const label = h("label", { class: "cp-label" }, spec.label);
   label.htmlFor = input.id;
-  root.append(label, input);
+  if (spec.info === undefined) {
+    root.append(label, input);
+  } else {
+    // A screen reader hears it with the field, without a way to the glyph.
+    const info = h("p", {}, spec.info.text);
+    info.id = `${input.id}-info`;
+    info.hidden = true;
+    toggleId(input, "aria-describedby", info.id, true);
+    const named = h("div");
+    named.append(label, infoGlyph(spec.info));
+    root.append(named, input, info);
+  }
   if (spec.required !== undefined) {
     input.setAttribute("aria-required", "true");
-    if (spec.help !== undefined) {
+    if (spec.help !== undefined || spec.info !== undefined) {
       label.append(" ", h("span", { class: "cp-required" }, spec.required.label));
     }
   }
-  const helpText = spec.help ?? spec.required?.help;
+  const helpText = spec.help ?? (spec.info === undefined ? spec.required?.help : undefined);
   if (helpText !== undefined) {
     const help = h("p", { class: "cp-help" }, helpText);
     help.id = `${input.id}-help`;

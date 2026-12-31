@@ -1,6 +1,6 @@
 /**
  * jobs.ts — `enhanceJobs()` runs a list of jobs written as list rows: it
- * moves each job's bar, count and phase, stops a job from its Stop button,
+ * moves each job's bar, count and phase, stops a job from its Cancel button,
  * and ends a job with its outcome and cause.
  * @module
  */
@@ -19,10 +19,10 @@ export type JobTone = Tone;
 
 /** How a job ended. */
 export interface JobEnd {
-  /** The outcome in the row's end, such as "Finished" or "Stopped". */
+  /** The outcome in the row's end, such as "Finished" or "Cancelled". */
   readonly words: string;
   readonly tone: JobTone;
-  /** The body's last line, such as "All 40 done" or "Stopped by you at
+  /** The body's last line, such as "All 40 done" or "Cancelled by you at
    *  12 of 40". */
   readonly cause?: string;
   /** Said politely once the job ends, such as "Fixing timing finished",
@@ -34,21 +34,21 @@ export interface JobEnd {
 export interface JobWords {
   /** How far the job is. Default "{done} of {total}". */
   readonly count?: (done: string, total: string) => string;
-  /** The outcome of a job stopped from its button. Default "Stopped". */
+  /** The outcome of a job stopped from its button. Default "Cancelled". */
   readonly stopped?: string;
   /** Its cause, given how far the bar was at the press, or nothing for a
-   *  row with no bar. Default "Stopped by you at {count}", or "Stopped by
+   *  row with no bar. Default "Cancelled by you at {count}", or "Cancelled by
    *  you". */
   readonly stoppedCause?: (done?: string, total?: string) => string;
   /** Said once a job stops, given its kind. Default "{kind} stopped". */
   readonly said?: (kind: string) => string;
   /** The sentence for a stop that failed, or built from what `stop`
-   *  rejected with. Default "The job could not be stopped." */
+   *  rejected with. Default "The job could not be cancelled." */
   readonly stopFailed?: string | ((reason: unknown) => string);
 }
 
 export interface JobsOptions {
-  /** Stops the job of `row`. Without it the module leaves the rows' Stop
+  /** Stops the job of `row`. Without it the module leaves the rows' Cancel
    *  buttons to the host, which calls `end` itself. */
   readonly stop?: (row: HTMLElement, signal: AbortSignal) => Promise<void>;
   /** The language the counts are written in. Default the list's `lang`. */
@@ -66,7 +66,7 @@ export interface Jobs {
   progress(row: Element, done: number, total?: number): void;
   /** Writes the job's phase, such as "Searching providers". */
   phase(row: Element, words: string): void;
-  /** Ends the job: its bar, Stop and the lines under the bar go, and its
+  /** Ends the job: its bar, Cancel and the lines under the bar go, and its
    *  outcome and cause stay. Focus inside what goes moves to the job's
    *  first part that takes focus, such as its link. */
   end(row: Element, end: JobEnd): void;
@@ -187,7 +187,7 @@ export function enhanceJobs(list: HTMLElement, options: JobsOptions = {}): Jobs 
 
   const stopping = new WeakSet<Element>();
   const fail = (row: Element, reason: unknown): void => {
-    const fallback = "The job could not be stopped.";
+    const fallback = "The job could not be cancelled.";
     const sentence = words.stopFailed;
     const text =
       typeof sentence === "function"
@@ -239,11 +239,11 @@ export function enhanceJobs(list: HTMLElement, options: JobsOptions = {}): Jobs 
               return;
             }
             const defaultCause = (): string =>
-              at === null ? "Stopped by you" : `Stopped by you at ${countWords(at)}`;
+              at === null ? "Cancelled by you" : `Cancelled by you at ${countWords(at)}`;
             const { stoppedCause } = words;
-            const said = (): string => `${kind} stopped`;
+            const said = (): string => `${kind} cancelled`;
             end(row, {
-              words: words.stopped ?? "Stopped",
+              words: words.stopped ?? "Cancelled",
               tone: "neutral",
               cause:
                 stoppedCause === undefined

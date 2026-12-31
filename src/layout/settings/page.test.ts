@@ -126,6 +126,15 @@ const search = (text: string): void => {
   input.dispatchEvent(new InputEvent("input", { bubbles: true }));
 };
 
+describe("a page of one section", () => {
+  it("shows it alone, with nothing to choose or to search", async () => {
+    make({ sections: [{ name: "mail", label: "Mail", calls: MAIL, fields: FIELDS }] }).show();
+    await expect.element(page.getByRole("textbox", { name: "Server" })).toBeInTheDocument();
+    expect(host.querySelector("h2")?.textContent).toBe("Mail");
+    expect(host.querySelector("nav, input[type=search]")).toBeNull();
+  });
+});
+
 describe("the sections of the settings", () => {
   it("open one after the other, each made once and only when it is asked for", async () => {
     make().show();
@@ -278,12 +287,13 @@ describe("the sections of the settings", () => {
             return undefined;
           },
         }),
+        own({ name: "tools", label: "Tools" }),
       ],
     }).show();
     waits(2);
-    expect(rows()).toEqual(["Your account, unsaved changes"]);
+    expect(rows()).toEqual(["Your account, unsaved changes", "Tools"]);
     waits(0);
-    expect(rows()).toEqual(["Your account"]);
+    expect(rows()).toEqual(["Your account", "Tools"]);
   });
 
   it("tell nothing to one that comes after they have ended", async () => {

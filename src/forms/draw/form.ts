@@ -12,6 +12,7 @@ import { announce } from "../../feedback/announce/announce.js";
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
 import { instances } from "../../core/lifetime/lifetime.js";
 import { isShown as isSaid, shown as said, textOf, type Thing } from "../../core/shown/shown.js";
+import { installTipsFor } from "../../overlays/tooltip/tooltip.js";
 import { uid } from "../../core/tree/tree.js";
 import { guardLeaving } from "../form/leaving.js";
 import { reads, type Known } from "./choices.js";
@@ -128,7 +129,8 @@ export interface Step {
    *  `closed` and `read` of the fields behind it are given, and in `answers`. */
   readonly step: string;
   readonly title: string;
-  readonly help?: Thing;
+  /** Explains it, behind the small "i" beside its title. */
+  readonly help?: string;
   /** What the steps before it have found, above its fields. */
   readonly facts?: (answers: Values) => readonly Fact[];
   readonly fields?: readonly Entry[];
@@ -272,6 +274,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     return id;
   };
   const over = signal ?? new AbortController().signal;
+  installTipsFor(host, { signal: over });
 
   let before: Values | undefined;
   let now: Values = {};
@@ -507,7 +510,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     editRows(stand, (rows) => [...rows, row]);
     rowBox(rowStand(stand, row))
       ?.querySelector<HTMLElement>(
-        ":scope > [data-part=fields] :is(input, select, textarea, button):enabled",
+        ":scope > [data-part=fields] :is(input, select, textarea, button:not(.cp-info)):enabled",
       )
       ?.focus();
   };
@@ -1213,7 +1216,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     return (
       box?.querySelector<HTMLElement>(`#${CSS.escape(idOf(spot))}`) ??
       box?.querySelector<HTMLElement>("input:checked:enabled") ??
-      box?.querySelector<HTMLElement>(":is(input, button):enabled") ??
+      box?.querySelector<HTMLElement>(":is(input, button:not(.cp-info)):enabled") ??
       null
     );
   };
@@ -1259,16 +1262,37 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       .map((one) => ({ value: String(one), text: String(one), help: words.noChoice }));
   };
 
+  /** The rows of a list that cannot be changed are being drawn. Each button in
+   *  them is closed with it, so what explains their fields stands in sight. */
+  let isLocked = false;
+  /** The small "i" that explains what is called `about`, inside the element with
+   *  its words. */
+  const info = (about: string, help: string | undefined): Kid =>
+    isSaid(help) &&
+    !isLocked &&
+    h(
+      "button",
+      {
+        key: "info",
+        class: "cp-info",
+        type: "button",
+        "data-cp-tip": help,
+        "data-cp-tip-toggle": "",
+      },
+      h("span", { class: "cp-visually-hidden" }, words.about(about)),
+    );
+
   const oneField = (spot: Spot): Kid => {
     const { path, stand, near } = spot;
     const { field, state, again } = known(spot);
-    const { label, help } = field;
+    const { label, help, note: remark } = field;
     const id = idOf(spot);
     const text = wrongOf(spot);
     const why = field.closed?.(...near);
     const note = elsewhere.get(stand);
     const described = [
       isSaid(help) && `${id}-help`,
+      isSaid(remark) && `${id}-note`,
       why !== undefined && `${id}-closed`,
       note !== undefined && `${id}-elsewhere`,
       text !== undefined && `${id}-error`,
@@ -1279,6 +1303,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       "aria-describedby": described.length === 0 ? undefined : described.join(" "),
       disabled: why !== undefined,
     };
+    const explained = info(label, help);
+    const wasLocked = isLocked;
+    isLocked ||= field.kind === "rows" && why !== undefined;
     const control =
       field.kind === "rows"
         ? theRows({ ...spot, field }, props)
@@ -1310,6 +1337,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             lost: state === undefined ? lostOf(field, at(now, path)) : [],
             words,
           });
+    isLocked = wasLocked;
     const names: Kid = [
       label,
       field.needed === true && [" ", h("span", { class: "cp-required" }, words.needed)],
@@ -1344,7 +1372,15 @@ export function form(host: HTMLElement, options: FormOptions): Form {
               words.again,
             ),
         ),
-      isSaid(help) && h("span", { key: "help", class: "cp-help", id: `${id}-help` }, said(help)),
+      // A screen reader hears it with the field, without a way to the glyph.
+      isSaid(help) &&
+        h(
+          "span",
+          { key: "help", class: "cp-help", id: `${id}-help`, hidden: explained !== false },
+          help,
+        ),
+      isSaid(remark) &&
+        h("span", { key: "note", class: "cp-help", id: `${id}-note` }, said(remark)),
       why !== undefined && h("span", { key: "closed", class: "cp-help", id: `${id}-closed` }, why),
       note !== undefined &&
         h("span", { key: "elsewhere", class: "cp-help", id: `${id}-elsewhere` }, note),
@@ -1365,10 +1401,16 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       },
     };
     if (field.kind === "yes") {
+      const row = h(
+        "label",
+        { key: "row", class: "cp-list-row" },
+        control,
+        h("span", { id: `${id}-label` }, names),
+      );
       return h(
         "div",
         { ...box, class: "cp-field" },
-        h("label", { class: "cp-list-row" }, control, h("span", { id: `${id}-label` }, names)),
+        explained === false ? row : h("div", { "data-part": "named" }, row, explained),
         under,
       );
     }
@@ -1381,16 +1423,24 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             field.kind === "secret" ? "cp-field" : field.kind === "rows" ? "cp-form" : "cp-choices",
           // It closes all that stands in it, the fields of the rows too.
           disabled: field.kind === "rows" && why !== undefined,
+          // The name of the glyph is none of the group's.
+          "aria-labelledby": explained === false ? undefined : `${id}-label`,
+          ...((field.kind === "choice" || field.kind === "shape") && {
+            role: "radiogroup",
+            "aria-invalid": props["aria-invalid"],
+            "aria-required": props["aria-required"],
+          }),
         },
-        h("legend", { class: "cp-label", id: `${id}-label` }, names),
+        h("legend", { class: "cp-label" }, h("span", { id: `${id}-label` }, names), explained),
         control,
         under,
       );
     }
+    const name = h("label", { key: "name", class: "cp-label", for: id, id: `${id}-label` }, names);
     return h(
       "div",
       { ...box, class: "cp-field" },
-      h("label", { class: "cp-label", for: id, id: `${id}-label` }, names),
+      explained === false ? name : h("div", null, name, explained),
       control,
       under,
     );
@@ -1515,7 +1565,6 @@ export function form(host: HTMLElement, options: FormOptions): Form {
 
   const oneGroup = (group: Group, inside: readonly Kid[], open: boolean): Kid => {
     const key = `group ${group.group}`;
-    const help = isSaid(group.help) && h("p", { class: "cp-help" }, said(group.help));
     return group.folded === true
       ? h(
           "details",
@@ -1524,9 +1573,19 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             open: open ? true : undefined,
           },
           h("summary", null, group.group),
-          h("div", { class: "cp-form" }, help, inside),
+          h(
+            "div",
+            { class: "cp-form" },
+            isSaid(group.help) && h("p", { class: "cp-help" }, group.help),
+            inside,
+          ),
         )
-      : h("fieldset", { key, class: "cp-form" }, h("legend", null, group.group), help, inside);
+      : h(
+          "fieldset",
+          { key, class: "cp-form", "aria-label": isSaid(group.help) ? group.group : undefined },
+          h("legend", null, group.group, info(group.group, group.help)),
+          inside,
+        );
   };
 
   /** What a step has come to, in words. */
@@ -1594,19 +1653,20 @@ export function form(host: HTMLElement, options: FormOptions): Form {
           ),
         );
       }
+      const place = words.stepOf(i + 1, steps.length);
       return h(
         "li",
         { key, "data-state": "current", "aria-current": "step" },
         h(
           "fieldset",
-          { class: "cp-form" },
+          { class: "cp-form", "aria-label": isSaid(help) ? `${place}${title}` : undefined },
           h(
             "legend",
             { "data-part": "title", tabindex: "-1" },
-            hidden(words.stepOf(i + 1, steps.length)),
+            hidden(place),
             title,
+            info(title, help),
           ),
-          isSaid(help) && h("p", { class: "cp-help" }, said(help)),
           factsOf(facts?.(reachNow().beside) ?? []),
           inside(fields),
         ),
@@ -1842,6 +1902,14 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       }
     } finally {
       drawing = false;
+    }
+    // A dialog that opens gives the focus to its first control, which would be
+    // the glyph beside its name.
+    const dialog = host.closest("dialog:not([open])");
+    if (dialog?.querySelector("[autofocus]") === null) {
+      host
+        .querySelector(":is(input, select, textarea, button:not(.cp-info)):enabled")
+        ?.setAttribute("autofocus", "");
     }
     const lost = held !== null && focused() === null ? stand : undefined;
     // Its choices were on their way, and nobody has gone elsewhere since.

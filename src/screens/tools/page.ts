@@ -194,7 +194,7 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
           name,
           label,
           kind: "yes" as const,
-          ...(note !== undefined && { help: note }),
+          ...(note !== undefined && { note }),
         })),
         save: async ({ values }) => {
           for (const [name, on] of Object.entries(values)) {

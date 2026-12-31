@@ -833,7 +833,7 @@ describe("the running section", () => {
       "b",
       "q1",
     ]);
-    expect(stopButton(panel, "a").textContent).toBe("Stop");
+    expect(stopButton(panel, "a").textContent).toBe("Cancel");
   });
 
   it("writes a row's progress, how far it is and its phase", () => {
@@ -873,7 +873,7 @@ describe("the running section", () => {
     expect(lines).toEqual(["q", "Next scan 03:00"]);
   });
 
-  it("links the whole row with no Stop, and the title beside a Stop", () => {
+  it("links the whole row with no Cancel, and the title beside a Stop", () => {
     const { panel, status } = mount();
     status.update(
       model({
@@ -891,34 +891,34 @@ describe("the running section", () => {
     expect(both.querySelector("[data-cp-stop]")).not.toBeNull();
   });
 
-  it("stops at once, reading Stopping… until the item leaves", async () => {
+  it("stops at once, reading Cancelling… until the item leaves", async () => {
     const { panel, status } = mount();
     const run = vi.fn(() => Promise.resolve());
     const m = model({ work: [job("Scanning Sonarr", { stop: { run } })] });
     status.update(m);
     panel.showPopover();
     await expect
-      .element(page.getByRole("button", { name: "Stop Scanning Sonarr" }))
+      .element(page.getByRole("button", { name: "Cancel Scanning Sonarr" }))
       .toBeInTheDocument();
     stopButton(panel, "Scanning Sonarr").click();
     await vi.waitFor(() => {
       expect(run).toHaveBeenCalledOnce();
     });
     const button = stopButton(panel, "Scanning Sonarr");
-    expect(button.firstChild?.textContent).toBe("Stopping…");
+    expect(button.firstChild?.textContent).toBe("Cancelling…");
     expect(button.getAttribute("aria-disabled")).toBe("true");
     button.click();
     status.update(m);
-    expect(stopButton(panel, "Scanning Sonarr").firstChild?.textContent).toBe("Stopping…");
+    expect(stopButton(panel, "Scanning Sonarr").firstChild?.textContent).toBe("Cancelling…");
     expect(run).toHaveBeenCalledOnce();
     status.update(model({}));
     status.update(m);
-    expect(stopButton(panel, "Scanning Sonarr").firstChild?.textContent).toBe("Stop");
+    expect(stopButton(panel, "Scanning Sonarr").firstChild?.textContent).toBe("Cancel");
   });
 
-  it("names Stop for a reader in the app's words, its shown word kept", async () => {
+  it("names Cancel for a reader in the app's words, its shown word kept", async () => {
     const stopName = (verb: string, x: StatusWork) => `${verb} ${x.title.toLowerCase()}`;
-    const { panel, status } = mount({ words: { stop: "Cancel", stopName } });
+    const { panel, status } = mount({ words: { cancel: "End it", stopName } });
     status.update(
       model({
         work: [job("Full check", { stop: { run: () => new Promise<void>(() => undefined) } })],
@@ -926,13 +926,13 @@ describe("the running section", () => {
     );
     panel.showPopover();
     const button = stopButton(panel, "Full check");
-    expect(button.textContent).toBe("Cancel");
+    expect(button.textContent).toBe("End it");
     await expect
-      .element(page.getByRole("button", { name: "Cancel full check" }))
+      .element(page.getByRole("button", { name: "End it full check" }))
       .toBeInTheDocument();
     button.click();
     await vi.waitFor(() => {
-      expect(button.getAttribute("aria-label")).toBe("Stopping… full check");
+      expect(button.getAttribute("aria-label")).toBe("Cancelling… full check");
     });
   });
 
@@ -973,7 +973,7 @@ describe("the running section", () => {
       expect(document.querySelector("dialog")).toBeNull();
     });
     expect(run).not.toHaveBeenCalled();
-    expect(stopButton(panel, "Full check").firstChild?.textContent).toBe("Stop");
+    expect(stopButton(panel, "Full check").firstChild?.textContent).toBe("Cancel");
     stopButton(panel, "Full check").click();
     const again = await vi.waitFor(() => {
       const d = document.querySelector<HTMLDialogElement>("dialog[open]");
@@ -986,10 +986,10 @@ describe("the running section", () => {
     await vi.waitFor(() => {
       expect(run).toHaveBeenCalledOnce();
     });
-    expect(stopButton(panel, "Full check").firstChild?.textContent).toBe("Stopping…");
+    expect(stopButton(panel, "Full check").firstChild?.textContent).toBe("Cancelling…");
   });
 
-  it("writes a refusal as the row's reason line, and Stop again", async () => {
+  it("writes a refusal as the row's reason line, and Cancel again", async () => {
     const { panel, status } = mount();
     const run = vi.fn(() => Promise.reject(new Error("The pass is writing; try in a minute")));
     status.update(model({ work: [job("a", { stop: { run } })] }));
@@ -999,7 +999,7 @@ describe("the running section", () => {
         "The pass is writing; try in a minute",
       );
     });
-    expect(stopButton(panel, "a").firstChild?.textContent).toBe("Stop");
+    expect(stopButton(panel, "a").firstChild?.textContent).toBe("Cancel");
     expect(stopButton(panel, "a").hasAttribute("aria-disabled")).toBe(false);
   });
 
@@ -1030,10 +1030,10 @@ describe("the running section", () => {
     expect(run).not.toHaveBeenCalled();
     expect(document.querySelector('[aria-live="polite"]')?.textContent ?? "").toBe("");
     status.update(m);
-    expect(stopButton(panel, "Full check").firstChild?.textContent).toBe("Stop");
+    expect(stopButton(panel, "Full check").firstChild?.textContent).toBe("Cancel");
   });
 
-  it("closes a Stop's open question as declined when it is destroyed", async () => {
+  it("closes a Cancel's open question as declined when it is destroyed", async () => {
     vi.useRealTimers();
     const { panel, status } = mount();
     const run = vi.fn(() => Promise.resolve());
@@ -1127,7 +1127,7 @@ describe("the running section", () => {
   ] as const;
 
   it.each(presses)(
-    "keeps the panel open over Stop's question pressed by %s, and gives focus back to Stop at either answer",
+    "keeps the panel open over Cancel's question pressed by %s, and gives focus back to Cancel at either answer",
     async (_by, press) => {
       const { panel, run } = await asking(["Full check"]);
       for (const [answer, calls] of [
@@ -1145,7 +1145,7 @@ describe("the running section", () => {
         expect(document.activeElement).toBe(stopButton(panel, "Full check"));
         expect(run).toHaveBeenCalledTimes(calls);
       }
-      expect(stopButton(panel, "Full check").firstChild?.textContent).toBe("Stopping…");
+      expect(stopButton(panel, "Full check").firstChild?.textContent).toBe("Cancelling…");
     },
   );
 
@@ -1217,10 +1217,10 @@ describe("the running section", () => {
     expect(said()).toBe("");
     status.update(m);
     expect(rows(panel, "work")[0]?.querySelector(".cp-cell-stack > small")).toBeNull();
-    expect(stopButton(panel, "a").firstChild?.textContent).toBe("Stop");
+    expect(stopButton(panel, "a").firstChild?.textContent).toBe("Cancel");
   });
 
-  it("keeps a second stop's Stopping… when the first stop's refusal comes late", async () => {
+  it("keeps a second stop's Cancelling… when the first stop's refusal comes late", async () => {
     const { panel, status } = mount();
     const refusals: ((error: Error) => void)[] = [];
     const run = vi.fn(() => {
@@ -1243,7 +1243,7 @@ describe("the running section", () => {
     refusals[0]?.(new Error("No such pass"));
     await vi.advanceTimersByTimeAsync(0);
     expect(said()).toBe("");
-    expect(stopButton(panel, "a").firstChild?.textContent).toBe("Stopping…");
+    expect(stopButton(panel, "a").firstChild?.textContent).toBe("Cancelling…");
     expect(stopButton(panel, "a").getAttribute("aria-disabled")).toBe("true");
     expect(rows(panel, "work")[0]?.querySelector(".cp-cell-stack > small")).toBeNull();
   });
@@ -1324,7 +1324,7 @@ describe("the starts", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect([stop.mock.calls.length, run.mock.calls.length]).toEqual([1, 0]);
     expect([cancel.textContent, cancel.getAttribute("aria-disabled")]).toEqual([
-      "Stopping…",
+      "Cancelling…",
       "true",
     ]);
     status.update(model({ starts: [quick({ run }), begin("f")] }));
@@ -2019,7 +2019,7 @@ describe("the starts", () => {
   });
 });
 
-describe("a Stop refused while offline", () => {
+describe("a Cancel refused while offline", () => {
   const refusal = (r: HTMLElement | undefined) =>
     r?.querySelector<HTMLElement>(".cp-cell-stack > small:not(.cp-kept)");
 
@@ -2045,7 +2045,7 @@ describe("a Stop refused while offline", () => {
     expect(refusal(a)?.textContent).toBe("The pass is writing");
   });
 
-  it("shows a refusal made while offline, with Stop back", async () => {
+  it("shows a refusal made while offline, with Cancel back", async () => {
     const { panel, status } = mount();
     const run = vi.fn(() => Promise.reject(new Error("The pass is writing")));
     status.update(model({ work: [job("a", { stop: { run } })] }));
@@ -2059,7 +2059,7 @@ describe("a Stop refused while offline", () => {
     expect(a.hasAttribute("data-kept")).toBe(true);
     expect(refusal(a)?.hidden).toBe(false);
     expect(a.querySelector(".cp-kept")).not.toBeNull();
-    expect(stopButton(panel, "a").textContent).toBe("Stop");
+    expect(stopButton(panel, "a").textContent).toBe("Cancel");
   });
 });
 
@@ -2186,7 +2186,7 @@ describe("live updates", () => {
     expect(document.activeElement).toBe(panel.querySelector("h2"));
   });
 
-  it("keeps focus on Stop when its row turns Stopping…", async () => {
+  it("keeps focus on Cancel when its row turns Cancelling…", async () => {
     const { panel, status } = mount();
     panel.showPopover();
     status.update(
@@ -2196,7 +2196,7 @@ describe("live updates", () => {
     stop.focus();
     stop.click();
     await vi.waitFor(() => {
-      expect(stop.firstChild?.textContent).toBe("Stopping…");
+      expect(stop.firstChild?.textContent).toBe("Cancelling…");
     });
     expect(document.activeElement).toBe(stop);
   });

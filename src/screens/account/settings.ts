@@ -22,7 +22,7 @@ import type { Tone } from "../../foundations/icons/glyph.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h, setAttr } from "../../core/tree/tree.js";
 import { failedReturn, genericSignedIn, lost, noRight, type Said } from "./answer.js";
-import { accountForm, actionButton, heading, line, accountId } from "./dom.js";
+import { about, accountForm, accountId, actionButton, heading, infoGlyph, line } from "./dom.js";
 import { screenPart } from "./part.js";
 import {
   cycle,
@@ -180,7 +180,13 @@ export function mountAccessSettings(
     const checks = latest(signal);
     const form = accountForm("cp-form");
     const set = h("fieldset", { class: "cp-choices" });
-    set.append(h("legend", { class: "cp-label" }, w["settings.mode"](x.provider)));
+    const asks = w["settings.mode"](x.provider);
+    const legend = h("legend", { class: "cp-label" }, asks);
+    if (owner) {
+      legend.append(infoGlyph(about(w, asks, w["settings.help"])));
+      set.setAttribute("aria-label", asks);
+    }
+    set.append(legend);
     const name = accountId("sso");
     const radios = MODES.map((mode) => {
       const choice = h("label", { class: "cp-list-row" });
@@ -198,6 +204,8 @@ export function mountAccessSettings(
       return input;
     });
     const help = line("cp-help", owner ? w["settings.help"] : w["auth_forbidden.not_owner"]);
+    // Whoever may choose finds it behind the glyph, and the others why they cannot.
+    help.hidden = owner;
     help.id = accountId("sso-help");
     const parts: HTMLElement[] = [set, help];
     toggleId(set, "aria-describedby", help.id, true);

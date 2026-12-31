@@ -20,7 +20,7 @@ import {
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { h } from "../../core/tree/tree.js";
 import { generic, type Said } from "./answer.js";
-import { actionButton, addressField, field, heading, line } from "./dom.js";
+import { about, actionButton, addressField, field, heading, line } from "./dom.js";
 import { emptyError, gateForm, providerButton, type GateScreen } from "./gate.js";
 import type { SignedIn } from "./pending.js";
 import type { AccountAction } from "./run.js";
@@ -277,7 +277,7 @@ export function createSection(c: LinkContext, pending: PendingLinkResponse): HTM
   section.setAttribute("aria-labelledby", title.id);
   const username = addressField(w, {
     name: "new_username",
-    help: w["address.help"],
+    info: about(w, w["address.label"], w["address.help"]),
     ...(pending.suggested_username === undefined ? {} : { value: pending.suggested_username }),
   });
   const submit = actionButton(w["setup.submit"], { type: "submit" });

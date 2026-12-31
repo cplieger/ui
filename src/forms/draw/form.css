@@ -26,6 +26,20 @@ fieldset.cp-field > legend {
   margin-block-start: var(--cp-space-3);
 }
 
+/* The "i" stands at the end of a switch's words, not of its row. */
+.cp-field > [data-part="named"] {
+  display: flex;
+  align-items: center;
+}
+
+/* The row, which is all one press, reaches past its box, and a finger's target
+ * of the "i" begins only where it ends. */
+.cp-field > [data-part="named"] > .cp-info {
+  margin-inline-start: calc(
+    var(--cp-space-2) + max(0px, (var(--cp-hit-min) - var(--cp-info-size)) / 2)
+  );
+}
+
 /* It takes the focus only when what held it is gone. */
 form.cp-form:focus {
   outline: none;

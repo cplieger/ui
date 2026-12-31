@@ -39,7 +39,7 @@ if (groups !== null) {
 | `focus` | `"decline"` with `tone: "danger"`, else `"answer"` | What takes focus as the question opens: the answer, or the first group when there are `choices`, or the declining button. A change nobody checked, such as an unverified proposal, is neither danger nor safe: give it `focus: "decline"` and no tone. |
 | `icon` | none | A drawing from `@cplieger/ui/icons` to lead with. |
 | `details` | none | Facts to see before answering, as `{ label, value }` pairs, in order, in a `.cp-facts`. |
-| `link` | none | A link under the message to what the answer concerns, as `{ text, href }`, such as the people a revoked key reached. Following it declines the question. |
+| `link` | none | A link under the message to what the answer concerns, as `{ text, href }`, such as the people a revoked API key reached. Following it declines the question. |
 | `input` | none | Ask for a value: `{ type, initialValue, placeholder, maxLength, autocomplete }`, or `true`. |
 | `choices` | none | Ask which groups the action takes: `{ value, label, note, count }` each, listed as checkboxes in a `.cp-choices`. |
 | `signal` | none | An `AbortSignal` for the view that asks, such as a route's: aborting it answers the open question as declined and removes its dialog, so no question outlives the page that put it. A signal already aborted resolves as declined and opens nothing. |

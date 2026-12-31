@@ -45,7 +45,7 @@ export interface StatusCondition {
   readonly docs?: { readonly href: string; readonly label: string };
 }
 
-/** The yes or no question a Stop asks first, through `ask()`; destroy()
+/** The yes or no question a Cancel asks first, through `ask()`; destroy()
  *  answers it as declined. */
 export interface StopQuestion extends Omit<
   AskOptions,
@@ -66,11 +66,11 @@ export interface StatusWork {
   readonly queued?: boolean;
   readonly href?: string;
   /** `run` settles once the app has asked; its rejection's message is the
-   *  row's reason line. The row reads "Stopping…" until it leaves. */
+   *  row's reason line. The row reads "Cancelling…" until it leaves. */
   readonly stop?: { readonly run: () => Promise<void>; readonly ask?: StopQuestion };
 }
 
-/** Work the person can start from the panel, the mirror of a Stop. */
+/** Work the person can start from the panel, the mirror of a Cancel. */
 export interface StatusStart {
   /** Stable across updates. */
   readonly id: string;
@@ -158,16 +158,18 @@ export interface StatusWords {
   readonly seen: (condition: StatusCondition) => string;
   /** Default "12 of 40". */
   readonly amount: (value: number, max: number) => string;
-  /** The Stop button's name for a reader, from its shown word. Default
-   *  "Stop Scanning Sonarr". */
+  /** The name of an item's Cancel for a reader, from its shown word. Default
+   *  "Cancel Scanning Sonarr". */
   readonly stopName: (verb: string, work: StatusWork) => string;
-  /** Default "Stop", "Cancel", "Stopping…" and "Queued". */
-  readonly stop: string;
+  /** Default "Cancel", "Cancelling…" and "Queued". */
   readonly cancel: string;
+  /** What declines the question before it, where the app gives it no
+   *  `cancelLabel`. Default "Keep it running". */
+  readonly keep: string;
   readonly stopping: string;
   readonly queued: string;
-  /** A refused Stop's reason line. Default the error's message, else
-   *  "Could not stop". */
+  /** The reason line where that was refused. Default the error's message,
+   *  else "Could not cancel". */
   readonly refused: (error: unknown) => string;
   /** A start's word while its `run` is pending. Default "Starting…". */
   readonly starting: string;
@@ -271,11 +273,11 @@ function wordsFor(options: HeaderStatusOptions): StatusWords {
     seen: () => "Last seen",
     amount: (v, m) => `${n.format(v)} of ${n.format(m)}`,
     stopName: (v, x) => `${v} ${x.title}`,
-    stop: "Stop",
     cancel: "Cancel",
-    stopping: "Stopping…",
+    keep: "Keep it running",
+    stopping: "Cancelling…",
     queued: "Queued",
-    refused: (e) => (e instanceof Error && e.message !== "" ? e.message : "Could not stop"),
+    refused: (e) => (e instanceof Error && e.message !== "" ? e.message : "Could not cancel"),
     starting: "Starting…",
     startName: (v, s) => (v === s.label ? v : `${v} ${s.label}`),
     startRefused: (e) => (e instanceof Error && e.message !== "" ? e.message : "Could not start"),
@@ -715,7 +717,7 @@ export function createHeaderStatus(
   const workRow = (x: StatusWork): HTMLLIElement => {
     const busy = stopping.has(x.id);
     const isAbove = beganBy(x) !== undefined;
-    const verb = busy ? w.stopping : x.queued === true ? w.cancel : w.stop;
+    const verb = busy ? w.stopping : w.cancel;
     const action =
       x.stop !== undefined &&
       !isAbove &&
@@ -1063,11 +1065,11 @@ export function createHeaderStatus(
       // The question's dialog gives focus back to what held it, which a
       // press does not give a button in Safari
       // (https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus),
-      // so Stop takes it first.
+      // so Cancel takes it first.
       const stopper = panel.querySelector<HTMLElement>(`[data-cp-stop="${CSS.escape(key)}"]`);
       stopper?.focus({ preventScroll: true });
       const spot = spotOf(stopper ?? title);
-      const yes = await ask(message, { ...rest, signal: life.signal });
+      const yes = await ask(message, { cancelLabel: w.keep, ...rest, signal: life.signal });
       if (ended()) {
         return;
       }
