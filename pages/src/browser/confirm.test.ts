@@ -23,8 +23,24 @@ const plan: Plan = {
       name: "log",
       label: "pages.settings.log",
       fields: [
-        { name: "limits.keep_days", label: label("log", "limits.keep_days"), kind: "number" },
+        {
+          name: "limits.keep_days",
+          label: label("log", "limits.keep_days"),
+          kind: "number",
+          unit: "days",
+        },
         { name: "level", label: label("log", "level"), kind: "text" },
+        {
+          name: "hosts",
+          label: label("log", "hosts"),
+          kind: "rows",
+          one: "words.host",
+          add: "words.add",
+          fields: [
+            { name: "host", label: label("log", "host"), kind: "text" },
+            { name: "on", label: label("log", "on"), kind: "yes" },
+          ],
+        },
       ],
     },
     {
@@ -52,6 +68,9 @@ const plan: Plan = {
     "pages.settings.folders": "Folders",
     [label("log", "limits.keep_days")]: "Days kept",
     [label("log", "level")]: "Level",
+    [label("log", "hosts")]: "Hosts",
+    [label("log", "host")]: "Host",
+    [label("log", "on")]: "On",
     [label("people", "shared")]: "Open to others",
     "errors.store_full": "The disk is full. Nothing was saved.",
   },
@@ -78,6 +97,8 @@ const endpoints: Program["endpoints"] = Object.fromEntries(
 let state: Record<string, unknown>;
 let keep: number;
 let refuses: string | undefined;
+/** Holds the answer of a yes until the test lets it go. */
+let held: Promise<void> | undefined;
 const tags: (string | null)[] = [];
 const fetchFn: typeof fetch = async (input, init) => {
   const request = new Request(input, init);
@@ -91,6 +112,7 @@ const fetchFn: typeof fetch = async (input, init) => {
     );
   if (pathname === "/api/settings/confirm") {
     tags.push(request.headers.get("If-Match"));
+    await held;
     if (refuses !== undefined) {
       return reply(412, { code: refuses, message: "no", remediation: "", request_id: "1" });
     }
@@ -101,7 +123,18 @@ const fetchFn: typeof fetch = async (input, init) => {
     return reply(200, state);
   }
   return pathname === "/api/settings/log"
-    ? reply(200, { value: { limits: { keep_days: keep }, level: "info" }, tag: "1", secrets: {} })
+    ? reply(200, {
+        value: {
+          limits: { keep_days: keep },
+          level: "info",
+          hosts: [
+            { host: "nas", on: true },
+            { host: "pi", on: false },
+          ],
+        },
+        tag: "1",
+        secrets: {},
+      })
     : reply(200, { value: { shared: false }, tag: "1", secrets: {} });
 };
 
@@ -115,11 +148,11 @@ beforeEach(() => {
   tags.length = 0;
   keep = 7;
   refuses = undefined;
+  held = undefined;
   state = {
     sections: [
       { name: "log", effects: [{ effect: "deletes", fields: ["limits.keep_days"] }] },
       { name: "people", effects: [{ effect: "shares", fields: ["shared"] }] },
-      { name: "of_a_later_version", effects: [{ effect: "deletes", fields: ["x"] }] },
     ],
     confirmed: false,
     waits: ["deletes", "shares"],
@@ -138,7 +171,7 @@ afterAll(() => {
 const until = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 5000 });
 const shown = (): HTMLElement =>
   host.querySelector<HTMLElement>("main section[aria-labelledby]:not([hidden])")!;
-const open = async (): Promise<void> => {
+const open = async (what = "Days kept"): Promise<void> => {
   history.replaceState(null, "", "/settings/by-itself");
   const own = {
     settings: () => import("./own/settings.ts"),
@@ -146,7 +179,7 @@ const open = async (): Promise<void> => {
   };
   start(host, { plan, endpoints, makers: {}, own, fetchFn }, life.signal);
   await until(() => {
-    expect(shown().textContent).toContain("Days kept");
+    expect(shown().textContent).toContain(what);
   });
 };
 const press = (): Promise<void> =>
@@ -156,7 +189,7 @@ describe("what the app does by itself", () => {
   test("stands there with the values of now, and what waits until somebody has looked", async () => {
     await open();
     expect(shown().querySelector(".cp-notice")?.textContent).toBe(
-      "Nobody has looked at this yet. Until then the app deletes nothing by age or number and shares nothing.",
+      "Somebody has to look at this first. Until then the app deletes nothing by age or number and shares nothing.",
     );
     const rows = [...shown().querySelectorAll(".cp-setting")].map((one) => [
       one.closest("section")?.querySelector("h3")?.textContent,
@@ -165,7 +198,7 @@ describe("what the app does by itself", () => {
       one.querySelector("a")?.getAttribute("href"),
     ]);
     expect(rows).toEqual([
-      ["It deletes by", "Days kept", "7", "/settings/log?item=limits.keep_days"],
+      ["It deletes by", "Days kept", "7 days", "/settings/log?item=limits.keep_days"],
       ["It shares", "Open to others", "No", "/settings/people?item=shared"],
     ]);
     expect(shown().textContent).not.toContain("Level");
@@ -194,7 +227,7 @@ describe("what the app does by itself", () => {
     state = { ...state, tag: "t2" };
     await press();
     await until(() => {
-      expect(shown().querySelector("strong")?.textContent).toBe("400");
+      expect(shown().querySelector("strong")?.textContent).toBe("400 days");
     });
     expect(shown().querySelector("[role=status]")?.textContent).toContain("Look at them again.");
     refuses = undefined;
@@ -202,6 +235,74 @@ describe("what the app does by itself", () => {
     await until(() => {
       expect(tags).toEqual(["t1", "t2"]);
     });
+  });
+
+  test("says how much a yes deletes, and which values wait for another one", async () => {
+    state = {
+      ...state,
+      sections: [
+        {
+          name: "log",
+          invalid: true,
+          effects: [{ effect: "deletes", fields: ["limits.keep_days"] }],
+          deletes: [{ field: "limits.keep_days", count: 1212, oldest_at: "2026-03-03T08:00:00Z" }],
+        },
+        { name: "people", effects: [{ effect: "deletes", fields: ["shared"] }], deletes: [] },
+      ],
+    };
+    await open();
+    const [days, people] = [...shown().querySelectorAll(".cp-setting")];
+    expect(days?.textContent).toMatch(/By tomorrow this deletes 1,212, the oldest from .*3/u);
+    expect(days?.textContent).toContain("does not take the stored value");
+    expect(people?.textContent).not.toContain("deletes");
+  });
+
+  test("names every effect that waits, also one it has no field for", async () => {
+    state = {
+      ...state,
+      sections: [
+        { name: "log", effects: [{ effect: "trusts", fields: ["hosts.host"] }] },
+        { name: "people", effects: [{ effect: "shares", fields: [] }] },
+        { name: "rules", title: "Rules", effects: [{ effect: "deletes", fields: ["x", "y"] }] },
+      ],
+    };
+    await open("Hosts");
+    const rows = [...shown().querySelectorAll(".cp-setting")].map((one) => [
+      one.querySelector(".cp-label")?.textContent,
+      [...one.querySelectorAll("strong")].map((value) => value.textContent),
+    ]);
+    expect(rows).toEqual([
+      ["x, y", ["Its value is not shown here."]],
+      ["Hosts", ["nas, Yes", "pi, No"]],
+      ["Open to others", ["No"]],
+    ]);
+  });
+
+  test("sends one yes, however often it is pressed", async () => {
+    await open();
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+    held = promise;
+    const button = shown().querySelector<HTMLButtonElement>("button")!;
+    button.click();
+    button.click();
+    await until(() => {
+      expect(tags).toEqual(["t1"]);
+    });
+    resolve(undefined);
+    await until(() => {
+      expect(shown().querySelector("button")).toBeNull();
+    });
+    expect(tags).toEqual(["t1"]);
+  });
+
+  test("asks for the owner once the server says that a right is missing", async () => {
+    await open();
+    refuses = "right_missing";
+    await press();
+    await until(() => {
+      expect(shown().querySelector(".cp-notice")?.textContent).toContain("Ask the owner");
+    });
+    expect(shown().querySelector("button")).toBeNull();
   });
 
   test("says why it was not taken", async () => {

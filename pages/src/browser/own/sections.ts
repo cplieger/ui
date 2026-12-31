@@ -200,8 +200,11 @@ function withNumbers(answer: Answer, words: Plan["words"]): Answer {
   }
   const told = warnings.map((one: Readonly<Record<string, unknown>>) => {
     const sentence = words[`errors.${String(one["code"])}_count`];
-    const hasBoth = one["count"] !== undefined && one["oldest_at"] !== undefined;
-    return sentence === undefined || !hasBoth ? one : { ...one, text: sentenceOf(sentence, one) };
+    // Without one of its facts the sentence would have a hole.
+    const isWhole = [...(sentence ?? "").matchAll(/\{(\w+)/gu)].every(
+      ([, fact = ""]) => one[fact] !== undefined,
+    );
+    return sentence === undefined || !isWhole ? one : { ...one, text: sentenceOf(sentence, one) };
   });
   return { ...answer, data: { ...(answer.data as object), warnings: told } };
 }

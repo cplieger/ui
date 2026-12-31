@@ -143,7 +143,7 @@ form(host, {
 
 | `kind` | What it is | Options |
 | --- | --- | --- |
-| `text` | A line, or a box with `lines` | `format` (`url`, `email`, `code`), `most` characters, `example`. An address without `://` gets `http://` in front when the person leaves the field |
+| `text` | A line, or a box with `lines` | `format` (`url`, `email`, `code`), `most` characters, `example`. An address without `://` gets `http://` in front when the person leaves the field, or `https://` when it is not one of a home network |
 | `yes` | A box to tick | |
 | `choice` | One of several: beside each other up to six, up to 15 in a menu, more in a line that searches | `choices` with `value`, `text`, `help` and `group`, or read as below |
 | `choices` | Several of a set: boxes, or more than 15 as chips with a line that searches | `choices`, the same |

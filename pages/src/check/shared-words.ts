@@ -121,6 +121,8 @@ const CONDITIONS = {
   data_reach_wide: "Others on the server can reach the app's data.",
   key_file_foreign:
     "The key file {path} is of another installation, so stored passwords cannot be read.",
+  key_file_gone:
+    "The key file {path} went away while the app runs. Write it again before the app stops, or stored passwords cannot be read any more.",
   key_file_missing: "The key file {path} is gone, so stored passwords cannot be read.",
   store_damaged: "The stored data is damaged. Bring back a backup.",
   store_disk_low:
