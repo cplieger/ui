@@ -78,7 +78,8 @@ export const plainPage = {
 export const everyMethod: StateResponse = {
   setup_required: false,
   setup_token_required: false,
-  password_login: true,
+  restored: false,
+  owner_passwords_only: false,
   passkeys: true,
   passkey_login: true,
   oidc_provider: "Authelia",
@@ -143,7 +144,6 @@ const holdsAll: Omit<MethodsView, "step_up"> = {
   oidc_linked: true,
   oidc_available: true,
   passkeys_available: true,
-  password_login: true,
   recovery_code: false,
   second_factor_held: false,
   totp: { enrolled: false, usable: false, removable: false },
@@ -153,7 +153,7 @@ const holdsAll: Omit<MethodsView, "step_up"> = {
 /** What access lets `m`'s account step up with: a password only while no
  *  second factor is held (its docs/migrating.md, "Read `step_up`"). */
 const stepUpOf = (m: Omit<MethodsView, "step_up">): string[] => [
-  ...(m.password && m.password_login && !m.second_factor_held ? ["password"] : []),
+  ...(m.password && !m.second_factor_held ? ["password"] : []),
   ...(m.passkey_count > 0 && m.passkeys_available ? ["passkey"] : []),
   ...(m.oidc_linked && m.oidc_available ? ["oidc"] : []),
   ...(m.totp.usable ? ["totp"] : []),
@@ -334,10 +334,17 @@ const CLIENT: { readonly [K in keyof Calls]: Given<Calls[K]> } = {
   oidcLinkPending: ok(meWith()),
   oidcUnlink: done,
   inviteAcceptPassword: ok({ signed_in: signedIn }),
+  inviteAcceptPasskeyBegin: ceremony(),
+  inviteAcceptPasskeyFinish: ceremony(),
   registerPassword: ok({ signed_in: signedIn }),
   registerPasskeyBegin: ceremony(),
   registerPasskeyFinish: ceremony(),
+  browsers: ok([]),
+  forgetBrowser: done,
+  forgetOtherBrowsers: done,
+  activity: ok({ entries: [], failed_tries: [] }),
   me: ok(meWith()),
+  reportPresence: done,
   updateProfile: (r) => ok(meWith({}, { user: { ...MIKA, display_name: r.display_name } })),
   stepUpPassword: done,
   stepUpCode: done,
@@ -401,7 +408,7 @@ const CLIENT: { readonly [K in keyof Calls]: Given<Calls[K]> } = {
     temporary_passwords_withdrawn: 0,
   }),
   adminApplySSO: done,
-  adminDeleteUser: done,
+  adminDeleteUsers: (r) => ok({ users: r.users ?? [], keys: r.keys ?? [] }),
   adminUnlinkOIDC: done,
   adminInvite: ok({ token: "inv-test-token", expires_at: "2099-01-08T18:00:00Z" }),
   adminTokens: ok([]),
@@ -460,6 +467,8 @@ export class Fake {
   over: Partial<Access> = {};
   readonly #queued = new Map<string, unknown[]>();
   readonly #defaults = new Map<string, unknown>(Object.entries({ ...CLIENT, ...FUNCTIONS }));
+  /** What `request` was asked for: every `me` read but a screen's first. */
+  readonly requests: (readonly unknown[])[] = [];
   /** The calls whose default a test set with `always`. */
   readonly #chosen = new Set<string>();
   readonly #gates = new Map<string, Promise<void>>();
@@ -556,6 +565,11 @@ export class Fake {
     return {
       prefix: "/api/auth",
       oidcPrefix: "/api/auth/oidc",
+      // access's step-up reads who is signed in with it, past `me()`.
+      request: (...args: readonly unknown[]) => {
+        this.requests.push(args);
+        return this.call("me", []);
+      },
       ...Object.fromEntries(calls),
     } as AuthClient;
   }

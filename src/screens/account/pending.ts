@@ -295,9 +295,6 @@ export function continueSignIn(x: GateScreen, spec: PendingSpec, answer: StepAns
       case "auth_password_rejected":
         mark(at.input, passwordWords(r, w, spec.passwordLength));
         return;
-      case "auth_password_login_disabled":
-        drop("password", { tone: "neutral", text: w["pending.passwordOff"] });
-        return;
       case "auth_forbidden":
         if (reason === "no_usable_method") {
           restart({ tone: "danger", text: w["signIn.noUsableMethod"] });
@@ -587,8 +584,10 @@ export function continueSignIn(x: GateScreen, spec: PendingSpec, answer: StepAns
 
   const setCredential = (p: Pending, methods: readonly PendingMethod[]): void => {
     const name = spec.username;
-    const title = heading(2, w["pending.choose"]);
-    const nodes: Node[] = [title, h("p", {}, w["pending.chooseLine"])];
+    const isPasskey = !methods.includes("password");
+    const title = heading(2, w[isPasskey ? "pending.registerPasskey" : "pending.choose"]);
+    const said = w[isPasskey ? "pending.choosePasskeyLine" : "pending.chooseLine"];
+    const nodes: Node[] = [title, h("p", {}, said)];
     let focus: HTMLElement | undefined;
     if (methods.includes("password")) {
       const f = newPassword(w, spec.passwordLength, life, {

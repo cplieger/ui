@@ -1,5 +1,5 @@
 /**
- * naming.ts — whose page this is: each call that changes something says it.
+ * naming.ts — whose page this is.
  * @module
  */
 
@@ -10,30 +10,30 @@ import { accountHintOf } from "@cplieger/reactive/fetch";
 interface LetIn {
   /** The account as the server names it, or `undefined` before anybody is there. */
   account(): string | undefined;
-  /** Told that the server has named another account than that. */
+  /** Told that a `me` is for another account than that. */
   other(): void;
+  /** Finds out anew who is there. */
+  ask(): void;
 }
 
-/** `transport`, with the account of the person who was let in named in each call
- *  that changes something. access refuses a call without it, so that a page made
- *  for one person never acts for another who has signed in meanwhile. A `me` for
- *  another one goes to `other`, and the page begins anew.
- */
-export function naming(transport: AuthTransport, door: () => LetIn | undefined): AuthTransport {
+/** `transport`, which tells `other` when a `me` is for another person than the
+ *  one who was let in, or a change is refused for that, so that the page begins
+ *  anew. access's client names the
+ *  account of the page in each call that changes something. */
+export function watching(transport: AuthTransport, door: () => LetIn | undefined): AuthTransport {
   return {
     requestRaw: async (method, path, options) => {
-      const isRead = method === "GET";
       const own = door();
       const account = own?.account();
-      const answer = await transport.requestRaw(method, path, {
-        ...options,
-        ...(!isRead && account !== undefined && { expect: account }),
-      });
-      if (isRead && answer.ok && new URL(path, location.href).pathname.endsWith("/me")) {
+      const answer = await transport.requestRaw(method, path, options);
+      if (method === "GET" && answer.ok && new URL(path, location.href).pathname.endsWith("/me")) {
         const now = accountHintOf(answer.headers);
         if (now !== undefined && account !== undefined && now !== account) {
           own?.other();
         }
+      }
+      if (!answer.ok && answer.code === "account_mismatch") {
+        own?.ask();
       }
       return answer;
     },

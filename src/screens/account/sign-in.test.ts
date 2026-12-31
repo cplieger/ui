@@ -5,10 +5,20 @@ import { page, userEvent } from "vitest/browser";
 
 import { accountRunner, type DefineAction, type Runner } from "./run.js";
 import { noteRefusal } from "./passkey-page.js";
+import type { AccountPart } from "./screen.js";
 import { mountSetup } from "./setup.js";
 import { leaveAndReturn } from "./test-helpers/cached.js";
 import { inState, whileBusy } from "./test-helpers/busy.js";
-import { everyMethod, Fake, noAnswer, noSSO, ok, refuse, signedIn } from "./test-helpers/fake.js";
+import {
+  everyMethod,
+  Fake,
+  NO_STEP,
+  noAnswer,
+  noSSO,
+  ok,
+  refuse,
+  signedIn,
+} from "./test-helpers/fake.js";
 import { formsOf, sendsOnSubmitCall, submitsNatively } from "./test-helpers/native.js";
 import { firstNotice } from "./test-helpers/notices.js";
 import { newPage } from "./test-helpers/page.js";
@@ -29,6 +39,15 @@ import {
 } from "./test-helpers/sign-in.js";
 
 useSignIn();
+
+/** A host that mounts everything but passwords. */
+const NO_PASSWORD: readonly AccountPart[] = [
+  "passkeys",
+  "single-sign-on",
+  "pending-link",
+  "second-factor",
+  "temporary-password",
+];
 
 const REFUSED =
   "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.";
@@ -150,7 +169,6 @@ describe("mountSignIn: the panel", () => {
     const passkeyOnly = {
       ...noSSO(everyMethod),
       setup_required: false,
-      password_login: true,
       passkeys: true,
       secure: true,
     };
@@ -171,7 +189,6 @@ describe("mountSignIn: the panel", () => {
     const offered = {
       ...noSSO(everyMethod),
       setup_required: false,
-      password_login: true,
       passkeys: false,
       passkey_login: false,
       secure: true,
@@ -203,7 +220,6 @@ describe("mountSignIn: the panel", () => {
       ok({
         ...noSSO(everyMethod),
         setup_required: false,
-        password_login: true,
         passkeys: true,
         oidc_provider: "Authelia",
         secure: true,
@@ -216,9 +232,9 @@ describe("mountSignIn: the panel", () => {
     expect(button(panel, "Continue with")).toBeDefined();
   });
 
-  it("makes the only method the primary when password sign-in is off, and draws no rule", async () => {
-    const fake = new Fake().answer("state", ok({ ...noSSO(everyMethod), password_login: false }));
-    const { panel } = mount(fake, { parts: ["password", "passkeys"] });
+  it("makes the only method the primary when the host mounts no password, and draws no rule", async () => {
+    const fake = new Fake().answer("state", ok(noSSO(everyMethod)));
+    const { panel } = mount(fake, { parts: ["passkeys"] });
     await drawn(panel);
     expect(panel.querySelector("form")).toBeNull();
     expect(panel.querySelector("hr")).toBeNull();
@@ -226,8 +242,7 @@ describe("mountSignIn: the panel", () => {
   });
 
   it("makes no primary of two methods without a password", async () => {
-    const fake = new Fake().answer("state", ok({ ...everyMethod, password_login: false }));
-    const { panel } = mount(fake, { parts: ["password", "passkeys", "single-sign-on"] });
+    const { panel } = mount(new Fake(), { parts: ["passkeys", "single-sign-on"] });
     await drawn(panel);
     expect(panel.querySelector("[data-variant='primary']")).toBeNull();
   });
@@ -245,13 +260,12 @@ describe("mountSignIn: the panel", () => {
       ok({
         ...noSSO(everyMethod),
         setup_required: false,
-        password_login: false,
         passkeys: false,
         passkey_login: false,
         secure: true,
       }),
     );
-    const { panel } = mount(fake);
+    const { panel } = mount(fake, { parts: NO_PASSWORD });
     await drawn(panel);
     expect(panel.querySelector("form, button, a")).toBeNull();
     expect(noticeOf(panel)?.textContent).toBe("Sign-in is turned off. Ask the app's admin.");
@@ -275,7 +289,6 @@ describe("mountSignIn: the panel", () => {
       state: {
         ...noSSO(everyMethod),
         setup_required: false,
-        password_login: true,
         passkeys: false,
         passkey_login: false,
         secure: true,
@@ -640,21 +653,6 @@ describe("mountSignIn: password", () => {
     });
     expect(JSON.stringify(fake.named("loginPassword")[0]?.args[0])).toBe(
       String.raw`{"username":"a\ud800","password":"lantern harbour"}`,
-    );
-  });
-
-  it("redraws without the form when password sign-in was turned off meanwhile", async () => {
-    const fake = new Fake()
-      .answer("loginPassword", refuse(403, "auth_password_login_disabled"))
-      .answer("state", ok(everyMethod), ok({ ...everyMethod, password_login: false }));
-    const { panel } = mount(fake, { parts: ["password", "passkeys", "single-sign-on"] });
-    await drawn(panel);
-    await signIn(panel);
-    await vi.waitFor(() => {
-      expect(panel.querySelector("form")).toBeNull();
-    });
-    expect(noticeOf(panel)?.textContent).toBe(
-      "Password sign-in is turned off. Sign in another way.",
     );
   });
 
@@ -1271,7 +1269,6 @@ describe("mountSignIn: lifetime", () => {
 /** A plain request, whose every credential route access refuses. */
 const plain: StateResponse = {
   ...everyMethod,
-  password_login: false,
   passkeys: false,
   passkey_login: false,
   secure: false,
@@ -1374,7 +1371,6 @@ describe("mountSignIn: over plain HTTP", () => {
 const temporaryState = {
   ...noSSO(everyMethod),
   setup_required: false,
-  password_login: true,
   passkeys: true,
   oidc_provider: "Authelia",
   totp: true,
@@ -1445,32 +1441,27 @@ describe("mountSignIn: a temporary password", () => {
     expect(described()).toEqual(["Enter your password."]);
   });
 
-  it("labels the form for a temporary password only when password sign-in is off", async () => {
-    const fake = new Fake().answer(
-      "state",
-      ok({ ...noSSO(temporaryState), password_login: false }),
-    );
-    const { panel } = mount(fake);
+  it("is the form's only use where the host takes no password, since a passkey can replace it", async () => {
+    const fake = new Fake().answer("state", ok(noSSO(temporaryState)));
+    const { panel } = mount(fake, { parts: NO_PASSWORD });
     await drawn(panel);
     const pass = input(panel, "password");
     expect(panel.querySelector(`label[for='${pass.id}']`)?.textContent).toBe("Temporary password");
+    expect(panel.textContent).toContain("You register a passkey next.");
     expect(button(panel, "Use a temporary password")).toBeUndefined();
     expect(button(panel, "Sign in with a passkey")).toBeDefined();
   });
 
   it("is left out when the host does not mount it", async () => {
-    const fake = new Fake().answer(
-      "state",
-      ok({ ...noSSO(temporaryState), password_login: false }),
-    );
-    const { panel } = mount(fake, { parts: ["password", "passkeys"] });
-    await drawn(panel);
-    expect(panel.querySelector("form")).toBeNull();
-    const again = mount(new Fake().answer("state", ok(temporaryState)), {
+    const { panel } = mount(new Fake().answer("state", ok(temporaryState)), {
       parts: ["password", "passkeys"],
     });
-    await drawn(again.panel);
-    expect(button(again.panel, "Use a temporary password")).toBeUndefined();
+    await drawn(panel);
+    expect(input(panel, "password")).not.toBeNull();
+    expect(button(panel, "Use a temporary password")).toBeUndefined();
+    const none = mount(new Fake().answer("state", ok(temporaryState)), { parts: ["passkeys"] });
+    await drawn(none.panel);
+    expect(none.panel.querySelector("form")).toBeNull();
   });
 });
 
@@ -1629,7 +1620,6 @@ describe("mountSignIn: answers at the first step", () => {
         ok({
           ...noSSO(everyMethod),
           setup_required: false,
-          password_login: true,
           passkeys: true,
           oidc_provider: "Authelia",
           sso: "for_linked",
@@ -1694,7 +1684,6 @@ describe("mountSignIn: recovery by single sign-on", () => {
   const ONLY: StateResponse = {
     ...noSSO(everyMethod),
     setup_required: false,
-    password_login: true,
     passkeys: true,
     oidc_provider: "Authelia",
     sso: "only",
@@ -1784,11 +1773,6 @@ describe("mountSignIn: recovery by single sign-on", () => {
   });
 
   it.each([
-    [
-      refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"),
-      "danger",
-      "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
-    ],
     [
       refuse(503, "auth_oidc_unavailable"),
       "danger",
@@ -1903,40 +1887,6 @@ describe("mountSignIn: recovery by single sign-on", () => {
       ]);
     });
     expect(fake.named("oidcStartConfirm")).toHaveLength(0);
-  });
-});
-
-describe("mountSignIn: a re-read refused once the form is drawn", () => {
-  it("keeps the form and its values under the notice, and Retry draws it again with why it read", async () => {
-    const every = {
-      ...noSSO(everyMethod),
-      setup_required: false,
-      password_login: true,
-      passkeys: true,
-      secure: true,
-    };
-    const fake = new Fake()
-      .answer("state", ok(every), refuse(503, "accounts_unavailable"), ok(every))
-      .answer("loginPassword", refuse(403, "auth_password_login_disabled"));
-    const { panel } = mount(fake);
-    await drawn(panel);
-    await signIn(panel);
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.querySelector("[data-cp-action='retry']")).not.toBeNull();
-    });
-    expect(panel.querySelector("form")).not.toBeNull();
-    expect(input(panel, "username").value).toBe("mika");
-    expect(noticeOf(panel)?.querySelector("[data-part='body']")?.textContent).toBe(
-      "Password sign-in is turned off. Sign in another way. Sign-in is unavailable right now. Try again in a few seconds.",
-    );
-    await userEvent.click(noticeOf(panel)!.querySelector<HTMLElement>("[data-cp-action='retry']")!);
-    await vi.waitFor(() => {
-      expect(fake.named("state")).toHaveLength(3);
-      expect(noticeOf(panel)?.textContent).toBe(
-        "Password sign-in is turned off. Sign in another way.",
-      );
-    });
-    expect(panel.querySelector("form")).not.toBeNull();
   });
 });
 
@@ -2186,13 +2136,12 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
           ? ok({
               ...noSSO(everyMethod),
               setup_required: false,
-              password_login: true,
               passkeys: true,
               secure: true,
             })
           : refuse(503, "accounts_unavailable"),
       )
-      .answer("loginPassword", refuse(403, "auth_password_login_disabled"));
+      .answer("loginPassword", NO_STEP);
     const { panel, pick } = picking(fake);
     await drawn(panel);
     await signIn(panel);
@@ -2230,7 +2179,6 @@ describe("mountSignIn: a page that cannot run a passkey", () => {
   const passkeyOnlyState = {
     ...noSSO(everyMethod),
     setup_required: false,
-    password_login: false,
     passkeys: true,
     secure: true,
     https_required: [],
@@ -2241,7 +2189,7 @@ describe("mountSignIn: a page that cannot run a passkey", () => {
     const fake = new Fake()
       .always("state", passkeyOnly)
       .answer("signInWithPasskey", { kind: "failed", error: "SecurityError" });
-    const { panel } = mount(fake);
+    const { panel } = mount(fake, { parts: NO_PASSWORD });
     await drawn(panel);
     await userEvent.click(button(panel, "Sign in with a passkey"));
     await vi.waitFor(() => {
@@ -2253,7 +2201,7 @@ describe("mountSignIn: a page that cannot run a passkey", () => {
 
   it("says why a passkey-only sign-in offers nothing on a page refused before", async () => {
     noteRefusal({ kind: "failed", error: "SecurityError" });
-    const { panel } = mount(new Fake().always("state", passkeyOnly));
+    const { panel } = mount(new Fake().always("state", passkeyOnly), { parts: NO_PASSWORD });
     await drawn(panel);
     expect(button(panel, "passkey")).toBeUndefined();
     expect(panel.textContent).toContain(REFUSED);
@@ -2263,7 +2211,7 @@ describe("mountSignIn: a page that cannot run a passkey", () => {
     const fake = new Fake()
       .always("state", passkeyOnly)
       .answer("passkeySupport", { webauthn: false, conditional: false });
-    const { panel } = mount(fake);
+    const { panel } = mount(fake, { parts: NO_PASSWORD });
     await drawn(panel);
     expect(noticeOf(panel)?.textContent).toBe("Sign-in is turned off. Ask the app's admin.");
   });
@@ -2294,7 +2242,7 @@ describe("mountSignIn: a page that cannot run a passkey", () => {
 
   it("drops the refused passkey even when the state cannot be read again", async () => {
     const fake = new Fake()
-      .answer("state", ok({ ...passkeyOnlyState, password_login: true }), noAnswer)
+      .answer("state", passkeyOnly, noAnswer)
       .answer("signInWithPasskey", { kind: "failed", error: "SecurityError" });
     const { panel } = mount(fake);
     await drawn(panel);
@@ -2308,17 +2256,18 @@ describe("mountSignIn: a page that cannot run a passkey", () => {
 
   it("spends no temporary password whose only replacement is a passkey this page cannot run", async () => {
     noteRefusal({ kind: "failed", error: "SecurityError" });
-    const fake = new Fake().always("state", ok({ ...passkeyOnlyState, totp: false }));
-    const { panel } = mount(fake);
+    const { panel } = mount(new Fake().always("state", passkeyOnly), { parts: NO_PASSWORD });
     await drawn(panel);
     expect(input(panel, "password")).toBeNull();
     expect(panel.textContent).toContain(REFUSED);
-    expect(fake.named("loginPassword")).toHaveLength(0);
   });
 
   it("keeps an arrival notice and says why a passkey-only page offers nothing", async () => {
     noteRefusal({ kind: "failed", error: "SecurityError" });
-    const { panel } = mount(new Fake().always("state", passkeyOnly), { arrived: "signed-out" });
+    const { panel } = mount(new Fake().always("state", passkeyOnly), {
+      arrived: "signed-out",
+      parts: NO_PASSWORD,
+    });
     await drawn(panel);
     expect(noticeOf(panel)?.textContent).toBe("You signed out.");
     expect(panel.textContent).toContain(REFUSED);
@@ -2452,11 +2401,6 @@ describe("mountSignIn: single sign-on", () => {
 
   it.each([
     [
-      refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"),
-      "danger",
-      "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
-    ],
-    [
       refuse(503, "auth_oidc_unavailable"),
       "danger",
       "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
@@ -2575,7 +2519,7 @@ describe("mountSignIn: opened by an IP address", () => {
   const BY_ADDRESS = "Passkeys work only when you open the app by its name, not by an IP address.";
   /** What the server answers at an address its passkeys do not belong to. */
   const noPasskeys: StateResponse = { ...everyMethod, passkeys: false, passkey_login: false };
-  const passkeyOnly: StateResponse = { ...noSSO(noPasskeys), password_login: false };
+  const passkeyOnly: StateResponse = noSSO(noPasskeys);
 
   it.each(["192.168.1.20", "[fd00::20]"])(
     "says before the hint why it offers no passkey at %s",
@@ -2593,7 +2537,7 @@ describe("mountSignIn: opened by an IP address", () => {
 
   it("says it in place of Sign-in is turned off when no other way in is left", async () => {
     newPage("192.168.1.20");
-    const { panel } = mount(new Fake(), { state: passkeyOnly });
+    const { panel } = mount(new Fake(), { state: passkeyOnly, parts: NO_PASSWORD });
     await drawn(panel);
     expect(noticeOf(panel)?.textContent).toBe(BY_ADDRESS);
     expect(panel.textContent).not.toContain("turned off");
@@ -2607,7 +2551,7 @@ describe("mountSignIn: opened by an IP address", () => {
       const { panel } = mount(new Fake(), { state: noPasskeys });
       await drawn(panel);
       expect(panel.textContent).not.toMatch(/passkey/iu);
-      const only = mount(new Fake(), { state: passkeyOnly });
+      const only = mount(new Fake(), { state: passkeyOnly, parts: NO_PASSWORD });
       await drawn(only.panel);
       expect(noticeOf(only.panel)?.textContent).toBe("Sign-in is turned off. Ask the app's admin.");
     },

@@ -52,7 +52,7 @@
       <div class="card" data-new>
         <h2>Only a passkey</h2>
         <section class="cp-panel" data-account-demo="passkey-only"></section>
-        <footer>Password sign-in off: the only method is the primary, with no rule above it.</footer>
+        <footer>The app mounts no password: the only method is the primary, with no rule above it.</footer>
       </div>
       <div class="card" data-new>
         <h2>Reading the state</h2>
@@ -370,12 +370,7 @@
       <div class="card" data-new>
         <h2>A locked password</h2>
         <div data-security-demo="locked"></div>
-        <footer>Password sign-in turned off after many failed attempts from unknown browsers. A new password turns it back on, so the row keeps Change password.</footer>
-      </div>
-      <div class="card" data-new>
-        <h2>A password locked everywhere</h2>
-        <div data-security-demo="locked-everywhere"></div>
-        <footer>Locked in every browser, the current password is refused wherever it is typed, so the row offers no change or removal and says to ask the owner to reset it on the server.</footer>
+        <footer>Somebody tried the password too often in browsers the account does not know, so it is turned off there and still works here. A new password turns it back on everywhere, so the row keeps Change password.</footer>
       </div>
       <div class="card" data-new>
         <h2>Back from a single sign-on step-up</h2>
@@ -459,15 +454,15 @@
   </section>
   <section class="g-section" id="users">
     <h2>Users</h2>
-    <p><code>mountUsers(region, options)</code> is the admin's list of the app's people: what each one may do, with "from the identity provider" when that follows it, the Owner badge, whether they can sign in, their ways in, a live temporary password and dormant local sign-in among them, and the keys that reached them. Each row's actions sit in its menu, and the list is read again after every change, so what a row says is the server's. Add user and Invite sit above it, the waiting invites and every account's API keys below.</p>
+    <p><code>mountUsers(region, options)</code> is the admin's list of the app's people: what each one may do, with "from the identity provider" when that follows it, the Owner badge, whether they can sign in, their ways in, a live temporary password and dormant local sign-in among them, and who added them. Each row's actions sit in its menu, and the list is read again after every change, so what a row says is the server's. Add user and Invite sit above it, the waiting invites and every account's API keys below.</p>
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2>An owner's view</h2>
         <div data-users-demo="owner"></div>
-        <footer>Signed in as mika, an owner. Add user makes an account with no way in and says the owner issues its temporary password on the server; Invite asks for the account's email address, refuses one an account holds ("sam@home") or cannot store ("invalid") on its field, and shows the link once. Under the table, one line says that a temporary password, a second factor's reset and a new single sign-on link are made on the app's admin socket. Make owner needs an enabled admin; removing the last owner is refused in words. Unlink single sign-on says what the person can do next. Approve enables robin's waiting registration. Through API key shows the path of keys that last acted on a person, root first; each key opens the people it reached. Under it, the waiting invites with the account each one makes, then every account's API keys: who each belongs to, which key minted it or that a signed-in session made it, a link to the people it reached, and the live invites its keys issued behind the chevron. Revoke counts what goes with the key and links to the people it reached.</footer>
+        <footer>Signed in as mika, an owner. Add user makes an account with no way in and says the owner issues its temporary password on the server; Invite asks for the account's email address, refuses one an account holds ("sam@home") or cannot store ("invalid") on its field, and shows the link once. Under the table, one line says that a temporary password, a second factor's reset and a new single sign-on link are made on the app's admin socket. Make owner needs an enabled admin; removing the last owner is refused in words. Unlink single sign-on says what the person can do next. Approve enables robin's waiting registration. Added by shows the way a person came, from the first who added somebody to the last. Each API key in it opens the people added through it. Deleting alice says that kai was added through her and offers to delete kai too. Under it, the waiting invites with the account each one makes, then every account's API keys: who each belongs to, which key minted it or that a signed-in session made it, a link to the people it added, and the live invites its keys issued behind the chevron. Revoke counts what goes with the key and links to the people it added.</footer>
       </div>
       <div class="card g-wide" data-new>
-        <h2>Users reached through a key</h2>
+        <h2>Users added through a key</h2>
         <div data-users-demo="reached"></div>
         <footer>The list filtered by the key ci, as the address <code>?key=12</code> names it: the app's server does the filtering. Show all users drops the filter, and the invites shown are the ones ci's keys issued.</footer>
       </div>
@@ -506,11 +501,6 @@
         <h2>Something to fix first</h2>
         <div data-access-settings-demo="blocked"></div>
         <footer>Here single sign-on is not set up, so the section says "Set up single sign-on first." from the start, and every mode says it in place of its changes. A mode the server refuses for an owner without the break-glass sign-in, or while sign-ups are on, says why in the same place.</footer>
-      </div>
-      <div class="card" data-new>
-        <h2>Single sign-on held off by the second-factor rule</h2>
-        <div data-access-settings-demo="multi-factor"></div>
-        <footer>The app requires a second factor and its settings name no multi-factor claim from the identity provider, so access holds single sign-on off. The section says so from the start, naming the setting, and every mode says it in place of its changes.</footer>
       </div>
       <div class="card" data-new>
         <h2>Over plain HTTP</h2>

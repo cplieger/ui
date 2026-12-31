@@ -5,7 +5,7 @@
  * @module
  */
 
-import { continuation, type AuthResult } from "@cplieger/access";
+import { continuation, type AuthErr, type AuthResult } from "@cplieger/access";
 
 import { plainButton } from "./dom.js";
 import { cleanAddress, ENDED, read, untilEnded, type Slot } from "./screen.js";
@@ -42,7 +42,13 @@ export function holding(
 }
 
 /** A fresh read of the signed-in account. */
-type Viewer = () => Promise<AuthResult<{ readonly user: { readonly id: number } }>>;
+/** What of a screen a held action goes on with. */
+interface Going {
+  readonly w: AccountWords;
+  readonly life: { readonly signal?: AbortSignal };
+  me(): Promise<AuthResult<unknown>>;
+  readonly over: (r: AuthErr) => boolean;
+}
 
 /** How long a return may wait for its screen to mount. */
 const WAIT_MS = 10_000;
@@ -151,21 +157,19 @@ const nameOf = (c: HTMLElement): string =>
 
 /**
  * Offers Continue on `held.action` in `notices` once its control in
- * `region` is drawn, until `life.signal` ends the screen, if `viewer`
- * began it. The press reads `me` again, then clicks a `data-cp-asks`
- * control, emptying the fields it opened, or focuses any other. Another
- * account, a failed read or a control gone says "Identity confirmed."
- * alone. Nothing opens or writes by itself.
+ * `region` is drawn, until `x` ends, if `viewer` began it. The press reads
+ * who is signed in again, then clicks a `data-cp-asks` control, emptying the
+ * fields it opened, or focuses any other. A failed read or a control gone
+ * says "Identity confirmed." alone. Nothing opens or writes by itself.
  */
 export function reopen(
   region: HTMLElement,
   held: Held,
   viewer: number,
   notices: Slot,
-  w: AccountWords,
-  life: { readonly signal?: AbortSignal },
-  me: Viewer,
+  x: Going,
 ): void {
+  const { w, life } = x;
   const { action } = held;
   const alone = (): void => {
     notices.show("success", w["stepUp.returned"]);
@@ -199,11 +203,11 @@ export function reopen(
       "click",
       () => {
         notices.drop(box);
-        void untilEnded(() => read(me), life.signal).then((got) => {
-          if (got === ENDED || life.signal?.aborted === true) {
+        void untilEnded(() => read(() => x.me()), life.signal).then((got) => {
+          if (got === ENDED || life.signal?.aborted === true || (!got.ok && x.over(got))) {
             return;
           }
-          const now = got.ok && got.data.user.id === held.user ? query() : null;
+          const now = got.ok ? query() : null;
           if (now === null) {
             alone();
           } else {

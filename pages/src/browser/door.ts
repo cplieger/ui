@@ -41,7 +41,7 @@ import type { PlainSend } from "./plain.ts";
 import type { Answer } from "./calls.ts";
 import { gateOf } from "./gate.ts";
 import { keepOnlyFor } from "./kept.ts";
-import { naming } from "./naming.ts";
+import { watching } from "./naming.ts";
 
 export interface Door {
   /** The codes that say that nobody is signed in any more. */
@@ -52,7 +52,8 @@ export interface Door {
   ask(): void;
   /** The account of the person who was let in, as the server names it. */
   account(): string | undefined;
-  /** Told that the server has named another account than the page was made for. */
+  /** Told that a `me` is for another account than the page was made for, by
+   *  whoever asked. */
   other(): void;
   /** Sends by `send`, once more after a fresh sign-in where the server wants
    *  one. `undefined` where the person gave none, or a sentence why not. */
@@ -145,7 +146,7 @@ export function doorOf(path: string) {
   const client = createAuthClient({
     prefix: path,
     oidcPrefix: `${path}/oidc`,
-    fetch: naming(createFetch({ redirect: "error" }), () => own),
+    fetch: watching(createFetch({ redirect: "error" }), () => own),
     trustedDevice: trusted.is,
   });
   return (behind: Behind): Door => (own = door(client, trusted, behind));

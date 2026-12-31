@@ -1,7 +1,7 @@
 /**
  * keys.ts — the one API keys table: Account and security's own keys, with
  * Create API key…, Rename… in place, Permissions…, Pause and Rotate…; and the admin's every-account
- * table, with each key's owner, origin, the people it reached and its live
+ * table, with each key's owner, origin, the people it added and its live
  * invites. Both revoke.
  * @module
  */
@@ -88,7 +88,7 @@ export interface KeyCalls {
 
 /** What the every-account table shows beside each key. */
 interface KeysAdmin {
-  /** The address of the people a key reached. */
+  /** The address of the people added through a key. */
   reached(id: number): string;
   /** Shows `reached(id)` in place. */
   follow(id: number): void;
@@ -293,7 +293,7 @@ export function drawKeys(
   const invitesOf = (id: number): readonly TokenView[] =>
     admin?.invites().filter((i) => i.issuer_lineage?.includes(id) === true) ?? [];
 
-  /** A link to the people the key `id` reached, shown in place. Every
+  /** A link to the people added through the key `id`, shown in place. Every
    *  row's link has the same words, so `key`, unseen, tells their targets
    *  apart. */
   const reachedLink = (id: number, key: string): HTMLAnchorElement => {

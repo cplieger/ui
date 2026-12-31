@@ -292,18 +292,17 @@ function signInScreen(
 
   /** What `s` and this page offer. */
   const methodsOf = (s: StateResponse, conditional: boolean): Methods => {
-    const passkeys = s.passkeys && has("passkeys") && webauthn;
-    // With password sign-in off, a temporary password's one replacement is
-    // a passkey.
+    // Where a page takes no password, a temporary one's one replacement is a
+    // passkey.
     const temporary = !has("temporary-password")
       ? "none"
-      : s.password_login
+      : has("password")
         ? "switch"
-        : passkeys && passkeysWork("create")
+        : s.passkeys && has("passkeys") && webauthn && passkeysWork("create")
           ? "only"
           : "none";
     return {
-      password: (s.password_login && has("password")) || temporary === "only",
+      password: has("password") || temporary === "only",
       passkey: s.passkey_login && has("passkeys") && webauthn && passkeysWork("get"),
       byAddress: passkeysNeedName({ state: s, has, webauthn }),
       sso: s.oidc_provider !== undefined && has("single-sign-on"),
@@ -636,7 +635,9 @@ function signInScreen(
       }
       // A temporary password is spent once: no manager should keep it.
       input.setAttribute("autocomplete", on ? "one-time-code" : "current-password");
-      help.textContent = on ? w["signIn.temporaryHelp"] : "";
+      help.textContent = on
+        ? w[temporary === "only" ? "signIn.temporaryPasskeyHelp" : "signIn.temporaryHelp"]
+        : "";
       setAttr(help, "hidden", on ? null : "");
       // A description is read even from a hidden node.
       toggleId(input, "aria-describedby", help.id, on);
@@ -746,9 +747,6 @@ function signInScreen(
         return;
       case "auth_username_invalid":
         f.report([{ field: f.username, message: generic(r, w).text }]);
-        return;
-      case "auth_password_login_disabled":
-        void load({ tone: "neutral", text: w["signIn.passwordOff"] });
         return;
       case "auth_second_factor_required":
         // Reasonless only when the rule applied while the password was checked.

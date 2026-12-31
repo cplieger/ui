@@ -53,7 +53,6 @@ const tick = (ms = 0): Promise<void> => new Promise((resolve) => setTimeout(reso
 const EVERY: StateResponse = {
   ...noSSO(everyMethod),
   setup_required: false,
-  password_login: true,
   passkeys: true,
   oidc_provider: "Authelia",
   secure: true,
@@ -282,7 +281,7 @@ const reversed: readonly Reversed[] = [
     call: "state",
     answers: [ok(EVERY), ok(EVERY), ok(STRICT)],
     shown: ["form", "form", "needs HTTPS"],
-    fake: () => new Fake().always("loginPassword", refuse(403, "auth_password_login_disabled")),
+    fake: () => new Fake().always("loginPassword", NO_STEP),
     mount: (fake) => {
       const region = host("section");
       mountSignIn(region, {

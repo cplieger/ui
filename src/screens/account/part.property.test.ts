@@ -104,7 +104,6 @@ interface Screen {
 const EVERY: StateResponse = {
   ...noSSO(everyMethod),
   setup_required: false,
-  password_login: true,
   passkeys: true,
   oidc_provider: "Authelia",
   secure: true,
@@ -334,7 +333,8 @@ const screens: readonly Screen[] = [
   {
     name: "Sign-in",
     call: "state",
-    fake: () => new Fake().always("loginPassword", refuse(403, "auth_password_login_disabled")),
+    fake: () => new Fake(),
+    rereads: false,
     mount: (fake, signal) => {
       const region = document.createElement("section");
       document.body.append(region);

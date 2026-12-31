@@ -26,7 +26,11 @@ const PASSKEYS = new WeakMap<object, Passkeys>();
 
 /** A client that answers `calls`, all a card's screen makes. */
 export function clientOf(calls: Partial<AuthClient>, passkeys: Passkeys = {}): AuthClient {
-  const client = calls as AuthClient;
+  const client = Object.assign(calls, {
+    prefix: "/api/auth",
+    // The screens ask it who is signed in, past `me()`.
+    request: () => client.me(),
+  }) as AuthClient;
   PASSKEYS.set(client, passkeys);
   return client;
 }

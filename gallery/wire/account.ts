@@ -70,7 +70,8 @@ const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
 const LOCAL: StateResponse = {
   setup_required: false,
   setup_token_required: false,
-  password_login: true,
+  restored: false,
+  owner_passwords_only: false,
   passkeys: true,
   passkey_login: true,
   secure: true,
@@ -186,7 +187,6 @@ const holds = (m: Partial<MethodsView> = {}): MethodsView => ({
   oidc_linked: true,
   oidc_available: true,
   passkeys_available: true,
-  password_login: true,
   recovery_code: false,
   second_factor_held: false,
   step_up: ["password", "passkey", "oidc"],
@@ -251,7 +251,6 @@ function byCode(code: string): Settled<SignInOutcome> {
 const PART4: StateResponse = { ...EVERY, totp: true };
 const PLAIN: StateResponse = {
   ...EVERY,
-  password_login: false,
   passkeys: false,
   passkey_login: false,
   https_required: ["password", "passkeys", "oidc"],
@@ -491,7 +490,8 @@ const CARDS: Readonly<Record<string, Card>> = {
   },
   sso: { search: "?auth_error=auth_oidc_failed" },
   "passkey-only": {
-    script: { state: () => ok({ ...LOCAL, password_login: false }) },
+    parts: ["passkeys"],
+    script: { state: () => ok(LOCAL) },
   },
   loading: { script: { state: () => undefined } },
   offline: {
@@ -508,10 +508,8 @@ const CARDS: Readonly<Record<string, Card>> = {
     })(),
   },
   off: {
-    parts: ["password", "single-sign-on"],
-    script: {
-      state: () => ok({ ...LOCAL, password_login: false, passkeys: false, passkey_login: false }),
-    },
+    parts: ["single-sign-on"],
+    script: { state: () => ok(LOCAL) },
   },
   plain: { app: "Release tracker", script: { state: () => ok(PLAIN) } },
   temporary: {
@@ -1297,9 +1295,7 @@ const ACCOUNTS: Readonly<Record<string, () => Account>> = {
     account({ totp: { enrolled: false, usable: false, removable: false }, recovery_code: false }),
   proof: () => account({ second_factor_held: true }),
   plain: () => account({}, {}, { secure: false }),
-  locked: () => account({ locks: [{ method: "password", untrusted: true, trusted: false }] }),
-  "locked-everywhere": () =>
-    account({ locks: [{ method: "password", untrusted: true, trusted: true }] }),
+  locked: () => account({ locks: ["password"] }),
   "stepped-up": () => account(),
   sso: () =>
     account(
@@ -1407,7 +1403,6 @@ function logOf(): LogEntryView[] {
       kind: "method_locked",
       user_id: 2,
       method: "password",
-      trusted: false,
       actor: {},
     },
     {
@@ -1524,12 +1519,12 @@ function logPage(
 ): Settled<SecurityLogView> {
   const match = log.filter(
     (e) =>
-      (q.kinds === undefined || q.kinds.length === 0 || q.kinds.includes(e.kind)) &&
+      (q.kind === undefined || q.kind.length === 0 || q.kind.includes(e.kind)) &&
       (q.user === undefined || e.user_id === q.user) &&
-      (q.after === undefined || e.seq > q.after) &&
-      (q.before === undefined || e.seq < q.before),
+      (q.seqFrom === undefined || e.seq >= q.seqFrom) &&
+      (q.seqTo === undefined || e.seq <= q.seqTo),
   );
-  const ordered = q.oldestFirst === true ? match : [...match].reverse();
+  const ordered = q.sort === "seq" ? match : [...match].reverse();
   const count = (c: string): number => log.filter((e) => e.class === c).length;
   return ok({
     entries: ordered.slice(0, q.limit ?? 50),
@@ -1638,10 +1633,9 @@ function securityFake(a: Account): AuthClient {
   const methods = (m: Partial<MethodsView>): void => {
     a.me = { ...a.me, methods: { ...a.me.methods, ...m } };
   };
-  // Binding a method again, or removing it, ends its lock in both trust
-  // contexts.
+  // Binding a method again, or removing it, ends its lock.
   const endLock = (method: string): void => {
-    methods({ locks: a.me.methods.locks.filter((l) => l.method !== method) });
+    methods({ locks: a.me.methods.locks.filter((l) => l !== method) });
   };
   const calls: Partial<AuthClient> = {
     ...stepUpCalls(a.me.methods),
@@ -2050,7 +2044,7 @@ function peopleOf(): UserView[] {
       { passkey_count: 2, totp: true },
     ),
     person(
-      { id: 2, username: "alice@home", rights: may("view", "settings") },
+      { id: 2, username: "alice@home", rights: may("view", "settings"), made_by: [{ user: 1 }] },
       { passkey_count: 1, totp: true },
     ),
     person(
@@ -2064,8 +2058,15 @@ function peopleOf(): UserView[] {
       { rights_from_provider: true, local_methods_dormant: true },
     ),
     person({ id: 4, username: "robin@home", enabled: false }, { waiting_approval: true }),
-    person({ id: 5, username: "nightly-bot@home", key_lineage: [12, 14] }),
-    person({ id: 6, username: "kai@home", key_lineage: [12] }, { password: false }),
+    person({
+      id: 5,
+      username: "nightly-bot@home",
+      made_by: [{ user: 1 }, { key: 12 }, { key: 14 }],
+    }),
+    person(
+      { id: 6, username: "kai@home", made_by: [{ user: 1 }, { user: 2 }] },
+      { password: false },
+    ),
   ];
 }
 
@@ -2081,7 +2082,7 @@ const waysOf = (m: Partial<UserMethodsView> = {}): UserMethodsView => ({
 });
 
 /** Every account's keys: mika's provisioning key ci, the key it minted,
- *  alice's own, and the users each reached. */
+ *  alice's own. */
 function everyKeyOf(): KeyView[] {
   return [
     {
@@ -2195,10 +2196,9 @@ function usersFake(o: {
       }
       return ok(meOf(holds(), { owner: o.owner }));
     },
-    async adminUsers(q) {
+    async adminUsers() {
       await wait(400);
-      const key = q?.key;
-      return ok(key === undefined ? people : people.filter((u) => u.key_lineage?.includes(key)));
+      return ok(people);
     },
     async adminCreateUser(r) {
       await wait(500);
@@ -2288,10 +2288,11 @@ function usersFake(o: {
             }),
       });
     },
-    async adminDeleteUser(id) {
+    async adminDeleteUsers({ users = [] }) {
       await wait(600);
-      people = people.filter((u) => u.id !== id);
-      return done;
+      people = people.filter((u) => !users.includes(u.id));
+      keys = keys.filter((k) => !users.includes(k.user_id));
+      return ok({ users, keys: [] });
     },
     async adminSetOwner(id, r) {
       await wait(600);
@@ -2345,19 +2346,13 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-users-demo]")
 
 /** What each mode would change in the gallery's app, by the mode the
  *  page holds now. */
-function readinessOf(from: SSOMode, to: SSOMode, multiFactorUnset: boolean): Readiness {
+function readinessOf(from: SSOMode, to: SSOMode): Readiness {
   const none = {
     locked_out: 0,
     methods_made_dormant: 0,
     methods_restored: 0,
     temporary_passwords_withdrawn: 0,
   };
-  if (multiFactorUnset) {
-    return {
-      ...none,
-      refusal: { code: "auth_oidc_unavailable", reason: "oidc_multi_factor_unset" },
-    };
-  }
   const strict = { alongside: 0, for_linked: 1, only: 2 } as const;
   if (strict[to] < strict[from]) {
     return { ...none, methods_restored: 5 };
@@ -2375,15 +2370,13 @@ function readinessOf(from: SSOMode, to: SSOMode, multiFactorUnset: boolean): Rea
 function settingsFake(o: {
   readonly plain: boolean;
   readonly blocked: boolean;
-  readonly multiFactorUnset: boolean;
   readonly owner: boolean;
 }): AuthClient {
   let mode: SSOMode = "alongside";
   return clientOf({
     async state() {
       await wait(150);
-      const off = o.blocked || o.multiFactorUnset;
-      return ok({ ...(off ? LOCAL : o.plain ? PLAIN : EVERY), sso: mode });
+      return ok({ ...(o.blocked ? LOCAL : o.plain ? PLAIN : EVERY), sso: mode });
     },
     async me() {
       await wait(150);
@@ -2394,12 +2387,10 @@ function settingsFake(o: {
     },
     async adminSSOReadiness(to) {
       await wait(500);
-      // access answers a single sign-on it does not wire with an error,
-      // and one its rules hold off with the readiness's own refusal.
       if (o.blocked) {
         return refusal(503, "auth_oidc_unavailable");
       }
-      return ok(readinessOf(mode, to, o.multiFactorUnset));
+      return ok(readinessOf(mode, to));
     },
     async adminApplySSO(to) {
       await wait(700);
@@ -2414,7 +2405,6 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-access-settin
   const client = settingsFake({
     plain: name === "plain",
     blocked: name === "blocked",
-    multiFactorUnset: name === "multi-factor",
     owner: name !== "admin",
   });
   mountAccessSettings(region, {
