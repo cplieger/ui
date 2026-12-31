@@ -31,6 +31,11 @@ interface Words {
   /** Said once further rows are in, and when they did not come. */
   readonly added: (rows: number) => string;
   readonly pageFailed: string;
+  /** The pager: its name, its two buttons, and which rows stand there. */
+  readonly pager: string;
+  readonly before: string;
+  readonly after: string;
+  readonly range: (first: number, last: number, total: number) => string;
   /** Another try after a failure. */
   readonly retry: string;
   /** Said for another set, for how many rows it has. */
@@ -93,6 +98,10 @@ const LIST: Words = {
   loading: "Loading…",
   added: (n) => rows(n, "more "),
   pageFailed: "The next page did not load.",
+  pager: "Pages",
+  before: "Previous",
+  after: "Next",
+  range: (first, last, total) => `${number(first)} to ${number(last)} of ${number(total)}`,
   retry: "Try again",
   count: (n) => rows(n),
   twice: "Two rows of this list have the same key, so it cannot be shown.",

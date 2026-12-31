@@ -42,9 +42,6 @@ const owned = (sso: SSOMode = "alongside"): Fake =>
 const unnamed = (): Fake =>
   owned().always("state", ok({ ...noSSO(everyMethod), sso: "for_linked" }));
 
-const MULTI_FACTOR_UNSET =
-  "Single sign-on is off: the app requires a second factor, and its settings name no multi-factor claim from the identity provider. Set that claim, or turn off Require a second factor.";
-
 function mount(
   fake: Fake,
   signal?: AbortSignal,
@@ -335,31 +332,11 @@ describe("mountAccessSettings", () => {
     expect(applyOf(region).hidden).toBe(true);
   });
 
-  it("names the provider's multi-factor claim when the second-factor rule holds single sign-on off", async () => {
-    const fake = owned().answer(
-      "adminSSOReadiness",
-      ok({
-        ...NONE,
-        refusal: { code: "auth_oidc_unavailable", reason: "oidc_multi_factor_unset" },
-      }),
-    );
-    const { region } = mount(fake);
-    await radios(region);
-    await choose(region, "Single sign-on only");
-    await vi.waitFor(() => {
-      expect(readinessOf(region)).toBe(MULTI_FACTOR_UNSET);
-    });
-    expect(applyOf(region).hidden).toBe(true);
-  });
-
   it.each([
     [
-      "the rules hold it off",
-      ok<Readiness>({
-        ...NONE,
-        refusal: { code: "auth_oidc_unavailable", reason: "oidc_multi_factor_unset" },
-      }),
-      MULTI_FACTOR_UNSET,
+      "the provider is not built",
+      ok<Readiness>({ ...NONE, refusal: { code: "auth_oidc_unavailable" } }),
+      "Set up single sign-on first.",
     ],
     ["it is not set up", refuse(503, "auth_oidc_unavailable"), "Set up single sign-on first."],
   ] as const)(
@@ -403,7 +380,7 @@ describe("mountAccessSettings", () => {
     });
     const off = ok<Readiness>({
       ...NONE,
-      refusal: { code: "auth_oidc_unavailable", reason: "oidc_multi_factor_unset" },
+      refusal: { code: "auth_oidc_unavailable" },
     });
     const fake = unnamed()
       .answer("adminSSOReadiness", () => held.then(() => off))
@@ -412,21 +389,18 @@ describe("mountAccessSettings", () => {
     await radios(region);
     await choose(region, "Single sign-on only");
     await vi.waitFor(() => {
-      expect(readinessOf(region)).toBe(MULTI_FACTOR_UNSET);
+      expect(readinessOf(region)).toBe("Set up single sign-on first.");
     });
     land?.();
     await choose(region, "For linked accounts");
     await vi.waitFor(() => {
-      expect(readinessOf(region)).toBe(MULTI_FACTOR_UNSET);
+      expect(readinessOf(region)).toBe("Set up single sign-on first.");
     });
   });
 
-  it("words the app's own second-factor rule: the sessions it ends and its claim's rules error", () => {
+  it("words the app's own second-factor rule: the sessions it ends, and who asks at single sign-on", () => {
     expect(defaultAccountWords["settings.requireSecondFactorEnds"]).toBe(
-      "Turning it on signs out at once everyone who signed in with a password alone, or by single sign-on without a second factor. Turning it off again signs none of them back in.",
-    );
-    expect(defaultAccountWords["settings.multiFactorClaim"]).toBe(
-      "With a second factor required, single sign-on needs the identity provider's multi-factor claim. Set that claim first.",
+      "Turning it on signs out at once everyone who signed in with a password alone. Turning it off again signs none of them back in. For single sign-on, its provider asks for the second factor.",
     );
   });
 

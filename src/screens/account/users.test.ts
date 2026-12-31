@@ -1270,6 +1270,27 @@ describe("mountUsers, who added whom", () => {
     expect(bot.querySelector("nav.cp-crumbs a")?.textContent).toBe("deploy");
   });
 
+  it("names a person and an API key that are gone by what they were called", async () => {
+    const LEO: UserView = {
+      ...ALICE_USER,
+      id: 7,
+      username: "leo",
+      made_by: [
+        { user: 8, name: "nina" },
+        { key: 9, name: "deploy" },
+        { user: 1, name: "an older name" },
+      ],
+    };
+    const fake = reached().always("adminUsers", ok([ME, LEO]));
+    const { region } = mount(fake);
+    const leo = await rowOf(region, "leo");
+    await vi.waitFor(() => {
+      expect(
+        [...leo.querySelectorAll("nav.cp-crumbs > *")].map((step) => step.textContent),
+      ).toEqual(["nina (deleted)", "deploy (revoked)", ME.username]);
+    });
+  });
+
   it("names a new key once the keys table's read answers after the whole read", async () => {
     const late = Promise.withResolvers<unknown>();
     const NEW: KeyView = { ...BACKUP, id: 99, label: "agent", username: "mika" };

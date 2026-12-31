@@ -362,11 +362,12 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
     );
   }
 
-  /** A key's label, or "revoked API key 12" once it is gone. */
-  const keyLabel = (id: number): string => {
+  /** A key's label. Once it is gone, "nightly (revoked)" by the label it had,
+   *  or "revoked API key 12". */
+  const keyLabel = (id: number, had?: string): string => {
     const k = keys.find((x) => x.id === id);
     if (k === undefined) {
-      return keysKnown ? w["keys.revokedParent"](id) : w["users.keyName"](id);
+      return keysKnown ? w["keys.revokedParent"](id, had) : (had ?? w["users.keyName"](id));
     }
     return k.label === "" ? w["keys.unnamed"] : k.label;
   };
@@ -377,9 +378,10 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
       ? h(
           "span",
           {},
-          list.find((u) => u.id === m.user)?.username ?? w["users.deletedPerson"](m.user ?? 0),
+          list.find((u) => u.id === m.user)?.username ??
+            w["users.deletedPerson"](m.user ?? 0, m.name),
         )
-      : keyLink(m.key, keyLabel(m.key));
+      : keyLink(m.key, keyLabel(m.key, m.name));
 
   /** A link to the people added through the key `id`, which filters in
    *  place. */

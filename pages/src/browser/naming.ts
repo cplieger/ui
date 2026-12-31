@@ -1,5 +1,5 @@
 /**
- * naming.ts — whose page this is: each call that changes something says it.
+ * naming.ts — whose page this is.
  * @module
  */
 
@@ -14,22 +14,16 @@ interface LetIn {
   other(): void;
 }
 
-/** `transport`, with the account of the person who was let in named in each call
- *  that changes something. access refuses a call without it, so that a page made
- *  for one person never acts for another who has signed in meanwhile. A `me` for
- *  another one goes to `other`, and the page begins anew.
- */
-export function naming(transport: AuthTransport, door: () => LetIn | undefined): AuthTransport {
+/** `transport`, which tells `other` when a `me` is for another person than the
+ *  one who was let in, so that the page begins anew. access's client names the
+ *  account of the page in each call that changes something. */
+export function watching(transport: AuthTransport, door: () => LetIn | undefined): AuthTransport {
   return {
     requestRaw: async (method, path, options) => {
-      const isRead = method === "GET";
       const own = door();
       const account = own?.account();
-      const answer = await transport.requestRaw(method, path, {
-        ...options,
-        ...(!isRead && account !== undefined && { expect: account }),
-      });
-      if (isRead && answer.ok && new URL(path, location.href).pathname.endsWith("/me")) {
+      const answer = await transport.requestRaw(method, path, options);
+      if (method === "GET" && answer.ok && new URL(path, location.href).pathname.endsWith("/me")) {
         const now = accountHintOf(answer.headers);
         if (now !== undefined && account !== undefined && now !== account) {
           own?.other();

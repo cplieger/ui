@@ -53,7 +53,7 @@ Rows of the same kind, as rows or as a table.
 
 A field inside a list is one of the row, not of the answer. A field of the answer is reached with `of` and the name of the read.
 
-An answer that comes in parts gets a button for the next ones: see [Lists](api.md#lists).
+An answer that comes in parts gets a button for the next ones, and a table a way to the parts before and after: see [Lists](api.md#lists).
 
 ### Rows
 

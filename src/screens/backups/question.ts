@@ -25,6 +25,8 @@ export interface Question {
   readonly lost?: readonly string[];
   /** What has to be agreed to here. */
   readonly asks: readonly string[];
+  /** Only its settings come back. */
+  readonly isAlone?: boolean;
 }
 
 /** What the app says of itself. */
@@ -38,7 +40,8 @@ export interface AppFacts {
   readonly restartNote: string;
 }
 
-const UNREADABLE = "today_unreadable:";
+/** Before the name of a file of today that cannot be read. */
+export const UNREADABLE = "today_unreadable:";
 export const OTHER =
   "This backup is of another server that uses the same folder, or of data that is gone.";
 const ASKS: Readonly<Record<string, string>> = { other_store: OTHER };
@@ -78,19 +81,29 @@ export const askText = (one: string): string =>
 const isBackup = ({ target }: Question): boolean => "run" in target;
 
 export const questionTitle = (question: Question): string =>
-  isBackup(question)
-    ? `Bring back the backup of ${question.title}?`
-    : `Go back to the state of ${question.title}?`;
+  question.isAlone === true
+    ? `Bring back the settings of ${question.title}?`
+    : isBackup(question)
+      ? `Bring back the backup of ${question.title}?`
+      : `Go back to the state of ${question.title}?`;
 
 const ACCOUNTS_GONE =
   "Those are the accounts. Nobody can sign in then: the app asks for its owner again, with the code that a command on the server prints, and everybody else is switched off until the owner lets them in.";
 const ACCOUNTS_OF_THEN =
   "People, rights, passwords and API keys can be those of then. What was taken away since is valid again, and everybody has to sign in again.";
+const SECRETS =
+  "A password for a connection stays where the backup has the same address for it. The others have to be typed in again.";
 const UNDONE = "Everything made, changed or deleted since then is undone";
 
 /** What happens in any case, before the counts. */
 export function mainLines(question: Question, { words, accounts }: AppFacts): readonly string[] {
   const { lost, files = [], missing } = question;
+  if (question.isAlone === true) {
+    return [
+      "They take the place of today's settings.",
+      "The data stays, and the app goes on running. If the backup keeps something for a shorter time than today, the app then deletes what is older.",
+    ];
+  }
   if (lost !== undefined) {
     const isOne = lost.length === 1;
     const all = lost.map((file) => `"${file}"`).join(", ");
@@ -121,6 +134,12 @@ export function mainLines(question: Question, { words, accounts }: AppFacts): re
 export function restLines(question: Question, app: AppFacts): readonly string[] {
   const { files = [], without = [], lost } = question;
   const { words, accounts, hasSecrets, restartNote } = app;
+  if (question.isAlone === true) {
+    return [
+      "What belongs to this server, such as its address, stays. What the backup has for it is offered in the settings.",
+      ...(hasSecrets ? [SECRETS] : []),
+    ];
+  }
   if (lost !== undefined) {
     return ["Everything else is as you were asked before."];
   }
@@ -130,11 +149,8 @@ export function restLines(question: Question, app: AppFacts): readonly string[] 
       (isBack && (files.length === 0 || files.includes(accounts))
         ? ACCOUNTS_OF_THEN
         : "Stays as it is today: people and their rights, passwords, passkeys, API keys and sign-ins."),
-    hasSecrets &&
-      (isBack
-        ? "Passwords for connections can be those of then."
-        : "A password for a connection stays where the backup has the same address for it. The others have to be typed in again."),
-    without.length > 0 && `No backup holds: ${named(words, without)}.`,
+    hasSecrets && (isBack ? "Passwords for connections can be those of then." : SECRETS),
+    named(words, without) !== "" && `No backup holds: ${named(words, without)}.`,
     restartNote,
     "The app starts again. What is there now is kept for a time, if it can be read, and you can go back to it.",
   ];

@@ -79,7 +79,11 @@ export function entryOf({ plan, seeds }: App, { client }: Places, worker: string
     ...new Set(plan.pages.flatMap((page) => Object.values(page.pieces).map(({ piece }) => piece))),
   ].sort();
   // The number of what waits comes with it, also where the app shows the list.
-  const own = new Set([...plan.own, ...(plan.needs === undefined ? [] : ["needs"])]);
+  const own = new Set([
+    ...plan.own,
+    ...(plan.needs === undefined ? [] : ["needs"]),
+    ...(plan.data === undefined ? [] : ["data"]),
+  ]);
   // As text, since a key "__proto__" in an object written out sets its prototype.
   const lines = [
     `import "@cplieger/ui/css/system";`,

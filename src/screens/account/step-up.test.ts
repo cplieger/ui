@@ -841,21 +841,6 @@ describe("stepUp: a passkey and single sign-on", () => {
     expect(buttons(d)).toEqual(["Use a passkey", "Cancel", "Confirm"]);
   });
 
-  it("says single sign-on is held off when the start answers oidc_multi_factor_unset", async () => {
-    const fake = new Fake().answer(
-      "oidcStartStepUp",
-      refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"),
-    );
-    start(fake);
-    const d = await dialogOf();
-    await userEvent.click(button(d, "Use Authelia"));
-    await vi.waitFor(() => {
-      expect(noticeOf(d)).toBe(
-        "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
-      );
-    });
-  });
-
   it("returns by default to this page's path alone, holding nothing with no action to resume", async () => {
     const { fake, answer } = start(new Fake());
     await userEvent.click(button(await dialogOf(), "Use Authelia"));
@@ -1248,20 +1233,20 @@ describe("stepUp: no work outlives its dialog", () => {
 describe("stepUp: the client the access helper gets", () => {
   it("calls each step-up method on the host's client as its receiver", async () => {
     const fake = new Fake();
-    const { me: _me, ...rest } = fake.client;
+    const { request: _request, ...rest } = fake.client;
     class Adapter {
       readonly #client = fake.client;
       constructor() {
         Object.assign(this, rest);
       }
-      me() {
-        return this.#client.me();
+      request(...call: Parameters<AuthClient["request"]>) {
+        return this.#client.request(...call);
       }
     }
     let read: unknown;
     fake.over = {
       withStepUp: async (c, act, o) => {
-        read = await c.me();
+        read = await c.request("GET", "/api/auth/me");
         return real(c, act, o);
       },
     };

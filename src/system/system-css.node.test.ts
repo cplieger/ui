@@ -1280,8 +1280,11 @@ describe("css/system.css", () => {
     ["src/feedback/notifications-next-click/notifications-next-click.ts", "cp-notifications-asked"],
     ["src/feedback/toast/grant.ts", "cp-notifications-wanted"],
     ["src/foundations/colour/shell-colours.cli.ts", "cp-shell-colours"],
+    ["src/screens/backups/alone.ts", "cp-backups-alone"],
     ["src/screens/backups/page.ts", "cp-backups-seen"],
     ["src/screens/backups/state.ts", "cp-backups-wish"],
+    ["src/screens/setup/bring.ts", "cp-setup-wish"],
+    ["src/screens/setup/steps.ts", "cp-setup-settings"],
   ]);
 
   // An app may allow only the classes this stylesheet draws, so a module that

@@ -78,6 +78,8 @@ export const plainPage = {
 export const everyMethod: StateResponse = {
   setup_required: false,
   setup_token_required: false,
+  restored: false,
+  owner_passwords_only: false,
   passkeys: true,
   passkey_login: true,
   oidc_provider: "Authelia",
@@ -332,6 +334,8 @@ const CLIENT: { readonly [K in keyof Calls]: Given<Calls[K]> } = {
   oidcLinkPending: ok(meWith()),
   oidcUnlink: done,
   inviteAcceptPassword: ok({ signed_in: signedIn }),
+  inviteAcceptPasskeyBegin: ceremony(),
+  inviteAcceptPasskeyFinish: ceremony(),
   registerPassword: ok({ signed_in: signedIn }),
   registerPasskeyBegin: ceremony(),
   registerPasskeyFinish: ceremony(),
@@ -340,6 +344,7 @@ const CLIENT: { readonly [K in keyof Calls]: Given<Calls[K]> } = {
   forgetOtherBrowsers: done,
   activity: ok({ entries: [], failed_tries: [] }),
   me: ok(meWith()),
+  reportPresence: done,
   updateProfile: (r) => ok(meWith({}, { user: { ...MIKA, display_name: r.display_name } })),
   stepUpPassword: done,
   stepUpCode: done,
@@ -558,6 +563,8 @@ export class Fake {
     return {
       prefix: "/api/auth",
       oidcPrefix: "/api/auth/oidc",
+      // access's step-up reads who is signed in with it, past `me()`.
+      request: () => this.call("me", []),
       ...Object.fromEntries(calls),
     } as AuthClient;
   }

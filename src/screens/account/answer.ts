@@ -171,8 +171,6 @@ export function failedReturn(code: AuthCode | undefined, w: AccountWords, provid
       return { tone: "danger", text: w.auth_oidc_unavailable };
     case "auth_oidc_state_lost":
       return { tone: "warning", text: w.auth_oidc_state_lost(provider) };
-    case "auth_second_factor_required":
-      return { tone: "warning", text: w["oidc.noSecondFactor"](provider) };
     case "rate_limited":
       return { tone: "warning", text: w["generic.later"] };
     case "person_required":

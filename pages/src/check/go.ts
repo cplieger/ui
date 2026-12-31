@@ -23,19 +23,22 @@ export const OF_ACCOUNTS = ["people", "security"];
 /** Those of the app's API whose form stands in no section of its own. */
 const ELSEWHERE = new Set(["backups"]);
 
-/** The app's own sections: a page can call something `settings.<name>.save` too,
- *  but only storewire's takes a `value` whole, under the tag it was read with. */
-export const sectionsIn = ({ api: { calls } }: App): readonly string[] =>
-  [...calls].flatMap(([call, { takes }]) => {
-    const name = /^settings\.(\w+)\.save$/u.exec(call)?.[1];
-    const isSection =
-      name !== undefined &&
-      !ELSEWHERE.has(name) &&
-      calls.has(`settings.${name}.get`) &&
-      takes.has("value") &&
-      takes.has("If-Match");
-    return isSection ? [name] : [];
-  });
+/** Whether the API has the section `name`: a page can call something
+ *  `settings.<name>.save` too, but only storewire's takes a `value` whole, under
+ *  the tag it was read with. */
+export function isSection(name: string, { api: { calls } }: App): boolean {
+  const takes = calls.get(`settings.${name}.save`)?.takes;
+  return calls.has(`settings.${name}.get`) && takes?.has("value") === true && takes.has("If-Match");
+}
+
+/** The app's own sections, but for one that stands under "Data". */
+export const sectionsIn = (app: App): readonly string[] =>
+  [...app.api.calls.keys()]
+    .flatMap((call) => /^settings\.(\w+)\.save$/u.exec(call)?.[1] ?? [])
+    .filter((name) => !ELSEWHERE.has(name) && isSection(name, app));
+
+const hasData = ({ api: { calls } }: App): boolean =>
+  calls.has("backups.state") || calls.has("settings.changes");
 
 /** The sections of the settings by their part of the address. */
 const sectionsOf = (app: App): readonly string[] => [
@@ -43,6 +46,7 @@ const sectionsOf = (app: App): readonly string[] => [
     ...SECTIONS,
     ...(app.own.includes("account") ? OF_ACCOUNTS : []),
     ...sectionsIn(app),
+    ...(hasData(app) ? ["data"] : []),
   ]),
 ];
 

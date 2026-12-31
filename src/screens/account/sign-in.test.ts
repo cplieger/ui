@@ -1759,11 +1759,6 @@ describe("mountSignIn: recovery by single sign-on", () => {
 
   it.each([
     [
-      refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"),
-      "danger",
-      "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
-    ],
-    [
       refuse(503, "auth_oidc_unavailable"),
       "danger",
       "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
@@ -2382,11 +2377,6 @@ describe("mountSignIn: single sign-on", () => {
   });
 
   it.each([
-    [
-      refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"),
-      "danger",
-      "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
-    ],
     [
       refuse(503, "auth_oidc_unavailable"),
       "danger",

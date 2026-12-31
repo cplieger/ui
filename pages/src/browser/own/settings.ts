@@ -12,7 +12,7 @@ import { viewTransition } from "@cplieger/ui/view-transition";
 import { FIRST_SECTION, segmentOf } from "../address.ts";
 import { lostIn, type OwnMaker, type OwnScreen, type OwnSite } from "../own.ts";
 import type { Section } from "./account.ts";
-import { fieldIn, formIn, labelsIn, readable, sectionsOf } from "./sections.ts";
+import { fieldIn, formIn, labelsIn, readable, sectionsOf, seesData } from "./sections.ts";
 
 const WORDS = {
   theme: "Theme",
@@ -76,6 +76,33 @@ function settingsIn(
         ]
       : [];
   const ofApp = sectionsOf(site.sections, door, names);
+  const { data } = site.sections.plan;
+  const dataOf = (): readonly OwnSection[] =>
+    data !== undefined &&
+    own.data !== undefined &&
+    Object.values(seesData(data, site.sections, door)).includes(true)
+      ? [
+          {
+            name: "data",
+            label: "Data",
+            terms: ["Backups", "Changes to the settings"],
+            open: async (box, at) => {
+              const all = await own.data?.().catch((error: unknown) => {
+                reportError(error);
+                return undefined;
+              });
+              if (at.signal.aborted) {
+                return undefined;
+              }
+              if (all === undefined) {
+                lostIn(box);
+                return undefined;
+              }
+              return all.dataIn({ site: site.sections, plan: data, door, settled: again }, box, at);
+            },
+          },
+        ]
+      : [];
   /** Stands under the look, since every app has a section of this name. */
   const general = ofApp.find(({ name }) => name === FIRST_SECTION);
   const sections: readonly (OwnSection | FormSection)[] = [
@@ -124,6 +151,7 @@ function settingsIn(
     ...ofApp.filter((one) => one !== general),
     ...ofAccess("people", "People", ["Users", "Permissions", "Invites", "API keys"]),
     ...ofAccess("security", "Security", ["Single sign-on", "Security log"]),
+    ...dataOf(),
     {
       name: "about",
       label: "About",
@@ -141,10 +169,25 @@ function settingsIn(
     words: { missing: WORDS.missing },
     signal,
   });
+  /** The section that was open last. */
+  let last: string | undefined;
+  function again(): void {
+    for (const one of opened.values()) {
+      one.again();
+    }
+    for (const { name } of [...ofApp, { name: "data" }]) {
+      page.changed(name);
+    }
+  }
   return {
     go: ({ section }, terms) => {
       const { item } = terms;
       const name = section === undefined ? undefined : sectionOf(section);
+      if (name === "data" && last !== name) {
+        // What was changed in another section stands in its history.
+        page.changed(name);
+      }
+      last = name;
       page.show({
         ...(name !== undefined && { section: name }),
         ...(typeof item === "string" && { item }),
@@ -154,14 +197,7 @@ function settingsIn(
       opened.get(name ?? "")?.show(String(new URLSearchParams(set as [string, string][])));
       return sections.find((one) => one.name === name)?.label;
     },
-    again: () => {
-      for (const { again } of opened.values()) {
-        again();
-      }
-      for (const { name } of ofApp) {
-        page.changed(name);
-      }
-    },
+    again,
     isTyped: () => page.waiting() > 0,
   };
 }

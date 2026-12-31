@@ -12,7 +12,7 @@ import words from "../check/testdata/films/words/en.json";
 import type { Answer } from "./calls.ts";
 import { list } from "./pieces/list.ts";
 import { filters } from "./pieces/parts.ts";
-import { done, opened, planOf, type Args } from "./test-helpers/sample.ts";
+import { done, opened, planOf, refused, type Args } from "./test-helpers/sample.ts";
 
 useSystemSheet();
 
@@ -129,12 +129,34 @@ describe("a page", () => {
     expect(document.title).toBe("Library");
   });
 
-  test("adds further rows behind those there are", async () => {
-    const { go } = open([film(1, "Heat"), film(2, "Alien"), film(3, "Ran")]);
+  test("shows the next page of its table in place of the first, as a step for Back", async () => {
+    const { go, steps } = open([film(1, "Heat"), film(2, "Alien"), film(3, "Ran")]);
     go("/library");
-    await until(() => expect(titles()).toHaveLength(2));
-    button("Show more").click();
-    await until(() => expect(titles()).toEqual(["Heat", "Alien", "Ran"]));
+    await until(() => expect(titles()).toEqual(["Heat", "Alien"]));
+    button("Next").click();
+    await until(() => expect(titles()).toEqual(["Ran"]));
+    expect(steps.at(-1)).toMatch(/^to \/library\?cursor=/u);
+    // Another search has pages of its own.
+    host.querySelector<HTMLInputElement>("input[type=search]")?.focus();
+    await userEvent.keyboard("a");
+    await until(() => expect(steps.at(-1)).toBe("as /library?q=a"));
+  });
+
+  test("asks once more for a page that did not come", async () => {
+    const { go, fails, calls } = open([film(1, "Heat"), film(2, "Alien"), film(3, "Ran")]);
+    go("/library");
+    await until(() => expect(titles()).toEqual(["Heat", "Alien"]));
+    const pages = (): number => calls.filter(({ args }) => args["cursor"] !== undefined).length;
+    fails(refused("internal_error"));
+    for (const nth of [1, 2]) {
+      button("Next").click();
+      await until(() => expect(pages()).toBe(nth));
+      await until(() => expect(button("Next").getAttribute("aria-busy")).toBeNull());
+      expect(titles()).toEqual(["Heat", "Alien"]);
+    }
+    fails(undefined);
+    button("Next").click();
+    await until(() => expect(titles()).toEqual(["Ran"]));
   });
 
   test("searches while one types, with the address behind it and no step for Back", async () => {

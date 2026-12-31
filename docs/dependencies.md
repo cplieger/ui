@@ -6,7 +6,7 @@ This page lists the packages an app installs beside `@cplieger/ui`, for anyone w
 
 ## @cplieger/access
 
-[`@cplieger/access`](https://github.com/cplieger/access) 1.0.0-dev.86 or later is the client of the server that signs people in. Only `./account` needs it: [account](screens/account.md).
+[`@cplieger/access`](https://github.com/cplieger/access) 1.0.0-dev.97 or later is the client of the server that signs people in. Only `./account` needs it: [account](screens/account.md).
 
 ## @cplieger/httpwire
 

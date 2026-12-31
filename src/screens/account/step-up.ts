@@ -10,9 +10,11 @@ import {
   authCode,
   authReason,
   continuation,
+  parseMeResponse,
   passkeySupport,
   withStepUp,
   type AuthErr,
+  type MeResponse,
   type MethodsView,
   type Settled,
   type StateResponse,
@@ -97,6 +99,19 @@ const HOLD_MS = 600_000;
  *  for the return: no request is sent. */
 const UNHELD = unsent("continuation not held");
 
+/** Who is signed in, read past `me()`: that would note whoever it is by now
+ *  as the person this page writes for. */
+const meOf = (c: StepUpClient): Promise<Settled<MeResponse | undefined>> =>
+  c.request("GET", `${c.prefix}/me` as `/${string}`, {
+    decoder: (body) => {
+      const me = parseMeResponse(body);
+      if (me === undefined) {
+        throw new TypeError("not a me answer");
+      }
+      return me;
+    },
+  });
+
 /** `client` as `withStepUp` calls it: its writes go through `run`, and
  *  once `blocked` answers true every call rejects, at once if it waits then,
  *  so no write or browser prompt follows. A single sign-on start returns to
@@ -118,7 +133,9 @@ function stepUpCalls(
   const writes = <T>(name: AccountAction, work: () => Promise<T>): Promise<T> =>
     run(name, () => (blocked() ? Promise.reject(new Error("step-up ended")) : work()));
   return {
-    me: () => reads(() => client.me()),
+    prefix: client.prefix,
+    request: ((...call: Parameters<StepUpClient["request"]>) =>
+      reads(() => client.request(...call))),
     stepUpPasskeyBegin: () => reads(() => client.stepUpPasskeyBegin()),
     oidcStartStepUp: () => {
       const redirect = back();
@@ -253,7 +270,7 @@ async function confirmed<T>(
 
   /** What access offers for this page, `m`, that the host mounts and the
    *  browser can run, less the methods the server turned away. */
-  const offerOf = async (m: MethodsView): Promise<Offer> => {
+  const offerOf = async (m: MethodsView | undefined): Promise<Offer> => {
     const support = await untilEnded(() => passkeySupport(), latch.signal);
     if (blocked() || support === ENDED) {
       return [];
@@ -264,7 +281,7 @@ async function confirmed<T>(
       passkey: has("passkeys") && support.webauthn,
       oidc: has("single-sign-on"),
     };
-    const offer = METHODS.filter((o) => m.step_up.includes(o) && mounted[o]);
+    const offer = METHODS.filter((o) => m?.step_up.includes(o) === true && mounted[o]);
     needsFull =
       offer.includes("totp") && refusal !== undefined && authReason(refusal) === "full_sign_in";
     hidden = offer.includes("passkey") && !passkeysWork("get");
@@ -277,7 +294,7 @@ async function confirmed<T>(
   /** Offers what a fresh `me()` holds, less the dropped ways; failed
    *  when nothing is left. */
   const reoffer = async (d: Dialog): Promise<StepUpAnswer<T> | undefined> => {
-    const me = await read(() => through.me());
+    const me = await read(() => meOf(through));
     if (blocked()) {
       return { kind: "cancelled" };
     }
@@ -287,7 +304,7 @@ async function confirmed<T>(
       }
       return undefined;
     }
-    const offer = await offerOf(me.data.methods);
+    const offer = await offerOf(me.data?.methods);
     if (blocked()) {
       return { kind: "cancelled" };
     }

@@ -28,17 +28,19 @@ import {
   mountRegister,
   mountSetup,
   mountSignIn,
+  type Runner,
+  sendConfirmed,
+  type SignedOutReason,
   stepUp,
   trustedDevice,
-  type Runner,
-  type SignedOutReason,
   type TrustedDevice,
 } from "@cplieger/ui/account";
 
 import { PLACES } from "../plan.ts";
+import type { PlainSend } from "./plain.ts";
 import type { Answer } from "./calls.ts";
 import { keepOnlyFor } from "./kept.ts";
-import { naming } from "./naming.ts";
+import { watching } from "./naming.ts";
 
 export interface Door {
   /** The codes that say that nobody is signed in any more. */
@@ -54,6 +56,8 @@ export interface Door {
   /** Sends by `send`, once more after a fresh sign-in where the server wants
    *  one. `undefined` where the person gave none, or a sentence why not. */
   confirm(send: (signal: AbortSignal) => Promise<Answer>): Promise<Answer | string | undefined>;
+  /** The same for a page of ui that names its calls by their address. */
+  confirmed(send: PlainSend): PlainSend;
   /** What the screens of access send with. */
   readonly client: AuthClient;
   readonly run: Runner;
@@ -125,7 +129,7 @@ export function doorOf(path: string) {
   const client = createAuthClient({
     prefix: path,
     oidcPrefix: `${path}/oidc`,
-    fetch: naming(createFetch({ redirect: "error" }), () => own),
+    fetch: watching(createFetch({ redirect: "error" }), () => own),
     trustedDevice: trusted.is,
   });
   return (behind: Behind): Door => (own = door(client, trusted, behind));
@@ -347,6 +351,7 @@ export function door(
       return left.status === 0 ? WORDS.stillIn : WORDS.refused;
     },
     gone,
+    confirmed: (send) => sendConfirmed(send, { client, reason: WORDS.recent, run, signal }),
     confirm: async (send) => {
       let last: Answer | undefined;
       const answer = await stepUp(

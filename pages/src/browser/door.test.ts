@@ -1,6 +1,15 @@
 import { resetActionFramework } from "@cplieger/reactive/actions/testing";
-import { onAccountChanged } from "@cplieger/reactive/fetch";
-import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { createFetch, onAccountChanged } from "@cplieger/reactive/fetch";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { trustedDevice } from "../../../src/screens/account/account.js";
@@ -15,8 +24,8 @@ import {
 } from "../../../src/screens/account/test-helpers/fake.js";
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { Answer } from "./calls.ts";
-import { door, type Door } from "./door.ts";
-import { naming } from "./naming.ts";
+import { door, doorOf, type Door } from "./door.ts";
+import { watching } from "./naming.ts";
 
 useSystemSheet();
 
@@ -283,41 +292,60 @@ describe("the door of an app", () => {
   });
 });
 
-describe("a call that changes something", () => {
-  test("names the account of whoever was let in, and says when another one is there", async () => {
-    const sent: [method: string, path: string, expect: unknown][] = [];
-    const now: { hint: string; account: string | undefined } = { hint: "ada", account: undefined };
-    const other = vi.fn();
-    const transport = naming(
-      {
-        requestRaw: (method: string, path: string, options: { readonly expect?: string }) => {
-          sent.push([method, path, options.expect]);
-          const headers = new Headers(
-            path === "/api/auth/me" ? { "Account-Hint": `"${now.hint}"` } : {},
-          );
-          return Promise.resolve({ ok: true, status: 200, data: undefined, headers });
-        },
-      } as unknown as Parameters<typeof naming>[0],
-      () => ({ account: () => now.account, other }),
-    );
-    const call = (method: "GET" | "POST", path: string): Promise<unknown> =>
-      transport.requestRaw(method, path, {});
-    await call("POST", "/api/auth/login/password");
-    await call("GET", "/api/auth/me");
-    now.account = "ada";
-    await call("POST", "/api/auth/logout");
-    expect(other).not.toHaveBeenCalled();
-    now.hint = "bob";
-    await call("GET", "/api/auth/me");
-    expect(other).toHaveBeenCalledOnce();
-    await call("POST", "/api/auth/logout");
-    expect(sent.map(([, , expected]) => expected)).toEqual([
-      undefined,
-      undefined,
-      "ada",
-      undefined,
-      "ada",
+describe("the calls of access's client", () => {
+  // The real client over the real transport: each alone can be right while the two do not fit.
+  test("name the account in a write, and begin anew when another one is there", async () => {
+    const sent: [address: string, expected: string | null][] = [];
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      const address = `${request.method} ${new URL(request.url).pathname}`;
+      sent.push([address, request.headers.get("Account-Expect")]);
+      const answers: Readonly<Record<string, unknown>> = {
+        "GET /api/auth/me": meWith(),
+        "GET /api/auth/state": everyMethod,
+      };
+      const body = answers[address];
+      return Promise.resolve(
+        new Response(body === undefined ? null : JSON.stringify(body), {
+          status: body === undefined ? 204 : 200,
+          headers: { "Content-Type": "application/json", "Account-Hint": '"ada"' },
+        }),
+      );
+    });
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    history.replaceState(null, "", "/films");
+    const reload = vi.fn();
+    const behind = { name: "Reel", host, hide: vi.fn(), reload, signal: life.signal };
+    const own = doorOf("/api/auth")(behind);
+    await own.admit();
+    expect(await own.signOut()).toBeUndefined();
+    expect(sent.filter(([address]) => address.startsWith("POST"))).toEqual([
+      ["POST /api/auth/logout", '"ada"'],
     ]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  test("begin the page anew when the server names another account", async () => {
+    const answer = (hint: string): Response =>
+      new Response(JSON.stringify(meWith()), {
+        headers: { "Content-Type": "application/json", "Account-Hint": `"${hint}"` },
+      });
+    const other = vi.fn();
+    const who = { account: "ada" as string | undefined, other };
+    const fetchFn = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(answer("bob")));
+    const transport = watching(createFetch({ fetchFn }), () => ({
+      account: () => who.account,
+      other,
+    }));
+    await transport.requestRaw("GET", "/api/auth/keys", {});
+    expect(other).not.toHaveBeenCalled();
+    await transport.requestRaw("GET", "/api/auth/me", {});
+    expect(other).toHaveBeenCalledOnce();
+    who.account = undefined;
+    await transport.requestRaw("GET", "/api/auth/me", {});
+    expect(other).toHaveBeenCalledOnce();
   });
 });
 

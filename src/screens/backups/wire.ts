@@ -73,7 +73,12 @@ export interface Replaced {
   readonly unread: boolean;
 }
 export type Folders = Of<typeof FOLDERS> & { readonly folders: readonly Of<typeof FOLDER>[] };
-export type Attempt = Of<typeof ATTEMPT>;
+export type Attempt = Of<typeof ATTEMPT> & {
+  /** The settings of a backup are saved, also where something after it failed. */
+  readonly isSaved: boolean;
+  /** Which of them the app does not take. */
+  readonly fields: readonly string[];
+};
 
 const countsOf = (from: unknown): Counts =>
   Object.fromEntries(
@@ -110,7 +115,11 @@ export const readFolders = (from: unknown): Folders => ({
   folders: each(sent(from, "folders"), (one) => read(FOLDER, one)),
 });
 
-export const readAttempt = (from: unknown): Attempt => read(ATTEMPT, from);
+export const readAttempt = (from: unknown): Attempt => ({
+  ...read(ATTEMPT, from),
+  isSaved: part(from, "settings") !== undefined,
+  fields: each(part(from, "fields"), (one) => read({ path: "text" } as const, one).path),
+});
 export const readBegun = (from: unknown): string =>
   read({ attempt: "text" } as const, from).attempt;
 export const readAsked = (from: unknown): string => read({ asked: "text" } as const, from).asked;

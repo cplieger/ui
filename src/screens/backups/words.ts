@@ -5,9 +5,10 @@
  */
 
 import { date, number } from "../../core/format/format.js";
+import type { AloneEnding } from "./alone.js";
 import type { Refusal } from "./calls.js";
 import type { Known, Note } from "./state.js";
-import type { Attempt, Change, Counts, Past, Run } from "./wire.js";
+import type { Attempt, Change, Counts, Folders, Past, Run } from "./wire.js";
 import type { Ending } from "./wish.js";
 
 /** The app's own names for what it counts and leaves out. */
@@ -27,11 +28,40 @@ export const moment = (at: string): string => date(Date.parse(at), "near");
 const listed = (names: readonly string[]): string =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
 
-export const named = (names: Names, all: readonly string[] = []): string =>
-  listed(all.map((one) => names[one] ?? one));
-
 const from = (table: Readonly<Record<string, string>>, key: string, other: string): string =>
   Object.hasOwn(table, key) ? (table[key] ?? other) : other;
+
+/** What no backup holds of the libraries that every app uses, by the names of
+ *  their tables. An empty one is of no use to a person. */
+const SHARED: Names = {
+  access_attributions: "",
+  access_failures: "",
+  access_key_secrets: "API keys",
+  access_keys: "API keys",
+  access_log: "the security log",
+  access_log_classes: "the security log",
+  access_passkeys: "passkeys",
+  access_recovery_codes: "second factors",
+  access_sessions: "sign-ins",
+  access_temporary_passwords: "passwords",
+  access_tokens: "invites",
+  access_totp: "second factors",
+  "access_users.created_at": "",
+  "access_users.grant_generation": "",
+  "access_users.passkey_handle": "passkeys",
+  "access_users.password": "passwords",
+  "access_users.recovery_generation": "",
+  "access_users.updated_at": "",
+  "settings_secrets.text": "passwords for connections",
+};
+
+/** The names of `all` in words, each once, or nothing. */
+export const named = (names: Names, all: readonly string[] = []): string =>
+  listed(
+    [...new Set(all.map((one) => from(names, one, from(SHARED, one, one))))].filter(
+      (one) => one !== "",
+    ),
+  );
 
 const LOG = "The app's log says why.";
 const NOTHING = "Nothing has changed.";
@@ -122,9 +152,28 @@ const REPLACED: Readonly<Record<string, string>> = {
 };
 export const replacedText = ({ by }: Pick<Past, "by">): string => from(REPLACED, by, "");
 
+/** A folder as the value of a choice, which is never an empty text: the app's own
+ *  folder has no name. */
+export const folderValue = (folder: string): string => `/${folder}`;
+export const folderOf = (value: unknown): string =>
+  typeof value === "string" ? value.slice(1) : "";
+/** The app's own folder, and those beside it. */
+export const folderChoices = (
+  folders: Folders["folders"],
+): readonly { readonly value: string; readonly text: string; readonly help?: string }[] => [
+  { value: folderValue(""), text: "The app's own folder" },
+  ...folders
+    .filter(({ folder }) => folder !== "")
+    .map(({ folder, same_disk }) => ({
+      value: folderValue(folder),
+      text: folder === "." ? "The shared folder itself" : folder,
+      ...(same_disk && { help: "On the same disk as the data" }),
+    })),
+];
+
 export const countsText = (counts: Counts, names: Names): string =>
   Object.entries(counts)
-    .map(([name, n]) => `${number(n)} ${names[name] ?? name}`)
+    .map(([name, n]) => `${number(n)} ${from(names, name, name)}`)
     .join(", ");
 
 /** How the backups stand, the worst first. */
@@ -132,7 +181,15 @@ export function standing({ state, runs }: Known): readonly Line[] {
   if (state === undefined) {
     return [];
   }
-  const { last_good: good, last_failed: failed, conditions = [] } = state;
+  const { last_failed: failed, conditions = [] } = state;
+  // The app may have forgotten it when it went back to older data.
+  const good =
+    state.last_good ??
+    runs?.runs
+      .filter(({ refused }) => refused === undefined)
+      .map(({ made }) => made)
+      .sort()
+      .at(-1);
   const isFine = conditions.length === 0;
   const others = [
     runs?.others_can_read === true && "read",
@@ -176,7 +233,7 @@ const attemptText = ({ run, failed }: Attempt): Line =>
         tone: "warning",
       };
 
-function endingText(ending: Ending): Line {
+export function endingText(ending: Ending): Line {
   const { target, title } = ending.wish;
   const what = "run" in target ? `The backup of ${title}` : `The state of ${title}`;
   switch (ending.how) {
@@ -224,6 +281,37 @@ export function noteText(note: Note, isOld: boolean): Line {
       };
     case "ending":
       return endingText(note.ending);
+    case "alone":
+      return { key: "note", ...aloneText(note.title, note.ending) };
+  }
+}
+
+/** What came of the settings of the backup `title` alone. */
+function aloneText(title: string, ending: AloneEnding): Pick<Line, "text" | "tone"> {
+  const what = `The settings of ${title}`;
+  switch (ending.how) {
+    case "back":
+      return { text: `${what} are back.`, tone: "success" };
+    case "late":
+      return {
+        text: `${what} are saved. The app takes all of them over when it starts again.`,
+        tone: "warning",
+      };
+    case "unsure":
+      return {
+        text: `Nobody can say whether the settings of ${title} are back. Look at them.`,
+        tone: "warning",
+      };
+    case "not": {
+      const { failed, fields } = ending;
+      const why =
+        failed === "damaged"
+          ? "It cannot be read."
+          : failed !== "refused"
+            ? from(TROUBLES, failed, LOG)
+            : `The app does not take all of them${fields.length > 0 ? `: ${listed(fields)}.` : `. ${LOG}`}`;
+      return { text: `${what} were not brought back. ${why} ${NOTHING}`, tone: "danger" };
+    }
   }
 }
 

@@ -521,7 +521,15 @@ function open(
     const page = ownPage(root, name, {
       name: plan.name,
       version: plan.version,
-      sections: { plan, words: plan.words, send: confirmed, choices },
+      sections: {
+        plan,
+        words: plan.words,
+        send: confirmed,
+        choices,
+        plain: plain((isReached) => {
+          sign.heard(isReached);
+        }),
+      },
       look,
       door,
       own: program.own,
@@ -563,8 +571,8 @@ function open(
       makers,
       run,
       choices,
-      reads: (changed) => {
-        const reads = readsOf(next, { app, live, send, changed, signal: own });
+      reads: (changed, moved) => {
+        const reads = readsOf(next, { app, live, send, changed, moved, signal: own });
         fresh = async () => {
           const [hasCome] = await Promise.all([reads.now(), around()]);
           return hasCome;

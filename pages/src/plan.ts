@@ -222,6 +222,22 @@ export interface SectionPlan {
   readonly fields: readonly FormPart[];
 }
 
+/** What stands in the settings under "Data". */
+export interface DataPlan {
+  /** The backups of the app, over the calls below `path`. */
+  readonly backups?: {
+    readonly path: string;
+    /** What can be done, each with the right it asks for, where it asks for one. */
+    readonly can: Readonly<
+      Partial<Record<"see" | "make" | "restore" | "settings", { readonly right?: string }>>
+    >;
+    /** Their hour, and how many are kept. */
+    readonly kept?: SectionPlan;
+  };
+  /** The API says who has changed which settings, by `settings.changes`. */
+  readonly changes?: true;
+}
+
 export interface Act {
   /** The call with its `as`: `pulls.merge.queue`. */
   readonly name: string;
@@ -384,6 +400,9 @@ export interface Read extends Call {
   readonly terms: readonly Term[];
   /** Takes the terms of this read. */
   readonly same_as?: string;
+  /** The name under which the address holds where the page of rows begins, for
+   *  one that a table shows a page at a time. */
+  readonly turns?: string;
   readonly on?: "press";
   /** The key of the words that stand there when it takes longer. */
   readonly slow?: string;
@@ -446,6 +465,7 @@ export interface Plan {
   readonly own: readonly OwnName[];
   /** The app's own sections of the settings, in their order. */
   readonly sections?: readonly SectionPlan[];
+  readonly data?: DataPlan;
   /** The path of the call that says the app's version. */
   readonly version?: string;
   readonly menu: readonly {

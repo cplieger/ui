@@ -641,10 +641,6 @@ export const defaultAccountWords = {
   /** A step-up whose provider signed in an account other than the one linked here. */
   "oidc.otherAccount": (provider: string): string =>
     `${provider} signed in a different account from the one linked to yours. Sign out of ${provider}, then try again.`,
-  /** A single sign-on return, `auth_second_factor_required`: the app
-   *  requires a second factor and the provider reported none. */
-  "oidc.noSecondFactor": (provider: string): string =>
-    `${provider} did not report a second factor for this sign-in, and this app requires one. Try again, and use your second factor at ${provider}.`,
   /** A recovery's return, `auth_identity_taken`: the identity already
    *  signs in to an account. */
   "oidc.identityTaken": (provider: string): string =>
@@ -720,7 +716,8 @@ export const defaultAccountWords = {
   /** The key that minted this one, by its label. */
   "keys.mintedBy": (label: string): string => `Made with ${label}`,
   /** A minting key no longer in the list. */
-  "keys.revokedParent": (id: number): string => `revoked API key ${String(id)}`,
+  "keys.revokedParent": (id: number, label?: string): string =>
+    label === undefined ? `revoked API key ${String(id)}` : `${label} (revoked)`,
   "keys.active": "Active",
   "keys.retiring": (time: string): string => `Retiring until ${time}`,
   "keys.retiringLine": (time: string): string =>
@@ -984,7 +981,8 @@ export const defaultAccountWords = {
   "users.through": "Added by",
   "users.keyPath": (name: string): string => `Who added ${name}`,
   /** A step of that way whose person is no longer in the list. */
-  "users.deletedPerson": (id: number): string => `deleted person ${String(id)}`,
+  "users.deletedPerson": (id: number, name?: string): string =>
+    name === undefined ? `deleted person ${String(id)}` : `${name} (deleted)`,
   "users.keyName": (id: number): string => `API key ${String(id)}`,
   "users.reachedTitle": (label: string): string => `Users added through ${label}`,
   "users.showAll": "Show all users",
@@ -1062,9 +1060,6 @@ export const defaultAccountWords = {
   "settings.applied": (label: string): string => `${label} is on.`,
   /** A refusal of the readiness read: single sign-on is not set up. */
   "settings.needsOidc": "Set up single sign-on first.",
-  /** `auth_oidc_unavailable` `oidc_multi_factor_unset`, for an admin. */
-  "settings.multiFactorUnset":
-    "Single sign-on is off: the app requires a second factor, and its settings name no multi-factor claim from the identity provider. Set that claim, or turn off Require a second factor.",
   /** A refusal of the change, or of an owner's readiness read: this owner
    *  lacks the break-glass sign-in. */
   "settings.needsBreakGlass":
@@ -1083,11 +1078,7 @@ export const defaultAccountWords = {
   /** Beside the rule: turning it on ends the sessions that proved no
    *  second factor at once, and turning it off restores none. */
   "settings.requireSecondFactorEnds":
-    "Turning it on signs out at once everyone who signed in with a password alone, or by single sign-on without a second factor. Turning it off again signs none of them back in.",
-  /** The app's field error for a `RulesError` on `OIDCMultiFactor`: the
-   *  save would leave single sign-on off. */
-  "settings.multiFactorClaim":
-    "With a second factor required, single sign-on needs the identity provider's multi-factor claim. Set that claim first.",
+    "Turning it on signs out at once everyone who signed in with a password alone. Turning it off again signs none of them back in. For single sign-on, its provider asks for the second factor.",
   /** The app's field error when the rule would be on with no way to
    *  enrol. */
   "settings.noWayToEnrol":
@@ -1174,10 +1165,6 @@ export const defaultAccountWords = {
     "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
   auth_oidc_unavailable:
     "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
-  /** Single sign-on is off while the app requires a second factor and
-   *  names no multi-factor claim from the provider. */
-  "auth_oidc_unavailable.oidc_multi_factor_unset":
-    "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
   /** A single sign-on start whose return path is over access's 512 bytes. */
   "invalid_body.redirect_too_long":
     "This page's address is too long for single sign-on to return to. Open the app's home page and sign in from there.",
@@ -1212,6 +1199,8 @@ export const defaultAccountWords = {
   "auth_password_rejected.breached": "That password has appeared in a data breach. Choose another.",
   "auth_password_rejected.unchanged": "That is your password now. Choose a different one.",
   auth_password_rejected: "Choose another password.",
+  auth_password_owner_only:
+    "Only an owner signs in to this app with a password. Use a passkey or single sign-on.",
   "auth_forbidden.no_usable_method":
     "This app allows no second factor this account can set up. Ask an administrator.",
   /** Setting up an authenticator app on an account with no password,
@@ -1264,13 +1253,6 @@ export const defaultAccountWords = {
     `Linking needs a new sign-in with ${provider} first, to confirm this identity is yours.`,
   "link.confirm": (provider: string): string => `Confirm with ${provider}`,
   "link.confirmBusy": "Confirming…",
-  /** A pending submit refused with `oidc_assurance`, over Confirm. */
-  "link.noSecondFactor": (provider: string): string =>
-    `${provider} did not report a second factor for this sign-in, and this app requires one. Confirm with ${provider}, and use your second factor there.`,
-  /** A pending submit refused because the second-factor rule was turned on
-   *  while it ran, over Confirm. */
-  "link.secondFactorApplied": (provider: string): string =>
-    `This app now requires a second factor. Confirm with ${provider}, and use your second factor there.`,
   /** Back from the provider with `?oidc=confirmed`: the typed values did
    *  not survive the navigation. */
   "link.confirmedAgain": (provider: string): string =>

@@ -5,16 +5,20 @@
  * @module
  */
 
+import { takeFragmentToken } from "@cplieger/access";
 import type { ClientResult } from "@cplieger/reactive/fetch";
 
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
 import { instances } from "../../core/lifetime/lifetime.js";
 import { uid } from "../../core/tree/tree.js";
+import { announce } from "../../feedback/announce/announce.js";
 import { sentence } from "../../forms/draw/answered.js";
 import { section } from "../../forms/draw/section.js";
 import { guardLeaving, type Leaving } from "../../forms/form/leaving.js";
 import type { FormSection, OwnSection } from "../../layout/settings/page.js";
 import { mountSetup, type SetupOptions } from "../account/setup.js";
+import { kept } from "../backups/kept.js";
+import { askWay, bringSettings, type Begun, type Chosen, type SetupBackups } from "./bring.js";
 import { canSkip, isMissing, stepsOf, type Standing } from "./plan.js";
 import { WORDS, type FirstStartWords } from "./words.js";
 
@@ -33,6 +37,9 @@ export interface FirstStartOptions {
    *  `mountSetup`. Then everything that is not set yet is asked for. Left out
    *  for somebody who is signed in: only what the app cannot do without. */
   readonly account?: Omit<SetupOptions, "app" | "signal" | "onDone" | "heading">;
+  /** Offers to bring back a backup in place of a fresh start, where the app asks
+   *  for a code: it does so once it has found one. It needs `account`. */
+  readonly backups?: SetupBackups;
   /** Whether this person may change the settings. Default: yes. */
   readonly may?: boolean;
   /** What happens now, and the way into the app. */
@@ -62,6 +69,10 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
   if (signal === null) {
     return;
   }
+  // What was drawn goes with it, so another call begins with an empty host.
+  signal.addEventListener("abort", () => {
+    release(host);
+  });
   const words = { ...WORDS, ...options.words };
   const title = uid("first-start");
   let standing: Standing | undefined;
@@ -71,6 +82,8 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
   let at = 0;
   const done = new Set<string>();
   const skipped = new Set<string>();
+  /** What a person has to know before the first step. */
+  let news: string | undefined;
   /** What has failed, with what to do again. */
   let failed: { readonly text: string; readonly run?: () => void } | undefined;
   /** Whether a step of the app's own is there, once it has loaded. */
@@ -492,6 +505,7 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
         standing !== undefined && name !== undefined && track(),
         h("h1", { key: "title", id: title, tabindex: "-1" }, heading()),
         !may && h("p", { key: "not-yours" }, words.notYours),
+        news !== undefined && at === 0 && h("p", { key: "news", role: "status" }, news),
         failed !== undefined && problem(failed),
         standing !== undefined && (name === undefined ? over(standing) : step(name, standing)),
         h("p", { key: "slow", class: "cp-help", role: "status" }, isSlow && words.loading),
@@ -505,7 +519,6 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
     host.setAttribute("aria-labelledby", title);
     signal.addEventListener("abort", () => {
       host.removeAttribute("aria-labelledby");
-      release(host);
     });
     render();
     if (!may) {
@@ -533,19 +546,183 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
       (host.contains(document.activeElement) ? open : show)(0);
     }).catch(reportError);
   };
-  if (options.account === undefined || !may) {
-    begin(false);
+  const { account, backups } = options;
+  /** The backup whose settings are to come back, over a reload. */
+  const chosen = kept(() => sessionStorage, "cp-setup-settings");
+  const clear = (): void => {
+    release(host);
+    host.replaceChildren();
+  };
+  /** Shows `body` under the app's name, and says it. */
+  const say = (text: string | undefined, ...body: readonly Kid[]): void => {
+    clear();
+    draw(
+      host,
+      h(
+        "div",
+        { class: "cp-stack" },
+        h("h1", { tabindex: "-1" }, words.title(app)),
+        text !== undefined && h("p", null, text),
+        ...body,
+      ),
+    );
+    host.querySelector<HTMLElement>("h1")?.focus();
+    if (text !== undefined) {
+      announce(text);
+    }
+  };
+  /** The settings of a backup come back before the steps ask for what is left. */
+  const after = async (begun: Begun | undefined): Promise<void> => {
+    const send = backups?.signedIn;
+    let of = begun?.how === "settings" ? begun.of : undefined;
+    while (of !== undefined && send !== undefined && !signal.aborted) {
+      const mine: Chosen = of;
+      say(words.settingsWait(mine.title));
+      const began = (attempt: string): void => {
+        chosen.set(JSON.stringify({ ...mine, attempt }));
+      };
+      const came = await bringSettings(send, mine, words, began, signal);
+      const isAgain = came.isRefused === true && (await askAgain(came.text));
+      news = came.isRefused === true ? undefined : came.text;
+      of = isAgain ? { run: mine.run, agreed: mine.agreed, title: mine.title } : undefined;
+    }
+    if (!signal.aborted) {
+      chosen.set(undefined);
+    }
+    if (!signal.aborted) {
+      clear();
+      begin(true);
+    }
+  };
+  /** Whether a person wants to try it once more. */
+  const askAgain = (text: string): Promise<boolean> =>
+    new Promise((over) => {
+      const way = (label: string, is: boolean, more: object = {}): Kid =>
+        button(
+          label,
+          label,
+          () => {
+            over(is);
+          },
+          more,
+        );
+      say(
+        text,
+        h(
+          "div",
+          { class: "cp-cluster" },
+          way(words.again, true, { "data-variant": "primary" }),
+          way(words.without, false),
+        ),
+      );
+    });
+  if (account === undefined || !may) {
+    // A page that was loaded again goes on with what it was at.
+    const left = may ? chosenIn(chosen.get()) : undefined;
+    if (left === undefined) {
+      begin(false);
+    } else {
+      after({ how: "settings", code: "", of: left }).catch(reportError);
+    }
     return;
   }
-  // Coming back to the page begins the account anew, until there is one.
-  const making = new AbortController();
-  mountSetup(host, {
-    ...options.account,
-    app,
-    signal: AbortSignal.any([signal, making.signal]),
-    onDone: () => {
-      making.abort();
-      begin(true);
-    },
-  });
+  // A code in the link leaves the address before anything is asked.
+  const linked = backups === undefined ? undefined : takeFragmentToken("token");
+  const make = (begun?: Begun): void => {
+    if (begun?.how === "settings") {
+      chosen.set(JSON.stringify(begun.of));
+    }
+    // Coming back to the page begins the account anew, until there is one.
+    const making = new AbortController();
+    let box = host;
+    if (begun === undefined) {
+      clear();
+    } else {
+      box = document.createElement("div");
+      const fill = (own: Element): void => {
+        own.append(box);
+      };
+      const text =
+        begun.how === "back"
+          ? words.isBack
+          : begun.how === "settings"
+            ? words.settingsNext(begun.of.title)
+            : undefined;
+      say(text, h("div", { use: fill }));
+    }
+    mountSetup(box, {
+      ...account,
+      app,
+      ...(begun !== undefined && { heading: false }),
+      // The data of a backup has a code of its own.
+      token:
+        begun?.how === "back"
+          ? { ...account.token, value: "" }
+          : {
+              ...(linked !== undefined && { value: linked }),
+              ...account.token,
+              ...(begun !== undefined && { known: begun.code }),
+            },
+      signal: AbortSignal.any([signal, making.signal]),
+      onDone: () => {
+        making.abort();
+        after(begun).catch(reportError);
+      },
+    });
+  };
+  const enter = async (from: SetupBackups): Promise<void> => {
+    const state = await account.client.state();
+    if (signal.aborted) {
+      return;
+    }
+    if (!state.ok) {
+      failed = {
+        text: words.silent,
+        run: () => {
+          enter(from).catch(reportError);
+        },
+      };
+      render();
+      return;
+    }
+    failed = undefined;
+    const { secure, setup_token_required: isAsked } = state.data;
+    if (!secure || !isAsked) {
+      make();
+    } else if (isRestored(state)) {
+      make({ how: "back" });
+    } else {
+      clear();
+      askWay(host, {
+        app,
+        command: account.token?.command,
+        first: account.token?.value ?? linked,
+        backups: from,
+        isRestored: async () => isRestored(await account.client.state()),
+        words,
+        signal,
+        onBegun: make,
+      });
+    }
+  };
+  if (backups === undefined) {
+    make();
+  } else {
+    enter(backups).catch(reportError);
+  }
 }
+
+const chosenIn = (text = "null"): Chosen | undefined => {
+  try {
+    const one = JSON.parse(text) as Chosen | null;
+    return typeof one?.run === "string" ? one : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Whether the accounts come from a backup, and nobody has set the app up
+ *  since. */
+const isRestored = (
+  state: Awaited<ReturnType<NonNullable<FirstStartOptions["account"]>["client"]["state"]>>,
+): boolean => state.ok && (state.data as { readonly restored?: boolean }).restored === true;
