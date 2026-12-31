@@ -19,6 +19,7 @@ describe("the sentence of a problem", () => {
     expect(sentenceOf(TRIES, { name: "Sonarr", n: 1 })).toBe("Sonarr has failed 1 time.");
     expect(sentenceOf(TRIES, { name: null })).toBe("— has failed — times.");
     expect(sentenceOf(TRIES, undefined)).toBe("— has failed — times.");
+    expect(sentenceOf("{constructor} is away.", {})).toBe("— is away.");
   });
 
   it("chooses its form by numbers alone", () => {

@@ -109,18 +109,17 @@ function sign(
   const [button, panel] = made.tools;
   return { ...made, button: button!, panel: panel!, send, reach, again, isSeen };
 }
-/** An app that does not say how it is. */
-const silent = (answer: () => Answer | Promise<Answer>) => {
+/** An app that does not say how it is, and may not say its version either. */
+const silent = (answer: () => Answer | Promise<Answer>, hasVersion = true) => {
   const { status: _, ...rest } = plan;
-  const send = vi.fn(async () => noAnswer);
   const reach = vi.fn(async () => (await answer()).ok);
   const again = vi.fn(() => Promise.resolve());
   const made = signOf({
     plan: { ...rest, conditions: {} },
     app: { words: {}, looks: {}, href: () => undefined },
     live: still,
-    send,
-    reach,
+    send: () => Promise.resolve(noAnswer),
+    reach: hasVersion ? reach : undefined,
     again,
     isSeen: () => true,
     signal: life.signal,
@@ -148,8 +147,12 @@ describe("the sign in the header", () => {
     expect(panel.querySelector("h2")?.textContent).toBe("Looking…");
     give(good);
     await until(() => expect(button.textContent).toBe("All good"));
-    // It keeps no sign-in alive.
-    expect(send).toHaveBeenCalledWith("status.get", {}, expect.objectContaining({ passive: true }));
+    // It keeps no sign-in alive, and waits for less time than live lists do.
+    expect(send).toHaveBeenCalledWith(
+      "status.get",
+      {},
+      expect.objectContaining({ passive: true, timeoutMs: 8000 }),
+    );
   });
 
   test("names each problem in the app's words, with the way to where it is put right", async () => {
@@ -204,7 +207,7 @@ describe("an answer that says nothing of how the app is", () => {
     const { button, panel } = sign(() => answer);
     await until(() => expect(button.textContent).toBe("Connected"));
     expect(button.dataset["state"]).toBe("unsaid");
-    expect(panel.textContent).toContain("Whether something is wrong could not be read.");
+    expect(panel.textContent).toContain("How the app is could not be read just now.");
     answer = good;
     retry(panel)?.click();
     await until(() => expect(button.textContent).toBe("All good"));
@@ -212,14 +215,20 @@ describe("an answer that says nothing of how the app is", () => {
     expect(retry(panel)).toBeNull();
   });
 
-  test("leaves standing what was said before", async () => {
+  test("leaves standing what was wrong before, and not that all was good", async () => {
     let answer: Answer = done({ conditions: [down] });
-    const { button, now } = sign(() => answer);
+    const { button, panel, now } = sign(() => answer);
     await until(() => expect(button.dataset["state"]).toBe("problem"));
     answer = refused("internal_error");
     await now();
-    expect(button.dataset["state"]).toBe("problem");
-    expect(button.textContent).not.toContain("Reconnecting");
+    expect(button.textContent).toBe("1 problem");
+    expect(panel.textContent).toContain("could not be read just now");
+    answer = good;
+    await now();
+    expect(button.textContent).toBe("All good");
+    answer = refused("internal_error");
+    await now();
+    expect(button.textContent).toBe("Connected");
   });
 
   test("is that of a proxy whose app is away, too", async () => {
@@ -384,5 +393,16 @@ describe("an app that does not say how it is", () => {
     await until(() => expect(button.textContent).toBe("Connected"));
     expect(again).toHaveBeenCalledOnce();
     expect(reach).toHaveBeenCalledTimes(3);
+  });
+
+  test("goes by every other call where it does not say its version either", () => {
+    const { button, heard } = silent(() => good, false);
+    expect(button.textContent).toBe("Looking…");
+    heard(true);
+    expect(button.textContent).toBe("Connected");
+    heard(false);
+    expect(button.textContent).toBe("Reconnecting…");
+    heard(true);
+    expect(button.textContent).toBe("Connected");
   });
 });

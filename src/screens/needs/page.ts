@@ -90,10 +90,15 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
    *  rows, and those before it may have gone. */
   const readOpen = async (isAsked: boolean): Promise<Rows> => {
     const all = new Map<string, NeedRow>();
+    const wasMuted = isMuted;
     let first: NeedList | undefined;
     let last: NeedList | undefined;
     for (let page = 0; page < open && (page === 0 || last?.next !== undefined); page += 1) {
-      last = await ask({ muted: isMuted, isAsked }, last?.next);
+      last = await ask({ muted: wasMuted, isAsked }, last?.next);
+      if (wasMuted !== isMuted) {
+        // It is of the other view, and that one is read next.
+        return {};
+      }
       if (last === undefined) {
         return { failed: words.unread };
       }
@@ -111,9 +116,6 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
         note((await ask({ fresh: true, isAsked }))?.items ?? []);
       }
       toSee = first.at;
-    }
-    if (!isMuted) {
-      void see();
     }
     return {
       items: [...all.values()],
@@ -150,6 +152,9 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
     const came = await read(isAsked);
     if (!signal.aborted && !isPaging) {
       rows?.show(came);
+      if (!isMuted) {
+        void see();
+      }
     }
   };
 

@@ -68,6 +68,8 @@ const HIDDEN_MS = 250;
 const QUIET_MS = 400;
 /** How long a message stays that something can be taken back by, in ms. */
 const UNDO_MS = 10_000;
+/** How often what waits is looked for while no news come, in ms. */
+const PEEK_MS = 60_000;
 
 /** Fills `host` with the app, until `signal` ends, once somebody is there. */
 export function start(host: HTMLElement, program: Program, signal: AbortSignal): void {
@@ -226,8 +228,13 @@ function open(
   const home = homeOf(plan);
   const router = startRouter({ routes, confirmLeave: leavePage, signal });
   const sender = senderOf(plan.calls, program.endpoints, messages, watch, signal);
-  const send: Send = async (...args) => {
-    const answer = await sender(...args);
+  /** The server was away, and what the page shows is read again without anybody
+   *  asking for it. */
+  let isByItself = false;
+  const isSeen = (): boolean => !host.hidden && document.visibilityState === "visible";
+  const send: Send = async (call, args, how) => {
+    const isPassive = isByItself && plan.calls[call]?.reads === true;
+    const answer = await sender(call, args, { ...how, ...(isPassive && { passive: true }) });
     const isCancelled = !answer.ok && answer.failure === "cancelled";
     if (!isCancelled) {
       sign.heard(hasReached(answer));
@@ -310,31 +317,33 @@ function open(
   });
 
   /** For the calls that ui's own pages name by their address. */
-  const plain = plainOf({
-    wire: plan.wire,
-    door,
-    fetchFn: program.fetchFn,
-    heard: (isReached) => {
-      sign.heard(isReached);
-    },
-  });
+  const plain = (heard: (isReached: boolean) => void): ReturnType<typeof plainOf> =>
+    plainOf({ wire: plan.wire, door, fetchFn: program.fetchFn, heard });
+  /** Whether the server says its version. */
+  const reach = (path: string) => async (): Promise<boolean> => {
+    let isReached = false;
+    const ask = plain((is) => {
+      isReached = is;
+    })(path);
+    await ask({ method: "GET", path: "", passive: true, signal }).catch(() => undefined);
+    return isReached;
+  };
   const sign = signOf({
     plan,
     app,
     live,
     // It hears by itself what comes of its own call.
     send: sender,
-    reach: async () => {
+    reach: plan.version === undefined ? undefined : reach(plan.version),
+    again: async () => {
+      isByItself = true;
       try {
-        const how = { method: "GET", path: "", passive: true, signal } as const;
-        const { status } = await plain(plan.version ?? "/")(how);
-        return status < 500;
-      } catch {
-        return false;
+        await (host.hidden ? undefined : (shown?.fresh ?? around)());
+      } finally {
+        isByItself = false;
       }
     },
-    again: () => (host.hidden ? Promise.resolve() : (shown?.fresh ?? around)()),
-    isSeen: () => !host.hidden && document.visibilityState === "visible",
+    isSeen,
     signal,
   });
   const look = lookOf(signal);
@@ -405,24 +414,47 @@ function open(
   ): Promise<Waits> => {
     const { waitsOf } = await file();
     let news: ReturnType<Live["show"]> | undefined;
+    /** The reading that the last news have begun. */
+    let last: Promise<unknown> | undefined;
     const isLive = plan.calls["needs.list"]?.live === true;
-    const made = waitsOf({
+    const moved = (): void => {
+      last = made.now();
+      last.catch(reportError);
+    };
+    /** News that do not come any more are looked for. */
+    const listen = (its: AbortSignal): void => {
+      let isDeaf = false;
+      news = lists.show({
+        call: "needs.list",
+        // It is read for the news alone. What came is read once more by its page.
+        read: (reading) => send("needs.list", { limit: 1 }, { ...reading, passive: true }),
+        draw: moved,
+        clear: moved,
+        onState: ({ is }) => {
+          isDeaf = is === "behind";
+        },
+      });
+      const peek = (): void => {
+        if (isDeaf && isSeen()) {
+          moved();
+        }
+      };
+      const timer = setInterval(peek, PEEK_MS);
+      document.addEventListener("visibilitychange", peek, { signal: its });
+      its.addEventListener("abort", () => {
+        clearInterval(timer);
+        news?.stop();
+      });
+    };
+    const made: Waits = waitsOf({
       plan,
       app,
-      send: plain(path),
+      send: plain((isReached) => {
+        sign.heard(isReached);
+      })(path),
       on: isLive
-        ? (moved, its) => {
-            // It is read for the news alone. What came is read once more by its page.
-            news = lists.show({
-              call: "needs.list",
-              read: (reading) => send("needs.list", { limit: 1 }, { ...reading, passive: true }),
-              draw: moved,
-              clear: moved,
-              onState: () => undefined,
-            });
-            its.addEventListener("abort", () => {
-              news?.stop();
-            });
+        ? (_, its) => {
+            listen(its);
           }
         : undefined,
       mayMute: () => {
@@ -438,8 +470,14 @@ function open(
       },
       signal,
     });
-    // The news end with a sign-in, and begin again when they are asked for.
-    return { ...made, now: () => (news ?? made).now() };
+    return {
+      ...made,
+      now: async () => {
+        // They end with a sign-in, and begin again when they are asked for.
+        const came = await news?.now();
+        await (came?.ok === true ? last : made.now());
+      },
+    };
   };
 
   /** How far each address was read, for whoever comes back to it. */

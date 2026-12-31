@@ -127,7 +127,7 @@ export function check(files: AppFiles): {
   const [live, now] = [pathOf("lists.live"), pathOf("lists.now")];
   const home = homeOf(file.home, sayApp);
   const sign = signOf(file.conditions ?? {}, app, sayApp);
-  const needs = waits === undefined ? undefined : needsOf(waits, theirs ?? "needs", app, sayApp);
+  const needs = waits === undefined ? undefined : needsOf(waits, theirs, app, sayApp);
   const plan: Plan = {
     name: file.name,
     ...(home !== undefined && { home: true }),

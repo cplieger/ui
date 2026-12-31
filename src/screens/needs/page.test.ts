@@ -85,6 +85,29 @@ describe("what waits", () => {
     expect(b.quiet).toHaveLength(1);
   });
 
+  it("is not seen while the person still waits for it, though the muted ones have come", async () => {
+    const b = bench(
+      need("disk_low", "", { new: true }),
+      need("key_refused", "", { muted_at: "x" }),
+    );
+    const answers: (() => void)[] = [];
+    b.app.before = ({ method }) =>
+      method === "GET" ? new Promise((over) => answers.push(over)) : Promise.resolve();
+    open(b);
+    await page.getByText("Muted", { exact: true }).click();
+    await until(() => expect(answers).toHaveLength(1));
+    answers[0]?.();
+    await until(() => expect(answers).toHaveLength(2));
+    await page.getByText("Waiting", { exact: true }).click();
+    answers[1]?.();
+    await until(() => expect(answers).toHaveLength(3));
+    expect(b.asked).not.toContain("POST /seen");
+    expect(rows()).toHaveLength(0);
+    answers[2]?.();
+    await until(() => expect(b.asked).toContain("POST /seen"));
+    expect(rows()).toHaveLength(1);
+  });
+
   it("is seen once for each opening, by the time of its first answer, and stays marked", async () => {
     const b = bench(need("disk_low", "", { new: true }));
     open(b);

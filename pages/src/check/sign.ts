@@ -47,8 +47,7 @@ export function signOf(
     }
   };
   /** A condition can wait as well, and has one sentence for both. */
-  const isCondition = (code: string): boolean =>
-    said?.includes(code) === true || under("conditions").includes(code);
+  const isCondition = (code: string): boolean => (said ?? under("conditions")).includes(code);
   if (row !== undefined) {
     need("conditions", said ?? under("conditions"));
   }
@@ -116,20 +115,30 @@ function waysOf(
   return Object.fromEntries(ways);
 }
 
-/** Where what waits is read, the `page` that shows it, and who may mute it. */
+/** Where what waits is read, the page that shows it, which is `theirs` where the
+ *  app has one, and who may mute it. */
 export function needsOf(
   path: string,
-  page: string,
+  theirs: string | undefined,
   app: App,
   say: Say,
-): NonNullable<Plan["needs"]> {
+): Plan["needs"] {
   // The browser has to know whether the server says that it has changed.
-  useRead(app, WAITS, "", say);
+  const list = useRead(app, WAITS, "", say);
+  const fields = app.api.fieldsOf(list?.answer);
+  const lacks = ["items", "at", "total"].filter((one) => !fields.has(one));
+  if (lacks.length > 0) {
+    if (theirs === undefined) {
+      const all = lacks.map((one) => `"${one}"`).join(", ");
+      say("", `the answer of "${WAITS}" has no ${all}, so ui cannot show what waits`);
+    }
+    return undefined;
+  }
   const mute = app.api.calls.get("needs.mute");
   const right = mute?.access?.right;
   return {
     path,
-    page,
+    page: theirs ?? "needs",
     ...(mute !== undefined && { mute: { ...(right !== undefined && { right }) } }),
   };
 }

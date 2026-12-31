@@ -21,7 +21,7 @@ const AGAIN = "No connection, trying again";
 export type Send = (
   call: string,
   args: Readonly<Record<string, unknown>>,
-  how: Partial<Reading> & { readonly account?: string },
+  how: Partial<Reading> & { readonly account?: string; readonly timeoutMs?: number },
 ) => Promise<Answer>;
 
 /** What stands in place of an answer for somebody else. */
@@ -50,7 +50,7 @@ export function senderOf(
   watch: Watch | undefined,
   signal: AbortSignal,
 ): Send {
-  return async (call, args, { account, passive, signal: own = signal }) => {
+  return async (call, args, { account, passive, timeoutMs, signal: own = signal }) => {
     const { body, reads }: Partial<CallPlan> = calls[call] ?? {};
     const endpoint = endpoints[call];
     if (endpoint === undefined) {
@@ -64,6 +64,7 @@ export function senderOf(
         signal: own,
         ...(account !== undefined && { expect: account }),
         ...(passive === true && { passive }),
+        ...(timeoutMs !== undefined && { timeoutMs }),
         ...(reads !== true && {
           onAgain: () => {
             waiting ??= messages.tell({ title: AGAIN, busy: true });

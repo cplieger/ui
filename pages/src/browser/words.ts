@@ -70,11 +70,11 @@ export function say(
     const isPlain = to("}") < to(",");
     const name = upTo(Math.min(to("}"), to(",")));
     if (isPlain) {
-      return [fill[name] ?? missing];
+      return [(Object.hasOwn(fill, name) ? fill[name] : undefined) ?? missing];
     }
     // The one kind of forms there is, "plural".
     upTo(to(","));
-    const n = numbers[name] ?? Number.NaN;
+    const n = (Object.hasOwn(numbers, name) ? numbers[name] : undefined) ?? Number.NaN;
     const forms = new Map<string, readonly Thing[]>();
     while (to("{") < to("}")) {
       forms.set(upTo(to("{")), text(n));

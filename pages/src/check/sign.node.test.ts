@@ -163,7 +163,11 @@ describe("what waits for a person", () => {
             "application/json": {
               schema: {
                 type: "object",
-                properties: { items: { type: "array", items: row } },
+                properties: {
+                  items: { type: "array", items: row },
+                  at: { type: "string" },
+                  total: { type: "integer" },
+                },
               },
             },
           },
@@ -192,11 +196,27 @@ describe("what waits for a person", () => {
     expect(plan?.words["needs.review"]).toBe("Your review is asked for.");
   });
 
-  it("is shown by a page of the app in place of ui's, and counted all the same", () => {
+  it("is shown by a page of the app in place of ui's, and counted where the answer says how many", () => {
     const { plan } = checked("reviews");
     expect(plan?.own).toEqual(["settings"]);
-    expect(plan?.needs).toMatchObject({ page: "needs" });
-    expect(plan?.pages.map(({ page }) => page)).toContain("needs");
+    expect(plan?.needs).toBeUndefined();
+    const { plan: counted } = checked("reviews", ({ api }) => {
+      const schema = api.components.schemas.NeedsList;
+      schema.properties.at = { type: "string" };
+    });
+    expect(counted?.needs).toMatchObject({ page: "needs" });
+    expect(counted?.own).toEqual(["settings"]);
+  });
+
+  it("has a fault where the answer lacks what the number is read from", () => {
+    const { faults } = checked("machines", (app) => {
+      waiting(app);
+      const call = app.api.paths["/api/needs"].get;
+      delete call.responses[200].content["application/json"].schema.properties.total;
+    });
+    expect(faults.map(({ why }) => why)).toContain(
+      'the answer of "needs.list" has no "total", so ui cannot show what waits',
+    );
   });
 
   const faultsOf = (change: (app: Sample) => void): readonly string[] =>
@@ -212,6 +232,17 @@ describe("what waits for a person", () => {
     expect(faultsOf(both(["disk_low", "review"]))).toEqual([]);
     expect(faultsOf(both(["disk_low", "review", "approval"]))).toEqual([
       '/needs: no word "needs.approval"',
+    ]);
+    // A word is no condition when the server says which there are.
+    expect(
+      faultsOf((app) => {
+        both(["disk_low", "approval"])(app);
+        delete app.words.needs;
+        app.words.conditions.approval = "Your approval is asked for.";
+      }),
+    ).toEqual([
+      '/needs: no word "needs.approval"',
+      '/conditions/approval: nobody uses the word "conditions.approval"',
     ]);
     expect(faultsOf(both(["disk_low"]))).toEqual([
       '/needs/review: nobody uses the word "needs.review"',

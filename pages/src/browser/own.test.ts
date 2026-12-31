@@ -20,6 +20,7 @@ import { Fake, meWith, MIKA, ok } from "../../../src/screens/account/test-helper
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { Plan } from "../plan.ts";
 import type { Door } from "./door.ts";
+import type { Live } from "./live.ts";
 import type { Own } from "./own.ts";
 import { start, type Program } from "./program.ts";
 
@@ -100,9 +101,16 @@ const doorOf = (me = meWith(), more: Partial<Door> = {}): Program["door"] => {
   };
   return () => door;
 };
+/** The server says its version, and no more. */
+const version: typeof fetch = () =>
+  Promise.resolve(
+    new Response(JSON.stringify({ api: "1.0" }), {
+      headers: { "Content-Type": "application/json", "Wire-Version": "1.0" },
+    }),
+  );
 const open = (address: string, more: Partial<Program> = {}): void => {
   history.replaceState(null, "", address);
-  start(host, { plan, endpoints: {}, makers: {}, own, ...more }, life.signal);
+  start(host, { plan, endpoints: {}, makers: {}, own, fetchFn: version, ...more }, life.signal);
 };
 /** The window is closed, and another can open. */
 const leave = (): void => {
@@ -476,8 +484,9 @@ describe("what waits for the person", () => {
     expect(host.querySelector('.cp-status-panel a[href="/films"]')).not.toBeNull();
   });
 
-  test("is read again when the news say so, and after a sign-in that has ended", async () => {
-    const shown: { draw: (data: unknown) => void; now: ReturnType<typeof vi.fn> }[] = [];
+  test("is read again when the news say so, when none come any more, and after a sign-in that has ended", async () => {
+    type Options = Parameters<Live["show"]>[0];
+    const shown: (Options & { now: ReturnType<typeof vi.fn> })[] = [];
     let hide: ((isHidden: boolean) => void) | undefined;
     const door = doorOf(meWho())!;
     opened("/films", [], {
@@ -487,12 +496,12 @@ describe("what waits for the person", () => {
         return door(behind);
       },
       live: () => ({
-        show: ({ draw }) => {
+        show: (options) => {
           const now = vi.fn(() => {
-            draw({});
+            options.draw({});
             return Promise.resolve({ ok: true });
           });
-          shown.push({ draw, now });
+          shown.push({ ...options, now });
           return { now, stop: () => undefined };
         },
       }),
@@ -500,10 +509,75 @@ describe("what waits for the person", () => {
     await until(() => expect(readings()).toHaveLength(1));
     shown[0]?.draw({});
     await until(() => expect(readings()).toHaveLength(2));
+    const comeBack = (): boolean => document.dispatchEvent(new Event("visibilitychange"));
+    comeBack();
+    shown[0]?.onState({ is: "behind", since: 0 });
+    comeBack();
+    await until(() => expect(readings()).toHaveLength(3));
     hide?.(true);
     hide?.(false);
-    await until(() => expect(readings()).toHaveLength(3));
+    await until(() => expect(readings()).toHaveLength(4));
     expect(shown[0]?.now).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a server that was away", () => {
+  test("has what the page shows read again, without keeping a sign-in alive", async () => {
+    let isAway = false;
+    const sent: Request[] = [];
+    open("/films", {
+      plan: {
+        ...plan,
+        menu: [{ ...plan.menu[0]!, count: { call: "films.count", args: [], at: "/total" } }],
+        calls: { "films.count": { run: "filmsCount", reads: true } },
+      },
+      endpoints: {
+        "films.count": {
+          request: () => ({
+            method: "GET",
+            wire: "1.0",
+            path: "/api/films",
+            operation: "films.count",
+            route: "GET /api/films",
+            answers: { 200: { body: "json" } },
+            codes: [],
+            noEffect: [],
+            preLookup: [],
+          }),
+          decode: (value) => value,
+        },
+      },
+      fetchFn: (input, init) => {
+        const request = new Request(input, init);
+        sent.push(request);
+        return isAway
+          ? Promise.reject(new TypeError("no network"))
+          : Promise.resolve(
+              new Response(JSON.stringify({ total: 7, api: "1.0" }), {
+                headers: { "Content-Type": "application/json", "Wire-Version": "1.0" },
+              }),
+            );
+      },
+    });
+    const pill = (): string | undefined => host.querySelector(".cp-header-status")?.textContent;
+    const counts = (): readonly (string | null)[] =>
+      sent
+        .filter(({ url }) => url.endsWith("/api/films"))
+        .map(({ headers }) => headers.get("Wire-Passive"));
+    await until(() => expect(pill()).toBe("Connected"));
+    expect(counts()).toEqual([null]);
+    isAway = true;
+    // Long enough ago for the sign to ask once more.
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_000);
+    onTestFinished(() => {
+      now.mockRestore();
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await until(() => expect(pill()).toBe("Reconnecting…"));
+    isAway = false;
+    host.querySelector<HTMLElement>("[data-cp-retry]")?.click();
+    await until(() => expect(pill()).toBe("Connected"));
+    await until(() => expect(counts()).toEqual([null, "?1"]));
   });
 });
 

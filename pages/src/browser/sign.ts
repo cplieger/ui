@@ -20,7 +20,7 @@ const WORDS = {
   looking: "Looking…",
   /** The server is there, and nobody has said more than that. */
   connected: "Connected",
-  unread: "Whether something is wrong could not be read.",
+  unread: "How the app is could not be read just now.",
   waits: (n: number) => (n === 1 ? "1 thing waits for you" : `${number(n)} things wait for you`),
 };
 const PANEL = "app-sign";
@@ -29,6 +29,9 @@ const PANEL = "app-sign";
 const EVERY_MS = 60_000;
 /** How often it is asked while the server is away, in ms. */
 const RETRY_MS = 30_000;
+/** After this time without an answer the server counts as away, in ms. Live lists
+ *  give a reading up after ten seconds. */
+const ANSWER_MS = 8000;
 
 interface SignOptions {
   readonly plan: Plan;
@@ -36,8 +39,8 @@ interface SignOptions {
   readonly live: Live;
   readonly send: Send;
   /** Asks the server for something small and says whether it has answered, for
-   *  an app that does not say how it is. */
-  readonly reach: () => Promise<boolean>;
+   *  an app that does not say how it is. Without it every call decides that. */
+  readonly reach?: (() => Promise<boolean>) | undefined;
   /** Reads what is on the page once more, since the server was away. */
   readonly again: () => Promise<unknown>;
   /** Whether somebody can see the page now. */
@@ -83,15 +86,16 @@ export function signOf(options: SignOptions): Sign {
   let isDeaf = false;
   let waiting = 0;
   const show = (): void => {
-    const isUnread = said === undefined && isRefused;
     pill.update({
+      // What was wrong before a refusal may be so still. That all was good is no
+      // longer known.
       conditions: said ?? [],
       work: [],
-      ...(said === undefined && {
-        unsaid: isUnread || (status === undefined && isThere) ? WORDS.connected : WORDS.looking,
+      ...((said === undefined || isRefused) && {
+        unsaid: isRefused || (status === undefined && isThere) ? WORDS.connected : WORDS.looking,
       }),
       notices: [
-        ...(isUnread ? [{ id: "unread", title: WORDS.unread }] : []),
+        ...(isRefused ? [{ id: "unread", title: WORDS.unread }] : []),
         ...(waiting > 0 && needs !== undefined
           ? [
               {
@@ -102,7 +106,7 @@ export function signOf(options: SignOptions): Sign {
             ]
           : []),
       ],
-      ...((isUnread || isLost) && {
+      ...((isRefused || isLost) && {
         reconnect: () => {
           look().catch(reportError);
         },
@@ -123,6 +127,10 @@ export function signOf(options: SignOptions): Sign {
       }
     }
   };
+  const conditionsIn = (data: unknown): readonly StatusCondition[] => {
+    const all = at(data, "/conditions");
+    return (Array.isArray(all) ? all : []).map((one) => conditionOf(one, plan, app));
+  };
   let askedAt = 0;
   const shown =
     status &&
@@ -134,7 +142,12 @@ export function signOf(options: SignOptions): Sign {
         const answer = await send(status.call, argsOf(status.args, {}), {
           ...reading,
           passive: true,
+          timeoutMs: ANSWER_MS,
         });
+        if (answer.ok) {
+          // Before the sign says that the server is back.
+          said = conditionsIn(answer.data);
+        }
         if (answer.ok || answer.failure !== "cancelled") {
           const isReached = hasReached(answer);
           isRefused = isReached && !answer.ok;
@@ -142,11 +155,7 @@ export function signOf(options: SignOptions): Sign {
         }
         return answer;
       },
-      draw: (data) => {
-        const all = at(data, "/conditions");
-        said = (Array.isArray(all) ? all : []).map((one) => conditionOf(one, plan, app));
-        show();
-      },
+      draw: () => undefined,
       clear: () => {
         said = undefined;
         show();
@@ -165,10 +174,12 @@ export function signOf(options: SignOptions): Sign {
   function look(): Promise<unknown> {
     const once = async (): Promise<void> => {
       askedAt = Date.now();
-      if (shown === undefined) {
-        line(await reach());
-      } else {
+      if (shown !== undefined) {
         await shown.now();
+      } else if (reach !== undefined) {
+        line(await reach());
+      } else if (isLost) {
+        await again();
       }
     };
     looking ??= once().finally(() => {
@@ -202,7 +213,9 @@ export function signOf(options: SignOptions): Sign {
     heard: (isReached) => {
       // One slow call does not say that the server is away, nor one that came
       // through that it is back for good.
-      if (isReached === isLost) {
+      if (shown === undefined && reach === undefined) {
+        line(isReached);
+      } else if (isReached === isLost) {
         look().catch(reportError);
       }
     },
