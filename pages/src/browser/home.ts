@@ -16,6 +16,7 @@ import { liveLists, type LiveLists } from "@cplieger/httpwire/lists";
 import { el } from "@cplieger/reactive/dom";
 import {
   accountHintOf,
+  clientRequest,
   configureClient,
   createFetch,
   onAccountChanged,
@@ -26,7 +27,9 @@ import type { OwnSection } from "@cplieger/ui/settings";
 import type { Door } from "./door.ts";
 import { keepOnlyFor, keptUnder } from "./kept.ts";
 import type { Where } from "./lists.ts";
+import { missingOf } from "./missing.ts";
 import { naming } from "./naming.ts";
+import type { Endpoint } from "./send.ts";
 
 type ShowLists = Pick<LiveLists, "show">;
 
@@ -70,6 +73,9 @@ export interface HomeOptions {
   readonly lists?: Where;
   /** The path of access's calls, such as `/api/auth`. */
   readonly accounts?: string;
+  /** What the described pages ask a new app for, and what says that it lacks
+   *  that. */
+  readonly first?: { readonly steps: readonly string[]; readonly sections: Endpoint };
   readonly start: (host: HTMLElement, server: HomeServer) => unknown;
 }
 
@@ -78,6 +84,7 @@ export interface Around {
   readonly auth?: AuthClient;
   readonly make?: typeof liveLists;
   readonly reload?: () => void;
+  readonly leave?: (address: string) => void;
   readonly load?: typeof screens;
 }
 
@@ -91,14 +98,37 @@ const WORDS = {
   reload: "Reload",
 };
 
+/** An answer after that finds the program at work, in ms. */
+const PATIENCE_MS = 2000;
+
 /** Starts the home in `app` once somebody is there who may come in. */
 export function openHome(
   app: HTMLElement,
-  { name, client, lists: where, accounts, start }: HomeOptions,
+  { name, client, lists: where, accounts, first, start }: HomeOptions,
   signal: AbortSignal,
   around: Around = {},
 ): void {
-  const { make = liveLists } = around;
+  const {
+    make = liveLists,
+    leave = (address: string): void => {
+      location.replace(address);
+    },
+  } = around;
+  /** A described page asks for it and leads back. */
+  const setUp = (): void => {
+    leave(accounts === undefined ? "/settings" : "/setup?next=%2F");
+  };
+  const complete = async (): Promise<void> => {
+    if (first === undefined || first.steps.length === 0) {
+      return;
+    }
+    const { steps, sections } = first;
+    const until = AbortSignal.any([signal, AbortSignal.timeout(PATIENCE_MS)]);
+    const answer = await clientRequest(sections.request({}), sections.decode, { signal: until });
+    if (answer.ok && missingOf(answer.data, steps).length > 0) {
+      setUp();
+    }
+  };
   /** The first one stays: what this person typed never goes out for another. */
   let account: string | undefined;
   const calls = client({
@@ -111,13 +141,14 @@ export function openHome(
       client: calls,
       ...(where !== undefined && { lists: listsFor(where, make, () => Promise.resolve(), signal) }),
     });
+    complete().catch(reportError);
     return;
   }
-  const guard = guardOf(app, name, accounts, signal, around);
+  const guard = guardOf(app, name, accounts, signal, { ...around, ...(first && { setUp }) });
   guard
     .first()
-    .then((first) => {
-      account = first;
+    .then((there) => {
+      account = there;
       configureClient({
         authLostCodes: AUTH_LOST_CODES,
         onAuthLost: () => {
@@ -134,6 +165,7 @@ export function openHome(
           sections: [guard.section],
         },
       });
+      return complete();
     })
     .catch(reportError);
 }
@@ -160,7 +192,8 @@ function guardOf(
       location.reload();
     },
     load: screensOf = screens,
-  }: Around,
+    setUp,
+  }: Around & { readonly setUp?: () => void },
 ): Guard {
   let trusted: TrustedDevice | undefined;
   const client =
@@ -225,6 +258,7 @@ function guardOf(
         },
         signal,
         reload,
+        ...(setUp && { setup: setUp }),
         ...(there !== undefined && { there }),
       });
     });

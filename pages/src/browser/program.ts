@@ -12,7 +12,7 @@ import { installAnnouncer } from "@cplieger/ui/announce";
 import { ask } from "@cplieger/ui/ask";
 import { closeDialog, installDialogs } from "@cplieger/ui/dialog";
 import { leavePage } from "@cplieger/ui/form";
-import { forgetBringing, isBringing } from "@cplieger/ui/setup";
+import { isBringing } from "@cplieger/ui/setup";
 import { toast } from "@cplieger/ui/toast";
 import { installTooltips } from "@cplieger/ui/tooltip";
 
@@ -23,7 +23,7 @@ import { mayWith, type Behind, type Door } from "./door.ts";
 import { hasReached, type Answer } from "./calls.ts";
 import { choicesBy } from "./choices.ts";
 import { frameOf } from "./frame.ts";
-import { gateOf } from "./gate.ts";
+import { gateOf, waitIn } from "./gate.ts";
 import { still, type Live } from "./live.ts";
 import { lookOf } from "./look.ts";
 import { lostIn, ownPage, type Own } from "./own.ts";
@@ -54,8 +54,9 @@ export interface Program {
   readonly live?: ((changed: () => void, signal: AbortSignal) => Live) | undefined;
   /** Who may come in. Without it the app is open to whoever reaches it. */
   readonly door?: ((behind: Behind) => Door) | undefined;
-  /** Another `fetch`, for tests. */
+  /** Another `fetch`, for tests, and what loads another page. */
   readonly fetchFn?: typeof fetch;
+  readonly load?: (address: string, how: "assign" | "replace") => void;
 }
 
 const WORDS = {
@@ -135,7 +136,14 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
   let steps: HTMLElement | undefined;
   /** Something stood in front of the app, and took the focus along. */
   let wasGated = false;
+  /** The home that is a program of its own, where a person wants to go. */
+  let away: string | undefined;
   const loadFirst = program.own.first;
+  const {
+    load = (address: string, how: "assign" | "replace"): void => {
+      location[how](address);
+    },
+  } = program;
   /** What the first start is made from, before the app is open. */
   const siteOf = (by: Door | undefined): SectionsSite => {
     const { plan, endpoints, fetchFn } = program;
@@ -157,8 +165,10 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     if (first === undefined || loadFirst === undefined) {
       return;
     }
+    const over = waitIn(panel);
     try {
       const { firstIn } = await loadFirst();
+      over();
       if (!more.signal.aborted) {
         const { fetchFn } = program;
         firstIn(panel, { name, plan: first, site: siteOf(door), fetchFn, ...more });
@@ -176,15 +186,16 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     if (first === undefined) {
       return;
     }
-    if (wasGated) {
-      // Whoever has just signed in may be somebody else than chose it.
-      forgetBringing();
-    }
+    const box = el("div", { className: "cp-gate" });
+    shell.replaceChildren(box);
+    const over = waitIn(box);
     const answer = await siteOf(door).send(
       "settings.sections",
       {},
       { signal: AbortSignal.any([signal, AbortSignal.timeout(PATIENCE_MS)]) },
     );
+    over();
+    box.remove();
     const missing = answer?.ok === true ? missingOf(answer.data, first.steps) : [];
     if (signal.aborted || (missing.length === 0 && !isBringing())) {
       return;
@@ -194,9 +205,21 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     steps = root;
     root.hidden = shell.hidden;
     host.append(root);
-    await new Promise<void>((done) => {
+    await new Promise<void>((end) => {
+      const done = (): void => {
+        // Nobody goes on while the sign-in stands over the steps.
+        if (!root.hidden) {
+          end();
+        }
+      };
       const until = AbortSignal.any([signal, life.signal]);
-      void setUp(panel, { door, missing, done, signal: until });
+      setUp(panel, { door, missing, done, signal: until })
+        .then(() => {
+          if (wasGated) {
+            panel.querySelector<HTMLElement>("h1")?.focus();
+          }
+        })
+        .catch(reportError);
     });
     life.abort();
     root.remove();
@@ -214,7 +237,7 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
       }),
     ...(program.plan.home === true && {
       home: (address: string) => {
-        location.replace(address);
+        away = address;
       },
     }),
     hide: (isHidden) => {
@@ -237,7 +260,7 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     },
     leave: (address) => {
       forget();
-      location.assign(address);
+      load(address, "assign");
     },
     signal,
   });
@@ -265,6 +288,10 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     await door?.admit();
     await complete();
     if (signal.aborted) {
+      return;
+    }
+    if (away !== undefined) {
+      load(away, "replace"); // and this page is over
       return;
     }
     again = open(shell, program, { messages, titled, ...(door && { door, watch }), signal });

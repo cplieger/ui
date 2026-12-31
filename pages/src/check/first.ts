@@ -28,7 +28,10 @@ export function firstOf(
   }
   const { steps, command, mount } = file;
   // It says what the app cannot do without.
-  useRead(app, "settings.sections", AT, say);
+  const { answer } = useRead(app, "settings.sections", AT, say) ?? {};
+  if (answer !== undefined && !app.api.fieldsOf(answer).has("missing")) {
+    say(AT, '"settings.sections" does not say what is "missing", so nobody would be asked for it');
+  }
   for (const step of new Set(steps.filter((one, i) => steps.indexOf(one) !== i))) {
     say(AT, `the section "${step}" stands there twice`);
   }

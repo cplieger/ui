@@ -95,6 +95,7 @@ export function withSection(
             type: "array",
             items: { type: "object", properties: { name: { type: "string" } } },
           },
+          missing: { type: "array", items: { type: "array", items: { type: "string" } } },
         },
       }),
       "x-access": { class: "scoped", scope: "view" },

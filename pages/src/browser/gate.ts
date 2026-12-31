@@ -5,6 +5,23 @@
 
 import { el } from "@cplieger/reactive/dom";
 
+/** An answer that comes faster than this has no word that one waits, in ms. */
+const SLOW_MS = 300;
+
+/** Says in `box` that one waits, once that takes a moment, until what it answers
+ *  is called. */
+export function waitIn(box: HTMLElement): () => void {
+  const words = el("p", { role: "status" });
+  box.append(words);
+  const late = setTimeout(() => {
+    words.textContent = "Loading…";
+  }, SLOW_MS);
+  return () => {
+    clearTimeout(late);
+    words.remove();
+  };
+}
+
 /** `isLong` for a panel with steps, one after another. */
 export function gateOf(
   name: string,

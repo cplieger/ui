@@ -87,6 +87,8 @@ let requests: Request[];
 let mail: string | undefined;
 /** What the app cannot do without besides the mail server. */
 let lacks: readonly (readonly string[])[];
+/** The server keeps its answer to that back. */
+let isSlow: boolean;
 let backups: ReturnType<typeof backupsOf>;
 beforeEach(() => {
   sessionStorage.clear();
@@ -97,6 +99,7 @@ beforeEach(() => {
   requests = [];
   mail = undefined;
   lacks = [];
+  isSlow = false;
   backups = backupsOf();
 });
 afterEach(() => {
@@ -137,6 +140,7 @@ const fetchFn: typeof fetch = async (input, init) => {
     return reply(200, { attempt: "s1", began: "x", ended: "y", settings: {} });
   }
   if (pathname === "/api/settings/sections") {
+    await vi.waitUntil(() => !isSlow, { timeout: 2500 });
     return reply(200, {
       sections: [
         { name: "mail", title: "Mail", ...(mail !== undefined && { saved: { at: "now" } }) },
@@ -161,8 +165,11 @@ function open({
   me = refuse(401, "auth_required") as never,
   calls = plan.calls,
   needsCode = true,
+  load = vi.fn<NonNullable<Program["load"]>>(),
+  /** The home at `/` is a program of its own, and a person is on the way there. */
+  home = false,
 } = {}): Fake {
-  history.replaceState(null, "", "/settings/mail");
+  history.replaceState(null, "", home ? "/setup?next=%2F" : "/settings/mail");
   const fake = new Fake()
     .always("me", me)
     .always("setupPassword", ok({ signed_in: true } as never))
@@ -173,7 +180,8 @@ function open({
   start(
     host,
     {
-      plan: { ...plan, calls, ...(first && { first }) },
+      plan: { ...plan, calls, ...(first && { first }), ...(home && { home }) },
+      load,
       endpoints,
       makers: {},
       own: {
@@ -190,7 +198,7 @@ function open({
 const until = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 5000 });
 const says = (text: string): Promise<void> =>
   until(() => {
-    expect(host.querySelector("main.cp-gate")?.textContent).toContain(text);
+    expect(host.querySelector("main.cp-gate:not([hidden])")?.textContent).toContain(text);
   });
 const press = (name: string): Promise<void> =>
   page.getByRole("button", { name, exact: true }).click();
@@ -303,6 +311,22 @@ describe("an app that was set up before", () => {
   const CHOICE = "cp-setup-settings";
   const chosen = JSON.stringify({ run: "28", agreed: [], title: "28 December, 02:00" });
 
+  test("asks for what it lacks on the way to a home of its own", async () => {
+    const load = vi.fn<NonNullable<Program["load"]>>();
+    open({ me: owner() as never, load, home: true });
+    await until(() => {
+      expect(field()).not.toBeNull();
+    });
+    expect(load).not.toHaveBeenCalled();
+    await userEvent.fill(field()!, "mx.example");
+    await press("Save and go on");
+    await press("Open Reel");
+    await until(() => {
+      expect(load).toHaveBeenCalledExactlyOnceWith("/", "replace");
+    });
+    expect(host.querySelector(".cp-app")).toBeNull();
+  });
+
   test("opens where no step can set what it lacks", async () => {
     mail = "mx.example";
     lacks = [["disks"]];
@@ -331,6 +355,27 @@ describe("an app that was set up before", () => {
       expect(field()?.checkVisibility()).toBe(true);
     });
     expect(field()?.value).toBe("mx.example");
+  });
+
+  test("says that it waits, and has the focus on the steps after a sign-in", async () => {
+    const fake = open();
+    fake.always("state", ok(noSSO(everyMethod)));
+    await until(() => {
+      expect(host.querySelector("h1")?.textContent).toBe("Sign in");
+    });
+    isSlow = true;
+    fake.always("me", owner());
+    accountChanged();
+    await until(() => {
+      expect(host.querySelector("[role=status]")?.textContent).toBe("Loading…");
+    });
+    isSlow = false;
+    await until(() => {
+      expect(field()).not.toBeNull();
+    });
+    await until(() => {
+      expect(document.activeElement).toBe(host.querySelector(".cp-gate h1"));
+    });
   });
 
   test("goes on with the settings of a backup after a reload", async () => {
@@ -368,11 +413,17 @@ describe("an app that was set up before", () => {
       },
     };
     const { user } = meWith();
-    open({
+    const load = vi.fn<NonNullable<Program["load"]>>();
+    const fake = open({
+      load,
       me: owner({ owner: false, user: { ...user, rights: [reads] } }) as never,
       calls,
     });
     await says("Ask its owner");
     expect(field()).toBeNull();
+    fake.always("logout", ok(undefined));
+    await press("Sign out");
+    await says("You are signed out.");
+    expect(load).toHaveBeenCalledExactlyOnceWith("/sign-in?arrived=signed-out", "assign");
   });
 });

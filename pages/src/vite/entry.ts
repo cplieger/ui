@@ -45,7 +45,9 @@ export function homeEntryOf({ plan, home }: App, { client }: Places, worker: str
   const calls = [...(home?.calls ?? [])];
   // As text, for the reason that `entryOf` has.
   const options = text(JSON.stringify({ ...home?.with, name: plan.name }));
-  if (calls.length === 0 && plan.accounts === undefined && plan.lists === undefined) {
+  const { accounts, lists, first } = plan;
+  const { run: sections } = plan.calls["settings.sections"] ?? {};
+  if (calls.length === 0 && [accounts, lists, first].every((one) => one === undefined)) {
     return `import { start } from ${text(home?.module)};
 start(document.getElementById("app"), JSON.parse(${options}));
 ${ARRIVED}
@@ -59,11 +61,17 @@ ${ARRIVED}
       : [
           `import { ${calls.map(([name]) => `${name} as call_${name}`).join(", ")} } from ${text(client)};`,
         ]),
+    ...(first === undefined
+      ? []
+      : [`import { ${String(sections)}Endpoint } from ${text(client)};`]),
     `openHome(document.getElementById("app"), {`,
     `  name: ${text(plan.name)},`,
     `  client: (whose) => ({ ${calls.map(callOf).join(", ")} }),`,
-    ...(plan.lists === undefined ? [] : [`  lists: ${text({ ...plan.lists, worker })},`]),
-    ...(plan.accounts === undefined ? [] : [`  accounts: ${text(plan.accounts)},`]),
+    ...(lists === undefined ? [] : [`  lists: ${text({ ...lists, worker })},`]),
+    ...(accounts === undefined ? [] : [`  accounts: ${text(accounts)},`]),
+    ...(first === undefined
+      ? []
+      : [`  first: { steps: ${text(first.steps)}, sections: ${String(sections)}Endpoint },`]),
     `  start: (root, server) => start(root, JSON.parse(${options}), server),`,
     `}, new AbortController().signal);`,
     ARRIVED,

@@ -96,7 +96,7 @@ describe("the door of an app", () => {
       signal: life.signal,
     };
     door(client, trustedDevice(), behind).admit().then(admitted).catch(reportError);
-    await until(() => expect(home.mock.calls.length + admitted.mock.calls.length).toBe(1));
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
     expect(home.mock.calls).toEqual(to === undefined ? [] : [[to]]);
   });
 

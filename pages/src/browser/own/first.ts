@@ -4,6 +4,7 @@
  * @module
  */
 
+import { el } from "@cplieger/reactive/dom";
 import { firstStart, type FirstStartOptions } from "@cplieger/ui/setup";
 
 import type { FirstPlan } from "../../plan.ts";
@@ -44,12 +45,13 @@ export function firstIn(
     ),
   );
   const alone = backups?.alone === true && app.data?.backups && site.plain(app.data.backups.path);
+  const may = missing.every((group) => group.some((one) => steps.includes(one)));
   firstStart(panel, {
     app: name,
     sections: sectionsOf(site, door, undefined),
     steps,
     why: Object.fromEntries(Object.entries(why).map(([step, key]) => [step, words[key] ?? ""])),
-    may: missing.every((group) => group.some((one) => steps.includes(one))),
+    may,
     read: async (until) => {
       await account?.learn();
       const answer = (await site.send("settings.sections", {}, { signal: until })) as Awaited<
@@ -71,7 +73,7 @@ export function firstIn(
         send: (code) => withCode(backups.path, code, app.wire, fetchFn),
         ...(alone && {
           signedIn: async (call) => {
-            await account?.learn();
+            await sureOf(account, signal);
             return alone(call);
           },
         }),
@@ -82,6 +84,61 @@ export function firstIn(
     end: { text: words[end] ?? "", run: done },
     signal,
   });
+  if (!may) {
+    panel.append(...waysOut(door));
+  }
+}
+
+const WORDS = { again: "Try again", signOut: "Sign out" };
+
+/** For somebody who can do nothing here: the owner may have done it by now, or
+ *  they have another account. */
+function waysOut(door: Door | undefined): readonly HTMLElement[] {
+  const why = el("p", { role: "alert" });
+  const way = (label: string, onclick: () => void): HTMLElement =>
+    el("button", { type: "button", className: "cp-button", onclick }, label);
+  const ways = el(
+    "div",
+    { className: "cp-cluster" },
+    way(WORDS.again, () => {
+      location.reload();
+    }),
+    ...(door === undefined
+      ? []
+      : [
+          way(WORDS.signOut, () => {
+            door
+              .signOut()
+              .then((still) => {
+                why.textContent = still ?? "";
+                if (still === undefined) {
+                  door.gone({ reason: "signed-out" });
+                }
+              })
+              .catch(reportError);
+          }),
+        ]),
+  );
+  return [ways, why];
+}
+
+/** How long until it is asked once more who has made the account, in ms. */
+const AGAIN_MS = 2000;
+
+/** Ends once it is known who has made the account. Nothing was sent until then,
+ *  so nothing is lost by waiting for it. */
+async function sureOf(account: SetupAt | undefined, signal: AbortSignal): Promise<void> {
+  for (;;) {
+    try {
+      await account?.learn();
+      return;
+    } catch (error) {
+      if (signal.aborted) {
+        throw error;
+      }
+    }
+    await new Promise((over) => setTimeout(over, AGAIN_MS));
+  }
 }
 
 /** Sends below `path` with the code of the setup, and with nothing that says who

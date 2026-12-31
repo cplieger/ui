@@ -101,8 +101,8 @@ export interface Behind {
   readonly leave?: (address: string) => void;
   /** Who was let in already, and their account as the server names it. */
   readonly there?: { readonly me: MeResponse; readonly account: string | undefined };
-  /** Goes to the home at `/`, which the server answers with a shell of its own,
-   *  in place of the address there is. */
+  /** Told that the person wants the home at `/`, which the server answers with a
+   *  shell of its own, in place of the address there is. */
   readonly home?: (address: string) => void;
 }
 
@@ -309,12 +309,10 @@ export function door(
     if (now.ok) {
       isHere(now);
       const next = nextOf();
-      if (home && next !== undefined && new URL(next, location.origin).pathname === "/") {
-        home(next); // which loads another page, and this one is over
-        return;
-      }
       close();
-      if (next !== undefined) {
+      if (home && next !== undefined && new URL(next, location.origin).pathname === "/") {
+        home(next);
+      } else if (next !== undefined) {
         history.replaceState(null, "", next);
       }
       hide(false);

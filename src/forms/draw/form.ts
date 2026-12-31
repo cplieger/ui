@@ -1155,7 +1155,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         const isStored = (one: Secret | undefined): boolean =>
           one !== undefined && one.state !== "not_set" && !wants(one);
         if (
-          shownNow().list.some(
+          allNow().list.some(
             ({ field, path }) =>
               field.kind === "secret" && isStored(at(now, path) as Secret | undefined),
           )
