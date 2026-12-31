@@ -96,7 +96,7 @@ Each [condition that your server names](app.md#what-is-wrong-in-the-app) has the
 }
 ```
 
-A fact is written by the end of its name: `_bytes` as a size, `_ms` as a length of time and `_at` as a moment. Every other number is written for the reader, and it can choose between forms.
+A fact is written by the end of its name: `_bytes` as a size, `_ms` as a length of time, `_ratio` as a percentage and `_at` as a moment. Every other number is written for the reader, and it can choose between forms. Where the server leaves a fact out, a dash stands in its place.
 
 ## Words that come with the package
 

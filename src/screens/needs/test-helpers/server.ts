@@ -21,6 +21,8 @@ export const need = (code: string, id = "", more: object = {}): NeedRow => ({
 export function bench(...first: readonly NeedRow[]) {
   const end = new AbortController();
   const asked: string[] = [];
+  /** Those among them that nobody asked for. */
+  const quiet: string[] = [];
   const bodies: Record<string, unknown>[] = [];
   const app = {
     needs: [...first],
@@ -29,6 +31,8 @@ export function bench(...first: readonly NeedRow[]) {
     /** It answers nothing. */
     isAway: false,
     refuses: undefined as string | undefined,
+    /** It refuses to be read as well. */
+    isClosed: false,
     /** The entries that have another mark by now. */
     changed: [] as string[],
     /** The rows of one page. */
@@ -98,6 +102,7 @@ export function bench(...first: readonly NeedRow[]) {
   return {
     app,
     asked,
+    quiet,
     bodies,
     end,
     moved: () => hear?.(),
@@ -108,6 +113,9 @@ export function bench(...first: readonly NeedRow[]) {
       },
       send: async (call) => {
         asked.push(`${call.method} ${call.path}`);
+        if (call.passive === true) {
+          quiet.push(`${call.method} ${call.path}`);
+        }
         if (call.body !== undefined) {
           bodies.push(call.body as Record<string, unknown>);
         }
@@ -115,7 +123,7 @@ export function bench(...first: readonly NeedRow[]) {
         if (app.isAway) {
           throw new TypeError("no answer");
         }
-        return app.refuses !== undefined && call.method !== "GET"
+        return app.refuses !== undefined && (call.method !== "GET" || app.isClosed)
           ? { status: 403, body: { code: "auth_forbidden", message: app.refuses } }
           : structuredClone(answer(call));
       },

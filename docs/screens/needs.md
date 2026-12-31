@@ -10,14 +10,15 @@ The subpath imports `@cplieger/reactive/dom`, so install [`@cplieger/reactive`](
 import { mountNeeds, whatWaits } from "@cplieger/ui/needs";
 
 const needs = whatWaits({
-  send: async ({ method, path, body, signal }) => {
+  send: async ({ method, path, body, signal, passive }) => {
     const answer = await fetch(`/api/needs${path}`, {
       method,
       signal,
-      ...(body !== undefined && {
-        body: JSON.stringify(body),
-        headers: { "Content-Type": "application/json" },
-      }),
+      headers: {
+        ...(body !== undefined && { "Content-Type": "application/json" }),
+        ...(passive && { "Wire-Passive": "?1" }),
+      },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
     });
     return { status: answer.status, body: await answer.json().catch(() => undefined) };
   },
@@ -42,16 +43,17 @@ mountNeeds(document.getElementById("needs"), {
 
 `whatWaits(options)` keeps it for the person who is signed in, as long as `signal` says.
 
-- `send` sends one call. The path follows the address of the list, such as `/api/needs`. It resolves with the status and the parsed body, also when the server refuses, and rejects when no answer came.
+- `send` sends one call. The path follows the address of the list, such as `/api/needs`. It resolves with the status and the parsed body, also when the server refuses, and rejects when no answer came. A call with `passive` is one that nobody asked for, such as the reading of a timer: send it with the header `Wire-Passive: ?1`, so that an open page does not keep a sign-in alive.
 - `on(moved, signal)` is told what to call when something moved, as live lists tell it. Without it the number and the list are read every minute while the page is in view, and when it comes back into view.
 - `words` replaces every word it says by itself, as `NeedsWords` names them.
 
 It returns:
 
-- `count(hear, signal)` tells `{ waiting, fresh }`, how many wait and how many of them came up after the person's last look, now and each time that is another number. What is muted is not counted.
+- `count(hear, signal)` tells `{ waiting, fresh }`, how many wait and how many of them came up after the person's last look, now and each time that is another number. What is muted is not counted. When the server refuses the number, such as after a right was taken away, it is 0.
 - `mutes({ may, muted, tell })` gives what a list of the app's own offers for muting, as below.
 - `mutedLine(need)` says who has muted something and until when, or `undefined` for what is not muted.
 - `seen(at)` says that the person has opened the whole list, and resolves with whether the server knows it now. The page calls it by itself.
+- `refresh()` reads the number and the open lists again, such as after an act of your app that ends what waits.
 - `moved(hear, signal)` calls `hear` when something moved, and after each mute. When `hear` returns a promise, the mute ends with it, so its button is busy until the list shows what came of it.
 
 ## The list

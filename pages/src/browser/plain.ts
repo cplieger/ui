@@ -15,7 +15,7 @@ interface PlainOptions {
   readonly wire: string;
   readonly door?: Door | undefined;
   readonly fetchFn?: typeof fetch | undefined;
-  /** Told of each answer whether one came at all. */
+  /** Told of each call whether the app has answered it. */
   readonly heard?: ((isReached: boolean) => void) | undefined;
 }
 
@@ -36,26 +36,30 @@ export function plainOf({ wire, door, fetchFn, heard }: PlainOptions): (base: st
     () => door,
   );
   return (base) =>
-    async ({ method, path, body, signal }) => {
+    async ({ method, path, body, signal, passive }) => {
       const answer = await transport.requestRaw(method, base + path, {
         signal,
         ...(body !== undefined && { body }),
+        ...(passive === true && { passive }),
       });
-      if (answer.ok || answer.code !== "cancelled") {
-        heard?.(answer.status > 0);
-      }
-      if (!answer.ok) {
-        if (answer.status === 0) {
-          throw new Error(answer.error);
-        }
-        return { status: answer.status, body: answer.body };
-      }
-      const now = accountHintOf(answer.headers);
+      const now = answer.headers && accountHintOf(answer.headers);
       const account = door?.account();
       if (now !== undefined && account !== undefined && now !== account) {
         door?.other();
         throw new Error("the answer is for somebody else");
       }
-      return { status: answer.status, body: answer.data };
+      if (answer.ok) {
+        heard?.(true);
+        return { status: answer.status, body: answer.data };
+      }
+      const { code, status, headers } = answer;
+      if (status > 0 || code !== "cancelled") {
+        const isForeign = code === "unexpected" && headers?.has("Wire-Version") !== true;
+        heard?.(status > 0 && !isForeign);
+      }
+      if (status === 0) {
+        throw new Error(answer.error);
+      }
+      return { status, body: answer.body };
     };
 }

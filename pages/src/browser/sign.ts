@@ -8,7 +8,8 @@ import { el } from "@cplieger/reactive/dom";
 import { number } from "@cplieger/ui/format";
 import { createHeaderStatus, type StatusCondition } from "@cplieger/ui/header-status";
 
-import { OWN, type Plan } from "../plan.ts";
+import type { Plan } from "../plan.ts";
+import { hasReached } from "./calls.ts";
 import { sentenceOf } from "./facts.ts";
 import type { Live } from "./live.ts";
 import type { Send } from "./send.ts";
@@ -17,20 +18,28 @@ import { argsOf, at, plain } from "./values.ts";
 
 const WORDS = {
   looking: "Looking…",
-  /** For an app that does not say how it is. */
+  /** The server is there, and nobody has said more than that. */
   connected: "Connected",
+  unread: "Whether something is wrong could not be read.",
   waits: (n: number) => (n === 1 ? "1 thing waits for you" : `${number(n)} things wait for you`),
 };
 const PANEL = "app-sign";
 /** How often it is asked where the server does not say by itself that it has
  *  changed, in ms. */
 const EVERY_MS = 60_000;
+/** How often it is asked while the server is away, in ms. */
+const RETRY_MS = 30_000;
 
 interface SignOptions {
   readonly plan: Plan;
   readonly app: App;
   readonly live: Live;
   readonly send: Send;
+  /** Asks the server for something small and says whether it has answered, for
+   *  an app that does not say how it is. */
+  readonly reach: () => Promise<boolean>;
+  /** Reads what is on the page once more, since the server was away. */
+  readonly again: () => Promise<unknown>;
   /** Whether somebody can see the page now. */
   readonly isSeen: () => boolean;
   readonly signal: AbortSignal;
@@ -40,21 +49,22 @@ interface Sign {
   readonly tools: readonly HTMLElement[];
   /** What nobody may miss stands here, above every page. */
   readonly banner: HTMLElement;
-  /** Told of each answer: whether one came at all. */
+  /** Told of each other call whether the server has answered it. */
   readonly heard: (isReached: boolean) => void;
   /** Told how many things wait for the person. */
   readonly waits: (n: number) => void;
   readonly now: () => Promise<unknown>;
 }
 
-export function signOf({ plan, app, live, send, isSeen, signal }: SignOptions): Sign {
-  const { status } = plan;
-  const words = el("span", {}, status === undefined ? WORDS.connected : WORDS.looking);
-  const button = el(
-    "button",
-    { type: "button", className: "cp-header-status", popovertarget: PANEL },
-    words,
-  ) as HTMLButtonElement;
+export function signOf(options: SignOptions): Sign {
+  const { plan, app, live, send, reach, again, isSeen, signal } = options;
+  const { status, needs } = plan;
+  const isLive = status !== undefined && plan.calls[status.call]?.live === true;
+  const button = el("button", {
+    type: "button",
+    className: "cp-header-status",
+    popovertarget: PANEL,
+  }) as HTMLButtonElement;
   const panel = el("div", {
     className: "cp-popover cp-status-panel",
     "data-variant": "panel",
@@ -62,88 +72,145 @@ export function signOf({ plan, app, live, send, isSeen, signal }: SignOptions): 
     id: PANEL,
   });
   const banner = el("div", { className: "cp-stack", "data-gap": "tight", hidden: true });
+  const pill = createHeaderStatus({ button, panel, banner });
 
-  // Before the first answer nobody knows how the app is, and nothing says it.
-  let pill: ReturnType<typeof createHeaderStatus> | undefined;
+  /** What the server said last, until it is of somebody else or of nobody. */
+  let said: readonly StatusCondition[] | undefined;
+  let isRefused = false;
+  let isThere = false;
   let isLost = false;
-  const begun = (): NonNullable<typeof pill> =>
-    (pill ??= createHeaderStatus(
-      { button, panel, banner },
-      status === undefined ? { words: { ok: WORDS.connected } } : {},
-    ));
-  const reconnect = (): void => {
-    now().catch(reportError);
-  };
-  let conditions: readonly StatusCondition[] = [];
+  /** The news do not come, though the server may answer. */
+  let isDeaf = false;
   let waiting = 0;
   const show = (): void => {
-    begun().update({
-      conditions,
+    const isUnread = said === undefined && isRefused;
+    pill.update({
+      conditions: said ?? [],
       work: [],
-      notices:
-        waiting === 0 ? [] : [{ id: "waits", title: WORDS.waits(waiting), href: OWN.needs[0] }],
-      reconnect,
+      ...(said === undefined && {
+        unsaid: isUnread || (status === undefined && isThere) ? WORDS.connected : WORDS.looking,
+      }),
+      notices: [
+        ...(isUnread ? [{ id: "unread", title: WORDS.unread }] : []),
+        ...(waiting > 0 && needs !== undefined
+          ? [
+              {
+                id: "waits",
+                title: WORDS.waits(waiting),
+                href: app.href({ page: needs.page, with: {} }, {}) ?? "/",
+              },
+            ]
+          : []),
+      ],
+      ...((isUnread || isLost) && {
+        reconnect: () => {
+          look().catch(reportError);
+        },
+      }),
     });
   };
-  const link = (isUp: boolean): void => {
-    if (isLost === isUp) {
-      isLost = !isUp;
-      if (pill === undefined) {
-        show();
+
+  /** Told by the one call that decides it. */
+  const line = (isUp: boolean): void => {
+    const isNews = isLost === isUp;
+    isThere ||= isUp;
+    isLost = !isUp;
+    show();
+    if (isNews) {
+      pill.connection(isUp ? "live" : "lost");
+      if (isUp) {
+        again().catch(reportError);
       }
-      begun().connection(isUp ? "live" : "lost");
     }
   };
-
+  let askedAt = 0;
   const shown =
     status &&
     live.show({
       call: status.call,
-      // Nobody asked for it, so it keeps no sign-in alive.
-      read: (reading) => send(status.call, argsOf(status.args, {}), { ...reading, passive: true }),
+      read: async (reading) => {
+        askedAt = Date.now();
+        // Nobody asked for it, so it keeps no sign-in alive.
+        const answer = await send(status.call, argsOf(status.args, {}), {
+          ...reading,
+          passive: true,
+        });
+        if (answer.ok || answer.failure !== "cancelled") {
+          const isReached = hasReached(answer);
+          isRefused = isReached && !answer.ok;
+          line(isReached);
+        }
+        return answer;
+      },
       draw: (data) => {
         const all = at(data, "/conditions");
-        conditions = (Array.isArray(all) ? all : []).map((one) => conditionOf(one, plan, app));
+        said = (Array.isArray(all) ? all : []).map((one) => conditionOf(one, plan, app));
         show();
-        link(true);
       },
       clear: () => {
-        conditions = [];
+        said = undefined;
         show();
       },
       onState: ({ is }) => {
-        link(is !== "behind");
+        const wasDeaf = isDeaf;
+        isDeaf = isLive && is === "behind";
+        if (isDeaf && !wasDeaf) {
+          look().catch(reportError);
+        }
       },
     });
-  if (status === undefined) {
-    show();
-  }
-  const now = async (): Promise<unknown> => shown?.now();
-  if (shown !== undefined && plan.calls[status?.call ?? ""]?.live !== true) {
-    const timer = setInterval(() => {
-      if (isSeen()) {
-        reconnect();
+
+  let looking: Promise<unknown> | undefined;
+  /** Asks whether the server is there, and how the app is. */
+  function look(): Promise<unknown> {
+    const once = async (): Promise<void> => {
+      askedAt = Date.now();
+      if (shown === undefined) {
+        line(await reach());
+      } else {
+        await shown.now();
       }
-    }, EVERY_MS);
-    signal.addEventListener("abort", () => {
-      clearInterval(timer);
+    };
+    looking ??= once().finally(() => {
+      looking = undefined;
     });
+    return looking;
   }
+
+  const tick = (): void => {
+    const isOwed = isLost || !isLive || isDeaf;
+    // A timer is a little early or late.
+    const wait = (isLost ? RETRY_MS : EVERY_MS) - RETRY_MS / 2;
+    if (isOwed && isSeen() && Date.now() - askedAt >= wait) {
+      look().catch(reportError);
+    }
+  };
+  const timer = setInterval(tick, RETRY_MS);
+  document.addEventListener("visibilitychange", tick, { signal });
   signal.addEventListener("abort", () => {
+    clearInterval(timer);
     shown?.stop();
-    pill?.destroy();
+    pill.destroy();
   });
+  show();
+  if (shown === undefined) {
+    look().catch(reportError);
+  }
   return {
     tools: [button, panel],
     banner,
-    heard: link,
-    waits: (n) => {
-      waiting = n;
-      if (pill !== undefined) {
-        show();
+    heard: (isReached) => {
+      // One slow call does not say that the server is away, nor one that came
+      // through that it is back for good.
+      if (isReached === isLost) {
+        look().catch(reportError);
       }
     },
-    now,
+    waits: (n) => {
+      waiting = n;
+      show();
+    },
+    now: () => (shown === undefined ? Promise.resolve() : look()),
   };
 }
 

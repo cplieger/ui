@@ -118,20 +118,22 @@ The sentence of each stands in the [words file](words.md#problems-and-warnings),
 | `urgent` | with `true` it stands above every page as well, and names the sign | `false` |
 
 - Problems come before warnings, and the oldest first in each.
-- The sign says "Looking…" until the server has answered for the first time. An app without this call has "Connected" in its place.
-- When no answer comes, the sign says "Reconnecting…", and "Offline" after ten seconds. What it said before stays in the panel with its time.
-- It is read at the start, after each act, and when the server [says that it has changed](api.md#changes-that-show-by-themselves). Without that it is read every minute while somebody can see the page. None of these readings keeps a sign-in alive.
-- When the API document has the codes as a fixed list, the checker names each that has no sentence. Without it, a condition that has none shows its code.
+- The sign says "Looking…" until the server has answered this call for the first time, and "All good" only when the answer has no condition in it. When the server refuses the call, the sign says "Connected", and its panel offers "Retry". An app without this call always has "Connected".
+- When no answer comes, the sign says "Reconnecting…", and "Offline" after ten seconds. What it said before stays in the panel with its time. This call alone decides it: when another one gets no answer, this one is sent to find out. An app without it asks for its version instead.
+- An answer that comes from a proxy whose app is away counts as none.
+- While the server is away it is asked every 30 seconds, as long as somebody can see the page. Once it is back, the page reads again what it shows.
+- The call is read at the start, after each act, and when the server [says that it has changed](api.md#changes-that-show-by-themselves). Without that it is read every minute while somebody can see the page. None of these readings keeps a sign-in alive.
+- When the API document has the codes as a fixed list, the checker names each that has no sentence, and each sentence that no code needs. Without it, a condition that has none shows its code.
 
 ## What waits for a person
 
 An app whose server has the calls of [storewire's `needsapi`](https://github.com/cplieger/go/blob/dev/storewire/docs/needs.md) has a page for it at `/needs`: a refused key, a review that somebody asks for. The checker knows it by the call `needs.list`.
 
-- The panel of the sign says how many things wait and leads to the page. For an entry in the menu with that number, put `{ "page": "needs", "icon": "inbox" }` there.
+- The panel of the sign says how many things wait and leads to the page. For an entry in the menu with that number, put `{ "page": "needs", "icon": "inbox" }` there. The number is read as often as the conditions, and keeps no sign-in alive either.
 - The sentence of each code is `needs.<code>` in the words file, with the facts of the entry in braces. A condition of the app that waits too has its sentence under `conditions.<code>` already.
-- The way to where it is put right stands in `app.json` under `conditions`, by the same code. Its values come from the entry.
+- The way to where it is put right stands in `app.json` under `conditions`, by the same code. Its values come from the entry. `urgent` is for conditions alone.
 - Whoever has the right that `needs.mute` asks for can mute an entry until something new happens, for a day or for a week.
-- A page of your own that reads `needs.list` and has an address takes the place of this one.
+- A page of your own that reads `needs.list` takes the place of this one, if its address needs no value. The sign leads there, and its entry in the menu has the number, unless it has a `count` of its own.
 
 ## A home that is a program
 

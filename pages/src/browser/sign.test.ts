@@ -14,7 +14,8 @@ useSystemSheet();
 const plan: Plan = {
   name: "Reel",
   wire: "1.0",
-  own: ["settings"],
+  own: ["needs", "settings"],
+  needs: { path: "/api/needs", page: "needs" },
   menu: [],
   pages: [
     {
@@ -54,11 +55,20 @@ const low = {
   since: "2026-12-29T20:00:00Z",
   facts: { free_bytes: 2_147_483_648 },
 };
+const good = done({ conditions: [] });
 const noAnswer: Answer = {
   ok: false,
   failure: "network",
   status: 0,
   sent: true,
+  mayHaveRun: false,
+};
+/** What a proxy says whose app is away. */
+const badGateway: Answer = {
+  ok: false,
+  failure: "unexpected",
+  status: 502,
+  headers: new Headers({ "Content-Type": "text/html" }),
   mayHaveRun: false,
 };
 
@@ -70,8 +80,8 @@ beforeEach(() => {
   life = new AbortController();
 });
 afterEach(() => {
-  vi.useRealTimers();
   life.abort();
+  vi.useRealTimers();
   host.remove();
 });
 
@@ -79,24 +89,64 @@ function sign(
   answer: () => Answer | Promise<Answer>,
   { live = still, ...more }: { readonly live?: Live } & Partial<Plan> = {},
 ) {
-  const own = { ...plan, ...more };
+  const own: Plan = { ...plan, ...more };
   const send = vi.fn(async () => answer());
+  const reach = vi.fn(async () => (await answer()).ok);
+  const again = vi.fn(() => Promise.resolve());
   const isSeen = vi.fn(() => true);
   const app = { words: own.words, looks: {}, href: addressesOf(own.pages, own.own).href };
-  const made = signOf({ plan: own, app, live, send, isSeen, signal: life.signal });
+  const made = signOf({
+    plan: own,
+    app,
+    live,
+    send,
+    reach,
+    again,
+    isSeen,
+    signal: life.signal,
+  });
   host.append(...made.tools, made.banner);
   const [button, panel] = made.tools;
-  return { ...made, button: button!, panel: panel!, send, isSeen };
+  return { ...made, button: button!, panel: panel!, send, reach, again, isSeen };
 }
+/** An app that does not say how it is. */
+const silent = (answer: () => Answer | Promise<Answer>) => {
+  const { status: _, ...rest } = plan;
+  const send = vi.fn(async () => noAnswer);
+  const reach = vi.fn(async () => (await answer()).ok);
+  const again = vi.fn(() => Promise.resolve());
+  const made = signOf({
+    plan: { ...rest, conditions: {} },
+    app: { words: {}, looks: {}, href: () => undefined },
+    live: still,
+    send,
+    reach,
+    again,
+    isSeen: () => true,
+    signal: life.signal,
+  });
+  host.append(...made.tools);
+  const [button, panel] = made.tools;
+  return { ...made, button: button!, panel: panel!, reach, again };
+};
 const until = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 3000 });
+const pass = (ms = 0): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
+const useClock = (): void => {
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+  });
+};
+const retry = (panel: HTMLElement): HTMLElement | null => panel.querySelector("[data-cp-retry]");
 
 describe("the sign in the header", () => {
   test("says that it looks, and then that all is good, once the server has said so", async () => {
     let give: (answer: Answer) => void = () => undefined;
-    const { button, send } = sign(() => new Promise((over) => (give = over)));
+    const { button, panel, send } = sign(() => new Promise((over) => (give = over)));
     expect(button.textContent).toBe("Looking…");
-    expect(button.dataset["state"]).toBeUndefined();
-    give(done({ conditions: [] }));
+    // The panel can be opened before that, and says the same.
+    button.click();
+    expect(panel.querySelector("h2")?.textContent).toBe("Looking…");
+    give(good);
     await until(() => expect(button.textContent).toBe("All good"));
     // It keeps no sign-in alive.
     expect(send).toHaveBeenCalledWith("status.get", {}, expect.objectContaining({ passive: true }));
@@ -125,66 +175,214 @@ describe("the sign in the header", () => {
     expect(panel.textContent).toContain("brand_new");
   });
 
-  test("says that the server is away, also before it has said anything, and that it is back", async () => {
-    vi.useFakeTimers({
-      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
-    });
-    let answer: Answer = noAnswer;
-    const { button, isSeen, send } = sign(() => answer);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(button.textContent).toContain("Reconnecting");
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(button.textContent).toContain("Offline");
-    answer = done({ conditions: [] });
-    isSeen.mockReturnValue(false);
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(send).toHaveBeenCalledOnce();
-    isSeen.mockReturnValue(true);
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(button.textContent).toBe("All good");
-  });
-
-  test("hears from every answer of the app whether the server is there", async () => {
-    const { button, heard } = sign(() => done({ conditions: [] }));
-    await until(() => expect(button.textContent).toBe("All good"));
-    heard(false);
-    expect(button.textContent).toContain("Reconnecting");
-    heard(true);
-    expect(button.textContent).toBe("All good");
-  });
-
-  test("keeps what it said when the server refuses to say it once", async () => {
-    let answer: Answer = done({ conditions: [down] });
-    const { button, now, heard } = sign(() => answer);
-    await until(() => expect(button.dataset["state"]).toBe("problem"));
-    answer = refused("internal_error");
-    await now();
-    heard(true);
-    expect(button.dataset["state"]).toBe("problem");
-  });
-
   test("says how many things wait, which is no problem by itself", async () => {
-    const { button, panel, waits } = sign(() => done({ conditions: [] }));
+    const { button, panel, waits } = sign(() => good);
     waits(1);
     expect(button.textContent).toBe("Looking…");
     await until(() => expect(button.textContent).toBe("All good"));
-    expect(panel.querySelector('a[href="/needs"]')?.textContent).toContain("1 thing waits for you");
+    const row = (): Element | null => panel.querySelector('a[href="/needs"]');
+    expect(row()?.textContent).toContain("1 thing waits for you");
     waits(0);
-    expect(panel.querySelector('a[href="/needs"]')).toBeNull();
+    expect(row()).toBeNull();
   });
 
-  test("says no more than that the server is there in an app that does not say how it is", () => {
-    const { status: _status, ...rest } = plan;
-    const made = signOf({
-      plan: { ...rest, conditions: {} },
-      app: { words: {}, looks: {}, href: () => undefined },
-      live: still,
-      send: () => Promise.resolve(noAnswer),
-      isSeen: () => true,
-      signal: life.signal,
+  test("leads to the app's own page of what waits", async () => {
+    const queue = { page: "queue", at: "/", title: { words: "" }, data: {}, pieces: {}, zones: "" };
+    const { panel, waits } = sign(() => good, {
+      own: ["settings"],
+      pages: [...plan.pages, queue],
+      needs: { path: "/api/needs", page: "queue" },
     });
-    expect(made.tools[0]?.textContent).toBe("Connected");
-    made.heard(false);
-    expect(made.tools[0]?.textContent).toContain("Reconnecting");
+    waits(3);
+    expect(panel.querySelector('a[href="/"]')?.textContent).toContain("3 things wait for you");
+  });
+});
+
+describe("an answer that says nothing of how the app is", () => {
+  test("is never taken for one that all is good", async () => {
+    let answer: Answer = refused("auth_forbidden");
+    const { button, panel } = sign(() => answer);
+    await until(() => expect(button.textContent).toBe("Connected"));
+    expect(button.dataset["state"]).toBe("unsaid");
+    expect(panel.textContent).toContain("Whether something is wrong could not be read.");
+    answer = good;
+    retry(panel)?.click();
+    await until(() => expect(button.textContent).toBe("All good"));
+    expect(panel.textContent).not.toContain("could not be read");
+    expect(retry(panel)).toBeNull();
+  });
+
+  test("leaves standing what was said before", async () => {
+    let answer: Answer = done({ conditions: [down] });
+    const { button, now } = sign(() => answer);
+    await until(() => expect(button.dataset["state"]).toBe("problem"));
+    answer = refused("internal_error");
+    await now();
+    expect(button.dataset["state"]).toBe("problem");
+    expect(button.textContent).not.toContain("Reconnecting");
+  });
+
+  test("is that of a proxy whose app is away, too", async () => {
+    const { button } = sign(() => badGateway);
+    await until(() => expect(button.textContent).toBe("Reconnecting…"));
+  });
+});
+
+describe("a server that is away", () => {
+  test("is named also before it has said anything, and asked every 30 seconds while somebody looks", async () => {
+    useClock();
+    let answer: Answer = noAnswer;
+    const { button, isSeen, send, again } = sign(() => answer);
+    await pass();
+    expect(button.textContent).toBe("Reconnecting…");
+    await pass(10_000);
+    expect(button.textContent).toBe("Offline");
+    isSeen.mockReturnValue(false);
+    await pass(60_000);
+    expect(send).toHaveBeenCalledOnce();
+    isSeen.mockReturnValue(true);
+    await pass(30_000);
+    expect(send).toHaveBeenCalledTimes(2);
+    answer = good;
+    expect(again).not.toHaveBeenCalled();
+    await pass(30_000);
+    expect(button.textContent).toBe("All good");
+    // What the page shows was not read meanwhile.
+    expect(again).toHaveBeenCalledOnce();
+  });
+
+  test("is asked at once by a press, and when somebody comes back to the window", async () => {
+    useClock();
+    let answer: Answer = noAnswer;
+    const { button, panel, send } = sign(() => answer);
+    await pass(10_000);
+    retry(panel)?.click();
+    await pass();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(button.textContent).toBe("Offline");
+    await pass(16_000);
+    answer = good;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await pass();
+    expect(button.textContent).toBe("All good");
+  });
+
+  test("is not one that only left one call without an answer", async () => {
+    const { button, heard, send } = sign(() => good);
+    await until(() => expect(button.textContent).toBe("All good"));
+    heard(false);
+    await until(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(button.textContent).toBe("All good");
+    heard(true);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  test("is heard of from every other call, and that it is back", async () => {
+    let answer: Answer = good;
+    const { button, heard } = sign(() => answer);
+    await until(() => expect(button.textContent).toBe("All good"));
+    answer = noAnswer;
+    heard(false);
+    await until(() => expect(button.textContent).toContain("Reconnecting"));
+    answer = done({ conditions: [down] });
+    heard(true);
+    await until(() => expect(button.textContent).toBe("1 problem"));
+  });
+
+  test("is asked for how it is every minute, where it does not say by itself that it has changed", async () => {
+    useClock();
+    const { send, isSeen } = sign(() => good);
+    await pass(59_000);
+    expect(send).toHaveBeenCalledOnce();
+    await pass(1000);
+    expect(send).toHaveBeenCalledTimes(2);
+    isSeen.mockReturnValue(false);
+    await pass(3_600_000);
+    expect(send).toHaveBeenCalledTimes(2);
+    isSeen.mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await pass();
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("live lists under the sign", () => {
+  const calls = { "status.get": { run: "statusGet", reads: true, live: true } } as const;
+  type Options = Parameters<Live["show"]>[0];
+  /** Lists that the test tells what to do. */
+  const lists = () => {
+    let options: Options | undefined;
+    const read = async (): Promise<{ ok: boolean }> => {
+      const answer = await options!.read({ signal: life.signal });
+      if (answer.ok) {
+        options!.draw(answer.data);
+      }
+      return { ok: answer.ok };
+    };
+    const live: Live = {
+      show: (own) => {
+        options = own;
+        read().catch(reportError);
+        return { now: read, stop: () => undefined };
+      },
+    };
+    return {
+      live,
+      state: (is: "current" | "behind") => options!.onState({ is, since: Date.now() }),
+      clear: () => options!.clear(),
+    };
+  };
+
+  test("are not asked by a timer, but for one that no news reach", async () => {
+    useClock();
+    const { live, state } = lists();
+    const { button, send } = sign(() => good, { live, calls });
+    await pass(300_000);
+    expect(send).toHaveBeenCalledOnce();
+    // A proxy lets no news through, and the server answers.
+    state("behind");
+    await pass();
+    state("behind");
+    await pass();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(button.textContent).toBe("All good");
+    await pass(60_000);
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  test("say that the server is away when it does not answer either", async () => {
+    let answer: Answer = good;
+    const { live, state } = lists();
+    const { button } = sign(() => answer, { live, calls });
+    await until(() => expect(button.textContent).toBe("All good"));
+    answer = noAnswer;
+    state("behind");
+    await until(() => expect(button.textContent).toContain("Reconnecting"));
+  });
+
+  test("take back what was said for whoever was there", async () => {
+    const { live, clear } = lists();
+    const { button } = sign(() => done({ conditions: [down] }), { live, calls });
+    await until(() => expect(button.textContent).toBe("1 problem"));
+    clear();
+    expect(button.textContent).toBe("Looking…");
+  });
+});
+
+describe("an app that does not say how it is", () => {
+  test("has no more in its sign than that it is there, once it is known", async () => {
+    let answer: Answer = good;
+    const { button, panel, heard, again, reach } = silent(() => answer);
+    expect(button.textContent).toBe("Looking…");
+    await until(() => expect(button.textContent).toBe("Connected"));
+    expect(retry(panel)).toBeNull();
+    answer = noAnswer;
+    heard(false);
+    await until(() => expect(button.textContent).toBe("Reconnecting…"));
+    answer = good;
+    retry(panel)?.click();
+    await until(() => expect(button.textContent).toBe("Connected"));
+    expect(again).toHaveBeenCalledOnce();
+    expect(reach).toHaveBeenCalledTimes(3);
   });
 });

@@ -15,6 +15,8 @@ import { at } from "../values.ts";
 export interface Waits {
   readonly count: Needs["count"];
   readonly screen: OwnMaker;
+  /** Reads the number once more, and the list where it is open. */
+  readonly now: () => Promise<unknown>;
 }
 
 interface WaitsOptions {
@@ -55,6 +57,7 @@ export function waitsOf({ plan, app, send, on, mayMute, signal }: WaitsOptions):
     count: (hear, its) => {
       needs.count(hear, its);
     },
+    now: () => needs.refresh(),
     screen: (host, { signal: own }) => {
       mountNeeds(host, { needs, may: { mute: mayMute() }, entries, signal: own });
       // It reads by itself when something has changed.

@@ -19,7 +19,7 @@ import type { OwnName, PagePlan, Plan } from "../plan.ts";
 import { runnerOf } from "./acts.ts";
 import { addressesOf } from "./address.ts";
 import type { Behind, Door } from "./door.ts";
-import type { Answer } from "./calls.ts";
+import { hasReached, type Answer } from "./calls.ts";
 import { choicesBy } from "./choices.ts";
 import { frameOf } from "./frame.ts";
 import { still, type Live } from "./live.ts";
@@ -113,8 +113,9 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     document.title = shell.hidden ? name : text;
   };
   const watch: Watch = {
+    account: () => door?.account(),
     changed: () => {
-      door?.ask();
+      door?.other();
     },
   };
   const door = program.door?.({
@@ -126,7 +127,6 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
       if (isHidden) {
         quiet();
       } else {
-        watch.who = undefined;
         bringBack();
         again();
       }
@@ -230,7 +230,7 @@ function open(
     const answer = await sender(...args);
     const isCancelled = !answer.ok && answer.failure === "cancelled";
     if (!isCancelled) {
-      sign.heard(answer.status > 0);
+      sign.heard(hasReached(answer));
     }
     return answer;
   };
@@ -309,11 +309,31 @@ function open(
     copy: (text) => navigator.clipboard.writeText(text),
   });
 
+  /** For the calls that ui's own pages name by their address. */
+  const plain = plainOf({
+    wire: plan.wire,
+    door,
+    fetchFn: program.fetchFn,
+    heard: (isReached) => {
+      sign.heard(isReached);
+    },
+  });
   const sign = signOf({
     plan,
     app,
     live,
-    send,
+    // It hears by itself what comes of its own call.
+    send: sender,
+    reach: async () => {
+      try {
+        const how = { method: "GET", path: "", passive: true, signal } as const;
+        const { status } = await plain(plan.version ?? "/")(how);
+        return status < 500;
+      } catch {
+        return false;
+      }
+    },
+    again: () => (host.hidden ? Promise.resolve() : (shown?.fresh ?? around)()),
     isSeen: () => !host.hidden && document.visibilityState === "visible",
     signal,
   });
@@ -368,7 +388,15 @@ function open(
   const frame = frameOf(plan, app, home, main, { live, send, tools, signal });
   main.append(sign.banner, stage);
   host.replaceChildren(frame.root);
-  const around = (): Promise<unknown> => Promise.all([frame.now(), sign.now()]);
+  const around = (): Promise<unknown> =>
+    Promise.all([
+      frame.now(),
+      sign.now(),
+      waits?.then(
+        ({ now }) => now(),
+        () => undefined,
+      ),
+    ]);
 
   /** What waits for the person, for the numbers and for its page. */
   const waitsIn = async (
@@ -376,23 +404,24 @@ function open(
     file: NonNullable<Own["needs"]>,
   ): Promise<Waits> => {
     const { waitsOf } = await file();
+    let news: ReturnType<Live["show"]> | undefined;
     const isLive = plan.calls["needs.list"]?.live === true;
-    return waitsOf({
+    const made = waitsOf({
       plan,
       app,
-      send: plainOf({ wire: plan.wire, door, fetchFn: program.fetchFn, heard: sign.heard })(path),
+      send: plain(path),
       on: isLive
         ? (moved, its) => {
             // It is read for the news alone. What came is read once more by its page.
-            const shown = lists.show({
+            news = lists.show({
               call: "needs.list",
-              read: (reading) => send("needs.list", { limit: 1 }, reading),
+              read: (reading) => send("needs.list", { limit: 1 }, { ...reading, passive: true }),
               draw: moved,
               clear: moved,
               onState: () => undefined,
             });
             its.addEventListener("abort", () => {
-              shown.stop();
+              news?.stop();
             });
           }
         : undefined,
@@ -409,6 +438,8 @@ function open(
       },
       signal,
     });
+    // The news end with a sign-in, and begin again when they are asked for.
+    return { ...made, now: () => (news ?? made).now() };
   };
 
   /** How far each address was read, for whoever comes back to it. */

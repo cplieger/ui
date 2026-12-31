@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The ready pages mark what nobody asked for
+
+- **Before and now.** `send` of [needs](screens/needs.md), [tools](screens/tools.md) and [backups](screens/backups.md) got the same call for a press and for the reading of a timer. Now a call that nobody asked for has `passive: true`.
+- **Why.** access ends a sign-in that nobody uses. A page that reads by itself every minute kept it alive for as long as the window was open.
+- **Search for.** The `send` you give to `whatWaits`, `tools`, `mountBackups` and `backups`, in TypeScript and JavaScript.
+- **Write instead.** Send the header `Wire-Passive: ?1` with a call that has `passive`. A fetch instance of `@cplieger/reactive/fetch` takes `passive: true`.
+- **Left alone.** The open page keeps the sign-in alive as before.
+- **Apps affected.** Every app with one of the three pages.
+- **Check.** With the page open and nothing pressed, the requests of the network tab carry `Wire-Passive`.
+- **Page templates.** None.
+
 ## What explains a field stands behind an "i", and work is cancelled
 
 - **Before and now.** The `help` of a field, a group and a step that [form](forms/form.md) draws was a line in sight and could hold a link. Now it is plain text behind a small "i" beside the label, and a new `note` of a field is the line in sight. In [header-status](navigation/header-status.md), running work had "Stop" and waiting work "Cancel". Now both have "Cancel", which reads "Cancelling…", and `StatusWords` loses `stop`. [jobs](feedback/jobs.md) says "Cancelled" and "Cancelled by you at 12 of 40" by default. The shared address of an app's jobs is `/activity`, and `/activity/:id` for one of them. The [account pages](screens/account.md) have the "i" beside "Email address", beside the label of an API key and beside the way people sign in, and they say "API key" where they said "key", as in "Create API key" and "Revoke API key".

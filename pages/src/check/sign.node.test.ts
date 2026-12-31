@@ -132,9 +132,14 @@ describe("the conditions of an app", () => {
   });
 
   it("have a note where nobody can say which there are", () => {
-    expect(says(saying(undefined))).toEqual([
-      expect.stringMatching(/^note app\.json : the API does not say which codes/u),
-    ]);
+    expect(says(saying(undefined))).toEqual([]);
+    expect(checked("machines", saying(undefined)).faults).toContainEqual(
+      expect.objectContaining({
+        file: "app.json",
+        why: expect.stringContaining('which codes "status.get" can name'),
+        note: true,
+      }),
+    );
     expect(says(({ app }) => (app.conditions = { disk_low: { urgent: true } }))).toEqual([
       'app.json /conditions/disk_low: the API has no "status.get" with "conditions", so nothing says it',
     ]);
@@ -142,8 +147,13 @@ describe("the conditions of an app", () => {
 });
 
 describe("what waits for a person", () => {
-  /** Gives the app storewire's calls for it. */
-  const waiting = (app: Sample): void => {
+  /** Gives the app storewire's calls for it, with the `codes` it can name. */
+  const waiting = (app: Sample, codes?: readonly string[]): void => {
+    const { code, ...rest } = CONDITION.properties;
+    const row = {
+      ...CONDITION,
+      properties: { ...rest, code: { ...code, ...(codes && { enum: codes }) } },
+    };
     const call = (operationId: string, right?: string) => ({
       operationId,
       ...(right !== undefined && { "x-access": { class: "scoped", scope: right } }),
@@ -153,13 +163,14 @@ describe("what waits for a person", () => {
             "application/json": {
               schema: {
                 type: "object",
-                properties: { items: { type: "array", items: CONDITION } },
+                properties: { items: { type: "array", items: row } },
               },
             },
           },
         },
       },
     });
+    app.client += '\nconst needsListCodes = ["internal_error"] as const;\n';
     app.api.paths["/api/needs"] = { get: call("needs.list") };
     app.api.paths["/api/needs/mute"] = { post: call("needs.mute", "operate") };
     app.words.needs = { review: "Your review is asked for." };
@@ -173,16 +184,50 @@ describe("what waits for a person", () => {
     });
     expect(faults.filter((one) => one.note !== true)).toEqual([]);
     expect(plan?.own).toEqual(["needs", "settings"]);
-    expect(plan?.needs).toEqual({ path: "/api/needs", mute: { right: "operate" } });
+    expect(plan?.needs).toEqual({ path: "/api/needs", page: "needs", mute: { right: "operate" } });
+    // The browser knows from it whether the server says when it changes.
+    expect(plan?.calls["needs.list"]).toEqual({ run: "needsList", reads: true });
     expect(plan?.menu.at(-1)).toEqual({ page: "needs", icon: "inbox", label: "pages.needs.title" });
     expect(plan?.words["pages.needs.title"]).toBe("What waits for you");
     expect(plan?.words["needs.review"]).toBe("Your review is asked for.");
   });
 
-  it("has none where a page of the app shows it", () => {
+  it("is shown by a page of the app in place of ui's, and counted all the same", () => {
     const { plan } = checked("reviews");
     expect(plan?.own).toEqual(["settings"]);
-    expect(plan?.needs).toBeUndefined();
+    expect(plan?.needs).toMatchObject({ page: "needs" });
+    expect(plan?.pages.map(({ page }) => page)).toContain("needs");
+  });
+
+  const faultsOf = (change: (app: Sample) => void): readonly string[] =>
+    checked("machines", change).faults.flatMap(({ at, why, note }) =>
+      note === true ? [] : [`${at}: ${why}`],
+    );
+
+  it("has one sentence for a condition that waits as well, and a fault for a code without any", () => {
+    const both = (codes: readonly string[]) => (app: Sample) => {
+      saying(["disk_low", "source_down"])(app);
+      waiting(app, codes);
+    };
+    expect(faultsOf(both(["disk_low", "review"]))).toEqual([]);
+    expect(faultsOf(both(["disk_low", "review", "approval"]))).toEqual([
+      '/needs: no word "needs.approval"',
+    ]);
+    expect(faultsOf(both(["disk_low"]))).toEqual([
+      '/needs/review: nobody uses the word "needs.review"',
+    ]);
+  });
+
+  it("cannot be urgent when it is no condition of the app", () => {
+    expect(
+      faultsOf((app) => {
+        saying(["disk_low", "source_down"])(app);
+        waiting(app, ["disk_low", "review"]);
+        app.app.conditions = { disk_low: { urgent: true }, review: { urgent: true } };
+      }),
+    ).toEqual([
+      '/conditions/review/urgent: only a condition of "status.get" can be urgent, and "review" is none',
+    ]);
   });
 
   it("has a fault for a code that has no sentence", () => {

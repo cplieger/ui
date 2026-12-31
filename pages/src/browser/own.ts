@@ -124,8 +124,8 @@ export function ownPage(host: HTMLElement, name: OwnName, site: OwnSite): OwnPag
           needs: () => waits?.then((all) => all.screen),
           settings: () => own.settings().then((all) => all.settings),
         }[name](),
-        // Which sections there are hangs on what the person may do now.
-        name === "settings" ? door?.renew() : undefined,
+        // What stands in them hangs on what the person may do now.
+        name === "account" ? undefined : door?.renew(),
       ]);
       if (mine.aborted || make === undefined) {
         return;
@@ -146,7 +146,7 @@ export function ownPage(host: HTMLElement, name: OwnName, site: OwnSite): OwnPag
   };
   /** Makes it anew where the person may do something else than before. */
   const renewed = (): boolean => {
-    const isOther = name === "settings" && screen !== undefined && mayOf(door?.person()) !== might;
+    const isOther = name !== "account" && screen !== undefined && mayOf(door?.person()) !== might;
     if (isOther) {
       load().catch(reportError);
     }

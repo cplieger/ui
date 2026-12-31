@@ -71,6 +71,20 @@ describe("what waits", () => {
     await until(() => expect(host.textContent).not.toContain("cannot be read right now."));
   });
 
+  it("is read by itself without keeping a sign-in alive, and for a person as their own act", async () => {
+    const b = bench(need("disk_low"));
+    open(b);
+    await until(() => expect(rows()).toHaveLength(1));
+    expect(b.quiet).toEqual([]);
+    b.asked.length = 0;
+    b.moved();
+    await until(() => expect(b.asked).toHaveLength(1));
+    expect(b.quiet).toEqual(b.asked);
+    await page.getByText("Muted", { exact: true }).click();
+    await until(() => expect(b.asked).toHaveLength(2));
+    expect(b.quiet).toHaveLength(1);
+  });
+
   it("is seen once for each opening, by the time of its first answer, and stays marked", async () => {
     const b = bench(need("disk_low", "", { new: true }));
     open(b);

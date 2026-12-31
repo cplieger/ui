@@ -17,8 +17,9 @@ import type { AppFiles } from "./read-app.ts";
 import type { App } from "./scope.ts";
 import { fileOf, isObject, type Say } from "./shape.ts";
 import * as shapes from "./shapes.ts";
+import { needsOf, signOf, WAITS } from "./sign.ts";
+import { partsOf } from "./sources.ts";
 import { sayUndrawn } from "./undrawn.ts";
-import { needsOf, signOf } from "./sign.ts";
 import { readWords } from "./words.ts";
 
 export type { AppFiles } from "./read-app.ts";
@@ -67,16 +68,17 @@ export function check(files: AppFiles): {
   const accounts = pathOf("auth.state")?.replace(/\/state$/u, "");
   const version = pathOf("document.version");
   const written = pagesOf(files.pages, sayIn);
-  const waits = pathOf("needs.list");
+  const waits = pathOf(WAITS);
   // A page of the app that shows what waits stands in the place of ui's.
-  const isTheirs = [...written.values()].some(
-    (page) =>
+  const theirs = [...written].find(
+    ([, page]) =>
       page?.at !== undefined &&
-      Object.values(page.data ?? {}).some(({ call }) => call === "needs.list"),
-  );
+      !partsOf(page.at).some(({ needed }) => needed) &&
+      Object.values(page.data ?? {}).some(({ call }) => call === WAITS),
+  )?.[0];
   const own: readonly OwnName[] = [
     ...(accounts === undefined ? [] : (["account"] as const)),
-    ...(waits === undefined || isTheirs ? [] : (["needs"] as const)),
+    ...(waits === undefined || theirs !== undefined ? [] : (["needs"] as const)),
     "settings",
   ];
   const app: App = {
@@ -125,13 +127,14 @@ export function check(files: AppFiles): {
   const [live, now] = [pathOf("lists.live"), pathOf("lists.now")];
   const home = homeOf(file.home, sayApp);
   const sign = signOf(file.conditions ?? {}, app, sayApp);
+  const needs = waits === undefined ? undefined : needsOf(waits, theirs ?? "needs", app, sayApp);
   const plan: Plan = {
     name: file.name,
     ...(home !== undefined && { home: true }),
     ...(accounts !== undefined && { accounts }),
     ...(live !== undefined && now !== undefined && { lists: { live, now } }),
     wire: app.api.version,
-    ...(waits !== undefined && own.includes("needs") && { needs: needsOf(waits, app) }),
+    ...(needs !== undefined && { needs }),
     own,
     ...(version !== undefined && { version }),
     menu: menuOf(file.menu, app, sayApp),

@@ -79,10 +79,11 @@ export function frameOf(
             el("span", { className: "cp-icon", "data-cp-icon": icon, "aria-hidden": "true" }),
             el("span", { className: "cp-nav-label" }, words(label)),
           );
-          if (page === "needs" && plan.needs !== undefined) {
-            waits = show;
-          }
-          if (count !== undefined) {
+          if (count === undefined) {
+            if (page === plan.needs?.page) {
+              waits = show;
+            }
+          } else {
             const shown = live.show({
               call: count.call,
               read: (reading) => send(count.call, argsOf(count.args, {}), reading),

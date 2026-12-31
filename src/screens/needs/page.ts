@@ -88,12 +88,12 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
   };
   /** Reads all pages that are open, from the start: the place of a page counts
    *  rows, and those before it may have gone. */
-  const readOpen = async (): Promise<Rows> => {
+  const readOpen = async (isAsked: boolean): Promise<Rows> => {
     const all = new Map<string, NeedRow>();
     let first: NeedList | undefined;
     let last: NeedList | undefined;
     for (let page = 0; page < open && (page === 0 || last?.next !== undefined); page += 1) {
-      last = await ask({ muted: isMuted }, last?.next);
+      last = await ask({ muted: isMuted, isAsked }, last?.next);
       if (last === undefined) {
         return { failed: words.unread };
       }
@@ -108,7 +108,7 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
       if (first.next !== undefined) {
         // What came up on the pages behind it is marked before the person has
         // seen the list, since nothing is new after that.
-        note((await ask({ fresh: true }))?.items ?? []);
+        note((await ask({ fresh: true, isAsked }))?.items ?? []);
       }
       toSee = first.at;
     }
@@ -126,14 +126,18 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
   let reading: Promise<Rows> | undefined;
   /** Something moved since the list was asked for. */
   let isOld = false;
+  /** The person has asked for the reading that comes. */
+  let isWanted = false;
   /** One reading at a time. What moves meanwhile is read once more. */
-  const read = (): Promise<Rows> => {
+  const read = (isAsked: boolean): Promise<Rows> => {
     isOld = true;
+    isWanted ||= isAsked;
     reading ??= (async () => {
       let came: Rows = {};
       while (isOld && !signal.aborted) {
-        isOld = false;
-        came = await readOpen();
+        const wasWanted = isWanted;
+        isOld = isWanted = false;
+        came = await readOpen(wasWanted);
       }
       reading = undefined;
       return came;
@@ -142,8 +146,8 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
   };
   /** Further rows are on their way, and the list itself takes all that comes. */
   let isPaging = false;
-  const refresh = async (): Promise<void> => {
-    const came = await read();
+  const refresh = async (isAsked = true): Promise<void> => {
+    const came = await read(isAsked);
     if (!signal.aborted && !isPaging) {
       rows?.show(came);
     }
@@ -180,7 +184,7 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
       more: async () => {
         open += 1;
         isPaging = true;
-        const came = await read();
+        const came = await read(true);
         isPaging = false;
         if (came.failed !== undefined) {
           open -= 1;
@@ -237,7 +241,7 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
     );
   };
   paint();
-  needs.moved(refresh, signal);
+  needs.moved(() => refresh(false), signal);
   signedIn.addEventListener(
     "abort",
     () => {

@@ -352,9 +352,14 @@ export interface Plan {
   readonly lists?: { readonly live: string; readonly now: string };
   /** The version of the app's API. */
   readonly wire: string;
-  /** Where the server says what waits for a person, for ui's page of it: the path
-   *  of `needs.list`, and who may mute, where somebody may. */
-  readonly needs?: { readonly path: string; readonly mute?: { readonly right?: string } };
+  /** Where the server says what waits for a person: the path of `needs.list`, the
+   *  page that shows it, and who may mute there, where somebody may. */
+  readonly needs?: {
+    readonly path: string;
+    /** ui's own, or the one of the app in its place. */
+    readonly page: string;
+    readonly mute?: { readonly right?: string };
+  };
   /** The pages of ui's own that the app has. */
   readonly own: readonly OwnName[];
   /** The path of the call that says the app's version. */

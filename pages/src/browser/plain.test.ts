@@ -53,11 +53,37 @@ describe("a call of a page of ui", () => {
     expect(heard).not.toHaveBeenCalled();
   });
 
+  test("says of a reading that nobody asked for that it is one", async () => {
+    const sent: Request[] = [];
+    const send = sending((input, init) => {
+      sent.push(new Request(input, init));
+      return Promise.resolve(answer({}));
+    });
+    await send({ method: "GET", path: "", signal, passive: true });
+    await send({ method: "GET", path: "", signal });
+    expect(sent.map(({ headers }) => headers.get("Wire-Passive"))).toEqual(["?1", null]);
+  });
+
+  test("does not take a proxy for the app", async () => {
+    const send = sending(() =>
+      Promise.resolve(new Response("<h1>Bad gateway</h1>", { status: 502 })),
+    );
+    expect((await send({ method: "GET", path: "", signal })).status).toBe(502);
+    expect(heard).toHaveBeenLastCalledWith(false);
+  });
+
   test("shows nothing that is for somebody else, and asks who is there", async () => {
     const door = doorFor("ada");
     const send = sending(() => Promise.resolve(answer({}, 200, { "Account-Hint": '"bob"' })), door);
     await expect(send({ method: "GET", path: "", signal })).rejects.toThrow("somebody else");
     expect(door.other).toHaveBeenCalledOnce();
+    // Nor why somebody else may not have it.
+    const no = { code: "not_found", message: "gone", remediation: "", request_id: "1" };
+    const refused = sending(
+      () => Promise.resolve(answer(no, 404, { "Account-Hint": '"bob"' })),
+      door,
+    );
+    await expect(refused({ method: "GET", path: "", signal })).rejects.toThrow("somebody else");
   });
 
   test("tells the door when nobody is signed in any more", async () => {

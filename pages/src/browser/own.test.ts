@@ -1,5 +1,6 @@
 // What every app has beside its own pages: the right end of the header, the
 // settings and the account.
+import type { MeResponse } from "@cplieger/access";
 import { resetActionFramework } from "@cplieger/reactive/actions/testing";
 import {
   afterAll,
@@ -128,6 +129,7 @@ describe("the right end of the header", () => {
     });
     await until(() => expect(heading()).toBe("Films"));
     const tools = [...host.querySelectorAll(".cp-toolbar > :not([popover])")];
+    await until(() => expect(tools[0]?.textContent).toBe("Connected"));
     expect(tools.map((one) => one.getAttribute("aria-label") ?? one.textContent)).toEqual([
       "Connected",
       "Dark theme",
@@ -275,7 +277,9 @@ describe("the settings", () => {
   test("say what the app is", async () => {
     const fetching = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(JSON.stringify({ api: "3.1", app: "1.4.0" })));
+      .mockImplementation(() =>
+        Promise.resolve(new Response(JSON.stringify({ api: "3.1", app: "1.4.0" }))),
+      );
     onTestFinished(() => {
       fetching.mockRestore();
     });
@@ -357,7 +361,7 @@ describe("what waits for the person", () => {
   const waiting: Plan = {
     ...plan,
     own: ["account", "needs", "settings"],
-    needs: { path: "/api/needs", mute: { right: "operate" } },
+    needs: { path: "/api/needs", page: "needs", mute: { right: "operate" } },
     menu: [...plan.menu, { page: "needs", icon: "inbox", label: "pages.needs.title" }],
     conditions: { key_refused: { go: { page: "settings", with: {} } } },
     words: {
@@ -368,9 +372,20 @@ describe("what waits for the person", () => {
     },
   };
   let sent: Request[];
+  let isRefused = false;
+  /** The readings of what waits, and whether nobody asked for them. */
+  const readings = (): readonly boolean[] =>
+    sent
+      .filter(({ url, method }) => method === "GET" && url.includes("/api/needs"))
+      .map(({ headers }) => headers.get("Wire-Passive") === "?1");
   const fetchFn: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     sent.push(request.clone());
+    if (isRefused) {
+      const no = { code: "auth_forbidden", message: "no", remediation: "", request_id: "1" };
+      const headers = { "Content-Type": "application/json", "Wire-Version": "1.0" };
+      return Promise.resolve(new Response(JSON.stringify(no), { status: 403, headers }));
+    }
     const items = [
       need("key_refused", "7", { name: "Sonarr" }),
       need("review", "12", undefined, "decide"),
@@ -385,17 +400,17 @@ describe("what waits for the person", () => {
       }),
     );
   };
-  const opened = (address: string, rights: string[]): void => {
+  const meWho = (...rights: string[]): MeResponse =>
+    meWith({}, { user: { ...MIKA, rights: rights.map((name) => ({ name, counts: true })) } });
+  const opened = (address: string, rights: string[], more: Partial<Program> = {}): void => {
     sent = [];
-    const me = meWith(
-      {},
-      { user: { ...MIKA, rights: rights.map((name) => ({ name, counts: true })) } },
-    );
+    isRefused = false;
     open(address, {
       plan: waiting,
       own: { ...own, needs: () => import("./own/needs.ts") },
-      door: doorOf(me),
+      door: doorOf(meWho(...rights)),
       fetchFn,
+      ...more,
     });
   };
   const entry = (): Element | null => host.querySelector('.cp-nav a[href="/needs"]');
@@ -406,6 +421,8 @@ describe("what waits for the person", () => {
     expect(host.querySelector('.cp-status-panel a[href="/needs"]')?.textContent).toContain(
       "2 things wait for you",
     );
+    // A window that stands open keeps no sign-in alive.
+    expect(readings()).not.toContain(false);
     host.querySelector<HTMLElement>('.cp-nav a[href="/needs"]')?.click();
     await until(() => expect(heading()).toBe("What waits for you"));
     const rows = (): string[] =>
@@ -424,6 +441,69 @@ describe("what waits for the person", () => {
     opened("/needs", ["operate"]);
     await until(() => expect(host.querySelectorAll("main .cp-list > li")).toHaveLength(2));
     expect(host.querySelector("main .cp-list [aria-label^='More']")).not.toBeNull();
+  });
+
+  test("can be muted as soon as the server says that the person may", async () => {
+    let me = meWho();
+    opened("/needs", [], { door: doorOf(me, { person: () => me }) });
+    await until(() => expect(host.querySelectorAll("main .cp-list > li")).toHaveLength(2));
+    me = meWho("operate");
+    host.querySelector<HTMLElement>(".cp-account")?.click();
+    await until(() =>
+      expect(host.querySelector("main .cp-list [aria-label^='More']")).not.toBeNull(),
+    );
+  });
+
+  test("has no number any more when the person may not know it", async () => {
+    opened("/films", []);
+    await until(() => expect(entry()?.querySelector(".cp-badge")?.textContent).toBe("2"));
+    isRefused = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await until(() => expect(entry()?.querySelector(".cp-badge")).toBeNull());
+    expect(host.querySelector('.cp-status-panel a[href="/needs"]')).toBeNull();
+  });
+
+  test("has its number at the app's own page of it", async () => {
+    const theirs: Plan = {
+      ...waiting,
+      own: ["account", "settings"],
+      needs: { path: "/api/needs", page: "films" },
+      menu: plan.menu,
+    };
+    opened("/films", [], { plan: theirs });
+    const films = (): Element | null => host.querySelector('.cp-nav a[href="/films"]');
+    await until(() => expect(films()?.querySelector(".cp-badge")?.textContent).toBe("2"));
+    expect(host.querySelector('.cp-status-panel a[href="/films"]')).not.toBeNull();
+  });
+
+  test("is read again when the news say so, and after a sign-in that has ended", async () => {
+    const shown: { draw: (data: unknown) => void; now: ReturnType<typeof vi.fn> }[] = [];
+    let hide: ((isHidden: boolean) => void) | undefined;
+    const door = doorOf(meWho())!;
+    opened("/films", [], {
+      plan: { ...waiting, calls: { "needs.list": { run: "needsList", reads: true, live: true } } },
+      door: (behind) => {
+        hide = behind.hide;
+        return door(behind);
+      },
+      live: () => ({
+        show: ({ draw }) => {
+          const now = vi.fn(() => {
+            draw({});
+            return Promise.resolve({ ok: true });
+          });
+          shown.push({ draw, now });
+          return { now, stop: () => undefined };
+        },
+      }),
+    });
+    await until(() => expect(readings()).toHaveLength(1));
+    shown[0]?.draw({});
+    await until(() => expect(readings()).toHaveLength(2));
+    hide?.(true);
+    hide?.(false);
+    await until(() => expect(readings()).toHaveLength(3));
+    expect(shown[0]?.now).toHaveBeenCalledOnce();
   });
 });
 

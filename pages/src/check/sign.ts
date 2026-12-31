@@ -13,82 +13,86 @@ import type { Say } from "./shape.ts";
 
 /** Their names are the same in every app. */
 const CALL = "status.get";
-const WAITS = "needs.list";
+export const WAITS = "needs.list";
 
 export function signOf(
   file: NonNullable<AppFile["conditions"]>,
   app: App,
   say: Say,
 ): Pick<Plan, "status" | "conditions"> {
-  const answer = app.api.calls.get(CALL)?.answer;
-  const list = app.api.fieldsOf(answer).get("conditions");
-  const row = app.api.itemsOf(list);
-  // An entry of what waits can be a condition, or something else.
-  const waiting = app.own.includes("needs")
-    ? app.api.itemsOf(app.api.fieldsOf(app.api.calls.get(WAITS)?.answer).get("items"))
-    : undefined;
-  for (const part of waiting === undefined ? [] : ["conditions", "needs"]) {
-    needAll(app, part, app.words.under(part), say);
-  }
-  if (row === undefined) {
-    return {
-      conditions: waysOf(file, app, say, (code, at) => {
-        if (waiting === undefined || !hasWord(app, code)) {
-          say(at, `the API has no "${CALL}" with "conditions", so nothing says it`);
-        }
-        return waiting;
-      }),
-    };
-  }
-  const call = useRead(app, CALL, "", say);
-  const { values } = app.api.typeOf(app.api.fieldsOf(row).get("code") ?? {});
-  const codes = values?.map(String);
-  if (codes === undefined) {
-    say(
-      "",
-      `the API does not say which codes the conditions of "${CALL}" have, so a sentence that is missing is found by nobody`,
-      true,
-    );
-  }
-  const known = codes ?? app.words.under("conditions");
-  needAll(app, "conditions", known, say);
-  const conditions = waysOf(file, app, say, (code, at) => {
-    if (known.includes(code)) {
-      return row;
-    }
-    if (waiting === undefined || !hasWord(app, code)) {
+  const rowOf = (call: string, list: string): Schema | undefined =>
+    app.api.itemsOf(app.api.fieldsOf(app.api.calls.get(call)?.answer).get(list));
+  const row = rowOf(CALL, "conditions");
+  // A page of the app that shows what waits has words of its own for it.
+  const waiting = app.own.includes("needs") ? rowOf(WAITS, "items") : undefined;
+  const codesOf = (call: string, one: Schema | undefined): readonly string[] | undefined => {
+    const code = one && app.api.fieldsOf(one).get("code");
+    const codes = code && app.api.typeOf(code).values?.map(String);
+    if (one !== undefined && codes === undefined) {
       say(
-        at,
-        codes === undefined
-          ? `no word "conditions.${code}"`
-          : `"${CALL}" has no condition "${code}"`,
+        "",
+        `the API does not say which codes "${call}" can name, so a sentence that is missing is found by nobody`,
+        true,
       );
     }
+    return codes;
+  };
+  const [said, waits] = [codesOf(CALL, row), codesOf(WAITS, waiting)];
+  const under = (part: string): readonly string[] => app.words.under(part);
+  const need = (part: string, codes: readonly string[]): void => {
+    for (const code of codes) {
+      const key = `${part}.${code}`;
+      // Any name can stand in it: the API does not say which facts there are.
+      app.words.need(key, `/${part}`, say, app.words.namesOf(key));
+    }
+  };
+  /** A condition can wait as well, and has one sentence for both. */
+  const isCondition = (code: string): boolean =>
+    said?.includes(code) === true || under("conditions").includes(code);
+  if (row !== undefined) {
+    need("conditions", said ?? under("conditions"));
+  }
+  if (waiting !== undefined) {
+    need("conditions", (waits ?? under("conditions")).filter(isCondition));
+    need("needs", waits?.filter((code) => !isCondition(code)) ?? under("needs"));
+  }
+
+  /** What stands in the row of `code`, or that nothing names it. */
+  const rowFor = (code: string, at: string, isUrgent: boolean): Schema | undefined => {
+    if (row !== undefined && (said ?? under("conditions")).includes(code)) {
+      return row;
+    }
+    const words = [...under("conditions"), ...under("needs")];
+    if (waiting !== undefined && (waits ?? words).includes(code)) {
+      if (isUrgent) {
+        say(`${at}/urgent`, `only a condition of "${CALL}" can be urgent, and "${code}" is none`);
+      }
+      return waiting;
+    }
+    const call = row === undefined ? WAITS : CALL;
+    say(
+      at,
+      row === undefined && waiting === undefined
+        ? `the API has no "${CALL}" with "conditions", so nothing says it`
+        : (row === undefined ? waits : said) === undefined
+          ? `no word "conditions.${code}"`
+          : `"${call}" has no condition "${code}"`,
+    );
     return waiting;
-  });
+  };
+  const call = row && useRead(app, CALL, "", say);
   return {
     ...(call !== undefined && { status: { call: CALL, args: [] } }),
-    conditions,
+    conditions: waysOf(file, app, say, rowFor),
   };
 }
 
-const hasWord = (app: App, code: string): boolean =>
-  ["conditions", "needs"].some((part) => app.words.under(part).includes(code));
-
-/** Any name can stand in them: the API does not say which facts there are. */
-function needAll(app: App, part: string, codes: readonly string[], say: Say): void {
-  for (const code of codes) {
-    const key = `${part}.${code}`;
-    app.words.need(key, `/${part}`, say, app.words.namesOf(key));
-  }
-}
-
-/** The way from each, with values out of what `rowOf` says stands there. */
+/** The way from each, with values out of what `rowFor` says stands there. */
 function waysOf(
   file: NonNullable<AppFile["conditions"]>,
   app: App,
   say: Say,
-  rowOf: (code: string, at: string) => Schema | undefined,
+  rowFor: (code: string, at: string, isUrgent: boolean) => Schema | undefined,
 ): Plan["conditions"] {
   const nowhere: Scope = {
     app,
@@ -100,7 +104,7 @@ function waysOf(
   const ways = new Map<string, Plan["conditions"][string]>();
   for (const [code, { go, urgent }] of Object.entries(file)) {
     const at = `/conditions/${code}`;
-    const row = rowOf(code, at);
+    const row = rowFor(code, at, urgent === true);
     ways.set(
       code,
       trim<Plan["conditions"][string]>({
@@ -112,9 +116,20 @@ function waysOf(
   return Object.fromEntries(ways);
 }
 
-/** Where what waits is read, and who may mute it. */
-export function needsOf(path: string, app: App): NonNullable<Plan["needs"]> {
+/** Where what waits is read, the `page` that shows it, and who may mute it. */
+export function needsOf(
+  path: string,
+  page: string,
+  app: App,
+  say: Say,
+): NonNullable<Plan["needs"]> {
+  // The browser has to know whether the server says that it has changed.
+  useRead(app, WAITS, "", say);
   const mute = app.api.calls.get("needs.mute");
   const right = mute?.access?.right;
-  return { path, ...(mute !== undefined && { mute: { ...(right !== undefined && { right }) } }) };
+  return {
+    path,
+    page,
+    ...(mute !== undefined && { mute: { ...(right !== undefined && { right }) } }),
+  };
 }
