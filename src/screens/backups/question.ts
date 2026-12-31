@@ -75,8 +75,14 @@ export function followUp(
 }
 
 /** What the box of an agreement says. */
-export const askText = (one: string): string =>
-  `${Object.hasOwn(ASKS, one) ? (ASKS[one] ?? one) : one} Bring it back all the same.`;
+export const askText = (one: string): string => {
+  const why = one.startsWith(UNREADABLE)
+    ? `Today's file "${one.slice(UNREADABLE.length)}" cannot be read. What only it holds is lost.`
+    : Object.hasOwn(ASKS, one)
+      ? ASKS[one]
+      : one;
+  return `${why ?? one} Bring it back all the same.`;
+};
 
 const isBackup = ({ target }: Question): boolean => "run" in target;
 
@@ -132,7 +138,7 @@ export function mainLines(question: Question, { words, accounts }: AppFacts): re
 
 /** What stays, what has to be done after it, and what the restart cuts. */
 export function restLines(question: Question, app: AppFacts): readonly string[] {
-  const { files = [], without = [], lost } = question;
+  const { asks, files = [], without = [], lost } = question;
   const { words, accounts, hasSecrets, restartNote } = app;
   if (question.isAlone === true) {
     return [
@@ -148,7 +154,9 @@ export function restLines(question: Question, app: AppFacts): readonly string[] 
     accounts !== undefined &&
       (isBack && (files.length === 0 || files.includes(accounts))
         ? ACCOUNTS_OF_THEN
-        : "Stays as it is today: people and their rights, passwords, passkeys, API keys and sign-ins."),
+        : asks.includes(UNREADABLE + accounts)
+          ? ACCOUNTS_GONE
+          : "Stays as it is today: people and their rights, passwords, passkeys, API keys and sign-ins."),
     hasSecrets && (isBack ? "Passwords for connections can be those of then." : SECRETS),
     named(words, without) !== "" && `No backup holds: ${named(words, without)}.`,
     restartNote,

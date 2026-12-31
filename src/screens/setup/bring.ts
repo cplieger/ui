@@ -471,7 +471,9 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
             }
             if (values["what"] === "settings") {
               const agreed = new Set<string>();
-              if (!(await agreeTo(run.asks ?? [], agreed))) {
+              // The settings alone take the place of no file of today.
+              const asks = (run.asks ?? []).filter((one) => !one.startsWith(UNREADABLE));
+              if (!(await agreeTo(asks, agreed))) {
                 return { refused: [{ text: words.unchanged }] };
               }
               const of = { run: run.run, agreed: [...agreed], title: moment(run.made) };

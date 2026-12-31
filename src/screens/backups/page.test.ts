@@ -207,6 +207,22 @@ describe("bringing one back", () => {
     expect(b.bodies[0]).toMatchObject({ run: "28", agreed: ["other_store"] });
   });
 
+  it("says from the start which of today's files cannot be read, but not for the settings alone", async () => {
+    const b = bench();
+    b.app.runs[0] = run("28", { asks: ["today_unreadable:accounts"] });
+    open(b, { accounts: "accounts" });
+    const dialog = await ask();
+    expect(dialog.querySelector("label")?.textContent).toBe(
+      'Today\'s file "accounts" cannot be read. What only it holds is lost. Bring it back all the same.',
+    );
+    expect(dialog.textContent).toContain("Nobody can sign in then");
+    expect(dialog.textContent).not.toContain("Stays as it is today");
+    await userEvent.click(dialog.querySelector("input[type=checkbox]")!);
+    await press("Erase and bring back");
+    await until(() => expect(b.bodies).toHaveLength(1));
+    expect(b.bodies[0]).toMatchObject({ agreed: ["today_unreadable:accounts"] });
+  });
+
   it("asks for what the app wants to know since the list was read", async () => {
     const b = bench();
     b.next("POST /restore", () => b.refuse("backup_not_agreed", { reason: "other_store" }));
