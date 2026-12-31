@@ -52,6 +52,7 @@ import "./wire/settings-page.js";
 import "./wire/templates.js";
 import "./wire/thread.js";
 import "./wire/backups.js";
+import "./wire/needs.js";
 import "./wire/tools.js";
 import "./wire/views.js";
 
