@@ -5,7 +5,6 @@ import { resetActionFramework } from "@cplieger/reactive/actions/testing";
 import {
   afterAll,
   afterEach,
-  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -65,17 +64,9 @@ beforeEach(() => {
   life = new AbortController();
   fake = new Fake().always("me", ok(meWith()));
 });
-/** WebKit takes 100 changes of the address in ten seconds. */
-const rest = async (): Promise<void> => {
-  if (navigator.vendor.startsWith("Apple")) {
-    await new Promise((over) => setTimeout(over, 10_000));
-  }
-};
-// The next file needs its share of them.
-afterAll(async () => {
+afterAll(() => {
   history.replaceState(null, "", BEFORE);
-  await rest();
-}, 20_000);
+});
 afterEach(() => {
   life.abort();
   host.remove();
@@ -362,7 +353,6 @@ describe("the settings", () => {
 });
 
 describe("what waits for the person", () => {
-  beforeAll(rest, 20_000);
   const need = (code: string, id: string, facts: unknown, level = "broken") => ({
     code,
     id,

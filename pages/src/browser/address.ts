@@ -63,7 +63,10 @@ const definitionOf = (path: string, { data }: PagePlan): RouteDef => ({
   path,
   params: Object.fromEntries([...path.matchAll(PART)].map(([, name = ""]) => [name, text])),
   query: Object.fromEntries(
-    Object.values(data).flatMap(({ terms }) => terms.map(({ name, kind }) => [name, FIELDS[kind]])),
+    Object.values(data).flatMap(({ terms, turns }) => [
+      ...terms.map(({ name, kind }) => [name, FIELDS[kind]] as const),
+      ...(turns === undefined ? [] : [[turns, query(text)] as const]),
+    ]),
   ),
 });
 
@@ -166,8 +169,10 @@ export function sentBy(
 ): Readonly<Record<string, unknown>> {
   const { terms: own } = read.same_as === undefined ? read : (data[read.same_as] ?? read);
   const set = own.map(({ name }) => [name, terms[name]] as const);
+  const cursor = read.turns === undefined ? undefined : terms[read.turns];
   return {
     ...argsOf(read.args, here),
     ...Object.fromEntries(set.filter(([, value]) => !isMissing(value))),
+    ...(!isMissing(cursor) && { cursor }),
   };
 }
