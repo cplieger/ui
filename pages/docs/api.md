@@ -47,9 +47,13 @@ An answer with rows has these fields:
 | `items` | the rows. A list can name another field with `rows` |
 | `total` | how many rows there are in all, for the line "50 of 412" |
 | `next_cursor` | where the next rows begin, or nothing at the end. The page sends it back as the parameter `cursor` |
+| `prev_cursor` | where the rows before these begin, or nothing at the start. For a table |
+| `offset` | how many rows there are before these. For a table |
 | `facets` | how many rows each choice of a filter has, by the term and the value |
 
 For `facets`, an answer such as `{ "facets": { "state": { "missing": 4, "best": 268 } } }` puts the numbers beside the boxes of the term `state`.
+
+A table shows one part at a time, with "51 to 100 of 412" under it, "Previous" and "Next". For that its answer needs all of `total`, `next_cursor`, `prev_cursor` and `offset`, and its call the parameter `cursor`. The place stands in the address as `cursor`, so Back leads to the part before and a reload to the same one. When its rows are gone, the page shows the part before, and when your server answers with `cursor_invalid`, the first one. Every other list grows with "Show more".
 
 If your server sends the header `List-Version` and it changes between two parts of a list, the page reads the list again from the start. It does the same on the error code `cursor_invalid`.
 

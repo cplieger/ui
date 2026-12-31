@@ -243,6 +243,25 @@ describe("a form", () => {
     });
   });
 
+  it("can be looked at and not changed, with one sentence why, and asks the server nothing", async () => {
+    const check = vi.fn(() => Promise.resolve({}));
+    const test = vi.fn(() => Promise.resolve({ answer: "Fine." }));
+    make({ closed: "You may only look.", check, test }).show({ data: DATA });
+    const controls = [
+      ...host.querySelectorAll(
+        'input, select, textarea, button:not(.cp-info, [aria-disabled="true"])',
+      ),
+    ];
+    expect(controls.length).toBeGreaterThan(0);
+    expect(controls.filter((one) => !(one as HTMLInputElement).disabled)).toEqual([]);
+    expect(host.textContent.split("You may only look.")).toHaveLength(2);
+    expect(input("name").getAttribute("aria-describedby")).toMatch(/^\S+-help$/u);
+    expect(host.querySelector("button[type=submit]")).toBeNull();
+    expect(button("Test") as unknown).toBeUndefined();
+    await new Promise((over) => setTimeout(over, 600));
+    expect(check).not.toHaveBeenCalled();
+  });
+
   it("ties each field to its name, its help and its error", async () => {
     make({ submit: "Create" }).show({ data: { ...DATA, name: "" } });
     const el = input("name");

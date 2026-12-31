@@ -17,8 +17,8 @@ import { installTooltips } from "@cplieger/ui/tooltip";
 
 import type { OwnName, PagePlan, Plan } from "../plan.ts";
 import { runnerOf } from "./acts.ts";
-import { addressesOf } from "./address.ts";
-import type { Behind, Door } from "./door.ts";
+import { addressesOf, FIRST_SECTION } from "./address.ts";
+import { mayWith, type Behind, type Door } from "./door.ts";
 import { hasReached, type Answer } from "./calls.ts";
 import { choicesBy } from "./choices.ts";
 import { frameOf } from "./frame.ts";
@@ -247,6 +247,25 @@ function open(
     return answer;
   };
 
+  /** Sends it once more after a fresh sign-in, where the server wants one. No
+   *  answer where the person gave none. */
+  const confirmed = async (...[call, args, how]: Parameters<Send>): Promise<Answer | undefined> => {
+    if (door === undefined || plan.calls[call]?.reads === true) {
+      return send(call, args, how);
+    }
+    const answer = await door.confirm((own) =>
+      send(call, args, {
+        ...how,
+        signal: how.signal === undefined ? own : AbortSignal.any([own, how.signal]),
+      }),
+    );
+    if (typeof answer === "string") {
+      messages.tell({ kind: "danger", title: answer });
+      return undefined;
+    }
+    return answer;
+  };
+
   const choices = choicesBy(send);
 
   let shown: Shown | undefined;
@@ -255,19 +274,7 @@ function open(
     choices,
     again: plan.again,
     signal,
-    send: async (call, args, account) => {
-      const once = (own: AbortSignal): Promise<Answer> =>
-        send(call, args, { signal: own, ...(account !== undefined && { account }) });
-      if (door === undefined || plan.calls[call]?.reads === true) {
-        return once(signal);
-      }
-      const answer = await door.confirm(once);
-      if (typeof answer === "string") {
-        messages.tell({ kind: "danger", title: answer });
-        return undefined;
-      }
-      return answer;
-    },
+    send: (call, args, account) => confirmed(call, args, account === undefined ? {} : { account }),
     page: () => {
       const now = shown;
       const about = now?.about;
@@ -462,17 +469,7 @@ function open(
             listen(its);
           }
         : undefined,
-      mayMute: () => {
-        const me = door?.person();
-        const { right } = mute ?? {};
-        return (
-          mute !== undefined &&
-          (right === undefined ||
-            door === undefined ||
-            me?.owner === true ||
-            me?.user.rights.some(({ name, counts }) => name === right && counts) === true)
-        );
-      },
+      mayMute: () => mute !== undefined && mayWith(door, mute.right),
       signal,
     });
     return {
@@ -524,6 +521,7 @@ function open(
     const page = ownPage(root, name, {
       name: plan.name,
       version: plan.version,
+      sections: { plan, words: plan.words, send: confirmed, choices },
       look,
       door,
       own: program.own,
@@ -565,8 +563,8 @@ function open(
       makers,
       run,
       choices,
-      reads: (changed) => {
-        const reads = readsOf(next, { app, live, send, changed, signal: own });
+      reads: (changed, moved) => {
+        const reads = readsOf(next, { app, live, send, changed, moved, signal: own });
         fresh = async () => {
           const [hasCome] = await Promise.all([reads.now(), around()]);
           return hasCome;
@@ -610,6 +608,11 @@ function open(
       titled(title);
       return;
     }
+    if (mine === "settings" && place.path["section"] === undefined) {
+      const path = { section: FIRST_SECTION };
+      router.go(routeOf({ ...place, path }), { replace: true }).catch(reportError);
+      return;
+    }
     isTaken ||= mine === undefined;
     if (shown?.name !== place.page) {
       shown?.life.abort();
@@ -627,6 +630,7 @@ function open(
         hear = isReady ? undefined : focusHeading;
         const { activeElement: now } = document;
         router.shown({ root: main, title, inPlace });
+        markEntries(frame.root);
         titled(title);
         // It stays where a person has put it while the page was on its way.
         if (now instanceof HTMLElement && ![before, main, document.body].includes(now)) {
@@ -642,6 +646,16 @@ function open(
   return () => {
     (shown?.fresh ?? around)().catch(reportError);
   };
+}
+
+/** Marks the entry of the page that is open, whatever is set in its address: the
+ *  router marks only a link to all of it. */
+function markEntries(root: HTMLElement): void {
+  for (const entry of root.querySelectorAll<HTMLAnchorElement>(".cp-nav a, .cp-settings-nav a")) {
+    if (entry.search === "" && entry.pathname === location.pathname) {
+      entry.setAttribute("aria-current", "page");
+    }
+  }
 }
 
 /** The first page of the menu, which `/` opens where nothing else has it. */

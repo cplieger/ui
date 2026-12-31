@@ -16,7 +16,9 @@ const ERRORS = {
   auth_key_invalid: "This key does not work any more.",
   auth_key_required: "This works only with an API key.",
   auth_recent_auth_required: "Confirm first that it is you.",
+  auth_mixed_credentials: "The server could not tell who you are. Reload the page.",
   auth_required: "Sign in first.",
+  auth_right_required: "You may not do this.",
   auth_scope_required: "You may not do this.",
   auth_session_expired: "Your sign-in has ended. Sign in again.",
   auth_session_required: "Sign in first. A key is not enough here.",
@@ -54,7 +56,13 @@ const ERRORS = {
   person_required: "Only a person can do this. A key is not enough.",
   precondition_failed: "Somebody else was faster. Look at it again.",
   rate_limited: "That was too much at once. Try again in a moment.",
+  right_missing: "You may not do this.",
   sealing_key_unavailable: "The server cannot read its own key. Its log says why.",
+  secret_in_the_open: "Leave this out. It is a secret, and here it would be stored in the open.",
+  settings_file_breaks_rule: "Something in this file breaks a rule of the app.",
+  settings_file_foreign: "This is no file of settings that this app has written.",
+  settings_file_newer: "This file is of a newer version of the app. Update the app first.",
+  settings_file_too_old: "This file is too old for this version of the app.",
   stale_version: "Somebody else was faster. Look at it again.",
   store_corrupt: "The stored data is damaged. Restore a backup.",
   store_damaged: "The stored data is damaged. Restore a backup.",
@@ -76,8 +84,25 @@ const TITLES = {
   account: "Account and security",
 };
 
+/** Settings that have the same name in every app that has them. */
+const SETTINGS = {
+  "pages.settings.general": "General",
+  "fields.settings.general.save.time_zone": "Time zone",
+  "help.settings.general.save.time_zone":
+    "What the app goes by when it does something at an hour of the day. Left empty, it is the clock of the server.",
+  "pages.settings.log": "Log",
+  "fields.settings.log.save.level": "What the log holds",
+  "help.settings.log.save.level":
+    "Each choice holds all of those after it as well. It counts at once, without a restart.",
+  "values.LogLevel.debug": "Every step, to look for a fault",
+  "values.LogLevel.info": "What the app does",
+  "values.LogLevel.warn": "Warnings",
+  "values.LogLevel.error": "Errors",
+};
+
 export const SHARED_WORDS: ReadonlyMap<string, string> = new Map([
   ...Object.entries(ERRORS).map(([code, words]) => [`errors.${code}`, words] as const),
+  ...Object.entries(SETTINGS),
   ...Object.entries(TITLES).map(([page, words]) => [`pages.${page}.title`, words] as const),
 ]);
 

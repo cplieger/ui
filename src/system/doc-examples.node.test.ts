@@ -2,48 +2,34 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 
-import { HtmlValidate, type ConfigData, type RuleConfig } from "html-validate";
+import { HtmlValidate, type ConfigData } from "html-validate";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import config, { uiRules } from "../../html-validate.config.mjs";
+
 const ROOT = resolve(import.meta.dirname, "../..");
 
-// The repo's html-validate config, which cplieger/ci syncs into every repo
-// and every app's web lint runs, so an example an app copies passes there.
-// Each rule below differs from it for a cause the config cannot know.
-const SYNCED = JSON.parse(await readFile(join(ROOT, ".htmlvalidate.json"), "utf8")) as ConfigData;
-const UI_RULES: RuleConfig = {
-  // WebKit reads a list that draws no marker as a group unless it says
-  // role="list": https://bugs.webkit.org/show_bug.cgi?id=134187
-  "no-redundant-role": ["error", { exclude: ["list"] }],
-  // A checkbox group posts one name many times, as Go's url.Values reads it.
-  "form-dup-name": ["error", { shared: ["radio", "checkbox", "button", "reset", "submit"] }],
-  // A filtered listbox and a drawn loader have no native element, and a
-  // flush .cp-panel is a region only while it holds nothing that takes focus.
-  "prefer-native-element": ["error", { exclude: ["listbox", "progressbar", "region"] }],
-};
-const DOCUMENTS = new HtmlValidate({
-  ...SYNCED,
-  root: true,
-  rules: { ...SYNCED.rules, ...UI_RULES },
-});
+// An example an app copies passes there too, since the shared config is that of
+// every repo and every app.
+const SHARED = JSON.parse(await readFile(join(ROOT, ".htmlvalidate.json"), "utf8")) as ConfigData;
 // A block is a fragment of a page, so it has no doctype, may name an id
 // elsewhere on its page, and starts at whatever heading level its spot has.
 const FRAGMENTS = new HtmlValidate({
-  ...SYNCED,
+  ...SHARED,
   root: true,
-  extends: (SYNCED.extends ?? []).filter((p) => p !== "html-validate:document"),
+  extends: (SHARED.extends ?? []).filter((p) => p !== "html-validate:document"),
   rules: {
-    ...SYNCED.rules,
-    ...UI_RULES,
+    ...SHARED.rules,
+    ...uiRules,
     "heading-level": ["error", { minInitialRank: "any", minSectioningRootInitialRank: "h6" }],
   },
 });
 
-// Markdown pages an app reads: npm ships README.md beside `files`.
-const PAGES = ["README.md", "templates/README.md"];
 // Whole HTML pages: the page templates and the reference screens.
 const DOCUMENT_DIRS = ["templates", "docs/system"];
+// Markdown pages an app reads: npm ships README.md beside `files`.
+const PAGES = ["README.md", "templates/README.md"];
 
 interface Block {
   page: string;
@@ -297,9 +283,10 @@ describe("the page templates and reference screens", () => {
   it("pass html-validate", async () => {
     const files = (await Promise.all(DOCUMENT_DIRS.map((d) => filesIn(d, ".html")))).flat();
     expect(files.length).toBeGreaterThan(10);
+    const documents = new HtmlValidate(config as ConfigData);
     const found: string[] = [];
     for (const file of files) {
-      const report = await DOCUMENTS.validateFile(join(ROOT, file));
+      const report = await documents.validateFile(join(ROOT, file));
       for (const m of report.results.flatMap((r) => r.messages)) {
         found.push(`${file}:${String(m.line)}: ${m.ruleId}: ${m.message}`);
       }

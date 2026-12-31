@@ -119,6 +119,7 @@
     "test:coverage": "vitest --run --coverage",
     "lint:eslint": "eslint .",
     "lint:prettier": "prettier --check .",
+    "lint:html": "html-validate --config html-validate.config.mjs \"templates/**/*.html\" \"docs/system/*.html\"",
     "lint:stylelint": "stylelint \"css/**/*.css\" \"src/**/*.css\"",
     "lint:knip": "knip",
     "lint:fix": "eslint . --fix && prettier --write ."

@@ -20,6 +20,15 @@ export interface Schema {
   readonly properties?: Readonly<Record<string, Schema>>;
   readonly required?: readonly string[];
   readonly items?: Schema;
+  readonly additionalProperties?: boolean | Schema;
+  readonly minimum?: number;
+  readonly maximum?: number;
+  readonly maxLength?: number;
+  readonly "x-min-bytes"?: number;
+  readonly minItems?: number;
+  readonly maxItems?: number;
+  /** Its order does not count. */
+  readonly uniqueItems?: boolean;
   readonly oneOf?: readonly Schema[];
   readonly anyOf?: readonly Schema[];
   readonly allOf?: readonly Schema[];
@@ -45,6 +54,8 @@ interface Operation {
   readonly "x-access"?: { readonly class: string; readonly scope?: string };
   /** The lists a read shows, whose changes the server tells. */
   readonly "x-changes"?: readonly string[];
+  /** The call that says what this one would refuse, and the codes it warns with. */
+  readonly "x-check"?: { readonly warns?: readonly string[] };
 }
 export interface ApiDocument {
   readonly info: { readonly version: string };
@@ -95,6 +106,8 @@ export interface ApiCall {
   /** Whether it answers with a file. */
   readonly file: boolean;
   readonly access?: { readonly class: string; readonly right?: string };
+  /** The codes that its check warns with. */
+  readonly warns: readonly string[];
 }
 
 export interface Api {
@@ -103,6 +116,8 @@ export interface Api {
   /** Each fixed list with its values, by the API's name for it. */
   readonly lists: ReadonlyMap<string, readonly Fixed[]>;
   readonly typeOf: (schema: Schema) => Type;
+  /** `schema` with its reference opened, where its value has one shape. */
+  readonly bare: (schema: Schema) => Schema;
   /** What a list holds. */
   readonly itemsOf: (schema: Schema | undefined) => Schema | undefined;
   readonly fieldsOf: (schema: Schema | undefined) => ReadonlyMap<string, Schema>;
@@ -213,6 +228,11 @@ export function readApi(document: ApiDocument): Api {
   const casesOf = (schema: Schema | undefined): Opened["cases"] =>
     schema === undefined ? [] : open(schema).cases;
 
+  const bare: Api["bare"] = (schema) => {
+    const [one, ...others] = casesOf(schema);
+    return one === undefined || others.length > 0 ? {} : one.schema;
+  };
+
   const follow: Api["follow"] = (root, pointer, at, say) => {
     if (!pointer.startsWith("/")) {
       say(at, `"${pointer}" is no field: a field begins with /`);
@@ -312,6 +332,7 @@ export function readApi(document: ApiDocument): Api {
           operation.requestBody !== undefined &&
           opened(operation.requestBody).value.required === true,
         ...(answer !== undefined && { answer }),
+        warns: operation["x-check"]?.warns ?? [],
         file: content !== undefined && content["application/json"] === undefined,
         ...(access !== undefined && {
           access: {
@@ -329,5 +350,5 @@ export function readApi(document: ApiDocument): Api {
     }),
   );
   const { version } = document.info;
-  return { version, calls, lists, typeOf, itemsOf, fieldsOf, needs, follow };
+  return { version, calls, lists, typeOf, bare, itemsOf, fieldsOf, needs, follow };
 }

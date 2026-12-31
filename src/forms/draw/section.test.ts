@@ -122,6 +122,56 @@ describe("a section of the settings", () => {
     expect(host.textContent).not.toContain("Loading");
   });
 
+  it("keeps what a save has stored when a reading from before it comes late", async () => {
+    const late = Promise.withResolvers<ClientResult<SectionView<Mail>, string>>();
+    const answers = [
+      Promise.resolve(ok(view())),
+      late.promise,
+      Promise.resolve(ok(view({ value: { ...view().value, host: "new" }, tag: "2" }))),
+    ];
+    const saved = view({ value: { ...view().value, host: "new" }, tag: "2" });
+    const made = make({ get: () => answers.shift()!, save: () => Promise.resolve(ok(saved)) });
+    await drawn();
+    const reading = made.reload();
+    type("host", "new");
+    button("Save")?.click();
+    await vi.waitFor(() => {
+      expect(button("Save")).toBeUndefined();
+    });
+    late.resolve(ok(view()));
+    await reading;
+    expect(input("host").value).toBe("new");
+  });
+
+  it("reads once more when a save was on its way meanwhile, whichever began first", async () => {
+    const save = Promise.withResolvers<ClientResult<SectionView<Mail>, string>>();
+    const late = Promise.withResolvers<ClientResult<SectionView<Mail>, string>>();
+    const saved = view({ value: { ...view().value, host: "new" }, tag: "2" });
+    const answers = [Promise.resolve(ok(view())), late.promise, Promise.resolve(ok(saved))];
+    const made = make({ get: () => answers.shift()!, save: () => save.promise });
+    await drawn();
+    type("host", "new");
+    button("Save")?.click();
+    const reading = made.reload();
+    save.resolve(ok(saved));
+    await vi.waitFor(() => {
+      expect(button("Save")).toBeUndefined();
+    });
+    late.resolve(ok(view()));
+    await reading;
+    expect(answers).toEqual([]);
+    expect(input("host").value).toBe("new");
+  });
+
+  it("offers nothing to somebody who may only look", async () => {
+    const offered = { host: "old", port: 1 } as Mail;
+    make({ get: () => Promise.resolve(ok(view({ offered }))) }, { closed: "You may only look." });
+    await drawn();
+    expect(host.textContent).toContain("You may only look.");
+    expect(host.querySelector(".cp-notice")).toBeNull();
+    expect(input("host").disabled).toBe(true);
+  });
+
   it("says when it cannot be read, shows no defaults, and is read again by a press", async () => {
     let answers: ClientResult<SectionView<Mail>, string>[] = [lost(), ok(view())];
     const made = make({ get: () => Promise.resolve(answers.shift() ?? lost()) });

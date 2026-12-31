@@ -100,6 +100,8 @@ export interface SettingsPage {
   show(to?: Partial<Place>): void;
   /** A section was saved elsewhere, or by an import. What is typed stays. */
   changed(name: string): void;
+  /** How many changes wait in all sections. */
+  waiting(): number;
 }
 
 const WORDS: SettingsPageWords = {
@@ -201,12 +203,17 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
   /** What to go to in the open section, once it is there. */
   let due: string | undefined;
 
-  /** An address inside the settings keeps what is typed on the page. */
+  /** An address inside the settings keeps what is typed on the page, whatever else
+   *  is set in it. */
   const within = (to: URL): boolean =>
     href !== undefined &&
-    all.some((one) => {
-      const its = new URL(href(one.to), location.href);
-      return its.origin === to.origin && its.pathname === to.pathname && its.search === to.search;
+    all.some(({ to: place }) => {
+      const its = new URL(href(place), location.href);
+      return (
+        its.origin === to.origin &&
+        its.pathname === to.pathname &&
+        [...its.searchParams].every(([key, value]) => to.searchParams.getAll(key).includes(value))
+      );
     });
   const reach = (): void => {
     const now = opened.get(open ?? "");
@@ -268,6 +275,7 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
       life.abort();
       if (!signal.aborted) {
         now.hasFailed = true;
+        now.waiting = 0;
         render();
         reportError(error);
       }
@@ -568,5 +576,6 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
         now.isStale = true;
       }
     },
+    waiting: () => [...opened.values()].reduce((sum, { waiting }) => sum + waiting, 0),
   };
 }

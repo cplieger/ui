@@ -40,6 +40,11 @@ interface Addresses {
   readonly href: (go: Go, here: Here) => string | undefined;
 }
 
+/** The section of the settings that an address without one opens. */
+export const FIRST_SECTION = "general";
+/** A section's part of the address: `media_servers` stands at `media-servers`. */
+export const segmentOf = (section: string): string => section.replaceAll("_", "-");
+
 const text = codec.text({ minBytes: 1 });
 
 const FIELDS = {
@@ -58,7 +63,10 @@ const definitionOf = (path: string, { data }: PagePlan): RouteDef => ({
   path,
   params: Object.fromEntries([...path.matchAll(PART)].map(([, name = ""]) => [name, text])),
   query: Object.fromEntries(
-    Object.values(data).flatMap(({ terms }) => terms.map(({ name, kind }) => [name, FIELDS[kind]])),
+    Object.values(data).flatMap(({ terms, turns }) => [
+      ...terms.map(({ name, kind }) => [name, FIELDS[kind]] as const),
+      ...(turns === undefined ? [] : [[turns, query(text)] as const]),
+    ]),
   ),
 });
 
@@ -123,6 +131,10 @@ export function addressesOf(pages: readonly PagePlan[], own: readonly OwnName[] 
       }
       const parts = new Map<string, string>();
       const path = paths.get(page) ?? "";
+      const isSettings = page === "settings";
+      if (isSettings) {
+        parts.set("section", FIRST_SECTION);
+      }
       const inPath = new Set([...path.matchAll(PART)].map(([, name]) => name));
       for (const [name, from] of Object.entries(given)) {
         const value = valueOf(from, here);
@@ -133,7 +145,8 @@ export function addressesOf(pages: readonly PagePlan[], own: readonly OwnName[] 
           return undefined;
         }
         if (inPath.has(name)) {
-          parts.set(name, encodeURIComponent(plain(value)));
+          const part = isSettings ? segmentOf(plain(value)) : plain(value);
+          parts.set(name, encodeURIComponent(part));
         } else {
           add(name, value);
         }
@@ -156,8 +169,10 @@ export function sentBy(
 ): Readonly<Record<string, unknown>> {
   const { terms: own } = read.same_as === undefined ? read : (data[read.same_as] ?? read);
   const set = own.map(({ name }) => [name, terms[name]] as const);
+  const cursor = read.turns === undefined ? undefined : terms[read.turns];
   return {
     ...argsOf(read.args, here),
     ...Object.fromEntries(set.filter(([, value]) => !isMissing(value))),
+    ...(!isMissing(cursor) && { cursor }),
   };
 }

@@ -37,6 +37,7 @@ The checker names each word that is missing, each that nothing uses, and each th
 | a value of a fixed list | `values.<list>.<value>` | `values.FilmState.missing` |
 | an act | `acts.<name>`, with [the act's name](acts.md) | `acts.films.hide` |
 | an error code | `errors.<code>` | `errors.film_in_use` |
+| a section of the settings, and what stands in it | [its own keys](settings.md#their-words) | `pages.settings.mail` |
 | a problem or a warning of the app | `conditions.<code>` | `conditions.disk_low` |
 | something else that waits for a person | `needs.<code>` | `needs.review_asked` |
 
@@ -100,6 +101,6 @@ A fact is written by the end of its name: `_bytes` as a size, `_ms` as a length 
 
 ## Words that come with the package
 
-The package has sentences for error codes that are the same in every API built with [httpwire](https://github.com/cplieger/go/tree/main/httpwire), such as `not_found`, `rate_limited`, `store_full` and `stale_version`. It also has the titles of the settings and the account. Leave these out of your file. If you want other words for one, put it there under the same key, and yours is used. For a code that has no sentence yet, the checker says so.
+The package has sentences for error codes that are the same in every API built with [httpwire](https://github.com/cplieger/go/tree/main/httpwire), such as `not_found`, `rate_limited`, `store_full` and `stale_version`. It also has the titles of the settings and the account, and the words of [settings that every app calls the same](settings.md#their-words). Leave these out of your file. If you want other words for one, put it there under the same key, and yours is used. For a code that has no sentence yet, the checker says so.
 
 The words that the parts of ui say by themselves, such as "Show more", "Undo", "Cancel" and "Try again", come with the package too. The words file cannot change them.
