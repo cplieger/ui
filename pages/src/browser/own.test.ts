@@ -443,7 +443,7 @@ describe("what waits for the person", () => {
     await until(() => expect(rows()).toHaveLength(2));
     expect(rows()[0]).toContain("Sonarr refuses the API key.");
     expect(rows()[1]).toContain("Your review is asked for.");
-    expect(host.querySelector('main .cp-list a[href="/settings"]')).not.toBeNull();
+    expect(host.querySelector('main .cp-list a[href="/settings/general"]')).not.toBeNull();
   });
 
   test("can be muted only by whoever has the right for it", async () => {

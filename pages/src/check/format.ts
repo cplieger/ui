@@ -234,7 +234,7 @@ export interface FormFieldFile {
   /** The unit beside an amount, and of a number alone in it. */
   readonly unit?: string;
   /** Of each thing in a list. */
-  readonly fields?: readonly FormPartFile[];
+  readonly fields?: readonly (string | FormFieldFile)[];
 }
 export interface FormGroupFile {
   readonly group: string;

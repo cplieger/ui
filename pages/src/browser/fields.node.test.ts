@@ -71,6 +71,22 @@ describe("what goes out of a form", () => {
     });
   });
 
+  it("holds an object in which nothing is chosen", () => {
+    const all: readonly FormField[] = [
+      { ...it1, name: "limits.memory_bytes", kind: "amount", of: "bytes", unit: "GB" },
+      { ...it1, name: "limits.net.name", kind: "text" },
+    ];
+    expect(sentOf(all, { limits: { memory_bytes: null } })).toEqual({ limits: { net: {} } });
+  });
+
+  it("leaves null as it is where the API has it", () => {
+    const all: readonly FormField[] = [
+      { ...it1, name: "on", kind: "yes", empty: null },
+      { ...it1, name: "days", kind: "number", empty: null },
+    ];
+    expect(sentOf(all, { on: null, days: null })).toEqual({ on: null, days: null });
+  });
+
   it("holds the fields under a heading, also one that is hidden", () => {
     const part = {
       group: "g.more",
@@ -107,6 +123,19 @@ describe("a field for ui's form", () => {
     const when = field?.when;
     expect(when?.({ limits: { on: true } }, {})).toBe(true);
     expect(when?.({ limits: { on: false } }, {})).toBe(false);
+  });
+
+  it("begins a new row with each tick unset, so what hangs on it is known", () => {
+    const fields: readonly FormField[] = [
+      { ...it1, name: "on", kind: "yes", empty: false },
+      { ...it1, name: "address", kind: "text", needed: true },
+    ];
+    const rows = { kind: "rows", fields, one: "f.it", add: "f.it" } as const;
+    expect(fieldsOf([{ ...it1, ...rows, name: "sites" }], site)[0]).toMatchObject({
+      kind: "rows",
+      start: { on: false },
+      fields: [{ name: "on" }, { name: "address" }],
+    });
   });
 
   it("has every time zone of the browser, and the stored one under the name it has", async () => {

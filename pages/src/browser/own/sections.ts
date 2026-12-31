@@ -46,7 +46,11 @@ export const sectionsOf = (
   names: ReadonlySet<string> | undefined,
 ): readonly FormSection[] =>
   (site.plan.sections ?? [])
-    .filter(({ name }) => names?.has(name) !== false)
+    .filter(
+      ({ name }) =>
+        names?.has(name) !== false &&
+        mayWith(door, site.plan.calls[`settings.${name}.get`]?.access?.right),
+    )
     .map((one) => formOf(one, site, door));
 
 /** A person did not say again who they are, so nothing was sent. */

@@ -17,7 +17,7 @@ import { installTooltips } from "@cplieger/ui/tooltip";
 
 import type { OwnName, PagePlan, Plan } from "../plan.ts";
 import { runnerOf } from "./acts.ts";
-import { addressesOf } from "./address.ts";
+import { addressesOf, FIRST_SECTION } from "./address.ts";
 import { mayWith, type Behind, type Door } from "./door.ts";
 import { hasReached, type Answer } from "./calls.ts";
 import { choicesBy } from "./choices.ts";
@@ -62,8 +62,6 @@ const WORDS = {
   reload: "Reload",
 };
 
-/** The section that `/settings` opens, by its part of the address. */
-const FIRST_SECTION = "general";
 /** How often it is looked whether the app is shown again, in ms. */
 const HIDDEN_MS = 250;
 /** An answer that comes faster than this has no message that one waits, in ms. */

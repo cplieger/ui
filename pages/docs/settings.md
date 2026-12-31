@@ -30,7 +30,7 @@ A section needs no page. When your API has the calls of [storewire's `settingsap
 - `fields` has to name every field. The checker says which one is missing.
 - A section that the person may not read is not there. The server names the others in `settings.sections`.
 - A person who may read a section but not save it sees it closed, with a sentence that says so.
-- The section `backups` is not there yet, and neither are the export, the import and the history of the settings.
+- The section `backups` is not there yet, and neither are the history of the settings and a button that tries a section out. The checker says so where your API has `settings.<name>.test`.
 - A way to a section is `{ "page": "settings", "with": { "section": { "is": "mail" }, "item": { "is": "port" } } }`. `item` is a field in it, and can be left out.
 
 ## How a field is drawn
@@ -53,7 +53,11 @@ The API document says it, by the type of the field:
 | an object | its fields, named by their path: `limits.memory_bytes` |
 | what stands under `secrets` in the save | a secret. The page shows whether there is one, and never what it is |
 
-Everything else is a fault that the checker names, such as an object whose keys are not known, or a point in time.
+Everything else is a fault that the checker names: an object that can be left out or whose keys are not known, one of several shapes, a list of numbers, a point in time.
+
+Where a value may be `null`, the field can stay empty. A `null` that nobody touched is sent as `null`.
+
+In a list of objects, a new row is sent with an empty `id`, and your app gives it one when it saves. So `id` has to be a text that may be empty.
 
 ## What a field can add
 
@@ -67,10 +71,11 @@ A field is its name, or an object with these fields:
 | `lines` | how many lines it has. A secret with it takes a whole file, such as a key | a text, a secret |
 | `as` | `code`, for a text in fixed width | a text |
 | `unit` | the unit beside it, and of a number that has none: `s`, `min`, `h`, `d`, `MB`, `GB` and their likes | a length of time, a size |
-| `fields` | the fields of one row | a list of objects |
+| `fields` | the fields of one row, without headings | a list of objects |
 
 - A `when` reads the values as they stand in the form, by their path: `/on`, `/limits/keep_days`. In a row, it reads the row.
 - A field that is hidden keeps its value, and it is sent.
+- A field that each row needs cannot have a `when`. The API would refuse a new row for a field that nobody sees.
 
 Fields under one heading are an object with `group` and `fields`. It can have a `when` for all of them. With `"folded": true` it is closed until somebody opens it or an error stands in it.
 

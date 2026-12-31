@@ -54,27 +54,48 @@ export function formOf(
     name,
     { schema, needed: false, secret: true },
   ]);
+  if (!isPlain(value, scope)) {
+    scope.say(
+      at,
+      `the value of "${call}" is ${oddObject(value, scope)}, and a form has no field for that`,
+    );
+    return [];
+  }
   const takes = new Map([...takesOf(value, scope), ...hidden]);
   return partsOf(files, { call, base: "", row: value, takes }, at, scope);
 }
 
-/** The members of `schema`, those of an object in it by their path. */
-function takesOf(schema: Schema, scope: Scope, isNeeded = true): ReadonlyMap<string, Take> {
+/** The members of `schema`, those of an object in it by their path. One that can
+ *  be left out is a member itself: nobody could say in a form that it is not there. */
+function takesOf(schema: Schema, scope: Scope): ReadonlyMap<string, Take> {
   const { api } = scope.app;
   const takes = new Map<string, Take>();
   for (const [name, one] of api.fieldsOf(schema)) {
-    const needed = isNeeded && api.needs(schema, name);
-    const bare = api.bare(one);
-    if (bare.properties === undefined) {
+    const needed = api.needs(schema, name);
+    if (needed && isPlain(one, scope)) {
+      for (const [below, take] of takesOf(one, scope)) {
+        takes.set(`${name}.${below}`, take);
+      }
+    } else {
       takes.set(name, { schema: one, needed });
-      continue;
-    }
-    for (const [below, take] of takesOf(one, scope, needed)) {
-      takes.set(`${name}.${below}`, take);
     }
   }
   return takes;
 }
+
+/** Whether `schema` is an object that always has the same members. */
+const isPlain = (schema: Schema, { app: { api } }: Scope): boolean =>
+  api.bare(schema).properties !== undefined && !api.typeOf(schema).maybe;
+
+/** What an object is that a form cannot take apart. */
+const oddObject = (schema: Schema, { app: { api } }: Scope): string => {
+  const { properties, additionalProperties: more = false } = api.bare(schema);
+  return properties !== undefined
+    ? "an object that can be left out"
+    : more === false
+      ? "one of several shapes"
+      : "an object whose names are not known";
+};
 
 function partsOf(
   files: readonly FormPartFile[] | undefined,
@@ -179,10 +200,15 @@ function emptyOf(
   { schema, needed }: Take,
   { app: { api } }: Scope,
 ): FormField["empty"] | undefined {
+  const type = api.typeOf(schema);
   if (!needed || kind === "secret") {
     return undefined;
   }
-  switch (api.typeOf(schema).kind) {
+  // An empty list can be null for Go, and is one all the same.
+  if (type.maybe && type.kind !== "array") {
+    return null;
+  }
+  switch (type.kind) {
     case "string":
       return "";
     case "boolean":
@@ -190,7 +216,7 @@ function emptyOf(
     case "array":
       return [];
     default:
-      return null;
+      return undefined;
   }
 }
 
@@ -217,7 +243,8 @@ function drawnAs(
     return listAs(file, { schema, bare, needed, read, own }, around, at, scope);
   }
   // An empty text is a text, as long as the API asks for none.
-  const isNeeded = needed && (type.kind !== "string" || (bare["x-min-bytes"] ?? 0) > 0);
+  const isNeeded =
+    needed && !type.maybe && (type.kind !== "string" || (bare["x-min-bytes"] ?? 0) > 0);
   const wanted = isNeeded ? true : undefined;
   if (file.from !== undefined && type.kind === "string") {
     return trim<Drawn>({ kind: "choice", needed: wanted, read });
@@ -226,7 +253,7 @@ function drawnAs(
     return type.kind === "string"
       ? trim<Drawn>({
           kind: "choice",
-          needed: needed ? true : undefined,
+          needed: needed && !type.maybe ? true : undefined,
           choices: fixedChoices(type, own, at, scope),
         })
       : `one of several of the kind ${type.kind}`;
@@ -240,9 +267,7 @@ function drawnAs(
     case "string":
       return textAs(file, bare, type, wanted);
     case "object":
-      return bare.additionalProperties === undefined || bare.additionalProperties === false
-        ? "one of several shapes"
-        : "a list whose names are not known";
+      return oddObject(schema, scope);
     default:
       return "of no kind";
   }
@@ -294,10 +319,17 @@ function listAs(
   const ordered = uniqueItems === true ? undefined : true;
   const type = api.typeOf(item);
   if (type.kind === "object") {
+    if (!isPlain(item, scope)) {
+      return `a list, and each thing in it is ${oddObject(item, scope)}`;
+    }
     const path = `${base}${file.name}`;
     const takes = new Map(takesOf(item, scope));
+    const id = takes.get("id");
     // It tells one thing from the others, and says nothing to a person.
     const key = takes.delete("id") ? "id" : undefined;
+    if (id !== undefined && !mayBeEmpty(id.schema, scope)) {
+      return "a list of things whose id cannot be empty, and a new one has none yet";
+    }
     return trim<Drawn>({
       kind: "rows",
       needed: wanted,
@@ -306,7 +338,13 @@ function listAs(
         { call, base: `${path}.`, row: item, takes },
         file.fields === undefined ? at : `${at}/fields`,
         scope,
-      ),
+      ).filter((one): one is FormField => {
+        // The API would refuse the row for a field that nobody sees.
+        if (one.when !== undefined && "needed" in one) {
+          say(at, `"${one.name}" is needed in each row, so it cannot be hidden by a "when"`);
+        }
+        return !("group" in one);
+      }),
       key,
       keyed: key !== undefined && api.needs(item, key) ? true : undefined,
       ordered,
@@ -331,6 +369,9 @@ function listAs(
     read,
   });
 }
+
+const mayBeEmpty = (schema: Schema, { app: { api } }: Scope): boolean =>
+  api.typeOf(schema).kind === "string" && (api.bare(schema)["x-min-bytes"] ?? 0) === 0;
 
 /** What the name of a number says of its unit: the amount it is of, with the
  *  unit that stands beside it, and every one it can have. */

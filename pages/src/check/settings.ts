@@ -53,6 +53,9 @@ function sectionOf(name: string, { group, fields }: SectionFile, app: App, say: 
       app.words.need(`errors.${code}`, at, say);
     }
   }
+  if (app.api.calls.has(`settings.${name}.test`)) {
+    say(at, `"settings.${name}.test" is not on the page yet, so nobody can try it there`, true);
+  }
   const heading = (one: string): string => app.words.need(`pages.settings.${one}`, at, say);
   return trim<SectionPlan>({
     name,

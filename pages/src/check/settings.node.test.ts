@@ -107,6 +107,17 @@ describe("the app's own settings", () => {
     expect(warning({ log_is_long: "It gets long." })).toEqual([]);
   });
 
+  it("have a note where they can be tried out, which no page does yet", () => {
+    const { faults } = checked("machines", (app) => {
+      withSection(app, "log", { value: { on: { type: "boolean" } } });
+      app.words.fields = { ...app.words.fields, "settings.log.save.on": "On" };
+      app.api.paths["/api/settings/log/test"] = { post: { operationId: "settings.log.test" } };
+    });
+    expect(faults.filter(({ why }) => why.includes("settings.log.test"))).toEqual([
+      expect.objectContaining({ at: "/settings/log", note: true }),
+    ]);
+  });
+
   it("leave out the backups, which stand elsewhere", () => {
     const { says, sections } = settingsOf((app) => {
       withSection(app, "backups", { value: { hour: { type: "integer" } } });
@@ -376,7 +387,7 @@ describe("a field of a section", () => {
   it("is a fault where nothing draws it, never a line of text", () => {
     const why = (schema: object): readonly string[] => drawn("it", schema).says;
     expect(why({ type: "object", additionalProperties: { type: "string" } })).toEqual([
-      '/settings/pool/fields: "it" is a list whose names are not known, and a form has no field for that',
+      '/settings/pool/fields: "it" is an object whose names are not known, and a form has no field for that',
     ]);
     expect(why({ type: "string", format: "date-time" })).toEqual([
       '/settings/pool/fields: "it" is a time, and a form has no field for that',
@@ -390,6 +401,81 @@ describe("a field of a section", () => {
     expect(why({})).toEqual([
       '/settings/pool/fields: "it" is of no kind, and a form has no field for that',
     ]);
+  });
+
+  it("may be null where the API says so, and is then no fault and no other value", () => {
+    const maybe = (schema: object) => ({ anyOf: [schema, { type: "null" }] });
+    const field = (name: string, schema: object) => drawn(name, maybe(schema)).field;
+    expect(field("title", TEXT)).toEqual({
+      ...{ kind: "text", most: 64, empty: null },
+      ...{ name: "title", label: ofPool("fields", "title") },
+    });
+    expect(field("runs", { type: "integer" })).toMatchObject({ kind: "number", empty: null });
+    expect(field("runs", { type: "integer" })).not.toHaveProperty("needed");
+    expect(field("on", { type: "boolean" })).toMatchObject({ kind: "yes", empty: null });
+    const { says, sections } = settingsOf((app) => {
+      app.api.components.schemas.Room = { type: "string", enum: ["low", "high"] };
+      withSection(app, "pool", { value: { room: maybe({ $ref: "#/components/schemas/Room" }) } });
+      app.words.pages["settings.pool"] = "Pool";
+      app.words.values = { ...app.words.values, Room: { low: "Little", high: "Much" } };
+      app.words.fields = { ...app.words.fields, "settings.pool.save.room": "Room" };
+    });
+    expect(says).toEqual([]);
+    expect(sections?.[0]?.fields[0]).toMatchObject({ kind: "choice", empty: null });
+    expect(sections?.[0]?.fields[0]).not.toHaveProperty("needed");
+  });
+
+  it("is a fault as an object, or in a list of them, that has no fixed members", () => {
+    const why = (schema: object, more: Parameters<typeof drawn>[2] = {}): readonly string[] =>
+      drawn("it", schema, more).says.map((one) => /is (.*), and a form/u.exec(one)?.[1] ?? one);
+    const map = { type: "object", additionalProperties: { type: "string" } };
+    const plain = { type: "object", properties: { a: TEXT }, required: ["a"] };
+    const union = { oneOf: [plain, { ...plain, properties: { b: TEXT } }] };
+    expect(why(union)).toEqual(["one of several shapes"]);
+    expect(why(plain, { optional: true })).toEqual(["an object that can be left out"]);
+    expect(why({ anyOf: [plain, { type: "null" }] })).toEqual(["an object that can be left out"]);
+    expect(why({ type: "array", items: map })).toEqual([
+      "a list, and each thing in it is an object whose names are not known",
+    ]);
+    expect(why({ type: "array", items: union })).toEqual([
+      "a list, and each thing in it is one of several shapes",
+    ]);
+    const { says } = settingsOf((app) => {
+      withSection(app, "log", { value: {} });
+      const { put } = app.api.paths["/api/settings/log"];
+      put.requestBody.content["application/json"].schema.properties.value = map;
+    });
+    expect(says).toEqual([
+      expect.stringContaining('the value of "settings.log.save" is an object whose names'),
+    ]);
+  });
+
+  it("is a fault in a list where a new row could never be saved", () => {
+    const rows = (properties: object, fields?: readonly object[]): readonly string[] =>
+      drawn(
+        "sites",
+        { type: "array", items: { type: "object", required: Object.keys(properties), properties } },
+        {
+          words: {
+            fields: { "settings.pool.save.sites": { "": "Sites", on: "On", address: "Address" } },
+            one: { "settings.pool.save.sites": "Site" },
+            add: { "settings.pool.save.sites": "Add a site" },
+          },
+          ...(fields && { file: { fields } }),
+        },
+      ).says;
+    const id = { type: "integer" };
+    const on = { type: "boolean" };
+    expect(rows({ id, address: TEXT, on })[0]).toContain(
+      "a list of things whose id cannot be empty",
+    );
+    const when = { field: "/on", is: true };
+    expect(rows({ on, address: TEXT }, [{ name: "on" }, { name: "address", when }])).toEqual([
+      expect.stringContaining('"address" is needed in each row, so it cannot be hidden'),
+    ]);
+    expect(
+      rows({ on, address: TEXT }, [{ name: "on" }, { group: "more", fields: ["address"] }]).at(-1),
+    ).toMatch(/a field needs "name"|has no "group"/u);
   });
 
   it("is missed where app.json leaves it out, names it twice or names another", () => {

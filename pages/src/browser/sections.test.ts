@@ -345,6 +345,60 @@ describe("the app's own settings", () => {
     expect(input("host").value).toBe("nowhere.example");
   });
 
+  test("leave out what the person may not read, also where the server does not say which", async () => {
+    server.names = undefined;
+    const plain = { ...MIKA, rights: [right("view", false)] };
+    open("/settings", { door: doorOf(meWith({}, { owner: false, user: plain })) });
+    await until(() => {
+      expect(names()).toEqual(["General", "About"]);
+    });
+    expect(shown().querySelector('[role="alert"]')).toBeNull();
+  });
+
+  test("keep what is typed when the person gets another right, and are made anew once it is saved", async () => {
+    let me = OWNER;
+    let renewed: Promise<void> | undefined;
+    open("/settings/mail", {
+      door: doorOf(OWNER, { person: () => me, renew: () => (renewed = Promise.resolve()) }),
+    });
+    await ready("note");
+    await userEvent.fill(input("note"), "typed");
+    const before = shown();
+    me = meWith({}, { owner: true, user: { ...MIKA, rights: [right("more")] } });
+    const menu = async (): Promise<void> => {
+      renewed = undefined;
+      host.querySelector<HTMLElement>(".cp-account")!.click();
+      await until(() => {
+        expect(renewed).toBeDefined();
+      });
+      await new Promise((over) => setTimeout(over, 100));
+      document.querySelector<HTMLElement>("#app-person")!.hidePopover();
+    };
+    await menu();
+    expect(shown()).toBe(before);
+    expect(input("note").value).toBe("typed");
+    await userEvent.click(button("Save")!);
+    await until(() => {
+      expect(button("Save")).toBeUndefined();
+    });
+    await menu();
+    await until(() => {
+      expect(before.isConnected).toBe(false);
+    });
+  });
+
+  test("ask nothing when the cog leads from one with something typed to General", async () => {
+    open("/settings/mail");
+    await ready("note");
+    await userEvent.fill(input("note"), "typed");
+    host.querySelector<HTMLElement>('.cp-header a[aria-label="Settings"]')!.click();
+    await ready("motto");
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    host.querySelector<HTMLElement>('.cp-settings-nav a[href="/settings/mail"]')!.click();
+    await ready("note");
+    expect(input("note").value).toBe("typed");
+  });
+
   test("can be looked at by whoever may not change them", async () => {
     const plain = { ...MIKA, rights: [right("view"), right("settings", false)] };
     open("/settings/mail", { door: doorOf(meWith({}, { owner: false, user: plain })) });

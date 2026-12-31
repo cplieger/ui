@@ -122,6 +122,23 @@ describe("a section of the settings", () => {
     expect(host.textContent).not.toContain("Loading");
   });
 
+  it("keeps what a save has stored when a reading from before it comes late", async () => {
+    const late = Promise.withResolvers<ClientResult<SectionView<Mail>, string>>();
+    const answers = [Promise.resolve(ok(view())), late.promise];
+    const saved = view({ value: { ...view().value, host: "new" }, tag: "2" });
+    const made = make({ get: () => answers.shift()!, save: () => Promise.resolve(ok(saved)) });
+    await drawn();
+    const reading = made.reload();
+    type("host", "new");
+    button("Save")?.click();
+    await vi.waitFor(() => {
+      expect(button("Save")).toBeUndefined();
+    });
+    late.resolve(ok(view()));
+    await reading;
+    expect(input("host").value).toBe("new");
+  });
+
   it("offers nothing to somebody who may only look", async () => {
     const offered = { host: "old", port: 1 } as Mail;
     make({ get: () => Promise.resolve(ok(view({ offered }))) }, { closed: "You may only look." });

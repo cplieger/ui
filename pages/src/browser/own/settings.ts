@@ -9,6 +9,7 @@ import { el } from "@cplieger/reactive/dom";
 import { settings as settingsOf, type FormSection, type OwnSection } from "@cplieger/ui/settings";
 import { viewTransition } from "@cplieger/ui/view-transition";
 
+import { FIRST_SECTION, segmentOf } from "../address.ts";
 import { lostIn, type OwnMaker, type OwnScreen, type OwnSite } from "../own.ts";
 import type { Section } from "./account.ts";
 import { fieldIn, formIn, labelsIn, readable, sectionsOf } from "./sections.ts";
@@ -22,11 +23,8 @@ const WORDS = {
   licences: "The licences of what it is built with",
   missing: "There is no such page in the settings, or you may not see it.",
 };
-const GENERAL = "general";
 const LICENCES = "/licenses/THIRD_PARTY_NOTICES.txt";
 
-/** A section's place in the address: `media_servers` stands at `media-servers`. */
-const segmentOf = (section: string): string => section.replaceAll("_", "-");
 const sectionOf = (segment: string): string => segment.replaceAll("-", "_");
 
 export async function settingsFor(site: OwnSite): Promise<OwnMaker> {
@@ -79,10 +77,10 @@ function settingsIn(
       : [];
   const ofApp = sectionsOf(site.sections, door, names);
   /** Stands under the look, since every app has a section of this name. */
-  const general = ofApp.find(({ name }) => name === GENERAL);
+  const general = ofApp.find(({ name }) => name === FIRST_SECTION);
   const sections: readonly (OwnSection | FormSection)[] = [
     {
-      name: GENERAL,
+      name: FIRST_SECTION,
       label: "General",
       terms: [
         WORDS.theme,
@@ -100,7 +98,9 @@ function settingsIn(
         const form =
           general &&
           formIn(general, box, at, () => {
-            if (due !== undefined && form?.point(due) === true) {
+            // Whoever is at the theme meanwhile stays there.
+            const isElsewhere = look.contains(document.activeElement);
+            if (due !== undefined && (isElsewhere || form?.point(due) === true)) {
               due = undefined;
             }
           });
@@ -162,6 +162,7 @@ function settingsIn(
         page.changed(name);
       }
     },
+    isTyped: () => page.waiting() > 0,
   };
 }
 

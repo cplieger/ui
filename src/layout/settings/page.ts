@@ -100,6 +100,8 @@ export interface SettingsPage {
   show(to?: Partial<Place>): void;
   /** A section was saved elsewhere, or by an import. What is typed stays. */
   changed(name: string): void;
+  /** How many changes wait in all sections. */
+  waiting(): number;
 }
 
 const WORDS: SettingsPageWords = {
@@ -568,5 +570,6 @@ export function settings(host: HTMLElement, options: SettingsOptions): SettingsP
         now.isStale = true;
       }
     },
+    waiting: () => [...opened.values()].reduce((sum, { waiting }) => sum + waiting, 0),
   };
 }

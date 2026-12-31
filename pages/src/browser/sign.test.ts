@@ -165,7 +165,7 @@ describe("the sign in the header", () => {
     ]);
     expect(rows).toEqual([
       ["/sources/7", expect.stringContaining("Sonarr does not answer, 3 tries so far.")],
-      ["/settings", expect.stringMatching(/The disk is nearly full: 2\.1.GB are left\./u)],
+      ["/settings/general", expect.stringMatching(/The disk is nearly full: 2\.1.GB are left\./u)],
     ]);
     expect(banner.hidden).toBe(false);
     expect(banner.textContent).toContain("The disk is nearly full");

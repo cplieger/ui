@@ -191,7 +191,7 @@ export type FormField = Placed & {
     | { readonly kind: "secret"; readonly long?: true }
     | {
         readonly kind: "rows";
-        readonly fields: readonly FormPart[];
+        readonly fields: readonly FormField[];
         readonly key?: string;
         /** A new one is sent with an empty key, since the API wants one. */
         readonly keyed?: true;

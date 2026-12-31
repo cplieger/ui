@@ -57,6 +57,8 @@ export interface OwnScreen {
   go(path: Readonly<Record<string, string>>, terms: Terms): string | undefined;
   /** Reads what it shows once more. */
   again(): void;
+  /** Whether something in it is typed and not saved. */
+  readonly isTyped?: () => boolean;
 }
 export type OwnMaker = (host: HTMLElement, site: OwnSite) => OwnScreen;
 /** What loads them. */
@@ -151,9 +153,14 @@ export function ownPage(host: HTMLElement, name: OwnName, site: OwnSite): OwnPag
       clearTimeout(quiet);
     }
   };
-  /** Makes it anew where the person may do something else than before. */
+  /** Makes it anew where the person may do something else than before, as soon as
+   *  nothing is typed in it. */
   const renewed = (): boolean => {
-    const isOther = name !== "account" && screen !== undefined && mayOf(door?.person()) !== might;
+    const isOther =
+      name !== "account" &&
+      screen !== undefined &&
+      screen.isTyped?.() !== true &&
+      mayOf(door?.person()) !== might;
     if (isOther) {
       load().catch(reportError);
     }

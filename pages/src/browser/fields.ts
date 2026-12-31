@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { Choice, Entry, Field } from "@cplieger/ui/form";
+import type { Choice, Entry, Field, Values as StartValues } from "@cplieger/ui/form";
 
 import type { FormField, FormGroup, FormPart } from "../plan.ts";
 import type { ReadChoices } from "./choices.ts";
@@ -71,7 +71,8 @@ function fieldOf(field: FormField, site: FieldsSite): Field {
       return {
         ...base,
         kind,
-        fields: fieldsOf(fields, site).filter((entry): entry is Field => !("group" in entry)),
+        fields: fields.map((one) => fieldOf(one, site)),
+        start: startOf(fields),
         ...(key !== undefined && { key }),
         ...(ordered === true && { ordered }),
         ...(most !== undefined && { most }),
@@ -96,6 +97,13 @@ function zonesWith(is: unknown): readonly Choice[] {
   return [...all].sort().map((value) => ({ value, text: value.replaceAll("_", " ") }));
 }
 
+/** A tick in a new row is not set, and not unknown. */
+const startOf = (fields: readonly FormField[]): StartValues =>
+  fields.reduce<unknown>(
+    (row, { name, kind }) => (kind === "yes" ? withAt(row, pointerOf(name), false) : row),
+    {},
+  ) as StartValues;
+
 const isNothing = (value: unknown): boolean =>
   value === undefined || value === null || value === "";
 
@@ -117,6 +125,11 @@ export function sentOf(parts: readonly FormPart[], values: unknown): Values {
       continue;
     }
     const is = at(values, pointerOf(name));
+    // An object has to be there, also where nothing in it is chosen.
+    for (let end = name.indexOf("."); end !== -1; end = name.indexOf(".", end + 1)) {
+      const around = pointerOf(name.slice(0, end));
+      sent = at(sent, around) === undefined ? withAt(sent, around, {}) : sent;
+    }
     const goes = isNothing(is)
       ? empty
       : kind === "rows"

@@ -319,6 +319,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   let answers: Answers = [];
   /** The step before that a person has gone back to. */
   let reopened: number | undefined;
+  /** The fields that `fill` has given a value, also those it has hidden. */
+  let filled: readonly string[] = [];
   /** What the steps have filled in by themselves. */
   let started: Values = {};
   /** A test that is on its way, and what the form's own has answered, each
@@ -586,7 +588,11 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     const held = only(shapes, values, (_, path) => paths.has(path));
     return {
       ...out(shapes, held),
-      whole: whole(shapes, before ?? {}, held),
+      whole: whole(
+        shapes,
+        filled.reduce((all, name) => set(all, name, at(now, name)), before ?? {}),
+        held,
+      ),
       version,
       answers: track.reach(answers, values).beside,
     };
@@ -1035,6 +1041,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   };
   /** Takes what is stored now after a save of `kept` that worked. */
   const saved = (kept: Values, stored: FormShown | undefined): void => {
+    filled = [];
     const old = before ?? {};
     let sent = laid(shapes, old, kept);
     let theirs = taken(shapes, sent);
@@ -1118,6 +1125,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     tried = false;
     listing = false;
     answers = [];
+    filled = [];
     started = {};
     stopTest();
   };
@@ -1972,6 +1980,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       }
       const { names, lay } = given(values);
       hold(names.reduce(lay, now), before);
+      filled = names;
       moved();
       redraw();
     },

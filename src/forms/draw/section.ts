@@ -250,6 +250,8 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
               name,
               fields: options.fields,
               save: (saving, ends, again) => {
+                // A reading that began before is older than what comes of this.
+                turn += 1;
                 const mine = turn;
                 return answered(
                   calls.save(

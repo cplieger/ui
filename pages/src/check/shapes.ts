@@ -195,7 +195,7 @@ const formField: Shape = orText(
       lines: number,
       as: oneOf(["code"], "a field is not drawn as"),
       unit: text,
-      fields: later(() => formParts),
+      fields: later(() => listOf(formField)),
     },
     ["name"],
   ),
