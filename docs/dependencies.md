@@ -42,6 +42,7 @@ This page lists the packages an app installs beside `@cplieger/ui`, for anyone w
 - [thread](data/thread.md)
 - [tools](screens/tools.md)
 - [backups](screens/backups.md)
+- [needs](screens/needs.md)
 - [turn](buttons/turn.md)
 
 ## ESLint

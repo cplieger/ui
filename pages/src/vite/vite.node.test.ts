@@ -101,6 +101,8 @@ interface List {
 const listIn = (folder: string): List => JSON.parse(read(folder, "bundle.json")) as List;
 const pathOf = ({ entries }: List, kind: string): string =>
   entries.find((entry) => entry.kind === kind)?.path ?? "";
+const named = ({ entries }: List, name: string): string =>
+  entries.find((entry) => entry.name === name)?.path ?? "";
 
 /** The start of a PNG of `side` by `side`. */
 function png(side: number): Buffer {
@@ -137,12 +139,29 @@ describe("a built app", () => {
       "<meta charset",
       'media="(prefers-color-scheme: light)"',
       'media="(prefers-color-scheme: dark)"',
-      `<script src="/${pathOf(list, "classic")}"></script>`,
+      `<script src="/${named(list, "first")}"></script>`,
+      `<script src="/${named(list, "prepaint")}"></script>`,
       `<link rel="stylesheet" href="/${pathOf(list, "style")}">`,
       `<script type="module" src="/${pathOf(list, "module")}"></script>`,
     ].map((part) => shell.indexOf(part));
     expect(order).not.toContain(-1);
     expect(order).toEqual(order.toSorted((a, b) => a - b));
+  });
+
+  it("has the words for a start that fails, and the script that shows them", () => {
+    const shell = read(folder, "index.html");
+    expect(shell).toContain('<h1 id="app-failed-title">Reel &amp; Co could not be loaded</h1>');
+    expect([...shell.matchAll(/data-why="(\w+)"/gu)].map(([, why]) => why)).toEqual([
+      "script",
+      "style",
+      "error",
+    ]);
+    const without = shell.indexOf("<noscript><p>Reel &amp; Co needs JavaScript.</p></noscript>");
+    expect(without).toBeGreaterThan(shell.indexOf('id="app"'));
+    expect(without).toBeLessThan(shell.indexOf("Loading…"));
+    const script = read(folder, named(list, "first"));
+    expect(script).toContain("app-failed");
+    expect(script).not.toMatch(/\b(?:import|export)\b/u);
   });
 
   it("takes the colours of the bars from the app's seeds", () => {
@@ -167,6 +186,7 @@ describe("a built app", () => {
 
   it("names its entries and the addresses of its pages", () => {
     expect(list.entries.map(({ name, kind }) => [name, kind])).toEqual([
+      ["first", "classic"],
       ["prepaint", "classic"],
       ["app", "module"],
       ["app", "style"],
@@ -201,7 +221,7 @@ describe("a built app", () => {
   });
 
   it("applies the theme in a script that stands alone", () => {
-    const script = read(folder, pathOf(list, "classic"));
+    const script = read(folder, named(list, "prepaint"));
     expect(script).toContain("cp-theme");
     expect(script).not.toMatch(/\b(?:import|export)\b/u);
   });
@@ -327,7 +347,7 @@ function withHome(root: string, home: string, files: Record<string, string> = {}
 }
 
 describe("a home that is a program", () => {
-  const HOME = `{ "module": "@cplieger/moon/page.js", "ahead": ["Moon-Regular.woff2"], "with": { "full": true, "__proto__": 1 } }`;
+  const HOME = `{ "module": "@cplieger/moon/page.js", "ahead": ["Moon-Regular.woff2"], "theme": "dark", "with": { "full": true, "__proto__": 1 } }`;
   let folder: string;
   let list: List;
   let shell: string;
@@ -360,8 +380,11 @@ describe("a home that is a program", () => {
     expect(shell).toContain(`<script type="module" src="/${entryOf("module")}"></script>`);
     expect(shell).toContain("<title>Reel &amp; Co</title>");
     expect(shell).toContain("interactive-widget=resizes-content");
-    expect(shell.split("<script")).toHaveLength(2);
-    expect(shell).not.toContain('class="cp"');
+    expect([...shell.matchAll(/<script src="\/([^"]+)"/gu)].map(([, src]) => src)).toEqual([
+      named(list, "first"),
+    ]);
+    expect(shell).toContain('<html lang="en" data-theme="dark">');
+    expect(shell).toContain('id="app-failed"');
   });
 
   it("is started with its options and the name of the app", () => {
@@ -643,7 +666,7 @@ describe("while one works on it", () => {
     const shell = await (await get("/films/7", "text/html")).text();
     expect(shell).toContain('<div id="app">');
     const sources = [...shell.matchAll(/src="([^"]+)"/gu)].map(([, src = ""]) => src);
-    expect(sources).toHaveLength(3);
+    expect(sources).toHaveLength(4);
     for (const src of sources) {
       const answer = await get(src);
       expect([src, answer.status]).toEqual([src, 200]);

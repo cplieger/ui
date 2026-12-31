@@ -193,7 +193,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     runs(button, () => acting(id === undefined ? [] : [id], work));
   };
   const ticks =
-    options.many === undefined
+    options.many === undefined || options.many.length === 0
       ? undefined
       : ticksOf<T>(options.many, words.ticks, {
           items: standing,

@@ -1,7 +1,16 @@
 // The whole program over an API that answers from memory: only the network is
 // made up.
 import { resetActionFramework } from "@cplieger/reactive/actions/testing";
-import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
@@ -503,6 +512,13 @@ describe("an app", () => {
       },
     });
     await until(() => expect(main().textContent).toContain("Heat"));
+    const failed = document.createElement("dialog");
+    failed.id = "app-failed";
+    document.body.append(failed);
+    failed.showModal();
+    onTestFinished(() => {
+      failed.remove();
+    });
     main().querySelector<HTMLElement>("li button[aria-label^='More']")?.click();
     [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
       .find((one) => one.textContent === "Hide")!
@@ -519,6 +535,8 @@ describe("an app", () => {
     expect(main().checkVisibility()).toBe(true);
     expect(document.title).toBe("Films · Reel");
     await until(() => expect(requests.length).toBeGreaterThan(0));
+    // The word that the stylesheet is missing is none of the page's.
+    expect(failed.open).toBe(true);
   });
 
   test("asks before an act what it needs to know, and takes the question away with the page", async () => {
