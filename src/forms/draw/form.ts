@@ -165,6 +165,9 @@ export interface FormOptions {
   /** A button "Test" under the fields, with what it answered. A form in steps
    *  has a test in each. */
   readonly test?: Test<Thing>;
+  /** Why nothing in it can be changed, such as a right that a person lacks. It
+   *  stands above the fields, and nothing is checked, tested or saved. */
+  readonly closed?: string;
   /** The button that always stands under the form, such as "Create". Without
    *  it a bar with "Save" and "Discard" comes with the first change, and the
    *  last step has "Save". */
@@ -571,7 +574,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       outcome = undefined;
     }
     clearTimeout(timer);
-    if (options.check !== undefined) {
+    if (options.check !== undefined && options.closed === undefined) {
       timer = setTimeout(() => {
         ask().catch(reportError);
       }, CHECK_AFTER);
@@ -1288,12 +1291,12 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     const { label, help, note: remark } = field;
     const id = idOf(spot);
     const text = wrongOf(spot);
-    const why = field.closed?.(...near);
+    const why = options.closed === undefined ? field.closed?.(...near) : "";
     const note = elsewhere.get(stand);
     const described = [
       isSaid(help) && `${id}-help`,
       isSaid(remark) && `${id}-note`,
-      why !== undefined && `${id}-closed`,
+      isSaid(why) && `${id}-closed`,
       note !== undefined && `${id}-elsewhere`,
       text !== undefined && `${id}-error`,
     ].filter((one) => one !== false);
@@ -1381,7 +1384,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         ),
       isSaid(remark) &&
         h("span", { key: "note", class: "cp-help", id: `${id}-note` }, said(remark)),
-      why !== undefined && h("span", { key: "closed", class: "cp-help", id: `${id}-closed` }, why),
+      isSaid(why) && h("span", { key: "closed", class: "cp-help", id: `${id}-closed` }, why),
       note !== undefined &&
         h("span", { key: "elsewhere", class: "cp-help", id: `${id}-elsewhere` }, note),
       text !== undefined &&
@@ -1708,6 +1711,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         ),
       unchecked && h("p", { key: "unchecked", class: "cp-help" }, words.unchecked),
       options.test !== undefined &&
+        options.closed === undefined &&
         h(
           "div",
           { key: "test", class: "cp-cluster", "data-part": "test" },
@@ -1793,6 +1797,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
               ),
             ),
           ),
+        options.closed !== undefined && h("p", { key: "closed", class: "cp-help" }, options.closed),
         before !== undefined && (steps.length > 0 ? theSteps(inside) : inside(entries)),
       ),
     );
@@ -1817,6 +1822,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       },
       goesOn ? words.next : isOver ? words.over : (options.submit ?? words.save),
     );
+    if (options.closed !== undefined) {
+      return false;
+    }
     if (options.submit !== undefined || steps.length > 0) {
       return h(
         "div",

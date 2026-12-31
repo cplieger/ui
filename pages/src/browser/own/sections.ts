@@ -1,0 +1,152 @@
+/**
+ * sections.ts — the app's own sections of the settings, over the calls of
+ * storewire's `settingsapi`: which of them a person may see, and a form for each.
+ * @module
+ */
+
+import { section, type Field, type SectionCalls } from "@cplieger/ui/form";
+import type { FormSection, OwnSection } from "@cplieger/ui/settings";
+
+import type { Plan, SectionPlan } from "../../plan.ts";
+import type { Answer } from "../calls.ts";
+import type { ReadChoices } from "../choices.ts";
+import { mayWith, type Door } from "../door.ts";
+import { fieldsOf, sentOf } from "../fields.ts";
+import type { Send } from "../send.ts";
+import { at } from "../values.ts";
+
+const CLOSED = "You may look at this, and you may not change it.";
+
+export interface SectionsSite {
+  readonly plan: Pick<Plan, "sections" | "calls">;
+  readonly words: Plan["words"];
+  /** Sends it once more after a fresh sign-in, where the server wants one. No
+   *  answer where the person gave none. */
+  readonly send: (...asked: Parameters<Send>) => Promise<Answer | undefined>;
+  readonly choices: ReadChoices;
+}
+
+/** The sections the person may read, or `undefined` where the server does not
+ *  say it: then each says itself what comes of reading it. */
+export async function readable(
+  { plan: { sections = [] }, send }: SectionsSite,
+  signal: AbortSignal,
+): Promise<ReadonlySet<string> | undefined> {
+  if (sections.length === 0) {
+    return undefined;
+  }
+  const answer = await send("settings.sections", {}, { signal });
+  const all = answer?.ok === true ? at(answer.data, "/sections") : undefined;
+  return Array.isArray(all) ? new Set(all.map((one) => String(at(one, "/name")))) : undefined;
+}
+
+export const sectionsOf = (
+  site: SectionsSite,
+  door: Door | undefined,
+  names: ReadonlySet<string> | undefined,
+): readonly FormSection[] =>
+  (site.plan.sections ?? [])
+    .filter(
+      ({ name }) =>
+        names?.has(name) !== false &&
+        mayWith(door, site.plan.calls[`settings.${name}.get`]?.access?.right),
+    )
+    .map((one) => formOf(one, site, door));
+
+/** A person did not say again who they are, so nothing was sent. */
+const NOT_SENT: Answer = {
+  ok: false,
+  failure: "cancelled",
+  status: 0,
+  sent: false,
+  mayHaveRun: false,
+};
+
+function formOf(
+  { name, label, group, check, fields }: SectionPlan,
+  { plan, words, send, choices }: SectionsSite,
+  door: Door | undefined,
+): FormSection {
+  const call = `settings.${name}`;
+  let stored: unknown;
+  const ask = async (
+    part: string,
+    args: Readonly<Record<string, unknown>>,
+    signal: AbortSignal | undefined,
+  ): Promise<Answer> => {
+    const account = door?.account();
+    const answer = await send(`${call}.${part}`, args, {
+      ...(signal !== undefined && { signal }),
+      ...(part !== "get" && account !== undefined && { account }),
+    });
+    return answer ?? NOT_SENT;
+  };
+  const kept = (answer: Answer): Answer => {
+    if (answer.ok) {
+      stored = at(answer.data, "/value");
+    }
+    return answer;
+  };
+  type Calls = SectionCalls<object>;
+  /** What the form holds, as the call takes it. */
+  const body = (one: Parameters<Calls["save"]>[0]["body"]) => ({
+    ...one,
+    value: sentOf(fields, one.value),
+  });
+  // The generated client has read each answer by the API's document before.
+  const calls: Calls = {
+    get: async ({ signal } = {}) =>
+      kept(await ask("get", {}, signal)) as Awaited<ReturnType<Calls["get"]>>,
+    save: async ({ ifMatch, body: one }, { signal } = {}) =>
+      kept(await ask("save", { ifMatch, body: body(one) }, signal)) as Awaited<
+        ReturnType<Calls["save"]>
+      >,
+    ...(check === true && {
+      check: async ({ body: one }, { signal } = {}) =>
+        (await ask("save.check", { body: body(one) }, signal)) as Awaited<
+          ReturnType<NonNullable<Calls["check"]>>
+        >,
+    }),
+  };
+  const mayNot = !mayWith(door, plan.calls[`${call}.save`]?.access?.right);
+  return {
+    name,
+    label: words[label] ?? name,
+    ...(group !== undefined && { group: words[group] ?? "" }),
+    calls,
+    fields: fieldsOf(fields, { words, choices, stored: () => stored }),
+    texts: textsIn(words),
+    ...(mayNot && { closed: CLOSED }),
+  };
+}
+
+/** The sentence of each code. */
+const textsIn = (words: Plan["words"]): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries(words).flatMap(([key, text]) =>
+      key.startsWith("errors.") ? [[key.slice("errors.".length), text]] : [],
+    ),
+  );
+
+const allIn = ({ fields }: FormSection): readonly Field[] =>
+  fields.flatMap((entry) => ("group" in entry ? entry.fields : [entry]));
+
+/** What the search finds the fields of a section by. */
+export const labelsIn = (one: FormSection): readonly string[] =>
+  allIn(one).map(({ label }) => label);
+
+/** The name of the field that an address names, or the search by its label. */
+export const fieldIn = (one: FormSection, item: string): string | undefined =>
+  allIn(one).find(({ name, label }) => name === item || label === item)?.name;
+
+/** Draws a section below what else stands in its place. */
+export function formIn(
+  { name: _, label, group: _group, terms: _terms, ...form }: FormSection,
+  box: HTMLElement,
+  { signal, waits, within }: Parameters<OwnSection["open"]>[1],
+  onRead: () => void,
+): ReturnType<typeof section> {
+  const host = document.createElement("div");
+  box.append(host);
+  return section(host, { ...form, name: label, signal, onChange: waits, onRead, within });
+}

@@ -333,6 +333,20 @@ describe("an app", () => {
     expect(host.querySelector(".cp-wordmark")?.getAttribute("href")).toBe("/films");
   });
 
+  test("keeps the entry of its menu marked, whatever is set in the address", async () => {
+    const bands = { page: "bands", icon: "film", label: "pages.films.band" };
+    open("/bands?band=broken", { plan: { ...plan, menu: [...plan.menu, bands] } });
+    await until(() => expect(main().textContent).toContain("Heat"));
+    const marks = (): readonly (string | null)[] =>
+      [...host.querySelectorAll(".cp-nav-item")].map((one) => one.getAttribute("aria-current"));
+    await until(() => expect(marks()).toEqual([null, "page"]));
+    [...main().querySelectorAll("label")]
+      .find((one) => one.textContent.startsWith("Fine"))!
+      .control!.click();
+    await until(() => expect(location.search).toBe("?band=broken&band=fine"));
+    await until(() => expect(marks()).toEqual([null, "page"]));
+  });
+
   test("goes from page to page and back, each with its title and the focus on its heading", async () => {
     open("/films");
     await until(() => expect(main().textContent).toContain("Alien"));

@@ -13,6 +13,7 @@ import type { Look } from "./look.ts";
 import type * as ofAccess from "./own/account.ts";
 import type * as ofNeeds from "./own/needs.ts";
 import type { Waits } from "./own/needs.ts";
+import type { SectionsSite } from "./own/sections.ts";
 import type { Page } from "./page.ts";
 
 export const TITLES: Readonly<Record<OwnName, string>> = {
@@ -34,6 +35,8 @@ export interface OwnSite {
   readonly name: string;
   /** The path of the call that says the app's version. */
   readonly version?: string | undefined;
+  /** What the app's own sections of the settings are made from. */
+  readonly sections: SectionsSite;
   readonly look: Look;
   readonly door?: Door | undefined;
   readonly own: Own;
@@ -54,11 +57,16 @@ export interface OwnScreen {
   go(path: Readonly<Record<string, string>>, terms: Terms): string | undefined;
   /** Reads what it shows once more. */
   again(): void;
+  /** Whether something in it is typed and not saved. */
+  readonly isTyped?: () => boolean;
 }
 export type OwnMaker = (host: HTMLElement, site: OwnSite) => OwnScreen;
 /** What loads them. */
 export interface Own {
-  readonly settings: () => Promise<{ readonly settings: OwnMaker }>;
+  readonly settings: () => Promise<{
+    /** Reads which sections the person may see, before they are drawn. */
+    readonly settingsFor: (site: OwnSite) => Promise<OwnMaker>;
+  }>;
   /** The account, and the two sections of the settings that belong to it. */
   readonly account?: (() => Promise<typeof ofAccess>) | undefined;
   readonly needs?: (() => Promise<typeof ofNeeds>) | undefined;
@@ -118,11 +126,12 @@ export function ownPage(host: HTMLElement, name: OwnName, site: OwnSite): OwnPag
       clearTimeout(quiet);
     });
     try {
+      const mySite = { ...site, signal: mine };
       const [make] = await Promise.all([
         {
           account: () => own.account?.().then((all) => all.account),
           needs: () => waits?.then((all) => all.screen),
-          settings: () => own.settings().then((all) => all.settings),
+          settings: () => own.settings().then((all) => all.settingsFor(mySite)),
         }[name](),
         // What stands in them hangs on what the person may do now.
         name === "account" ? undefined : door?.renew(),
@@ -132,7 +141,7 @@ export function ownPage(host: HTMLElement, name: OwnName, site: OwnSite): OwnPag
       }
       might = mayOf(door?.person());
       box.replaceChildren();
-      screen = make(box, { ...site, signal: mine });
+      screen = make(box, mySite);
       show();
     } catch (error) {
       if (!mine.aborted) {
@@ -144,9 +153,14 @@ export function ownPage(host: HTMLElement, name: OwnName, site: OwnSite): OwnPag
       clearTimeout(quiet);
     }
   };
-  /** Makes it anew where the person may do something else than before. */
+  /** Makes it anew where the person may do something else than before. What is
+   *  typed in it stays, and then it is made anew the next time. */
   const renewed = (): boolean => {
-    const isOther = name !== "account" && screen !== undefined && mayOf(door?.person()) !== might;
+    const isOther =
+      name !== "account" &&
+      screen !== undefined &&
+      screen.isTyped?.() !== true &&
+      mayOf(door?.person()) !== might;
     if (isOther) {
       load().catch(reportError);
     }
