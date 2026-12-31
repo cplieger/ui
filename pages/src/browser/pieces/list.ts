@@ -18,7 +18,7 @@ import { buttonsOf, thingsOf, type PieceMaker, type Site, type View } from "./pi
 type Drawn = Parameters<ReturnType<typeof draw<unknown>>["show"]>[0];
 
 export const list: PieceMaker<ListPlan> = (host, plan, site) => {
-  const { app, read, set, signal, retry, name } = site;
+  const { app, read, set, turn, signal, retry, name } = site;
   let view: View = { here: {}, title: "", terms: {} };
   /** Further rows are on their way, and the list itself takes them. */
   let isAdding = false;
@@ -77,6 +77,7 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
       site,
     });
   const order = read.terms.find(({ kind }) => kind === "order");
+  const { turns } = read;
 
   const options: ListOptions<unknown> = {
     name,
@@ -143,15 +144,20 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
         false,
       );
     },
-    more: async () => {
-      isAdding = true;
-      try {
-        await view.more?.();
-      } finally {
-        isAdding = false;
-      }
-      return drawn();
-    },
+    // A table shows one page at a time, and every other list grows.
+    ...(turns !== undefined
+      ? { turn }
+      : {
+          more: async () => {
+            isAdding = true;
+            try {
+              await view.more?.();
+            } finally {
+              isAdding = false;
+            }
+            return drawn();
+          },
+        }),
   };
 
   const drawn = (): Drawn => {
@@ -177,7 +183,7 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
       ...(typeof sorted === "string" && {
         order: { by: sorted.replace(/^-/u, ""), down: sorted.startsWith("-") },
       }),
-      more: view.more !== undefined,
+      ...(turns !== undefined ? pageIn(view) : { more: view.more !== undefined }),
       terms: unseen(site, view.terms).map((term) => ({
         name: term.name,
         text: wordsOf(term, view.terms[term.name], app.words),
@@ -201,6 +207,20 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
       if (!isAdding) {
         made.show(drawn());
       }
+    },
+  };
+};
+
+/** Which page of all rows an answer holds. */
+const pageIn = ({ here: { row }, place = "" }: View): Pick<Drawn, "page"> => {
+  const first = at(row, "/offset");
+  const [before, after] = [at(row, "/prev_cursor"), at(row, "/next_cursor")];
+  return {
+    page: {
+      at: place,
+      first: typeof first === "number" ? first : 0,
+      ...(typeof before === "string" && { before }),
+      ...(typeof after === "string" && { after }),
     },
   };
 };

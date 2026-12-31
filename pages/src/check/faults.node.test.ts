@@ -55,6 +55,11 @@ describe("a call", () => {
       'takes no "page"',
     ],
     [
+      "with the place of a page of rows",
+      (a) => (needs(a).data.needs.with.cursor = { is: "x" }),
+      'the page sends "cursor" by itself',
+    ],
+    [
       "that nobody with a browser may make, as data",
       (a) => (operation(a, "needs.list")["x-access"].class = "key"),
       'nobody with a browser may call "needs.list"',

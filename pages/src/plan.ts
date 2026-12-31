@@ -416,6 +416,9 @@ export interface Read extends Call {
   readonly terms: readonly Term[];
   /** Takes the terms of this read. */
   readonly same_as?: string;
+  /** The name under which the address holds where the page of rows begins, for
+   *  one that a table shows a page at a time. */
+  readonly turns?: string;
   readonly on?: "press";
   /** The key of the words that stand there when it takes longer. */
   readonly slow?: string;
