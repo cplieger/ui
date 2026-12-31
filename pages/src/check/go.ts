@@ -47,6 +47,7 @@ const sectionsOf = (app: App): readonly string[] => [
     ...(app.own.includes("account") ? OF_ACCOUNTS : []),
     ...sectionsIn(app),
     ...(hasData(app) ? ["data"] : []),
+    ...(app.api.calls.has("settings.confirm") ? ["by_itself"] : []),
   ]),
 ];
 

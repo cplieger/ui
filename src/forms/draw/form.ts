@@ -1757,6 +1757,12 @@ export function form(host: HTMLElement, options: FormOptions): Form {
           on: {
             submit: (event) => {
               event.preventDefault();
+              // On a phone the focus stays in the field when the button is pressed, and
+              // what the field does when one leaves it has to come before the save.
+              const at = document.activeElement;
+              if (at?.matches("input[type=url]") === true && host.contains(at)) {
+                at.dispatchEvent(new Event("change", { bubbles: true }));
+              }
               const button = host.querySelector<HTMLButtonElement>("button[type=submit]");
               const goesOn = openStep() < steps.length - 1;
               if (button !== null && !pressed) {

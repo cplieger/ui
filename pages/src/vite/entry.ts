@@ -92,6 +92,7 @@ export function entryOf({ plan, seeds }: App, { client }: Places, worker: string
     ...(plan.needs === undefined ? [] : ["needs"]),
     ...(plan.data === undefined ? [] : ["data"]),
     ...(plan.first === undefined ? [] : ["first"]),
+    ...(plan.confirms === undefined ? [] : ["confirm"]),
   ]);
   // As text, since a key "__proto__" in an object written out sets its prototype.
   const lines = [

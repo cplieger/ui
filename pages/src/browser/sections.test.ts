@@ -101,6 +101,8 @@ class Settings {
   missing: readonly (readonly string[])[] = [];
   readonly saved: { name: string; tag: string | null; account: string | null; body: any }[] = [];
   readonly checked: any[] = [];
+  /** What the check of a save warns of. */
+  warnings: readonly object[] = [];
 
   readonly fetchFn: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
@@ -134,7 +136,7 @@ class Settings {
     const view = () => ({ value: one.value, tag: String(one.tag), secrets: one.secrets });
     if (act === "check") {
       this.checked.push(await request.json());
-      return reply(200, { fields: {}, warnings: [] });
+      return reply(200, { fields: {}, warnings: this.warnings });
     }
     if (request.method === "GET") {
       return reply(200, view());
@@ -331,6 +333,27 @@ describe("the app's own settings", () => {
     await userEvent.click(button("Save")!);
     await until(() => {
       expect(server.saved.at(-1)?.tag).toBe("2");
+    });
+  });
+
+  test("say how much a save deletes where the server counts it", async () => {
+    const warning = { code: "save_deletes", field: "value.note" };
+    const words = {
+      ...plan.words,
+      "errors.save_deletes": "This deletes what is older.",
+      "errors.save_deletes_count": "This deletes {count} of them, the oldest from {oldest_at}.",
+    };
+    const told = (): string | undefined =>
+      shown().querySelector('.cp-notice[data-tone="warning"]')?.textContent;
+    server.warnings = [{ ...warning, count: 1212, oldest_at: "2026-03-03T08:00:00Z" }];
+    open("/settings/mail", { plan: { ...plan, words } });
+    await until(() => {
+      expect(told()).toMatch(/^.*This deletes 1,212 of them, the oldest from .*3.*\.$/u);
+    });
+    server.warnings = [warning];
+    await userEvent.fill(input("note"), "theirs");
+    await until(() => {
+      expect(told()).toContain("This deletes what is older.");
     });
   });
 

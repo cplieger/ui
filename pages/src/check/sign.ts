@@ -87,22 +87,27 @@ export function signOf(
   };
 }
 
-/** `ways`, and the one to the backups for what is wrong with them, unless the app
- *  says another. */
+/** `ways`, and those to ui's own sections for the conditions of the shared
+ *  libraries, unless the app says another. */
 function withDefaults(
   ways: Plan["conditions"],
-  app: App,
+  { api: { calls } }: App,
   said: readonly string[] | undefined,
 ): Plan["conditions"] {
-  if (!app.api.calls.has("backups.state")) {
-    return ways;
-  }
-  const go = {
-    page: "settings",
-    with: { section: { from: "is", value: "data" } },
-  } as const;
-  const codes = OF_BACKUPS.filter((code) => said?.includes(code) !== false);
-  return { ...ways, ...Object.fromEntries(codes.map((code) => [code, { go, ...ways[code] }])) };
+  const to = (section: string) =>
+    ({ page: "settings", with: { section: { from: "is", value: section } } }) as const;
+  const all: Plan["conditions"] = {
+    ...(calls.has("backups.state") &&
+      Object.fromEntries(OF_BACKUPS.map((code) => [code, { go: to("data") }]))),
+    ...(calls.has("settings.confirm") && {
+      settings_unconfirmed: { go: to("by_itself"), urgent: true },
+    }),
+  };
+  const known = Object.entries(all).filter(([code]) => said?.includes(code) !== false);
+  return {
+    ...ways,
+    ...Object.fromEntries(known.map(([code, way]) => [code, { ...way, ...ways[code] }])),
+  };
 }
 
 /** The way from each, with values out of what `rowFor` says stands there. */

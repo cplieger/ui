@@ -15,12 +15,13 @@ import type { PlainSend } from "../plain.ts";
 import { mayWith, type Door } from "../door.ts";
 import { fieldsOf, sentOf } from "../fields.ts";
 import type { Send } from "../send.ts";
+import { sentenceOf } from "../facts.ts";
 import { at } from "../values.ts";
 
 const CLOSED = "You may look at this, and you may not change it.";
 
 export interface SectionsSite {
-  readonly plan: Pick<Plan, "sections" | "calls" | "data" | "accounts" | "wire">;
+  readonly plan: Pick<Plan, "sections" | "confirms" | "calls" | "data" | "accounts" | "wire">;
   readonly words: Plan["words"];
   /** Sends it once more after a fresh sign-in, where the server wants one. No
    *  answer where the person gave none. */
@@ -168,10 +169,10 @@ export function formOf(
         ReturnType<Calls["save"]>
       >,
     ...(check === true && {
-      check: async ({ body: one }, { signal } = {}) =>
-        (await ask("save.check", { body: body(one) }, signal)) as Awaited<
-          ReturnType<NonNullable<Calls["check"]>>
-        >,
+      check: async ({ body: one }, { signal } = {}) => {
+        const answer = await ask("save.check", { body: body(one) }, signal);
+        return withNumbers(answer, words) as Awaited<ReturnType<NonNullable<Calls["check"]>>>;
+      },
     }),
     ...(test === true && {
       test: async ({ body: one }, { signal } = {}) =>
@@ -190,6 +191,24 @@ export function formOf(
   };
 }
 
+/** `answer` of a check, with a sentence for each warning that says how much it is
+ *  about: "212 runs, the oldest from 3 March". */
+function withNumbers(answer: Answer, words: Plan["words"]): Answer {
+  const warnings = answer.ok ? at(answer.data, "/warnings") : undefined;
+  if (!answer.ok || !Array.isArray(warnings)) {
+    return answer;
+  }
+  const told = warnings.map((one: Readonly<Record<string, unknown>>) => {
+    const sentence = words[`errors.${String(one["code"])}_count`];
+    // Without one of its facts the sentence would have a hole.
+    const isWhole = [...(sentence ?? "").matchAll(/\{(\w+)/gu)].every(
+      ([, fact = ""]) => one[fact] !== undefined,
+    );
+    return sentence === undefined || !isWhole ? one : { ...one, text: sentenceOf(sentence, one) };
+  });
+  return { ...answer, data: { ...(answer.data as object), warnings: told } };
+}
+
 /** The sentence of each code. */
 const textsIn = (words: Plan["words"]): Readonly<Record<string, string>> =>
   Object.fromEntries(
@@ -198,7 +217,8 @@ const textsIn = (words: Plan["words"]): Readonly<Record<string, string>> =>
     ),
   );
 
-const allIn = ({ fields }: FormSection): readonly Field[] =>
+/** The fields of a section, without their headings. */
+export const allIn = ({ fields }: FormSection): readonly Field[] =>
   fields.flatMap((entry) => ("group" in entry ? entry.fields : [entry]));
 
 /** What the search finds the fields of a section by. */

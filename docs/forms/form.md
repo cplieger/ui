@@ -133,6 +133,8 @@ form(host, {
 - The last step has the button that saves, and no `test`. A refusal with `step` asks for the test of that step again, such as for a ticket that is over: `{ refused: [{ step: "proof", text: "Sign in again." }] }`. `answered` takes the codes that mean it: `steps: { connection_changed: "proof" }`.
 - `tested(call, options)` turns the result of a call into what a `test` resolves with. It takes `at`, `texts` and `words` as `answered` does, and `answer`, which picks what the form gets of the data.
 
+- `valueText(field, value)` is a value as the form of `field` says it, such as "90 days", for a page that shows a setting without its form.
+
 **A test in a form without steps.** `test` puts a button "Test" under the fields, for a server whose address and key stand in the settings. It changes nothing and stops no save. What it answers stands beside the button until a value changes: `test: ({ values }, signal) => tested(api.sonarr.test(…), { answer: ({ version }) => ["Sonarr ", { code: version }] })`. A `section` takes it too.
 
 ## Fields
@@ -141,7 +143,7 @@ form(host, {
 
 | `kind` | What it is | Options |
 | --- | --- | --- |
-| `text` | A line, or a box with `lines` | `format` (`url`, `email`, `code`), `most` characters, `example` |
+| `text` | A line, or a box with `lines` | `format` (`url`, `email`, `code`), `most` characters, `example`. An address without `://` gets `http://` in front when the person leaves the field, or `https://` when it is not one of a home network |
 | `yes` | A box to tick | |
 | `choice` | One of several: beside each other up to six, up to 15 in a menu, more in a line that searches | `choices` with `value`, `text`, `help` and `group`, or read as below |
 | `choices` | Several of a set: boxes, or more than 15 as chips with a line that searches | `choices`, the same |

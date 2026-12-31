@@ -550,7 +550,7 @@ function open(
     signal,
   });
   const frame = frameOf(plan, app, home, main, { live, send, tools, signal });
-  main.append(sign.banner, stage);
+  main.append(el("div", { className: "cp-stack" }, sign.banner, stage));
   host.replaceChildren(frame.root);
   const around = (): Promise<unknown> =>
     Promise.all([
@@ -692,6 +692,9 @@ function open(
           );
           router.go(routeOf({ ...here, terms }), { replace: isInPlace }).catch(reportError);
         }
+      },
+      signAgain: () => {
+        sign.now().catch(reportError);
       },
       titled: shownAs,
       signal: AbortSignal.any([signal, life.signal]),

@@ -6,7 +6,12 @@
  */
 
 import { el } from "@cplieger/reactive/dom";
-import { settings as settingsOf, type FormSection, type OwnSection } from "@cplieger/ui/settings";
+import {
+  settings as settingsOf,
+  type FormSection,
+  type OwnSection,
+  type Part,
+} from "@cplieger/ui/settings";
 import { viewTransition } from "@cplieger/ui/view-transition";
 
 import { FIRST_SECTION, segmentOf } from "../address.ts";
@@ -24,6 +29,9 @@ const WORDS = {
   missing: "There is no such page in the settings, or you may not see it.",
 };
 const LICENCES = "/licenses/THIRD_PARTY_NOTICES.txt";
+
+/** What the app does by its settings alone. */
+const BY_ITSELF = "by_itself";
 
 const sectionOf = (segment: string): string => segment.replaceAll("-", "_");
 
@@ -56,27 +64,41 @@ function settingsIn(
             name,
             label,
             terms,
-            open: async (box, at) => {
-              const all = await rest().catch((error: unknown) => {
-                reportError(error);
-                return undefined;
-              });
-              if (at.signal.aborted) {
-                return undefined;
-              }
-              if (all === undefined) {
-                lostIn(box);
-                return undefined;
-              }
-              const section = all[name](box, site, door, at.signal);
-              opened.set(name, section);
-              return { changed: section.again };
-            },
+            open: (box, at) =>
+              later(rest, (all) => {
+                const section = all[name](box, site, door, at.signal);
+                opened.set(name, section);
+                return { changed: section.again };
+              })(box, at),
           },
         ]
       : [];
   const ofApp = sectionsOf(site.sections, door, names);
-  const { data } = site.sections.plan;
+  const { data, confirms } = site.sections.plan;
+  /** A section whose file is loaded when somebody opens it. */
+  const later =
+    <Rest>(
+      load: (() => Promise<Rest>) | undefined,
+      open: (rest: Rest, ...where: Parameters<OwnSection["open"]>) => Part,
+    ): OwnSection["open"] =>
+    async (box, at) => {
+      const rest = await load?.().catch((error: unknown) => {
+        reportError(error);
+        return undefined;
+      });
+      if (at.signal.aborted) {
+        return undefined;
+      }
+      if (rest === undefined) {
+        lostIn(box);
+        return undefined;
+      }
+      return open(rest, box, at);
+    };
+  const settled = (): void => {
+    again();
+    site.signAgain();
+  };
   const dataOf = (): readonly OwnSection[] =>
     data !== undefined &&
     own.data !== undefined &&
@@ -86,20 +108,22 @@ function settingsIn(
             name: "data",
             label: "Data",
             terms: ["Backups", "Changes to the settings"],
-            open: async (box, at) => {
-              const all = await own.data?.().catch((error: unknown) => {
-                reportError(error);
-                return undefined;
-              });
-              if (at.signal.aborted) {
-                return undefined;
-              }
-              if (all === undefined) {
-                lostIn(box);
-                return undefined;
-              }
-              return all.dataIn({ site: site.sections, plan: data, door, settled: again }, box, at);
-            },
+            open: later(own.data, ({ dataIn }, box, at) =>
+              dataIn({ site: site.sections, plan: data, door, settled }, box, at),
+            ),
+          },
+        ]
+      : [];
+  const byItself: readonly OwnSection[] =
+    confirms === true
+      ? [
+          {
+            name: BY_ITSELF,
+            label: "What it does by itself",
+            terms: ["Deletes", "Trusts", "Shares", "Starts"],
+            open: later(own.confirm, ({ confirmIn }, box, at) =>
+              confirmIn({ site: site.sections, door, settled }, box, at),
+            ),
           },
         ]
       : [];
@@ -152,6 +176,7 @@ function settingsIn(
     ...ofAccess("people", "People", ["Users", "Permissions", "Invites", "API keys"]),
     ...ofAccess("security", "Security", ["Single sign-on", "Security log"]),
     ...dataOf(),
+    ...byItself,
     {
       name: "about",
       label: "About",
@@ -175,7 +200,7 @@ function settingsIn(
     for (const one of opened.values()) {
       one.again();
     }
-    for (const { name } of [...ofApp, { name: "data" }]) {
+    for (const { name } of [...ofApp, { name: "data" }, { name: BY_ITSELF }]) {
       page.changed(name);
     }
   }
@@ -183,8 +208,8 @@ function settingsIn(
     go: ({ section }, terms) => {
       const { item } = terms;
       const name = section === undefined ? undefined : sectionOf(section);
-      if (name === "data" && last !== name) {
-        // What was changed in another section stands in its history.
+      if ((name === "data" || name === BY_ITSELF) && last !== name) {
+        // What was changed in another section stands in there.
         page.changed(name);
       }
       last = name;

@@ -57,7 +57,12 @@ export interface SectionFindings {
       }
     >
   >;
-  readonly warnings?: readonly { readonly code: string; readonly field?: string }[];
+  readonly warnings?: readonly {
+    readonly code: string;
+    readonly field?: string;
+    /** The sentence for this one, in place of that of its code in `texts`. */
+    readonly text?: string;
+  }[];
 }
 
 /** The functions of the generated client. */
@@ -198,9 +203,9 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
           },
         ]),
       ),
-      warnings: warnings.map(({ code, field }) => ({
+      warnings: warnings.map(({ code, field, text }) => ({
         ...(field !== undefined && { field: fieldOf(field) }),
-        text: saidOf({ path: field ?? "", code }),
+        text: text ?? saidOf({ path: field ?? "", code }),
       })),
     };
   };
