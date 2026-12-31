@@ -32,6 +32,9 @@ import type { Past, Run } from "./wire.js";
 import {
   changeText,
   countsText,
+  folderChoices,
+  folderOf,
+  folderValue,
   moment,
   named,
   noteText,
@@ -396,14 +399,11 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
 
   // ---- the folder
 
-  /** A choice is never an empty text, and the app's own folder is one. */
-  const valueOf = (folder: string): string => `/${folder}`;
   let folder: Form | undefined;
   /** What lies in another folder is another list, and no news in this one. */
   let moves = 0;
   let offered = "";
   const drawFolder = (box: Element, until: AbortSignal): void => {
-    const all = (kept.known().folders?.folders ?? []).filter((one) => one.folder !== "");
     offered = "";
     folder = form(box as HTMLElement, {
       name: "Folder",
@@ -414,23 +414,15 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
           label: "Folder of the backups",
           kind: "choice",
           note: "It holds for the backups from now on. Those there are stay where they are.",
-          choices: [
-            { value: valueOf(""), text: "The app's own folder" },
-            ...all.map((one) => ({
-              value: valueOf(one.folder),
-              text: one.folder === "." ? "The shared folder itself" : one.folder,
-              ...(one.same_disk && { help: "On the same disk as the data" }),
-            })),
-          ],
+          choices: folderChoices(kept.known().folders?.folders ?? []),
         },
       ],
       save: async ({ values }) => {
-        const { folder: to } = values;
-        await kept.move(typeof to === "string" ? to.slice(1) : "");
+        await kept.move(folderOf(values["folder"]));
         moves += 1;
         paint();
         const { chosen } = kept.known().folders ?? {};
-        return { saved: { data: chosen === undefined ? {} : { folder: valueOf(chosen) } } };
+        return { saved: { data: chosen === undefined ? {} : { folder: folderValue(chosen) } } };
       },
       signal: AbortSignal.any([signal, until]),
     });
@@ -669,7 +661,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
       offered = now;
       folder.show({
         of: "folder",
-        data: chosen === undefined ? {} : { folder: valueOf(chosen) },
+        data: chosen === undefined ? {} : { folder: folderValue(chosen) },
       });
     }
   };

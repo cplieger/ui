@@ -146,6 +146,7 @@ describe("a new app that has found a backup", () => {
     await code("second");
     await press("Go on");
     await says("The backup is back.");
+    expect(host.textContent).not.toContain("Setup code");
     await userEvent.fill(host.querySelector("input[name=username]")!, "ada@example.com");
     await userEvent.fill(host.querySelector("input[name=password]")!, "made-up sentinel phrase");
     await press("Create account");
@@ -244,16 +245,13 @@ describe("a new app that has found a backup", () => {
     old.app.folders = {
       chosen: "",
       gone: false,
-      folders: [
-        { folder: "", same_disk: true },
-        { folder: "nas", same_disk: false },
-      ],
+      folders: [{ folder: "nas", same_disk: false }],
     };
     await toBackups();
     old.sent();
     old.app.runs = [run("20")];
     await choose("nas");
-    await until(() => expect(old.sent()).toContain("POST /move"));
+    await until(() => expect(old.bodies.at(-1)).toEqual({ folder: "nas" }));
     await until(() => expect(host.querySelector('input[value="20"]')).not.toBeNull());
     expect(host.querySelector('input[value="28"]')).toBeNull();
   });

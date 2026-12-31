@@ -568,6 +568,7 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
       onDone: () => {
         making.abort();
         release(host);
+        host.replaceChildren();
         after(begun).catch(reportError);
       },
     });

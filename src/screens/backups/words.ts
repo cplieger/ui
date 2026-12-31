@@ -7,7 +7,7 @@
 import { date, number } from "../../core/format/format.js";
 import type { Refusal } from "./calls.js";
 import type { Known, Note } from "./state.js";
-import type { Attempt, Change, Counts, Past, Run } from "./wire.js";
+import type { Attempt, Change, Counts, Folders, Past, Run } from "./wire.js";
 import type { Ending } from "./wish.js";
 
 /** The app's own names for what it counts and leaves out. */
@@ -121,6 +121,25 @@ const REPLACED: Readonly<Record<string, string>> = {
   reset: "By a reset",
 };
 export const replacedText = ({ by }: Pick<Past, "by">): string => from(REPLACED, by, "");
+
+/** A folder as the value of a choice, which is never an empty text: the app's own
+ *  folder has no name. */
+export const folderValue = (folder: string): string => `/${folder}`;
+export const folderOf = (value: unknown): string =>
+  typeof value === "string" ? value.slice(1) : "";
+/** The app's own folder, and those beside it. */
+export const folderChoices = (
+  folders: Folders["folders"],
+): readonly { readonly value: string; readonly text: string; readonly help?: string }[] => [
+  { value: folderValue(""), text: "The app's own folder" },
+  ...folders
+    .filter(({ folder }) => folder !== "")
+    .map(({ folder, same_disk }) => ({
+      value: folderValue(folder),
+      text: folder === "." ? "The shared folder itself" : folder,
+      ...(same_disk && { help: "On the same disk as the data" }),
+    })),
+];
 
 export const countsText = (counts: Counts, names: Names): string =>
   Object.entries(counts)

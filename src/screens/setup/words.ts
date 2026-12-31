@@ -44,7 +44,6 @@ export interface FirstStartWords {
   readonly fresh: string;
   readonly backup: string;
   readonly folder: string;
-  readonly ownFolder: string;
   readonly which: string;
   readonly backupOf: string;
   readonly what: string;
@@ -110,7 +109,6 @@ export const WORDS: FirstStartWords = {
   fresh: "Start fresh",
   backup: "Bring back a backup",
   folder: "Folder",
-  ownFolder: "The app's own folder",
   which: "Choose a backup",
   backupOf: "Backup",
   what: "What comes back",

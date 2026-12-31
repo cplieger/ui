@@ -16,6 +16,9 @@ import { wishes } from "../backups/wish.js";
 import {
   countsText,
   endingText,
+  folderChoices,
+  folderOf,
+  folderValue,
   moment,
   named,
   refusalText,
@@ -64,9 +67,6 @@ interface WayOptions {
 
 /** How often it is asked whether something is done, in ms. */
 const SOON_MS = 2000;
-/** The app's own folder, which has no name. A folder that can be chosen never
- *  begins with a dot. */
-const OWN = ".own";
 /** Why access does not take the code of the setup. */
 const isWrong = ({ code, reason }: Refusal): boolean =>
   code === "auth_setup_refused" &&
@@ -95,6 +95,7 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
   const end = (begun: Begun): void => {
     life.abort();
     release(host);
+    host.replaceChildren();
     onBegun(begun);
   };
   const show = (title: string, ...body: readonly Kid[]): void => {
@@ -257,7 +258,7 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
     if (signal.aborted) {
       return;
     }
-    const places = folders.kind === "done" ? folders.value.folders : [];
+    const places = folderChoices(folders.kind === "done" ? folders.value.folders : []);
     let chosen = folders.kind === "done" ? (folders.value.chosen ?? "") : "";
     const known = new Map<string, Run>();
     const runIn = ({ run }: Values): Run | undefined =>
@@ -306,8 +307,8 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
     }
     /** Those of another folder, which the backups go to from then on. */
     const read = async (by: Values): Promise<{ value: string; text: string }[]> => {
-      const folder = by["folder"] === OWN ? "" : by["folder"];
-      if (typeof folder === "string" && folder !== chosen) {
+      const folder = folderOf(by["folder"]);
+      if (by["folder"] !== undefined && folder !== chosen) {
         const moved = await ask.move(folder);
         if (moved.kind !== "done") {
           throw new Error(moved.kind === "refused" ? refusalText(moved.refusal) : words.silent);
@@ -335,10 +336,7 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
                         label: words.folder,
                         kind: "choice",
                         needed: true,
-                        choices: places.map(({ folder }) => ({
-                          value: folder === "" ? OWN : folder,
-                          text: folder === "" ? words.ownFolder : folder,
-                        })),
+                        choices: places,
                       } as const,
                     ]
                   : []),
@@ -410,7 +408,7 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
           },
         },
         {
-          ...(places.length > 1 && { folder: chosen === "" ? OWN : chosen }),
+          ...(places.length > 1 && { folder: folderValue(chosen) }),
           ...(backups.signedIn !== undefined && { what: "all" }),
           // Another folder has other ones.
           ...(places.length < 2 && choices[0] !== undefined && { run: choices[0].value }),
