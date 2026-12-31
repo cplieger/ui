@@ -54,10 +54,14 @@ export interface FirstStartWords {
   readonly sure: string;
   readonly made: string;
   readonly version: string;
+  readonly from: string;
+  /** It is of another store. */
+  readonly other: string;
   readonly holds: string;
   /** What goes, and after it how much there is now. */
   readonly replaces: string;
   readonly all: string;
+  readonly allBut: string;
   /** What this backup does not have. */
   readonly stays: string;
   readonly lacksThen: string;
@@ -133,9 +137,12 @@ export const WORDS: FirstStartWords = {
   sure: "Before it comes back",
   made: "Made",
   version: "Version",
+  from: "From",
+  other: "Another installation of the app, or one that is gone.",
   holds: "In it",
   replaces: "What goes",
   all: "Everything the app has stored now is erased and replaced.",
+  allBut: "What the app has stored now is erased and replaced, but for what stays.",
   stays: "Stays as it is, since this backup does not have it",
   lacksThen: "Not in it",
   afterwards: "After it",

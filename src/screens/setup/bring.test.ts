@@ -60,6 +60,7 @@ function open(more: Partial<FirstStartOptions["backups"]> = {}, needsCode = true
   says();
   /** The app is back with the data of the backup, and a code of its own. */
   const isBack = (): void => {
+    old.app.change ??= { asked: "2026-12-30T10:00:00Z", by: "" };
     old.carriedOut();
     app.code = "second";
     says({ restored: true });
@@ -192,6 +193,17 @@ describe("a new app that has found a backup", () => {
     expect(host.textContent).not.toContain("How do you want to begin?");
   });
 
+  it("goes on to the owner where another window has brought the backup back meanwhile", async () => {
+    const { isBack } = open();
+    await says("How do you want to begin?");
+    isBack();
+    await code("second");
+    await choose("Bring back a backup");
+    await press("Go on");
+    await says("The backup is back.");
+    expect(host.textContent).not.toContain("Choose a backup");
+  });
+
   it("knows after a reload what it has asked for, and says why nothing came back", async () => {
     const { old, start } = open();
     await toBackups();
@@ -282,7 +294,9 @@ describe("a new app that has found a backup", () => {
   describe("the settings alone", () => {
     const choosing = async (answers: readonly Answer[]) => {
       const left = [...answers];
-      const signedIn = vi.fn((_call: Call) => Promise.resolve(left.shift()!));
+      const signedIn = vi.fn((_call: Call) =>
+        Promise.resolve(left.shift() ?? { status: 200, body: { attempt: "s1", began: "x" } }),
+      );
       const { old } = open({ signedIn });
       await toBackups();
       await choose("The settings only");
@@ -313,6 +327,19 @@ describe("a new app that has found a backup", () => {
         path: "/settings",
         body: { run: "28" },
       });
+    });
+
+    it("go on after a reload, once they were asked for", async () => {
+      const signedIn = await choosing([begun]);
+      await says("This can take some minutes.");
+      await until(() => expect(signedIn.mock.calls.length).toBeGreaterThan(1));
+      reload();
+      const later = vi.fn((_call: Call) => Promise.resolve(ended({ settings: {} })));
+      const b = bench({ backups: { send: () => later, signedIn: later } });
+      ends.push(b.end);
+      firstStart(host, b.options);
+      await says(/The settings of .* are back\./u);
+      expect(later.mock.calls.map(([{ path }]) => path)).toEqual(["/attempts/s1"]);
     });
 
     it("can be asked for again when they were refused, or left out", async () => {

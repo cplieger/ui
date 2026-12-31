@@ -51,6 +51,8 @@ export interface Chosen {
   readonly agreed: readonly string[];
   /** Such as "27 December, 02:00". */
   readonly title: string;
+  /** The name of the attempt that has begun. */
+  readonly attempt?: string;
 }
 /** How a person begins. `code` is one that the server has taken. */
 export type Begun =
@@ -77,6 +79,8 @@ interface WayOptions {
  *  that the page says what a person can do, in ms. */
 const SOON_MS = 2000;
 const LONG_MS = 120_000;
+/** An answer that takes longer than this is waited for on the next page, in ms. */
+const PATIENCE_MS = 10_000;
 /** What every backup asks for in a new app, whose store is another one. */
 const OTHER_STORE = "other_store";
 
@@ -174,7 +178,7 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
     ending = undefined;
     if (last?.how === "done") {
       end({ how: "back" });
-    } else if (last !== undefined) {
+    } else if (last !== undefined && !(last.how === "unclear" && isUnderWay())) {
       note = endingText(last).text;
       if (last.how === "refused" && last.why === "today_unreadable" && last.file !== undefined) {
         lost = [...lost, last.file];
@@ -213,6 +217,8 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
       if (why !== undefined) {
         // What makes the account finds that out too, and leads to the sign-in.
         end({ how: "fresh", code });
+      } else if (await isRestored()) {
+        end({ how: "back" });
       } else if (!goOn()) {
         if (values["way"] === "backup") {
           await choose();
@@ -257,17 +263,21 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
 
   /** What a person reads before it comes back. */
   const factsOf = (run: Run, isWhole: boolean): readonly { label: string; value: string }[] => {
-    const { without = [], missing = [] } = run;
+    const { without = [], missing = [], asks = [] } = run;
     const now = Object.entries(state?.counts ?? {}).filter(([, n]) => n > 0);
     return [
       { label: words.made, value: [moment(run.made), whyText(run)].filter(Boolean).join(", ") },
       { label: words.version, value: run.version },
+      ...(asks.includes(OTHER_STORE) ? [{ label: words.from, value: words.other }] : []),
       ...(isWhole
         ? [
             { label: words.holds, value: countsText(run.counts, names) },
             {
               label: words.replaces,
-              value: [words.all, countsText(Object.fromEntries(now), names)]
+              value: [
+                missing.length > 0 ? words.allBut : words.all,
+                countsText(Object.fromEntries(now), names),
+              ]
                 .filter(Boolean)
                 .join(" "),
             },
@@ -288,28 +298,45 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
       one.startsWith(UNREADABLE) ? words.unreadable(one.slice(UNREADABLE.length)) : askText(one),
       { title: words.sure, confirmLabel: words.bring, tone: "danger", signal },
     );
+  /** Whether a person agrees to all of `asks` that they were not asked for yet. */
+  const agreeTo = async (asks: readonly string[], agreed: Set<string>): Promise<boolean> => {
+    for (const one of asks.filter((other) => !agreed.has(other))) {
+      if (one !== OTHER_STORE && !(await agree(one))) {
+        return false;
+      }
+      agreed.add(one);
+    }
+    return true;
+  };
   /** Asks for everything in `run`. Gives why nothing comes back. */
   const bring = async (run: Run): Promise<string | undefined> => {
-    const agreed = new Set<string>([OTHER_STORE]);
+    const agreed = new Set<string>();
     const asks = [...(run.asks ?? []), ...lost.map((file) => UNREADABLE + file)];
     for (;;) {
-      for (const one of asks.filter((other) => !agreed.has(other))) {
-        if (!(await agree(one))) {
-          return words.unchanged;
-        }
-        agreed.add(one);
+      if (!(await agreeTo(asks, agreed))) {
+        return words.unchanged;
       }
       const target = { run: run.run, files: run.files };
-      const sends = [...agreed].filter((one) => asks.includes(one));
       // Its answer can get lost while the state already has it.
       const beat = setInterval(() => {
         hear().catch(reportError);
       }, SOON_MS);
-      const refused = await mine
-        .ask(target, sends, moment(run.made), state?.change?.asked)
-        .finally(() => {
-          clearInterval(beat);
-        });
+      const asking = mine.ask(target, [...agreed], moment(run.made), state?.change?.asked);
+      const late = new Promise<"late">((over) => {
+        setTimeout(() => {
+          over("late");
+        }, PATIENCE_MS);
+      });
+      const refused = await Promise.race([asking, late]);
+      clearInterval(beat);
+      if (refused === "late") {
+        asking
+          .then((why) => {
+            note = why && refusalText(why);
+          })
+          .catch(reportError);
+        return undefined;
+      }
       if (refused === undefined) {
         return undefined;
       }
@@ -365,10 +392,9 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
       }
     };
     const read = async (by: Values): Promise<{ value: string; text: string }[]> => {
-      const folder = folderOf(by["folder"]);
-      if (by["folder"] !== undefined && folder !== chosen) {
-        looking = move(folder);
-      }
+      const folder = by["folder"] === undefined ? chosen : folderOf(by["folder"]);
+      // One after the other, so that the list is that of the folder that is chosen.
+      looking = looking.then(() => (folder === chosen ? undefined : move(folder)));
       await looking;
       return [...known.values()].map((run) => ({
         value: run.run,
@@ -451,15 +477,21 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
               return gone;
             }
             if (values["what"] === "settings") {
-              const { run: name, asks: agreed = [], made } = run;
-              end({ how: "settings", code, of: { run: name, agreed, title: moment(made) } });
+              const agreed = new Set<string>();
+              if (!(await agreeTo(run.asks ?? [], agreed))) {
+                return { refused: [{ text: words.unchanged }] };
+              }
+              const of = { run: run.run, agreed: [...agreed], title: moment(run.made) };
+              end({ how: "settings", code, of });
               return { saved: { data: values } };
             }
             const why = await bring(run);
             if (why !== undefined) {
               return { refused: [{ text: why }] };
             }
-            goOn();
+            if (!signal.aborted) {
+              goOn();
+            }
             return { saved: { data: values } };
           },
         },
@@ -545,11 +577,12 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
 
 /** Brings the settings of a backup back for whoever has just made the account.
  *  Gives what a person has to know of it, and whether it was refused, so that
- *  they may ask once more. */
+ *  they may ask once more. `began` is told the name of the attempt. */
 export async function bringSettings(
   send: Send,
-  { run, agreed, title }: Chosen,
+  { run, agreed, title, attempt }: Chosen,
   words: FirstStartWords,
+  began: (attempt: string) => void,
   signal: AbortSignal,
 ): Promise<{ readonly text: string; readonly isRefused?: true }> {
   const ask = calls(send, signal);
@@ -558,17 +591,26 @@ export async function bringSettings(
     text: `${words.settingsNot(title)} ${why}`.trim(),
     isRefused: true,
   });
-  const begun = await ask.settings(run, agreed);
+  const begun =
+    attempt === undefined
+      ? await ask.settings(run, agreed)
+      : ({ kind: "done", value: attempt } as const);
   if (begun.kind === "refused") {
     return refused(refusalText(begun.refusal));
+  }
+  if (begun.kind === "done") {
+    began(begun.value);
   }
   let heardAt = Date.now();
   while (!signal.aborted && Date.now() - heardAt < LONG_MS) {
     if (begun.kind === "unknown") {
       // It may go on all the same, and nothing is typed over it meanwhile.
       const came = await ask.state();
-      if (came.kind === "done" && came.value.running === undefined) {
-        return unsure;
+      if (came.kind === "done") {
+        heardAt = Date.now();
+        if (came.value.running === undefined) {
+          return unsure;
+        }
       }
     } else {
       const came = await ask.attempt(begun.value);

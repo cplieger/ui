@@ -17,7 +17,8 @@ import { section } from "../../forms/draw/section.js";
 import { guardLeaving, type Leaving } from "../../forms/form/leaving.js";
 import type { FormSection, OwnSection } from "../../layout/settings/page.js";
 import { mountSetup, type SetupOptions } from "../account/setup.js";
-import { askWay, bringSettings, type Begun, type SetupBackups } from "./bring.js";
+import { kept } from "../backups/kept.js";
+import { askWay, bringSettings, type Begun, type Chosen, type SetupBackups } from "./bring.js";
 import { canSkip, isMissing, stepsOf, type Standing } from "./plan.js";
 import { WORDS, type FirstStartWords } from "./words.js";
 
@@ -545,11 +546,9 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
       (host.contains(document.activeElement) ? open : show)(0);
     }).catch(reportError);
   };
-  if (options.account === undefined || !may) {
-    begin(false);
-    return;
-  }
   const { account, backups } = options;
+  /** The backup whose settings are to come back, over a reload. */
+  const chosen = kept(() => sessionStorage, "cp-setup-settings");
   const clear = (): void => {
     release(host);
     host.replaceChildren();
@@ -572,55 +571,23 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
       announce(text);
     }
   };
-  // A code in the link leaves the address before anything is asked.
-  const linked = backups === undefined ? undefined : takeFragmentToken("token");
-  const make = (begun?: Begun): void => {
-    // Coming back to the page begins the account anew, until there is one.
-    const making = new AbortController();
-    let box = host;
-    if (begun === undefined) {
-      clear();
-    } else {
-      box = document.createElement("div");
-      const fill = (own: Element): void => {
-        own.append(box);
-      };
-      const text =
-        begun.how === "back"
-          ? words.isBack
-          : begun.how === "settings"
-            ? words.settingsNext(begun.of.title)
-            : undefined;
-      say(text, h("div", { use: fill }));
-    }
-    mountSetup(box, {
-      ...account,
-      app,
-      ...(begun !== undefined && { heading: false }),
-      token: {
-        ...(linked !== undefined && { value: linked }),
-        ...account.token,
-        ...(begun !== undefined && begun.how !== "back" && { known: begun.code }),
-      },
-      signal: AbortSignal.any([signal, making.signal]),
-      onDone: () => {
-        making.abort();
-        after(begun).catch(reportError);
-      },
-    });
-  };
   /** The settings of a backup come back before the steps ask for what is left. */
   const after = async (begun: Begun | undefined): Promise<void> => {
     const send = backups?.signedIn;
-    let isAsked = begun?.how === "settings" && send !== undefined;
-    while (begun?.how === "settings" && send !== undefined && isAsked && !signal.aborted) {
-      say(words.settingsWait(begun.of.title));
-      const came = await bringSettings(send, begun.of, words, signal);
-      news = came.text;
-      isAsked = came.isRefused === true && (await askAgain(came.text));
-      if (came.isRefused === true && !isAsked) {
-        news = undefined;
-      }
+    let of = begun?.how === "settings" ? begun.of : undefined;
+    while (of !== undefined && send !== undefined && !signal.aborted) {
+      const mine: Chosen = of;
+      say(words.settingsWait(mine.title));
+      const began = (attempt: string): void => {
+        chosen.set(JSON.stringify({ ...mine, attempt }));
+      };
+      const came = await bringSettings(send, mine, words, began, signal);
+      const isAgain = came.isRefused === true && (await askAgain(came.text));
+      news = came.isRefused === true ? undefined : came.text;
+      of = isAgain ? { run: mine.run, agreed: mine.agreed, title: mine.title } : undefined;
+    }
+    if (!signal.aborted) {
+      chosen.set(undefined);
     }
     if (!signal.aborted) {
       clear();
@@ -649,6 +616,60 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
         ),
       );
     });
+  if (account === undefined || !may) {
+    // A page that was loaded again goes on with what it was at.
+    const left = may ? chosenIn(chosen.get()) : undefined;
+    if (left === undefined) {
+      begin(false);
+    } else {
+      after({ how: "settings", code: "", of: left }).catch(reportError);
+    }
+    return;
+  }
+  // A code in the link leaves the address before anything is asked.
+  const linked = backups === undefined ? undefined : takeFragmentToken("token");
+  const make = (begun?: Begun): void => {
+    if (begun?.how === "settings") {
+      chosen.set(JSON.stringify(begun.of));
+    }
+    // Coming back to the page begins the account anew, until there is one.
+    const making = new AbortController();
+    let box = host;
+    if (begun === undefined) {
+      clear();
+    } else {
+      box = document.createElement("div");
+      const fill = (own: Element): void => {
+        own.append(box);
+      };
+      const text =
+        begun.how === "back"
+          ? words.isBack
+          : begun.how === "settings"
+            ? words.settingsNext(begun.of.title)
+            : undefined;
+      say(text, h("div", { use: fill }));
+    }
+    mountSetup(box, {
+      ...account,
+      app,
+      ...(begun !== undefined && { heading: false }),
+      // The data of a backup has a code of its own.
+      token:
+        begun?.how === "back"
+          ? { ...account.token, value: "" }
+          : {
+              ...(linked !== undefined && { value: linked }),
+              ...account.token,
+              ...(begun !== undefined && { known: begun.code }),
+            },
+      signal: AbortSignal.any([signal, making.signal]),
+      onDone: () => {
+        making.abort();
+        after(begun).catch(reportError);
+      },
+    });
+  };
   const enter = async (from: SetupBackups): Promise<void> => {
     const state = await account.client.state();
     if (signal.aborted) {
@@ -690,6 +711,15 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
     enter(backups).catch(reportError);
   }
 }
+
+const chosenIn = (text = "null"): Chosen | undefined => {
+  try {
+    const one = JSON.parse(text) as Chosen | null;
+    return typeof one?.run === "string" ? one : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /** Whether the accounts come from a backup, and nobody has set the app up
  *  since. */
