@@ -302,7 +302,9 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
   const bringing = (run: Run, name: string, label: string, isAlone = false): Act => ({
     name,
     label,
-    ...(run.refused !== undefined && { closed: refusedText(run.refused) }),
+    ...(run.refused !== undefined
+      ? { closed: refusedText(run.refused) }
+      : kept.known().alone !== undefined && { closed: "Wait until the settings are back." }),
     run: () => {
       openQuestion({
         target: { run: run.run, files: run.files },

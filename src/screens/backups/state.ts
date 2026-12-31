@@ -30,7 +30,7 @@ export interface BackupsOptions {
     /** The settings of a backup can come back alone, over `backups.settings`. */
     readonly settings?: boolean;
   };
-  /** Told once the settings of a backup are back alone. */
+  /** Told once the settings of a backup are back alone, or may be. */
   readonly settled?: () => void;
   /** Told what to call when something moved, as live lists tell it. */
   readonly on?: (moved: () => void, signal: AbortSignal) => void;
@@ -152,9 +152,10 @@ export function backups(options: BackupsOptions): Backups {
     if (signal.aborted) {
       return;
     }
-    begunAlone.set(undefined);
     alone = undefined;
     note = { of: "alone", title, ending, asked: attempt ?? String(Date.now()) };
+    draw();
+    begunAlone.set(undefined);
     await refresh();
     if (ending.how !== "not") {
       options.settled?.();

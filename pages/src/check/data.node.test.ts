@@ -9,7 +9,7 @@ const withCalls = (
   calls: Readonly<Record<string, readonly [string, string]>>,
 ): void => {
   for (const [name, [path, scope]] of Object.entries(calls)) {
-    const method = /state|changes/u.test(name) ? "get" : "post";
+    const method = /(?:state|changes|get|runs|replaced|folders)$/u.test(name) ? "get" : "post";
     app.api.paths[path] = {
       [method]: {
         operationId: name,

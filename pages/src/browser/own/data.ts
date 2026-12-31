@@ -154,8 +154,9 @@ function changesIn(
   let last: string | undefined;
   const now = (): Shown<Change> =>
     items === undefined ? {} : { items, more: next !== undefined, total };
-  const read = async (cursor?: string): Promise<Shown<Change>> => {
-    turn += cursor === undefined ? 1 : 0;
+  /** The reading from the top that is on its way. */
+  let top: Promise<Shown<Change>> | undefined;
+  const readFrom = async (cursor?: string): Promise<Shown<Change>> => {
     const mine = turn;
     const args = cursor === undefined ? {} : { cursor };
     const answer = await site.send("settings.changes", args, { signal });
@@ -163,7 +164,8 @@ function changesIn(
       return now();
     }
     if (answer?.ok !== true) {
-      last = cursor;
+      const isOver = answer !== undefined && "code" in answer && answer.code === "cursor_invalid";
+      last = isOver ? undefined : cursor;
       return { ...now(), failed: WORDS.failed };
     }
     const came = (at(answer.data, "/items") ?? []) as readonly Change[];
@@ -171,6 +173,17 @@ function changesIn(
     next = at(answer.data, "/next_cursor") as string | undefined;
     total = Number(at(answer.data, "/total"));
     return now();
+  };
+  const read = (cursor?: string): Promise<Shown<Change>> => {
+    if (cursor === undefined) {
+      turn += 1;
+      const mine = (top = readFrom().finally(() => {
+        top = top === mine ? undefined : top;
+      }));
+      return mine;
+    }
+    // The page behind an older one would not follow on the new first one.
+    return top ?? readFrom(cursor);
   };
   const shown = list<Change>(host, {
     name: WORDS.changes,

@@ -424,8 +424,12 @@ describe("bringing the settings of one back alone", () => {
     await until(() => expect(document.querySelector("dialog[open]")).toBeNull());
     expect(b.sent()).toEqual(["POST /settings"]);
     await until(() => expect(host.textContent).toContain("Bringing back the settings of"));
-    // The page stays, and the list with it.
+    // The page stays, and the list with it, where nothing else can begin now.
     expect(rows()).toHaveLength(2);
+    await press(/^More for/u);
+    const bring = page.getByRole("menuitem", { name: /^Bring back the settings only/u });
+    await expect.element(bring).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}");
     expect(settled).not.toHaveBeenCalled();
     attempt(b, { ended: "2026-12-30T10:01:00Z", settings: { changed: {} } });
     await until(() => expect(host.textContent).toMatch(/The settings of .* are back\./u));

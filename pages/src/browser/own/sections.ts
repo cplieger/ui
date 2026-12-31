@@ -67,7 +67,10 @@ export async function lacking(
   if (sections.length === 0) {
     return [];
   }
-  const states = statesIn(await send("settings.sections", {}, { signal })) ?? [];
+  const states = statesIn(await send("settings.sections", {}, { signal }));
+  if (states === undefined) {
+    throw new Error("pages: the server does not say which passwords are missing");
+  }
   const all = new Set(
     states.flatMap((one) => (at(one, "/secret_missing") === true ? [at(one, "/name")] : [])),
   );
